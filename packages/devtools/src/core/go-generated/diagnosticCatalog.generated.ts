@@ -100,6 +100,19 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['property'],
   },
+  'data-only-depth-exceeded': {
+    headline:
+      '{type} holds values that are not data {depth} or more levels deep: {positions}. `DataOnly<T>` stops removing them at that depth, so the returned type lists them.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'depth', 'positions'],
+  },
+  'data-only-depth-out-of-range': {
+    headline: '`dataOnlyDepth: {value}` is not a whole number from 1 to {max}.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['value', 'max'],
+  },
   'data-only-types-non-data': {
     headline: '{type} holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.',
     level: 'devError',

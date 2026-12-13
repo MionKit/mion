@@ -39,15 +39,29 @@ func TestNonDataPositions_EveryArmReports(t *testing.T) {
 		case descend == nil && hasRow:
 			t.Errorf("kind %d is a leaf but has a row here", kind)
 		case descend == nil:
-			if positions := NonDataPositions(&RunType{Kind: kind, Child: fn(), Children: []*RunType{fn()}}, nil); len(positions) != 0 {
+			if positions := inBudget(&RunType{Kind: kind, Child: fn(), Children: []*RunType{fn()}}, nil); len(positions) != 0 {
 				t.Errorf("leaf kind %d reports %+v", kind, positions)
 			}
 		case !hasRow:
 			t.Errorf("kind %d descends but has no row here", kind)
-		case len(NonDataPositions(root, nil)) != 1:
-			t.Errorf("kind %d: want one position, got %+v", kind, NonDataPositions(root, nil))
+		case len(inBudget(root, nil)) != 1:
+			t.Errorf("kind %d: want one position, got %+v", kind, inBudget(root, nil))
 		}
 	}
+}
+
+// inBudget is NonDataPositions at the default depth, without the past-depth list.
+func inBudget(root *RunType, refTable map[string]*RunType) []NonDataPosition {
+	positions, _ := NonDataPositions(root, refTable, 0)
+	return positions
+}
+
+func paths(positions []NonDataPosition) []string {
+	var out []string
+	for _, position := range positions {
+		out = append(out, position.Path)
+	}
+	return out
 }
 
 func prop(name string, value *RunType) *RunType {
@@ -118,29 +132,88 @@ func TestNonDataPositions(t *testing.T) {
 			{Kind: KindProperty, Name: "p", Visibility: &private, Child: &RunType{Kind: KindNumber}},
 			{Kind: KindProperty, Name: "s", IsStatic: true, Child: &RunType{Kind: KindFunction}},
 		}}, []string{"fn", "m", "h"}},
-		{"7 levels down is checked", nest(6, object(prop("f", &RunType{Kind: KindFunction}))), []string{"l.l.l.l.l.l.f"}},
-		{"8 levels down is kept", nest(7, object(prop("f", &RunType{Kind: KindFunction}))), nil},
-		{"never member of a 7-level object is dropped", nest(7, object(prop("n", &RunType{Kind: KindNever}))), []string{"l.l.l.l.l.l.l.n"}},
-		{"symbol-keyed method of a 7-level object is dropped", nest(7, object(&RunType{Kind: KindMethod, Name: "\xFE@tag"})), []string{"l.l.l.l.l.l.l[tag]"}},
-		{"tuple 7 levels down is checked", object(prop("a", nestTuple(6, &RunType{Kind: KindSymbol}))), []string{"a[0][0][0][0][0][0]"}},
-		{"tuple 8 levels down is kept", object(prop("a", nestTuple(7, &RunType{Kind: KindSymbol}))), nil},
+		{"11 levels down is checked", nest(10, object(prop("f", &RunType{Kind: KindFunction}))), []string{"l.l.l.l.l.l.l.l.l.l.f"}},
+		{"never member of an 11-level object is dropped", nest(11, object(prop("n", &RunType{Kind: KindNever}))), []string{"l.l.l.l.l.l.l.l.l.l.l.n"}},
+		{"symbol-keyed method of an 11-level object is dropped", nest(11, object(&RunType{Kind: KindMethod, Name: "\xFE@tag"})), []string{"l.l.l.l.l.l.l.l.l.l.l[tag]"}},
+		{"tuple 11 levels down is checked", object(prop("a", nestTuple(10, &RunType{Kind: KindSymbol}))), []string{"a[0][0][0][0][0][0][0][0][0][0]"}},
 		{"Date is a leaf", object(prop("d", &RunType{Kind: KindClass, SubKind: SubKindDate})), nil},
 	}
 	for _, testCase := range cases {
-		var got []string
-		for _, position := range NonDataPositions(testCase.root, nil) {
-			got = append(got, position.Path)
-		}
-		if !slices.Equal(got, testCase.want) {
+		positions, pastDepth := NonDataPositions(testCase.root, nil, 0)
+		if got := paths(positions); !slices.Equal(got, testCase.want) {
 			t.Errorf("%s: paths = %q, want %q", testCase.name, got, testCase.want)
 		}
+		if len(pastDepth) != 0 {
+			t.Errorf("%s: past the depth = %+v, want none", testCase.name, pastDepth)
+		}
+	}
+}
+
+// TestNonDataPositions_PastDepth pins the line between the two lists at 11/12/13 levels, default and set.
+func TestNonDataPositions_PastDepth(t *testing.T) {
+	fnAt := func(level int) *RunType { return nest(level-1, object(prop("f", &RunType{Kind: KindFunction}))) }
+	cases := []struct {
+		name       string
+		root       *RunType
+		depth      int
+		want, past []string
+	}{
+		{"11 down, default", fnAt(11), 0, []string{"l.l.l.l.l.l.l.l.l.l.f"}, nil},
+		{"12 down, default", fnAt(12), 0, nil, []string{"l.l.l.l.l.l.l.l.l.l.l.f"}},
+		{"13 down, default", fnAt(13), 0, nil, []string{"l.l.l.l.l.l.l.l.l.l.l.l.f"}},
+		{"12 down, depth 13", fnAt(12), 13, []string{"l.l.l.l.l.l.l.l.l.l.l.f"}, nil},
+		{"13 down, depth 14", fnAt(13), 14, []string{"l.l.l.l.l.l.l.l.l.l.l.l.f"}, nil},
+		{"13 down, depth 13", fnAt(13), 13, nil, []string{"l.l.l.l.l.l.l.l.l.l.l.l.f"}},
+		{"2 down, depth 2", fnAt(2), 2, nil, []string{"l.f"}},
+		{"tuple 11 down, default", object(prop("a", nestTuple(11, &RunType{Kind: KindSymbol}))), 0, nil, []string{"a[0][0][0][0][0][0][0][0][0][0][0]"}},
+		{"never member of a 12-level object", nest(12, object(prop("n", &RunType{Kind: KindNever}))), 0, nil, []string{"l.l.l.l.l.l.l.l.l.l.l.l.n"}},
+	}
+	for _, testCase := range cases {
+		positions, pastDepth := NonDataPositions(testCase.root, nil, testCase.depth)
+		if got := paths(positions); !slices.Equal(got, testCase.want) {
+			t.Errorf("%s: in budget = %q, want %q", testCase.name, got, testCase.want)
+		}
+		if got := paths(pastDepth); !slices.Equal(got, testCase.past) {
+			t.Errorf("%s: past the depth = %q, want %q", testCase.name, got, testCase.past)
+		}
+	}
+}
+
+// A recursive class holding a method: the method is found at the class's first level and its repeats never count.
+func TestNonDataPositions_RecursiveClassNotPastDepth(t *testing.T) {
+	node := &RunType{ID: "node", Kind: KindClass, Children: []*RunType{
+		{Kind: KindProperty, Name: "children", Child: &RunType{Kind: KindArray, Child: NewRef("node")}},
+		{Kind: KindProperty, Name: "next", Child: NewRef("node")},
+		{Kind: KindMethod, Name: "walk"},
+	}}
+	refTable := map[string]*RunType{"node": node}
+	for _, depth := range []int{2, 12} {
+		positions, pastDepth := NonDataPositions(node, refTable, depth)
+		if got := paths(positions); !slices.Equal(got, []string{"walk"}) || len(pastDepth) != 0 {
+			t.Errorf("depth %d: in budget %q, past %+v; want walk, none past", depth, got, pastDepth)
+		}
+	}
+	// The same class first met 12 levels down has its method past the default depth.
+	positions, pastDepth := NonDataPositions(nest(11, object(prop("n", NewRef("node")))), refTable, 0)
+	if len(positions) != 0 || !slices.Equal(paths(pastDepth), []string{"l.l.l.l.l.l.l.l.l.l.l.n.walk"}) {
+		t.Errorf("in budget %q, past %q; want none, the method once", paths(positions), paths(pastDepth))
+	}
+}
+
+// A type met deep first and shallow later is walked at its shallowest level only.
+func TestNonDataPositions_ShallowestLevelWins(t *testing.T) {
+	refTable := map[string]*RunType{"cb": {ID: "cb", Kind: KindObjectLiteral, Children: []*RunType{prop("f", &RunType{Kind: KindFunction})}}}
+	root := object(prop("deep", nest(12, NewRef("cb"))), prop("near", NewRef("cb")))
+	positions, pastDepth := NonDataPositions(root, refTable, 0)
+	if !slices.Equal(paths(positions), []string{"near.f"}) || len(pastDepth) != 0 {
+		t.Errorf("in budget %q, past %q; want near.f, none past", paths(positions), paths(pastDepth))
 	}
 }
 
 // A type reached twice is named once, at the first shallowest path, counting the other.
 func TestNonDataPositions_SharedTypeNamedOnce(t *testing.T) {
 	refTable := map[string]*RunType{"cb": {ID: "cb", Kind: KindObjectLiteral, Children: []*RunType{prop("f", &RunType{Kind: KindFunction})}}}
-	positions := NonDataPositions(object(prop("a", NewRef("cb")), prop("b", NewRef("cb"))), refTable)
+	positions := inBudget(object(prop("a", NewRef("cb")), prop("b", NewRef("cb"))), refTable)
 	if len(positions) != 1 || positions[0].Path != "a.f" || positions[0].MorePaths != 1 {
 		t.Fatalf("positions = %+v, want one function at a.f with 1 more path", positions)
 	}
@@ -151,7 +224,7 @@ func TestNonDataPositions_CycleAndRef(t *testing.T) {
 	node := &RunType{ID: "node", Kind: KindObjectLiteral}
 	node.Children = []*RunType{prop("next", NewRef("node")), prop("cb", NewRef("fn"))}
 	refTable := map[string]*RunType{"node": node, "fn": {ID: "fn", Kind: KindFunction}}
-	positions := NonDataPositions(node, refTable)
+	positions := inBudget(node, refTable)
 	if len(positions) != 1 || positions[0].Path != "cb" || positions[0].Class != NonDataFunction {
 		t.Fatalf("positions = %+v, want one function at cb", positions)
 	}

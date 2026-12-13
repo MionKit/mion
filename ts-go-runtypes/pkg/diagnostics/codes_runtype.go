@@ -36,6 +36,13 @@ const (
 // Args: [type, positions].
 const CodeOnlyDataTypesNonData = "data-only-types-non-data"
 
+// CodeDataOnlyDepthExceeded: a type-function site's type holds non-data at or past its `dataOnlyDepth`, where
+// `DataOnly<T>` keeps it. Args: [type, depth, positions].
+const CodeDataOnlyDepthExceeded = "data-only-depth-exceeded"
+
+// CodeDataOnlyDepthOutOfRange: a `dataOnlyDepth` option is not a whole number from 1 to the max. Args: [value, max].
+const CodeDataOnlyDepthOutOfRange = "data-only-depth-out-of-range"
+
 // CodeCompositeMissingPrimitive: a JSON composite entry's soft-dep primitive has no rendered entry
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
@@ -717,6 +724,30 @@ export const isUser = createValidateFn<User>();`,
 		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
 interface Team { members: Array<{ name: string; onSave: () => void }> }
 export const isTeam = createValidateFn<Team>();`,
+	})
+
+	// data-only-depth-exceeded is always on: the returned `DataOnly<T>` type lists members the value will not have.
+	Register(Definition{Code: CodeDataOnlyDepthExceeded, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Values that are not data sit past the `DataOnly` depth limit",
+		Headline: "{type} holds values that are not data {depth} or more levels deep: {positions}. `DataOnly<T>` stops removing them at that depth, so the returned type lists them.",
+		Summary:  "A run-types function returns `DataOnly<T>`, your type without functions, symbols, promises and other values that are not data. To stay fast, `DataOnly<T>` only looks 12 levels deep, and keeps anything deeper as written. The generated code has no such limit: it skips those values at any depth. So past the limit the type promises members the value will not have. This error names them, whatever `onlyDataTypes` says. A recursive type is checked once, at the first level it appears. Raise the limit for one call with the `dataOnlyDepth` option (up to 20), make the member data, or flatten the type. The generated code stays the same.",
+		Fix:      "const isTree = createValidateFn<Tree, 16>(undefined, {dataOnlyDepth: 16});",
+		Example: `import {createValidateFn} from '@mionjs/run-types';
+interface Deep { a: { b: { c: { d: { e: { f: { g: { h: { i: { j: { k: { l: { onSave: () => void } } } } } } } } } } } } }
+export const isDeep = createValidateFn<Deep>();`,
+		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+interface Deep { a: { b: { c: { d: { e: { f: { g: { h: { i: { j: { k: { l: { onSave: () => void } } } } } } } } } } } } }
+interface Outer { inner: Deep }
+export const isOuter = createValidateFn<Outer>();`,
+	})
+
+	Register(Definition{Code: CodeDataOnlyDepthOutOfRange, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeNotSource, Title: "`dataOnlyDepth` out of range",
+		Headline: "`dataOnlyDepth: {value}` is not a whole number from 1 to {max}.",
+		Summary:  "`dataOnlyDepth` sets how many levels `DataOnly<T>` removes values that are not data through. It takes a whole number from 1 to 20; the default is 12. Deeper limits make type checking slower.",
+		Fix:      "createValidateFn<Tree, 16>(undefined, {dataOnlyDepth: 16});",
+		Example: `import {createValidateFn} from '@mionjs/run-types';
+interface User { name: string }
+// @ts-expect-error 25 is past the limit
+export const isUser = createValidateFn<User>(undefined, {dataOnlyDepth: 25});`,
 	})
 
 	// Root any/unknown noop validators are LevelInfo: the author wrote `any`, so accepting everything was asked for.

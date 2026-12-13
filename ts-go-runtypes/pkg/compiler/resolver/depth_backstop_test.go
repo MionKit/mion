@@ -163,7 +163,7 @@ export const id = getRunTypeId<Nest<string>>();
 // stack (every level a distinct anonymous literal). No spiral to name, so the
 // plain too-deep marker-type-too-deep fires.
 func TestScan_DeepAnonymousNesting_FallsBackToMarkerTypeTooDeep(t *testing.T) {
-	const depth = 520 // just past maxWalkDepth (512)
+	const depth = 70 // just past maxWalkDepth (64)
 	code := "import {getRunTypeId} from '@mionjs/run-types';\n" +
 		"type Deep = " + strings.Repeat("{a: ", depth) + "string" + strings.Repeat("}", depth) + ";\n" +
 		"export const d = getRunTypeId<Deep>();\n"
@@ -211,12 +211,12 @@ export const d = getRunTypeId<Deep>();
 	}
 }
 
-// sentinelSharedSpine renders a program with a SHARED chain `S0…S300` plus a
-// separate spine `D0…D400` whose bottom (`D0`) reaches into `S300`, then one
-// call site per entry in `sites`. Walking `D400` descends 401 frames to reach
-// `S300` and 112 more before hitting the 512 cap INSIDE the shared chain — so
-// `S300` is still on the stack when the walk latches, and the text it composes
-// carries the `$depth` sentinel. Walking `S300` on its own is only 301 frames
+// sentinelSharedSpine renders a program with a SHARED chain `S0…S40` plus a
+// separate spine `D0…D50` whose bottom (`D0`) reaches into `S40`, then one
+// call site per entry in `sites`. Walking `D50` descends 51 frames to reach
+// `S40` and 13 more before hitting the 64 cap INSIDE the shared chain — so
+// `S40` is still on the stack when the walk latches, and the text it composes
+// carries the `$depth` sentinel. Walking `S40` on its own is only 41 frames
 // deep, comfortably under the cap, so it must resolve to a real sentinel-free
 // id. The over-deep site is listed FIRST so its frames are already cached by
 // the time the shallow one is walked.
@@ -224,11 +224,11 @@ func sentinelSharedSpine(sites ...string) string {
 	var b strings.Builder
 	b.WriteString("import {getRunTypeId} from '@mionjs/run-types';\n")
 	b.WriteString("type S0 = {v: string};\n")
-	for i := 1; i <= 300; i++ {
+	for i := 1; i <= 40; i++ {
 		b.WriteString("type S" + strconv.Itoa(i) + " = {n: S" + strconv.Itoa(i-1) + "};\n")
 	}
-	b.WriteString("type D0 = {s: S300};\n")
-	for i := 1; i <= 400; i++ {
+	b.WriteString("type D0 = {s: S40};\n")
+	for i := 1; i <= 50; i++ {
 		b.WriteString("type D" + strconv.Itoa(i) + " = {n: D" + strconv.Itoa(i-1) + "};\n")
 	}
 	for i, site := range sites {
@@ -246,39 +246,39 @@ func sentinelSharedSpine(sites ...string) string {
 // cache-hit the poisoned ancestor and commit a `$depth`-bearing structural
 // string as a REAL id — no marker-type-too-deep, no marker-self-instantiating-generic, just a silently wrong id.
 //
-// The assertion is differential: `S300` resolved in a program that also walks
-// the over-deep `D400` must get a byte-identical id to `S300` resolved alone.
+// The assertion is differential: `S40` resolved in a program that also walks
+// the over-deep `D50` must get a byte-identical id to `S40` resolved alone.
 // Before the gate the first folded the sentinel in and the two diverged.
 func TestScan_DepthSentinelDoesNotPoisonALaterWalk(t *testing.T) {
 	// Poisoning run: the over-deep site latches first, the shared chain second.
-	poisonedSrc := sentinelSharedSpine("D400", "S300")
+	poisonedSrc := sentinelSharedSpine("D50", "S40")
 	poisoned := setupInline(t, map[string]string{"a.ts": poisonedSrc})
 	poisonedResp := poisoned.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}})
 	if poisonedResp.Error != "" {
 		t.Fatalf("scan: %s", poisonedResp.Error)
 	}
 	// Preconditions — without every one of these the test proves nothing. The
-	// over-deep site is diagnosed and drops out, so exactly the S300 site
+	// over-deep site is diagnosed and drops out, so exactly the S40 site
 	// survives; assert on its position so a future emit change can't silently
-	// leave us comparing the D400 site instead.
+	// leave us comparing the D50 site instead.
 	if got := countCode(poisonedResp.Diagnostics, diagnostics.CodeStructuralIdDepthExceeded); got != 1 {
-		t.Fatalf("precondition: D400 must trip the depth cap exactly once, got %d marker-type-too-deep: %+v", got, poisonedResp.Diagnostics)
+		t.Fatalf("precondition: D50 must trip the depth cap exactly once, got %d marker-type-too-deep: %+v", got, poisonedResp.Diagnostics)
 	}
 	if len(poisonedResp.Sites) != 1 {
-		t.Fatalf("precondition: the diagnosed D400 site drops out, leaving 1 site, got %d", len(poisonedResp.Sites))
+		t.Fatalf("precondition: the diagnosed D50 site drops out, leaving 1 site, got %d", len(poisonedResp.Sites))
 	}
-	if shallowCall := strings.Index(poisonedSrc, "getRunTypeId<S300>"); poisonedResp.Sites[0].Pos < shallowCall {
-		t.Fatalf("precondition: the surviving site must be the S300 call (pos > %d), got pos %d", shallowCall, poisonedResp.Sites[0].Pos)
+	if shallowCall := strings.Index(poisonedSrc, "getRunTypeId<S40>"); poisonedResp.Sites[0].Pos < shallowCall {
+		t.Fatalf("precondition: the surviving site must be the S40 call (pos > %d), got pos %d", shallowCall, poisonedResp.Sites[0].Pos)
 	}
 
 	// Control run: the same shared chain, with no over-deep walk to poison it.
-	control := setupInline(t, map[string]string{"a.ts": sentinelSharedSpine("S300")})
+	control := setupInline(t, map[string]string{"a.ts": sentinelSharedSpine("S40")})
 	controlResp := control.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}})
 	if controlResp.Error != "" {
 		t.Fatalf("control scan: %s", controlResp.Error)
 	}
 	if got := countCode(controlResp.Diagnostics, diagnostics.CodeStructuralIdDepthExceeded); got != 0 {
-		t.Fatalf("precondition: S300 alone is 301 frames deep and must NOT trip the cap, got %d marker-type-too-deep", got)
+		t.Fatalf("precondition: S40 alone is 41 frames deep and must NOT trip the cap, got %d marker-type-too-deep", got)
 	}
 	if len(controlResp.Sites) != 1 {
 		t.Fatalf("precondition: expected 1 control injection site, got %d", len(controlResp.Sites))
@@ -287,10 +287,10 @@ func TestScan_DepthSentinelDoesNotPoisonALaterWalk(t *testing.T) {
 	poisonedID := poisonedResp.Sites[0].ID
 	controlID := controlResp.Sites[0].ID
 	if poisonedID == "" {
-		t.Fatalf("S300 must resolve to a real id even after a sibling walk latched, got empty")
+		t.Fatalf("S40 must resolve to a real id even after a sibling walk latched, got empty")
 	}
 	if poisonedID != controlID {
-		t.Fatalf("S300 resolved to %q after an over-deep sibling walk but %q on its own — "+
+		t.Fatalf("S40 resolved to %q after an over-deep sibling walk but %q on its own — "+
 			"a $depth-poisoned ancestor was served from the pointer cache", poisonedID, controlID)
 	}
 }

@@ -343,8 +343,10 @@ type pendingCall struct {
 	// noArgList marks a `new X` written without parens: the rewrite adds them around the injected args.
 	noArgList bool
 	// mockSeed is the literal mock.seed hint from a CompTimeHints options slot, "" for none.
-	mockSeed     string
-	typeArgument *checker.Type
+	mockSeed string
+	// dataOnlyDepth is the depth the call's `DataOnly<T, D>` resolved to, 0 for the default.
+	dataOnlyDepth int
+	typeArgument  *checker.Type
 	// classReg is a registerClassSerializer site's registration under scriptc, nil elsewhere.
 	classReg *pendingClassReg
 	// owner is the checker that materialized typeArgument, and projection must run under it: types from
@@ -434,6 +436,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		TrailingComma: pending.trailingComma,
 		NoArgList:     pending.noArgList,
 		MockSeed:      pending.mockSeed,
+		DataOnlyDepth: pending.dataOnlyDepth,
 		ClassReg:      classReg,
 	}, diags, true
 }
@@ -861,8 +864,11 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 			return pendingCall{}, append(diags, regDiags...), false
 		}
 	}
+	dataOnlyDepth, depthDiags := state.siteDataOnlyDepth(file, call, lastIndex, optionsArgsCount)
+	diags = append(diags, depthDiags...)
 	pos, noArgList := injectionPos(call)
 	return pendingCall{
+		dataOnlyDepth: dataOnlyDepth,
 		classReg:      classReg,
 		file:          file,
 		site:          textpos.NodeSite(file, sourceFile, call),

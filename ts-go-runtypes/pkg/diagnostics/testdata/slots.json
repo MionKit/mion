@@ -33,6 +33,15 @@
   "data-non-enumerable-required": [
     "property"
   ],
+  "data-only-depth-exceeded": [
+    "type",
+    "depth",
+    "positions"
+  ],
+  "data-only-depth-out-of-range": [
+    "value",
+    "max"
+  ],
   "data-only-types-non-data": [
     "type",
     "positions"

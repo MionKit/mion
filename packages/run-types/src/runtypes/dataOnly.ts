@@ -64,11 +64,16 @@ type DataOnlyStripped =
 /** Recursion-budget decrement: `_DataOnlyDepth[N]` is `N - 1`, and `[0]` is never reached (the `Depth extends 0`
  *  guard stops first). Bounding the recursion is what lets circular / mutually recursive types resolve to a
  *  finite instantiation instead of tripping the TS2589 depth cap. **/
-type _DataOnlyDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+type _DataOnlyDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+
+/** Levels `DataOnly` strips non-data through; the `dataOnlyDepth` factory option picks one per call. The compiler's
+ *  `reflection.DefaultDataOnlyDepth` / `MaxDataOnlyDepth` mirror the default and the top. **/
+export type DataOnlyDepth = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
+export type DataOnlyDefaultDepth = 12;
 
 /** Unlisted classes keep their data shape; no lib.dom dependency (AGENTS.md validate contract). **/
 // Homomorphic maps preserve tuple modifiers without infer; non-data roots are never here but throw in the emitter.
-export type DataOnly<T, Depth extends number = 8> = Depth extends 0
+export type DataOnly<T, Depth extends number = DataOnlyDefaultDepth> = Depth extends 0
   ? T // budget exhausted — keep the remaining sub-tree as-is (best effort)
   : unknown extends T
     ? T // any / unknown — keep the broad kinds
