@@ -894,3 +894,23 @@ func TestTypedWire_UnmatchedRecordKeyThrowsUnderScriptc(t *testing.T) {
 		}
 	}
 }
+
+// An all-scalar union the encoder wraps (`string | undefined` writes `[0, null]` / `[1, "x"]`): the typed parse reads
+// the `[index, value]` pair, as the plain parse does, never the bare value.
+func TestTypedWire_WrappedScalarUnionParsesThePair(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"str": {ID: "str", Kind: reflection.KindString},
+		"und": {ID: "und", Kind: reflection.KindUndefined},
+	}
+	refs["su"] = &reflection.RunType{ID: "su", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("und"), makeRef("str")}}
+	if !wireUnionOf(refs["su"], &EmitContext{walker: &Walker{RefTable: refs}}, wireKeyed).AtomicNeedsTuple {
+		t.Fatal("the encoder should wrap string | undefined")
+	}
+	walker := newTypedWireTestWalker(refs["su"], "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
+	walker.Profile = scriptcProfile()
+	code, _, _ := walker.Compile()
+	ts := TsText(walker.ContextLines() + code)
+	if strings.Contains(ts, "typeof v === 'string') break") || !strings.Contains(ts, "Array.isArray(v)") {
+		t.Errorf("the typed parse reads the bare value, not the [index, value] pair:\n%s", ts)
+	}
+}
