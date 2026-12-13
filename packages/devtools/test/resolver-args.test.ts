@@ -39,6 +39,12 @@ describe('buildResolverArgs — bundler-lane project knobs', () => {
     expect(buildResolverArgs('/proj', 'tsconfig.json', {}).join(' ')).not.toContain('fixed-tuples');
   });
 
+  it('forwards onlyDataTypes either way, nothing when unset', () => {
+    expect(buildResolverArgs('/proj', 'tsconfig.json', {onlyDataTypes: true})).toContain('--only-data-types');
+    expect(buildResolverArgs('/proj', 'tsconfig.json', {onlyDataTypes: false})).toContain('--only-data-types=false');
+    expect(buildResolverArgs('/proj', 'tsconfig.json', {}).join(' ')).not.toContain('only-data-types');
+  });
+
   it('forwards jsonMaxBytes only when false, as `--json-max-bytes=false`', () => {
     expect(buildResolverArgs('/proj', 'tsconfig.json', {jsonMaxBytes: false})).toContain('--json-max-bytes=false');
     expect(buildResolverArgs('/proj', 'tsconfig.json', {jsonMaxBytes: true}).join(' ')).not.toContain('json-max-bytes');

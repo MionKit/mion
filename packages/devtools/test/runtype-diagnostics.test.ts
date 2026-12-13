@@ -337,6 +337,8 @@ interface P { a: Promise<number>; b: number; }
 export const _v = createValidateFn<S>();
 export const _e = createJsonEncoderFn<S>();
 export const _p = createValidateFn<P>();
+declare const s: S;
+export const _vv = createValidateFn(s);
 `,
       };
       await withInlineSources(sources, async ({client}) => {
@@ -358,9 +360,10 @@ export const _p = createValidateFn<P>();
         // `onlyDataTypes` (on by default) adds one report per call naming the dropped member; nothing else is an error.
         const onlyData = diags.filter((d) => d.code === 'data-only-types-non-data');
         expect(onlyData.map((d) => d.args)).toEqual([
-          ['S', '`a` (a symbol)'],
-          ['S', '`a` (a symbol)'],
-          ['P', '`a` (a `Promise`)'],
+          ['`S`', '`a` (a symbol)'],
+          ['`S`', '`a` (a symbol)'],
+          ['`P`', '`a` (a `Promise`)'],
+          ['`S`', '`a` (a symbol)'],
         ]);
         const errors = diags.filter((d) => d.severity === Severity.Error && d.code !== 'data-only-types-non-data');
         expect(errors, JSON.stringify(errors, null, 2)).toHaveLength(0);
