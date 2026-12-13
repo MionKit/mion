@@ -196,9 +196,9 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	var restore strings.Builder
 	restore.WriteString("if (" + restoreObjectGuard(v) + ") {")
 
-	for _, child := range objectMembers(rt) {
-		if signature := ctx.ResolveRef(child); signature != nil && signature.Kind == reflection.KindIndexSignature && signature.Child != nil && !symbolKeyedIndexSignatureDrop(signature, ctx) {
-			indexSignatureValueDrop(signature, ctx.ResolveRef(signature.Child), ctx)
+	for _, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
+		if member.Role == roleIndex && member.Member.Child != nil {
+			reportIndexDrop(member.Member, ctx)
 		}
 	}
 
@@ -316,11 +316,11 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 }
 
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	members := tupleMembers(rt, ctx)
-	if len(members) == 0 {
+	tuple := wireTupleOf(rt, ctx)
+	if len(tuple.Slots) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	reshaped := hasReshapedTupleMember(members, ctx)
+	reshaped := tuple.Reshaped()
 	type slotPlan struct {
 		pos       string
 		optional  bool
@@ -329,10 +329,11 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		childCode string
 		localVar  string
 	}
-	plans := make([]slotPlan, 0, len(members))
+	plans := make([]slotPlan, 0, len(tuple.Slots))
 	anyWork := reshaped
-	for _, member := range members {
-		if member.Child == nil || ctx.ResolveRef(member.Child) == nil {
+	for _, slot := range tuple.Slots {
+		member := slot.Member
+		if slot.Role == slotEmpty {
 			continue
 		}
 		tmpVar := ctx.NextLocalVar("el")
@@ -343,23 +344,17 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		code := strings.TrimSpace(childRT.Code)
-		isRest := isRestTupleMember(member)
-		marker := ""
-		if member.Optional {
+		if slot.Role == slotOptional {
 			anyWork = true
-			marker = "null"
-			if ctx.FixedTuples() {
-				marker = absentMarkerOf(member.Child, ctx)
-			}
 		}
 		if code != "" {
 			anyWork = true
 		}
 		plans = append(plans, slotPlan{
 			pos:       positionStr(member),
-			optional:  member.Optional,
-			rest:      isRest,
-			marker:    marker,
+			optional:  slot.Role == slotOptional,
+			rest:      slot.Role == slotRest,
+			marker:    slot.Absent,
 			childCode: code,
 			localVar:  tmpVar,
 		})
@@ -372,9 +367,9 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 	var body strings.Builder
 	body.WriteString("if (Array.isArray(" + v + ")) {")
 	if reshaped {
-		refused := v + ".length !== " + strconv.Itoa(len(members))
-		if restIndex := tupleRestIndex(members); restIndex >= 0 {
-			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
+		refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
+		if tuple.RestIndex >= 0 {
+			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(tuple.RestIndex) + "])"
 		}
 		body.WriteString("if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
 	}
@@ -384,7 +379,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		if plan.rest {
 			iVar := ctx.NextLocalVar("i")
 			src, start := v, idxLit
-			if ctx.FixedTuples() {
+			if tuple.Fixed {
 				src, start = v+"["+idxLit+"]", "0"
 			}
 			body.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + src + ".length; " + iVar + "++) {")
@@ -397,7 +392,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		}
 		accessor := v + "[" + idxLit + "]"
 		if plan.optional {
-			if !ctx.FixedTuples() {
+			if !tuple.Fixed {
 				body.WriteString("if (" + v + ".length > " + idxLit + ") {")
 			}
 			if plan.childCode == "" {
@@ -405,7 +400,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			} else {
 				body.WriteString("if (" + accessor + " === " + plan.marker + ") {" + outVar + ".push(undefined);} else {let " + plan.localVar + " = " + accessor + ";if (" + plan.localVar + " !== undefined) {" + terminated(plan.childCode) + "}" + outVar + ".push(" + plan.localVar + ");}")
 			}
-			if !ctx.FixedTuples() {
+			if !tuple.Fixed {
 				body.WriteString("}")
 			}
 			continue
@@ -424,9 +419,9 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		}
 	}
 	// Keep trailing extra items on non-reshaped tuples so validation sees the wrong length.
-	if !reshaped && tupleRestIndex(members) < 0 {
+	if !reshaped && tuple.RestIndex < 0 {
 		iVar := ctx.NextLocalVar("i")
-		body.WriteString("for (let " + iVar + " = " + strconv.Itoa(len(members)) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + outVar + ".push(" + v + "[" + iVar + "]);}")
+		body.WriteString("for (let " + iVar + " = " + strconv.Itoa(len(tuple.Slots)) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + outVar + ".push(" + v + "[" + iVar + "]);}")
 	}
 	body.WriteString(v + " = " + outVar + ";}")
 	return RTCode{Code: body.String(), Type: CodeS}
@@ -437,10 +432,10 @@ func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection
 	var live []*reflection.RunType
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
-		if resolved == nil || resolved.Kind != reflection.KindIndexSignature || resolved.Child == nil || isSymbolKeyedIndexSig(resolved, ctx) {
+		if resolved == nil || resolved.Kind != reflection.KindIndexSignature || resolved.Child == nil || wireIndexSkipped(resolved, ctx) {
 			continue
 		}
-		if value := ctx.ResolveRef(resolved.Child); value == nil || isCallableValue(value, ctx) {
+		if ctx.ResolveRef(resolved.Child) == nil {
 			continue
 		}
 		live = append(live, resolved)

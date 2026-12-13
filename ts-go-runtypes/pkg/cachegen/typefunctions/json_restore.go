@@ -206,8 +206,8 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 			parts = append(parts, childRT.Code)
 		}
 	}
-	members := tupleMembers(rt, ctx)
-	if !hasReshapedTupleMember(members, ctx) {
+	tuple := wireTupleOf(rt, ctx)
+	if !tuple.Reshaped() {
 		// its JSON is its value, so validation refuses another length
 		if len(parts) == 0 {
 			return RTCode{Code: "", Type: CodeS}
@@ -219,9 +219,9 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		return RTCode{Code: guard + strings.Join(parts, ";") + "}", Type: CodeS}
 	}
 	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
-	refused := v + ".length !== " + strconv.Itoa(len(members))
-	if restIndex := tupleRestIndex(members); restIndex >= 0 {
-		refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
+	refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
+	if tuple.RestIndex >= 0 {
+		refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(tuple.RestIndex) + "])"
 		parts = append(parts, unfoldTupleRest(v, ctx))
 	}
 	check := "if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");"
@@ -284,13 +284,9 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	if childRT.Type == CodeNS {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	if rt.Optional {
+	if slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx); slot.Role == slotOptional {
 		// The child transform runs only on a present value.
-		marker := "null"
-		if ctx.FixedTuples() {
-			marker = absentMarkerOf(rt.Child, ctx)
-		}
-		optionalCode := "if (" + accessor + " === " + marker + ") {" + accessor + " = undefined}"
+		optionalCode := "if (" + accessor + " === " + slot.Absent + ") {" + accessor + " = undefined}"
 		if childRT.Code == "" {
 			return RTCode{Code: optionalCode, Type: CodeS}
 		}
