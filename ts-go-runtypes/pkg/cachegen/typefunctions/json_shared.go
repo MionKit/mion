@@ -63,33 +63,28 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 	return false
 }
 
-// passesNullPlaceholder reports a fixedTuples root params slot that cannot hold null: a batch `null` passes instead
-// of throwing, the server writes the mapped value. Without fixedTuples the client sends plain wire form instead.
-func passesNullPlaceholder(child *reflection.RunType, ctx *EmitContext) bool {
-	return ctx.FixedTuples() && !acceptsNull(child, ctx, map[*reflection.RunType]bool{})
-}
-
-// placeholderRefs types a fixedTuples root tuple's encoder input and wire with `null |` on each slot where
-// passesNullPlaceholder holds, so a typed encoder takes the batch placeholder as is. Plain refs for any other root.
+// placeholderRefs types a fixedTuples root tuple's encoder input and wire with `null |` on each BatchNull slot
+// (wireTupleSlot), so a typed encoder takes the batch placeholder as is. Plain refs for any other root.
 func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	refs := refsOf(rt.ID)
 	root := ctx.ResolveRef(rt)
 	if !ctx.FixedTuples() || rt.ID == "" || root == nil || root.Kind != reflection.KindTuple {
 		return refs
 	}
-	members := tupleMembers(root, ctx)
-	restIndex := tupleRestIndex(members)
+	tuple := wireTupleOf(root, ctx)
+	restIndex := tuple.RestIndex
 	// Indexed access past a middle rest names the rest's type, not the trailing slot's.
-	if restIndex >= 0 && restIndex != len(members)-1 {
+	if tuple.MiddleRest() {
 		return refs
 	}
-	inputs := make([]string, 0, len(members))
-	wires := make([]string, 0, len(members))
+	inputs := make([]string, 0, len(tuple.Slots))
+	wires := make([]string, 0, len(tuple.Slots))
 	placeholders := false
-	for i, member := range members {
+	for i, slot := range tuple.Slots {
+		member := slot.Member
 		input := TypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
 		wire := WireTypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
-		takesNull := member.Child != nil && ctx.ResolveRef(member.Child) != nil && passesNullPlaceholder(member.Child, ctx)
+		takesNull := slot.Role != slotEmpty && slot.BatchNull
 		if takesNull {
 			placeholders = true
 			input = "null | " + input
