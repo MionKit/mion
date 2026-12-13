@@ -374,29 +374,43 @@ export const _vv = createValidateFn(s);
     }
   );
 
+  // Paired call shapes: the static and the value site must both drop `a` with its reason, never refuse the root.
+  const expectDeepDrop = async (source: string) => {
+    const sources = {'structural-prop.ts': source};
+    await withInlineSources(sources, async ({client}) => {
+      const response = await client.scanFiles(Object.keys(sources), {
+        includeEntryModules: true,
+      });
+      const diags = runtypeDiagsOf(response);
+      const drop = diags.find((diag) => diag.code === 'json-prepare-non-data-property-dropped');
+      expect(drop?.args, JSON.stringify(diags, null, 2)).toEqual(['a', 'holds a symbol']);
+      expect(
+        diags.some((diag) => diag.code.endsWith('-root')),
+        'no root error once the property drops'
+      ).toBe(false);
+    });
+  };
+
   register(
-    'drops (`-non-data-property-dropped` with its reason, no root error) a property holding non-data deeper inside (F3)',
+    'drops (`-non-data-property-dropped` with its reason, no root error) a property holding non-data deeper inside (F3, static)',
     async () => {
       // A symbol in an array slot leaves the array no data, so the property is dropped like `a: symbol` and the
       // note says why. DataOnly keeps it as `never[]`: the wire the encoders write wins.
-      const sources = {
-        'structural-prop.ts': `import {createJsonEncoderFn} from '@mionjs/run-types';
+      await expectDeepDrop(`import {createJsonEncoderFn} from '@mionjs/run-types';
 interface S { a: symbol[]; b: number; }
 export const _e = createJsonEncoderFn<S>(undefined, {strategy: 'mutate'});
-`,
-      };
-      await withInlineSources(sources, async ({client}) => {
-        const response = await client.scanFiles(Object.keys(sources), {
-          includeEntryModules: true,
-        });
-        const diags = runtypeDiagsOf(response);
-        const drop = diags.find((d) => d.code === 'json-prepare-non-data-property-dropped');
-        expect(drop?.args, JSON.stringify(diags, null, 2)).toEqual(['a', 'holds a symbol']);
-        expect(
-          diags.some((d) => d.code.endsWith('-root')),
-          'no root error once the property drops'
-        ).toBe(false);
-      });
+`);
+    }
+  );
+
+  register(
+    'drops (`-non-data-property-dropped` with its reason, no root error) a property holding non-data deeper inside (F3, value)',
+    async () => {
+      await expectDeepDrop(`import {createJsonEncoderFn} from '@mionjs/run-types';
+interface S { a: symbol[]; b: number; }
+const s: S = {a: [], b: 1};
+export const _e = createJsonEncoderFn(s, {strategy: 'mutate'});
+`);
     }
   );
 

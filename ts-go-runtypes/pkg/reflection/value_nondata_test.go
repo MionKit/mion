@@ -87,18 +87,18 @@ func TestValueNonData_CycleIsData(t *testing.T) {
 func TestAllSkippedParts(t *testing.T) {
 	sym := &RunType{Kind: KindSymbol}
 	fn := &RunType{Kind: KindFunction}
-	a := &RunType{Kind: KindPropertySignature, Name: "a", Child: sym}
+	symbolProp := &RunType{Kind: KindPropertySignature, Name: "a", Child: sym}
 	never := &RunType{Kind: KindPropertySignature, Name: "n", Child: &RunType{Kind: KindNever}}
 	method := &RunType{Kind: KindMethodSignature, Name: "run"}
-	object := &RunType{Kind: KindObjectLiteral, Children: []*RunType{a, never, method}}
-	if got := AllSkippedParts(object, nil); !slices.Equal(got, []*RunType{a, method}) {
+	object := &RunType{Kind: KindObjectLiteral, Children: []*RunType{symbolProp, never, method}}
+	if got := AllSkippedParts(object, nil); !slices.Equal(got, []*RunType{symbolProp, method}) {
 		t.Errorf("object parts = %v, want `a` and the method (a never member is not a value drop)", got)
 	}
 	union := &RunType{Kind: KindUnion, Children: []*RunType{sym, fn}}
 	if got := AllSkippedParts(union, nil); !slices.Equal(got, []*RunType{sym, fn}) {
 		t.Errorf("union parts = %v, want both arms", got)
 	}
-	if got := AllSkippedParts(&RunType{Kind: KindObjectLiteral, Children: []*RunType{a, {Kind: KindPropertySignature, Name: "b", Child: &RunType{Kind: KindString}}}}, nil); got != nil {
+	if got := AllSkippedParts(&RunType{Kind: KindObjectLiteral, Children: []*RunType{symbolProp, {Kind: KindPropertySignature, Name: "b", Child: &RunType{Kind: KindString}}}}, nil); got != nil {
 		t.Errorf("object with data parts = %v, want nil", got)
 	}
 }
