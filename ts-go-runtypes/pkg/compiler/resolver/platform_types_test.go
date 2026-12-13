@@ -18,7 +18,6 @@ import {EventEmitter} from 'events';
 import {Dto} from 'dto-lib';
 `
 
-// platformTypedSite calls the validate, encode and decode factories on siteType, in the static or value shape.
 func platformTypedSite(siteType string, valueShape bool) string {
 	if valueShape {
 		return platformTypedImports + "declare const value: " + siteType + ";\n" +
@@ -29,7 +28,6 @@ func platformTypedSite(siteType string, valueShape bool) string {
 		"export const enc = createJsonEncoderFn<" + siteType + ">();\nexport const dec = createJsonDecoderFn<" + siteType + ">();\n"
 }
 
-// platformTypedScan scans source with typed emit and returns the response.
 func platformTypedScan(t *testing.T, types []string, source string) protocol.Response {
 	t.Helper()
 	sources := corpusSources()
@@ -97,7 +95,6 @@ func assertFieldAbsent(t *testing.T, label string, response protocol.Response) {
 	}
 }
 
-// shapeLabel names the call shape in a failure.
 func shapeLabel(valueShape bool) string {
 	if valueShape {
 		return "value"

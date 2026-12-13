@@ -235,9 +235,8 @@ func indexSigValueID(rt *reflection.RunType, ctx *EmitContext) string {
 	return value.ID
 }
 
-// jsonStringifyLeaks: `JSON.stringify` leaves out only functions and symbols; any other dropped value (a Promise, a
-// RegExp, a binary view, an array, Set or object holding no data) it writes, as `{}` or `[null]`. Mutate stringifies
-// the live object, so it must `delete` those to match the clone / direct data-only projection.
+// jsonStringifyLeaks: `JSON.stringify` omits functions and symbols but writes other dropped values as `{}` or `[null]`.
+// Mutate stringifies the live object, so it must `delete` those to match the clone / direct data-only projection.
 func jsonStringifyLeaks(resolved *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if resolved == nil {
 		return false

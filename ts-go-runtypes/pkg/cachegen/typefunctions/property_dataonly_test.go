@@ -167,8 +167,8 @@ func TestF3_DroppedPropertyKeepsSiblings(t *testing.T) {
 	}
 }
 
-// A property whose value holds a symbol deeper inside (symbol[]) is dropped with the `-non-data-property-dropped`
-// warning, like `{a: symbol}`; no root error fires. Map<string,symbol> / Set<symbol> / `[number, symbol]` behave the same.
+// `a: symbol[]` drops with the `-non-data-property-dropped` warning, like `{a: symbol}`, and no root error fires.
+// Map<string,symbol> / Set<symbol> / `[number, symbol]` behave the same.
 func TestF3_NestedNonDataPropertyDrops(t *testing.T) {
 	for _, fam := range allSerdeFamilies {
 		symArr := &reflection.RunType{ID: "sarr", Kind: reflection.KindArray, Child: makeRef("sym")}

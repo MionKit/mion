@@ -44,7 +44,7 @@ import "encoding/json"
 // v26 restores a bigint only from its digit string: a v25 decoder still turns a JSON number into a bigint.
 // v27 lets a root params slot pass a batch null placeholder and adds the fixedTuples wire: a v26 entry differs from a cold walk.
 // v28 lists cross-family lookups in a fn entry's rtDependencies slot and stores the tuple tail unholed (Args).
-// v29 skips values holding non-data deeper inside and throws at an all-skipped root: a v28 entry differs from a cold walk.
+// v29 skips values holding nested non-data and throws at an all-skipped root: a v28 entry differs from a cold walk.
 const FormatVersion = 29
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.

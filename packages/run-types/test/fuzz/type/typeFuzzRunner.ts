@@ -639,8 +639,7 @@ export function dataOnlyViolations(compiled: CompiledType, seed: number, drawn =
   if (root) return [root];
   // A throwing T has no data validator to compare, and DataOnly keeps a propagating slot T refuses (`{a: symbol[]}`).
   if (typeThrows || derefKind(dataOnlyRoot) === RunTypeKind.never) return [];
-  // Known gap: every family drops a value holding non-data deeper inside, DataOnly keeps it (dataOnlyOracle.ts header).
-  // The members check skips only those paths; a whole drawn value holds them, so the answers check skips the type.
+  // Known gap (dataOnlyOracle.ts header): the members check skips only gap paths, the answers check any type holding one.
   const gaps = heldNonDataGaps(typeRoot, resolve);
   const out: Violation[] = [];
   const validateDataOnly = compiled.wired.validateDataOnly as ((input: unknown) => unknown) | undefined;
