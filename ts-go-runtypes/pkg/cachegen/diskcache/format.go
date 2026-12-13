@@ -45,7 +45,9 @@ import "encoding/json"
 // v27 lets a root params slot pass a batch null placeholder and adds the fixedTuples wire: a v26 entry differs from a cold walk.
 // v28 lists cross-family lookups in a fn entry's rtDependencies slot and stores the tuple tail unholed (Args).
 // v29 skips values holding nested non-data and throws at an all-skipped root: a v28 entry differs from a cold walk.
-const FormatVersion = 29
+// v30 makes every strategy write the same data (union @nonEnumerable keys, middle-rest tuples, Object.prototype names,
+// compact optionals with no free marker): a v29 entry differs from a cold walk.
+const FormatVersion = 30
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

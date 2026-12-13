@@ -86,6 +86,8 @@ type FlatMergedProp struct {
 	Candidates           []FlatPropCandidate
 	// Placeholder is the positional slot's absent marker (mergedSlotAbsentMarker), empty when Required or keyed.
 	Placeholder string
+	// EnumGuard: a member declares the key guarded (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
+	EnumGuard bool
 }
 
 type FlatPropCandidate struct {
@@ -408,12 +410,14 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 					Name:       prop.Name,
 					IsSafeName: prop.IsSafeName,
 					Candidates: []FlatPropCandidate{candidate},
+					EnumGuard:  member.EnumGuard,
 				})
 				presentInMember[prop.Name] = make([]bool, len(objectMembers))
 				presentInMember[prop.Name][memberIdx] = true
 				continue
 			}
 			presentInMember[prop.Name][memberIdx] = true
+			merged[idx].EnumGuard = merged[idx].EnumGuard || member.EnumGuard
 			candidates := merged[idx].Candidates
 			skip := false
 			for k, existing := range candidates {

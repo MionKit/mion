@@ -928,10 +928,10 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 		}
 		if layout.PositionalMerged {
 			// A positional slot cannot drop its key: a missing or foreign value writes the placeholder.
-			// `constructor` is own-enumerable yet maybe `undefined`, so presence tests both.
+			// A guarded key is own-enumerable yet maybe `undefined`, so presence tests both.
 			present := accessor + " !== undefined"
-			if isInheritedPropertyName(mp.Name) {
-				present = namedPropertyPresenceTest(mp.Name, vObj, accessor) + " && " + present
+			if mp.EnumGuard {
+				present = propertyIsEnumerableGuard(vObj, mp.Name) + " && " + present
 			}
 			if presenceGuard != "" {
 				present += " && (" + presenceGuard + ")"
@@ -942,14 +942,18 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 			slots = append(slots, propExpr)
 			continue
 		}
-		props = append(props, safePropEmit{
+		prop := safePropEmit{
 			name:          mp.Name,
 			isSafeName:    mp.IsSafeName,
 			optional:      optional,
 			accessor:      accessor,
 			expr:          propExpr,
 			presenceGuard: presenceGuard,
-		})
+		}
+		if mp.EnumGuard {
+			prop.ownGuard = propertyIsEnumerableGuard(vObj, mp.Name)
+		}
+		props = append(props, prop)
 	}
 	if layout.PositionalMerged {
 		objLit = "[" + strings.Join(slots, ",") + "]"

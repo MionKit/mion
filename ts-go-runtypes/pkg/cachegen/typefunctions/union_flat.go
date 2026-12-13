@@ -135,10 +135,13 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 				continue
 			}
 			// A Required prop is present once the outer object-type gate passes, so it skips the guard.
-			if mp.Required {
+			switch {
+			case mp.Required:
 				propParts = append(propParts, propCode)
-			} else {
-				propParts = append(propParts, "if ("+namedPropertyPresenceTest(mp.Name, v, accessor)+") {"+propCode+"}")
+			case mp.EnumGuard:
+				propParts = append(propParts, "if ("+propertyIsEnumerableGuard(v, mp.Name)+") {"+propCode+"}")
+			default:
+				propParts = append(propParts, "if ("+accessor+" !== undefined) {"+propCode+"}")
 			}
 		}
 		body := joinSemicolons(append([]string{emitUnionAccessorCopy(layout, v, ctx)}, propParts...)...)
