@@ -84,7 +84,7 @@ func mergedPropSurvivingGuard(mp FlatMergedProp, accessor string, ctx *EmitConte
 // `[memberIndex, v]` when layout.AtomicNeedsTuple.
 // The wrap is all-or-nothing, so the decoder either unwraps unconditionally or is identity.
 func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	layout := buildFlatLayout(rt, ctx)
+	layout := wireUnionOf(rt, ctx, wireKeyed)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -263,7 +263,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 // `[idx, …]` atomic) or the whole union round-trips raw and the decoder is identity, so the compile-time
 // decision alone tells the decoder which shape to expect.
 func emitUnionRestoreFromJsonFlat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitUnionRestoreFromJsonFlatLayout(rt, ctx, v, buildFlatLayout(rt, ctx))
+	return emitUnionRestoreFromJsonFlatLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
 
 // emitUnionRestoreFromJsonFlatLayout is the decode body over a caller-built
