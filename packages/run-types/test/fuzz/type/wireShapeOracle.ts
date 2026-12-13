@@ -4,12 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createJsonEncoderFn} from '@mionjs/run-types';
-import {generateModules, makeTypeCheckDir, onDisk, openClient} from './typeFuzzHarness.ts';
+import {generateModules, makeTypeCheckDir, openClient, writeTypedModule} from './typeFuzzHarness.ts';
 import {evalEntryModules} from '../../../../devtools/test/helpers/inline.ts';
-import {stripTypeScript, strictestTypeCheck} from '../../../../devtools/test/helpers/typedEmit.ts';
+import {strictestTypeCheck} from '../../../../devtools/test/helpers/typedEmit.ts';
 
 /** The type id an entry key names: `tx9T_zJGHSF7` → `zJGHSF7`. **/
-export function typeIdOfEntry(entryKey: string): string {
+function typeIdOfEntry(entryKey: string): string {
   const at = entryKey.indexOf('_');
   if (at < 0) throw new Error(`entry key '${entryKey}' names no type id`);
   return entryKey.slice(at + 1);
@@ -75,13 +75,8 @@ export async function checkWireShapes(cases: readonly WireShapeCase[], target?: 
       }
       const stripped: Record<string, string> = {};
       for (const [name, code] of Object.entries(modules)) {
-        const file = path.join(caseDir, `${name}.ts`);
-        fs.mkdirSync(path.dirname(file), {recursive: true});
-        fs.writeFileSync(file, onDisk(name, code));
-        if (!name.startsWith('t/') && !name.startsWith('w/'))
-          stripped[name] = stripTypeScript(code)
-            .replace(/^import type [^\n]*\n/gm, '')
-            .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');
+        const js = writeTypedModule(caseDir, name, code);
+        if (js !== null) stripped[name] = js;
       }
       const tuples = evalEntryModules(stripped);
       const encoders = ['jeCL', 'jeMU'].flatMap((tag) => {

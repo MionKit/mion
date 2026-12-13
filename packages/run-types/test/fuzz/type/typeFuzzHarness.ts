@@ -26,7 +26,8 @@ import {
   hasBinary,
 } from '../../../../devtools/test/helpers/inline.ts';
 import {Severity, type Diagnostic, type Site} from '../../../../devtools/src/core/protocol.ts';
-import {mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync} from 'node:fs';
+import {stripTypeScript} from '../../../../devtools/test/helpers/typedEmit.ts';
+import {mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
 import type {FuzzTarget} from '../value/fuzzOracle.ts';
@@ -60,6 +61,18 @@ export function onDisk(name: string, source: string): string {
     return `from '${relative}.ts'`;
   });
 }
+
+/** Writes a typed module under `dir` for the type check; an entry module also comes back as JS, ready to eval. **/
+export function writeTypedModule(dir: string, name: string, code: string): string | null {
+  const file = path.join(dir, `${name}.ts`);
+  mkdirSync(path.dirname(file), {recursive: true});
+  writeFileSync(file, onDisk(name, code));
+  if (name.startsWith('t/') || name.startsWith('w/')) return null;
+  return stripTypeScript(code)
+    .replace(/^import type [^\n]*\n/gm, '')
+    .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');
+}
+
 function readSrcTree(dir: string, prefix: string, into: Record<string, string>): void {
   for (const entry of readdirSync(dir, {withFileTypes: true})) {
     const abs = path.join(dir, entry.name);
