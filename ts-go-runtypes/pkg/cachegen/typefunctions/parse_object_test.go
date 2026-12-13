@@ -554,6 +554,9 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 		"pUnk":  {ID: "pUnk", Kind: reflection.KindPropertySignature, Name: "p0", IsSafeName: true, Child: makeRef("unk")},
 		"pUnd":  makeProp("pUnd", "u", "undef", false),
 		"pNum":  makeProp("pNum", "n", "num", false),
+		"str":   {ID: "str", Kind: reflection.KindString},
+		"uStr":  {ID: "uStr", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("undef")}},
+		"pUStr": makeProp("pUStr", "s", "uStr", false),
 	}
 	cases := []struct {
 		name      string
@@ -563,6 +566,8 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 		{"unknown key", []string{"pUnk", "pNum"}, false},
 		{"undefined key", []string{"pUnd", "pNum"}, false},
 		{"no droppable key", []string{"pNum"}, true},
+		// string | undefined is written as a tuple, so JSON keeps its key.
+		{"enveloped union key", []string{"pUStr", "pNum"}, true},
 	}
 	emitters := map[string]Emitter{
 		"clone":  ParseStrictEmitter{ParseEmitter{strategy: parseStrategyClone}},
