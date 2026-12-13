@@ -15,7 +15,7 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
 - Checker-side twins: `detectSilentAnyInGraph` (resolver, over `*checker.Type`), `marker.EachWrittenTypeRef`
   (written syntax, follows each reference into the declaration it names).
 - Hand-rolled `for _, child := range node.Children` in a new pass = the bug.
-- Two exceptions, each mirroring per-kind arms elsewhere, so each stays per-kind:
+- Three exceptions, each mirroring per-kind arms elsewhere, so each stays per-kind:
   - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's arms);
   - `NonDataPositions` ([nondata_positions.go](nondata_positions.go)): DataOnly's mapped slots only, never a parent
     interface, type argument, parameter or pattern-keyed value. Its arm test runs every row.
@@ -43,8 +43,9 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
 
 - `reflection.NonDataOf` ([nondata.go](nondata.go)) = the Go mirror of `DataOnly<T>`.
 - `reflection.ValueNonData` = how every emitter treats a whole value, built on `NonDataOf` leaves: a value holding
-  non-data deeper inside, an object or union with nothing left to write. Emitters read it via `isStrippedUnionMember`.
-- Strip checks, root codes, JSON noop / compat / safe-to-share shortcuts and the wire `NotSupported` flag all read it.
+  non-data deeper inside, an object or union with nothing left to write.
+- Strip checks, root codes, JSON noop / compat / safe-to-share shortcuts and the wire `NotSupported` flag all read
+  `ValueNonData` via `isStrippedUnionMember` (removeUnknownKeys under JS: `NonDataOf` leaves only).
 - Hand-written kind test in an emitter or a shortcut = the bug.
 - `nondata_agreement_test.go` in [cachegen/typefunctions](../cachegen/typefunctions/) fails when a kind has no row
   or a family's root disagrees.
