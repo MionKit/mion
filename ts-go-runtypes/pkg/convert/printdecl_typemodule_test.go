@@ -1,6 +1,7 @@
 package convert_test
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -279,15 +280,20 @@ export type Opt = {id?: string; [k: `+"`d_${string}`"+`]: boolean};
 }
 
 // TestTypeModulePrinter_DropsValueHoldingNonDataInside: a member whose value holds non-data deeper inside is left
-// out, as the decoders and the wire type leave it out; an index signature and a data member stay.
+// out, as the decoders and the wire type leave it out, and so is such a union option; data members stay.
 func TestTypeModulePrinter_DropsValueHoldingNonDataInside(t *testing.T) {
 	const source = `
 export interface Inner { s: symbol }
-export interface Holder { a: string; tags: symbol[]; inner: Inner; byId: Map<string, () => void> }
+export interface Holder { a: string; tags: symbol[]; inner: Inner; byId: Map<string, () => void>; u: symbol[] | string }
 export type H = Holder;
 `
 	roots, modules := typeModules(t, source, "H")
-	if got := modules[roots["H"]]; got != "{a: string}" {
-		t.Errorf("holder module = %q, want only the data member", got)
+	holder := modules[roots["H"]]
+	union := regexp.MustCompile(`^\{a: string; u: T_(\S+)\}$`).FindStringSubmatch(holder)
+	if union == nil {
+		t.Fatalf("holder module = %q, want only a and u", holder)
+	}
+	if got := modules[union[1]]; got != "string" {
+		t.Errorf("union module = %q, want only its data option", got)
 	}
 }
