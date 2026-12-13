@@ -611,6 +611,7 @@ const JS_ONLY_FILES = [
   {file: 'features/parseFailureFromScriptc.test.ts', reason: 'reads the pinned scriptc version from the root package.json via node:fs'},
   {file: 'features/precompiledLibraryDedupe.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
   {file: 'features/publicCompiledFnExports.test.ts', reason: 'tests new Function code reconstruction and Function.prototype.toString()'},
+  {file: 'features/uniqueItemsMockCallables.test.ts', reason: 'mocks callables, which scriptc does not support'},
   {file: 'features/temporalDtsGuard.test.ts', reason: 'reads published dist/**/*.d.ts files from disk via node:fs'},
   {file: 'features/typedPureFnModules.integration.test.ts', reason: 'spawns mion compile and tsc over temp files'},
   {file: 'features/unsupported-conversion.test.ts', reason: 'spawns mion convert subprocesses over temp files'},
