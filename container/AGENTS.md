@@ -35,9 +35,7 @@ Claude cloud sessions, CI, any host with podman. NEVER conclude "containers can'
   `MION_WEBSITE_BASE_IMAGE=mirror.gcr.io/library/node:26-trixie`. Same config digest, same image; build AND push.
 - Downloads inside the build fail (`curl` exit 7, `apt-get` cannot connect)? Egress proxy listens on `127.0.0.1`,
   unreachable from a build netns → `MION_WEBSITE_BUILD_NETWORK=host`.
-- Running behind that proxy too (cloud sessions): add `MION_WEBSITE_RUN_NETWORK=host` and
-  `MION_WEBSITE_CA_CERT=<proxy CA bundle>`. Host network drops `-p`: servers listen on the host port itself.
-  The e2e registry then only runs on 4873.
+- Running behind it too: add `MION_WEBSITE_RUN_NETWORK=host` + `MION_WEBSITE_CA_CERT=<proxy CA bundle>`.
 - arm64 half of a push dies early (`exit status 255` on an innocuous step like `update-ca-certificates`)?
   `container push` always builds `linux/amd64,linux/arm64`. An x86 box with no emulator fails on the first arm64
   binary. Register one, once per boot:
