@@ -5,7 +5,7 @@ status: ready
 created: 2026-12-13
 ---
 
-# DataOnly depth limit: raise it to 10, make it configurable, and report a dev-error past it
+# DataOnly depth limit: raise it to 12, make it configurable, and report a dev-error past it
 
 ## Intent
 
@@ -22,19 +22,25 @@ sure is configurable by passing a flag to generateXfn. but lets throw a dev erro
 
 ## Direction
 
-- Default budget 10, in one place on each side. On the TS side, `_DataOnlyDepth` and the default `Depth` move to 10.
+- Default budget 12 (owner, 2026-12-13; first asked for 10), in one place on each side. On the TS side,
+  `_DataOnlyDepth` and the default `Depth` move to 12.
   On the Go side, `dataOnlyDepth` reads the same value, passed in rather than a constant. This is an owner-approved
   change to `DataOnly`. Measure type-check cost before and after with the existing DataOnly budget harness
   (`test/types/dataonlyHarness.ts`) and put the numbers in the PR.
 - Configurable per call: the type-function factories accept the comptime option `{dataOnlyDepth: N}`. The compiler
   reads it, and the factory's return type uses the same depth, through a literal number type parameter passed to
   `DataOnly<T, D>`. Range 1..20 (`_DataOnlyDepth` grows to 20 entries); out of range is a dev-error at the call.
-  No project-wide tsconfig setting: the per-call option is the only override, and the default is 10.
+  No project-wide tsconfig setting: the per-call option is the only override, and the default is 12.
 - New dev-error (add-diagnostic skill), always on, independent of the `onlyDataTypes` flag (the owner rule: behaviour
   and errors must not change with that flag): a type-function site whose type holds non-data the budget does not
   reach. The message names the user's type, the path and the depth, and says how to raise the limit. The generated
   code stays the same (dev-error keeps output) and still skips or throws per the non-data rules.
 - `onlyDataTypes` / `NonDataPositions` uses the same configurable budget, so the two never disagree.
+- Lower the compiler's structural walk cap `maxWalkDepth` (`ts-go-runtypes/pkg/cachegen/runtype/typeid/typeid.go`)
+  from 512 to 64 (owner, 2026-12-13). It only stops self-instantiating generics, whose static graph never closes
+  (`marker-self-instantiating-generic` / `marker-type-too-deep`); recursive types close their cycle and never reach it.
+  Run the full suites and the type corpora to show no working type hits 64; update the cap's comment and the docs
+  that state the number.
 - Docs: the DataOnly / non-data section of the run-types guide states the limit, the option and the error.
 
 ## Owner decisions (2026-12-13)
@@ -49,9 +55,10 @@ sure is configurable by passing a flag to generateXfn. but lets throw a dev erro
 
 ## Done when
 
-- Default 10 on both sides; the per-call option changes both the compiler walk and the factory's return type.
-- The dev-error fires past the budget whatever the `onlyDataTypes` setting, and is tested at depth 9/10/11, with the
+- Default 12 on both sides; the per-call option changes both the compiler walk and the factory's return type.
+- The dev-error fires past the budget whatever the `onlyDataTypes` setting, and is tested at depth 11/12/13, with the
   option set and unset.
 - DataOnly compile tests (`dataonly.compile.test.ts`) pass at the new budget; type-check cost measured.
 - Plain JS output byte-identical (diagnostics only).
+- `maxWalkDepth` is 64; the existing too-deep and self-instantiating tests pass; no suite type hits it.
 - Simplify-docs and simplify-comments passes, each its own commit.
