@@ -17,5 +17,7 @@ export const routes = {
   throwsInstead: mion.route((_ctx, name: string): string => {
     throw new Error(`no hello for ${name}`);
   }),
+  // `Error` is no data either; this caveat targets rpc-handler-returns-non-rpc-error only.
+  // @mion-expect-error data-only-types-non-data
   plainError: mion.route((_ctx, name: string): string | Error => new Error(name)),
 };
