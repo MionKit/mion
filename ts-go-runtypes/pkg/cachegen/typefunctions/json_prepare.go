@@ -183,24 +183,22 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bo
 	}
 	var parts []string
 	var indexSigs []*reflection.RunType
-	for _, child := range objectMembers(rt) {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil {
+	children := objectMembers(rt)
+	for i, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
+		switch member.Role {
+		case roleSkip:
+			if member.Member == nil {
+				continue
+			}
+		case roleIndex:
+			indexSigs = append(indexSigs, member.Member)
+			continue
+		case roleStatic, roleMethod:
+			reportMemberDrop(member, ctx)
 			continue
 		}
-		if resolved.IsStatic {
-			ctx.EmitDiagnosticSlot(SlotStaticDropped, memberLabel(resolved))
-			continue
-		}
-		if isMethodMember(resolved.Kind) {
-			ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(resolved))
-			continue
-		}
-		if resolved.Kind == reflection.KindIndexSignature {
-			indexSigs = append(indexSigs, resolved)
-			continue
-		}
-		childRT := ctx.CompileChild(child, CodeS)
+		// A stripped prop still compiles: the property emit reports it and deletes a value JSON.stringify would leak.
+		childRT := ctx.CompileChild(children[i], CodeS)
 		if childRT.Type == CodeNS {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -303,11 +301,14 @@ func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v string, restore bool) RTCode {
 	var live []*reflection.RunType
 	for _, sig := range sigs {
-		if sig == nil || sig.Child == nil || symbolKeyedIndexSignatureDrop(sig, ctx) {
+		if sig == nil || sig.Child == nil {
 			continue
 		}
-		resolved := ctx.ResolveRef(sig.Child)
-		if resolved == nil || indexSignatureValueDrop(sig, resolved, ctx) {
+		if wireIndexSkipped(sig, ctx) {
+			reportIndexDrop(sig, ctx)
+			continue
+		}
+		if ctx.ResolveRef(sig.Child) == nil {
 			continue
 		}
 		live = append(live, sig)
@@ -381,10 +382,8 @@ func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string)
 		return RTCode{Code: "", Type: CodeS}
 	}
 	var parts []string
-	if ctx.FixedTuples() {
-		if restIndex := tupleRestIndex(tupleMembers(rt, ctx)); restIndex >= 0 {
-			parts = append(parts, foldTupleRest(v, restIndex))
-		}
+	if tuple := wireTupleOf(rt, ctx); tuple.Fixed && tuple.RestIndex >= 0 {
+		parts = append(parts, foldTupleRest(v, tuple.RestIndex))
 	}
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
@@ -437,10 +436,10 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	if placeholder && childRT.Code != "" {
 		childRT.Code = "if (" + accessor + " !== null) {" + childRT.Code + "}"
 	}
-	if rt.Optional {
-		optionalCode := "if (" + accessor + " === undefined) {if (" + v + ".length > " + idxLit + ") " + accessor + " = null}"
+	if slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx); slot.Role == slotOptional {
+		optionalCode := "if (" + accessor + " === undefined) {if (" + v + ".length > " + idxLit + ") " + accessor + " = " + slot.Absent + "}"
 		if ctx.FixedTuples() {
-			optionalCode = "if (" + accessor + " === undefined) {" + accessor + " = " + absentMarkerOf(rt.Child, ctx) + "}"
+			optionalCode = "if (" + accessor + " === undefined) {" + accessor + " = " + slot.Absent + "}"
 		}
 		if childRT.Code == "" {
 			return RTCode{Code: optionalCode, Type: CodeS}
