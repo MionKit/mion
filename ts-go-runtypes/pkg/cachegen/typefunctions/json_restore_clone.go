@@ -163,7 +163,7 @@ func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
 }
 
 func restoreShapeInitCast(rt *reflection.RunType, ctx *EmitContext, records bool) string {
-	if !canTypeRestoreShape(rt, ctx, records) || !hasOptionalConstructorProp(rt, ctx) {
+	if !canTypeRestoreShape(rt, ctx, records) || !hasOptionalInheritedProp(rt, ctx) {
 		return ""
 	}
 	return ctx.walker.tsAnn(" as unknown as " + restoreObjectTypeRef(rt, ctx))

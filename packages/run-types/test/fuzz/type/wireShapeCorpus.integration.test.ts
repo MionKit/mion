@@ -100,6 +100,12 @@ const CORPUS: (WireShapeCase & {noScriptc?: true})[] = [
     type: "{kind: 'a';\n/** @nonEnumerable */\nhidden?: string} | {kind: 'b'; n: Date}",
     values: () => [{kind: 'a', hidden: 'h'}, {kind: 'a'}, {kind: 'b', n: date}],
   },
+  {
+    // TypeScript refuses an object literal without the key against `toString?: string`, so only present values.
+    name: 'Object.prototype names',
+    type: '{toString?: string; valueOf?: Date; a: number}',
+    values: () => [{toString: 's', valueOf: date, a: 1}],
+  },
   {name: 'nested arrays', type: '{grid: (number | null)[][]}', values: () => [{grid: [[1, null], []]}]},
 ];
 
