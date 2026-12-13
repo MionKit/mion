@@ -196,6 +196,29 @@ func TestTupleMembers(t *testing.T) {
 	}
 }
 
+func TestTupleSpellable_FollowsTheTSGrammar(t *testing.T) {
+	slot := func(name string, optional bool, flags ...string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Name: name, Optional: optional, Flags: flags, Child: &reflection.RunType{Kind: reflection.KindString}}
+	}
+	w := NewWalk(namingGen{}, nil, "")
+	for name, tc := range map[string]struct {
+		children []*reflection.RunType
+		want     bool
+	}{
+		"required, optional, rest": {[]*reflection.RunType{slot("", false), slot("", true), slot("", false, "rest")}, true},
+		"middle rest":              {[]*reflection.RunType{slot("", false), slot("", false, "rest"), slot("", false)}, true},
+		"leading rest":             {[]*reflection.RunType{slot("", false, "rest"), slot("", false)}, true},
+		"required after optional":  {[]*reflection.RunType{slot("", true), slot("", false)}, false},
+		"optional after rest":      {[]*reflection.RunType{slot("", false, "rest"), slot("", true)}, false},
+		"two rests":                {[]*reflection.RunType{slot("", false, "rest"), slot("", false, "rest")}, false},
+		"partially labeled":        {[]*reflection.RunType{slot("a", false), slot("", false)}, false},
+	} {
+		if got := tupleSpellable(w, &reflection.RunType{Kind: reflection.KindTuple, Children: tc.children}); got != tc.want {
+			t.Errorf("%s: spellable %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestCollectShape_DropsStatics(t *testing.T) {
 	w := NewWalk(namingGen{}, nil, "")
 	shape, err := CollectShape(w, &reflection.RunType{Kind: reflection.KindClass, Children: []*reflection.RunType{

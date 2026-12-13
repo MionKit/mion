@@ -213,6 +213,21 @@ export type Fn = () => void;
 	}
 }
 
+// TestTypeModulePrinter_SymbolLiteralAndMiddleRest: both used to fall back to unknown silently.
+func TestTypeModulePrinter_SymbolLiteralAndMiddleRest(t *testing.T) {
+	roots, modules := typeModules(t, `
+const hello = Symbol('hello');
+export type S = typeof hello;
+export type M = [boolean, ...string[], number];
+`, "S", "M")
+	if got := modules[roots["S"]]; got != "symbol" {
+		t.Errorf("a unique symbol prints as symbol, got %q", got)
+	}
+	if got := modules[roots["M"]]; got != "[boolean, ...string[], number]" {
+		t.Errorf("a middle rest prints as written, got %q", got)
+	}
+}
+
 func TestTypeModulePrinter_DataOnlyClassAccessorsAndAbstract(t *testing.T) {
 	roots, modules := typeModules(t, `
 abstract class Base {
