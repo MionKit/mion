@@ -186,6 +186,32 @@ func TestF3_NestedNonDataPropertyDrops(t *testing.T) {
 	}
 }
 
+// An index signature whose value holds a symbol deeper inside is dropped with the same note, naming the signature
+// as written and why: `{label: string; [key: number]: symbol[]}`.
+func TestF3_NestedNonDataIndexSignatureDrops(t *testing.T) {
+	for _, fam := range allSerdeFamilies {
+		num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+		str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+		symArr := &reflection.RunType{ID: "sarr", Kind: reflection.KindArray, Child: makeRef("sym")}
+		label := &reflection.RunType{ID: "pl", Kind: reflection.KindPropertySignature, Name: "label", Child: makeRef("str")}
+		index := &reflection.RunType{ID: "ix", Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("sarr")}
+		obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pl"), makeRef("ix")}}
+		dump := protocol.Dump{RunTypes: []*reflection.RunType{num, str, mkSym(), symArr, label, index, obj}}
+		out, sink := renderWithDiag(t, dump, fam, "obj")
+		if objFactoryIsAlwaysThrow(out) {
+			t.Errorf("[%s] the object keeps `label` and must not alwaysThrow; got:\n%s", fam, out)
+		}
+		got, ok := findCode(sink, nonSerPropDropCodes[fam])
+		if !ok {
+			t.Errorf("[%s] want the drop warning %s; sink=%+v", fam, nonSerPropDropCodes[fam], sink)
+			continue
+		}
+		if want := []string{"[key: number]", "holds a symbol"}; strings.Join(got.Args, "|") != strings.Join(want, "|") {
+			t.Errorf("[%s] args = %q, want %q", fam, got.Args, want)
+		}
+	}
+}
+
 // allSkippedRootCodes maps each family to its all-members-skipped root error.
 var allSkippedRootCodes = map[string]string{
 	"validate":              diagnostics.CodeVLAllSkippedRoot,

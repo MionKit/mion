@@ -64,6 +64,15 @@ func TestValidateNonDataRoot_Refused(t *testing.T) {
 	}
 }
 
+// A non-data class at the root is named by its class name, not a generic label.
+func TestValidateNonDataRoot_ClassNamedByItsName(t *testing.T) {
+	u8 := &reflection.RunType{ID: "u8", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "Uint8Array"}
+	for fam, code := range map[string]string{"validate": diagnostics.CodeVLNonSerializableRoot, "validationErrors": diagnostics.CodeVENonSerializableRoot} {
+		out, sink := renderWithDiag(t, protocol.Dump{RunTypes: []*reflection.RunType{u8}}, fam, "u8")
+		assertRootRefused(t, fam, "u8", "Uint8Array", code, "Uint8Array", "", out, sink)
+	}
+}
+
 // DataOnly<F[]> is never[]: an array element propagates the refusal to the root, like symbol[].
 func TestValidateNonDataRoot_ArrayElementRefused(t *testing.T) {
 	for _, root := range nonDataRoots() {
