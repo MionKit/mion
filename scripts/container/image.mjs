@@ -408,12 +408,7 @@ export function cmdClean(opts = {}) {
 }
 
 // ── pre-publish e2e registry (verdaccio-in-container) ────────────────────────
-// Start the e2e image running its baked verdaccio (e2e-serve.sh): the mounted
-// tarballs are published to its own :4873, exposed on 127.0.0.1:<port>, and the
-// e2e source is mounted read-only at /e2e-src for the in-container matrix run.
-// The healthcheck flips to `healthy` only after every tarball is published.
-// Returns the coordinates so the caller (scripts/release/e2e.mjs) can wait for
-// health, `podman exec` the matrix, drive the host-native smoke, then stopRegistry.
+// Healthy only once e2e-serve.sh has published every tarball; scripts/release/e2e.mjs waits for that.
 export function startRegistry(opts = {}) {
   const cfg = config(opts.env, 'e2e');
   if (!opts.tarballsDir || !existsSync(opts.tarballsDir)) die(`image: registry: tarballs dir '${opts.tarballsDir ?? ''}' not found (run: miondevx release binaries && miondevx release pack)`);
@@ -432,14 +427,11 @@ export function startRegistry(opts = {}) {
       'run', '-d', '--init', '--name', container,
       '-v', `${opts.tarballsDir}:/tarballs:ro${cfg.mountOpts}`,
       '-v', `${opts.e2eSrcDir}:/e2e-src:ro${cfg.mountOpts}`,
-      // Use the repo's verdaccio config (mounted under /e2e-src) instead of the one
-      // BAKED into the pulled image - so the '@mionjs/*' local-only rule applies
-      // without republishing the image. e2e-serve.sh honors MION_E2E_VERDACCIO_CONFIG.
+      // e2e-serve.sh prefers it over the baked config, so the '@mionjs/*' local-only rule needs no image republish.
       '-e', 'MION_E2E_VERDACCIO_CONFIG=/e2e-src/registry/verdaccio.yaml',
       '-p', `127.0.0.1:${port}:4873`,
       ...net,
-      // verdaccio proxies everything that is not @mionjs/* to npmjs, so its
-      // uplink needs the host's CA behind a MITM proxy.
+      // verdaccio proxies everything but @mionjs/* to npmjs, so its uplink needs the host's CA behind a MITM proxy.
       ...caRunArgs(cfg),
       '--health-cmd', 'test -f /tmp/registry-ready',
       '--health-interval', '2s',

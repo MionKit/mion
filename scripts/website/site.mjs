@@ -113,11 +113,11 @@ export function mountArgs(cfg) {
 }
 
 const netArgs = (cfg) => (cfg.runNetwork ? [`--network=${cfg.runNetwork}`] : []);
-// Host networking drops `-p`, so there the server listens on the host port itself.
+// Host networking drops `-p`.
 export const serverPorts = (cfg, hostPort) =>
   cfg.runNetwork === 'host' ? {publish: [], listen: hostPort} : {publish: ['-p', `${hostPort}:3000`], listen: '3000'};
 const nuxtDev = (listen) => ['pnpm', 'exec', 'nuxt', 'dev', '--host', '0.0.0.0', '--port', listen];
-// On the host network nuxt silently moves to another port when its own is busy, so refuse a busy one first.
+// On the host network nuxt silently moves to another port when its own is busy.
 async function assertPortFree(cfg, port) {
   if (cfg.runNetwork !== 'host') return;
   const free = await new Promise((done) => {
@@ -130,7 +130,7 @@ async function assertPortFree(cfg, port) {
 export const envArgs = (cfg) => [
   '-e', 'MION_REPO_ROOT=/repo-context',
   '-e', `MION_WEBSITE_LAYERS=${LAYERS_MOUNT}`,
-  // Node's fetch honors the HTTPS_PROXY podman forwards only with this; off the host network a loopback proxy is unreachable.
+  // Node's fetch needs this to honor the forwarded HTTPS_PROXY; off the host network a loopback proxy is unreachable.
   ...(cfg.runNetwork === 'host' ? ['-e', 'NODE_USE_ENV_PROXY=1'] : []),
   ...(cfg.site.benchData ? ['-e', `MION_WEBSITE_BENCH_DATA=${BENCH_DATA_MOUNT}`] : []),
   ...(cfg.notes ? ['-e', 'MION_WEBSITE_NOTES=1'] : []),
@@ -201,8 +201,7 @@ async function cmdDev(cfg, args) {
   const eargs = envArgs(cfg);
   if (isAgent) return cmdDevAgent(cfg, margs, pargs, nargs, eargs);
 
-  // --rm cleans up on a clean exit; an ungraceful kill leaves the named container
-  // behind and the next run collides. Remove any stale one first (user container only).
+  // An ungraceful kill skips --rm and leaves the named container behind, so the next run would collide.
   rmContainer(cfg, `${cfg.containerBase}-dev`);
   await assertPortFree(cfg, cfg.port);
   note(`dev server at http://localhost:${cfg.port}  (Ctrl-C to stop)`);
@@ -211,9 +210,7 @@ async function cmdDev(cfg, args) {
   if (code !== 0) die('', code);
 }
 
-// The in-container watchdog: stop nuxt once the heartbeat file (bumped per request
-// by server/middleware/agent-heartbeat.ts) goes stale. Runs inside the Linux
-// container, so it stays shell.
+// Heartbeat file is bumped per request by server/middleware/agent-heartbeat.ts; shell as it runs in the container.
 const AGENT_WATCHDOG = `
       hb="$MION_AGENT_HEARTBEAT"; idle="\${MION_AGENT_IDLE_SECONDS:-300}"
       touch "$hb"
@@ -232,7 +229,6 @@ const AGENT_WATCHDOG = `
       wait "$nuxt_pid" 2>/dev/null || true
     `;
 
-// The detached agent run's argv; `extra` = network, mount, poll and env args.
 export function agentRunArgs(cfg, extra) {
   const {publish, listen} = serverPorts(cfg, cfg.agentPort);
   return ['run', '-d', '--rm', '--init', '--name', `${cfg.containerBase}-agent`, ...publish, ...extra, '-e', 'NODE_ENV=development', '-e', 'MION_AGENT=1', '-e', `MION_AGENT_PORT=${listen}`, '-e', 'MION_AGENT_HEARTBEAT=/tmp/agent-heartbeat', '-e', `MION_AGENT_IDLE_SECONDS=${cfg.agentIdle}`, '-w', '/app', cfg.image, 'sh', '-c', AGENT_WATCHDOG];
@@ -243,7 +239,7 @@ async function cmdDevAgent(cfg, margs, pargs, nargs, eargs) {
   rmContainer(cfg, cname);
   await assertPortFree(cfg, cfg.agentPort);
   note(`agent dev server at http://localhost:${cfg.agentPort}  (detached; self-stops after ${cfg.agentIdle}s idle)`);
-  // Detached; discard the printed container id (stdout), keep stderr.
+  // Discard the printed container id (stdout).
   run(cfg.engine, agentRunArgs(cfg, [...nargs, ...margs, ...pargs, ...eargs]), {stdio: ['inherit', 'ignore', 'inherit']});
   note(`started detached as '${cname}'. Logs: ${cfg.engine} logs -f ${cname}   Stop early: ${cfg.engine} stop ${cname}`);
 }
@@ -349,13 +345,12 @@ function withCleanup(cfg, cname) {
   return cleanup;
 }
 
-// The detached dev server run's argv for smoke + verify-docs; `extra` = network, mount, poll and env args.
 export function devServerRunArgs(cfg, cname, extra) {
   const {publish, listen} = serverPorts(cfg, cfg.port);
   return {listen, args: ['run', '-d', '--init', '--name', cname, ...publish, ...extra, '-e', 'NODE_ENV=development', '-w', '/app', cfg.image, ...nuxtDev(listen)]};
 }
 
-// Start it detached and return the port nuxt listens on inside the container.
+// Returns the in-container port nuxt listens on.
 async function startDevServer(cfg, cname) {
   await assertPortFree(cfg, cfg.port);
   const {listen, args} = devServerRunArgs(cfg, cname, [...netArgs(cfg), ...mountArgs(cfg), ...pollArgs(cfg), ...envArgs(cfg)]);
@@ -382,9 +377,7 @@ async function cmdSmoke(cfg) {
       title = res.body.match(/<title>[^<]*<\/title>/)?.[0] ?? '';
       break;
     }
-    // A non-200 means the server is up but the render failed - name the status
-    // instead of looking identical to "not up yet" (a 500 here once hid a real
-    // SSR crash behind a bare timeout).
+    // Name a non-200 status, or a failed render looks like "not up yet" and ends in a bare timeout.
     if (res && res.status !== lastStatus) {
       lastStatus = res.status;
       note(`smoke: server answered HTTP ${res.status}, waiting for 200`);
@@ -406,17 +399,9 @@ async function cmdSmoke(cfg) {
   die('', 1);
 }
 
-// Probe the dev server FROM INSIDE the container (podman exec + the image's own
-// node fetch). Host-side polling through the published port broke when the CI
-// runner image rolled to 20260729+: rootless podman stopped forwarding
-// localhost:<port>, so the server sat healthy inside while every host poll died
-// silently and the smoke went red with a green container. The smoke asserts "the
-// server renders a page", not "the runner forwards ports", so the probe rides the
-// container's own loopback; the -p publish stays for humans browsing the mapped
-// port. Returns {status, body} once HTTP reached the server, else null (server
-// not up yet / exec failed). Pass `body` to POST it as JSON.
 export const probeEnv = (port, path, body) => ['-e', `MION_PROBE_PORT=${port}`, '-e', `MION_PROBE_PATH=${path}`, '-e', `MION_PROBE_BODY=${body ? JSON.stringify(body) : ''}`];
 
+// Probe in-container: rootless podman on the CI runner (20260729+) stopped forwarding localhost:<port>.
 function containerHttp(cfg, cname, port, path, body) {
   const script = [
     `const body = process.env.MION_PROBE_BODY;`,
@@ -446,7 +431,6 @@ async function cmdVerifyDocs(cfg) {
   ensureImage();
   const cname = `${cfg.containerBase}-verify`;
   const timeoutS = Number(cfg.smokeTimeout || '120');
-  // Pick a real example file from the mounted context for the endpoint checks.
   const exampleDir = cfg.site.examples.exampleDirs[0];
   if (!exampleDir) die(`site: ${cfg.site.configPath} lists no examples.exampleDirs - nothing to verify`);
   const examples = globSync('**/*.ts', {cwd: join(cfg.repoContext, exampleDir)});
@@ -475,19 +459,14 @@ async function cmdVerifyDocs(cfg) {
     die('site: dev server never came up');
   }
 
-  // POST JSON in-container; true if the 2xx body includes `needle`.
   const postIncludes = (path, body, needle) => {
     const res = containerHttp(cfg, cname, listen, path, body);
     return res !== null && res.status >= 200 && res.status < 300 && res.body.includes(needle);
   };
 
   let fails = 0;
-  // 1. twoslash endpoint renders hovers from the mounted packages' .d.ts: every card
-  //    the landing pages embed (the five on the rpc landing page; with no card at all
-  //    it falls back to the example above). A card imports the packages the
-  //    reader sees documented, so it is the mount list this actually proves. The
-  //    endpoint answers 500 on a compiler error (an unresolved import included), and
-  //    2xx-with-no-markup is the same failure with the noise stripped.
+  // 1. twoslash renders every landing-page card; cards import the documented packages, so this proves the mount list.
+  //    A compiler error (an unresolved import included) answers 500, or 2xx with no markup.
   const cards = homeTwoslashPaths(cfg.site);
   for (const card of cards.length > 0 ? cards : [relpath]) {
     if (postIncludes('/api/twoslash', {path: card, hoverMode: 'explicit'}, 'twoslash')) console.log(`  PASS  twoslash: rendered annotations for ${card}`);
