@@ -272,6 +272,16 @@ func (model wireTupleModel) Reshaped() bool {
 	return false
 }
 
+// AllRequired: every slot holds a declared required item, so the value has exactly len(Slots) items.
+func (model wireTupleModel) AllRequired() bool {
+	for _, slot := range model.Slots {
+		if slot.Member.Child == nil || slot.Member.Optional || isRestTupleMember(slot.Member) {
+			return false
+		}
+	}
+	return len(model.Slots) > 0
+}
+
 // wireTupleOf lays out rt's slots once for every family.
 func wireTupleOf(rt *reflection.RunType, ctx *EmitContext) wireTupleModel {
 	members := tupleMembers(rt, ctx)
@@ -317,6 +327,15 @@ func wireIndexSkipped(signature *reflection.RunType, ctx *EmitContext) bool {
 	}
 	value := ctx.ResolveRef(signature.Child)
 	return value != nil && isCallableValue(value, ctx)
+}
+
+// reportIndexDrops emits the drop diagnostic of each of rt's index signatures no family writes.
+func reportIndexDrops(rt *reflection.RunType, ctx *EmitContext) {
+	for _, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
+		if member.Role == roleIndex && member.Member.Child != nil {
+			reportIndexDrop(member.Member, ctx)
+		}
+	}
 }
 
 // reportIndexDrop emits the drop diagnostic of a signature wireIndexSkipped skips.

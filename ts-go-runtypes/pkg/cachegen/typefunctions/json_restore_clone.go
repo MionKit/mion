@@ -196,11 +196,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	var restore strings.Builder
 	restore.WriteString("if (" + restoreObjectGuard(v) + ") {")
 
-	for _, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
-		if member.Role == roleIndex && member.Member.Child != nil {
-			reportIndexDrop(member.Member, ctx)
-		}
-	}
+	reportIndexDrops(rt, ctx)
 
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	var reqPrologue strings.Builder

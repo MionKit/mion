@@ -490,11 +490,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 		return RTCode{Code: "", Type: CodeNS}
 	}
 
-	for _, child := range objectMembers(rt) {
-		if signature := ctx.ResolveRef(child); signature != nil && signature.Kind == reflection.KindIndexSignature && signature.Child != nil && !symbolKeyedIndexSignatureDrop(signature, ctx) {
-			indexSignatureValueDrop(signature, ctx.ResolveRef(signature.Child), ctx)
-		}
-	}
+	reportIndexDrops(rt, ctx)
 
 	signatures := liveIndexSignatures(rt, ctx)
 	slots := collectCompactDeclaredSlots(rt, ctx)
@@ -749,9 +745,9 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		}
 		return RTCode{Code: code, Type: CodeS}
 	}
-	members := tupleMembers(rt, ctx)
-	restIndex := tupleRestIndex(members)
-	reshaped := hasReshapedTupleMember(members, ctx)
+	tuple := wireTupleOf(rt, ctx)
+	restIndex := tuple.RestIndex
+	reshaped := tuple.Reshaped()
 	rVar := v
 	if !mutate {
 		rVar = ctx.NextLocalVar("r")
@@ -761,7 +757,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	var restVar string
 	if reshaped {
 		body.WriteString("if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v))
-		refused := v + ".length !== " + strconv.Itoa(len(members))
+		refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 		if restIndex >= 0 {
 			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
 		}
@@ -770,18 +766,18 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 			restVar = ctx.NextLocalVar("rest")
 			body.WriteString("const " + restVar + " = " + v + "[" + strconv.Itoa(restIndex) + "];")
 			if !mutate {
-				body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + strconv.Itoa(len(members)-1) + " + " + restVar + ".length);")
+				body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + strconv.Itoa(len(tuple.Slots)-1) + " + " + restVar + ".length);")
 			}
 		} else if !mutate {
-			body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + strconv.Itoa(len(members)) + ");")
+			body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + strconv.Itoa(len(tuple.Slots)) + ");")
 		}
 	} else {
 		body.WriteString("if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v))
 		if restIndex < 0 {
 			// A short array of required members is a wrong tuple, as the typed body and scriptc report it.
 			lengthCheck := v + ".length > " + strconv.Itoa(len(rt.Children))
-			if allTupleMembersRequired(members) {
-				lengthCheck = v + ".length !== " + strconv.Itoa(len(members))
+			if tuple.AllRequired() {
+				lengthCheck = v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 			}
 			body.WriteString("if (" + lengthCheck + ") " + throwInvalidAt("tuple", v))
 		}
@@ -790,8 +786,8 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		}
 	}
 
-	for _, member := range members {
-		slotCode, ok := emitTupleMemberSlotParseWith(member, ctx, v, rVar, restVar, reshaped, mutate, compileChild)
+	for _, slot := range tuple.Slots {
+		slotCode, ok := emitTupleMemberSlotParseWith(slot, ctx, v, rVar, restVar, reshaped, mutate, compileChild)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -808,16 +804,8 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func allTupleMembersRequired(members []*reflection.RunType) bool {
-	for _, member := range members {
-		if member == nil || member.Child == nil || member.Optional || isRestTupleMember(member) {
-			return false
-		}
-	}
-	return len(members) > 0
-}
-
-func emitTupleMemberSlotParseWith(member *reflection.RunType, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool, compileChild parseChildCompiler) (string, bool) {
+func emitTupleMemberSlotParseWith(slot wireTupleSlot, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool, compileChild parseChildCompiler) (string, bool) {
+	member := slot.Member
 	idxLit := positionStr(member)
 	if member.Child == nil {
 		if mutate {
@@ -838,7 +826,7 @@ func emitTupleMemberSlotParseWith(member *reflection.RunType, ctx *EmitContext, 
 		}
 		return check + "if (" + idxLit + " < " + v + ".length) {" + rVar + "[" + idxLit + "] = undefined;}", true
 	}
-	if isRestTupleMember(member) {
+	if slot.Role == slotRest {
 		iVar := ctx.NextLocalVar("i")
 		elVar, childRT, ok := compileChild(ctx, member.Child, "el")
 		if !ok {
@@ -872,11 +860,8 @@ func emitTupleMemberSlotParseWith(member *reflection.RunType, ctx *EmitContext, 
 	if !ok {
 		return "", false
 	}
-	if member.Optional {
-		marker := "null"
-		if ctx.FixedTuples() {
-			marker = absentMarkerOf(member.Child, ctx)
-		}
+	if slot.Role == slotOptional {
+		marker := slot.Absent
 		var inner string
 		if childRT.Code == "" {
 			if mutate {

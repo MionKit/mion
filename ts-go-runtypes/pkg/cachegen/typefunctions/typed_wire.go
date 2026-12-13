@@ -612,7 +612,7 @@ func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string,
 		body.WriteString("if (" + v + ".length !== " + count + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
 	case restIndex >= 0:
 		body.WriteString("if (" + v + ".length < " + strconv.Itoa(len(members)-1) + ") " + throwInvalidAt("tuple", v))
-	case allTupleMembersRequired(members) || len(members) == 0:
+	case wireTupleOf(rt, ctx).AllRequired() || len(members) == 0:
 		body.WriteString("if (" + v + ".length !== " + count + ") " + throwInvalidAt("tuple", v))
 	default:
 		body.WriteString("if (" + v + ".length > " + count + ") " + throwInvalidAt("tuple", v))
