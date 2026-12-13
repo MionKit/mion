@@ -380,10 +380,46 @@ export const decFn = createJsonDecoderFn<() => void>();
 
 // TestTypedEmit_NeverWireChildTakesUnknownInput: a non-data tuple slot's throwing function still gets the value read.
 func TestTypedEmit_NeverWireChildTakesUnknownInput(t *testing.T) {
-	const source = `import {createJsonDecoderFn} from '@mionjs/run-types';
+	cases := map[string]string{
+		"static": `import {createJsonDecoderFn, createGetValidationErrorsFn} from '@mionjs/run-types';
 // @mion-downgrade-error json-restore-non-data-root
 export const dec = createJsonDecoderFn<[DataView, boolean]>();
-`
+// @mion-downgrade-error validation-errors-non-data-root
+export const errs = createGetValidationErrorsFn<[DataView, boolean]>();
+`,
+		"value": `import {createJsonDecoderFn, createGetValidationErrorsFn} from '@mionjs/run-types';
+const pair: [DataView, boolean] = [new DataView(new ArrayBuffer(1)), true];
+// @mion-downgrade-error json-restore-non-data-root
+export const dec = createJsonDecoderFn(pair);
+// @mion-downgrade-error validation-errors-non-data-root
+export const errs = createGetValidationErrorsFn(pair);
+`,
+	}
+	for name, source := range cases {
+		t.Run(name, func(t *testing.T) {
+			text := neverWireEntryModules(t, source)
+			neverIDs := regexp.MustCompile(`export type W_([A-Za-z0-9_-]+) = never;`).FindAllStringSubmatch(text, -1)
+			if len(neverIDs) == 0 {
+				t.Fatalf("the DataView slot should have a never wire:\n%s", text)
+			}
+			for _, match := range neverIDs {
+				if strings.Contains(text, "getRT<(v: W_"+match[1]+")") {
+					t.Errorf("a lookup takes W_%s, a never wire no value fits", match[1])
+				}
+				if !strings.Contains(text, "getRT<(v: unknown) => T_"+match[1]+">") {
+					t.Errorf("no unknown-input lookup of the never-wire child %s:\n%s", match[1], text)
+				}
+			}
+			// Only a wire input changes: the validation errors lookup keeps its path and error parameters.
+			if !regexp.MustCompile(`getRT<\(v: [^,)]+, [^)]+\) => RTValidationError\[\]>`).MatchString(text) {
+				t.Errorf("the validation errors lookup lost its path and error parameters:\n%s", text)
+			}
+		})
+	}
+}
+
+func neverWireEntryModules(t *testing.T, source string) string {
+	t.Helper()
 	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
 		resolverOpts.SingleThreaded = true
@@ -397,19 +433,7 @@ export const dec = createJsonDecoderFn<[DataView, boolean]>();
 	for _, module := range resp.EntryModules {
 		all.WriteString(module)
 	}
-	text := all.String()
-	neverIDs := regexp.MustCompile(`export type W_([A-Za-z0-9_-]+) = never;`).FindAllStringSubmatch(text, -1)
-	if len(neverIDs) == 0 {
-		t.Fatalf("the DataView slot should have a never wire:\n%s", text)
-	}
-	for _, match := range neverIDs {
-		if strings.Contains(text, "getRT<(v: W_"+match[1]+")") {
-			t.Errorf("a lookup takes W_%s, a never wire no value fits", match[1])
-		}
-		if !strings.Contains(text, "getRT<(v: unknown) => T_"+match[1]+">") {
-			t.Errorf("no any-input lookup of the never-wire child %s:\n%s", match[1], text)
-		}
-	}
+	return all.String()
 }
 
 // TestTypedEmit_NoDeadBindingsAndLooseCast: found by the typed-emit fuzz lane. A Map check that never reads its key
