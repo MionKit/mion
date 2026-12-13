@@ -499,8 +499,8 @@ func reachableFindings(graph entrymodules.Graph, entryID string) (throwing, adop
 			}
 			if depEntry.Throw != nil {
 				throwing = append(throwing, *depEntry.Throw)
-				continue
 			}
+			// A throwing entry's own notes come too, as when the same type is inlined into the caller's walk.
 			if depEntry.FamilyTag == graph[entryID].FamilyTag || (adopted != "" && depEntry.FamilyTag == adopted) {
 				for _, finding := range depEntry.Findings {
 					// A root-scoped finding is about that entry as a marker's root, never about a site reaching it.
@@ -509,7 +509,9 @@ func reachableFindings(graph entrymodules.Graph, entryID string) (throwing, adop
 					}
 				}
 			}
-			stack = append(stack, dep)
+			if depEntry.Throw == nil {
+				stack = append(stack, dep)
+			}
 		}
 	}
 	return throwing, adoptedFindings

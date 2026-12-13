@@ -58,6 +58,7 @@ var corpusTriggers = []corpusTrigger{
 	{"allSkippedObject", "{s: symbol}"},
 	{"allSkippedRecord", "Record<string, symbol>"},
 	{"allSkippedUnion", "(symbol[] | Array<typeof uniq>)"},
+	{"allSkippedObjectUnion", "({s: symbol} | {f: Promise<string>})"},
 	{"allSkippedClass", "SymbolOnly"},
 }
 
