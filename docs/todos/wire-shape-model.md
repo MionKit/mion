@@ -290,12 +290,25 @@ Gate (lint, format, Go + JS tests, scriptc-suites incl. --fixed-tuples, strict p
 git mv docs/todos/wire-shape-model.md docs/done/, review-pr, simplify-docs + simplify-comments (own commits), PR with
 labels per pr-ready.md, CI green.
 
-### Questions for the owner (defaults I take if not answered)
+### Owner answers (2026-12-13): scope narrowed
 
-Q1 Non-data W_ spelling: `never` if scriptc builds it, else `null`, same in every target. (default)
-Q2 Stray record keys: encoder drops them in every target (named JS change). (default) Alternative: copy in every
-   target and make the scriptc typed T_ admit them (harder: T_ is DataOnly-shaped).
-Q3 `shapesWire` field: keep as a guard, all false. (default) Alternative: delete it.
-Q4 B5 void root: decoders check the `[null]` envelope and refuse anything else (named JS change). (default)
+The runtime behaviour already works; the types follow the wire the encoders write. This todo makes no plain-JS change.
 
-Orchestrator conditions: defaults Q1-Q4 taken, owner-dependent parts last (Q2/D5 in step 11, Q4/B5 in step 13, Q1 and Q3 own commits). Each named JS change its own commit with its byte diff; PR lists them under "Behaviour changes". DataOnly unchanged.
+- Q1: a non-data member is not in W_ (not serialized). A non-data root always throws, so its W_ is the simplest
+  spelling: `never`, the same in every typed target. Nothing is built around it.
+- Q2: no encoder change; the type follows the index signature (a stray key is already a type error). D5's stray-key
+  change is dropped.
+- Q3: the registry `shapesWire` field is left as it is.
+- Q4 / B5: no decoder envelope check; W_ of a void root is what the composite writes today. D6 is limited to the
+  model owning the envelope decision (wireRootWrapped).
+- Where the typed side (W_ printer, typed W->T, typed parse) disagrees with the encoder, the typed side is fixed (B4,
+  B6's typed decode).
+- B1, B2, B3, B6 (encoder side), B7, B8, B9, B10 would change what an encoder writes: each gets a failing repro filed in
+  docs/todos/encoder-wire-inconsistencies.md, not a fix here.
+- B11 (non-public class members): open with the owner; nothing touches private / protected members here.
+- In scope: the model (steps 1-10, done, byte-identical), StripWireTypeRef / `any` fallback removal with the
+  unprintable diagnostics, and the main deliverable: the wire-shape check (TE6 + a deterministic Vitest), runnable
+  per type.
+
+Remaining steps: 11 non-data prints `never` in every typed target. 12 fallback removal + diagnostics, printer gaps.
+13 typed-side fixes (B4, B6 typed decode) + the encoder repro todo. 14 wire-shape check. 15 finish (section 7).
