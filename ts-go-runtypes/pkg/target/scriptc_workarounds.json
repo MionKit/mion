@@ -121,10 +121,12 @@
   {
     "id": "template-keyed-record",
     "bug": 10,
-    "capability": "LooseTemplateKeyedRecords",
-    "scope": "all",
-    "why": "A record keyed by a template literal does not compile under --strict (SC2006), so its JSON and unknown-keys fns stay untyped.",
-    "guide": "A record keyed by a template literal (`` Record<`id_${string}`, T> ``) and an object whose declared fields have another type than its index signature (`{a: string; [k: string]: number \\| string}`) do not compile typed."
+    "scope": "scriptc",
+    "why": "A record keyed by a template literal does not compile under --strict (SC2006), even unused. mion's typed output reads its keys as string, so only user code holding one fails.",
+    "pins": [
+      "scripts/core/scriptc-suites.mjs:features/templateKeyedRecordWire"
+    ],
+    "guide": "A record keyed by a template literal (`` Record<`id_${string}`, T> ``) does not compile under `--strict`, wherever it appears (`SC2006`)."
   },
   {
     "id": "mixed-index-signature-write",
@@ -132,7 +134,7 @@
     "capability": "LooseMixedIndexSignatures",
     "scope": "all",
     "why": "A keyed write into an object whose declared fields differ from its index signature does not compile (SC1090), so its JSON and unknown-keys fns stay untyped.",
-    "guide": "A record keyed by a template literal (`` Record<`id_${string}`, T> ``) and an object whose declared fields have another type than its index signature (`{a: string; [k: string]: number \\| string}`) do not compile typed."
+    "guide": "An object whose declared fields have another type than its index signature (`{a: string; [k: string]: number \\| string}`) does not compile typed."
   },
   {
     "id": "stringify-function-tainted-data",

@@ -769,7 +769,8 @@ func TestTypedWire_RukDropsNonDataMemberUnderScriptc(t *testing.T) {
 	}
 }
 
-// A mixed or template-keyed index signature runs loose: its keyed writes go into an untyped target, never a W_/T_ one.
+// A mixed index signature runs loose: its keyed writes go into an untyped target, never a W_/T_ one. A template-keyed
+// one writes into its typed target: W_ and T_ read its key as string.
 func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
@@ -795,8 +796,9 @@ func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
 			}
 			code, _, _ := walker.Compile()
 			ts := TsText(walker.ContextLines() + code)
-			if strings.Contains(ts, "const _r: ") || strings.Contains(ts, "const r0: ") {
-				t.Errorf("%s/%s: keyed-write target is typed:\n%s", tc.tag, rt.ID, ts)
+			typed := strings.Contains(ts, "const _r: ") || strings.Contains(ts, "const r0: ")
+			if typed != (rt == templated) || (rt == templated && strings.Contains(ts, ": any")) {
+				t.Errorf("%s/%s: keyed-write target typed = %v:\n%s", tc.tag, rt.ID, typed, ts)
 			}
 		}
 	}

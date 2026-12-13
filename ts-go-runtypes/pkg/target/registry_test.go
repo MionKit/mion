@@ -106,7 +106,7 @@ func TestProfile_ScopeDecidesWhereAWorkaroundApplies(t *testing.T) {
 	}{
 		{ScopeScriptc, Profile.StaticClassHandlers, map[string]bool{"scriptc": true}},
 		{ScopeTyped, Profile.CastsStringify, map[string]bool{"typed js": true, "scriptc": true}},
-		{ScopeAll, Profile.LooseTemplateKeyedRecords, map[string]bool{"js": true, "typed js": true, "scriptc": true}},
+		{ScopeAll, Profile.LooseMixedIndexSignatures, map[string]bool{"js": true, "typed js": true, "scriptc": true}},
 	} {
 		for name, profile := range profiles {
 			if got := tc.capability(profile); got != tc.wantOn[name] {

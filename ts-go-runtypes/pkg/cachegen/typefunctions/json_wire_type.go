@@ -329,7 +329,8 @@ func (g *CloneWireTypeGen) ObjectLiteral(w *typeprint.Walk, n *reflection.RunTyp
 	return typeprint.ObjectText(w, n, g.shape(w))
 }
 
-// shape keeps what the clone encoder writes; JSON has no readonly, and a string key reads every index's value.
+// shape keeps what the clone encoder writes; JSON has no readonly, every key is a string, and a string key reads
+// every index's value.
 func (g *CloneWireTypeGen) shape(w *typeprint.Walk) typeprint.ShapeFunc {
 	drop := func(member *reflection.RunType) bool { return g.isNonWireMember(w, member) }
 	return func(n *reflection.RunType) (typeprint.Shape, error) {
@@ -339,6 +340,7 @@ func (g *CloneWireTypeGen) shape(w *typeprint.Walk) typeprint.ShapeFunc {
 			shape.Indexes[i].Readonly = false
 		}
 		shape.WidenIndexes = true
+		shape.WidenTemplateKeys()
 		return shape, err
 	}
 }
