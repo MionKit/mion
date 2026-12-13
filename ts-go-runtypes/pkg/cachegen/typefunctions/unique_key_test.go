@@ -274,3 +274,17 @@ func TestUniqueKeyGen_SetAndMapKeyTheirEntries(t *testing.T) {
 		}
 	}
 }
+
+// TestUniqueKeyGen_RestTupleKeepsThePureFn: `[string, ...string[]]` keyed by its declared slots alone would give
+// `['a', 'b']` and `['a', 'c']` one key, so a rest keeps the pure fn.
+func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
+	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }
+	tuple := &reflection.RunType{ID: "tuple", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{ID: "head", Kind: reflection.KindTupleMember, Child: str()},
+		{ID: "rest", Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: str()},
+	}}
+	walker := &Walker{RefTable: map[string]*reflection.RunType{}, localVarCounters: map[string]int{}}
+	if key, ok := newUniqueKeyGen(&EmitContext{walker: walker}).key(tuple, "x"); ok {
+		t.Errorf("a rest tuple must keep the pure fn, got key %q", key.expr)
+	}
+}

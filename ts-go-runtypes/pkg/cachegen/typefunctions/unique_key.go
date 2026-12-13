@@ -205,7 +205,7 @@ func (gen *uniqueKeyGen) keyTuple(rt *reflection.RunType, value string) (string,
 	parts := []string{}
 	for i, child := range rt.Children {
 		member := gen.ctx.ResolveRef(child)
-		if member == nil || member.Kind != reflection.KindTupleMember || member.Optional {
+		if member == nil || member.Kind != reflection.KindTupleMember || member.Optional || isRestTupleMember(member) {
 			return "", false
 		}
 		slot := gen.ctx.ResolveRef(member.Child)
