@@ -28,7 +28,11 @@ const CORPUS: (WireShapeCase & {noScriptc?: true})[] = [
   {name: 'unknown array', type: 'unknown[]', values: () => [[undefined, 1, 'x']]},
   {name: 'tuple with undefined', type: '[undefined, string]', values: () => [[undefined, 'x']]},
   // A Date in each tuple: an all-JSON tuple has a noop encoder, which names no W_.
-  {name: 'optional tuple', type: '[Date, string?, boolean?]', values: () => [[date], [date, 'x'], [date, 'x', true]]},
+  {
+    name: 'optional tuple',
+    type: '[Date, string?, boolean?]',
+    values: () => [[date], [date, 'x'], [date, 'x', true], [date, undefined, true]],
+  },
   {name: 'rest tuple', type: '[Date, ...string[]]', values: () => [[date], [date, 'a', 'b']]},
   {
     name: 'middle rest tuple',

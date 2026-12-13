@@ -154,12 +154,17 @@ type slot struct{ bare, wrapped string }
 // slotText prints the type in an array slot: JSON writes `undefined` there as `null`, so a slot that can hold it
 // takes `null` too, and the value before JSON.stringify keeps `undefined`.
 func (g *CloneWireTypeGen) slotText(w *typeprint.Walk, item *reflection.RunType) (slot, error) {
+	return g.slotTextOf(w, item, false)
+}
+
+// slotTextOf is slotText for a slot JSON may also write `null` in because the item can be missing.
+func (g *CloneWireTypeGen) slotTextOf(w *typeprint.Walk, item *reflection.RunType, mayBeMissing bool) (slot, error) {
 	item = w.Deref(item)
 	text, err := typeprint.Print(w, item)
 	if err != nil {
 		return slot{}, err
 	}
-	if !g.holdsUndefined(item) {
+	if !mayBeMissing && !g.holdsUndefined(item) {
 		return slot{bare: text, wrapped: typeprint.WrapForSuffix(item, text)}, nil
 	}
 	return slot{bare: text + " | null", wrapped: "(" + text + " | null)"}, nil
@@ -393,7 +398,8 @@ func (g *CloneWireTypeGen) TupleMember(w *typeprint.Walk, n *reflection.RunType)
 	if w.Container() == nil {
 		return "", typeprint.Unsupported(n)
 	}
-	inner, err := g.slotText(w, n.Child)
+	// Without fixed tuples JSON writes a missing optional item before a present one as `null`.
+	inner, err := g.slotTextOf(w, n.Child, n.Optional && !g.emit.FixedTuples())
 	if err != nil {
 		return "", err
 	}
