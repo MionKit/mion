@@ -26,10 +26,10 @@ sure is configurable by passing a flag to generateXfn. but lets throw a dev erro
   On the Go side, `dataOnlyDepth` reads the same value, passed in rather than a constant. This is an owner-approved
   change to `DataOnly`. Measure type-check cost before and after with the existing DataOnly budget harness
   (`test/types/dataonlyHarness.ts`) and put the numbers in the PR.
-- Configurable per call: the type-function factories accept a comptime option (name decided in the plan, e.g.
-  `{dataOnlyDepth: 12}`). The compiler reads it, and the factory's return type uses the same depth, through a literal
-  number type parameter passed to `DataOnly<T, D>`. Bound it (e.g. 1..20); out of range is a dev-error at the call.
-  A project-wide default in the `mion` tsconfig entry is optional; decide in the plan.
+- Configurable per call: the type-function factories accept the comptime option `{dataOnlyDepth: N}`. The compiler
+  reads it, and the factory's return type uses the same depth, through a literal number type parameter passed to
+  `DataOnly<T, D>`. Range 1..20 (`_DataOnlyDepth` grows to 20 entries); out of range is a dev-error at the call.
+  No project-wide tsconfig setting: the per-call option is the only override, and the default is 10.
 - New dev-error (add-diagnostic skill), always on, independent of the `onlyDataTypes` flag (the owner rule: behaviour
   and errors must not change with that flag): a type-function site whose type holds non-data the budget does not
   reach. The message names the user's type, the path and the depth, and says how to raise the limit. The generated
