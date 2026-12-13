@@ -11,7 +11,7 @@
     "capability": "DataOnlyValues",
     "scope": "scriptc",
     "shapesWire": true,
-    "why": "A typed T_<id> holds only its data members: non-data members and keys no signature admits are dropped or refused, and a non-data wire prints null (scriptc cannot spell never)."
+    "why": "A typed T_<id> holds only its data members: non-data members and keys no signature admits are dropped or refused."
   },
   {
     "id": "typed-union-arms",

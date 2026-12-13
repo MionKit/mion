@@ -14,9 +14,6 @@ import (
 type CloneWireTypeGen struct {
 	resolve func(id string) *reflection.RunType
 	emit    *EmitContext
-	// nonDataNull spells a node JSON cannot write as `null`: its encoder always throws, so `null` never holds a value,
-	// and scriptc cannot spell `never`.
-	nonDataNull bool
 }
 
 var _ typeprint.Generator = (*CloneWireTypeGen)(nil)
@@ -33,9 +30,8 @@ func NewCloneWireTypeGen(resolve func(id string) *reflection.RunType, opts Rende
 		return resolve(rt.ID)
 	}
 	return &CloneWireTypeGen{
-		resolve:     resolve,
-		emit:        &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, derefFn: deref}},
-		nonDataNull: opts.Profile.DataOnlyValues(),
+		resolve: resolve,
+		emit:    &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, derefFn: deref}},
 	}
 }
 
@@ -327,9 +323,7 @@ func (g *CloneWireTypeGen) Parameter(_ *typeprint.Walk, n *reflection.RunType) (
 	return "", typeprint.Unsupported(n)
 }
 
-func (g *CloneWireTypeGen) nonData(n *reflection.RunType) (string, error) {
-	if g.nonDataNull {
-		return "null", nil
-	}
-	return "", typeprint.Unsupported(n)
+// nonData: no encoder writes a non-data node (a non-data member is left out of its object), so its wire is `never`.
+func (g *CloneWireTypeGen) nonData(*reflection.RunType) (string, error) {
+	return "never", nil
 }

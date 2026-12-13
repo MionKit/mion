@@ -205,10 +205,10 @@ export type Fn = () => void;
 		t.Errorf("fixed tuple wire = %q, want [string, number | null, boolean[]]", fixedTup)
 	}
 
-	// Non-JSON kinds are refused so no W_ module is generated for them.
-	for _, refused := range []string{"Sym", "Fn"} {
-		if _, err := shortPrinter.Text(nodes[refused]); err == nil {
-			t.Errorf("%s should be refused by wire printer", refused)
+	// No encoder writes a non-JSON kind, so its wire is never.
+	for _, nonData := range []string{"Sym", "Fn"} {
+		if text, err := shortPrinter.Text(nodes[nonData]); err != nil || text != "never" {
+			t.Errorf("%s wire = %q, %v; want never", nonData, text, err)
 		}
 	}
 }
