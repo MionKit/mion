@@ -18,12 +18,20 @@ const ids: Ids = {id_1: {n: 1}, id_22: {n: 2}};
 const holder: Holder = {name: 'h', ids};
 
 describe('template-literal keyed record wire', () => {
-  it('round trips through the JSON encoder and decoder', () => {
+  it('round trips through the JSON encoder and decoder, a key the pattern refuses into a parse error', () => {
     const encode = createJsonEncoderFn<Ids>();
     const decode = createJsonDecoderFn<Ids>();
+    const parse = createJsonParseFn<Ids>();
     const json = encode(ids) ?? '';
     expect(json).toBe('{"id_1":{"n":1},"id_22":{"n":2}}');
     expect(decode(json)).toEqual(ids);
+    // Plain JS copies the refused key and parse throws; the scriptc target's encoder drops it (data-only-values).
+    const badJson = encode({...ids, bad_1: {n: 3}} as Ids) ?? '';
+    let outcome = 'refused';
+    try {
+      outcome = JSON.stringify(parse(badJson));
+    } catch {}
+    expect(['refused', JSON.stringify(ids)]).toContain(outcome);
   });
 
   it('round trips nested in an object, value-first', () => {
