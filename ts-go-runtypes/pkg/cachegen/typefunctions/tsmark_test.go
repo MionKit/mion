@@ -159,22 +159,6 @@ func TestTypeRefsIn_IgnoresARefInsideACacheKey(t *testing.T) {
 	}
 }
 
-func TestStripWireTypeRef_IgnoresSubstringInCacheKey(t *testing.T) {
-	in := "'E6RW_PJam73s',function E6RW_PJam73s(s: string): T_PJam73s{let w: unknown;w=JSON.parse(s) as W_PJam73s;const x: W_PJam73s = w;const _r: W_PJam73s={a:1};const a0: W_PJam73s = [];const y: W_PJam73s2 = w;}"
-	want := "'E6RW_PJam73s',function E6RW_PJam73s(s: string): T_PJam73s{let w: unknown;w=JSON.parse(s);const x: unknown = w;const _r: any={a:1};const a0: any = [];const y: W_PJam73s2 = w;}"
-	if got := StripWireTypeRef(in, "PJam73s"); got != want {
-		t.Errorf("StripWireTypeRef:\ngot:  %s\nwant: %s", got, want)
-	}
-}
-
-func TestStripWireTypeRef_InnerParamGoesAny(t *testing.T) {
-	in := "createRTFn:function g(utl: RTUtils): (v: W_ab12) => T_ab12{function AwEh_ab12(v: W_ab12): T_ab12{const el0 = v.p0;}function f2(x: T_ab12, e0?: W_ab12){}const ctxFn0 = function(v: W_ab12,el0: W_ab12){};return AwEh_ab12 as unknown as (v: W_ab12) => T_ab12}"
-	want := "createRTFn:function g(utl: RTUtils): (v: unknown) => T_ab12{function AwEh_ab12(v: any): T_ab12{const el0 = v.p0;}function f2(x: T_ab12, e0?: any){}const ctxFn0 = function(v: any,el0: any){};return AwEh_ab12 as unknown as (v: unknown) => T_ab12}"
-	if got := StripWireTypeRef(in, "ab12"); got != want {
-		t.Errorf("StripWireTypeRef:\ngot:  %s\nwant: %s", got, want)
-	}
-}
-
 func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 	rt := &reflection.RunType{ID: "abc1234"}
 	for _, tc := range []struct {

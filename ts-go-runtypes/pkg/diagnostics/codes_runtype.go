@@ -38,8 +38,11 @@ const CodeOnlyDataTypesNonData = "data-only-types-non-data"
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
 
-// CodeWireTypeUnprintable: a scriptc JSON function names a wire type the printer refuses; internal bug. Args: [type].
+// CodeWireTypeUnprintable: a typed JSON function names a wire type the printer refuses; internal bug. Args: [type].
 const CodeWireTypeUnprintable = "internal-wire-type-unprintable"
+
+// CodeValueTypeUnprintable: a typed function names a value type the printer refuses; internal bug. Args: [type].
+const CodeValueTypeUnprintable = "internal-value-type-unprintable"
 
 // CodeUnsupportedLeafNoCode: alwaysThrow code for an uncompilable kind with no root code; an internal bug. Args: [kindLabel].
 const CodeUnsupportedLeafNoCode = "internal-kind-not-compilable"
@@ -320,10 +323,15 @@ export const removePetKeys = createRemoveUnknownKeysFn<Pet>();`,
 		Summary:  "The code mion generated for your type meets a kind of value it cannot handle and has no message for, so the function always throws. This is a bug in mion, not in your code: report it with the type and the call site named in the error.",
 	})
 
-	// LevelWarning: the function still runs and returns the right value, only typed `unknown`, so scriptc runs it slower.
-	Register(Definition{Code: CodeWireTypeUnprintable, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "A JSON function's wire type cannot be printed",
-		Headline: "Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so its JSON functions are typed `unknown` and run slower under scriptc; please file an issue.",
-		Summary:  "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type named in the warning.",
+	// LevelRuntimeError: the code is written, but a mion bug leaves its type unresolved, so the type check fails.
+	Register(Definition{Code: CodeWireTypeUnprintable, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "A JSON function's wire type cannot be printed",
+		Headline: "Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so the typed JSON functions name a missing type; please file an issue.",
+		Summary:  "With typed output every JSON function names a type for its JSON form, generated next to it. mion could not write that type for this one, so the generated code refers to a type that does not exist and the type check fails. This is a bug in mion, not in your code: report it with the type named in the error.",
+	})
+
+	Register(Definition{Code: CodeValueTypeUnprintable, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "A type function's value type cannot be printed",
+		Headline: "Internal error: type `{type}` cannot be written as a TypeScript type, so the typed functions name a missing type; please file an issue.",
+		Summary:  "With typed output every generated function names the type of the value it takes or returns, generated next to it. mion could not write that type for this one, so the generated code refers to a type that does not exist and the type check fails. This is a bug in mion, not in your code: report it with the type named in the error.",
 	})
 
 	// A data-looking member's child-position drop (function, non-data value, symbol key, union member) is LevelWarning:

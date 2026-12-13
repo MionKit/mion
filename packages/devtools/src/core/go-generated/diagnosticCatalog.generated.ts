@@ -216,10 +216,17 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['scriptcCode', 'module', 'message', 'hint'],
   },
+  'internal-value-type-unprintable': {
+    headline:
+      'Internal error: type `{type}` cannot be written as a TypeScript type, so the typed functions name a missing type; please file an issue.',
+    level: 'runtimeError',
+    family: 'runtype',
+    slots: ['type'],
+  },
   'internal-wire-type-unprintable': {
     headline:
-      'Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so its JSON functions are typed `unknown` and run slower under scriptc; please file an issue.',
-    level: 'warning',
+      'Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so the typed JSON functions name a missing type; please file an issue.',
+    level: 'runtimeError',
     family: 'runtype',
     slots: ['type'],
   },

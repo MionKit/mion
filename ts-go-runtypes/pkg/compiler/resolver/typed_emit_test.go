@@ -16,6 +16,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -338,8 +339,8 @@ func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 	}
 }
 
-// TestTypedEmit_UnprintableWireFallback: unprintable wire types emit no w/ module and leave no dangling W_ refs.
-func TestTypedEmit_UnprintableWireFallback(t *testing.T) {
+// TestTypedEmit_NonDataRootWireIsNever: a non-data root's W_ prints `never`, and every W_ ref has its w/ module.
+func TestTypedEmit_NonDataRootWireIsNever(t *testing.T) {
 	const source = `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
 // @mion-downgrade-error json-prepare-clone-non-data-root
 export const encRe = createJsonEncoderFn<RegExp>();
@@ -359,13 +360,20 @@ export const decFn = createJsonDecoderFn<() => void>();
 	if resp.Error != "" {
 		t.Fatalf("scan: %s", resp.Error)
 	}
-	wireRef := regexp.MustCompile(`\bW_[A-Za-z0-9_-]+\b`)
+	wireRef := regexp.MustCompile(`\bW_([A-Za-z0-9_-]+)\b`)
 	for name, module := range resp.EntryModules {
-		if strings.HasPrefix(name, constants.WireTypeModuleDir+"/") {
-			t.Errorf("unexpected wire module %q for unprintable root:\n%s", name, module)
+		if strings.HasPrefix(name, constants.WireTypeModuleDir+"/") && !strings.Contains(module, "= never;") {
+			t.Errorf("wire module %q of a non-data root should be never:\n%s", name, module)
 		}
-		if match := wireRef.FindString(module); match != "" {
-			t.Errorf("module %q contains dangling wire ref %s:\n%s", name, match, module)
+		for _, match := range wireRef.FindAllStringSubmatch(module, -1) {
+			if _, ok := resp.EntryModules[constants.WireTypeModuleDir+"/"+match[1]]; !ok {
+				t.Errorf("module %q names %s, which has no wire module:\n%s", name, match[0], module)
+			}
+		}
+	}
+	for _, code := range []string{diagnostics.CodeWireTypeUnprintable, diagnostics.CodeValueTypeUnprintable} {
+		if found := diagsWithCode(resp.Diagnostics, code); len(found) != 0 {
+			t.Errorf("every type should print: %+v", found)
 		}
 	}
 }
