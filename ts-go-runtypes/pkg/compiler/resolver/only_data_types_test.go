@@ -53,11 +53,13 @@ var onlyDataPositions = []struct{ name, typ, want string }{
 	{"never member", "{a: number; n: never}", "`n` (`never`)"},
 	{"__proto__ key", "{a: number; __proto__: string}", "`__proto__` (a `__proto__` key)"},
 	{"symbol index", "{a: number; [k: symbol]: string}", "`[key: symbol]` (a symbol key)"},
+	{"shared type", "{a: Handlers; b: Handlers; c: Handlers}", "`a.onSave` (a function, and 2 more paths)"},
 }
 
 const onlyDataPrelude = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn, createParseFn, createPrepareForJsonFn, createRestoreFromJsonFn, createRemoveUnknownKeysFn, createFormatTransformFn, createJsonSchemaFn, createStandardSchema} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 export const tag: unique symbol = Symbol('tag');
+export interface Handlers { onSave: () => void }
 export class Holder { a = 1; fn = () => 1; method(): number { return 1; } }
 `
 

@@ -54,7 +54,7 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
 - Hook on the resolver side, beside `mockSiteFormatDiagnostics`: every type-function call site's root type is walked
   by `reflection.NonDataPositions` (leaf rule `NonDataOf`); one `data-only-types-non-data` dev-error per site, naming
   the type and each path with its reason. No emitter change. A type reached twice is named once, at the first
-  shallowest path (`{a: Cb; b: Cb}` lists `a.f`).
+  shallowest path, counting the rest (`{a: Cb; b: Cb}` lists `a.f` (a function, and 1 more path)).
 - The walk reads DataOnly's slots kind by kind, not `EachRefSlot`: parent interfaces, type arguments, parameters and
   pattern-keyed values are no position DataOnly maps. `pkg/reflection/AGENTS.md` records it as the second exception.
 - Counted (owner rule): exactly what `DataOnly<T>` drops or turns into `never`, pinned by compile cases in

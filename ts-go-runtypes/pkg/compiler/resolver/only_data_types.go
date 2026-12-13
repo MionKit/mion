@@ -57,7 +57,15 @@ func nonDataPositionsText(positions []reflection.NonDataPosition) string {
 			break
 		}
 		path := strings.TrimPrefix(position.Path, " ")
-		parts = append(parts, "`"+path+"` ("+nonDataValueLabel(position)+")")
+		label := nonDataValueLabel(position)
+		switch position.MorePaths {
+		case 0:
+		case 1:
+			label += ", and 1 more path"
+		default:
+			label += ", and " + strconv.Itoa(position.MorePaths) + " more paths"
+		}
+		parts = append(parts, "`"+path+"` ("+label+")")
 	}
 	return strings.Join(parts, ", ")
 }

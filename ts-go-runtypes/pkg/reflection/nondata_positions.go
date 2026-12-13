@@ -12,6 +12,8 @@ type NonDataPosition struct {
 	Class NonData
 	// KeyDropped marks a member dropped for its key (a symbol key, `__proto__`, a symbol index), whatever its value.
 	KeyDropped bool
+	// MorePaths counts the other paths that reach the same type, which is named once.
+	MorePaths int
 }
 
 // dataOnlyDepth is DataOnly's recursion budget: a value this many levels below the root is kept as written.
@@ -20,9 +22,9 @@ const dataOnlyDepth = 8
 // NonDataPositions lists every position below root that `DataOnly<T>` (packages/run-types/src/runtypes/dataOnly.ts)
 // drops or turns into `never`, as its compile tests pin.
 // A platform class (`Error`, `Blob`) is non-data per NonDataOf: DataOnly keeps it by shape on purpose, emitters skip it.
-// A type reached twice is reported once, at the shallowest path the walk meets first.
+// A type reached twice is reported once, at the shallowest path the walk meets first; MorePaths counts the rest.
 func NonDataPositions(root *RunType, refTable map[string]*RunType) []NonDataPosition {
-	walk := &nonDataWalk{refTable: refTable, visited: map[string]int{}}
+	walk := &nonDataWalk{refTable: refTable, visited: map[string]int{}, spans: map[string][2]int{}}
 	walk.visitChildren(walk.resolve(root), "", 0)
 	return walk.found
 }
@@ -31,7 +33,9 @@ type nonDataWalk struct {
 	refTable map[string]*RunType
 	// visited holds the shallowest level each type id was walked at; a deeper visit finds nothing new.
 	visited map[string]int
-	found   []NonDataPosition
+	// spans holds the found range each finished type id produced, for MorePaths on a repeat.
+	spans map[string][2]int
+	found []NonDataPosition
 }
 
 func (walk *nonDataWalk) resolve(node *RunType) *RunType {
@@ -64,12 +68,21 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	}
 	if node.ID != "" {
 		if seen, ok := walk.visited[node.ID]; ok && seen <= level {
+			if span, done := walk.spans[node.ID]; done {
+				for i := span[0]; i < span[1]; i++ {
+					walk.found[i].MorePaths++
+				}
+			}
 			return
 		}
 		walk.visited[node.ID] = level
 	}
+	start := len(walk.found)
 	if descend, _ := nonDataPositionArm(node.Kind); descend != nil {
 		descend(walk, node, path, level)
+	}
+	if node.ID != "" {
+		walk.spans[node.ID] = [2]int{start, len(walk.found)}
 	}
 }
 

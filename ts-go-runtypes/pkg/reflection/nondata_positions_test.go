@@ -137,12 +137,12 @@ func TestNonDataPositions(t *testing.T) {
 	}
 }
 
-// A type reached twice is named once, at the first shallowest path.
+// A type reached twice is named once, at the first shallowest path, counting the other.
 func TestNonDataPositions_SharedTypeNamedOnce(t *testing.T) {
 	refTable := map[string]*RunType{"cb": {ID: "cb", Kind: KindObjectLiteral, Children: []*RunType{prop("f", &RunType{Kind: KindFunction})}}}
 	positions := NonDataPositions(object(prop("a", NewRef("cb")), prop("b", NewRef("cb"))), refTable)
-	if len(positions) != 1 || positions[0].Path != "a.f" {
-		t.Fatalf("positions = %+v, want one function at a.f", positions)
+	if len(positions) != 1 || positions[0].Path != "a.f" || positions[0].MorePaths != 1 {
+		t.Fatalf("positions = %+v, want one function at a.f with 1 more path", positions)
 	}
 }
 
