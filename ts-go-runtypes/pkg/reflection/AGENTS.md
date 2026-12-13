@@ -15,8 +15,10 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
 - Checker-side twins: `detectSilentAnyInGraph` (resolver, over `*checker.Type`), `marker.EachWrittenTypeRef`
   (written syntax, follows each reference into the declaration it names).
 - Hand-rolled `for _, child := range node.Children` in a new pass = the bug.
-- One exception: kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/).
-  Each mirrors its own emitter's arms and must stay per-kind.
+- Two exceptions, each mirroring per-kind arms elsewhere, so each stays per-kind:
+  - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's arms);
+  - `NonDataPositions` ([nondata_positions.go](nondata_positions.go)): DataOnly's mapped slots only, never a parent
+    interface, type argument, parameter or pattern-keyed value. Its arm test runs every row.
 - Their object members go through `objectMembers`: THE member list a codec walks
   (declared children + patternProperties entries as synthetic index signatures).
 
