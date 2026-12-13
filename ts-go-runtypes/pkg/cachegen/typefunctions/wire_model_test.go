@@ -10,7 +10,7 @@ import (
 func TestWireShapeOf_EveryKindHasARow(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	rows := map[reflection.ReflectionKind]wireShape{
-		reflection.KindNever: wireNever, reflection.KindAny: wireRaw, reflection.KindUnknown: wireRaw,
+		reflection.KindNever: wireNever, reflection.KindAny: wireAnyValue, reflection.KindUnknown: wireAnyValue,
 		reflection.KindVoid:   wireAbsent,
 		reflection.KindObject: wireRaw, reflection.KindString: wireRaw,
 		reflection.KindNumber: wireRaw, reflection.KindBoolean: wireRaw, reflection.KindSymbol: wireNonData,
@@ -84,16 +84,16 @@ func TestWireObjectOf_RolesAndPositions(t *testing.T) {
 			t.Errorf("member %d role %d, want %d", i, member.Role, wantRoles[i])
 		}
 	}
-	if keyed.Positional || keyed.Members[5].EnumGuard != true || keyed.Members[0].EnumGuard {
-		t.Errorf("keyed: positional %v, guards %v / %v", keyed.Positional, keyed.Members[5].EnumGuard, keyed.Members[0].EnumGuard)
+	if keyed.Members[5].EnumGuard != true || keyed.Members[0].EnumGuard {
+		t.Errorf("keyed: guards %v / %v", keyed.Members[5].EnumGuard, keyed.Members[0].EnumGuard)
 	}
 	compact := wireObjectOf(obj, ctx, wireCompact)
-	if !compact.Positional || len(compact.Props()) != 3 || compact.Props()[1].Marker != "null" {
-		t.Errorf("compact: positional %v, props %d, b marker %q", compact.Positional, len(compact.Props()), compact.Props()[1].Marker)
+	if len(compact.Props()) != 3 || compact.Props()[1].Marker != "null" {
+		t.Errorf("compact: props %d, b marker %q", len(compact.Props()), compact.Props()[1].Marker)
 	}
 	indexed := &reflection.RunType{ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 		{ID: "idx", Kind: reflection.KindIndexSignature, Index: str, Child: str}}}
-	if wireObjectOf(indexed, ctx, wireCompact).Positional {
+	if !objectHasIndexSignature(indexed, ctx) {
 		t.Error("an index signature keeps compact keyed")
 	}
 }

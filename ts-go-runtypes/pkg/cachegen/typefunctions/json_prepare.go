@@ -423,7 +423,7 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	placeholder := ctx.InRootTuple() && slot.BatchNull
 	if slot.Role == slotRest {
-		if !ctx.FixedTuples() {
+		if slot.Short {
 			return emitElementLoopSkipping(rt.Child, ctx, v, idxLit, placeholder)
 		}
 		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", placeholder)
@@ -439,7 +439,7 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	}
 	if slot.Role == slotOptional {
 		optionalCode := "if (" + accessor + " === undefined) {if (" + v + ".length > " + idxLit + ") " + accessor + " = " + slot.Absent + "}"
-		if ctx.FixedTuples() {
+		if slot.Reshaped {
 			optionalCode = "if (" + accessor + " === undefined) {" + accessor + " = " + slot.Absent + "}"
 		}
 		if childRT.Code == "" {

@@ -84,7 +84,7 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 		member := slot.Member
 		input := TypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
 		wire := WireTypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
-		takesNull := slot.Role != slotEmpty && slot.BatchNull
+		takesNull := slot.BatchNull
 		if takesNull {
 			placeholders = true
 			input = "null | " + input

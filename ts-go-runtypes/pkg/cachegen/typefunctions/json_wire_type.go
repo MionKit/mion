@@ -176,10 +176,10 @@ func (g *CloneWireTypeGen) holdsUndefined(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false
 	}
-	switch rt.Kind {
-	case reflection.KindUndefined, reflection.KindVoid:
+	switch wireShapeOf(rt, g.emit) {
+	case wireAbsent:
 		return true
-	case reflection.KindUnion:
+	case wireUnion:
 		if wireUnionOf(rt, g.emit, wireKeyed).AtomicNeedsTuple {
 			return false
 		}
@@ -194,8 +194,7 @@ func (g *CloneWireTypeGen) holdsUndefined(rt *reflection.RunType) bool {
 
 // keyMayBeMissing: JSON drops a key whose value is `undefined`, so its wire key is optional.
 func (g *CloneWireTypeGen) keyMayBeMissing(child *reflection.RunType) bool {
-	child = g.emit.walker.resolveRef(child)
-	if child != nil && (child.Kind == reflection.KindAny || child.Kind == reflection.KindUnknown) {
+	if resolved := g.emit.walker.resolveRef(child); resolved != nil && wireShapeOf(resolved, g.emit) == wireAnyValue {
 		return true
 	}
 	return g.holdsUndefined(child)
@@ -398,15 +397,16 @@ func (g *CloneWireTypeGen) TupleMember(w *typeprint.Walk, n *reflection.RunType)
 	if w.Container() == nil {
 		return "", typeprint.Unsupported(n)
 	}
-	// Without fixed tuples JSON writes a missing optional item before a present one as `null`.
-	inner, err := g.slotTextOf(w, n.Child, n.Optional && !g.emit.FixedTuples())
+	tupleSlot := wireTupleSlotOf(n, g.emit.FixedTuples(), g.emit)
+	// A short tuple's JSON writes a missing optional item before a present one as `null`.
+	inner, err := g.slotTextOf(w, n.Child, tupleSlot.Short && n.Optional)
 	if err != nil {
 		return "", err
 	}
-	if !g.emit.FixedTuples() {
+	if tupleSlot.Short {
 		return typeprint.TupleMemberSpelling(n, inner.wrapped, inner.bare), nil
 	}
-	switch tupleSlot := wireTupleSlotOf(n, true, g.emit); tupleSlot.Role {
+	switch tupleSlot.Role {
 	case slotRest:
 		return inner.wrapped + "[]", nil
 	case slotOptional:

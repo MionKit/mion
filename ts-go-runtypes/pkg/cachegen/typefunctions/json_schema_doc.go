@@ -49,10 +49,10 @@ func wireHooksForContext(ctx *EmitContext) schemadoc.WireHooks {
 	}
 }
 
-// unionWireLayoutFor projects buildFlatLayout's structural half into the renderer's view. A pure field mapping: no wire
+// unionWireLayoutFor projects the keyed flat layout's structural half into the renderer's view. A pure field mapping: no wire
 // decision is recomputed, so the document's envelope and the encoder's share one source.
 func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.UnionWireLayout {
-	layout := buildFlatLayout(union, ctx)
+	layout := wireUnionOf(union, ctx, wireKeyed)
 	wire := &schemadoc.UnionWireLayout{Wraps: layout.AtomicNeedsTuple, HasMergedObjects: len(layout.ObjectMembers) > 0}
 	if !wire.Wraps {
 		return wire

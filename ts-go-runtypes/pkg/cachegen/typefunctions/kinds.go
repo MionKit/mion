@@ -58,12 +58,6 @@ func tupleRestIndex(members []*reflection.RunType) int {
 	return -1
 }
 
-// isReshapedTupleMember: in the fixedTuples wire an optional or rest member's JSON slot differs from its value
-// (absent marker, nested rest array).
-func isReshapedTupleMember(rt *reflection.RunType, ctx *EmitContext) bool {
-	return ctx.FixedTuples() && rt != nil && rt.Kind == reflection.KindTupleMember && (rt.Optional || isRestTupleMember(rt))
-}
-
 // isSymbolKeyedIndexSig reports whether a KindIndexSignature has a symbol-typed key (`{[k: symbol]: T}`);
 // every emit skips it, because a for-in loop never enumerates a symbol-keyed property.
 func isSymbolKeyedIndexSig(rt *reflection.RunType, ctx *EmitContext) bool {

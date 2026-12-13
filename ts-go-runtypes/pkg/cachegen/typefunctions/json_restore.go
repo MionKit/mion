@@ -272,8 +272,9 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	// it to `undefined` would hide the unsupported shape.
 	idxLit := positionStr(rt)
 	accessor := v + "[" + idxLit + "]"
-	if isRestTupleMember(rt) {
-		if !ctx.FixedTuples() {
+	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
+	if slot.Role == slotRest {
+		if slot.Short {
 			return emitElementLoop(rt.Child, ctx, v, idxLit)
 		}
 		return emitElementLoop(rt.Child, ctx, accessor, "0")
@@ -284,7 +285,7 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	if childRT.Type == CodeNS {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	if slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx); slot.Role == slotOptional {
+	if slot.Role == slotOptional {
 		// The child transform runs only on a present value.
 		optionalCode := "if (" + accessor + " === " + slot.Absent + ") {" + accessor + " = undefined}"
 		if childRT.Code == "" {
