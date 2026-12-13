@@ -25,6 +25,8 @@ Use [the tool mapping](../TOOLS.md) for assistant-specific calls and fallbacks.
 - Agent: ALWAYS `pnpm miondevx website dev --agent`. Target 3100 in every command.
 - Own container `tsrt-website-agent` on reserved port 3100 → no clash with human `website dev` on `:3000`.
 - Detached (no `&`). Self-stops after ~5 min idle.
+- Behind a proxy (cloud sessions): prefix all three, still on 3100:
+  `MION_WEBSITE_BUILD_NETWORK=host MION_WEBSITE_RUN_NETWORK=host MION_WEBSITE_CA_CERT=/root/.ccr/ca-bundle.crt`.
 
 ```bash
 pnpm miondevx website dev --agent   # one site, three subsites: /rpc, /runtypes, /benchmarks
