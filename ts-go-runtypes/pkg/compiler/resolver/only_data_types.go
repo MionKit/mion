@@ -14,7 +14,9 @@ import (
 const maxListedNonDataPositions = 8
 
 // onlyDataTypesDiagnostics judges the type the user passed, so it reads the site's root, not what each family compiles.
-// data-only-types-non-data needs the onlyDataTypes flag; data-only-depth-exceeded is always on.
+// data-only-types-non-data needs the onlyDataTypes flag. data-only-depth-exceeded is always on, at a call whose
+// signature takes `dataOnlyDepth`: the ones returning DataOnly<T, D>. Any other call has no budget, so the flag reports
+// non-data at every depth there.
 func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil
@@ -26,11 +28,10 @@ func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnosti
 		if root == nil || !demandsTypeFunction(site) {
 			continue
 		}
-		depth := site.DataOnlyDepth
-		if depth < 1 {
-			depth = reflection.DefaultDataOnlyDepth
+		positions, pastDepth := reflection.NonDataPositions(root, refTable, site.DataOnlyDepth)
+		if site.DataOnlyDepth < 1 {
+			positions, pastDepth = append(positions, pastDepth...), nil
 		}
-		positions, pastDepth := reflection.NonDataPositions(root, refTable, depth)
 		if len(positions) == 0 && len(pastDepth) == 0 {
 			continue
 		}
@@ -43,7 +44,7 @@ func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnosti
 			out = append(out, diagnostics.New(diagnostics.CodeOnlyDataTypesNonData, at, typeLabel, nonDataPositionsText(positions)))
 		}
 		if len(pastDepth) > 0 {
-			out = append(out, diagnostics.New(diagnostics.CodeDataOnlyDepthExceeded, at, typeLabel, strconv.Itoa(depth), nonDataPositionsText(pastDepth)))
+			out = append(out, diagnostics.New(diagnostics.CodeDataOnlyDepthExceeded, at, typeLabel, strconv.Itoa(site.DataOnlyDepth), nonDataPositionsText(pastDepth)))
 		}
 	}
 	return out

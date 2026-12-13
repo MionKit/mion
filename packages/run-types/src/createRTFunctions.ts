@@ -286,24 +286,24 @@ export const createValidateFn = createTypeFnArgsFunction<ValidateFn>( // scriptc
 ) as unknown as CreateValidateFn;
 
 interface CreateGetValidationErrorsFn {
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     runType: RunType<T>,
-    options: CompTimeFnArgs<TypedValidateOptions & DataOnlyDepthOption<D>>,
+    options: CompTimeFnArgs<TypedValidateOptions>,
     id?: InjectTypeFnArgs<T, 'validationErrors'>
   ): TypedGetValidationErrorsFn<T, FormatErrorsOf<T>>;
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     val: T | undefined,
-    options: CompTimeFnArgs<TypedValidateOptions & DataOnlyDepthOption<D>>,
+    options: CompTimeFnArgs<TypedValidateOptions>,
     id?: InjectTypeFnArgs<T, 'validationErrors'>
   ): TypedGetValidationErrorsFn<T, FormatErrorsOf<T>>;
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     runType: RunType<T>,
-    options?: CompTimeFnArgs<ValidateOptions & DataOnlyDepthOption<D>>,
+    options?: CompTimeFnArgs<ValidateOptions>,
     id?: InjectTypeFnArgs<T, 'validationErrors'>
   ): GetValidationErrorsFn<FormatErrorsOf<T>>;
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     val?: T,
-    options?: CompTimeFnArgs<ValidateOptions & DataOnlyDepthOption<D>>,
+    options?: CompTimeFnArgs<ValidateOptions>,
     id?: InjectTypeFnArgs<T, 'validationErrors'>
   ): GetValidationErrorsFn<FormatErrorsOf<T>>;
 }
@@ -314,14 +314,14 @@ export const createGetValidationErrorsFn = createTypeFnArgsFunction<GetValidatio
 ) as unknown as CreateGetValidationErrorsFn;
 
 interface CreateRemoveUnknownKeysFn {
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     runType: RunType<T>,
-    options?: CompTimeFnArgs<RemoveUnknownKeysOptions & DataOnlyDepthOption<D>>,
+    options?: CompTimeFnArgs<RemoveUnknownKeysOptions>,
     id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
   ): RemoveUnknownKeysFn<T>;
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     val?: T,
-    options?: CompTimeFnArgs<RemoveUnknownKeysOptions & DataOnlyDepthOption<D>>,
+    options?: CompTimeFnArgs<RemoveUnknownKeysOptions>,
     id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
   ): RemoveUnknownKeysFn<T>;
 }
@@ -340,14 +340,14 @@ export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownK
 // =============================================================================
 
 interface CreatePrepareForJsonFn {
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     runType: RunType<T>,
-    options?: CompTimeFnArgs<PrepareForJsonOptions & DataOnlyDepthOption<D>>,
+    options?: CompTimeFnArgs<PrepareForJsonOptions>,
     id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
   ): PrepareForJsonFn<T>;
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     val?: T,
-    options?: CompTimeFnArgs<PrepareForJsonOptions & DataOnlyDepthOption<D>>,
+    options?: CompTimeFnArgs<PrepareForJsonOptions>,
     id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
   ): PrepareForJsonFn<T>;
 }
@@ -410,16 +410,12 @@ const jsonStringifyFallback: JsonEncoderFn = (v) => JSON.stringify(v);
 const jsonParseFallback: JsonDecoderFn = (s) => JSON.parse(s);
 
 interface CreateJsonEncoderFn {
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
+  <T>(
     runType: RunType<T>,
-    options?: CompTimeFnArgs<JsonEncoderOptions & DataOnlyDepthOption<D>>,
+    options?: CompTimeFnArgs<JsonEncoderOptions>,
     id?: InjectTypeFnArgs<T, 'jsonEncoder'>
   ): JsonEncoderFn<T>;
-  <T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
-    val?: T,
-    options?: CompTimeFnArgs<JsonEncoderOptions & DataOnlyDepthOption<D>>,
-    id?: InjectTypeFnArgs<T, 'jsonEncoder'>
-  ): JsonEncoderFn<T>;
+  <T>(val?: T, options?: CompTimeFnArgs<JsonEncoderOptions>, id?: InjectTypeFnArgs<T, 'jsonEncoder'>): JsonEncoderFn<T>;
 }
 /** Returns a JSON encoder for `T`; default `strategy: 'clone'` (see `JsonValueStrategy`). **/
 export const createJsonEncoderFn = createTypeFnArgsFunction<JsonEncoderFn>( // scriptc-allow SC6107

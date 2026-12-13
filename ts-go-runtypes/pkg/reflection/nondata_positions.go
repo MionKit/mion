@@ -1,6 +1,9 @@
 package reflection
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // NonDataPosition is one place below a root that `DataOnly<T>` drops or turns into `never`.
 type NonDataPosition struct {
@@ -28,54 +31,72 @@ const (
 // drops or turns into `never`, as its compile tests pin, and in pastDepth the non-data it keeps because it sits at
 // or past depth. A depth below 1 is the default.
 // A platform class (`Error`, `Blob`) is non-data per NonDataOf: DataOnly keeps it by shape on purpose, emitters skip it.
-// Each type is walked once, at the shallowest level it appears: a recursive type's repeats are never past the budget
-// on their own account, and MorePaths counts the other paths inside the budget.
+// It is never past the depth: DataOnly keeps it at every level (DataOnlyKeeps).
+// Every path is checked: a type repeating on its own path is recursion and stops there, a type shared by two
+// branches is checked on each. A position reached again names its first path once, MorePaths counting the others.
 func NonDataPositions(root *RunType, refTable map[string]*RunType, depth int) (positions, pastDepth []NonDataPosition) {
 	if depth < 1 {
 		depth = DefaultDataOnlyDepth
 	}
-	root = ResolveRef(root, refTable)
-	levels := &nonDataWalk{refTable: refTable, depth: depth, shallowest: map[string]int{}}
-	levels.visitChildren(root, "", 0)
-	walk := &nonDataWalk{refTable: refTable, depth: depth, shallowest: levels.shallowest, walked: map[string]bool{}, spans: map[string][2]int{}}
-	walk.visitChildren(root, "", 0)
+	walk := &nonDataWalk{refTable: refTable, depth: depth, onPath: map[string]bool{}, walked: map[walkKey][2]int{}, named: map[string]int{}}
+	walk.visitChildren(ResolveRef(root, refTable), "", 0)
 	for _, found := range walk.found {
-		if found.level < depth {
-			positions = append(positions, found.NonDataPosition)
-		} else {
+		if found.past {
 			pastDepth = append(pastDepth, found.NonDataPosition)
+		} else {
+			positions = append(positions, found.NonDataPosition)
 		}
 	}
 	return positions, pastDepth
 }
 
-// nonDataWalk runs twice: with walked nil it only records each type id's shallowest level, then it reports.
 type nonDataWalk struct {
 	refTable map[string]*RunType
 	depth    int
-	// shallowest holds the lowest level each type id appears at.
-	shallowest map[string]int
-	// walked marks the type ids already reported, each at its shallowest level.
-	walked map[string]bool
-	// spans holds the found range each finished type id produced, for MorePaths on a repeat.
-	spans map[string][2]int
-	found []levelledPosition
+	// onPath holds the type ids on the current path: meeting one again is recursion.
+	onPath map[string]bool
+	// walked maps a type id met at a level (any level past the depth is one) to the range of hits its walk made.
+	walked map[walkKey][2]int
+	// named maps a position, as its innermost type id and the path inside it, to its index in found.
+	named map[string]int
+	found []foundPosition
+	// hits holds the found index of every position the walk reached, repeats included.
+	hits []int
+	// owner is the innermost type id being walked; ownerPath is the path it was entered at.
+	owner, ownerPath string
 }
 
-// levelledPosition: level is the level DataOnly decides the position at, kept below depth or past it.
-type levelledPosition struct {
-	NonDataPosition
+// walkKey: a type met again at the same level, or anywhere past the depth, gives the same positions.
+type walkKey struct {
+	id    string
 	level int
+}
+
+type foundPosition struct {
+	NonDataPosition
+	past bool
 }
 
 func (walk *nonDataWalk) resolve(node *RunType) *RunType {
 	return ResolveRef(node, walk.refTable)
 }
 
+// add records a position at the level DataOnly decides it at: kept below the depth, past it otherwise.
 func (walk *nonDataWalk) add(position NonDataPosition, level int) {
-	if walk.walked != nil {
-		walk.found = append(walk.found, levelledPosition{NonDataPosition: position, level: level})
+	past := level >= walk.depth
+	if past && DataOnlyKeeps(position.Node) {
+		return
 	}
+	key := walk.owner + "\x00" + strings.TrimPrefix(position.Path, walk.ownerPath) + "\x00" + strconv.FormatBool(past)
+	index, ok := walk.named[key]
+	if ok {
+		walk.found[index].MorePaths++
+	} else {
+		index = len(walk.found)
+		walk.named[key] = index
+		walk.found = append(walk.found, foundPosition{NonDataPosition: position, past: past})
+	}
+	walk.hits = append(walk.hits, index)
 }
 
 func (walk *nonDataWalk) report(path string, node *RunType, class NonData, level int) {
@@ -102,31 +123,30 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	if node == nil {
 		return
 	}
-	if node.ID != "" {
-		if walk.walked == nil {
-			if seen, ok := walk.shallowest[node.ID]; ok && seen <= level {
-				return
-			}
-			walk.shallowest[node.ID] = level
-		} else {
-			if walk.walked[node.ID] || level > walk.shallowest[node.ID] {
-				if span, done := walk.spans[node.ID]; done && level < walk.depth {
-					for i := span[0]; i < span[1]; i++ {
-						walk.found[i].MorePaths++
-					}
-				}
-				return
-			}
-			walk.walked[node.ID] = true
-		}
+	descend, _ := nonDataPositionArm(node.Kind)
+	if descend == nil {
+		return
 	}
-	start := len(walk.found)
-	if descend, _ := nonDataPositionArm(node.Kind); descend != nil {
+	if node.ID == "" {
 		descend(walk, node, path, level)
+		return
 	}
-	if node.ID != "" && walk.walked != nil {
-		walk.spans[node.ID] = [2]int{start, len(walk.found)}
+	if walk.onPath[node.ID] {
+		return
 	}
+	key := walkKey{id: node.ID, level: min(level, walk.depth)}
+	if hits, done := walk.walked[key]; done {
+		for _, index := range walk.hits[hits[0]:hits[1]] {
+			walk.found[index].MorePaths++
+		}
+		return
+	}
+	owner, ownerPath, start := walk.owner, walk.ownerPath, len(walk.hits)
+	walk.onPath[node.ID], walk.owner, walk.ownerPath = true, node.ID, path
+	descend(walk, node, path, level)
+	delete(walk.onPath, node.ID)
+	walk.owner, walk.ownerPath = owner, ownerPath
+	walk.walked[key] = [2]int{start, len(walk.hits)}
 }
 
 // nonDataPositionArm: nil is a leaf or non-data NonDataOf reports first; TestNonDataPositions_EveryKindHasARow catches ok false.

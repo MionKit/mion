@@ -173,6 +173,15 @@ func NotDataBuiltinOf(typeChecker *checker.Checker, environment Environment, tsT
 	return platformDeclaredGlobalOf(typeChecker, environment, tsType)
 }
 
+// IsBinaryBuiltin reports a binary type NotDataBuiltinOf takes whole: a view, a raw buffer or a raw-buffer subclass.
+func IsBinaryBuiltin(typeChecker *checker.Checker, tsType *checker.Type) bool {
+	if symbol := tsType.Symbol(); symbol != nil && reflection.IsBinaryRootSymbol(symbol.Name) {
+		return true
+	}
+	_, root := BinaryRootBaseOf(typeChecker, tsType)
+	return root || IsBinaryViewShape(typeChecker, tsType)
+}
+
 // IsBinaryViewShape reports whether tsType satisfies the lib's `ArrayBufferView` shape: it carries
 // `buffer`, `byteLength` and `byteOffset` — every typed array, `DataView`, Node's `Buffer`, and any
 // subclass a consumer writes. Shape, not name, and not heritage: nothing in the standard library declares
