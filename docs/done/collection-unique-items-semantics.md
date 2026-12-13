@@ -67,3 +67,13 @@ by reference; as an object property it is skipped, like the encoders skip it.
 - The scriptc typed check (`unique_key.go`) already refuses non-data kinds and already treats `undefined` as missing:
   unchanged. The Go nil-context IIFE and the mock twin follow the pure fn.
 - Plain JS output changes only in the inlined `canonicalJson` / `unique*` bodies.
+
+## Shipped
+
+- As planned. `SharedArrayBuffer` is spotted by `Object.prototype.toString`: pure fns may not read that global.
+- The array arm of `canonicalJson` walks with a `for…of` loop instead of `map` with a closure, which drops one
+  dynamic-tier finding: the `features/uniqueItemsFallback` strict pin goes from 13 to 12 `SC6107`.
+- The native-scriptc page no longer lists `undefined` fields as a scriptc-only difference: Node now agrees.
+- Tests: `features/uniqueItemsKinds.test.ts` (one case per row, Array / Set / Map, both call shapes, also a scriptc
+  suite), the mock twin checked against the validator in `mocking/respectCollectionKeywords.test.ts`, the Go inline
+  check run under node in `arrayformat_test.go`.
