@@ -10,6 +10,7 @@ import {runFuzzLoop} from '../core/runLoop.ts';
 import {genType, renderGenerated, DATA_GEN_OPTIONS, type GeneratedType, type GenOptions} from '../core/typeGen.ts';
 import {ClientHolder, compileWithTimeout, applyTsGate, newStats, targetTitle, type LaneStats} from './laneShared.ts';
 import {checkGeneratedCode, INJECT_MARKER, type EmittedBody, type GeneratedCodeViolation} from './generatedCodeOracle.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export interface GeneratedCodeFuzzOptions {
   seed?: number;
@@ -87,15 +88,15 @@ export async function runGeneratedCodeFuzz(options: GeneratedCodeFuzzOptions = {
   }
 }
 
-export async function runGeneratedCodeFuzzForDuration(
-  durationMs: number,
+export async function runGeneratedCodeFuzzBudgeted(
+  budget: LaneBudget,
   options: GeneratedCodeFuzzOptions = {},
   onViolation?: (v: GeneratedCodeViolation) => void
 ): Promise<GeneratedCodeReport> {
   const lane = openLane(options);
   try {
     const loop = await runFuzzLoop<GeneratedCodeViolation>(
-      {seed: options.seed, defaultSeed: DEFAULT_SEED, durationMs, violations: lane.violations, onViolation},
+      {seed: options.seed, defaultSeed: DEFAULT_SEED, ...budget, violations: lane.violations, onViolation},
       (round) => round.run('secgen', round.round, (iterSeed) => fuzzOne(lane, iterSeed, round.round))
     );
     return {

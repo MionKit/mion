@@ -72,7 +72,7 @@ export function runFuzz<Value>(config: FuzzConfig<Value>): FuzzReport {
   return {runs: i + 1, violations, firstFailSeed};
 }
 
-/** Run it a lot: keep going until a wall-clock time budget runs out. */
+/** Opt-in soak only: keep going until a wall-clock budget runs out. CI runs `runFuzz` with a fixed count. */
 export function runForDuration<Value>(config: Omit<FuzzConfig<Value>, 'runs'>, ms: number): FuzzReport {
   const deadline = Date.now() + ms;
   let i = 0;

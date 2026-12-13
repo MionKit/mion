@@ -6,9 +6,9 @@
 
 import {describe, it, expect} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
-import {runTypeFuzz, runTypeFuzzForDuration} from './typeFuzzRunner.ts';
+import {runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
 import {NONDATA_GEN_OPTIONS} from '../core/typeGen.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
@@ -56,13 +56,13 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
     120_000
   );
 
-  // Autonomous soak: opt-in via MION_FUZZ_NONDATA_SOAK_MS=<ms>.
-  const soakMs = Number(process.env.MION_FUZZ_NONDATA_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — generate non-data types continuously and log all findings',
+  // Budgeted run: MION_FUZZ_NONDATA_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_NONDATA_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_NONDATA_ROUNDS', 'MION_FUZZ_NONDATA_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — generate non-data types continuously and log all findings',
     async () => {
-      const report = await runTypeFuzzForDuration(
-        soakMs,
+      const report = await runTypeFuzzBudgeted(
+        budget!,
         {seed: entrySeed('nondata'), gen: NONDATA_GEN_OPTIONS, valueSource: 'mock'},
         (v) => {
           console.error(`[nondata-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
@@ -75,6 +75,6 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

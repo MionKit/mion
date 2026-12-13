@@ -63,6 +63,7 @@ import {
   type ElisionViolation,
   type SiteShape,
 } from './elisionOracle.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export {hasBinary, BIN};
 
@@ -312,16 +313,15 @@ function safeRender(value: unknown): string {
 // The lane's resources (the resolver client and the convert project) open in the
 // shared loop's `setup`, so their cost is charged to the soak budget exactly as
 // it was when the loop was hand-written here.
-async function runLoop(control: {seed?: number; iterations?: number; durationMs?: number}): Promise<ElisionFuzzReport> {
+async function runLoop(seed: number | undefined, budget: LaneBudget): Promise<ElisionFuzzReport> {
   const state: IterationState = {violations: [], strongRuns: 0, rerolls: 0};
   let client: ResolverClient | undefined;
   let project: ConvertProject | undefined;
   try {
     const loop = await runFuzzLoop<ElisionViolation>(
       {
-        seed: control.seed,
-        rounds: control.iterations,
-        durationMs: control.durationMs,
+        seed,
+        ...budget,
         setup: () => {
           client = openClient();
           project = createConvertProject();
@@ -346,12 +346,9 @@ async function runLoop(control: {seed?: number; iterations?: number; durationMs?
 }
 
 export async function runElisionFuzz(options: ElisionFuzzOptions = {}): Promise<ElisionFuzzReport> {
-  return runLoop({seed: options.seed, iterations: options.iterations ?? 10});
+  return runLoop(options.seed, {rounds: options.iterations ?? 10});
 }
 
-export async function runElisionFuzzForDuration(
-  durationMs: number,
-  options: ElisionFuzzOptions = {}
-): Promise<ElisionFuzzReport> {
-  return runLoop({seed: options.seed, durationMs});
+export async function runElisionFuzzBudgeted(budget: LaneBudget, options: ElisionFuzzOptions = {}): Promise<ElisionFuzzReport> {
+  return runLoop(options.seed, budget);
 }

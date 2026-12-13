@@ -38,3 +38,16 @@ or fail by timing alone; main went red that way at 9f000ed (fixed by pinning a s
   identical fuzz reports.
 - Soaks unchanged in behaviour.
 - simplify-docs and simplify-comments passes, each its own commit.
+
+## Plan: count-based quick tier (approved 2026-12-13)
+
+- Per-lane quick knob `MION_FUZZ_<X>_ROUNDS`, named after each lane's soak var (value: `MION_FUZZ_VALUE_ROUNDS`).
+  Soak vars stay.
+- `laneBudget(roundsVar, soakVar)` in `test/fuzz/core/soakBudget.ts` → `{rounds}` | `{durationMs}` | none; both set
+  throws. Count mode's vitest timeout is a hang guard only.
+- The `runXForDuration` runners become `runXBudgeted(budget, …)`: a count run is the first N rounds of a soak on the
+  same seed. typedemit wires the same knob into its `iterations`.
+- Count runs skip the clock-based pathology tripwire; coverage asserts stay.
+- `miondevx`: quick blocks set the ROUNDS vars; only a `--soak` multi-lane run goes sequential.
+- ci.yml: `js-fuzz-timeboxed` → `js-fuzz-lanes` ("js fuzz lanes"), lanes.mjs item `timeboxed` → `lanes`.
+- Counts from the median of 4 CI runs of the 10 s boxes.

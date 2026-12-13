@@ -5,8 +5,8 @@
 
 import {describe, it, expect} from 'vitest';
 import {hasBinary} from './securityHarness.ts';
-import {runFormatFuzz, runFormatFuzzForDuration} from './formatPatternRunner.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {runFormatFuzz, runFormatFuzzBudgeted} from './formatPatternRunner.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 import {renderViolations} from './securityOracle.ts';
@@ -33,11 +33,12 @@ describe('fuzz / security / format validators — pump strings never throw or ru
     240_000
   );
 
-  const soakMs = Number(process.env.MION_FUZZ_SECFORMAT_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — keep pumping every format and pattern and log every finding',
+  // Budgeted run: MION_FUZZ_SECFORMAT_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECFORMAT_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_SECFORMAT_ROUNDS', 'MION_FUZZ_SECFORMAT_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — keep pumping every format and pattern and log every finding',
     async () => {
-      const report = await runFormatFuzzForDuration(soakMs, {seed: entrySeed('secformat')}, (v) => {
+      const report = await runFormatFuzzBudgeted(budget!, {seed: entrySeed('secformat')}, (v) => {
         console.error(
           `[secformat-fuzz][${v.oracle}] ${v.target} · ${v.attack} (seed=0x${v.seed.toString(16)}): ${v.message}\n    ${v.input}`
         );
@@ -51,6 +52,6 @@ describe('fuzz / security / format validators — pump strings never throw or ru
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

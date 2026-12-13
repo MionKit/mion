@@ -36,7 +36,7 @@ const sharded = (hash: string, names: string[], run: boolean): Verdict => ({
 const ci = (hashes: Partial<Record<'go' | 'js' | 'js-fuzz', string>> = {}, run = true): Decision => ({
   lanes: {
     go: sharded(hashes.go ?? 'g1', ['1', '2', '3'], run),
-    'js-fuzz': sharded(hashes['js-fuzz'] ?? 'f1', ['sweep', 'timeboxed'], run),
+    'js-fuzz': sharded(hashes['js-fuzz'] ?? 'f1', ['sweep', 'lanes'], run),
     js: {run, hash: hashes.js ?? 'j1'},
   },
   labels: [],
@@ -46,7 +46,7 @@ const ciDeferred = (runId: number) => ({
   'go.2': runId,
   'go.3': runId,
   'js-fuzz.sweep': runId,
-  'js-fuzz.timeboxed': runId,
+  'js-fuzz.lanes': runId,
   js: runId,
 });
 const benchLane = (hashes: Record<string, string>, runItems: string[]): Verdict => ({
@@ -625,7 +625,7 @@ describe('the supersede CLI', () => {
     expect(JSON.parse(readFileSync(file('final.json'), 'utf8')).go).toMatchObject({deferredTo: 5});
     expect(readFileSync(ghEnv.GITHUB_OUTPUT, 'utf8')).toBe('cancel=4 6\n');
     expect(readFileSync(ghEnv.GITHUB_STEP_SUMMARY, 'utf8')).toContain(
-      '| 5 | keep | go.1, go.2, go.3, js-fuzz.sweep, js-fuzz.timeboxed, js |'
+      '| 5 | keep | go.1, go.2, go.3, js-fuzz.sweep, js-fuzz.lanes, js |'
     );
   });
 

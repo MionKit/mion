@@ -12,6 +12,7 @@ import {ClientHolder, newStats, type SecurityReport, type LaneStats} from './lan
 import {compileValidateOnly} from './securityHarness.ts';
 import {pumpStrings} from './stringPumps.ts';
 import {checkFormatCall, type SecurityViolation} from './securityOracle.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export interface FormatFuzzOptions {
   seed?: number;
@@ -89,8 +90,8 @@ export async function runFormatFuzz(
   }
 }
 
-export async function runFormatFuzzForDuration(
-  durationMs: number,
+export async function runFormatFuzzBudgeted(
+  budget: LaneBudget,
   options: FormatFuzzOptions = {},
   onViolation?: (v: SecurityViolation) => void
 ): Promise<SecurityReport & {compileErrors: string[]; targets: number}> {
@@ -101,7 +102,7 @@ export async function runFormatFuzzForDuration(
     const {targets: leaves, errors} = await leafTargets(holder);
     const targets = [...leaves, ...patternTargets()];
     const loop = await runFuzzLoop<SecurityViolation>(
-      {seed: options.seed, defaultSeed: DEFAULT_SEED, durationMs, violations, onViolation},
+      {seed: options.seed, defaultSeed: DEFAULT_SEED, ...budget, violations, onViolation},
       async (round) => {
         for (const target of targets) {
           await round.run(target.label, round.round, async (stepSeed) => pumpOne(target, stepSeed, violations, stats));

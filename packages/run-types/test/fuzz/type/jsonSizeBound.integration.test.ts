@@ -9,8 +9,8 @@
 // binary; skipped when it isn't built.
 
 import {describe, it, expect} from 'vitest';
-import {hasBinary, runJsonSizeFuzz, runJsonSizeFuzzForDuration} from './jsonSizeFuzzRunner.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {hasBinary, runJsonSizeFuzz, runJsonSizeFuzzBudgeted} from './jsonSizeFuzzRunner.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
@@ -42,12 +42,12 @@ describe('fuzz / json size bound, the serializer never emits more than jsonMaxBy
     120_000
   );
 
-  // Autonomous soak: opt-in via MION_FUZZ_JSONSIZE_SOAK_MS=<ms>.
-  const soakMs = Number(process.env.MION_FUZZ_JSONSIZE_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak, generate bounded types continuously and log all findings',
+  // Budgeted run: MION_FUZZ_JSONSIZE_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_JSONSIZE_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_JSONSIZE_ROUNDS', 'MION_FUZZ_JSONSIZE_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run, generate bounded types continuously and log all findings',
     async () => {
-      const report = await runJsonSizeFuzzForDuration(soakMs, {seed: entrySeed('jsonsize')}, (v) => {
+      const report = await runJsonSizeFuzzBudgeted(budget!, {seed: entrySeed('jsonsize')}, (v) => {
         console.error(`[jsonsize-fuzz][${v.oracle}] ${v.type} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(
@@ -58,6 +58,6 @@ describe('fuzz / json size bound, the serializer never emits more than jsonMaxBy
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

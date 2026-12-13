@@ -1,7 +1,16 @@
 // Unit tests for the soak wall-clock budget. Pure logic over an injected clock —
 // no Go binary, no real waiting.
 import {describe, it, expect} from 'vitest';
-import {pathologyReport, soakTestTimeout, startSoakBudget, SOAK_HEADROOM_MS, SOAK_ITERATION_CEILING_MS} from './soakBudget.ts';
+import {
+  budgetTestTimeout,
+  COUNT_RUN_TIMEOUT_MS,
+  laneBudget,
+  pathologyReport,
+  soakTestTimeout,
+  startSoakBudget,
+  SOAK_HEADROOM_MS,
+  SOAK_ITERATION_CEILING_MS,
+} from './soakBudget.ts';
 
 /** A fake clock: `tick(ms)` is the only thing that moves time. **/
 function fakeClock(): {now: () => number; tick: (ms: number) => void} {
@@ -139,5 +148,30 @@ describe('fuzz / soakBudget — the soak owns its wall clock', () => {
     // The regression this module exists for: `soakMs + 60_000` was smaller than
     // the observed overshoot on the compile-bound lanes.
     expect(SOAK_HEADROOM_MS).toBeGreaterThan(60_000);
+  });
+});
+
+describe('fuzz / laneBudget — the quick tier counts, the soak tier times', () => {
+  const vars = ['MION_FUZZ_X_ROUNDS', 'MION_FUZZ_X_SOAK_MS'] as const;
+
+  it('reads a round count', () => {
+    expect(laneBudget(...vars, {MION_FUZZ_X_ROUNDS: '40'})).toEqual({rounds: 40});
+  });
+
+  it('reads a wall clock', () => {
+    expect(laneBudget(...vars, {MION_FUZZ_X_SOAK_MS: '60000'})).toEqual({durationMs: 60_000});
+  });
+
+  it('is undefined when neither knob is set', () => {
+    expect(laneBudget(...vars, {})).toBeUndefined();
+  });
+
+  it('refuses both knobs at once', () => {
+    expect(() => laneBudget(...vars, {MION_FUZZ_X_ROUNDS: '40', MION_FUZZ_X_SOAK_MS: '60000'})).toThrow(/pick one budget/);
+  });
+
+  it('sizes the vitest timeout from a soak, and a fixed hang guard for a count', () => {
+    expect(budgetTestTimeout({durationMs: 60_000})).toBe(soakTestTimeout(60_000));
+    expect(budgetTestTimeout({rounds: 40})).toBe(COUNT_RUN_TIMEOUT_MS);
   });
 });

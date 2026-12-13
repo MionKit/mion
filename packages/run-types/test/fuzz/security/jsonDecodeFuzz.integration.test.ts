@@ -3,8 +3,8 @@
 
 import {describe, it, expect} from 'vitest';
 import {hasBinary} from './securityHarness.ts';
-import {runJsonFuzz, runJsonFuzzForDuration} from './jsonDecodeRunner.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {runJsonFuzz, runJsonFuzzBudgeted} from './jsonDecodeRunner.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 import {renderViolations} from './securityOracle.ts';
@@ -36,11 +36,12 @@ describe('fuzz / security / JSON decoders — hostile trees never pollute, hang,
     240_000
   );
 
-  const soakMs = Number(process.env.MION_FUZZ_SECJSON_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — keep attacking generated JSON wires and log every finding',
+  // Budgeted run: MION_FUZZ_SECJSON_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECJSON_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_SECJSON_ROUNDS', 'MION_FUZZ_SECJSON_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — keep attacking generated JSON wires and log every finding',
     async () => {
-      const report = await runJsonFuzzForDuration(soakMs, {seed: entrySeed('secjson')}, (v) => {
+      const report = await runJsonFuzzBudgeted(budget!, {seed: entrySeed('secjson')}, (v) => {
         console.error(
           `[secjson-fuzz][${v.oracle}] ${v.target} · ${v.attack} (seed=0x${v.seed.toString(16)}): ${v.message}\n    ${v.input}`
         );
@@ -53,6 +54,6 @@ describe('fuzz / security / JSON decoders — hostile trees never pollute, hang,
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

@@ -45,10 +45,10 @@ const soakLanes = Object.keys(registry)
 // A lane with a soak workflow of its own soaks there, never in the shared matrices.
 const ownWorkflowLanes = soakLanes.filter((lane) => registry[lane].soakWorkflow);
 const matrixLanes = soakLanes.filter((lane) => !registry[lane].soakWorkflow);
-// The scheduling split the budgets encode: time-boxed lanes (a *_SOAK_MS wall
-// clock — must never share CPU) vs count-based lanes (fixed coverage).
-const timeBoxedLanes = soakLanes.filter((lane) => Object.keys(registry[lane].soak).some((k) => k.endsWith('_SOAK_MS'))).sort();
-const countBasedLanes = soakLanes.filter((lane) => !timeBoxedLanes.includes(lane)).sort();
+// The CI split: lanes counted by their own *_ROUNDS knob run per lane in js-fuzz-lanes;
+// the MION_FUZZ_ITER lanes ride the sweep and the Go suite.
+const roundsLanes = soakLanes.filter((lane) => Object.keys(registry[lane].quick).some((k) => k.endsWith('_ROUNDS'))).sort();
+const iterLanes = soakLanes.filter((lane) => !roundsLanes.includes(lane)).sort();
 
 // A workflow list written as a YAML block sequence (only the dispatch options
 // remain in that shape — the matrices are derived at runtime).
@@ -71,8 +71,8 @@ describe('the lane list has one source of truth: the miondevx FUZZ registry', ()
     // Guards the parser: an unmatched registry would make every comparison below pass on empty lists.
     expect(soakLanes.length).toBeGreaterThan(5);
     expect(soakLanes).toContain('convert');
-    expect(timeBoxedLanes.length).toBeGreaterThan(2);
-    expect(countBasedLanes.length).toBeGreaterThan(2);
+    expect(roundsLanes.length).toBeGreaterThan(2);
+    expect(iterLanes.length).toBeGreaterThan(2);
   });
 
   it('`miondevx core fuzz-lanes` emits exactly the soak lanes without a workflow of their own (the matrix source)', () => {
@@ -109,7 +109,7 @@ describe('the lane list has one source of truth: the miondevx FUZZ registry', ()
   });
 });
 
-describe('every soak lane carries a quick budget (the per-PR tier)', () => {
+describe('every soak lane carries a quick budget, and every quick budget is a count', () => {
   it('quick and soak cover the same lanes', () => {
     const quickLanes = Object.keys(registry)
       .filter((lane) => Object.keys(registry[lane].quick).length > 0)
@@ -118,17 +118,23 @@ describe('every soak lane carries a quick budget (the per-PR tier)', () => {
   });
 
   for (const lane of soakLanes) {
-    it(`${lane}: quick stays below its soak budget`, () => {
+    it(`${lane}: quick reads no wall clock`, () => {
+      const keys = Object.keys(registry[lane].quick);
+      expect(keys.length).toBeGreaterThan(0);
+      for (const k of keys) expect(k).toMatch(/^MION_FUZZ_(\w+_ROUNDS|ITER)$/);
+      for (const v of Object.values(registry[lane].quick)) expect(Number(v)).toBeGreaterThan(0);
+    });
+  }
+
+  for (const lane of iterLanes) {
+    it(`${lane}: quick count stays below its soak count`, () => {
       const {quick, soak} = registry[lane];
-      const shared = Object.keys(quick).filter((k) => k in soak);
-      expect(shared.length).toBeGreaterThan(0);
-      for (const k of shared) expect(Number(quick[k])).toBeLessThanOrEqual(Number(soak[k]));
-      expect(shared.some((k) => Number(quick[k]) < Number(soak[k]))).toBe(true);
+      expect(Number(quick.MION_FUZZ_ITER)).toBeLessThan(Number(soak.MION_FUZZ_ITER));
     });
   }
 });
 
-describe('ci.yml partitions time-boxed and count-based fuzz lanes cleanly', () => {
+describe('ci.yml partitions the per-lane and the sweep fuzz lanes cleanly', () => {
   const ciJob = (name: string): string => {
     const start = ci.indexOf(`\n  ${name}:\n`);
     expect(start, `ci.yml has no job '${name}'`).toBeGreaterThan(-1);
@@ -136,18 +142,18 @@ describe('ci.yml partitions time-boxed and count-based fuzz lanes cleanly', () =
     return next === -1 ? ci.slice(start) : ci.slice(start, start + 1 + next);
   };
 
-  it('js-fuzz-timeboxed runs exactly the time-boxed lanes at --quick', () => {
-    const command = /pnpm miondevx core fuzz ([a-z0-9 ]+) --quick/.exec(ciJob('js-fuzz-timeboxed'));
+  it('js-fuzz-lanes runs exactly the *_ROUNDS lanes at --quick', () => {
+    const command = /pnpm miondevx core fuzz ([a-z0-9 ]+) --quick/.exec(ciJob('js-fuzz-lanes'));
     expect(command, 'ci.yml has no `miondevx core fuzz … --quick` invocation').not.toBeNull();
-    expect(command![1].trim().split(' ').sort()).toEqual(timeBoxedLanes);
+    expect(command![1].trim().split(' ').sort()).toEqual(roundsLanes);
   });
 
-  it("the fuzz sweep excludes exactly the time-boxed lanes' files (nothing double-runs)", () => {
+  it("the fuzz sweep excludes exactly the *_ROUNDS lanes' files (nothing double-runs)", () => {
     const excluded = /--exclude '\*\*\/test\/fuzz\/\{([^}]*)\}\.integration\.test\.ts'/.exec(ciJob('js-fuzz-sweep'));
-    expect(excluded, 'ci.yml sweep no longer excludes time-boxed lane files').not.toBeNull();
+    expect(excluded, 'ci.yml sweep no longer excludes the per-lane files').not.toBeNull();
     const stems = excluded![1].split(',');
-    expect(stems).toHaveLength(timeBoxedLanes.length);
-    for (const lane of timeBoxedLanes) {
+    expect(stems).toHaveLength(roundsLanes.length);
+    for (const lane of roundsLanes) {
       const stem = registry[lane].patterns[0].replace(/\.integration$/, '');
       expect(stems.some((s) => s.includes(stem))).toBe(true);
     }
@@ -155,7 +161,7 @@ describe('ci.yml partitions time-boxed and count-based fuzz lanes cleanly', () =
 
   it("the sweep pins the count-based JS lanes' quick env values to the registry", () => {
     const sweep = ciJob('js-fuzz-sweep');
-    const jsCountLanes = countBasedLanes.filter((lane) => !registry[lane].hasGoTest);
+    const jsCountLanes = iterLanes.filter((lane) => !registry[lane].hasGoTest);
     expect(jsCountLanes.length).toBeGreaterThan(0);
     for (const lane of jsCountLanes) {
       for (const [k, v] of Object.entries(registry[lane].quick)) expect(sweep, `${lane} ${k}`).toContain(`${k}: '${v}'`);

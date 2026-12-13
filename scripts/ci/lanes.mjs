@@ -83,8 +83,8 @@ const JS_FUZZ = [
   '.github/workflows/ci.yml',
   ...WORKSPACE,
 ];
-// Fuzz tests and oracles: on a PR, time-boxed fuzzing (~6 min) runs only when these change;
-// a push to main always runs time-boxed fuzzing whenever any JS_FUZZ input changes.
+// Fuzz tests and oracles: on a PR, the per-lane fuzz job (~6 min) runs only when these change;
+// a push to main always runs it whenever any JS_FUZZ input changes.
 const JS_FUZZ_ORACLES = ['packages/run-types/test/fuzz/', 'packages/private-test-router-fuzz/', 'scripts/core/fuzz'];
 // What a lane that packs and installs the workspace reads. No container/ (those
 // lanes name their own image dir) and no workflow files.
@@ -114,13 +114,13 @@ export const LANES = {
     paths: ['scripts/ci/go-shard.mjs', 'version.json', 'packages/run-types/', 'packages/drizzle-orm', 'packages/private-drizzle-example-app/', 'packages/rpc-router/', 'packages/core/', 'packages/platform-node/', 'packages/devtools/src/core/go-generated/', ...GO_TREE],
     items: {1: {paths: []}, 2: {paths: []}, 3: {paths: []}},
   },
-  // The count-based sweep and the time-boxed lanes, each on its own runner.
+  // The sweep and the per-lane fuzz runs, each on its own runner.
   'js-fuzz': {
     job: 'js fuzz',
     hash: 'tokens',
     gate: DEFAULTS,
     paths: JS_FUZZ,
-    items: {sweep: {paths: []}, timeboxed: {paths: [], prPaths: JS_FUZZ_ORACLES}},
+    items: {sweep: {paths: []}, lanes: {paths: [], prPaths: JS_FUZZ_ORACLES}},
   },
   // JS checks that need Go (codegen and drizzle-manifest drift, build-gate tests), so the JS jobs never set Go up.
   // Raw: the generators copy comments into what they emit (the diagnostic prose).

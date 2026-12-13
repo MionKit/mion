@@ -15,8 +15,8 @@ const UNCACHEABLE = /^(node:)?(child_process|fs|fs\/promises|net|http|https|http
 // Packages that read files on the caller's behalf.
 const READS_FILES = /^(typescript|vite|rollup|rolldown|esbuild|webpack|@rspack\/core|eslint|oxlint)@/;
 const PACKAGE = /^(.*node_modules\/)((?:@[^/]+\/)?[^/]+)/;
-// Time-boxed fuzz runs cover what the clock allows, so a rerun is never the same run.
-const TIME_BOXED = /\/test\/fuzz\/.*\.integration\.test\.ts$/;
+// Fuzz runs read budget env vars no key sees (a soak's clock among them), so they are never cached.
+const FUZZ_FILE = /\/test\/fuzz\/.*\.integration\.test\.ts$/;
 const KEEP_PER_FILE = 3;
 const KEY_CONCURRENCY = 16;
 // Without mock.seed the compiler draws new samples every build, so they are stripped; a declared pool is in source.
@@ -204,7 +204,7 @@ async function specKeys(vitest, specs) {
   const entries = await inPool(specs, KEY_CONCURRENCY, async (spec) => {
     const {salt, reason: setupReason} = salts.get(spec.project);
     const graph = await moduleGraph(spec.project, spec.moduleId);
-    const reason = TIME_BOXED.test(spec.moduleId) ? 'time-boxed fuzz' : ([...graph.reasons].sort()[0] ?? setupReason);
+    const reason = FUZZ_FILE.test(spec.moduleId) ? 'fuzz budget env' : ([...graph.reasons].sort()[0] ?? setupReason);
     return [specId(spec.project, spec.moduleId), {key: fileKey(graph, salt), reason}];
   });
   return Object.fromEntries(entries);

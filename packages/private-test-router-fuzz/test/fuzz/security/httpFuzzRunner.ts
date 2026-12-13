@@ -40,6 +40,7 @@ import type {ParserStrategy, SerializerCode} from '@mionjs/core';
 import {setNodeHttpOpts, startNodeServer, resetNodeHttpOpts} from '@mionjs/platform-node';
 import {mionSecurity} from '@mionjs/router/middlewares';
 import {compactTestRoutes} from '@mionjs/test-server';
+import type {LaneBudget} from '../../../../run-types/test/fuzz/core/soakBudget.ts';
 
 // the test-server fixture module already created its own factory at import: clear the once-guard first
 resetRouter();
@@ -669,14 +670,14 @@ export async function runHttpFuzz(options: HttpFuzzOptions = {}): Promise<HttpFu
   return finishReport(lane, loop);
 }
 
-export async function runHttpFuzzForDuration(
-  durationMs: number,
+export async function runHttpFuzzBudgeted(
+  budget: LaneBudget,
   options: HttpFuzzOptions = {},
   onViolation?: (v: HttpViolation) => void
 ): Promise<HttpFuzzReport> {
   const lane = await openLane();
   const loop = await runFuzzLoop<HttpViolation>(
-    {seed: options.seed, durationMs, violations: lane.violations, onViolation},
+    {seed: options.seed, ...budget, violations: lane.violations, onViolation},
     (round) => round.run('sechttp', round.round, (stepSeed) => attackOnce(lane, makeRng(stepSeed), stepSeed))
   );
   return finishReport(lane, loop);

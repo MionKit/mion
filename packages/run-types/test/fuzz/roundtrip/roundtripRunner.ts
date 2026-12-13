@@ -11,6 +11,7 @@ import {compileCodecs, openClient, renderFixture, type CompiledCodecs, type Lane
 import {checkRoundtrip, snapshot, type RoundtripViolation} from './roundtripOracle.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export interface RoundtripFuzzOptions {
   seed?: number;
@@ -96,8 +97,8 @@ export async function runRoundtripFuzz(options: RoundtripFuzzOptions = {}): Prom
   }
 }
 
-export async function runRoundtripFuzzForDuration(
-  durationMs: number,
+export async function runRoundtripFuzzBudgeted(
+  budget: LaneBudget,
   options: RoundtripFuzzOptions = {},
   onViolation?: (v: RoundtripViolation) => void
 ): Promise<RoundtripFuzzReport> {
@@ -107,7 +108,7 @@ export async function runRoundtripFuzzForDuration(
   const holder = new ClientHolder(options.fixedTuples);
   try {
     const loop = await runFuzzLoop<RoundtripViolation>(
-      {seed: options.seed, defaultSeed: DEFAULT_SEED, durationMs, violations, onViolation},
+      {seed: options.seed, defaultSeed: DEFAULT_SEED, ...budget, violations, onViolation},
       (round) => round.run('roundtrip', round.round, (iterSeed) => fuzzOne(holder, iterSeed, gen, violations, stats))
     );
     return {

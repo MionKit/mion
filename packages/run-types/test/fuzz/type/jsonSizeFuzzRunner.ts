@@ -33,6 +33,7 @@ import {
 } from '../core/typeGen.ts';
 import {openClient, compileType, hasBinary, BIN, type CompiledType} from './typeFuzzHarness.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export {hasBinary, BIN};
 
@@ -374,9 +375,9 @@ export async function runJsonSizeFuzz(options: JsonSizeFuzzOptions = {}): Promis
   }
 }
 
-/** Soak variant: generate bounded types continuously for `durationMs`. **/
-export async function runJsonSizeFuzzForDuration(
-  durationMs: number,
+/** Budgeted variant: generate bounded types for a round count or a soak wall clock. **/
+export async function runJsonSizeFuzzBudgeted(
+  budget: LaneBudget,
   options: JsonSizeFuzzOptions = {},
   onViolation?: (v: JsonSizeViolation) => void,
   now: () => number = () => Date.now()
@@ -390,7 +391,7 @@ export async function runJsonSizeFuzzForDuration(
       {
         seed: options.seed,
         defaultSeed: DEFAULT_SEED,
-        durationMs,
+        ...budget,
         now,
         violations,
         onViolation,

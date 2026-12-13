@@ -14,7 +14,7 @@
 // Every iteration runs under a seeded `Math.random` (withSeededRandom), so a
 // reported violation replays exactly from its `seed`. `runFuzz` is pure data
 // in / report out — no test framework, no I/O — so it runs both inside Vitest
-// and as a standalone long-running soak (see runFuzzForDuration).
+// and as a standalone long-running soak (see runFuzzBudgeted).
 
 import {withSeededRandom} from '../core/seededRng.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
@@ -40,6 +40,7 @@ import {
   type FuzzTarget,
   type Violation,
 } from './fuzzOracle.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export interface FuzzOptions {
   /** Base seed; the whole run is reproducible from this number. **/
@@ -103,12 +104,12 @@ export function runFuzz(targets: FuzzTarget[], options: FuzzOptions = {}): FuzzR
   return {runs: loop.runs, iterations, seed: loop.seed, violations, crashes: loop.crashes, unknownKeys};
 }
 
-/** Soak mode: keep fuzzing until `durationMs` elapses, logging violations as
+/** Budgeted mode: a round count or a soak wall clock, logging violations as
  *  they appear. Returns the accumulated report. Used by the standalone runner
  *  the user wants to "run autonomous for some time and log all found errors". **/
-export function runFuzzForDuration(
+export function runFuzzBudgeted(
   targets: FuzzTarget[],
-  durationMs: number,
+  budget: LaneBudget,
   options: FuzzOptions = {},
   onViolation?: (v: Violation) => void
 ): FuzzReport {
@@ -117,7 +118,7 @@ export function runFuzzForDuration(
   // One ROUND is a full pass over every target — the budget refuses to start a
   // round the remaining time cannot pay for, so the soak lands inside its wall
   // clock instead of overshooting by a whole round.
-  const loop = runFuzzLoopSync<Violation>({seed: options.seed, durationMs, violations, onViolation}, (round) => {
+  const loop = runFuzzLoopSync<Violation>({seed: options.seed, ...budget, violations, onViolation}, (round) => {
     for (const target of targets) {
       round.run(target.title, round.round, (iterSeed) =>
         withSeededRandom(iterSeed, () => fuzzOneIteration(target, iterSeed, violations, unknownKeys))

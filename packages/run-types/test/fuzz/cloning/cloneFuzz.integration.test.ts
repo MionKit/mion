@@ -8,8 +8,8 @@ import {describe, it, expect} from 'vitest';
 import {createRemoveUnknownKeysFn, createValidateFn} from '@mionjs/run-types';
 import {getRunType} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {runCloneFuzz, runCloneFuzzForDuration} from './cloneFuzzRunner.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {runCloneFuzz, runCloneFuzzBudgeted} from './cloneFuzzRunner.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 import type {CloneFuzzTarget} from './cloneOracle.ts';
@@ -539,14 +539,12 @@ describe('fuzz / cloning — oracle sweep over compiled createRemoveUnknownKeysF
     expect(() => clone(node)).toThrow(RangeError);
   });
 
-  // Autonomous soak: opt-in via `MION_FUZZ_CLONE_SOAK_MS=<ms>`. Runs continuously
-  // for the given duration, logging every violation as it is found. Skipped in
-  // normal CI runs.
-  const soakMs = Number(process.env.MION_FUZZ_CLONE_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — clone-fuzz continuously and log all findings',
+  // Budgeted run: MION_FUZZ_CLONE_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_CLONE_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_CLONE_ROUNDS', 'MION_FUZZ_CLONE_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — clone-fuzz continuously and log all findings',
     () => {
-      const report = runCloneFuzzForDuration(targets, soakMs, {seed: entrySeed('cloning')}, (v) => {
+      const report = runCloneFuzzBudgeted(targets, budget!, {seed: entrySeed('cloning')}, (v) => {
         console.error(`[fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    value=${v.value}`);
       });
       console.error(`[fuzz] clone soak finished: ${report.runs} runs, ${report.violations.length} violation(s)`);
@@ -554,6 +552,6 @@ describe('fuzz / cloning — oracle sweep over compiled createRemoveUnknownKeysF
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

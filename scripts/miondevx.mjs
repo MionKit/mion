@@ -64,15 +64,16 @@ const die = (msg, code = 1) => {
 // Budget tiers. Every lane always runs at one of three:
 //   default  what `pnpm test` / `vitest run test/fuzz` executes: a handful of
 //            iterations — a floor proving the harness runs, not real coverage.
-//   quick    `--quick`: the per-PR tier (ci.yml). Roughly 2x the default work,
-//            sized to stay under the JS suite's wall clock (~+2-3 min total).
+//   quick    `--quick`: the PR and main tier (ci.yml). A fixed count per lane, so
+//            the same seed gives the same result on any runner. Each count is
+//            what the lane's old 10 s box fit on a CI runner.
 //   soak     `--soak`: the release tier (release-gate.yml / fuzz-soak.yml),
 //            one lane per runner under a 45-minute cap. Giving a lane a `soak`
 //            block IS the opt-in — it is a wall-clock commitment, and the
 //            workflows will pick the lane up from here automatically.
 //
-// ⚠ *_SOAK_MS lanes are time-boxed: contention silently buys less coverage, so never run two at once.
-// Count-based lanes have fixed coverage, so they may share a runner.
+// ⚠ A *_SOAK_MS soak is time-boxed: contention silently buys less coverage, so never run two at once.
+// Count runs (every `--quick` block) have fixed coverage, so they may share a runner.
 //
 // ⚠ MION_FUZZ_ITER drives convert, convertcli, apiids and apitypes: exported in a shell it widens all four.
 // The tier blocks set it per lane, so `--quick` / `--soak` never collide.
@@ -84,23 +85,23 @@ const FUZZ = {
   // *Fuzz.integration file; 'typeFuzz' matches nonDataTypeFuzz) — anchored, a
   // lane runs exactly its own file, so per-lane tier runs stay cheap and the
   // ci.yml partition stays exact.
-  value: {patterns: ['value/fuzz.integration'], quick: {MION_FUZZ_SOAK_MS: '10000'}, soak: {MION_FUZZ_SOAK_MS: '60000'}},
-  types: {patterns: ['type/typeFuzz.integration'], quick: {MION_FUZZ_TYPES_SOAK_MS: '10000'}, soak: {MION_FUZZ_TYPES_SOAK_MS: '60000'}},
-  cloning: {patterns: ['cloneFuzz.integration'], quick: {MION_FUZZ_CLONE_SOAK_MS: '10000'}, soak: {MION_FUZZ_CLONE_SOAK_MS: '60000'}},
+  value: {patterns: ['value/fuzz.integration'], quick: {MION_FUZZ_VALUE_ROUNDS: '3000'}, soak: {MION_FUZZ_SOAK_MS: '60000'}},
+  types: {patterns: ['type/typeFuzz.integration'], quick: {MION_FUZZ_TYPES_ROUNDS: '80'}, soak: {MION_FUZZ_TYPES_SOAK_MS: '60000'}},
+  cloning: {patterns: ['cloneFuzz.integration'], quick: {MION_FUZZ_CLONE_ROUNDS: '1430'}, soak: {MION_FUZZ_CLONE_SOAK_MS: '60000'}},
   // Soaks 10 minutes in its own workflow, beside the release gate rather than in its matrix.
-  nondata: {patterns: ['nonDataTypeFuzz.integration'], soakWorkflow: 'fuzz-nondata-soak.yml', quick: {MION_FUZZ_NONDATA_SOAK_MS: '10000'}, soak: {MION_FUZZ_NONDATA_SOAK_MS: '600000'}},
-  roundtrip: {patterns: ['allStrategyRoundtrip.integration'], quick: {MION_FUZZ_ROUNDTRIP_SOAK_MS: '10000'}, soak: {MION_FUZZ_ROUNDTRIP_SOAK_MS: '60000'}},
-  elision: {patterns: ['elision/elisionFuzz.integration'], quick: {MION_FUZZ_ELISION_SOAK_MS: '10000'}, soak: {MION_FUZZ_ELISION_SOAK_MS: '60000'}},
+  nondata: {patterns: ['nonDataTypeFuzz.integration'], soakWorkflow: 'fuzz-nondata-soak.yml', quick: {MION_FUZZ_NONDATA_ROUNDS: '80'}, soak: {MION_FUZZ_NONDATA_SOAK_MS: '600000'}},
+  roundtrip: {patterns: ['allStrategyRoundtrip.integration'], quick: {MION_FUZZ_ROUNDTRIP_ROUNDS: '100'}, soak: {MION_FUZZ_ROUNDTRIP_SOAK_MS: '60000'}},
+  elision: {patterns: ['elision/elisionFuzz.integration'], quick: {MION_FUZZ_ELISION_ROUNDS: '60'}, soak: {MION_FUZZ_ELISION_SOAK_MS: '60000'}},
   // The JSON size bound: the build-time jsonMaxBytes against what the serializer really emits (test/fuzz/type/jsonSizeBound).
-  jsonsize: {patterns: ['type/jsonSizeBound.integration'], quick: {MION_FUZZ_JSONSIZE_SOAK_MS: '10000'}, soak: {MION_FUZZ_JSONSIZE_SOAK_MS: '60000'}},
+  jsonsize: {patterns: ['type/jsonSizeBound.integration'], quick: {MION_FUZZ_JSONSIZE_ROUNDS: '90'}, soak: {MION_FUZZ_JSONSIZE_SOAK_MS: '60000'}},
   // emitMode 'ts' vs 'both': strip parity and strict types.
-  typedemit: {patterns: ['type/typedEmitFuzz.integration'], quick: {MION_FUZZ_TYPEDEMIT_SOAK_MS: '10000'}, soak: {MION_FUZZ_TYPEDEMIT_SOAK_MS: '60000'}},
+  typedemit: {patterns: ['type/typedEmitFuzz.integration'], quick: {MION_FUZZ_TYPEDEMIT_ROUNDS: '8'}, soak: {MION_FUZZ_TYPEDEMIT_SOAK_MS: '60000'}},
   // Security lanes: hostile JSON trees and format pump strings against the decoders (test/fuzz/security/).
-  secjson: {patterns: ['security/jsonDecodeFuzz.integration'], quick: {MION_FUZZ_SECJSON_SOAK_MS: '10000'}, soak: {MION_FUZZ_SECJSON_SOAK_MS: '60000'}},
-  secformat: {patterns: ['security/formatPatternFuzz.integration'], quick: {MION_FUZZ_SECFORMAT_SOAK_MS: '10000'}, soak: {MION_FUZZ_SECFORMAT_SOAK_MS: '60000'}},
-  secgen: {patterns: ['security/generatedCodeFuzz.integration'], quick: {MION_FUZZ_SECGEN_SOAK_MS: '10000'}, soak: {MION_FUZZ_SECGEN_SOAK_MS: '60000'}},
+  secjson: {patterns: ['security/jsonDecodeFuzz.integration'], quick: {MION_FUZZ_SECJSON_ROUNDS: '95'}, soak: {MION_FUZZ_SECJSON_SOAK_MS: '60000'}},
+  secformat: {patterns: ['security/formatPatternFuzz.integration'], quick: {MION_FUZZ_SECFORMAT_ROUNDS: '105'}, soak: {MION_FUZZ_SECFORMAT_SOAK_MS: '60000'}},
+  secgen: {patterns: ['security/generatedCodeFuzz.integration'], quick: {MION_FUZZ_SECGEN_ROUNDS: '80'}, soak: {MION_FUZZ_SECGEN_SOAK_MS: '60000'}},
   // The mion side: hostile requests through the router in process + raw sockets at the node adapter
-  sechttp: {patterns: ['security/httpFuzz.integration'], quick: {MION_FUZZ_SECHTTP_SOAK_MS: '10000'}, soak: {MION_FUZZ_SECHTTP_SOAK_MS: '60000'}},
+  sechttp: {patterns: ['security/httpFuzz.integration'], quick: {MION_FUZZ_SECHTTP_ROUNDS: '90000'}, soak: {MION_FUZZ_SECHTTP_SOAK_MS: '60000'}},
   // Robustness fuzz of the committed go:embed sidecar bundle under real node
   // (garbage patterns/flags/samples + oversized batches; MION_FUZZ_SEED replays).
   sidecar: {patterns: ['patternSidecarFuzz']},
@@ -128,7 +129,7 @@ const FUZZ = {
   // the ordinary drizzle-pg vitest project). MION_FUZZ_SEED replays.
   drizzletypes: {patterns: ['drizzleTypeSource.integration'], quick: {MION_FUZZ_ITER: '10'}, soak: {MION_FUZZ_ITER: '40'}},
   // Every lane at its default budget; `-run TestFuzz_` also catches the lane-less schemadoc determinism sweep.
-  // No tier blocks: a quick/soak round is per lane so the time-boxed lanes never share CPU (rule above).
+  // No tier blocks: a soak is per lane so the time-boxed soaks never share CPU (rule above).
   all: {patterns: ['test/fuzz', 'patternSidecarFuzz', 'patternGenFuzz'], goTest: ['./pkg/convert/', './pkg/compiler/apitypes/', '-run', 'TestFuzz_', '-count=1']},
 };
 // Go→TS mirrors. miondevx runs each generator DIRECTLY — the whole point is that
@@ -208,14 +209,14 @@ function runCodegen(args) {
   if (exec('git', ['diff', '--exit-code', '--', ...outputs]) !== 0) die(`codegen drift — a committed Go→TS mirror is stale. Run \`${CLI} core codegen all\` and commit.`);
 }
 
-// A lane is TIME-BOXED when its budget is a wall clock (MION_FUZZ_*_SOAK_MS):
+// A lane is TIME-BOXED in a tier whose budget is a wall clock (MION_FUZZ_*_SOAK_MS):
 // CPU contention silently buys it LESS coverage, so such lanes must never run
-// concurrently (see the FUZZ registry note). Count-based lanes are immune.
-const isTimeBoxed = (lane) => Object.keys(FUZZ[lane].soak ?? {}).some((key) => key.endsWith('_SOAK_MS'));
+// concurrently (see the FUZZ registry note). Count runs are immune.
+const isTimeBoxed = (lane, tier) => Object.keys((tier && FUZZ[lane][tier]) ?? {}).some((key) => key.endsWith('_SOAK_MS'));
 
 // miondevx core fuzz <lane…> [--quick|--soak] [vitest/go args…]
 // Several lanes in ONE invocation pay vitest's startup once (~80s saved over
-// six separate runs), which is why ci.yml runs the time-boxed lanes this way.
+// six separate runs), which is why ci.yml runs the quick lanes this way.
 // The scheduling rule is ENFORCED here, not just documented: a multi-lane run
 // that includes a time-boxed lane goes sequential automatically.
 function runFuzz(args) {
@@ -233,7 +234,7 @@ function runFuzz(args) {
 
   const env = {};
   for (const lane of lanes) {
-    if (tier && !FUZZ[lane][tier]) die(`fuzz suite '${lane}' has no ${tier} budget${lane === 'all' ? ' on purpose — budget tiers are per-lane so the time-boxed lanes never share CPU (see the FUZZ registry note)' : ''}`);
+    if (tier && !FUZZ[lane][tier]) die(`fuzz suite '${lane}' has no ${tier} budget${lane === 'all' ? ' on purpose — budget tiers are per-lane so the time-boxed soaks never share CPU (see the FUZZ registry note)' : ''}`);
     for (const [key, value] of Object.entries(tier ? FUZZ[lane][tier] : {})) {
       // convert + convertcli share MION_FUZZ_ITER, so one invocation cannot give
       // them different budgets — fail loudly instead of silently picking one.
@@ -248,8 +249,8 @@ function runFuzz(args) {
   if (configs.length && lanes.length > 1) die(`fuzz suite '${configs[0]}' runs its own vitest config — run it on its own`);
   // Enforced, not advisory: sequential the moment a time-boxed lane shares the
   // invocation, unless the caller already said how to parallelise.
-  const sequential = lanes.length > 1 && lanes.some(isTimeBoxed) && !extra.some((arg) => arg.includes('file-parallelism'));
-  if (sequential) console.log(`${CLI}: running ${lanes.length} lanes sequentially — ${lanes.filter(isTimeBoxed).join(', ')} time-boxed (contention would silently cut coverage)`);
+  const sequential = lanes.length > 1 && lanes.some((lane) => isTimeBoxed(lane, tier)) && !extra.some((arg) => arg.includes('file-parallelism'));
+  if (sequential) console.log(`${CLI}: running ${lanes.length} lanes sequentially — ${lanes.filter((lane) => isTimeBoxed(lane, tier)).join(', ')} time-boxed (contention would silently cut coverage)`);
 
   if (configs.length) proxy('pnpm', ['exec', 'vitest', 'run', '--config', FUZZ[configs[0]].config, ...extra], env);
   else if (patterns.length) proxy('pnpm', ['exec', 'vitest', 'run', ...(sequential ? ['--no-file-parallelism'] : []), ...patterns, ...extra], env);

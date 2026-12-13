@@ -265,28 +265,28 @@ describe('the lane table', () => {
       expect(readersOf(code), code).toEqual(['go-tools', 'js', 'js-static', 'scriptc']);
   });
 
-  it('skips js-fuzz timeboxed on PRs unless fuzz/oracle files changed, and runs it on main', () => {
+  it('skips js-fuzz lanes on PRs unless fuzz/oracle files changed, and runs it on main', () => {
     const hashes = {
       'js-fuzz': 'f-new',
       'js-fuzz.sweep': 'f-new',
-      'js-fuzz.timeboxed': 'f-new',
-      'js-fuzz.timeboxed#pr': 'o-same',
+      'js-fuzz.lanes': 'f-new',
+      'js-fuzz.lanes#pr': 'o-same',
     };
     const baseHashes = {
       'js-fuzz': 'f-old',
       'js-fuzz.sweep': 'f-old',
-      'js-fuzz.timeboxed': 'f-old',
-      'js-fuzz.timeboxed#pr': 'o-same',
+      'js-fuzz.lanes': 'f-old',
+      'js-fuzz.lanes#pr': 'o-same',
     };
     // PR without oracle/fuzz changes: runs sweep only.
     expect(decide(['js-fuzz'], {hashes, pr: true, baseHashes})['js-fuzz'].runItems).toEqual(['sweep']);
-    // PR with oracle/fuzz changes: runs both sweep and timeboxed.
+    // PR with oracle/fuzz changes: runs both sweep and lanes.
     expect(
-      decide(['js-fuzz'], {hashes: {...hashes, 'js-fuzz.timeboxed#pr': 'o-new'}, pr: true, baseHashes})['js-fuzz'].runItems
-    ).toEqual(['sweep', 'timeboxed']);
-    // Push to main after PR proved sweep: skips sweep and runs timeboxed.
+      decide(['js-fuzz'], {hashes: {...hashes, 'js-fuzz.lanes#pr': 'o-new'}, pr: true, baseHashes})['js-fuzz'].runItems
+    ).toEqual(['sweep', 'lanes']);
+    // Push to main after PR proved sweep: skips sweep and runs lanes.
     expect(decide(['js-fuzz'], {hashes, pr: false, greenKeys: [greenKey('js-fuzz.sweep', 'f-new')]})['js-fuzz'].runItems).toEqual(
-      ['timeboxed']
+      ['lanes']
     );
   });
 
@@ -543,7 +543,7 @@ describe('lane label gates match workflow job conditions', () => {
       'go-checks': ['go-static', 'go-tools'],
       'go-suite': ['go'],
       'js-fuzz-sweep': ['js-fuzz'],
-      'js-fuzz-timeboxed': ['js-fuzz'],
+      'js-fuzz-lanes': ['js-fuzz'],
       'js-static': ['js-static'],
       'js-suite': ['js'],
       'js-serial': ['js'],

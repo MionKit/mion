@@ -526,21 +526,21 @@ pnpm miondevx core fuzz <lane…> [--quick|--soak]
 #   lane ∈   unit | value | types | nondata | roundtrip | jsonsize | typedemit | cloning | elision |
 #            secjson | secformat | secgen | sechttp |
 #            sidecar | patterngen | convert | convertcli | apiids | apitypes | drizzletypes | all
-#   --quick  the per-PR tier: ~2x the fixed batch (what ci.yml runs)
+#   --quick  the PR + main tier: a fixed count per lane (what ci.yml runs)
 #   --soak   the release tier: the long soak knobs (see the miondevx.mjs FUZZ table)
 ```
 
 - `unit` runs the pure-TS core tests via `vitest.fuzz-unit.config.ts` (no
   binary).
 - `value` / `types` / `cloning` each run one
-  integration file; `--quick` and `--soak` turn up its iteration/duration env.
+  integration file; `--quick` sets its round count, `--soak` its wall clock.
 - `all` runs EVERY lane at its default budget: the whole `test/fuzz` tree, both
   sidecar lanes, and both Go sweeps under `pkg/convert`
   (including the lane-less schemadoc determinism sweep). It takes no tier flag —
-  a quick or soak round is per-lane, so the time-boxed lanes never share CPU.
+  a quick or soak budget is per-lane, so the time-boxed soaks never share CPU.
 - Several lanes in one invocation (`pnpm miondevx core fuzz types value --quick`) pay
-  vitest's startup once; if any of them is time-boxed, miondevx runs the files
-  sequentially and says so.
+  vitest's startup once; a multi-lane `--soak` runs the files sequentially and
+  says so.
 
 `pnpm test` alone already runs every fixed-iteration batch (roundtrip,
 non-data, and the smoke/gate tests included), and `go test ./pkg/...`
@@ -548,10 +548,10 @@ runs the Go-side `convert` sweep. So `miondevx core fuzz` is not what makes a la
 run — it is the **tier / replay** front door.
 
 **Three budget tiers.** The default batch is a floor, not coverage. `--quick` is
-the per-PR tier and runs on EVERY PR in
-[ci.yml](../../../../.github/workflows/ci.yml): the count-based lanes run in the
-`js fuzz sweep` job, the time-boxed ones as one sequential batch
-in the `js fuzz time-boxed` job, and `MION_FUZZ_ITER` widens the Go sweeps. `--soak`
+the PR + main tier and runs on EVERY PR in
+[ci.yml](../../../../.github/workflows/ci.yml): the `MION_FUZZ_ITER` lanes run in
+the `js fuzz sweep` job, the per-lane counts in the `js fuzz lanes` job, and
+`MION_FUZZ_ITER` widens the Go sweeps. `--soak`
 is the release tier, run by the **`fuzz-soak` job** of
 [release-gate.yml](../../../../.github/workflows/release-gate.yml) — one runner
 per lane, on release PRs, on the push to `prod`, and on demand via
@@ -562,12 +562,13 @@ per lane, on release PRs, on the push to `prod`, and on demand via
 echo the value, so a CI finding replays verbatim; the per-PR tier keeps the
 version-derived seed instead, so a red lane belongs to that PR.
 
-**Time-boxed vs count-based.** The `*_SOAK_MS` lanes (value, types, nondata,
-roundtrip, cloning, elision, secjson, secformat, secgen) fuzz against a wall clock, so CPU contention silently
-buys them LESS coverage and they must never run concurrently. The rest are
-count-based: fixed coverage, contention costs only wall clock. `miondevx` enforces
-this for multi-lane runs, and both CI and the soak workflows schedule
-accordingly.
+**Counts vs wall clocks.** `--quick` is always a count (`MION_FUZZ_<LANE>_ROUNDS`
+or `MION_FUZZ_ITER`), so a PR or main result never depends on runner speed. A count
+run is the first N rounds of a soak on the same seed. Only `--soak`
+(`MION_FUZZ_*_SOAK_MS`) fuzzes against a wall clock, so CPU contention silently buys
+it LESS coverage and soaks must never run concurrently; `miondevx` and the soak
+workflows schedule accordingly. A soak asserts no coverage floor that depends on how
+much fit in its time.
 
 ## Reproducing a finding
 
@@ -586,9 +587,9 @@ instructions:
 
 Vitest only surfaces that line when the test fails, which is exactly when it is
 needed. Every violation is ALSO logged with the per-iteration seed that produced
-it. To replay, set the base seed and a short soak so the runner re-derives the
+it. To replay, set the base seed and a round count so the runner re-derives the
 same stream, e.g.
-`MION_FUZZ_SEED=<seed> MION_FUZZ_TYPES_SOAK_MS=5000 pnpm exec vitest run typeFuzz.integration`.
+`MION_FUZZ_SEED=<seed> MION_FUZZ_TYPES_ROUNDS=80 pnpm exec vitest run typeFuzz.integration`.
 
 Then fix the bug and **pin it**: add the minimal repro to
 [`test/features/`](../features/) (stateless value/codec bugs) or a
@@ -605,7 +606,7 @@ places do it:
 - `pnpm miondevx core fuzz <lane> --soak` locally. Set `MION_FUZZ_SEED` to explore
   ground the current version does not reach, since an unset seed is derived from
   the version and so is the same every run within a release. Soak the lanes one
-  at a time: the time-boxed ones lose coverage to contention, and a full local
+  at a time: a soak loses coverage to contention, and a full local
   round is therefore the sum of the lane budgets.
 - The **fuzz-soak** workflow, run by hand from the Actions tab or
   `gh workflow run fuzz-soak.yml`. Every soak lane in parallel, one runner each,
@@ -636,6 +637,7 @@ all fuzz knobs are `dev`-scoped with sensible defaults.
 | `MION_FUZZ_SECJSON_SOAK_MS`   | security fuzz, JSON decoders (ms)                                      |
 | `MION_FUZZ_SECFORMAT_SOAK_MS` | security fuzz, format validators + patterns (ms)                       |
 | `MION_FUZZ_SECHTTP_SOAK_MS`   | security fuzz, hostile requests at the mion router + node adapter (ms) |
+| `MION_FUZZ_<LANE>_ROUNDS`     | a lane's round count, the `--quick` tier (`VALUE` for the value lane)  |
 
 ## Oracle catalog
 
