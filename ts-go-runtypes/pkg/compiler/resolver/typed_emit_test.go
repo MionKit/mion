@@ -378,9 +378,9 @@ export const decFn = createJsonDecoderFn<() => void>();
 	}
 }
 
-// TestTypedEmit_NeverWireChildTakesAnyInput: found by the typed-emit fuzz lane. A tuple slot holding a non-data type
-// calls that slot's always-throwing function with the value it reads; its wire is never, so the lookup takes any.
-func TestTypedEmit_NeverWireChildTakesAnyInput(t *testing.T) {
+// TestTypedEmit_NeverWireChildTakesUnknownInput: found by the typed-emit fuzz lane. A tuple slot holding a non-data type
+// calls that slot's always-throwing function with the value it reads; its wire is never, so the lookup takes unknown.
+func TestTypedEmit_NeverWireChildTakesUnknownInput(t *testing.T) {
 	const source = `import {createJsonDecoderFn} from '@mionjs/run-types';
 // @mion-downgrade-error json-restore-non-data-root
 export const dec = createJsonDecoderFn<[DataView, boolean]>();
@@ -407,7 +407,7 @@ export const dec = createJsonDecoderFn<[DataView, boolean]>();
 		if strings.Contains(text, "getRT<(v: W_"+match[1]+")") {
 			t.Errorf("a lookup takes W_%s, a never wire no value fits", match[1])
 		}
-		if !strings.Contains(text, "getRT<(v: any, ...rest: any[]) => T_"+match[1]+">") {
+		if !strings.Contains(text, "getRT<(v: unknown) => T_"+match[1]+">") {
 			t.Errorf("no any-input lookup of the never-wire child %s:\n%s", match[1], text)
 		}
 	}

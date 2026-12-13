@@ -273,7 +273,7 @@ func (ctx *EmitContext) registerRTLookup(childID string) {
 	if !ctx.HasContextItem(childID) {
 		lookupType := KeyLookupType(childID)
 		if ctx.wireIsNever(KeyTypeID(childID)) {
-			lookupType = AnyInputLookupType(childID)
+			lookupType = UnknownInputLookupType(childID)
 		}
 		ctx.SetContextItem(childID, "const "+childID+" = utl.getRT"+ctx.typeArgs(lookupType)+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!"))
 	}

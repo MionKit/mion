@@ -346,14 +346,15 @@ func keyLookupTypeOf(key string, refs typeRefs) string {
 	return withRefs(sig.params+" => "+sig.result, refs)
 }
 
-// AnyInputLookupType is KeyLookupType taking any input, for a child whose wire is `never`.
-func AnyInputLookupType(key string) string {
+// UnknownInputLookupType is KeyLookupType taking unknown input, for a child whose wire is `never`: any value fits
+// and scriptc keeps the caller on its static tier, where an `any` input would not.
+func UnknownInputLookupType(key string) string {
 	tag, typeID, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
 	}
-	return "(v: any, ...rest: any[]) => " + withRefs(sig.result, refsOf(typeID))
+	return "(v: unknown) => " + withRefs(sig.result, refsOf(typeID))
 }
 
 // KeyTypeID is the runtype id a `<fnHash>_<typeId>` cache key names, empty for any other key.
