@@ -97,8 +97,7 @@ func (g *dataOnlyGen) Class(w *typeprint.Walk, n *reflection.RunType) (string, e
 	return withErr(g.ctx.classSpelling(n))
 }
 
-// shape keeps the public data members, guarded ones optional, and reads a template-literal key as the string the
-// generated code indexes with.
+// shape keeps public data members, guarded ones optional; a template-literal key reads as the string code indexes with.
 func (g *dataOnlyGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
 	drop := func(member *reflection.RunType) bool { return typeprint.IsNonDataMember(g.ctx.walk, member) }
 	shape, err := typeprint.CollectShape(g.ctx.walk, n, drop, true, typeprint.MemberKey)

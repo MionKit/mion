@@ -252,7 +252,7 @@ type T = Base;
 	}
 }
 
-// T_ reads a template-literal key as the string the generated code indexes with; the pattern stays a run-time check.
+// T_ prints a template-literal key as string, what generated code indexes with; validation checks the pattern.
 func TestTypeModulePrinter_TemplateKeysPrintAsString(t *testing.T) {
 	roots, modules := typeModules(t, `
 export type One = Record<`+"`id_${number}`"+`, number>;

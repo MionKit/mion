@@ -153,7 +153,7 @@ func TestCloneWireTypeGen_OverlappingIndexSignatures(t *testing.T) {
 	}
 }
 
-// A JSON key is any string: a template-literal key prints as string, and keys sharing string print one signature.
+// A JSON key is any string; keys that widen to string merge into one signature.
 func TestCloneWireTypeGen_TemplateKeysPrintAsString(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
