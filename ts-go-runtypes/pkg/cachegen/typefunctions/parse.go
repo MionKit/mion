@@ -775,6 +775,8 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 				lengthCheck = v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 			}
 			body.WriteString("if (" + lengthCheck + ") " + throwInvalidAt("tuple", v))
+		} else if lengthFails := tupleLengthFails(tupleMembers(rt, ctx), v); lengthFails != "" {
+			body.WriteString("if (" + lengthFails + ") " + throwInvalidAt("tuple", v))
 		}
 		if !mutate {
 			body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);")
@@ -782,7 +784,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	}
 
 	for _, slot := range tuple.Slots {
-		slotCode, ok := emitTupleMemberSlotParseWith(slot, ctx, v, rVar, restVar, reshaped, mutate, compileChild)
+		slotCode, ok := emitTupleMemberSlotParseWith(tuple, slot, ctx, v, rVar, restVar, reshaped, mutate, compileChild)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -799,9 +801,9 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitTupleMemberSlotParseWith(slot wireTupleSlot, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool, compileChild parseChildCompiler) (string, bool) {
+func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool, compileChild parseChildCompiler) (string, bool) {
 	member := slot.Member
-	idxLit := positionStr(member)
+	idxLit := tuple.Index(member, v)
 	if member.Child == nil {
 		if mutate {
 			return "", true
@@ -830,16 +832,16 @@ func emitTupleMemberSlotParseWith(slot wireTupleSlot, ctx *EmitContext, v, rVar,
 		if mutate && childRT.Code == "" {
 			return "", true
 		}
-		start, src, dst, dstIdx := idxLit, v, rVar, iVar
+		start, end, src, dst, dstIdx := idxLit, tuple.RestEnd(v), v, rVar, iVar
 		if reshaped {
 			if mutate {
-				start, src, dst, dstIdx = "0", restVar, restVar, iVar
+				start, end, src, dst, dstIdx = "0", restVar+".length", restVar, restVar, iVar
 			} else {
-				start, src, dst, dstIdx = "0", restVar, rVar, idxLit+" + "+iVar
+				start, end, src, dst, dstIdx = "0", restVar+".length", restVar, rVar, idxLit+" + "+iVar
 			}
 		}
 		var loop strings.Builder
-		loop.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + src + ".length; " + iVar + "++) {")
+		loop.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + end + "; " + iVar + "++) {")
 		if childRT.Code == "" {
 			loop.WriteString(dst + "[" + dstIdx + "] = " + src + "[" + iVar + "];")
 		} else {

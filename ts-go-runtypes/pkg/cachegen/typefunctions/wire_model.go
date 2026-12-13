@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"strconv"
 )
 
 // wire_model.go decides each type's JSON wire shape once; the encoders, decoders and the W_<id> printer read it and
@@ -312,6 +313,22 @@ type wireTupleModel struct {
 	Fixed     bool
 	Slots     []wireTupleSlot
 	RestIndex int
+}
+
+// Tail counts the slots after a middle rest, which a short wire keeps at the end of the value.
+func (model wireTupleModel) Tail() int { return tailAfter(model.RestIndex, len(model.Slots)) }
+
+// Index is the member's JS index into the short value v: a slot after a middle rest counts back from v.length.
+func (model wireTupleModel) Index(member *reflection.RunType, v string) string {
+	return indexAfter(model.RestIndex, len(model.Slots), member, v)
+}
+
+// RestEnd is where a loop over the short value's rest items stops.
+func (model wireTupleModel) RestEnd(v string) string {
+	if tail := model.Tail(); tail > 0 {
+		return v + ".length - " + strconv.Itoa(tail)
+	}
+	return v + ".length"
 }
 
 // Reshaped reports a tuple whose JSON differs from its value: some slot is reshaped.

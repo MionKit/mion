@@ -176,7 +176,7 @@ func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	if childRT.Code == "" {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	body := "for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}"
+	body := "for (let " + iVar + " = 0; " + iVar + " < " + memberRestEnd(ctx, v) + "; " + iVar + "++) {" + childRT.Code + "}"
 	return RTCode{Code: body, Type: CodeS}
 }
 
@@ -211,10 +211,10 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) R
 		if childRT.Code == "" {
 			return RTCode{Code: "", Type: CodeS}
 		}
-		body := "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}"
+		body := "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + memberRestEnd(ctx, v) + "; " + iVar + "++) {" + childRT.Code + "}"
 		return RTCode{Code: body, Type: CodeS}
 	}
-	accessor := v + "[" + positionStr(rt) + "]"
+	accessor := v + "[" + memberIndex(rt, ctx, v) + "]"
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")

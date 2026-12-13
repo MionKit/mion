@@ -667,10 +667,10 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	return RTCode{Code: "[" + strings.Join(parts, ",") + "]", Type: CodeE}
 }
 
-// emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional inside it as `null`, the rest spread.
+// emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional inside it as `null`, the rest spread
+// in its place.
 func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v string) RTCode {
 	var parts []string
-	restPart := ""
 	hasOptional := false
 	for _, slot := range model.Slots {
 		member := slot.Member
@@ -685,17 +685,17 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			elemAnn := ""
-			sliceExpr := v + ".slice(" + positionStr(member) + ")"
+			sliceExpr := restSlice(v, member, model.Tail())
 			if ctx.walker != nil {
 				if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" {
 					elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
 					sliceExpr = ctx.walker.tsAnn("(") + sliceExpr + ctx.walker.tsAnn(" as "+TypeRef(resolvedElem.ID)+"[]") + ctx.walker.tsAnn(")")
 				}
 			}
-			restPart = "..." + sliceExpr + ".map(function(" + elemVar + elemAnn + "){return " + expr + "})"
-			break
+			parts = append(parts, "..."+sliceExpr+".map(function("+elemVar+elemAnn+"){return "+expr+"})")
+			continue
 		}
-		accessor := v + "[" + positionStr(member) + "]"
+		accessor := tupleItemOf(v, model.Index(member, v), member, ctx)
 		expr, ok := safeMemberExpr(member.Child, accessor, member.Optional, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
@@ -706,9 +706,6 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 			expr = "(" + accessor + " === undefined ? " + slot.Absent + " : " + expr + ")"
 		}
 		parts = append(parts, expr)
-	}
-	if restPart != "" {
-		parts = append(parts, restPart)
 	}
 	if len(parts) == 0 {
 		return RTCode{Code: "", Type: CodeS}

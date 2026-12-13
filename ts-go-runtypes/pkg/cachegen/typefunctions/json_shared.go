@@ -132,14 +132,14 @@ func acceptsNull(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.
 }
 
 // emitElementLoop is the shared in-place element walk the mutating JSON families (prepare /
-// restore / compact-restore) use for arrays and rest tuple tails. Empty child code collapses the
+// restore / compact-restore) use for arrays and rest tuple tails, from start to end. Empty child code collapses the
 // loop to a noop; a CodeNS child propagates so the walker latches the unsupported leaf.
-func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start string) RTCode {
-	return emitElementLoopSkipping(child, ctx, v, start, false)
+func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start, end string) RTCode {
+	return emitElementLoopSkipping(child, ctx, v, start, end, false)
 }
 
 // emitElementLoopSkipping is emitElementLoop that leaves a `null` item alone when skipNull is set.
-func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, start string, skipNull bool) RTCode {
+func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, start, end string, skipNull bool) RTCode {
 	iVar := ctx.NextLocalVar("i")
 	item := v + "[" + iVar + "]"
 	ctx.SetChildAccessor(item)
@@ -158,6 +158,6 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, sta
 	// as `{"length": 1e9}` would otherwise drive a billion iterations (and, on the restoring
 	// families, a billion property writes) before validate ever saw it. A non-array is left
 	// untouched for the check that follows to refuse.
-	body := "if (Array.isArray(" + v + ")) {for (let " + iVar + " = " + start + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}}"
+	body := "if (Array.isArray(" + v + ")) {for (let " + iVar + " = " + start + "; " + iVar + " < " + end + "; " + iVar + "++) {" + childRT.Code + "}}"
 	return RTCode{Code: body, Type: CodeS}
 }
