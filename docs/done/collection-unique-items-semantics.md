@@ -62,8 +62,10 @@ by reference; as an object property it is skipped, like the encoders skip it.
 
 - `canonicalJson` takes a per-check `Map` that numbers each non-data value it meets, so reference identity fits in
   the string key. Each `unique*` pure fn creates it per call. No new function family.
-- The runtime non-data test lives in the walk, one place, commented with the compile-time decider it must match
-  (`reflection.NonDataOf`).
+- The runtime non-data test is an explicit list in the walk, one place. Typed positions are decided at compile time
+  (`reflection.NonDataOf`); `unknown` / `any` values use this list. Other platform classes (`WeakMap`, `Error`,
+  `Blob`, ...) are not on it and compare by their own fields, as JSON writes them (owner, 2026-12-13: the wire wins;
+  no sniffing for native constructors).
 - The scriptc typed check (`unique_key.go`) already refuses non-data kinds and already treats `undefined` as missing:
   unchanged. The Go nil-context IIFE and the mock twin follow the pure fn.
 - Plain JS output changes only in the inlined `canonicalJson` / `unique*` bodies.

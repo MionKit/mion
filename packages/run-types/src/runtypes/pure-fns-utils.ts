@@ -117,7 +117,8 @@ export const canonicalJson = registerPureFnFactory(function () {
   // `refs` numbers each non-data value per check, so reference identity fits in the string key.
   // Recursion rides a factory-LOCAL const: a factory body is inlined without its lexical environment, so self-naming reads as an outer capture (purefn-reads-outer-variable).
   // Walks any JSON value, so it stays on scriptc's dynamic tier.
-  // Opaque non-data objects: the runtime side of reflection.NonDataOf (ts-go-runtypes/pkg/reflection/nondata.go).
+  // The runtime non-data list for unknown / any values (typed positions are decided at compile time by reflection.NonDataOf).
+  // Other platform classes are not listed: they compare by their own fields, as JSON writes them.
   // oxfmt-ignore
   const isOpaque = (value: object): boolean =>
     value instanceof RegExp || value instanceof Promise || value instanceof ArrayBuffer || ArrayBuffer.isView(value) ||
