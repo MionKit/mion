@@ -37,9 +37,9 @@ The wire type `W_<id>` already marks such a key optional (JSON drops it), so the
 
 ## Direction
 
-- Decide which side moves. Either the parsers (`parse.go` and `typed_wire.go`, the required key `in` test) accept a
-  missing `unknown` / `any` key and write it as `undefined`, or the encoders refuse to drop it. The first keeps the
-  wire as is and matches what JSON can carry.
+- Decided (owner rule, 2026-12-13: what the encoders write today is the intended wire): the parsers move. `parse.go`
+  and `typed_wire.go` (the required key `in` test) accept a missing `unknown` / `any` key and write it as
+  `undefined`. The encoders stay as they are.
 - Validate after parse must still pass, so a parser that accepts a missing key also writes the key.
 - Pin it with a JS round trip test and the Go render tests for both parsers. Drop the fuzz skip in
   `test/fuzz/type/typedEmitFuzz.ts` once it is fixed.
