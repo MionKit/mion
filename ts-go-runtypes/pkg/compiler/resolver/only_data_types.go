@@ -13,8 +13,7 @@ import (
 // maxListedNonDataPositions caps the paths one data-only-types-non-data message lists.
 const maxListedNonDataPositions = 8
 
-// onlyDataTypesDiagnostics reports, with OnlyDataTypes on, each type-function site whose type holds non-data below
-// its root. It judges the type the user passed, so it reads the site's root, not what each family compiles.
+// onlyDataTypesDiagnostics judges the type the user passed, so it reads the site's root, not what each family compiles.
 func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil || !sess.opts.OnlyDataTypes {
 		return nil
@@ -39,8 +38,7 @@ func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnosti
 	return out
 }
 
-// demandsTypeFunction is a site compiling a run-types function; a class-serializer registration takes its data from
-// the handler, not the class's members.
+// demandsTypeFunction ignores class-serializer demands: a registration takes its data from the handler, not the class.
 func demandsTypeFunction(site protocol.Site) bool {
 	classSerializerTag := constants.CacheModules[classSerializerRegFnKey].Tag
 	for _, demand := range site.Demand {

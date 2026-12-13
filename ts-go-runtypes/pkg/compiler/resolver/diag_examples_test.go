@@ -70,7 +70,8 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	}
 }
 
-// marker-tuple-rest-not-last needs fixedTuples, data-only-types-non-data needs onlyDataTypes; the marker-scriptc-* and scriptc-* examples alone need TargetScriptc.
+// marker-tuple-rest-not-last needs fixedTuples, data-only-types-non-data needs onlyDataTypes.
+// marker-scriptc-* and scriptc-* alone need TargetScriptc.
 func exampleOptionsFor(code string) func(*program.Options, *resolver.Options) {
 	return func(_ *program.Options, resolverOpts *resolver.Options) {
 		resolverOpts.FixedTuples = true

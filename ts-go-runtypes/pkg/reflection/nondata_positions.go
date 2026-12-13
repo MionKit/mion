@@ -18,12 +18,9 @@ type NonDataPosition struct {
 const dataOnlyDepth = 8
 
 // NonDataPositions lists every position below root that `DataOnly<T>` (packages/run-types/src/runtypes/dataOnly.ts)
-// drops or turns into `never`, as its compile tests pin: a property, method, index value, union arm, array / Set
-// item, Map key or value, or tuple slot holding non-data, a member typed `never`, a symbol key, a symbol index and
-// `__proto__`, down to DataOnly's depth budget. A platform class (`Error`, `Blob`) counts as non-data, as NonDataOf
-// says: DataOnly keeps unlisted classes by shape on purpose, but the emitters skip them. The root is not a position,
-// nor statics and non-public members. A type reached twice is reported once, at the shallowest path the walk
-// meets first, so a shared type's non-data is named once.
+// drops or turns into `never`, as its compile tests pin.
+// A platform class (`Error`, `Blob`) is non-data per NonDataOf: DataOnly keeps it by shape on purpose, emitters skip it.
+// A type reached twice is reported once, at the shallowest path the walk meets first.
 func NonDataPositions(root *RunType, refTable map[string]*RunType) []NonDataPosition {
 	walk := &nonDataWalk{refTable: refTable, visited: map[string]int{}}
 	walk.visitChildren(walk.resolve(root), "", 0)
@@ -45,8 +42,7 @@ func (walk *nonDataWalk) report(path string, node *RunType, class NonData) {
 	walk.found = append(walk.found, NonDataPosition{Path: path, Node: node, Class: class})
 }
 
-// visit checks the value at path, level steps below the root, then descends into it. A `never` value is left to
-// the member arms: DataOnly drops a `never` member but leaves a `never` item as it is.
+// visit leaves a `never` value to the member arms: DataOnly drops a `never` member but keeps a `never` item.
 func (walk *nonDataWalk) visit(node *RunType, path string, level int) {
 	node = walk.resolve(node)
 	if node == nil || level >= dataOnlyDepth {
@@ -61,8 +57,7 @@ func (walk *nonDataWalk) visit(node *RunType, path string, level int) {
 	walk.visitChildren(node, path, level)
 }
 
-// visitChildren runs node's arm, node being level steps below the root; a member or tuple slot takes its parent's
-// level and steps its value one level down.
+// visitChildren: level is steps below the root; a member or tuple slot shares its parent's level, its value one down.
 func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	if node == nil || level >= dataOnlyDepth {
 		return
@@ -78,10 +73,8 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	}
 }
 
-// nonDataPositionArm returns the walk into one kind's data positions; nil marks a kind with none (a leaf, or non-data
-// NonDataOf reports before descent). ok is false for a kind with no arm, which TestNonDataPositions_EveryKindHasARow
-// catches. The slots are DataOnly's, kind by kind, not EachRefSlot's: a parent interface, a type argument, a
-// parameter or a pattern-keyed value is no position DataOnly maps.
+// nonDataPositionArm: nil is a leaf or non-data NonDataOf reports first; TestNonDataPositions_EveryKindHasARow catches ok false.
+// Slots follow DataOnly, not EachRefSlot: a parent interface, type argument, parameter or pattern-keyed value is no slot.
 func nonDataPositionArm(kind ReflectionKind) (descend func(walk *nonDataWalk, node *RunType, path string, level int), ok bool) {
 	switch kind {
 	case KindProperty, KindPropertySignature:
@@ -160,8 +153,7 @@ func (walk *nonDataWalk) visitArguments(node *RunType, path string, level int, l
 	}
 }
 
-// visitMembers walks the instance's public members; statics and non-public members are not among its keys. The
-// object's own level decides the keys DataOnly drops, its member values sit one level down.
+// visitMembers: statics and non-public members are no instance keys; keys drop at the object's level, values one down.
 func visitMembers(walk *nonDataWalk, node *RunType, path string, level int) {
 	for _, member := range node.Children {
 		member = walk.resolve(member)
