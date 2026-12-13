@@ -192,6 +192,18 @@ func wireObjectOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) wireO
 	return model
 }
 
+// wireWalkedMembers is rt's members a codec walks: every resolved member but statics and methods, which never
+// reach the wire. Predicates read it so they skip exactly what the emitters skip.
+func wireWalkedMembers(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	var walked []*reflection.RunType
+	for _, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
+		if member.Member != nil && member.Role != roleStatic && member.Role != roleMethod {
+			walked = append(walked, member.Member)
+		}
+	}
+	return walked
+}
+
 func wireMemberOf(member *reflection.RunType, ctx *EmitContext) wireMemberInfo {
 	info := wireMemberInfo{Role: roleSkip, Member: member}
 	switch {

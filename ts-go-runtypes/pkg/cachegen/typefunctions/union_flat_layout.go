@@ -370,47 +370,30 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 		if memberIdx < len(discValueByMember) {
 			discValue = discValueByMember[memberIdx]
 		}
-		for _, propRef := range m.Resolved.Children {
-			prop := ctx.ResolveRef(propRef)
-			if prop == nil {
-				continue
-			}
-			if prop.IsStatic {
-				ctx.EmitDiagnosticSlot(SlotStaticDropped, memberLabel(prop))
-				continue
-			}
-			if reflection.IsUnsafePropertyName(prop.Name) {
-				ctx.EmitDiagnosticSlot(SlotUnsafeNamePropDropped, prop.Name)
-				continue
-			}
-			if reflection.IsSymbolKeyedName(prop.Name) {
-				ctx.EmitDiagnosticSlot(SlotSymbolKeyedDropped, reflection.SymbolKeyLabel(prop.Name))
-				continue
-			}
-			// The stripped-child branch below never sees a method, yet its key holds a function, so guard a same-name survivor.
-			if isMethodMember(prop.Kind) {
-				ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(prop))
+		for _, member := range wireObjectOf(m.Resolved, ctx, wireKeyed).Members {
+			prop := member.Member
+			switch member.Role {
+			case roleProp:
+			case roleMethod:
+				// The stripped-child branch below never sees a method, yet its key holds a function, so guard a same-name survivor.
+				reportMemberDrop(member, ctx)
 				if prop.Name != "" {
 					strippedByName[prop.Name] = true
 				}
 				continue
-			}
-			if prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
+			case roleStripped:
+				// Drop it as emitProperty* does for a standalone object: keeping it alwaysThrows the WHOLE union (K2).
+				reportMemberDrop(member, ctx)
+				if !isStrippedPropertyName(prop.Name) {
+					// Guard the surviving codec: a value from THIS member still carries the key with a foreign type (G3 / G4).
+					strippedByName[prop.Name] = true
+				}
 				continue
-			}
-			if prop.Child == nil {
+			default:
+				reportMemberDrop(member, ctx)
 				continue
 			}
 			childResolved := ctx.ResolveRef(prop.Child)
-			if childResolved == nil {
-				continue
-			}
-			// Drop it as emitProperty* does for a standalone object: keeping it alwaysThrows the WHOLE union (K2).
-			if strippedValueDrop(childResolved, prop.Name, ctx) {
-				// Guard the surviving codec: a value from THIS member still carries the key with a foreign type (G3 / G4).
-				strippedByName[prop.Name] = true
-				continue
-			}
 			candidate := FlatPropCandidate{ChildRef: prop.Child, Resolved: childResolved, Optional: prop.Optional}
 			if discValue != "" {
 				candidate.DiscValues = []string{discValue}
