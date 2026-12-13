@@ -8,13 +8,13 @@ import type {CrashRecord} from '../core/crashGuard.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 import {openClient, compileSecurity, type CompiledSecurity} from './securityHarness.ts';
 import type {SecurityViolation} from './securityOracle.ts';
-
-export const COMPILE_TIMEOUT_MS = 10_000;
+import {compileGuard, raceCompile, type CompileGuard} from '../core/soakBudget.ts';
 
 /** Owns the inline-server resolver and can restart it after a hang (one
  *  unanswered request wedges the whole request queue). **/
 export class ClientHolder {
   private client: ResolverClient | null = null;
+  constructor(readonly guard: CompileGuard = compileGuard()) {}
   get(): ResolverClient {
     if (!this.client) this.client = openClient();
     return this.client;
@@ -33,22 +33,10 @@ export class ClientHolder {
   }
 }
 
-/** Compile, or null on a resolver timeout (the client is restarted; the
- *  timeout itself is reported by the type lane, so no violation here). **/
+/** Compile, or null when a soak's compile times out (the type lane reports that); a count run's hang throws. **/
 export async function compileWithTimeout(holder: ClientHolder, gen: GeneratedType): Promise<CompiledSecurity | null> {
-  const compile = compileSecurity(holder.get(), gen);
-  compile.catch(() => {});
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<'timeout'>((res) => {
-    timer = setTimeout(() => res('timeout'), COMPILE_TIMEOUT_MS);
-  });
-  const result = await Promise.race([compile, timeout]);
-  clearTimeout(timer!);
-  if (result === 'timeout') {
-    holder.restart();
-    return null;
-  }
-  return result;
+  const result = await raceCompile(compileSecurity(holder.get(), gen), holder.guard, () => holder.restart());
+  return result === 'timeout' ? null : result;
 }
 
 /** Drop violations recorded on a type that is not valid TypeScript (tsgo is

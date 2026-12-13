@@ -11,7 +11,7 @@ import {compileCodecs, openClient, renderFixture, type CompiledCodecs, type Lane
 import {checkRoundtrip, snapshot, type RoundtripViolation} from './roundtripOracle.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
-import type {LaneBudget} from '../core/soakBudget.ts';
+import {compileGuard, raceCompile, type CompileGuard, type LaneBudget} from '../core/soakBudget.ts';
 
 export interface RoundtripFuzzOptions {
   seed?: number;
@@ -51,13 +51,14 @@ interface FuzzStats {
 
 const DEFAULT_SEED = 0xc0ffee;
 const DEFAULT_ITERATIONS = 80;
-const COMPILE_TIMEOUT_MS = 10_000;
-
 // Owns the inline-server resolver and can restart it after a hang (a single
 // unanswered request wedges the whole request queue). Mirrors typeFuzzRunner.
 class ClientHolder {
   private client: ResolverClient | null = null;
-  constructor(readonly fixedTuples = false) {}
+  constructor(
+    readonly fixedTuples = false,
+    readonly guard: CompileGuard = compileGuard()
+  ) {}
   get(): ResolverClient {
     if (!this.client) this.client = openClient('both', this.fixedTuples);
     return this.client;
@@ -105,7 +106,7 @@ export async function runRoundtripFuzzBudgeted(
   const gen: GenOptions = {...DATA_GEN_OPTIONS, ...options.gen};
   const violations: RoundtripViolation[] = [];
   const stats: FuzzStats = {checked: 0, skipped: 0, skippedInvalidTypes: 0};
-  const holder = new ClientHolder(options.fixedTuples);
+  const holder = new ClientHolder(options.fixedTuples, compileGuard(budget));
   try {
     const loop = await runFuzzLoop<RoundtripViolation>(
       {seed: options.seed, defaultSeed: DEFAULT_SEED, ...budget, violations, onViolation},
@@ -214,9 +215,7 @@ function applyTsGate(generated: GeneratedType, out: RoundtripViolation[], before
   }
 }
 
-// Race compileCodecs against a timeout. On timeout record an RT-THROW-style
-// finding and restart the (now wedged) resolver. The abandoned compile promise
-// is detached so its eventual rejection isn't unhandled.
+// A soak records a slow compile as RT-THROW; a count run's hang throws out of raceCompile.
 async function compileWithTimeout(
   holder: ClientHolder,
   gen: GeneratedType,
@@ -224,24 +223,15 @@ async function compileWithTimeout(
   out: RoundtripViolation[]
 ): Promise<CompiledCodecs | null> {
   const compile = compileCodecs(holder.get(), gen, holder.fixedTuples);
-  compile.catch(() => {});
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<'timeout'>((res) => {
-    timer = setTimeout(() => res('timeout'), COMPILE_TIMEOUT_MS);
+  const result = await raceCompile(compile, holder.guard, () => holder.restart());
+  if (result !== 'timeout') return result;
+  out.push({
+    oracle: 'RT-THROW',
+    lane: 'all',
+    target: describeType(gen),
+    seed,
+    message: `resolver did not respond within ${holder.guard.timeoutMs}ms (possible pathological type / hang)`,
+    value: snapshot(renderFixture(gen)),
   });
-  const result = await Promise.race([compile, timeout]);
-  clearTimeout(timer!);
-  if (result === 'timeout') {
-    out.push({
-      oracle: 'RT-THROW',
-      lane: 'all',
-      target: describeType(gen),
-      seed,
-      message: `resolver did not respond within ${COMPILE_TIMEOUT_MS}ms (possible pathological type / hang)`,
-      value: snapshot(renderFixture(gen)),
-    });
-    holder.restart();
-    return null;
-  }
-  return result;
+  return null;
 }

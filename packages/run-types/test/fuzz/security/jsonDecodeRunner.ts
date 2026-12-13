@@ -18,7 +18,7 @@ import {
 import {collectPositions, type Position} from './positions.ts';
 import {dictionaryAttacks, blindAttack, type TreeAttack} from './treeMutations.ts';
 import {checkJsonDecode, checkGlobals, snapshotGlobals, type JsonProbe, type SecurityViolation} from './securityOracle.ts';
-import type {LaneBudget} from '../core/soakBudget.ts';
+import {compileGuard, type LaneBudget} from '../core/soakBudget.ts';
 
 export interface JsonFuzzOptions {
   seed?: number;
@@ -44,9 +44,9 @@ interface Lane {
   stats: LaneStats;
 }
 
-function openLane(options: JsonFuzzOptions): Lane {
+function openLane(options: JsonFuzzOptions, budget?: LaneBudget): Lane {
   return {
-    holder: new ClientHolder(),
+    holder: new ClientHolder(compileGuard(budget)),
     gen: {...DATA_GEN_OPTIONS, ...options.gen},
     positionLimit: options.positionLimit ?? DEFAULT_POSITION_LIMIT,
     blindCount: options.blindCount ?? DEFAULT_BLIND,
@@ -73,7 +73,7 @@ export async function runJsonFuzzBudgeted(
   options: JsonFuzzOptions = {},
   onViolation?: (v: SecurityViolation) => void
 ): Promise<SecurityReport> {
-  const lane = openLane(options);
+  const lane = openLane(options, budget);
   try {
     const loop = await runFuzzLoop<SecurityViolation>(
       {seed: options.seed, defaultSeed: DEFAULT_SEED, ...budget, violations: lane.violations, onViolation},
