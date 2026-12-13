@@ -184,7 +184,7 @@ func (g *CloneWireTypeGen) Class(w *typeprint.Walk, n *reflection.RunType) (stri
 
 // Union prints the encoder's `[index, value]` envelope for a union its flat layout wraps, else the data arms.
 func (g *CloneWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	if layout := buildFlatLayout(n, g.emit); layout.AtomicNeedsTuple {
+	if layout := wireUnionOf(n, g.emit, wireKeyed); layout.AtomicNeedsTuple {
 		return unionEnvelopeText(w, layout)
 	}
 	return typeprint.UnionText(w, n, typeprint.IsNonDataArm)
@@ -249,7 +249,7 @@ func (g *CloneWireTypeGen) ObjectLiteral(w *typeprint.Walk, n *reflection.RunTyp
 
 // shape keeps what the clone encoder writes; JSON has no readonly, and a string key reads every index's value.
 func (g *CloneWireTypeGen) shape(w *typeprint.Walk) typeprint.ShapeFunc {
-	drop := func(member *reflection.RunType) bool { return isNonWireMember(w, member) }
+	drop := func(member *reflection.RunType) bool { return g.isNonWireMember(w, member) }
 	return func(n *reflection.RunType) (typeprint.Shape, error) {
 		shape, err := typeprint.CollectShape(w, n, drop, true, typeprint.MemberKey)
 		shape.SortMembers()
@@ -262,18 +262,11 @@ func (g *CloneWireTypeGen) shape(w *typeprint.Walk) typeprint.ShapeFunc {
 }
 
 // isNonWireMember is a DataOnly<T> drop plus the index signatures the encoder skips; others it writes or throws on.
-func isNonWireMember(w *typeprint.Walk, member *reflection.RunType) bool {
-	switch {
-	case typeprint.IsNonDataMember(w, member):
-		return true
-	case member.Kind != reflection.KindIndexSignature:
-		return false
+func (g *CloneWireTypeGen) isNonWireMember(w *typeprint.Walk, member *reflection.RunType) bool {
+	if member.Kind == reflection.KindIndexSignature {
+		return typeprint.IsNonDataMember(w, member) || wireIndexSkipped(member, g.emit)
 	}
-	indexKey := w.Deref(member.Index)
-	if indexKey != nil && indexKey.Kind == reflection.KindSymbol {
-		return true
-	}
-	return reflection.NonDataOf(w.Deref(member.Child), w.Deref) == reflection.NonDataFunction
+	return typeprint.IsNonDataMember(w, member)
 }
 
 func (g *CloneWireTypeGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -316,11 +309,11 @@ func (g *CloneWireTypeGen) TupleMember(w *typeprint.Walk, n *reflection.RunType)
 	if err != nil {
 		return "", err
 	}
-	switch {
-	case typeprint.HasFlag(n, "rest"):
+	switch slot := wireTupleSlotOf(n, true, g.emit); slot.Role {
+	case slotRest:
 		return typeprint.WrapForSuffix(inner, innerText) + "[]", nil
-	case n.Optional:
-		return innerText + " | " + absentMarkerOf(inner, g.emit), nil
+	case slotOptional:
+		return innerText + " | " + slot.Absent, nil
 	}
 	return innerText, nil
 }
