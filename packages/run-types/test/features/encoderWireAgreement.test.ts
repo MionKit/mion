@@ -1,6 +1,8 @@
 // Every JSON strategy writes the same data: clone, mutate and compact agree with DataOnly<T> and with each other.
 import {describe, expect, it} from 'vitest';
 import {
+  CircularReferenceError,
+  createFormatTransformFn,
   createGetValidationErrorsFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
@@ -9,6 +11,8 @@ import {
   createValidateFn,
   getRunTypeId,
 } from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+import '@mionjs/run-types/formats';
 
 type OptionalRegExp = {a: number; r?: RegExp};
 
@@ -254,5 +258,70 @@ describe('a middle rest with the head and tail overlapping', () => {
       ],
     ] as const;
     for (const [encode, decode] of pairs) expect(decode(encode([...value] as DateThenBigint)!)).toEqual(value);
+  });
+});
+
+describe('a middle-rest tuple too short for its head and tail', () => {
+  type DateEnds = [Date, ...string[], Date];
+  const wire = '["2026-01-01T00:00:00.000Z"]';
+  it('every decoder leaves it for validate to refuse', () => {
+    const isDateEnds = createValidateFn<DateEnds>();
+    expect(isDateEnds(createJsonDecoderFn<DateEnds>()(wire))).toBe(false);
+    expect(isDateEnds(createJsonDecoderFn<DateEnds>(undefined, {strategy: 'mutate'})(wire))).toBe(false);
+    expect(isDateEnds(createJsonDecoderFn<DateEnds>(undefined, {strategy: 'compact'})(wire))).toBe(false);
+  });
+});
+
+describe('the items after a middle rest in other functions', () => {
+  it('a format transform reaches the last item', () => {
+    type Trimmed = [boolean, ...string[], TF.Transform<string, {trim: true}>];
+    expect(createFormatTransformFn<Trimmed>()([true, 'a', ' b ', ' x '])).toEqual([true, 'a', ' b ', 'x']);
+  });
+
+  it('the circular reference check finds a loop in the last item', () => {
+    type Loop = [string, ...number[], Loop | null];
+    const loop: Loop = ['x', 1, 2, null];
+    loop[3] = loop;
+    expect(() => createJsonEncoderFn<Loop>(undefined, {rejectCircularRefs: true})(loop)).toThrow(CircularReferenceError);
+  });
+
+  it('a union parse checks the format of the last item', () => {
+    type Ranged = [boolean, ...string[], TF.Number<{lt: 10}>] | [boolean, ...string[], TF.Number<{gt: 20}>];
+    const parse = createJsonParseFn<Ranged>();
+    expect(parse('[true,"a","b",5]')).toEqual([true, 'a', 'b', 5]);
+    expect(parse('[true,25]')).toEqual([true, 25]);
+    expect(() => parse('[true,"a","b",15]')).toThrow();
+  });
+});
+
+class Owner {
+  name = '';
+}
+
+describe('compact keeps the positional form for a slot that can never be null', () => {
+  it('an optional class instance', () => {
+    type WithOwner = {id: number; owner?: Owner};
+    const encode = createJsonEncoderFn<WithOwner>(undefined, {strategy: 'compact'});
+    expect(encode({id: 1})).toBe('[1,null]');
+    expect(createJsonDecoderFn<WithOwner>(undefined, {strategy: 'compact'})(encode({id: 1})!)).toEqual({id: 1});
+  });
+});
+
+describe('a union value carrying a sibling arm key', () => {
+  type Arms = {a: string} | {b: number};
+  it('writes both keys on clone and compact', () => {
+    const value: Arms = {a: 'x', b: 1};
+    expect(createJsonEncoderFn<Arms>()(value)).toBe('{"a":"x","b":1}');
+    expect(createJsonEncoderFn<Arms>(undefined, {strategy: 'compact'})(value)).toBe('["x",1]');
+  });
+});
+
+describe('compact goes keyed for an unknown prop named like an Object.prototype member', () => {
+  it('only that name changes the wire', () => {
+    type ProtoUnknown = {toString: unknown; b?: number};
+    type PlainUnknown = {x: unknown; b?: number};
+    const value = JSON.parse('{"toString":1}') as ProtoUnknown;
+    expect(createJsonEncoderFn<ProtoUnknown>(undefined, {strategy: 'compact'})(value)).toBe('{"toString":1}');
+    expect(createJsonEncoderFn<PlainUnknown>(undefined, {strategy: 'compact'})({x: 1})).toBe('[1,null]');
   });
 });
