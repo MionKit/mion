@@ -259,9 +259,10 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		if rt.Child == nil {
 			return true
 		}
-		// A symbol-keyed index signature is a skipped slot.
-		if isSymbolKeyedIndexSig(rt, ctx) {
-			return true
+		// A skipped signature emits nothing, except a `delete` loop in prepare (mutate) when JSON.stringify would
+		// still write its values, as in emitIndexSignaturesJsonMutate.
+		if wireIndexSkipped(rt, ctx) {
+			return mode != noopModePrepare || !indexSignatureLeaks(rt, ctx)
 		}
 		return jsonNoopRecursive(rt.Child, ctx, mode, visited)
 
