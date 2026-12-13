@@ -331,6 +331,8 @@ export const errorsOf = createGetValidationErrorsFn<{id: symbol}>();`,
   label: string; // a data member next to the symbol
   id: symbol;
 }`,
+			Example: `import {createJsonEncoderFn} from '@mionjs/run-types';
+export const encode = createJsonEncoderFn<{id: symbol}>(undefined, {strategy: 'mutate'});`,
 		},
 		{Code: CodePJSAllSkippedRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.",
@@ -339,6 +341,8 @@ export const errorsOf = createGetValidationErrorsFn<{id: symbol}>();`,
   label: string; // a data member next to the symbol
   id: symbol;
 }`,
+			Example: `import {createJsonEncoderFn} from '@mionjs/run-types';
+export const encode = createJsonEncoderFn<{id: symbol}>();`,
 		},
 		{Code: CodeRJAllSkippedRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be decoded from JSON: every member is dropped ({members}), so the generated function will always fail.",
@@ -347,6 +351,8 @@ export const errorsOf = createGetValidationErrorsFn<{id: symbol}>();`,
   label: string; // a data member next to the symbol
   id: symbol;
 }`,
+			Example: `import {createJsonDecoderFn} from '@mionjs/run-types';
+export const decode = createJsonDecoderFn<{id: symbol}>();`,
 		},
 		{Code: CodeRUKUnionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "`removeUnknownKeys` does not support unions with object members: the emitter cannot know which declared shape to rebuild at runtime.",
