@@ -19,21 +19,17 @@ type NonDataPosition struct {
 	MorePaths int
 }
 
-// DefaultDataOnlyDepth is DataOnly's recursion budget: a value this many levels below the root is kept as written.
-// MaxDataOnlyDepth is the deepest a `dataOnlyDepth` option may ask for. Mirrors `DataOnlyDefaultDepth` / `DataOnlyDepth`
-// in packages/run-types/src/runtypes/dataOnly.ts.
+// A value DefaultDataOnlyDepth levels down is kept as written; MaxDataOnlyDepth caps the `dataOnlyDepth` option.
+// Mirrors `DataOnlyDefaultDepth` / `DataOnlyDepth` in packages/run-types/src/runtypes/dataOnly.ts.
 const (
 	DefaultDataOnlyDepth = 12
 	MaxDataOnlyDepth     = 20
 )
 
-// NonDataPositions lists every position below root that `DataOnly<T, depth>` (packages/run-types/src/runtypes/dataOnly.ts)
-// drops or turns into `never`, as its compile tests pin, and in pastDepth the non-data it keeps because it sits at
-// or past depth. A depth below 1 is the default.
+// NonDataPositions lists what `DataOnly<T, depth>` (packages/run-types/src/runtypes/dataOnly.ts, as its compile tests
+// pin) drops or turns into `never`, and in pastDepth the non-data it keeps at or past depth.
 // A platform class (`Error`, `Blob`) is non-data per NonDataOf: DataOnly keeps it by shape on purpose, emitters skip it.
-// It is never past the depth: DataOnly keeps it at every level (DataOnlyKeeps).
-// Every path is checked: a type repeating on its own path is recursion and stops there, a type shared by two
-// branches is checked on each. A position reached again names its first path once, MorePaths counting the others.
+// A type repeating on its own path stops there; a shared type is checked per branch, repeats counted in MorePaths.
 func NonDataPositions(root *RunType, refTable map[string]*RunType, depth int) (positions, pastDepth []NonDataPosition) {
 	if depth < 1 {
 		depth = DefaultDataOnlyDepth
@@ -269,7 +265,7 @@ func (walk *nonDataWalk) keyDropped(member *RunType, path string, level int) boo
 	return true
 }
 
-// visitMemberValue checks a member's value: a `never` value drops the member wherever the object is mapped, its level.
+// visitMemberValue: a `never` value drops the member, so it is decided at the object's level, not the value's.
 func (walk *nonDataWalk) visitMemberValue(value *RunType, path string, level int) {
 	if resolved := walk.resolve(value); resolved != nil && NonDataOf(resolved, walk.resolve) == NonDataNever {
 		walk.report(path, resolved, NonDataNever, level-1)

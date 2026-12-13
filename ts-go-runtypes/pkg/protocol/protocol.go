@@ -250,8 +250,7 @@ type Site struct {
 	// canonical decimal text, "" when the site carries none; it seeds the pattern mockSample pools for the types
 	// this site demands. Resolver-internal and never serialized: the JS host has no use for it.
 	MockSeed string `json:"-"`
-	// DataOnlyDepth is the `dataOnlyDepth` the call's `DataOnly<T, D>` resolved to, 0 for a call that returns no DataOnly.
-	// It bounds the non-data walk behind data-only-types-non-data and data-only-depth-exceeded. Resolver-internal, never serialized.
+	// DataOnlyDepth is the call's resolved `DataOnly<T, D>` depth, 0 when it returns none; it bounds the non-data walk.
 	DataOnlyDepth int `json:"-"`
 	// ClassReg is a `registerClassSerializer` site's registration, scriptc only. Resolver-internal and never serialized.
 	ClassReg *ClassRegistration `json:"-"`

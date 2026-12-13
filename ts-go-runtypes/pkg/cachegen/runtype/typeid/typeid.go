@@ -95,9 +95,8 @@ func NewWithOverrides(typeChecker *checker.Checker, overrides map[string]map[str
 	return &Computer{typeChecker: typeChecker, cache: make(map[*checker.Type]string), overrides: overrides}
 }
 
-// maxWalkDepth caps Computer.Compute's recursion at 64 types along one path: a self-instantiating generic (a graph
-// that never repeats a type), 64 levels of written nesting, or a long cycle of distinct named types: each type and
-// each union on the way holds one frame until the cycle closes, so 65 `{next: C}` types or 33 `{next: C | null}`.
+// maxWalkDepth caps Computer.Compute's recursion per path: trips on a self-instantiating generic, 64 levels of nesting,
+// or a cycle of 65 `{next: C}` / 33 `{next: C | null}` named types (each type and union holds a frame until it closes).
 const maxWalkDepth = 64
 
 // maxWalkOps caps one top-level walk's TOTAL expansions (see walkOps). A legitimate walk expands each

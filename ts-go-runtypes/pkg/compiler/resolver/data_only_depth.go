@@ -11,12 +11,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// dataOnlyDepthOption is the factory option that sets the depth of the `DataOnly<T, D>` the call returns.
 const dataOnlyDepthOption = "dataOnlyDepth"
 
-// siteDataOnlyDepth reads the `D` the call's signature resolved to, so `<User, 14>` alone and `{dataOnlyDepth: 14}`
-// give the same depth as the returned type; 0 when the call has no such option. A written literal outside 1 to
-// MaxDataOnlyDepth is data-only-depth-out-of-range.
+// siteDataOnlyDepth reads `D` off the resolved signature, so `<User, 14>` alone counts like `{dataOnlyDepth: 14}`.
 func (state scanState) siteDataOnlyDepth(file string, call *ast.Node, lastIndex, argsCount int) (int, []diagnostics.Diagnostic) {
 	var diags []diagnostics.Diagnostic
 	eachOptionProperty(state.scanChecker, call, lastIndex, argsCount, func(name string, initializer *ast.Node) {

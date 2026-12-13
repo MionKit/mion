@@ -17,10 +17,8 @@ import type {CompTimeFnArgs, InjectTypeFnArgs} from './index.ts';
 // Type definitions
 // =============================================================================
 
-/** How many levels the returned `DataOnly<T>` strips non-data through: 1 to 20, default 12. Non-data deeper than that
- *  stops the build (data-only-depth-exceeded). COMPILE-TIME, diagnostics only: the generated code is the same at any
- *  depth. TypeScript cannot infer it next to an explicit `T`, so a static call names it twice,
- *  `createValidateFn<User, 14>(undefined, {dataOnlyDepth: 14})`, or as the type argument alone. **/
+/** Non-data at or past `D` stops the build (data-only-depth-exceeded); the generated code is the same at any depth.
+ *  TS cannot infer `D` next to an explicit `T`: write `createValidateFn<User, 14>(undefined, {dataOnlyDepth: 14})`. **/
 export interface DataOnlyDepthOption<D extends DataOnlyDepth = DataOnlyDepth> {
   dataOnlyDepth?: D;
 }

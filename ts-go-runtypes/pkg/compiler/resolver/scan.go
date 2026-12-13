@@ -344,7 +344,7 @@ type pendingCall struct {
 	noArgList bool
 	// mockSeed is the literal mock.seed hint from a CompTimeHints options slot, "" for none.
 	mockSeed string
-	// dataOnlyDepth is the depth the call's `DataOnly<T, D>` resolved to, 0 for the default.
+	// dataOnlyDepth is the call's resolved `D`, 0 when it returns no DataOnly.
 	dataOnlyDepth int
 	typeArgument  *checker.Type
 	// classReg is a registerClassSerializer site's registration under scriptc, nil elsewhere.

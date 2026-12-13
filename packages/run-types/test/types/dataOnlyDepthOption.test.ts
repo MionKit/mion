@@ -1,5 +1,4 @@
-// `dataOnlyDepth` on the factories: the `D` type argument sets how deep the returned `DataOnly<T, D>` strips non-data,
-// and the option must agree with it. The `Expect` aliases run in `typecheck:test`; the `it` keeps the file in the suite.
+// The `Expect` aliases are checked by `typecheck:test`; the `it` only keeps the file in the suite.
 
 import {describe, it, expect} from 'vitest';
 import {
