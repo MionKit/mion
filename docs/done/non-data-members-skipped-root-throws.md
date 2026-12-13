@@ -75,8 +75,9 @@ Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics
   family's drop note; only roots throw. `{}`, an empty interface and an all-optional data interface stay data.
 - An object, record, class or union with nothing left is dropped as a member and throws at the root with its own
   dev-error code. `DataOnly<T>` is unchanged; its gaps are documented and are named exceptions of the D4 fuzz oracle.
-- Remainder (parity matrix test, a `never` signature for always-throw functions, the `NonDataPositions` depth
-  question): split into `docs/todos/non-data-parity-matrix-and-never-signature.md`.
+- Remainder (parity matrix test, a `never` signature for always-throw functions): split into
+  `docs/todos/non-data-parity-matrix-and-never-signature.md`. The `NonDataPositions` depth is
+  `docs/todos/data-only-depth-limit-dev-error.md`.
 
 ## Shipped (owner-approved plan, 2026-12-13)
 
