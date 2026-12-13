@@ -51,12 +51,16 @@ func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
 		alias := ctx.UsePureFn(pureFnID)
 		return alias + "(" + arg + ")"
 	}
-	return "((a) => {const seen = new Set();const canon = (x) => {" +
+	return "((a) => {const seen = new Set();const refs = new Map();" +
+		"const nonData = (x) => typeof x === 'function' || typeof x === 'symbol' || x instanceof RegExp || x instanceof Promise || " +
+		"x instanceof ArrayBuffer || ArrayBuffer.isView(x) || Object.prototype.toString.call(x) === '[object SharedArrayBuffer]';" +
+		"const canon = (x) => {" +
+		"if (nonData(x)) {if (!refs.has(x)) refs.set(x, refs.size);return 'ref:' + refs.get(x);}" +
 		"if (x === null || typeof x !== 'object') return typeof x === 'string' ? JSON.stringify(x) : typeof x + ':' + String(x);" +
 		"if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';" +
 		"if (x instanceof Date) return canon(x.toJSON());" +
 		"if (x instanceof Map || x instanceof Set) return canon(Array.from(x));" +
-		"return '{' + Object.keys(x).sort().map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';};" +
+		"return '{' + Object.keys(x).sort().filter((k) => x[k] !== undefined && !nonData(x[k])).map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';};" +
 		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(" + vλl + ")"
 }
 

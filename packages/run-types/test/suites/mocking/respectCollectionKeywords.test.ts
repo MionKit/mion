@@ -7,6 +7,7 @@ import {createValidateFn, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
+import {structuralFormatAccepts} from '../../../src/mocking/structuralFormat.ts';
 
 const DRAWS = 200;
 
@@ -254,4 +255,47 @@ describe('mock: a contains child read through the shared string acceptor', () =>
       }
     });
   }
+});
+
+// The mock dedupe keys entries with its own twin of the validator's canonical form: the two must split values alike.
+describe('mock: the uniqueItems twin agrees with the validator, kind by kind', () => {
+  type UniqueUnknowns = TF.FormattedArray<unknown[], {uniqueItems: true}>;
+  type UniqueMembers = TF.FormattedSet<Set<unknown>, {uniqueItems: true}>;
+  type UniquePairs = TF.FormattedMap<Map<unknown, unknown>, {uniqueItems: true}>;
+  const fn = () => 1;
+  const regexp = /a/;
+  const arrays: unknown[][] = [
+    [{a: 1, b: undefined}, {a: 1}],
+    [
+      {a: 1, f: () => 1},
+      {a: 1, f: () => 2},
+    ],
+    [() => 1, () => 1],
+    [fn, fn],
+    [[Symbol('a')], [Symbol('a')]],
+    [/a/, /a/],
+    [regexp, regexp],
+    [new Uint8Array([1]), new Uint8Array([1])],
+    [new Set([1, 2]), new Set([2, 1])],
+    [new Date(1), new Date(1)],
+  ];
+  const twinAccepts = (value: unknown, name: string) => structuralFormatAccepts(value, {name, params: {uniqueItems: true}});
+
+  it('arrays', () => {
+    const validate = createValidateFn<UniqueUnknowns>();
+    for (const items of arrays) expect(twinAccepts(items, 'formattedArray')).toBe(validate(items));
+  });
+
+  it('Sets', () => {
+    const validate = createValidateFn<UniqueMembers>();
+    for (const items of arrays) expect(twinAccepts(new Set(items), 'formattedSet')).toBe(validate(new Set(items)));
+  });
+
+  it('Maps', () => {
+    const validate = createValidateFn<UniquePairs>();
+    for (const items of arrays) {
+      const pairs = new Map<unknown, unknown>(items.map((item) => [{k: 1, item}, 'x']));
+      expect(twinAccepts(pairs, 'formattedMap')).toBe(validate(pairs));
+    }
+  });
 });

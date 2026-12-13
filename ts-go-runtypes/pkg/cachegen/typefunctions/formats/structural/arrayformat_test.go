@@ -1,6 +1,8 @@
 package structural
 
 import (
+	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -94,5 +96,38 @@ func TestFormattedArray_NoContextFallsBackInline(t *testing.T) {
 	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", nil)
 	if !strings.Contains(got, "const canon") {
 		t.Errorf("context-free emit must inline the canonical form; got %q", got)
+	}
+}
+
+// TestFormattedArray_NoContextFollowsTheEqualityRule runs the inline check under node, one case per rule kind.
+func TestFormattedArray_NoContextFollowsTheEqualityRule(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node in PATH")
+	}
+	emitter := formattedArrayEmitter{kind: reflection.KindArray}
+	check := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", nil)
+	cases := []struct {
+		items string
+		want  bool
+	}{
+		{"[{a: 1, b: 2}, {b: 2, a: 1}]", false},
+		{"[{a: 1, b: undefined}, {a: 1}]", false},
+		{"[{a: 1, f: () => 1}, {a: 1, f: () => 2}]", false},
+		{"[/a/, /b/]", true},
+		{"[[() => 1], [() => 1]]", true},
+		{"[[Symbol('a')], [Symbol('a')]]", true},
+		{"(() => {const fn = () => 1;return [[fn], [fn]];})()", false},
+		{"[new Date(1), new Date(2)]", true},
+		{"[new Date(1), new Date(1)]", false},
+	}
+	for _, tc := range cases {
+		script := "const v = " + tc.items + ";process.stdout.write(String(" + check + "));"
+		out, err := exec.Command("node", "-e", script).Output()
+		if err != nil {
+			t.Fatalf("node failed on %s: %v", tc.items, err)
+		}
+		if got := string(out); got != strconv.FormatBool(tc.want) {
+			t.Errorf("unique(%s) = %s, want %t", tc.items, got, tc.want)
+		}
 	}
 }

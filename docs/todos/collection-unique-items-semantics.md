@@ -41,3 +41,29 @@ value.
 - The owner-approved rule is written in the spec and on the collections format page.
 - Validators and mocks follow it, tested per kind.
 - simplify-docs and simplify-comments passes, each its own commit.
+
+## Plan: one equality rule (approved 2026-12-13)
+
+Rule: two entries are the same when their data is equal by JSON value. Non-data (functions, symbols, `RegExp`,
+binary buffers and views, promises) is never compared by content: as an entry or a value nested in one it compares
+by reference; as an object property it is skipped, like the encoders skip it.
+
+| Kind | Before | After |
+| --- | --- | --- |
+| string, number, boolean, bigint, null, undefined | by value, `typeof` kept apart, `0` = `-0`, `NaN` = `NaN` | same |
+| plain object | key order ignored; `{a: undefined}` and `{}` differ (scriptc typed check: same) | `undefined` field = missing, as JSON |
+| array, tuple | by items in order | same |
+| `Date` | by time | same |
+| `Set` nested in an entry | by members in insertion order (the wire array) | same (owner, 2026-12-13) |
+| `Map` | `[key, value]` pairs by value, primitive keys skipped | same |
+| class instance | own enumerable fields; an arrow-function field compared by its source text | function field skipped |
+| function, symbol | array entry by reference; nested by source text / description; mock always by text | by reference |
+| `RegExp`, `Promise`, buffers, views | no own keys, so all equal (`[/a/, /b/]` failed) / views by index keys | by reference |
+
+- `canonicalJson` takes a per-check `Map` that numbers each non-data value it meets, so reference identity fits in
+  the string key. Each `unique*` pure fn creates it per call. No new function family.
+- The runtime non-data test lives in the walk, one place, commented with the compile-time decider it must match
+  (`reflection.NonDataOf`).
+- The scriptc typed check (`unique_key.go`) already refuses non-data kinds and already treats `undefined` as missing:
+  unchanged. The Go nil-context IIFE and the mock twin follow the pure fn.
+- Plain JS output changes only in the inlined `canonicalJson` / `unique*` bodies.
