@@ -57,7 +57,11 @@ or fail by timing alone; main went red that way at 9f000ed (fixed by pinning a s
 - Quick counts (median of 4 CI runs of the 10 s boxes, in rounds): value 3000, cloning 1430, types 80, nondata 80,
   roundtrip 100, elision 60, jsonsize 90, typedemit 8 (timed locally: CI logs no round count), secjson 95,
   secformat 105, secgen 80, sechttp 90000.
-- Two local runs of all 12 lanes at `--quick` gave identical reports (~230 s wall, files now run in parallel).
+- Two local runs of all 12 lanes at `--quick` gave identical reports (~230 s wall in parallel).
+- CI keeps the quick lanes one file at a time (`--no-file-parallelism`): several lanes guard each resolver compile
+  with a 10 s timeout, and the other lanes' load must not reach it. `miondevx` itself only forces sequential runs
+  for wall-clock budgets (`scripts/lib/fuzz-schedule.mjs`).
+- A set `*_ROUNDS` or `*_SOAK_MS` that is not a positive integer throws instead of silently skipping the lane.
 - typedemit's soak keeps `roundTrips > 0` / `wrongShapes > 0`: its pinned seeds alone give 40 / 40 (plain) and
   5 / 5 (scriptc), so the asserts never depend on how much fit in the time.
 - `scripts/core/test-skip.mjs` still never caches a fuzz integration file: the budget env vars are invisible to its key.

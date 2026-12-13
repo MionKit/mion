@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync, readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve, dirname, join} from 'node:path';
+import {timeBoxedLanes} from '../../../scripts/lib/fuzz-schedule.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (relative: string): string => readFileSync(join(REPO_ROOT, relative), 'utf8');
@@ -146,6 +147,8 @@ describe('ci.yml partitions the per-lane and the sweep fuzz lanes cleanly', () =
     const command = /pnpm miondevx core fuzz ([a-z0-9 ]+) --quick/.exec(ciJob('js-fuzz-lanes'));
     expect(command, 'ci.yml has no `miondevx core fuzz … --quick` invocation').not.toBeNull();
     expect(command![1].trim().split(' ').sort()).toEqual(roundsLanes);
+    // One file at a time, so no lane's resolver compile timeout sees the other lanes' load.
+    expect(ciJob('js-fuzz-lanes')).toContain('--quick --no-file-parallelism');
   });
 
   it("the fuzz sweep excludes exactly the *_ROUNDS lanes' files (nothing double-runs)", () => {
@@ -210,5 +213,26 @@ describe('a pnpm-free job can actually start', () => {
     for (const job of pnpmFreeJobs) {
       expect(job.body, `${job.file}:${job.name}`).toContain('package-manager-cache: false');
     }
+  });
+});
+
+describe('a multi-lane run shares CPU only when no lane runs on a wall clock', () => {
+  const lanes = ['types', 'nondata'];
+
+  it('--soak runs time-boxed lanes one at a time', () => {
+    expect(timeBoxedLanes(lanes, 'soak', registry, {})).toEqual(lanes);
+  });
+
+  it('--quick is a count, so the lanes may share CPU', () => {
+    expect(timeBoxedLanes(lanes, 'quick', registry, {})).toEqual([]);
+  });
+
+  it('a soak var exported by hand, with no tier, still runs one at a time', () => {
+    expect(timeBoxedLanes(lanes, undefined, registry, {MION_FUZZ_TYPES_SOAK_MS: '600000'})).toEqual(['types']);
+    expect(timeBoxedLanes(lanes, undefined, registry, {})).toEqual([]);
+  });
+
+  it('the MION_FUZZ_ITER lanes are never time-boxed', () => {
+    expect(timeBoxedLanes(iterLanes, 'soak', registry, {})).toEqual([]);
   });
 });

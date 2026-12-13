@@ -15,6 +15,7 @@ import {join} from 'node:path';
 import {main as coreBuild} from './core/build.mjs';
 import {AREAS, CLI, bareShowsHelp, codegenTargets, hasFlag, isHelpFlag, lookup, needsEngine, renderHelp, stdoutHasColor, usage} from './lib/devx-registry.mjs';
 import {loadEnv, REPO_ROOT} from './lib/env.mjs';
+import {timeBoxedLanes} from './lib/fuzz-schedule.mjs';
 import {CliError, capture, reportCliError} from './lib/proc.mjs';
 
 // ── spawn helpers ──────────────────────────────────────────────────────────
@@ -209,11 +210,6 @@ function runCodegen(args) {
   if (exec('git', ['diff', '--exit-code', '--', ...outputs]) !== 0) die(`codegen drift — a committed Go→TS mirror is stale. Run \`${CLI} core codegen all\` and commit.`);
 }
 
-// A lane is TIME-BOXED in a tier whose budget is a wall clock (MION_FUZZ_*_SOAK_MS):
-// CPU contention silently buys it LESS coverage, so such lanes must never run
-// concurrently (see the FUZZ registry note). Count runs are immune.
-const isTimeBoxed = (lane, tier) => Object.keys((tier && FUZZ[lane][tier]) ?? {}).some((key) => key.endsWith('_SOAK_MS'));
-
 // miondevx core fuzz <lane…> [--quick|--soak] [vitest/go args…]
 // Several lanes in ONE invocation pay vitest's startup once (~80s saved over
 // six separate runs), which is why ci.yml runs the quick lanes this way.
@@ -249,8 +245,9 @@ function runFuzz(args) {
   if (configs.length && lanes.length > 1) die(`fuzz suite '${configs[0]}' runs its own vitest config — run it on its own`);
   // Enforced, not advisory: sequential the moment a time-boxed lane shares the
   // invocation, unless the caller already said how to parallelise.
-  const sequential = lanes.length > 1 && lanes.some((lane) => isTimeBoxed(lane, tier)) && !extra.some((arg) => arg.includes('file-parallelism'));
-  if (sequential) console.log(`${CLI}: running ${lanes.length} lanes sequentially — ${lanes.filter((lane) => isTimeBoxed(lane, tier)).join(', ')} time-boxed (contention would silently cut coverage)`);
+  const timeBoxed = timeBoxedLanes(lanes, tier, FUZZ);
+  const sequential = lanes.length > 1 && timeBoxed.length > 0 && !extra.some((arg) => arg.includes('file-parallelism'));
+  if (sequential) console.log(`${CLI}: running ${lanes.length} lanes sequentially — ${timeBoxed.join(', ')} time-boxed (contention would silently cut coverage)`);
 
   if (configs.length) proxy('pnpm', ['exec', 'vitest', 'run', '--config', FUZZ[configs[0]].config, ...extra], env);
   else if (patterns.length) proxy('pnpm', ['exec', 'vitest', 'run', ...(sequential ? ['--no-file-parallelism'] : []), ...patterns, ...extra], env);
