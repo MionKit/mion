@@ -140,7 +140,7 @@ func (walk *valueWalk) slot(item *RunType) NonData {
 	return Data
 }
 
-// members: a written `{}` and a member dropped for its key or typed `never` leave the object data; so does a pattern key.
+// members: a written `{}`, a pattern key, and a member dropped for its key or typed `never` leave the object data.
 // A method is a skipped member like any other non-data value, so `{run(): void}` is all-skipped.
 func (walk *valueWalk) members(node *RunType) NonData {
 	if _, allSkipped := walk.skippedMembers(node); allSkipped {

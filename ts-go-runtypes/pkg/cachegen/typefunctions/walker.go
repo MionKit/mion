@@ -610,9 +610,8 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 	return jc
 }
 
-// refusesAllSkipped reports an object, record, class or union whose every member or arm is dropped, reached where it
-// cannot be dropped itself (the root, an array item, a Map value): the family's all-members-skipped root code throws.
-// A property or union arm holding one drops it before this (strippedPropertyDrop, dataOnlyUnionMembers).
+// refusesAllSkipped: an all-skipped node that cannot drop (root, array item, Map value) throws its family's root code.
+// A property or union arm holding one drops it first (strippedPropertyDrop, dataOnlyUnionMembers).
 func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
 	switch rt.Kind {
 	case reflection.KindUnion, reflection.KindObjectLiteral, reflection.KindClass:

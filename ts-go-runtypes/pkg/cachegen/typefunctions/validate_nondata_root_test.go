@@ -87,7 +87,7 @@ func TestValidateNonDataRoot_ArrayElementRefused(t *testing.T) {
 	}
 }
 
-// A union made only of non-data members throws with the all-members-skipped error, listing its arms; a mixed union keeps its data members.
+// An all-non-data union throws the all-members-skipped error listing its arms; a mixed union keeps its data members.
 func TestValidateNonDataRoot_AllNonDataUnionRefused(t *testing.T) {
 	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("fn"), makeRef("re")}}
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{mkFn(), mkRegexp(), union}}

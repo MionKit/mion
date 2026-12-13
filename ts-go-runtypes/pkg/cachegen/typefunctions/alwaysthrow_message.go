@@ -38,9 +38,8 @@ func init() {
 // alwaysFailSuffix is the shared consequence clause: the type can NEVER work with this family.
 const alwaysFailSuffix = " — the generated function will always fail."
 
-// rootThrowHeadline renders the runtime throw headline for a root-throw code. args[0] (Never / Symbol /
-// Function / the class name / …) comes from leafKindLabel; a code with more slots takes one arg each. The generic
-// fallback line should never be reached: every alwaysThrow code is registered above or has catalog slots.
+// rootThrowHeadline: args[0] comes from leafKindLabel, then one arg per further catalog slot.
+// The generic fallback should never be reached: every alwaysThrow code is registered above or has catalog slots.
 func rootThrowHeadline(code string, args ...string) string {
 	kindLabel := ""
 	if len(args) > 0 {

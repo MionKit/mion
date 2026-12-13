@@ -256,7 +256,7 @@ export const check = createValidateFn(value);
 export const ok = createValidateFn<{n: number}>();`)
 }
 
-// A validationErrors union takes its verdict from validate's union entry, which drops the `symbol[]` arm: the drop is the site's.
+// A validationErrors union takes validate's union verdict, which drops the `symbol[]` arm: the drop is the site's.
 // removeUnknownKeys checks each arm through validate's entry for that arm, which still throws.
 func TestNestedThrow_ValidationErrorsUnionThroughValidate_Static(t *testing.T) {
 	assertNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>();`)
@@ -339,7 +339,7 @@ func TestAdoptedFinding_RemoveUnknownKeysDoesNotAdopt(t *testing.T) {
 	}
 }
 
-// Non-data nested in a union inside a property is dropped with the property: no family throws, the site gets the drop note.
+// Non-data in a union inside a property drops with the property: no family throws, the site gets the drop note.
 const nativeUnionSite = `type NativeUnion = ArrayBuffer | SharedArrayBuffer;
 interface HasNativeUnion { x: NativeUnion[]; y: number }
 `

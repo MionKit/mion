@@ -17,7 +17,6 @@ func nonDataOf(resolved *reflection.RunType, ctx *EmitContext) reflection.NonDat
 	return reflection.NonDataOf(resolved, ctxResolver(ctx))
 }
 
-// ctxResolver is ctx's ref resolution, nil without a ctx.
 func ctxResolver(ctx *EmitContext) RefResolver {
 	if ctx == nil {
 		return nil
@@ -215,7 +214,7 @@ func nonDataReason(node *reflection.RunType, resolve RefResolver) string {
 	return "holds no data"
 }
 
-// allSkippedPartsLabel lists what an all-skipped node drops, each with its reason: “ `a` is a function, `b` holds a symbol “.
+// allSkippedPartsLabel lists what an all-skipped node drops, with reasons: “ `a` is a function, `b` holds a symbol “.
 func allSkippedPartsLabel(node *reflection.RunType, resolve RefResolver) string {
 	node = resolve(node)
 	parts := reflection.AllSkippedParts(node, resolve)
@@ -235,7 +234,7 @@ func allSkippedPartsLabel(node *reflection.RunType, resolve RefResolver) string 
 	return strings.Join(labels, ", ")
 }
 
-// unionArmLabel names a dropped union arm, with its reason when the arm only holds non-data: “ `object` (holds no data) “.
+// unionArmLabel adds the reason when the arm only holds non-data deeper inside: “ `object` (holds no data) “.
 func unionArmLabel(arm *reflection.RunType, resolve RefResolver) string {
 	label := "`" + nonDataTypeLabel(arm, resolve) + "`"
 	if reflection.NonDataOf(arm, resolve) == reflection.Data {
