@@ -99,8 +99,9 @@ func TestTypeModulePrinter_DataOnly(t *testing.T) {
 	if got := modules[roots["R"]]; got != "'admin' | 'user'" {
 		t.Errorf("enum module = %q, want its value union", got)
 	}
-	if got := modules[roots["C"]]; got != "{id: number; opened: Date}" {
-		t.Errorf("class module = %q, want its public data members", got)
+	// JSON.stringify writes private and protected fields, so the value type the encoders read has them.
+	if got := modules[roots["C"]]; got != "{id: number; opened: Date; secret: string}" {
+		t.Errorf("class module = %q, want every data field the encoders read", got)
 	}
 }
 
@@ -133,7 +134,7 @@ func idOfArray(t *testing.T, modules map[string]string, item string) string {
 // The wire type of reflected source: the hand-built nodes of typefunctions/json_wire_type_test.go, from a real program.
 func TestCloneWireTypeGen_ReflectedSource(t *testing.T) {
 	const wireSource = `
-export class Box { constructor(public readonly id: number, public opened: Date, private secret: string) {} }
+export class Box { #hidden = 1; constructor(public readonly id: number, public opened: Date, private secret: string) {} }
 export interface Payload {
   readonly id: number;
   when: Date;
@@ -146,6 +147,7 @@ export interface Payload {
   readonly opt?: string;
 }
 export type P = Payload;
+export type B = Box;
 export type Tup = [string, number?, ...boolean[]];
 export type Sym = symbol;
 export type Fn = () => void;
@@ -191,6 +193,10 @@ export type Fn = () => void;
 		if !strings.Contains(payloadSpelled, want) {
 			t.Errorf("Payload wire missing %q:\n%s", want, payloadSpelled)
 		}
+	}
+	boxText, err := shortPrinter.Text(nodes["B"])
+	if err != nil || boxText != "{id: number; opened: string; secret: string}" {
+		t.Errorf("Box wire = %q, %v; want its private field, never #hidden (JSON.stringify writes the one, not the other)", boxText, err)
 	}
 	if strings.Contains(payloadSpelled, "readonly") {
 		t.Errorf("Payload wire must drop readonly modifiers:\n%s", payloadSpelled)

@@ -77,6 +77,13 @@ const CORPUS: (WireShapeCase & {noScriptc?: true})[] = [
     values: () => [{x: 2, d: date}],
   },
   {
+    // JSON.stringify writes private and protected fields, so the encoders do and W_ has them; `#c` is not written.
+    name: 'private and protected fields',
+    decls: "class Q {private a = 1; protected b = 'x'; #c = 2; d = new Date(0); read(): number { return this.#c; }}",
+    type: 'Q',
+    values: () => [{a: 1, b: 'x', d: date}],
+  },
+  {
     name: 'recursive',
     decls: 'interface Node {v: number; next?: Node}',
     type: 'Node',
