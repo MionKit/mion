@@ -1,5 +1,5 @@
 // TE6 wire-shape rule: the JSON a keyed encoder writes for a value of `T` type-checks as `W_<id>`, the wire type the
-// typed emit prints for `T`. The wire lands in a `.ts` file next to the typed modules; the strictest type check reads it.
+// typed emit prints for `T`. Each wire lands in a `.ts` file beside the typed modules, for the strictest type check.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +32,7 @@ export function wireShapeOracleOf(errorLine: string): 'TE3' | 'TE6' {
   return /[\\/]wire-\d+-\d+\.ts\(/.test(errorLine) ? 'TE6' : 'TE3';
 }
 
-/** One type and the values to encode: `values` is called once per encoder, as the mutate encoder rewrites its input. **/
+/** One type and its values: `values` runs once per encoder, as the mutate encoder rewrites its input. **/
 export interface WireShapeCase {
   name: string;
   /** Declarations the type names, written above `type T`. **/

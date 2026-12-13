@@ -154,9 +154,7 @@ type compactDeclaredSlot struct {
 	placeholder   string              // the absent marker, see firstFreeAbsentMarker
 }
 
-// objectHasIndexSignature reports whether the object carries any index signature, in which case it stays KEYED: a record
-// has no fixed positions to tuple, and a mixed declared-props-plus-index-signature object would only save the declared
-// NAMES, an unpredictable fraction of a payload dominated by dynamic keys. Positional is for fixed-shape objects only.
+// objectHasIndexSignature keeps an object keyed: positional saves nothing on a record and only declared names on a mix.
 func objectHasIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
 	return wireObjectOf(rt, ctx, wireKeyed).HasIndex()
 }
