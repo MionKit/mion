@@ -1,0 +1,125 @@
+package typefunctions
+
+import (
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// Every kind has a row: the wire shape it takes, or wireNone for a kind no emitter sees.
+func TestWireShapeOf_EveryKindHasARow(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	rows := map[reflection.ReflectionKind]wireShape{
+		reflection.KindNever: wireNever, reflection.KindAny: wireRaw, reflection.KindUnknown: wireRaw,
+		reflection.KindVoid:   wireAbsent,
+		reflection.KindObject: wireRaw, reflection.KindString: wireRaw,
+		reflection.KindNumber: wireRaw, reflection.KindBoolean: wireRaw, reflection.KindSymbol: wireNonData,
+		reflection.KindBigInt: wireText, reflection.KindNull: wireRaw, reflection.KindUndefined: wireAbsent,
+		reflection.KindRegexp: wireNonData, reflection.KindLiteral: wireRaw, reflection.KindTemplateLiteral: wireRaw,
+		reflection.KindProperty: wireMember, reflection.KindMethod: wireNonData, reflection.KindFunction: wireNonData,
+		reflection.KindParameter: wireNonData, reflection.KindPromise: wireNonData, reflection.KindClass: wireObject,
+		reflection.KindEnum: wireRaw, reflection.KindEnumMember: wireNone, reflection.KindUnion: wireUnion,
+		reflection.KindIntersection: wireNone, reflection.KindArray: wireItems, reflection.KindTuple: wireTuple,
+		reflection.KindTupleMember: wireMember, reflection.KindRest: wireNone, reflection.KindObjectLiteral: wireObject,
+		reflection.KindIndexSignature: wireMember, reflection.KindPropertySignature: wireMember,
+		reflection.KindMethodSignature: wireNonData, reflection.KindCallSignature: wireNonData,
+		reflection.KindTypeParameter: wireNone, reflection.KindInfer: wireNone,
+	}
+	ctx := &EmitContext{walker: &Walker{}}
+	for kind := reflection.KindNever; kind < 256; kind++ {
+		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
+		want, ok := rows[kind]
+		switch {
+		case !known && !ok:
+			continue
+		case !ok:
+			t.Errorf("kind %d has no row: say what its wire is", kind)
+			continue
+		}
+		if got := wireShapeOf(&reflection.RunType{ID: "n", Kind: kind, Child: str}, ctx); got != want {
+			t.Errorf("kind %d: wire shape %d, want %d", kind, got, want)
+		}
+	}
+}
+
+func TestWireShapeOf_ClassesAndLiterals(t *testing.T) {
+	ctx := &EmitContext{walker: &Walker{}}
+	cases := []struct {
+		name string
+		node *reflection.RunType
+		want wireShape
+	}{
+		{"date", &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, wireText},
+		{"url", &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindUrl}, wireText},
+		{"map", &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindMap}, wireEntries},
+		{"set", &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindSet}, wireItems},
+		{"buffer", &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}, wireNonData},
+		{"bigint literal", &reflection.RunType{Kind: reflection.KindLiteral, Literal: "1n", Flags: []string{"bigint"}}, wireText},
+		{"symbol literal", &reflection.RunType{Kind: reflection.KindLiteral, Flags: []string{"symbol"}}, wireNonData},
+	}
+	for _, tc := range cases {
+		if got := wireShapeOf(tc.node, ctx); got != tc.want {
+			t.Errorf("%s: wire shape %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestWireObjectOf_RolesAndPositions(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	fn := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{ID: "a", Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: str},
+		{ID: "b", Kind: reflection.KindProperty, Name: "b", IsSafeName: true, Child: num, Optional: true},
+		{ID: "c", Kind: reflection.KindProperty, Name: "c", IsSafeName: true, Child: fn},
+		{ID: "d", Kind: reflection.KindMethod, Name: "d"},
+		{ID: "e", Kind: reflection.KindProperty, Name: "e", Child: str, IsStatic: true},
+		{ID: "f", Kind: reflection.KindProperty, Name: "constructor", Child: str, Optional: true},
+	}}
+	ctx := &EmitContext{walker: &Walker{}}
+	keyed := wireObjectOf(obj, ctx, wireKeyed)
+	wantRoles := []memberRole{roleProp, roleProp, roleStripped, roleMethod, roleStatic, roleProp}
+	for i, member := range keyed.Members {
+		if member.Role != wantRoles[i] {
+			t.Errorf("member %d role %d, want %d", i, member.Role, wantRoles[i])
+		}
+	}
+	if keyed.Positional || keyed.Members[5].EnumGuard != true || keyed.Members[0].EnumGuard {
+		t.Errorf("keyed: positional %v, guards %v / %v", keyed.Positional, keyed.Members[5].EnumGuard, keyed.Members[0].EnumGuard)
+	}
+	compact := wireObjectOf(obj, ctx, wireCompact)
+	if !compact.Positional || len(compact.Props()) != 3 || compact.Props()[1].Marker != "null" {
+		t.Errorf("compact: positional %v, props %d, b marker %q", compact.Positional, len(compact.Props()), compact.Props()[1].Marker)
+	}
+	indexed := &reflection.RunType{ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{ID: "idx", Kind: reflection.KindIndexSignature, Index: str, Child: str}}}
+	if wireObjectOf(indexed, ctx, wireCompact).Positional {
+		t.Error("an index signature keeps compact keyed")
+	}
+}
+
+func TestWireTupleOf_FixedAndShort(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	nullable := &reflection.RunType{ID: "nul", Kind: reflection.KindUnion, Children: []*reflection.RunType{num, {ID: "null", Kind: reflection.KindNull}}}
+	pos := func(i int) *int { return &i }
+	tuple := &reflection.RunType{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{ID: "t0", Kind: reflection.KindTupleMember, Child: num, Position: pos(0)},
+		{ID: "t1", Kind: reflection.KindTupleMember, Child: nullable, Position: pos(1)},
+		{ID: "t2", Kind: reflection.KindTupleMember, Child: num, Optional: true, Position: pos(2)},
+		{ID: "t3", Kind: reflection.KindTupleMember, Child: num, Flags: []string{"rest"}, Position: pos(3)},
+	}}
+	short := wireTupleOf(tuple, &EmitContext{walker: &Walker{}})
+	if short.Fixed || short.Reshaped() || short.RestIndex != 3 || short.Slots[2].Absent != "null" || short.Slots[0].BatchNull {
+		t.Errorf("short tuple: %+v", short)
+	}
+	fixed := wireTupleOf(tuple, &EmitContext{walker: &Walker{FixedTuples: true}})
+	if !fixed.Reshaped() || fixed.Slots[2].Absent != "null" || !fixed.Slots[0].BatchNull || fixed.Slots[1].BatchNull {
+		t.Errorf("fixed tuple: %+v", fixed)
+	}
+	wantRoles := []tupleSlotRole{slotRequired, slotRequired, slotOptional, slotRest}
+	for i, slot := range fixed.Slots {
+		if slot.Role != wantRoles[i] {
+			t.Errorf("slot %d role %d, want %d", i, slot.Role, wantRoles[i])
+		}
+	}
+}
