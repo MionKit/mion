@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Every family that throws on non-data agrees with reflection.NonDataOf at the root: a non-data root throws its own
+// Every family that throws on non-data agrees with reflection.ValueNonData at the root: a non-data root throws its own
 // code, a data root never falls to internal-kind-not-compilable. A kind reflection.FamilyOf maps fails here until kindRoot has its row.
 // Roots only: TestNestedDiagCorpus_CoversEveryNonDataKind already makes every non-data kind run at every member position.
 
@@ -72,6 +72,25 @@ var shapeRoots = map[string]func() []*reflection.RunType{
 			{ID: "buf", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "ArrayBuffer"},
 			{ID: "shared", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "SharedArrayBuffer"},
 			{ID: "root", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("buf"), makeRef("shared")}},
+		}
+	},
+	"object whose every member is dropped": func() []*reflection.RunType {
+		return []*reflection.RunType{
+			mkSym(), {ID: "syms", Kind: reflection.KindArray, Child: makeRef("sym")},
+			{ID: "prop", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("syms")},
+			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("prop")}},
+		}
+	},
+	"record of non-data": func() []*reflection.RunType {
+		return []*reflection.RunType{
+			mkStr(), mkSym(), {ID: "index", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("sym")},
+			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("index")}},
+		}
+	},
+	"class with only methods": func() []*reflection.RunType {
+		return []*reflection.RunType{
+			{ID: "run", Kind: reflection.KindMethod, Name: "run"},
+			{ID: "root", Kind: reflection.KindClass, TypeName: "Runner", Children: []*reflection.RunType{makeRef("run")}},
 		}
 	},
 	"Date": func() []*reflection.RunType {
@@ -145,7 +164,7 @@ func TestNonDataAgreement_RootThrowsWithItsOwnCode(t *testing.T) {
 				refTable[node.ID] = node
 			}
 			resolve := func(ref *reflection.RunType) *reflection.RunType { return refTable[ref.ID] }
-			nonData := reflection.NonDataOf(root, resolve)
+			nonData := reflection.ValueNonData(root, resolve)
 			out, _ := renderWithDiag(t, protocol.Dump{RunTypes: nodes}, spec.Key, "root")
 			throwsInternal := strings.Contains(out, "'["+diagnostics.CodeUnsupportedLeafNoCode+"] ")
 			if throwsInternal {
