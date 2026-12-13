@@ -256,6 +256,15 @@ describe('scriptc strict typed fast path', () => {
     expect(encBufferedReflect(buffered)).toBe('{"y":5}');
   });
 
+  it('a decoder with a non-data tuple slot always throws, on static <T>() and reflection (val) forms', () => {
+    type Pair = [DataView, boolean];
+    const pair: Pair = [new DataView(new ArrayBuffer(1)), true];
+    // @mion-downgrade-error json-restore-non-data-root
+    expect(() => createJsonDecoderFn<Pair>()).toThrow('json-restore-non-data-root');
+    // @mion-downgrade-error json-restore-non-data-root
+    expect(() => createJsonDecoderFn(pair)).toThrow('json-restore-non-data-root');
+  });
+
   it('typed-input validators run format pure fns (UUID, date string) on both static <T>() and reflection (val) forms', () => {
     interface Ticket {
       id: TF.UUIDv4;
