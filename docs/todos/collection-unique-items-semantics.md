@@ -26,10 +26,12 @@ value.
 
 - Review the current behaviour kind by kind (atoms, objects, arrays, tuples, `Date`, `Set`, `Map`, classes,
   functions, `unknown`). Present the table to the owner and agree on the expected behaviour BEFORE changing code.
-  Open questions to bring:
-  - Map keys: compared by reference, as a `Map` looks keys up, or by value? Would that need a value-keyed map on top?
-  - Class instances and other non-data values: by reference, or refused?
-  - Is `isUnique` its own generated function family, or part of the collection format checks with no more formality?
+  Owner decisions (2026-12-13):
+  - Map: today's rule stays. Entries are the `[key, value]` pairs (the wire form), compared by value; primitive keys
+    are skipped (a `Map` already makes them unique). `[{a:1},'x']` and `[{a:1},'y']` pass; two identical pairs fail.
+  - Class instances follow the non-data rules: compared by their data fields like any object. Pure non-data items
+    (functions, symbols) are compared by reference. Nothing is refused.
+  - `isUnique` stays part of the collection format checks: no new function family.
 - Then make validators and the mock generator agree with the written rule, with tests per kind.
 - Update the documentation: the collections format page states the rule with examples, and any other page that
   describes `uniqueItems`.

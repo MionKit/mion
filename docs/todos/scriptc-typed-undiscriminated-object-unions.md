@@ -18,7 +18,20 @@ into one record, `[-1, {r?: number; side?: number; at: string}]`, so nothing on 
 came from, and no single member type describes the record. A discriminated union reads each member through its own
 type after its discriminant matches; that is what makes it static.
 
-The owner picks one direction below.
+Owner decision (2026-12-13): **option C**, the wire names the member, on every target. Option B is kept below only
+as the rejected alternative.
+
+### Decided for option C
+
+- Applies to undiscriminated unions with two or more object members, on every target (the wire must not depend on
+  the target). Plain JS output changes for these unions; that is the point of the change.
+- The encoder picks the first member in declaration order whose typed check passes, once, at encode time. The member
+  is chosen statically where it can be (a value's own class, a literal field), and by ordered checks only where it
+  can't.
+- Breaking wire change: `feat(...)!` commit with a `BREAKING CHANGE:` footer (git-cliff writes the CHANGELOG), and a
+  line in the release notes. JSON written by an older build is not read; no compatibility path.
+- Update the wire model (`typefunctions/wire_model.go`), the W_ printer, the wire-shape corpus and every decoder
+  family, so the check that W_ matches the produced wire keeps passing.
 
 ## Option B: ordered per-member typed check, same wire
 
