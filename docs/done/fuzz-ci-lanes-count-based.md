@@ -69,3 +69,5 @@ or fail by timing alone; main went red that way at 9f000ed (fixed by pinning a s
 - Every new knob is in the env registry (`scripts/lib/env.mjs`) and `.env.sample`.
 - CI: `js fuzz lanes` green twice on the same commit (f956131) with identical reports for all 12 lanes, which also
   match the two local runs. The job takes about 5 min (one file at a time).
+- The time oracles (SJ-TIME, SF-TIME, SF-PATTERN-TIME, SH-TIME) and the nondata mock-speed smoke assert stay in
+  the quick tier on purpose: owner decision, fuzz is the accepted exception for timing checks.
