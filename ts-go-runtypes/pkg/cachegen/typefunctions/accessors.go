@@ -105,6 +105,15 @@ func namedPropertyInTest(name, parent string) string {
 	return quoteJS(name) + " in " + parent
 }
 
+// requiredAnyRead reads a required any / unknown key JSON may have dropped: a missing key reads undefined,
+// never an inherited Object.prototype member.
+func requiredAnyRead(name, parent, accessor string) string {
+	if isInheritedPropertyName(name) {
+		return "(" + propertyIsEnumerableGuard(parent, name) + " ? " + accessor + " : undefined)"
+	}
+	return accessor
+}
+
 // propertyIsEnumerableGuard builds the own-enumerability test, exactly `JSON.stringify`'s own-enumerable
 // semantics: a value carrying the property non-enumerably (a vanilla error's name/message/stack) skips it.
 func propertyIsEnumerableGuard(v, name string) string {

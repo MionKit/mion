@@ -222,17 +222,18 @@ func TestTypedWire_ParseInvalidLabelsMatchParseGo(t *testing.T) {
 	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	unkRT := &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}
 	pMeta := makeProp("pMeta", "meta", "unk", false)
-	refs := map[string]*reflection.RunType{"str": strRT, "unk": unkRT, "pMeta": pMeta}
+	pCtor := makeProp("pCtor", "constructor", "unk", false)
+	refs := map[string]*reflection.RunType{"str": strRT, "unk": unkRT, "pMeta": pMeta, "pCtor": pCtor}
 	cases := []struct {
 		name string
 		rt   *reflection.RunType
 		want []string
 	}{
 		{
-			// The missing key's kind is a literal: reading v.meta after the `in` test types it never under strict tsc.
+			// JSON drops a key holding undefined: a missing required unknown key reads undefined, never inherited.
 			name: "requiredUnknownKey",
-			rt:   &reflection.RunType{ID: "objUnk", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pMeta")}},
-			want: []string{"if (!('meta' in v)) throw utl.invalid('unknown','$.meta','undefined');"},
+			rt:   &reflection.RunType{ID: "objUnk", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pMeta"), makeRef("pCtor")}},
+			want: []string{"meta:v.meta,", "constructor:(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)"},
 		},
 		{
 			name: "bigintLiteral",

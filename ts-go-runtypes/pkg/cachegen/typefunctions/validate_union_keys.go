@@ -66,11 +66,13 @@ func unionMemberBearsKeys(resolved *reflection.RunType) bool {
 // undeclared, "" for a member taking no assertion: an index-signature one declares every key matching its pattern.
 // Callers must already have established that the union qualifies.
 func unionMemberKeyAssertion(resolved *reflection.RunType, ctx *EmitContext) string {
-	if !unionMemberBearsKeys(resolved) || resolved.Kind == reflection.KindIndexSignature {
-		return ""
-	}
-	if !nodeTakesUnknownKeyCheck(resolved, ctx, objectCallSignatureChild(resolved, ctx)) {
+	if !unionMemberTakesKeyAssertion(resolved, ctx) {
 		return ""
 	}
 	return strictObjectKeyAssertion(resolved, ctx)
+}
+
+func unionMemberTakesKeyAssertion(resolved *reflection.RunType, ctx *EmitContext) bool {
+	return unionMemberBearsKeys(resolved) && resolved.Kind != reflection.KindIndexSignature &&
+		nodeTakesUnknownKeyCheck(resolved, ctx, objectCallSignatureChild(resolved, ctx))
 }

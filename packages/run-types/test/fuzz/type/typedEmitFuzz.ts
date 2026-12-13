@@ -237,11 +237,9 @@ async function fuzzOneType(
     }
     counts.roundTrips++;
     if (!bothParse || !typedParse) continue;
-    // Valid wire must parse; only a required unknown key holding undefined may fail, as JSON drops the key.
     const clean = callSafe(() => bothParse(wire));
     if (!clean.ok) {
-      if (!clean.error.endsWith(', got undefined'))
-        out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}]`, message: `valid wire refused: ${clean.error}`});
+      out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}]`, message: `valid wire refused: ${clean.error}`});
       continue;
     }
     const wrong = mutateWireKind(wire, mutationRng);

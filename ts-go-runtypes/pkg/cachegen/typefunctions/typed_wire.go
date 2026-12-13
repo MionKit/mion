@@ -933,14 +933,9 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 			return "", "", false
 		}
 		if childPrologue == "" && childExpr == read {
-			expected := "unknown"
-			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
-				expected = "any"
-			}
-			reqPrologue.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) " + throwMissingAt(expected, propertyAccessor(v, slot.name, slot.isSafeName)))
-		} else {
-			reqPrologue.WriteString(childPrologue)
+			childExpr = requiredAnyRead(slot.name, v, read)
 		}
+		reqPrologue.WriteString(childPrologue)
 		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, childExpr, ctx))
 	}
 
@@ -959,7 +954,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
 		prev := ctx.Vλl
 		ctx.Vλl = v
-		body.WriteString("if (!(" + strictObjectKeyAssertion(rt, ctx) + ")) " + throwInvalidAt("never", v))
+		body.WriteString("if (!(" + strictWireKeyAssertion(rt, ctx) + ")) " + throwInvalidAt("never", v))
 		ctx.Vλl = prev
 	}
 	return body.String(), rVar, true

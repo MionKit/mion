@@ -84,8 +84,6 @@ func TestParseEmitter_Objects(t *testing.T) {
 			"typeof v === 'object' && v !== null && !Array.isArray(v)",
 			"utl.invalid('object',",
 			"typeof el0 !== 'string'",
-			"if (!('meta' in v)) throw utl.invalid('unknown',",
-			"if (!('tag' in v)) throw utl.invalid('any',",
 			"const r0 = {name:el0,meta:v.meta,tag:v.tag};",
 			"if (v.age !== undefined)",
 			"r0.age = el1;",
@@ -98,14 +96,9 @@ func TestParseEmitter_Objects(t *testing.T) {
 		if strings.Contains(code, "utl.invalid('never',") {
 			t.Errorf("non-strict parse must not emit unknown-key throw:\n%s", code)
 		}
-		// The missing key's kind is a literal: reading v.meta after the `in` test types it never under strict tsc.
-		for _, want := range []string{
-			"if (!('meta' in v)) throw utl.invalid('unknown','$.meta','undefined');",
-			"if (!('tag' in v)) throw utl.invalid('any','$.tag','undefined');",
-		} {
-			if !strings.Contains(code, want) {
-				t.Errorf("want %q in:\n%s", want, code)
-			}
+		// JSON drops a key holding undefined, so a missing required any / unknown key is valid wire.
+		if strings.Contains(code, "'undefined'") {
+			t.Errorf("a missing any / unknown key must parse:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
 	})
@@ -514,6 +507,86 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		tsOut := TsText(inner)
 		if strings.Contains(tsOut, "r0: T_objRoOpt") || !strings.Contains(tsOut, "const r0 = {};") {
 			t.Errorf("%s roObj must fall back to untyped r0 = {}:\n%s", tc.tag, tsOut)
+		}
+	}
+}
+
+func TestParseEmitter_RequiredAnyKeyMissingWritesUndefined(t *testing.T) {
+	types := map[string]*reflection.RunType{
+		"unk":   {ID: "unk", Kind: reflection.KindUnknown},
+		"pMeta": makeProp("pMeta", "meta", "unk", false),
+		"pCtor": makeProp("pCtor", "constructor", "unk", false),
+	}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pMeta"), makeRef("pCtor")}}
+	types["obj"] = obj
+	cases := []struct {
+		strategy parseStrategy
+		want     []string
+	}{
+		{parseStrategyClone, []string{"meta:v.meta,", "constructor:(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)"}},
+		{parseStrategyMutate, []string{"if (!('meta' in v)) v.meta = undefined;", "if (!(Object.prototype.propertyIsEnumerable.call(v, 'constructor'))) v.constructor = undefined;"}},
+	}
+	for _, tc := range cases {
+		walker := NewWalker(obj, "prs_obj", ParseEmitter{strategy: tc.strategy})
+		walker.RefTable = types
+		walker.FamilyTag = "prs"
+		walker.InnerPrefix = "prs_"
+		code, _, unsupported := walker.Compile()
+		if unsupported {
+			t.Fatalf("strategy %d: unexpected unsupported", tc.strategy)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(code, want) {
+				t.Errorf("strategy %d: want %q in:\n%s", tc.strategy, want, code)
+			}
+		}
+		if strings.Contains(code, "throw utl.invalid('unknown'") {
+			t.Errorf("strategy %d: a missing unknown key must parse:\n%s", tc.strategy, code)
+		}
+	}
+}
+
+func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
+	types := map[string]*reflection.RunType{
+		"unk":   {ID: "unk", Kind: reflection.KindUnknown},
+		"undef": {ID: "undef", Kind: reflection.KindUndefined},
+		"num":   {ID: "num", Kind: reflection.KindNumber},
+		"pUnk":  {ID: "pUnk", Kind: reflection.KindPropertySignature, Name: "p0", IsSafeName: true, Child: makeRef("unk")},
+		"pUnd":  makeProp("pUnd", "u", "undef", false),
+		"pNum":  makeProp("pNum", "n", "num", false),
+	}
+	cases := []struct {
+		name      string
+		children  []string
+		wantCount bool
+	}{
+		{"unknown key", []string{"pUnk", "pNum"}, false},
+		{"undefined key", []string{"pUnd", "pNum"}, false},
+		{"no droppable key", []string{"pNum"}, true},
+	}
+	emitters := map[string]Emitter{
+		"clone":  ParseStrictEmitter{ParseEmitter{strategy: parseStrategyClone}},
+		"mutate": ParseStrictEmitter{ParseEmitter{strategy: parseStrategyMutate}},
+	}
+	for _, tc := range cases {
+		children := make([]*reflection.RunType, 0, len(tc.children))
+		for _, id := range tc.children {
+			children = append(children, makeRef(id))
+		}
+		obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: children}
+		types["obj"] = obj
+		for label, emitter := range emitters {
+			walker := NewWalker(obj, "prs_obj", emitter)
+			walker.RefTable = types
+			walker.FamilyTag = "prs"
+			walker.InnerPrefix = "prs_"
+			code, _, _ := walker.Compile()
+			if got := strings.Contains(code, "cntEK("); got != tc.wantCount {
+				t.Errorf("%s %s: key count present=%v, want %v:\n%s", tc.name, label, got, tc.wantCount, code)
+			}
+			if !strings.Contains(code, "hUKFA(v, ") {
+				t.Errorf("%s %s: want the key scan:\n%s", tc.name, label, code)
+			}
 		}
 	}
 }

@@ -108,22 +108,22 @@ func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayo
 	return body.String(), srcVar, subSlots
 }
 
-func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, targetVar string) string {
+func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, targetVar string, assert func(*reflection.RunType, *EmitContext) string) string {
 	saved := ctx.Vλl
 	ctx.Vλl = targetVar
-	assertion := unionMemberKeyAssertion(resolved, ctx)
+	assertion := assert(resolved, ctx)
 	ctx.Vλl = saved
 	return assertion
 }
 
 func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string, ctx *EmitContext, srcVar, parsedVar string) string {
-	assertionSrc := unionMemberKeyAssertionOn(resolved, ctx, srcVar)
-	if assertionSrc == "" {
+	if !unionMemberTakesKeyAssertion(resolved, ctx) {
 		return ""
 	}
+	assertionSrc := unionMemberKeyAssertionOn(resolved, ctx, srcVar, strictWireKeyAssertion)
 	if className != "" {
 		csVar, decl := classSerializerLookup(ctx, resolved.ID, className)
-		assertionParsed := unionMemberKeyAssertionOn(resolved, ctx, parsedVar)
+		assertionParsed := unionMemberKeyAssertionOn(resolved, ctx, parsedVar, strictObjectKeyAssertion)
 		return decl + ";if (" + csVar + " && " + csVar + ".serialize) {if (!(" + assertionParsed + ")) " + throwInvalidAt("union", srcVar) + "} else {if (!(" + assertionSrc + ")) " + throwInvalidAt("union", srcVar) + "}"
 	}
 	return "if (!(" + assertionSrc + ")) " + throwInvalidAt("union", srcVar)
