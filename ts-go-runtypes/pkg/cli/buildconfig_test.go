@@ -490,8 +490,7 @@ func TestMergeBuildOptions_JSONMaxBytesFlagWins(t *testing.T) {
 	}
 }
 
-// TestMergeBuildOptions_OnlyDataTypesFlagWins: an explicit --only-data-types (either value) wins over the tsconfig
-// `onlyDataTypes`; the tsconfig fills in only when the flag was not passed, and an absent key keeps it on.
+// TestMergeBuildOptions_OnlyDataTypesFlagWins: --only-data-types wins over tsconfig either way; an absent key keeps it on.
 func TestMergeBuildOptions_OnlyDataTypesFlagWins(t *testing.T) {
 	flags := baseFlags()
 	flags.set["only-data-types"] = true

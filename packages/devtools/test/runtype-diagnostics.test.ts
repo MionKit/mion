@@ -357,7 +357,7 @@ export const _vv = createValidateFn(s);
         }
         // NO root error may fire — a dropped property serializes fine. (The `-symbol-root` /
         // `-non-data-root` codes are the symbol / non-serialisable ROOT errors.)
-        // `onlyDataTypes` (on by default) adds one report per call naming the dropped member; nothing else is an error.
+        // `onlyDataTypes` is on by default, so each call also reports its dropped member.
         const onlyData = diags.filter((d) => d.code === 'data-only-types-non-data');
         expect(onlyData.map((d) => d.args)).toEqual([
           ['`S`', '`a` (a symbol)'],

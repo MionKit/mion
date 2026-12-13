@@ -25,7 +25,7 @@ export default defineConfig({
       // 'both' so the suites cover BOTH materialisation paths on every case: createXxx<T>() reads the inline
       // entry.createRTFn, deserializeXxx<T>() rebuilds from entry.code. Production defaults to 'code' for size.
       emitMode: 'both',
-      // The suites exercise how non-data members are skipped, so the report would flag them on purpose.
+      // The suites hold non-data members on purpose, to test how they are skipped.
       onlyDataTypes: false,
       // NO downgradeErrors here on purpose: this program DELIBERATELY contains Error-severity types, and each of
       // those ~200 call sites says so in its own source. A wildcard made a real finding indistinguishable from an

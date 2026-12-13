@@ -23,7 +23,7 @@ export default defineConfig({
       cwd: PACKAGE_ROOT,
       tsconfig: 'tsconfig.converted.json',
       emitMode: 'both',
-      // The suites exercise how non-data members are skipped, so the report would flag them on purpose.
+      // The suites hold non-data members on purpose, to test how they are skipped.
       onlyDataTypes: false,
       // The ONE code this generated tree cannot annotate. Everything else the
       // suites stand down rides along in the comment `mion convert` copies with

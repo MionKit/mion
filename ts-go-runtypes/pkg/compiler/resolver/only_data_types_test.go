@@ -98,8 +98,7 @@ func onlyDataDiagsByLine(response protocol.Response) map[int][]diagnostics.Diagn
 	return byLine
 }
 
-// Every family reports every position once per call site, in both call shapes; off, the generated modules and every
-// other diagnostic are the same.
+// Each position once per call, both shapes; off leaves generated modules and every other diagnostic unchanged.
 func TestOnlyDataTypes_EveryFamilyEveryPosition(t *testing.T) {
 	for _, family := range onlyDataFamilies {
 		for _, valueShape := range []bool{false, true} {

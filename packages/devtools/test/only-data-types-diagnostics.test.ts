@@ -1,5 +1,3 @@
-// A type holding a function: the devtools `onlyDataTypes` option reports it when on or unset and stays quiet when off,
-// in both marker call shapes.
 import {describe, expect, it} from 'vitest';
 import {Severity, type Diagnostic} from '../src/core/protocol.ts';
 import {ResolverClient} from '../src/core/resolver-client.ts';
