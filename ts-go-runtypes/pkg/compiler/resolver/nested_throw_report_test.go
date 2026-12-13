@@ -295,12 +295,12 @@ export const strip = createRemoveUnknownKeysFn(value);`)
 }
 
 func TestNestedThrow_WarmDiskCacheCrossFamily_Static(t *testing.T) {
-	warmNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>();`)
+	warmNestedThrow(t, diagnostics.CodeVLSymbolRoot, `export const strip = createRemoveUnknownKeysFn<{u: symbol[] | string}>();`)
 }
 
 func TestNestedThrow_WarmDiskCacheCrossFamily_Value(t *testing.T) {
-	warmNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `declare const value: {u: symbol[] | string};
-export const errors = createGetValidationErrorsFn(value);`)
+	warmNestedThrow(t, diagnostics.CodeVLSymbolRoot, `declare const value: {u: symbol[] | string};
+export const strip = createRemoveUnknownKeysFn(value);`)
 }
 
 // A validationErrors union takes its verdict from the validate entry of the union, so that entry's drops are the site's.
