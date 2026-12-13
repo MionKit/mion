@@ -179,6 +179,27 @@ func (model wireObjectModel) HasIndex() bool {
 // wireObjectOf classifies rt's members once for every family. It emits no diagnostics: reportMemberDrop does, at the
 // reader's own loop position.
 func wireObjectOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) wireObjectModel {
+	if ctx.walker == nil {
+		return buildWireObject(rt, ctx, form)
+	}
+	key := wireObjectKey{rt, form}
+	if model, ok := ctx.walker.wireObjects[key]; ok {
+		return model
+	}
+	model := buildWireObject(rt, ctx, form)
+	if ctx.walker.wireObjects == nil {
+		ctx.walker.wireObjects = map[wireObjectKey]wireObjectModel{}
+	}
+	ctx.walker.wireObjects[key] = model
+	return model
+}
+
+type wireObjectKey struct {
+	node *reflection.RunType
+	form wireForm
+}
+
+func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wireObjectModel {
 	var model wireObjectModel
 	for _, child := range objectMembers(rt) {
 		model.Members = append(model.Members, wireMemberOf(ctx.ResolveRef(child), ctx))
@@ -320,6 +341,21 @@ func (model wireTupleModel) AllRequired() bool {
 
 // wireTupleOf lays out rt's slots once for every family.
 func wireTupleOf(rt *reflection.RunType, ctx *EmitContext) wireTupleModel {
+	if ctx.walker == nil {
+		return buildWireTuple(rt, ctx)
+	}
+	if model, ok := ctx.walker.wireTuples[rt]; ok {
+		return model
+	}
+	model := buildWireTuple(rt, ctx)
+	if ctx.walker.wireTuples == nil {
+		ctx.walker.wireTuples = map[*reflection.RunType]wireTupleModel{}
+	}
+	ctx.walker.wireTuples[rt] = model
+	return model
+}
+
+func buildWireTuple(rt *reflection.RunType, ctx *EmitContext) wireTupleModel {
 	members := tupleMembers(rt, ctx)
 	model := wireTupleModel{Fixed: ctx.FixedTuples(), RestIndex: tupleRestIndex(members)}
 	for _, member := range members {
