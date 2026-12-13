@@ -281,7 +281,7 @@
       "subsystem": "markers",
       "level": "error",
       "headline": "This type is too deeply nested to reflect: computing its structural id hit the recursion depth cap, so the build stops here instead of crashing.",
-      "summary": "The type is nested hundreds of levels deep, written out or generated, with no named type that repeats, and mion stops at a depth far past any real shape. Use a smaller part of the type (such as the item or data you actually send), or recurse through a named type that refers to itself, like a plain recursive interface.",
+      "summary": "The type is nested 64 or more levels deep, written out or generated, with no named type that repeats, and mion stops there. A long cycle of distinct named types counts too: each type and each union on the way is one level until the cycle closes, so 65 types linked by `next: C`, or 33 linked by `next: C | null`. Use a smaller part of the type (such as the item or data you actually send), or recurse through a named type that refers to itself, like a plain recursive interface.",
       "fix": null,
       "example": null
     },
