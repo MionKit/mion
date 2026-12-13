@@ -104,3 +104,18 @@ follow what the encoders write today. Each row below was run on `main` behaviour
 - One fix per row, each with a failing test first, each its own commit naming the byte change.
 - The fix makes every strategy agree with `DataOnly<T>` and with the wire type `W_<id>`: the wire-shape check
   (`test/fuzz/type/wireShapeCorpus.integration.test.ts`) gets a row per fixed case.
+
+## Plan: one commit per row (approved 2026-12-13)
+
+- Row 1: already fixed on `main` (mutate writes `{"a":1}`; the typed fuzz skip is gone). Pin the exact case in a
+  feature test and a wire-shape corpus row, no code change.
+- Row 2: no fix. One docs line on the JSON round-trip page: validation, not the encoder, rejects an invalid `Date`.
+- Row 3: a merged union prop carries the lone object's own-enumerable guard (`EnumGuard`), in clone and compact.
+- Row 4: wider than the repro. Every family read an item after a middle rest at its declared index, so validate,
+  parse, every encoder and every decoder broke once the rest held other than one item or an item converted. The wire
+  model counts the slots after the rest; each such slot reads `v[v.length - k]`, the rest stops at `v.length - after`.
+  `fixedTuples` already refuses a middle rest (`marker-tuple-rest-not-last`).
+- Row 5: every `Object.prototype` member name takes the own-key test `constructor` already takes.
+- Row 6: the compact wire model calls an object keyed when an optional prop has no free absent marker; a compact
+  union goes keyed when an optional merged slot has none.
+- Disk cache format bump. Wire changes are breaking: `fix(...)!:` + BREAKING CHANGE footer, PR body release notes.
