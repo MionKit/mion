@@ -178,7 +178,7 @@ describe('fuzz / security / http — hostile requests never crash, hang, leak or
     ).toBeNull();
   });
 
-  // Budgeted run: MION_FUZZ_SECHTTP_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECHTTP_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_SECHTTP_ROUNDS', 'MION_FUZZ_SECHTTP_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — keep attacking the router and log every finding',

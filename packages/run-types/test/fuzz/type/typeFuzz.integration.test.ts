@@ -55,7 +55,7 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
     120_000
   );
 
-  // Budgeted run: MION_FUZZ_TYPES_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_TYPES_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_TYPES_ROUNDS', 'MION_FUZZ_TYPES_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — generate types continuously and log all findings',

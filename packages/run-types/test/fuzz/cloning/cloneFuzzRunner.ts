@@ -57,8 +57,7 @@ export function runCloneFuzz(targets: CloneFuzzTarget[], options: CloneFuzzOptio
   return {runs: loop.runs, iterations, seed: loop.seed, violations, crashes: loop.crashes};
 }
 
-/** Budgeted mode: a round count or a soak wall clock, logging violations as
- *  they appear. Returns the accumulated report (mirrors runFuzzBudgeted). **/
+/** Mirrors runFuzzBudgeted: `onViolation` sees each violation as it appears. **/
 export function runCloneFuzzBudgeted(
   targets: CloneFuzzTarget[],
   budget: LaneBudget,

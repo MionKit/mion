@@ -131,13 +131,12 @@ export function startSoakBudget(durationMs: number, now: () => number = () => Da
   };
 }
 
-/** A budgeted run: a fixed round count (the `--quick` tier) or a wall clock (the opt-in soak). **/
+/** `rounds` is the `--quick` tier, `durationMs` the opt-in soak. **/
 export type LaneBudget = {rounds: number} | {durationMs: number};
 
 /** Hang guard for a count run, never a time assertion: a count run's result must not depend on runner speed. **/
 export const COUNT_RUN_TIMEOUT_MS = 300_000;
 
-/** Reads a lane's two budget knobs; undefined when neither is set. A set knob that is not a positive integer throws. **/
 export function laneBudget(roundsVar: string, soakVar: string, env: NodeJS.ProcessEnv = process.env): LaneBudget | undefined {
   const rounds = positiveInt(roundsVar, env[roundsVar]);
   const durationMs = positiveInt(soakVar, env[soakVar]);
@@ -155,7 +154,6 @@ function positiveInt(name: string, raw: string | undefined): number | undefined 
   return value;
 }
 
-/** Vitest timeout for a budgeted run. **/
 export function budgetTestTimeout(budget: LaneBudget | undefined): number {
   return budget && 'durationMs' in budget ? soakTestTimeout(budget.durationMs) : COUNT_RUN_TIMEOUT_MS;
 }

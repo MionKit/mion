@@ -50,23 +50,19 @@ describe('fuzz / elision — the two schema spellings stay equivalent', () => {
     120_000
   );
 
-  // Budgeted run: MION_FUZZ_ELISION_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_ELISION_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_ELISION_ROUNDS', 'MION_FUZZ_ELISION_SOAK_MS');
   it.runIf(budget !== undefined && hasBinary())(
     'budgeted run — generate schemas continuously and report all findings',
     async () => {
       const report = await runElisionFuzzBudgeted(budget!, {seed: entrySeed('elision')});
-      // Green soaks report their coverage too — a count is the run's result.
-      // Written to process.stderr directly: vitest replays a test's console
-      // output only when the test FAILS, which would swallow exactly the
-      // green-run count this line exists to report.
+      // process.stderr, not console: vitest replays console output only for a failing test, hiding this green count.
       process.stderr.write(
         `[elision-fuzz] budgeted run done: ${report.runs} schemas ` +
           `(${report.strongRuns} reached the E3 probes, ${report.rerolls} re-rolls)\n`
       );
       if (hasFindings(report)) throw new Error(renderFindings(report));
-      // A single unbounded iteration is a FINDING, not a harness failure — name
-      // the round instead of letting it blow the vitest timeout.
+      // An unbounded iteration is a finding: name its round rather than blow the vitest timeout.
       expect(pathologyReport(report.slowestIterationMs, report.slowestIterationRound)).toBeNull();
       expect(report.runs).toBeGreaterThan(0);
     },

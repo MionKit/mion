@@ -310,9 +310,7 @@ function safeRender(value: unknown): string {
   }
 }
 
-// The lane's resources (the resolver client and the convert project) open in the
-// shared loop's `setup`, so their cost is charged to the soak budget exactly as
-// it was when the loop was hand-written here.
+// Resources open in the loop's `setup` so their cost is charged to the soak budget.
 async function runLoop(seed: number | undefined, budget: LaneBudget): Promise<ElisionFuzzReport> {
   const state: IterationState = {violations: [], strongRuns: 0, rerolls: 0};
   let client: ResolverClient | undefined;

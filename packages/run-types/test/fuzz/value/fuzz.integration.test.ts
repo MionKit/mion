@@ -505,7 +505,7 @@ describe('fuzz / integration — oracle sweep over compiled functions', () => {
     expect(restored[1]).toStrictEqual({k: 1, __fz_uk_wire: 2});
   });
 
-  // Budgeted run: MION_FUZZ_VALUE_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_VALUE_ROUNDS', 'MION_FUZZ_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — fuzz continuously and log all findings',

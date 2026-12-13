@@ -83,8 +83,7 @@ const JS_FUZZ = [
   '.github/workflows/ci.yml',
   ...WORKSPACE,
 ];
-// Fuzz tests and oracles: on a PR, the per-lane fuzz job (~6 min) runs only when these change;
-// a push to main always runs it whenever any JS_FUZZ input changes.
+// On a PR the per-lane fuzz job (~6 min) runs only when these fuzz tests or oracles change; main on any JS_FUZZ change.
 const JS_FUZZ_ORACLES = ['packages/run-types/test/fuzz/', 'packages/private-test-router-fuzz/', 'scripts/core/fuzz'];
 // What a lane that packs and installs the workspace reads. No container/ (those
 // lanes name their own image dir) and no workflow files.

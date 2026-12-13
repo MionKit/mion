@@ -31,15 +31,11 @@ name: ci
 # whose live lanes all still hash the same, and each `*-wait` job waits for its
 # markers; any other older run is cancelled (scripts/ci/supersede.mjs).
 #
-# FUZZ BUDGETS: every lane runs on every PR at its QUICK tier, a fixed count per
-# lane (the FUZZ registry in scripts/miondevx.mjs), so soak-grade findings surface
-# while the causing change is still in review instead of at release time (the
-# gate's 45-min soak stays the release tier). A count gives the same result on
-# any runner speed: no PR or main result depends on a clock. Lane names, exclude
-# list and env values here are pinned to the registry by
-# fuzz-lane-contracts.test.ts. Seeds stay version-derived (no MION_FUZZ_SEED): a
-# red lane is attributable to THIS PR and replays locally with the exact command
-# the failing step names.
+# FUZZ BUDGETS: every lane runs on every PR at its QUICK tier, a fixed count per lane
+# (FUZZ registry, scripts/miondevx.mjs), so soak-grade findings surface in review, not at
+# release (the gate's 45-min soak). A count gives the same result at any runner speed.
+# Lane names, exclude list and env values are pinned to the registry by fuzz-lane-contracts.test.ts.
+# Seeds stay version-derived (no MION_FUZZ_SEED): a red lane is THIS PR's and replays with the failing step's command.
 #
 # The vitest slices — the fuzz sweep (test/fuzz/ minus the per-lane files), the
 # per-lane quick runs (exactly those files), js-suite (`--exclude '**/test/fuzz/**'`,
@@ -312,7 +308,7 @@ jobs:
       decision: ${{ needs.lanes.outputs.lanes }}
       minutes: 70
 
-  # The MION_FUZZ_ITER lanes at their QUICK budgets, plus the fuzz-adjacent regression/smoke/unit tests in the same tree.
+  # The MION_FUZZ_ITER lanes at QUICK budgets, plus the fuzz-adjacent regression/smoke/unit tests.
   js-fuzz-sweep:
     name: js fuzz sweep
     needs: [lanes, js-fuzz-wait, go-build]

@@ -33,7 +33,7 @@ describe('fuzz / security / format validators — pump strings never throw or ru
     240_000
   );
 
-  // Budgeted run: MION_FUZZ_SECFORMAT_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECFORMAT_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_SECFORMAT_ROUNDS', 'MION_FUZZ_SECFORMAT_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — keep pumping every format and pattern and log every finding',

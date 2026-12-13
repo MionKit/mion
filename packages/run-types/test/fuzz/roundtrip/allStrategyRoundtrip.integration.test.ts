@@ -36,7 +36,7 @@ describe('fuzz / all-strategy round-trip — every codec agrees over generated t
     );
   }
 
-  // Budgeted run: MION_FUZZ_ROUNDTRIP_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_ROUNDTRIP_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_ROUNDTRIP_ROUNDS', 'MION_FUZZ_ROUNDTRIP_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — round-trip generated types continuously and log all findings',

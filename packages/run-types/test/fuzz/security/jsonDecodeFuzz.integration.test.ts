@@ -36,7 +36,7 @@ describe('fuzz / security / JSON decoders — hostile trees never pollute, hang,
     240_000
   );
 
-  // Budgeted run: MION_FUZZ_SECJSON_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECJSON_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_SECJSON_ROUNDS', 'MION_FUZZ_SECJSON_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — keep attacking generated JSON wires and log every finding',
