@@ -234,11 +234,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	for _, child := range objectMembers(rt) {
-		if signature := ctx.ResolveRef(child); signature != nil && signature.Kind == reflection.KindIndexSignature && signature.Child != nil && !symbolKeyedIndexSignatureDrop(signature, ctx) {
-			indexSignatureValueDrop(signature, ctx.ResolveRef(signature.Child), ctx)
-		}
-	}
+	reportIndexDrops(rt, ctx)
 	signatures := liveIndexSignatures(rt, ctx)
 	rVar := ctx.NextLocalVar("r")
 	slots := collectCompactDeclaredSlots(rt, ctx)
@@ -601,44 +597,46 @@ func emitTypedWireTupleRestore(rt *reflection.RunType, ctx *EmitContext, v strin
 
 // emitTypedWireTupleBuild builds a typed T_<id> tuple literal from the W_<id> slots; v is already known to be an array.
 func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
-	members := tupleMembers(rt, ctx)
-	restIndex := tupleRestIndex(members)
-	fixed := hasReshapedTupleMember(members, ctx)
+	tuple := wireTupleOf(rt, ctx)
+	slots := tuple.Slots
+	restIndex := tuple.RestIndex
+	fixed := tuple.Reshaped()
 	changed := fixed
-	count := strconv.Itoa(len(members))
+	count := strconv.Itoa(len(slots))
 	var body strings.Builder
 	switch {
 	case fixed:
 		body.WriteString("if (" + v + ".length !== " + count + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
 	case restIndex >= 0:
-		body.WriteString("if (" + v + ".length < " + strconv.Itoa(len(members)-1) + ") " + throwInvalidAt("tuple", v))
-	case wireTupleOf(rt, ctx).AllRequired() || len(members) == 0:
+		body.WriteString("if (" + v + ".length < " + strconv.Itoa(len(slots)-1) + ") " + throwInvalidAt("tuple", v))
+	case tuple.AllRequired() || len(slots) == 0:
 		body.WriteString("if (" + v + ".length !== " + count + ") " + throwInvalidAt("tuple", v))
 	default:
 		body.WriteString("if (" + v + ".length > " + count + ") " + throwInvalidAt("tuple", v))
 	}
-	elems := make([]string, 0, len(members))
-	for j, member := range members {
+	elems := make([]string, 0, len(slots))
+	for j, slot := range slots {
+		member := slot.Member
 		pos := positionStr(member)
 		if !fixed && restIndex >= 0 && j > restIndex {
-			pos = v + ".length - " + strconv.Itoa(len(members)-j)
+			pos = v + ".length - " + strconv.Itoa(len(slots)-j)
 		}
 		accessor := v + "[" + pos + "]"
 		if member.Child == nil {
 			elems = append(elems, accessor)
 			continue
 		}
-		switch {
-		case isRestTupleMember(member):
-			code, arrVar, childChanged, ok := emitTypedWireTupleRest(member, ctx, v, pos, fixed, len(members)-1-j, child)
+		switch slot.Role {
+		case slotRest:
+			code, arrVar, childChanged, ok := emitTypedWireTupleRest(member, ctx, v, pos, fixed, len(slots)-1-j, child)
 			if !ok {
 				return "", "", false, false
 			}
 			body.WriteString(code)
 			elems = append(elems, "..."+arrVar)
 			changed = changed || childChanged
-		case member.Optional:
-			code, optVar, childChanged, ok := emitTypedWireTupleOptional(member, ctx, v, pos, fixed, child)
+		case slotOptional:
+			code, optVar, childChanged, ok := emitTypedWireTupleOptional(slot, ctx, v, pos, fixed, child)
 			if !ok {
 				return "", "", false, false
 			}
@@ -662,17 +660,17 @@ func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string,
 	}
 	tupVar := ctx.NextLocalVar("t")
 	literal := "[" + strings.Join(elems, ",") + "]"
-	if hasOptionalTupleMember(members) {
+	if tuple.HasOptional() {
 		// A plain-wire short tuple stays short: absent trailing optionals stay absent.
 		if !fixed && restIndex < 0 {
 			literal += ".slice(0, " + v + ".length)"
 		}
 	}
 	switch {
-	case ctx.Profile().UntypedOptionalRestTuples() && (hasOptionalTupleMember(members) || restIndex >= 0) && ctx.walker != nil && ctx.walker.useLooseInner():
+	case ctx.Profile().UntypedOptionalRestTuples() && (tuple.HasOptional() || restIndex >= 0) && ctx.walker != nil && ctx.walker.useLooseInner():
 		// optional-rest-tuple-value: no value of an optional or rest tuple type, so a loose walk keeps it untyped, even nested.
 		body.WriteString("const " + tupVar + ctx.walker.tsAnn(": any") + " = " + literal + ";")
-	case hasOptionalTupleMember(members):
+	case tuple.HasOptional():
 		// exactOptionalPropertyTypes refuses an explicit undefined in an optional slot, so the literal is cast instead.
 		body.WriteString("const " + tupVar + " = " + asTypeOf(rt, literal, ctx) + ";")
 	default:
@@ -682,7 +680,8 @@ func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string,
 }
 
 // emitTypedWireTupleOptional: the absent marker (fixed wire) or a missing or null item (plain wire) reads as undefined.
-func emitTypedWireTupleOptional(member *reflection.RunType, ctx *EmitContext, v, pos string, fixed bool, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
+func emitTypedWireTupleOptional(slot wireTupleSlot, ctx *EmitContext, v, pos string, fixed bool, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
+	member := slot.Member
 	rawVar := ctx.NextLocalVar("el")
 	elVar := ctx.NextLocalVar("el")
 	elCast := bindWireLocal(member.Child, elVar, ctx)
@@ -695,7 +694,7 @@ func emitTypedWireTupleOptional(member *reflection.RunType, ctx *EmitContext, v,
 	if resolved := ctx.ResolveRef(member.Child); resolved != nil && resolved.ID != "" && ctx.walker != nil {
 		optAnn = ctx.walker.tsAnn(": " + TypeRef(resolved.ID) + " | undefined")
 	}
-	present := rawVar + " !== " + absentMarkerOf(member.Child, ctx)
+	present := rawVar + " !== " + slot.Absent
 	if !fixed {
 		present = pos + " < " + v + ".length && " + rawVar + " !== null"
 	}
@@ -873,11 +872,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 	if isCallableValue(rt, ctx) {
 		return "", "", false
 	}
-	for _, child := range objectMembers(rt) {
-		if signature := ctx.ResolveRef(child); signature != nil && signature.Kind == reflection.KindIndexSignature && signature.Child != nil && !symbolKeyedIndexSignatureDrop(signature, ctx) {
-			indexSignatureValueDrop(signature, ctx.ResolveRef(signature.Child), ctx)
-		}
-	}
+	reportIndexDrops(rt, ctx)
 	signatures := liveIndexSignatures(rt, ctx)
 	hasRealIndexSig := false
 	for _, sig := range signatures {
@@ -1083,15 +1078,6 @@ func castTS(target *reflection.RunType, suffix, expr string, ctx *EmitContext) s
 		return expr
 	}
 	return ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(" as "+TypeRef(target.ID)+suffix+")")
-}
-
-func hasOptionalTupleMember(members []*reflection.RunType) bool {
-	for _, member := range members {
-		if member.Optional {
-			return true
-		}
-	}
-	return false
 }
 
 // emitTypedWireIndexLoop mirrors emitIndexSigRebuildLoop and emitIndexSigParseLoop.

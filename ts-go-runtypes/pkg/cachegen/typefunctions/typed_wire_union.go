@@ -12,7 +12,7 @@ func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout,
 	if !ctx.Profile().TypedUnionArms() || ctx.ChecksUnionMemberKeys() {
 		return FlatLayout{}, false
 	}
-	layout := buildFlatLayout(rt, ctx)
+	layout := wireUnionOf(rt, ctx, wireKeyed)
 	layout.reportUndiscriminatedScriptcUnion(rt, ctx)
 	if !layout.typedObjectArms(ctx) || (len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0) {
 		return FlatLayout{}, false

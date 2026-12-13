@@ -272,6 +272,16 @@ func (model wireTupleModel) Reshaped() bool {
 	return false
 }
 
+// HasOptional: some slot is a declared optional item.
+func (model wireTupleModel) HasOptional() bool {
+	for _, slot := range model.Slots {
+		if slot.Member.Optional {
+			return true
+		}
+	}
+	return false
+}
+
 // AllRequired: every slot holds a declared required item, so the value has exactly len(Slots) items.
 func (model wireTupleModel) AllRequired() bool {
 	for _, slot := range model.Slots {
