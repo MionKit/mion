@@ -200,13 +200,26 @@ func TestNonDataPositions_RecursiveClassNotPastDepth(t *testing.T) {
 	}
 }
 
-// A type met deep first and shallow later is walked at its shallowest level only.
-func TestNonDataPositions_ShallowestLevelWins(t *testing.T) {
+// A type shared by two branches is checked on each: near its function is in budget, 13 levels down it is past.
+func TestNonDataPositions_SharedTypeCheckedOnEveryPath(t *testing.T) {
 	refTable := map[string]*RunType{"cb": {ID: "cb", Kind: KindObjectLiteral, Children: []*RunType{prop("f", &RunType{Kind: KindFunction})}}}
 	root := object(prop("deep", nest(12, NewRef("cb"))), prop("near", NewRef("cb")))
 	positions, pastDepth := NonDataPositions(root, refTable, 0)
-	if !slices.Equal(paths(positions), []string{"near.f"}) || len(pastDepth) != 0 {
-		t.Errorf("in budget %q, past %q; want near.f, none past", paths(positions), paths(pastDepth))
+	if !slices.Equal(paths(positions), []string{"near.f"}) || !slices.Equal(paths(pastDepth), []string{"deep.l.l.l.l.l.l.l.l.l.l.l.l.f"}) {
+		t.Errorf("in budget %q, past %q; want near.f, the deep path past", paths(positions), paths(pastDepth))
+	}
+}
+
+// A platform class is non-data in budget, but never past the depth: DataOnly keeps it at every level.
+func TestNonDataPositions_PlatformClassNeverPastDepth(t *testing.T) {
+	platform := func() *RunType {
+		return &RunType{Kind: KindClass, SubKind: SubKindNonSerializable, ClassRef: &ClassRef{Builtin: "Error"}}
+	}
+	binary := &RunType{Kind: KindClass, SubKind: SubKindNonSerializable, ClassRef: &ClassRef{Builtin: "Uint8Array", Binary: true}}
+	root := object(prop("near", platform()), prop("deep", nest(12, object(prop("e", platform()), prop("b", binary)))))
+	positions, pastDepth := NonDataPositions(root, nil, 0)
+	if !slices.Equal(paths(positions), []string{"near"}) || !slices.Equal(paths(pastDepth), []string{"deep.l.l.l.l.l.l.l.l.l.l.l.l.b"}) {
+		t.Errorf("in budget %q, past %q; want near, only the binary view past", paths(positions), paths(pastDepth))
 	}
 }
 

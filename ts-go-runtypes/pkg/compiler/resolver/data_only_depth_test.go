@@ -29,7 +29,8 @@ func diagsByLine(response protocol.Response, code string) map[int][]diagnostics.
 	return byLine
 }
 
-// depthCalls are the call forms checked at each level; %[1]s is the type, depth is what the call asks for.
+// depthCalls are the call forms checked at each level; %[1]s is the type, depth is what the call asks for, 0 for a
+// call that returns no DataOnly and so has no depth error.
 var depthCalls = []struct {
 	name, call string
 	depth      int
@@ -40,10 +41,12 @@ var depthCalls = []struct {
 	{"static, type argument alone", "createValidateFn<%[1]s, 14>()", 14},
 	{"value, option", "createValidateFn(v as %[1]s, {dataOnlyDepth: 14})", 14},
 	{"decoder, option", "createJsonDecoderFn<%[1]s, 13>(undefined, {dataOnlyDepth: 13, strategy: 'clone'})", 13},
-	{"encoder, default", "createJsonEncoderFn<%[1]s>()", 12},
+	{"encoder, static", "createJsonEncoderFn<%[1]s>()", 0},
+	{"encoder, value", "createJsonEncoderFn(v as %[1]s)", 0},
 }
 
-// The error fires at and past the depth whatever onlyDataTypes says; the option moves it, both call shapes.
+// The error fires at and past the depth whatever onlyDataTypes says; the option moves it, both call shapes. A call
+// returning no DataOnly never gets it, and onlyDataTypes reports its non-data at every level.
 func TestDataOnlyDepth_ExceededAtEveryLevel(t *testing.T) {
 	for _, call := range depthCalls {
 		for _, level := range []int{11, 12, 13, 14, 15} {
@@ -52,7 +55,7 @@ func TestDataOnlyDepth_ExceededAtEveryLevel(t *testing.T) {
 			for _, onlyDataTypes := range []bool{true, false} {
 				response := scanOnlyData(t, source, onlyDataTypes)
 				found := diagsByLine(response, diagnostics.CodeDataOnlyDepthExceeded)[3]
-				past := level >= call.depth
+				past := call.depth > 0 && level >= call.depth
 				if past != (len(found) == 1) || len(found) > 1 {
 					t.Errorf("%s, f %d levels down, onlyDataTypes=%v: want past=%v, got %v", call.name, level, onlyDataTypes, past, found)
 					continue
@@ -149,4 +152,30 @@ declare const v: {a: {b: () => void; n: number}};
 export const isDeep = createValidateFn(v);
 export const parse = createParseFn(v, {strategy: 'clone'});
 `)
+}
+
+// deepWith puts value 13 levels down: past the default depth.
+func deepWith(value string) string {
+	return strings.Replace(deepType(13), "{f: () => void; n: number}", "{v: "+value+"; n: number}", 1)
+}
+
+// pastDepthPlatformClass checks that a deep `Error` (kept by DataOnly at every depth) gives no depth error and a deep
+// `ArrayBuffer` (stripped) does; lines 3 and 4 hold the two calls.
+func pastDepthPlatformClass(t *testing.T, errorCall, bufferCall string) {
+	t.Helper()
+	source := "import {createValidateFn} from '@mionjs/run-types';\ndeclare const v: unknown;\n" +
+		"export const e = " + fmt.Sprintf(errorCall, deepWith("Error")) + ";\n" +
+		"export const b = " + fmt.Sprintf(bufferCall, deepWith("ArrayBuffer")) + ";\n"
+	byLine := diagsByLine(scanOnlyData(t, source, false), diagnostics.CodeDataOnlyDepthExceeded)
+	if len(byLine[3]) != 0 || len(byLine[4]) != 1 {
+		t.Errorf("want no depth error for Error and one for ArrayBuffer, got %v", byLine)
+	}
+}
+
+func TestDataOnlyDepth_PlatformClassNotPastDepth_Static(t *testing.T) {
+	pastDepthPlatformClass(t, "createValidateFn<%[1]s>()", "createValidateFn<%[1]s>()")
+}
+
+func TestDataOnlyDepth_PlatformClassNotPastDepth_Value(t *testing.T) {
+	pastDepthPlatformClass(t, "createValidateFn(v as %[1]s)", "createValidateFn(v as %[1]s)")
 }

@@ -989,7 +989,7 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 		default:
 			// The BUILTIN name: the footer's `globalThis.<name>` is undefined for a subclass (`MyBytes extends Uint8Array`).
 			if builtin, ok := typeid.NotDataBuiltinOf(cache.typeChecker, cache.environment, tsType); ok {
-				node.ClassRef = &reflection.ClassRef{Builtin: builtin}
+				node.ClassRef = &reflection.ClassRef{Builtin: builtin, Binary: typeid.IsBinaryBuiltin(cache.typeChecker, tsType)}
 				node.SubKind = reflection.SubKindNonSerializable
 			} else {
 				node.ClassRef = &reflection.ClassRef{Name: symbolName}

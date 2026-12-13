@@ -294,3 +294,39 @@ func TestScan_DepthSentinelDoesNotPoisonALaterWalk(t *testing.T) {
 			"a $depth-poisoned ancestor was served from the pointer cache", poisonedID, controlID)
 	}
 }
+
+// longCycle is a cycle of n distinct named types, `C0 -> C1 -> ... -> C(n-1) -> C0`, then `call` with C0.
+func longCycle(n int, call string) string {
+	var b strings.Builder
+	b.WriteString("import {getRunTypeId} from '@mionjs/run-types';\ndeclare const v: C0;\n")
+	for i := 0; i < n; i++ {
+		b.WriteString("type C" + strconv.Itoa(i) + " = {v: number; next: C" + strconv.Itoa((i+1)%n) + " | null};\n")
+	}
+	b.WriteString("export const s = " + call + ";\n")
+	return b.String()
+}
+
+// requireNoDepthBackstop scans source and fails on any depth backstop diagnostic or an unresolved site.
+func requireNoDepthBackstop(t *testing.T, source string) {
+	t.Helper()
+	resp := setupInline(t, map[string]string{"a.ts": source}).Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}})
+	if resp.Error != "" {
+		t.Fatalf("scan: %s", resp.Error)
+	}
+	if got := countCode(resp.Diagnostics, diagnostics.CodeStructuralIdDepthExceeded) +
+		countCode(resp.Diagnostics, diagnostics.CodeMarkerSelfInstantiatingGeneric); got != 0 {
+		t.Fatalf("a cycle of distinct named types must not trip the depth backstop, got %d: %+v", got, resp.Diagnostics)
+	}
+	if len(resp.Sites) != 1 || resp.Sites[0].ID == "" {
+		t.Fatalf("want one resolved site, got %+v", resp.Sites)
+	}
+}
+
+// Each named type in a cycle holds one walk frame, so a long cycle must stay under the walk cap.
+func TestScan_LongNamedCycle_NoDepthDiagnostics(t *testing.T) {
+	requireNoDepthBackstop(t, longCycle(66, "getRunTypeId<C0>()"))
+}
+
+func TestScan_LongNamedCycle_ValueFirst_NoDepthDiagnostics(t *testing.T) {
+	requireNoDepthBackstop(t, longCycle(66, "getRunTypeId(v)"))
+}

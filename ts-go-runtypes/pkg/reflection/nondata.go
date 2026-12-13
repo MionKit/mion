@@ -53,6 +53,12 @@ func NonDataOf(runType *RunType, resolve func(*RunType) *RunType) NonData {
 	return Data
 }
 
+// DataOnlyKeeps reports a not-data platform class (`Error`, `Blob`): DataOnly keeps its shape at every depth.
+func DataOnlyKeeps(runType *RunType) bool {
+	return runType != nil && runType.Kind == KindClass && runType.SubKind == SubKindNonSerializable &&
+		runType.ClassRef != nil && !runType.ClassRef.Binary
+}
+
 // unionNonData: a union with no data member projects to `never`, so it is non-data as a whole.
 func unionNonData(runType *RunType, resolve func(*RunType) *RunType) NonData {
 	result := Data
