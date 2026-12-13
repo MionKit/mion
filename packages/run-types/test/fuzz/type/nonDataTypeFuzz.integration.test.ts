@@ -56,7 +56,7 @@ describe('fuzz / DataOnly non-data lane — serialize-or-fail contract over non-
     120_000
   );
 
-  // Budgeted run: MION_FUZZ_NONDATA_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_NONDATA_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_NONDATA_ROUNDS', 'MION_FUZZ_NONDATA_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — generate non-data types continuously and log all findings',

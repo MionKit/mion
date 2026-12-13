@@ -375,7 +375,6 @@ export async function runJsonSizeFuzz(options: JsonSizeFuzzOptions = {}): Promis
   }
 }
 
-/** Budgeted variant: generate bounded types for a round count or a soak wall clock. **/
 export async function runJsonSizeFuzzBudgeted(
   budget: LaneBudget,
   options: JsonSizeFuzzOptions = {},

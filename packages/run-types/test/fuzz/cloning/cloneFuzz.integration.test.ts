@@ -539,7 +539,7 @@ describe('fuzz / cloning — oracle sweep over compiled createRemoveUnknownKeysF
     expect(() => clone(node)).toThrow(RangeError);
   });
 
-  // Budgeted run: MION_FUZZ_CLONE_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_CLONE_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_CLONE_ROUNDS', 'MION_FUZZ_CLONE_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — clone-fuzz continuously and log all findings',

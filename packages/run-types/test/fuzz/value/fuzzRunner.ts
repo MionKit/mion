@@ -104,9 +104,7 @@ export function runFuzz(targets: FuzzTarget[], options: FuzzOptions = {}): FuzzR
   return {runs: loop.runs, iterations, seed: loop.seed, violations, crashes: loop.crashes, unknownKeys};
 }
 
-/** Budgeted mode: a round count or a soak wall clock, logging violations as
- *  they appear. Returns the accumulated report. Used by the standalone runner
- *  the user wants to "run autonomous for some time and log all found errors". **/
+/** `onViolation` sees each violation as it appears, before the report returns. **/
 export function runFuzzBudgeted(
   targets: FuzzTarget[],
   budget: LaneBudget,
@@ -115,9 +113,7 @@ export function runFuzzBudgeted(
 ): FuzzReport {
   const violations: Violation[] = [];
   const unknownKeys: UnknownKeyCoverage = {flagged: 0, carveOut: 0, wire: 0, positionsByTarget: new Map()};
-  // One ROUND is a full pass over every target — the budget refuses to start a
-  // round the remaining time cannot pay for, so the soak lands inside its wall
-  // clock instead of overshooting by a whole round.
+  // One ROUND is a full pass over every target; a soak never starts a round its remaining time cannot pay for.
   const loop = runFuzzLoopSync<Violation>({seed: options.seed, ...budget, violations, onViolation}, (round) => {
     for (const target of targets) {
       round.run(target.title, round.round, (iterSeed) =>

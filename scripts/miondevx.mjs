@@ -65,9 +65,8 @@ const die = (msg, code = 1) => {
 // Budget tiers. Every lane always runs at one of three:
 //   default  what `pnpm test` / `vitest run test/fuzz` executes: a handful of
 //            iterations — a floor proving the harness runs, not real coverage.
-//   quick    `--quick`: the PR and main tier (ci.yml). A fixed count per lane, so
-//            the same seed gives the same result on any runner. Each count is
-//            what the lane's old 10 s box fit on a CI runner.
+//   quick    `--quick`: the PR and main tier (ci.yml). A fixed count per lane (~10 s
+//            on a CI runner), so a seed gives the same result on any runner.
 //   soak     `--soak`: the release tier (release-gate.yml / fuzz-soak.yml),
 //            one lane per runner under a 45-minute cap. Giving a lane a `soak`
 //            block IS the opt-in — it is a wall-clock commitment, and the
@@ -211,15 +210,12 @@ function runCodegen(args) {
 }
 
 // miondevx core fuzz <lane…> [--quick|--soak] [vitest/go args…]
-// Several lanes in ONE invocation pay vitest's startup once (~80s saved over
-// six separate runs), which is why ci.yml runs the quick lanes this way.
-// The scheduling rule is ENFORCED here, not just documented: a multi-lane run
-// that includes a time-boxed lane goes sequential automatically.
+// One call for many lanes pays vitest's startup once (~80s over six runs); ci.yml runs the quick lanes this way.
+// Enforces the FUZZ registry's rule: a multi-lane run with a time-boxed lane goes sequential.
 function runFuzz(args) {
   const {value: quick, rest: afterQuick} = takeFlag(args, '--quick');
   const {value: soak, rest: afterSoak} = takeFlag(afterQuick, '--soak');
-  // Lanes are the LEADING words; everything from the first flag on is forwarded
-  // verbatim to vitest/go (so `fuzz value -t "soak"` still works).
+  // Everything from the first flag on goes verbatim to vitest/go, so `fuzz value -t "soak"` still works.
   const firstFlag = afterSoak.findIndex((arg) => arg.startsWith('-'));
   const lanes = firstFlag === -1 ? afterSoak : afterSoak.slice(0, firstFlag);
   const extra = firstFlag === -1 ? [] : afterSoak.slice(firstFlag);
@@ -232,8 +228,7 @@ function runFuzz(args) {
   for (const lane of lanes) {
     if (tier && !FUZZ[lane][tier]) die(`fuzz suite '${lane}' has no ${tier} budget${lane === 'all' ? ' on purpose — budget tiers are per-lane so the time-boxed soaks never share CPU (see the FUZZ registry note)' : ''}`);
     for (const [key, value] of Object.entries(tier ? FUZZ[lane][tier] : {})) {
-      // convert + convertcli share MION_FUZZ_ITER, so one invocation cannot give
-      // them different budgets — fail loudly instead of silently picking one.
+      // convert + convertcli share MION_FUZZ_ITER: fail on different budgets rather than silently pick one.
       if (key in env && env[key] !== value) die(`'${lanes.join(' ')}' collide on ${key} (${env[key]} vs ${value}) — run those lanes separately`);
       env[key] = value;
     }
@@ -243,8 +238,6 @@ function runFuzz(args) {
   const goTests = lanes.filter((lane) => FUZZ[lane].goTest);
   const configs = lanes.filter((lane) => FUZZ[lane].config);
   if (configs.length && lanes.length > 1) die(`fuzz suite '${configs[0]}' runs its own vitest config — run it on its own`);
-  // Enforced, not advisory: sequential the moment a time-boxed lane shares the
-  // invocation, unless the caller already said how to parallelise.
   const timeBoxed = timeBoxedLanes(lanes, tier, FUZZ);
   const sequential = lanes.length > 1 && timeBoxed.length > 0 && !extra.some((arg) => arg.includes('file-parallelism'));
   if (sequential) console.log(`${CLI}: running ${lanes.length} lanes sequentially — ${timeBoxed.join(', ')} time-boxed (contention would silently cut coverage)`);

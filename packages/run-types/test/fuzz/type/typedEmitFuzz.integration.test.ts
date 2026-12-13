@@ -5,7 +5,7 @@ import {entrySeed} from '../core/fuzzPolicy.ts';
 import {budgetTestTimeout, laneBudget} from '../core/soakBudget.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
-// MION_FUZZ_TYPEDEMIT_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_TYPEDEMIT_SOAK_MS=<ms> (opt-in soak); neither = 30 rounds.
+// ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
 const budget = laneBudget('MION_FUZZ_TYPEDEMIT_ROUNDS', 'MION_FUZZ_TYPEDEMIT_SOAK_MS') ?? {rounds: 30};
 const replayTexts = (process.env.MION_FUZZ_TYPEDEMIT_TYPE_SEEDS ?? '').split(',').filter(Boolean);
 const badSeed = replayTexts.find((text) => !Number.isInteger(Number(text)));

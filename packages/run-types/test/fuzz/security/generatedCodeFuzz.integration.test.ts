@@ -34,7 +34,7 @@ describe('fuzz / security / generated code — every emitted body passes the aud
     240_000
   );
 
-  // Budgeted run: MION_FUZZ_SECGEN_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECGEN_SOAK_MS=<ms> (opt-in soak).
+  // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_SECGEN_ROUNDS', 'MION_FUZZ_SECGEN_SOAK_MS');
   it.runIf(budget !== undefined)(
     'budgeted run — keep scanning generated code and log every finding',
