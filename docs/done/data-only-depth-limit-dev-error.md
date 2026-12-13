@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-13
 ---
 
@@ -81,6 +81,8 @@ sure is configurable by passing a flag to generateXfn. but lets throw a dev erro
   is `data-only-depth-out-of-range`.
 - `data-only-depth-exceeded` (dev-error, ScopeGraph): always on, at calls returning DataOnly only.
   `data-only-types-non-data` keeps the onlyDataTypes gate, reads the same walk, and reports every depth at other calls.
-- `maxWalkDepth`: 64 breaks a cycle of 64+ distinct named types (each holds one frame); kept at 512 pending the
-  owner, with a 66-type cycle test.
+- `maxWalkDepth` 512 → 64 (owner, after review): each named type and union in a cycle holds one frame, so a ring of
+  65 `{next: C}` types or 33 `{next: C | null}` types hits it and gets marker-type-too-deep; the cap comment and
+  error text say so, and paired tests pin a 60-type ring passing and a 66-type ring failing. No suite, corpus,
+  drizzle schema or fuzz type hit it.
 - Docs: validation guide "Deep Types" section + example; the configuration `onlyDataTypes` row links it.
