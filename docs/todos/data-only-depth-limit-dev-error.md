@@ -45,8 +45,8 @@ sure is configurable by passing a flag to generateXfn. but lets throw a dev erro
    [No for members `DataOnly` strips on every level it walks: the walk counts distinct types on a path, a recursive
    type is reported once at its first level, and the type gap below the budget is documented. Yes only for non-data
    first reached past the budget in a non-recursive chain.]
-2. Methods count as non-data for this error? [No: methods follow the same answer as the open Q4 in
-   non-data-members-skipped-root-throws.]
+- Methods (owner, 2026-12-13): no special handling. They are non-data members like any other, so a methods-only
+  object or class is all-skipped (root throws, property skipped), as in non-data-members-skipped-root-throws.
 
 ## Done when
 
