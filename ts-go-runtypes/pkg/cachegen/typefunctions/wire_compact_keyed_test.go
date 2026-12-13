@@ -9,14 +9,14 @@ import (
 // TestWireCompactKeyed: compact keeps an object keyed only when a slot that may be missing has no free absent marker.
 func TestWireCompactKeyed(t *testing.T) {
 	refTable := map[string]*reflection.RunType{
-		"str":  {ID: "str", Kind: reflection.KindString},
-		"num":  {ID: "num", Kind: reflection.KindNumber},
-		"unk":  {ID: "unk", Kind: reflection.KindUnknown},
-		"any":  {ID: "any", Kind: reflection.KindAny},
-		"nbb":  {ID: "nbb", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("num"), makeRef("nul"), makeRef("bool")}},
-		"nul":  {ID: "nul", Kind: reflection.KindNull},
-		"bool": {ID: "bool", Kind: reflection.KindBoolean},
-		"user": {ID: "user", Kind: reflection.KindClass, TypeName: "User"},
+		"str":          {ID: "str", Kind: reflection.KindString},
+		"num":          {ID: "num", Kind: reflection.KindNumber},
+		"unk":          {ID: "unk", Kind: reflection.KindUnknown},
+		"any":          {ID: "any", Kind: reflection.KindAny},
+		"nbb":          {ID: "nbb", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("num"), makeRef("nul"), makeRef("bool")}},
+		"nul":          {ID: "nul", Kind: reflection.KindNull},
+		"bool":         {ID: "bool", Kind: reflection.KindBoolean},
+		"user":         {ID: "user", Kind: reflection.KindClass, TypeName: "User"},
 		"nonPrimitive": {ID: "nonPrimitive", Kind: reflection.KindObject},
 	}
 	prop := func(name, child string, optional bool) *reflection.RunType {
