@@ -24,6 +24,17 @@ The same holds on `main` before the parse error carried a path. The typed emit f
 of `Set<{p0: unknown}>` encoded and failed to parse. The fuzz now skips a clean wire refused with `got undefined`, so
 it no longer flags this case.
 
+Compact keeps the key's slot but writes `null`, so its round trip returns `null` where `undefined` went in:
+
+```ts
+type K = {p0: unknown};
+const encode = createJsonEncoderFn<K>(undefined, {strategy: 'compact'});
+encode({p0: undefined}); // '[null]'
+createJsonDecoderFn<K>(undefined, {strategy: 'compact'})('[null]'); // {p0: null}
+```
+
+The wire type `W_<id>` already marks such a key optional (JSON drops it), so the typed side needs no change here.
+
 ## Direction
 
 - Decide which side moves. Either the parsers (`parse.go` and `typed_wire.go`, the required key `in` test) accept a
