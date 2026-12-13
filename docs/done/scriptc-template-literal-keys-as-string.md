@@ -69,10 +69,14 @@ assignable both ways; only indexing the template one with a string key fails (TS
     either, and the two record types are assignable both ways, so no cast at the boundary is needed and no target
     capability stays. W_ and T_ then print the same text.
   - An object with declared fields and a template key (`{id: string; [k: `d_${string}`]: Date}`) widens to
-    `{id: string; [key: string]: Date | string}`: TS checks each field against the string signature. The widened
+    `{id: string; [key: string]: Date | string}`: TS checks each field against the string signature, so an optional
+    field adds `undefined` to the union too. The widened
     type is looser than the user's; validation still checks the key pattern and the value types at run time.
 - The registry entry stays for the user-code limit only (scope `scriptc`, no capability, pinned by the
   `features/templateKeyedRecordWire` strict suite, whose findings are all in its own test code).
 - Done when, as met: every generated fn of a template-keyed record is typed under `--strict --tier static-only`, with
   no `any` and no scriptc-allow; validators keep their usual `unknown` input. A user program holding such a record still
   fails `--strict` (SC2006 / SC2009), the upstream limit.
+- Upstream filing: scriptc's tracker is out of this session's reach, so the limit is listed in the PR's Upstream
+  section with its repro (`testdata/scriptc-bugs/10-template-keyed-record.ts`) for the owner to file; the registry's
+  `issue` field gets the link once filed.

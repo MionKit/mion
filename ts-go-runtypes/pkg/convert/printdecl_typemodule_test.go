@@ -255,20 +255,25 @@ type T = Base;
 // T_ reads a template-literal key as the string the generated code indexes with; the pattern stays a run-time check.
 func TestTypeModulePrinter_TemplateKeysPrintAsString(t *testing.T) {
 	roots, modules := typeModules(t, `
-export type One = Record<`+"`id_${number}`"+`, {n: number}>;
+export type One = Record<`+"`id_${number}`"+`, number>;
 export type Two = {readonly [k: `+"`a_${string}`"+`]: number; readonly [k: `+"`b_${string}`"+`]: string};
-export type Mixed = {[k: string]: number | string; [k: `+"`n_${string}`"+`]: number};
+export type RoMix = {readonly [k: `+"`a_${string}`"+`]: number; [k: `+"`b_${string}`"+`]: string};
+export type Mixed = {[k: string]: string; [k: `+"`n_${string}`"+`]: number};
 export type Hybrid = {id: string; [k: `+"`d_${string}`"+`]: boolean};
-`, "One", "Two", "Mixed", "Hybrid")
+export type Opt = {id?: string; [k: `+"`d_${string}`"+`]: boolean};
+`, "One", "Two", "RoMix", "Mixed", "Hybrid", "Opt")
 	for name, want := range map[string]string{
-		"One":   "Record<string, ",
-		"Two":   "{readonly [key: string]: number | string}",
-		"Mixed": "{[key: string]: T_",
-		// A declared field must fit the string signature: its type joins the union.
+		"One": "Record<string, number>",
+		"Two": "{readonly [key: string]: number | string}",
+		// Merged keys stay readonly only when every one is.
+		"RoMix": "{[key: string]: number | string}",
+		"Mixed": "{[key: string]: string | number}",
+		// A declared field must fit the string signature: its type joins the union, `undefined` too when optional.
 		"Hybrid": "{id: string; [key: string]: boolean | string}",
+		"Opt":    "{id?: string; [key: string]: boolean | string | undefined}",
 	} {
-		if got := modules[roots[name]]; !strings.HasPrefix(got, want) || strings.Count(got, "[key:") > 1 || strings.Contains(got, "${") {
-			t.Errorf("%s = %q, want it to start with %q", name, got, want)
+		if got := modules[roots[name]]; got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
 }

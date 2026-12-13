@@ -158,26 +158,27 @@ func TestCloneWireTypeGen_TemplateKeysPrintAsString(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "bool", Kind: reflection.KindBoolean},
 		{ID: "tpl", Kind: reflection.KindTemplateLiteral},
 		{ID: "one", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 			{Kind: reflection.KindIndexSignature, Index: makeRef("tpl"), Child: makeRef("num"), Readonly: true},
 		}},
 		{ID: "two", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
-			wireProp("pa", "a", "str", false, false),
+			wireProp("pa", "a", "bool", false, false),
 			{Kind: reflection.KindIndexSignature, Index: makeRef("tpl"), Child: makeRef("num")},
 			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
 		}},
 		{ID: "nest", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{wireProp("pr", "r", "one", false, false)}},
-		{ID: "hybrid", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
-			wireProp("pid", "id", "str", false, false),
+		{ID: "opt", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			wireProp("pid", "id", "str", false, true),
 			{Kind: reflection.KindIndexSignature, Index: makeRef("tpl"), Child: makeRef("num")},
 		}},
 	}
 	for root, want := range map[string]string{
-		"one":    "Record<string, number>",
-		"two":    "{a: string; [key: string]: number | string}",
-		"nest":   "{r: W_one}",
-		"hybrid": "{id: string; [key: string]: number | string}",
+		"one":  "Record<string, number>",
+		"two":  "{a: boolean; [key: string]: number | string | boolean}",
+		"nest": "{r: W_one}",
+		"opt":  "{id?: string; [key: string]: number | string | undefined}",
 	} {
 		for _, opts := range []RenderOpts{{}, {Profile: scriptcProfile()}} {
 			if got, err := wireTypeText(t, nodes, root, opts); err != nil || got != want {
