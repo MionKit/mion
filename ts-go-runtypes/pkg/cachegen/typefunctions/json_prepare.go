@@ -436,13 +436,13 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	}
 	// Function-typed tuple slots fall through to CompileChild and latch as unsupported: tuple slots
 	// are positional (no absorb), so dropping one silently would emit a lossy codec.
-	idxLit := memberIndex(rt, ctx, v)
+	idxLit := parentTuple(ctx).Index(rt, v)
 	accessor := v + "[" + idxLit + "]"
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	placeholder := ctx.InRootTuple() && slot.BatchNull
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoopSkipping(rt.Child, ctx, v, idxLit, memberRestEnd(ctx, v), placeholder)
+			return emitElementLoopSkipping(rt.Child, ctx, v, idxLit, parentTuple(ctx).RestEnd(v), placeholder)
 		}
 		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", accessor+".length", placeholder)
 	}

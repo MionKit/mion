@@ -361,7 +361,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 
 	outVar := ctx.NextLocalVar("t")
 	var body strings.Builder
-	body.WriteString("if (Array.isArray(" + v + ")) {")
+	body.WriteString("if (" + tupleDecodable(tuple, v) + ") {")
 	if reshaped {
 		refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 		if tuple.RestIndex >= 0 {

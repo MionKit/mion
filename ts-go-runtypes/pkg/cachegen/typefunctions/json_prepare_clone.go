@@ -685,7 +685,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			elemAnn := ""
-			sliceExpr := restSlice(v, member, model.Tail())
+			sliceExpr := model.RestSlice(v, member)
 			if ctx.walker != nil {
 				if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" {
 					elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
@@ -695,7 +695,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 			parts = append(parts, "..."+sliceExpr+".map(function("+elemVar+elemAnn+"){return "+expr+"})")
 			continue
 		}
-		accessor := tupleItemOf(v, model.Index(member, v), member, ctx)
+		accessor := model.Item(member, v, ctx)
 		expr, ok := safeMemberExpr(member.Child, accessor, member.Optional, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}

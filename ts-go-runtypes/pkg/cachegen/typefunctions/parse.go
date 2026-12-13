@@ -775,7 +775,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 				lengthCheck = v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 			}
 			body.WriteString("if (" + lengthCheck + ") " + throwInvalidAt("tuple", v))
-		} else if lengthFails := tupleLengthFails(tupleMembers(rt, ctx), v); lengthFails != "" {
+		} else if lengthFails := tuple.LengthFails(v); lengthFails != "" {
 			body.WriteString("if (" + lengthFails + ") " + throwInvalidAt("tuple", v))
 		}
 		if !mutate {

@@ -772,7 +772,7 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 	body := strings.Join(bodyParts, ";")
 
 	lengthCheck := ""
-	if lengthFails := tupleLengthFails(tupleMembers(rt, ctx), v); lengthFails != "" {
+	if lengthFails := wireTupleOf(rt, ctx).LengthFails(v); lengthFails != "" {
 		lengthCheck = " || " + lengthFails
 	}
 	if body == "" {
@@ -946,7 +946,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil {
 		// Non-serializable element — the slot must be undefined.
-		idxLit := memberIndex(rt, ctx, v)
+		idxLit := parentTuple(ctx).Index(rt, v)
 		accessor := v + "[" + idxLit + "]"
 		// The extra path literal threads the index through the access path.
 		return RTCode{
@@ -968,11 +968,11 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 			return RTCode{Code: "", Type: CodeS}
 		}
 		return RTCode{
-			Code: "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + memberRestEnd(ctx, v) + "; " + iVar + "++) {" + childRT.Code + "}",
+			Code: "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + parentTuple(ctx).RestEnd(v) + "; " + iVar + "++) {" + childRT.Code + "}",
 			Type: CodeS,
 		}
 	}
-	idxLit := memberIndex(rt, ctx, v)
+	idxLit := parentTuple(ctx).Index(rt, v)
 	accessor := v + "[" + idxLit + "]"
 	ctx.SetChildAccessor(accessor)
 	ctx.SetChildPathLiteral(idxLit)

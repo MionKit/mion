@@ -212,7 +212,7 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		if len(parts) == 0 {
 			return RTCode{Code: "", Type: CodeS}
 		}
-		guard := "if (Array.isArray(" + v + ")) {"
+		guard := "if (" + tupleDecodable(tuple, v) + ") {"
 		if allGuarded(parts, guard) {
 			return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
 		}
@@ -237,6 +237,15 @@ func allGuarded(parts []string, guard string) bool {
 		}
 	}
 	return true
+}
+
+// tupleDecodable is the test a decoder runs before touching a tuple: an array, and with a middle rest long enough
+// for its head and tail not to overlap. Anything else is left for validate to refuse.
+func tupleDecodable(tuple wireTupleModel, v string) string {
+	if lengthFails := tuple.LengthFails(v); tuple.Tail() > 0 {
+		return "Array.isArray(" + v + ") && !(" + lengthFails + ")"
+	}
+	return "Array.isArray(" + v + ")"
 }
 
 // tupleWireErrorVar registers the tuple decode message once per emit pass.
@@ -270,12 +279,12 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	}
 	// A function-typed slot falls through to CompileChild so its CodeNS reaches the renderer as an alwaysThrow; restoring
 	// it to `undefined` would hide the unsupported shape.
-	idxLit := memberIndex(rt, ctx, v)
+	idxLit := parentTuple(ctx).Index(rt, v)
 	accessor := v + "[" + idxLit + "]"
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoop(rt.Child, ctx, v, idxLit, memberRestEnd(ctx, v))
+			return emitElementLoop(rt.Child, ctx, v, idxLit, parentTuple(ctx).RestEnd(v))
 		}
 		return emitElementLoop(rt.Child, ctx, accessor, "0", accessor+".length")
 	}
