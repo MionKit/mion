@@ -7,6 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // TestTsSignature_EveryFamilyHasARow: every emitted family tag types its fn, with one inner arg type per emitter arg, and
@@ -514,6 +515,36 @@ func TestPlaceholderRefs_OnlyNullFreeRootTupleSlots(t *testing.T) {
 	} {
 		if plain := refsOf(refs.id); refs != plain {
 			t.Errorf("%s: got %+v, want %+v", name, refs, plain)
+		}
+	}
+}
+
+// T_<id> has no member holding non-data deeper inside (`b: symbol[]`): a data-only copy leaves it out, JS copies it.
+func TestRemoveUnknownKeys_DeepNonDataMemberFollowsTheProfile(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"str":  {ID: "str", Kind: reflection.KindString},
+		"sym":  {ID: "sym", Kind: reflection.KindSymbol},
+		"syms": {ID: "syms", Kind: reflection.KindArray, Child: makeRef("sym")},
+	}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindPropertySignature, Name: "b", IsSafeName: true, Child: makeRef("syms")},
+	}}
+	for _, tc := range []struct {
+		name    string
+		profile target.Profile
+		keepsB  bool
+	}{
+		{"js", target.Profile{}, true},
+		{"scriptc", scriptcProfile(), false},
+	} {
+		walker := newTypedWireTestWalker(obj, "ruk", RemoveUnknownKeysEmitter{}, refs)
+		walker.VariantOptions = nil
+		walker.Profile = tc.profile
+		code, _, _ := walker.Compile()
+		js := JsText(walker.ContextLines() + code)
+		if got := strings.Contains(js, "v.b"); got != tc.keepsB {
+			t.Errorf("%s: copy reads v.b = %v, want %v:\n%s", tc.name, got, tc.keepsB, js)
 		}
 	}
 }
