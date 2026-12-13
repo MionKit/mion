@@ -66,8 +66,7 @@ type DataOnlyStripped =
  *  finite instantiation instead of tripping the TS2589 depth cap. **/
 type _DataOnlyDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
-/** Levels `DataOnly` strips non-data through; the `dataOnlyDepth` factory option picks one per call. The compiler's
- *  `reflection.DefaultDataOnlyDepth` / `MaxDataOnlyDepth` mirror the default and the top. **/
+/** Mirrored in Go by `reflection.DefaultDataOnlyDepth` / `MaxDataOnlyDepth`. **/
 export type DataOnlyDepth = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
 export type DataOnlyDefaultDepth = 12;
 

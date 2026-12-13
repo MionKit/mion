@@ -14,9 +14,7 @@ import (
 const maxListedNonDataPositions = 8
 
 // onlyDataTypesDiagnostics judges the type the user passed, so it reads the site's root, not what each family compiles.
-// data-only-types-non-data needs the onlyDataTypes flag. data-only-depth-exceeded is always on, at a call whose
-// signature takes `dataOnlyDepth`: the ones returning DataOnly<T, D>. Any other call has no budget, so the flag reports
-// non-data at every depth there.
+// A call returning no DataOnly (depth 0) has no budget, so data-only-types-non-data reports its non-data at every depth.
 func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnostics.Diagnostic {
 	if sess == nil || sess.cache == nil {
 		return nil

@@ -211,15 +211,8 @@ export const d = getRunTypeId<Deep>();
 	}
 }
 
-// sentinelSharedSpine renders a program with a SHARED chain `S0…S40` plus a
-// separate spine `D0…D50` whose bottom (`D0`) reaches into `S40`, then one
-// call site per entry in `sites`. Walking `D50` descends 51 frames to reach
-// `S40` and 13 more before hitting the 64 cap INSIDE the shared chain — so
-// `S40` is still on the stack when the walk latches, and the text it composes
-// carries the `$depth` sentinel. Walking `S40` on its own is only 41 frames
-// deep, comfortably under the cap, so it must resolve to a real sentinel-free
-// id. The over-deep site is listed FIRST so its frames are already cached by
-// the time the shallow one is walked.
+// sentinelSharedSpine: `D50` hits the 64 cap inside the shared `S40` chain, so `S40` composes the `$depth` sentinel.
+// Alone `S40` is 41 frames deep and must get a clean id; list the over-deep site first so its frames are cached.
 func sentinelSharedSpine(sites ...string) string {
 	var b strings.Builder
 	b.WriteString("import {getRunTypeId} from '@mionjs/run-types';\n")
@@ -257,10 +250,7 @@ func TestScan_DepthSentinelDoesNotPoisonALaterWalk(t *testing.T) {
 	if poisonedResp.Error != "" {
 		t.Fatalf("scan: %s", poisonedResp.Error)
 	}
-	// Preconditions — without every one of these the test proves nothing. The
-	// over-deep site is diagnosed and drops out, so exactly the S40 site
-	// survives; assert on its position so a future emit change can't silently
-	// leave us comparing the D50 site instead.
+	// Without these preconditions the test proves nothing; the position check stops us comparing the D50 site instead.
 	if got := countCode(poisonedResp.Diagnostics, diagnostics.CodeStructuralIdDepthExceeded); got != 1 {
 		t.Fatalf("precondition: D50 must trip the depth cap exactly once, got %d marker-type-too-deep: %+v", got, poisonedResp.Diagnostics)
 	}

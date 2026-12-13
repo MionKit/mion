@@ -254,7 +254,7 @@ type ClassRef struct {
 	Builtin string `json:"builtin,omitempty"` // "Date" | "Map" | "Set" | "RegExp" | "URL"
 	Name    string `json:"name,omitempty"`    // user-class export name
 	Module  string `json:"module,omitempty"`  // originating module path
-	// Binary marks a not-data binary view or raw buffer, which DataOnly strips; never emitted.
+	// Binary marks a not-data binary view or raw buffer, which DataOnly strips.
 	Binary bool `json:"-"`
 }
 
