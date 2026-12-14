@@ -179,6 +179,6 @@
     "bug": 16,
     "scope": "scriptc",
     "why": "A checked cast never checks a tuple slot typed by a number literal, so a JSON union index no member owns passes the cast and the binary aborts at the throw after the index checks. Nothing works around it: mion keeps its wire and code.",
-    "guide": "A typed JSON parse of a union with atomic and object members aborts the binary when the JSON's union index names no member, where Node throws the parse error."
+    "guide": "A typed JSON parse of a union with atomic and object members aborts the binary on an invalid union index, where Node throws the parse error."
   }
 ]
