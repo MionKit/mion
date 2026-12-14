@@ -138,6 +138,8 @@ const (
 	roleStripped
 	// roleSkip: no value to write (a member kind without one, an unresolved ref).
 	roleSkip
+	// roleAbsent: a property that only holds `undefined`, so a keyed wire never has its key; a positional slot is `null`.
+	roleAbsent
 )
 
 // wireMemberInfo is one object member, in member order.
@@ -209,8 +211,13 @@ func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wi
 	}
 	if form == wireCompact {
 		model.Keyed = model.HasIndex()
+		var absent []int
 		for i := range model.Members {
 			member := &model.Members[i]
+			if member.Role == roleAbsent {
+				member.Role = roleProp
+				absent = append(absent, i)
+			}
 			if member.Role != roleProp {
 				continue
 			}
@@ -218,6 +225,11 @@ func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wi
 			member.Marker = marker
 			if !free && (member.Member.Optional || member.EnumGuard) {
 				model.Keyed = true
+			}
+		}
+		if model.Keyed {
+			for _, i := range absent {
+				model.Members[i].Role = roleAbsent
 			}
 		}
 	}
@@ -256,6 +268,8 @@ func wireMemberOf(member *reflection.RunType, ctx *EmitContext) wireMemberInfo {
 	case member.Child == nil || ctx.ResolveRef(member.Child) == nil:
 	case isStrippedPropertyName(member.Name) || isStrippedUnionMember(ctx.ResolveRef(member.Child), ctx):
 		info.Role = roleStripped
+	case wireShapeOf(ctx.ResolveRef(member.Child), ctx) == wireAbsent:
+		info.Role = roleAbsent
 	default:
 		info.Role = roleProp
 		info.EnumGuard = isEnumerabilityGuarded(member)

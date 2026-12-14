@@ -125,7 +125,8 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
 
 - Typed union encoders: a cast property read casts its `typeof` operand to `object | null` and asserts its tag read
   (`!`), both TS-only.
-- New scriptc bug 19 `undefined-arm-not-narrowed`: the undefined member of an enveloped union is written `void v`.
+- New scriptc bug 19 `undefined-arm-not-narrowed`, no workaround: the undefined member of an enveloped union writes
+  `null`.
 - Remove-unknown-keys of a mixed index signature object keeps an untyped copy (the bug 11 path).
 - A `patternProperties` object keeps its JSON, parse and unknown-keys functions untyped: its `T` and `W` print no
   index signature, so a keyed write never type checks.

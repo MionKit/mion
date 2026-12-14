@@ -143,7 +143,7 @@ func TestNoopType_PrepareVsRestore(t *testing.T) {
 		rjNoop bool
 	}{
 		{"str", true, true},
-		{"und", true, false},  // pj: JSON drops it natively; rj: `v = undefined` rebind
+		{"und", false, false}, // pj: writes the `null` JSON holds; rj: `v = undefined` rebind
 		{"vd", false, false},  // both halves rebind
 		{"big", false, false}, // toString / BigInt()
 		{"dat", true, false},  // encode rides toJSON; decode rebuilds new Date(v)
@@ -190,7 +190,7 @@ func TestNoopType_PrepareJsonSafe(t *testing.T) {
 		want bool
 	}{
 		{"str", true},
-		{"und", true},
+		{"und", false},       // writes the `null` JSON holds
 		{"arrStr", true},     // extra-proof element → shared by reference
 		{"arrCO", false},     // object elements might carry extras → clone
 		{"objCompat", false}, // clone is what strips undeclared keys

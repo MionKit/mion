@@ -201,6 +201,9 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	var reqEntries []string
 	var optWrites strings.Builder
 	for _, slot := range slots {
+		if absentFromKeyedWire(slot, ctx) {
+			continue
+		}
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
 		prologue, expr, ok := restoreChildToLocal(slot.childRef, accessor, ctx)
 		if !ok {

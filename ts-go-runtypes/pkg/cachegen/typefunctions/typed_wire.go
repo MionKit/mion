@@ -277,6 +277,9 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	var reqEntries []string
 	var optWrites, reqBinds strings.Builder
 	for _, slot := range slots {
+		if absentFromKeyedWire(slot, ctx) {
+			continue
+		}
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
 		if slot.optional {
 			elVar := ctx.NextLocalVar("el")
@@ -962,6 +965,9 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 	var reqPrologue, optWrites strings.Builder
 	var reqEntries []string
 	for _, slot := range slots {
+		if absentFromKeyedWire(slot, ctx) {
+			continue
+		}
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
 		dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
 		if slot.optional {

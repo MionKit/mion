@@ -199,9 +199,8 @@
   {
     "id": "undefined-arm-not-narrowed",
     "bug": 19,
-    "capability": "VoidsUndefinedArm",
     "scope": "typed",
-    "why": "A union value checked by `typeof v === 'undefined'` still converts as the whole union into a tuple slot typed `undefined | null` (SC2003), and every cast of it fails to build or throws, so a typed encoder writes that member as `void v`."
+    "why": "A union value checked by `typeof v === 'undefined'` still converts as the whole union into a tuple slot typed `undefined | null` (SC2003), and every cast of it fails to build or throws. Nothing works around it: a union's undefined member writes the `null` JSON holds, so mion never converts it."
   },
   {
     "id": "typeof-cast-read-several-arms",

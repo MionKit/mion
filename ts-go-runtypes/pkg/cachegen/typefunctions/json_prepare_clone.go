@@ -71,7 +71,7 @@ func (PrepareForJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext,
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown,
-		reflection.KindNull, reflection.KindUndefined,
+		reflection.KindNull,
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindObject, reflection.KindEnum:
 		// Atomic JSON-compatible kinds — Finalize collapses to noop.
@@ -92,8 +92,9 @@ func (PrepareForJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext,
 		// it is dropped from the wire like a function (DataOnly strips it).
 		return RTCode{Code: "", Type: CodeNS}
 
-	case reflection.KindVoid:
-		return RTCode{Code: "undefined", Type: CodeE}
+	case reflection.KindUndefined, reflection.KindVoid:
+		// JSON writes `undefined` as `null` in a slot, so the encoder writes that `null` itself.
+		return RTCode{Code: "null", Type: CodeE}
 
 	case reflection.KindClass:
 		if reflection.IsTemporalSubKind(rt.SubKind) {
@@ -365,6 +366,10 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 	keyVar := ctx.NextLocalVar("k")
 	for _, sig := range ordered {
 		keyGuard := indexSignatureKeyGuard(sig, ctx, keyVar)
+		if wireShapeOf(ctx.ResolveRef(sig.Child), ctx) == wireAbsent {
+			arms = append(arms, indexArm{keyGuard: keyGuard, absent: true})
+			continue
+		}
 		expr, ok := safeChildExpr(sig.Child, indexRead(v, sig, ctx, keyVar), ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
@@ -388,7 +393,9 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 				continue
 			}
 			copyRaw = false
-			builder.WriteString("_r[" + arm.key + "] = " + arm.valueExpr + ";")
+			if !arm.absent {
+				builder.WriteString("_r[" + arm.key + "] = " + arm.valueExpr + ";")
+			}
 			break
 		}
 		if copyRaw {
@@ -401,11 +408,12 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }
 
-// indexArm's keyGuard is empty for a catch-all string signature.
+// indexArm's keyGuard is empty for a catch-all string signature; an absent arm's keys have no key on the wire.
 type indexArm struct {
 	keyGuard  string
 	key       string
 	valueExpr string
+	absent    bool
 }
 
 // writeIndexWalkOpen skips declared keys: their props are assigned after the walk, and a DROPPED one must stay out (G6).
@@ -425,6 +433,10 @@ func writeIndexWalkOpen(builder *strings.Builder, v, keyVar string, skipNames []
 }
 
 func writeGuardedArm(builder *strings.Builder, arm indexArm) {
+	if arm.absent {
+		builder.WriteString("if (" + arm.keyGuard + ") continue;")
+		return
+	}
 	builder.WriteString("if (" + arm.keyGuard + ") { _r[" + arm.key + "] = " + arm.valueExpr + "; continue; }")
 }
 
@@ -803,8 +815,13 @@ func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 		reportIndexDrop(rt, ctx)
 		return RTCode{Code: "", Type: CodeS}
 	}
-	if ctx.ResolveRef(rt.Child) == nil {
+	value := ctx.ResolveRef(rt.Child)
+	if value == nil {
 		return RTCode{Code: "", Type: CodeS}
+	}
+	// A value only ever `undefined` has no key on the wire.
+	if wireShapeOf(value, ctx) == wireAbsent {
+		return RTCode{Code: "return {}", Type: CodeRB}
 	}
 	keyVar := ctx.NextLocalVar("k")
 	keyGuard := indexSignatureKeyGuard(rt, ctx, keyVar)
@@ -861,12 +878,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 		} else {
 			memberV := v
 			typedArm := m.Resolved != nil && m.Resolved.ID != "" && ctx.walker != nil && ctx.walker.typedEncode()
-			if typedArm && m.Resolved.Kind == reflection.KindUndefined {
-				if ctx.Profile().VoidsUndefinedArm() {
-					// undefined-arm-not-narrowed: `typeof v === 'undefined'` never narrows v, and no cast of it builds.
-					memberV = ctx.walker.tsAnn("void ") + v
-				}
-			} else if typedArm {
+			if typedArm {
 				memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+TypeRef(m.Resolved.ID)+")")
 			}
 			var ok bool

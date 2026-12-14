@@ -64,7 +64,7 @@ func (g *CompactWireTypeGen) Unknown(_ *typeprint.Walk, _ *reflection.RunType) (
 }
 
 func (g *CompactWireTypeGen) Void(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "undefined", nil
+	return "null", nil
 }
 
 func (g *CompactWireTypeGen) Object(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
@@ -96,7 +96,7 @@ func (g *CompactWireTypeGen) Null(_ *typeprint.Walk, _ *reflection.RunType) (str
 }
 
 func (g *CompactWireTypeGen) Undefined(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "undefined", nil
+	return "null", nil
 }
 
 func (g *CompactWireTypeGen) Regexp(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
@@ -147,7 +147,7 @@ func (g *CompactWireTypeGen) positionalText(w *typeprint.Walk, n *reflection.Run
 	slots := collectCompactDeclaredSlots(n, g.emit)
 	parts := make([]string, 0, len(slots))
 	for _, slot := range slots {
-		text, err := wireSlotText(w, g.emit, slot.childRef, false)
+		text, err := wireSlotText(w, slot.childRef, false)
 		if err != nil {
 			return "", err
 		}

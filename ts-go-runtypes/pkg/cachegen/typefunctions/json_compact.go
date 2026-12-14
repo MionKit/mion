@@ -63,7 +63,7 @@ func (CompactForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown,
-		reflection.KindNull, reflection.KindUndefined,
+		reflection.KindNull,
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindObject, reflection.KindEnum:
 		return RTCode{Code: "", Type: CodeS}
@@ -81,8 +81,8 @@ func (CompactForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 		// Unsupported: a RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
 		return RTCode{Code: "", Type: CodeNS}
 
-	case reflection.KindVoid:
-		return RTCode{Code: "undefined", Type: CodeE}
+	case reflection.KindUndefined, reflection.KindVoid:
+		return RTCode{Code: "null", Type: CodeE}
 
 	case reflection.KindClass:
 		if reflection.IsTemporalSubKind(rt.SubKind) {
@@ -180,6 +180,11 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 		})
 	}
 	return slots
+}
+
+// absentFromKeyedWire: an optional property only holding `undefined` never has its key on a keyed wire (roleAbsent).
+func absentFromKeyedWire(slot compactDeclaredSlot, ctx *EmitContext) bool {
+	return slot.optional && wireShapeOf(ctx.ResolveRef(slot.childRef), ctx) == wireAbsent
 }
 
 // emitObjectCompactForJson puts declared props at 0..N-1 in canonical order; a placeholder keeps later ones aligned.
