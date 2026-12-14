@@ -197,7 +197,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 	parts := make([]string, 0, len(slots))
 	for _, slot := range slots {
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
-		expr, ok := safeChildExpr(slot.childRef, accessor, ctx)
+		expr, ok := safeMemberExpr(slot.childRef, accessor, slot.optional || slot.nonEnumerable, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}

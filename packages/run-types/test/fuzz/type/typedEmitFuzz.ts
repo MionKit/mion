@@ -133,6 +133,34 @@ function silencePromises(value: unknown, seen = new Set<object>()): unknown {
 
 type CallResult<T> = {ok: true; value: T} | {ok: false; error: string};
 
+/**
+ * JSON has no `undefined`: a key holding it (or a missing required `unknown` key) leaves the clone wire or reads back
+ * `undefined`, while the compact array keeps the slot as `null`. Drops null and undefined keys, nulls undefined items.
+ **/
+function jsonNullish(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (Array.isArray(value)) return value.map(jsonNullish);
+  if (value instanceof Map) return new Map([...value].map(([key, item]) => [jsonNullish(key), jsonNullish(item)]));
+  if (value instanceof Set) return new Set([...value].map(jsonNullish));
+  if (typeof value !== 'object' || value === null || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => (item == null ? [] : [[key, jsonNullish(item)]])));
+}
+
+/** A round-trip result for a violation message: Map, Set and bigint print, long values are cut. **/
+function show(result: CallResult<unknown>): string {
+  if (!result.ok) return `throws ${result.error.slice(0, 120)}`;
+  const text = JSON.stringify(result.value, (_, value: unknown) =>
+    value instanceof Map
+      ? {Map: [...value]}
+      : value instanceof Set
+        ? {Set: [...value]}
+        : typeof value === 'bigint'
+          ? `${value}n`
+          : value
+  );
+  return (text ?? String(result.value)).slice(0, 160);
+}
+
 function callSafe<T>(fn: () => T): CallResult<T> {
   try {
     return {ok: true, value: fn()};
@@ -339,8 +367,14 @@ function compactParity(
       const cloneWire = jsonEncode(sample);
       return typeof cloneWire === 'string' ? jsonDecode(cloneWire) : cloneWire;
     });
-    if (!same(decoded, clone)) {
-      out.push({oracle: 'TE7', seed, target, message: `round trip differs from clone on wire ${text.slice(0, 120)}`});
+    const nullish = (result: CallResult<unknown>) => (result.ok ? {ok: true as const, value: jsonNullish(result.value)} : result);
+    if (!same(nullish(decoded), nullish(clone))) {
+      out.push({
+        oracle: 'TE7',
+        seed,
+        target,
+        message: `round trip differs from clone on wire ${text.slice(0, 120)}: compact=${show(decoded)} clone=${show(clone)}`,
+      });
       continue;
     }
     counts.compactRoundTrips++;

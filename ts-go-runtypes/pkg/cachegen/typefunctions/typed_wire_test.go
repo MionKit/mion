@@ -945,3 +945,22 @@ func TestTypedWire_CompactObjectUnionStaysLoose(t *testing.T) {
 	}
 }
 
+// Found by the typed-emit soak: a Set of a branded string (`string & {x: number}`) restored through `new Set(v)`,
+// a Set<string> TS refuses as T_<id>. Its items now take the brand cast one by one, in both wire forms.
+func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
+	refs := map[string]*reflection.RunType{"num": {ID: "num", Kind: reflection.KindNumber}}
+	refs["bx"] = &reflection.RunType{ID: "bx", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "x", IsSafeName: true, Child: makeRef("num")},
+	}}
+	refs["brand"] = &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{makeRef("bx")}}
+	refs["set"] = &reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet,
+		Arguments: []*reflection.RunType{{Kind: reflection.KindParameter, Child: makeRef("brand")}}}
+	for tag, emitter := range map[string]Emitter{"rjs": RestoreFromJsonCloneEmitter{}, "cjr": CompactFromJsonEmitter{}} {
+		walker := newTypedWireTestWalker(refs["set"], tag, emitter, refs)
+		code, _, _ := walker.Compile()
+		ts := TsText(walker.ContextLines() + code)
+		if strings.Contains(ts, "new Set(v)") || !strings.Contains(ts, ".add(el0 as T_brand)") {
+			t.Errorf("%s: expected each item cast to T_brand:\n%s", tag, ts)
+		}
+	}
+}
