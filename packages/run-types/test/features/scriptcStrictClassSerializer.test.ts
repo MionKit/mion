@@ -24,8 +24,8 @@ export class Money {
   constructor(public cents: number = 0) {}
 }
 
-registerClassSerializer(Money, {
-  serialize: (money: Money): string => String(money.cents),
+registerClassSerializer<Money, string>(Money, {
+  serialize: (money) => String(money.cents),
   deserialize: (cents) => new Money(Number(cents)),
 });
 

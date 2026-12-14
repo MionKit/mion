@@ -177,7 +177,7 @@ export const isPlainV = createValidateFn(plain);
 export const isFn = createValidateFn<() => void>();
 export const isBuffer = createValidateFn<SharedArrayBuffer>();
 export class Money { cents = 0; constructor(cents = 0) { this.cents = cents; } add(other: Money): Money { return new Money(this.cents + other.cents); } }
-registerClassSerializer(Money, {serialize: (money: Money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
+registerClassSerializer<Money, {c: number}>(Money, {serialize: (money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
 `
 	if found := onlyDataDiagsByLine(scanOnlyData(t, source, true)); len(found) != 0 {
 		t.Errorf("want no %s, got %v", diagnostics.CodeOnlyDataTypesNonData, found)
@@ -189,7 +189,7 @@ func TestOnlyDataTypes_ClassSerializerSkippedFamilyReported(t *testing.T) {
 	const source = `import {createJsonEncoderFn} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 export class Money { cents = 0; constructor(cents = 0) { this.cents = cents; } add(other: Money): Money { return new Money(this.cents + other.cents); } }
-registerClassSerializer(Money, {serialize: (money: Money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
+registerClassSerializer<Money, {c: number}>(Money, {serialize: (money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
 export const encode = createJsonEncoderFn<Money>();
 `
 	byLine := onlyDataDiagsByLine(scanOnlyData(t, source, true))

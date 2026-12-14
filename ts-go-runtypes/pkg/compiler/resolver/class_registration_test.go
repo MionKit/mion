@@ -164,16 +164,16 @@ func TestScriptcClassReg_NoHandler_Reflect(t *testing.T) {
 }
 
 const moneySerialize = `export class Money { constructor(public cents: number = 0) {} }
-registerClassSerializer(Money, {serialize: (money: Money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
+registerClassSerializer<Money, {c: number}>(Money, {serialize: (money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
 `
 
 func assertSerializeRegistration(t *testing.T, resp protocol.Response) {
 	t.Helper()
 	reg := classRegistration(t, resp)
 	if !reg.HasSerialize || !reg.HasDeserialize || reg.SerializeID == "" {
-		t.Fatalf("want serialize + deserialize with a typed serialize return, got %+v", reg)
+		t.Fatalf("want serialize + deserialize with a typed wire, got %+v", reg)
 	}
-	// w/ also holds the serialize return's own module, so read the class's by its exact key.
+	// w/ also holds the wire type's own module, so read the class's by its exact key.
 	assertContains(t, resp.EntryModules["w/"+classRegSite(t, resp).ID], "= W_"+reg.SerializeID)
 	assertContains(t, classModule(t, resp, "h/"), "serialize: (v: T_", "ser(v: T_")
 	assertContains(t, familyModule(t, resp, "pjs"), ".ser(v)")
@@ -198,7 +198,7 @@ export const id = getRunTypeId(money);
 }
 
 const moneySerializeUnknown = `export class Money { constructor(public cents: number = 0) {} }
-registerClassSerializer(Money, {serialize: (money: Money): unknown => money.cents, deserialize: (wire) => new Money(wire as number)});
+registerClassSerializer<Money, unknown>(Money, {serialize: (money) => money.cents, deserialize: (wire) => new Money(wire as number)});
 `
 
 // assertWireAny: an untyped serialize prints the class's wire `any`, with a warning at the registration under scriptc only.
@@ -235,13 +235,13 @@ func scanTypedJS(t *testing.T, entry string) protocol.Response {
 	})
 }
 
-// assertNodeSerializeWire: off scriptc the class's wire is still what serialize returns, and nothing else changes.
+// assertNodeSerializeWire: off scriptc the class's wire is still the stated W, and nothing else changes.
 func assertNodeSerializeWire(t *testing.T, use string) {
 	t.Helper()
 	resp := scanTypedJS(t, classRegImports+moneySerialize+"export const enc = createJsonEncoderFn<Money>();\n"+use)
 	reg := classRegistration(t, resp)
 	if reg.SerializeID == "" || reg.ClassID == "" {
-		t.Fatalf("want a typed serialize return, got %+v", reg)
+		t.Fatalf("want a typed wire, got %+v", reg)
 	}
 	assertContains(t, resp.EntryModules["w/"+reg.ClassID], "= W_"+reg.SerializeID)
 	for key := range resp.EntryModules {
@@ -272,8 +272,78 @@ func TestClassWire_OffScriptcSerializeUnknown_Reflect(t *testing.T) {
 	assertWireAny(t, resp, false)
 }
 
+// The stated W is the wire, not the narrower type the lambda returns.
+const moneyWiderWire = `export class Money { constructor(public cents: number = 0) {} }
+registerClassSerializer<Money, {c: number; note?: string}>(Money, {serialize: (money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
+`
+
+func assertStatedWire(t *testing.T, resp protocol.Response) {
+	t.Helper()
+	reg := classRegistration(t, resp)
+	assertContains(t, resp.EntryModules["w/"+reg.ClassID], "= W_"+reg.SerializeID)
+	assertContains(t, resp.EntryModules["t/"+reg.SerializeID], "note?: string")
+}
+
+func TestClassWire_StatedWire_Static(t *testing.T) {
+	assertStatedWire(t, scanTypedJS(t, classRegImports+moneyWiderWire+"export const enc = createJsonEncoderFn<Money>();\n"+staticUse("Money")))
+}
+
+func TestClassWire_StatedWire_Reflect(t *testing.T) {
+	assertStatedWire(t, scanTypedJS(t, classRegImports+moneyWiderWire+"export const enc = createJsonEncoderFn<Money>();\n"+reflectUse("Money")))
+}
+
+func TestScriptcClassReg_StatedWire_Static(t *testing.T) {
+	assertStatedWire(t, scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneyWiderWire + "export const enc = createJsonEncoderFn<Money>();\n" + staticUse("Money")}, constants.TargetScriptc))
+}
+
+func TestScriptcClassReg_StatedWire_Reflect(t *testing.T) {
+	assertStatedWire(t, scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneyWiderWire + "export const enc = createJsonEncoderFn<Money>();\n" + reflectUse("Money")}, constants.TargetScriptc))
+}
+
+// A `serialize` registration that leaves W out fails tsc; a build that skips tsc prints `any` and warns under scriptc.
+const moneyNoWire = `export class Money { constructor(public cents: number = 0) {} }
+registerClassSerializer(Money, {serialize: (money: Money) => money.cents, deserialize: (wire) => new Money(wire)});
+`
+
+func TestScriptcClassReg_WireLeftOut_Static(t *testing.T) {
+	assertWireAny(t, scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneyNoWire + staticUse("Money")}, constants.TargetScriptc), true)
+}
+
+func TestScriptcClassReg_WireLeftOut_Reflect(t *testing.T) {
+	assertWireAny(t, scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneyNoWire + "const money = new Money(5);\nexport const id = getRunTypeId(money);\n"}, constants.TargetScriptc), true)
+}
+
+// Two classes stating different object wires get different wire ids: W is read through its NoInfer wrapper.
+const twoWires = `export class Coin { constructor(public value: number = 0) {} }
+registerClassSerializer<Coin, {value: number}>(Coin, {serialize: (coin) => ({value: coin.value}), deserialize: (wire) => new Coin(wire.value)});
+export class Note { constructor(public text: string = '') {} }
+registerClassSerializer<Note, {text: string}>(Note, {serialize: (note) => ({text: note.text}), deserialize: (wire) => new Note(wire.text)});
+`
+
+func assertTwoWires(t *testing.T, use string) {
+	t.Helper()
+	resp := scanTypedJS(t, classRegImports+twoWires+use)
+	ids := map[string]bool{}
+	for _, site := range resp.Sites {
+		if site.ClassReg != nil {
+			ids[site.ClassReg.SerializeID] = true
+		}
+	}
+	if len(ids) != 2 || ids[""] {
+		t.Fatalf("want two distinct wire ids, got %v", ids)
+	}
+}
+
+func TestClassWire_TwoWires_Static(t *testing.T) {
+	assertTwoWires(t, staticUse("Coin")+"export const noteId = getRunTypeId<Note>();\n")
+}
+
+func TestClassWire_TwoWires_Reflect(t *testing.T) {
+	assertTwoWires(t, "const coin = new Coin(1);\nexport const id = getRunTypeId(coin);\nconst note = new Note('a');\nexport const noteId = getRunTypeId(note);\n")
+}
+
 // A generic class's serialize has no one wire type: off scriptc the instantiation it registers prints `any`.
-const boxGenericSerialize = "export class Box<T> { value?: T; }\nregisterClassSerializer<Box<string>>(Box, {serialize: (box: Box<string>): string => box.value ?? ''});\n"
+const boxGenericSerialize = "export class Box<T> { value?: T; }\nregisterClassSerializer<Box<string>, string>(Box, {serialize: (box) => box.value ?? ''});\n"
 
 func TestClassWire_OffScriptcGeneric_Static(t *testing.T) {
 	resp := scanTypedJS(t, classRegImports+boxGenericSerialize+"export const enc = createJsonEncoderFn<Box<string>>();\n"+staticUse("Box<string>"))
@@ -489,7 +559,7 @@ func TestScriptcClassReg_TypeArguments_Reflect(t *testing.T) {
 }
 
 // A serialize without a deserialize writes a wire only a deserialize can read back: des throws, naming why.
-const tagSerializeOnly = "export class Tag { name = ''; }\nregisterClassSerializer(Tag, {serialize: (tag: Tag) => tag.name});\n"
+const tagSerializeOnly = "export class Tag { name = ''; }\nregisterClassSerializer<Tag, string>(Tag, {serialize: (tag) => tag.name});\n"
 
 func assertCannotRebuild(t *testing.T, source, reason string) {
 	t.Helper()
@@ -525,8 +595,8 @@ func TestScriptcClassReg_ReadonlyProperty_Reflect(t *testing.T) {
 // A handler typed with optional halves: deserialize counts as absent, serialize stays, optional.
 const pointOptionalHalves = `import type {ClassSerializerHandler} from '@mionjs/run-types/runtime';
 export class Point { x = 0; y = 0; }
-const handler: ClassSerializerHandler<Point> = {deserialize: (data) => Object.assign(new Point(), data)};
-registerClassSerializer(Point, handler);
+const handler: ClassSerializerHandler<Point, {x: number; y: number}> = {deserialize: (data) => Object.assign(new Point(), data)};
+registerClassSerializer<Point, {x: number; y: number}>(Point, handler);
 `
 
 func assertOptionalHalves(t *testing.T, use string) {

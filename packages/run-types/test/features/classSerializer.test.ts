@@ -34,7 +34,7 @@ class Money {
 }
 
 function registerMoney(): void {
-  registerClassSerializer(Money, {
+  registerClassSerializer<Money, {amount: string; currency: string}>(Money, {
     serialize: (m) => ({amount: String(m.amount), currency: m.currency}),
     deserialize: (data) => new Money(Number(data.amount), data.currency),
   });

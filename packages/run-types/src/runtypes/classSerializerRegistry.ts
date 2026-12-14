@@ -17,6 +17,7 @@
 // overridable, and validate / getValidationErrors always use the class's structural shape.
 
 import type {DataOnly} from './dataOnly.ts';
+import type {JSONShape} from './jsonShape.ts';
 import type {InjectTypeFnArgs} from '../markers.ts';
 import {isEntryTuple, initFromTuple, entryTupleKey, FN_HASH_LEN} from './entryTuple.ts';
 import {getRTUtils, getRTFnCaches} from './rtUtils.ts';
@@ -34,14 +35,15 @@ export interface SerializableClass<T = any> {
 /** The decode contract: given the data-only projection a structural decode produced, return a live instance. */
 export type DeserializeClassFn<C> = (deserialized: DataOnly<C>) => C;
 
-/** Custom (de)serializer pair for one user-defined class. Both halves are optional; the overloads on
- *  `registerClassSerializer` make `deserialize` mandatory for a class whose constructor takes args. */
-export interface ClassSerializerHandler<T, W = DataOnly<T>> {
-  /** Omit to serialize structurally; when set it owns the wire shape `W` (on JSON, keep it to declared properties). */
-  serialize?: (instance: T) => W;
-  /** Optional for a zero-arg class (default: `new cls()` with the declared properties set from `data`).
-   *  Receives what `serialize` returned, else the data-only projection of a structural decode. */
-  deserialize?: (data: W) => T;
+/** `W` when JSON holds it as is, else `never`: a `serialize` written for a Date, bigint or Map `W` fails tsc. */
+export type JsonWire<W> = [W] extends [JSONShape<W>] ? W : never;
+
+/** Custom (de)serializer pair for one user-defined class, writing the wire type `W` the caller states:
+ *  `NoInfer` keeps `W` from being read off the lambda. */
+export interface ClassSerializerHandler<T, W> {
+  serialize?: (instance: T) => NoInfer<JsonWire<W>>;
+  /** Optional for a zero-arg class (default: `new cls()` with the declared properties set from `data`). */
+  deserialize?: (data: NoInfer<W>) => T;
 }
 
 /** A stored registry entry; emitted factory bodies read `.serialize` / `.deserialize` / `.cls` off it. */
@@ -143,16 +145,29 @@ function indexByName(name: string, entry: ClassSerializerEntry): void {
   }
 }
 
-// Zero-arg constructor: everything optional.
-export function registerClassSerializer<T, W = DataOnly<T>>(
+// Zero-arg constructor, no `serialize`: everything optional.
+export function registerClassSerializer<T>(
   cls: SerializableClass<T>,
-  handler?: ClassSerializerHandler<T, W>,
+  handler?: {serialize?: undefined; deserialize?: (data: DataOnly<T>) => T},
   id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void;
-// Non-empty constructor: `deserialize` is REQUIRED (auto `new cls()` is unavailable).
-export function registerClassSerializer<T, W = DataOnly<T>>(
+// Non-empty constructor, no `serialize`: `deserialize` is REQUIRED (auto `new cls()` is unavailable).
+export function registerClassSerializer<T>(
   cls: AnyClass<T>,
-  handler: ClassSerializerHandler<T, W> & {deserialize: (data: W) => T},
+  handler: {serialize?: undefined; deserialize: (data: DataOnly<T>) => T},
+  id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
+): void;
+// Zero-arg constructor with `serialize`: the wire type `W` is stated, `registerClassSerializer<T, W>(...)`. Its `never`
+// default takes no value, so leaving `W` out fails tsc.
+export function registerClassSerializer<T, W = never>(
+  cls: SerializableClass<T>,
+  handler: ClassSerializerHandler<T, W>,
+  id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
+): void;
+// Non-empty constructor with `serialize`: `W` stated and `deserialize` required.
+export function registerClassSerializer<T, W = never>(
+  cls: AnyClass<T>,
+  handler: ClassSerializerHandler<T, W> & {deserialize: (data: NoInfer<W>) => T},
   id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void;
 /** Register a custom (de)serializer for a user-defined class. Pass the class itself, no type argument needed:

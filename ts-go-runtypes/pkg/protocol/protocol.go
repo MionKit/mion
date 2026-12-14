@@ -265,7 +265,7 @@ type ClassRegistration struct {
 	SerializeOptional bool
 	// ClassText is the class argument as written, for diagnostics.
 	ClassText string
-	// SerializeID is the type id of what `serialize` returns, "" when it has none or returns `unknown` / `any`.
+	// SerializeID is the type id of the wire type `W` the registration states, "" when it has none or `W` is `unknown` / `any`.
 	SerializeID string
 	// ClassID is the type id of the registered class's instance type, which the wire type is printed for.
 	ClassID string

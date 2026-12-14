@@ -247,7 +247,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		wire := wires.print(typeID)
 		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
 		if serializeID, serialized := opts.ClassWires[typeID]; serialized {
-			// The handler owns the wire: what `serialize` returns, `any` when that can't be printed.
+			// The handler owns the wire: the `W` its registration states, `any` when that can't be printed.
 			entry.TypeText = "any"
 			if serializeID != "" && resolve(serializeID) != nil && wires.printable(serializeID) {
 				entry.WireTypeImports = []string{serializeID}
