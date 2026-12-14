@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-14
 ---
 
@@ -91,3 +91,32 @@ Each group gets its audit rows, fixes and test rows, and goes green before the n
 - `number` stays `number` in `W_` / `C_` / `JSONShape`: NaN and Infinity encode to `null`, which every parse mode
   refuses, so they never round trip. A test pins that.
 - `JSONShape<T>` follows the Go wire model and is checked against `W_` on every row.
+
+## What shipped
+
+- Six suites, one row per node kind, each row with its clone and compact JSON text written out:
+  `wireTypesEveryNode` (atomics, arrays, objects), `wireTypesTree` (recursive), `wireTypesUnions`, `wireTypesOthers`
+  (tuples, records, Map / Set, built-ins, intersections), `wireTypesClasses` (a class with its own `serialize`), and
+  `wireTypesEveryNodeJs` (what the scriptc target refuses or can not compile, plus every row's mutate pair). The first
+  five run on Node and under strict scriptc, each with its own pin. `wireTypesEveryNode.integration.test.ts` type checks
+  every row's texts as its `W_` / `C_`, checks `JSONShape<T>` against `W_`, and fails on a node kind with no row.
+  Its exemption lists (`NO_ROW`, `NO_SHAPE_CHECK`, `SHAPE_WIDER`) each give the reason per entry. The rows and the
+  Go per-kind pins replace the audit table.
+- Leaf fix as planned: an `undefined` / `void` value writes `null` and `W_` / `C_` print `null`. Bug 19's `void v`
+  and the root undefined special body are gone. A root undefined decoder still gets no typed delegate
+  (`typed_delegate.go`): it ignores its input, and the string decoder hands it the `[null]` envelope, not its wire.
+- Breaking, JSON text changed: a required `any` / `unknown` prop keeps the compact wire keyed (a positional slot
+  wrote its `undefined` as `null`, which decoded back as `null`). A root `undefined` / `void` prepare returns `null`.
+- Every restore (clone, compact, mutate) writes a dropped required `any` / `unknown` key back as `undefined`; the
+  clone keeps its key order by writing the key in the literal and deleting it when it holds `undefined`.
+- A compact `createPrepareForJsonFn` returns `unknown`; `JSONShape<T>` follows the Go wire model.
+- A class with its own `serialize` prints `W_` / `C_` as what `serialize` returns on every target (was: the declared
+  props off scriptc). An unprintable return prints `any` (was `unknown`), with `marker-scriptc-class-wire-any` under
+  scriptc. Emitted JS is unchanged.
+- scriptc: `typed-entry-copy` (a typed `getRT()` result is a copy, so a cycle placeholder forwards to the real fn)
+  and bug 21 (`recursive-tuple-through-array`, no workaround, pins `wireTypesTree`) are new registry entries.
+- A union's decoders pass a member's parsed object through, so a dropped required `unknown` key stays gone there
+  (pinned by a row). The untyped generator fallbacks the suites found are listed in the strict tests todo.
+- Not done here, in their own todo: the rows the scriptc compiler can not build, the tree's strict build (bug 21),
+  and the class's native round trip.
+
