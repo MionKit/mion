@@ -11,7 +11,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    // build-gate.test.ts can replace mion-bin/mion under the resolvers this run spawned: vitest.build-gate.config.ts runs it alone.
+    // build-gate.test.ts can swap mion-bin/mion under this run's resolvers; vitest.build-gate.config.ts runs it alone.
     exclude: [...configDefaults.exclude, 'test/build-gate.test.ts'],
     // Vitest's 10 s default is not enough: hooks spawn the resolver and run the CLI, batch-diagnostics takes 16 s alone.
     testTimeout: 60000,
