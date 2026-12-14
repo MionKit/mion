@@ -49,6 +49,11 @@ The implementer plans the details. The investigation step first, covering:
   build, what that conversion does on a mismatch (missing field, wrong field type, extra field, wrong top-level
   kind): throws, aborts, or fills defaults. If the validator can no longer see the bad shape, a typed validator is
   unsafe for untrusted input under scriptc. Compare `as any` with `as unknown as T` at the call site.
+- Evidence found while adding object-wire class rows: the generated JSON restore entry takes `(v: unknown)` and
+  casts `v as C_<id>` / `W_<id>`. scriptc cannot adopt an `unknown` into an object wire statically, so every
+  restore of an object wire is dynamic (`dyn.adoptable`, SC6107) in every program, not only in tests. A string wire
+  casts statically. The strict pins counted as "typed restore of untyped JSON" in the wire suites may be this same
+  generated entry: check.
 - Tests: how many cases pass deliberately wrong values today, and how they would read with a cast.
 - Option `typedInput` itself (`createRTFunctions.ts` `ValidateOptions`, `fnHash.ts`): keep, flip the default, or
   drop.
