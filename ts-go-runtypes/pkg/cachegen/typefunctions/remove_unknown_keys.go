@@ -379,7 +379,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	switch {
 	case requiredFirst:
 		ann, initCast := cloneTypeAnn(typeRT, ctx), cloneObjectInitCast(typeRT, ctx)
-		// mixed-index-signature-write: a keyed write into the typed copy does not compile, so it stays untyped.
+		// A loose index signature node keeps an untyped copy: its T has no signature to write keys into (see looseIndexSig).
 		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
 			ann, initCast = "", ""
 		}

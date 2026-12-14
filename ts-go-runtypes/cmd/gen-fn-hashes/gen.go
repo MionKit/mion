@@ -202,7 +202,7 @@ func Generate() string {
 	out.WriteString("\n")
 
 	entries := collectEntries()
-	// A declared entry type lets scriptc read every row in place; an `as const` row would be copied on each read.
+	// A declared entry type lets scriptc read every row in place; an `as const` table makes each read dynamic (SC6001).
 	names := make([]string, len(entries))
 	for i, entry := range entries {
 		names[i] = "\n  | " + jsStr(entry.fnKey)

@@ -43,8 +43,7 @@ func TestFnHashesFileInSync(t *testing.T) {
 	}
 }
 
-// TestFnHashesTableIsTypedRecord: scriptc reads `FN_HASHES[key]` in place only when the table has a declared
-// Record type; an `as const satisfies` literal makes every read dynamic (SC6001).
+// TestFnHashesTableIsTypedRecord: an `as const satisfies` table makes every scriptc `FN_HASHES[key]` read dynamic (SC6001).
 func TestFnHashesTableIsTypedRecord(t *testing.T) {
 	src := Generate()
 	if !strings.Contains(src, "FN_HASHES: Readonly<Record<FnHashName, FnHashEntry>>") {
