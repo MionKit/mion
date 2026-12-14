@@ -173,5 +173,12 @@
     "scope": "scriptc",
     "why": "Once an object literal fills a Record<string, number> union, typeof on a Record<string, number> seen as unknown segfaults. Nothing works around it: the suite holding that literal runs in its own binary.",
     "pins": ["scripts/core/scriptc-suites.mjs:features/compactWireForm"]
+  },
+  {
+    "id": "literal-tuple-slot-cast-unchecked",
+    "bug": 16,
+    "scope": "scriptc",
+    "why": "A checked cast never checks a tuple slot typed by a number literal, so a JSON union index no member owns passes the cast and the binary aborts at the throw after the index checks. Nothing works around it: mion keeps its wire and code.",
+    "guide": "A typed JSON parse of a union with atomic and object members aborts the binary when the JSON's union index names no member, where Node throws the parse error."
   }
 ]
