@@ -304,7 +304,11 @@ func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.R
 	return false
 }
 
-// looseIndexSig: mixed-index-signature-write refuses keyed writes into node, so it keeps off the typed body.
+// looseIndexSig: node refuses keyed writes, so it keeps off the typed body. A patternProperties object prints
+// no index signature in its T or W; mixed-index-signature-write refuses the others.
 func looseIndexSig(profile target.Profile, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
-	return node != nil && profile.LooseMixedIndexSignatures() && hasMixedIndexSigObject(node, resolve)
+	if node == nil {
+		return false
+	}
+	return len(node.PatternProps) > 0 || (profile.LooseMixedIndexSignatures() && hasMixedIndexSigObject(node, resolve))
 }
