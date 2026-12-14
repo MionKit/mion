@@ -143,6 +143,7 @@ Some of what it drops is expensive to regenerate (the playground WASM needs a co
 ```bash
 go -C ts-go-runtypes test ./pkg/...        # Go suite
 pnpm test                                       # all JS packages (Vitest projects)
+pnpm run test:build-gate                        # the build check's own test, left out of `pnpm test`
 pnpm miondevx core test-pr [--base <ref>]       # only what the branch changed + its dependents
 pnpm --filter @mionjs/devtools test         # single package
 pnpm --filter @mionjs/run-types test      # the other

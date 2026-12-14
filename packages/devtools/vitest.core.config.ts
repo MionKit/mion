@@ -1,4 +1,4 @@
-import {defineConfig} from 'vitest/config';
+import {configDefaults, defineConfig} from 'vitest/config';
 
 // The transform/lint suite (was the @mionjs/devtools project before the two
 // devtools packages merged). It stays a SEPARATE vitest project from the mion one
@@ -11,6 +11,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/**/*.test.ts'],
+    // build-gate.test.ts can replace mion-bin/mion under the resolvers this run spawned: vitest.build-gate.config.ts runs it alone.
+    exclude: [...configDefaults.exclude, 'test/build-gate.test.ts'],
     // Vitest's 10 s default is not enough: hooks spawn the resolver and run the CLI, batch-diagnostics takes 16 s alone.
     testTimeout: 60000,
     hookTimeout: 60000,

@@ -209,7 +209,7 @@ jobs:
       # Excluded from the JS suite: it runs real `go build`s.
       - name: Build-gate tests (need Go)
         if: fromJSON(env.MION_LANES)['go-tools'].run
-        run: $MION_WATCH go-tools -- pnpm test packages/devtools/test/build-gate.test.ts
+        run: $MION_WATCH go-tools -- pnpm run test:build-gate
       # The full run is in release-gate.yml; the refusal count takes seconds, so a PR that moves it fails here.
       - name: Converted-suites refusal count
         if: fromJSON(env.MION_LANES)['go-tools'].run

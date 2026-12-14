@@ -104,6 +104,9 @@ jobs:
         run: node container/website/site-layers/mion-io/scripts/build-playground.mjs
       - name: Full JS suite (builds the resolver + dists via pretest; runs fuzz)
         run: pnpm test
+      # The suite above leaves build-gate.test.ts out: it can swap the resolver binary under a live run.
+      - name: Build-gate tests
+        run: pnpm run test:build-gate
       # A spawned resolver that PANICS writes its full stdout+stderr here (the
       # assertion message only carries the crash header, so a log pipeline
       # cannot truncate away the frame that names the defect). Keep it on
