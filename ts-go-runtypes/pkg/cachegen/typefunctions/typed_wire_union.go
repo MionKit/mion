@@ -104,8 +104,8 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			if !ok {
 				return "", "", false
 			}
-			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {const " + elVar + " = " + wire + "[1];" +
-				prologue + resVar + " = " + brandValue(member.Ref, expr, ctx) + "; break " + label + ";}")
+			arm := prologue + resVar + " = " + brandValue(member.Ref, expr, ctx) + "; break " + label + ";"
+			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + bindArmPayload(elVar, wire, arm) + arm + "}")
 		}
 		if len(layout.ObjectMembers) > 0 {
 			objVar := ctx.NextLocalVar("obj")
@@ -152,7 +152,8 @@ func emitTypedWireUnionRestoreArms(ctx *EmitContext, v string, layout FlatLayout
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {const " + elVar + " = " + wire + "[1];return " + brandValue(member.Ref, expr, ctx) + ";}")
+		arm := "return " + brandValue(member.Ref, expr, ctx) + ";"
+		body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + bindArmPayload(elVar, wire, arm) + arm + "}")
 	}
 	if len(layout.ObjectMembers) > 0 {
 		objVar := ctx.NextLocalVar("obj")
@@ -197,4 +198,12 @@ func restoreArmReturn(code RTCode, v string) string {
 	default:
 		return terminated(code.Code) + "return " + v + ";"
 	}
+}
+
+// bindArmPayload binds a tagged arm's payload only when the arm reads it: an undefined arm returns undefined.
+func bindArmPayload(elVar, wire, arm string) string {
+	if !strings.Contains(arm, elVar) {
+		return ""
+	}
+	return "const " + elVar + " = " + wire + "[1];"
 }

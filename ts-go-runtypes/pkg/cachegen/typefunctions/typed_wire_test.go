@@ -1005,6 +1005,33 @@ func TestTypedWire_UnionUndefinedArmWritesNull(t *testing.T) {
 	}
 }
 
+// The undefined arm of a tagged union restores as undefined, so it binds no payload left unread.
+func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"und": {ID: "und", Kind: reflection.KindUndefined},
+		"nul": {ID: "nul", Kind: reflection.KindNull},
+		"str": {ID: "str", Kind: reflection.KindString},
+	}
+	refs["u"] = &reflection.RunType{ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("und"), makeRef("nul"), makeRef("str")}}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		want    string
+	}{
+		{"rjs", RestoreFromJsonCloneEmitter{}, "if (v[0] === 0) {return undefined;}"},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if (v[0] === 0) {ur0 = undefined; break ul0;}"},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			walker := newTypedWireTestWalker(refs["u"], tc.tag, tc.emitter, refs)
+			walker.Profile = scriptcProfile()
+			code, _, _ := walker.Compile()
+			if ts := TsText(walker.ContextLines() + code); !strings.Contains(ts, tc.want) {
+				t.Errorf("expected %q in TS:\n%s", tc.want, ts)
+			}
+		})
+	}
+}
+
 // A property only holding `undefined` has no key on a keyed wire: clone leaves it out, mutate deletes it, restore never
 // reads it and writes a required one back as `undefined`.
 func TestTypedWire_UndefinedOnlyPropertyHasNoKey(t *testing.T) {
