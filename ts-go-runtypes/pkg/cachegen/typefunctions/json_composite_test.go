@@ -54,9 +54,8 @@ func TestJsonComposite_DirectFnBind_DecoderClone(t *testing.T) {
 	}
 }
 
-// The compact encoder wraps the new compactForJson (cj) walking primitive with
-// native JSON.stringify; the compact decoder wraps compactFromJson (cjr) around
-// JSON.parse. Same DIRECT `utl.getRT(key).fn` bind shape as the other strategies.
+// The compact encoder wraps compactForJson (cj) with native JSON.stringify; the compact decoder reads JSON.parse as
+// C_<id> into the typed-input compactFromJson (cjr), as the clone decoder does with W_<id>.
 func TestJsonComposite_DirectFnBind_CompactEncoder(t *testing.T) {
 	body := compositeBodyFor(t, "jeCO")
 	cjKey := operations.PlainHash("compactForJson") + "_obj1"
@@ -72,14 +71,21 @@ func TestJsonComposite_DirectFnBind_CompactEncoder(t *testing.T) {
 
 func TestJsonComposite_DirectFnBind_CompactDecoder(t *testing.T) {
 	body := compositeBodyFor(t, "jdCO")
-	cjrKey := operations.PlainHash("compactFromJson") + "_obj1"
+	cjrTypedKey := operations.VariantHash("compactFromJson", []string{constants.TypedInputOption}) + "_obj1"
 	for _, want := range []string{
-		"const cjrFn = utl.getRT('" + cjrKey + "').fn",
-		"return cjrFn(JSON.parse(s));",
+		"const cjrTypedFn = utl.getRT('" + cjrTypedKey + "').fn",
+		"let w;try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return cjrTypedFn(w);",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jdCO body missing %q:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, operations.PlainHash("compactFromJson")+"_obj1") {
+		t.Errorf("jdCO body must not bind the untyped restore:\n%s", body)
+	}
+	tsBody := compositeEntryFor(t, "jdCO", constants.EmitTS, &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}, nil).ArgsText()
+	if want := "let w: C_obj1;try{w = JSON.parse(s) as C_obj1;}"; !strings.Contains(tsBody, want) {
+		t.Errorf("jdCO ts body missing %q:\n%s", want, tsBody)
 	}
 }
 
@@ -105,10 +111,13 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 	cloneCases := []struct {
 		tag    string
 		primOp string
+		wire   string
 	}{
-		{"jpCL", "parseClone"},
-		{"jpCLS", "parseCloneStrict"},
-		{"jpCLU", "parseCloneUnionKeys"},
+		{"jpCL", "parseClone", "W_obj1"},
+		{"jpCLS", "parseCloneStrict", "W_obj1"},
+		{"jpCLU", "parseCloneUnionKeys", "W_obj1"},
+		{"jpCO", "parseCompact", "C_obj1"},
+		{"jpCOU", "parseCompactUnionKeys", "C_obj1"},
 	}
 	for _, tc := range cloneCases {
 		bothBody := compositeBodyFor(t, tc.tag)
@@ -127,8 +136,8 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		tsEntry := compositeEntryFor(t, tc.tag, constants.EmitTS, runType, nil)
 		tsBody := tsEntry.ArgsText()
 		for _, want := range []string{
-			"const pTypedFn = utl.getRT<(v: W_obj1) => T_obj1>('" + primTypedKey + "')!.fn",
-			"let w: W_obj1;try{w = JSON.parse(s) as W_obj1;}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return pTypedFn(w);",
+			"const pTypedFn = utl.getRT<(v: " + tc.wire + ") => T_obj1>('" + primTypedKey + "')!.fn",
+			"let w: " + tc.wire + ";try{w = JSON.parse(s) as " + tc.wire + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return pTypedFn(w);",
 		} {
 			if !strings.Contains(tsBody, want) {
 				t.Errorf("%s ts body missing %q:\n%s", tc.tag, want, tsBody)
@@ -150,8 +159,6 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		{"jpMU", "parseMutate"},
 		{"jpMUS", "parseMutateStrict"},
 		{"jpMUU", "parseMutateUnionKeys"},
-		{"jpCO", "parseCompact"},
-		{"jpCOU", "parseCompactUnionKeys"},
 	}
 	for _, tc := range plainCases {
 		body := compositeBodyFor(t, tc.tag)
@@ -183,7 +190,7 @@ func TestJsonComposite_JsonParseClone_NoopPrimitiveIsNativeNoop(t *testing.T) {
 // Under scriptc a loose root's result cast checks the shape and throws a TypeError.
 func TestJsonComposite_LooseRootReadTurnsShapeErrorIntoParseError(t *testing.T) {
 	rt := &reflection.RunType{ID: "lr1", Kind: reflection.KindObjectLiteral}
-	for _, tag := range []string{"jdMU", "jdCO", "jpMU"} {
+	for _, tag := range []string{"jdMU", "jpMU"} {
 		body := compositeEntryFor(t, tag, constants.EmitTS, rt, nil).ArgsText()
 		if !strings.Contains(body, `(JSON.parse(s));}catch(e){throw utl.atPath(e,\'$\');}`) {
 			t.Errorf("%s must read its loose root through atPath:\n%s", tag, body)

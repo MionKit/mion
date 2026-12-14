@@ -138,7 +138,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		}
 	}
 	if strings.HasPrefix(composite.OpName, "jsonParse") {
-		hasWire = strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid &&
+		hasWire = typedWireParse(composite.OpName) && runType != nil && !isVoid &&
 			runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" && !throwRoot
 	}
 	if hasWire && composite.OpName != "jsonEncoder" && untypedSpreadWire(opts.Profile, opts.FixedTuples, runType, refTable) {
@@ -199,6 +199,11 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(args),
 		SoftDeps: softDeps}
+}
+
+// typedWireParse: the clone and compact jsonParse composites read a typed wire, the mutating one has no wire type.
+func typedWireParse(opName string) bool {
+	return strings.HasPrefix(opName, "jsonParseClone") || strings.HasPrefix(opName, "jsonParseCompact")
 }
 
 func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []string, id string) bool {
@@ -360,7 +365,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 			body = looseRead("rjFn", "restoreFromJsonMutate")
 		case "compact":
 			// Inverse of compactForJson: rebuild the keyed object from the positional array JSON.parse produced.
-			body = looseRead("cjrFn", "compactFromJson")
+			body = typedParseBody("cjrTypedFn", "cjrFn", "compactFromJson")
 		}
 		innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+decodeResult) + "{" + body + "}"
 	default:
@@ -368,7 +373,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 			tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
 			if len(tags) > 0 {
 				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
-					if strings.HasPrefix(composite.OpName, "jsonParseClone") {
+					if typedWireParse(composite.OpName) {
 						body = typedParseBody("pTypedFn", "pFn", primitive.Name)
 					} else {
 						body = looseRead("pFn", primitive.Name)
