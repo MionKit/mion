@@ -317,6 +317,8 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 12}},
   // Its pin is only the test's own template-keyed records, which scriptc refuses; every generated fn is typed.
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0, strictDiagnostics: {SC2004: 9, SC2006: 2, SC2009: 9}}, // template-keyed-record
+  // Its SC6107s are the row table, whose values are untyped so one table holds every type, and the native runner.
+  {name: 'features/wireTypesEveryNode', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 25}},
   // Its whole-value expects box, so a strict pin would grow with each case.
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
 ];
@@ -625,6 +627,8 @@ const JS_ONLY_FILES = [
   {file: 'features/temporalDtsGuard.test.ts', reason: 'reads published dist/**/*.d.ts files from disk via node:fs'},
   {file: 'features/typedPureFnModules.integration.test.ts', reason: 'spawns mion compile and tsc over temp files'},
   {file: 'features/unsupported-conversion.test.ts', reason: 'spawns mion convert subprocesses over temp files'},
+  {file: 'features/wireTypesEveryNode.integration.test.ts', reason: 'spawns mion compile and tsc over temp files'},
+  {file: 'features/wireTypesEveryNodeJs.test.ts', reason: 'the scriptc target refuses any, unknown and the mutate strategy'},
 ];
 
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));

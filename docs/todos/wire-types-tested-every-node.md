@@ -72,3 +72,18 @@ Each group gets its audit rows, fixes and test rows, and goes green before the n
 - JSON text unchanged on every target. Strict pins only go down.
 - The scriptc guide's wire section matches (only if it describes the in-memory value).
 - simplify-docs and simplify-comments passes, each its own commit. CI green.
+
+## Approved plan
+
+- Leaf fix: clone, compact and mutate write `null` for an `undefined` / `void` value; the wire types print `null`.
+- A property only holding `undefined` (`roleAbsent`) carries no data: clone leaves it out, mutate deletes it, restore
+  never reads it, and `W_` / `C_` leave it out. A compact positional slot keeps `null`: dropping it would change the
+  JSON. A record of `undefined` prints `{}`.
+- A root `undefined` / `void` prepare writes `null`; the string encoder keeps its `[null]` envelope.
+- Mutate leaves a Date (URL, Temporal) to its own `toJSON`: its round trip compares JSON text, clone and compact
+  compare the value.
+- Bug 19 keeps its repro and entry, with no capability: nothing works around it.
+- Tests: `wireTypesEveryNode.rows.ts` (one row per kind, scriptc-safe) run by `wireTypesEveryNode.test.ts` on Node,
+  typed emit and strict scriptc; `wireTypesEveryNodeJs.*` holds what scriptc refuses (`any`, `unknown`, mutate);
+  `wireTypesEveryNode.integration.test.ts` type checks every JSON text as its `W_` / `C_` and walks every row's
+  nodes, failing on a kind with no row. Go pins the printed text per kind in `TestWireTypeGens_PrintsOrRefusesEachKind`.
