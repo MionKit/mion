@@ -8,7 +8,7 @@
 // map that used to churn on every version bump. Values come from the Go-generated fnHashes table
 // (source of truth: operations.FnHashFor); nothing is hashed at runtime.
 
-import {FN_HASHES, VALIDATE_OPTION_LETTERS, type FnHashEntry} from './go-generated/fnHashes.generated.ts';
+import {FN_HASHES, VALIDATE_OPTION_LETTERS} from './go-generated/fnHashes.generated.ts';
 
 /** The InjectTypeFnArgs Fn keys of every createX factory and JSON value-level primitive (`val`, `ruk`, `pjs`, …). */
 export type FnHashKey = keyof typeof FN_HASHES;
@@ -51,9 +51,7 @@ function validateVariantToken(options: FnHashOptions | undefined): string {
 
 /** Resolves a family's version-independent fnHash; `string & {}` allows dynamic keys while keeping autocomplete. */
 export function getFnHash(fnKey: FnHashKey | (string & {}), options?: FnHashOptions): string {
-  const entry = Object.prototype.hasOwnProperty.call(FN_HASHES, fnKey)
-    ? (FN_HASHES[fnKey as FnHashKey] as FnHashEntry)
-    : undefined;
+  const entry = Object.prototype.hasOwnProperty.call(FN_HASHES, fnKey) ? FN_HASHES[fnKey as FnHashKey] : undefined;
   if (!entry) throw new Error(`getFnHash: unknown fnKey ${JSON.stringify(fnKey)}`);
   let token = '';
   if (entry.axis === 'validateOptions') token = validateVariantToken(options);

@@ -27,7 +27,45 @@ export interface FnHashEntry {
   readonly variants: Readonly<Record<string, string>>;
 }
 
-export const FN_HASHES = {
+export type FnHashName =
+  | 'classSerializerReg'
+  | 'compactForJson'
+  | 'compactFromJson'
+  | 'formatTransform'
+  | 'jsonDecoder'
+  | 'jsonEncoder'
+  | 'jsonParseClone'
+  | 'jsonParseCloneStrict'
+  | 'jsonParseCloneUnionKeys'
+  | 'jsonParseCompact'
+  | 'jsonParseCompactUnionKeys'
+  | 'jsonParseMutate'
+  | 'jsonParseMutateStrict'
+  | 'jsonParseMutateUnionKeys'
+  | 'jsonSchema'
+  | 'parseClone'
+  | 'parseCloneStrict'
+  | 'parseCloneUnionKeys'
+  | 'parseCompact'
+  | 'parseCompactUnionKeys'
+  | 'parseMutate'
+  | 'parseMutateStrict'
+  | 'parseMutateUnionKeys'
+  | 'prepareForJsonClone'
+  | 'prepareForJsonMutate'
+  | 'removeUnknownKeys'
+  | 'removeUnknownKeysRefuse'
+  | 'removeUnknownKeysShared'
+  | 'restoreFromJsonClone'
+  | 'restoreFromJsonMutate'
+  | 'validate'
+  | 'validateStrict'
+  | 'validateUnionKeys'
+  | 'validationErrors'
+  | 'validationErrorsStrict'
+  | 'validationErrorsUnionKeys';
+
+export const FN_HASHES: Readonly<Record<FnHashName, FnHashEntry>> = {
   classSerializerReg: {axis: 'none', variants: {'': 'fGyS'}},
   compactForJson: {axis: 'none', variants: {'': 'rpEK'}},
   compactFromJson: {axis: 'none', variants: {'': 'FFsn'}},
@@ -203,7 +241,7 @@ export const FN_HASHES = {
       NTIC: 'MnOO',
     },
   },
-} as const satisfies Record<string, FnHashEntry>;
+};
 
 /** Emitted family tag → the fn key that names it in a marker. The two are
  *  SEPARATE vocabularies: a compiled entry carries the short tag ('pjs') at
