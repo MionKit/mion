@@ -31,8 +31,7 @@ func realScriptc(t *testing.T) string {
 	return binary
 }
 
-// buildStrict compiles source under target scriptc against `@mionjs/run-types` as its tarball ships it, then builds
-// it with the real scriptc: mion types the package's pure fns from its `src`, and scriptc compiles that `src`.
+// buildStrict uses `@mionjs/run-types` as its tarball ships it: mion types its pure fns from `src`, scriptc compiles that `src`.
 func buildStrict(t *testing.T, binary, source string) (string, []diagnostics.Diagnostic) {
 	t.Helper()
 	shipped, err := testfixtures.ShippedMarkerPackage()
@@ -156,8 +155,7 @@ console.log(isUser(JSON.parse('{"id":1,"name":"Ada"}')));
 `, "createValidateFn(sample)")
 }
 
-// typedLocalsPrelude declares types whose generated code hoists a fn taking a Map entry, a union's object payload or a
-// Map value: each local is typed, so every fn builds static-only.
+// typedLocalsPrelude's hoisted fns take a typed Map entry, union object or Map value local, so all build static-only.
 const typedLocalsPrelude = `import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
 interface Item { id: number; at: Date }
 interface A { kind: 'a'; at: Date; m: Map<string, {x: bigint}> }
