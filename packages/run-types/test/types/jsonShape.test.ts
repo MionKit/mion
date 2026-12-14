@@ -17,6 +17,8 @@ import * as TF from '../../src/formats/index.ts';
 
 type Equals<A, B> = (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
 type Expect<C extends true> = C;
+/** Mutual assignability, for a wire spelled through intersections that Equals reads as a different type. **/
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 describe('JSONShape<T> — type-only assertions', () => {
   test('assertion bodies are referenced (no runtime work here)', () => {
@@ -32,7 +34,8 @@ function assertionsLeafMappings() {
   type _date = Expect<Equals<JSONShape<Date>, string>>;
   // A RegExp is not data: it is stripped like a function, so it has no wire shape.
   type _regexp = Expect<Equals<JSONShape<RegExp>, never>>;
-  type _bigint = Expect<Equals<JSONShape<bigint>, `${bigint}`>>;
+  // A bigint travels as its digits in a string, which the wire type prints as `string`.
+  type _bigint = Expect<Equals<JSONShape<bigint>, string>>;
   // A bigint literal keeps its exact digits on the wire.
   type _bigintLit = Expect<Equals<JSONShape<5n>, '5'>>;
   // undefined / void leaves are null on the wire (json_stringify.go).
@@ -78,11 +81,12 @@ function assertionsLeafMappings() {
 // ── Containers: Map / Set entries form, arrays, tuples, slot nulls ──
 function assertionsContainers() {
   type _map = Expect<Equals<JSONShape<Map<string, Date>>, [string, string][]>>;
-  type _roMap = Expect<Equals<JSONShape<ReadonlyMap<number, bigint>>, [number, `${bigint}`][]>>;
+  type _roMap = Expect<Equals<JSONShape<ReadonlyMap<number, bigint>>, [number, string][]>>;
   type _set = Expect<Equals<JSONShape<Set<Date>>, string[]>>;
   type _roSet = Expect<Equals<JSONShape<ReadonlySet<'a' | 'b'>>, ('a' | 'b')[]>>;
   type _arr = Expect<Equals<JSONShape<Date[]>, string[]>>;
-  type _roArr = Expect<Equals<JSONShape<readonly bigint[]>, `${bigint}`[]>>;
+  // A readonly array or tuple keeps readonly: an encoder passes one needing no change through as is.
+  type _roArr = Expect<Equals<JSONShape<readonly bigint[]>, readonly string[]>>;
   // Tuples keep slot structure; a Date slot becomes its ISO string.
   type _tuple = Expect<Equals<JSONShape<[string, Date]>, [string, string]>>;
   // A tuple with an optional or rest item is either wire: short (default) or fixedTuples full length.
@@ -112,10 +116,15 @@ function assertionsContainers() {
   type _labeled = Expect<
     Equals<JSONShape<[id: number, note?: string]>, [id: number, note?: string | null] | [number, string | 0]>
   >;
-  type _roTuple = Expect<Equals<JSONShape<readonly [number, ...string[]]>, [number, ...string[]] | [number, string[]]>>;
+  type _roTuple = Expect<
+    Equals<JSONShape<readonly [number, ...string[]]>, readonly [number, ...string[]] | readonly [number, string[]]>
+  >;
   type _empty = Expect<Equals<JSONShape<[]>, []>>;
-  type _undefSlot = Expect<Equals<JSONShape<[string | undefined]>, [string | null]>>;
-  type _undefElement = Expect<Equals<JSONShape<(string | undefined)[]>, (string | null)[]>>;
+  // A required slot or item holding `undefined` in a union is that union's wire: the undefined arm wraps it.
+  type _undefSlot = Expect<Equals<JSONShape<[string | undefined]>, [[number, null] | [number, string]]>>;
+  type _undefElement = Expect<Equals<JSONShape<(string | undefined)[]>, ([number, null] | [number, string])[]>>;
+  // A lone undefined item is JSON's `null`.
+  type _undefItem = Expect<Equals<JSONShape<undefined[]>, null[]>>;
   // A structurally-branded plain array recovers its element wire, brand gone.
   type _branded = Expect<Equals<JSONShape<TF.FormattedArray<Date[], {uniqueItems: true}>>, string[]>>;
   return [] as unknown as [
@@ -140,6 +149,7 @@ function assertionsContainers() {
     _empty,
     _undefSlot,
     _undefElement,
+    _undefItem,
     _branded,
   ];
 }
@@ -150,17 +160,42 @@ function assertionsUnions() {
   type _litUnion = Expect<Equals<JSONShape<'a' | 'b'>, 'a' | 'b'>>;
   type _mixedNatural = Expect<Equals<JSONShape<string | number>, string | number>>;
   type _nullable = Expect<Equals<JSONShape<string | null>, string | null>>;
-  // A declared undefined member stays spelled (absent-able optional slot).
-  type _undefMember = Expect<Equals<JSONShape<string | undefined>, string | undefined>>;
+  // An undefined member is not JSON-natural: it wraps the union, its arm writing `null`.
+  type _undefMember = Expect<Equals<JSONShape<string | undefined>, [number, null] | [number, string]>>;
   // Any JS-only member forces the all-or-nothing [index, value] envelope.
-  type _dateUnion = Expect<Equals<JSONShape<Date | string>, [number, string]>>;
-  type _dateNull = Expect<Equals<JSONShape<Date | null>, [number, string | null]>>;
-  type _bigintUnion = Expect<Equals<JSONShape<bigint | boolean>, [number, `${bigint}` | boolean]>>;
-  // Object members ride the same envelope ([-1, merged] approximated by the
-  // union of the members' own wire shapes).
+  type _dateUnion = Expect<Same<JSONShape<Date | string>, [number, string]>>;
+  type _dateNull = Expect<Equals<JSONShape<Date | null>, [number, string] | [number, null]>>;
+  type _bigintUnion = Expect<Equals<JSONShape<bigint | boolean>, [number, string] | [number, false] | [number, true]>>;
+  // Object members merge into one `[-1, merged]` arm: a key some member lacks is optional.
   type Shape = {kind: 'circle'; r: Date} | {kind: 'square'; n: bigint};
-  type _objUnion = Expect<Equals<JSONShape<Shape>, [number, {kind: 'circle'; r: string} | {kind: 'square'; n: `${bigint}`}]>>;
-  return [] as unknown as [_litUnion, _mixedNatural, _nullable, _undefMember, _dateUnion, _dateNull, _bigintUnion, _objUnion];
+  type _objUnion = Expect<Same<JSONShape<Shape>, [-1, {kind: 'circle' | 'square'; r?: string; n?: string}]>>;
+  // A merged key with several declared types, one not JSON-natural, wraps each value as `[index, value]`.
+  type Merged = {a: Date | number} | {a: string};
+  type _subWrap = Expect<Same<JSONShape<Merged>, [-1, {a: [number, [number, string] | [number, number]] | [number, string]}]>>;
+  // A union holding an object type and `null` round-trips raw; a type can not tell a named class, which wraps, from an
+  // object type, so it reads as either wire.
+  type _objNull = Expect<
+    Same<JSONShape<{b: string} | null>, {b: string} | null | [number, null] | [number, {b: string}] | [-1, {b: string}]>
+  >;
+  // A nested union holding an object member is not JSON-natural for its parent's union, as in the Go layout.
+  type Nested = {a: {b: string} | null};
+  type _nestedObj = Expect<Same<JSONShape<Nested | number>[0], number | -1>>;
+  // An array of objects is JSON-natural: the union stays raw.
+  type _objArray = Expect<Same<JSONShape<{b: string}[] | number>, {b: string}[] | number>>;
+  return [] as unknown as [
+    _litUnion,
+    _mixedNatural,
+    _nullable,
+    _undefMember,
+    _dateUnion,
+    _dateNull,
+    _bigintUnion,
+    _objUnion,
+    _subWrap,
+    _objNull,
+    _nestedObj,
+    _objArray,
+  ];
 }
 
 // ── Objects: modifiers survive, non-data members drop, brands widen ──
@@ -175,7 +210,7 @@ function assertionsObjectsAndBrands() {
   }
   type OrderWire = JSONShape<Order>;
   type _id = Expect<Equals<OrderWire['id'], string>>;
-  type _total = Expect<Equals<OrderWire['total'], `${bigint}`>>;
+  type _total = Expect<Equals<OrderWire['total'], string>>;
   type _placed = Expect<Equals<OrderWire['placed'], string>>;
   type _tags = Expect<Equals<OrderWire['tags'], string[]>>;
   type _noMethod = Expect<Equals<Extract<keyof OrderWire, 'onShip'>, never>>;
