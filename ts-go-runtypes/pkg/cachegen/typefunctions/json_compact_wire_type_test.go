@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -78,5 +79,29 @@ func TestCompactWireTypeGen_Shapes(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("%s compact wire = %q, %v; want %q", rootID, got, err, want)
 		}
+	}
+}
+
+// A keyed object (index signature) under an optional slot hoists into a ctx fn that lost the caller's presence
+// check, so its TS accessor reads the optional member through `!`, as the clone encoder does.
+func TestCompactForJson_HoistedKeyedChildNarrowsOptionalParent(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	refs := map[string]*reflection.RunType{"str": str}
+	refs["idx"] = &reflection.RunType{ID: "idx", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
+	}}
+	refs["root"] = &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "o", IsSafeName: true, Optional: true, Child: makeRef("idx")},
+	}}
+	walker := newTypedWireTestWalker(refs["root"], "cj", CompactForJsonEmitter{}, refs)
+	walker.VariantOptions = nil
+	code, _, _ := walker.Compile()
+	ts := TsText(walker.ContextLines() + code)
+	if !strings.Contains(ts, "v.o!.a") || strings.Contains(ts, "{a:v.o.a") {
+		t.Errorf("expected the hoisted keyed child to read `v.o!`:\n%s", ts)
+	}
+	if js := JsText(walker.ContextLines() + code); strings.Contains(js, "!.") {
+		t.Errorf("JS must carry no `!`:\n%s", js)
 	}
 }

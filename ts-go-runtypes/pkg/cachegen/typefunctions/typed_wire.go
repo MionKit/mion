@@ -398,7 +398,8 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 			return RTCode{Code: "", Type: CodeNS}
 		}
 	}
-	if itemExpr == itemVar {
+	// A branded item needs its T_<id> cast in TS, which `new Set(v)` has no slot for.
+	if itemExpr == itemVar && !isBrandedPrimitive(ctx.ResolveRef(innerTypeAt(innerTypes, 0))) {
 		return RTCode{Code: "if (Array.isArray(" + v + ")) return new Set(" + v + ");" + throwInvalidAt("array", v), Type: CodeRB}
 	}
 	setVar := ctx.NextLocalVar("s")
