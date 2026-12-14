@@ -121,6 +121,7 @@ export const ATOMIC = {
     getTestData: () => ({values: [true, false]}),
   },
   any: {
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any',
     description:
       'Root `any` is serialized best-effort via raw JSON (no per-kind transform); samples are all JSON-natural values (primitives, null, nested object and array).',
@@ -138,6 +139,7 @@ export const ATOMIC = {
     getTestData: () => ({values: [42, 'hello', true, null, 0, -1, 1.1, {a: 1, b: 2}, [1, 2, 3, null]]}),
   },
   not_supported_any: {
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any edge cases',
     description:
       'undefined / Date / BigInt are not natively JSON-encodable when the type is `any`, since no per-kind transform applies.',

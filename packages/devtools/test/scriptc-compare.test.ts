@@ -95,6 +95,31 @@ describe('scriptc compare', () => {
     ]);
   });
 
+  it('leaves non-strict tests to the plain pass and pins their count', () => {
+    const split = {...cleanFlags(), nonStrict: new Set(['Atomic > string']), expected: {noRun: 1, noCompile: 1, nonStrict: 1}};
+    const strictRun = new Map([['Atomic > never', 'skip']]);
+    expect(compareSuite({node, native: strictRun, flags: split})).toEqual([]);
+    expect(compareSuite({node, native: new Map(strictRun).set('Atomic > string', 'pass'), flags: split})).toEqual([
+      '"Atomic > string" runs in the plain pass but the binary reported pass',
+    ]);
+    const plainFlags = {noRun: new Set(), noCompile: new Set(), nonStrict: new Set(['Atomic > string']), plainOfStrict: true};
+    const plainRun = new Map([
+      ['Atomic > string', 'pass'],
+      ['Atomic > never', 'skip'],
+      ['Atomic > regexp', 'skip'],
+    ]);
+    expect(
+      compareSuite({node, native: plainRun, flags: {...plainFlags, expected: {noRun: 0, noCompile: 0, nonStrict: 1}}})
+    ).toEqual([]);
+    expect(
+      compareSuite({
+        node,
+        native: new Map(plainRun).set('Atomic > never', 'pass'),
+        flags: {...plainFlags, expected: {noRun: 0, noCompile: 0, nonStrict: 2}},
+      })
+    ).toEqual(['"Atomic > never" runs in the strict pass but the binary reported pass', '1 non-strict tests, the lane pins 2']);
+  });
+
   it('reports a test that fails in node', () => {
     expect(compareSuite({node: new Map(node).set('Atomic > string', 'fail'), native: clean(), flags: cleanFlags()})).toEqual([
       'node: "Atomic > string" did not pass (fail)',

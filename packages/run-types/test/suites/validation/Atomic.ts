@@ -15,6 +15,7 @@ enum Color {
 
 export const ATOMIC = {
   any: {
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'Any',
     description: 'The `any` keyword produces a no-op validator that accepts every value.',
     validateNotes: ['No-op validator — every value passes. Equivalent to `() => true`.'],
@@ -1024,6 +1025,7 @@ export const ATOMIC = {
   // include it here for full TS keyword coverage so a regression
   // can't silently change the always-pass semantics.
   unknown: {
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'Unknown',
     description: 'The `unknown` keyword produces a no-op validator that accepts every value, same as `any`.',
     validateNotes: 'No-op validator — `unknown` accepts every value, same as `any`. Equivalent to `() => true`.',

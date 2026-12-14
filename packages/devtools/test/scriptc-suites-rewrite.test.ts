@@ -107,4 +107,86 @@ describe('s', () => {
 });
 `);
   });
+  it('cuts a non-strict case and stubs the no-run thunks only in a strict copy, and reports the case either way', () => {
+    const suite = `export const cases = {
+  kept: {title: 'Kept', validate: () => 1, deserializeValidate: () => 2},
+  loose: {
+    title: 'Loose',
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
+    validate: () => 3,
+  },
+};
+`;
+    const strict = rewriteSuiteSource('suites/validation/Atomic.ts', suite, specifierFor, undefined, undefined, undefined, true);
+    expect(strict.output).toBe(`export const cases = {
+  kept: {title: 'Kept', validate: () => 1, deserializeValidate: () => { throw new Error('not built under --strict'); }},
+};
+`);
+    expect(strict.nonStrict).toEqual(['Loose — ']);
+    expect(strict.reasons.get('Loose — ')).toBe('marker-scriptc-any-or-unknown');
+
+    const plain = rewriteSuiteSource('suites/validation/Atomic.ts', suite, specifierFor);
+    expect(plain.output).toBe(suite);
+    expect(plain.nonStrict).toEqual(['Loose — ']);
+  });
+
+  it('rejects a non-strict flag with forms', () => {
+    const withForms = `const c = {a: {title: 'A', scriptc: {skip: 'non-strict', forms: ['validate/static']}}};`;
+    expect(() => rewriteSuiteSource('s.ts', withForms, specifierFor)).toThrow('non-strict covers the whole case');
+  });
+
+  it('leaves the mutate forms of a serialization suite to the plain pass', () => {
+    const suite = `export const cases = {a: {title: 'A', encoder: () => 1, mutateEncoder: () => 2, mutateDecoder: () => 3}};
+`;
+    const strict = rewriteSuiteSource(
+      'suites/serialization/Atomic.ts',
+      suite,
+      specifierFor,
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+    expect(strict.output)
+      .toBe(`export const cases = {a: {title: 'A', encoder: () => 1, mutateEncoder: () => { throw new Error('not built under --strict'); }, mutateDecoder: () => { throw new Error('not built under --strict'); }}};
+`);
+    expect(rewriteSuiteSource('suites/serialization/Atomic.ts', suite, specifierFor).output).toBe(suite);
+    const testFile = rewriteSuiteSource('suites/serialization/Atomic.test.ts', '', specifierFor);
+    expect(testFile.nonStrict).toEqual(['mutate - mutate - ', 'mutate - clone - ', 'clone - mutate - ']);
+    expect(testFile.reasons.get('mutate - clone - ')).toBe('marker-scriptc-mutate-strategy');
+  });
+
+  it('cuts a standalone non-strict test only in a strict copy', () => {
+    const standalone = `import {it} from 'vitest';
+it('typed', () => {});
+it('email', () => {});
+`;
+    const listed = [{reason: 'tuple-branded-string-members', titles: ['email']}];
+    const strict = rewriteSuiteSource(
+      'parse/Atomic.test.ts',
+      standalone,
+      specifierFor,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      listed
+    );
+    expect(strict.output).not.toContain("it('email'");
+    expect(strict.output).toContain("it('typed'");
+    expect(strict.nonStrict).toEqual(['=email']);
+    expect(strict.reasons.get('=email')).toBe('tuple-branded-string-members');
+    const plain = rewriteSuiteSource(
+      'parse/Atomic.test.ts',
+      standalone,
+      specifierFor,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      listed
+    );
+    expect(plain.output).toContain("it('email'");
+    expect(plain.nonStrict).toEqual(['=email']);
+  });
 });

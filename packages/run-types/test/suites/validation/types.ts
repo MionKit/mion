@@ -209,7 +209,8 @@ export interface ValidationSamples {
 
 /** `no-compile`: the build fails, so the lane removes the case. `no-run`: it builds, the binary skips it. **/
 export interface ScriptcSkip {
-  skip: 'no-compile' | 'no-run';
+  /** `non-strict`: `--target scriptc` refuses the case by design, so it runs only on the plain native build. **/
+  skip: 'no-compile' | 'no-run' | 'non-strict';
   /** `no-run` only: the forms it covers (`'validate/reflect'`…), every form when absent. **/
   forms?: string[];
   reason: string;

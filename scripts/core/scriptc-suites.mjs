@@ -32,7 +32,6 @@ const ts = createRequire(import.meta.url)('typescript');
 
 // Pinned flag counts per suite: a new, stale, or wrong-kind flag fails the run.
 const SUITES = [
-  {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
   {name: 'validation/Object', noCompile: 0, noRun: 162},
   {name: 'validation/Tuple', noCompile: 0, noRun: 48},
@@ -48,7 +47,6 @@ const SUITES = [
   {name: 'validation/CircularGuard', noCompile: 4, noRun: 0},
   {name: 'validation/CircularGuardModes', noCompile: 0, noRun: 0},
   {name: 'parse/Array', noCompile: 0, noRun: 0},
-  {name: 'parse/Atomic', noCompile: 1, noRun: 0},
   {name: 'parse/CircularGuard', noCompile: 0, noRun: 3},
   {name: 'parse/DateTime', noCompile: 9, noRun: 1},
   {name: 'parse/Iterables', noCompile: 0, noRun: 0},
@@ -62,7 +60,6 @@ const SUITES = [
   {name: 'parse/Tuple', noCompile: 0, noRun: 2},
   {name: 'parse/Union', noCompile: 0, noRun: 3},
   {name: 'parse/WrongShape', noCompile: 0, noRun: 0},
-  {name: 'serialization/Atomic', noCompile: 6, noRun: 6},
   {name: 'serialization/Arrays', noCompile: 0, noRun: 0},
   {name: 'serialization/Objects', noCompile: 0, noRun: 10},
   {name: 'serialization/Records', noCompile: 0, noRun: 42},
@@ -101,7 +98,6 @@ const SUITES = [
   {name: 'format-serialization/Currency', noCompile: 0, noRun: 0},
   {name: 'format-serialization/Realworld', noCompile: 18, noRun: 0},
   {name: 'format-serialization/CircularGuard', noCompile: 0, noRun: 0},
-  {name: 'cloning/Atomic', noCompile: 0, noRun: 0},
   {name: 'cloning/Arrays', noCompile: 0, noRun: 0},
   {name: 'cloning/Objects', noCompile: 0, noRun: 4},
   {name: 'cloning/Records', noCompile: 0, noRun: 0},
@@ -307,6 +303,10 @@ const FIXED_TUPLES_SUITES = [
 // While any finding remains the strict build fails, so a plain `scriptc build` of the same output runs instead.
 // plainBuild: true skips the strict build and its pin.
 const STRICT_SCRIPTC_SUITES = [
+  {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, plain: {noCompile: 0, noRun: 8}, strictDiagnostics: {SC6001: 34, SC6101: 2, SC6107: 277}},
+  {name: 'parse/Atomic', noCompile: 1, noRun: 0, nonStrict: 2, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 42}}, // tuple-branded-string-members, literal-tuple-slot-cast-unchecked
+  {name: 'serialization/Atomic', noCompile: 3, noRun: 3, nonStrict: 72, plain: {noCompile: 3, noRun: 3}, strictDiagnostics: {SC6101: 5, SC6107: 50}},
+  {name: 'cloning/Atomic', noCompile: 0, noRun: 0, nonStrict: 3, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 56}},
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 159}},
@@ -356,6 +356,17 @@ const NO_RUN_FORMS = [
   'getValidationErrors/deserialize-static',
   'getValidationErrors/deserialize-reflect',
 ];
+
+// The NO_RUN_FORMS thunks: they never run natively, so a strict copy stubs them instead of building their helper.
+const NO_RUN_THUNKS = {
+  validation: ['deserializeValidate', 'deserializeValidateReflect', 'deserializeGetValidationErrors', 'deserializeGetValidationErrorsReflect'],
+};
+
+// Forms `mion compile --target scriptc` refuses by design (marker-scriptc-mutate-strategy): the strict copy stubs their
+// thunks and leaves their tests to the plain pass, which runs only the non-strict cases and forms of a strict suite.
+const NON_STRICT_FORMS = {
+  serialization: {thunks: ['mutateEncoder', 'mutateDecoder'], prefixes: ['mutate - mutate - ', 'mutate - clone - ', 'clone - mutate - ']},
+};
 
 // Standalone tests flagged `no-run` in plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
@@ -606,6 +617,14 @@ const NO_COMPILE_TESTS = {
   ],
 };
 
+// Standalone tests a strict build cannot hold for a parked scriptc limit: the plain pass of their suite runs them.
+const NON_STRICT_TESTS = {
+  'parse/Atomic': [
+    {reason: 'tuple-branded-string-members', titles: ['email & uuid formats (static & reflection)']},
+    {reason: 'literal-tuple-slot-cast-unchecked', titles: ['string, numeric, and mixed enums (static & reflection)']},
+  ],
+};
+
 const NO_COMPILE_REASONS = {
   'parse/Atomic': 'branded URL format (scriptc 0.5.1 SC2008)',
   'parse/DateTime': 'Temporal (scriptc 0.5.1 SC2020)',
@@ -703,7 +722,9 @@ function copySuite(
   copied = new Set(),
   keepTitle = undefined,
   noCompileTests = undefined,
-  suiteScope = undefined
+  suiteScope = undefined,
+  strict = false,
+  nonStrictTests = undefined
 ) {
   if (copied.has(entry)) return flags;
   copied.add(entry);
@@ -711,27 +732,30 @@ function copySuite(
   const runnerRel = relativeSpecifier(target, copyPathOf(RUNNER));
   const specifierFor = (specifier) => {
     if (specifier === 'vitest') {
-      copySuite(RUNNER, flags, copied, keepTitle);
+      copySuite(RUNNER, flags, copied, keepTitle, undefined, undefined, strict);
       return runnerRel;
     }
     if (SOURCE_EXPORTS[specifier]) return relativeSpecifier(target, SOURCE_EXPORTS[specifier]);
     if (!specifier.startsWith('.')) return undefined;
     const file = path.resolve(path.dirname(entry), specifier);
     // A test file is copied next to this one, so its relative specifier stays as written.
-    if (isTestFile(file)) return void copySuite(file, flags, copied, keepTitle);
+    if (isTestFile(file)) return void copySuite(file, flags, copied, keepTitle, undefined, undefined, strict);
     return relativeSpecifier(target, file);
   };
-  if (suiteScope) copySuite(RUNNER, flags, copied, keepTitle);
+  if (suiteScope) copySuite(RUNNER, flags, copied, keepTitle, undefined, undefined, strict);
   const rewritten = rewriteSuiteSource(
     entry,
     readFileSync(entry, 'utf8'),
     specifierFor,
     keepTitle,
     noCompileTests,
-    suiteScope ? {suiteKey: suiteScope, runnerSpec: runnerRel} : undefined
+    suiteScope ? {suiteKey: suiteScope, runnerSpec: runnerRel} : undefined,
+    strict,
+    nonStrictTests
   );
   flags.noRun.push(...rewritten.noRun);
   flags.noCompile.push(...rewritten.noCompile);
+  (flags.nonStrict ??= []).push(...rewritten.nonStrict);
   const suiteDir = path.basename(path.dirname(entry));
   flags.suiteDirs ??= new Map();
   for (const prefix of [...rewritten.noRun, ...rewritten.noCompile]) {
@@ -752,12 +776,15 @@ export function rewriteSuiteSource(
   specifierFor,
   keepTitle = undefined,
   noCompileTests = undefined,
-  suiteScope = undefined
+  suiteScope = undefined,
+  strict = false,
+  nonStrictTests = undefined
 ) {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
   const noRun = [];
   const noCompile = [];
+  const nonStrict = [];
   const reasons = new Map();
   const noCompileSet = noCompileTests?.length ? new Set(noCompileTests) : undefined;
   for (const literal of moduleSpecifiers(sourceFile)) {
@@ -769,13 +796,19 @@ export function rewriteSuiteSource(
     : /[\\/](?:format-)?serialization[\\/]/.test(fileName)
       ? 'serialization'
       : 'validation';
+  const refusedForms = NON_STRICT_FORMS[mode];
+  if (refusedForms && /\.test\.ts$/.test(fileName)) {
+    nonStrict.push(...refusedForms.prefixes);
+    for (const prefix of refusedForms.prefixes) reasons.set(prefix, 'marker-scriptc-mutate-strategy');
+  }
+  const stubbed = strict ? [...(refusedForms?.thunks ?? []), ...(NO_RUN_THUNKS[mode] ?? [])] : [];
   const visit = (node) => {
     if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name) && node.name.text === 'vitest') {
       edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
       return;
     }
     if (
-      noCompileSet &&
+      (noCompileSet || nonStrictTests) &&
       ts.isExpressionStatement(node) &&
       ts.isCallExpression(node.expression) &&
       ts.isIdentifier(node.expression.expression) &&
@@ -784,10 +817,26 @@ export function rewriteSuiteSource(
       ts.isStringLiteralLike(node.expression.arguments[0])
     ) {
       const title = node.expression.arguments[0].text;
-      if (noCompileSet.has(title) && title !== keepTitle) {
+      const nonStrictEntry = nonStrictTests?.find((entry) => entry.titles.includes(title));
+      if (nonStrictEntry) {
+        nonStrict.push(`=${title}`);
+        reasons.set(`=${title}`, nonStrictEntry.reason);
+        if (strict) {
+          edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
+          return;
+        }
+      }
+      if (noCompileSet?.has(title) && title !== keepTitle) {
         noCompile.push(`=${title}`);
         edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
         return;
+      }
+    }
+    if (stubbed.length && ts.isObjectLiteralExpression(node)) {
+      for (const prop of node.properties) {
+        if (!ts.isPropertyAssignment(prop) || !stubbed.includes(prop.name.getText())) continue;
+        if (!ts.isArrowFunction(prop.initializer)) continue;
+        edits.push({start: prop.initializer.getStart(), end: prop.initializer.getEnd(), text: "() => { throw new Error('not built under --strict'); }"});
       }
     }
     if (ts.isObjectLiteralExpression(node)) {
@@ -798,6 +847,14 @@ export function rewriteSuiteSource(
         if (flag.skip === 'no-run') {
           noRun.push(...flag.prefixes);
           for (const prefix of flag.prefixes) reasons.set(prefix, flag.reason);
+        } else if (flag.skip === 'non-strict') {
+          if (flag.hasForms) throw new Error(`scriptc-suites: ${fileName}: case "${flag.title}": non-strict covers the whole case, it takes no forms`);
+          nonStrict.push(...flag.prefixes);
+          for (const prefix of flag.prefixes) reasons.set(prefix, flag.reason);
+          if (strict) {
+            const end = text[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
+            edits.push({start: prop.getFullStart(), end, text: ''});
+          }
         } else if (flag.skip === 'no-compile') {
           if (flag.hasForms) throw new Error(`scriptc-suites: ${fileName}: case "${flag.title}": no-compile removes the whole case, it takes no forms`);
           noCompile.push(...flag.prefixes);
@@ -823,12 +880,16 @@ export function rewriteSuiteSource(
     });
   }
   let output = text;
-  for (const edit of edits.sort((a, b) => b.start - a.start))
+  // A stub inside a removed case goes with it.
+  const kept = edits.filter(
+    (edit) => !edits.some((outer) => outer !== edit && outer.start <= edit.start && edit.end <= outer.end && outer.end - outer.start > edit.end - edit.start)
+  );
+  for (const edit of kept.sort((a, b) => b.start - a.start))
     output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
-  return {output, noRun, noCompile, reasons};
+  return {output, noRun, noCompile, nonStrict, reasons};
 }
 
-function writeRunnerFlags(noRunEntries, fixedTuples = false) {
+function writeRunnerFlags(noRunEntries, fixedTuples = false, onlyEntries = []) {
   const runnerCopy = copyPathOf(RUNNER);
   const text = readFileSync(runnerCopy, 'utf8');
   const filled = text
@@ -837,9 +898,11 @@ function writeRunnerFlags(noRunEntries, fixedTuples = false) {
       'const NO_RUN_PREFIXES: [string, string[]][] = [];',
       `const NO_RUN_PREFIXES: [string, string[]][] = ${JSON.stringify(noRunEntries)};`
     )
+    .replace('const ONLY_PREFIXES: [string, string[]][] = [];', `const ONLY_PREFIXES: [string, string[]][] = ${JSON.stringify(onlyEntries)};`)
     .replace('const FIXED_TUPLES = false;', `const FIXED_TUPLES = ${fixedTuples ? 'true' : 'false'};`);
   if (
     filled.split('const NO_RUN_').length !== 3 ||
+    !filled.includes(`const ONLY_PREFIXES: [string, string[]][] = ${JSON.stringify(onlyEntries)};`) ||
     !filled.includes(`const FIXED_TUPLES = ${fixedTuples ? 'true' : 'false'};`) ||
     (filled === text && (NO_RUN_FORMS.length || noRunEntries.length || fixedTuples))
   )
@@ -1009,9 +1072,10 @@ function namesFor(node, prefixes) {
   );
 }
 
-function countReasons(node, prefixes, reasonsMap, defaultReason) {
+function countReasons(node, prefixes, reasonsMap, defaultReason, inPass = () => true) {
   const counts = new Map();
   for (const name of node.keys()) {
+    if (!inPass(name)) continue;
     const leaf = name.split(' > ').at(-1);
     const matched = prefixes.find((prefix) => matchesPattern(prefix.includes(' > ') ? name : leaf, prefix));
     if (!matched) continue;
@@ -1204,16 +1268,17 @@ function walkTestFiles(dir, prefix = '') {
 
 const FEATURE_BATCH_SIZE = 5;
 
-async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck, noBatch, summaryEntries}) {
+async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict = false, keep, recheck, noBatch, summaryEntries}) {
   let failed = false;
-  const label = strictTarget ? ' [strict-scriptc]' : fixedTuples ? ' [fixed-tuples]' : '';
+  const label = strictTarget ? ' [strict-scriptc]' : plainOfStrict ? ' [non-strict]' : fixedTuples ? ' [fixed-tuples]' : '';
   try {
     rmSync(COPY_ROOT, {recursive: true, force: true});
     const flagsBySuite = new Map();
     const noRunEntries = [];
+    const onlyEntries = [];
     const compiledSuites = suites.filter((suite) => !suite.noCompileReason);
     // Strict pins are per suite, so a strict build never shares a binary.
-    const batchableFeatures = noBatch || strictTarget
+    const batchableFeatures = noBatch || strictTarget || plainOfStrict
       ? []
       : compiledSuites.filter((suite) => suite.name.startsWith('features/') && !suite.solo && !suite.shardBounds?.length);
     const batchedKeys = new Set(batchableFeatures.length > 1 ? batchableFeatures.map((suite) => suite.name) : []);
@@ -1229,7 +1294,9 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
         undefined,
         undefined,
         NO_COMPILE_TESTS[key],
-        batchedKeys.has(key) ? key : undefined
+        batchedKeys.has(key) ? key : undefined,
+        strictTarget,
+        NON_STRICT_TESTS[key]
       );
       if (suite.idIntegrity) {
         const mapTitle = (prefix) =>
@@ -1266,13 +1333,16 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
       }
       if (NO_RUN_TESTS[key] && !strictTarget) flags.noRun.push(...NO_RUN_TESTS[key]);
       flagsBySuite.set(key, flags);
-      if (flags.noRun.length) noRunEntries.push([key, flags.noRun]);
+      // The strict pass skips the non-strict forms it stubbed; the plain pass of a strict suite runs only those.
+      const runtimeSkips = strictTarget ? [...flags.noRun, ...flags.nonStrict] : flags.noRun;
+      if (runtimeSkips.length) noRunEntries.push([key, runtimeSkips]);
+      if (plainOfStrict) onlyEntries.push([key, flags.nonStrict]);
     }
     const nativeBySuite = new Map(suites.map((suite) => [suite.name, new Map()]));
     const noRunBySuite = new Map();
     const tasks = [];
     if (compiledSuites.length > 0) {
-      writeRunnerFlags(noRunEntries, fixedTuples);
+      writeRunnerFlags(noRunEntries, fixedTuples, onlyEntries);
       compileCopies('inherit', fixedTuples, strictTarget);
       linkPackage();
       mkdirSync(BIN_DIR, {recursive: true});
@@ -1426,24 +1496,32 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
       const deserializeNoRun = suite.noCompileReason
         ? []
         : [...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form)));
-      const noRun = suite.noCompileReason ? new Set() : new Set([...deserializeNoRun, ...namesFor(node, copied.noRun)]);
-      const noCompile = suite.noCompileReason ? new Set(node.keys()) : namesFor(node, copied.noCompile);
+      const nonStrict = suite.noCompileReason ? new Set() : namesFor(node, copied.nonStrict ?? []);
+      // Each pass pins only the tests it runs: the strict pass all but the non-strict ones, the plain pass only those.
+      const inPass = (name) => (plainOfStrict ? nonStrict.has(name) : !(strictTarget && nonStrict.has(name)));
+      const noRun = suite.noCompileReason
+        ? new Set()
+        : new Set([...deserializeNoRun, ...namesFor(node, copied.noRun)].filter(inPass));
+      const noCompile = suite.noCompileReason ? new Set(node.keys()) : new Set([...namesFor(node, copied.noCompile)].filter(inPass));
       const unmatched = suite.noCompileReason
         ? []
         : [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
       noRunBySuite.set(key, noRun);
-      const flags = {noRun, noCompile, unmatched, expected: suite};
+      const expected = plainOfStrict ? {...suite.plain, nonStrict: suite.nonStrict} : suite;
+      const flags = {noRun, noCompile, unmatched, nonStrict, plainOfStrict, expected};
       const problems = compareSuite({node, native, flags});
-      const totals = summarize({node, native, flags});
+      const ranHere = (results) => new Map([...results].filter(([name]) => inPass(name)));
+      const totals = summarize({node: ranHere(node), native: ranHere(native), flags});
       const noRunReasons = suite.noCompileReason
         ? new Map()
-        : countReasons(node, copied.noRun, copied.reasons, 'scriptc runtime limit');
-      if (deserializeNoRun.length) {
-        noRunReasons.set('new Function (deserialize form)', (noRunReasons.get('new Function (deserialize form)') ?? 0) + deserializeNoRun.length);
+        : countReasons(node, copied.noRun, copied.reasons, 'scriptc runtime limit', inPass);
+      const deserializeHere = deserializeNoRun.filter(inPass).length;
+      if (deserializeHere) {
+        noRunReasons.set('new Function (deserialize form)', (noRunReasons.get('new Function (deserialize form)') ?? 0) + deserializeHere);
       }
       const noCompileReasons = suite.noCompileReason
         ? new Map([[suite.noCompileReason, noCompile.size]])
-        : countReasons(node, copied.noCompile, copied.reasons, NO_COMPILE_REASONS[key] ?? 'scriptc compile limit');
+        : countReasons(node, copied.noCompile, copied.reasons, NO_COMPILE_REASONS[key] ?? 'scriptc compile limit', inPass);
       summaryEntries.push({totals, noRunReasons, noCompileReasons});
       console.log(
         `-> ${key}${label}: ${totals.total} tests, ${totals.passed} passed in the binary, ` +
@@ -1526,8 +1604,15 @@ async function main() {
   ensureScriptc();
   const summaryEntries = [];
   let failed = false;
+  // A strict suite's cases and forms that `--target scriptc` refuses by design still run, on a plain build.
+  // With --keep, a failed strict pass stops there: the plain pass would replace the copy it keeps.
+  const plainOfStrictPass = (suites, strictFailed) =>
+    suites.some((suite) => suite.nonStrict) && !(keep && strictFailed)
+      ? runPass({suites: suites.filter((suite) => suite.nonStrict), fixedTuples: false, plainOfStrict: true, keep: false, recheck, noBatch, summaryEntries})
+      : false;
   if (strictOnly) {
     failed = await runPass({suites: selectedSuites, fixedTuples: false, strictTarget: true, keep, recheck, noBatch, summaryEntries});
+    failed = (await plainOfStrictPass(selectedSuites, failed)) || failed;
   } else if (fixedTuplesOnly) {
     failed = await runPass({suites: selectedSuites, fixedTuples: true, keep, recheck, noBatch, summaryEntries});
   } else {
@@ -1543,7 +1628,8 @@ async function main() {
         noBatch,
         summaryEntries,
       });
-      failed = failed || fixedFailed || strictFailed;
+      const nonStrictFailed = await plainOfStrictPass(STRICT_SCRIPTC_SUITES, strictFailed);
+      failed = failed || fixedFailed || strictFailed || nonStrictFailed;
     }
   }
   console.log(formatRunSummary(summarizeRun({entries: summaryEntries, jsOnlyCount: JS_ONLY_FILES.length})));

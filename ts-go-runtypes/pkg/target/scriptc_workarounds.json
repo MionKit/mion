@@ -62,8 +62,9 @@
     "bug": 2,
     "capability": "CastsBrandedStringReads",
     "scope": "typed",
-    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020).",
+    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020), and a value of it does not compile under --strict (SC2006).",
     "sites": ["packages/run-types/test/features/scriptcStrictFastPath.test.ts"],
+    "pins": ["scripts/core/scriptc-suites.mjs:parse/Atomic"],
     "guide": "A string format with a tuple parameter (like `mockSamples`) has no string methods, and `.length` on an array property whose items hold one fails with `SC2020`."
   },
   {
@@ -178,8 +179,9 @@
     "id": "literal-tuple-slot-cast-unchecked",
     "bug": 16,
     "scope": "scriptc",
-    "why": "A checked cast never checks a tuple slot typed by a number literal, so a JSON union index no member owns passes the cast and the binary aborts at the throw after the index checks. Nothing works around it: mion keeps its wire and code.",
-    "guide": "A typed JSON parse of a union with atomic and object members aborts the binary on an invalid union index, where Node throws the parse error."
+    "why": "A checked cast never checks a number literal, in a tuple slot or at the root, so a JSON union index or an enum value no member owns passes the cast and the binary aborts at the throw after the checks. Nothing works around it: mion keeps its wire and code.",
+    "guide": "A typed JSON parse of a union with atomic and object members aborts the binary on an invalid union index, where Node throws the parse error.",
+    "pins": ["scripts/core/scriptc-suites.mjs:parse/Atomic"]
   },
   {
     "id": "keyed-write-order",

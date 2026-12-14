@@ -1,7 +1,8 @@
 // scriptc 0.5.1 bug 16: A checked cast never checks a tuple slot typed by a number literal.
 //
 // `v as W` accepts `[2, 3]` for `[0, number] | [-1, {...}]`. No `w[0] === ...` arm then matches, and the binary aborts
-// at the throw after them instead of throwing (mion's typed union decoders read their wire this way).
+// at the throw after them instead of throwing (mion's typed union decoders read their wire this way). A root number
+// literal fails the same way: `v as 0 | 'label'` accepts `1` (a typed parse of a mixed enum).
 //
 // Expected: a `TypeError` on the cast, like any other slot of the wrong type.
 

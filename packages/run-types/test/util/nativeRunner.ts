@@ -6,6 +6,8 @@ import assert from 'node:assert';
 // Rewritten by the scriptc-suites lane in its copy of this file.
 const NO_RUN_FORMS: string[] = [];
 const NO_RUN_PREFIXES: [string, string[]][] = [];
+// The plain pass of a strict suite runs only its non-strict tests; the strict pass covers the rest.
+const ONLY_PREFIXES: [string, string[]][] = [];
 const FIXED_TUPLES = false;
 
 const RESULT_PREFIX = '@@scriptc-test';
@@ -35,25 +37,29 @@ function report(status: 'pass' | 'fail' | 'skip', fullName: string, suiteName?: 
   else console.log(RESULT_PREFIX + '\t' + status + '\t' + fullName);
 }
 
-function isNoRun(name: string, fullName: string): boolean {
-  for (const form of NO_RUN_FORMS) if (name.endsWith(' — ' + form)) return true;
-  for (const [suite, prefixes] of NO_RUN_PREFIXES) {
-    if (currentSuite !== undefined) {
-      if (suite !== currentSuite) continue;
-    } else if (activeSuites !== undefined && !activeSuites.has(suite)) {
-      continue;
-    }
-    for (const pattern of prefixes) {
-      const target = pattern.includes(' > ') ? fullName : name;
-      if (pattern.startsWith('=')) {
-        if (target === pattern.slice(1)) return true;
-      } else if (pattern.startsWith('$')) {
-        if (target.endsWith(pattern.slice(1))) return true;
-      } else if (target.startsWith(pattern)) {
-        return true;
-      }
+function inSuite(suite: string): boolean {
+  if (currentSuite !== undefined) return suite === currentSuite;
+  return activeSuites === undefined || activeSuites.has(suite);
+}
+
+function matchesPrefix(prefixes: string[], name: string, fullName: string): boolean {
+  for (const pattern of prefixes) {
+    const target = pattern.includes(' > ') ? fullName : name;
+    if (pattern.startsWith('=')) {
+      if (target === pattern.slice(1)) return true;
+    } else if (pattern.startsWith('$')) {
+      if (target.endsWith(pattern.slice(1))) return true;
+    } else if (target.startsWith(pattern)) {
+      return true;
     }
   }
+  return false;
+}
+
+function isNoRun(name: string, fullName: string): boolean {
+  for (const form of NO_RUN_FORMS) if (name.endsWith(' — ' + form)) return true;
+  for (const [suite, prefixes] of NO_RUN_PREFIXES) if (inSuite(suite) && matchesPrefix(prefixes, name, fullName)) return true;
+  for (const [suite, prefixes] of ONLY_PREFIXES) if (inSuite(suite) && !matchesPrefix(prefixes, name, fullName)) return true;
   return false;
 }
 

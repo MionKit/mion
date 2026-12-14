@@ -85,6 +85,7 @@ export const ATOMIC = {
     passThrough: true,
   },
   any: {
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any',
     description: '`any` declares no shape, so the value passes through by reference — even the object and array samples.',
     cloneNotes: 'Opaque pass-through: with nothing declared there is nothing to rebuild; declare a shape to get a fresh graph.',
@@ -93,6 +94,7 @@ export const ATOMIC = {
     passThrough: true,
   },
   not_supported_any: {
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any edge cases',
     description: 'undefined / Date / bigint break JSON under `any`, but a clone has no wire — they pass through untouched.',
     clone: () => createRemoveUnknownKeysFn<any>(),
@@ -222,6 +224,7 @@ export const ATOMIC = {
     passThrough: true,
   },
   unknown: {
+    scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'unknown (unshaped)',
     description: '`unknown` gives the emitter no declared shape — the value passes through by reference.',
     clone: () => createRemoveUnknownKeysFn<unknown>(),

@@ -39,6 +39,14 @@ export function compareSuite({node, native, flags}) {
       problems.push(`node: "${name}" did not pass (${status})`);
       continue;
     }
+    // A strict suite's non-strict tests run only in its plain pass, the rest only in its strict pass.
+    const nonStrict = flags.nonStrict?.has(name) ?? false;
+    if (flags.plainOfStrict ? !nonStrict : nonStrict) {
+      const nativeStatus = native.get(name);
+      if (nativeStatus !== undefined && nativeStatus !== 'skip')
+        problems.push(`"${name}" runs in the ${flags.plainOfStrict ? 'strict' : 'plain'} pass but the binary reported ${nativeStatus}`);
+      continue;
+    }
     if (flags.noCompile.has(name)) {
       if (native.has(name)) problems.push(`"${name}" is flagged no-compile but is in the binary`);
       continue;
@@ -58,6 +66,8 @@ export function compareSuite({node, native, flags}) {
     problems.push(`${flags.noRun.size} no-run tests, the lane pins ${flags.expected.noRun}`);
   if (flags.noCompile.size !== flags.expected.noCompile)
     problems.push(`${flags.noCompile.size} no-compile tests, the lane pins ${flags.expected.noCompile}`);
+  if ((flags.nonStrict?.size ?? 0) !== (flags.expected.nonStrict ?? 0))
+    problems.push(`${flags.nonStrict?.size ?? 0} non-strict tests, the lane pins ${flags.expected.nonStrict ?? 0}`);
   return problems;
 }
 
