@@ -777,9 +777,9 @@ func (w *Walker) useLooseInner() bool {
 	}
 	// Short tuples keep a variadic wire (`[A, ...B[]]`), which scriptc cannot compile as a value.
 	spreadWire := untypedSpreadWire(w.Profile, w.FixedTuples, w.RootType, w.RefTable)
-	if w.FamilyTag == "pjs" {
+	if w.FamilyTag == "pjs" || w.FamilyTag == "cj" {
 		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return looseIndexSig(w.Profile, node, w.resolveRef)
+			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node)
 		}) {
 			return true
 		}
@@ -804,10 +804,11 @@ func (w *Walker) useLooseInner() bool {
 	if w.FamilyTag == "fmt" && w.hasReachableNode(func(node *reflection.RunType) bool { return node.Readonly }) {
 		return true
 	}
-	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
+	if w.TypedInput() && familyTypedWireDecode[w.FamilyTag] {
+		restoreRoot := w.FamilyTag == "rjs" || w.FamilyTag == "cjr"
 		// optional-rest-tuple-value: no tuple value with an optional or rest item, so a decoder cannot return one typed.
-		if spreadWire || (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return looseIndexSig(w.Profile, node, w.resolveRef) ||
+		if spreadWire || (restoreRoot && w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
+			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node) ||
 				(w.Profile.UntypedOptionalRestTuples() && node.Kind == reflection.KindTupleMember && (node.Optional || isRestTupleMember(node)))
 		}) {
 			return true
@@ -816,14 +817,31 @@ func (w *Walker) useLooseInner() bool {
 	return false
 }
 
+// familyTypedWireDecode are the decoders with a typed-input sibling that reads the wire type.
+var familyTypedWireDecode = map[string]bool{"rjs": true, "prs": true, "prst": true, "pruk": true, "cjr": true, "prc": true, "prck": true}
+
+// typedEncode reports a clone or compact encoder walk whose body is typed, not loose.
+func (w *Walker) typedEncode() bool {
+	return (w.FamilyTag == "pjs" || w.FamilyTag == "cj") && !w.useLooseInner()
+}
+
+// compactObjectUnion: a compact walk sends a union's object members merged, never member by member, so it stays loose.
+func (w *Walker) compactObjectUnion(node *reflection.RunType) bool {
+	if familyWireForm(w.FamilyTag) != wireCompact || node.Kind != reflection.KindUnion {
+		return false
+	}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
+	return len(wireUnionOf(node, probe, wireCompact).ObjectMembers) > 0
+}
+
 // typedUnionArmsRoot reports whether the root union encodes member by member (typed-union-arms).
 func (w *Walker) typedUnionArmsRoot() bool {
 	if !w.Profile.TypedUnionArms() {
 		return false
 	}
 	// A bare walker: the probe must not report the layout's diagnostics a second time.
-	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
-	return wireUnionOf(w.RootType, probe, wireKeyed).typedObjectArms(probe)
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, FamilyTag: w.FamilyTag}}
+	return wireUnionOf(w.RootType, probe, familyWireForm(w.FamilyTag)).typedObjectArms(probe)
 }
 
 // typedUnionArmsDecodeRoot reports whether typed-union-arms decodes the typed-input root union member by member.
@@ -831,7 +849,7 @@ func (w *Walker) typedUnionArmsDecodeRoot() bool {
 	if !w.Profile.TypedUnionArms() {
 		return false
 	}
-	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, VariantOptions: w.VariantOptions}}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, VariantOptions: w.VariantOptions, FamilyTag: w.FamilyTag}}
 	_, ok := typedWireUnionLayout(w.RootType, probe)
 	return ok
 }

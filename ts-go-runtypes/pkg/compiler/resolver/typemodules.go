@@ -12,61 +12,76 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// addTypeModules adds t/<id> and w/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
-func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
-	printer := convert.NewTypeModulePrinter(resolve)
-	wireGen := typefunctions.NewCloneWireTypeGen(resolve, opts)
+// wireResult is one node's printed wire text, cached so the alias checks and emission share one print.
+type wireResult struct {
+	text string
+	ok   bool
+}
 
-	// wireResult caches each node's printed wire text so wireEqualsValue and emission share one print.
-	type wireResult struct {
-		text string
-		ok   bool
+// wirePrinter prints one wire form's modules: the clone `w:` or the compact `c:` placeholders.
+type wirePrinter struct {
+	resolve func(id string) *reflection.RunType
+	gen     interface {
+		Text(*reflection.RunType) (string, error)
 	}
-	wireCache := map[string]wireResult{}
-	printWire := func(typeID string) wireResult {
-		if cached, done := wireCache[typeID]; done {
-			return cached
-		}
-		node := resolve(typeID)
-		if node == nil {
-			wireCache[typeID] = wireResult{}
-			return wireResult{}
-		}
-		text, err := wireGen.Text(node)
-		res := wireResult{text: text, ok: err == nil}
-		wireCache[typeID] = res
-		return res
-	}
+	moduleID func(key string) (string, bool)
+	cache    map[string]wireResult
+}
 
-	allWireReachable := func(rootID string, check func(typeID string, wire wireResult) bool) bool {
-		visiting := map[string]bool{}
-		var visit func(typeID string) bool
-		visit = func(typeID string) bool {
-			if visiting[typeID] {
-				return true
-			}
-			visiting[typeID] = true
-			defer delete(visiting, typeID)
-			wire := printWire(typeID)
-			if !wire.ok || !check(typeID, wire) {
-				return false
-			}
-			for _, refKey := range typeprint.DeclRefKeys(wire.text) {
-				if refID, ok := typeprint.WireModuleID(refKey); ok {
-					if !visit(refID) {
-						return false
-					}
-				}
-			}
+func (p *wirePrinter) print(typeID string) wireResult {
+	if cached, done := p.cache[typeID]; done {
+		return cached
+	}
+	res := wireResult{}
+	if node := p.resolve(typeID); node != nil {
+		text, err := p.gen.Text(node)
+		res = wireResult{text: text, ok: err == nil}
+	}
+	p.cache[typeID] = res
+	return res
+}
+
+// allReachable runs check over rootID and every module its wire text names, failing on an unprintable one.
+func (p *wirePrinter) allReachable(rootID string, check func(typeID string, wire wireResult) bool) bool {
+	visiting := map[string]bool{}
+	var visit func(typeID string) bool
+	visit = func(typeID string) bool {
+		if visiting[typeID] {
 			return true
 		}
-		return visit(rootID)
+		visiting[typeID] = true
+		defer delete(visiting, typeID)
+		wire := p.print(typeID)
+		if !wire.ok || !check(typeID, wire) {
+			return false
+		}
+		for _, refKey := range typeprint.DeclRefKeys(wire.text) {
+			if refID, ok := p.moduleID(refKey); ok {
+				if !visit(refID) {
+					return false
+				}
+			}
+		}
+		return true
 	}
-	wirePrintable := func(typeID string) bool {
-		return allWireReachable(typeID, func(string, wireResult) bool { return true })
-	}
+	return visit(rootID)
+}
 
-	var typeQueue, wireQueue, dataQueue []string
+func (p *wirePrinter) printable(typeID string) bool {
+	return p.allReachable(typeID, func(string, wireResult) bool { return true })
+}
+
+// addTypeModules adds t/<id>, w/<id> and c/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
+func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
+	printer := convert.NewTypeModulePrinter(resolve)
+	wires := &wirePrinter{resolve: resolve, gen: typefunctions.NewCloneWireTypeGen(resolve, opts),
+		moduleID: typeprint.WireModuleID, cache: map[string]wireResult{}}
+	compacts := &wirePrinter{resolve: resolve, gen: typefunctions.NewCompactWireTypeGen(resolve, opts),
+		moduleID: typeprint.CompactModuleID, cache: map[string]wireResult{}}
+	printWire := wires.print
+	wirePrintable := wires.printable
+
+	var typeQueue, wireQueue, compactQueue, dataQueue []string
 	// Each unprintable id is reported once, however many functions name it.
 	unprintable := map[string]bool{}
 	report := func(code, typeID string, node *reflection.RunType) {
@@ -132,6 +147,18 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			entry.WireTypeImports = append(entry.WireTypeImports, id)
 			wireQueue = append(wireQueue, id)
 		}
+		for _, id := range typefunctions.CompactTypeRefsIn(argsText) {
+			if resolve(id) == nil {
+				continue
+			}
+			if !compacts.printable(id) {
+				// A mion bug: no `c/` module, so the function's `C_<id>` stays unresolved and the type check fails.
+				report(diagnostics.CodeWireTypeUnprintable, id, resolve(id))
+				continue
+			}
+			entry.CompactTypeImports = append(entry.CompactTypeImports, id)
+			compactQueue = append(compactQueue, id)
+		}
 	}
 
 	spellValue := func(key string) string {
@@ -144,7 +171,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 
 	wireEqualsValue := func(rootID string) bool {
-		return allWireReachable(rootID, func(typeID string, wire wireResult) bool {
+		return wires.allReachable(rootID, func(typeID string, wire wireResult) bool {
 			if _, registered := opts.ClassRegistrations[typeID]; registered {
 				// The value type is the class itself, never its wire.
 				return false
@@ -160,6 +187,55 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			})
 			return wireAsValue == valText
 		})
+	}
+
+	// compactEqualsWire: every compact module reachable from rootID prints the clone wire, so C_<id> = W_<id>.
+	compactEqualsWire := func(rootID string) bool {
+		return compacts.allReachable(rootID, func(typeID string, compact wireResult) bool {
+			if _, registered := opts.ClassRegistrations[typeID]; registered {
+				return false
+			}
+			wire := printWire(typeID)
+			compactAsWire := typeprint.ReplaceDeclRefs(compact.text, func(key string) string {
+				refID, _ := typeprint.CompactModuleID(key)
+				return typeprint.DeclRef(typeprint.WireModuleKey(refID))
+			})
+			return wire.ok && compactAsWire == wire.text
+		})
+	}
+	spellCompact := func(key string) string {
+		typeID, _ := typeprint.CompactModuleID(key)
+		return typefunctions.CompactTypeRef(typeID)
+	}
+	for len(compactQueue) > 0 {
+		typeID := compactQueue[0]
+		compactQueue = compactQueue[1:]
+		key := entrymodules.CompactTypeDeclKey(typeID)
+		if graph[key] != nil {
+			continue
+		}
+		node := resolve(typeID)
+		if node == nil {
+			continue
+		}
+		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
+		registration, registered := opts.ClassRegistrations[typeID]
+		if (registered && registration.HasSerialize) || compactEqualsWire(typeID) {
+			// A handler's `serialize` owns the wire in both forms; an equal print reuses the clone module.
+			entry.WireTypeImports = []string{typeID}
+			entry.TypeText = typefunctions.WireTypeRef(typeID)
+			wireQueue = append(wireQueue, typeID)
+		} else {
+			compact := compacts.print(typeID)
+			for _, refKey := range typeprint.DeclRefKeys(compact.text) {
+				if refID, ok := typeprint.CompactModuleID(refKey); ok {
+					entry.CompactTypeImports = append(entry.CompactTypeImports, refID)
+					compactQueue = append(compactQueue, refID)
+				}
+			}
+			entry.TypeText = typeprint.ReplaceDeclRefs(compact.text, spellCompact)
+		}
+		graph.Add(entry)
 	}
 
 	for len(wireQueue) > 0 {

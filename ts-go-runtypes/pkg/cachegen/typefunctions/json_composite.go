@@ -123,9 +123,13 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 
 	typed := opts.EmitMode.EmitsTypes()
 	isVoid := runType != nil && runType.Kind == reflection.KindVoid
+	encodeOp, decodeOp := "prepareForJsonClone", "restoreFromJsonClone"
+	if composite.Strategy == "compact" {
+		encodeOp, decodeOp = "compactForJson", "compactFromJson"
+	}
 	hasWire := runType != nil && !isVoid && runType.Kind != reflection.KindUndefined &&
-		!primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
-		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
+		!primitiveThrows(rendered, encodeOp, optionNames, runType.ID) &&
+		!primitiveThrows(rendered, decodeOp, optionNames, runType.ID)
 	// A root whose primitive always throws (a non-data root) types its lookup `=> never`, not a wire it never writes.
 	throwRoot := false
 	if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
@@ -271,7 +275,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		} else if voidRoot {
 			// scriptc refuses to read a void-typed call's result; a void root's primitives return undefined.
 			lookupType = lookupType[:strings.LastIndex(lookupType, " => ")] + " => undefined"
-		} else if !hasWire && primOp == "prepareForJsonClone" && !wrapRoot {
+		} else if !hasWire && (primOp == "prepareForJsonClone" || primOp == "compactForJson") && !wrapRoot {
 			lookupType = "(v: any, ...rest: any[]) => unknown"
 		}
 		ctx = append(ctx, "const "+name+" = utl.getRT"+tsAnnIf(typed, "<"+lookupType+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
@@ -307,6 +311,9 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 			return looseRead(untypedVar, primOp)
 		}
 		wireType := WireTypeRef(id)
+		if familyWireForm(tag) == wireCompact {
+			wireType = CompactTypeRef(id)
+		}
 		parsed := "let w" + tsAnnIf(typed, ": "+wireType) + ";try{w = JSON.parse(s)" + tsAnnIf(typed, " as "+wireType) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"
 		// A noop primitive leaves no deps, so the composite is already the native-JSON noop and never gets here.
 		resolveWith(typedVar, primOp, typedWireOptions(optionNames))

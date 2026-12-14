@@ -263,9 +263,10 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
         const bothModules = filesUnder(path.join(base, 'both', 'types'), '.js');
         const typedModules = filesUnder(typesDir, '.ts');
         expect(bothModules.length).toBeGreaterThan(5);
+        const isTypeModule = (name: string) => name.startsWith('t/') || name.startsWith('w/') || name.startsWith('c/');
         for (const name of typedModules) {
           const typedModule = fs.readFileSync(path.join(typesDir, name), 'utf8');
-          if (name.startsWith('t/') || name.startsWith('w/')) {
+          if (isTypeModule(name)) {
             expect(typeModuleViolation(name, typedModule)).toBeNull();
             continue;
           }
@@ -275,7 +276,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
             stripParityViolation(name, typedModule, fs.readFileSync(path.join(base, 'both', 'types', twin), 'utf8'))
           ).toBeNull();
         }
-        expect(typedModules.filter((name) => !name.startsWith('t/') && !name.startsWith('w/')).length).toBe(bothModules.length);
+        expect(typedModules.filter((name) => !isTypeModule(name)).length).toBe(bothModules.length);
       } finally {
         fs.rmSync(base, {recursive: true, force: true});
       }

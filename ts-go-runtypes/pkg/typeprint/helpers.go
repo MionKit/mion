@@ -58,6 +58,12 @@ func WireModuleKey(typeID string) string { return "w:" + typeID }
 // WireModuleID reads a wire placeholder key back to its node id, false for any other key.
 func WireModuleID(key string) (string, bool) { return strings.CutPrefix(key, "w:") }
 
+// CompactModuleKey is the placeholder key a compact wire type module gives a referenced child node.
+func CompactModuleKey(typeID string) string { return "c:" + typeID }
+
+// CompactModuleID reads a compact wire placeholder key back to its node id, false for any other key.
+func CompactModuleID(key string) (string, bool) { return strings.CutPrefix(key, "c:") }
+
 // ReferenceWorthy: atoms inline, or an aliased `string` would make every structurally-equal string a name reference.
 func ReferenceWorthy(n *reflection.RunType) bool {
 	switch n.Kind {

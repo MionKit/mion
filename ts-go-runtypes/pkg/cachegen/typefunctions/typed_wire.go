@@ -50,12 +50,27 @@ func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 	if isBrandedPrimitive(resolved) {
 		return TypeRef(resolved.ID)
 	}
-	// W_<id> is the clone wire; compact writes objects as positional arrays, so it has no W_<id> to cast to.
-	switch ctx.walker.Emitter.(type) {
-	case CompactForJsonEmitter, CompactFromJsonEmitter:
+	// A plain compact decode reads an untyped wire, so it has no C_<id> to cast to.
+	if ctx.wireForm() == wireCompact && ctx.walker.FamilyTag != "cj" && !ctx.TypedInput() {
 		return ""
 	}
-	return WireTypeRef(resolved.ID)
+	return ctx.wireTypeRef(resolved.ID)
+}
+
+// wireForm is the wire this walk reads or writes: compact for the compact families, keyed otherwise.
+func (ctx *EmitContext) wireForm() wireForm {
+	if ctx.walker == nil {
+		return wireKeyed
+	}
+	return familyWireForm(ctx.walker.FamilyTag)
+}
+
+// wireTypeRef names typeID's wire type in this walk's wire form: W_<id> or C_<id>.
+func (ctx *EmitContext) wireTypeRef(typeID string) string {
+	if ctx.wireForm() == wireCompact {
+		return CompactTypeRef(typeID)
+	}
+	return WireTypeRef(typeID)
 }
 
 // asWire casts expr to ref's wire type in TS only; JS keeps expr byte for byte.
@@ -218,7 +233,7 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 			return emitTypedWireUnionRestoreArms(ctx, v, layout)
 		}
 		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
-			return emitUnionRestoreFromJsonClone(rt, ctx, tmp)
+			return emitUnionRestoreFromJsonCloneLayout(rt, ctx, tmp, wireUnionOf(rt, ctx, ctx.wireForm()))
 		})
 
 	default:
@@ -234,6 +249,9 @@ func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v
 		return emitTypedWireObjectRestore(rt, ctx, v)
 	}
 	return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
+		if ctx.wireForm() == wireCompact {
+			return wrapRestoreWithClassSerializer(rt, ctx, tmp, emitObjectCompactFromJson(rt, ctx, tmp))
+		}
 		return wrapRestoreWithClassSerializer(rt, ctx, tmp, emitObjectRestoreFromJsonClone(rt, ctx, tmp))
 	})
 }
@@ -248,6 +266,9 @@ func typedClassResult(rt *reflection.RunType, ctx *EmitContext, rVar string) str
 func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
+	}
+	if ctx.wireForm() == wireCompact && !wireCompactKeyed(rt, ctx) {
+		return emitTypedCompactObjectRestore(rt, ctx, v)
 	}
 	reportIndexDrops(rt, ctx)
 	signatures := liveIndexSignatures(rt, ctx)
@@ -797,7 +818,7 @@ func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
 func emitTypedWireUnionParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
 	guards := make([]string, 0, len(rt.Children))
 	// A union the encoder wraps travels as `[index, value]`, even when every arm is a scalar.
-	allScalar := len(rt.Children) > 0 && !wireUnionOf(rt, ctx, wireKeyed).AtomicNeedsTuple
+	allScalar := len(rt.Children) > 0 && !wireUnionOf(rt, ctx, ctx.wireForm()).AtomicNeedsTuple
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
 		guard, ok := typedWireScalarGuard(member, v)
@@ -821,8 +842,16 @@ func emitTypedWireUnionParse(rt *reflection.RunType, ctx *EmitContext, v string)
 		return emitTypedWireUnionParseArms(rt, ctx, v, layout)
 	}
 	return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
-		return emitUnionParse(rt, ctx, tmp, parseStrategyClone)
+		return emitUnionParse(rt, ctx, tmp, ctx.typedParseStrategy())
 	})
+}
+
+// typedParseStrategy is the plain parse a typed-input parse falls back to: the one over its own wire.
+func (ctx *EmitContext) typedParseStrategy() parseStrategy {
+	if ctx.wireForm() == wireCompact {
+		return parseStrategyCompact
+	}
+	return parseStrategyClone
 }
 
 // wireVar names the wire string the error reports, since biVar holds the converted bigint.
@@ -873,7 +902,7 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 		}
 		if registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
-				return wrapParseWithClassSerializer(rt, ctx, tmp, emitObjectParse(rt, ctx, tmp, parseStrategyClone, compileParseChild))
+				return wrapParseWithClassSerializer(rt, ctx, tmp, emitObjectParse(rt, ctx, tmp, ctx.typedParseStrategy(), compileParseChild))
 			})
 		}
 		return emitTypedWireObjectParse(rt, ctx, v)
@@ -885,6 +914,9 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
 	if isCallableValue(rt, ctx) {
 		return "", "", false
+	}
+	if ctx.wireForm() == wireCompact && !wireCompactKeyed(rt, ctx) {
+		return emitTypedCompactObjectParse(rt, ctx, v)
 	}
 	reportIndexDrops(rt, ctx)
 	signatures := liveIndexSignatures(rt, ctx)

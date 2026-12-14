@@ -44,14 +44,14 @@ export const decodeMutate = createJsonDecoderFn<{link: URL}>(undefined, {strateg
 export const decodeClone = createJsonDecoderFn<{link: URL}>();
 export const decodeCompact = createJsonDecoderFn<{link: URL}>(undefined, {strategy: 'compact'});
 `)
-	for _, family := range []string{"restoreFromJsonMutate", "compactFromJson"} {
-		// The entry body is a quoted string, so its quotes are escaped.
-		assertFamilyContains(t, response, family, `=== \'string\' ? new URL(`)
-	}
-	// The clone composite reads the typed-input rjs: a non-string throws the parse error before `new URL`.
-	want := `if (typeof v.link === \'string\') return new URL(v.link);throw utl.invalid(`
-	if source := typedInputEntrySources(response, "restoreFromJsonClone"); !strings.Contains(source, want) {
-		t.Fatalf("typed-input restoreFromJsonClone missing %q:\n%s", want, source)
+	// The entry body is a quoted string, so its quotes are escaped.
+	assertFamilyContains(t, response, "restoreFromJsonMutate", `=== \'string\' ? new URL(`)
+	// The clone and compact composites read the typed-input restore: a non-string throws the parse error before `new URL`.
+	for family, link := range map[string]string{"restoreFromJsonClone": "v.link", "compactFromJson": "v[0]"} {
+		want := `if (typeof ` + link + ` === \'string\') return new URL(` + link + `);throw utl.invalid(`
+		if source := typedInputEntrySources(response, family); !strings.Contains(source, want) {
+			t.Fatalf("typed-input %s missing %q:\n%s", family, want, source)
+		}
 	}
 }
 

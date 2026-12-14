@@ -260,7 +260,8 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 		}
 	}
 	for name := range typed {
-		if _, ok := both[name]; !ok && !strings.HasPrefix(name, constants.TypeModuleDir+"/") && !strings.HasPrefix(name, constants.WireTypeModuleDir+"/") {
+		if _, ok := both[name]; !ok && !strings.HasPrefix(name, constants.TypeModuleDir+"/") && !strings.HasPrefix(name, constants.WireTypeModuleDir+"/") &&
+			!strings.HasPrefix(name, constants.CompactTypeModuleDir+"/") {
 			t.Errorf("ts mode rendered %q, which both does not", name)
 		}
 	}

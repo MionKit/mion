@@ -30,6 +30,9 @@ func (CompactFromJsonEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // EmitDependencyCall captures the child's return into the accessor so a rebound object propagates.
 func (CompactFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+	if ctx.TypedInput() {
+		return ctx.emitDepCall(childID, ctx.Vλl, "")
+	}
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
@@ -53,6 +56,9 @@ func (CompactFromJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContex
 func (CompactFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
+	}
+	if ctx.TypedInput() {
+		return emitTypedWireRestore(rt, ctx, ctx.Vλl)
 	}
 	v := ctx.Vλl
 	switch rt.Kind {

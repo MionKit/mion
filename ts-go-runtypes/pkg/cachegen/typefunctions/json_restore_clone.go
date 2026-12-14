@@ -121,7 +121,7 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 		return false
 	}
 	switch ctx.walker.FamilyTag {
-	case "rjs", "prs", "prst", "pruk", "prc", "prck":
+	case "rjs", "prs", "prst", "pruk", "cjr", "prc", "prck":
 	default:
 		return false
 	}

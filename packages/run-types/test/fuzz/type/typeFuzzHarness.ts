@@ -67,7 +67,7 @@ export function writeTypedModule(dir: string, name: string, code: string): strin
   const file = path.join(dir, `${name}.ts`);
   mkdirSync(path.dirname(file), {recursive: true});
   writeFileSync(file, onDisk(name, code));
-  if (name.startsWith('t/') || name.startsWith('w/')) return null;
+  if (name.startsWith('t/') || name.startsWith('w/') || name.startsWith('c/')) return null;
   return stripTypeScript(code)
     .replace(/^import type [^\n]*\n/gm, '')
     .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');

@@ -79,7 +79,7 @@ func (emitter ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Cod
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	if ctx.TypedInput() && emitter.strategy == parseStrategyClone {
+	if ctx.TypedInput() && emitter.strategy != parseStrategyMutate {
 		return emitTypedWireParse(rt, ctx)
 	}
 	base := emitParseKind(rt, ctx, emitter.strategy, compileParseChild)
