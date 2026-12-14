@@ -21,13 +21,18 @@ import (
 // classSerializerRegFnKey is the fn key of registerClassSerializer's trailing marker.
 const classSerializerRegFnKey = "classSerializerReg"
 
-// pendingClassReg is a registration read on a pool checker; commitPending gives serializeType its id.
+// genericClassProblem is the ImportProblem of a generic class: one registration covers several wire types.
+const genericClassProblem = "it is generic, so one registration covers several types"
+
+// pendingClassReg is a registration read on a pool checker; commitPending gives serializeType and classType their ids.
 type pendingClassReg struct {
 	reg           protocol.ClassRegistration
 	serializeType *checker.Type
+	classType     *checker.Type
 }
 
-// readClassRegistration reads a `registerClassSerializer(cls, handler?)` call for scriptc's typed class arm.
+// readClassRegistration reads a `registerClassSerializer(cls, handler?)` call: scriptc's typed class arm, every
+// target's wire type.
 func (state scanState) readClassRegistration(file string, call *ast.Node) (*pendingClassReg, []diagnostics.Diagnostic) {
 	arguments := call.Arguments()
 	if len(arguments) == 0 {
@@ -95,7 +100,7 @@ func (state scanState) readHandler(handlerArg *ast.Node, pending *pendingClassRe
 	}
 }
 
-// serializeReturnType is nil for an `any` / `unknown` or unreadable return, so its wire prints `unknown`.
+// serializeReturnType is nil for an `any` / `unknown` or unreadable return, so its wire prints `any`.
 func (state scanState) serializeReturnType(property *ast.Symbol) *checker.Type {
 	propertyType := checker.Checker_GetNonNullableType(state.scanChecker, state.scanChecker.GetTypeOfSymbol(property))
 	signatures := state.scanChecker.GetSignaturesOfType(propertyType, checker.SignatureKindCall)
@@ -130,7 +135,7 @@ func (state scanState) classImport(clsArg *ast.Node) (from, name, problem string
 		return "", "", "it is not declared with a class statement"
 	}
 	if target.ValueDeclaration.AsClassDeclaration().TypeParameters != nil {
-		return "", "", "it is generic, so one registration covers several types"
+		return "", "", genericClassProblem
 	}
 	if ast.IsPropertyAccessExpression(clsArg) {
 		if module := state.namespaceImportModule(clsArg.AsPropertyAccessExpression().Expression); module != "" {
@@ -286,6 +291,33 @@ func (sess *Session) firstClassRegs() map[string]protocol.Site {
 		first[site.ID] = site
 	}
 	return first
+}
+
+// classWires maps each class a `serialize` handler writes to what it returns, on every target: "" prints `any`.
+// The class's first registration decides, as it shapes scriptc's typed handler.
+func (sess *Session) classWires() map[string]string {
+	first := map[string]protocol.Site{}
+	for _, site := range sess.sites {
+		registration := site.ClassReg
+		if registration == nil {
+			continue
+		}
+		if seen, ok := first[registration.ClassID]; ok && !regSiteBefore(site, seen) {
+			continue
+		}
+		first[registration.ClassID] = site
+	}
+	var wires map[string]string
+	for classID, site := range first {
+		if !site.ClassReg.HasSerialize {
+			continue
+		}
+		if wires == nil {
+			wires = map[string]string{}
+		}
+		wires[classID] = site.ClassReg.SerializeID
+	}
+	return wires
 }
 
 func regSiteBefore(a, b protocol.Site) bool {

@@ -215,8 +215,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			continue
 		}
 		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
-		registration, registered := opts.ClassRegistrations[typeID]
-		if (registered && registration.HasSerialize) || compactEqualsWire(typeID) {
+		if _, serialized := opts.ClassWires[typeID]; serialized || compactEqualsWire(typeID) {
 			// A handler's `serialize` owns the wire in both forms; an equal print reuses the clone module.
 			entry.WireTypeImports = []string{typeID}
 			entry.TypeText = typefunctions.WireTypeRef(typeID)
@@ -247,10 +246,10 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		}
 		wire := wires.print(typeID)
 		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
-		if registration, registered := opts.ClassRegistrations[typeID]; registered && registration.HasSerialize {
-			// The handler owns the wire: what `serialize` returns, `unknown` when that is unreadable.
-			entry.TypeText = "unknown"
-			if serializeID := registration.SerializeID; serializeID != "" && resolve(serializeID) != nil && wires.printable(serializeID) {
+		if serializeID, serialized := opts.ClassWires[typeID]; serialized {
+			// The handler owns the wire: what `serialize` returns, `any` when that can't be printed.
+			entry.TypeText = "any"
+			if serializeID != "" && resolve(serializeID) != nil && wires.printable(serializeID) {
 				entry.WireTypeImports = []string{serializeID}
 				entry.TypeText = typefunctions.WireTypeRef(serializeID)
 				wireQueue = append(wireQueue, serializeID)

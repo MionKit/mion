@@ -201,17 +201,88 @@ const moneySerializeUnknown = `export class Money { constructor(public cents: nu
 registerClassSerializer(Money, {serialize: (money: Money): unknown => money.cents, deserialize: (wire) => new Money(wire as number)});
 `
 
-func TestScriptcClassReg_SerializeUnknown_Static(t *testing.T) {
-	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneySerializeUnknown + "export const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n"}, constants.TargetScriptc)
+// assertWireAny: an untyped serialize prints the class's wire `any`, with a warning at the registration under scriptc only.
+func assertWireAny(t *testing.T, resp protocol.Response, warns bool) {
+	t.Helper()
 	if reg := classRegistration(t, resp); reg.SerializeID != "" || !reg.HasSerialize {
 		t.Fatalf("want an untyped serialize, got %+v", reg)
 	}
-	assertContains(t, classModule(t, resp, "w/"), "= unknown")
+	assertContains(t, classModule(t, resp, "w/"), "= any")
+	want := 0
+	if warns {
+		want = 1
+	}
+	if got := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerScriptcClassWireAny); len(got) != want {
+		t.Fatalf("want %d %s, got %+v", want, diagnostics.CodeMarkerScriptcClassWireAny, resp.Diagnostics)
+	}
+}
+
+func TestScriptcClassReg_SerializeUnknown_Static(t *testing.T) {
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneySerializeUnknown + "export const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n"}, constants.TargetScriptc)
+	assertWireAny(t, resp, true)
 }
 
 func TestScriptcClassReg_SerializeUnknown_Reflect(t *testing.T) {
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + moneySerializeUnknown + "const money = new Money(5);\nexport const dec = createJsonDecoderFn(money);\nexport const id = getRunTypeId(money);\n"}, constants.TargetScriptc)
-	assertContains(t, classModule(t, resp, "w/"), "= unknown")
+	assertWireAny(t, resp, true)
+}
+
+// scanTypedJS scans under target js with typed modules, which hold the wire types.
+func scanTypedJS(t *testing.T, entry string) protocol.Response {
+	t.Helper()
+	return scanFilesWith(t, map[string]string{"entry.ts": entry}, constants.TargetJS, func(opts *resolver.Options) {
+		opts.EmitMode = constants.EmitTS
+	})
+}
+
+// assertNodeSerializeWire: off scriptc the class's wire is still what serialize returns, and nothing else changes.
+func assertNodeSerializeWire(t *testing.T, use string) {
+	t.Helper()
+	resp := scanTypedJS(t, classRegImports+moneySerialize+"export const enc = createJsonEncoderFn<Money>();\n"+use)
+	reg := classRegistration(t, resp)
+	if reg.SerializeID == "" || reg.ClassID == "" {
+		t.Fatalf("want a typed serialize return, got %+v", reg)
+	}
+	assertContains(t, resp.EntryModules["w/"+reg.ClassID], "= W_"+reg.SerializeID)
+	for key := range resp.EntryModules {
+		if strings.HasPrefix(key, "h/") {
+			t.Errorf("unexpected handler module %s", key)
+		}
+	}
+	if len(resp.Replacements) != 0 && strings.Contains(resp.Replacements[0].Text, "__rtcsReg_") {
+		t.Errorf("unexpected rewrite %+v", resp.Replacements)
+	}
+}
+
+func TestClassWire_OffScriptcSerialize_Static(t *testing.T) {
+	assertNodeSerializeWire(t, "export const id = getRunTypeId<Money>();\n")
+}
+
+func TestClassWire_OffScriptcSerialize_Reflect(t *testing.T) {
+	assertNodeSerializeWire(t, "const money = new Money(5);\nexport const id = getRunTypeId(money);\n")
+}
+
+func TestClassWire_OffScriptcSerializeUnknown_Static(t *testing.T) {
+	resp := scanTypedJS(t, classRegImports+moneySerializeUnknown+"export const enc = createJsonEncoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n")
+	assertWireAny(t, resp, false)
+}
+
+func TestClassWire_OffScriptcSerializeUnknown_Reflect(t *testing.T) {
+	resp := scanTypedJS(t, classRegImports+moneySerializeUnknown+"const money = new Money(5);\nexport const enc = createJsonEncoderFn(money);\nexport const id = getRunTypeId(money);\n")
+	assertWireAny(t, resp, false)
+}
+
+// A generic class's serialize has no one wire type: off scriptc the instantiation it registers prints `any`.
+const boxGenericSerialize = "export class Box<T> { value?: T; }\nregisterClassSerializer<Box<string>>(Box, {serialize: (box: Box<string>): string => box.value ?? ''});\n"
+
+func TestClassWire_OffScriptcGeneric_Static(t *testing.T) {
+	resp := scanTypedJS(t, classRegImports+boxGenericSerialize+"export const enc = createJsonEncoderFn<Box<string>>();\n"+staticUse("Box<string>"))
+	assertContains(t, resp.EntryModules["w/"+classRegSite(t, resp).ID], "= any")
+}
+
+func TestClassWire_OffScriptcGeneric_Reflect(t *testing.T) {
+	resp := scanTypedJS(t, classRegImports+boxGenericSerialize+"const box = new Box<string>();\nexport const enc = createJsonEncoderFn(box);\nexport const id = getRunTypeId(box);\n")
+	assertContains(t, resp.EntryModules["w/"+classRegSite(t, resp).ID], "= any")
 }
 
 // staticUse / reflectUse are the two getRunTypeId call shapes over a class, per the Marker test coverage rule.

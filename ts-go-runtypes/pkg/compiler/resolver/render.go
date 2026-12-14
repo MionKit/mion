@@ -48,6 +48,7 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		FixedTuples:        sess.opts.FixedTuples,
 		Profile:            sess.profile,
 		ClassRegistrations: sess.classRegistrations(),
+		ClassWires:         sess.classWires(),
 		PlainStringifyIDs:  sess.scriptcPlainStringifyIDs(),
 		PatternGenFailures: sess.patternGenFailures,
 		RefTable:           sess.fullRefTable(),

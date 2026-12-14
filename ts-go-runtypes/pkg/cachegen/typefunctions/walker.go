@@ -207,6 +207,8 @@ type Walker struct {
 	MaxUnknownKeys int
 	// ClassRegistrations mirrors RenderOpts.ClassRegistrations, read through EmitContext.ClassRegistration.
 	ClassRegistrations map[string]ClassRegistration
+	// ClassWires mirrors RenderOpts.ClassWires.
+	ClassWires map[string]string
 	// FixedTuples mirrors RenderOpts.FixedTuples, read through EmitContext.FixedTuples.
 	FixedTuples bool
 	// Profile mirrors RenderOpts.Profile, read through EmitContext.Profile.
@@ -780,7 +782,7 @@ func (w *Walker) useLooseInner() bool {
 	spreadWire := untypedSpreadWire(w.Profile, w.FixedTuples, w.RootType, w.RefTable)
 	if w.FamilyTag == "pjs" || w.FamilyTag == "cj" {
 		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node)
+			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node) || w.registrySerializedClass(node)
 		}) {
 			return true
 		}
@@ -902,6 +904,16 @@ func (w *Walker) argsList(includeDefaults bool) string {
 		}
 	}
 	return strings.Join(parts, ",")
+}
+
+// registrySerializedClass: off static class handlers, a class whose `serialize` writes W_ still keeps the run-time
+// registry's structural fallback, which W_ does not type.
+func (w *Walker) registrySerializedClass(node *reflection.RunType) bool {
+	if w.Profile.StaticClassHandlers() || node.Kind != reflection.KindClass {
+		return false
+	}
+	_, ok := w.ClassWires[node.ID]
+	return ok
 }
 
 // innerResultAnn is the inner declaration's return-type annotation, empty unless typed.

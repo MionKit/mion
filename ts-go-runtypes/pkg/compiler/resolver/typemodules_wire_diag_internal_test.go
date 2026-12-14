@@ -120,7 +120,7 @@ func TestAddTypeModules_CompactRegisteredClasses(t *testing.T) {
 	addTypeModules(graph, resolve, typefunctions.RenderOpts{DiagSink: &sink, ClassRegistrations: map[string]typefunctions.ClassRegistration{
 		"ser":   {HasSerialize: true, SerializeID: "str", TypeImport: "import type {Ser as C_ser} from '../ser.ts';"},
 		"plain": {TypeImport: "import type {Plain as C_plain} from '../plain.ts';"},
-	}})
+	}, ClassWires: map[string]string{"ser": "str"}})
 	if len(sink) != 0 {
 		t.Fatalf("no diagnostics expected, got %+v", sink)
 	}

@@ -545,6 +545,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['class', 'first'],
   },
+  'marker-scriptc-class-wire-any': {
+    headline:
+      "`registerClassSerializer({class})` has a `serialize` whose return type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
+    level: 'warning',
+    family: 'marker',
+    slots: ['class'],
+  },
   'marker-scriptc-mutate-strategy': {
     headline:
       "`strategy: 'mutate'` on `{factory}` is not supported when `target` is `'scriptc'`: use the default `'clone'` strategy (or `'compact'`) instead.",

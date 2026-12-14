@@ -261,6 +261,9 @@
     "class",
     "first"
   ],
+  "marker-scriptc-class-wire-any": [
+    "class"
+  ],
   "marker-scriptc-mutate-strategy": [
     "factory"
   ],

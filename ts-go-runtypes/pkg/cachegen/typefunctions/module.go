@@ -69,6 +69,8 @@ type RenderOpts struct {
 	Profile target.Profile
 	// ClassRegistrations are the registered classes by type id, scriptc only; read through EmitContext.ClassRegistration.
 	ClassRegistrations map[string]ClassRegistration
+	// ClassWires maps each class a `serialize` handler writes to what it returns, on every target: "" prints `any`.
+	ClassWires map[string]string
 	// PlainStringifyIDs: roots no optional function member flows into skip the `unknown` cast (scriptc_stringify.go).
 	PlainStringifyIDs map[string]bool
 	// ProvenanceSites maps an entry (ProvenanceKey) to the sites whose TYPE reaches it, as throw messages and pure-fn deps name.
@@ -591,7 +593,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// The armed circular variant shares the PLAIN basename with a different body, so it must never touch that cache.
 	cacheTag := settings.Tag
 	// A program's class registrations reshape bodies the (id, tag) key cannot tell apart, so they bypass the disk cache.
-	diskCacheable := !rejectCircular && variantSuffix == "" && len(opts.ClassRegistrations) == 0
+	diskCacheable := !rejectCircular && variantSuffix == "" && len(opts.ClassRegistrations) == 0 && len(opts.ClassWires) == 0
 	if diskCacheable {
 		if cached, ok := tryReadCachedEntry(runType, settings, cacheTag, innerPrefix, opts); ok {
 			// CrossFamilyRefs and IsNoop are persisted, so a hit returns what a fresh walk would.
@@ -638,6 +640,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.FixedTuples = opts.FixedTuples
 	walker.Profile = opts.Profile
 	walker.ClassRegistrations = opts.ClassRegistrations
+	walker.ClassWires = opts.ClassWires
 	provenanceKey := ProvenanceKey(runType.ID, settings.Tag)
 	if opts.ProvenanceSites != nil {
 		walker.rootProvenance = opts.ProvenanceSites[provenanceKey]

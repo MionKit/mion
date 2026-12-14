@@ -252,7 +252,7 @@ type Site struct {
 	MockSeed string `json:"-"`
 	// DataOnlyDepth is the call's resolved `DataOnly<T, D>` depth, 0 when it returns none; it bounds the non-data walk.
 	DataOnlyDepth int `json:"-"`
-	// ClassReg is a `registerClassSerializer` site's registration, scriptc only. Resolver-internal and never serialized.
+	// ClassReg is a `registerClassSerializer` site's registration. Resolver-internal and never serialized.
 	ClassReg *ClassRegistration `json:"-"`
 }
 
@@ -267,6 +267,8 @@ type ClassRegistration struct {
 	ClassText string
 	// SerializeID is the type id of what `serialize` returns, "" when it has none or returns `unknown` / `any`.
 	SerializeID string
+	// ClassID is the type id of the registered class's instance type, which the wire type is printed for.
+	ClassID string
 	// ImportFrom (absolute source path or package specifier) and ImportName (or "default") are "" when ImportProblem is set.
 	ImportFrom string
 	ImportName string
