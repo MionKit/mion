@@ -512,11 +512,12 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 	return RTCode{Code: b.String(), Type: CodeRB}
 }
 
-// keyedWriteReorders reports whether rt's keyed wire writes an optional member after a required one declared below it,
-// an order a typed object loses (keyed-write-order). A target refusing dynamic code keeps the typed object and its order.
+// keyedWriteReorders reports whether rt's keyed compact wire writes an optional member after a required one declared
+// below it, an order a typed object loses (keyed-write-order). Clone, and a target refusing dynamic code, keep the typed
+// object and its order: a dynamic one would cost strict builds the static tier, where compact had none to lose.
 func keyedWriteReorders(rt *reflection.RunType, ctx *EmitContext) bool {
 	w := ctx.walker
-	if w == nil || !w.Typed || (w.FamilyTag != "pjs" && w.FamilyTag != "cj") ||
+	if w == nil || !w.Typed || w.FamilyTag != "cj" ||
 		!ctx.Profile().LooseReorderedKeyedWrites() || ctx.Profile().RefusesDynamicRoots() {
 		return false
 	}

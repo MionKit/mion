@@ -965,9 +965,9 @@ func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
 	}
 }
 
-// keyed-write-order: scriptc writes a typed object's keys in its type's order, so an encoder writing an optional member
-// after a required one declared below it builds an any _r, which keeps the order its keys are set in. The same keys in
-// write order, or the scriptc target, which refuses dynamic code, keep the typed _r. The body stays typed either way.
+// keyed-write-order: scriptc writes a typed object's keys in its type's order, so a compact encoder writing an optional
+// member after a required one declared below it builds an any _r, which keeps the order its keys are set in. The same
+// keys in write order, clone, and the scriptc target keep the typed _r. The body stays typed either way.
 func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 	prop := func(name, ref string, optional bool) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
@@ -983,7 +983,7 @@ func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 				code, _, _ := walker.Compile()
 				ts := TsText(code)
 				want := "const _r: " + familyWireTypeRef(tag, id) + "={b:v.b};"
-				if reorders && !scriptcTarget {
+				if reorders && !scriptcTarget && tag == "cj" {
 					want = "const _r: any={b:v.b as any};"
 				}
 				if !strings.Contains(ts, want) || walker.useLooseInner() {

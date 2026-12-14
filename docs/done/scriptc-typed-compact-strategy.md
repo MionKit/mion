@@ -130,10 +130,11 @@ Landed (checked 2026-12-14): `typeprint.Generator` (`ts-go-runtypes/pkg/typeprin
   - Node: a wrong-shaped compact input now throws the parse error clone already throws (`jdCO`, `jpCO` read
     `JSON.parse(s) as C_<id>` through `typedParseBody` on every target).
   - scriptc bug 17 (`keyed-write-order`), found by CI: a typed object's `JSON.stringify` follows its type's key
-    order, not the order keys were set. A keyed `cj` or `pjs` writing an optional member declared above a required
-    one builds that object dynamic (`_r: any`) where dynamic code runs, so the wire keeps Node's order.
-    `target: 'scriptc'` keeps the typed object and writes declaration order, listed on the scriptc page. Clone had
-    it on `main` too.
+    order, not the order keys were set. A keyed `cj` writing an optional member declared above a required one builds
+    that object dynamic (`_r: any`) where dynamic code runs, as compact was before, so its wire keeps Node's order.
+    `target: 'scriptc'` keeps the typed object and writes declaration order. Clone (`pjs`) has the same order on
+    `main` and keeps it: a dynamic object there would raise the strict benchmark's dynamic-tier pin. Both are rows
+    of the scriptc page's waiting table.
 - Soak (2026-12-14): typed-emit lane, 20 minutes (`MION_FUZZ_TYPEDEMIT_SOAK_MS=1200000`), 1,481 types. Found and
   fixed here: a keyed object hoisted under an optional compact slot read its parent without `!` (seed 4283264673);
   a `Set` of a branded string restored through `new Set(v)`, which TS refuses as `T_<id>`, in clone and compact
