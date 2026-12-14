@@ -172,8 +172,7 @@ function assertionsUnions() {
   // A merged key with several declared types, one not JSON-natural, wraps each value as `[index, value]`.
   type Merged = {a: Date | number} | {a: string};
   type _subWrap = Expect<Same<JSONShape<Merged>, [-1, {a: [number, [number, string] | [number, number]] | [number, string]}]>>;
-  // A union holding an object type and `null` round-trips raw; a type can not tell a named class, which wraps, from an
-  // object type, so it reads as either wire.
+  // An object type or `null` round-trips raw, but a type can not tell it from a named class, which wraps: either wire.
   type _objNull = Expect<
     Same<JSONShape<{b: string} | null>, {b: string} | null | [number, null] | [number, {b: string}] | [-1, {b: string}]>
   >;

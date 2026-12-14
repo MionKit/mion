@@ -1,4 +1,4 @@
-// wireTypesEveryNode.test.ts over what the scriptc target refuses: the `any` and `unknown` rows, a serialized class, and mutate.
+// wireTypesEveryNode.test.ts over what scriptc refuses: the `any` / `unknown` rows, a serialized class, and mutate.
 import {describe, expect, it} from 'vitest';
 import {expectRoundTrip} from './wireRow.ts';
 import {allWireRows, looseWireRows, mutatePairs, symbolsOnlyFactories} from './wireTypesEveryNodeJs.rows.ts';

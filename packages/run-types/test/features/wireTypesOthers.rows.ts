@@ -1,5 +1,5 @@
-// The others group, apart from wireTypesEveryNode.rows.ts: tuples, records, Map / Set, Date and an intersection, with
-// their own strict scriptc pin. The kinds scriptc can not compile yet live in wireTypesEveryNodeJs.rows.ts.
+// Apart from wireTypesEveryNode.rows.ts for their own strict scriptc pin.
+// The kinds scriptc can not compile yet live in wireTypesEveryNodeJs.rows.ts.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 import {row, type WireRow} from './wireRow.ts';
 

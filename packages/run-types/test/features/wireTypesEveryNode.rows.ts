@@ -1,5 +1,5 @@
-// One row per type node kind: the samples, every JSON strategy's prepare/restore pair and both getRunTypeId shapes.
-// wireTypesEveryNode.test.ts runs the round trip, wireTypesEveryNode.integration.test.ts type checks the wire text.
+// One row per type node kind. wireTypesEveryNode.test.ts runs the round trip,
+// wireTypesEveryNode.integration.test.ts type checks the wire text.
 // wireTypesEveryNodeJs.rows.ts holds the rows the scriptc target refuses.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 import {Color, row, type WireRow} from './wireRow.ts';

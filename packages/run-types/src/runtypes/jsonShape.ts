@@ -198,10 +198,8 @@ type JSONShapeEitherTuple<Short, Fixed> = [Short] extends [Fixed]
     : Short | Fixed
   : Short | Fixed;
 
-/** The Go flat union layout (union_flat_layout.go): raw when every member round-trips raw, else every member wraps,
- *  an atomic one as `[index, value]`, the objects merged into one `[-1, merged]`. A type can not read the member index,
- *  so it is `number`. A named class member wraps the union, and a type can not tell a class from an object type: a raw
- *  union holding an object type is spelled as either wire. **/
+/** Go's flat union layout (union_flat_layout.go); the member index is `number`: a type can not read member order.
+ *  A raw union holding an object type is either wire: a type can not tell it from a named class, which wraps. **/
 type JSONShapeUnion<T, Depth extends number> =
   JSONShapeIsUnion<T> extends false
     ? JSONShapeNode<T, Depth>
@@ -333,7 +331,7 @@ type JSONShapeKeep<V> = unknown extends V
     ? false
     : true;
 
-/** A key's place on the keyed wire: dropped, optional (declared `?`, or any / unknown, which may be `undefined`) or required. **/
+/** Any / unknown is optional on the keyed wire: it may be `undefined`, whose key JSON drops. **/
 type JSONShapeFieldKey<T, K extends keyof T> = K extends symbol
   ? 'drop'
   : JSONShapeIsIndexKey<K> extends true
@@ -383,8 +381,7 @@ type JSONShapeIndex<T, Depth extends number, I = JSONShapeIndexKeys<T>> = [I] ex
           | (I extends number ? never : JSONShapeFieldWires<T, Depth>);
       };
 
-/** The keyed object wire (json_wire_type.go ObjectLiteral): symbol keys and non-data values drop, a key only holding
- *  `undefined` drops, a declared optional key drops `undefined` from its value first. **/
+/** The keyed object wire, twin of json_wire_type.go ObjectLiteral. **/
 type JSONShapeObject<T, Depth extends number> = JSONShapeFlat<
   {[K in keyof T as JSONShapeFieldKey<T, K> extends 'req' ? K : never]: JSONShape<T[K], _JSONShapeDepth[Depth]>} & {
     [K in keyof T as JSONShapeFieldKey<T, K> extends 'opt' ? K : never]?: JSONShape<

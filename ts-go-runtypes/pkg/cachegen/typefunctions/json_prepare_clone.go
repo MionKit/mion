@@ -224,8 +224,7 @@ type safePropEmit struct {
 	// sibling is emitted only for a surviving candidate's values; a value from the stripped member
 	// (present but foreign-typed) omits the key (G4).
 	presenceGuard string
-	// dropUndefined: a required prop written in the literal whose key goes when it holds undefined, so later keys keep
-	// their place in the JSON text.
+	// dropUndefined: a required prop written in the literal, its key dropped when undefined, so later keys keep their place.
 	dropUndefined bool
 }
 

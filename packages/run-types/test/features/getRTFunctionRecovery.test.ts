@@ -97,8 +97,7 @@ describe('getRTFunction — recover JSON value-level primitives via an InjectTyp
     const prepareVoid = recoverClonePrepare<undefined>();
     const restoreVoid = recoverRestore<undefined>();
 
-    // The value-level primitives never throw on a root undefined; the caller owns
-    // the envelope, prepare writes the null JSON holds and restore maps it back to undefined.
+    // The value-level primitives never throw on a root undefined: the caller owns the envelope.
     expect(prepareVoid(undefined)).toBeNull();
     const wire = JSON.stringify([prepareVoid(undefined)]);
     expect(wire).toBe('[null]');
