@@ -26,6 +26,24 @@ func bindWireLocal(ref *reflection.RunType, varName string, ctx *EmitContext) st
 	return ctx.walker.tsAnn(" as " + typeRef)
 }
 
+// setWireLocalType types varName, a local a hoisted context fn may take as a param, as ref's wire type placed in
+// position (`%s[number]` for a Map entry). A ref with no wire name leaves the param to the fallback.
+func setWireLocalType(ref *reflection.RunType, varName, position string, ctx *EmitContext) {
+	if typeRef := wireTypeRefOf(ref, ctx); typeRef != "" {
+		ctx.walker.setLocalVarType(varName, strings.Replace(position, "%s", typeRef, 1))
+	}
+}
+
+// setTypeLocal types varName, a local a hoisted context fn may take as a param, as ref's T_<id>.
+func setTypeLocal(ref *reflection.RunType, varName string, ctx *EmitContext) {
+	if ctx.walker == nil {
+		return
+	}
+	if resolved := ctx.ResolveRef(ref); resolved != nil && resolved.ID != "" {
+		ctx.walker.setLocalVarType(varName, TypeRef(resolved.ID))
+	}
+}
+
 // wireTypeRefOf names ref's JSON wire type, "" outside a typed walk.
 func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 	resolved := ctx.ResolveRef(ref)
@@ -322,6 +340,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 	indexVar := ctx.NextLocalVar("e")
 	if isMap {
 		entryVar := ctx.NextLocalVar("me")
+		setWireLocalType(rt, entryVar, "%s[number]", ctx)
 		keyExpr := entryVar + "[0]"
 		valExpr := entryVar + "[1]"
 		if len(innerTypes) > 0 && innerTypes[0] != nil {
@@ -1021,6 +1040,9 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 	entryVar := ctx.NextLocalVar("me")
 	keyVar := ctx.NextLocalVar("mk")
 	valVar := ctx.NextLocalVar("mv")
+	setWireLocalType(rt, entryVar, "%s[number]", ctx)
+	setWireLocalType(rt, keyVar, "%s[number][0]", ctx)
+	setWireLocalType(rt, valVar, "%s[number][1]", ctx)
 	var keyPrologue, keyExpr, valPrologue, valExpr string
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
 		var ok bool
