@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: ready
 created: 2026-12-11
 ---
 
@@ -59,6 +59,9 @@ keep the change minimal, no other new behaviour.
 The TS type printer is split into one `typeprint.Generator` per output: one method per reflection kind (a missing
 kind fails the build), each wire generator next to its encoder and calling the encoder's own layout functions.
 Plan step 1 below is the compact wire generator on that interface, modelled on `CloneWireTypeGen`.
+
+Landed (checked 2026-12-14): `typeprint.Generator` (`ts-go-runtypes/pkg/typeprint/typeprint.go`) and
+`CloneWireTypeGen` (`typefunctions/json_wire_type.go`), so this todo is ready.
 
 ## Plan
 
