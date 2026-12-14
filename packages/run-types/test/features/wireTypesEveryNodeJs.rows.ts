@@ -37,6 +37,16 @@ const firstUnknown = [1, 'a'] as unknown;
 
 type TemplateIndex = {id?: string; [key: `x${string}`]: number};
 
+// A root with no data has no wire: its factories throw. Where a typed signature names it, its W_ prints `null` until
+// scriptc can lower `never[]` (TestTypedEmit_NonDataRootWireIsNull in the Go resolver pins that).
+export type SymbolsOnly = {s: symbol[]};
+export const symbolsOnlyFactories = [
+  // @mion-downgrade-error json-prepare-clone-all-members-skipped-root
+  () => createPrepareForJsonFn<SymbolsOnly>(),
+  // @mion-downgrade-error json-prepare-clone-all-members-skipped-root
+  () => createPrepareForJsonFn<SymbolsOnly>(undefined, {strategy: 'compact'}),
+];
+
 export const looseWireRows: WireRow[] = [
   row<any>({
     name: 'any',

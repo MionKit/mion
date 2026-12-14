@@ -1,7 +1,7 @@
 // wireTypesEveryNode.test.ts over what the scriptc target refuses: the `any` and `unknown` rows, a serialized class, and mutate.
 import {describe, expect, it} from 'vitest';
 import {wireRows} from './wireTypesEveryNode.rows.ts';
-import {looseWireRows, mutatePairs} from './wireTypesEveryNodeJs.rows.ts';
+import {looseWireRows, mutatePairs, symbolsOnlyFactories} from './wireTypesEveryNodeJs.rows.ts';
 import {treeRows} from './wireTypesTree.rows.ts';
 import {classRows} from './wireTypesClasses.rows.ts';
 
@@ -31,4 +31,8 @@ describe('wire types match the wire on every node kind, Node only', () => {
       });
     }
   );
+
+  it('a root with no data has no wire: its encoders throw', () => {
+    for (const factory of symbolsOnlyFactories) expect(factory).toThrow(/all-members-skipped-root/);
+  });
 });
