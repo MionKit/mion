@@ -123,14 +123,6 @@ describe('JSON restore arms rebuild only from the wire form', () => {
     expect(validateMerged(merged('["a",1704067200000,null]'))).toBe(false);
   });
 
-  // Same parse error as clone, same expected/got; only the path differs: the compact wire is an array, so it names the index.
-  it('the compact decoder throws the clone parse error, at the array index', () => {
-    const clone = createJsonDecoderFn<{when: Date}>(undefined, {strategy: 'clone'});
-    const compact = createJsonDecoderFn<{when: Date}>(undefined, {strategy: 'compact'});
-    expect(() => clone('{"when":5}')).toThrow('rt-parse-validation-error: expected string at $.when, got number');
-    expect(() => compact('[5]')).toThrow('rt-parse-validation-error: expected string at $[0], got number');
-  });
-
   it('the wire form still restores', () => {
     const value = decoders[1](JSON.stringify(valid));
     expect(value.when).toBeInstanceOf(Date);

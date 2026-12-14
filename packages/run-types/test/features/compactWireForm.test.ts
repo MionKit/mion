@@ -177,3 +177,13 @@ describe('compact wire / placeholder per slot type', () => {
     expect(dec('{"u":0}')).toEqual({u: 0});
   });
 });
+
+// Same parse error as clone, same expected/got; only the path differs: the compact wire is an array, so it names the index.
+describe('the compact decoder throws the clone parse error', () => {
+  it('at the array index', () => {
+    const clone = createJsonDecoderFn<{when: Date}>(undefined, {strategy: 'clone'});
+    const decode = createJsonDecoderFn<{when: Date}>(undefined, compact);
+    expect(() => clone('{"when":5}')).toThrow('rt-parse-validation-error: expected string at $.when, got number');
+    expect(() => decode('[5]')).toThrow('rt-parse-validation-error: expected string at $[0], got number');
+  });
+});
