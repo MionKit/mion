@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-14
 ---
 
@@ -61,3 +61,11 @@ Found while building the typed context-function locals (2026-12-14); present bef
 
 - Bug 16 is in the registry with its repro, and its registry and contracts tests pass.
 - The site states the limit; a scriptc release that fixes it turns the entry `fixed: true`.
+
+## Plan: registry entry, repro, guide row (approved 2026-12-14)
+
+- Entry `literal-tuple-slot-cast-unchecked`, bug 16, scope `scriptc`, no capability, no sites, like bug 15.
+- Repro `16-literal-tuple-slot-cast-unchecked.ts` in bug 4's comment shape.
+- Upstream list counts sixteen bugs.
+- The limit is the entry's `guide`: a row of the scriptc page's "Waiting on scriptc Fixes" table, which the contracts
+  test ties to the entry, so `fixed: true` names the row to drop.

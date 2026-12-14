@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report fifteen compiler bugs upstream
+# scriptc 0.5.1: report sixteen compiler bugs upstream
 
 ## Why
 
-Fifteen scriptc bugs force workarounds in mion. Each is an entry with a `bug` number in
+Sixteen scriptc bugs force workarounds in mion. Each is an entry with a `bug` number in
 `ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a standalone repro in
 `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. None is filed upstream yet.
 
