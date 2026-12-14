@@ -788,8 +788,6 @@ func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
 	switch member.Kind {
 	case reflection.KindNull:
 		return v + " === null", true
-	case reflection.KindUndefined:
-		return v + " === undefined", true
 	case reflection.KindString:
 		return "typeof " + v + " === 'string'", true
 	case reflection.KindNumber:
