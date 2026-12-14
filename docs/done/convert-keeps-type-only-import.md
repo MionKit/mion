@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-13
 ---
 
@@ -23,3 +23,14 @@ that specifier only (`import {type A}` to `import {A}`), a namespace or whole-cl
   and remove its `type` modifier.
 - Test both forms: a type-only namespace import and a type-only named import, each used as a value after conversion.
 - Done when `pnpm miondevx core converted-suites` passes with no `TF is not defined`.
+
+## Plan: as built (approved 2026-12-14)
+
+- Cause: the failing suites open with `import '@mionjs/run-types/formats';` before `import type * as TF`. The first
+  statement per module is the scan's primary; a side-effect or default import is unmanaged, so the type-only namespace
+  after it stayed read-only and kept its `type`.
+- `planImportEdits` (`ts-go-runtypes/pkg/convert/imports.go`) now folds a managed foldable statement into the
+  canonical block even behind such a first statement, which stays as written. The block renders `import * as TF`.
+- A value role the output needs (`getRunType`) present through a `type` specifier loses `type` on that specifier.
+- Foreign modules are untouched: no converter output reads a foreign type-only binding as a value in the suites.
+- Tests: `pkg/convert/typeonlyimport_test.go`, one per form.
