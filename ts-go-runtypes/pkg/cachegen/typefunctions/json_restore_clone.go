@@ -120,9 +120,7 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 	if rt == nil || rt.ID == "" || rt.FormatAnnotation != nil || len(rt.TypeMeta) > 0 || ctx.walker == nil {
 		return false
 	}
-	switch ctx.walker.FamilyTag {
-	case "rjs", "prs", "prst", "pruk", "cjr", "prc", "prck":
-	default:
+	if !familyTypedWireDecode(ctx.walker.FamilyTag) {
 		return false
 	}
 	// Read untyped (untypedSpreadWire): a typed literal would check each `any` field with no field in the path.

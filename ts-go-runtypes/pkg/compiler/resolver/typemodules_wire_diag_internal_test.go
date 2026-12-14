@@ -58,3 +58,97 @@ func TestAddTypeModules_UnprintableFailsLoudly(t *testing.T) {
 		}
 	}
 }
+
+// TestAddTypeModules_CompactModules: a positional object gets its own c/ module naming its nested C_ types; a type
+// whose compact wire is its clone wire aliases W_<id>.
+func TestAddTypeModules_CompactModules(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	inner := &reflection.RunType{ID: "inner", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: num},
+		{Kind: reflection.KindPropertySignature, Name: "b", IsSafeName: true, Optional: true, Child: str}}}
+	outer := &reflection.RunType{ID: "outer", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "inner", IsSafeName: true, Child: inner}}}
+	list := &reflection.RunType{ID: "list", Kind: reflection.KindArray, Child: str}
+	nodes := map[string]*reflection.RunType{"str": str, "num": num, "inner": inner, "outer": outer, "list": list}
+	resolve := func(id string) *reflection.RunType { return nodes[id] }
+	graph := entrymodules.Graph{}
+	graph.Add(&entrymodules.Entry{Key: "aaaa_outer", Kind: entrymodules.KindTypeFn, FamilyTag: "jdCO",
+		Args: []string{"function(v: C_outer, l: C_list): T_outer{return v as never}"}})
+	var sink []diagnostics.Diagnostic
+	addTypeModules(graph, resolve, typefunctions.RenderOpts{DiagSink: &sink})
+	if len(sink) != 0 {
+		t.Fatalf("no diagnostics expected, got %+v", sink)
+	}
+	for key, want := range map[string]string{
+		entrymodules.CompactTypeDeclKey("outer"): "[C_inner]",
+		entrymodules.CompactTypeDeclKey("inner"): "[number, string | 0]",
+		entrymodules.CompactTypeDeclKey("list"):  "W_list",
+	} {
+		entry := graph[key]
+		if entry == nil {
+			t.Errorf("%s: no module", key)
+			continue
+		}
+		if entry.TypeText != want {
+			t.Errorf("%s = %q, want %q", key, entry.TypeText, want)
+		}
+	}
+	if imports := graph["aaaa_outer"].CompactTypeImports; len(imports) != 2 {
+		t.Errorf("the function imports both compact types, got %v", imports)
+	}
+	if graph[entrymodules.WireTypeDeclKey("list")] == nil {
+		t.Errorf("the C_list alias needs its w/ module")
+	}
+}
+
+// TestAddTypeModules_CompactRegisteredClasses: a class with `serialize` writes its serialize wire in both forms, so
+// its C_ aliases W_; a class registered without it is encoded positionally like any object.
+func TestAddTypeModules_CompactRegisteredClasses(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	classOf := func(id, name string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindClass, TypeName: name, ClassRef: &reflection.ClassRef{Name: name},
+			Children: []*reflection.RunType{{Kind: reflection.KindProperty, Name: "n", IsSafeName: true, Child: num}}}
+	}
+	nodes := map[string]*reflection.RunType{"num": num, "str": str, "ser": classOf("ser", "Ser"), "plain": classOf("plain", "Plain")}
+	resolve := func(id string) *reflection.RunType { return nodes[id] }
+	graph := entrymodules.Graph{}
+	graph.Add(&entrymodules.Entry{Key: "aaaa_ser", Kind: entrymodules.KindTypeFn, FamilyTag: "jdCO",
+		Args: []string{"function(v: C_ser, p: C_plain): T_ser{return v as never}"}})
+	var sink []diagnostics.Diagnostic
+	addTypeModules(graph, resolve, typefunctions.RenderOpts{DiagSink: &sink, ClassRegistrations: map[string]typefunctions.ClassRegistration{
+		"ser":   {HasSerialize: true, SerializeID: "str", TypeImport: "import type {Ser as C_ser} from '../ser.ts';"},
+		"plain": {TypeImport: "import type {Plain as C_plain} from '../plain.ts';"},
+	}})
+	if len(sink) != 0 {
+		t.Fatalf("no diagnostics expected, got %+v", sink)
+	}
+	for key, want := range map[string]string{
+		entrymodules.CompactTypeDeclKey("ser"):   "W_ser",
+		entrymodules.CompactTypeDeclKey("plain"): "[number]",
+	} {
+		if entry := graph[key]; entry == nil || entry.TypeText != want {
+			t.Errorf("%s = %+v, want %q", key, entry, want)
+		}
+	}
+}
+
+// TestAddTypeModules_UnprintableCompactFailsLoudly: a C_ the compact printer refuses gets no module and one diagnostic.
+func TestAddTypeModules_UnprintableCompactFailsLoudly(t *testing.T) {
+	good := &reflection.RunType{ID: "good", Kind: reflection.KindString}
+	bad := &reflection.RunType{ID: "bad", Kind: reflection.KindParameter, Name: "p", Child: good}
+	nodes := map[string]*reflection.RunType{"good": good, "bad": bad}
+	resolve := func(id string) *reflection.RunType { return nodes[id] }
+	graph := entrymodules.Graph{}
+	graph.Add(&entrymodules.Entry{Key: "aaaa_bad", Kind: entrymodules.KindTypeFn, FamilyTag: "jdCO",
+		Args: []string{"function(v: C_bad): string{return v as never}"}})
+	var sink []diagnostics.Diagnostic
+	addTypeModules(graph, resolve, typefunctions.RenderOpts{DiagSink: &sink})
+	if len(sink) != 1 || sink[0].Code != diagnostics.CodeWireTypeUnprintable {
+		t.Errorf("want one wire diagnostic, got %+v", sink)
+	}
+	if graph[entrymodules.CompactTypeDeclKey("bad")] != nil || len(graph["aaaa_bad"].CompactTypeImports) != 0 {
+		t.Errorf("an unprintable compact type got a module or an import")
+	}
+}

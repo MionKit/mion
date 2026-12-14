@@ -25,35 +25,14 @@ func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v s
 			return emitObjectCompactFromJson(rt, ctx, tmp)
 		})
 	}
-	rVar := ctx.NextLocalVar("r")
-	var reqEntries []string
-	var optWrites strings.Builder
-	for pos, slot := range slots {
-		accessor := v + "[" + strconv.Itoa(pos) + "]"
-		if slot.optional {
-			elVar := ctx.NextLocalVar("el")
-			bindWireLocal(slot.childRef, elVar, ctx)
-			expr, ok := safeChildExpr(slot.childRef, elVar, ctx)
-			if !ok {
-				return RTCode{Code: "", Type: CodeNS}
-			}
-			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
-			optWrites.WriteString("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined && " + elVar + " !== " + slot.placeholder + ") {" + dst + " = " + brandValue(slot.childRef, expr, ctx) + ";}}")
-			continue
-		}
-		expr, ok := safeChildExpr(slot.childRef, accessor, ctx)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, expr, ctx))
+	build, rVar, ok := emitTypedCompactObjectBuild(rt, ctx, v, slots, func(child *reflection.RunType, accessor string) (string, string, bool) {
+		expr, ok := safeChildExpr(child, accessor, ctx)
+		return "", expr, ok
+	})
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
 	}
-	var body strings.Builder
-	body.WriteString("if (Array.isArray(" + v + ")) {")
-	body.WriteString("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreShapeInitCast(rt, ctx, true) + ";")
-	body.WriteString(optWrites.String())
-	body.WriteString("return " + typedClassResult(rt, ctx, rVar) + ";}")
-	body.WriteString(throwInvalidAt("object", v))
-	return RTCode{Code: body.String(), Type: CodeRB}
+	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + build + "return " + typedClassResult(rt, ctx, rVar) + ";}" + throwInvalidAt("object", v), Type: CodeRB}
 }
 
 // emitTypedCompactObjectParse checks and rebuilds T_<id> from its C_<id> positional array, as emitCompactObjectParse.
@@ -64,32 +43,40 @@ func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v str
 			return emitCompactObjectParse(rt, ctx, tmp, compileParseChild)
 		})
 	}
+	build, rVar, ok := emitTypedCompactObjectBuild(rt, ctx, v, slots, func(child *reflection.RunType, accessor string) (string, string, bool) {
+		return compileTypedWireParseChild(ctx, child, accessor)
+	})
+	if !ok {
+		return "", "", false
+	}
+	return "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") " + throwInvalidAt("object", v) + build, rVar, true
+}
+
+// emitTypedCompactObjectBuild builds the typed T_<id> literal from the slots of v, already known to be an array;
+// child returns a slot's prologue and value expression.
+func emitTypedCompactObjectBuild(rt *reflection.RunType, ctx *EmitContext, v string, slots []compactDeclaredSlot, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool) {
 	rVar := ctx.NextLocalVar("r")
-	var body, reqPrologue, optWrites strings.Builder
-	body.WriteString("if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") " + throwInvalidAt("object", v))
+	var reqPrologue, optWrites strings.Builder
 	var reqEntries []string
 	for pos, slot := range slots {
 		accessor := v + "[" + strconv.Itoa(pos) + "]"
 		if slot.optional {
 			elVar := ctx.NextLocalVar("el")
 			bindWireLocal(slot.childRef, elVar, ctx)
-			childPrologue, childExpr, ok := compileTypedWireParseChild(ctx, slot.childRef, elVar)
+			prologue, expr, ok := child(slot.childRef, elVar)
 			if !ok {
 				return "", "", false
 			}
 			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
-			optWrites.WriteString("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + childPrologue + dst + " = " + brandValue(slot.childRef, childExpr, ctx) + ";}}")
+			optWrites.WriteString("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + prologue + dst + " = " + brandValue(slot.childRef, expr, ctx) + ";}}")
 			continue
 		}
-		childPrologue, childExpr, ok := compileTypedWireParseChild(ctx, slot.childRef, accessor)
+		prologue, expr, ok := child(slot.childRef, accessor)
 		if !ok {
 			return "", "", false
 		}
-		reqPrologue.WriteString(childPrologue)
-		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, childExpr, ctx))
+		reqPrologue.WriteString(prologue)
+		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, expr, ctx))
 	}
-	body.WriteString(reqPrologue.String())
-	body.WriteString("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreShapeInitCast(rt, ctx, true) + ";")
-	body.WriteString(optWrites.String())
-	return body.String(), rVar, true
+	return reqPrologue.String() + "const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreShapeInitCast(rt, ctx, true) + ";" + optWrites.String(), rVar, true
 }

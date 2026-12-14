@@ -125,3 +125,15 @@ func TestProfile_FixedWorkaroundLeavesTheRender(t *testing.T) {
 		}
 	}
 }
+
+// The compact restore gets the typed delegate like the clone one, except on a root undefined it ignores.
+func TestTypedDelegateOptions_CompactRestore(t *testing.T) {
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
+	settings := constants.CacheModules["compactFromJson"]
+	if _, ok := typedDelegateOptions(&reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}, nil, settings, nil, opts); !ok {
+		t.Error("an object root compact restore must take the typed delegate")
+	}
+	if _, ok := typedDelegateOptions(&reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, nil, settings, nil, opts); ok {
+		t.Error("an undefined root compact restore must not take the typed delegate")
+	}
+}

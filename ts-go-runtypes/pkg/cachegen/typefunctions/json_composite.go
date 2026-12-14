@@ -131,14 +131,15 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		!primitiveThrows(rendered, encodeOp, optionNames, runType.ID) &&
 		!primitiveThrows(rendered, decodeOp, optionNames, runType.ID)
 	// A root whose primitive always throws (a non-data root) types its lookup `=> never`, not a wire it never writes.
-	throwRoot := false
+	throwRoot, typedPrimitive := false, false
 	if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
 		if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
 			throwRoot = primitiveThrows(rendered, primitive.Name, optionNames, runType.ID)
+			typedPrimitive = primitive.SupportsTypedWire()
 		}
 	}
 	if strings.HasPrefix(composite.OpName, "jsonParse") {
-		hasWire = typedWireParse(composite.OpName) && runType != nil && !isVoid &&
+		hasWire = typedPrimitive && runType != nil && !isVoid &&
 			runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" && !throwRoot
 	}
 	if hasWire && composite.OpName != "jsonEncoder" && untypedSpreadWire(opts.Profile, opts.FixedTuples, runType, refTable) {
@@ -199,11 +200,6 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(args),
 		SoftDeps: softDeps}
-}
-
-// typedWireParse: the clone and compact jsonParse composites read a typed wire, the mutating one has no wire type.
-func typedWireParse(opName string) bool {
-	return strings.HasPrefix(opName, "jsonParseClone") || strings.HasPrefix(opName, "jsonParseCompact")
 }
 
 func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []string, id string) bool {
@@ -315,10 +311,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		if !hasWire {
 			return looseRead(untypedVar, primOp)
 		}
-		wireType := WireTypeRef(id)
-		if familyWireForm(tag) == wireCompact {
-			wireType = CompactTypeRef(id)
-		}
+		wireType := familyWireTypeRef(tag, id)
 		parsed := "let w" + tsAnnIf(typed, ": "+wireType) + ";try{w = JSON.parse(s)" + tsAnnIf(typed, " as "+wireType) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"
 		// A noop primitive leaves no deps, so the composite is already the native-JSON noop and never gets here.
 		resolveWith(typedVar, primOp, typedWireOptions(optionNames))
@@ -373,7 +366,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 			tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
 			if len(tags) > 0 {
 				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
-					if typedWireParse(composite.OpName) {
+					if primitive.SupportsTypedWire() {
 						body = typedParseBody("pTypedFn", "pFn", primitive.Name)
 					} else {
 						body = looseRead("pFn", primitive.Name)

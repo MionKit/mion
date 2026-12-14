@@ -390,3 +390,52 @@ type Tagged = {kind: 'c'; r: number; at: Date} | {kind: 's'; side: number; at: D
 		})
 	}
 }
+
+const scriptcCompactHeader = `import {createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn} from '@mionjs/run-types';
+interface Item {id: number; tags: string[]; at: Date}
+interface Cart {owner: {name: string}; items: Item[]}
+`
+
+// TestScriptcCompact_TypedBodies_StaticForm: under scriptc the compact families of a nested object type read and
+// write C_<id> with no loose `any` or double cast.
+func TestScriptcCompact_TypedBodies_StaticForm(t *testing.T) {
+	assertCompactTyped(t, scanWithTarget(t, scriptcCompactHeader+`export const enc = createJsonEncoderFn<Cart>(undefined, {strategy: 'compact'});
+export const dec = createJsonDecoderFn<Cart>(undefined, {strategy: 'compact'});
+export const parse = createJsonParseFn<Cart>(undefined, {strategy: 'compact'});
+`, constants.TargetScriptc))
+}
+
+// TestScriptcCompact_TypedBodies_ValueForm: the value forms reach the same typed compact bodies.
+func TestScriptcCompact_TypedBodies_ValueForm(t *testing.T) {
+	assertCompactTyped(t, scanWithTarget(t, scriptcCompactHeader+`const cart: Cart = {owner: {name: 'a'}, items: []};
+export const enc = createJsonEncoderFn(cart, {strategy: 'compact'});
+export const dec = createJsonDecoderFn(cart, {strategy: 'compact'});
+export const parse = createJsonParseFn(cart, {strategy: 'compact'});
+`, constants.TargetScriptc))
+}
+
+func assertCompactTyped(t *testing.T, resp protocol.Response) {
+	t.Helper()
+	familyTag := regexp.MustCompile(`familyTag:'([A-Za-z]+)'`)
+	seen := map[string]bool{}
+	for name, module := range resp.EntryModules {
+		match := familyTag.FindStringSubmatch(module)
+		if match == nil {
+			continue
+		}
+		switch match[1] {
+		case "cj", "cjr", "prc", "jeCO", "jdCO", "jpCO":
+			seen[match[1]] = true
+			for _, loose := range []string{": any", "as any", "as unknown as", "scriptc-allow"} {
+				if strings.Contains(module, loose) {
+					t.Errorf("%s module %q holds %q:\n%s", match[1], name, loose, module)
+				}
+			}
+		}
+	}
+	for _, tag := range []string{"cj", "cjr", "prc", "jeCO", "jdCO", "jpCO"} {
+		if !seen[tag] {
+			t.Errorf("no %s module emitted", tag)
+		}
+	}
+}
