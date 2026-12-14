@@ -427,6 +427,40 @@ describe('scriptc strict typed fast path', () => {
     }
   });
 
+  // A cast property read never narrows, so its union guard casts the typeof operand and asserts the tag read.
+  it('a nullable union of discriminated objects in a property encodes, decodes and parses typed on static <T>() and reflection (val) forms', () => {
+    interface Link {
+      next: null | {kind: 'a'; n: number} | {kind: 'b'; n: number};
+    }
+    const values: Link[] = [{next: null}, {next: {kind: 'a', n: 1}}, {next: {kind: 'b', n: 2}}];
+    const sample = values[1]!;
+    for (const value of values) {
+      const json = createJsonEncoderFn<Link>()(value)!;
+      expect(createJsonEncoderFn(sample)(value)).toBe(json);
+      expect(createJsonDecoderFn<Link>()(json)).toStrictEqual(value);
+      expect(createJsonDecoderFn(sample)(json)).toStrictEqual(value);
+      expect(createJsonParseFn<Link>()(json)).toStrictEqual(value);
+      expect(createJsonParseFn(sample)(json)).toStrictEqual(value);
+    }
+  });
+
+  // undefined-arm-not-narrowed: the undefined member of an enveloped union is written as `void v`.
+  it('a union with an undefined member encodes, decodes and parses typed on static <T>() and reflection (val) forms', () => {
+    interface Note {
+      text: string | undefined | null;
+    }
+    const values: Note[] = [{text: 'x'}, {text: null}, {text: undefined}];
+    const sample = values[0]!;
+    for (const value of values) {
+      const json = createJsonEncoderFn<Note>()(value)!;
+      expect(createJsonEncoderFn(sample)(value)).toBe(json);
+      expect(createJsonDecoderFn<Note>()(json)).toStrictEqual(value);
+      expect(createJsonDecoderFn(sample)(json)).toStrictEqual(value);
+      expect(createJsonParseFn<Note>()(json)).toStrictEqual(value);
+      expect(createJsonParseFn(sample)(json)).toStrictEqual(value);
+    }
+  });
+
   // An inherited name such as `constructor` needs an own-property check, which scriptc runs dynamic: not here.
   it('an optional quoted property name round-trips on static <T>() and reflection (val) forms', () => {
     interface Labeled {
