@@ -21,7 +21,8 @@ use a plain `scriptc build`, and fixtures widen values to `any` / `unknown`.
 Unblocked (2026-12-14): typed bodies, typed clone and compact wire types and the typed parse path have landed. Gaps
 left in generated code show up in step 1 (measure) and get fixed there as general causes, following the existing
 emitters. Kept limits stay on the dynamic tier as they are: undiscriminated object unions and compact object unions
-(both parked, by design), and the scriptc bugs in `scriptc_workarounds.json`.
+(both parked, by design), sub-wrapped discriminated union decoders, `TF.FormattedObject` decoders, and the scriptc
+bugs in `scriptc_workarounds.json`.
 
 ### Background the implementer needs
 
