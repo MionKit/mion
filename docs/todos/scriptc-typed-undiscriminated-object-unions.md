@@ -54,6 +54,14 @@ today's code as the starting point:
   node order the wire types work used, each group green before the next and its own commits, in one PR: atomic,
   arrays, interfaces, recursive, unions, others. Within a group, atomic members before the `[-1, …]` around object
   members. Run the benchmarks before and after.
+- Owner direction (2026-12-14): decoding decides from the values alone, never from an index. `prepareForJson`
+  drops the logic that adds indexes and tuples; `restoreFromJson` and parse pick the member from the value (its JSON
+  kind, a discriminant prop value), not from a tuple index. Where values alone can not decide (`Date | string`: a
+  string that reads as an ISO date), list the case and bring it back to the owner before choosing (keep an index,
+  first-match by value, or a compile warning).
+- Quick check (2026-12-14, Node micro-benchmark, `(Date | number)[]` of 1000 items, hand-written to mirror the
+  generated code): encode 597 → 540 µs (Date `toJSON` dominates), decode 391 → 191 µs, parse 393 → 209 µs, JSON
+  19.4 → 15.4 KB. A real run of the repo benchmarks replaces these numbers.
 - Known gap to settle here: a union like `{a: unknown; k: string} | {b: string}` decodes `{"k":"x"}` as `{k: 'x'}`,
   with no `a` key, while a plain object writes `a: undefined` back. The union decoders are a pass-through for this
   shape; the wire types suites pin today's result.
