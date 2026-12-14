@@ -5,7 +5,6 @@ export class Temperature {
   constructor(public celsius: number) {}
 }
 
-// <Temperature, string>: the class, then the JSON that serialize writes
 registerClassSerializer<Temperature, string>(Temperature, {
   serialize: (temperature) => `${temperature.celsius}C`,
   deserialize: (text) => new Temperature(parseFloat(text)),
