@@ -144,7 +144,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 				propParts = append(propParts, "if ("+accessor+" !== undefined) {"+propCode+"}")
 			}
 		}
-		for _, stripped := range layout.LeakedStrippedProps {
+		for _, stripped := range leakedStrippedProps(layout.ObjectMembers, layout.MergedProps, ctx) {
 			propParts = append(propParts, "delete "+propertyAccessor(v, stripped.Name, stripped.IsSafeName))
 		}
 		body := joinSemicolons(append([]string{emitUnionAccessorCopy(layout, v, ctx)}, propParts...)...)

@@ -21,8 +21,6 @@ type FlatLayout struct {
 	ObjectMembers []FlatObject
 	// MergedProps is the deduplicated property list across ObjectMembers, ordered by first appearance.
 	MergedProps []FlatMergedProp
-	// LeakedStrippedProps are names no member declares as data whose value JSON.stringify still writes: mutate deletes them.
-	LeakedStrippedProps []FlatStrippedProp
 	// AtomicNeedsTuple is the all-or-nothing wrap flag, the negation of roundTripsRaw.
 	// True iff some member carries a transform: the union wraps `[armIndex, value]` (atomic) or `[-1, merged]` (object).
 	// False when every member is JSON-compatible: no envelope, identity decode.
@@ -90,11 +88,6 @@ type FlatMergedProp struct {
 	Placeholder string
 	// EnumGuard: some member guards the key (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
 	EnumGuard bool
-}
-
-type FlatStrippedProp struct {
-	Name       string
-	IsSafeName bool
 }
 
 type FlatPropCandidate struct {
@@ -183,7 +176,6 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 	}
 
 	layout.MergedProps = buildMergedProps(layout.ObjectMembers, ctx, discValueByMember)
-	layout.LeakedStrippedProps = leakedStrippedProps(layout.ObjectMembers, layout.MergedProps, ctx)
 
 	// The envelope is needed iff the union does NOT round-trip raw: some member carries a transform, so the
 	// decoder must know which arm produced a value. An object/record branch whose members are all
@@ -463,14 +455,14 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 
 // leakedStrippedProps lists the stripped names with no data candidate that JSON.stringify would still write, the
 // union twin of emitPropertyPrepareForJson's `delete`. A name with a data candidate is guarded by HasStrippedCandidate.
-func leakedStrippedProps(objectMembers []FlatObject, merged []FlatMergedProp, ctx *EmitContext) []FlatStrippedProp {
+func leakedStrippedProps(objectMembers []FlatObject, merged []FlatMergedProp, ctx *EmitContext) []*reflection.RunType {
 	seen := make(map[string]bool, len(merged))
 	for _, mp := range merged {
 		seen[mp.Name] = true
 	}
-	var leaked []FlatStrippedProp
-	for _, m := range objectMembers {
-		for _, member := range wireObjectOf(m.Resolved, ctx, wireKeyed).Members {
+	var leaked []*reflection.RunType
+	for _, object := range objectMembers {
+		for _, member := range wireObjectOf(object.Resolved, ctx, wireKeyed).Members {
 			prop := member.Member
 			if member.Role != roleStripped || seen[prop.Name] || isStrippedPropertyName(prop.Name) {
 				continue
@@ -479,7 +471,7 @@ func leakedStrippedProps(objectMembers []FlatObject, merged []FlatMergedProp, ct
 				continue
 			}
 			seen[prop.Name] = true
-			leaked = append(leaked, FlatStrippedProp{Name: prop.Name, IsSafeName: prop.IsSafeName})
+			leaked = append(leaked, prop)
 		}
 	}
 	return leaked
