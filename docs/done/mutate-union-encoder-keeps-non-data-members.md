@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-14
 ---
 
@@ -38,3 +38,15 @@ for the member the value matched. No change to the clone or compact encoders, no
 - Go: the mutate union encoder over the type above deletes `f0` for both members.
 - JS: the example round-trips through `mutate` with no `f0` on the wire, beside the existing mutate union tests.
 - Add 1105768676 to `REGRESSION_TYPE_SEEDS.plain` in `typedEmitFuzz.integration.test.ts`.
+
+## Plan: as built (approved 2026-12-14)
+
+- `buildFlatLayout` (`union_flat_layout.go`) fills a new `FlatLayout.LeakedStrippedProps`: a name some object member
+  strips, that no member declares as data, and whose value `JSON.stringify` would still write (`jsonStringifyLeaks`,
+  so a function-only name is skipped; unsafe and symbol-keyed names never reach the output).
+- The object arm of the mutate union encoder (`emitUnionPrepareForJsonFlat`, `union_flat.go`) writes
+  `delete v.<name>` for each, unconditionally: no member has data under that name, so `W_<id>` never has it.
+  A name stripped in one member but data in another keeps the existing guarded `else { delete ... }`.
+- Tests: Go `union_flat_stripped_prop_test.go` (delete for RegExp / typed array, none for a function), JS
+  `test/features/dataonly-union-drop.test.ts` (mutate wire equals clone, no `f0`), seed 1105768676 pinned. The other
+  six seeds replayed clean.
