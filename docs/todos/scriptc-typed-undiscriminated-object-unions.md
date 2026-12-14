@@ -40,6 +40,12 @@ gotchas audit), so that work types and measures the final wire. The parked note 
 - The plan settles, starting from today's code: which members carry the index when only some collide
   (`Date | string | number`), how an index tuple is told apart from a member that writes an array (an array, a tuple,
   a Map's entries, a Set), and an object member next to a record.
+- Test colliding unions in every position (owner, 2026-12-14): a `Date | string` member at the root, as a prop and an
+  optional prop, in array items, in tuple slots, as record and Map values, a Map key, in a Set, inside an object union
+  and inside a recursive type. Each one holds both a Date and a plain string that reads as an ISO date
+  (`'1970-01-01T00:00:00.000Z'`), and each round trip gives back the same member. Same for the other collisions the
+  plan finds (`bigint | string`, `URL | string`, …). Rows in the wire types suites, so tsc, the strict scriptc build
+  and the pinned JSON text all check them.
 - Discriminated unions: print per-member wire types with the same JSON, `{kind: 'circle'; r: number} |
   {kind: 'square'; side: string}` for clone and `['circle', number, 0] | ['square', null, string]` for compact, in
   place of the merged `{kind: 'circle' | 'square'; r?: number; side?: string}`. `JSONShape<T>` follows `W_`.
