@@ -9,6 +9,7 @@ import (
 
 	// Registers the format emitters, so a formatted type keeps its checks in these builds.
 	_ "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/all"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
@@ -30,18 +31,15 @@ func realScriptc(t *testing.T) string {
 	return binary
 }
 
-// buildStrict compiles source under target scriptc, then builds it with the real scriptc against `@mionjs/run-types`
-// as its tarball ships it, so scriptc compiles the `src` `.ts` its `scriptc` conditions point at.
+// buildStrict compiles source under target scriptc against `@mionjs/run-types` as its tarball ships it, then builds
+// it with the real scriptc: mion types the package's pure fns from its `src`, and scriptc compiles that `src`.
 func buildStrict(t *testing.T, binary, source string) (string, []diagnostics.Diagnostic) {
 	t.Helper()
-	dir, result := compileScriptc(t, source)
 	shipped, err := testfixtures.ShippedMarkerPackage()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for rel, content := range shipped {
-		writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), content)
-	}
+	dir, result := compileScriptcWith(t, source, constants.ModuleModeDefault, shipped)
 	entry := emittedEntry(t, dir, result)
 	run, err := Run(binary, entry, filepath.Join(dir, "app"), dir)
 	if err != nil {
@@ -156,4 +154,45 @@ const sample: User = {id: 1, name: 'Ada'};
 const isUser = createValidateFn(sample);
 console.log(isUser(JSON.parse('{"id":1,"name":"Ada"}')));
 `, "createValidateFn(sample)")
+}
+
+// typedLocalsPrelude declares types whose generated code hoists a fn taking a Map entry, a union's object payload or a
+// Map value: each local is typed, so every fn builds static-only.
+const typedLocalsPrelude = `import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
+interface Item { id: number; at: Date }
+interface A { kind: 'a'; at: Date; m: Map<string, {x: bigint}> }
+interface B { kind: 'b'; n: number; s: Set<{d: Date}> }
+type Pairs = Map<string, Item>;
+type Shape = A | B | number;
+type Big = Map<string, bigint[]>;
+const pairs: Pairs = new Map([['a', {id: 1, at: new Date(0)}]]);
+const shape = {kind: 'a', at: new Date(0), m: new Map([['k', {x: 2n}]])} as Shape;
+const big: Big = new Map([['a', [1n]]]);
+const pairsJson = '[["a",{"id":1,"at":"1970-01-01T00:00:00.000Z"}]]';
+`
+
+const typedLocalsRun = `const decoded = decodePairs(pairsJson);
+const parsed = parseShape(encodeShape(shape)!);
+const x = typeof parsed === 'object' && parsed.kind === 'a' ? parsed.m.get('k')!.x : 0n;
+console.log(decoded.get('a')!.id, parsePairs(pairsJson).size, String(x), isBig(big), bigErrors(big).length);
+`
+
+func TestBuild_TypedLocalsCompileStatically_StaticForm(t *testing.T) {
+	assertShippedPackageBuilds(t, typedLocalsPrelude+`const decodePairs = createJsonDecoderFn<Pairs>();
+const parsePairs = createJsonParseFn<Pairs>();
+const encodeShape = createJsonEncoderFn<Shape>();
+const parseShape = createJsonParseFn<Shape>();
+const isBig = createValidateFn<Big>(undefined, {typedInput: true});
+const bigErrors = createGetValidationErrorsFn<Big>(undefined, {typedInput: true});
+`+typedLocalsRun, `1 1 2 true 0`)
+}
+
+func TestBuild_TypedLocalsCompileStatically_ReflectionForm(t *testing.T) {
+	assertShippedPackageBuilds(t, typedLocalsPrelude+`const decodePairs = createJsonDecoderFn(pairs);
+const parsePairs = createJsonParseFn(pairs);
+const encodeShape = createJsonEncoderFn(shape);
+const parseShape = createJsonParseFn(shape);
+const isBig = createValidateFn(big, {typedInput: true});
+const bigErrors = createGetValidationErrorsFn(big, {typedInput: true});
+`+typedLocalsRun, `1 1 2 true 0`)
 }
