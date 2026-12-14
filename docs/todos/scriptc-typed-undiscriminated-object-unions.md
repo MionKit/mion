@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: parked
 created: 2026-12-12
 ---
 
@@ -18,10 +18,12 @@ into one record, `[-1, {r?: number; side?: number; at: string}]`, so nothing on 
 came from, and no single member type describes the record. A discriminated union reads each member through its own
 type after its discriminant matches; that is what makes it static.
 
-Owner decision (2026-12-13): **option C**, the wire names the member, on every target. Option B is kept below only
-as the rejected alternative.
+**Parked (owner, 2026-12-14): no wire change and no new behaviour.** The scriptc work adapts what already works with
+minimal changes. These unions keep today's merged wire and stay on scriptc's dynamic tier with the
+`scriptc-union-not-discriminated` warning; the scriptc guide lists it as a limit (see `scriptc-gotchas-audit.md`).
+The earlier decision for option C (2026-12-13) is withdrawn. Options B and C are kept below for a later decision.
 
-### Decided for option C
+### Option C as decided on 2026-12-13 (withdrawn)
 
 - Applies to undiscriminated unions with two or more object members, on every target (the wire must not depend on
   the target). Plain JS output changes for these unions; that is the point of the change.

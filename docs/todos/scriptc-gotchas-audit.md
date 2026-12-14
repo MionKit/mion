@@ -25,6 +25,9 @@ found or created by the scriptc typing work must be listed there, so a user neve
   missing, drop rows a scriptc release fixed.
 - Node-side behaviour changes found on the way (like `uniqueItems` comparing `Date` / `Map` / `Set` by value) go on
   the matching format page, not the scriptc page.
+- List the limits parked on 2026-12-14 as dynamic-tier cases: the `compact` strategy and object unions with no
+  discriminant (`scriptc-typed-compact-strategy.md`, `scriptc-typed-undiscriminated-object-unions.md`), plus the
+  fail-fast parse error carrying its detail only in the message string.
 - Run this after the typing todos in flight have merged, so it catches theirs too.
 
 ## Done when
