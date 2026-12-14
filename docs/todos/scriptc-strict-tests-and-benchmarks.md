@@ -154,5 +154,6 @@ Counted in the strict `--target scriptc` output of the `features/wireTypes*` sui
 | merged prop that sub-wraps, `{v: string} \| {v: Date}` | clone and compact encoders and restores | 6 |
 | discriminated object union, `{kind: 'circle'; r: number} \| {kind: 'square'; side: bigint}` | compact encoder and restore | 2 |
 | object or null, `{a: bigint} \| null` | compact encoder and restore | 2 |
+| Map keyed by a union, `Map<string \| undefined, number>` | clone and compact encoders, the key entry (`e0?: any`) | 2 |
 
 Each new class in a build adds one branch to these untyped functions, which is why class rows live in their own suite.
