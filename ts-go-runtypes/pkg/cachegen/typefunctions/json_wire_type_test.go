@@ -218,6 +218,27 @@ func TestWireTypeGens_FieldJoinsTheStringIndex(t *testing.T) {
 	}
 }
 
+// A readonly array or tuple keeps readonly: an encoder passes one of strings through as is.
+func TestWireTypeGens_ReadonlyArrayAndTupleKeepReadonly(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "arr", Kind: reflection.KindArray, Readonly: true, Child: makeRef("str")},
+		{ID: "tup", Kind: reflection.KindTuple, Readonly: true, Children: []*reflection.RunType{
+			{ID: "slot", Kind: reflection.KindTupleMember, Child: makeRef("str")},
+		}},
+	}
+	for _, opts := range []RenderOpts{{}, {Profile: scriptcProfile()}} {
+		for id, want := range map[string]string{"arr": "readonly string[]", "tup": "readonly [string]"} {
+			if got, err := wireTypeText(t, nodes, id, opts); err != nil || got != want {
+				t.Errorf("clone wire %s (%s) = %q, %v", id, opts.Profile.Key(), got, err)
+			}
+			if got, err := compactTypeText(t, nodes, id, opts); err != nil || got != want {
+				t.Errorf("compact wire %s (%s) = %q, %v", id, opts.Profile.Key(), got, err)
+			}
+		}
+	}
+}
+
 // Each kind prints its exact clone and compact wire, prints nonDataWire (no JSON form), or never reaches a printer.
 func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }

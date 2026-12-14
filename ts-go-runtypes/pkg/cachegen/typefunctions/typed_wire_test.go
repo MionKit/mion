@@ -1032,6 +1032,30 @@ func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
 	}
 }
 
+// A restore fills a fresh array, so a readonly target types it as a mutable array of its items.
+func TestTypedWire_ReadonlyArrayRestoreFillsAMutableArray(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+	}
+	refs["ra"] = &reflection.RunType{ID: "ra", Kind: reflection.KindArray, Readonly: true, Child: makeRef("dat")}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+	}{
+		{"rjs", RestoreFromJsonCloneEmitter{}},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			walker := newTypedWireTestWalker(refs["ra"], tc.tag, tc.emitter, refs)
+			walker.Profile = scriptcProfile()
+			code, _, _ := walker.Compile()
+			if ts := TsText(walker.ContextLines() + code); !strings.Contains(ts, ": T_ra[number][] = new Array(") {
+				t.Errorf("expected a mutable array target in TS:\n%s", ts)
+			}
+		})
+	}
+}
+
 // A property only holding `undefined` has no key on a keyed wire: clone leaves it out, mutate deletes it, restore never
 // reads it and writes a required one back as `undefined`.
 func TestTypedWire_UndefinedOnlyPropertyHasNoKey(t *testing.T) {
