@@ -116,7 +116,7 @@ func (g *CompactWireTypeGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (str
 }
 
 func (g *CompactWireTypeGen) Array(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return wireArrayText(w, g.emit, n)
+	return wireArrayText(w, n)
 }
 
 func (g *CompactWireTypeGen) Promise(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
@@ -168,7 +168,7 @@ func (g *CompactWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (st
 			return "", err
 		}
 		if layout.AtomicNeedsTuple {
-			arms, err := wireAtomicArmsText(w, g.emit, layout)
+			arms, err := wireAtomicArmsText(w, layout)
 			if err != nil {
 				return "", err
 			}
@@ -217,7 +217,7 @@ func (g *CompactWireTypeGen) bareAtomicArms(w *typeprint.Walk, layout FlatLayout
 func (g *CompactWireTypeGen) mergedPositionalText(w *typeprint.Walk, layout FlatLayout) (string, error) {
 	parts := make([]string, 0, len(layout.MergedProps))
 	for _, prop := range layout.MergedProps {
-		text, err := wireMergedPropText(w, g.emit, prop)
+		text, err := wireMergedPropText(w, prop)
 		if err != nil {
 			return "", err
 		}

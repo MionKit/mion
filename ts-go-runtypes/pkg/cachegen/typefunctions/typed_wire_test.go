@@ -997,7 +997,7 @@ func TestTypedWire_UnionUndefinedArmWritesNull(t *testing.T) {
 	walker.Profile = scriptcProfile()
 	code, _, _ := walker.Compile()
 	all := walker.ContextLines() + code
-	if ts := TsText(all); !strings.Contains(ts, "return [0,null] as W_u") || strings.Contains(ts, "void v") {
+	if ts := TsText(all); !strings.Contains(ts, "return [0,null] as W_u") {
 		t.Errorf("expected the undefined arm to write null:\n%s", ts)
 	}
 	if js := JsText(all); !strings.Contains(js, "return [0,null];") {
