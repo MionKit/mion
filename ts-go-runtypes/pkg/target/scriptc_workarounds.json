@@ -186,7 +186,7 @@
     "bug": 17,
     "capability": "LooseReorderedKeyedWrites",
     "scope": "typed",
-    "why": "JSON.stringify writes a typed object's keys in the order of the first type with those keys, not in the order they were set. An encoder writing an optional member after a required one declared below it stays untyped, so the wire keeps Node's key order.",
+    "why": "JSON.stringify writes a typed object's keys in the order of the first type with those keys, not in the order they were set. An encoder writing an optional member after a required one declared below it builds that object dynamic, so the wire keeps Node's key order.",
     "guide": "With `target: 'scriptc'`, a JSON encoder writes an optional property declared above a required one in declaration order. Node writes it after the required ones, with the same keys and values."
   }
 ]

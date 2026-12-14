@@ -297,9 +297,6 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	}
 	switch ctx.walker.FamilyTag {
 	case "pjs", "cj":
-		if ctx.walker.keyedWriteReorders(rt) {
-			return ""
-		}
 		return ctx.walker.tsAnn(": " + ctx.wireTypeRef(rt.ID))
 	case "ruk", "ruks", "rukr":
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
@@ -318,9 +315,6 @@ func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
 	}
 	switch ctx.walker.FamilyTag {
 	case "pjs", "cj":
-		if ctx.walker.keyedWriteReorders(rt) {
-			return ""
-		}
 		return ctx.walker.tsAnn(" as unknown as " + ctx.wireTypeRef(rt.ID))
 	case "ruk", "ruks", "rukr":
 		if hasOptionalReadonlyProp(rt, ctx) {
@@ -486,9 +480,22 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 		return RTCode{Code: b.String(), Type: CodeE}
 	}
 	var b strings.Builder
-	b.WriteString("const _r" + cloneTypeAnn(rt, ctx) + "={")
-	writeRequiredPropLiteralEntries(&b, props)
-	b.WriteString("}" + cloneObjectInitCast(rt, ctx) + ";")
+	if keyedWriteReorders(rt, ctx) {
+		// keyed-write-order: scriptc builds an any _r of any entries dynamic, so it keeps the order its keys are set in.
+		dynamic := make([]safePropEmit, len(props))
+		for i, p := range props {
+			// Unparenthesized, so the stripped JS stays byte-identical; an any operand already makes the whole entry any.
+			p.expr += ctx.walker.tsAnn(" as any")
+			dynamic[i] = p
+		}
+		b.WriteString("const _r" + ctx.walker.tsAnn(": any") + "={")
+		writeRequiredPropLiteralEntries(&b, dynamic)
+		b.WriteString("};")
+	} else {
+		b.WriteString("const _r" + cloneTypeAnn(rt, ctx) + "={")
+		writeRequiredPropLiteralEntries(&b, props)
+		b.WriteString("}" + cloneObjectInitCast(rt, ctx) + ";")
+	}
 	for _, p := range props {
 		if !p.optional {
 			continue
@@ -503,6 +510,28 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 	}
 	b.WriteString("return _r;")
 	return RTCode{Code: b.String(), Type: CodeRB}
+}
+
+// keyedWriteReorders reports whether rt's keyed wire writes an optional member after a required one declared below it,
+// an order a typed object loses (keyed-write-order). A target refusing dynamic code keeps the typed object and its order.
+func keyedWriteReorders(rt *reflection.RunType, ctx *EmitContext) bool {
+	w := ctx.walker
+	if w == nil || !w.Typed || (w.FamilyTag != "pjs" && w.FamilyTag != "cj") ||
+		!ctx.Profile().LooseReorderedKeyedWrites() || ctx.Profile().RefusesDynamicRoots() {
+		return false
+	}
+	optionalAbove := false
+	for _, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
+		if member.Role != roleProp {
+			continue
+		}
+		if member.Member.Optional || member.EnumGuard {
+			optionalAbove = true
+		} else if optionalAbove {
+			return true
+		}
+	}
+	return false
 }
 
 // jsonObjectKeyLiteral returns the JS object-literal key form for a property name, quoting anything

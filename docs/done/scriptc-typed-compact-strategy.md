@@ -131,8 +131,9 @@ Landed (checked 2026-12-14): `typeprint.Generator` (`ts-go-runtypes/pkg/typeprin
     `JSON.parse(s) as C_<id>` through `typedParseBody` on every target).
   - scriptc bug 17 (`keyed-write-order`), found by CI: a typed object's `JSON.stringify` follows its type's key
     order, not the order keys were set. A keyed `cj` or `pjs` writing an optional member declared above a required
-    one stays untyped where dynamic code runs, so the wire keeps Node's order. `target: 'scriptc'` keeps the typed
-    body and writes declaration order, listed on the scriptc page. Clone had it on `main` too.
+    one builds that object dynamic (`_r: any`) where dynamic code runs, so the wire keeps Node's order.
+    `target: 'scriptc'` keeps the typed object and writes declaration order, listed on the scriptc page. Clone had
+    it on `main` too.
 - Soak (2026-12-14): typed-emit lane, 20 minutes (`MION_FUZZ_TYPEDEMIT_SOAK_MS=1200000`), 1,481 types. Found and
   fixed here: a keyed object hoisted under an optional compact slot read its parent without `!` (seed 4283264673);
   a `Set` of a branded string restored through `new Set(v)`, which TS refuses as `T_<id>`, in clone and compact
