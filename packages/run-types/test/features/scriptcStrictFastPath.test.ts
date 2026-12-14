@@ -363,6 +363,41 @@ describe('scriptc strict typed fast path', () => {
     }
   });
 
+  // A compact union of objects sends one merged wire, so its walk stays untyped: only a scalar union here.
+  it('compact encode, decode and parse round-trip typed on static <T>() and reflection (val) forms', () => {
+    interface Item {
+      sku: string;
+      qty?: number;
+      at: Date;
+    }
+    interface Cart {
+      id: bigint;
+      owner: {name: string; tag?: string};
+      items: Item[];
+      byKey: Map<string, Item>;
+      nested: Map<string, Map<string, Item>>;
+      seen: Set<Item>;
+      code: bigint | string;
+    }
+    const item: Item = {sku: 'A1', at: new Date('2026-01-02T00:00:00.000Z')};
+    const value: Cart = {
+      id: 9n,
+      owner: {name: 'Ada'},
+      items: [item, {sku: 'B2', qty: 3, at: new Date('2026-02-03T00:00:00.000Z')}],
+      byKey: new Map([['A1', item]]),
+      nested: new Map([['x', new Map([['A1', item]])]]),
+      seen: new Set([item]),
+      code: 4n,
+    };
+    const json = createJsonEncoderFn<Cart>(undefined, {strategy: 'compact'})(value)!;
+    expect(createJsonEncoderFn(value, {strategy: 'compact'})(value)).toBe(json);
+    expect(Array.isArray(JSON.parse(json))).toBe(true);
+    expect(createJsonDecoderFn<Cart>(undefined, {strategy: 'compact'})(json)).toStrictEqual(value);
+    expect(createJsonDecoderFn(value, {strategy: 'compact'})(json)).toStrictEqual(value);
+    expect(createJsonParseFn<Cart>(undefined, {strategy: 'compact'})(json)).toStrictEqual(value);
+    expect(createJsonParseFn(value, {strategy: 'compact'})(json)).toStrictEqual(value);
+  });
+
   // An inherited name such as `constructor` needs an own-property check, which scriptc runs dynamic: not here.
   it('an optional quoted property name round-trips on static <T>() and reflection (val) forms', () => {
     interface Labeled {
