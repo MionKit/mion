@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
@@ -26,3 +26,20 @@ then `createJsonDecoderFn<Pt>()(encode(new Pt()))`. Under node `r instanceof Pt`
 - Fix it in mion if the generated types cause it (for instance, type the handler result as the class, not its
   structural `T_<id>`). If it is scriptc's, write a standalone repro and report it to scriptc upstream.
 - Add a native suite case that checks `instanceof` and a method call after decode, parse and unknown-keys copy.
+
+## Resolution (2026-12-14): existing, documented behaviour, no change
+
+Investigated against the existing code; nothing to fix:
+
+- The generated code already returns the instance. For a registered class `T_<id>` is the class itself
+  (`typemodules.go`, `ClassRef`), and `des` in the `h/<id>` handler module returns the rebuilt instance.
+- The public decoders, parsers and `restoreFromJson` return `DataOnly<T>` (`createRTFunctions.ts`), which maps a user
+  class to its data shape. Node erases types, so the instance survives there; scriptc lowers the return to that data
+  layout, so the binary gets a data copy. This was decided and recorded with the class serializer registration work
+  (`docs/done/scriptc-class-serializer-registration.md`) and is already listed in the scriptc guide's Compiler Limits
+  ("JSON decoders return a data copy, not an instance").
+- `createRemoveUnknownKeysFn` on an unregistered class returns its plain `T_<id>` data under scriptc by design
+  (`remove_unknown_keys.go`, `emitScriptcClass`), the same as its JSON decoders.
+
+Keeping an instance would need a new public type rule (a class kept by identity in `DataOnly`) on every target, which
+is out of scope for the scriptc adaptation.
