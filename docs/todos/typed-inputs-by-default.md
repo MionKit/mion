@@ -16,7 +16,8 @@ The investigation step may resize it (`must-split` per family) or reject it.
 ## Intent
 
 The owner sees no benefit left in generated functions taking `unknown` input. A caller holding an untyped value can
-cast it (`value as unknown as T`, or pass it through `any`) before the call. Today it is the other way around:
+pass it as `any` (`value as any`). Not `as unknown as T`: under scriptc a cast to `T` can convert, or break, before
+the value reaches the function; `any` stays dynamic up to the call. Today it is the other way around:
 `unknown` is the default and typed input is opt-in (`typedInput: true` on validators). Under scriptc an `unknown`
 input costs a dynamic conversion at every call (SC6107 in strict builds; about 50x slower on a flat struct when
 `typedInput` was added), and every test feeding untyped values pays it in its strict pin.
@@ -47,7 +48,7 @@ The implementer plans the details. The investigation step first, covering:
   run. Under scriptc the `any` is converted into `T`'s native layout before the body runs. Find out, with a strict
   build, what that conversion does on a mismatch (missing field, wrong field type, extra field, wrong top-level
   kind): throws, aborts, or fills defaults. If the validator can no longer see the bad shape, a typed validator is
-  unsafe for untrusted input under scriptc.
+  unsafe for untrusted input under scriptc. Compare `as any` with `as unknown as T` at the call site.
 - Tests: how many cases pass deliberately wrong values today, and how they would read with a cast.
 - Option `typedInput` itself (`createRTFunctions.ts` `ValidateOptions`, `fnHash.ts`): keep, flip the default, or
   drop.
