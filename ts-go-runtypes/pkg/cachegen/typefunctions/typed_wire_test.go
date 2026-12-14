@@ -985,8 +985,8 @@ func TestTypedWire_UnionDiscRulesOutDateMember(t *testing.T) {
 	}
 }
 
-// `typeof v === 'undefined'` does not narrow v under scriptc: the undefined arm of an enveloped union casts it.
-func TestTypedWire_UnionUndefinedArmCastsValue(t *testing.T) {
+// undefined-arm-not-narrowed: the undefined arm of an enveloped union writes `void v`, TS-only.
+func TestTypedWire_UnionUndefinedArmVoidsValue(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"und": {ID: "und", Kind: reflection.KindUndefined},
 		"nul": {ID: "nul", Kind: reflection.KindNull},
@@ -997,15 +997,15 @@ func TestTypedWire_UnionUndefinedArmCastsValue(t *testing.T) {
 	walker.Profile = scriptcProfile()
 	code, _, _ := walker.Compile()
 	all := walker.ContextLines() + code
-	if ts := TsText(all); !strings.Contains(ts, "[0,(v as undefined)]") {
-		t.Errorf("expected the undefined arm to cast v:\n%s", ts)
+	if ts := TsText(all); !strings.Contains(ts, "[0,void v]") {
+		t.Errorf("expected the undefined arm to void v:\n%s", ts)
 	}
 	if js := JsText(all); !strings.Contains(js, "[0,v]") {
 		t.Errorf("the plain JS must not change:\n%s", js)
 	}
 }
 
-// A cast read never narrows on `!== null`: a nullable union property reads its tag through a TS-only `!`.
+// A cast read never narrows: a nullable union property casts its `typeof` operand and asserts its tag read, TS-only.
 func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	prop := func(name, ref string) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(ref)}
@@ -1024,11 +1024,24 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	walker.Profile = scriptcProfile()
 	code, _, _ := walker.Compile()
 	all := walker.ContextLines() + code
-	if ts := TsText(all); !strings.Contains(ts, ".next!.kind === 'a'") {
+	ts := TsText(all)
+	if !strings.Contains(ts, ".next!.kind === 'a'") {
 		t.Errorf("expected the tag read to assert non-null:\n%s", ts)
 	}
-	if js := JsText(all); strings.Contains(js, "!.kind") {
+	if !strings.Contains(ts, ".next as object | null) === 'object'") {
+		t.Errorf("expected the typeof operand cast to object | null:\n%s", ts)
+	}
+	if js := JsText(all); strings.Contains(js, "!.kind") || strings.Contains(js, " as ") {
 		t.Errorf("the plain JS must not change:\n%s", js)
+	}
+	// A lone object member has no tag test, so its guard ends at the null check.
+	refs["one"] = &reflection.RunType{ID: "one", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("nul"), makeRef("ma")}}
+	refs["holder1"] = &reflection.RunType{ID: "holder1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("next", "one")}}
+	walker = newTypedWireTestWalker(refs["holder1"], "pjs", PrepareForJsonCloneEmitter{}, refs)
+	walker.Profile = scriptcProfile()
+	code, _, _ = walker.Compile()
+	if ts := TsText(walker.ContextLines() + code); !strings.Contains(ts, "as object | null) === 'object' && v.next !== null))") {
+		t.Errorf("expected a bare null check for a lone object member:\n%s", ts)
 	}
 }
 

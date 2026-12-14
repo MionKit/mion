@@ -195,5 +195,12 @@
     "capability": "CastsDateConstructorArg",
     "scope": "typed",
     "why": "`new Date(s)` runs on the dynamic tier when `s` was narrowed to string out of `string | 0`, a compact slot's type, so the typed parse passes it `as string`."
+  },
+  {
+    "id": "undefined-arm-not-narrowed",
+    "bug": 19,
+    "capability": "VoidsUndefinedArm",
+    "scope": "typed",
+    "why": "A union value checked by `typeof v === 'undefined'` still converts as the whole union into a tuple slot typed `undefined | null` (SC2003), and every cast of it fails to build or throws, so a typed encoder writes that member as `void v`."
   }
 ]
