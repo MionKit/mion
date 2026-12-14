@@ -356,6 +356,7 @@ func wireShapeFunc(w *typeprint.Walk, emit *EmitContext) typeprint.ShapeFunc {
 		}
 		shape.WidenIndexes = true
 		shape.WidenTemplateKeys()
+		shape.WidenFieldValues()
 		return shape, err
 	}
 }

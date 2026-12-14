@@ -196,6 +196,28 @@ func TestCloneWireTypeGen_TemplateKeysPrintAsString(t *testing.T) {
 	}
 }
 
+// TS checks each declared field against the string index: a field whose wire differs joins the index's union.
+func TestWireTypeGens_FieldJoinsTheStringIndex(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, ClassRef: &reflection.ClassRef{Builtin: "Date"}},
+		{ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("date"), makeRef("num")}},
+		{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			wireProp("pid", "id", "date", false, false),
+			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("u")},
+		}},
+	}
+	for _, opts := range []RenderOpts{{}, {Profile: scriptcProfile()}} {
+		if got, err := wireTypeText(t, nodes, "obj", opts); err != nil || got != "{id: string; [key: string]: W_u | string}" {
+			t.Errorf("clone wire (%s) = %q, %v", opts.Profile.Key(), got, err)
+		}
+		if got, err := compactTypeText(t, nodes, "obj", opts); err != nil || got != "{id: string; [key: string]: C_u | string}" {
+			t.Errorf("compact wire (%s) = %q, %v", opts.Profile.Key(), got, err)
+		}
+	}
+}
+
 // Each kind prints its exact clone and compact wire, prints nonDataWire (no JSON form), or never reaches a printer.
 func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }
