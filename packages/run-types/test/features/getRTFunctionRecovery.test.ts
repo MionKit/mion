@@ -93,14 +93,13 @@ describe('getRTFunction — recover JSON value-level primitives via an InjectTyp
     expect(restored.name).toBe('ivy');
   });
 
-  test('a root undefined / void is safe — prepare passes through, restore returns undefined', () => {
+  test('a root undefined / void is safe — prepare writes null, restore returns undefined', () => {
     const prepareVoid = recoverClonePrepare<undefined>();
     const restoreVoid = recoverRestore<undefined>();
 
     // The value-level primitives never throw on a root undefined; the caller owns
-    // the envelope, so undefined inside their own array stringifies to null and
-    // restore maps any input back to undefined.
-    expect(prepareVoid(undefined)).toBeUndefined();
+    // the envelope, prepare writes the null JSON holds and restore maps it back to undefined.
+    expect(prepareVoid(undefined)).toBeNull();
     const wire = JSON.stringify([prepareVoid(undefined)]);
     expect(wire).toBe('[null]');
     expect(restoreVoid((JSON.parse(wire) as unknown[])[0])).toBeUndefined();

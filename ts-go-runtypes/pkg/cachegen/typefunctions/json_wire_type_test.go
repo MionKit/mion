@@ -196,7 +196,7 @@ func TestCloneWireTypeGen_TemplateKeysPrintAsString(t *testing.T) {
 	}
 }
 
-// Each kind prints, has no JSON form (refused, `null` under scriptc), or never reaches a printer, on both wires.
+// Each kind prints its exact clone and compact wire, prints nonDataWire (no JSON form), or never reaches a printer.
 func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }
 	object := func(memberKind reflection.ReflectionKind) func() *reflection.RunType {
@@ -212,56 +212,64 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 		return &reflection.RunType{ID: "tuple", Kind: reflection.KindTuple,
 			Children: []*reflection.RunType{{ID: "slot", Kind: reflection.KindTupleMember, Child: str()}}}
 	}
-	const prints, nonData, refused = "prints", "nonData", "refused"
-	rows := map[reflection.ReflectionKind]struct {
-		want  string
-		build func() *reflection.RunType
-	}{
-		reflection.KindNever: {prints, nil}, reflection.KindAny: {prints, nil}, reflection.KindUnknown: {prints, nil},
-		reflection.KindVoid: {prints, nil}, reflection.KindObject: {prints, nil}, reflection.KindString: {prints, nil},
-		reflection.KindNumber: {prints, nil}, reflection.KindBoolean: {prints, nil}, reflection.KindBigInt: {prints, nil},
-		reflection.KindNull: {prints, nil}, reflection.KindUndefined: {prints, nil},
-		reflection.KindSymbol: {nonData, nil}, reflection.KindRegexp: {nonData, nil}, reflection.KindFunction: {nonData, nil},
-		reflection.KindLiteral: {prints, func() *reflection.RunType {
+	// refused: the kind never reaches a printer. A member kind prints through its object, a method as no member.
+	const refused = "refused"
+	type row struct {
+		clone, compact string
+		build          func() *reflection.RunType
+	}
+	same := func(text string, build func() *reflection.RunType) row { return row{text, text, build} }
+	rows := map[reflection.ReflectionKind]row{
+		reflection.KindNever: same("never", nil), reflection.KindAny: same("any", nil),
+		reflection.KindUnknown: same("unknown", nil), reflection.KindObject: same("object", nil),
+		reflection.KindString: same("string", nil), reflection.KindNumber: same("number", nil),
+		reflection.KindBoolean: same("boolean", nil), reflection.KindNull: same("null", nil),
+		// JSON holds `null` where the value is `undefined`, and the encoder writes that `null` itself.
+		reflection.KindVoid: same("null", nil), reflection.KindUndefined: same("null", nil),
+		reflection.KindBigInt: same("string", nil),
+		reflection.KindSymbol: same(nonDataWire, nil), reflection.KindRegexp: same(nonDataWire, nil),
+		reflection.KindFunction: same(nonDataWire, nil),
+		reflection.KindLiteral: same("'a'", func() *reflection.RunType {
 			return &reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: "a"}
-		}},
-		reflection.KindTemplateLiteral: {prints, func() *reflection.RunType {
+		}),
+		reflection.KindTemplateLiteral: same("`a`", func() *reflection.RunType {
 			return &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral,
 				Literal: map[string]any{"templateLiteral": map[string]any{"texts": []any{"a"}, "placeholders": []any{}}}}
-		}},
-		reflection.KindPromise: {nonData, func() *reflection.RunType {
+		}),
+		reflection.KindPromise: same(nonDataWire, func() *reflection.RunType {
 			return &reflection.RunType{ID: "promise", Kind: reflection.KindPromise, Child: str()}
-		}},
-		reflection.KindClass: {prints, func() *reflection.RunType {
+		}),
+		reflection.KindClass: {"{}", "[]", func() *reflection.RunType {
 			return &reflection.RunType{ID: "class", Kind: reflection.KindClass, TypeName: "Box", ClassRef: &reflection.ClassRef{Name: "Box"}}
 		}},
-		reflection.KindEnum: {prints, func() *reflection.RunType {
+		reflection.KindEnum: same("'red'", func() *reflection.RunType {
 			return &reflection.RunType{ID: "enum", Kind: reflection.KindEnum, TypeName: "Color", EnumVal: map[string]any{"Red": "red"}}
-		}},
-		reflection.KindUnion: {prints, func() *reflection.RunType {
+		}),
+		reflection.KindUnion: same("number | string", func() *reflection.RunType {
 			return &reflection.RunType{ID: "union", Kind: reflection.KindUnion,
 				Children: []*reflection.RunType{str(), {ID: "num", Kind: reflection.KindNumber}}}
-		}},
-		reflection.KindArray: {prints, func() *reflection.RunType {
+		}),
+		reflection.KindArray: same("string[]", func() *reflection.RunType {
 			return &reflection.RunType{ID: "array", Kind: reflection.KindArray, Child: str()}
-		}},
-		reflection.KindObjectLiteral:     {prints, object(reflection.KindProperty)},
-		reflection.KindProperty:          {prints, object(reflection.KindProperty)},
-		reflection.KindPropertySignature: {prints, object(reflection.KindPropertySignature)},
-		reflection.KindMethod:            {prints, object(reflection.KindMethod)},
-		reflection.KindMethodSignature:   {prints, object(reflection.KindMethodSignature)},
-		reflection.KindCallSignature:     {prints, object(reflection.KindCallSignature)},
-		reflection.KindIndexSignature: {prints, func() *reflection.RunType {
+		}),
+		reflection.KindObjectLiteral:     {"{value: string}", "[string]", object(reflection.KindProperty)},
+		reflection.KindProperty:          {"{value: string}", "[string]", object(reflection.KindProperty)},
+		reflection.KindPropertySignature: {"{value: string}", "[string]", object(reflection.KindPropertySignature)},
+		reflection.KindMethod:            {"{}", "[]", object(reflection.KindMethod)},
+		reflection.KindMethodSignature:   {"{}", "[]", object(reflection.KindMethodSignature)},
+		reflection.KindCallSignature:     {"{}", "[]", object(reflection.KindCallSignature)},
+		reflection.KindIndexSignature: same("Record<string, string>", func() *reflection.RunType {
 			return &reflection.RunType{ID: "indexed", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 				{ID: "index", Kind: reflection.KindIndexSignature, Index: str(), Child: str()}}}
-		}},
-		reflection.KindTuple:       {prints, tuple},
-		reflection.KindTupleMember: {prints, tuple},
-		reflection.KindParameter: {nonData, func() *reflection.RunType {
+		}),
+		reflection.KindTuple:       same("[string]", tuple),
+		reflection.KindTupleMember: same("[string]", tuple),
+		reflection.KindParameter: same(nonDataWire, func() *reflection.RunType {
 			return &reflection.RunType{ID: "fn", Kind: reflection.KindFunction,
 				Parameters: []*reflection.RunType{{ID: "param", Kind: reflection.KindParameter, Name: "value", Child: str()}}}
-		}},
-		reflection.KindIntersection: {refused, nil}, reflection.KindEnumMember: {refused, nil}, reflection.KindRest: {refused, nil},
+		}),
+		reflection.KindIntersection: same(refused, nil), reflection.KindEnumMember: same(refused, nil),
+		reflection.KindRest: same(refused, nil),
 	}
 	for kind := reflection.KindNever; kind < 256; kind++ {
 		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
@@ -269,7 +277,7 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 		}
 		row, ok := rows[kind]
 		if !ok {
-			t.Errorf("kind %d has no row: say whether the wire type prints it, has no JSON form, or never sees it", kind)
+			t.Errorf("kind %d has no row: say what the wire type prints for it, or that it never reaches a printer", kind)
 			continue
 		}
 		build := row.build
@@ -277,22 +285,24 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		}
 		resolve := func(string) *reflection.RunType { return nil }
-		for name, text := range map[string]func(*reflection.RunType) (string, error){
-			"clone": NewCloneWireTypeGen(resolve, RenderOpts{}).Text, "compact": NewCompactWireTypeGen(resolve, RenderOpts{}).Text,
-		} {
-			text, err := text(build())
-			switch row.want {
-			case prints:
-				if err != nil {
-					t.Errorf("%s: kind %d should print, got %v", name, kind, err)
+		// The wire never depends on the target.
+		for _, opts := range []RenderOpts{{}, {Profile: scriptcProfile()}} {
+			for _, form := range []struct {
+				name, want string
+				text       func(*reflection.RunType) (string, error)
+			}{
+				{"clone", row.clone, NewCloneWireTypeGen(resolve, opts).Text},
+				{"compact", row.compact, NewCompactWireTypeGen(resolve, opts).Text},
+			} {
+				text, err := form.text(build())
+				if form.want == refused {
+					if err == nil {
+						t.Errorf("%s: kind %d never reaches a printer, yet printed %q", form.name, kind, text)
+					}
+					continue
 				}
-			case nonData:
-				if err != nil || !strings.Contains(text, nonDataWire) {
-					t.Errorf("%s: kind %d has no JSON form: want %s, got %q, %v", name, kind, nonDataWire, text, err)
-				}
-			case refused:
-				if err == nil {
-					t.Errorf("%s: kind %d never reaches a printer, yet printed %q", name, kind, text)
+				if err != nil || text != form.want {
+					t.Errorf("%s: kind %d prints %q, %v; want %q", form.name, kind, text, err, form.want)
 				}
 			}
 		}
@@ -408,12 +418,12 @@ func TestCloneWireTypeGen_FollowsJsonUndefined(t *testing.T) {
 			makeRef("pUnd"), makeRef("pUnk"), makeRef("pStr")}},
 	}
 	cases := map[string]string{
-		"arr":    "(undefined | null)[]",
+		"arr":    "null[]",
 		"unkArr": "unknown[]",
-		"tuple":  "[undefined | null, (undefined | null)?]",
-		"set":    "(undefined | null)[]",
-		"map":    "[string, undefined | null][]",
-		"obj":    "{k?: unknown; s: string; u?: undefined}",
+		"tuple":  "[null, null?]",
+		"set":    "null[]",
+		"map":    "[string, null][]",
+		"obj":    "{k?: unknown; s: string}",
 	}
 	for id, want := range cases {
 		got, err := wireTypeText(t, nodes, id, RenderOpts{})
@@ -421,7 +431,7 @@ func TestCloneWireTypeGen_FollowsJsonUndefined(t *testing.T) {
 			t.Errorf("%s wire = %q, %v; want %q", id, got, err, want)
 		}
 	}
-	if got, err := wireTypeText(t, nodes, "tuple", RenderOpts{FixedTuples: true}); err != nil || !strings.HasPrefix(got, "[undefined | null, undefined | null | ") {
+	if got, err := wireTypeText(t, nodes, "tuple", RenderOpts{FixedTuples: true}); err != nil || !strings.HasPrefix(got, "[null, null | ") {
 		t.Errorf("fixed tuple slots take null too, got %q, %v", got, err)
 	}
 }

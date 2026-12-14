@@ -50,7 +50,7 @@ func (PrepareForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown,
-		reflection.KindNull, reflection.KindUndefined,
+		reflection.KindNull,
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindObject, reflection.KindEnum:
 		// Finalize collapses these empty bodies to `return v` + the noop flag.
@@ -74,8 +74,12 @@ func (PrepareForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 		// it is dropped from the wire like a function (DataOnly strips it).
 		return RTCode{Code: "", Type: CodeNS}
 
-	case reflection.KindVoid:
-		return RTCode{Code: undefinedAssign(v, ctx), Type: CodeE}
+	case reflection.KindUndefined, reflection.KindVoid:
+		// The root parameter is never read again, so the root returns the `null` itself.
+		if ctx.IsRoot() {
+			return RTCode{Code: "null", Type: CodeE}
+		}
+		return RTCode{Code: v + " = null", Type: CodeE}
 
 	case reflection.KindClass:
 		// Date needs no transform (it has its own toJSON()); Map / Set materialise their iterable
@@ -283,6 +287,10 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v stri
 		return RTCode{Code: "", Type: CodeS}
 	}
 	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
+	// A property only holding `undefined` has no key on the wire (roleAbsent).
+	if wireShapeOf(resolved, ctx) == wireAbsent {
+		return RTCode{Code: "delete " + accessor, Type: CodeS}
+	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
@@ -321,8 +329,13 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 			}
 			continue
 		}
-		if ctx.ResolveRef(sig.Child) == nil {
+		value := ctx.ResolveRef(sig.Child)
+		if value == nil {
 			continue
+		}
+		// A value only ever `undefined` has no key on the wire.
+		if !restore && wireShapeOf(value, ctx) == wireAbsent {
+			deleted[sig] = true
 		}
 		live = append(live, sig)
 	}

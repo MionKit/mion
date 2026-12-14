@@ -205,8 +205,8 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		return true
 
 	case reflection.KindUndefined:
-		// pj: "", JSON.stringify drops it natively. rj: a `v = undefined` force-rebind, real code.
-		return mode == noopModePrepare
+		// Both write real code: pj the `null` JSON holds, rj a `v = undefined` force-rebind.
+		return false
 
 	case reflection.KindLiteral:
 		// bigint / symbol literals carry value transforms, primitive ones do not.
@@ -393,7 +393,7 @@ func isNoopForPrepareJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 	}
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown,
-		reflection.KindNull, reflection.KindUndefined,
+		reflection.KindNull,
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindObject, reflection.KindEnum,
 		reflection.KindTemplateLiteral, reflection.KindIntersection:

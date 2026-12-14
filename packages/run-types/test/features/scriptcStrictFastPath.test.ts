@@ -444,7 +444,7 @@ describe('scriptc strict typed fast path', () => {
     }
   });
 
-  // undefined-arm-not-narrowed: the undefined member of an enveloped union is written as `void v`.
+  // The undefined member of an enveloped union writes the `null` JSON holds, never the value itself.
   it('a union with an undefined member encodes, decodes and parses typed on static <T>() and reflection (val) forms', () => {
     interface Note {
       text: string | undefined | null;

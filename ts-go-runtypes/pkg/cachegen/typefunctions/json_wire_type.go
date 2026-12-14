@@ -78,7 +78,7 @@ func (g *CloneWireTypeGen) Unknown(_ *typeprint.Walk, _ *reflection.RunType) (st
 }
 
 func (g *CloneWireTypeGen) Void(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "undefined", nil
+	return "null", nil
 }
 
 func (g *CloneWireTypeGen) Object(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
@@ -110,7 +110,7 @@ func (g *CloneWireTypeGen) Null(_ *typeprint.Walk, _ *reflection.RunType) (strin
 }
 
 func (g *CloneWireTypeGen) Undefined(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "undefined", nil
+	return "null", nil
 }
 
 func (g *CloneWireTypeGen) Regexp(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -149,7 +149,7 @@ func (g *CloneWireTypeGen) Array(w *typeprint.Walk, n *reflection.RunType) (stri
 }
 
 func wireArrayText(w *typeprint.Walk, emit *EmitContext, n *reflection.RunType) (string, error) {
-	itemText, err := wireSlotText(w, emit, n.Child, false)
+	itemText, err := wireSlotText(w, n.Child, false)
 	if err != nil {
 		return "", err
 	}
@@ -159,15 +159,14 @@ func wireArrayText(w *typeprint.Walk, emit *EmitContext, n *reflection.RunType) 
 // slot is an array slot's printed type: wrapped is the text a `?` or `[]` follows.
 type slot struct{ bare, wrapped string }
 
-// wireSlotText prints the type in an array slot: JSON writes `undefined` there as `null`, so a slot that can hold it,
-// or whose item can be missing, takes `null` too; the value before JSON.stringify keeps `undefined`.
-func wireSlotText(w *typeprint.Walk, emit *EmitContext, item *reflection.RunType, mayBeMissing bool) (slot, error) {
+// wireSlotText prints the type in an array slot; a short tuple writes a missing item before a present one as `null`.
+func wireSlotText(w *typeprint.Walk, item *reflection.RunType, mayBeMissing bool) (slot, error) {
 	item = w.Deref(item)
 	text, err := typeprint.Print(w, item)
 	if err != nil {
 		return slot{}, err
 	}
-	if !mayBeMissing && !holdsUndefined(item, emit) {
+	if !mayBeMissing || text == "null" {
 		return slot{bare: text, wrapped: typeprint.WrapForSuffix(item, text)}, nil
 	}
 	return slot{bare: text + " | null", wrapped: "(" + text + " | null)"}, nil
@@ -225,11 +224,11 @@ func wireNativeClassText(w *typeprint.Walk, emit *EmitContext, n *reflection.Run
 		if len(arguments) != 2 {
 			return "", typeprint.Unsupported(n)
 		}
-		keyText, err := wireSlotText(w, emit, arguments[0], false)
+		keyText, err := wireSlotText(w, arguments[0], false)
 		if err != nil {
 			return "", err
 		}
-		valueText, err := wireSlotText(w, emit, arguments[1], false)
+		valueText, err := wireSlotText(w, arguments[1], false)
 		if err != nil {
 			return "", err
 		}
@@ -239,7 +238,7 @@ func wireNativeClassText(w *typeprint.Walk, emit *EmitContext, n *reflection.Run
 		if len(arguments) != 1 {
 			return "", typeprint.Unsupported(n)
 		}
-		itemText, err := wireSlotText(w, emit, arguments[0], false)
+		itemText, err := wireSlotText(w, arguments[0], false)
 		if err != nil {
 			return "", err
 		}
@@ -298,7 +297,7 @@ func wireUnionEnvelopeText(w *typeprint.Walk, emit *EmitContext, layout FlatLayo
 func wireAtomicArmsText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout) ([]string, error) {
 	arms := make([]string, 0, len(layout.AtomicMembers)+1)
 	for _, atomic := range layout.AtomicMembers {
-		atomText, err := wireSlotText(w, emit, atomic.Resolved, false)
+		atomText, err := wireSlotText(w, atomic.Resolved, false)
 		if err != nil {
 			return nil, err
 		}
@@ -319,7 +318,7 @@ func wireMergedPropText(w *typeprint.Walk, emit *EmitContext, prop FlatMergedPro
 			arms = append(arms, candText)
 			continue
 		}
-		candText, err := wireSlotText(w, emit, candidate.Resolved, false)
+		candText, err := wireSlotText(w, candidate.Resolved, false)
 		if err != nil {
 			return "", err
 		}
@@ -364,9 +363,15 @@ func wireShapeFunc(w *typeprint.Walk, emit *EmitContext) typeprint.ShapeFunc {
 // isNonWireMember is a DataOnly<T> drop plus the index signatures the encoder skips; others it writes or throws on.
 func isNonWireMember(w *typeprint.Walk, emit *EmitContext, member *reflection.RunType) bool {
 	if member.Kind == reflection.KindIndexSignature {
-		return typeprint.IsNonDataMember(w, member) || wireIndexSkipped(member, emit)
+		return typeprint.IsNonDataMember(w, member) || wireIndexSkipped(member, emit) || valueAbsent(member, emit)
 	}
-	return typeprint.IsNonDataMember(w, member)
+	return typeprint.IsNonDataMember(w, member) || valueAbsent(member, emit)
+}
+
+// valueAbsent: a member only holding `undefined` has no key on a keyed wire.
+func valueAbsent(member *reflection.RunType, emit *EmitContext) bool {
+	value := emit.walker.resolveRef(member.Child)
+	return value != nil && wireShapeOf(value, emit) == wireAbsent
 }
 
 func (g *CloneWireTypeGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -421,7 +426,7 @@ func wireTupleMemberText(w *typeprint.Walk, emit *EmitContext, n *reflection.Run
 	}
 	tupleSlot := wireTupleSlotOf(n, emit.FixedTuples(), emit)
 	// A short tuple's JSON writes a missing optional item before a present one as `null`.
-	inner, err := wireSlotText(w, emit, n.Child, tupleSlot.Short && n.Optional)
+	inner, err := wireSlotText(w, n.Child, tupleSlot.Short && n.Optional)
 	if err != nil {
 		return "", err
 	}

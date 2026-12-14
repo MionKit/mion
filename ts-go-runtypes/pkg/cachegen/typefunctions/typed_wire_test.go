@@ -985,8 +985,8 @@ func TestTypedWire_UnionDiscRulesOutDateMember(t *testing.T) {
 	}
 }
 
-// undefined-arm-not-narrowed: the undefined arm of an enveloped union writes `void v`, TS-only.
-func TestTypedWire_UnionUndefinedArmVoidsValue(t *testing.T) {
+// The undefined arm of an enveloped union writes the `null` JSON holds, never `v`, so no cast is needed.
+func TestTypedWire_UnionUndefinedArmWritesNull(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"und": {ID: "und", Kind: reflection.KindUndefined},
 		"nul": {ID: "nul", Kind: reflection.KindNull},
@@ -997,11 +997,52 @@ func TestTypedWire_UnionUndefinedArmVoidsValue(t *testing.T) {
 	walker.Profile = scriptcProfile()
 	code, _, _ := walker.Compile()
 	all := walker.ContextLines() + code
-	if ts := TsText(all); !strings.Contains(ts, "[0,void v]") {
-		t.Errorf("expected the undefined arm to void v:\n%s", ts)
+	if ts := TsText(all); !strings.Contains(ts, "return [0,null] as W_u") || strings.Contains(ts, "void v") {
+		t.Errorf("expected the undefined arm to write null:\n%s", ts)
 	}
-	if js := JsText(all); !strings.Contains(js, "[0,v]") {
-		t.Errorf("the plain JS must not change:\n%s", js)
+	if js := JsText(all); !strings.Contains(js, "return [0,null];") {
+		t.Errorf("expected the plain JS undefined arm to write null:\n%s", js)
+	}
+}
+
+// A property only holding `undefined` has no key on a keyed wire: clone leaves it out, mutate deletes it, restore never
+// reads it and writes a required one back as `undefined`.
+func TestTypedWire_UndefinedOnlyPropertyHasNoKey(t *testing.T) {
+	prop := func(name, ref string, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"und": {ID: "und", Kind: reflection.KindUndefined},
+		"vd":  {ID: "vd", Kind: reflection.KindVoid},
+		"str": {ID: "str", Kind: reflection.KindString},
+	}
+	refs["o"] = &reflection.RunType{ID: "o", Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{prop("s", "str", false), prop("u", "und", true), prop("w", "vd", false)}}
+	compile := func(tag string, emitter Emitter) string {
+		walker := newTypedWireTestWalker(refs["o"], tag, emitter, refs)
+		walker.Profile = scriptcProfile()
+		code, _, _ := walker.Compile()
+		return TsText(walker.ContextLines() + code)
+	}
+	if got := compile("pjs", PrepareForJsonCloneEmitter{}); !strings.Contains(got, "return {s:v.s}") {
+		t.Errorf("clone must leave both keys out:\n%s", got)
+	}
+	if got := compile("pj", PrepareForJsonEmitter{}); !strings.Contains(got, "delete v.u;delete v.w;") {
+		t.Errorf("mutate must delete both keys:\n%s", got)
+	}
+	got := compile("rjs", RestoreFromJsonCloneEmitter{})
+	if strings.Contains(got, "v.u") || strings.Contains(got, "v.w") || !strings.Contains(got, "{s:v.s,w:undefined}") {
+		t.Errorf("restore must never read either key and write the required one back as undefined:\n%s", got)
+	}
+}
+
+// A root `undefined` mutate returns the `null` itself and never reads its parameter.
+func TestTypedWire_RootUndefinedMutateReturnsNull(t *testing.T) {
+	rt := &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}
+	walker := newTypedWireTestWalker(rt, "pj", PrepareForJsonEmitter{}, map[string]*reflection.RunType{"und": rt})
+	code, _, _ := walker.Compile()
+	if js := JsText(walker.ContextLines() + code); !strings.Contains(js, "{return null}") {
+		t.Errorf("expected the root to return null:\n%s", js)
 	}
 }
 

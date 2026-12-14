@@ -18,10 +18,15 @@ function typeIdOfEntry(entryKey: string): string {
 /** `W` the keyed wire type, `C` the compact one. **/
 type WireForm = 'W' | 'C';
 
-/** The wire type an encoder entry's module names, or null: a noop and a wrapped `undefined` root name none. **/
+/** The wire type an encoder entry's module names, or null: a noop names none. **/
 export function namedWireType(entryKey: string, entryModule: string | undefined, form: WireForm = 'W'): string | null {
   const name = `${form}_${typeIdOfEntry(entryKey)}`;
   return entryModule !== undefined && new RegExp(`\\b${name}\\b`).test(entryModule) ? name : null;
+}
+
+/** The wire inside a document: a root `undefined` / `void` encoder writes its wire inside a `[x]` envelope. **/
+export function wireOfDocument(entryModule: string | undefined, text: string): string {
+  return entryModule?.includes('JSON.stringify([') ? JSON.stringify((JSON.parse(text) as unknown[])[0]) : text;
 }
 
 /** A module that assigns one wire, as a JSON literal, to the entry's wire type. **/
@@ -103,7 +108,10 @@ export async function checkWireShapes(cases: readonly WireShapeCase[], target?: 
           }
         }
       for (const [k, text] of texts.entries()) {
-        fs.writeFileSync(path.join(caseDir, `wire-0-${k}.ts`), wireShapeFile(encodeKey, text));
+        fs.writeFileSync(
+          path.join(caseDir, `wire-0-${k}.ts`),
+          wireShapeFile(encodeKey, wireOfDocument(modules[encodeKey], text))
+        );
         wires++;
       }
     }

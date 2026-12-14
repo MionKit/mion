@@ -333,8 +333,8 @@ export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownK
 // =============================================================================
 // The VALUE-level JSON transforms, no string step: for a framework that parses ONE envelope per
 // request and transforms many values inside it. Root `undefined` / `void` never throw (prepare
-// passes the value through, restore returns `undefined`); the string encoder's `[value]` array
-// envelope is a JSON-document concern the caller's own envelope replaces.
+// writes `null`, restore returns `undefined`); the string encoder's `[value]` array envelope is
+// a JSON-document concern the caller's own envelope replaces.
 // =============================================================================
 
 interface CreatePrepareForJsonFn {

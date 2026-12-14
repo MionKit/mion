@@ -25,7 +25,7 @@ import {
 import {evalEntryModules, type EntryTuple} from '../../../../devtools/test/helpers/inline.ts';
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
-import {namedWireType, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle.ts';
+import {namedWireType, wireOfDocument, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export interface TypedEmitViolation {
@@ -254,13 +254,16 @@ async function fuzzOneType(
     }
     if (!bothWire.ok || !typedWire.ok || typeof bothWire.value !== 'string' || typeof typedWire.value !== 'string') continue;
     const wire = bothWire.value;
-    // A noop encoder and a wrapped `undefined` root name no W_: nothing typed to check.
+    // A noop encoder names no W_: nothing typed to check.
     const wires = wireType ? [wire] : [];
     // The mutate encoder rewrites its input: it gets its own copy of the sample, drawn again from the same seed.
     const mutated = wires.length > 0 && mutateEncode && callSafe(() => mutateEncode(silencePromises(drawSample(i))));
     if (mutated && mutated.ok && typeof mutated.value === 'string') wires.push(mutated.value);
     for (const [k, text] of wires.entries()) {
-      fs.writeFileSync(path.join(seedDir, `wire-${i}-${k}.ts`), wireShapeFile(encKey, text));
+      fs.writeFileSync(
+        path.join(seedDir, `wire-${i}-${k}.ts`),
+        wireShapeFile(encKey, wireOfDocument(typedModules[encKey], text))
+      );
       counts.wireShapes++;
     }
     const bothOut = callSafe(() => bothDecode(wire));
@@ -339,7 +342,10 @@ function compactParity(
     if (!wire.ok || typeof wire.value !== 'string') continue;
     const text = wire.value;
     if (wireType) {
-      fs.writeFileSync(path.join(seedDir, `wire-c-${i}-0.ts`), wireShapeFile(encKey, text, 'C'));
+      fs.writeFileSync(
+        path.join(seedDir, `wire-c-${i}-0.ts`),
+        wireShapeFile(encKey, wireOfDocument(typedModules[encKey], text), 'C')
+      );
       counts.wireShapes++;
     }
     const decoded = callSafe(() => compactDecode(text));

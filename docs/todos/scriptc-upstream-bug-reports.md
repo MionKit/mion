@@ -9,9 +9,10 @@ created: 2026-12-11
 
 ## Why
 
-Twenty scriptc bugs force workarounds in mion. Each is an entry with a `bug` number in
+Twenty scriptc bugs, each an entry with a `bug` number in
 `ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a standalone repro in
-`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. None is filed upstream yet.
+`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Nineteen force workarounds in mion; bug 19 has none,
+mion's emitted code never hits it. None is filed upstream yet.
 
 ## Task
 

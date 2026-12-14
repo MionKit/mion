@@ -64,7 +64,7 @@ func TestCompactWireTypeGen_Shapes(t *testing.T) {
 	}
 	for rootID, want := range map[string]string{
 		"inner":    "[number, string | 0]",
-		"outer":    "[C_inner, string, undefined | null]",
+		"outer":    "[C_inner, string, null]",
 		"merged":   "[number | string, string | 0]",
 		"withAtom": "[number, string | 0] | string",
 		"withBig":  "[0, string] | [-1, [number, string | 0]]",
