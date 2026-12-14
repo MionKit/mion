@@ -2,7 +2,7 @@
 // TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
 // TE7 checks compact encode, decode and parse parity with 'both' and that compact round-trips like clone,
 // TE5 checks the JSON parse and decode fns on wire with one spot of the wrong kind (wrongShapeOracle.ts),
-// TE6 type-checks every wire the keyed encoders write against the type's W_, and compact ones against C_ (wireShapeOracle.ts).
+// TE6 type-checks each keyed encoder's wire against the type's W_ and each compact one against C_ (wireShapeOracle.ts).
 // `target: 'scriptc'` runs only TE3-TE5 and TE7, against a fixed-tuples 'both' twin: its bodies differ from JS on purpose.
 
 import fs from 'node:fs';
@@ -135,7 +135,7 @@ type CallResult<T> = {ok: true; value: T} | {ok: false; error: string};
 
 /**
  * JSON has no `undefined`: a key holding it (or a missing required `unknown` key) leaves the clone wire or reads back
- * `undefined`, while the compact array keeps the slot as `null`. Drops null and undefined keys, nulls undefined items.
+ * `undefined`, while the compact array keeps the slot as `null`.
  **/
 function jsonNullish(value: unknown): unknown {
   if (value === undefined) return null;
@@ -146,7 +146,7 @@ function jsonNullish(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => (item == null ? [] : [[key, jsonNullish(item)]])));
 }
 
-/** A round-trip result for a violation message: Map, Set and bigint print, long values are cut. **/
+/** A round-trip result for a violation message. **/
 function show(result: CallResult<unknown>): string {
   if (!result.ok) return `throws ${result.error.slice(0, 120)}`;
   const text = JSON.stringify(result.value, (_, value: unknown) =>

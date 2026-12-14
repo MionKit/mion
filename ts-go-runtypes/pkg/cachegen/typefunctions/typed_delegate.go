@@ -28,8 +28,7 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 	return typedWireOptions(options), true
 }
 
-// renderTypedDelegate does the one checked `v as W_<id>` (`C_<id>` for compact), so the typed sibling's whole body stays
-// on scriptc's static tier.
+// renderTypedDelegate does the one checked `v as W_<id>` / `C_<id>`, so the typed sibling's body stays on scriptc's static tier.
 func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, factoryName, typedKey string) entryRender {
 	typed := opts.EmitMode.EmitsTypes()
 	ann := func(text string) string { return tsAnnIf(typed, text) }
