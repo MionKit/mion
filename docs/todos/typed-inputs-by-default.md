@@ -43,6 +43,11 @@ The implementer plans the details. The investigation step first, covering:
   `rpc-router`, `client` and `createStandardSchema` call them, and what a `T`-typed parameter would mean there
   (a type guard `value is T` taking `T` proves nothing to TypeScript).
 - Node-side cost and gain: does a typed parameter change anything off scriptc, or only types?
+- A wrong value typed `any` still type-checks against a `T` parameter, and on Node the function's own checks still
+  run. Under scriptc the `any` is converted into `T`'s native layout before the body runs. Find out, with a strict
+  build, what that conversion does on a mismatch (missing field, wrong field type, extra field, wrong top-level
+  kind): throws, aborts, or fills defaults. If the validator can no longer see the bad shape, a typed validator is
+  unsafe for untrusted input under scriptc.
 - Tests: how many cases pass deliberately wrong values today, and how they would read with a cast.
 - Option `typedInput` itself (`createRTFunctions.ts` `ValidateOptions`, `fnHash.ts`): keep, flip the default, or
   drop.
