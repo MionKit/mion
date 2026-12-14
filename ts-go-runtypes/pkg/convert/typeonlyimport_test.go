@@ -8,7 +8,7 @@ import (
 )
 
 func TestTypeOnlyNamespaceImport_BecomesValueImport(t *testing.T) {
-	// A side-effect import of the same module comes first, so the type-only namespace is not the module's first statement.
+	// The side-effect import makes the type-only namespace an extra, not the module's first statement.
 	source := "import '@mionjs/run-types/formats';\n" +
 		"import type * as TF from '@mionjs/run-types/formats';\n" +
 		"export type Nums = TF.FormattedArray<number[], {minItems: 1}>;\n"
@@ -37,7 +37,7 @@ func TestTypeOnlyNamedImport_BecomesValueSpecifier(t *testing.T) {
 }
 
 func TestTypeOnlyNamedImport_UnusedFoldedBindingIsDropped(t *testing.T) {
-	// Behind a side-effect import, a folded managed binding the output no longer uses is dropped like any other.
+	// Behind a side-effect import, an unused folded binding is dropped like any other.
 	source := "import '@mionjs/run-types';\n" +
 		"import {type InferType} from '@mionjs/run-types';\n" +
 		"import * as TF from '@mionjs/run-types/formats';\n" +
