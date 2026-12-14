@@ -160,10 +160,8 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 	}
 	var edits []replacement
 	var additions []string
-	// The managed modules render as ONE canonical block at the FIRST managed statement's position,
-	// the others removed, or appended with the additions when the file has none. Keeping each
-	// managed statement in its own slot made the layout path-dependent, so two conversion chains
-	// landing on the same form disagreed on import order.
+	// Managed modules render as ONE block at the first managed statement, or with the additions when the file has none.
+	// Per-statement slots made two conversion chains landing on the same form disagree on import order.
 	var managedBlock []string
 	var managedStmts []*moduleImport
 	for _, module := range []string{moduleCore, moduleBuilders, moduleFormats, moduleTemporal} {
@@ -180,8 +178,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 		}
 		if entry != nil {
 			for _, extra := range entry.Extras {
-				// Folds even behind a side-effect or default import, which stays as written: a type-only namespace left
-				// read-only would keep `import type` on a name the output reads as a value.
+				// Folds behind a side-effect or default import too, else a type-only namespace keeps `import type` on a value read.
 				if extra.Foldable() {
 					finalNamed = append(finalNamed, extra.Named...)
 					foldStmts = append(foldStmts, extra)
@@ -198,8 +195,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 				continue
 			}
 			local := role.roleLocal(names)
-			// A namespace import of a managed module covers EVERY member spelling, the printers using
-			// qualified names, so named roles count as present under it.
+			// Named roles count as present under a namespace import: the printers spell them qualified.
 			present := finalNamespace != "" || fixedNamespace != ""
 			if !present && !role.roleNamespace {
 				for _, binding := range append(append([]namedBinding{}, finalNamed...), fixedNamed...) {
@@ -210,7 +206,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 			}
 			stillUsed := role.needed(needs) || usedElsewhere(local)
 			if role.needed(needs) && !role.roleTypeOnly {
-				// The output reads this binding as a value, so a `type` specifier would throw at runtime.
+				// A `type` specifier here would throw at runtime.
 				for index := range finalNamed {
 					if finalNamed[index].Imported == role.roleImported {
 						finalNamed[index].TypeOnly = false
@@ -238,8 +234,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 				}
 			}
 		}
-		// A non-role binding is never removed: on a managed statement it was carried into finalNamed
-		// and survives there.
+		// A non-role binding is never removed: on a managed statement it survives in finalNamed.
 		if entry != nil && entry.Managed {
 			managedStmts = append(managedStmts, entry)
 		}
@@ -291,7 +286,6 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 		})
 		entry := scan.ByModule[module]
 		if entry != nil {
-			// A type-only namespace the output reads as a value becomes a value import in place.
 			for _, statement := range entry.AllStatements() {
 				if statement.NamespaceTypeOnly && needs.valueLocals[statement.Namespace] {
 					appendImportEdit(&edits, source, statement, renderImport(module, statement.Namespace, nil))
@@ -310,8 +304,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 			return false
 		}
 		if entry == nil || !entry.Rewritable {
-			// No statement to extend, or a shape we never rewrite, so still-missing names get their
-			// own new statement rather than being dropped.
+			// Still-missing names get their own new statement rather than being dropped.
 			var namedAdds []namedBinding
 			for _, need := range neededNames {
 				if !boundAlready(need.typeName) {
@@ -353,8 +346,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 		appendImportEdit(&edits, source, entry, renderImport(module, "", finalNamed))
 	}
 	if len(additions) > 0 {
-		// Anchor after the last import that SURVIVES this edit: a removed statement's end lies inside
-		// its own removal span.
+		// Anchor after the last import that SURVIVES: a removed statement's end lies inside its own removal span.
 		insertAt := 0
 		for _, importEnd := range scan.AllImportEnds {
 			removed := false
