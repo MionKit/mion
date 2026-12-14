@@ -45,6 +45,7 @@ const NO_SHAPE_CHECK: Record<string, string> = {
   'recursive array': 'the check itself runs past the TS instantiation depth on this type',
   'recursive index signature': 'JSONShape widens to unknown past its depth budget, which W_ is not',
   'optional prop next to a template key index': 'T_ prints the template key as string, already widened',
+  'class with its own serialize handler': 'a type can not see a serializer registered in code, so JSONShape spells the props',
 };
 
 // Rows whose JSONShape<T> is wider than W_, each with its reason: W_ must still fit inside it.
@@ -52,11 +53,6 @@ const SHAPE_WIDER: Record<string, string> = {
   'tuple with optional slots': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
   'tuple with a rest': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
   'required unknown prop in a union member': 'JSONShape adds the wrapped union arms: a type can not tell what unknown holds',
-};
-
-// Rows whose JSON text is not checked against W_ / C_ on Node, each with its reason.
-const NO_TEXT_CHECK: Record<string, string> = {
-  'class with its own serialize handler': 'Node registers the handler at run time, after the build printed the declared props',
 };
 
 // The arm index of an enveloped union is a literal in W_ and `number` in JSONShape: a type can not read member order.
@@ -71,7 +67,6 @@ const SHAPE_CHECK_PRELUDE = [
 function wireCheckModule(rows: readonly WireRow[], shapeImport: string): string {
   const lines: string[] = [`import type {JSONShape} from '${shapeImport}';`, ...SHAPE_CHECK_PRELUDE];
   rows.forEach((row, rowIndex) => {
-    if (row.name in NO_TEXT_CHECK) return;
     const id = row.ids[0];
     lines.push(
       `import type {W_${id}} from './gen/plain/types/w/${id}.ts';`,
@@ -162,7 +157,9 @@ describe('wire types match the wire on every node kind', () => {
       compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule, unionModule, otherModule], ['--target', 'scriptc']);
       const genDir = path.join(dir, 'gen/plain');
       // A noop encoder writes the value itself, so its type prints no W_ or C_: its samples must pass through as they are.
-      const hasWireType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/w', `${row.ids[0]}.ts`));
+      // A serialize return's own W_ module prints with no C_: only a type with both is a typed row.
+      const hasWireType = (row: WireRow) =>
+        ['w', 'c'].every((dir) => fs.existsSync(path.join(genDir, 'types', dir, `${row.ids[0]}.ts`)));
       for (const row of allWireRows.filter((item) => !hasWireType(item))) {
         for (const value of [...row.cloneResults(), ...row.compactResults()])
           expect(value.prepared === value.input, row.name).toBe(true);
@@ -211,7 +208,7 @@ describe('wire types match the wire on every node kind', () => {
         .split(/\n(?=\S)/)
         .filter((error) => error.trim() && !/^(?!wireCheck\.ts|gen\/)\S+\.ts\(\d+,\d+\): /.test(error));
       expect(errors.join('\n')).toBe('');
-      const unknownNames = [...Object.keys(NO_SHAPE_CHECK), ...Object.keys(SHAPE_WIDER), ...Object.keys(NO_TEXT_CHECK)].filter(
+      const unknownNames = [...Object.keys(NO_SHAPE_CHECK), ...Object.keys(SHAPE_WIDER)].filter(
         (name) => !typedRows.some((row) => row.name === name)
       );
       expect(unknownNames).toEqual([]);

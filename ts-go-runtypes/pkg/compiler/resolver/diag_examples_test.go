@@ -78,6 +78,7 @@ func exampleOptionsFor(code string) func(*program.Options, *resolver.Options) {
 		resolverOpts.OnlyDataTypes = code == diagnostics.CodeOnlyDataTypesNonData
 		if code == diagnostics.CodeMarkerScriptcMutateStrategy || code == diagnostics.CodeMarkerScriptcAnyOrUnknown ||
 			code == diagnostics.CodeMarkerScriptcClassNotImportable || code == diagnostics.CodeMarkerScriptcClassRegistrationsDiffer ||
+			code == diagnostics.CodeMarkerScriptcClassWireAny ||
 			code == diagnostics.CodeScriptcUnionNotDiscriminated {
 			resolverOpts.Target = constants.TargetScriptc
 			resolverOpts.EmitMode = constants.EmitTS

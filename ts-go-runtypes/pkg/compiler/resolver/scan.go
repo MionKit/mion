@@ -347,7 +347,7 @@ type pendingCall struct {
 	// dataOnlyDepth is the call's resolved `D`, 0 when it returns no DataOnly.
 	dataOnlyDepth int
 	typeArgument  *checker.Type
-	// classReg is a registerClassSerializer site's registration under scriptc, nil elsewhere.
+	// classReg is a registerClassSerializer site's registration, nil elsewhere. Off scriptc only the wire type reads it.
 	classReg *pendingClassReg
 	// owner is the checker that materialized typeArgument, and projection must run under it: types from
 	// different checkers never mix (upstream contract on Program.GetTypeCheckerForFile).
@@ -420,6 +420,10 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		registration := pending.classReg.reg
 		if pending.classReg.serializeType != nil {
 			registration.SerializeID = sess.cache.AssignIDUnder(pending.owner, pending.classReg.serializeType)
+		}
+		registration.ClassID = id
+		if pending.classReg.classType != nil {
+			registration.ClassID = sess.cache.AssignIDUnder(pending.owner, pending.classReg.classType)
 		}
 		classReg = &registration
 	}
@@ -852,16 +856,31 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 		multiFnIds = fnIds
 	}
 	var classReg *pendingClassReg
-	if profile.StaticClassHandlers() && slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
+	if slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
 		var regDiags []diagnostics.Diagnostic
 		classReg, regDiags = state.readClassRegistration(file, call)
-		// T is also inferred from the handler (`deserialize` returning `Point & {...}`), so key on the class's own type id.
-		if instanceType := state.classInstanceType(call); instanceType != nil {
-			typeArgument = instanceType
+		if classReg != nil {
+			classReg.classType = state.classInstanceType(call)
 		}
-		if len(regDiags) > 0 {
-			// Like the any/unknown guard: no site, so nothing is built for a registration that cannot work.
-			return pendingCall{}, append(diags, regDiags...), false
+		if !profile.StaticClassHandlers() {
+			// Off scriptc the registry fills at run time: the scan reads the registration for the wire type only.
+			// A generic class's serialize has no one wire type: the instantiation the registration names prints `any`.
+			if classReg != nil && classReg.reg.ImportProblem == genericClassProblem {
+				classReg.serializeType, classReg.classType = nil, nil
+			}
+		} else {
+			// T is also inferred from the handler (`deserialize` returning `Point & {...}`), so key on the class's own type id.
+			if classReg != nil && classReg.classType != nil {
+				typeArgument = classReg.classType
+			}
+			if len(regDiags) > 0 {
+				// Like the any/unknown guard: no site, so nothing is built for a registration that cannot work.
+				return pendingCall{}, append(diags, regDiags...), false
+			}
+			if classReg != nil && classReg.reg.HasSerialize && classReg.serializeType == nil {
+				diags = append(diags, diagnostics.New(diagnostics.CodeMarkerScriptcClassWireAny,
+					textpos.NodeSite(file, sourceFile, call), classReg.reg.ClassText))
+			}
 		}
 	}
 	dataOnlyDepth, depthDiags := state.siteDataOnlyDepth(file, call, lastIndex, optionsArgsCount)

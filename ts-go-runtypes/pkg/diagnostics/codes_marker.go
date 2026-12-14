@@ -47,6 +47,9 @@ const (
 	// CodeMarkerScriptcClassRegistrationsDiffer: a scriptc class's later registration with other handler halves is ignored.
 	// Args: [0] class as written, [1] where the first registration is.
 	CodeMarkerScriptcClassRegistrationsDiffer = "marker-scriptc-class-registrations-differ"
+	// CodeMarkerScriptcClassWireAny: a scriptc class's `serialize` returns a type the build can't print, so its wire is
+	// `any`. Args: [0] class as written.
+	CodeMarkerScriptcClassWireAny = "marker-scriptc-class-wire-any"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The
 	// brand-property fallback still emits a site, so the call reflects `unknown` instead of the
@@ -240,6 +243,16 @@ registerClassSerializer(Point, {deserialize: (data) => Object.assign(new Point()
 export class Point { x = 0; y = 0; }
 registerClassSerializer(Point);
 registerClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});`,
+		},
+		{Code: CodeMarkerScriptcClassWireAny, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Title: "A class's serialize return has no wire type under target 'scriptc'",
+			Headline: "`registerClassSerializer({class})` has a `serialize` whose return type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
+			Summary:  "A class with its own `serialize` writes what `serialize` returns, so its wire type is that return type. When the return is `any` or `unknown`, or its signature can't be read, the wire type is `any` and that value takes scriptc's slow dynamic path. Give `serialize` a concrete return type.",
+			Fix: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
+export class Money { constructor(public cents = 0) {} }
+registerClassSerializer(Money, {serialize: (money: Money): string => String(money.cents), deserialize: (cents) => new Money(Number(cents))});`,
+			Example: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
+export class Money { constructor(public cents = 0) {} }
+registerClassSerializer(Money, {serialize: (money: Money): unknown => money.cents, deserialize: (cents) => new Money(Number(cents))});`,
 		},
 		{Code: CodeMarkerUnresolvedGenericType, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Generic type used without its required type arguments: a default-less parameter cannot be resolved",
 			Headline: "Generic type `{type}` is used without its required type argument(s): parameter `{typeParam}` has no default, so the type cannot resolve to an id. See Related for where `{typeParam}` is declared.",

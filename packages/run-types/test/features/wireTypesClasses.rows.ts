@@ -10,8 +10,7 @@ import {
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {row, type WireRow} from './wireRow.ts';
 
-// Its own serialize handler writes the wire: W_ and C_ are what serialize returns under scriptc, which registers it at
-// build time. On Node the registry fills at run time, after the build printed the declared props.
+// Its own serialize handler writes the wire: W_ and C_ are what serialize returns, on every target.
 export class Money {
   constructor(public cents: number) {}
 }
