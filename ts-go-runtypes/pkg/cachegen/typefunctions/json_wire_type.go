@@ -410,9 +410,9 @@ func (g *CloneWireTypeGen) IndexSignature(w *typeprint.Walk, n *reflection.RunTy
 	return typeprint.IndexSignatureText(w, n, false)
 }
 
-// Tuple: JSON has no readonly.
+// Tuple keeps readonly: an encoder passes a tuple needing no change through as is.
 func (g *CloneWireTypeGen) Tuple(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return typeprint.TupleText(w, n, false)
+	return typeprint.TupleText(w, n, n.Readonly)
 }
 
 // TupleMember mirrors the encoder's fixed-length tuples: an optional slot may hold the absent marker.

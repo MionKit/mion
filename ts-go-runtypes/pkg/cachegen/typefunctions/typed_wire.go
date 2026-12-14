@@ -17,6 +17,14 @@ func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
 }
 
+// typedArrayTargetAnn types the array a restore fills: a readonly T_<id> takes no writes, so it gets `T_<id>[number][]`.
+func typedArrayTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
+	if rt == nil || !rt.Readonly || rt.ID == "" || ctx.walker == nil {
+		return typedTargetAnn(rt, ctx)
+	}
+	return ctx.walker.tsAnn(": " + TypeRef(rt.ID) + "[number][]")
+}
+
 func bindWireLocal(ref *reflection.RunType, varName string, ctx *EmitContext) string {
 	typeRef := wireTypeRefOf(ref, ctx)
 	if typeRef == "" {
@@ -347,7 +355,7 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v strin
 		bindElem = "const " + elemVar + " = " + v + "[" + idxVar + "]" + elemCast + ";"
 	}
 	body := "if (Array.isArray(" + v + ")) {" +
-		"const " + arrVar + typedTargetAnn(rt, ctx) + " = new Array(" + v + ".length);" +
+		"const " + arrVar + typedArrayTargetAnn(rt, ctx) + " = new Array(" + v + ".length);" +
 		"for (let " + idxVar + " = 0; " + idxVar + " < " + v + ".length; " + idxVar + "++) {" +
 		bindElem + arrVar + "[" + idxVar + "] = " + brandValue(rt.Child, expr, ctx) + ";}" +
 		"return " + arrVar + ";}" +
@@ -1029,7 +1037,7 @@ func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v string)
 	}
 	var body strings.Builder
 	body.WriteString("if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v))
-	body.WriteString("const " + arrVar + typedTargetAnn(rt, ctx) + " = new Array(" + v + ".length);")
+	body.WriteString("const " + arrVar + typedArrayTargetAnn(rt, ctx) + " = new Array(" + v + ".length);")
 	body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
 	if childPrologue == "" && childExpr == elVar {
 		body.WriteString(arrVar + "[" + iVar + "] = " + v + "[" + iVar + "]" + elemCast + ";}")

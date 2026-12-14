@@ -257,7 +257,7 @@ func (g *CompactWireTypeGen) IndexSignature(w *typeprint.Walk, n *reflection.Run
 }
 
 func (g *CompactWireTypeGen) Tuple(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return typeprint.TupleText(w, n, false)
+	return typeprint.TupleText(w, n, n.Readonly)
 }
 
 func (g *CompactWireTypeGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
