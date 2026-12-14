@@ -166,5 +166,12 @@
       "scripts/core/scriptc-suites.mjs:features/uniqueItemsFallback"
     ],
     "guide": "`uniqueItems` on a `Set` or `Map` does not build with the Node target."
+  },
+  {
+    "id": "record-union-literal-as-unknown",
+    "bug": 15,
+    "scope": "scriptc",
+    "why": "Once an object literal fills a Record<string, number> union, typeof on a Record<string, number> seen as unknown segfaults. Nothing works around it: the suite holding that literal runs in its own binary.",
+    "pins": ["scripts/core/scriptc-suites.mjs:features/compactWireForm"]
   }
 ]

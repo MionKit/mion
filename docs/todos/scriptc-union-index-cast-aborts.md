@@ -49,8 +49,8 @@ Found while building the typed context-function locals (2026-12-14); present bef
 
 ## Fix
 
-1. Add it to the scriptc bug registry as bug 15: an entry in `ts-go-runtypes/pkg/target/scriptc_workarounds.json`
-   and the repro above as `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/15-literal-tuple-slot-cast-unchecked.ts`,
+1. Add it to the scriptc bug registry as bug 16: an entry in `ts-go-runtypes/pkg/target/scriptc_workarounds.json`
+   and the repro above as `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/16-literal-tuple-slot-cast-unchecked.ts`,
    in the shape of bug 4 (`04-spread-tuple-parse-unchecked.ts`), with no workaround capability: the wire is intended
    and mion keeps its code.
 2. Report it upstream with the other scriptc bugs, with the repro.
@@ -59,5 +59,5 @@ Found while building the typed context-function locals (2026-12-14); present bef
 
 ## Done when
 
-- Bug 15 is in the registry with its repro, and its registry and contracts tests pass.
+- Bug 16 is in the registry with its repro, and its registry and contracts tests pass.
 - The site states the limit; a scriptc release that fixes it turns the entry `fixed: true`.
