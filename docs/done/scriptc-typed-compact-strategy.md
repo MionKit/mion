@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -102,6 +102,24 @@ Landed (checked 2026-12-14): `typeprint.Generator` (`ts-go-runtypes/pkg/typeprin
 6. **Re-measure** (forced strict run, nothing committed): no `any` / `unknown` / `as unknown as` in compact
    modules except plain unknown-input entries; compact functions off the dynamic tier. Record it here before moving
    the spec to `docs/done/`.
+
+## Results
+
+- Step 0 (2026-12-14, scriptc 0.5.1): hand-written `C_<id>` types with typed encode and decode for a nested object
+  (`[number, C_Inner, C_Inner[]]`), optional slots (`[string, string | 0, number]`, `[number | false | null]`), a
+  flat union of objects and atoms, an envelope union (`[0, string] | [-1, [string]]`), `Map` and `Set` of objects.
+  `scriptc build --strict --tier static-only` built them with no error and no `// scriptc-allow`, and the binary
+  printed what Node printed. Tuple VALUE types (`[Inner, number, string]` with optional or rest items) fail with
+  `SC2001` whatever the strategy: a value-side limit, not a compact one, so the plan went on.
+- Re-measure (2026-12-14): `mion compile --emit-mode ts --fixed-tuples --target scriptc` over `src`,
+  `test/suites` and `test/features` of `@mionjs/run-types`, 996 compact modules. `jeCO`, `jdCO` and `jpCO` have no
+  `any` and no `as unknown as` (`jeCO` keeps the `JSON.stringify` cast clone has; plain `cjr` entries keep their own
+  `(v: unknown)` input). 49 `cj`, 67 `cjr`, 7 `prc` and 3 `prck` stay loose, each for a reason outside this change:
+  a union with object members in compact form (one merged array for every member, so no per-arm type: 28 `cj`, 22
+  `cjr`, 5 `prc`, 2 `prck`), or a shape whose clone function is loose too (tuples with rest or optional items,
+  index signatures, custom parsers: 21 `cj`, 45 `cjr`, 2 `prc`, 1 `prck`). `scriptcStrictFastPath` builds strict
+  with its compact round trip (nested objects, optional slots, `Map`, nested `Map`, `Set` of objects, a bigint
+  union) at its existing pin, `SC6107: 6`: no compact function on the dynamic tier there.
 
 ## Tests
 
