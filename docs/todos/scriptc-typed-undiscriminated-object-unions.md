@@ -25,6 +25,26 @@ encode), so neither fits the existing design. Under `target: 'scriptc'` these un
 with the `scriptc-union-not-discriminated` warning (`reportUndiscriminatedScriptcUnion`, `union_flat_layout.go`); the
 scriptc guide lists it as a limit (`scriptc-gotchas-audit.md`). The text below is kept as history.
 
+**To review (owner, 2026-12-14): is the union envelope still needed?** Do this after the wire types PR
+(`wire-types-tested-every-node.md`) merges; it is not part of that work. At first the encoder put the member index in
+the wire, `[memberIndex, value]`, and the decoder read it to pick the member. Object members are now merged into one
+record, and a discriminated union picks its member on decode by its discriminant, so the `[-1, merged]` tuple around
+the object may no longer earn its place. Investigate, on every target, with today's code as the starting point:
+
+- Object members: drop the `[-1, …]` envelope where the JSON kind alone tells the object apart from the other members
+  (a JSON object next to string / number / boolean / null / array members), and write the merged object itself. Same
+  question for `{…} | null`, where compact already writes null raw and clone writes `[0, null] | [-1, {…}]`.
+- Atomic members: keep `[memberIndex, value]` only where two members share a JSON kind (`Date | string`: both
+  strings). `Date | null` and `bigint | null` write `[1, "…"]` / `[0, null]` today although JSON already tells null
+  from a string; `string | null` is raw.
+- Discriminated unions: print per-member wire types with the same JSON, `{kind: 'circle'; r: number} |
+  {kind: 'square'; side: string}` for clone and `['circle', number, 0] | ['square', null, string]` for compact, in
+  place of the merged `{kind: 'circle' | 'square'; r?: number; side?: string}`. `JSONShape<T>` follows `W_`.
+- Undiscriminated unions: options B and C below, weighed against the answer to the first point.
+- Any change to the written JSON is a breaking wire change (`!` commit, release note), the same on every target.
+  Each union row in the wire types suites (`packages/run-types/test/features/wireTypes*.rows.ts`) pins its JSON text,
+  so the change shows there.
+
 Owner decision (2026-12-13): **option C**, the wire names the member, on every target. Option B is kept below only
 as the rejected alternative.
 
@@ -71,4 +91,5 @@ Every member then encodes and decodes through its own type with no trial, on eve
 
 ## Out of scope
 
-- Discriminated unions and unions with at most one object member: already typed.
+- Typed JSON functions for discriminated unions and unions with at most one object member: already typed. Their wire
+  and wire types are in the review above.
