@@ -93,6 +93,18 @@ function wireCheckModule(rows: readonly WireRow[], shapeImport: string): string 
   return lines.join('\n') + '\n';
 }
 
+/** A noop encoder's wire is its T_: each sample's JSON text, assigned with no cast to the row's T_. **/
+function noopCheckLines(row: WireRow, rowIndex: number): string[] {
+  const id = row.ids[0];
+  const texts = row.texts();
+  return [
+    `// ${row.name}`,
+    `import type {T_${id}} from './gen/plain/types/t/${id}.ts';`,
+    ...texts.clone.map((text, index) => `export const n${rowIndex}_${index}: T_${id} = ${text};`),
+    ...texts.compact.map((text, index) => `export const m${rowIndex}_${index}: T_${id} = ${text};`),
+  ];
+}
+
 /** Compiles the rows modules into `<dir>/gen/<name>` as typed modules. **/
 function compileRows(dir: string, name: string, include: string[], args: string[]): void {
   const tsconfig = {
@@ -148,6 +160,17 @@ describe('wire types match the wire on every node kind', () => {
       }
       const typedRows = allRows.filter(hasWireType);
       expect(typedRows.length).toBeGreaterThan(0);
+      // Under scriptc each restore reads its JSON input as the same W_ / C_ the texts type check against, or never reads
+      // it; the plain target types no restore input.
+      const scriptcGen = path.join(dir, 'gen/scriptc/types');
+      const restores = fs.readdirSync(scriptcGen).filter((file) => /^(Ky89|FFsn)_.*\.ts$/.test(file));
+      expect(restores.length).toBeGreaterThan(0);
+      for (const file of restores) {
+        const [hash, id] = path.basename(file, '.ts').split('_');
+        const text = fs.readFileSync(path.join(scriptcGen, file), 'utf8');
+        const wire = `${hash === 'Ky89' ? 'W' : 'C'}_${id}`;
+        expect(text.includes('isNoop:true') || text.includes(`v as ${wire}`) || text.includes('(_v: '), file).toBe(true);
+      }
       // From src: the package's types entry is its build, which may be stale.
       const shapeImport = path.relative(dir, path.join(PACKAGE_ROOT, 'src/runtypes/jsonShape.ts'));
       // scriptc registers the handler at build time: the wire type is what its serialize declares to return.
@@ -163,7 +186,16 @@ describe('wire types match the wire on every node kind', () => {
         `export const moneyWire: Same<W_${moneyId}, string> = true;`,
         `export const moneyCompact: Same<C_${moneyId}, string> = true;`,
       ].join('\n');
-      fs.writeFileSync(path.join(dir, 'wireCheck.ts'), wireCheckModule(typedRows, shapeImport) + serializerCheck + '\n');
+      // A noop row with no T_ module either: tsc types its samples as T, the encoder hands them back, and the JSON copy
+      // deep equals them, so its text is a T.
+      const hasType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/t', `${row.ids[0]}.ts`));
+      const noopTyped = allRows.filter((row) => !hasWireType(row) && hasType(row));
+      expect(noopTyped.length).toBeGreaterThan(0);
+      const noopCheck = noopTyped.flatMap(noopCheckLines);
+      fs.writeFileSync(
+        path.join(dir, 'wireCheck.ts'),
+        [wireCheckModule(typedRows, shapeImport), serializerCheck, ...noopCheck, ''].join('\n')
+      );
       const output = strictestTypeCheck(dir, ['wireCheck.ts', 'gen/*/types/**/*.ts']);
       // The check file and the generated modules must pass: they pull in run-types' own src, checked elsewhere.
       const errors = output
