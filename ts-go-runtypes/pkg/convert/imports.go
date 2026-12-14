@@ -168,7 +168,9 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 		}
 		if entry != nil {
 			for _, extra := range entry.Extras {
-				if entry.Managed && extra.Foldable() {
+				// Folds even behind a side-effect or default import, which stays as written: a type-only namespace left
+				// read-only would keep `import type` on a name the output reads as a value.
+				if extra.Foldable() {
 					finalNamed = append(finalNamed, extra.Named...)
 					foldStmts = append(foldStmts, extra)
 					continue
@@ -195,6 +197,14 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 				}
 			}
 			stillUsed := role.needed(needs) || usedElsewhere(local)
+			if role.needed(needs) && !role.roleTypeOnly {
+				// The output reads this binding as a value, so a `type` specifier would throw at runtime.
+				for index := range finalNamed {
+					if finalNamed[index].Imported == role.roleImported {
+						finalNamed[index].TypeOnly = false
+					}
+				}
+			}
 			switch {
 			case stillUsed && !present:
 				if role.roleNamespace {
@@ -220,8 +230,8 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 		// and survives there.
 		if entry != nil && entry.Managed {
 			managedStmts = append(managedStmts, entry)
-			managedStmts = append(managedStmts, foldStmts...)
 		}
+		managedStmts = append(managedStmts, foldStmts...)
 		if rendered := renderImport(module, finalNamespace, finalNamed); rendered != "" {
 			managedBlock = append(managedBlock, rendered)
 		}
