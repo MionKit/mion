@@ -52,8 +52,7 @@ func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v str
 	return "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") " + throwInvalidAt("object", v) + build, rVar, true
 }
 
-// emitTypedCompactObjectBuild builds the typed T_<id> literal from the slots of v, already known to be an array;
-// child returns a slot's prologue and value expression.
+// emitTypedCompactObjectBuild builds T_<id> from the slots of v, already an array; child gives a slot's prologue and value.
 func emitTypedCompactObjectBuild(rt *reflection.RunType, ctx *EmitContext, v string, slots []compactDeclaredSlot, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool) {
 	rVar := ctx.NextLocalVar("r")
 	var reqPrologue, optWrites strings.Builder

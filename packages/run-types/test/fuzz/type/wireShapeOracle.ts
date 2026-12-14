@@ -1,5 +1,5 @@
-// TE6 wire-shape rule: the JSON a keyed encoder writes for a value of `T` type-checks as `W_<id>`, the wire type the
-// typed emit prints for `T`, and the compact encoder's as `C_<id>`. Each wire lands in a `.ts` file beside the typed modules, for the strictest type check.
+// TE6 wire-shape rule: the JSON a keyed encoder writes for `T` type-checks as the typed emit's `W_<id>`, a compact
+// encoder's as `C_<id>`. Each wire lands in a `.ts` file beside the typed modules, for the strictest type check.
 
 import fs from 'node:fs';
 import path from 'node:path';
