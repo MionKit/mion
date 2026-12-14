@@ -10,11 +10,18 @@ export interface WireRow {
   samples: () => unknown[];
   /** What the mutate restore gives back for each sample: what the clone one does, unless the row says otherwise. **/
   mutateRestored: () => unknown[];
-  /** Each sample's clone and compact JSON text. **/
-  texts: () => {clone: string[]; compact: string[]};
+  /** Each sample's clone and compact JSON text, as this target writes them. **/
+  texts: () => WireTexts;
+  /** Each sample's clone and compact JSON text, written out: every target must write these bytes. **/
+  json: WireTexts;
   /** Each prepared value, its JSON copy, and the restore of that copy beside its sample. **/
   cloneResults: () => WireValue[];
   compactResults: () => WireValue[];
+}
+
+export interface WireTexts {
+  clone: string[];
+  compact: string[];
 }
 
 export interface WireValue {
@@ -29,7 +36,7 @@ export interface WireValue {
 /** One row's samples and functions, all typed by the row's own T. **/
 interface RowSpec<T, E extends (value: T) => unknown, D extends (json: unknown) => unknown> extends Pick<
   WireRow,
-  'name' | 'ids'
+  'name' | 'ids' | 'json'
 > {
   /** Fresh values on each call: the mutate strategy rewrites its input. **/
   samples: () => T[];
@@ -72,6 +79,7 @@ export function row<
   return {
     name: spec.name,
     ids: spec.ids,
+    json: spec.json,
     samples: () => spec.samples(),
     mutateRestored: () => spec.restored?.mutate?.() ?? spec.restored?.clone?.() ?? spec.samples(),
     texts: () => ({clone: textsOf(spec.samples(), spec.clone[0]), compact: textsOf(spec.samples(), spec.compact[0])}),

@@ -18,6 +18,7 @@ export type DateIntersection = {a: string} & {b: Date};
 export const otherRows: WireRow[] = [
   row<FixedTuple>({
     name: 'fixed tuple',
+    json: {clone: ['["a","1"]'], compact: ['["a","1"]']},
     samples: (): FixedTuple[] => [['a', 1n]],
     ids: [getRunTypeId<FixedTuple>(), getRunTypeId(['a', 1n] as FixedTuple)],
     clone: [createPrepareForJsonFn<FixedTuple>(), createRestoreFromJsonFn<FixedTuple>()],
@@ -28,6 +29,7 @@ export const otherRows: WireRow[] = [
   }),
   row<UndefinedSlotTuple>({
     name: 'tuple with an undefined slot',
+    json: {clone: ['[null,"x"]'], compact: ['[null,"x"]']},
     samples: (): UndefinedSlotTuple[] => [[undefined, 'x']],
     ids: [getRunTypeId<UndefinedSlotTuple>(), getRunTypeId([undefined, 'x'] as UndefinedSlotTuple)],
     clone: [createPrepareForJsonFn<UndefinedSlotTuple>(), createRestoreFromJsonFn<UndefinedSlotTuple>()],
@@ -38,6 +40,7 @@ export const otherRows: WireRow[] = [
   }),
   row<NamedTuple>({
     name: 'named tuple',
+    json: {clone: ['["1970-01-01T00:00:00.000Z",1]'], compact: ['["1970-01-01T00:00:00.000Z",1]']},
     samples: (): NamedTuple[] => [[new Date(0), 1]],
     ids: [getRunTypeId<NamedTuple>(), getRunTypeId([new Date(0), 1] as NamedTuple)],
     clone: [createPrepareForJsonFn<NamedTuple>(), createRestoreFromJsonFn<NamedTuple>()],
@@ -48,6 +51,7 @@ export const otherRows: WireRow[] = [
   }),
   row<DateRecord>({
     name: 'record of Dates',
+    json: {clone: ['{}', '{"a":"1970-01-01T00:00:00.000Z"}'], compact: ['{}', '{"a":"1970-01-01T00:00:00.000Z"}']},
     samples: (): DateRecord[] => [{}, {a: new Date(0)}],
     ids: [getRunTypeId<DateRecord>(), getRunTypeId({} as DateRecord)],
     clone: [createPrepareForJsonFn<DateRecord>(), createRestoreFromJsonFn<DateRecord>()],
@@ -58,6 +62,7 @@ export const otherRows: WireRow[] = [
   }),
   row<LiteralKeyRecord>({
     name: 'record with literal keys',
+    json: {clone: ['{"a":"1","b":"2"}'], compact: ['["1","2"]']},
     samples: (): LiteralKeyRecord[] => [{a: 1n, b: 2n}],
     ids: [getRunTypeId<LiteralKeyRecord>(), getRunTypeId({a: 1n, b: 2n} as LiteralKeyRecord)],
     clone: [createPrepareForJsonFn<LiteralKeyRecord>(), createRestoreFromJsonFn<LiteralKeyRecord>()],
@@ -68,6 +73,7 @@ export const otherRows: WireRow[] = [
   }),
   row<DateMap>({
     name: 'Map',
+    json: {clone: ['[["k","1970-01-01T00:00:00.000Z"]]', '[]'], compact: ['[["k","1970-01-01T00:00:00.000Z"]]', '[]']},
     samples: (): DateMap[] => [new Map([['k', new Date(0)]]), new Map()],
     ids: [getRunTypeId<DateMap>(), getRunTypeId(new Map() as DateMap)],
     clone: [createPrepareForJsonFn<DateMap>(), createRestoreFromJsonFn<DateMap>()],
@@ -78,6 +84,7 @@ export const otherRows: WireRow[] = [
   }),
   row<MaybeKeyMap>({
     name: 'Map with undefined keys',
+    json: {clone: ['[[[0,null],1],[[1,"k"],2]]'], compact: ['[[[0,null],1],[[1,"k"],2]]']},
     samples: (): MaybeKeyMap[] => [
       new Map([
         [undefined, 1],
@@ -93,6 +100,7 @@ export const otherRows: WireRow[] = [
   }),
   row<BigintSet>({
     name: 'Set',
+    json: {clone: ['["1","2"]', '[]'], compact: ['["1","2"]', '[]']},
     samples: (): BigintSet[] => [new Set([1n, 2n]), new Set()],
     ids: [getRunTypeId<BigintSet>(), getRunTypeId(new Set() as BigintSet)],
     clone: [createPrepareForJsonFn<BigintSet>(), createRestoreFromJsonFn<BigintSet>()],
@@ -103,6 +111,7 @@ export const otherRows: WireRow[] = [
   }),
   row<Date>({
     name: 'Date',
+    json: {clone: ['"1970-01-01T00:00:00.000Z"'], compact: ['"1970-01-01T00:00:00.000Z"']},
     samples: (): Date[] => [new Date(0)],
     ids: [getRunTypeId<Date>(), getRunTypeId(new Date(0) as Date)],
     clone: [createPrepareForJsonFn<Date>(), createRestoreFromJsonFn<Date>()],
@@ -113,6 +122,10 @@ export const otherRows: WireRow[] = [
   }),
   row<KeyedUndefined>({
     name: 'required undefined prop in a keyed object',
+    json: {
+      clone: ['{"s":"x"}', '{"s":"y","a":null}', '{"s":"z","a":2}'],
+      compact: ['{"s":"x"}', '{"s":"y","a":null}', '{"s":"z","a":2}'],
+    },
     samples: (): KeyedUndefined[] => [
       {s: 'x', u: undefined},
       {s: 'y', u: undefined, a: null},
@@ -127,6 +140,7 @@ export const otherRows: WireRow[] = [
   }),
   row<DateIntersection>({
     name: 'intersection',
+    json: {clone: ['{"a":"x","b":"1970-01-01T00:00:00.000Z"}'], compact: ['["x","1970-01-01T00:00:00.000Z"]']},
     samples: (): DateIntersection[] => [{a: 'x', b: new Date(0)}],
     ids: [getRunTypeId<DateIntersection>(), getRunTypeId({a: 'x', b: new Date(0)} as DateIntersection)],
     clone: [createPrepareForJsonFn<DateIntersection>(), createRestoreFromJsonFn<DateIntersection>()],

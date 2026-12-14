@@ -23,6 +23,7 @@ const firstMoney = new Money(1);
 export const classRows: WireRow[] = [
   row<Money>({
     name: 'class with its own serialize handler',
+    json: {clone: ['"150"', '"0"'], compact: ['"150"', '"0"']},
     samples: () => [new Money(150), new Money(0)],
     ids: [getRunTypeId<Money>(), getRunTypeId(firstMoney)],
     clone: [createPrepareForJsonFn<Money>(), createRestoreFromJsonFn<Money>()],
