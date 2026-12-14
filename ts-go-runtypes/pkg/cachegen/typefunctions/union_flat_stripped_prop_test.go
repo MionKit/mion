@@ -117,3 +117,60 @@ func TestPrepareForJsonModule_AllNonDataUnionPropertyIsDeleted(t *testing.T) {
 		t.Errorf("expected `delete v.x` for an all-non-data union property; got:\n%s", out)
 	}
 }
+
+// buildAllStrippedPropUnionFixture: `{kind: "t0"; f0: <t0>; n: <n>} | {kind: "t1"; f0: <t1>}`, f0 data in no member.
+func buildAllStrippedPropUnionFixture(t0, t1, n *reflection.RunType) ([]*reflection.RunType, *reflection.RunType) {
+	litT0 := &reflection.RunType{ID: "lt0", Kind: reflection.KindLiteral, Literal: "t0"}
+	litT1 := &reflection.RunType{ID: "lt1", Kind: reflection.KindLiteral, Literal: "t1"}
+	kindT0 := &reflection.RunType{ID: "k0", Kind: reflection.KindProperty, Name: "kind", IsSafeName: true, Child: makeRef("lt0")}
+	kindT1 := &reflection.RunType{ID: "k1", Kind: reflection.KindProperty, Name: "kind", IsSafeName: true, Child: makeRef("lt1")}
+	f0T0 := &reflection.RunType{ID: "f00", Kind: reflection.KindProperty, Name: "f0", IsSafeName: true, Child: makeRef(t0.ID)}
+	f0T1 := &reflection.RunType{ID: "f01", Kind: reflection.KindProperty, Name: "f0", IsSafeName: true, Child: makeRef(t1.ID)}
+	propN := &reflection.RunType{ID: "pn", Kind: reflection.KindProperty, Name: "n", IsSafeName: true, Child: makeRef(n.ID)}
+	obj0 := &reflection.RunType{ID: "ob0", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("k0"), makeRef("f00"), makeRef("pn")}}
+	obj1 := &reflection.RunType{ID: "ob1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("k1"), makeRef("f01")}}
+	union := &reflection.RunType{
+		ID: "uni", Kind: reflection.KindUnion,
+		Children:          []*reflection.RunType{makeRef("ob0"), makeRef("ob1")},
+		SafeUnionChildren: []*reflection.RunType{makeRef("ob0"), makeRef("ob1")},
+	}
+	return []*reflection.RunType{t0, t1, n, litT0, litT1, kindT0, kindT1, f0T0, f0T1, propN, obj0, obj1, union}, union
+}
+
+// JSON.stringify writes a RegExp as `{}` and a typed array as an object, so mutate deletes f0 for either member.
+func TestPrepareForJsonModule_AllStrippedMergedPropIsDeleted(t *testing.T) {
+	regexp := &reflection.RunType{ID: "rgx", Kind: reflection.KindRegexp}
+	bytes := &reflection.RunType{ID: "u8a", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	runTypes, union := buildAllStrippedPropUnionFixture(regexp, bytes, num)
+
+	layout := buildFlatLayout(union, layoutCtx(t, runTypes))
+	if len(layout.LeakedStrippedProps) != 1 || layout.LeakedStrippedProps[0].Name != "f0" {
+		t.Errorf("LeakedStrippedProps = %+v, want [f0]", layout.LeakedStrippedProps)
+	}
+	out := familyEntry(t, runTypes, "prepareForJsonMutate", "uni")
+	if !strings.Contains(out, "delete v.f0") {
+		t.Errorf("expected `delete v.f0` for a property no member declares as data; got:\n%s", out)
+	}
+}
+
+// JSON.stringify already omits a function, so a function-only name needs no delete.
+func TestPrepareForJsonModule_AllFunctionMergedPropIsNotDeleted(t *testing.T) {
+	fn0 := &reflection.RunType{ID: "fn0", Kind: reflection.KindFunction}
+	fn1 := &reflection.RunType{ID: "fn1", Kind: reflection.KindFunction, Name: "other"}
+	// A bigint keeps the union enveloped, so the object arm compiles.
+	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
+	runTypes, union := buildAllStrippedPropUnionFixture(fn0, fn1, big)
+
+	layout := buildFlatLayout(union, layoutCtx(t, runTypes))
+	if len(layout.LeakedStrippedProps) != 0 {
+		t.Errorf("LeakedStrippedProps = %+v, want none", layout.LeakedStrippedProps)
+	}
+	out := familyEntry(t, runTypes, "prepareForJsonMutate", "uni")
+	if strings.Contains(out, "delete v.f0") {
+		t.Errorf("a function-only property must not be deleted; got:\n%s", out)
+	}
+	if !strings.Contains(out, "[-1, v]") {
+		t.Errorf("expected the enveloped object arm; got:\n%s", out)
+	}
+}

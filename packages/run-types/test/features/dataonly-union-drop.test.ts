@@ -24,6 +24,9 @@ interface HasNativeUnion {
   y: number;
 }
 
+// No member declares `f0` as data: a RegExp tuple in one, a typed array in the other.
+type NonDataF0 = {kind: 't0'; f0: [null, number, RegExp, void]; f1?: any} | {kind: 't1'; f0: Uint8Array};
+
 // The dropped function arm shares `f0` with a surviving `f0?: string`.
 type Reduced = {kind: 't0'; f1: string} | {kind: 't1'; f0?: string} | {kind: 't2'; f0: () => number};
 
@@ -101,5 +104,20 @@ describe('DataOnly collapse-to-never / empty still throws', () => {
     expect(encodeClone(value)).toBe('{"y":1}');
     expect(encodeCompact(value)).not.toContain('{}');
     expect(createJsonDecoderFn<HasNativeUnion>()(encodeClone(value)!)).toEqual({y: 1});
+  });
+
+  test('a union property no member declares as data is left out by the mutate encoder too', () => {
+    const encodeMutate = createJsonEncoderFn<NonDataF0>(undefined, {strategy: 'mutate'});
+    const encodeClone = createJsonEncoderFn<NonDataF0>();
+    const decode = createJsonDecoderFn<NonDataF0>();
+    const t0 = (): NonDataF0 => ({kind: 't0', f0: [null, 1, /x/, undefined], f1: 0.1});
+    const t1 = (): NonDataF0 => ({kind: 't1', f0: new Uint8Array([1])});
+    for (const make of [t0, t1]) {
+      const wire = encodeMutate(make())!;
+      expect(wire).not.toContain('f0');
+      expect(wire).toBe(encodeClone(make()));
+    }
+    expect(decode(encodeMutate(t0())!)).toEqual({kind: 't0', f1: 0.1});
+    expect(decode(encodeMutate(t1())!)).toEqual({kind: 't1'});
   });
 });
