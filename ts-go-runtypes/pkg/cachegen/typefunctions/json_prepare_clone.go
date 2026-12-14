@@ -860,13 +860,14 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			memberExpr = "null"
 		} else {
 			memberV := v
-			if m.Resolved != nil && m.Resolved.ID != "" && ctx.walker != nil && ctx.walker.typedEncode() {
-				// `typeof v === 'undefined'` does not narrow v under scriptc, so the undefined arm casts it too.
-				memberType := TypeRef(m.Resolved.ID)
-				if m.Resolved.Kind == reflection.KindUndefined {
-					memberType = "undefined"
+			typedArm := m.Resolved != nil && m.Resolved.ID != "" && ctx.walker != nil && ctx.walker.typedEncode()
+			if typedArm && m.Resolved.Kind == reflection.KindUndefined {
+				if ctx.Profile().VoidsUndefinedArm() {
+					// undefined-arm-not-narrowed: `typeof v === 'undefined'` never narrows v, and no cast of it builds.
+					memberV = ctx.walker.tsAnn("void ") + v
 				}
-				memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+memberType+")")
+			} else if typedArm {
+				memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+TypeRef(m.Resolved.ID)+")")
 			}
 			var ok bool
 			memberExpr, ok = safeChildExpr(m.Ref, memberV, ctx)
@@ -911,12 +912,16 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 					objLit = envelope(objLit)
 				}
 				exclusion, _ := layout.atomicExclusion(v)
-				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
-				discV := v
+				discV, typeofV := v, v
 				if !isSimpleIdentifier(v) {
-					discV += ctx.walker.tsAnn("!")
+					// A cast read like `(v as T_p).next` never narrows: scriptc refuses its `typeof` over several arms
+					// unless cast to `object | null`, and its tag read takes a TS-only `!`.
+					typeofV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as object | null)")
+					if !strings.HasSuffix(TsText(v), "!") {
+						discV += ctx.walker.tsAnn("!")
+					}
 				}
-				guard := objectGuard(v, joinAnd([]string{exclusion, layout.memberDiscTest(discV, i)}))
+				guard := objectGuardOf(typeofV, v, joinAnd([]string{exclusion, layout.memberDiscTest(discV, i)}))
 				clauses = append(clauses, "if ("+guard+") return "+objLit+";")
 			}
 		} else {

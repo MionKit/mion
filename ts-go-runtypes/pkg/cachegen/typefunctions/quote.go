@@ -41,7 +41,12 @@ func pureFnDepsJS(deps []protocol.PureFnDep) string {
 // objectGuard wraps inner in the non-null-object guard shared across the union / serialization emitters,
 // and yields the bare null-safe object check when inner is empty.
 func objectGuard(value, inner string) string {
-	guard := "(typeof " + value + " === 'object' && " + value + " !== null"
+	return objectGuardOf(value, value, inner)
+}
+
+// objectGuardOf is objectGuard with its own `typeof` operand.
+func objectGuardOf(typeofValue, value, inner string) string {
+	guard := "(typeof " + typeofValue + " === 'object' && " + value + " !== null"
 	if inner != "" {
 		guard += " && " + inner
 	}
