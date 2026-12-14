@@ -30,4 +30,4 @@ change on its own.
 - Touches every emitter family and the cached processed files (cache format and version).
 - Needs its own design proposal (node surface, renderer, cache impact, migration order) before any build, sent to
   the owner.
-- Starts from `docs/todos/typed-body-annotations-from-wire-model.md`, whose type printing it reuses.
+- Starts from `docs/done/typed-body-annotations-from-wire-model.md`, whose type printing it reuses.
