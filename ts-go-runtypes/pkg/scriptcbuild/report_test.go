@@ -41,12 +41,18 @@ func compileScriptc(t *testing.T, index string) (string, *batchcompile.Result) {
 
 func compileScriptcIn(t *testing.T, index, moduleMode string) (string, *batchcompile.Result) {
 	t.Helper()
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "tsconfig.json"), testTsconfig)
 	marker, err := testfixtures.RealMarkerPackage()
 	if err != nil {
 		t.Fatalf("real marker package: %v", err)
 	}
+	return compileScriptcWith(t, index, moduleMode, marker)
+}
+
+// compileScriptcWith compiles index against the given marker package files.
+func compileScriptcWith(t *testing.T, index, moduleMode string, marker map[string]string) (string, *batchcompile.Result) {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "tsconfig.json"), testTsconfig)
 	for rel, content := range marker {
 		writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), content)
 	}
