@@ -453,8 +453,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	return merged
 }
 
-// leakedStrippedProps lists the stripped names with no data candidate that JSON.stringify would still write, the
-// union twin of emitPropertyPrepareForJson's `delete`. A name with a data candidate is guarded by HasStrippedCandidate.
+// leakedStrippedProps: union twin of emitPropertyPrepareForJson's `delete`. Merged names use HasStrippedCandidate instead.
 func leakedStrippedProps(objectMembers []FlatObject, merged []FlatMergedProp, ctx *EmitContext) []*reflection.RunType {
 	seen := make(map[string]bool, len(merged))
 	for _, mp := range merged {

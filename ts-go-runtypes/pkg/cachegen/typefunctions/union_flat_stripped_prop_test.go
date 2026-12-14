@@ -177,7 +177,7 @@ func TestPrepareForJsonModule_AllFunctionMergedPropIsNotDeleted(t *testing.T) {
 	}
 }
 
-// A name that is never a property (`__proto__`) never reaches the output, so it gets no delete even holding a RegExp.
+// An unsafe name (`__proto__`) never reaches the output, so it gets no delete even holding a RegExp.
 func TestPrepareForJsonModule_UnsafeNameStrippedPropIsNotDeleted(t *testing.T) {
 	regexp := &reflection.RunType{ID: "rgx", Kind: reflection.KindRegexp}
 	bytes := &reflection.RunType{ID: "u8a", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
