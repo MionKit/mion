@@ -208,5 +208,11 @@
     "capability": "CastsTypeofOperand",
     "scope": "scriptc",
     "why": "`typeof` over a cast property read matching several union arms does not compile (SC1090), so a typed union encoder casts that operand to `object | null`."
+  },
+  {
+    "id": "typed-entry-copy",
+    "scope": "scriptc",
+    "why": "A typed getRT() result is a copy of the cache entry (SC6001), so a fn taken inside a dependency cycle holds the cycle placeholder, which forwards to the real fn once its factory returns.",
+    "sites": ["packages/run-types/src/runtypes/rtUtils.ts"]
   }
 ]

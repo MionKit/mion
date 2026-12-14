@@ -326,9 +326,13 @@ function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn { // scriptc-
   if (!entry.createRTFn && !entry.code) return entry as InitializedTypeFn; // scriptc-allow SC6001
   // Cycle guard for A -> getRT('B') -> getRT('A'); a placeholder, not undefined, as a scriptc binary checks the cast.
   // Closures read `A.fn` at call time, so they reach the real fn once A's factory returns.
+  // A scriptc binary's typed getRT() hands B a copy of A holding this placeholder, so it forwards (typed-entry-copy).
   // oxfmt-ignore
-  const placeholder: AnyFn = (..._args: unknown[]) => { // scriptc-allow SC6107
-    throw new Error(`compiled fn "${entry.rtFnHash}" (${entry.typeName}) was called while its factory was still running`);
+  const placeholder: AnyFn = (...args: unknown[]) => { // scriptc-allow SC6107
+    const fn = entry.fn;
+    if (!fn || fn === placeholder)
+      throw new Error(`compiled fn "${entry.rtFnHash}" (${entry.typeName}) was called while its factory was still running`);
+    return fn(...args);
   };
   entry.fn = placeholder;
   try {
