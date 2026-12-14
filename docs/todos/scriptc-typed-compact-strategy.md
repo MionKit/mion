@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: parked
+status: blocked
 created: 2026-12-11
 ---
 
@@ -27,10 +27,11 @@ Measured at `72e2319` (all 224 entries of `scripts/core/scriptc-suites.mjs` plus
 objects, slower): `cjr` 415, `cj` 268, `jeCO` 147 functions in the suites. Each passes the strict build only via a
 generated `// scriptc-allow SC6101 SC6107`.
 
-**Parked (owner, 2026-12-14): no new printer or module kind during scriptc support.** Compact stays allowed under
-`target: 'scriptc'` with its loose signatures and generated `// scriptc-allow SC6101 SC6107`, so it runs on the
-dynamic tier and is not part of the strict static-only goal. The scriptc guide lists it as a limit (see
-`scriptc-gotchas-audit.md`). The plan below is kept for a later decision.
+The owner decided compact must be typed fully (a compact wire printer and `C_<id>` modules), not refused under
+scriptc.
+
+Owner (2026-12-14): the decision stands. Before building, check how today's code already handles this and reuse it;
+keep the change minimal, no other new behaviour.
 
 ### Background the implementer needs
 
