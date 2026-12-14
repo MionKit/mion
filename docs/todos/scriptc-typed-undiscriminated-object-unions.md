@@ -25,46 +25,34 @@ encode), so neither fits the existing design. Under `target: 'scriptc'` these un
 with the `scriptc-union-not-discriminated` warning (`reportUndiscriminatedScriptcUnion`, `union_flat_layout.go`); the
 scriptc guide lists it as a limit (`scriptc-gotchas-audit.md`). The text below is kept as history.
 
-**To review (owner, 2026-12-14): is the union envelope still needed?** Reopened (owner, 2026-12-14): this review
-runs next, right after the wire types PR merges and before the rest of the scriptc work (strict suites, benchmarks,
-gotchas audit), so that work types and measures the final wire. The parked note above is history. At first the
-encoder put the member index in the wire, `[memberIndex, value]`, and the decoder read it to pick the member. Object
-members are now merged into one record, and a discriminated union picks its member on decode by its discriminant,
-so the `[-1, merged]` tuple around the object may no longer earn its place. Investigate, on every target, with
-today's code as the starting point:
+**Decided (owner, 2026-12-14): a union carries an index only where two members write the same wire.** This runs
+next, right after the wire types PR merges and before the rest of the scriptc work (strict suites, benchmarks,
+gotchas audit), so that work types and measures the final wire. The parked note above is history.
 
-- Object members: drop the `[-1, …]` envelope where the JSON kind alone tells the object apart from the other members
-  (a JSON object next to string / number / boolean / null / array members), and write the merged object itself. Same
-  question for `{…} | null`, where compact already writes null raw and clone writes `[0, null] | [-1, {…}]`.
-- Atomic members: keep `[memberIndex, value]` only where two members share a JSON kind (`Date | string`: both
-  strings). `Date | null` and `bigint | null` write `[1, "…"]` / `[0, null]` today although JSON already tells null
-  from a string; `string | null` is raw.
+- The `[index, value]` tuple exists for one reason: two different members write the same wire type, so the value
+  alone can not say which member to decode. `Date | string` is the case: both write a string, and a plain string
+  can read as an ISO date. Only there the index stays.
+- Everywhere else values are written as is and object members are flattened into one object (today's merge).
+  `prepareForJson` adds no index or tuple; `restoreFromJson` and parse pick the member from the value (its JSON kind,
+  a discriminant prop value), never from an index. This drops the tuple from `Date | number`, `Date | null`,
+  `bigint | null`, each item of `(Date | number)[]`, and the `[-1, …]` around merged objects when no other member
+  writes an object. The tuple was added for serialization only: validation never reads it.
+- The plan settles, starting from today's code: which members carry the index when only some collide
+  (`Date | string | number`), how an index tuple is told apart from a member that writes an array (an array, a tuple,
+  a Map's entries, a Set), and an object member next to a record.
 - Discriminated unions: print per-member wire types with the same JSON, `{kind: 'circle'; r: number} |
   {kind: 'square'; side: string}` for clone and `['circle', number, 0] | ['square', null, string]` for compact, in
   place of the merged `{kind: 'circle' | 'square'; r?: number; side?: string}`. `JSONShape<T>` follows `W_`.
-- Undiscriminated unions: options B and C below, weighed against the answer to the first point.
-- Owner direction (2026-12-14): serialize every value as is, and for a union flatten all object members into one
-  serializable object (today's merge). The `[index, value]` tuple was added for serialization only (validation never
-  reads it) and is not needed for atomic values: remove it wherever it is not strictly required. It is costly: an
-  array of a union pays one tuple per item, `(Date | number)[]` writes `([0, number] | [1, string])[]`.
-- Keep an index only for the exotic cases where the JSON value alone can not say which member to decode: members
-  that write the same JSON kind and need different decodes (`Date | string`, `bigint | string`, `Date | bigint`,
-  `URL | string`, a class member next to a string). List each one kept and why.
-- Order: investigate first (each union shape, keep or drop its index, with the reason). Then implement in the
-  node order the wire types work used, each group green before the next and its own commits, in one PR: atomic,
-  arrays, interfaces, recursive, unions, others. Within a group, atomic members before the `[-1, …]` around object
-  members. Run the benchmarks before and after.
-- Owner direction (2026-12-14): decoding decides from the values alone, never from an index. `prepareForJson`
-  drops the logic that adds indexes and tuples; `restoreFromJson` and parse pick the member from the value (its JSON
-  kind, a discriminant prop value), not from a tuple index. Where values alone can not decide (`Date | string`: a
-  string that reads as an ISO date), list the case and bring it back to the owner before choosing (keep an index,
-  first-match by value, or a compile warning).
-- Quick check (2026-12-14, Node micro-benchmark, `(Date | number)[]` of 1000 items, hand-written to mirror the
-  generated code): encode 597 → 540 µs (Date `toJSON` dominates), decode 391 → 191 µs, parse 393 → 209 µs, JSON
-  19.4 → 15.4 KB. A real run of the repo benchmarks replaces these numbers.
+- Undiscriminated object unions: options B and C below, weighed against the rule above.
 - Known gap to settle here: a union like `{a: unknown; k: string} | {b: string}` decodes `{"k":"x"}` as `{k: 'x'}`,
   with no `a` key, while a plain object writes `a: undefined` back. The union decoders are a pass-through for this
   shape; the wire types suites pin today's result.
+- Order: the plan lists every union shape with its wire before and after. Then implement in the node order the wire
+  types work used, each group green before the next and its own commits, in one PR: atomic, arrays, interfaces,
+  recursive, unions, others. Within a group, atomic members before the `[-1, …]` around object members.
+- Performance: run the repo benchmarks before and after. Quick check (2026-12-14, Node micro-benchmark,
+  `(Date | number)[]` of 1000 items, hand-written to mirror the generated code): encode 597 → 540 µs (Date `toJSON`
+  dominates), decode 391 → 191 µs, parse 393 → 209 µs, JSON 19.4 → 15.4 KB.
 - Check scriptc early: without the index the typed decoder dispatches on the JSON value's kind (`typeof`,
   `Array.isArray`, null), where scriptc has known bugs (`scriptc_workarounds.json`: typeof-cast-read-several-arms,
   record-union-literal-as-unknown, date-from-narrowed-union). Parse already dispatches a raw union by wire shape
