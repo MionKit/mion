@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: blocked
+status: ready
 created: 2026-12-11
 ---
 
@@ -18,9 +18,10 @@ Today only the `features/scriptcStrictFastPath` suite (`STRICT_SCRIPTC_SUITES` i
 and the serialization REALWORLD bench shard build strict. The other suites (224 entries in that script) and shards
 use a plain `scriptc build`, and fixtures widen values to `any` / `unknown`.
 
-**Blocked** until the generator emits statically typed code end to end (typed dep lookups, wire types for every
-kind, typed parse, no `scriptc-allow` suppressions in generated code). Before that lands, the strict build fails on
-generated code, not on the tests.
+Unblocked (2026-12-14): typed bodies, typed clone and compact wire types and the typed parse path have landed. Gaps
+left in generated code show up in step 1 (measure) and get fixed there as general causes, following the existing
+emitters. Kept limits stay on the dynamic tier as they are: undiscriminated object unions and compact object unions
+(both parked, by design), and the scriptc bugs in `scriptc_workarounds.json`.
 
 ### Background the implementer needs
 
