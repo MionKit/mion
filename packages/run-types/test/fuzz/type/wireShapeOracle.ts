@@ -1,5 +1,5 @@
 // TE6 wire-shape rule: the JSON a keyed encoder writes for a value of `T` type-checks as `W_<id>`, the wire type the
-// typed emit prints for `T`. Each wire lands in a `.ts` file beside the typed modules, for the strictest type check.
+// typed emit prints for `T`, and the compact encoder's as `C_<id>`. Each wire lands in a `.ts` file beside the typed modules, for the strictest type check.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,21 +15,25 @@ function typeIdOfEntry(entryKey: string): string {
   return entryKey.slice(at + 1);
 }
 
-/** The W_ an encoder entry's module names, or null: a noop and a wrapped `undefined` root name none. **/
-export function namedWireType(entryKey: string, entryModule: string | undefined): string | null {
-  const name = `W_${typeIdOfEntry(entryKey)}`;
+/** `W` the keyed wire type, `C` the compact one. **/
+export type WireForm = 'W' | 'C';
+
+/** The wire type an encoder entry's module names, or null: a noop and a wrapped `undefined` root name none. **/
+export function namedWireType(entryKey: string, entryModule: string | undefined, form: WireForm = 'W'): string | null {
+  const name = `${form}_${typeIdOfEntry(entryKey)}`;
   return entryModule !== undefined && new RegExp(`\\b${name}\\b`).test(entryModule) ? name : null;
 }
 
-/** A module that assigns one wire, as a JSON literal, to the entry's `W_` type. **/
-export function wireShapeFile(entryKey: string, wire: string): string {
+/** A module that assigns one wire, as a JSON literal, to the entry's wire type. **/
+export function wireShapeFile(entryKey: string, wire: string, form: WireForm = 'W'): string {
   const id = typeIdOfEntry(entryKey);
-  return `import type {W_${id}} from './w/${id}.ts';\nexport const wire: W_${id} = ${wire};\n`;
+  const dir = form.toLowerCase();
+  return `import type {${form}_${id}} from './${dir}/${id}.ts';\nexport const wire: ${form}_${id} = ${wire};\n`;
 }
 
 /** A type error in a wire file breaks TE6; any other file's error is a TE3 break. **/
 export function wireShapeOracleOf(errorLine: string): 'TE3' | 'TE6' {
-  return /[\\/]wire-\d+-\d+\.ts\(/.test(errorLine) ? 'TE6' : 'TE3';
+  return /[\\/]wire-(c-)?\d+-\d+\.ts\(/.test(errorLine) ? 'TE6' : 'TE3';
 }
 
 /** One type and its values: `values` runs once per encoder, as the mutate encoder rewrites its input. **/

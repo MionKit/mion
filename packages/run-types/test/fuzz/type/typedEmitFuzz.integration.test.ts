@@ -59,6 +59,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         expectClean(report);
         expect(report.roundTrips).toBeGreaterThan(0);
         expect(report.wrongShapes).toBeGreaterThan(0);
+        expect(report.compactRoundTrips).toBeGreaterThan(0);
       },
       budgetTestTimeout(budget)
     );

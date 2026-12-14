@@ -1,8 +1,9 @@
 // emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
 // TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
+// TE7 checks compact encode, decode and parse parity with 'both' and that compact round-trips like clone,
 // TE5 checks the JSON parse and decode fns on wire with one spot of the wrong kind (wrongShapeOracle.ts),
-// TE6 type-checks every wire the keyed encoders write against the type's W_ (wireShapeOracle.ts).
-// `target: 'scriptc'` runs only TE3-TE5, against a fixed-tuples 'both' twin: its bodies differ from JS on purpose.
+// TE6 type-checks every wire the keyed encoders write against the type's W_, and compact ones against C_ (wireShapeOracle.ts).
+// `target: 'scriptc'` runs only TE3-TE5 and TE7, against a fixed-tuples 'both' twin: its bodies differ from JS on purpose.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +21,7 @@ import {namedWireType, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export interface TypedEmitViolation {
-  oracle: 'TE1' | 'TE3' | 'TE4' | 'TE5' | 'TE6';
+  oracle: 'TE1' | 'TE3' | 'TE4' | 'TE5' | 'TE6' | 'TE7';
   seed: number;
   target: string;
   message: string;
@@ -41,6 +42,8 @@ export interface TypedEmitReport {
   wrongShapes: number;
   /** Anti-vacuity count of TE6 wires written for the type check. **/
   wireShapes: number;
+  /** Anti-vacuity count of TE7 compact round trips compared. **/
+  compactRoundTrips: number;
 }
 
 export interface TypedEmitOptions {
@@ -58,7 +61,7 @@ const SAMPLES_PER_TYPE = 5;
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const violations: TypedEmitViolation[] = [];
-  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0, wireShapes: 0};
+  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0, wireShapes: 0, compactRoundTrips: 0};
   const runDir = makeTypeCheckDir('rt-typed-emit-');
   const scriptc = options.target === 'scriptc';
   const both = openClient('both', scriptc);
@@ -137,7 +140,7 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: {typedModules: number; roundTrips: number; wrongShapes: number; wireShapes: number},
+  counts: {typedModules: number; roundTrips: number; wrongShapes: number; wireShapes: number; compactRoundTrips: number},
   scriptc: boolean
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
@@ -258,5 +261,76 @@ async function fuzzOneType(
     const violation = bothViolation ?? typedViolation ?? disagree ?? (decodeViolation && `decoder ${decodeViolation}`);
     if (violation) out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}] at ${wrong.path}`, message: violation});
     counts.wrongShapes++;
+  }
+  compactParity(compiled, typedModules, typedTuples, samples, seedDir, seed, out, counts);
+}
+
+/** TE7: the typed compact functions agree with 'both', and a compact round trip lands where the clone one does. **/
+function compactParity(
+  compiled: Awaited<ReturnType<typeof compileType>>,
+  typedModules: Record<string, string>,
+  typedTuples: Record<string, unknown>,
+  samples: readonly unknown[],
+  seedDir: string,
+  seed: number,
+  out: TypedEmitViolation[],
+  counts: {compactRoundTrips: number; wireShapes: number}
+): void {
+  const {compactEncode, compactDecode, jsonParseCompact, jsonEncode, jsonDecode} = compiled.wired;
+  const encKey = compiled.fnCacheKeys.compactEncode ?? '';
+  const wireType = encKey ? namedWireType(encKey, typedModules[encKey], 'C') : null;
+  const encTuple = typedTuples[encKey];
+  const decTuple = typedTuples[compiled.fnCacheKeys.compactDecode ?? ''];
+  if (!compactEncode || !compactDecode || !jsonEncode || !jsonDecode || !encTuple || !decTuple) return;
+  const typedEncode = createJsonEncoderFn(undefined, undefined, encTuple as never);
+  const typedDecode = createJsonDecoderFn(undefined, undefined, decTuple as never);
+  const parseTuple = typedTuples[compiled.fnCacheKeys.jsonParseCompact ?? ''];
+  const typedParse = parseTuple ? createJsonParseFn(undefined, undefined, parseTuple as never) : undefined;
+  const same = (a: CallResult<unknown>, b: CallResult<unknown>) =>
+    a.ok ? b.ok && isDeepStrictEqual(a.value, b.value) : !b.ok && a.error === b.error;
+  for (const [i, sample] of samples.entries()) {
+    const target = `${compiled.title}[${i}] compact`;
+    const wire = callSafe(() => compactEncode(sample));
+    const typedWire = callSafe(() => typedEncode(sample as never));
+    if (!same(wire, typedWire)) {
+      out.push({oracle: 'TE7', seed, target, message: `encode: both=${JSON.stringify(wire)} vs ts=${JSON.stringify(typedWire)}`});
+      continue;
+    }
+    if (!wire.ok || typeof wire.value !== 'string') continue;
+    const text = wire.value;
+    if (wireType) {
+      fs.writeFileSync(path.join(seedDir, `wire-c-${i}-0.ts`), wireShapeFile(encKey, text, 'C'));
+      counts.wireShapes++;
+    }
+    const decoded = callSafe(() => compactDecode(text));
+    if (
+      !same(
+        decoded,
+        callSafe(() => typedDecode(text))
+      )
+    ) {
+      out.push({oracle: 'TE7', seed, target, message: `decode mismatch on wire ${text.slice(0, 120)}`});
+      continue;
+    }
+    if (
+      jsonParseCompact &&
+      typedParse &&
+      !same(
+        callSafe(() => jsonParseCompact(text)),
+        callSafe(() => typedParse(text))
+      )
+    ) {
+      out.push({oracle: 'TE7', seed, target, message: `parse mismatch on wire ${text.slice(0, 120)}`});
+      continue;
+    }
+    const clone = callSafe(() => {
+      const cloneWire = jsonEncode(sample);
+      return typeof cloneWire === 'string' ? jsonDecode(cloneWire) : cloneWire;
+    });
+    if (!same(decoded, clone)) {
+      out.push({oracle: 'TE7', seed, target, message: `round trip differs from clone on wire ${text.slice(0, 120)}`});
+      continue;
+    }
+    counts.compactRoundTrips++;
   }
 }
