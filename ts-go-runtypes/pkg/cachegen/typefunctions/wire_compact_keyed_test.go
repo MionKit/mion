@@ -6,8 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TestWireCompactKeyed: compact keeps an object keyed only when a slot that may be missing or hold undefined has no free
-// absent marker.
+// TestWireCompactKeyed: compact keys an object only when a maybe-missing or undefined slot has no free absent marker.
 func TestWireCompactKeyed(t *testing.T) {
 	refTable := map[string]*reflection.RunType{
 		"str":          {ID: "str", Kind: reflection.KindString},

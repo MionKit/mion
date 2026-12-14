@@ -1,6 +1,4 @@
-// The rows the scriptc target refuses: `any`, `unknown`, a method, a record of undefined, a template key index, the
-// built-ins and tuples its compiler limits name (optional and rest tuples, `Set<void>`, URL, Temporal), and every
-// row's mutate pair.
+// The rows the scriptc target refuses, and every row's mutate pair.
 // An any or unknown value is the caller's own JSON: mion passes it through, so the samples are JSON data.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 import {

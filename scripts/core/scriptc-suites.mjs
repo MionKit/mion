@@ -317,9 +317,8 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 12}},
   // Its pin is only the test's own template-keyed records, which scriptc refuses; every generated fn is typed.
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0, strictDiagnostics: {SC2004: 9, SC2006: 2, SC2009: 9}}, // template-keyed-record
-  // Its pin, by cause: 6 in the native runner, as in every strict suite; 2 per decoded row, the typed restore taking the
-  // untyped JSON value; the untyped code the emitters write for an index signature next to a Date prop, a recursive
-  // union holding undefined, a recursive array and a recursive index signature; the `object` row's own values.
+  // Pin: 6 in the native runner, 2 per decoded row (typed restore of untyped JSON), the `object` row's own values.
+  // Plus untyped emitter code: index signature by a Date prop; recursive array, index signature, union holding undefined.
   {name: 'features/wireTypesEveryNode', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 5, SC6107: 66}},
   // Its pin is the compact wire of a tree, a tuple holding itself through an array, which scriptc refuses.
   {name: 'features/wireTypesTree', noCompile: 0, noRun: 0, strictDiagnostics: {SC2009: 4, SC2004: 2}}, // recursive-tuple-through-array

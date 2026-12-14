@@ -1,14 +1,13 @@
-// The row harness the wire types suites share: each row keeps its own T inside row<T>(), so one table holds every type.
+// The wire types suites' shared row harness: each row's T stays inside row<T>(), so one table holds every type.
 import {expect} from 'vitest';
 import type {PrepareForJsonFn, RestoreFromJsonFn} from '@mionjs/run-types';
 
-/** What the tests read from a row: the row's T stays inside `row<T>()`, so one table holds every type. **/
 export interface WireRow {
   name: string;
   /** getRunTypeId<T>() and getRunTypeId(sample): both shapes must give one id. **/
   ids: [string, string];
   samples: () => unknown[];
-  /** What the mutate restore gives back for each sample: what the clone one does, unless the row says otherwise. **/
+  /** What the mutate restore gives back per sample; defaults to the clone one's. **/
   mutateRestored: () => unknown[];
   /** Each sample's clone and compact JSON text, as this target writes them. **/
   texts: () => WireTexts;
@@ -33,7 +32,6 @@ export interface WireValue {
   sample: unknown;
 }
 
-/** One row's samples and functions, all typed by the row's own T. **/
 interface RowSpec<T, E extends (value: T) => unknown, D extends (json: unknown) => unknown> extends Pick<
   WireRow,
   'name' | 'ids' | 'json'
@@ -88,7 +86,6 @@ export function row<
   };
 }
 
-/** Each prepared value is already what JSON holds, and its restore gives back the sample. **/
 export function expectRoundTrip(values: WireValue[]): void {
   for (const value of values) {
     expect(value.jsonCopy).toStrictEqual(value.prepared);

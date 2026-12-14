@@ -1,5 +1,4 @@
-// Every node kind's prepared value is already what JSON holds: JSON.stringify then JSON.parse gives it back unchanged,
-// and its restore gives back the sample. The rows live in wireTypesEveryNode.rows.ts.
+// Every node kind's prepared value survives JSON.stringify + JSON.parse unchanged, and its restore gives the sample back.
 import {describe, expect, it} from 'vitest';
 import {createParseFn, createPrepareForJsonFn} from '@mionjs/run-types';
 import {expectRoundTrip} from './wireRow.ts';

@@ -134,8 +134,8 @@ describe('wire types match the wire on every node kind', () => {
     expect({missing, listedButCovered}).toEqual({missing: [], listedButCovered: []});
   });
 
-  // The wire type printer reads no target, while the scriptc target salts every type id: the plain typed build keeps
-  // the rows' ids. The strict scriptc lane builds and runs wireTypesEveryNode.test.ts natively.
+  // The plain typed build keeps the rows' ids (scriptc salts them); the wire type printer reads no target.
+  // The strict scriptc lane builds and runs wireTypesEveryNode.test.ts natively.
   it.skipIf(!hasBinary())('every clone and compact JSON text type checks as its wire type, and JSONShape is it', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-every-node-'));
     try {
@@ -166,8 +166,7 @@ describe('wire types match the wire on every node kind', () => {
       }
       const typedRows = allWireRows.filter(hasWireType);
       expect(typedRows.length).toBeGreaterThan(0);
-      // Under scriptc each restore reads its JSON input as the same W_ / C_ the texts type check against, or never reads
-      // it; the plain target types no restore input.
+      // A scriptc restore types its input as the W_ / C_ the texts check against, or never reads it; plain types none.
       const scriptcGen = path.join(dir, 'gen/scriptc/types');
       const restores = fs.readdirSync(scriptcGen).filter((file) => /^(Ky89|FFsn)_.*\.ts$/.test(file));
       expect(restores.length).toBeGreaterThan(0);
@@ -192,8 +191,8 @@ describe('wire types match the wire on every node kind', () => {
         `export const moneyWire: Same<W_${moneyId}, string> = true;`,
         `export const moneyCompact: Same<C_${moneyId}, string> = true;`,
       ].join('\n');
-      // A noop row with no T_ module either: tsc types its samples as T, the encoder hands them back, and the JSON copy
-      // deep equals them, so its text is a T.
+      // A noop row with a T_ module but no W_ / C_: tsc types its samples as T, the encoder hands them back and the JSON
+      // copy deep equals them, so its text is a T.
       const hasType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/t', `${row.ids[0]}.ts`));
       const noopTyped = allWireRows.filter((row) => !hasWireType(row) && hasType(row));
       expect(noopTyped.length).toBeGreaterThan(0);
