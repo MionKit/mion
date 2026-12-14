@@ -103,3 +103,37 @@ this change touched, review its report against the code, and commit it as its ow
 - CI green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: three PRs (approved 2026-12-14)
+
+Measured first: every suite and bench shard built with `--target scriptc` + `--strict --tier static-only`
+(207 builds, none strict-clean). Each PR branches fresh from `origin/main` after the previous one merges.
+
+1. **General generator, runtime and library fixes.** Typing only: the JS code slot, the wire and the errors stay
+   the same on Node. A parked limit (undiscriminated or compact object unions, a `scriptc_workarounds.json` bug)
+   stays pinned. A library fix that would change a public type or a runtime path stays pinned with its reason.
+2. **Suites strict**, one kind group at a time, each green in the scriptc suites lane before the next: atomic,
+   arrays, objects, recursive types, unions, then the rest. Each group gets strict, typedInput and its pins.
+   Sites `--target scriptc` refuses by design (`any` / `unknown` roots, `strategy: 'mutate'`, rest-not-last
+   tuples, test-local classes) keep running as today, as the pinned non-strict exception naming the workaround.
+   A general cause found in a group is fixed in that group.
+3. **Benches** strict, the stage tsconfig gets `customConditions: ['scriptc']`, numbers re-run, pages updated,
+   this spec moves to `docs/done/`. The typed-validation untyped baseline keeps its pinned `SC6107`.
+
+### PR 1 progress
+
+- Typed union encoders: a cast property read casts its `typeof` operand to `object | null` and asserts its tag read
+  (`!`), both TS-only.
+- New scriptc bug 19 `undefined-arm-not-narrowed`: the undefined member of an enveloped union is written `void v`.
+- Remove-unknown-keys of a mixed index signature object keeps an untyped copy (the bug 11 path).
+- A `patternProperties` object keeps its JSON, parse and unknown-keys functions untyped: its `T` and `W` print no
+  index signature, so a keyed write never type checks.
+- `FN_HASHES` declares its entry type, so `getFnHash` reads the table in place instead of copying it.
+- Kept as they are, pinned in PR 2:
+  - sub-wrapped union props decode untyped (`typedObjectArms` excludes `NeedsSubWrap`);
+  - a formatted object (`TF.FormattedObject`) decodes untyped: a typed result through its brand runs dynamic;
+  - format transforms of a string format with a tuple param (`mockSamples`) hit bug 2;
+  - `RunType<T>` of a recursive, callable, template or `never` `T` (builders, `getRunType`) does not compile or
+    copies: its type marker is public;
+  - `MockOptions` and the mocking helpers take open records and run dynamic;
+  - the cycle walker (`nav`) walks values of any shape.
