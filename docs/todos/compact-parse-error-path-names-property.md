@@ -1,11 +1,16 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: parked
 created: 2026-12-14
 ---
 
 # Compact parse errors name the property, not the array index
+
+**Parked: keep current behaviour.** The compact wire is an array, so `$[0]` points at the slot in the input the
+caller actually sent. Both the loose and typed compact paths already report it that way, and the test pins it.
+Renaming the path is a behaviour change that scriptc does not need, so it is out of the scriptc work's scope
+(owner rule: adapt to scriptc with minimal change, no new error behaviour). Reopen only on an owner request.
 
 ## Problem
 
