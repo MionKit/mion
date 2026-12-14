@@ -54,6 +54,9 @@ today's code as the starting point:
   node order the wire types work used, each group green before the next and its own commits, in one PR: atomic,
   arrays, interfaces, recursive, unions, others. Within a group, atomic members before the `[-1, …]` around object
   members. Run the benchmarks before and after.
+- Known gap to settle here: a union like `{a: unknown; k: string} | {b: string}` decodes `{"k":"x"}` as `{k: 'x'}`,
+  with no `a` key, while a plain object writes `a: undefined` back. The union decoders are a pass-through for this
+  shape; the wire types suites pin today's result.
 - Check scriptc early: without the index the typed decoder dispatches on the JSON value's kind (`typeof`,
   `Array.isArray`, null), where scriptc has known bugs (`scriptc_workarounds.json`: typeof-cast-read-several-arms,
   record-union-literal-as-unknown, date-from-narrowed-union). Parse already dispatches a raw union by wire shape
