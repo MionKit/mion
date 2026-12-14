@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {resolve, dirname, join} from 'node:path';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {BATCHES, batchDrift, projectConfigPaths, projectName, readProjectNames} from '../../../scripts/core/test-batches.mjs';
+import buildGateConfig from '../vitest.build-gate.config.ts';
+import coreConfig from '../vitest.core.config.ts';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (relative: string): string => readFileSync(join(REPO_ROOT, relative), 'utf8');
@@ -29,6 +31,12 @@ describe('the batches cover every vitest project', () => {
     expect(batched).toEqual(
       expect.arrayContaining(['runtypes', 'devtools-core', 'playground', '@mionjs/go-be-sidecar', 'mock-format-isolation'])
     );
+  });
+
+  // build-gate.test.ts can replace mion-bin/mion under live resolvers, so only `test:build-gate` runs it.
+  it('keeps the build-gate test out of every root project', () => {
+    expect(coreConfig.test?.exclude).toEqual(expect.arrayContaining(buildGateConfig.test?.include ?? []));
+    expect(projectConfigPaths(read('vitest.config.ts'))).not.toContain('packages/devtools/vitest.build-gate.config.ts');
   });
 
   it('addresses projects by a name each project config actually declares', () => {

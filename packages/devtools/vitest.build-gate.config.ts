@@ -7,10 +7,6 @@ export default defineConfig({
   test: {
     name: 'devtools-build-gate',
     root: fileURLToPath(new URL('.', import.meta.url)),
-    environment: 'node',
     include: ['test/build-gate.test.ts'],
-    // Each case runs real `go build`s.
-    testTimeout: 60000,
-    hookTimeout: 60000,
   },
 });
