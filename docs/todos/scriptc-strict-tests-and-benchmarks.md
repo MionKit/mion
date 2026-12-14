@@ -142,7 +142,7 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
 
 ### Generator fallbacks still untyped (found by the wire types suite)
 
-Counted in the strict `--target scriptc` output of `features/wireTypesEveryNode`, untyped functions (`v: any`) per type:
+Counted in the strict `--target scriptc` output of the `features/wireTypes*` suites, untyped functions (`v: any`) per type:
 
 | Type | Emitter | Untyped functions |
 | --- | --- | --- |
@@ -150,5 +150,9 @@ Counted in the strict `--target scriptc` output of `features/wireTypesEveryNode`
 | recursive prop holding undefined in a union, `{n: number; next: MaybeNode \| undefined}` | compact encoder and restore of the type and of its inner union | 6 |
 | recursive index signature, `{[key: string]: Dict \| string}` | validator (`val`) | 2 |
 | recursive array, `(number \| NestedList)[]` | validator (`val`) | 1 |
+| untagged object union, `{a: string} \| {b: Date}` | clone and compact encoders and restores | 5 |
+| merged prop that sub-wraps, `{v: string} \| {v: Date}` | clone and compact encoders and restores | 6 |
+| discriminated object union, `{kind: 'circle'; r: number} \| {kind: 'square'; side: bigint}` | compact encoder and restore | 2 |
+| object or null, `{a: bigint} \| null` | compact encoder and restore | 2 |
 
 Each new class in a build adds one branch to these untyped functions, which is why class rows live in their own suite.
