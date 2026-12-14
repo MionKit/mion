@@ -316,12 +316,12 @@ describe('a union value carrying a sibling arm key', () => {
   });
 });
 
-describe('compact goes keyed for an unknown prop named like an Object.prototype member', () => {
-  it('only that name changes the wire', () => {
+describe('compact goes keyed for an unknown prop', () => {
+  it('whatever its name: a positional slot would write its undefined as null', () => {
     type ProtoUnknown = {toString: unknown; b?: number};
     type PlainUnknown = {x: unknown; b?: number};
     const value = JSON.parse('{"toString":1}') as ProtoUnknown;
     expect(createJsonEncoderFn<ProtoUnknown>(undefined, {strategy: 'compact'})(value)).toBe('{"toString":1}');
-    expect(createJsonEncoderFn<PlainUnknown>(undefined, {strategy: 'compact'})({x: 1})).toBe('[1,null]');
+    expect(createJsonEncoderFn<PlainUnknown>(undefined, {strategy: 'compact'})({x: 1})).toBe('{"x":1}');
   });
 });
