@@ -246,7 +246,7 @@ func wireCompactKeyed(rt *reflection.RunType, ctx *EmitContext) bool {
 // holdsAnyValue: an any or unknown slot can hold `undefined`, which a positional slot would write as `null`.
 func holdsAnyValue(child *reflection.RunType, ctx *EmitContext) bool {
 	rt := ctx.ResolveRef(child)
-	return rt != nil && (rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown)
+	return rt != nil && wireShapeOf(rt, ctx) == wireAnyValue
 }
 
 // wireWalkedMembers is rt's members a codec walks: every resolved member but statics and methods, which never

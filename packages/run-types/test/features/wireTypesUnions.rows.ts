@@ -1,12 +1,8 @@
 // The union rows, apart from wireTypesEveryNode.rows.ts: under --strict scriptc the compact wire of an object union
 // still compiles untyped, so their suite carries its own pin.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
-import {row, type WireRow} from './wireRow.ts';
+import {Color, row, type WireRow} from './wireRow.ts';
 
-export enum Color {
-  Red = 'red',
-  Blue = 'blue',
-}
 export type ScalarUnion = string | number;
 export type DateOrString = Date | string;
 export type BigOrBool = bigint | boolean;

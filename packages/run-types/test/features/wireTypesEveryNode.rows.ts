@@ -2,12 +2,8 @@
 // wireTypesEveryNode.test.ts runs the round trip, wireTypesEveryNode.integration.test.ts type checks the wire text.
 // wireTypesEveryNodeJs.rows.ts holds the rows the scriptc target refuses.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
-import {row, type WireRow} from './wireRow.ts';
+import {Color, row, type WireRow} from './wireRow.ts';
 
-export enum Color {
-  Red = 'red',
-  Blue = 'blue',
-}
 export enum Level {
   Low,
   High,
@@ -41,7 +37,7 @@ export interface Parent {
   name: string;
   kids: Child[];
 }
-export interface Child {
+interface Child {
   id: bigint;
   parent?: Parent;
 }
@@ -64,7 +60,7 @@ const firstColor = Color.Red as Color;
 const firstLevel = Level.High as Level;
 const firstObject = {a: 1} as object;
 
-export const atomicRows: WireRow[] = [
+const atomicRows: WireRow[] = [
   row<string>({
     name: 'string',
     samples: () => ['a', ''],
@@ -197,7 +193,7 @@ export const atomicRows: WireRow[] = [
   }),
 ];
 
-export const arrayRows: WireRow[] = [
+const arrayRows: WireRow[] = [
   row<string[]>({
     name: 'array',
     samples: () => [['a', 'b'], []],
@@ -280,7 +276,7 @@ export const arrayRows: WireRow[] = [
   }),
 ];
 
-export const objectRows: WireRow[] = [
+const objectRows: WireRow[] = [
   row<Person>({
     name: 'interface',
     samples: () => [
@@ -408,7 +404,7 @@ export const objectRows: WireRow[] = [
   }),
 ];
 
-export const recursiveRows: WireRow[] = [
+const recursiveRows: WireRow[] = [
   row<LinkedList>({
     name: 'optional recursive prop',
     samples: () => [{value: 'a', next: {value: 'b'}}, {value: 'c'}],

@@ -171,6 +171,10 @@ func emitPropertyRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v str
 		return RTCode{Code: "", Type: CodeS}
 	}
 	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
+	if !rt.Optional && holdsAnyValue(rt.Child, ctx) {
+		// JSON dropped the key of an undefined value: the required key comes back, as the clone restore writes it.
+		return RTCode{Code: accessor + " = " + requiredAnyRead(rt.Name, v, accessor) + ";", Type: CodeS}
+	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")

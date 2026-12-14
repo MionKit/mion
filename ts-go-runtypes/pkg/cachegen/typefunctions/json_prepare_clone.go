@@ -224,6 +224,9 @@ type safePropEmit struct {
 	// sibling is emitted only for a surviving candidate's values; a value from the stripped member
 	// (present but foreign-typed) omits the key (G4).
 	presenceGuard string
+	// dropUndefined: a required prop written in the literal whose key goes when it holds undefined, so later keys keep
+	// their place in the JSON text.
+	dropUndefined bool
 }
 
 // presence guards an optional prop's write; ownGuard goes first, before the value is read.
@@ -267,10 +270,11 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 		prop := safePropEmit{
 			name:       resolved.Name,
 			isSafeName: resolved.IsSafeName,
-			// An any or unknown value may be undefined, whose key JSON drops: the clone drops it too.
-			optional: resolved.Optional || holdsAnyValue(resolved.Child, ctx),
-			accessor: accessor,
-			expr:     expr,
+			optional:   resolved.Optional,
+			accessor:   accessor,
+			expr:       expr,
+			// An any or unknown value may be undefined, whose key JSON drops: the clone drops it too, in place.
+			dropUndefined: !resolved.Optional && holdsAnyValue(resolved.Child, ctx),
 		}
 		// Guarded members (lib-global-inherited / `@nonEnumerable`) are projected Optional, so they take the guarded write.
 		// A value carrying the prop non-enumerably omits the key, as native `JSON.stringify` does.
@@ -473,7 +477,7 @@ func writePropAssignments(builder *strings.Builder, props []safePropEmit, option
 func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
-		if p.optional {
+		if p.optional || p.dropUndefined {
 			hasOptional = true
 			break
 		}
@@ -520,6 +524,12 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 		b.WriteString("=")
 		b.WriteString(p.expr)
 		b.WriteString(";")
+	}
+	for _, p := range props {
+		if p.dropUndefined {
+			key := propertyAccessor("_r", p.name, p.isSafeName)
+			b.WriteString("if (" + key + " === undefined) delete " + key + ";")
+		}
 	}
 	b.WriteString("return _r;")
 	return RTCode{Code: b.String(), Type: CodeRB}

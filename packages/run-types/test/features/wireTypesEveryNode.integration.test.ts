@@ -11,12 +11,7 @@ import {getRTUtils} from '@mionjs/run-types/runtime';
 import {BIN, hasBinary} from '../../../devtools/test/helpers/inline.ts';
 import {strictestTypeCheck} from '../../../devtools/test/helpers/typedEmit.ts';
 import type {WireRow} from './wireRow.ts';
-import {wireRows} from './wireTypesEveryNode.rows.ts';
-import {looseWireRows} from './wireTypesEveryNodeJs.rows.ts';
-import {treeRows} from './wireTypesTree.rows.ts';
-import {classRows} from './wireTypesClasses.rows.ts';
-import {unionRows} from './wireTypesUnions.rows.ts';
-import {otherRows} from './wireTypesOthers.rows.ts';
+import {allWireRows} from './wireTypesEveryNodeJs.rows.ts';
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../..');
 
@@ -135,8 +130,7 @@ describe('wire types match the wire on every node kind', () => {
   it('every node kind holding data has a row', () => {
     const kinds = new Set<unknown>();
     const seen = new Set<RunType>();
-    for (const row of [...wireRows, ...treeRows, ...classRows, ...unionRows, ...otherRows, ...looseWireRows])
-      collectKinds(getRTUtils().getRunType(row.ids[0]) as RunType, kinds, seen);
+    for (const row of allWireRows) collectKinds(getRTUtils().getRunType(row.ids[0]) as RunType, kinds, seen);
     const missing = Object.entries(RunTypeKind)
       .filter(([name, kind]) => !kinds.has(kind) && !(name in NO_ROW))
       .map(([name]) => name);
@@ -167,13 +161,12 @@ describe('wire types match the wire on every node kind', () => {
       compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule, unionModule, otherModule], ['--target', 'scriptc']);
       const genDir = path.join(dir, 'gen/plain');
       // A noop encoder writes the value itself, so its type prints no W_ or C_: its samples must pass through as they are.
-      const allRows = [...wireRows, ...treeRows, ...classRows, ...unionRows, ...otherRows, ...looseWireRows];
       const hasWireType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/w', `${row.ids[0]}.ts`));
-      for (const row of allRows.filter((item) => !hasWireType(item))) {
+      for (const row of allWireRows.filter((item) => !hasWireType(item))) {
         for (const value of [...row.cloneResults(), ...row.compactResults()])
           expect(value.prepared === value.input, row.name).toBe(true);
       }
-      const typedRows = allRows.filter(hasWireType);
+      const typedRows = allWireRows.filter(hasWireType);
       expect(typedRows.length).toBeGreaterThan(0);
       // Under scriptc each restore reads its JSON input as the same W_ / C_ the texts type check against, or never reads
       // it; the plain target types no restore input.
@@ -194,7 +187,7 @@ describe('wire types match the wire on every node kind', () => {
         .readdirSync(scriptcTypes)
         .find((file) => fs.readFileSync(path.join(scriptcTypes, file), 'utf8').includes('/** Money */'));
       expect(moneyFile).toBeDefined();
-      const moneyId = path.basename(moneyFile!, '.ts');
+      const moneyId = path.basename(moneyFile as string, '.ts');
       const serializerCheck = [
         `import type {W_${moneyId}} from './gen/scriptc/types/w/${moneyId}.ts';`,
         `import type {C_${moneyId}} from './gen/scriptc/types/c/${moneyId}.ts';`,
@@ -204,7 +197,7 @@ describe('wire types match the wire on every node kind', () => {
       // A noop row with no T_ module either: tsc types its samples as T, the encoder hands them back, and the JSON copy
       // deep equals them, so its text is a T.
       const hasType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/t', `${row.ids[0]}.ts`));
-      const noopTyped = allRows.filter((row) => !hasWireType(row) && hasType(row));
+      const noopTyped = allWireRows.filter((row) => !hasWireType(row) && hasType(row));
       expect(noopTyped.length).toBeGreaterThan(0);
       const noopCheck = noopTyped.flatMap(noopCheckLines);
       fs.writeFileSync(

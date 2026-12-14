@@ -2,15 +2,8 @@
 // and its restore gives back the sample. The rows live in wireTypesEveryNode.rows.ts.
 import {describe, expect, it} from 'vitest';
 import {createParseFn, createPrepareForJsonFn} from '@mionjs/run-types';
-import type {WireValue} from './wireRow.ts';
+import {expectRoundTrip} from './wireRow.ts';
 import {wireRows} from './wireTypesEveryNode.rows.ts';
-
-function expectRoundTrip(values: WireValue[]): void {
-  for (const value of values) {
-    expect(value.jsonCopy).toStrictEqual(value.prepared);
-    expect(value.restored).toStrictEqual(value.sample);
-  }
-}
 
 describe('wire types match the wire on every node kind', () => {
   it.each(wireRows.map((row) => [row.name, row] as const))('%s', (_, row) => {
