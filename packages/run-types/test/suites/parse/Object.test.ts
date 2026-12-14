@@ -5,6 +5,7 @@ import {
   createValidateFn,
   getRunTypeId,
   UNSAFE_PROPERTY_NAME_MESSAGE,
+  type DataOnly,
 } from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {unregisterClassSerializer} from '../../../src/runtypes/classSerializerRegistry.ts';
@@ -242,11 +243,14 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parsePlain = createParseFn<Account>();
     const sampleAccount = new Account('Ada', new Date(iso), 100n);
     const parsePlainRefl = createParseFn(sampleAccount);
-    const oracleAccount = createReferenceParse<Account>(createRestoreFromJsonFn<Account>(), createValidateFn<Account>());
+    const oracleAccount = createReferenceParse<DataOnly<Account>>(
+      createRestoreFromJsonFn<Account>(),
+      createValidateFn<Account>()
+    );
 
     const wire = {owner: 'Ada', createdAt: iso, amount: '100', extra: 'drop'};
-    assertParseMatchesOracle(parsePlain, oracleAccount, wire);
-    assertParseMatchesOracle(parsePlainRefl, oracleAccount, wire);
+    assertParseMatchesOracle<Account>(parsePlain, oracleAccount, wire);
+    assertParseMatchesOracle<Account>(parsePlainRefl, oracleAccount, wire);
 
     registerClassSerializer(Account, {
       deserialize: (data) => new Account(data.owner, data.createdAt, data.amount),
@@ -255,8 +259,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       const restored = parsePlain(wire);
       expect(restored instanceof Account).toBe(true);
       if (restored instanceof Account) expect(restored.label()).toBe('Ada:100');
-      assertParseMatchesOracle(parsePlain, oracleAccount, wire);
-      assertParseMatchesOracle(parsePlainRefl, oracleAccount, wire);
+      assertParseMatchesOracle<Account>(parsePlain, oracleAccount, wire);
+      assertParseMatchesOracle<Account>(parsePlainRefl, oracleAccount, wire);
       expectValidationError(parsePlain, {owner: 'Ada', createdAt: 'bad-date', amount: '100'}, 'date');
     } finally {
       unregisterClassSerializer(Account);

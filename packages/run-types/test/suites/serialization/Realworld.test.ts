@@ -1,5 +1,6 @@
 import {describe, it} from 'vitest';
 import {REALWORLD} from './Realworld.ts';
+import type {SerializationCase} from './types.ts';
 import {
   assertMutateMutateRoundTrip,
   assertMutateCloneRoundTrip,
@@ -10,7 +11,9 @@ import {
 } from '../../util/serializationAsserts.ts';
 
 describe('serialization / Realworld', () => {
-  for (const c of Object.values(REALWORLD)) {
+  // One case type for the loop: scriptc cannot compile a value of the union of every case's literal type.
+  const table: Readonly<Record<string, SerializationCase>> = REALWORLD;
+  for (const c of Object.values(table)) {
     it(`mutate - mutate - ${c.title}`, () => assertMutateMutateRoundTrip(c));
     it(`mutate - clone - ${c.title}`, () => assertMutateCloneRoundTrip(c));
     it(`clone - mutate - ${c.title}`, () => assertCloneMutateRoundTrip(c));

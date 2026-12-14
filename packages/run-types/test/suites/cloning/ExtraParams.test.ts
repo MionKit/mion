@@ -4,10 +4,13 @@
 // case, delegating to util/cloningAsserts.ts.
 import {describe, it} from 'vitest';
 import {EXTRA_PARAMS} from './ExtraParams.ts';
+import type {CloningCase} from './types.ts';
 import {assertCloneCase} from '../../util/cloningAsserts.ts';
 
 describe('cloning / ExtraParams', () => {
-  for (const c of Object.values(EXTRA_PARAMS)) {
+  // One case type for the loop: scriptc cannot compile a value of the union of every case's literal type.
+  const table: Readonly<Record<string, CloningCase>> = EXTRA_PARAMS;
+  for (const c of Object.values(table)) {
     it(`clone - ${c.title}`, () => assertCloneCase(c));
   }
 });

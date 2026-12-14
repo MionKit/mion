@@ -1,17 +1,15 @@
 import {expect} from 'vitest';
-import {
-  isParseValidationError,
-  PARSE_VALIDATION_ERROR_PREFIX,
-  type DataOnly,
-  type ParseFn,
-  type RestoreFromJsonFn,
-  type ValidateFn,
-} from '@mionjs/run-types';
+import {isParseValidationError, PARSE_VALIDATION_ERROR_PREFIX, type ParseFn} from '@mionjs/run-types';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
 
-export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, validate: ValidateFn<T>): ParseFn<T> {
+// `restore` returns `T`, not `DataOnly<T>`: a mapped type in a generic body does not compile under --strict
+// (generic-mapped-type-in-generic-body). Widening it to `unknown` instead turns a native `null` into `undefined`.
+export function createReferenceParse<T>(
+  restore: (value: unknown) => T,
+  validate: (value: unknown) => boolean
+): (input: unknown) => T {
   return (input: unknown) => {
-    let restored: DataOnly<T>;
+    let restored: T;
     try {
       restored = restore(deepCloneForRoundTrip(input));
     } catch (err) {

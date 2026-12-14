@@ -136,8 +136,8 @@ function compareStableKey(left: unknown, right: unknown): number {
 }
 
 /** Sorts normalized entries so Map equality ignores insertion order. **/
-function normalizeMapEntries(map: Map<any, any>): Array<[any, any]> {
-  const entries: Array<[any, any]> = [];
+function normalizeMapEntries(map: Map<unknown, unknown>): Array<[unknown, unknown]> {
+  const entries: Array<[unknown, unknown]> = [];
   for (const [key, value] of map.entries()) {
     const normKey = normalizeForComparison(key, key).actual;
     const normValue = normalizeForComparison(value, value).actual;
@@ -147,8 +147,8 @@ function normalizeMapEntries(map: Map<any, any>): Array<[any, any]> {
 }
 
 /** Sorts normalized elements so Set equality ignores insertion order. **/
-function normalizeSetElements(set: Set<any>): any[] {
-  const elements: any[] = [];
+function normalizeSetElements(set: Set<unknown>): unknown[] {
+  const elements: unknown[] = [];
   for (const element of set.values()) elements.push(normalizeForComparison(element, element).actual);
   return elements.sort(compareStableKey);
 }
