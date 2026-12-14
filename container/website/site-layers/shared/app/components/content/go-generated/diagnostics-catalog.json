@@ -227,7 +227,7 @@
       "subsystem": "markers",
       "level": "devError",
       "headline": "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
-      "summary": "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and what `serialize` returns. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
+      "summary": "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and its wire type `W`. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
       "fix": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});",
       "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});"
     },
@@ -235,10 +235,10 @@
       "code": "marker-scriptc-class-wire-any",
       "subsystem": "markers",
       "level": "warning",
-      "headline": "`registerClassSerializer({class})` has a `serialize` whose return type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
-      "summary": "A class with its own `serialize` writes what `serialize` returns, so its wire type is that return type. When the return is `any` or `unknown`, or its signature can't be read, the wire type is `any` and that value takes scriptc's slow dynamic path. Give `serialize` a concrete return type.",
-      "fix": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Money { constructor(public cents = 0) {} }\nregisterClassSerializer(Money, {serialize: (money: Money): string => String(money.cents), deserialize: (cents) => new Money(Number(cents))});",
-      "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Money { constructor(public cents = 0) {} }\nregisterClassSerializer(Money, {serialize: (money: Money): unknown => money.cents, deserialize: (cents) => new Money(Number(cents))});"
+      "headline": "`registerClassSerializer({class})` states a wire type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
+      "summary": "A class with its own `serialize` writes the wire type `W` its registration states, `registerClassSerializer<T, W>(...)`. When `W` is `any` or `unknown`, or can't be read, the wire type is `any` and that value takes scriptc's slow dynamic path. State a concrete `W`.",
+      "fix": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Money { constructor(public cents = 0) {} }\nregisterClassSerializer<Money, string>(Money, {serialize: (money) => String(money.cents), deserialize: (cents) => new Money(Number(cents))});",
+      "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Money { constructor(public cents = 0) {} }\nregisterClassSerializer<Money, unknown>(Money, {serialize: (money) => money.cents, deserialize: (cents) => new Money(Number(cents as number))});"
     },
     {
       "code": "marker-scriptc-mutate-strategy",

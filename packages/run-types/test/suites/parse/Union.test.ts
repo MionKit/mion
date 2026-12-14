@@ -495,9 +495,9 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parseClass, [wireCls[0], {tag: 'ok', extra: 1}], 'union');
     expectValidationError(parseClass, [-1, {b: 1, tag: 'sibling'}], 'union');
 
-    registerClassSerializer(TagItem, {
+    registerClassSerializer<TagItem, string>(TagItem, {
       serialize: (item) => item.tag,
-      deserialize: (raw) => new TagItem(String(raw)),
+      deserialize: (raw) => new TagItem(raw),
     });
     try {
       const customWire = encodeToWire(encClass, new TagItem('custom'));

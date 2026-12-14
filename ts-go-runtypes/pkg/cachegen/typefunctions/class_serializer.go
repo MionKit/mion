@@ -54,7 +54,7 @@ type ClassRegistration struct {
 	SerializeOptional bool
 	// HasDeserialize says the handler declares `deserialize`; without it the class is built with `new cls()`.
 	HasDeserialize bool
-	// SerializeID is the type id of what `serialize` returns, "" when it returns `any` / `unknown`.
+	// SerializeID is the type id of the stated wire type `W`, "" when `W` is `any` / `unknown`.
 	SerializeID string
 	// TypeImport is the type-only import naming the class as ClassRef(id), from a module one directory under the gen root.
 	TypeImport string

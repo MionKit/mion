@@ -858,7 +858,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	var classReg *pendingClassReg
 	if slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
 		var regDiags []diagnostics.Diagnostic
-		classReg, regDiags = state.readClassRegistration(file, call)
+		classReg, regDiags = state.readClassRegistration(file, call, parameters)
 		if classReg != nil {
 			classReg.classType = state.classInstanceType(call)
 		}

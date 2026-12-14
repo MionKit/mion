@@ -10,12 +10,12 @@ import {
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {row, type WireRow} from './wireRow.ts';
 
-// Its own serialize handler writes the wire: W_ and C_ are what serialize returns, on every target.
+// Its own serialize handler writes the wire: W_ and C_ are the W its registration states, on every target.
 export class Price {
   constructor(public cents: number) {}
 }
-registerClassSerializer(Price, {
-  serialize: (price: Price): string => String(price.cents),
+registerClassSerializer<Price, string>(Price, {
+  serialize: (price) => String(price.cents),
   deserialize: (cents) => new Price(Number(cents)),
 });
 const firstPrice = new Price(1);

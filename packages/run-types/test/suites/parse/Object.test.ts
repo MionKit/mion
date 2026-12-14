@@ -265,10 +265,10 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parsePoint = createParseFn<Point>();
     const parsePointRefl = createParseFn(new Point(1, 2));
     const oraclePoint = createReferenceParse<Point>(createRestoreFromJsonFn<Point>(), createValidateFn<Point>());
-    registerClassSerializer(Point, {
+    registerClassSerializer<Point, string>(Point, {
       serialize: (point) => `${point.x}:${point.y}`,
       deserialize: (raw) => {
-        const [x, y] = String(raw).split(':').map(Number);
+        const [x, y] = raw.split(':').map(Number);
         return new Point(x, y);
       },
     });

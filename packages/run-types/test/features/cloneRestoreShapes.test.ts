@@ -16,7 +16,7 @@ class Money {
     public currency: string
   ) {}
 }
-registerClassSerializer(Money, {
+registerClassSerializer<Money, {amount: string; currency: string}>(Money, {
   serialize: (money) => ({amount: String(money.amount), currency: money.currency}),
   deserialize: (data) => new Money(Number(data.amount), data.currency),
 });

@@ -46,6 +46,8 @@ const NO_SHAPE_CHECK: Record<string, string> = {
   'recursive index signature': 'JSONShape widens to unknown past its depth budget, which W_ is not',
   'optional prop next to a template key index': 'T_ prints the template key as string, already widened',
   'class with its own serialize handler': 'a type can not see a serializer registered in code, so JSONShape spells the props',
+  'class whose wire type is wider than its serialize return':
+    'a type can not see a serializer registered in code, so JSONShape spells the props',
 };
 
 // Rows whose JSONShape<T> is wider than W_, each with its reason: W_ must still fit inside it.
@@ -145,19 +147,33 @@ describe('wire types match the wire on every node kind', () => {
       const rowsModule = path.join(__dirname, 'wireTypesEveryNode.rows.ts');
       const treeModule = path.join(__dirname, 'wireTypesTree.rows.ts');
       const classModule = path.join(__dirname, 'wireTypesClasses.rows.ts');
+      const classObjectModule = path.join(__dirname, 'wireTypesClassObjects.rows.ts');
       const unionModule = path.join(__dirname, 'wireTypesUnions.rows.ts');
       const otherModule = path.join(__dirname, 'wireTypesOthers.rows.ts');
       compileRows(
         dir,
         'plain',
-        [rowsModule, treeModule, classModule, unionModule, otherModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')],
+        [
+          rowsModule,
+          treeModule,
+          classModule,
+          classObjectModule,
+          unionModule,
+          otherModule,
+          path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts'),
+        ],
         []
       );
       // Only for its typed modules: the scriptc target refuses the Node-only rows.
-      compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule, unionModule, otherModule], ['--target', 'scriptc']);
+      compileRows(
+        dir,
+        'scriptc',
+        [rowsModule, treeModule, classModule, classObjectModule, unionModule, otherModule],
+        ['--target', 'scriptc']
+      );
       const genDir = path.join(dir, 'gen/plain');
       // A noop encoder writes the value itself, so its type prints no W_ or C_: its samples must pass through as they are.
-      // A serialize return's own W_ module prints with no C_: only a type with both is a typed row.
+      // A stated wire type's own W_ module prints with no C_: only a type with both is a typed row.
       const hasWireType = (row: WireRow) =>
         ['w', 'c'].every((dir) => fs.existsSync(path.join(genDir, 'types', dir, `${row.ids[0]}.ts`)));
       for (const row of allWireRows.filter((item) => !hasWireType(item))) {
@@ -178,19 +194,22 @@ describe('wire types match the wire on every node kind', () => {
       }
       // From src: the package's types entry is its build, which may be stale.
       const shapeImport = path.relative(dir, path.join(PACKAGE_ROOT, 'src/runtypes/jsonShape.ts'));
-      // scriptc registers the handler at build time: the wire type is what its serialize declares to return.
+      // scriptc registers the handler at build time: the wire type is the W its registration states.
       const scriptcTypes = path.join(dir, 'gen/scriptc/types/t');
-      const priceFile = fs
-        .readdirSync(scriptcTypes)
-        .find((file) => fs.readFileSync(path.join(scriptcTypes, file), 'utf8').includes('/** Price */'));
-      expect(priceFile).toBeDefined();
-      const priceId = path.basename(priceFile as string, '.ts');
-      const serializerCheck = [
-        `import type {W_${priceId}} from './gen/scriptc/types/w/${priceId}.ts';`,
-        `import type {C_${priceId}} from './gen/scriptc/types/c/${priceId}.ts';`,
-        `export const priceWire: Same<W_${priceId}, string> = true;`,
-        `export const priceCompact: Same<C_${priceId}, string> = true;`,
-      ].join('\n');
+      const statedWires = {Price: 'string', Coin: '{value: number; unit: string}', Stamp: '{at: string; note?: string}'};
+      const serializerCheck = Object.entries(statedWires).flatMap(([className, wire]) => {
+        const classFile = fs
+          .readdirSync(scriptcTypes)
+          .find((file) => fs.readFileSync(path.join(scriptcTypes, file), 'utf8').includes(`/** ${className} */`));
+        expect(classFile, className).toBeDefined();
+        const classId = path.basename(classFile as string, '.ts');
+        return [
+          `import type {W_${classId}} from './gen/scriptc/types/w/${classId}.ts';`,
+          `import type {C_${classId}} from './gen/scriptc/types/c/${classId}.ts';`,
+          `export const wire${className}: Same<Norm<W_${classId}>, ${wire}> = true;`,
+          `export const compact${className}: Same<Norm<C_${classId}>, ${wire}> = true;`,
+        ];
+      });
       // A noop row with a T_ module but no W_ / C_: tsc types its samples as T, the encoder hands them back and the JSON
       // copy deep equals them, so its text is a T.
       const hasType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/t', `${row.ids[0]}.ts`));
@@ -199,7 +218,7 @@ describe('wire types match the wire on every node kind', () => {
       const noopCheck = noopTyped.flatMap(noopCheckLines);
       fs.writeFileSync(
         path.join(dir, 'wireCheck.ts'),
-        [wireCheckModule(typedRows, shapeImport), serializerCheck, ...noopCheck, ''].join('\n')
+        [wireCheckModule(typedRows, shapeImport), ...serializerCheck, ...noopCheck, ''].join('\n')
       );
       const output = strictestTypeCheck(dir, ['wireCheck.ts', 'gen/*/types/**/*.ts']);
       // The check file and the generated modules must pass: they pull in run-types' own src, checked elsewhere.

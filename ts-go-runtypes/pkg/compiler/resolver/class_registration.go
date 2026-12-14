@@ -33,7 +33,7 @@ type pendingClassReg struct {
 
 // readClassRegistration reads a `registerClassSerializer(cls, handler?)` call: scriptc's typed class arm, every
 // target's wire type.
-func (state scanState) readClassRegistration(file string, call *ast.Node) (*pendingClassReg, []diagnostics.Diagnostic) {
+func (state scanState) readClassRegistration(file string, call *ast.Node, parameters []*ast.Symbol) (*pendingClassReg, []diagnostics.Diagnostic) {
 	arguments := call.Arguments()
 	if len(arguments) == 0 {
 		return nil, nil
@@ -56,6 +56,9 @@ func (state scanState) readClassRegistration(file string, call *ast.Node) (*pend
 	pending.reg.ImportFrom, pending.reg.ImportName, pending.reg.ImportProblem = state.classImport(clsArg)
 	if len(arguments) > 1 {
 		state.readHandler(arguments[1], pending)
+		if pending.reg.HasSerialize && len(parameters) > 1 {
+			pending.serializeType = state.statedWireType(parameters[1])
+		}
 	}
 	if pending.reg.ImportProblem == "" {
 		return pending, nil
@@ -95,20 +98,32 @@ func (state scanState) readHandler(handlerArg *ast.Node, pending *pendingClassRe
 		case "serialize":
 			pending.reg.HasSerialize = true
 			pending.reg.SerializeOptional = optional
-			pending.serializeType = state.serializeReturnType(property)
 		}
 	}
 }
 
-// serializeReturnType is nil for an `any` / `unknown` or unreadable return, so its wire prints `any`.
-func (state scanState) serializeReturnType(property *ast.Symbol) *checker.Type {
+// statedWireType is the `W` the registration states: its handler parameter's `serialize` return, never the lambda's.
+// Nil for an `any` / `unknown` or unreadable `W`, or the `never` of a left out one, so its wire prints `any`.
+func (state scanState) statedWireType(handlerParam *ast.Symbol) *checker.Type {
+	if handlerParam == nil {
+		return nil
+	}
+	handlerType := checker.Checker_GetNonNullableType(state.scanChecker, state.scanChecker.GetTypeOfSymbol(handlerParam))
+	property := state.scanChecker.GetPropertyOfType(handlerType, "serialize")
+	if property == nil {
+		return nil
+	}
 	propertyType := checker.Checker_GetNonNullableType(state.scanChecker, state.scanChecker.GetTypeOfSymbol(property))
 	signatures := state.scanChecker.GetSignaturesOfType(propertyType, checker.SignatureKindCall)
 	if len(signatures) != 1 {
 		return nil
 	}
 	returnType := checker.Checker_getReturnTypeOfSignature(state.scanChecker, signatures[0])
-	if returnType == nil || checker.Type_flags(returnType)&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0 {
+	if returnType != nil && returnType.Flags()&checker.TypeFlagsSubstitution != 0 {
+		// The handler types `serialize` as `NoInfer<W>`, so W is never inferred from the lambda.
+		returnType = returnType.AsSubstitutionType().BaseType()
+	}
+	if returnType == nil || checker.Type_flags(returnType)&(checker.TypeFlagsAny|checker.TypeFlagsUnknown|checker.TypeFlagsNever) != 0 {
 		return nil
 	}
 	return returnType
@@ -293,7 +308,7 @@ func (sess *Session) firstClassRegs() map[string]protocol.Site {
 	return first
 }
 
-// classWires maps each class a `serialize` handler writes to what it returns, on every target: "" prints `any`.
+// classWires maps each class a `serialize` handler writes to its stated wire type, on every target: "" prints `any`.
 // The class's first registration decides, as it shapes scriptc's typed handler.
 func (sess *Session) classWires() map[string]string {
 	first := map[string]protocol.Site{}

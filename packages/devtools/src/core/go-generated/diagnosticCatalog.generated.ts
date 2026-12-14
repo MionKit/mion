@@ -547,7 +547,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'marker-scriptc-class-wire-any': {
     headline:
-      "`registerClassSerializer({class})` has a `serialize` whose return type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
+      "`registerClassSerializer({class})` states a wire type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
     level: 'warning',
     family: 'marker',
     slots: ['class'],

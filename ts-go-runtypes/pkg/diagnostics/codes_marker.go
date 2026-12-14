@@ -47,7 +47,7 @@ const (
 	// CodeMarkerScriptcClassRegistrationsDiffer: a scriptc class's later registration with other handler halves is ignored.
 	// Args: [0] class as written, [1] where the first registration is.
 	CodeMarkerScriptcClassRegistrationsDiffer = "marker-scriptc-class-registrations-differ"
-	// CodeMarkerScriptcClassWireAny: a scriptc class's `serialize` returns a type the build can't print, so its wire is
+	// CodeMarkerScriptcClassWireAny: a scriptc class's stated wire type `W` is one the build can't print, so its wire is
 	// `any`. Args: [0] class as written.
 	CodeMarkerScriptcClassWireAny = "marker-scriptc-class-wire-any"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
@@ -235,7 +235,7 @@ registerClassSerializer(Point);`,
 		},
 		{Code: CodeMarkerScriptcClassRegistrationsDiffer, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "A class is registered twice with different handlers under target 'scriptc'",
 			Headline: "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
-			Summary:  "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and what `serialize` returns. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
+			Summary:  "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and its wire type `W`. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
 			Fix: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
 export class Point { x = 0; y = 0; }
 registerClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});`,
@@ -244,15 +244,15 @@ export class Point { x = 0; y = 0; }
 registerClassSerializer(Point);
 registerClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});`,
 		},
-		{Code: CodeMarkerScriptcClassWireAny, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Title: "A class's serialize return has no wire type under target 'scriptc'",
-			Headline: "`registerClassSerializer({class})` has a `serialize` whose return type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
-			Summary:  "A class with its own `serialize` writes what `serialize` returns, so its wire type is that return type. When the return is `any` or `unknown`, or its signature can't be read, the wire type is `any` and that value takes scriptc's slow dynamic path. Give `serialize` a concrete return type.",
+		{Code: CodeMarkerScriptcClassWireAny, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Title: "A class's serialize has no wire type under target 'scriptc'",
+			Headline: "`registerClassSerializer({class})` states a wire type mion can't print, so the class's wire type is `any` when `target` is `'scriptc'`.",
+			Summary:  "A class with its own `serialize` writes the wire type `W` its registration states, `registerClassSerializer<T, W>(...)`. When `W` is `any` or `unknown`, or can't be read, the wire type is `any` and that value takes scriptc's slow dynamic path. State a concrete `W`.",
 			Fix: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
 export class Money { constructor(public cents = 0) {} }
-registerClassSerializer(Money, {serialize: (money: Money): string => String(money.cents), deserialize: (cents) => new Money(Number(cents))});`,
+registerClassSerializer<Money, string>(Money, {serialize: (money) => String(money.cents), deserialize: (cents) => new Money(Number(cents))});`,
 			Example: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
 export class Money { constructor(public cents = 0) {} }
-registerClassSerializer(Money, {serialize: (money: Money): unknown => money.cents, deserialize: (cents) => new Money(Number(cents))});`,
+registerClassSerializer<Money, unknown>(Money, {serialize: (money) => money.cents, deserialize: (cents) => new Money(Number(cents as number))});`,
 		},
 		{Code: CodeMarkerUnresolvedGenericType, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Generic type used without its required type arguments: a default-less parameter cannot be resolved",
 			Headline: "Generic type `{type}` is used without its required type argument(s): parameter `{typeParam}` has no default, so the type cannot resolve to an id. See Related for where `{typeParam}` is declared.",

@@ -42,7 +42,7 @@ type Stamps = Record<string, Date>;
 class Box {
   value = 0;
 }
-registerClassSerializer(Box, {serialize: (box) => ({value: box.value})});
+registerClassSerializer<Box, {value: number}>(Box, {serialize: (box) => ({value: box.value})});
 
 describe('a `__proto__` wire key is refused by the decoders', () => {
   const decoders = {
