@@ -326,6 +326,9 @@ const STRICT_SCRIPTC_SUITES = [
   // Its pin is the native runner's expects and the class registry's error path; each class adds a branch to untyped
   // code, so class rows stay out of wireTypesEveryNode.
   {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
+  // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
+  // code the emitters still write for an object union (compact, untagged, sub-wrapped, or next to null).
+  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 41}},
   // Its whole-value expects box, so a strict pin would grow with each case.
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
 ];

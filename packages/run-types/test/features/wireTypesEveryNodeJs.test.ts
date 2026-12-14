@@ -4,6 +4,7 @@ import {wireRows} from './wireTypesEveryNode.rows.ts';
 import {looseWireRows, mutatePairs, symbolsOnlyFactories} from './wireTypesEveryNodeJs.rows.ts';
 import {treeRows} from './wireTypesTree.rows.ts';
 import {classRows} from './wireTypesClasses.rows.ts';
+import {unionRows} from './wireTypesUnions.rows.ts';
 
 describe('wire types match the wire on every node kind, Node only', () => {
   it.each([...looseWireRows, ...classRows].map((row) => [row.name, row] as const))('%s', (_, row) => {
@@ -17,7 +18,7 @@ describe('wire types match the wire on every node kind, Node only', () => {
 
   // Mutate leaves a Date (or URL, Temporal) for its own toJSON, so its prepared value is compared as JSON text.
   // Mutate keeps the value's key order while clone writes required keys first, so the texts are compared parsed.
-  it.each([...wireRows, ...treeRows, ...classRows, ...looseWireRows].map((row) => [row.name, row] as const))(
+  it.each([...wireRows, ...treeRows, ...classRows, ...unionRows, ...looseWireRows].map((row) => [row.name, row] as const))(
     '%s: mutate writes the clone JSON text',
     (_, row) => {
       const [prepare, restore] = mutatePairs[row.name];
