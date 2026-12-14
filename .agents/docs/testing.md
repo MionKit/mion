@@ -6,6 +6,8 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
 
 - JS = **Vitest** (root [vitest.config.ts](../../vitest.config.ts)). Files `.spec.ts` / `.test.ts` in each package's
   `test/` dir, mirroring `src/`, never beside the code (pinned by `repo-contracts.test.ts`).
+- `run-types` tests: `features/` vs `suites/` vs the rest.
+  Read [test/AGENTS.md](../../packages/run-types/test/AGENTS.md) before adding a file there.
 - All JS: `pnpm test` (all 23 vitest projects). Single file: `pnpm exec vitest run <pattern>`.
   Single package: `pnpm --filter <name> test`.
 - `pnpm test` leaves `build-gate.test.ts` out: it can replace `mion-bin/mion` under a live resolver.

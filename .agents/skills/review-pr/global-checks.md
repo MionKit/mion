@@ -36,6 +36,7 @@ each changed dir are the guidelines, read in full every review, and win on overl
 - A6 Placement respects the package boundaries the packages themselves state.
 - A7 Nothing left dead: the code this change replaces is gone, not orphaned.
 - A8 The committed line count is close to the smallest that does the job.
+- A9 New test files follow the test layout the package's `test/AGENTS.md` states (`features/` vs `suites/`).
 
 ## B - behaviour and tests (include when code changed)
 
