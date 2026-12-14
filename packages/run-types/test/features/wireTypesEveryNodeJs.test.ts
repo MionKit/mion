@@ -15,13 +15,14 @@ describe('wire types match the wire on every node kind, Node only', () => {
   });
 
   // Mutate leaves a Date (or URL, Temporal) for its own toJSON, so its prepared value is compared as JSON text.
+  // Mutate keeps the value's key order while clone writes required keys first, so the texts are compared parsed.
   it.each([...wireRows, ...looseWireRows].map((row) => [row.name, row] as const))(
     '%s: mutate writes the clone JSON text',
     (_, row) => {
       const results = wireRowResults(row, mutatePairs[row.name]);
       expect(results.mutate.length).toBe(row.samples().length);
       for (const value of results.mutate) {
-        expect(value.mutateText).toBe(value.cloneText);
+        expect(JSON.parse(value.mutateText)).toStrictEqual(JSON.parse(value.cloneText));
         expect(value.restored).toStrictEqual(value.sample);
       }
     }

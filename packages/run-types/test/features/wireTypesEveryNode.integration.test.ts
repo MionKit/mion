@@ -22,7 +22,6 @@ const NO_ROW: Partial<Record<keyof typeof RunTypeKind, string>> = {
   symbol: 'not JSON data, left out of every wire',
   regexp: 'not JSON data, left out of every wire',
   method: 'not data, left out of every wire',
-  methodSignature: 'not data, left out of every wire',
   callSignature: 'not data, left out of every wire',
   function: 'not data, left out of every wire',
   parameter: 'only inside a function, never on a wire',
@@ -30,12 +29,7 @@ const NO_ROW: Partial<Record<keyof typeof RunTypeKind, string>> = {
   typeParameter: 'resolved before the wire, never a node of it',
   infer: 'resolved before the wire, never a node of it',
   // Covered by the groups still to come.
-  array: 'arrays group',
-  objectLiteral: 'objects group',
-  propertySignature: 'objects group',
-  property: 'objects group',
-  indexSignature: 'objects group',
-  union: 'unions group',
+  property: 'others group',
   intersection: 'others group',
   tuple: 'others group',
   tupleMember: 'others group',
@@ -101,7 +95,16 @@ describe('wire types match the wire on every node kind', () => {
       const genDir = path.join(dir, 'gen');
       const compile = spawnSync(
         BIN,
-        ['compile', '--tsconfig', path.join(dir, 'tsconfig.json'), '--emit-mode', 'ts', '--gen-dir', genDir],
+        [
+          'compile',
+          '--tsconfig',
+          path.join(dir, 'tsconfig.json'),
+          '--emit-mode',
+          'ts',
+          '--only-data-types=false',
+          '--gen-dir',
+          genDir,
+        ],
         {cwd: PACKAGE_ROOT, encoding: 'utf8'}
       );
       expect(compile.status, compile.stderr).toBe(0);
