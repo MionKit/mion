@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// ctxFnLocalTypes declares the shapes whose hoisted context fns take a walker local: a Map entry, a union's object
-// payload, a Map key and value under a typed-input validator, and a tuple's rest item.
+// ctxFnLocalTypes declares types whose hoisted context fns take a walker local as a param.
 const ctxFnLocalTypes = `import {createJsonDecoderFn, createJsonParseFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
 interface Item { id: number; at: Date }
 interface A { kind: 'a'; at: Date; m: Map<string, {x: bigint}> }
@@ -54,7 +53,7 @@ export const rowErrors = createGetValidationErrorsFn(row, {typedInput: true});
 // typedCtxFnAnyParam is a context fn whose first param is typed but a later one fell back to `any`.
 var typedCtxFnAnyParam = regexp.MustCompile(`function\(_?v: [WT]_\w+,[^)]*\?: any[,)]`)
 
-// assertCtxFnLocalsTyped: each local carries the type its declaration names, so no typed fn lands on scriptc's dynamic tier.
+// assertCtxFnLocalsTyped checks every local is typed, so no typed fn lands on scriptc's dynamic tier.
 func assertCtxFnLocalsTyped(t *testing.T, calls string) {
 	t.Helper()
 	rendered := strings.Join(sortedModuleBodies(scriptcEntryModules(t, ctxFnLocalTypes+calls)), "\n")
