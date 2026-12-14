@@ -11,6 +11,7 @@ export interface Tree {
 export const treeRows: WireRow[] = [
   row<Tree>({
     name: 'recursive interface',
+    json: {clone: ['{"value":"1","children":[{"value":"2","children":[]}]}'], compact: ['["1",[["2",[]]]]']},
     samples: () => [{value: 1n, children: [{value: 2n, children: []}]}],
     ids: [getRunTypeId<Tree>(), getRunTypeId({value: 1n, children: []} as Tree)],
     clone: [createPrepareForJsonFn<Tree>(), createRestoreFromJsonFn<Tree>()],

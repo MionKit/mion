@@ -84,6 +84,7 @@ type UndefinedSet = Set<undefined>;
 export const looseWireRows: WireRow[] = [
   row<any>({
     name: 'any',
+    json: {clone: ['{"a":1}', '[1,"a"]', '"a"', 'null'], compact: ['{"a":1}', '[1,"a"]', '"a"', 'null']},
     samples: () => [{a: 1}, [1, 'a'], 'a', null],
     ids: [getRunTypeId<any>(), getRunTypeId(firstAny)],
     clone: [createPrepareForJsonFn<any>(), createRestoreFromJsonFn<any>()],
@@ -94,6 +95,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<unknown>({
     name: 'unknown',
+    json: {clone: ['[1,"a"]', '{"b":[true]}', '2'], compact: ['[1,"a"]', '{"b":[true]}', '2']},
     samples: () => [[1, 'a'], {b: [true]}, 2],
     ids: [getRunTypeId<unknown>(), getRunTypeId(firstUnknown)],
     clone: [createPrepareForJsonFn<unknown>(), createRestoreFromJsonFn<unknown>()],
@@ -104,6 +106,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<unknown[]>({
     name: 'array of unknown',
+    json: {clone: ['[1,"a",{"b":null}]'], compact: ['[1,"a",{"b":null}]']},
     samples: () => [[1, 'a', {b: null}]],
     ids: [getRunTypeId<unknown[]>(), getRunTypeId([1] as unknown[])],
     clone: [createPrepareForJsonFn<unknown[]>(), createRestoreFromJsonFn<unknown[]>()],
@@ -114,6 +117,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<any[]>({
     name: 'array of any',
+    json: {clone: ['[{"a":1},"b"]'], compact: ['[{"a":1},"b"]']},
     samples: () => [[{a: 1}, 'b']],
     ids: [getRunTypeId<any[]>(), getRunTypeId([1] as any[])],
     clone: [createPrepareForJsonFn<any[]>(), createRestoreFromJsonFn<any[]>()],
@@ -124,6 +128,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<WithMethod>({
     name: 'object with a method',
+    json: {clone: ['{"a":"x"}'], compact: ['["x"]']},
     samples: () => [{a: 'x', m: () => 1}],
     // The restore holds no method: an assertion types that data-only value as the row's T.
     restored: {clone: () => [{a: 'x'} as WithMethod], compact: () => [{a: 'x'} as WithMethod]},
@@ -136,6 +141,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<UndefinedRecord>({
     name: 'record of undefined',
+    json: {clone: ['{}', '{}'], compact: ['{}', '{}']},
     samples: () => [{a: undefined}, {}],
     // A key only holding `undefined` is never on the wire.
     restored: {clone: () => [{}, {}], compact: () => [{}, {}]},
@@ -148,6 +154,10 @@ export const looseWireRows: WireRow[] = [
   }),
   row<UnknownProp>({
     name: 'required unknown prop',
+    json: {
+      clone: ['{"a":1,"b":"x"}', '{"a":{"c":[1]},"b":"y"}', '{"a":null,"b":"z"}', '{"b":"w"}'],
+      compact: ['{"a":1,"b":"x"}', '{"a":{"c":[1]},"b":"y"}', '{"a":null,"b":"z"}', '{"b":"w"}'],
+    },
     samples: (): UnknownProp[] => [
       {a: 1, b: 'x'},
       {a: {c: [1]}, b: 'y'},
@@ -164,6 +174,10 @@ export const looseWireRows: WireRow[] = [
   }),
   row<AnyProp>({
     name: 'required any prop',
+    json: {
+      clone: ['{"a":"v","b":"x"}', '{"a":[true],"b":"y"}', '{"b":"w"}'],
+      compact: ['{"a":"v","b":"x"}', '{"a":[true],"b":"y"}', '{"b":"w"}'],
+    },
     samples: (): AnyProp[] => [
       {a: 'v', b: 'x'},
       {a: [true], b: 'y'},
@@ -178,6 +192,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<UnknownPropUnion>({
     name: 'required unknown prop in a union member',
+    json: {clone: ['{"a":1,"k":"x"}', '{"k":"y"}', '{"b":"z"}'], compact: ['{"a":1,"k":"x"}', '{"k":"y"}', '{"b":"z"}']},
     samples: (): UnknownPropUnion[] => [{a: 1, k: 'x'}, {a: undefined, k: 'y'}, {b: 'z'}],
     // The union's decoders pass the parsed object through: unlike a plain object, the dropped key stays gone.
     restored: {clone: () => droppedKeyUnion(), compact: () => droppedKeyUnion()},
@@ -190,6 +205,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<AbsentKeyIndex>({
     name: 'index of undefined beside a live index',
+    json: {clone: ['{"id":"a","other":[1,"o"]}'], compact: ['{"id":"a","other":[1,"o"]}']},
     samples: (): AbsentKeyIndex[] => [{id: 'a', xa: undefined, other: 'o'}],
     // A key the undefined index holds never reaches the wire.
     restored: {clone: () => [{id: 'a', other: 'o'}], compact: () => [{id: 'a', other: 'o'}]},
@@ -202,6 +218,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<TemplateIndex>({
     name: 'optional prop next to a template key index',
+    json: {clone: ['{"xa":1}', '{"xb":2,"id":"a"}'], compact: ['{"xa":1}', '{"xb":2,"id":"a"}']},
     samples: (): TemplateIndex[] => [{xa: 1}, {id: 'a', xb: 2}],
     ids: [getRunTypeId<TemplateIndex>(), getRunTypeId({xa: 1} as TemplateIndex)],
     clone: [createPrepareForJsonFn<TemplateIndex>(), createRestoreFromJsonFn<TemplateIndex>()],
@@ -212,6 +229,20 @@ export const looseWireRows: WireRow[] = [
   }),
   row<OptionalTuple>({
     name: 'tuple with optional slots',
+    json: {
+      clone: [
+        '["1970-01-01T00:00:00.000Z"]',
+        '["1970-01-01T00:00:00.000Z","x"]',
+        '["1970-01-01T00:00:00.000Z","x",true]',
+        '["1970-01-01T00:00:00.000Z",null,true]',
+      ],
+      compact: [
+        '["1970-01-01T00:00:00.000Z"]',
+        '["1970-01-01T00:00:00.000Z","x"]',
+        '["1970-01-01T00:00:00.000Z","x",true]',
+        '["1970-01-01T00:00:00.000Z",null,true]',
+      ],
+    },
     samples: (): OptionalTuple[] => [[new Date(0)], [new Date(0), 'x'], [new Date(0), 'x', true], [new Date(0), undefined, true]],
     ids: [getRunTypeId<OptionalTuple>(), getRunTypeId([new Date(0)] as OptionalTuple)],
     clone: [createPrepareForJsonFn<OptionalTuple>(), createRestoreFromJsonFn<OptionalTuple>()],
@@ -222,6 +253,10 @@ export const looseWireRows: WireRow[] = [
   }),
   row<RestTuple>({
     name: 'tuple with a rest',
+    json: {
+      clone: ['["1970-01-01T00:00:00.000Z"]', '["1970-01-01T00:00:00.000Z","a","b"]'],
+      compact: ['["1970-01-01T00:00:00.000Z"]', '["1970-01-01T00:00:00.000Z","a","b"]'],
+    },
     samples: (): RestTuple[] => [[new Date(0)], [new Date(0), 'a', 'b']],
     ids: [getRunTypeId<RestTuple>(), getRunTypeId([new Date(0)] as RestTuple)],
     clone: [createPrepareForJsonFn<RestTuple>(), createRestoreFromJsonFn<RestTuple>()],
@@ -232,6 +267,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<UndefinedSet>({
     name: 'Set of undefined',
+    json: {clone: ['[null]'], compact: ['[null]']},
     samples: (): UndefinedSet[] => [new Set([undefined])],
     ids: [getRunTypeId<UndefinedSet>(), getRunTypeId(new Set() as UndefinedSet)],
     clone: [createPrepareForJsonFn<UndefinedSet>(), createRestoreFromJsonFn<UndefinedSet>()],
@@ -242,6 +278,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<URL>({
     name: 'URL',
+    json: {clone: ['"https://a.b/c"'], compact: ['"https://a.b/c"']},
     samples: (): URL[] => [new URL('https://a.b/c')],
     ids: [getRunTypeId<URL>(), getRunTypeId(new URL('https://a.b/') as URL)],
     clone: [createPrepareForJsonFn<URL>(), createRestoreFromJsonFn<URL>()],
@@ -252,6 +289,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<Temporal.Instant>({
     name: 'Temporal instant',
+    json: {clone: ['"1970-01-01T00:00:00Z"'], compact: ['"1970-01-01T00:00:00Z"']},
     samples: (): Temporal.Instant[] => [Temporal.Instant.fromEpochMilliseconds(0)],
     ids: [getRunTypeId<Temporal.Instant>(), getRunTypeId(Temporal.Instant.fromEpochMilliseconds(0) as Temporal.Instant)],
     clone: [createPrepareForJsonFn<Temporal.Instant>(), createRestoreFromJsonFn<Temporal.Instant>()],

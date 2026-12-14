@@ -19,6 +19,7 @@ export type UnionArray = (Date | number)[];
 export const unionRows: WireRow[] = [
   row<ScalarUnion>({
     name: 'union of raw atomic arms',
+    json: {clone: ['"a"', '1'], compact: ['"a"', '1']},
     samples: (): ScalarUnion[] => ['a', 1],
     ids: [getRunTypeId<ScalarUnion>(), getRunTypeId('a' as ScalarUnion)],
     clone: [createPrepareForJsonFn<ScalarUnion>(), createRestoreFromJsonFn<ScalarUnion>()],
@@ -29,6 +30,7 @@ export const unionRows: WireRow[] = [
   }),
   row<DateOrString>({
     name: 'union with a Date arm',
+    json: {clone: ['[1,"1970-01-01T00:00:00.000Z"]', '[0,"a"]'], compact: ['[1,"1970-01-01T00:00:00.000Z"]', '[0,"a"]']},
     samples: (): DateOrString[] => [new Date(0), 'a'],
     ids: [getRunTypeId<DateOrString>(), getRunTypeId('a' as DateOrString)],
     clone: [createPrepareForJsonFn<DateOrString>(), createRestoreFromJsonFn<DateOrString>()],
@@ -39,6 +41,7 @@ export const unionRows: WireRow[] = [
   }),
   row<BigOrBool>({
     name: 'union with a bigint arm',
+    json: {clone: ['[0,"1"]', '[2,true]'], compact: ['[0,"1"]', '[2,true]']},
     samples: (): BigOrBool[] => [1n, true],
     ids: [getRunTypeId<BigOrBool>(), getRunTypeId(true as BigOrBool)],
     clone: [createPrepareForJsonFn<BigOrBool>(), createRestoreFromJsonFn<BigOrBool>()],
@@ -49,6 +52,7 @@ export const unionRows: WireRow[] = [
   }),
   row<MaybeColor>({
     name: 'enum or undefined',
+    json: {clone: ['[2,"blue"]', '[0,null]'], compact: ['[2,"blue"]', '[0,null]']},
     samples: (): MaybeColor[] => [Color.Blue, undefined],
     // TypeScript drops `undefined` from a `Color | undefined` value through an optional param: no value form names it.
     ids: [getRunTypeId<MaybeColor>(), getRunTypeId<MaybeColor>()],
@@ -60,6 +64,7 @@ export const unionRows: WireRow[] = [
   }),
   row<LiteralUnion>({
     name: 'union of literals',
+    json: {clone: ['"a"', '1', 'true'], compact: ['"a"', '1', 'true']},
     samples: (): LiteralUnion[] => ['a', 1, true],
     ids: [getRunTypeId<LiteralUnion>(), getRunTypeId('a' as LiteralUnion)],
     clone: [createPrepareForJsonFn<LiteralUnion>(), createRestoreFromJsonFn<LiteralUnion>()],
@@ -70,6 +75,10 @@ export const unionRows: WireRow[] = [
   }),
   row<ShapeUnion>({
     name: 'discriminated object union',
+    json: {
+      clone: ['[-1,{"kind":"circle","r":1}]', '[-1,{"kind":"square","side":"2"}]'],
+      compact: ['["circle",1,0]', '["square",null,"2"]'],
+    },
     samples: (): ShapeUnion[] => [
       {kind: 'circle', r: 1},
       {kind: 'square', side: 2n},
@@ -83,6 +92,10 @@ export const unionRows: WireRow[] = [
   }),
   row<LooseUnion>({
     name: 'object union with no tag',
+    json: {
+      clone: ['[-1,{"a":"x"}]', '[-1,{"b":"1970-01-01T00:00:00.000Z"}]'],
+      compact: ['["x",0]', '[0,"1970-01-01T00:00:00.000Z"]'],
+    },
     samples: (): LooseUnion[] => [{a: 'x'}, {b: new Date(0)}],
     ids: [getRunTypeId<LooseUnion>(), getRunTypeId({a: 'x'} as LooseUnion)],
     clone: [createPrepareForJsonFn<LooseUnion>(), createRestoreFromJsonFn<LooseUnion>()],
@@ -93,6 +106,10 @@ export const unionRows: WireRow[] = [
   }),
   row<SubWrapUnion>({
     name: 'merged prop that sub-wraps',
+    json: {
+      clone: ['[-1,{"v":[0,"x"]}]', '[-1,{"v":[1,"1970-01-01T00:00:00.000Z"]}]'],
+      compact: ['[[0,"x"]]', '[[1,"1970-01-01T00:00:00.000Z"]]'],
+    },
     samples: (): SubWrapUnion[] => [{v: 'x'}, {v: new Date(0)}],
     ids: [getRunTypeId<SubWrapUnion>(), getRunTypeId({v: 'x'} as SubWrapUnion)],
     clone: [createPrepareForJsonFn<SubWrapUnion>(), createRestoreFromJsonFn<SubWrapUnion>()],
@@ -103,6 +120,7 @@ export const unionRows: WireRow[] = [
   }),
   row<ObjectOrNull>({
     name: 'object or null',
+    json: {clone: ['[-1,{"a":"1"}]', '[0,null]'], compact: ['["1"]', 'null']},
     samples: (): ObjectOrNull[] => [{a: 1n}, null],
     ids: [getRunTypeId<ObjectOrNull>(), getRunTypeId(null as ObjectOrNull)],
     clone: [createPrepareForJsonFn<ObjectOrNull>(), createRestoreFromJsonFn<ObjectOrNull>()],
@@ -113,6 +131,7 @@ export const unionRows: WireRow[] = [
   }),
   row<UnionArray>({
     name: 'array of a union',
+    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],[0,1]]', '[]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],[0,1]]', '[]']},
     samples: (): UnionArray[] => [[new Date(0), 1], []],
     ids: [getRunTypeId<UnionArray>(), getRunTypeId([1] as UnionArray)],
     clone: [createPrepareForJsonFn<UnionArray>(), createRestoreFromJsonFn<UnionArray>()],
