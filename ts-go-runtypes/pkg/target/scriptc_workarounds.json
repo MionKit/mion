@@ -210,6 +210,14 @@
     "why": "`typeof` over a cast property read matching several union arms does not compile (SC1090), so a typed union encoder casts that operand to `object | null`."
   },
   {
+    "id": "recursive-tuple-through-array",
+    "bug": 21,
+    "scope": "scriptc",
+    "why": "A tuple holding itself through an array (`type C = [string, C[]]`) does not compile under --strict (SC2009), so the compact wire of a type holding itself through an array needs a plain build. Nothing works around it yet.",
+    "pins": ["scripts/core/scriptc-suites.mjs:features/wireTypesTree"],
+    "guide": "A type holding itself through an array (`interface Tree {children: Tree[]}`) has `compact` JSON functions that do not compile under `--strict` (`SC2009`)."
+  },
+  {
     "id": "typed-entry-copy",
     "scope": "scriptc",
     "why": "A typed getRT() result is a copy of the cache entry (SC6001), so a fn taken inside a dependency cycle holds the cycle placeholder, which forwards to the real fn once its factory returns.",
