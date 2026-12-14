@@ -11,31 +11,31 @@ import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {row, type WireRow} from './wireRow.ts';
 
 // Its own serialize handler writes the wire: W_ and C_ are what serialize returns, on every target.
-export class Money {
+export class Price {
   constructor(public cents: number) {}
 }
-registerClassSerializer(Money, {
-  serialize: (money: Money): string => String(money.cents),
-  deserialize: (cents) => new Money(Number(cents)),
+registerClassSerializer(Price, {
+  serialize: (price: Price): string => String(price.cents),
+  deserialize: (cents) => new Price(Number(cents)),
 });
-const firstMoney = new Money(1);
+const firstPrice = new Price(1);
 
 export const classRows: WireRow[] = [
-  row<Money>({
+  row<Price>({
     name: 'class with its own serialize handler',
     json: {clone: ['"150"', '"0"'], compact: ['"150"', '"0"']},
-    samples: () => [new Money(150), new Money(0)],
-    ids: [getRunTypeId<Money>(), getRunTypeId(firstMoney)],
-    clone: [createPrepareForJsonFn<Money>(), createRestoreFromJsonFn<Money>()],
+    samples: () => [new Price(150), new Price(0)],
+    ids: [getRunTypeId<Price>(), getRunTypeId(firstPrice)],
+    clone: [createPrepareForJsonFn<Price>(), createRestoreFromJsonFn<Price>()],
     compact: [
-      createPrepareForJsonFn<Money>(undefined, {strategy: 'compact'}),
-      createRestoreFromJsonFn<Money>(undefined, {strategy: 'compact'}),
+      createPrepareForJsonFn<Price>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<Price>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];
 
 /** The JSON string functions type no wire, so they hold a class with its own serializer on every target. **/
-export const moneyJson = {
-  encoders: [createJsonEncoderFn<Money>(), createJsonEncoderFn(firstMoney)],
-  decoders: [createJsonDecoderFn<Money>(), createJsonDecoderFn(firstMoney)],
+export const priceJson = {
+  encoders: [createJsonEncoderFn<Price>(), createJsonEncoderFn(firstPrice)],
+  decoders: [createJsonDecoderFn<Price>(), createJsonDecoderFn(firstPrice)],
 };
