@@ -2,7 +2,8 @@
 // and its restore gives back the sample. The rows live in wireTypesEveryNode.rows.ts.
 import {describe, expect, it} from 'vitest';
 import {createParseFn, createPrepareForJsonFn} from '@mionjs/run-types';
-import {wireRows, type WireValue} from './wireTypesEveryNode.rows.ts';
+import type {WireValue} from './wireRow.ts';
+import {wireRows} from './wireTypesEveryNode.rows.ts';
 
 function expectRoundTrip(values: WireValue[]): void {
   for (const value of values) {

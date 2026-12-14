@@ -1,6 +1,6 @@
 // The round trip of wireTypesEveryNode.test.ts over wireTypesTree.rows.ts.
 import {describe, expect, it} from 'vitest';
-import type {WireValue} from './wireTypesEveryNode.rows.ts';
+import type {WireValue} from './wireRow.ts';
 import {treeRows} from './wireTypesTree.rows.ts';
 
 function expectRoundTrip(values: WireValue[]): void {
