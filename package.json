@@ -32,6 +32,8 @@
         "test:ci": "node scripts/miondevx.mjs core test-batches",
         "pretest:bun": "pnpm run check:builds",
         "test:bun": "node scripts/miondevx.mjs core test-bun",
+        "pretest:build-gate": "pnpm run check:builds",
+        "test:build-gate": "vitest run --config packages/devtools/vitest.build-gate.config.ts",
         "check:builds": "node scripts/miondevx.mjs core build --trust-stamp",
         "check:env": "node scripts/miondevx.mjs env",
         "check:test-batches": "node scripts/miondevx.mjs core test-batches --check",

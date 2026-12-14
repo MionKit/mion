@@ -8,6 +8,8 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
   `test/` dir, mirroring `src/`, never beside the code (pinned by `repo-contracts.test.ts`).
 - All JS: `pnpm test` (all 23 vitest projects). Single file: `pnpm exec vitest run <pattern>`.
   Single package: `pnpm --filter <name> test`.
+- `pnpm test` leaves `build-gate.test.ts` out: it can replace `mion-bin/mion` under a live resolver.
+  Run it alone: `pnpm run test:build-gate`.
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`.
 - `pnpm test` needs a bootstrapped host: plugin tests spawn `mion-bin/mion`. Needs the
   [third_party/](../../ts-go-runtypes/third_party/) submodules + patches, Go resolver built, `@mionjs/devtools` dist.

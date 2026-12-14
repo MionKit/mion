@@ -30,3 +30,15 @@ CI is not affected: `ci.yml` runs `build-gate.test.ts` in `go-checks` and exclud
   (the command `go-checks` uses). Nothing in a JS run then replaces the binary under a live resolver.
 - Test: a check over the root vitest config (or the `devtools-core` include) that `build-gate.test.ts` is not
   part of the default run.
+
+## Plan: build-gate out of the root run (approved 2026-12-14)
+
+- `packages/devtools/vitest.core.config.ts` excludes `test/build-gate.test.ts`.
+- New `packages/devtools/vitest.build-gate.config.ts` runs only that file. It is not in the root `projects` list,
+  like run-types' `vitest.converted.config.ts`, so `test:ci` batches stay as they are.
+- Root `test:build-gate` + `pretest:build-gate` (`check:builds`), the `test:bun` pair's shape.
+- CI keeps running the same tests: `ci.yml` go-checks and `release-gate.yml` (its full `pnpm test` included the file)
+  call `pnpm run test:build-gate`. The JS lanes' `--exclude '**/build-gate.test.ts'` flags stay.
+- Test: `build-gate-split-contracts.test.ts` pins the exclude, the config's include, the root project list and both
+  workflow steps.
+- Docs: `.agents/docs/testing.md` + `SETUP.md` name the script. No website page.
