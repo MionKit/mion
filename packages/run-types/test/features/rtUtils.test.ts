@@ -284,3 +284,47 @@ describe('rtUtils.findRTForType — memoized suffix scan', () => {
     expect(utils.findRTForType('fmt', 'memoProbeTypeC')).toBeDefined();
   });
 });
+
+describe('rtUtils.getRT — a dependency cycle', () => {
+  const utils = getRTUtils();
+  const cycleEntry = (rtFnHash: string, createRTFn: (utl: typeof utils) => (v: number) => number): CompiledTypeFn =>
+    ({
+      typeName: 'CycleProbe',
+      fnID: 'cycle',
+      rtFnHash,
+      args: {vλl: 'v'},
+      defaultParamValues: {vλl: ''},
+      rtDependencies: [],
+      pureFnDependencies: [],
+      createRTFn,
+    }) as unknown as CompiledTypeFn;
+
+  // A scriptc binary's typed getRT() hands B a copy of A, frozen with the fn A held mid-factory.
+  it('a fn taken while its factory runs forwards to the real fn once that factory returns', () => {
+    utils.addToRTCache(
+      cycleEntry('cycleProbeA', (utl) => {
+        const b = utl.getRT<(v: number) => number>('cycleProbeB')!;
+        return (v) => (v > 0 ? b.fn(v - 1) : 100);
+      })
+    );
+    utils.addToRTCache(
+      cycleEntry('cycleProbeB', (utl) => {
+        const aFnCopy = utl.getRT<(v: number) => number>('cycleProbeA')!.fn;
+        return (v) => aFnCopy(v) + 1;
+      })
+    );
+    expect(utils.getRT<(v: number) => number>('cycleProbeA')!.fn(2)).toBe(102);
+  });
+
+  it('a call while the factory still runs throws', () => {
+    utils.addToRTCache(
+      cycleEntry('cycleProbeC', (utl) => {
+        utl.getRT<(v: number) => number>('cycleProbeC')!.fn(1);
+        return (v) => v;
+      })
+    );
+    expect(() => utils.getRT('cycleProbeC')).toThrow(
+      'compiled fn "cycleProbeC" (CycleProbe) was called while its factory was still running'
+    );
+  });
+});
