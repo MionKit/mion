@@ -58,6 +58,12 @@ types, but no test checks a wire type against the value the encoder actually wri
      conversion), on Node and native.
    - Make it a table-driven suite over a node-kind list, so a new node kind without a row fails a contract test.
 
+## Order
+
+One PR. Node kinds go one group at a time, in the usual order: atomic, arrays, interfaces (objects), recursive
+types, unions, then the others (tuples, records, Map/Set, classes, intersections, compact positional slots, the root).
+Each group gets its audit rows, fixes and test rows, and goes green before the next, with its own commits.
+
 ## Done when
 
 - Every node kind and position in the audit has a row in the table-driven suite, passing on Node (tsc + run) and
