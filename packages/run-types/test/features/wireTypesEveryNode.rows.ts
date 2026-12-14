@@ -10,6 +10,8 @@ export interface WireRow {
   name: string;
   /** Fresh values on each call: the mutate strategy rewrites its input. */
   samples: () => unknown[];
+  /** What restore gives back where the wire holds less than a sample (a key only holding `undefined`). */
+  restored?: Partial<Record<'clone' | 'compact', () => unknown[]>>;
   /** getRunTypeId<T>() and getRunTypeId(sample): both shapes must give one id. */
   ids: [string, string];
   clone: [Prepare, Restore];
@@ -25,6 +27,19 @@ export enum Level {
   High,
 }
 export type Template = `id-${number}`;
+
+export interface Person {
+  name: string;
+  age?: number;
+  readonly id: bigint;
+}
+export type UndefinedUnionProps = {a: string | undefined; b?: string | undefined};
+export type UndefinedOnlyProps = {s: string; u: undefined; w: void; o?: undefined};
+export type NestedObject = {a: {b: bigint; c: string[]}};
+export type QuotedKeys = {'a-b': string; 'c d'?: number};
+export type NumberRecord = Record<string, number>;
+export type MaybeRecord = Record<string, string | undefined>;
+export type IndexWithProps = {id: number; [key: string]: number};
 
 const firstString = 'a' as string;
 const firstNumber = 1 as number;
@@ -173,7 +188,185 @@ export const atomicRows: WireRow[] = [
   },
 ];
 
-export const wireRows: WireRow[] = [...atomicRows];
+export const arrayRows: WireRow[] = [
+  {
+    name: 'array',
+    samples: () => [['a', 'b'], []],
+    ids: [getRunTypeId<string[]>(), getRunTypeId(['a'] as string[])],
+    clone: [createPrepareForJsonFn<string[]>(), createRestoreFromJsonFn<string[]>()],
+    compact: [
+      createPrepareForJsonFn<string[]>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<string[]>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'array of undefined',
+    samples: () => [[undefined, undefined], []],
+    ids: [getRunTypeId<undefined[]>(), getRunTypeId([undefined] as undefined[])],
+    clone: [createPrepareForJsonFn<undefined[]>(), createRestoreFromJsonFn<undefined[]>()],
+    compact: [
+      createPrepareForJsonFn<undefined[]>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<undefined[]>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'array of void',
+    samples: () => [[undefined]],
+    ids: [getRunTypeId<void[]>(), getRunTypeId([undefined] as void[])],
+    clone: [createPrepareForJsonFn<void[]>(), createRestoreFromJsonFn<void[]>()],
+    compact: [
+      createPrepareForJsonFn<void[]>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<void[]>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'array with undefined items',
+    samples: () => [['a', undefined], [undefined]],
+    ids: [getRunTypeId<(string | undefined)[]>(), getRunTypeId(['a'] as (string | undefined)[])],
+    clone: [createPrepareForJsonFn<(string | undefined)[]>(), createRestoreFromJsonFn<(string | undefined)[]>()],
+    compact: [
+      createPrepareForJsonFn<(string | undefined)[]>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<(string | undefined)[]>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'array of bigint',
+    samples: () => [[1n, 2n]],
+    ids: [getRunTypeId<bigint[]>(), getRunTypeId([1n] as bigint[])],
+    clone: [createPrepareForJsonFn<bigint[]>(), createRestoreFromJsonFn<bigint[]>()],
+    compact: [
+      createPrepareForJsonFn<bigint[]>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<bigint[]>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'nested array',
+    samples: () => [[[1], [], [2, 3]]],
+    ids: [getRunTypeId<number[][]>(), getRunTypeId([[1]] as number[][])],
+    clone: [createPrepareForJsonFn<number[][]>(), createRestoreFromJsonFn<number[][]>()],
+    compact: [
+      createPrepareForJsonFn<number[][]>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<number[][]>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'readonly array',
+    samples: () => [['a']],
+    ids: [getRunTypeId<readonly string[]>(), getRunTypeId(['a'] as readonly string[])],
+    clone: [createPrepareForJsonFn<readonly string[]>(), createRestoreFromJsonFn<readonly string[]>()],
+    compact: [
+      createPrepareForJsonFn<readonly string[]>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<readonly string[]>(undefined, {strategy: 'compact'}),
+    ],
+  },
+];
+
+export const objectRows: WireRow[] = [
+  {
+    name: 'interface',
+    samples: () => [
+      {name: 'a', id: 1n},
+      {name: 'b', age: 3, id: 2n},
+    ],
+    ids: [getRunTypeId<Person>(), getRunTypeId({name: 'a', id: 1n} as Person)],
+    clone: [createPrepareForJsonFn<Person>(), createRestoreFromJsonFn<Person>()],
+    compact: [
+      createPrepareForJsonFn<Person>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<Person>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'props holding undefined in a union',
+    samples: () => [{a: undefined}, {a: 'x', b: 'y'}, {a: 'x', b: undefined}],
+    // Both wires drop the optional `b` key holding undefined.
+    restored: {
+      clone: () => [{a: undefined}, {a: 'x', b: 'y'}, {a: 'x'}],
+      compact: () => [{a: undefined}, {a: 'x', b: 'y'}, {a: 'x'}],
+    },
+    ids: [getRunTypeId<UndefinedUnionProps>(), getRunTypeId({a: 'x'} as UndefinedUnionProps)],
+    clone: [createPrepareForJsonFn<UndefinedUnionProps>(), createRestoreFromJsonFn<UndefinedUnionProps>()],
+    compact: [
+      createPrepareForJsonFn<UndefinedUnionProps>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<UndefinedUnionProps>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'props only holding undefined',
+    samples: () => [
+      {s: 'x', u: undefined, w: undefined},
+      {s: 'y', u: undefined, w: undefined, o: undefined},
+    ],
+    // Neither wire holds `o`, a prop that can only be undefined.
+    restored: {
+      clone: () => [
+        {s: 'x', u: undefined, w: undefined},
+        {s: 'y', u: undefined, w: undefined},
+      ],
+      compact: () => [
+        {s: 'x', u: undefined, w: undefined},
+        {s: 'y', u: undefined, w: undefined},
+      ],
+    },
+    ids: [getRunTypeId<UndefinedOnlyProps>(), getRunTypeId({s: 'x', u: undefined, w: undefined} as UndefinedOnlyProps)],
+    clone: [createPrepareForJsonFn<UndefinedOnlyProps>(), createRestoreFromJsonFn<UndefinedOnlyProps>()],
+    compact: [
+      createPrepareForJsonFn<UndefinedOnlyProps>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<UndefinedOnlyProps>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'nested object',
+    samples: () => [{a: {b: 1n, c: ['x']}}],
+    ids: [getRunTypeId<NestedObject>(), getRunTypeId({a: {b: 1n, c: []}} as NestedObject)],
+    clone: [createPrepareForJsonFn<NestedObject>(), createRestoreFromJsonFn<NestedObject>()],
+    compact: [
+      createPrepareForJsonFn<NestedObject>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<NestedObject>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'quoted keys',
+    samples: () => [{'a-b': 'x'}, {'a-b': 'y', 'c d': 2}],
+    ids: [getRunTypeId<QuotedKeys>(), getRunTypeId({'a-b': 'x'} as QuotedKeys)],
+    clone: [createPrepareForJsonFn<QuotedKeys>(), createRestoreFromJsonFn<QuotedKeys>()],
+    compact: [
+      createPrepareForJsonFn<QuotedKeys>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<QuotedKeys>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'record',
+    samples: () => [{a: 1, b: 2}, {}],
+    ids: [getRunTypeId<NumberRecord>(), getRunTypeId({a: 1} as NumberRecord)],
+    clone: [createPrepareForJsonFn<NumberRecord>(), createRestoreFromJsonFn<NumberRecord>()],
+    compact: [
+      createPrepareForJsonFn<NumberRecord>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<NumberRecord>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'record holding undefined in a union',
+    samples: () => [{a: 'x', b: undefined}],
+    ids: [getRunTypeId<MaybeRecord>(), getRunTypeId({a: 'x'} as MaybeRecord)],
+    clone: [createPrepareForJsonFn<MaybeRecord>(), createRestoreFromJsonFn<MaybeRecord>()],
+    compact: [
+      createPrepareForJsonFn<MaybeRecord>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<MaybeRecord>(undefined, {strategy: 'compact'}),
+    ],
+  },
+  {
+    name: 'index signature with props',
+    samples: () => [{id: 1, x: 2}, {id: 2}],
+    ids: [getRunTypeId<IndexWithProps>(), getRunTypeId({id: 1} as IndexWithProps)],
+    clone: [createPrepareForJsonFn<IndexWithProps>(), createRestoreFromJsonFn<IndexWithProps>()],
+    compact: [
+      createPrepareForJsonFn<IndexWithProps>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<IndexWithProps>(undefined, {strategy: 'compact'}),
+    ],
+  },
+];
+
+export const wireRows: WireRow[] = [...atomicRows, ...arrayRows, ...objectRows];
 
 export interface WireRowResults {
   ids: [string, string];
@@ -187,8 +380,11 @@ export interface WireRowResults {
 export function wireRowResults(row: WireRow, mutate?: [Prepare, Restore]): WireRowResults {
   const jsonCopy = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
   const values: WireRowResults['values'] = [];
-  for (const [prepare, restore] of [row.clone, row.compact]) {
-    const samples = row.samples();
+  for (const [strategy, [prepare, restore]] of [
+    ['clone', row.clone],
+    ['compact', row.compact],
+  ] as const) {
+    const samples = row.restored?.[strategy]?.() ?? row.samples();
     row.samples().forEach((sample, index) => {
       const prepared = prepare(sample);
       values.push({prepared, jsonCopy: jsonCopy(prepared), restored: restore(jsonCopy(prepared)), sample: samples[index]});
@@ -196,10 +392,12 @@ export function wireRowResults(row: WireRow, mutate?: [Prepare, Restore]): WireR
   }
   if (!mutate) return {ids: row.ids, values, mutate: []};
   const samples = row.samples();
+  // Mutate writes the clone JSON, so it restores what the clone restores.
+  const restoredSamples = row.restored?.clone?.() ?? row.samples();
   const mutated = row.samples().map((sample, index) => {
     const cloneText = JSON.stringify(row.clone[0](samples[index]));
     const mutateText = JSON.stringify(mutate[0](sample));
-    return {cloneText, mutateText, restored: mutate[1](JSON.parse(cloneText)), sample: samples[index]};
+    return {cloneText, mutateText, restored: mutate[1](JSON.parse(cloneText)), sample: restoredSamples[index]};
   });
   return {ids: row.ids, values, mutate: mutated};
 }
