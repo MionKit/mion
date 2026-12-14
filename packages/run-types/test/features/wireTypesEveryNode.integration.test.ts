@@ -147,30 +147,16 @@ describe('wire types match the wire on every node kind', () => {
       const rowsModule = path.join(__dirname, 'wireTypesEveryNode.rows.ts');
       const treeModule = path.join(__dirname, 'wireTypesTree.rows.ts');
       const classModule = path.join(__dirname, 'wireTypesClasses.rows.ts');
-      const classObjectModule = path.join(__dirname, 'wireTypesClassObjects.rows.ts');
       const unionModule = path.join(__dirname, 'wireTypesUnions.rows.ts');
       const otherModule = path.join(__dirname, 'wireTypesOthers.rows.ts');
       compileRows(
         dir,
         'plain',
-        [
-          rowsModule,
-          treeModule,
-          classModule,
-          classObjectModule,
-          unionModule,
-          otherModule,
-          path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts'),
-        ],
+        [rowsModule, treeModule, classModule, unionModule, otherModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')],
         []
       );
       // Only for its typed modules: the scriptc target refuses the Node-only rows.
-      compileRows(
-        dir,
-        'scriptc',
-        [rowsModule, treeModule, classModule, classObjectModule, unionModule, otherModule],
-        ['--target', 'scriptc']
-      );
+      compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule, unionModule, otherModule], ['--target', 'scriptc']);
       const genDir = path.join(dir, 'gen/plain');
       // A noop encoder writes the value itself, so its type prints no W_ or C_: its samples must pass through as they are.
       // A stated wire type's own W_ module prints with no C_: only a type with both is a typed row.

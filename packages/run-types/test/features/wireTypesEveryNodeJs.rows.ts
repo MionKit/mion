@@ -22,8 +22,7 @@ import {
   type UndefinedUnionProps,
 } from './wireTypesEveryNode.rows.ts';
 import {row, type Color, type WireRow} from './wireRow.ts';
-import {classRows, type Price} from './wireTypesClasses.rows.ts';
-import {classObjectRows, type Coin, type Stamp} from './wireTypesClassObjects.rows.ts';
+import {classRows, type Coin, type Price, type Stamp} from './wireTypesClasses.rows.ts';
 import {
   unionRows,
   type BigOrBool,
@@ -615,12 +614,4 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
 };
 
 /** Every rows table, the Node-only one included. **/
-export const allWireRows: WireRow[] = [
-  ...wireRows,
-  ...treeRows,
-  ...classRows,
-  ...classObjectRows,
-  ...unionRows,
-  ...otherRows,
-  ...looseWireRows,
-];
+export const allWireRows: WireRow[] = [...wireRows, ...treeRows, ...classRows, ...unionRows, ...otherRows, ...looseWireRows];
