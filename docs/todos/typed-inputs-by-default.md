@@ -1,17 +1,17 @@
 ---
-type: chore
+type: feature
 spec: guidelines
-size: small
+size: complex
 status: ready
 created: 2026-12-14
 ---
 
-# Investigate typed inputs by default for generated functions
+# Typed inputs by default for generated functions
 
 ## Size
 
-Small: an investigation that ends in a written decision and, if the answer is yes, a sized follow-up todo. No code
-change here.
+Complex: a breaking change to the input type of several generated function families, Go emitters and TS API.
+The investigation step may resize it (`must-split` per family) or reject it.
 
 ## Intent
 
@@ -21,12 +21,13 @@ cast it (`value as unknown as T`, or pass it through `any`) before the call. Tod
 input costs a dynamic conversion at every call (SC6107 in strict builds; about 50x slower on a flat struct when
 `typedInput` was added), and every test feeding untyped values pays it in its strict pin.
 
-Question to answer: is there real value in keeping `unknown` inputs, or should typed inputs be the default
-(possibly the only form), with a cast at the few call sites that start from untyped data?
+Make typed inputs the default (possibly the only form), with a cast at the few call sites that start from
+untyped data. The implementer investigates first: if that finds real value in keeping `unknown` inputs, the todo
+is rejected with the findings recorded, and nothing is built.
 
 ## Direction
 
-The investigator plans the details. Pointers and the points the answer must cover:
+The implementer plans the details. The investigation step first, covering:
 
 - Two things are tied together today and must be judged apart:
   - the **parameter type**: `(value: unknown)` vs `(value: T)`;
@@ -47,15 +48,22 @@ The investigator plans the details. Pointers and the points the answer must cove
   drop.
 - Breaking-change scope and release note if the default flips.
 
+Then, before any build: a findings section in this todo per generated function, with evidence from call sites
+and a scriptc strict build of one validator both ways, and a recommendation (keep as is, flip the default, or typed
+only). It goes to the owner as the plan; the owner approves the change or rejects the todo.
+
 ## Docs
 
-None, because this is an investigation. The follow-up todo, if any, names the pages (validation, native scriptc,
-typed-validation benchmark).
+The validation page (options table, `typedInput` row), the native scriptc page (typed-input section and the list of
+functions taking untyped values), the typed-validation benchmark page. Breaking → `!` commit with a release note.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
+this change touched, review its report against the code, and commit it as its own commit.
 
 ## Done when
 
-- A findings section in this todo answers the question per generated function, with evidence from call sites and
-  a scriptc strict build of one validator both ways.
-- A recommendation the owner decides on: keep as is, flip the default, or typed only.
-- If the answer is a change: a follow-up todo with its size, filed with create-todo. This one moves to `docs/done/`
-  with `final-size`.
+- Rejected: findings recorded here, status `rejected`, moved to `docs/done/` with `final-size`. Nothing else.
+- Approved: generated functions take typed input by default, untrusted input still gets full structural checks,
+  call sites and tests cast where they start from untyped data, docs updated, `final-size` written.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
+  each committed on its own.
