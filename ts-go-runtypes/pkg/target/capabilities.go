@@ -67,3 +67,6 @@ func (profile Profile) UntypedOptionalRestTuples() bool {
 func (profile Profile) CopiesTypedCollectionsToUnknown() bool {
 	return profile.active("typed-set-as-unknown")
 }
+
+// LooseReorderedKeyedWrites: an encoder writing an optional member above a required one stays untyped.
+func (profile Profile) LooseReorderedKeyedWrites() bool { return profile.active("keyed-write-order") }

@@ -125,6 +125,12 @@ describe('compact keeps a present null in an optional slot with no free absent m
   });
 });
 
+describe('an optional member declared above a required one is written after it', () => {
+  it('on the clone strategy, as on compact', () => {
+    expect(createJsonEncoderFn<UnknownSlot>(undefined, {strategy: 'clone'})({a: null, b: 1})).toBe('{"b":1,"a":null}');
+  });
+});
+
 type RestThenDate = [boolean, ...string[], Date];
 type DatesThenNumber = [boolean, ...Date[], number];
 type LeadingRest = [...Date[], bigint];
