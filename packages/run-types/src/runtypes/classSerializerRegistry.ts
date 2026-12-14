@@ -38,8 +38,7 @@ export type DeserializeClassFn<C> = (deserialized: DataOnly<C>) => C;
 /** `W` when JSON holds it as is, else `never`: a `serialize` written for a Date, bigint or Map `W` fails tsc. */
 export type JsonWire<W> = [W] extends [JSONShape<W>] ? W : never;
 
-/** Custom (de)serializer pair for one user-defined class, writing the wire type `W` the caller states:
- *  `NoInfer` keeps `W` from being read off the lambda. */
+/** `W` is the wire type the caller states: `NoInfer` keeps it from being read off the lambda. */
 export interface ClassSerializerHandler<T, W> {
   serialize?: (instance: T) => NoInfer<JsonWire<W>>;
   /** Optional for a zero-arg class (default: `new cls()` with the declared properties set from `data`). */
@@ -157,8 +156,7 @@ export function registerClassSerializer<T>(
   handler: {serialize?: undefined; deserialize: (data: DataOnly<T>) => T},
   id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void;
-// Zero-arg constructor with `serialize`: the wire type `W` is stated, `registerClassSerializer<T, W>(...)`. Its `never`
-// default takes no value, so leaving `W` out fails tsc.
+// Zero-arg constructor with `serialize`: the `never` default of `W` takes no value, so leaving `W` out fails tsc.
 export function registerClassSerializer<T, W = never>(
   cls: SerializableClass<T>,
   handler: ClassSerializerHandler<T, W>,

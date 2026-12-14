@@ -102,8 +102,8 @@ func (state scanState) readHandler(handlerArg *ast.Node, pending *pendingClassRe
 	}
 }
 
-// statedWireType is the `W` the registration states: its handler parameter's `serialize` return, never the lambda's.
-// Nil for an `any` / `unknown` or unreadable `W`, or the `never` of a left out one, so its wire prints `any`.
+// statedWireType reads `W` off the handler parameter's `serialize` return, never off the lambda.
+// Nil for an `any`, `unknown`, unreadable or left out (`never`) `W`, so its wire prints `any`.
 func (state scanState) statedWireType(handlerParam *ast.Symbol) *checker.Type {
 	if handlerParam == nil {
 		return nil
@@ -120,7 +120,7 @@ func (state scanState) statedWireType(handlerParam *ast.Symbol) *checker.Type {
 	}
 	returnType := checker.Checker_getReturnTypeOfSignature(state.scanChecker, signatures[0])
 	if returnType != nil && returnType.Flags()&checker.TypeFlagsSubstitution != 0 {
-		// The handler types `serialize` as `NoInfer<W>`, so W is never inferred from the lambda.
+		// `NoInfer<W>` reaches the checker as a substitution type: unwrap it to `W`.
 		returnType = returnType.AsSubstitutionType().BaseType()
 	}
 	if returnType == nil || checker.Type_flags(returnType)&(checker.TypeFlagsAny|checker.TypeFlagsUnknown|checker.TypeFlagsNever) != 0 {
