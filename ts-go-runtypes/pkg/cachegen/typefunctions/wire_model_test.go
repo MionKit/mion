@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -163,5 +164,127 @@ func TestWireModel_Memoised(t *testing.T) {
 	}
 	if first, again := wireTupleOf(tuple, ctx), wireTupleOf(tuple, ctx); &first.Slots[0] != &again.Slots[0] {
 		t.Error("wireTupleOf rebuilt the model")
+	}
+}
+
+// Every kind has a row: the JSON kinds its wire can be, keyed and compact. A node no emitter writes has none.
+func TestJsonKindsOf_EveryKindHasARow(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	notNull := jsonEveryKind &^ jsonNull
+	rows := map[reflection.ReflectionKind]jsonKinds{
+		reflection.KindNever: 0, reflection.KindAny: jsonEveryKind, reflection.KindUnknown: jsonEveryKind,
+		reflection.KindVoid: jsonNull, reflection.KindObject: jsonObject | jsonArray, reflection.KindString: jsonString,
+		reflection.KindNumber: jsonNumber, reflection.KindBoolean: jsonBoolean, reflection.KindSymbol: 0,
+		reflection.KindBigInt: jsonString, reflection.KindNull: jsonNull, reflection.KindUndefined: jsonNull,
+		reflection.KindRegexp: 0, reflection.KindLiteral: jsonNull, reflection.KindTemplateLiteral: jsonString,
+		reflection.KindProperty: jsonString, reflection.KindMethod: 0, reflection.KindFunction: 0,
+		reflection.KindParameter: 0, reflection.KindPromise: 0, reflection.KindClass: notNull,
+		reflection.KindEnum: jsonString | jsonNumber, reflection.KindEnumMember: 0, reflection.KindUnion: 0,
+		reflection.KindIntersection: 0, reflection.KindArray: jsonArray, reflection.KindTuple: jsonArray,
+		reflection.KindTupleMember: jsonString, reflection.KindRest: 0, reflection.KindObjectLiteral: jsonObject,
+		reflection.KindIndexSignature: jsonString, reflection.KindPropertySignature: jsonString,
+		reflection.KindMethodSignature: 0, reflection.KindCallSignature: 0,
+		reflection.KindTypeParameter: 0, reflection.KindInfer: 0,
+	}
+	for kind := reflection.KindNever; kind < 256; kind++ {
+		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
+		want, ok := rows[kind]
+		switch {
+		case !known && !ok:
+			continue
+		case !ok:
+			t.Errorf("kind %d has no row: say which JSON kinds it writes", kind)
+			continue
+		}
+		node := &reflection.RunType{ID: "n", Kind: kind, Child: str, TypeName: "User"}
+		ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"str": str, "n": node}}}
+		if got := jsonKindsOf(node, ctx, wireKeyed); got != want {
+			t.Errorf("kind %d: json kinds %06b, want %06b", kind, got, want)
+		}
+	}
+}
+
+func TestJsonKindsOf_FormsAndClasses(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{ID: "pa", Kind: reflection.KindPropertySignature, Name: "a", Child: makeRef("str")},
+	}}
+	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("obj")}}
+	ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"str": str, "dat": date, "obj": obj, "uni": union}}}
+	cases := []struct {
+		name string
+		node *reflection.RunType
+		form wireForm
+		want jsonKinds
+	}{
+		{"date writes a string", date, wireKeyed, jsonString},
+		{"map writes entries", &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindMap}, wireKeyed, jsonArray},
+		{"string literal", &reflection.RunType{Kind: reflection.KindLiteral, Literal: "a"}, wireKeyed, jsonString},
+		{"boolean literal", &reflection.RunType{Kind: reflection.KindLiteral, Literal: true}, wireKeyed, jsonBoolean},
+		{"object, keyed", obj, wireKeyed, jsonObject},
+		{"object, compact positional", obj, wireCompact, jsonArray},
+		{"union: its members' kinds", union, wireKeyed, jsonString | jsonObject},
+	}
+	for _, tc := range cases {
+		if got := jsonKindsOf(tc.node, ctx, tc.form); got != tc.want {
+			t.Errorf("%s: json kinds %06b, want %06b", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestDecodeClassOf_ReadBackPerNode(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	cases := []struct {
+		name string
+		node *reflection.RunType
+		want string
+	}{
+		{"string is raw", str, decodeRaw},
+		{"bigint", &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}, "bigint"},
+		{"date", &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "text:" + strconv.Itoa(int(reflection.SubKindDate))},
+		{"undefined", &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, "undefined"},
+		{"named class", &reflection.RunType{ID: "usr", Kind: reflection.KindClass, TypeName: "User"}, "class:usr"},
+		{"map decodes as itself", &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap}, "member:map"},
+	}
+	for _, tc := range cases {
+		ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"str": str, tc.node.ID: tc.node}}}
+		if got := decodeClassOf(tc.node, ctx, wireKeyed); got != tc.want {
+			t.Errorf("%s: decode class %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The tag goes only where two arms write the same JSON kind and read it back differently; the raw arm stays bare.
+func TestNeedsDiscriminator_OnlyOnCollision(t *testing.T) {
+	str := unionArm{jsonString, decodeRaw}
+	num := unionArm{jsonNumber, decodeRaw}
+	date := unionArm{jsonString, "text:date"}
+	big := unionArm{jsonString, "bigint"}
+	arr := unionArm{jsonArray, decodeRaw}
+	obj := unionArm{jsonObject, "member:obj"}
+	class := unionArm{jsonEveryKind &^ jsonNull, "class:usr"}
+	cases := []struct {
+		name string
+		arms []unionArm
+		want []bool
+	}{
+		{"string | number", []unionArm{str, num}, []bool{false, false}},
+		{"Date | number", []unionArm{date, num}, []bool{false, false}},
+		{"Date | string: the raw string stays bare", []unionArm{date, str}, []bool{true, false}},
+		{"Date | bigint: the first stays bare", []unionArm{date, big}, []bool{false, true}},
+		{"Date | string | array: an array beside a pair is paired", []unionArm{date, str, arr}, []bool{true, false, true}},
+		{"string[] | object", []unionArm{arr, obj}, []bool{false, false}},
+		{"named class | number", []unionArm{class, num}, []bool{true, false}},
+		{"named class alone", []unionArm{class}, []bool{false}},
+	}
+	for _, tc := range cases {
+		got := needsDiscriminator(tc.arms)
+		for i := range tc.want {
+			if got[i] != tc.want[i] {
+				t.Errorf("%s: needsDiscriminator = %v, want %v", tc.name, got, tc.want)
+				break
+			}
+		}
 	}
 }

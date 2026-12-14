@@ -555,8 +555,11 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 		"pUnd":  makeProp("pUnd", "u", "undef", false),
 		"pNum":  makeProp("pNum", "n", "num", false),
 		"str":   {ID: "str", Kind: reflection.KindString},
+		"nul":   {ID: "nul", Kind: reflection.KindNull},
 		"uStr":  {ID: "uStr", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("undef")}},
 		"pUStr": makeProp("pUStr", "s", "uStr", false),
+		"uNul":  {ID: "uNul", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("nul"), makeRef("undef")}},
+		"pUNul": makeProp("pUNul", "z", "uNul", false),
 	}
 	cases := []struct {
 		name      string
@@ -566,8 +569,10 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 		{"unknown key", []string{"pUnk", "pNum"}, false},
 		{"undefined key", []string{"pUnd", "pNum"}, false},
 		{"no droppable key", []string{"pNum"}, true},
-		// string | undefined is written as a tuple, so JSON keeps its key.
-		{"enveloped union key", []string{"pUStr", "pNum"}, true},
+		// A union writes a bare undefined as null, so JSON keeps its key.
+		{"bare union key", []string{"pUStr", "pNum"}, true},
+		// null | undefined: undefined is the `[1, null]` pair, so JSON keeps its key.
+		{"paired union key", []string{"pUNul", "pNum"}, true},
 	}
 	emitters := map[string]Emitter{
 		"clone":  ParseStrictEmitter{ParseEmitter{strategy: parseStrategyClone}},

@@ -57,6 +57,9 @@ func TestPrepareForJsonModule_StrippedMergedPropDropsForeignValue(t *testing.T) 
 	// is a leaf-atomic validate, so the guard is INLINED (`v.f2 instanceof Date
 	// && !isNaN(v.f2.getTime())`) rather than a cross-family `val_<date>?.fn(v.f2)`
 	// cache reference.
+	if !strings.Contains(out, "if ((v.kind === 't1') && (") {
+		t.Errorf("expected the keep guarded by the surviving member's discriminant first; got:\n%s", out)
+	}
 	if !strings.Contains(out, "v.f2 instanceof Date && !isNaN(v.f2.getTime())") {
 		t.Errorf("expected the drop to be guarded by the inlined surviving Date validate `v.f2 instanceof Date && !isNaN(v.f2.getTime())`; got:\n%s", out)
 	}
@@ -71,6 +74,10 @@ func TestPrepareForJsonCloneModule_StrippedMergedPropGuardsPresence(t *testing.T
 
 	if !strings.Contains(out, "v.f2 !== undefined && (") {
 		t.Errorf("expected `v.f2 !== undefined && (` presence guard for the stripped sibling; got:\n%s", out)
+	}
+	// A foreign value passing the Date check still belongs to t2, whose wire type has no f2.
+	if !strings.Contains(out, "v.f2 !== undefined && ((v.kind === 't1') && (") {
+		t.Errorf("expected the stripped sibling's key gated by the surviving member's discriminant; got:\n%s", out)
 	}
 }
 
@@ -159,7 +166,7 @@ func TestPrepareForJsonModule_AllStrippedMergedPropIsDeleted(t *testing.T) {
 func TestPrepareForJsonModule_AllFunctionMergedPropIsNotDeleted(t *testing.T) {
 	fn0 := &reflection.RunType{ID: "fn0", Kind: reflection.KindFunction}
 	fn1 := &reflection.RunType{ID: "fn1", Kind: reflection.KindFunction, Name: "other"}
-	// A bigint keeps the union enveloped, so the object arm compiles.
+	// A bigint keeps the object arm transforming, so it compiles.
 	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	runTypes, union := buildAllStrippedPropUnionFixture(fn0, fn1, big)
 
@@ -172,8 +179,8 @@ func TestPrepareForJsonModule_AllFunctionMergedPropIsNotDeleted(t *testing.T) {
 	if strings.Contains(out, "delete v.f0") {
 		t.Errorf("a function-only property must not be deleted; got:\n%s", out)
 	}
-	if !strings.Contains(out, "[-1, v]") {
-		t.Errorf("expected the enveloped object arm; got:\n%s", out)
+	if !strings.Contains(out, "v.extra = v.extra.toString()") {
+		t.Errorf("expected the object arm encoding its bigint; got:\n%s", out)
 	}
 }
 
@@ -195,5 +202,28 @@ func TestPrepareForJsonModule_UnsafeNameStrippedPropIsNotDeleted(t *testing.T) {
 	}
 	if !strings.Contains(out, "delete v.f0") {
 		t.Errorf("expected `delete v.f0`; got:\n%s", out)
+	}
+}
+
+// A key only one discriminated member declares is written for that member alone: a foreign value carrying it would
+// write a key its member's wire type does not list.
+func TestPrepareForJsonCloneModule_MemberOnlyKeyGatedByDiscriminant(t *testing.T) {
+	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	litT1 := &reflection.RunType{ID: "lt1", Kind: reflection.KindLiteral, Literal: "t1"}
+	litT2 := &reflection.RunType{ID: "lt2", Kind: reflection.KindLiteral, Literal: "t2"}
+	kindT1 := &reflection.RunType{ID: "k1", Kind: reflection.KindProperty, Name: "kind", IsSafeName: true, Child: makeRef("lt1")}
+	kindT2 := &reflection.RunType{ID: "k2", Kind: reflection.KindProperty, Name: "kind", IsSafeName: true, Child: makeRef("lt2")}
+	at := &reflection.RunType{ID: "at", Kind: reflection.KindProperty, Name: "at", IsSafeName: true, Child: makeRef("dat")}
+	obj1 := &reflection.RunType{ID: "ob1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("k1"), makeRef("at")}}
+	obj2 := &reflection.RunType{ID: "ob2", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("k2")}}
+	union := &reflection.RunType{
+		ID: "uni", Kind: reflection.KindUnion,
+		Children:          []*reflection.RunType{makeRef("ob1"), makeRef("ob2")},
+		SafeUnionChildren: []*reflection.RunType{makeRef("ob1"), makeRef("ob2")},
+	}
+	dump := protocol.Dump{RunTypes: []*reflection.RunType{date, litT1, litT2, kindT1, kindT2, at, obj1, obj2, union}}
+	out := renderModule(t, dump, "prepareForJsonClone")
+	if !strings.Contains(out, "v.at !== undefined && (v.kind === 't1')") {
+		t.Errorf("expected the t1-only key gated by its discriminant value; got:\n%s", out)
 	}
 }

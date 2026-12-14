@@ -287,25 +287,27 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     });
   });
 
-  describe('enveloped recursive union cycles (static and reflection)', () => {
-    type EnvelopedNode = {kind: 'a'; next?: EnvelopedNode} | Date;
+  describe('paired recursive union cycles (static and reflection)', () => {
+    // Both members write an object and neither reads back raw: the merged object is the `[-1, value]` pair.
+    type PairedNode = {kind: 'a'; next?: PairedNode} | Record<string, Date>;
 
-    const makeEnvelopedCycle = () => {
+    const makePairedCycle = () => {
       const obj: Record<string, unknown> = {kind: 'a'};
       const env: unknown[] = [-1, obj];
       obj.next = env;
       return env;
     };
 
-    it('catches enveloped [tag, payload] cycle (static and reflection)', () => {
-      const encodeEnv = createJsonEncoderFn<EnvelopedNode>();
-      const parseEnv = createParseFn<EnvelopedNode>(undefined, {rejectCircularRefs: true});
-      const sample = new Date() as EnvelopedNode;
+    it('catches a cycle through the [index, value] pair (static and reflection)', () => {
+      const encodeEnv = createJsonEncoderFn<PairedNode>();
+      const parseEnv = createParseFn<PairedNode>(undefined, {rejectCircularRefs: true});
+      const sample = {kind: 'a'} as PairedNode;
       const parseEnvRef = createParseFn(sample, {rejectCircularRefs: true});
-      expectCircularError(parseEnv, makeEnvelopedCycle(), [1, 'next']);
-      expectCircularError(parseEnvRef, makeEnvelopedCycle(), [1, 'next']);
-      const validVal: EnvelopedNode = {kind: 'a', next: new Date('2026-01-01T00:00:00.000Z')};
+      expectCircularError(parseEnv, makePairedCycle(), [1, 'next']);
+      expectCircularError(parseEnvRef, makePairedCycle(), [1, 'next']);
+      const validVal: PairedNode = {kind: 'a', next: {at: new Date('2026-01-01T00:00:00.000Z')}};
       const validWire = encodeToWire(encodeEnv, validVal);
+      expect((validWire as [number, unknown])[0]).toBe(-1);
       expect(parseEnv(validWire)).toEqual(validVal);
       expect(parseEnvRef(validWire)).toEqual(validVal);
     });

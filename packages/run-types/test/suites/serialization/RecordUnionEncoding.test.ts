@@ -1,24 +1,18 @@
-// Regression: a union whose members all round-trip raw (every member is
-// JSON-compatible) must NOT serialize through the `[armIndex, value]` /
-// `[-1, mergedObject]` discriminated-union envelope. This covers the
-// record-union case the user flagged
-// (`Record<string, number> | {type: string; isTypeError: true}`) plus the
-// broader "no member needs special encoding" rule for pure-object and
-// mixed atomic/object unions. When ANY member DOES need a transform (e.g.
-// a `Record<string, Date>` member) the envelope is correctly retained.
+// Regression: a union member is written bare unless it collides with another on its JSON kind and does not read back
+// as written. This covers the record-union case the user flagged
+// (`Record<string, number> | {type: string; isTypeError: true}`), pure-object and mixed atomic/object unions, and the
+// `Record<string, Date>` member that collides with the plain object and is the `[index, value]` pair.
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 
-// A TOP-LEVEL union that round-trips raw serialises as the bare value, so its
-// wire never starts with the `[-1,` / `[<digit>,` envelope array. A nested
-// property envelope shows up as `:[<digit>`.
+// A bare TOP-LEVEL member never starts with the `[<index>,` pair. A nested property pair shows up as `:[<digit>`.
 const TOP_ENVELOPE = /^\[-?\d/;
 const PROP_ENVELOPE = /:\[\d/;
 
 type RecordUnion = Record<string, number> | {type: string; isTypeError: true};
 
 describe('serialization / record-union JSON encoding (regression)', () => {
-  it('Record<string, number> | {type, isTypeError} → bare object, never enveloped', () => {
+  it('Record<string, number> | {type, isTypeError} → bare object, never paired', () => {
     const clone = createJsonEncoderFn<RecordUnion>();
     const mutate = createJsonEncoderFn<RecordUnion>(undefined, {strategy: 'mutate'});
     const compact = createJsonEncoderFn<RecordUnion>(undefined, {strategy: 'compact'});
@@ -44,7 +38,7 @@ describe('serialization / record-union JSON encoding (regression)', () => {
     expect(dec(enc({})!)).toEqual({});
   });
 
-  it('pure object union {a: string} | {b: number} → bare object, no envelope', () => {
+  it('pure object union {a: string} | {b: number} → bare object, no pair', () => {
     const clone = createJsonEncoderFn<{a: string} | {b: number}>();
     const mutate = createJsonEncoderFn<{a: string} | {b: number}>(undefined, {strategy: 'mutate'});
 
@@ -56,7 +50,7 @@ describe('serialization / record-union JSON encoding (regression)', () => {
     }
   });
 
-  it('mixed atomic + object union string | {a: number} → bare value, no envelope', () => {
+  it('mixed atomic + object union string | {a: number} → bare value, no pair', () => {
     const clone = createJsonEncoderFn<string | {a: number}>();
     const dec = createJsonDecoderFn<string | {a: number}>();
     expect(clone('hi')).toBe('"hi"');
@@ -67,8 +61,8 @@ describe('serialization / record-union JSON encoding (regression)', () => {
     expect(dec(clone({a: 1})!)).toEqual({a: 1});
   });
 
-  it('safe decoder still strips undeclared keys on a bare (un-enveloped) union wire', () => {
-    // Eliding the envelope must not weaken the default clone decoder: it still drops undeclared keys.
+  it('safe decoder still strips undeclared keys on a bare union wire', () => {
+    // A bare wire must not weaken the default clone decoder: it still drops undeclared keys.
     const dec = createJsonDecoderFn<{a: string} | {b: number}>();
     const dirty = JSON.stringify({a: 'hi', evil: 'sneaky'});
     const back = dec(dirty) as Record<string, unknown>;
@@ -76,18 +70,16 @@ describe('serialization / record-union JSON encoding (regression)', () => {
     expect(back.evil).toBeUndefined();
   });
 
-  it('Record<string, Date> | {type, isTypeError} KEEPS the envelope (Date needs a transform)', () => {
-    // The Date record member is non-JSON-compatible, so the union does NOT
-    // round-trip raw — the envelope is required so the decoder knows to
-    // reconstruct Dates. Round-trip must still be exact.
+  it('Record<string, Date> | {type, isTypeError} pairs only the Date record (both write an object)', () => {
+    // Both members write an object; the plain one reads back as written and stays bare, the Date record does not and
+    // is the `[index, value]` pair, so the decoder knows to rebuild Dates. Round-trip must still be exact.
     type DateRecordUnion = Record<string, Date> | {type: string; isTypeError: true};
     const enc = createJsonEncoderFn<DateRecordUnion>();
     const dec = createJsonDecoderFn<DateRecordUnion>();
 
     const objWire = enc({type: 'oops', isTypeError: true})!;
     const recWire = enc({when: new Date('2020-01-02T03:04:05.000Z')})!;
-    // Both arms are wrapped: object arm as `[-1, …]`, record arm as `[<idx>, …]`.
-    expect(objWire).toMatch(TOP_ENVELOPE);
+    expect(objWire).toBe('{"type":"oops","isTypeError":true}');
     expect(recWire).toMatch(TOP_ENVELOPE);
 
     expect(dec(objWire)).toEqual({type: 'oops', isTypeError: true});

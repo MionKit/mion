@@ -154,25 +154,24 @@ func TestCompactForJsonModule_RecordNumberUnionStaysBare(t *testing.T) {
 	}
 }
 
-// TestCompactForJsonModule_ArrayOfObjectsOrStringWrapsArms — with no merged
-// branch the keyed strategies pass `{c: string}[] | string` through untouched;
-// compact positionalizes the array elements, so it emits the `[idx, value]` arms
-// and the decoder dispatches on the index.
-func TestCompactForJsonModule_ArrayOfObjectsOrStringWrapsArms(t *testing.T) {
+// TestCompactForJsonModule_ArrayOfObjectsOrStringWritesArmsBare — compact positionalizes the elements of
+// `{c: string}[] | string`, but an array and a string never collide, so both arms are written bare and the
+// decoder picks the array by its JSON kind.
+func TestCompactForJsonModule_ArrayOfObjectsOrStringWritesArmsBare(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildArrayOfObjectsOrStringFixture()}
 
-	compact := renderModule(t, dump, "compactForJson")
-	if !strings.Contains(compact, "[0,") {
-		t.Errorf("compact encode must wrap the array arm as `[0, …]`; got:\n%s", compact)
+	compact := unionEntry(t, renderModule(t, dump, "compactForJson"), "compactForJson")
+	if strings.Contains(compact, "[0,") || !strings.Contains(compact, "return v.map(function(e0){return [e0.c]});") {
+		t.Errorf("compact encode must positionalize the array arm, unpaired; got:\n%s", compact)
 	}
 	clone := renderModule(t, dump, "prepareForJsonClone")
 	if strings.Contains(clone, "[0,") {
 		t.Errorf("clone encode of an atomic-only JSON-compatible union must stay envelope-free; got:\n%s", clone)
 	}
 
-	restore := renderModuleDefault(t, dump, "compactFromJson")
-	if !strings.Contains(restore, "= v[0]") || !strings.Contains(restore, "=== 0") {
-		t.Errorf("compact decode must unwrap and dispatch the array arm; got:\n%s", restore)
+	restore := unionEntry(t, renderModuleDefault(t, dump, "compactFromJson"), "compactFromJson")
+	if strings.Contains(restore, "= v[0]") || !strings.Contains(restore, "const r0 = {c:el0[0]}") {
+		t.Errorf("compact decode must rebuild the array arm, read by its kind; got:\n%s", restore)
 	}
 }
 
@@ -237,9 +236,9 @@ func TestPureAtomicUnion_StaysCompiledAway(t *testing.T) {
 	}
 }
 
-// TestCompactUnionNeedsEnvelope pins the keyed-form envelope helper beside buildCompactFlatLayout's layout:
-// a union with object members goes positional and drops the helper's verdict.
-func TestCompactUnionNeedsEnvelope(t *testing.T) {
+// TestCompactUnionLayout pins the compact member-transform verdict beside buildCompactFlatLayout's layout: a member
+// that transforms is paired only when another member writes the same JSON kind.
+func TestCompactUnionLayout(t *testing.T) {
 	cases := []struct {
 		name           string
 		types          []*reflection.RunType
@@ -249,8 +248,8 @@ func TestCompactUnionNeedsEnvelope(t *testing.T) {
 	}{
 		{"nested object member", buildNestedObjectUnionFixture(), true, true, false},
 		{"record of numbers | object", buildRecordNumberUnionFixture(), false, false, false},
-		{"array of objects | string", buildArrayOfObjectsOrStringFixture(), true, false, true},
-		{"bigint/Date members (transforms the keyed rule already envelopes)", buildBigIntDateUnionFixture(), true, true, false},
+		{"array of objects | string", buildArrayOfObjectsOrStringFixture(), true, false, false},
+		{"bigint/Date members", buildBigIntDateUnionFixture(), true, true, false},
 	}
 	for _, row := range cases {
 		t.Run(row.name, func(t *testing.T) {
@@ -259,13 +258,13 @@ func TestCompactUnionNeedsEnvelope(t *testing.T) {
 				refTable[rt.ID] = rt
 			}
 			ctx := &EmitContext{walker: &Walker{RefTable: refTable}}
-			if got := compactUnionEnvelope(refTable["uni"], ctx); got != row.want {
-				t.Errorf("compactUnionEnvelope = %v, want %v", got, row.want)
+			if got := compactUnionMembersTransform(refTable["uni"], ctx, map[string]struct{}{}); got != row.want {
+				t.Errorf("compactUnionMembersTransform = %v, want %v", got, row.want)
 			}
 			layout := buildCompactFlatLayout(refTable["uni"], ctx)
-			if layout.PositionalMerged != row.wantPositional || layout.AtomicNeedsTuple != row.wantWrapper {
-				t.Errorf("layout PositionalMerged = %v, AtomicNeedsTuple = %v; want %v, %v",
-					layout.PositionalMerged, layout.AtomicNeedsTuple, row.wantPositional, row.wantWrapper)
+			if layout.PositionalMerged != row.wantPositional || layout.hasDiscriminator() != row.wantWrapper {
+				t.Errorf("layout PositionalMerged = %v, paired = %v; want %v, %v",
+					layout.PositionalMerged, layout.hasDiscriminator(), row.wantPositional, row.wantWrapper)
 			}
 		})
 	}
@@ -306,7 +305,8 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(dated, family)
-		if !strings.Contains(got, "r0[k0] = v[k0];") || !strings.Contains(got, "let p0 = v.a;p0 = typeof p0 === 'string' ? new Date(p0) : p0;r0.a = p0;") {
+		// The record writes an object too, so the merged object is the `[-1, …]` pair, read from its own local.
+		if !strings.Contains(got, "r0[k0] = pw0[k0];") || !strings.Contains(got, "let p0 = pw0.a;p0 = typeof p0 === 'string' ? new Date(p0) : p0;r0.a = p0;") {
 			t.Errorf("[%s] the object member must copy every wire key and restore Date without mutating v, got:\n%s", family, got)
 		}
 	}
@@ -414,8 +414,9 @@ func TestCompactPositional_StrippedCandidateWritesPlaceholder(t *testing.T) {
 	}
 }
 
-// `f` is Date or number, so it rides `[subIdx, value]`, an array: placeholder `0`, also for a value matching neither.
-func TestCompactPositional_SubWrappedSlot(t *testing.T) {
+// `f` is Date or number, picked by the discriminant so never paired: it writes a string or a number, so the
+// placeholder is `null`, also for a value matching neither.
+func TestCompactPositional_DiscriminatedSlot(t *testing.T) {
 	fixture := &unionFixture{}
 	date := fixture.add(&reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate})
 	num := fixture.leaf("num", reflection.KindNumber)
@@ -423,12 +424,12 @@ func TestCompactPositional_SubWrappedSlot(t *testing.T) {
 	memberB := fixture.object("ob", [2]string{"k", fixture.literal("lb", "b")}, [2]string{"f?", num})
 	dump := fixture.union(memberA, memberB)
 	encode := compactUnionEntry(t, dump, "compactForJson")
-	if !strings.Contains(encode, "return [0, v.f.toISOString()]; if (v.k === 'b') return [1, v.f]; return 0;") {
-		t.Errorf("a sub-wrapped slot must dispatch by discriminant and fall back to `0`; got:\n%s", encode)
+	if !strings.Contains(encode, "if (v.k === 'a') return v.f.toISOString(); if (v.k === 'b') return v.f; return null;") {
+		t.Errorf("the slot must dispatch by discriminant and fall back to `null`; got:\n%s", encode)
 	}
 	decode := compactUnionEntry(t, dump, "compactFromJson")
-	if !strings.Contains(decode, "if (v[1] !== undefined && v[1] !== 0) {let p1 = v[1];if (Array.isArray(p1) && p1.length === 2") {
-		t.Errorf("the decode must skip the placeholder before the sub-index unwrap; got:\n%s", decode)
+	if !strings.Contains(decode, "if (v[1] !== undefined && v[1] !== null) {let p1 = v[1];if (v[0] === 'a') {p1 = typeof p1 === 'string' ? new Date(p1) : p1;}") {
+		t.Errorf("the decode must skip the placeholder and restore by discriminant; got:\n%s", decode)
 	}
 }
 
@@ -472,10 +473,10 @@ func TestBuildCompactFlatLayout_PositionalAndWrapper(t *testing.T) {
 			arr := fixture.add(&reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: makeRef(str)})
 			return fixture.union(fixture.object("oa", [2]string{"a", str}), arr)
 		}, true, true},
-		"{a} | undefined: wrapper": {func(fixture *unionFixture) protocol.Dump {
+		"{a} | undefined: no wrapper": {func(fixture *unionFixture) protocol.Dump {
 			str := fixture.leaf("str", reflection.KindString)
 			return fixture.union(fixture.object("oa", [2]string{"a", str}), fixture.leaf("und", reflection.KindUndefined))
-		}, true, true},
+		}, true, false},
 		"record carve-out stays keyed": {func(fixture *unionFixture) protocol.Dump {
 			fixture.nodes = buildRecordNumberUnionFixture()
 			return protocol.Dump{RunTypes: fixture.nodes}
@@ -492,24 +493,25 @@ func TestBuildCompactFlatLayout_PositionalAndWrapper(t *testing.T) {
 	for name, row := range cases {
 		t.Run(name, func(t *testing.T) {
 			layout := compactLayout(t, row.build(&unionFixture{}))
-			if layout.PositionalMerged != row.wantPositional || layout.AtomicNeedsTuple != row.wantWrapper {
-				t.Errorf("PositionalMerged = %v, AtomicNeedsTuple = %v; want %v, %v",
-					layout.PositionalMerged, layout.AtomicNeedsTuple, row.wantPositional, row.wantWrapper)
+			if layout.PositionalMerged != row.wantPositional || layout.hasDiscriminator() != row.wantWrapper {
+				t.Errorf("PositionalMerged = %v, paired = %v; want %v, %v",
+					layout.PositionalMerged, layout.hasDiscriminator(), row.wantPositional, row.wantWrapper)
 			}
 		})
 	}
 }
 
-// `{a} | string[]` keeps the all-or-nothing wrapper.
+// `{a} | string[]`: compact writes the object as an array too, so the two collide: the object is the `[-1, …]`
+// pair and, as an array arm never stays bare beside a pair, so is the `string[]`.
 func TestCompactPositional_WrappedArrayMember(t *testing.T) {
 	fixture := &unionFixture{}
 	str := fixture.leaf("str", reflection.KindString)
 	arr := fixture.add(&reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: makeRef(str)})
 	dump := fixture.union(fixture.object("oa", [2]string{"a", str}), arr)
-	if encode := compactUnionEntry(t, dump, "compactForJson"); !strings.Contains(encode, "return [-1, [v.a]];") {
-		t.Errorf("the merged object must ride `[-1, positional]`; got:\n%s", encode)
+	if encode := compactUnionEntry(t, dump, "compactForJson"); !strings.Contains(encode, "return [-1, [v.a]];") || !strings.Contains(encode, "return [1,v];") {
+		t.Errorf("both arms must be paired; got:\n%s", encode)
 	}
-	if decode := compactUnionEntry(t, dump, "compactFromJson"); !strings.Contains(decode, "if (dec0 === -1) {if (Array.isArray(v)) {const r0 = {};r0.a = v[0];v = r0;}}") {
+	if decode := compactUnionEntry(t, dump, "compactFromJson"); !strings.Contains(decode, "if (-1 === dec0) {if (Array.isArray(v)) {const r0 = {};r0.a = v[0];v = r0;}}") {
 		t.Errorf("the `-1` arm must rebuild only an array; got:\n%s", decode)
 	}
 }

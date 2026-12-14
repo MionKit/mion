@@ -22,8 +22,7 @@ func layoutCtx(t *testing.T, runTypes []*reflection.RunType) *EmitContext {
 }
 
 // TestBuildFlatLayout_AtomicOnly — `string | number | boolean` has no
-// object members; AtomicNeedsTuple stays false because every member
-// is JSON-natural.
+// object members; every member writes its own JSON kind as is, so none is paired.
 func TestBuildFlatLayout_AtomicOnly(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
@@ -48,8 +47,8 @@ func TestBuildFlatLayout_AtomicOnly(t *testing.T) {
 			t.Errorf("AtomicMembers[%d].OriginalIndex = %d, want %d", i, m.OriginalIndex, i)
 		}
 	}
-	if layout.AtomicNeedsTuple {
-		t.Errorf("expected AtomicNeedsTuple=false for all-JSON-natural union, got true")
+	if layout.hasDiscriminator() || !layout.RoundTripsRaw {
+		t.Errorf("expected a raw union with no pair, got %+v", layout)
 	}
 	if len(layout.MergedProps) != 0 {
 		t.Errorf("expected 0 MergedProps, got %d", len(layout.MergedProps))
@@ -58,10 +57,7 @@ func TestBuildFlatLayout_AtomicOnly(t *testing.T) {
 
 // TestBuildFlatLayout_MixedAtomicAndObject — `string | {a: number}`.
 // One of each bucket. Both members are JSON-compatible so the union
-// round-trips raw: AtomicNeedsTuple stays false (no envelope, identity
-// decode) even though an object branch exists — the record-union
-// optimisation. A non-JSON-compatible member (Date, bigint) would flip
-// it back to true; see TestBuildFlatLayout_ClassWithSubKindFallsBackToAtomic.
+// round-trips raw: no pair, identity decode.
 func TestBuildFlatLayout_MixedAtomicAndObject(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
@@ -85,8 +81,8 @@ func TestBuildFlatLayout_MixedAtomicAndObject(t *testing.T) {
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obj" {
 		t.Fatalf("expected single ObjectMembers={obj}, got %+v", layout.ObjectMembers)
 	}
-	if layout.AtomicNeedsTuple {
-		t.Errorf("expected AtomicNeedsTuple=false (both members JSON-compatible ⇒ round-trips raw), got true")
+	if layout.hasDiscriminator() || !layout.RoundTripsRaw {
+		t.Errorf("expected a raw union with no pair (both members JSON-compatible), got %+v", layout)
 	}
 	if len(layout.MergedProps) != 1 || layout.MergedProps[0].Name != "a" {
 		t.Fatalf("expected MergedProps=[{a}], got %+v", layout.MergedProps)
@@ -96,8 +92,7 @@ func TestBuildFlatLayout_MixedAtomicAndObject(t *testing.T) {
 // TestBuildFlatLayout_SharedShapeAllRequired —
 // `{a: string, b: number} | {a: string, b: number}`. Degenerate
 // shared-shape union: every merged prop appears in every member and
-// no declaration is optional → Required=true on every prop. No
-// candidate is bigint/Date so NeedsSubWrap stays false.
+// no declaration is optional → Required=true on every prop, one candidate each.
 func TestBuildFlatLayout_SharedShapeAllRequired(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
@@ -123,9 +118,6 @@ func TestBuildFlatLayout_SharedShapeAllRequired(t *testing.T) {
 		if !mp.Required {
 			t.Errorf("merged prop %q: expected Required=true, got false", mp.Name)
 		}
-		if mp.NeedsSubWrap {
-			t.Errorf("merged prop %q: expected NeedsSubWrap=false (single-candidate after dedupe), got true", mp.Name)
-		}
 		// child refs share the same ID across the two members → candidates dedupe to 1.
 		if len(mp.Candidates) != 1 {
 			t.Errorf("merged prop %q: expected 1 candidate after dedupe, got %d", mp.Name, len(mp.Candidates))
@@ -133,10 +125,10 @@ func TestBuildFlatLayout_SharedShapeAllRequired(t *testing.T) {
 	}
 }
 
-// TestBuildFlatLayout_MultiCandidateNeedsSubWrap —
-// `{a: string} | {a: bigint}`. Merged prop `a` has two candidates
-// (different child IDs); bigint isn't JSON-natural so NeedsSubWrap=true.
-func TestBuildFlatLayout_MultiCandidateNeedsSubWrap(t *testing.T) {
+// TestBuildFlatLayout_CollidingCandidateNeedsDiscriminator —
+// `{a: string} | {a: bigint}`. Merged prop `a` has two candidates, both written as a JSON string: the bigint one,
+// read back differently, is written `[1, value]`, the string one bare.
+func TestBuildFlatLayout_CollidingCandidateNeedsDiscriminator(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	paStr := &reflection.RunType{ID: "paS", Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")}
@@ -159,8 +151,9 @@ func TestBuildFlatLayout_MultiCandidateNeedsSubWrap(t *testing.T) {
 	if len(mp.Candidates) != 2 {
 		t.Fatalf("expected 2 candidates (string + bigint), got %d", len(mp.Candidates))
 	}
-	if !mp.NeedsSubWrap {
-		t.Errorf("expected NeedsSubWrap=true (bigint candidate), got false")
+	if mp.Candidates[0].NeedsDiscriminator || !mp.Candidates[1].NeedsDiscriminator {
+		t.Errorf("expected only the bigint candidate to need the discriminator, got %v / %v",
+			mp.Candidates[0].NeedsDiscriminator, mp.Candidates[1].NeedsDiscriminator)
 	}
 	if !mp.Required {
 		t.Errorf("expected Required=true (every member declares `a` non-optionally), got false")
@@ -250,16 +243,16 @@ func TestBuildFlatLayout_IndexSigFallsBackToAtomic(t *testing.T) {
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obB" {
 		t.Fatalf("expected non-indexed object in ObjectMembers, got %+v", layout.ObjectMembers)
 	}
-	// Record member + plain object member, both JSON-compatible ⇒ the union
-	// round-trips raw with no `[armIndex, value]` / `[-1, merged]` envelope.
-	if layout.AtomicNeedsTuple {
-		t.Errorf("expected AtomicNeedsTuple=false (record + object, both JSON-compatible), got true")
+	// Record member + plain object member, both JSON-compatible ⇒ the union round-trips raw with no pair.
+	if layout.hasDiscriminator() || !layout.RoundTripsRaw {
+		t.Errorf("expected a raw union with no pair (record + object, both JSON-compatible), got %+v", layout)
 	}
 }
 
 // TestBuildFlatLayout_ClassWithSubKindFallsBackToAtomic — Date / Map /
 // Set / etc carry a non-default SubKind and don't expose a stable
-// per-name property surface, so they land in AtomicMembers.
+// per-name property surface, so they land in AtomicMembers. A Date writes a string and the
+// object an object: no pair, yet the union does not round-trip raw.
 func TestBuildFlatLayout_ClassWithSubKindFallsBackToAtomic(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	propB := &reflection.RunType{ID: "pb", Kind: reflection.KindProperty, Name: "b", IsSafeName: true, Child: makeRef("str")}
@@ -280,8 +273,8 @@ func TestBuildFlatLayout_ClassWithSubKindFallsBackToAtomic(t *testing.T) {
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obj" {
 		t.Fatalf("expected obj in ObjectMembers, got %+v", layout.ObjectMembers)
 	}
-	if !layout.AtomicNeedsTuple {
-		t.Errorf("expected AtomicNeedsTuple=true (object branch present), got false")
+	if layout.hasDiscriminator() || layout.RoundTripsRaw {
+		t.Errorf("expected bare members that do not round-trip raw, got %+v", layout)
 	}
 }
 

@@ -22,6 +22,8 @@ come from the registration itself, stated by the user, never guessed.
 - The compiler takes `W` as the class's W_ / C_ on every target; `any` stays only for a registration that does not
   give it, with the warning.
 - Decide how a registration the build can't see is handled (today it prints the declared props) and document it.
+- A union tags a named class whenever anything else is tagged, as it could write any JSON kind: with `W` known, the
+  union rule (`needsDiscriminator`, `wire_model.go`) can read the class's JSON kinds from it and drop that tag.
 - Breaking for registrations without a typed `serialize`: `!` commit, release note, docs and examples updated.
 
 ## Done when

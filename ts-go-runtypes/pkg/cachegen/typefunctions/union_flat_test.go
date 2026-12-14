@@ -74,9 +74,8 @@ func renderModuleDefault(t *testing.T, dump protocol.Dump, familyKey string) str
 
 // TestPrepareForJsonModule_ObjectUnionMergesProps — the rendered
 // flat-prepare factory for `{a:bigint;b:Date} | {c:number;d:string}` MUST
-// emit a single object branch that walks every merged property and
-// wraps with `[-1, v]`. The factory MUST NOT emit per-member validate
-// dispatch for the object members (the whole point of the optimisation).
+// emit a single object branch that walks every merged property, written bare as no other member writes an object.
+// The factory MUST NOT emit per-member validate dispatch for the object members (the whole point of the optimisation).
 func TestPrepareForJsonModule_ObjectUnionMergesProps(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildBigIntDateUnionFixture()}
 	// EmitMode 'both' so the body assertions below match the
@@ -88,8 +87,8 @@ func TestPrepareForJsonModule_ObjectUnionMergesProps(t *testing.T) {
 	if !strings.Contains(out, pjUniFactory) {
 		t.Fatalf("expected the prepareForJson union factory %s in rendered module:\n%s", pjUniFactory, out)
 	}
-	if !strings.Contains(out, "[-1, v]") {
-		t.Errorf("expected `[-1, v]` envelope in object branch; got:\n%s", out)
+	if strings.Contains(out, "[-1, v]") {
+		t.Errorf("expected the object written bare, no `[-1, v]` pair; got:\n%s", out)
 	}
 	if !strings.Contains(out, "v.a !== undefined") {
 		t.Errorf("expected `v.a !== undefined` guard for merged prop a; got:\n%s", out)
@@ -106,27 +105,17 @@ func TestPrepareForJsonModule_ObjectUnionMergesProps(t *testing.T) {
 	}
 }
 
-// TestRestoreFromJsonModule_ObjectUnionDecodesFlat — the rendered
-// flat-restore factory unconditionally unwraps the `[idx, value]`
-// envelope (no runtime shape gate) and dispatches via `idx === -1` for
-// the merged-object branch. Under the all-or-nothing wrap rule the
-// decoder knows the wire shape at compile time so the fragile
-// length-2 + typeof-number heuristic is gone.
+// TestRestoreFromJsonModule_ObjectUnionDecodesFlat — the rendered flat-restore factory reads the bare merged object
+// by its JSON kind and restores each merged prop; nothing was paired, so there is no index to unwrap.
 func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildBigIntDateUnionFixture()}
 	out := renderModuleDefault(t, dump, "restoreFromJsonMutate")
 
-	if strings.Contains(out, "Array.isArray(v) && v.length === 2 && typeof v[0] === 'number'") {
-		t.Errorf("optimised emit must NOT use the length-2 + typeof[0]==='number' shape gate — it false-positives on legitimate raw values; got:\n%s", out)
+	if strings.Contains(out, "const dec0 = v[0]") {
+		t.Errorf("a union with no pair must not unwrap an index; got:\n%s", out)
 	}
-	if !strings.Contains(out, "const dec0 = v[0]") {
-		t.Errorf("expected unconditional unwrap `const dec0 = v[0]`; got:\n%s", out)
-	}
-	if !strings.Contains(out, "=== -1") {
-		t.Errorf("expected `=== -1` dispatch for the merged-object branch; got:\n%s", out)
-	}
-	if !strings.Contains(out, "throw utl.invalid(typeof dec0 === \\'number\\' ? \\'union\\' : \\'number\\',\\'$[0]\\',utl.kindOf(dec0))") {
-		t.Errorf("expected the decode throw to name the index slot; got:\n%s", out)
+	if !strings.Contains(out, "if (typeof v === \\'object\\' && v !== null && !Array.isArray(v)) {") {
+		t.Errorf("expected the object branch guarded by its JSON kind; got:\n%s", out)
 	}
 	// Only the wire string is restored; the rest is left for validate, so `null` never becomes an epoch Date nor `true` 1n.
 	if !strings.Contains(out, "v.a = typeof v.a === \\'string\\' && reBigWire.test(v.a) ? BigInt(v.a) : v.a") {
@@ -137,14 +126,9 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	}
 }
 
-// TestPrepareForJsonModule_MixedUnionWrapsEveryMember — for
-// `string | {a:bigint}` the all-or-nothing wrap rule kicks in: an
-// object branch is present, so the decoder must unconditionally
-// unwrap, which forces the atomic string member to wrap too even
-// though it's noop on both halves. Previously the per-member rule
-// skipped the string wrap, but that left the decoder relying on a
-// fragile shape gate to distinguish wrapped from raw values.
-func TestPrepareForJsonModule_MixedUnionWrapsEveryMember(t *testing.T) {
+// TestPrepareForJsonModule_MixedUnionWritesEachMemberBare — `string | {a:bigint}`: a string and an object are told
+// apart by their JSON kind, so neither is paired.
+func TestPrepareForJsonModule_MixedUnionWritesEachMemberBare(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	bigint := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	propA := &reflection.RunType{ID: "pa", Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("big")}
@@ -160,14 +144,8 @@ func TestPrepareForJsonModule_MixedUnionWrapsEveryMember(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{str, bigint, propA, obj, union}}
 	out := renderModuleDefault(t, dump, "prepareForJsonMutate")
 
-	// Object branch exists so string member MUST wrap too — every
-	// encoded value must be unambiguously [idx, value] on the wire.
-	if !strings.Contains(out, "v = [0, v]") {
-		t.Errorf("string member must wrap as [0, v] when object branch coexists; got:\n%s", out)
-	}
-	// Object branch still uses the flat envelope.
-	if !strings.Contains(out, "[-1, v]") {
-		t.Errorf("expected `[-1, v]` envelope for object branch; got:\n%s", out)
+	if strings.Contains(out, "v = [0, v]") || strings.Contains(out, "[-1, v]") {
+		t.Errorf("no member may be paired; got:\n%s", out)
 	}
 	// And the per-merged-prop transform must run on the object branch.
 	if !strings.Contains(out, "v.a.toString()") {
@@ -177,9 +155,8 @@ func TestPrepareForJsonModule_MixedUnionWrapsEveryMember(t *testing.T) {
 
 // TestPrepareForJsonModule_ConflictingPropSynthesizesSubUnion — when
 // two object members share a property name with different JSON
-// transforms ({a: bigint} | {a: Date}), the merged-prop encoder MUST
-// emit an inline validate dispatch + `[subIdx, value]` wrap on `v.a` so
-// the decoder can distinguish them.
+// transforms ({a: bigint} | {a: Date}), both written as a JSON string, the merged-prop encoder MUST emit an inline
+// dispatch and the `[subIdx, value]` pair on the second candidate so the decoder can tell them apart.
 func TestPrepareForJsonModule_ConflictingPropSynthesizesSubUnion(t *testing.T) {
 	bigint := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
@@ -195,13 +172,57 @@ func TestPrepareForJsonModule_ConflictingPropSynthesizesSubUnion(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{bigint, date, propABig, propADat, obj1, obj2, union}}
 	out := renderModuleDefault(t, dump, "prepareForJsonMutate")
 
-	if !strings.Contains(out, "v.a = [0, v.a]") {
-		t.Errorf("expected inline sub-union wrap `[0, v.a]` for conflicting prop; got:\n%s", out)
+	// Both write a JSON string: the first (bigint) stays bare, the Date is paired.
+	if strings.Contains(out, "v.a = [0, v.a]") {
+		t.Errorf("the first candidate must stay bare; got:\n%s", out)
 	}
 	if !strings.Contains(out, "v.a = [1, v.a]") {
 		t.Errorf("expected inline sub-union wrap `[1, v.a]` for conflicting prop; got:\n%s", out)
 	}
 	if !strings.Contains(out, "v.a.toString()") {
 		t.Errorf("expected bigint candidate prep on v.a; got:\n%s", out)
+	}
+}
+
+// TestRestoreFromJsonModule_CollidingMembersPairOnlyTheReadBack — `string | Date | number`: string and Date both write
+// a JSON string, so the Date, read back differently, is the `[1, value]` pair; string and number stay bare.
+func TestRestoreFromJsonModule_CollidingMembersPairOnlyTheReadBack(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	members := []*reflection.RunType{makeRef("str"), makeRef("dat"), makeRef("num")}
+	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: members, SafeUnionChildren: members}
+	dump := protocol.Dump{RunTypes: []*reflection.RunType{str, date, num, union}}
+
+	prepare := unionEntry(t, renderModule(t, dump, "prepareForJsonMutate"), "prepareForJsonMutate")
+	for _, want := range []string{"v = [1, v]"} {
+		if !strings.Contains(prepare, want) {
+			t.Errorf("prepare: want %q; got:\n%s", want, prepare)
+		}
+	}
+	if strings.Contains(prepare, "v = [0, v]") || strings.Contains(prepare, "v = [2, v]") {
+		t.Errorf("prepare: string and number must stay bare; got:\n%s", prepare)
+	}
+	restore := unionEntry(t, renderModule(t, dump, "restoreFromJsonMutate"), "restoreFromJsonMutate")
+	for _, want := range []string{"if (Array.isArray(v) && v.length === 2) {const dec0 = v[0]; let pw0 = v[1];if (dec0 === 1) {", "new Date("} {
+		if !strings.Contains(restore, want) {
+			t.Errorf("restore: want %q; got:\n%s", want, restore)
+		}
+	}
+	if strings.Contains(restore, "dec0 === 0") || strings.Contains(restore, "dec0 === 2") {
+		t.Errorf("restore: string and number must stay bare; got:\n%s", restore)
+	}
+}
+
+func TestClosesAtEnd(t *testing.T) {
+	for code, want := range map[string]bool{
+		"if (g) {a}":            true,
+		"if (g) {a} if (h) {b}": false,
+		"if (g) {a = '}';}":     true,
+		"if (g) {a} b;":         false,
+	} {
+		if got := closesAtEnd(code, strings.Index(code, "{")); got != want {
+			t.Errorf("closesAtEnd(%q) = %v, want %v", code, got, want)
+		}
 	}
 }

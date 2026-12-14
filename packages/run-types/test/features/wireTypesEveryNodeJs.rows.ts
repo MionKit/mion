@@ -203,7 +203,7 @@ export const looseWireRows: WireRow[] = [
   }),
   row<AbsentKeyIndex>({
     name: 'index of undefined beside a live index',
-    json: {clone: ['{"id":"a","other":[1,"o"]}'], compact: ['{"id":"a","other":[1,"o"]}']},
+    json: {clone: ['{"id":"a","other":"o"}'], compact: ['{"id":"a","other":"o"}']},
     samples: (): AbsentKeyIndex[] => [{id: 'a', xa: undefined, other: 'o'}],
     // A key the undefined index holds never reaches the wire.
     restored: {clone: () => [{id: 'a', other: 'o'}], compact: () => [{id: 'a', other: 'o'}]},

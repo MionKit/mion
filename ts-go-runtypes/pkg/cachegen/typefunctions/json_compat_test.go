@@ -71,11 +71,12 @@ func TestIsJsonCompatible(t *testing.T) {
 	// Union of compatibles; union with one non-compatible.
 	unionCompat := &reflection.RunType{ID: "uOK", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("num")}, SafeUnionChildren: []*reflection.RunType{makeRef("str"), makeRef("num")}}
 	unionMixed := &reflection.RunType{ID: "uMix", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("dat")}, SafeUnionChildren: []*reflection.RunType{makeRef("str"), makeRef("dat")}}
-	// Union of two OBJECT members: each is individually JSON-compatible, but the
-	// flat-union envelopes object members ([-1, …]) so the union does NOT round-
-	// trip raw — a Map/Set value-type containing it must NOT fast-path past the
-	// envelope (G5).
+	// Union of two OBJECT members, each JSON-compatible: merged into one bare object, the union round-trips raw.
 	unionObjs := &reflection.RunType{ID: "uObj", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objCompat"), makeRef("cls")}, SafeUnionChildren: []*reflection.RunType{makeRef("objCompat"), makeRef("cls")}}
+	// A named class is rebuilt on decode, so a union holding one does NOT round-trip raw: a Map/Set value type
+	// containing it must not fast-path past that decode (G5).
+	namedCls := &reflection.RunType{ID: "usr", Kind: reflection.KindClass, SubKind: reflection.SubKindNone, TypeName: "User", Children: []*reflection.RunType{makeRef("pa"), makeRef("pb")}}
+	unionNamed := &reflection.RunType{ID: "uUsr", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("usr"), makeRef("str")}, SafeUnionChildren: []*reflection.RunType{makeRef("usr"), makeRef("str")}}
 
 	// Class with all-compatible properties.
 	classCompat := &reflection.RunType{ID: "cls", Kind: reflection.KindClass, SubKind: reflection.SubKindNone, Children: []*reflection.RunType{makeRef("pa"), makeRef("pb")}}
@@ -97,7 +98,7 @@ func TestIsJsonCompatible(t *testing.T) {
 		arrStr, arrDate,
 		propA, propB, propBDate, objCompat, objMixed,
 		tmA, tmB, tmDate, tupleCompat, tupleMixed,
-		unionCompat, unionMixed, unionObjs,
+		unionCompat, unionMixed, unionObjs, namedCls, unionNamed,
 		classCompat,
 		propSelf, objSelf,
 		propFn, classWithFn,
@@ -141,7 +142,8 @@ func TestIsJsonCompatible(t *testing.T) {
 		{"tuple [string, Date]", tupleMixed, false},
 		{"union string | number", unionCompat, true},
 		{"union string | Date", unionMixed, false},
-		{"union of object members (envelopes)", unionObjs, false},
+		{"union of object members (merged bare)", unionObjs, true},
+		{"union holding a named class", unionNamed, false},
 		{"class with all-JSON props", classCompat, true},
 		{"class with function prop (function skipped)", classWithFn, true},
 		{"self-referential object literal", objSelf, true},

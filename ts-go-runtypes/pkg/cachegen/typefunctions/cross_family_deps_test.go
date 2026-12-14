@@ -169,7 +169,8 @@ func TestCrossFamilyDeps_CaptureIsByteIdentical(t *testing.T) {
 	// cross-family capture. Sub-union dispatch over the conflicting `a` slot
 	// uses the candidate validate lookups; the first candidate's own
 	// prepareForJson (a same-family `pj_big.fn` dep, non-noop because its inner
-	// `n` field is a bigint) transforms the surviving value. Keys are the opaque
+	// `n` field is a bigint) transforms the surviving value, paired `[0, …]` as both candidates write an object, the
+	// raw second one bare. Keys are the opaque
 	// per-family fnHashes (prepareForJson for the root + same-family child,
 	// validate for the discriminator lookups).
 	pjUni := operations.PlainHash("prepareForJsonMutate") + "_uni"
@@ -180,7 +181,7 @@ func TestCrossFamilyDeps_CaptureIsByteIdentical(t *testing.T) {
 		"{if ((typeof v.a === 'object' && v.a !== null && (" + itBig + "?.fn(v.a) ?? true))) " +
 		"{v.a = " + pjBig + ".fn(v.a);v.a = [0, v.a]} " +
 		"else if ((typeof v.a === 'object' && v.a !== null && (" + itDat + "?.fn(v.a) ?? true))) " +
-		"{v.a = [1, v.a]};v = [-1, v]} else { throw new Error(fuEncErr) } return v}"
+		"{};} else { throw new Error(fuEncErr) } return v}"
 	if !strings.Contains(out, wantBody) {
 		t.Errorf("expected the union validator body unchanged after capture:\nwant substring:\n%s\ngot module:\n%s", wantBody, out)
 	}

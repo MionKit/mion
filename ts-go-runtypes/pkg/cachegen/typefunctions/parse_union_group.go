@@ -784,6 +784,8 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 	groupable := make([]bool, len(members))
 	for i, member := range members {
 		keys[i], groupable[i] = baseShapeKey(member.Resolved, ctx, compactMode, false)
+		// A member read from another JSON kind (Date from a string) parses alone, under its wire kind.
+		groupable[i] = groupable[i] && member.Arm.class == decodeRaw
 	}
 
 	consumed := make([]bool, len(members))
@@ -891,7 +893,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 		}
 		probeMutate := strategy == parseStrategyMutate && hasMoreArms && canMutateInPlace(member.Resolved)
 		tryBlock := emitParseUnionTryArm(ctx, v, v, elVar, childRT.Code, member.Resolved, member.ClassName, checkMemberKeys, label, probeMutate)
-		if wireGuard := atomicWirePreGuard(member.Resolved, v); wireGuard != "" {
+		if wireGuard := memberWirePreGuard(member, v); wireGuard != "" {
 			arms.WriteString("if (" + wireGuard + ") {" + tryBlock + "}")
 		} else {
 			arms.WriteString(tryBlock)

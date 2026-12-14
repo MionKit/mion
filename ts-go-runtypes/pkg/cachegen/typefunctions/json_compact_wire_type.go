@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
@@ -159,46 +158,27 @@ func (g *CompactWireTypeGen) positionalText(w *typeprint.Walk, n *reflection.Run
 	return "[" + strings.Join(parts, ", ") + "]", nil
 }
 
-// Union reads the compact flat layout: a positional merged array, the envelope, or keyed object arms.
+// Union reads the compact flat layout: a positional merged array, or keyed object arms (wireUnionText).
+// An index signature member keeps every object member keyed, never its own positional module.
 func (g *CompactWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	layout := wireUnionOf(n, g.emit, wireCompact)
+	var objects []string
 	if layout.PositionalMerged {
 		merged, err := g.mergedPositionalText(w, layout)
 		if err != nil {
 			return "", err
 		}
-		if layout.AtomicNeedsTuple {
-			arms, err := wireAtomicArmsText(w, layout)
-			if err != nil {
-				return "", err
-			}
-			return strings.Join(append(arms, "[-1, "+merged+"]"), " | "), nil
-		}
-		arms, err := g.bareAtomicArms(w, layout)
+		objects = []string{merged}
+	} else {
+		var err error
+		objects, err = wireObjectArmsText(w, g.emit, layout, func(member FlatObject) (string, error) {
+			return typeprint.ObjectText(w, member.Resolved, wireShapeFunc(w, g.emit))
+		})
 		if err != nil {
 			return "", err
 		}
-		return strings.Join(schemadoc.SortArms(append(arms, merged)), " | "), nil
 	}
-	if layout.AtomicNeedsTuple {
-		return wireUnionEnvelopeText(w, g.emit, layout)
-	}
-	if len(layout.ObjectMembers) == 0 {
-		return typeprint.UnionText(w, n, typeprint.IsNonDataArm)
-	}
-	// An index signature member keeps every object member keyed, never its own positional module.
-	arms, err := g.bareAtomicArms(w, layout)
-	if err != nil {
-		return "", err
-	}
-	for _, member := range layout.ObjectMembers {
-		text, err := typeprint.ObjectText(w, member.Resolved, wireShapeFunc(w, g.emit))
-		if err != nil {
-			return "", err
-		}
-		arms = append(arms, text)
-	}
-	return strings.Join(schemadoc.SortArms(arms), " | "), nil
+	return wireUnionText(w, layout, objects)
 }
 
 func (g *CompactWireTypeGen) bareAtomicArms(w *typeprint.Walk, layout FlatLayout) ([]string, error) {

@@ -72,17 +72,15 @@ func TestDataOnlyUnion_AllStrippedStillThrows(t *testing.T) {
 	}
 }
 
-// Date | string | symbol must keep two members and reindex them gap-free
-// (Date=0, string=1); the dropped symbol must NOT leave a [2,…] arm.
+// string | symbol | Date must keep two members and reindex them gap-free (string=0, Date=1): the Date collides with
+// the bare string, so it is the `[1, v]` pair, never the `[2, v]` its original position would give.
 func TestDataOnlyUnion_ReindexesGapFree(t *testing.T) {
-	out := renderModule(t, unionDump(mkDate(), mkStr(), mkSym()), "prepareForJsonMutate")
-	for _, want := range []string{"[0, v]", "[1, v]"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("expected wire index fragment %s in reindexed union; got:\n%s", want, out)
-		}
+	out := renderModule(t, unionDump(mkStr(), mkSym(), mkDate()), "prepareForJsonMutate")
+	if !strings.Contains(out, "[1, v]") {
+		t.Errorf("expected wire index fragment [1, v] in reindexed union; got:\n%s", out)
 	}
-	if strings.Contains(out, "[2, v]") {
-		t.Errorf("dropped symbol (original index 2) must not leave a [2,…] arm; got:\n%s", out)
+	if strings.Contains(out, "[2, v]") || strings.Contains(out, "[0, v]") {
+		t.Errorf("only the reindexed Date may be paired; got:\n%s", out)
 	}
 }
 

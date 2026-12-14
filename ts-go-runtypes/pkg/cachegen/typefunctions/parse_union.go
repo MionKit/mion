@@ -25,10 +25,39 @@ func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	checkMemberKeys := ctx.ChecksUnionMemberKeys() && unionChecksMemberKeys(dataOnlyUnionMembers(rt, ctx), ctx)
-	if layout.AtomicNeedsTuple {
-		return emitEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
+	paired, bare := layout.splitByDiscriminator()
+	if len(paired.AtomicMembers) == 0 && len(paired.ObjectMembers) == 0 {
+		return emitNonEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
 	}
-	return emitNonEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
+	pairCode := emitEnvelopedUnionParse(ctx, v, paired, checkMemberKeys, strategy)
+	if pairCode.Type == CodeNS || (len(bare.AtomicMembers) == 0 && len(bare.ObjectMembers) == 0) {
+		return pairCode
+	}
+	// Every member writing an array is paired (needsDiscriminator), so an array is a pair.
+	bareCode := emitNonEnvelopedUnionParse(ctx, v, bare, checkMemberKeys, strategy)
+	if bareCode.Type == CodeNS {
+		return bareCode
+	}
+	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + pairCode.Code + "} else {" + bareCode.Code + "}", Type: CodeS}
+}
+
+// splitByDiscriminator splits the members into those written `[index, value]` and those written bare.
+func (layout FlatLayout) splitByDiscriminator() (paired, bare FlatLayout) {
+	paired, bare = layout, layout
+	paired.AtomicMembers, bare.AtomicMembers = nil, nil
+	for _, member := range layout.AtomicMembers {
+		if member.NeedsDiscriminator {
+			paired.AtomicMembers = append(paired.AtomicMembers, member)
+		} else {
+			bare.AtomicMembers = append(bare.AtomicMembers, member)
+		}
+	}
+	if layout.MergedNeedsDiscriminator {
+		bare.ObjectMembers = nil
+	} else {
+		paired.ObjectMembers = nil
+	}
+	return paired, bare
 }
 
 func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix string, strategy parseStrategy) (string, RTCode, bool) {
@@ -61,7 +90,7 @@ func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, srcExpr, dst, pr
 func collectParseSubWrapSlots(ctx *EmitContext, layout FlatLayout) []parseSubWrapSlot {
 	var subSlots []parseSubWrapSlot
 	for _, mp := range layout.MergedProps {
-		if !mp.NeedsSubWrap {
+		if !mp.hasCandidateDiscriminator() {
 			continue
 		}
 		candByID := make(map[string]int, len(mp.Candidates))
@@ -189,20 +218,9 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 		subSlots = slots
 	} else {
 		body.WriteString("if (!(" + unknownKeysObjectGuard(objVar) + ")) " + throwInvalidAt("object", objVar))
-		srcVar = objVar
-		subSlots = collectParseSubWrapSlots(ctx, layout)
-		if len(subSlots) > 0 {
-			if strategy != parseStrategyMutate {
-				// Avoid mutating the caller's v[1] while unwrapping.
-				srcVar = ctx.NextLocalVar("src")
-				body.WriteString("const " + srcVar + " = {..." + objVar + "};")
-			}
-			for _, slot := range subSlots {
-				accessor := propertyAccessor(objVar, slot.mp.Name, slot.mp.IsSafeName)
-				dst := propertyAccessor(srcVar, slot.mp.Name, slot.mp.IsSafeName)
-				body.WriteString(emitSubWrapUnwrap(ctx, slot, accessor, dst, namedPropertyPresenceTest(slot.mp.Name, objVar, accessor)))
-			}
-		}
+		var unwrapCode string
+		unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, objVar, layout, strategy)
+		body.WriteString(unwrapCode)
 	}
 
 	if len(layout.ObjectMembers) == 1 {
@@ -237,7 +255,28 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 	return body.String(), true
 }
 
-// Checks each declared sub-wrapped prop used member's candidate index (-1 means absent).
+// emitKeyedSubUnwrap unwraps each keyed merged prop written `[subIdx, value]` into srcVar, a copy unless mutating.
+func emitKeyedSubUnwrap(ctx *EmitContext, objVar string, layout FlatLayout, strategy parseStrategy) (code, srcVar string, subSlots []parseSubWrapSlot) {
+	srcVar = objVar
+	subSlots = collectParseSubWrapSlots(ctx, layout)
+	if len(subSlots) == 0 {
+		return "", srcVar, nil
+	}
+	var body strings.Builder
+	if strategy != parseStrategyMutate {
+		// Avoid mutating the caller's object while unwrapping.
+		srcVar = ctx.NextLocalVar("src")
+		body.WriteString("const " + srcVar + " = {..." + objVar + "};")
+	}
+	for _, slot := range subSlots {
+		accessor := propertyAccessor(objVar, slot.mp.Name, slot.mp.IsSafeName)
+		dst := propertyAccessor(srcVar, slot.mp.Name, slot.mp.IsSafeName)
+		body.WriteString(emitSubWrapUnwrap(ctx, slot, accessor, dst, namedPropertyPresenceTest(slot.mp.Name, objVar, accessor)))
+	}
+	return body.String(), srcVar, subSlots
+}
+
+// Checks each declared sub-wrapped prop used member's candidate index: -1 absent, -2 written bare.
 func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot, ctx *EmitContext) string {
 	if len(subSlots) == 0 {
 		return ""
@@ -254,6 +293,10 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 		}
 		expectedIdx, ok := slot.candByID[childID]
 		if !ok {
+			continue
+		}
+		if !slot.mp.Candidates[expectedIdx].NeedsDiscriminator {
+			checks = append(checks, slot.subVar+" < 0")
 			continue
 		}
 		checks = append(checks, "("+slot.subVar+" === -1 || "+slot.subVar+" === "+strconv.Itoa(expectedIdx)+")")
@@ -361,12 +404,17 @@ func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []Fla
 func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
 	if len(layout.AtomicMembers) == 0 && layout.HasDiscriminant {
 		srcVar, guard := v, "if (!("+unknownKeysObjectGuard(v)+")) "+throwInvalidAt("union", v)
+		var subSlots []parseSubWrapSlot
 		if layout.PositionalMerged {
-			unpackCode, unpacked, _ := emitUnpackPositionalMerged(ctx, v, layout, false)
-			srcVar = unpacked
+			unpackCode, unpacked, slots := emitUnpackPositionalMerged(ctx, v, layout, true)
+			srcVar, subSlots = unpacked, slots
 			guard = "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") " + throwInvalidAt("union", v) + unpackCode
+		} else {
+			var unwrapCode string
+			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
+			guard += unwrapCode
 		}
-		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, nil, checkMemberKeys, "", strategy)
+		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, subSlots, checkMemberKeys, "", strategy)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -384,22 +432,26 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 
 	if len(layout.ObjectMembers) > 0 {
 		srcVar := v
+		var subSlots []parseSubWrapSlot
 		if layout.PositionalMerged {
 			arms.WriteString("if (Array.isArray(" + v + ") && " + v + ".length === " + strconv.Itoa(len(layout.MergedProps)) + ") {")
-			unpackCode, unpackedVar, _ := emitUnpackPositionalMerged(ctx, v, layout, false)
+			unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, v, layout, true)
 			arms.WriteString(unpackCode)
-			srcVar = unpackedVar
+			srcVar, subSlots = unpackedVar, slots
 		} else {
 			arms.WriteString("if (" + unknownKeysObjectGuard(v) + ") {")
+			var unwrapCode string
+			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
+			arms.WriteString(unwrapCode)
 		}
 		if layout.HasDiscriminant {
-			discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, nil, checkMemberKeys, label, strategy)
+			discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, subSlots, checkMemberKeys, label, strategy)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			arms.WriteString(discCode)
 		} else {
-			objArms, ok := emitTryObjectMemberArms(ctx, v, srcVar, layout.ObjectMembers, nil, checkMemberKeys, label, strategy)
+			objArms, ok := emitTryObjectMemberArms(ctx, v, srcVar, layout.ObjectMembers, subSlots, checkMemberKeys, label, strategy)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
@@ -435,6 +487,18 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (s
 	}
 	guard, ok, _ := directBaseWireGuard(rt, ctx, v)
 	return guard, ok
+}
+
+// memberWirePreGuard is atomicWirePreGuard read off the wire: a member decoded from another JSON kind (Date from a
+// string) is guarded by that kind.
+func memberWirePreGuard(member FlatAtomic, v string) string {
+	if member.Arm.class == decodeRaw {
+		return atomicWirePreGuard(member.Resolved, v)
+	}
+	if guard := jsonKindsGuard(member.Arm.kinds, v); guard != "true" {
+		return guard
+	}
+	return ""
 }
 
 // Cheap wire-type pre-filter so non-matching values skip try/catch.
