@@ -23,6 +23,9 @@ primitive) and printed by the shared type printer (`ts-go-runtypes/pkg/typeprint
   for an intermediate value) is printed inline;
 - a position whose type cannot be resolved is a Go error at generation time, never `any` or `unknown`.
 
+The owner's Scope below narrowed this to the fallbacks that put a typed function on scriptc's dynamic tier; the
+rest of this Intent was not built (see What shipped).
+
 ## Scope (owner, 2026-12-14)
 
 Minimal change to adapt to scriptc, not a rewrite of the emitters. Touch only the annotations that put a function on
@@ -57,12 +60,12 @@ is not part of this todo. No new options, errors or wire changes.
 
 ## Direction
 
-- Give the type printer an entry point that prints one type reference for a body position (name or inline, per the
-  rules above). Emitters call it through the existing `tsAnn` marks; no emitter passes a literal type string.
+- Give the emitters an entry point that names one type reference for a body position (name narrowed per the rules
+  above), called through the existing `tsAnn` marks.
 - Replace only the fallback annotations named in Scope. Plain JS byte-identical (only TS spans change); typed output
   differences listed and explained.
-- Remove the `?: any` / `unknown` fallbacks in `tsannotate.go` and the emitters; each becomes a resolved type or a Go
-  error with a test.
+- Every typed-body position those fallbacks reached gets a resolved type, with a test. The fallbacks themselves stay
+  for loose bodies (decision below).
 - Builds on the wire-shape model (merged) and the capability profile.
 
 ## Architectural decisions
@@ -72,7 +75,7 @@ to the orchestrator as it is taken, for the owner, and recorded in this spec.
 
 ## Done when
 
-- No `any` / `unknown` annotation in typed bodies; the Map decoder case builds `--strict --tier static-only`.
+- No `any` fallback on a typed body's context-fn param; the Map decoder case builds `--strict --tier static-only`.
 - Plain JS byte-identical; strict pins only go down; the typed emit soak passes.
 - simplify-docs and simplify-comments passes, each its own commit.
 
@@ -84,7 +87,7 @@ function (`ctxFnN`) takes a walker local no emitter typed, so `tsannotate` write
 1. Map clone decoder (`rjs`): `me0`.
 2. Typed Map parse (`prs` / `prst`): `me0`, `mk0`, `mv0`.
 3. Typed union parse, object arm (`prs` / `prst`): `obj0`.
-4. Typed-input Map validate (`val`, `verr`): `val0`, and `k0`, which today falls to the `k*` is `string` guess.
+4. Typed-input Map validate (`val`): `val0`, and `k0`, which today falls to the `k*` is `string` guess.
 
 Fix: each local registers its type through the walker's per-local type hook, named from the same wire model as the
 `W_` / `T_` declarations and narrowed by position: `me0: W_<map>[number]`, `mk0` / `mv0`: `[number][0]` / `[1]`,
@@ -107,7 +110,10 @@ Decisions (owner-approved):
 - The four sites type their locals as planned: `setWireLocalType` / `setTypeLocal` in `typed_wire.go`. Context-fn
   params they cover print required (`me0: W_x[number]`), no longer `?: any`.
 - Restore union arms were left as they are: no probe hoisted one of their locals.
-- Rest-tuple validate: the rest read is `(v[i] as T_<item>)` in `val` and `verr`. A heterogeneous rest tuple cannot
+- `verr` Map bodies never hoist a key or value fn (an errors child is a statement, and only a returned block is
+  hoisted), so only `val` types `k0` / `val0`.
+- Rest-tuple validate: under typed input, the rest read is `(v[i] as T_<item>)` in `val` and `verr`; a plain
+  validator takes `v: unknown` and keeps the bare read. A heterogeneous rest tuple cannot
   build strict today (scriptc refuses it with SC2001, its known bug 13), so the resolver test pins the cast instead.
 - `buildStrict` now compiles against the package as its tarball ships it, so pure fns get their typed bodies from
   `src`; before, they fell to `?: any` in the test only.
