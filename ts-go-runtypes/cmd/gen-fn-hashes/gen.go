@@ -201,8 +201,15 @@ func Generate() string {
 	out.WriteString("}\n")
 	out.WriteString("\n")
 
-	out.WriteString("export const FN_HASHES = {\n")
-	for _, entry := range collectEntries() {
+	entries := collectEntries()
+	// A declared entry type lets scriptc read every row in place; an `as const` row would be copied on each read.
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = "\n  | " + jsStr(entry.fnKey)
+	}
+	out.WriteString("export type FnHashName =" + strings.Join(names, "") + ";\n\n")
+	out.WriteString("export const FN_HASHES: Readonly<Record<FnHashName, FnHashEntry>> = {\n")
+	for _, entry := range entries {
 		fields := []string{"axis: " + jsStr(entry.axis)}
 		if entry.defaultVariant != "" {
 			fields = append(fields, "defaultVariant: "+jsStr(entry.defaultVariant))
@@ -213,7 +220,7 @@ func Generate() string {
 		fields = append(fields, "variants: "+renderVariants(entry.variants))
 		out.WriteString(fmt.Sprintf("  %s: {%s},\n", tsKey(entry.fnKey), strings.Join(fields, ", ")))
 	}
-	out.WriteString("} as const satisfies Record<string, FnHashEntry>;\n")
+	out.WriteString("};\n")
 	out.WriteString("\n")
 
 	out.WriteString("/** Emitted family tag → the fn key that names it in a marker. The two are\n")
