@@ -63,6 +63,8 @@ const firstAny = {a: 1} as any;
 const firstUnknown = [1, 'a'] as unknown;
 
 type TemplateIndex = {id?: string; [key: `x${string}`]: number};
+type UnknownPropUnion = {a: unknown; k: string} | {b: string};
+const droppedKeyUnion = () => [{a: 1, k: 'x'}, {k: 'y'}, {b: 'z'}] as UnknownPropUnion[];
 type AbsentKeyIndex = {id: string; [key: `x${string}`]: undefined; [key: string]: string | undefined};
 
 // A root with no data has no wire: its factories throw. Where a typed signature names it, its W_ prints `null` until
@@ -172,6 +174,18 @@ export const looseWireRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<AnyProp>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<AnyProp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<UnknownPropUnion>({
+    name: 'required unknown prop in a union member',
+    samples: (): UnknownPropUnion[] => [{a: 1, k: 'x'}, {a: undefined, k: 'y'}, {b: 'z'}],
+    // The union's decoders pass the parsed object through: unlike a plain object, the dropped key stays gone.
+    restored: {clone: () => droppedKeyUnion(), compact: () => droppedKeyUnion()},
+    ids: [getRunTypeId<UnknownPropUnion>(), getRunTypeId({b: 'z'} as UnknownPropUnion)],
+    clone: [createPrepareForJsonFn<UnknownPropUnion>(), createRestoreFromJsonFn<UnknownPropUnion>()],
+    compact: [
+      createPrepareForJsonFn<UnknownPropUnion>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<UnknownPropUnion>(undefined, {strategy: 'compact'}),
     ],
   }),
   row<AbsentKeyIndex>({
@@ -436,6 +450,10 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'required undefined prop in a keyed object': [
     createPrepareForJsonFn<KeyedUndefined>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<KeyedUndefined>(undefined, {strategy: 'mutate'}),
+  ],
+  'required unknown prop in a union member': [
+    createPrepareForJsonFn<UnknownPropUnion>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<UnknownPropUnion>(undefined, {strategy: 'mutate'}),
   ],
   'required unknown prop': [
     createPrepareForJsonFn<UnknownProp>(undefined, {strategy: 'mutate'}),

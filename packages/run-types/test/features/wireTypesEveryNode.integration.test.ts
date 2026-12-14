@@ -51,6 +51,7 @@ const NO_SHAPE_CHECK: Record<string, string> = {
 const SHAPE_WIDER: Record<string, string> = {
   'tuple with optional slots': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
   'tuple with a rest': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
+  'required unknown prop in a union member': 'JSONShape adds the wrapped union arms: a type can not tell what unknown holds',
 };
 
 // Rows whose JSON text is not checked against W_ / C_ on Node, each with its reason.
