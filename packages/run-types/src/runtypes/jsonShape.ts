@@ -356,22 +356,18 @@ type JSONShapeDataKeys<O> = keyof O extends infer K
 
 type JSONShapeIndexKeys<T> = keyof T extends infer K
   ? K extends keyof T
-    ? K extends symbol
-      ? never
-      : JSONShapeIsIndexKey<K> extends true
-        ? K
-        : never
+    ? JSONShapeIsIndexKey<K> extends true
+      ? K
+      : never
     : never
   : never;
-
-/** TS checks an optional field's `T | undefined` against a string index. **/
-type JSONShapeOptionalUndefined<T, K extends keyof T> = JSONShapeNoKeys extends Pick<T, K> ? undefined : never;
 
 /** Every declared field's wire: TS checks each field against a string index (shape.go WidenFieldValues). **/
 type JSONShapeFieldWires<T, Depth extends number> = {
   [K in keyof T as JSONShapeFieldKey<T, K> extends 'drop' ? never : K]-?:
     | JSONShape<JSONShapePropValue<T, K>, _JSONShapeDepth[Depth]>
-    | JSONShapeOptionalUndefined<T, K>;
+    // TS checks an optional field's `T | undefined` against a string index.
+    | (JSONShapeNoKeys extends Pick<T, K> ? undefined : never);
 } extends infer F
   ? F[keyof F]
   : never;

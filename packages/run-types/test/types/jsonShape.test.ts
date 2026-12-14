@@ -12,13 +12,13 @@
 // assignment pins cover the looser one-way claims.
 
 import {describe, expect, test} from 'vitest';
-import type {JSONShape} from '../../src/index.ts';
+import {createPrepareForJsonFn, type JSONShape} from '../../src/index.ts';
 import * as TF from '../../src/formats/index.ts';
 
 type Equals<A, B> = (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
 type Expect<C extends true> = C;
-/** Mutual assignability, for a wire spelled through intersections that Equals reads as a different type. **/
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+/** Mutual assignability, for a wire spelled through intersections or envelopes that Equals reads as another type. **/
+type Same<A, B> = 0 extends 1 & A ? false : [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 describe('JSONShape<T> — type-only assertions', () => {
   test('assertion bodies are referenced (no runtime work here)', () => {
@@ -228,3 +228,17 @@ function assertionsObjectsAndBrands() {
   const circularValue: _circular = {value: '2026-01-01T00:00:00.000Z'};
   return [modifiers, circularValue] as unknown as [_id, _total, _placed, _tags, _noMethod, _email, _emailField];
 }
+
+describe('createPrepareForJsonFn return types', () => {
+  type Dated = {at: Date};
+  const clonePrepare = createPrepareForJsonFn<Dated>();
+  const compactPrepare = createPrepareForJsonFn<Dated>(undefined, {strategy: 'compact'});
+  // The clone prepare's value is the JSONShape; the compact one has no library-level spelling, so it is unknown.
+  type _clone = Expect<Equals<ReturnType<typeof clonePrepare>, JSONShape<Dated>>>;
+  type _compact = Expect<Equals<ReturnType<typeof compactPrepare>, unknown>>;
+  test('the clone prepare writes the JSONShape', () => {
+    const typed: [_clone, _compact] = [true, true];
+    expect(typed).toEqual([true, true]);
+    expect(clonePrepare({at: new Date(0)})).toEqual({at: '1970-01-01T00:00:00.000Z'});
+  });
+});

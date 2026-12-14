@@ -145,10 +145,10 @@ func (g *CloneWireTypeGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (strin
 }
 
 func (g *CloneWireTypeGen) Array(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return wireArrayText(w, g.emit, n)
+	return wireArrayText(w, n)
 }
 
-func wireArrayText(w *typeprint.Walk, emit *EmitContext, n *reflection.RunType) (string, error) {
+func wireArrayText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	itemText, err := wireSlotText(w, n.Child, false)
 	if err != nil {
 		return "", err
@@ -264,7 +264,7 @@ func (g *CloneWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (stri
 // wireUnionEnvelopeText prints a keyed flat layout the encoder wraps, object members merged under index -1.
 // An arm's value sits in an array slot, so `undefined` there is `null`.
 func wireUnionEnvelopeText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout) (string, error) {
-	arms, err := wireAtomicArmsText(w, emit, layout)
+	arms, err := wireAtomicArmsText(w, layout)
 	if err != nil {
 		return "", err
 	}
@@ -275,7 +275,7 @@ func wireUnionEnvelopeText(w *typeprint.Walk, emit *EmitContext, layout FlatLayo
 			if !prop.IsSafeName {
 				key = schemadoc.QuoteSingle(prop.Name)
 			}
-			valueText, err := wireMergedPropText(w, emit, prop)
+			valueText, err := wireMergedPropText(w, prop)
 			if err != nil {
 				return "", err
 			}
@@ -294,7 +294,7 @@ func wireUnionEnvelopeText(w *typeprint.Walk, emit *EmitContext, layout FlatLayo
 }
 
 // wireAtomicArmsText prints each enveloped atomic member as its `[index, value]` arm.
-func wireAtomicArmsText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout) ([]string, error) {
+func wireAtomicArmsText(w *typeprint.Walk, layout FlatLayout) ([]string, error) {
 	arms := make([]string, 0, len(layout.AtomicMembers)+1)
 	for _, atomic := range layout.AtomicMembers {
 		atomText, err := wireSlotText(w, atomic.Resolved, false)
@@ -307,7 +307,7 @@ func wireAtomicArmsText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout)
 }
 
 // wireMergedPropText always has a candidate: buildFlatLayout opens a merged property only with a resolved one.
-func wireMergedPropText(w *typeprint.Walk, emit *EmitContext, prop FlatMergedProp) (string, error) {
+func wireMergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) {
 	var arms []string
 	for subIndex, candidate := range prop.Candidates {
 		if !prop.NeedsSubWrap {

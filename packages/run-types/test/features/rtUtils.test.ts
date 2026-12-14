@@ -7,7 +7,13 @@
 
 import {describe, it, expect} from 'vitest';
 import {getRTFnCaches, getRTUtils, entryCode, buildFactoryFromCode} from '../../src/runtypes/rtUtils.ts';
-import type {TypesFunctionsCache, PureFunctionsCache, RunType, CompiledTypeFn} from '../../src/runtypes/types.ts';
+import type {
+  TypesFunctionsCache,
+  PureFunctionsCache,
+  RunType,
+  CompiledTypeFn,
+  InitializedTypeFn,
+} from '../../src/runtypes/types.ts';
 
 const {rtFnsCache, pureFnsCache} = getRTFnCaches() as {rtFnsCache: TypesFunctionsCache; pureFnsCache: PureFunctionsCache};
 
@@ -299,27 +305,29 @@ describe('rtUtils.getRT — a dependency cycle', () => {
       createRTFn,
     }) as unknown as CompiledTypeFn;
 
+  type NumberFn = (v: number) => number;
+
   // A scriptc binary's typed getRT() hands B a copy of A, frozen with the fn A held mid-factory.
   it('a fn taken while its factory runs forwards to the real fn once that factory returns', () => {
     utils.addToRTCache(
       cycleEntry('cycleProbeA', (utl) => {
-        const b = utl.getRT<(v: number) => number>('cycleProbeB')!;
-        return (v) => (v > 0 ? b.fn(v - 1) : 100);
+        const entryB = utl.getRT<NumberFn>('cycleProbeB') as InitializedTypeFn<NumberFn>;
+        return (v) => (v > 0 ? entryB.fn(v - 1) : 100);
       })
     );
     utils.addToRTCache(
       cycleEntry('cycleProbeB', (utl) => {
-        const aFnCopy = utl.getRT<(v: number) => number>('cycleProbeA')!.fn;
+        const aFnCopy = (utl.getRT<NumberFn>('cycleProbeA') as InitializedTypeFn<NumberFn>).fn;
         return (v) => aFnCopy(v) + 1;
       })
     );
-    expect(utils.getRT<(v: number) => number>('cycleProbeA')!.fn(2)).toBe(102);
+    expect((utils.getRT<NumberFn>('cycleProbeA') as InitializedTypeFn<NumberFn>).fn(2)).toBe(102);
   });
 
   it('a call while the factory still runs throws', () => {
     utils.addToRTCache(
       cycleEntry('cycleProbeC', (utl) => {
-        utl.getRT<(v: number) => number>('cycleProbeC')!.fn(1);
+        (utl.getRT<NumberFn>('cycleProbeC') as InitializedTypeFn<NumberFn>).fn(1);
         return (v) => v;
       })
     );
