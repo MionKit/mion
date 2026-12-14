@@ -914,9 +914,10 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 				exclusion, _ := layout.atomicExclusion(v)
 				discV, typeofV := v, v
 				if !isSimpleIdentifier(v) {
-					// A cast read like `(v as T_p).next` never narrows: scriptc refuses its `typeof` over several arms
-					// unless cast to `object | null`, and its tag read takes a TS-only `!`.
-					typeofV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as object | null)")
+					// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
+					if ctx.Profile().CastsTypeofOperand() {
+						typeofV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as object | null)")
+					}
 					if !strings.HasSuffix(TsText(v), "!") {
 						discV += ctx.walker.tsAnn("!")
 					}
