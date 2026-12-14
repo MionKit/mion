@@ -63,7 +63,7 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 	return false
 }
 
-// placeholderRefs types a fixedTuples root tuple's encoder input and wire with `null |` on each BatchNull slot
+// placeholderRefs types a fixedTuples root tuple's encoder input and wires with `null |` on each BatchNull slot
 // (wireTupleSlot), so a typed encoder takes the batch placeholder as is. Plain refs for any other root.
 func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	refs := refsOf(rt.ID)
@@ -83,7 +83,8 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	for i, slot := range tuple.Slots {
 		member := slot.Member
 		input := TypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
-		wire := WireTypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
+		// %X stands for the wire's own name, W_<id> or C_<id>: both index the same slots.
+		wire := "%X[" + strconv.Itoa(i) + "]"
 		takesNull := slot.BatchNull
 		if takesNull {
 			placeholders = true
@@ -108,7 +109,9 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 		return refs
 	}
 	refs.input = "[" + strings.Join(inputs, ", ") + "]"
-	refs.wire = "[" + strings.Join(wires, ", ") + "]"
+	wire := "[" + strings.Join(wires, ", ") + "]"
+	refs.wire = strings.ReplaceAll(wire, "%X", WireTypeRef(rt.ID))
+	refs.compact = strings.ReplaceAll(wire, "%X", CompactTypeRef(rt.ID))
 	return refs
 }
 

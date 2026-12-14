@@ -414,6 +414,10 @@ const (
 	WireTypeRefPrefix = "W_"
 	// WireTypeModuleDir is the subdirectory of the JSON wire type modules, one per type id (emitMode ts).
 	WireTypeModuleDir = "w"
+	// CompactTypeRefPrefix names a compact JSON wire type module's export, `C_<typeId>` (emitMode ts).
+	CompactTypeRefPrefix = "C_"
+	// CompactTypeModuleDir is the subdirectory of the compact JSON wire type modules, one per type id (emitMode ts).
+	CompactTypeModuleDir = "c"
 	// ClassDataRefPrefix names a registered class's data type module export, `D_<typeId>` (target scriptc).
 	ClassDataRefPrefix = "D_"
 	// ClassDataModuleDir is the subdirectory of the registered classes' data type modules (target scriptc).

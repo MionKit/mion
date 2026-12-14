@@ -89,7 +89,8 @@ func TestKeyLookupType(t *testing.T) {
 		"prs|I":  "(v: W_abc1234) => T_abc1234",
 		"csr":    "(v: T_abc1234) => string | null",
 		"jsc":    "() => JsonSchemaDoc",
-		"cj":     "(v: any, ...rest: any[]) => unknown",
+		"cj":     "(v: T_abc1234) => C_abc1234",
+		"cjr|I":  "(v: C_abc1234) => T_abc1234",
 	}
 	seen := map[string]bool{}
 	for _, variant := range operations.AllFnVariants() {
@@ -377,23 +378,32 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	}
 }
 
-// Compact writes objects as positional arrays, so a placeholder there never casts to the clone wire W_<id>.
-func TestFixedTuplesNullPlaceholder_CompactSkipsCloneWireCast(t *testing.T) {
+// A compact walk casts to the compact wire C_<id>, never the clone W_<id>; a plain compact decode reads no wire type.
+func TestWireTypeRefOf_FollowsTheWalkWireForm(t *testing.T) {
 	pos1 := 1
 	objRT := &reflection.RunType{ID: "ob1", Kind: reflection.KindObjectLiteral}
 	restMember := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: objRT}
 	tupleRT := &reflection.RunType{ID: "tup1", Kind: reflection.KindTuple, Children: []*reflection.RunType{restMember}}
-	for _, emitter := range []Emitter{CompactForJsonEmitter{}, CompactFromJsonEmitter{}} {
-		walker := NewWalker(tupleRT, "fn_tup1", emitter)
+	for _, row := range []struct {
+		tag        string
+		emitter    Emitter
+		typedInput bool
+		want       string
+	}{
+		{"pjs", PrepareForJsonCloneEmitter{}, false, "W_ob1"},
+		{"cj", CompactForJsonEmitter{}, false, "C_ob1"},
+		{"cjr", CompactFromJsonEmitter{}, false, ""},
+		{"cjr", CompactFromJsonEmitter{}, true, "C_ob1"},
+	} {
+		walker := NewWalker(tupleRT, "fn_tup1", row.emitter)
+		walker.FamilyTag = row.tag
+		walker.VariantOptions = map[string]bool{constants.TypedInputOption: row.typedInput}
 		walker.RefTable = map[string]*reflection.RunType{"ob1": objRT, "tup1": tupleRT}
 		walker.Typed = true
 		walker.FixedTuples = true
 		ctx := &EmitContext{walker: walker}
-		if got := wireTypeRefOf(objRT, ctx); got != "" {
-			t.Errorf("%T: wireTypeRefOf = %q, want none", emitter, got)
-		}
-		if got := TsText(asWire(objRT, "x", ctx)); got != "x" {
-			t.Errorf("%T: asWire = %q, want the bare expression", emitter, got)
+		if got := wireTypeRefOf(objRT, ctx); got != row.want {
+			t.Errorf("%s typedInput=%v: wireTypeRefOf = %q, want %q", row.tag, row.typedInput, got, row.want)
 		}
 	}
 }

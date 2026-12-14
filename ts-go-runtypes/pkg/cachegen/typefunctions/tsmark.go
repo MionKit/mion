@@ -59,6 +59,11 @@ func WireTypeRef(typeID string) string {
 	return constants.WireTypeRefPrefix + typeID
 }
 
+// CompactTypeRef is the name a typed module gives the compact JSON wire type of runtype id.
+func CompactTypeRef(typeID string) string {
+	return constants.CompactTypeRefPrefix + typeID
+}
+
 // TypeRefsIn lists the type ids a typed entry's text names: its own, its deps', and any inlined T_<id> locals.
 func TypeRefsIn(key string, deps []string, text string) []string {
 	ids := prefixedRefsIn(text, constants.TypeRefPrefix)
@@ -74,6 +79,11 @@ func TypeRefsIn(key string, deps []string, text string) []string {
 // WireTypeRefsIn lists the type ids whose JSON wire type `W_<id>` text names as a standalone identifier.
 func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
+}
+
+// CompactTypeRefsIn lists the type ids whose compact JSON wire type `C_<id>` text names as a standalone identifier.
+func CompactTypeRefsIn(text string) []string {
+	return prefixedRefsIn(text, constants.CompactTypeRefPrefix)
 }
 
 func prefixedRefsIn(text, prefix string) []string {
@@ -116,8 +126,8 @@ func spellsIdentifier(text, name string) bool {
 	}
 }
 
-// tsSignature is one family's typed fn shape; `%T` stands for the root's TypeRef, `%W` for WireTypeRef, and an encoder's
-// `%I` / `%O` for its input and wire (typeRefs).
+// tsSignature is one family's typed fn shape; `%T` stands for the root's TypeRef, `%W` / `%C` for its WireTypeRef /
+// CompactTypeRef, and an encoder's `%I` / `%O` / `%P` for its input, clone wire and compact wire (typeRefs).
 type tsSignature struct {
 	// params is the outer parameter list, as callers see the fn.
 	params string
@@ -143,15 +153,17 @@ var (
 		innerArgs: []string{"%T", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
 		result:    "RTValidationError[]",
 	}
-	sigSameType     = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
-	sigToJson       = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "unknown"}
-	sigToJsonClone  = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "%O"}
-	sigFromJson     = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
-	sigFromWire     = tsSignature{params: "(v: %W)", innerArgs: []string{"%W"}, result: "%T"}
-	sigEncoder      = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "string | undefined"}
-	sigEncoderLoose = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
-	sigDecoder      = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
-	sigDecoderLoose = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
+	sigSameType      = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
+	sigToJson        = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "unknown"}
+	sigToJsonClone   = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "%O"}
+	sigToJsonCompact = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "%P"}
+	sigFromJson      = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
+	sigFromWire      = tsSignature{params: "(v: %W)", innerArgs: []string{"%W"}, result: "%T"}
+	sigFromCompact   = tsSignature{params: "(v: %C)", innerArgs: []string{"%C"}, result: "%T"}
+	sigEncoder       = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "string | undefined"}
+	sigEncoderLoose  = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
+	sigDecoder       = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
+	sigDecoderLoose  = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
 	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
 	// recursive-json-union-literal keeps it loose.
 	sigJsonSchema = tsSignature{params: "()", innerArgs: []string{"?undefined"}, result: "JsonSchemaDoc", loose: typedOutput.LooseJsonSchemaBuilder()}
@@ -163,10 +175,10 @@ var familySignatures = map[string]tsSignature{
 	"val": sigValidate, "vst": sigValidate, "vuk": sigValidate,
 	"verr": sigErrors, "vest": sigErrors, "veuk": sigErrors,
 	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "fmt": sigSameType,
-	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
+	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJsonCompact,
 	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
-	"jeCL": sigEncoder, "jeMU": sigEncoderLoose, "jeCO": sigEncoderLoose,
-	"jdCL": sigDecoder, "jdMU": sigDecoderLoose, "jdCO": sigDecoderLoose,
+	"jeCL": sigEncoder, "jeMU": sigEncoderLoose, "jeCO": sigEncoder,
+	"jdCL": sigDecoder, "jdMU": sigDecoderLoose, "jdCO": sigDecoder,
 	"jsc": sigJsonSchema,
 	"csr": sigClassName,
 	"prs": sigFromJson, "prst": sigFromJson, "pruk": sigFromJson,
@@ -174,7 +186,7 @@ var familySignatures = map[string]tsSignature{
 	"prc": sigFromJson, "prck": sigFromJson,
 	"jpCL": sigDecoder, "jpCLS": sigDecoder, "jpCLU": sigDecoder,
 	"jpMU": sigDecoderLoose, "jpMUS": sigDecoderLoose, "jpMUU": sigDecoderLoose,
-	"jpCO": sigDecoderLoose, "jpCOU": sigDecoderLoose,
+	"jpCO": sigDecoder, "jpCOU": sigDecoder,
 }
 
 func signatureFor(tag string) (tsSignature, bool) {
@@ -191,21 +203,24 @@ func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
 			return sigErrorsTyped, true
 		case "rjs", "prs", "prst", "pruk":
 			return sigFromWire, true
+		case "cjr", "prc", "prck":
+			return sigFromCompact, true
 		}
 	}
 	return signatureFor(tag)
 }
 
-// typeRefs fills a signature's placeholders: an encoder's input and wire differ from T_<id> / W_<id> only under
-// fixedTuples, where a root tuple slot takes a batch `null` placeholder (placeholderRefs).
+// typeRefs fills a signature's placeholders: an encoder's input and wires differ from T_<id> / W_<id> / C_<id> only
+// under fixedTuples, where a root tuple slot takes a batch `null` placeholder (placeholderRefs).
 type typeRefs struct {
-	id    string
-	input string
-	wire  string
+	id      string
+	input   string
+	wire    string
+	compact string
 }
 
 func refsOf(typeID string) typeRefs {
-	return typeRefs{id: typeID, input: TypeRef(typeID), wire: WireTypeRef(typeID)}
+	return typeRefs{id: typeID, input: TypeRef(typeID), wire: WireTypeRef(typeID), compact: CompactTypeRef(typeID)}
 }
 
 func withType(text, typeID string) string {
@@ -215,7 +230,9 @@ func withType(text, typeID string) string {
 func withRefs(text string, refs typeRefs) string {
 	text = strings.ReplaceAll(text, "%T", TypeRef(refs.id))
 	text = strings.ReplaceAll(text, "%W", WireTypeRef(refs.id))
+	text = strings.ReplaceAll(text, "%C", CompactTypeRef(refs.id))
 	text = strings.ReplaceAll(text, "%I", refs.input)
+	text = strings.ReplaceAll(text, "%P", refs.compact)
 	return strings.ReplaceAll(text, "%O", refs.wire)
 }
 
@@ -311,10 +328,9 @@ func keyFamily(key string) (tag, typeID string, typedInput bool) {
 	return tag, key[operations.FnHashLen+1:], slices.Contains(variant.Options, constants.TypedInputOption)
 }
 
-// looseLookupTags are the mutate and compact families, whose dep lookups stay untyped until their own wire work lands.
+// looseLookupTags are the mutate families: their in-place wire has no type to look a dep up by.
 var looseLookupTags = map[string]bool{
-	"pj": true, "cj": true, "jeMU": true, "jeCO": true, "jdMU": true, "jdCO": true,
-	"jpMU": true, "jpMUS": true, "jpMUU": true, "jpCO": true, "jpCOU": true,
+	"pj": true, "jeMU": true, "jdMU": true, "jpMU": true, "jpMUS": true, "jpMUU": true,
 }
 
 // Untyped `pth` / `er` (typed-array-copied-into-untyped-call; guards: overrides, validationErrorPaths, nested_order bench).
@@ -352,10 +368,26 @@ func NeverWireLookupType(key string) string {
 	tag, typeID, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
 	rest, readsWire := strings.CutPrefix(sig.params, "(v: %W")
+	if !readsWire {
+		rest, readsWire = strings.CutPrefix(sig.params, "(v: %C")
+	}
 	if !ok || !readsWire {
 		return KeyLookupType(key)
 	}
 	return withRefs("(v: unknown"+rest+" => "+sig.result, refsOf(typeID))
+}
+
+// compactWireTags are the families that read or write the compact wire, so their wire type is C_<id>.
+var compactWireTags = map[string]bool{
+	"cj": true, "cjr": true, "prc": true, "prck": true, "jeCO": true, "jdCO": true, "jpCO": true, "jpCOU": true,
+}
+
+// familyWireForm is the wire family tag reads or writes.
+func familyWireForm(tag string) wireForm {
+	if compactWireTags[tag] {
+		return wireCompact
+	}
+	return wireKeyed
 }
 
 // KeyTypeID is the runtype id a `<fnHash>_<typeId>` cache key names, empty for any other key.

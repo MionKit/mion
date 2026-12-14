@@ -12,7 +12,11 @@ func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout,
 	if !ctx.Profile().TypedUnionArms() || ctx.ChecksUnionMemberKeys() {
 		return FlatLayout{}, false
 	}
-	layout := wireUnionOf(rt, ctx, wireKeyed)
+	layout := wireUnionOf(rt, ctx, ctx.wireForm())
+	// The compact wire merges object members into one record or array, so no member arm reads its own shape.
+	if ctx.wireForm() == wireCompact && len(layout.ObjectMembers) > 0 {
+		return FlatLayout{}, false
+	}
 	layout.reportUndiscriminatedScriptcUnion(rt, ctx)
 	if !layout.typedObjectArms(ctx) || (len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0) {
 		return FlatLayout{}, false

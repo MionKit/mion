@@ -164,7 +164,7 @@ func emitLiteralPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 	case litBigInt:
 		cast := ""
 		if rt != nil && rt.ID != "" && ctx != nil && ctx.walker != nil {
-			cast = ctx.walker.tsAnn(" as " + WireTypeRef(rt.ID))
+			cast = ctx.walker.tsAnn(" as " + ctx.wireTypeRef(rt.ID))
 		}
 		return RTCode{Code: v + ".toString()" + cast, Type: CodeE}
 	case litSymbol:
@@ -296,8 +296,8 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 		return ""
 	}
 	switch ctx.walker.FamilyTag {
-	case "pjs":
-		return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
+	case "pjs", "cj":
+		return ctx.walker.tsAnn(": " + ctx.wireTypeRef(rt.ID))
 	case "ruk", "ruks", "rukr":
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
 		if hasOptionalReadonlyProp(rt, ctx) {
@@ -314,8 +314,8 @@ func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
 		return ""
 	}
 	switch ctx.walker.FamilyTag {
-	case "pjs":
-		return ctx.walker.tsAnn(" as unknown as " + WireTypeRef(rt.ID))
+	case "pjs", "cj":
+		return ctx.walker.tsAnn(" as unknown as " + ctx.wireTypeRef(rt.ID))
 	case "ruk", "ruks", "rukr":
 		if hasOptionalReadonlyProp(rt, ctx) {
 			return ""
@@ -824,7 +824,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			memberExpr = "null"
 		} else {
 			memberV := v
-			if m.Resolved != nil && m.Resolved.ID != "" && m.Resolved.Kind != reflection.KindUndefined && ctx.walker != nil && ctx.walker.FamilyTag == "pjs" && !ctx.walker.useLooseInner() {
+			if m.Resolved != nil && m.Resolved.ID != "" && m.Resolved.Kind != reflection.KindUndefined && ctx.walker != nil && ctx.walker.typedEncode() {
 				memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+TypeRef(m.Resolved.ID)+")")
 			}
 			var ok bool
@@ -836,8 +836,8 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 		resultExpr := memberExpr
 		if layout.AtomicNeedsTuple {
 			cast := ""
-			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.FamilyTag == "pjs" && !ctx.walker.useLooseInner() {
-				cast = ctx.walker.tsAnn(" as " + WireTypeRef(rt.ID))
+			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.typedEncode() {
+				cast = ctx.walker.tsAnn(" as " + ctx.wireTypeRef(rt.ID))
 			}
 			resultExpr = "[" + strconv.Itoa(m.OriginalIndex) + "," + memberExpr + "]" + cast
 		}
@@ -853,8 +853,8 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 				return objLit
 			}
 			cast := ""
-			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.FamilyTag == "pjs" && !ctx.walker.useLooseInner() {
-				cast = ctx.walker.tsAnn(" as " + WireTypeRef(rt.ID))
+			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.typedEncode() {
+				cast = ctx.walker.tsAnn(" as " + ctx.wireTypeRef(rt.ID))
 			}
 			return "[-1, " + objLit + "]" + cast
 		}
@@ -971,7 +971,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 
 // memberArmAccumulator types `_o` as the merged record so scriptc fills it in place, not copies it (SC6001).
 func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, union *reflection.RunType, ctx *EmitContext) string {
-	wire := WireTypeRef(union.ID)
+	wire := ctx.wireTypeRef(union.ID)
 	record := wire
 	if layout.AtomicNeedsTuple {
 		record = "Extract<" + wire + ", [-1, unknown]>[1]"

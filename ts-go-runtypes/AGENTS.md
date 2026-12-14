@@ -30,7 +30,7 @@ Pattern = TypeScript's own (its node builder + `.d.ts` emitter).
 - Coverage test per walk: loops every kind, fails on a kind with no row (its arm, refused, or only walked through).
   It also checks each row against the real code.
 - Copy one: `TestPrinters_PrintOrRefuseEachKind` + `TestPrintersCoverRunType` (convert),
-  `TestCloneWireTypeGen_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
+  `TestWireTypeGens_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
   `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestEachRefSlot_CoversEveryChildSlot` (reflection).
 - Break one row on purpose, watch the test fail, then trust it.
 

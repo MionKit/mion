@@ -188,8 +188,8 @@ func TestCloneWireTypeGen_TemplateKeysPrintAsString(t *testing.T) {
 	}
 }
 
-// Each kind prints, has no JSON form (refused, `null` under scriptc), or never reaches a printer.
-func TestCloneWireTypeGen_PrintsOrRefusesEachKind(t *testing.T) {
+// Each kind prints, has no JSON form (refused, `null` under scriptc), or never reaches a printer, on both wires.
+func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }
 	object := func(memberKind reflection.ReflectionKind) func() *reflection.RunType {
 		return func() *reflection.RunType {
@@ -269,30 +269,35 @@ func TestCloneWireTypeGen_PrintsOrRefusesEachKind(t *testing.T) {
 			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		}
 		resolve := func(string) *reflection.RunType { return nil }
-		text, err := NewCloneWireTypeGen(resolve, RenderOpts{}).Text(build())
-		switch row.want {
-		case prints:
-			if err != nil {
-				t.Errorf("kind %d should print, got %v", kind, err)
-			}
-		case nonData:
-			if err != nil || !strings.Contains(text, nonDataWire) {
-				t.Errorf("kind %d has no JSON form: want %s, got %q, %v", kind, nonDataWire, text, err)
-			}
-		case refused:
-			if err == nil {
-				t.Errorf("kind %d never reaches a printer, yet printed %q", kind, text)
+		for name, gen := range map[string]interface {
+			Text(*reflection.RunType) (string, error)
+		}{"clone": NewCloneWireTypeGen(resolve, RenderOpts{}), "compact": NewCompactWireTypeGen(resolve, RenderOpts{})} {
+			text, err := gen.Text(build())
+			switch row.want {
+			case prints:
+				if err != nil {
+					t.Errorf("%s: kind %d should print, got %v", name, kind, err)
+				}
+			case nonData:
+				if err != nil || !strings.Contains(text, nonDataWire) {
+					t.Errorf("%s: kind %d has no JSON form: want %s, got %q, %v", name, kind, nonDataWire, text, err)
+				}
+			case refused:
+				if err == nil {
+					t.Errorf("%s: kind %d never reaches a printer, yet printed %q", name, kind, text)
+				}
 			}
 		}
 	}
 }
 
 // An embedded generator would answer a kind the wire never chose, so the wire generator spells all of them.
-func TestCloneWireTypeGen_EmbedsNothing(t *testing.T) {
-	typ := reflect.TypeOf(CloneWireTypeGen{})
-	for i := range typ.NumField() {
-		if typ.Field(i).Anonymous {
-			t.Errorf("CloneWireTypeGen embeds %s", typ.Field(i).Type)
+func TestWireTypeGens_EmbedsNothing(t *testing.T) {
+	for _, typ := range []reflect.Type{reflect.TypeOf(CloneWireTypeGen{}), reflect.TypeOf(CompactWireTypeGen{})} {
+		for i := range typ.NumField() {
+			if typ.Field(i).Anonymous {
+				t.Errorf("%s embeds %s", typ.Name(), typ.Field(i).Type)
+			}
 		}
 	}
 }
