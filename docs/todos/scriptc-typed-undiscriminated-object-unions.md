@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: parked
 created: 2026-12-12
 ---
 
@@ -17,6 +17,13 @@ parser run on scriptc's dynamic tier, and the build warns `scriptc-union-not-dis
 into one record, `[-1, {r?: number; side?: number; at: string}]`, so nothing on the wire says which member a value
 came from, and no single member type describes the record. A discriminated union reads each member through its own
 type after its discriminant matches; that is what makes it static.
+
+**Parked (2026-12-14): existing behaviour stays.** The merged `[-1, mergedObject]` wire is intentional:
+`ts-go-runtypes/pkg/cachegen/typefunctions/union_flat.go` (header comment) merges object members so encode never runs
+a per-object `validate` walk to pick a member. Options B and C both bring that walk back (B on encode and decode, C on
+encode), so neither fits the existing design. Under `target: 'scriptc'` these unions keep running on the dynamic tier
+with the `scriptc-union-not-discriminated` warning (`reportUndiscriminatedScriptcUnion`, `union_flat_layout.go`); the
+scriptc guide lists it as a limit (`scriptc-gotchas-audit.md`). The text below is kept as history.
 
 Owner decision (2026-12-13): **option C**, the wire names the member, on every target. Option B is kept below only
 as the rejected alternative.

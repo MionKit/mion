@@ -25,6 +25,8 @@ found or created by the scriptc typing work must be listed there, so a user neve
   missing, drop rows a scriptc release fixed.
 - Node-side behaviour changes found on the way (like `uniqueItems` comparing `Date` / `Map` / `Set` by value) go on
   the matching format page, not the scriptc page.
+- List object unions with no discriminant as a dynamic-tier case with the `scriptc-union-not-discriminated` warning
+  (`scriptc-typed-undiscriminated-object-unions.md`, parked).
 - Run this after the typing todos in flight have merged, so it catches theirs too.
 
 ## Done when
