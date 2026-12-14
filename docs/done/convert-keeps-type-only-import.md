@@ -32,5 +32,8 @@ that specifier only (`import {type A}` to `import {A}`), a namespace or whole-cl
 - `planImportEdits` (`ts-go-runtypes/pkg/convert/imports.go`) now folds a managed foldable statement into the
   canonical block even behind such a first statement, which stays as written. The block renders `import * as TF`.
 - A value role the output needs (`getRunType`) present through a `type` specifier loses `type` on that specifier.
-- Foreign modules are untouched: no converter output reads a foreign type-only binding as a value in the suites.
-- Tests: `pkg/convert/typeonlyimport_test.go`, one per form.
+- A managed binding folded in behind such a first statement is dropped when the output no longer uses it.
+- Drizzle dialect modules had the same bug (`import type * as PG` with `PG.pgTable(...)` in the output). The drizzle
+  spelling records the existing locals it reads as values. The planner turns such a type-only namespace into a value
+  import in place, and drops `type` on such a specifier of the module's first named statement.
+- Tests: `pkg/convert/typeonlyimport_test.go`, one per form (managed and drizzle, namespace and named).

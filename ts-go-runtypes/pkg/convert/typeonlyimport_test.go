@@ -35,3 +35,49 @@ func TestTypeOnlyNamedImport_BecomesValueSpecifier(t *testing.T) {
 		t.Errorf("getRunType is read as a value, so its specifier must lose `type`:\n%s", output)
 	}
 }
+
+func TestTypeOnlyNamedImport_UnusedFoldedBindingIsDropped(t *testing.T) {
+	// Behind a side-effect import, a folded managed binding the output no longer uses is dropped like any other.
+	source := "import '@mionjs/run-types';\n" +
+		"import {type InferType} from '@mionjs/run-types';\n" +
+		"import * as TF from '@mionjs/run-types/formats';\n" +
+		"export const nameRT = TF.string();\n" +
+		"export type Name = InferType<typeof nameRT>;\n"
+	output, diags := convertOne(t, source, convert.Options{Target: convert.TargetType})
+	expectNoDiags(t, diags)
+	if strings.Contains(output, "InferType") {
+		t.Errorf("InferType is no longer used, so its import must go:\n%s", output)
+	}
+}
+
+const drizzleTypeOnlySource = "export type UsersTable = PG.PgTable<'users', {\n" +
+	"  id: PG.Integer<{primaryKey: true}>;\n" +
+	"  name: PG.Varchar<{length: 100; notNull: true}>;\n" +
+	"}>;\n"
+
+func TestTypeOnlyDrizzleNamespaceImport_BecomesValueImport(t *testing.T) {
+	source := "import type * as PG from '@mionjs/drizzle-orm-pg-core';\n" + drizzleTypeOnlySource
+	output, diags := convertDrizzleOne(t, source, convert.Options{Target: convert.TargetBuilders})
+	expectNoDiags(t, diags)
+	if !strings.Contains(output, "PG.pgTable(") {
+		t.Fatalf("expected the table to convert through the PG namespace:\n%s", output)
+	}
+	if !strings.HasPrefix(output, "import * as PG from '@mionjs/drizzle-orm-pg-core';\n") {
+		t.Errorf("PG is read as a value, so its import must lose `type`:\n%s", output)
+	}
+}
+
+func TestTypeOnlyDrizzleNamedImport_BecomesValueSpecifiers(t *testing.T) {
+	source := "import type {Integer, PgTable, Varchar, integer, pgTable, varchar} from '@mionjs/drizzle-orm-pg-core';\n" +
+		strings.ReplaceAll(drizzleTypeOnlySource, "PG.", "")
+	output, diags := convertDrizzleOne(t, source, convert.Options{Target: convert.TargetBuilders})
+	expectNoDiags(t, diags)
+	if !strings.Contains(output, "pgTable(") {
+		t.Fatalf("expected the table to convert through the named builders:\n%s", output)
+	}
+	for _, called := range []string{"integer", "pgTable", "varchar"} {
+		if strings.Contains(output, "type "+called) {
+			t.Errorf("%s is called, so its specifier must lose `type`:\n%s", called, output)
+		}
+	}
+}

@@ -339,6 +339,8 @@ type drizzleSpelling struct {
 	used      map[string]bool   // every identifier the file already mentions
 	locals    map[string]string // exported name → the local this file spells it as
 	needs     []foreignNeed
+	// valueReads are the file's existing locals the output reads as values, so the planner drops their `type`.
+	valueReads []string
 }
 
 func (spelling *drizzleSpelling) qualified() bool { return spelling.namespace != "" }
@@ -355,12 +357,21 @@ func (spelling *drizzleSpelling) spellValue(exported string) string {
 
 func (spelling *drizzleSpelling) spell(exported string, typeOnly bool) string {
 	if spelling.qualified() {
+		if !typeOnly {
+			spelling.valueReads = append(spelling.valueReads, spelling.namespace)
+		}
 		return spelling.namespace + "." + exported
 	}
 	if local, ok := spelling.locals[exported]; ok {
+		if !typeOnly {
+			spelling.valueReads = append(spelling.valueReads, local)
+		}
 		return local
 	}
 	local := spelling.scan.LocalFor(spelling.module, exported)
+	if local != "" && !typeOnly {
+		spelling.valueReads = append(spelling.valueReads, local)
+	}
 	if local == "" {
 		base := exported
 		// Dodge a name the file already uses before claim sees it: binding `Date` would change every `Date` annotation.
@@ -379,6 +390,9 @@ func (spelling *drizzleSpelling) spell(exported string, typeOnly bool) string {
 
 // attach hands the planner the import needs: keep every binding the output spelled, add the ones it introduced.
 func (spelling *drizzleSpelling) attach(needs *importNeeds) {
+	for _, local := range spelling.valueReads {
+		needs.readAsValue(local)
+	}
 	if spelling.qualified() {
 		needs.keepLocal(spelling.namespace)
 		return

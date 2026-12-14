@@ -82,6 +82,8 @@ type importNeeds struct {
 	useTypeFormat bool
 	foreign       map[foreignNeed]bool
 	keepLocals    map[string]bool
+	// valueLocals are existing foreign locals the output reads as values: their import loses `type`.
+	valueLocals map[string]bool
 }
 
 func (needs *importNeeds) addForeign(need foreignNeed) {
@@ -105,6 +107,13 @@ func (needs *importNeeds) keepLocal(local string) {
 	needs.keepLocals[local] = true
 }
 
+func (needs *importNeeds) readAsValue(local string) {
+	if needs.valueLocals == nil {
+		needs.valueLocals = map[string]bool{}
+	}
+	needs.valueLocals[local] = true
+}
+
 func (needs *importNeeds) merge(other importNeeds) {
 	needs.useRT = needs.useRT || other.useRT
 	needs.useTF = needs.useTF || other.useTF
@@ -117,6 +126,9 @@ func (needs *importNeeds) merge(other importNeeds) {
 	}
 	for local := range other.keepLocals {
 		needs.keepLocal(local)
+	}
+	for local := range other.valueLocals {
+		needs.readAsValue(local)
 	}
 }
 
@@ -212,7 +224,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 				} else {
 					finalNamed = append(finalNamed, namedBinding{Imported: role.roleImported, Local: local, TypeOnly: role.roleTypeOnly})
 				}
-			case !stillUsed && present && entry != nil && entry.Managed:
+			case !stillUsed && present:
 				if role.roleNamespace {
 					finalNamespace = ""
 				} else {
@@ -278,6 +290,14 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 			return neededNames[left].local < neededNames[right].local
 		})
 		entry := scan.ByModule[module]
+		if entry != nil {
+			// A type-only namespace the output reads as a value becomes a value import in place.
+			for _, statement := range entry.AllStatements() {
+				if statement.NamespaceTypeOnly && needs.valueLocals[statement.Namespace] {
+					appendImportEdit(&edits, source, statement, renderImport(module, statement.Namespace, nil))
+				}
+			}
+		}
 		boundAlready := func(name string) bool {
 			if entry == nil {
 				return false
@@ -304,11 +324,17 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 			continue
 		}
 		finalNamed := make([]namedBinding, 0, len(entry.Named)+len(neededNames))
+		untyped := false
 		for _, existing := range entry.Named {
 			drop := removable[existing.Local] && !usedElsewhere(existing.Local) && !needs.keepLocals[existing.Local]
-			if !drop {
-				finalNamed = append(finalNamed, existing)
+			if drop {
+				continue
 			}
+			if existing.TypeOnly && needs.valueLocals[existing.Local] {
+				existing.TypeOnly = false
+				untyped = true
+			}
+			finalNamed = append(finalNamed, existing)
 		}
 		for _, need := range neededNames {
 			present := false
@@ -321,7 +347,7 @@ func planImportEdits(sourceFile *ast.SourceFile, source string, scan *importScan
 				finalNamed = append(finalNamed, need.binding())
 			}
 		}
-		if len(finalNamed) == len(entry.Named) && len(neededNames) == 0 {
+		if len(finalNamed) == len(entry.Named) && len(neededNames) == 0 && !untyped {
 			continue
 		}
 		appendImportEdit(&edits, source, entry, renderImport(module, "", finalNamed))
