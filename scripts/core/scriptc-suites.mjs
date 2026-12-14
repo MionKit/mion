@@ -175,7 +175,7 @@ const SUITES = [
   {name: 'features/classSerializerUnion', noCompile: 10, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
   {name: 'features/cloneDecodeInsideMapSet', noCompile: 0, noRun: 1},
   {name: 'features/cloneRestoreShapes', noCompile: 0, noRun: 4},
-  {name: 'features/compactWireForm', noCompile: 0, noRun: 1},
+  {name: 'features/compactWireForm', noCompile: 0, noRun: 1, solo: true}, // record-union-literal-as-unknown
   {name: 'features/compiledFnDataWire', noCompile: 0, noRun: 1},
   {name: 'features/composeBuilders', noCompile: 0, noRun: 25},
   {name: 'features/comptimeargs-spread', noCompile: 0, noRun: 1},
