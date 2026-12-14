@@ -567,6 +567,9 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 	if len(layout.ObjectMembers) > 1 && !layout.HasDiscriminant {
 		return false
 	}
+	if _, ok := layout.atomicExclusion(""); !ok {
+		return false
+	}
 	for _, mp := range layout.MergedProps {
 		if mp.NeedsSubWrap || mp.HasStrippedCandidate {
 			return false
@@ -581,6 +584,30 @@ func (layout FlatLayout) memberDiscTest(v string, i int) string {
 		return ""
 	}
 	return layout.discAccessor(v) + " === " + layout.DiscValues[i]
+}
+
+// atomicExclusion rules out atomic members passing the object guard, since TS refuses `v.kind` on `Date | {kind}`.
+// A `(v as T_m)` cast throws under scriptc on a sibling member; ok=false when a member has no such test.
+func (layout FlatLayout) atomicExclusion(v string) (string, bool) {
+	if !layout.HasDiscriminant {
+		return "", true
+	}
+	var terms []string
+	for _, atomic := range layout.AtomicMembers {
+		rt := atomic.Resolved
+		if rt == nil || !isObjectLikeKind(rt.Kind) {
+			continue
+		}
+		switch {
+		case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
+			terms = append(terms, "!Array.isArray("+v+")")
+		case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
+			terms = append(terms, "!("+v+" instanceof "+rt.ClassRef.Builtin+")")
+		default:
+			return "", false
+		}
+	}
+	return strings.Join(terms, " && "), true
 }
 
 // memberPropDecl reports whether object member rt declares the data property name, and whether it is required.

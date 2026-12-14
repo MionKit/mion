@@ -945,8 +945,7 @@ func TestTypedWire_CompactObjectUnionStaysLoose(t *testing.T) {
 	}
 }
 
-// scriptc types no `new Date(v)` whose v narrowed from a compact slot's `string | 0`, so the parse casts it, as on
-// an optional Date in a compact object.
+// scriptc types no `new Date(v)` with v narrowed from a compact optional Date slot's `string | 0`: the parse casts it.
 func TestTypedWire_CompactDateParseCastsString(t *testing.T) {
 	refs := map[string]*reflection.RunType{"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
 	refs["od"] = &reflection.RunType{ID: "od", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
@@ -957,6 +956,32 @@ func TestTypedWire_CompactDateParseCastsString(t *testing.T) {
 	code, _, _ := walker.Compile()
 	if ts := TsText(walker.ContextLines() + code); !strings.Contains(ts, "= new Date(el0 as string)") {
 		t.Errorf("expected the Date built from a string cast:\n%s", ts)
+	}
+}
+
+// A Date member passes the object guard, so a member arm rules it out before reading the discriminant: TS refuses
+// `v.kind` on `Date | {kind}`. Only when such a member is there.
+func TestTypedWire_UnionDiscRulesOutDateMember(t *testing.T) {
+	prop := func(name, ref string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, ClassRef: &reflection.ClassRef{Builtin: "Date"}},
+		"la":  {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":  {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+	}
+	refs["ma"] = &reflection.RunType{ID: "ma", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("kind", "la"), prop("n", "num")}}
+	refs["mb"] = &reflection.RunType{ID: "mb", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("kind", "lb"), prop("n", "num")}}
+	refs["ud"] = &reflection.RunType{ID: "ud", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("ma"), makeRef("mb")}}
+	refs["ue"] = &reflection.RunType{ID: "ue", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("dat"), makeRef("ma"), makeRef("mb")}}
+	for id, want := range map[string]string{"ue": "!(v instanceof Date) && v.kind === 'a'", "ud": "v !== null && v.kind === 'a'"} {
+		walker := newTypedWireTestWalker(refs[id], "pjs", PrepareForJsonCloneEmitter{}, refs)
+		walker.Profile = scriptcProfile()
+		code, _, _ := walker.Compile()
+		if ts := TsText(walker.ContextLines() + code); !strings.Contains(ts, want) {
+			t.Errorf("%s: expected the guard to read %q:\n%s", id, want, ts)
+		}
 	}
 }
 

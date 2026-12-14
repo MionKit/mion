@@ -905,7 +905,9 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 				if !enveloped {
 					objLit = envelope(objLit)
 				}
-				clauses = append(clauses, "if ("+objectGuard(v, layout.memberDiscTest(v, i))+") return "+objLit+";")
+				exclusion, _ := layout.atomicExclusion(v)
+				guard := objectGuard(v, joinAnd([]string{exclusion, layout.memberDiscTest(v, i)}))
+				clauses = append(clauses, "if ("+guard+") return "+objLit+";")
 			}
 		} else {
 			layout.reportUndiscriminatedScriptcUnion(rt, ctx)
