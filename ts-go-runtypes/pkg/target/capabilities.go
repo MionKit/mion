@@ -78,3 +78,8 @@ func (profile Profile) CastsDateConstructorArg() bool {
 
 // VoidsUndefinedArm: a typed encoder writes a union's undefined member as `void v`.
 func (profile Profile) VoidsUndefinedArm() bool { return profile.active("undefined-arm-not-narrowed") }
+
+// CastsTypeofOperand: a typed union encoder casts the typeof operand of a cast property read to `object | null`.
+func (profile Profile) CastsTypeofOperand() bool {
+	return profile.active("typeof-cast-read-several-arms")
+}

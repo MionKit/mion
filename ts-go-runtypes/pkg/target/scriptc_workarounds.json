@@ -202,5 +202,12 @@
     "capability": "VoidsUndefinedArm",
     "scope": "typed",
     "why": "A union value checked by `typeof v === 'undefined'` still converts as the whole union into a tuple slot typed `undefined | null` (SC2003), and every cast of it fails to build or throws, so a typed encoder writes that member as `void v`."
+  },
+  {
+    "id": "typeof-cast-read-several-arms",
+    "bug": 20,
+    "capability": "CastsTypeofOperand",
+    "scope": "scriptc",
+    "why": "`typeof` over a cast property read matching several union arms does not compile (SC1090), so a typed union encoder casts that operand to `object | null`."
   }
 ]
