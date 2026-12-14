@@ -17,7 +17,8 @@ export function strictestTsconfig(include: string[]): string {
       target: 'ES2022',
       module: 'ESNext',
       moduleResolution: 'Bundler',
-      lib: ['ES2023', 'DOM'],
+      // A consumer typing Temporal values has its lib, which the modules of a Temporal type then name.
+      lib: ['ES2023', 'DOM', 'ESNext.Temporal'],
       types: [],
       noEmit: true,
       declaration: true,
