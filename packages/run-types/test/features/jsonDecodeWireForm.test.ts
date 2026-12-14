@@ -71,8 +71,8 @@ describe('JSON restore arms rebuild only from the wire form', () => {
   for (const [strategy, decode] of Object.entries(decodeBig)) {
     it(`${strategy}: a bigint restores from "5" but a JSON number is refused`, () => {
       expect(decode('"5"')).toBe(5n);
-      // the clone decoder's typed wire refuses the number itself
-      if (strategy === 'clone') {
+      // the clone and compact decoders' typed wire refuses the number itself
+      if (strategy === 'clone' || strategy === 'compact') {
         expect(() => decode('5')).toThrow('rt-parse-validation-error: expected string at $, got number');
         return;
       }
@@ -108,9 +108,9 @@ describe('JSON restore arms rebuild only from the wire form', () => {
   // The placeholder maps to absent BEFORE any constructor runs; a foreign marker is left for validate to refuse.
   it('the compact decoder maps only its own placeholder to absent', () => {
     const optionalDate = createJsonDecoderFn<{when?: Date}>(undefined, {strategy: 'compact'});
-    const validateOptionalDate = createValidateFn<{when?: Date}>();
     expect(optionalDate('[0]')).toEqual({});
-    expect(validateOptionalDate(optionalDate('[null]'))).toBe(false);
+    // A foreign marker reaches the Date restore, whose typed wire refuses it.
+    expect(() => optionalDate('[null]')).toThrow('rt-parse-validation-error: expected string at $[0], got null');
 
     const requiredString = createJsonDecoderFn<{s: string}>(undefined, {strategy: 'compact'});
     expect(createValidateFn<{s: string}>()(requiredString('[0]'))).toBe(false);
