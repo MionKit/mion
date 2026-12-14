@@ -43,6 +43,18 @@ func TestFnHashesFileInSync(t *testing.T) {
 	}
 }
 
+// TestFnHashesTableIsTypedRecord: scriptc reads `FN_HASHES[key]` in place only when the table has a declared
+// Record type; an `as const satisfies` literal makes every read dynamic (SC6001).
+func TestFnHashesTableIsTypedRecord(t *testing.T) {
+	src := Generate()
+	if !strings.Contains(src, "FN_HASHES: Readonly<Record<FnHashName, FnHashEntry>>") {
+		t.Error("FN_HASHES must be declared as Readonly<Record<FnHashName, FnHashEntry>>")
+	}
+	if strings.Contains(src, "as const satisfies Record<string, FnHashEntry>") {
+		t.Error("FN_HASHES must not be an `as const satisfies` literal")
+	}
+}
+
 // TestCollectEntriesNonEmpty guards against a registry-walk regression that
 // silently produces an empty table (a valid-but-useless file). Mirrors
 // gen-run-type-kind's TestParseConstsFoundEntries.
