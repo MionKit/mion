@@ -780,7 +780,7 @@ func (w *Walker) useLooseInner() bool {
 	spreadWire := untypedSpreadWire(w.Profile, w.FixedTuples, w.RootType, w.RefTable)
 	if w.FamilyTag == "pjs" || w.FamilyTag == "cj" {
 		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node)
+			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node) || w.keyedWriteReorders(node)
 		}) {
 			return true
 		}
@@ -836,6 +836,33 @@ func (w *Walker) compactObjectUnion(node *reflection.RunType) bool {
 	}
 	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
 	return len(wireUnionOf(node, probe, wireCompact).ObjectMembers) > 0
+}
+
+// keyedWriteReorders reports whether node's keyed wire writes an optional member after a required one declared below it,
+// an order a typed body loses (keyed-write-order). A target refusing dynamic code keeps the typed body and its type's order.
+func (w *Walker) keyedWriteReorders(node *reflection.RunType) bool {
+	if !w.Profile.LooseReorderedKeyedWrites() || w.Profile.RefusesDynamicRoots() {
+		return false
+	}
+	if node.Kind != reflection.KindObjectLiteral && (node.Kind != reflection.KindClass || node.SubKind != reflection.SubKindNone) {
+		return false
+	}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
+	if familyWireForm(w.FamilyTag) == wireCompact && !wireCompactKeyed(node, probe) {
+		return false
+	}
+	optionalAbove := false
+	for _, member := range wireObjectOf(node, probe, wireKeyed).Members {
+		if member.Role != roleProp {
+			continue
+		}
+		if member.Member.Optional || member.EnumGuard {
+			optionalAbove = true
+		} else if optionalAbove {
+			return true
+		}
+	}
+	return false
 }
 
 // typedUnionArmsRoot reports whether the root union encodes member by member (typed-union-arms).

@@ -180,5 +180,13 @@
     "scope": "scriptc",
     "why": "A checked cast never checks a tuple slot typed by a number literal, so a JSON union index no member owns passes the cast and the binary aborts at the throw after the index checks. Nothing works around it: mion keeps its wire and code.",
     "guide": "A typed JSON parse of a union with atomic and object members aborts the binary on an invalid union index, where Node throws the parse error."
+  },
+  {
+    "id": "keyed-write-order",
+    "bug": 17,
+    "capability": "LooseReorderedKeyedWrites",
+    "scope": "typed",
+    "why": "JSON.stringify writes a typed object's keys in the order of the first type with those keys, not in the order they were set. An encoder writing an optional member after a required one declared below it stays untyped, so the wire keeps Node's key order.",
+    "guide": "With `target: 'scriptc'`, a JSON encoder writes an optional property declared above a required one in declaration order. Node writes it after the required ones, with the same keys and values."
   }
 ]

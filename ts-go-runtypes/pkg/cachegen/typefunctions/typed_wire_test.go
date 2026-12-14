@@ -964,3 +964,31 @@ func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
 		}
 	}
 }
+
+// keyed-write-order: scriptc writes a typed object's keys in its type's order, so an encoder writing an optional member
+// after a required one declared below it stays untyped. The same keys in write order, or the scriptc target, which
+// refuses dynamic code, keep the typed body.
+func TestTypedWire_KeyedWriteOrderStaysLoose(t *testing.T) {
+	prop := func(name, ref string, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{"num": {ID: "num", Kind: reflection.KindNumber}, "unk": {ID: "unk", Kind: reflection.KindUnknown}}
+	refs["above"] = &reflection.RunType{ID: "above", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("a", "unk", true), prop("b", "num", false)}}
+	refs["below"] = &reflection.RunType{ID: "below", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("b", "num", false), prop("a", "unk", true)}}
+	for tag, emitter := range map[string]Emitter{"pjs": PrepareForJsonCloneEmitter{}, "cj": CompactForJsonEmitter{}} {
+		for _, scriptcTarget := range []bool{false, true} {
+			for id, reorders := range map[string]bool{"above": true, "below": false} {
+				loose := reorders && !scriptcTarget
+				walker := newTypedWireTestWalker(refs[id], tag, emitter, refs)
+				walker.Profile = typedProfile(scriptcTarget)
+				if got := walker.useLooseInner(); got != loose {
+					t.Errorf("%s %s scriptc=%v: useLooseInner = %v, want %v", tag, id, scriptcTarget, got, loose)
+				}
+				code, _, _ := walker.Compile()
+				if typed := strings.Contains(TsText(code), "const _r: "+familyWireTypeRef(tag, id)); typed == loose {
+					t.Errorf("%s %s scriptc=%v: typed _r = %v, want %v:\n%s", tag, id, scriptcTarget, typed, !loose, TsText(code))
+				}
+			}
+		}
+	}
+}
