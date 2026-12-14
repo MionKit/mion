@@ -966,9 +966,9 @@ func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
 }
 
 // keyed-write-order: scriptc writes a typed object's keys in its type's order, so an encoder writing an optional member
-// after a required one declared below it stays untyped. The same keys in write order, or the scriptc target, which
-// refuses dynamic code, keep the typed body.
-func TestTypedWire_KeyedWriteOrderStaysLoose(t *testing.T) {
+// after a required one declared below it builds an any _r, which keeps the order its keys are set in. The same keys in
+// write order, or the scriptc target, which refuses dynamic code, keep the typed _r. The body stays typed either way.
+func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 	prop := func(name, ref string, optional bool) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
 	}
@@ -978,15 +978,19 @@ func TestTypedWire_KeyedWriteOrderStaysLoose(t *testing.T) {
 	for tag, emitter := range map[string]Emitter{"pjs": PrepareForJsonCloneEmitter{}, "cj": CompactForJsonEmitter{}} {
 		for _, scriptcTarget := range []bool{false, true} {
 			for id, reorders := range map[string]bool{"above": true, "below": false} {
-				loose := reorders && !scriptcTarget
 				walker := newTypedWireTestWalker(refs[id], tag, emitter, refs)
 				walker.Profile = typedProfile(scriptcTarget)
-				if got := walker.useLooseInner(); got != loose {
-					t.Errorf("%s %s scriptc=%v: useLooseInner = %v, want %v", tag, id, scriptcTarget, got, loose)
-				}
 				code, _, _ := walker.Compile()
-				if typed := strings.Contains(TsText(code), "const _r: "+familyWireTypeRef(tag, id)); typed == loose {
-					t.Errorf("%s %s scriptc=%v: typed _r = %v, want %v:\n%s", tag, id, scriptcTarget, typed, !loose, TsText(code))
+				ts := TsText(code)
+				want := "const _r: " + familyWireTypeRef(tag, id) + "={b:v.b};"
+				if reorders && !scriptcTarget {
+					want = "const _r: any={b:v.b as any};"
+				}
+				if !strings.Contains(ts, want) || walker.useLooseInner() {
+					t.Errorf("%s %s scriptc=%v: want typed body with %q:\n%s", tag, id, scriptcTarget, want, ts)
+				}
+				if JsText(code) != strings.ReplaceAll(JsText(code), "any", "") {
+					t.Errorf("%s %s: casts leak into the JS slot:\n%s", tag, id, JsText(code))
 				}
 			}
 		}
