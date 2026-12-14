@@ -87,3 +87,7 @@ Each group gets its audit rows, fixes and test rows, and goes green before the n
   typed emit and strict scriptc; `wireTypesEveryNodeJs.*` holds what scriptc refuses (`any`, `unknown`, mutate);
   `wireTypesEveryNode.integration.test.ts` type checks every JSON text as its `W_` / `C_` and walks every row's
   nodes, failing on a kind with no row. Go pins the printed text per kind in `TestWireTypeGens_PrintsOrRefusesEachKind`.
+- Mutate keeps the value's own key order: it rewrites in place, so its JSON text follows the sample, not `W_`.
+- `number` stays `number` in `W_` / `C_` / `JSONShape`: NaN and Infinity encode to `null`, which every parse mode
+  refuses, so they never round trip. A test pins that.
+- `JSONShape<T>` follows the Go wire model and is checked against `W_` on every row.
