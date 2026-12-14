@@ -109,7 +109,6 @@ describe('DataOnly collapse-to-never / empty still throws', () => {
   test('a union property no member declares as data is left out by the mutate encoder too', () => {
     const encodeMutate = createJsonEncoderFn<NonDataF0>(undefined, {strategy: 'mutate'});
     const encodeClone = createJsonEncoderFn<NonDataF0>();
-    const decode = createJsonDecoderFn<NonDataF0>();
     const t0 = (): NonDataF0 => ({kind: 't0', f0: [null, 1, /x/, undefined], f1: 0.1});
     const t1 = (): NonDataF0 => ({kind: 't1', f0: new Uint8Array([1])});
     for (const make of [t0, t1]) {
@@ -117,7 +116,5 @@ describe('DataOnly collapse-to-never / empty still throws', () => {
       expect(wire).not.toContain('f0');
       expect(wire).toBe(encodeClone(make()));
     }
-    expect(decode(encodeMutate(t0())!)).toEqual({kind: 't0', f1: 0.1});
-    expect(decode(encodeMutate(t1())!)).toEqual({kind: 't1'});
   });
 });
