@@ -23,6 +23,14 @@ primitive) and printed by the shared type printer (`ts-go-runtypes/pkg/typeprint
   for an intermediate value) is printed inline;
 - a position whose type cannot be resolved is a Go error at generation time, never `any` or `unknown`.
 
+## Scope (owner, 2026-12-14)
+
+Minimal change to adapt to scriptc, not a rewrite of the emitters. Touch only the annotations that put a function on
+scriptc's dynamic tier or write `any` / `unknown` in a typed body (the `?: any` / `unknown` fallbacks in
+`tsannotate.go` and the emitters, starting with the Map decoder below), and make each print through the shared type
+printer. Hand-written annotations that already build static-only stay as they are; replacing them family by family
+is not part of this todo. No new options, errors or wire changes.
+
 ## Decisions (owner)
 
 - The body annotations and the `W_`/`T_` declarations read the same wire model
@@ -51,8 +59,8 @@ primitive) and printed by the shared type printer (`ts-go-runtypes/pkg/typeprint
 
 - Give the type printer an entry point that prints one type reference for a body position (name or inline, per the
   rules above). Emitters call it through the existing `tsAnn` marks; no emitter passes a literal type string.
-- Replace hand-written type text family by family. Plain JS byte-identical after each step (only TS spans change);
-  typed output differences listed and explained.
+- Replace only the fallback annotations named in Scope. Plain JS byte-identical (only TS spans change); typed output
+  differences listed and explained.
 - Remove the `?: any` / `unknown` fallbacks in `tsannotate.go` and the emitters; each becomes a resolved type or a Go
   error with a test.
 - Builds on the wire-shape model (merged) and the capability profile.
@@ -64,7 +72,6 @@ to the orchestrator as it is taken, for the owner, and recorded in this spec.
 
 ## Done when
 
-- No emitter passes literal type text to `tsAnn` / `tsAnnIf`, except where this spec lists why.
 - No `any` / `unknown` annotation in typed bodies; the Map decoder case builds `--strict --tier static-only`.
 - Plain JS byte-identical; strict pins only go down; the typed emit soak passes.
 - simplify-docs and simplify-comments passes, each its own commit.

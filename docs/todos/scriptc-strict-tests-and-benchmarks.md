@@ -40,6 +40,12 @@ generated code, not on the tests.
   `features/inlineFactoryCalls` holds these families' inline calls under its own strict pin, until it can join
   `features/scriptcStrictFastPath` at a clean count.
 
+## Scope (owner, 2026-12-14)
+
+Test and bench changes only; no new features in the generator. Suites and shards that exercise what stays on the
+dynamic tier by decision (the `compact` strategy, undiscriminated object unions; both parked) keep a pinned
+non-strict reason that names the parked todo.
+
 ## Direction
 
 The implementer plans the details. User direction: fix general causes first, then suites; a skip is the exception.
