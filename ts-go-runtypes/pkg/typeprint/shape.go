@@ -123,6 +123,25 @@ func (shape *Shape) WidenTemplateKeys() {
 		return
 	}
 	shape.WidenIndexes = true
+	shape.collectFieldValues()
+}
+
+// WidenFieldValues joins every declared field's value into a string index's union: a wire field's value can differ
+// from the index value (a Date field writes a string), and TS checks each field against the string index.
+func (shape *Shape) WidenFieldValues() {
+	if shape.fieldValues != nil {
+		return
+	}
+	for _, index := range shape.Indexes {
+		if index.Key.Kind == reflection.KindString {
+			shape.WidenIndexes = true
+			shape.collectFieldValues()
+			return
+		}
+	}
+}
+
+func (shape *Shape) collectFieldValues() {
 	for _, member := range shape.Members {
 		if member.Kind == reflection.KindProperty || member.Kind == reflection.KindPropertySignature {
 			shape.fieldValues = append(shape.fieldValues, member.Child)
