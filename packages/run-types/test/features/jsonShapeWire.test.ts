@@ -88,12 +88,72 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
       shape: ShapeUnion;
     }
     const encode = createJsonEncoderFn<Holder>();
-    const parsed = parseWire(encode({shape: {kind: 'circle', r: placed}})) as {at?: unknown; shape: [number, unknown]};
-    expect(Array.isArray(parsed.shape)).toBe(true);
-    expect(typeof parsed.shape[0]).toBe('number');
-    const expected: JSONShape<Holder> = {
-      shape: [parsed.shape[0], {kind: 'circle', r: '2026-02-03T04:05:06.789Z'}],
+    const parsed = parseWire(encode({shape: {kind: 'circle', r: placed}})) as unknown;
+    const expected: JSONShape<Holder> = {shape: [-1, {kind: 'circle', r: '2026-02-03T04:05:06.789Z'}]};
+    expect(parsed).toEqual(expected);
+  });
+
+  test('an undefined member wraps the union, its arm writing null', () => {
+    interface Maybe {
+      a: string | undefined;
+      list: (string | undefined)[];
+    }
+    const encode = createJsonEncoderFn<Maybe>();
+    const parsed = parseWire(encode({a: undefined, list: ['x', undefined]})) as {a: [number, null]; list: [number, unknown][]};
+    const expected: JSONShape<Maybe> = {
+      a: [parsed.a[0], null],
+      list: [
+        [parsed.list[0][0], 'x'],
+        [parsed.list[1][0], null],
+      ],
     };
+    expect(parsed).toEqual(expected);
+  });
+
+  test('an optional property drops undefined first and stays raw', () => {
+    interface Next {
+      value: string;
+      next?: {value: string};
+    }
+    const encode = createJsonEncoderFn<Next>();
+    const expected: JSONShape<Next> = {value: 'a', next: {value: 'b'}};
+    expect(parseWire(encode({value: 'a', next: {value: 'b'}}))).toEqual(expected);
+  });
+
+  test('a key only holding undefined drops, an unknown one may be missing', () => {
+    interface Loose {
+      gone: undefined;
+      any: unknown;
+      kept: string;
+    }
+    const encode = createJsonEncoderFn<Loose>();
+    const expected: JSONShape<Loose> = {kept: 'k'};
+    expect(parseWire(encode({gone: undefined, any: undefined, kept: 'k'}))).toEqual(expected);
+  });
+
+  test('a nested union holding an object makes its parent wrap in a union', () => {
+    type Parent = {a: {b: string} | null} | number;
+    const encode = createJsonEncoderFn<Parent>();
+    const expected: JSONShape<Parent> = [-1, {a: {b: 'x'}}];
+    expect(parseWire(encode({a: {b: 'x'}}))).toEqual(expected);
+  });
+
+  test('a merged key with a non-natural declared type wraps each value', () => {
+    type Merged = {k: 'd'; a: Date} | {k: 'n'; a: number};
+    const encode = createJsonEncoderFn<Merged>();
+    const parsed = parseWire(encode({k: 'n', a: 3})) as [-1, {k: 'n'; a: [number, number]}];
+    const expected: JSONShape<Merged> = [-1, {k: 'n', a: [parsed[1].a[0], 3]}];
+    expect(parsed).toEqual(expected);
+  });
+
+  test('a string index joins every declared field wire', () => {
+    interface Dated {
+      id: Date;
+      [key: string]: Date | number;
+    }
+    const encode = createJsonEncoderFn<Dated>();
+    const parsed = parseWire(encode({id: placed, n: 1})) as {id: string; n: [number, number]};
+    const expected: JSONShape<Dated> = {id: '2026-02-03T04:05:06.789Z', n: [parsed.n[0], 1]};
     expect(parsed).toEqual(expected);
   });
 

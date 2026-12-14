@@ -8,7 +8,7 @@ interface Order {
 }
 
 type OrderJson = JSONShape<Order>;
-// {id: string; total: `${bigint}`; placedAt: string; tags: string[]}
+// {id: string; total: string; placedAt: string; tags: string[]}
 
 const fromAnotherService: OrderJson = {
   id: 'o-1',

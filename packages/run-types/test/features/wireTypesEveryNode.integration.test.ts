@@ -1,4 +1,5 @@
-// Every row's clone and compact JSON text type checks as its W_ and C_ wire type, no cast, under the strictest tsconfig.
+// Every row's clone and compact JSON text type checks as its W_ and C_ wire type, no cast, under the strictest tsconfig,
+// and JSONShape<T>, the library's own spelling of the clone wire, is W_.
 // Plus the contract: every node kind that holds data has a row.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,15 +44,36 @@ function collectKinds(runType: RunType, kinds: Set<unknown>, seen: Set<RunType>)
   for (const item of next.flat()) if (item) collectKinds(item, kinds, seen);
 }
 
+// Rows whose JSONShape<T> is not checked against W_, each with its reason.
+const NO_SHAPE_CHECK: Record<string, string> = {
+  'recursive array': 'the check itself runs past the TS instantiation depth on this type',
+  'recursive index signature': 'JSONShape widens to unknown past its depth budget, which W_ is not',
+  'optional prop next to a template key index': 'T_ prints the template key as string, already widened',
+};
+
+// The arm index of an enveloped union is a literal in W_ and `number` in JSONShape: a type can not read member order.
+const SHAPE_CHECK_PRELUDE = [
+  'type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;',
+  'type Norm<W> = W extends readonly [infer I, infer V]',
+  '  ? I extends number ? (number extends I ? {[K in keyof W]: Norm<W[K]>} : I extends -1 ? [-1, Norm<V>] : [number, Norm<V>]) : {[K in keyof W]: Norm<W[K]>}',
+  '  : W extends object ? {[K in keyof W]: Norm<W[K]>} : W;',
+];
+
 /** Each sample's clone and compact JSON text, assigned with no cast to the row's W_ and C_ wire types. **/
-function wireCheckModule(rows: readonly WireRow[]): string {
-  const lines: string[] = [];
+function wireCheckModule(rows: readonly WireRow[], shapeImport: string): string {
+  const lines: string[] = [`import type {JSONShape} from '${shapeImport}';`, ...SHAPE_CHECK_PRELUDE];
   rows.forEach((row, rowIndex) => {
     const id = row.ids[0];
     lines.push(
       `import type {W_${id}} from './gen/plain/types/w/${id}.ts';`,
       `import type {C_${id}} from './gen/plain/types/c/${id}.ts';`
     );
+    if (!(row.name in NO_SHAPE_CHECK)) {
+      lines.push(
+        `import type {T_${id}} from './gen/plain/types/t/${id}.ts';`,
+        `export const s${rowIndex}: Same<JSONShape<T_${id}>, Norm<W_${id}>> = true; // ${row.name}`
+      );
+    }
     const texts = row.texts();
     texts.clone.forEach((cloneText, sampleIndex) => {
       lines.push(
@@ -97,7 +119,7 @@ describe('wire types match the wire on every node kind', () => {
 
   // The wire type printer reads no target, while the scriptc target salts every type id: the plain typed build keeps
   // the rows' ids. The strict scriptc lane builds and runs wireTypesEveryNode.test.ts natively.
-  it.skipIf(!hasBinary())('every clone and compact JSON text type checks as its wire type', () => {
+  it.skipIf(!hasBinary())('every clone and compact JSON text type checks as its wire type, and JSONShape is it', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-every-node-'));
     try {
       const scope = path.join(dir, 'node_modules', '@mionjs');
@@ -118,13 +140,17 @@ describe('wire types match the wire on every node kind', () => {
       }
       const typedRows = allRows.filter(hasWireType);
       expect(typedRows.length).toBeGreaterThan(0);
-      fs.writeFileSync(path.join(dir, 'wireCheck.ts'), wireCheckModule(typedRows));
+      // From src: the package's types entry is its build, which may be stale.
+      const shapeImport = path.relative(dir, path.join(PACKAGE_ROOT, 'src/runtypes/jsonShape.ts'));
+      fs.writeFileSync(path.join(dir, 'wireCheck.ts'), wireCheckModule(typedRows, shapeImport));
       const output = strictestTypeCheck(dir, ['wireCheck.ts', 'gen/*/types/**/*.ts']);
       // The check file and the generated modules must pass: they pull in run-types' own src, checked elsewhere.
       const errors = output
         .split(/\n(?=\S)/)
         .filter((error) => error.trim() && !/^(?!wireCheck\.ts|gen\/)\S+\.ts\(\d+,\d+\): /.test(error));
       expect(errors.join('\n')).toBe('');
+      const unknownNames = Object.keys(NO_SHAPE_CHECK).filter((name) => !typedRows.some((row) => row.name === name));
+      expect(unknownNames).toEqual([]);
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});
     }
