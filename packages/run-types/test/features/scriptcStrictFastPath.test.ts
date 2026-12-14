@@ -412,6 +412,21 @@ describe('scriptc strict typed fast path', () => {
     }
   });
 
+  // A Date passes an object member's `typeof === 'object'` guard, so the member arm reads its discriminant typed.
+  it('a union of a Date and discriminated objects encodes, decodes and parses typed on static <T>() and reflection (val) forms', () => {
+    type Stamp = Date | {kind: 'circle'; r: number} | {kind: 'square'; side: number; note?: string};
+    const values: Stamp[] = [new Date('2026-01-02T00:00:00.000Z'), {kind: 'circle', r: 2}, {kind: 'square', side: 3, note: 'n'}];
+    const sample = values[1]!;
+    for (const value of values) {
+      const json = createJsonEncoderFn<Stamp>()(value)!;
+      expect(createJsonEncoderFn(sample)(value)).toBe(json);
+      expect(createJsonDecoderFn<Stamp>()(json)).toStrictEqual(value);
+      expect(createJsonDecoderFn(sample)(json)).toStrictEqual(value);
+      expect(createJsonParseFn<Stamp>()(json)).toStrictEqual(value);
+      expect(createJsonParseFn(sample)(json)).toStrictEqual(value);
+    }
+  });
+
   // An inherited name such as `constructor` needs an own-property check, which scriptc runs dynamic: not here.
   it('an optional quoted property name round-trips on static <T>() and reflection (val) forms', () => {
     interface Labeled {
