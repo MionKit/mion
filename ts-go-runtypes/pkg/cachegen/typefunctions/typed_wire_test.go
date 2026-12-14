@@ -1066,6 +1066,40 @@ func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
 	}
 }
 
+// A patternProperties object prints no index signature in its T or W, so its keyed writes stay untyped.
+func TestTypedWire_PatternPropsObjectStaysUntyped(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"str":  {ID: "str", Kind: reflection.KindString},
+		"num":  {ID: "num", Kind: reflection.KindNumber},
+		"date": {ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+	}
+	refs["pat"] = &reflection.RunType{ID: "pat", Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "id", IsSafeName: true, Child: makeRef("str")}}}
+	refs["pat"].PatternProps = []*reflection.PatternPropCheck{
+		{Source: "^d_", Key: makeRef("str"), Value: makeRef("date")},
+		{Source: "^n_", Key: makeRef("str"), Value: makeRef("num")},
+	}
+	for _, family := range []struct {
+		tag     string
+		emitter Emitter
+	}{
+		{"pjs", PrepareForJsonCloneEmitter{}},
+		{"cj", CompactForJsonEmitter{}},
+		{"rjs", RestoreFromJsonCloneEmitter{}},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}},
+		{"ruk", RemoveUnknownKeysEmitter{}},
+	} {
+		for _, scriptc := range []bool{false, true} {
+			walker := newTypedWireTestWalker(refs["pat"], family.tag, family.emitter, refs)
+			walker.Profile = typedProfile(scriptc)
+			code, _, _ := walker.Compile()
+			if ts := TsText(code); !strings.Contains(ts, family.tag+"_pat(v: any): any{") {
+				t.Errorf("%s scriptc=%v: expected an untyped body:\n%s", family.tag, scriptc, ts)
+			}
+		}
+	}
+}
+
 // Found by the typed-emit soak: a Set of a branded string (`string & {x: number}`) restored through `new Set(v)`,
 // a Set<string> TS refuses as T_<id>. Its items now take the brand cast one by one, in both wire forms.
 func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
