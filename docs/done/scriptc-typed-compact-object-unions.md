@@ -1,11 +1,33 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-14
 ---
 
 # scriptc: typed compact functions for unions with object members
+
+**Parked 2026-12-14: kept loose by design.** Compact object unions stay on the loose body on every target, encode and
+decode, so they run on scriptc's dynamic tier. Typed member arms cannot keep today's behaviour: the merged array pools
+every member's slots on purpose (`union_flat.go`), so a value keeps a sibling member's keys through encode and decode,
+and a foreign absent marker is left for validate to refuse. A typed arm builds only its own member, so both change.
+Same reason undiscriminated keyed unions were parked. Evidence, two pinned Node tests that typed arms broke:
+
+- `features/unknownKeyFamiliesAgree.test.ts`, "keeps a key belonging to ANOTHER member of a union": the compact round
+  trip of `{kind: 'cat', meows: true, barks: 3}` dropped `barks`.
+- `features/jsonDecodeWireForm.test.ts`, "the compact decoder maps only its own placeholder to absent":
+  `["a",null,null]` for `{k: 'a'; when?: Date} | {k: 'b'; n: number}` threw `expected string at $[1], got null`
+  instead of decoding for validate to refuse.
+
+Typing them only on scriptc would let the target pick the decode path, so that was refused too. The typed `prck`
+(union key checks) is covered by the same decision.
+
+What shipped from the attempt, each a fix on a path that already runs typed:
+
+- An optional Date in a compact object parses typed: scriptc builds `new Date(s)` dynamic when `s` narrowed to string
+  from `string | 0`, so the parse casts it (registry entry `date-from-narrowed-union`, bug 18).
+- A keyed union of a Date, Map, Set, URL or array beside discriminated objects: each member arm rules those out before
+  reading `v.kind`, which TS refused, so the typed clone encoder did not compile.
 
 ## Problem
 
@@ -26,7 +48,7 @@ createJsonEncoderFn<Shape>(undefined, {strategy: 'compact'}); // cj body still t
 The printed wire type already exists: `CompactWireTypeGen` prints the merged array (or the envelope) from the same
 layout the encoder uses (`buildCompactFlatLayout`, `compactPositionalNeedsEnvelope`, `union_flat_compact.go`).
 
-## Fix
+## Proposed fix (not built)
 
 Type the bodies against that printed `C_<id>`, without changing the wire:
 
