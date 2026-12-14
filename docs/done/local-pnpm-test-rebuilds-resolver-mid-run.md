@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-14
 ---
 
@@ -39,6 +39,6 @@ CI is not affected: `ci.yml` runs `build-gate.test.ts` in `go-checks` and exclud
 - Root `test:build-gate` + `pretest:build-gate` (`check:builds`), the `test:bun` pair's shape.
 - CI keeps running the same tests: `ci.yml` go-checks and `release-gate.yml` (its full `pnpm test` included the file)
   call `pnpm run test:build-gate`. The JS lanes' `--exclude '**/build-gate.test.ts'` flags stay.
-- Test: `build-gate-split-contracts.test.ts` pins the exclude, the config's include, the root project list and both
-  workflow steps.
+- Test: `test-batch-contracts.test.ts` checks that devtools-core excludes what the build-gate config includes, and
+  that the root `projects` list does not name that config.
 - Docs: `.agents/docs/testing.md` + `SETUP.md` name the script. No website page.
