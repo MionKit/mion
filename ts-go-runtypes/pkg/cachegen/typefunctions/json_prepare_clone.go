@@ -860,8 +860,13 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			memberExpr = "null"
 		} else {
 			memberV := v
-			if m.Resolved != nil && m.Resolved.ID != "" && m.Resolved.Kind != reflection.KindUndefined && ctx.walker != nil && ctx.walker.typedEncode() {
-				memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+TypeRef(m.Resolved.ID)+")")
+			if m.Resolved != nil && m.Resolved.ID != "" && ctx.walker != nil && ctx.walker.typedEncode() {
+				// `typeof v === 'undefined'` does not narrow v under scriptc, so the undefined arm casts it too.
+				memberType := TypeRef(m.Resolved.ID)
+				if m.Resolved.Kind == reflection.KindUndefined {
+					memberType = "undefined"
+				}
+				memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+memberType+")")
 			}
 			var ok bool
 			memberExpr, ok = safeChildExpr(m.Ref, memberV, ctx)
@@ -906,7 +911,12 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 					objLit = envelope(objLit)
 				}
 				exclusion, _ := layout.atomicExclusion(v)
-				guard := objectGuard(v, joinAnd([]string{exclusion, layout.memberDiscTest(v, i)}))
+				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
+				discV := v
+				if !isSimpleIdentifier(v) {
+					discV += ctx.walker.tsAnn("!")
+				}
+				guard := objectGuard(v, joinAnd([]string{exclusion, layout.memberDiscTest(discV, i)}))
 				clauses = append(clauses, "if ("+guard+") return "+objLit+";")
 			}
 		} else {

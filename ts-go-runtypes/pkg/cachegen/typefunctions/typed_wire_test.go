@@ -985,6 +985,74 @@ func TestTypedWire_UnionDiscRulesOutDateMember(t *testing.T) {
 	}
 }
 
+// `typeof v === 'undefined'` does not narrow v under scriptc: the undefined arm of an enveloped union casts it.
+func TestTypedWire_UnionUndefinedArmCastsValue(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"und": {ID: "und", Kind: reflection.KindUndefined},
+		"nul": {ID: "nul", Kind: reflection.KindNull},
+		"str": {ID: "str", Kind: reflection.KindString},
+	}
+	refs["u"] = &reflection.RunType{ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("und"), makeRef("nul"), makeRef("str")}}
+	walker := newTypedWireTestWalker(refs["u"], "pjs", PrepareForJsonCloneEmitter{}, refs)
+	walker.Profile = scriptcProfile()
+	code, _, _ := walker.Compile()
+	all := walker.ContextLines() + code
+	if ts := TsText(all); !strings.Contains(ts, "[0,(v as undefined)]") {
+		t.Errorf("expected the undefined arm to cast v:\n%s", ts)
+	}
+	if js := JsText(all); !strings.Contains(js, "[0,v]") {
+		t.Errorf("the plain JS must not change:\n%s", js)
+	}
+}
+
+// A cast read never narrows on `!== null`: a nullable union property reads its tag through a TS-only `!`.
+func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
+	prop := func(name, ref string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"nul": {ID: "nul", Kind: reflection.KindNull},
+		"la":  {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":  {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+	}
+	refs["ma"] = &reflection.RunType{ID: "ma", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("kind", "la"), prop("n", "num")}}
+	refs["mb"] = &reflection.RunType{ID: "mb", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("kind", "lb"), prop("n", "num")}}
+	refs["un"] = &reflection.RunType{ID: "un", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("nul"), makeRef("ma"), makeRef("mb")}}
+	refs["holder"] = &reflection.RunType{ID: "holder", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("next", "un")}}
+	walker := newTypedWireTestWalker(refs["holder"], "pjs", PrepareForJsonCloneEmitter{}, refs)
+	walker.Profile = scriptcProfile()
+	code, _, _ := walker.Compile()
+	all := walker.ContextLines() + code
+	if ts := TsText(all); !strings.Contains(ts, ".next!.kind === 'a'") {
+		t.Errorf("expected the tag read to assert non-null:\n%s", ts)
+	}
+	if js := JsText(all); strings.Contains(js, "!.kind") {
+		t.Errorf("the plain JS must not change:\n%s", js)
+	}
+}
+
+// mixed-index-signature-write: remove-unknown-keys copies a mixed index signature object into an untyped `_r`.
+func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"str": {ID: "str", Kind: reflection.KindString},
+	}
+	refs["mix"] = &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("num")},
+		{Kind: reflection.KindIndexSignature, Child: makeRef("str")},
+	}}
+	walker := newTypedWireTestWalker(refs["mix"], "ruk", RemoveUnknownKeysEmitter{}, refs)
+	walker.Profile = scriptcProfile()
+	code, _, _ := walker.Compile()
+	if ts := TsText(code); !strings.Contains(ts, "const _r = {a:v.a}") {
+		t.Errorf("expected an untyped copy:\n%s", ts)
+	}
+	if js := JsText(code); !strings.Contains(js, "const _r = {a:v.a}") {
+		t.Errorf("the plain JS must not change:\n%s", js)
+	}
+}
+
 // Found by the typed-emit soak: a Set of a branded string (`string & {x: number}`) restored through `new Set(v)`,
 // a Set<string> TS refuses as T_<id>. Its items now take the brand cast one by one, in both wire forms.
 func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
