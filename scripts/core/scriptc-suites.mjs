@@ -323,6 +323,9 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/wireTypesEveryNode', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 5, SC6107: 66}},
   // Its pin is the compact wire of a tree, a tuple holding itself through an array, which scriptc refuses.
   {name: 'features/wireTypesTree', noCompile: 0, noRun: 0, strictDiagnostics: {SC2009: 4, SC2004: 2}}, // recursive-tuple-through-array
+  // Its pin is the native runner's expects and the class registry's error path; each class adds a branch to untyped
+  // code, so class rows stay out of wireTypesEveryNode.
+  {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   // Its whole-value expects box, so a strict pin would grow with each case.
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
 ];
@@ -618,7 +621,7 @@ const JS_ONLY_FILES = [
   {file: 'features/typedPureFnModules.integration.test.ts', reason: 'spawns mion compile and tsc over temp files'},
   {file: 'features/unsupported-conversion.test.ts', reason: 'spawns mion convert subprocesses over temp files'},
   {file: 'features/wireTypesEveryNode.integration.test.ts', reason: 'spawns mion compile and tsc over temp files'},
-  {file: 'features/wireTypesEveryNodeJs.test.ts', reason: 'the scriptc target refuses any, unknown, a method, a record of undefined, a template key index and the mutate strategy'},
+  {file: 'features/wireTypesEveryNodeJs.test.ts', reason: 'the scriptc target refuses any, unknown, a method, a record of undefined, a template key index and the mutate strategy; the binary refuses a serialized class through PrepareForJsonFn'},
 ];
 
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));

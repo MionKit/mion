@@ -21,9 +21,9 @@ import type {
   Template,
   UndefinedOnlyProps,
   UndefinedUnionProps,
-  WireRow,
 } from './wireTypesEveryNode.rows.ts';
-import {row} from './wireTypesEveryNode.rows.ts';
+import {row, type WireRow} from './wireRow.ts';
+import type {Money} from './wireTypesClasses.rows.ts';
 import type {Tree} from './wireTypesTree.rows.ts';
 
 // A method is not data: the wire leaves it out. scriptc cannot hold the sample's function.
@@ -334,5 +334,9 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'required any prop': [
     createPrepareForJsonFn<AnyProp>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<AnyProp>(undefined, {strategy: 'mutate'}),
+  ],
+  'class with its own serialize handler': [
+    createPrepareForJsonFn<Money>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<Money>(undefined, {strategy: 'mutate'}),
   ],
 };

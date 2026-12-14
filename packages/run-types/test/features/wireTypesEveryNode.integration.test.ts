@@ -10,9 +10,11 @@ import {RunTypeKind, type RunType} from '@mionjs/run-types';
 import {getRTUtils} from '@mionjs/run-types/runtime';
 import {BIN, hasBinary} from '../../../devtools/test/helpers/inline.ts';
 import {strictestTypeCheck} from '../../../devtools/test/helpers/typedEmit.ts';
-import {wireRows, type WireRow} from './wireTypesEveryNode.rows.ts';
+import type {WireRow} from './wireRow.ts';
+import {wireRows} from './wireTypesEveryNode.rows.ts';
 import {looseWireRows} from './wireTypesEveryNodeJs.rows.ts';
 import {treeRows} from './wireTypesTree.rows.ts';
+import {classRows} from './wireTypesClasses.rows.ts';
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../..');
 
@@ -31,7 +33,6 @@ const NO_ROW: Partial<Record<keyof typeof RunTypeKind, string>> = {
   typeParameter: 'resolved before the wire, never a node of it',
   infer: 'resolved before the wire, never a node of it',
   // Covered by the groups still to come.
-  property: 'others group',
   intersection: 'others group',
   rest: 'others group',
 };
@@ -51,6 +52,11 @@ const NO_SHAPE_CHECK: Record<string, string> = {
   'optional prop next to a template key index': 'T_ prints the template key as string, already widened',
 };
 
+// Rows whose JSON text is not checked against W_ / C_ on Node, each with its reason.
+const NO_TEXT_CHECK: Record<string, string> = {
+  'class with its own serialize handler': 'Node registers the handler at run time, after the build printed the declared props',
+};
+
 // The arm index of an enveloped union is a literal in W_ and `number` in JSONShape: a type can not read member order.
 const SHAPE_CHECK_PRELUDE = [
   'type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;',
@@ -63,6 +69,7 @@ const SHAPE_CHECK_PRELUDE = [
 function wireCheckModule(rows: readonly WireRow[], shapeImport: string): string {
   const lines: string[] = [`import type {JSONShape} from '${shapeImport}';`, ...SHAPE_CHECK_PRELUDE];
   rows.forEach((row, rowIndex) => {
+    if (row.name in NO_TEXT_CHECK) return;
     const id = row.ids[0];
     lines.push(
       `import type {W_${id}} from './gen/plain/types/w/${id}.ts';`,
@@ -108,7 +115,7 @@ describe('wire types match the wire on every node kind', () => {
   it('every node kind holding data has a row', () => {
     const kinds = new Set<unknown>();
     const seen = new Set<RunType>();
-    for (const row of [...wireRows, ...treeRows, ...looseWireRows])
+    for (const row of [...wireRows, ...treeRows, ...classRows, ...looseWireRows])
       collectKinds(getRTUtils().getRunType(row.ids[0]) as RunType, kinds, seen);
     const missing = Object.entries(RunTypeKind)
       .filter(([name, kind]) => !kinds.has(kind) && !(name in NO_ROW))
@@ -127,12 +134,13 @@ describe('wire types match the wire on every node kind', () => {
       fs.symlinkSync(PACKAGE_ROOT, path.join(scope, 'run-types'), 'dir');
       const rowsModule = path.join(__dirname, 'wireTypesEveryNode.rows.ts');
       const treeModule = path.join(__dirname, 'wireTypesTree.rows.ts');
-      compileRows(dir, 'plain', [rowsModule, treeModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')], []);
+      const classModule = path.join(__dirname, 'wireTypesClasses.rows.ts');
+      compileRows(dir, 'plain', [rowsModule, treeModule, classModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')], []);
       // Only for its typed modules: the scriptc target refuses the Node-only rows.
-      compileRows(dir, 'scriptc', [rowsModule, treeModule], ['--target', 'scriptc']);
+      compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule], ['--target', 'scriptc']);
       const genDir = path.join(dir, 'gen/plain');
       // A noop encoder writes the value itself, so its type prints no W_ or C_: its samples must pass through as they are.
-      const allRows = [...wireRows, ...treeRows, ...looseWireRows];
+      const allRows = [...wireRows, ...treeRows, ...classRows, ...looseWireRows];
       const hasWireType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/w', `${row.ids[0]}.ts`));
       for (const row of allRows.filter((item) => !hasWireType(item))) {
         for (const value of [...row.cloneResults(), ...row.compactResults()])
@@ -142,14 +150,29 @@ describe('wire types match the wire on every node kind', () => {
       expect(typedRows.length).toBeGreaterThan(0);
       // From src: the package's types entry is its build, which may be stale.
       const shapeImport = path.relative(dir, path.join(PACKAGE_ROOT, 'src/runtypes/jsonShape.ts'));
-      fs.writeFileSync(path.join(dir, 'wireCheck.ts'), wireCheckModule(typedRows, shapeImport));
+      // scriptc registers the handler at build time: the wire type is what its serialize declares to return.
+      const scriptcTypes = path.join(dir, 'gen/scriptc/types/t');
+      const moneyFile = fs
+        .readdirSync(scriptcTypes)
+        .find((file) => fs.readFileSync(path.join(scriptcTypes, file), 'utf8').includes('/** Money */'));
+      expect(moneyFile).toBeDefined();
+      const moneyId = path.basename(moneyFile!, '.ts');
+      const serializerCheck = [
+        `import type {W_${moneyId}} from './gen/scriptc/types/w/${moneyId}.ts';`,
+        `import type {C_${moneyId}} from './gen/scriptc/types/c/${moneyId}.ts';`,
+        `export const moneyWire: Same<W_${moneyId}, string> = true;`,
+        `export const moneyCompact: Same<C_${moneyId}, string> = true;`,
+      ].join('\n');
+      fs.writeFileSync(path.join(dir, 'wireCheck.ts'), wireCheckModule(typedRows, shapeImport) + serializerCheck + '\n');
       const output = strictestTypeCheck(dir, ['wireCheck.ts', 'gen/*/types/**/*.ts']);
       // The check file and the generated modules must pass: they pull in run-types' own src, checked elsewhere.
       const errors = output
         .split(/\n(?=\S)/)
         .filter((error) => error.trim() && !/^(?!wireCheck\.ts|gen\/)\S+\.ts\(\d+,\d+\): /.test(error));
       expect(errors.join('\n')).toBe('');
-      const unknownNames = Object.keys(NO_SHAPE_CHECK).filter((name) => !typedRows.some((row) => row.name === name));
+      const unknownNames = [...Object.keys(NO_SHAPE_CHECK), ...Object.keys(NO_TEXT_CHECK)].filter(
+        (name) => !typedRows.some((row) => row.name === name)
+      );
       expect(unknownNames).toEqual([]);
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});

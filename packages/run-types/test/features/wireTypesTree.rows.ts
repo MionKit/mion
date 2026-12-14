@@ -1,7 +1,7 @@
 // A type holding itself through an array, apart from wireTypesEveryNode.rows.ts: scriptc refuses its compact wire under
 // --strict (recursive-tuple-through-array), so its suite alone carries that pin.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
-import {row, type WireRow} from './wireTypesEveryNode.rows.ts';
+import {row, type WireRow} from './wireRow.ts';
 
 export interface Tree {
   value: bigint;
