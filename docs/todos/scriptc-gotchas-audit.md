@@ -27,6 +27,9 @@ found or created by the scriptc typing work must be listed there, so a user neve
   the matching format page, not the scriptc page.
 - List object unions with no discriminant as a dynamic-tier case with the `scriptc-union-not-discriminated` warning
   (`scriptc-typed-undiscriminated-object-unions.md`, parked).
+- List a discriminated object union whose shared property has a different type per member (`{kind: 'a'; data: bigint}
+  | {kind: 'b'; data: Date}`) as a dynamic-tier case: its JSON decoders stay untyped (typedObjectArms excludes
+  NeedsSubWrap, typing it needs new emitted code).
 - Run this after the typing todos in flight have merged, so it catches theirs too.
 
 ## Done when
