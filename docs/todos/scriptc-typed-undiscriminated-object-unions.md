@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: guidelines
-status: parked
+status: ready
 created: 2026-12-12
 ---
 
@@ -25,11 +25,13 @@ encode), so neither fits the existing design. Under `target: 'scriptc'` these un
 with the `scriptc-union-not-discriminated` warning (`reportUndiscriminatedScriptcUnion`, `union_flat_layout.go`); the
 scriptc guide lists it as a limit (`scriptc-gotchas-audit.md`). The text below is kept as history.
 
-**To review (owner, 2026-12-14): is the union envelope still needed?** Do this only after all current scriptc work
-and the other open todos are done (strict suites and benchmarks included); it is not part of that work. At first the
-encoder put the member index in the wire, `[memberIndex, value]`, and the decoder read it to pick the member. Object members are now merged into one
-record, and a discriminated union picks its member on decode by its discriminant, so the `[-1, merged]` tuple around
-the object may no longer earn its place. Investigate, on every target, with today's code as the starting point:
+**To review (owner, 2026-12-14): is the union envelope still needed?** Reopened (owner, 2026-12-14): this review
+runs next, right after the wire types PR merges and before the rest of the scriptc work (strict suites, benchmarks,
+gotchas audit), so that work types and measures the final wire. The parked note above is history. At first the
+encoder put the member index in the wire, `[memberIndex, value]`, and the decoder read it to pick the member. Object
+members are now merged into one record, and a discriminated union picks its member on decode by its discriminant,
+so the `[-1, merged]` tuple around the object may no longer earn its place. Investigate, on every target, with
+today's code as the starting point:
 
 - Object members: drop the `[-1, …]` envelope where the JSON kind alone tells the object apart from the other members
   (a JSON object next to string / number / boolean / null / array members), and write the merged object itself. Same
@@ -48,6 +50,14 @@ the object may no longer earn its place. Investigate, on every target, with toda
 - Keep an index only for the exotic cases where the JSON value alone can not say which member to decode: members
   that write the same JSON kind and need different decodes (`Date | string`, `bigint | string`, `Date | bigint`,
   `URL | string`, a class member next to a string). List each one kept and why.
+- Order: investigate first (each union shape, keep or drop its index, with the reason). Then implement in the
+  node order the wire types work used, each group green before the next and its own commits, in one PR: atomic,
+  arrays, interfaces, recursive, unions, others. Within a group, atomic members before the `[-1, …]` around object
+  members. Run the benchmarks before and after.
+- Check scriptc early: without the index the typed decoder dispatches on the JSON value's kind (`typeof`,
+  `Array.isArray`, null), where scriptc has known bugs (`scriptc_workarounds.json`: typeof-cast-read-several-arms,
+  record-union-literal-as-unknown, date-from-narrowed-union). Parse already dispatches a raw union by wire shape
+  (`parse_union_group.go`): reuse that.
 - Any change to the written JSON is a breaking wire change (`!` commit, release note), the same on every target.
   Each union row in the wire types suites (`packages/run-types/test/features/wireTypes*.rows.ts`) pins its JSON text,
   so the change shows there.
