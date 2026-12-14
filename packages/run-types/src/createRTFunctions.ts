@@ -337,7 +337,18 @@ export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownK
 // a JSON-document concern the caller's own envelope replaces.
 // =============================================================================
 
+// The compact wire is positional: JSONShape<T> spells the clone wire, so a compact encoder returns unknown.
 interface CreatePrepareForJsonFn {
+  <T>(
+    runType: RunType<T>,
+    options: CompTimeFnArgs<{strategy: 'compact'}>,
+    id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
+  ): (value: T) => unknown;
+  <T>(
+    val: T | undefined,
+    options: CompTimeFnArgs<{strategy: 'compact'}>,
+    id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
+  ): (value: T) => unknown;
   <T>(
     runType: RunType<T>,
     options?: CompTimeFnArgs<PrepareForJsonOptions>,
