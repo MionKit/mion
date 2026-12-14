@@ -626,7 +626,8 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		// Mirrors RestParamsRunType: an array loop whose start index is the parent tuple's position.
 		iVar := ctx.NextLocalVar("i")
 		resVar := ctx.NextLocalVar("r")
-		ctx.SetChildAccessor(v + "[" + iVar + "]")
+		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
+		ctx.SetChildAccessor(castTS(resolved, "", v+"["+iVar+"]", ctx))
 		childRT := ctx.CompileChild(rt.Child, CodeE)
 		ctx.SetChildAccessor("")
 		if childRT.Type == CodeNS {
@@ -772,6 +773,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	body.WriteString(".entries()) {\n")
 	if keyType != nil {
 		keyVar := ctx.NextLocalVar("k")
+		setTypeLocal(keyType, keyVar, ctx)
 		ctx.SetChildAccessor(keyVar)
 		keyRT := ctx.CompileChild(keyType, CodeE)
 		ctx.SetChildAccessor("")
@@ -795,6 +797,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	}
 	if valueType != nil {
 		valVar := ctx.NextLocalVar("val")
+		setTypeLocal(valueType, valVar, ctx)
 		ctx.SetChildAccessor(valVar)
 		valRT := ctx.CompileChild(valueType, CodeE)
 		ctx.SetChildAccessor("")

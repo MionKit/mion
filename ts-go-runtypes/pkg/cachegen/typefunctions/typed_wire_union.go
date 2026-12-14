@@ -105,6 +105,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 		}
 		if len(layout.ObjectMembers) > 0 {
 			objVar := ctx.NextLocalVar("obj")
+			setWireLocalType(rt, objVar, "Extract<%s, [-1, object]>[1]", ctx)
 			arms, ok := objectArms(objVar)
 			if !ok {
 				return "", "", false

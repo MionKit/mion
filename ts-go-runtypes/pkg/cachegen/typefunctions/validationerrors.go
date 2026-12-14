@@ -804,6 +804,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 	inner.WriteString(".entries()) {")
 	if keyType != nil {
 		keyVar := ctx.NextLocalVar("k")
+		setTypeLocal(keyType, keyVar, ctx)
 		ctx.SetChildAccessor(keyVar)
 		ctx.SetChildPathLiteral("{key:" + idxVar + ",failed:'mapKey'}")
 		keyRT := ctx.CompileChild(keyType, CodeS)
@@ -827,6 +828,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 	}
 	if valueType != nil {
 		valVar := ctx.NextLocalVar("val")
+		setTypeLocal(valueType, valVar, ctx)
 		ctx.SetChildAccessor(valVar)
 		ctx.SetChildPathLiteral("{key:" + idxVar + ",failed:'mapValue'}")
 		valRT := ctx.CompileChild(valueType, CodeS)
@@ -956,7 +958,8 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")
-		ctx.SetChildAccessor(v + "[" + iVar + "]")
+		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
+		ctx.SetChildAccessor(castTS(resolved, "", v+"["+iVar+"]", ctx))
 		ctx.SetChildPathLiteral(iVar)
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor("")
