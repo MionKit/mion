@@ -267,9 +267,10 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 		prop := safePropEmit{
 			name:       resolved.Name,
 			isSafeName: resolved.IsSafeName,
-			optional:   resolved.Optional,
-			accessor:   accessor,
-			expr:       expr,
+			// An any or unknown value may be undefined, whose key JSON drops: the clone drops it too.
+			optional: resolved.Optional || holdsAnyValue(resolved.Child, ctx),
+			accessor: accessor,
+			expr:     expr,
 		}
 		// Guarded members (lib-global-inherited / `@nonEnumerable`) are projected Optional, so they take the guarded write.
 		// A value carrying the prop non-enumerably omits the key, as native `JSON.stringify` does.
