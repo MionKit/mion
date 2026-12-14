@@ -120,6 +120,21 @@ Landed (checked 2026-12-14): `typeprint.Generator` (`ts-go-runtypes/pkg/typeprin
   index signatures, custom parsers: 21 `cj`, 45 `cjr`, 2 `prc`, 1 `prck`). `scriptcStrictFastPath` builds strict
   with its compact round trip (nested objects, optional slots, `Map`, nested `Map`, `Set` of objects, a bigint
   union) at its existing pin, `SC6107: 6`: no compact function on the dynamic tier there.
+- Where the build differs from the plan:
+  - Plan 3: the plain `cjr`, `prc` and `prck` entries keep their `(v: unknown)` row (`loose`), as their clone twins
+    do; under scriptc a typed delegate casts once to `C_<id>` and calls the typed-input sibling, so no body is loose.
+  - Plan 4: an error path keeps the array index (`$[0]`), as the compact parser already wrote before this change;
+    naming the property is a separate fix with its own todo. The error, its words and fields match clone's.
+  - Plan 4: a union with object members, and a required `nonEnumerable` slot, keep the loose body (counts above).
+    Typing the merged union array has its own todo.
+  - Node: a wrong-shaped compact input now throws the parse error clone already throws (`jdCO`, `jpCO` read
+    `JSON.parse(s) as C_<id>` through `typedParseBody` on every target).
+- Soak (2026-12-14): typed-emit lane, 20 minutes (`MION_FUZZ_TYPEDEMIT_SOAK_MS=1200000`), 1,481 types. Found and
+  fixed here: a keyed object hoisted under an optional compact slot read its parent without `!` (seed 4283264673);
+  a `Set` of a branded string restored through `new Set(v)`, which TS refuses as `T_<id>`, in clone and compact
+  (seed 1622558721); TE7 compared `undefined` across the two wires, which JSON cannot carry (seed 55006043). All
+  three seeds joined the lane's regression list. The rest, 7 types, are the `mutate` union encoder writing non-data
+  members: present on `main`, filed as its own todo.
 
 ## Tests
 
