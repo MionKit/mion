@@ -916,3 +916,32 @@ func TestTypedWire_WrappedScalarUnionParsesThePair(t *testing.T) {
 		t.Errorf("the typed parse reads the bare value, not the [index, value] pair:\n%s", ts)
 	}
 }
+
+// A compact walk merges a union's object members into one array, so a nested object union keeps the
+// compact encoder and the typed compact decoder loose. The clone encoder is not affected.
+func TestTypedWire_CompactObjectUnionStaysLoose(t *testing.T) {
+	prop := func(name, ref string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"str": {ID: "str", Kind: reflection.KindString},
+	}
+	refs["pa"] = &reflection.RunType{ID: "pa", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("n", "num")}}
+	refs["pb"] = &reflection.RunType{ID: "pb", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("s", "str")}}
+	refs["un"] = &reflection.RunType{ID: "un", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("pa"), makeRef("pb")}}
+	refs["box"] = &reflection.RunType{ID: "box", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("u", "un")}}
+	for _, tc := range []struct {
+		tag   string
+		loose bool
+	}{{"cj", true}, {"cjr", true}, {"pjs", false}} {
+		t.Run(tc.tag, func(t *testing.T) {
+			walker := newTypedWireTestWalker(refs["box"], tc.tag, PrepareForJsonCloneEmitter{}, refs)
+			walker.Profile = scriptcProfile()
+			if got := walker.useLooseInner(); got != tc.loose {
+				t.Fatalf("useLooseInner = %v, want %v", got, tc.loose)
+			}
+		})
+	}
+}
+

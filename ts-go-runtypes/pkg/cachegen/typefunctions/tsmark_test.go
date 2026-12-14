@@ -132,10 +132,10 @@ func TestKeyLookupType(t *testing.T) {
 	}
 }
 
-// TestTsSignature_InScopeRowsAreNotLoose: only the mutate and compact rows still cast their any-typed body.
+// TestTsSignature_InScopeRowsAreNotLoose: only the mutate rows and the plain compact readers still cast their any-typed body.
 func TestTsSignature_InScopeRowsAreNotLoose(t *testing.T) {
 	stillLoose := map[string]bool{"rj": true, "cjr": true, "prm": true, "prmt": true, "prmk": true, "prc": true, "prck": true,
-		"jeMU": true, "jeCO": true, "jdMU": true, "jdCO": true, "jpMU": true, "jpMUS": true, "jpMUU": true, "jpCO": true, "jpCOU": true,
+		"jeMU": true, "jdMU": true, "jpMU": true, "jpMUS": true, "jpMUU": true,
 		// The plain wire-side readers' own body can't prove T (a template literal check narrows to string only);
 		// under scriptc it is replaced by a typed delegate wherever the I sibling is live (typed_delegate.go).
 		"rjs": true, "prs": true, "prst": true, "pruk": true,
@@ -508,8 +508,8 @@ func TestPlaceholderRefs_OnlyNullFreeRootTupleSlots(t *testing.T) {
 	}
 
 	got := refsFor(mixed, true)
-	if got.input != "[T_mix[0], null | T_mix[1]]" || got.wire != "[W_mix[0], null | W_mix[1]]" {
-		t.Errorf("mixed tuple: input %q, wire %q", got.input, got.wire)
+	if got.input != "[T_mix[0], null | T_mix[1]]" || got.wire != "[W_mix[0], null | W_mix[1]]" || got.compact != "[C_mix[0], null | C_mix[1]]" {
+		t.Errorf("mixed tuple: input %q, wire %q, compact %q", got.input, got.wire, got.compact)
 	}
 	if fn := fnTypeOf("val", got, false); fn != "(v: unknown) => v is T_mix" {
 		t.Errorf("a validator keeps its own type, got %q", fn)
@@ -556,5 +556,17 @@ func TestRemoveUnknownKeys_DeepNonDataMemberFollowsTheProfile(t *testing.T) {
 		if got := strings.Contains(js, "v.b"); got != tc.keepsB {
 			t.Errorf("%s: copy reads v.b = %v, want %v:\n%s", tc.name, got, tc.keepsB, js)
 		}
+	}
+}
+
+// A typed compact decoder reads C_<id>; a never-written child swaps that input for unknown, like the clone one.
+func TestNeverWireLookupType_CompactDecoder(t *testing.T) {
+	op, _ := operations.ByName("compactFromJson")
+	key := operations.FnHashFor(op, []string{constants.TypedInputOption}, "", false) + "_obj1"
+	if got := KeyLookupType(key); got != "(v: C_obj1) => T_obj1" {
+		t.Fatalf("KeyLookupType(typed cjr) = %q", got)
+	}
+	if got := NeverWireLookupType(key); got != "(v: unknown) => T_obj1" {
+		t.Errorf("NeverWireLookupType(typed cjr) = %q", got)
 	}
 }

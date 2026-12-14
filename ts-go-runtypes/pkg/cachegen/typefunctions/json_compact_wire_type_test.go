@@ -10,18 +10,9 @@ import (
 // compactTypeText prints rootID's compact wire type over nodes, each `c:<id>` placeholder spelled C_<id>.
 func compactTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts RenderOpts) (string, error) {
 	t.Helper()
-	refTable := make(map[string]*reflection.RunType, len(nodes))
-	for _, node := range nodes {
-		refTable[node.ID] = node
-	}
-	text, err := NewCompactWireTypeGen(func(id string) *reflection.RunType { return refTable[id] }, opts).Text(refTable[rootID])
-	return typeprint.ReplaceDeclRefs(text, func(key string) string {
-		id, ok := typeprint.CompactModuleID(key)
-		if !ok {
-			t.Fatalf("unexpected compact placeholder %q", key)
-		}
-		return "C_" + id
-	}), err
+	return printedWireText(t, nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, error) {
+		return NewCompactWireTypeGen(resolve, opts).Text
+	}, typeprint.CompactModuleID, "C_")
 }
 
 func TestCompactWireTypeGen_Shapes(t *testing.T) {
@@ -58,6 +49,17 @@ func TestCompactWireTypeGen_Shapes(t *testing.T) {
 		{ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("num")}}},
 		union("keyed", "rec", "inner"),
+		{ID: "list", Kind: reflection.KindArray, Child: makeRef("inner")},
+		wireArgument("item", "inner"), wireArgument("key", "str"),
+		{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, ClassRef: &reflection.ClassRef{Builtin: "Set"},
+			Arguments: []*reflection.RunType{makeRef("item")}},
+		{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, ClassRef: &reflection.ClassRef{Builtin: "Map"},
+			Arguments: []*reflection.RunType{makeRef("key"), makeRef("item")}},
+		{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+			{ID: "pairA", Kind: reflection.KindTupleMember, Child: makeRef("inner")},
+			{ID: "pairB", Kind: reflection.KindTupleMember, Child: makeRef("num")}}},
+		{ID: "box", Kind: reflection.KindClass, TypeName: "Box", ClassRef: &reflection.ClassRef{Name: "Box"},
+			Children: []*reflection.RunType{prop("boxA", "a", "num", false), prop("boxB", "b", "str", true)}},
 	}
 	for rootID, want := range map[string]string{
 		"inner":    "[number, string | 0]",
@@ -66,6 +68,11 @@ func TestCompactWireTypeGen_Shapes(t *testing.T) {
 		"withAtom": "[number, string | 0] | string",
 		"withBig":  "[0, string] | [-1, [number, string | 0]]",
 		"keyed":    "C_rec | {a: number; b?: string}",
+		"list":     "C_inner[]",
+		"set":      "C_inner[]",
+		"map":      "[string, C_inner][]",
+		"pair":     "[C_inner, number]",
+		"box":      "[number, string | 0]",
 	} {
 		got, err := compactTypeText(t, nodes, rootID, RenderOpts{})
 		if err != nil || got != want {

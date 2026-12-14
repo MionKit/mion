@@ -33,10 +33,7 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, factoryName, typedKey string) entryRender {
 	typed := opts.EmitMode.EmitsTypes()
 	ann := func(text string) string { return tsAnnIf(typed, text) }
-	wire := WireTypeRef(runType.ID)
-	if familyWireForm(settings.Tag) == wireCompact {
-		wire = CompactTypeRef(runType.ID)
-	}
+	wire := familyWireTypeRef(settings.Tag, runType.ID)
 	contextLines := "const tf = utl.getRT" + ann("<"+KeyLookupType(typedKey)+">") + "(" + quoteJS(typedKey) + ")" + ann("!") + ".fn"
 	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
 	body := "let w" + ann(": "+wire) + ";" +

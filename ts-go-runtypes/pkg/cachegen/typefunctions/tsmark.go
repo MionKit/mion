@@ -390,6 +390,14 @@ func familyWireForm(tag string) wireForm {
 	return wireKeyed
 }
 
+// familyWireTypeRef names typeID's wire type in tag's wire form: W_<id> or C_<id>.
+func familyWireTypeRef(tag, typeID string) string {
+	if familyWireForm(tag) == wireCompact {
+		return CompactTypeRef(typeID)
+	}
+	return WireTypeRef(typeID)
+}
+
 // KeyTypeID is the runtype id a `<fnHash>_<typeId>` cache key names, empty for any other key.
 func KeyTypeID(key string) string {
 	_, typeID, _ := keyFamily(key)

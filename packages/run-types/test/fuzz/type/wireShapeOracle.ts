@@ -16,7 +16,7 @@ function typeIdOfEntry(entryKey: string): string {
 }
 
 /** `W` the keyed wire type, `C` the compact one. **/
-export type WireForm = 'W' | 'C';
+type WireForm = 'W' | 'C';
 
 /** The wire type an encoder entry's module names, or null: a noop and a wrapped `undefined` root name none. **/
 export function namedWireType(entryKey: string, entryModule: string | undefined, form: WireForm = 'W'): string | null {

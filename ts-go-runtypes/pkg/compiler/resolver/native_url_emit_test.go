@@ -55,6 +55,21 @@ export const decodeCompact = createJsonDecoderFn<{link: URL}>(undefined, {strate
 	}
 }
 
+// Value-first twin: the decoders take a value, so T comes from the value.
+func TestNativeUrl_ValueFirstRestoreIsGuarded(t *testing.T) {
+	response := emitUnderDom(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
+const value: {link: URL} = {link: new URL('https://a.b')};
+export const decodeClone = createJsonDecoderFn(value);
+export const decodeCompact = createJsonDecoderFn(value, {strategy: 'compact'});
+`)
+	for family, link := range map[string]string{"restoreFromJsonClone": "v.link", "compactFromJson": "v[0]"} {
+		want := `if (typeof ` + link + ` === \'string\') return new URL(` + link + `);throw utl.invalid(`
+		if source := typedInputEntrySources(response, family); !strings.Contains(source, want) {
+			t.Fatalf("typed-input %s missing %q:\n%s", family, want, source)
+		}
+	}
+}
+
 func TestNativeUrl_EmitEncodeWritesHref(t *testing.T) {
 	response := emitUnderDom(t, `import {createJsonEncoderFn} from '@mionjs/run-types';
 export const encodeClone = createJsonEncoderFn<{link: URL}>();

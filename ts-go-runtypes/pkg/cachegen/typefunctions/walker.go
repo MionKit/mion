@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"fmt"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"slices"
 	"strconv"
@@ -804,7 +805,7 @@ func (w *Walker) useLooseInner() bool {
 	if w.FamilyTag == "fmt" && w.hasReachableNode(func(node *reflection.RunType) bool { return node.Readonly }) {
 		return true
 	}
-	if w.TypedInput() && familyTypedWireDecode[w.FamilyTag] {
+	if w.TypedInput() && familyTypedWireDecode(w.FamilyTag) {
 		restoreRoot := w.FamilyTag == "rjs" || w.FamilyTag == "cjr"
 		// optional-rest-tuple-value: no tuple value with an optional or rest item, so a decoder cannot return one typed.
 		if spreadWire || (restoreRoot && w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
@@ -817,8 +818,11 @@ func (w *Walker) useLooseInner() bool {
 	return false
 }
 
-// familyTypedWireDecode are the decoders with a typed-input sibling that reads the wire type.
-var familyTypedWireDecode = map[string]bool{"rjs": true, "prs": true, "prst": true, "pruk": true, "cjr": true, "prc": true, "prck": true}
+// familyTypedWireDecode reports a decoder family with a typed-input sibling that reads the wire type.
+func familyTypedWireDecode(tag string) bool {
+	op, _ := operations.ByFamilyTag(tag)
+	return op.SupportsTypedWire()
+}
 
 // typedEncode reports a clone or compact encoder walk whose body is typed, not loose.
 func (w *Walker) typedEncode() bool {

@@ -67,10 +67,10 @@ func (ctx *EmitContext) wireForm() wireForm {
 
 // wireTypeRef names typeID's wire type in this walk's wire form: W_<id> or C_<id>.
 func (ctx *EmitContext) wireTypeRef(typeID string) string {
-	if ctx.wireForm() == wireCompact {
-		return CompactTypeRef(typeID)
+	if ctx.walker == nil {
+		return WireTypeRef(typeID)
 	}
-	return WireTypeRef(typeID)
+	return familyWireTypeRef(ctx.walker.FamilyTag, typeID)
 }
 
 // asWire casts expr to ref's wire type in TS only; JS keeps expr byte for byte.

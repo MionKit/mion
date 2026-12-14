@@ -388,3 +388,25 @@ func TestJsonComposite_RecordEncoderTypes(t *testing.T) {
 		}
 	}
 }
+
+// jeCO reads the compact primitive's Throw, never the clone one: only a throwing compactForJson types the root `=> never`.
+func TestJsonComposite_CompactEncoderReadsCompactThrow(t *testing.T) {
+	root := &reflection.RunType{ID: "th2", Kind: reflection.KindObjectLiteral}
+	for _, tc := range []struct {
+		throwOp string
+		never   bool
+	}{{"compactForJson", true}, {"prepareForJsonClone", false}} {
+		rendered := entrymodules.Graph{}
+		for _, primOp := range []string{"compactForJson", "prepareForJsonClone"} {
+			entry := &entrymodules.Entry{Key: operations.PlainHash(primOp) + "_th2", Kind: entrymodules.KindTypeFn}
+			if primOp == tc.throwOp {
+				entry.Throw = &diskcache.CachedDiagnostic{}
+			}
+			rendered.Add(entry)
+		}
+		tsBody := compositeEntryWith(t, "jeCO", RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, root, rendered).ArgsText()
+		if got := strings.Contains(tsBody, "=> never>"); got != tc.never {
+			t.Errorf("%s throws: `=> never` = %v, want %v:\n%s", tc.throwOp, got, tc.never, tsBody)
+		}
+	}
+}

@@ -13,17 +13,25 @@ import (
 // wireTypeText prints rootID's wire type over nodes, each `w:<id>` placeholder spelled W_<id>.
 func wireTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts RenderOpts) (string, error) {
 	t.Helper()
+	return printedWireText(t, nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, error) {
+		return NewCloneWireTypeGen(resolve, opts).Text
+	}, typeprint.WireModuleID, "W_")
+}
+
+// printedWireText prints rootID over nodes with the generator gen builds, each placeholder moduleID reads spelled prefix<id>.
+func printedWireText(t *testing.T, nodes []*reflection.RunType, rootID string, gen func(func(string) *reflection.RunType) func(*reflection.RunType) (string, error), moduleID func(string) (string, bool), prefix string) (string, error) {
+	t.Helper()
 	refTable := make(map[string]*reflection.RunType, len(nodes))
 	for _, node := range nodes {
 		refTable[node.ID] = node
 	}
-	text, err := NewCloneWireTypeGen(func(id string) *reflection.RunType { return refTable[id] }, opts).Text(refTable[rootID])
+	text, err := gen(func(id string) *reflection.RunType { return refTable[id] })(refTable[rootID])
 	return typeprint.ReplaceDeclRefs(text, func(key string) string {
-		id, ok := typeprint.WireModuleID(key)
+		id, ok := moduleID(key)
 		if !ok {
 			t.Fatalf("unexpected wire placeholder %q", key)
 		}
-		return "W_" + id
+		return prefix + id
 	}), err
 }
 
@@ -269,10 +277,10 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		}
 		resolve := func(string) *reflection.RunType { return nil }
-		for name, gen := range map[string]interface {
-			Text(*reflection.RunType) (string, error)
-		}{"clone": NewCloneWireTypeGen(resolve, RenderOpts{}), "compact": NewCompactWireTypeGen(resolve, RenderOpts{})} {
-			text, err := gen.Text(build())
+		for name, text := range map[string]func(*reflection.RunType) (string, error){
+			"clone": NewCloneWireTypeGen(resolve, RenderOpts{}).Text, "compact": NewCompactWireTypeGen(resolve, RenderOpts{}).Text,
+		} {
+			text, err := text(build())
 			switch row.want {
 			case prints:
 				if err != nil {

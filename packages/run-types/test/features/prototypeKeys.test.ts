@@ -22,6 +22,7 @@ import {
   createRemoveUnknownKeysFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
+  createJsonParseFn,
   createValidateFn,
   type DataOnly,
 } from '@mionjs/run-types';
@@ -168,6 +169,13 @@ describe('a declared `prototype` or `constructor` member is ordinary', () => {
     const text = createJsonEncoderFn<Settings>()({...settings}) as string;
     expect(createJsonDecoderFn<Settings>()(text)).toEqual(settings);
     expect(createValidateFn<Settings>()(JSON.parse(text))).toBe(true);
+  });
+
+  it('both members round-trip through the compact wire', () => {
+    const text = createJsonEncoderFn<Settings>(undefined, {strategy: 'compact'})({...settings}) as string;
+    expect(JSON.parse(text)).toEqual([1, 'draft', 'builder']);
+    expect(createJsonDecoderFn<Settings>(undefined, {strategy: 'compact'})(text)).toEqual(settings);
+    expect(createJsonParseFn<Settings>(undefined, {strategy: 'compact'})(text)).toEqual(settings);
   });
 
   it('a REQUIRED member is still required, so a value missing it fails', () => {

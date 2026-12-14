@@ -13,8 +13,16 @@ import {mulberry32, withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {genType, DEFAULT_GEN_OPTIONS, type GenOptions} from '../core/typeGen.ts';
-import {compileType, generateModules, makeTypeCheckDir, openClient, renderFixture, writeTypedModule} from './typeFuzzHarness.ts';
-import {evalEntryModules} from '../../../../devtools/test/helpers/inline.ts';
+import {
+  compileType,
+  generateModules,
+  makeTypeCheckDir,
+  openClient,
+  renderFixture,
+  writeTypedModule,
+  type CompiledType,
+} from './typeFuzzHarness.ts';
+import {evalEntryModules, type EntryTuple} from '../../../../devtools/test/helpers/inline.ts';
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
 import {namedWireType, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle.ts';
@@ -140,7 +148,7 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: {typedModules: number; roundTrips: number; wrongShapes: number; wireShapes: number; compactRoundTrips: number},
+  counts: Omit<TypedEmitReport, 'seed' | 'runs' | 'pinnedRuns' | 'violations' | 'crashes'>,
   scriptc: boolean
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
@@ -267,27 +275,31 @@ async function fuzzOneType(
 
 /** TE7: the typed compact functions agree with 'both', and a compact round trip lands where the clone one does. **/
 function compactParity(
-  compiled: Awaited<ReturnType<typeof compileType>>,
+  compiled: CompiledType,
   typedModules: Record<string, string>,
-  typedTuples: Record<string, unknown>,
+  typedTuples: Record<string, EntryTuple>,
   samples: readonly unknown[],
   seedDir: string,
   seed: number,
   out: TypedEmitViolation[],
-  counts: {compactRoundTrips: number; wireShapes: number}
+  counts: Pick<TypedEmitReport, 'compactRoundTrips' | 'wireShapes'>
 ): void {
   const {compactEncode, compactDecode, jsonParseCompact, jsonEncode, jsonDecode} = compiled.wired;
   const encKey = compiled.fnCacheKeys.compactEncode ?? '';
   const wireType = encKey ? namedWireType(encKey, typedModules[encKey], 'C') : null;
   const encTuple = typedTuples[encKey];
   const decTuple = typedTuples[compiled.fnCacheKeys.compactDecode ?? ''];
-  if (!compactEncode || !compactDecode || !jsonEncode || !jsonDecode || !encTuple || !decTuple) return;
+  if (!compactEncode || !compactDecode || !jsonEncode || !jsonDecode) return;
+  if (!encTuple || !decTuple) {
+    out.push({oracle: 'TE7', seed, target: compiled.title, message: `missing typed compact tuple for ${encKey}`});
+    return;
+  }
   const typedEncode = createJsonEncoderFn(undefined, undefined, encTuple as never);
   const typedDecode = createJsonDecoderFn(undefined, undefined, decTuple as never);
   const parseTuple = typedTuples[compiled.fnCacheKeys.jsonParseCompact ?? ''];
   const typedParse = parseTuple ? createJsonParseFn(undefined, undefined, parseTuple as never) : undefined;
-  const same = (a: CallResult<unknown>, b: CallResult<unknown>) =>
-    a.ok ? b.ok && isDeepStrictEqual(a.value, b.value) : !b.ok && a.error === b.error;
+  const same = (left: CallResult<unknown>, right: CallResult<unknown>) =>
+    left.ok ? right.ok && isDeepStrictEqual(left.value, right.value) : !right.ok && left.error === right.error;
   for (const [i, sample] of samples.entries()) {
     const target = `${compiled.title}[${i}] compact`;
     const wire = callSafe(() => compactEncode(sample));
