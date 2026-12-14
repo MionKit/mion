@@ -323,8 +323,10 @@ const STRICT_SCRIPTC_SUITES = [
   // Its pin is the compact wire of a tree, a tuple holding itself through an array, which scriptc refuses.
   {name: 'features/wireTypesTree', noCompile: 0, noRun: 0, strictDiagnostics: {SC2009: 4, SC2004: 2}}, // recursive-tuple-through-array
   // Its pin is the native runner's expects and the class registry's error path; each class adds a branch to untyped
-  // code, so class rows stay out of wireTypesEveryNode.
-  {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
+  // code, so class rows stay out of wireTypesEveryNode. +2 per object-wire class row: the generated restore entry's
+  // (v: unknown) cast into an object wire (dyn.adoptable); typing the entry input removes it (verified) but moves the
+  // shape error out of the entry.
+  {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 9}},
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // code the emitters still write for an object union (compact, untagged, sub-wrapped, or next to null).
   {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 41}},
