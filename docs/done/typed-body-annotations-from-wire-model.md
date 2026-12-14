@@ -1,7 +1,7 @@
 ---
 type: chore
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
@@ -75,3 +75,42 @@ to the orchestrator as it is taken, for the owner, and recorded in this spec.
 - No `any` / `unknown` annotation in typed bodies; the Map decoder case builds `--strict --tier static-only`.
 - Plain JS byte-identical; strict pins only go down; the typed emit soak passes.
 - simplify-docs and simplify-comments passes, each its own commit.
+
+## Plan: typed context-function locals (approved 2026-12-14)
+
+Strict builds of 12 probe types over 14 factories found the typed-body `any` fallbacks in one place: a hoisted context
+function (`ctxFnN`) takes a walker local no emitter typed, so `tsannotate` writes `?: any`. Four emitters:
+
+1. Map clone decoder (`rjs`): `me0`.
+2. Typed Map parse (`prs` / `prst`): `me0`, `mk0`, `mv0`.
+3. Typed union parse, object arm (`prs` / `prst`): `obj0`.
+4. Typed-input Map validate (`val`, `verr`): `val0`, and `k0`, which today falls to the `k*` is `string` guess.
+
+Fix: each local registers its type through the walker's per-local type hook, named from the same wire model as the
+`W_` / `T_` declarations and narrowed by position: `me0: W_<map>[number]`, `mk0` / `mv0`: `[number][0]` / `[1]`,
+`obj0: Extract<W_<union>, [-1, object]>[1]`, `k0: T_<key>`, `val0: T_<value>`. Plain JS byte-identical.
+
+Also fixed here (owner): typed-input validate of a tuple with a rest element reads the rest item as the whole
+element union (SC0001); the rest read gets the `as T_<item>` cast.
+
+Decisions (owner-approved):
+
+- D1: the entry point naming a body position lives in `typefunctions` beside `WireTypeRef` / `TypeRef`, not in
+  `pkg/typeprint`: bodies spell `W_` / `T_` names directly, `typeprint` only emits module placeholders.
+- D2: composites by name plus narrowing; these sites print no atomic type inline.
+- D3: no new Go error. A position with no wire name (compact emitters, untyped walk) keeps today's output.
+- The `tsannotate` `?: any` / `: any` fallbacks stay: they type the loose bodies (`v: any` roots) and authors' JS,
+  untyped by design.
+
+## What shipped
+
+- The four sites type their locals as planned: `setWireLocalType` / `setTypeLocal` in `typed_wire.go`. Context-fn
+  params they cover print required (`me0: W_x[number]`), no longer `?: any`.
+- Restore union arms were left as they are: no probe hoisted one of their locals.
+- Rest-tuple validate: the rest read is `(v[i] as T_<item>)` in `val` and `verr`. A heterogeneous rest tuple cannot
+  build strict today (scriptc refuses it with SC2001, its known bug 13), so the resolver test pins the cast instead.
+- `buildStrict` now compiles against the package as its tarball ships it, so pure fns get their typed bodies from
+  `src`; before, they fell to `?: any` in the test only.
+- Found while testing, filed in this PR: `scriptc-union-index-cast-aborts.md` (a scriptc-built union parse aborts on
+  a number wire value).
+- Strict suites: 48 of 48 pass, no pin rose. Plain JS unchanged.
