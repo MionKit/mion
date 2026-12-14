@@ -300,9 +300,9 @@ describe('createJsonParseFn: a required any or unknown key holding undefined rou
     }
   });
 
-  it('compact keeps the slot as null', () => {
+  it('compact goes keyed, so undefined comes back as undefined, not null', () => {
     const wire = createJsonEncoderFn<U>(undefined, {strategy: 'compact'})({p0: undefined, n: 1})!;
-    expect(wire).toBe('[null,1]');
-    expect(createJsonParseFn<U>(undefined, {strategy: 'compact'})(wire)).toEqual({p0: null, n: 1});
+    expect(wire).toBe('{"n":1}');
+    expect(createJsonParseFn<U>(undefined, {strategy: 'compact'})(wire)).toEqual({p0: undefined, n: 1});
   });
 });
