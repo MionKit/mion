@@ -180,16 +180,16 @@ describe('wire types match the wire on every node kind', () => {
       const shapeImport = path.relative(dir, path.join(PACKAGE_ROOT, 'src/runtypes/jsonShape.ts'));
       // scriptc registers the handler at build time: the wire type is what its serialize declares to return.
       const scriptcTypes = path.join(dir, 'gen/scriptc/types/t');
-      const moneyFile = fs
+      const priceFile = fs
         .readdirSync(scriptcTypes)
-        .find((file) => fs.readFileSync(path.join(scriptcTypes, file), 'utf8').includes('/** Money */'));
-      expect(moneyFile).toBeDefined();
-      const moneyId = path.basename(moneyFile as string, '.ts');
+        .find((file) => fs.readFileSync(path.join(scriptcTypes, file), 'utf8').includes('/** Price */'));
+      expect(priceFile).toBeDefined();
+      const priceId = path.basename(priceFile as string, '.ts');
       const serializerCheck = [
-        `import type {W_${moneyId}} from './gen/scriptc/types/w/${moneyId}.ts';`,
-        `import type {C_${moneyId}} from './gen/scriptc/types/c/${moneyId}.ts';`,
-        `export const moneyWire: Same<W_${moneyId}, string> = true;`,
-        `export const moneyCompact: Same<C_${moneyId}, string> = true;`,
+        `import type {W_${priceId}} from './gen/scriptc/types/w/${priceId}.ts';`,
+        `import type {C_${priceId}} from './gen/scriptc/types/c/${priceId}.ts';`,
+        `export const priceWire: Same<W_${priceId}, string> = true;`,
+        `export const priceCompact: Same<C_${priceId}, string> = true;`,
       ].join('\n');
       // A noop row with a T_ module but no W_ / C_: tsc types its samples as T, the encoder hands them back and the JSON
       // copy deep equals them, so its text is a T.

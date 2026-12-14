@@ -22,7 +22,7 @@ import {
   type UndefinedUnionProps,
 } from './wireTypesEveryNode.rows.ts';
 import {row, type Color, type WireRow} from './wireRow.ts';
-import {classRows, type Money} from './wireTypesClasses.rows.ts';
+import {classRows, type Price} from './wireTypesClasses.rows.ts';
 import {
   unionRows,
   type BigOrBool,
@@ -500,8 +500,8 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
     createRestoreFromJsonFn<AnyProp>(undefined, {strategy: 'mutate'}),
   ],
   'class with its own serialize handler': [
-    createPrepareForJsonFn<Money>(undefined, {strategy: 'mutate'}),
-    createRestoreFromJsonFn<Money>(undefined, {strategy: 'mutate'}),
+    createPrepareForJsonFn<Price>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<Price>(undefined, {strategy: 'mutate'}),
   ],
   'union of raw atomic arms': [
     createPrepareForJsonFn<ScalarUnion>(undefined, {strategy: 'mutate'}),
