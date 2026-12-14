@@ -223,7 +223,7 @@ func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wi
 			}
 			marker, free := firstFreeAbsentMarker(encodedWireClasses(member.Member.Child, ctx, make(map[string]struct{})))
 			member.Marker = marker
-			if !free && (member.Member.Optional || member.EnumGuard) {
+			if !free && (member.Member.Optional || member.EnumGuard || holdsAnyValue(member.Member.Child, ctx)) {
 				model.Keyed = true
 			}
 		}
@@ -237,9 +237,16 @@ func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wi
 }
 
 // wireCompactKeyed reports an object compact keeps keyed: an index signature, or a slot that may be missing and has no
-// free absent marker (`a?: unknown`), whose present `null` the positional form would read as absent.
+// free absent marker (`a?: unknown`, or `a: unknown` holding undefined), whose present `null` the positional form would
+// read as absent.
 func wireCompactKeyed(rt *reflection.RunType, ctx *EmitContext) bool {
 	return wireObjectOf(rt, ctx, wireCompact).Keyed
+}
+
+// holdsAnyValue: an any or unknown slot can hold `undefined`, which a positional slot would write as `null`.
+func holdsAnyValue(child *reflection.RunType, ctx *EmitContext) bool {
+	rt := ctx.ResolveRef(child)
+	return rt != nil && (rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown)
 }
 
 // wireWalkedMembers is rt's members a codec walks: every resolved member but statics and methods, which never

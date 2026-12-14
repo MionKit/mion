@@ -6,7 +6,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TestWireCompactKeyed: compact keeps an object keyed only when a slot that may be missing has no free absent marker.
+// TestWireCompactKeyed: compact keeps an object keyed only when a slot that may be missing or hold undefined has no free
+// absent marker.
 func TestWireCompactKeyed(t *testing.T) {
 	refTable := map[string]*reflection.RunType{
 		"str":          {ID: "str", Kind: reflection.KindString},
@@ -29,7 +30,9 @@ func TestWireCompactKeyed(t *testing.T) {
 		"optional unknown":               {[]*reflection.RunType{prop("a", "unk", true), prop("b", "num", false)}, true},
 		"optional any":                   {[]*reflection.RunType{prop("a", "any", true)}, true},
 		"optional number, null, boolean": {[]*reflection.RunType{prop("a", "nbb", true)}, true},
-		"required unknown":               {[]*reflection.RunType{prop("a", "unk", false), prop("b", "num", false)}, false},
+		"required unknown":               {[]*reflection.RunType{prop("a", "unk", false), prop("b", "num", false)}, true},
+		"required any":                   {[]*reflection.RunType{prop("a", "any", false)}, true},
+		"required number":                {[]*reflection.RunType{prop("a", "num", false)}, false},
 		"optional user class":            {[]*reflection.RunType{prop("a", "user", true)}, false},
 		"optional object":                {[]*reflection.RunType{prop("a", "nonPrimitive", true)}, false},
 		"optional string":                {[]*reflection.RunType{prop("a", "str", true), prop("b", "num", true)}, false},
