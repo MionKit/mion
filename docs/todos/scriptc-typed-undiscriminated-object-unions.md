@@ -41,6 +41,13 @@ the object may no longer earn its place. Investigate, on every target, with toda
   {kind: 'square'; side: string}` for clone and `['circle', number, 0] | ['square', null, string]` for compact, in
   place of the merged `{kind: 'circle' | 'square'; r?: number; side?: string}`. `JSONShape<T>` follows `W_`.
 - Undiscriminated unions: options B and C below, weighed against the answer to the first point.
+- Owner direction (2026-12-14): serialize every value as is, and for a union flatten all object members into one
+  serializable object (today's merge). The `[index, value]` tuple was added for serialization only (validation never
+  reads it) and is not needed for atomic values: remove it wherever it is not strictly required. It is costly: an
+  array of a union pays one tuple per item, `(Date | number)[]` writes `([0, number] | [1, string])[]`.
+- Keep an index only for the exotic cases where the JSON value alone can not say which member to decode: members
+  that write the same JSON kind and need different decodes (`Date | string`, `bigint | string`, `Date | bigint`,
+  `URL | string`, a class member next to a string). List each one kept and why.
 - Any change to the written JSON is a breaking wire change (`!` commit, release note), the same on every target.
   Each union row in the wire types suites (`packages/run-types/test/features/wireTypes*.rows.ts`) pins its JSON text,
   so the change shows there.
