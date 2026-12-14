@@ -24,6 +24,18 @@ import type {
 } from './wireTypesEveryNode.rows.ts';
 import {row, type WireRow} from './wireRow.ts';
 import type {Money} from './wireTypesClasses.rows.ts';
+import type {
+  BigOrBool,
+  DateOrString,
+  LiteralUnion,
+  LooseUnion,
+  MaybeColor,
+  ObjectOrNull,
+  ScalarUnion,
+  ShapeUnion,
+  SubWrapUnion,
+  UnionArray,
+} from './wireTypesUnions.rows.ts';
 import type {Tree} from './wireTypesTree.rows.ts';
 
 // A method is not data: the wire leaves it out. scriptc cannot hold the sample's function.
@@ -348,5 +360,45 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'class with its own serialize handler': [
     createPrepareForJsonFn<Money>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<Money>(undefined, {strategy: 'mutate'}),
+  ],
+  'union of raw atomic arms': [
+    createPrepareForJsonFn<ScalarUnion>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<ScalarUnion>(undefined, {strategy: 'mutate'}),
+  ],
+  'union with a Date arm': [
+    createPrepareForJsonFn<DateOrString>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<DateOrString>(undefined, {strategy: 'mutate'}),
+  ],
+  'union with a bigint arm': [
+    createPrepareForJsonFn<BigOrBool>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<BigOrBool>(undefined, {strategy: 'mutate'}),
+  ],
+  'enum or undefined': [
+    createPrepareForJsonFn<MaybeColor>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<MaybeColor>(undefined, {strategy: 'mutate'}),
+  ],
+  'union of literals': [
+    createPrepareForJsonFn<LiteralUnion>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<LiteralUnion>(undefined, {strategy: 'mutate'}),
+  ],
+  'discriminated object union': [
+    createPrepareForJsonFn<ShapeUnion>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<ShapeUnion>(undefined, {strategy: 'mutate'}),
+  ],
+  'object union with no tag': [
+    createPrepareForJsonFn<LooseUnion>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<LooseUnion>(undefined, {strategy: 'mutate'}),
+  ],
+  'merged prop that sub-wraps': [
+    createPrepareForJsonFn<SubWrapUnion>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<SubWrapUnion>(undefined, {strategy: 'mutate'}),
+  ],
+  'object or null': [
+    createPrepareForJsonFn<ObjectOrNull>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<ObjectOrNull>(undefined, {strategy: 'mutate'}),
+  ],
+  'array of a union': [
+    createPrepareForJsonFn<UnionArray>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<UnionArray>(undefined, {strategy: 'mutate'}),
   ],
 };

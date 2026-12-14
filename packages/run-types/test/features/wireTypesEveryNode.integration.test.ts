@@ -15,6 +15,7 @@ import {wireRows} from './wireTypesEveryNode.rows.ts';
 import {looseWireRows} from './wireTypesEveryNodeJs.rows.ts';
 import {treeRows} from './wireTypesTree.rows.ts';
 import {classRows} from './wireTypesClasses.rows.ts';
+import {unionRows} from './wireTypesUnions.rows.ts';
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../..');
 
@@ -127,7 +128,7 @@ describe('wire types match the wire on every node kind', () => {
   it('every node kind holding data has a row', () => {
     const kinds = new Set<unknown>();
     const seen = new Set<RunType>();
-    for (const row of [...wireRows, ...treeRows, ...classRows, ...looseWireRows])
+    for (const row of [...wireRows, ...treeRows, ...classRows, ...unionRows, ...looseWireRows])
       collectKinds(getRTUtils().getRunType(row.ids[0]) as RunType, kinds, seen);
     const missing = Object.entries(RunTypeKind)
       .filter(([name, kind]) => !kinds.has(kind) && !(name in NO_ROW))
@@ -147,12 +148,18 @@ describe('wire types match the wire on every node kind', () => {
       const rowsModule = path.join(__dirname, 'wireTypesEveryNode.rows.ts');
       const treeModule = path.join(__dirname, 'wireTypesTree.rows.ts');
       const classModule = path.join(__dirname, 'wireTypesClasses.rows.ts');
-      compileRows(dir, 'plain', [rowsModule, treeModule, classModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')], []);
+      const unionModule = path.join(__dirname, 'wireTypesUnions.rows.ts');
+      compileRows(
+        dir,
+        'plain',
+        [rowsModule, treeModule, classModule, unionModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')],
+        []
+      );
       // Only for its typed modules: the scriptc target refuses the Node-only rows.
-      compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule], ['--target', 'scriptc']);
+      compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule, unionModule], ['--target', 'scriptc']);
       const genDir = path.join(dir, 'gen/plain');
       // A noop encoder writes the value itself, so its type prints no W_ or C_: its samples must pass through as they are.
-      const allRows = [...wireRows, ...treeRows, ...classRows, ...looseWireRows];
+      const allRows = [...wireRows, ...treeRows, ...classRows, ...unionRows, ...looseWireRows];
       const hasWireType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/w', `${row.ids[0]}.ts`));
       for (const row of allRows.filter((item) => !hasWireType(item))) {
         for (const value of [...row.cloneResults(), ...row.compactResults()])
