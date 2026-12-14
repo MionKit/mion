@@ -36,9 +36,6 @@ func setWireLocalType(ref *reflection.RunType, varName, position string, ctx *Em
 
 // setTypeLocal types varName, a local a hoisted context fn may take as a param, as ref's T_<id>.
 func setTypeLocal(ref *reflection.RunType, varName string, ctx *EmitContext) {
-	if ctx.walker == nil {
-		return
-	}
 	if resolved := ctx.ResolveRef(ref); resolved != nil && resolved.ID != "" {
 		ctx.walker.setLocalVarType(varName, TypeRef(resolved.ID))
 	}

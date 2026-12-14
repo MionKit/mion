@@ -627,7 +627,11 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		iVar := ctx.NextLocalVar("i")
 		resVar := ctx.NextLocalVar("r")
 		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
-		ctx.SetChildAccessor(castTS(resolved, "", v+"["+iVar+"]", ctx))
+		item := v + "[" + iVar + "]"
+		if ctx.TypedInput() {
+			item = castTS(resolved, "", item, ctx)
+		}
+		ctx.SetChildAccessor(item)
 		childRT := ctx.CompileChild(rt.Child, CodeE)
 		ctx.SetChildAccessor("")
 		if childRT.Type == CodeNS {
