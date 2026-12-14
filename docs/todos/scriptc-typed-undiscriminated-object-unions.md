@@ -25,9 +25,9 @@ encode), so neither fits the existing design. Under `target: 'scriptc'` these un
 with the `scriptc-union-not-discriminated` warning (`reportUndiscriminatedScriptcUnion`, `union_flat_layout.go`); the
 scriptc guide lists it as a limit (`scriptc-gotchas-audit.md`). The text below is kept as history.
 
-**To review (owner, 2026-12-14): is the union envelope still needed?** Do this after the wire types PR
-(`wire-types-tested-every-node.md`) merges; it is not part of that work. At first the encoder put the member index in
-the wire, `[memberIndex, value]`, and the decoder read it to pick the member. Object members are now merged into one
+**To review (owner, 2026-12-14): is the union envelope still needed?** Do this only after all current scriptc work
+and the other open todos are done (strict suites and benchmarks included); it is not part of that work. At first the
+encoder put the member index in the wire, `[memberIndex, value]`, and the decoder read it to pick the member. Object members are now merged into one
 record, and a discriminated union picks its member on decode by its discriminant, so the `[-1, merged]` tuple around
 the object may no longer earn its place. Investigate, on every target, with today's code as the starting point:
 
