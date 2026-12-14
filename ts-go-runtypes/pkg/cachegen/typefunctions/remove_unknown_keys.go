@@ -378,9 +378,14 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	requiredFirst := typeRT != nil && ctx.Profile().DataOnlyValues()
 	switch {
 	case requiredFirst:
-		builder.WriteString("const _r" + cloneTypeAnn(typeRT, ctx) + " = {")
+		ann, initCast := cloneTypeAnn(typeRT, ctx), cloneObjectInitCast(typeRT, ctx)
+		// mixed-index-signature-write: a keyed write into the typed copy does not compile, so it stays untyped.
+		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
+			ann, initCast = "", ""
+		}
+		builder.WriteString("const _r" + ann + " = {")
 		writeRequiredPropLiteralEntries(&builder, props)
-		builder.WriteString("}" + cloneObjectInitCast(typeRT, ctx) + ";")
+		builder.WriteString("}" + initCast + ";")
 	default:
 		builder.WriteString("const _r = " + newObject + ";")
 	}
