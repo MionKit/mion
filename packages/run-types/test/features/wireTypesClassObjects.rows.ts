@@ -1,5 +1,5 @@
-// Class rows whose serialize writes an object. Kept out of wireTypesClasses' native strict suite: a typed restore of
-// untyped JSON into an object wire is dynamic under scriptc, so each row would raise that suite's pin.
+// Kept out of wireTypesClasses' native strict suite: a typed restore of untyped JSON into an object wire is dynamic
+// under scriptc, so each row would raise that suite's pin.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {row, type WireRow} from './wireRow.ts';

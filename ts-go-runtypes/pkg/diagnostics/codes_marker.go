@@ -47,8 +47,8 @@ const (
 	// CodeMarkerScriptcClassRegistrationsDiffer: a scriptc class's later registration with other handler halves is ignored.
 	// Args: [0] class as written, [1] where the first registration is.
 	CodeMarkerScriptcClassRegistrationsDiffer = "marker-scriptc-class-registrations-differ"
-	// CodeMarkerScriptcClassWireAny: a scriptc class's stated wire type `W` is one the build can't print, so its wire is
-	// `any`. Args: [0] class as written.
+	// CodeMarkerScriptcClassWireAny: a scriptc class's stated `W` can't be printed, so its wire is `any`.
+	// Args: [0] class as written.
 	CodeMarkerScriptcClassWireAny = "marker-scriptc-class-wire-any"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The
