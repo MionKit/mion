@@ -25,6 +25,7 @@ Which body is the user's call; guidelines is the usual answer.
 ---
 type: feature       # fix | feature | docs | chore: the kind of work
 spec: guidelines    # full-plan | guidelines: how complete this doc is
+size: medium        # trivial | small | medium | complex | must-split | feature: sizes.md
 status: ready       # ready | blocked | ...: conventional
 created: 2026-07-22 # absolute date (today): conventional
 ---
@@ -33,6 +34,7 @@ created: 2026-07-22 # absolute date (today): conventional
 - `type`: `fix` (corrects wrong behavior), `feature` (new capability), `docs` (documentation only),
   `chore` (refactor / tooling / infra, no user-facing behavior change).
 - `spec`: `full-plan` = complete plan, build directly. `guidelines` = direction + intent; implementer plans first.
+- `size`: how big the work is, picked from [sizes.md](sizes.md), every todo, guidelines too.
 - Never omit or guess `type` / `spec`: a wrong `spec` sends the implementer down the wrong path.
 
 ## The arc
@@ -41,8 +43,9 @@ created: 2026-07-22 # absolute date (today): conventional
    Short: you record a request, not solve it.
    Check `docs/todos/`, `docs/done/`, `docs/maybe/` for the same topic. Match → surface it, never file a duplicate
    (user may reopen or extend it).
-2. **Classify** `type` yourself (usually obvious). Ask (question tool) only if truly ambiguous
-   ("improve X" = fix or feature?). State the classification in your summary.
+2. **Classify** `type` and `size` ([sizes.md](sizes.md)) yourself (type usually obvious).
+   `must-split` → present the split todos instead. `feature` → one doc with `## Parts`.
+   Ask (question tool) only if truly ambiguous ("improve X" = fix or feature?). State both in your summary.
 3. **Ask** full plan or guidelines? Always the user's choice; never answer it for them. Lead with guidelines:
    - **Guidelines** (usual, not a lesser one): record intent + direction.
      `implement-todo` investigates + plans later, with fresh context.
@@ -56,7 +59,8 @@ created: 2026-07-22 # absolute date (today): conventional
 
 ## Never
 
-- Implement anything. This skill writes exactly one file. Work wanted now → `implement-todo`.
+- Implement anything. This skill writes one file per todo (several only for a `must-split` request).
+  Work wanted now → `implement-todo`.
 - Link to a specific todo from anywhere else (root AGENTS.md rule). In the todo you write too:
   describe the shape, never cite a sibling spec.
 

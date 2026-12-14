@@ -20,6 +20,8 @@ series or in parallel (max 3).
 ## 2. Order
 
 - A todo needing another's result waits for its merge. Todos touching the same files run one after another.
+- Sizes ([sizes.md](../create-todo/sizes.md)): a `must-split` todo is split before any child starts. A `feature`
+  runs part by part, one child per part, each planning only its part.
 - Skill per child: [implement-todo](../implement-todo/), automatic mode.
 - Children clone `main`: new or unmerged todos → one docs PR, merged before any child starts.
 - Show a table (order, todo, waits for). Start on the user's ok.
@@ -34,7 +36,7 @@ series or in parallel (max 3).
 
 1. `create_session`: this repo as `source_url`, title = todo title, tag `claude-orchestrate`, model and effort as the
    user asked (default this session's model, `medium`; fixed at create). Prompt: [child-prompt.md](child-prompt.md).
-2. Plan sent → [review it](supervise.md#plan), approve or ask changes by `send_message`.
+2. Plan sent → [review it](supervise.md#plan) with the [plan-review skill](../plan-review/), send the verdict.
 3. PR open, CI green → [quick check](supervise.md#pr).
 4. [Merge](supervise.md#merge). Start what waited on it.
 
