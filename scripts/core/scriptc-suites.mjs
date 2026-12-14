@@ -1391,7 +1391,8 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
           }
         }
         if (run.status !== 0 && !hadFail) {
-          console.error(`scriptc-suites: binary exited ${run.status} for ${key}${label}\n${run.stderr}`);
+          const how = run.signal ? `killed by ${run.signal}` : `exited ${run.status}`;
+          console.error(`scriptc-suites: binary ${how} for ${key}${label}\n${run.stderr}`);
           failed = true;
         }
       });

@@ -12,6 +12,7 @@ export function execAsync(file, args, options) {
         status: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
         stdout: stdout ?? '',
         stderr: stderr || error?.message || '',
+        signal: error?.signal ?? null,
       });
     });
   });
