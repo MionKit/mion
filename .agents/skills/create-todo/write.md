@@ -10,6 +10,7 @@ On approval only.
 ---
 type: <fix | feature | docs | chore>
 spec: <full-plan | guidelines>
+size: <trivial | small | medium | complex | feature>
 status: ready
 created: <YYYY-MM-DD>
 ---
@@ -17,7 +18,9 @@ created: <YYYY-MM-DD>
 # <Concise title>
 ```
 
-Body, sized to `spec`:
+Body, sized to `spec`. Every body opens with `## Size`: one line, why this size ([sizes.md](sizes.md)).
+`feature` adds `## Parts`.
+
 
 - **Guidelines**, lean:
   - `## Intent`: what and why.

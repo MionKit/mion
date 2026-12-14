@@ -35,6 +35,9 @@ Metadata `spec` (set by `create-todo`) is the switch. It decides how much diggin
 - **`spec: guidelines`**: direction + intent only; deep planning left to you. Investigate now:
   read referenced code, grep real call sites. Plan rests on facts, not guesses.
   Anything broad → spawn an independent research/planning agent (tool mapping).
+- **Size**: re-check the header `size` against what investigation found ([sizes.md](../create-todo/sizes.md)).
+  No `size` → set one. Changed → say so and why in the plan. Became `must-split` → stop and report it, build
+  nothing. `feature` → plan the next `open` part only.
 - **No header**: judge from shape. Full Problem/Plan/Tests/Done-when with real pointers = `full-plan`;
   loose pointer or "figure out X" list = `guidelines`.
 
@@ -83,12 +86,7 @@ No cheap oracle → say so, move on (talking a feature out of fuzzing is fine).
 ## Step 6 - Present the plan (always)
 
 Use the approval workflow in [the tool mapping](../TOOLS.md), even for a complete spec:
-authored by the author ≠ approved by the user. User may amend before any code. Plan states, concisely:
-
-- the change + key files (from the spec's pointers);
-- **test** plan: layer + what tests pin, both marker shapes if applicable;
-- **docs** plan: page + existing or new section, or explicit "no docs needed because …";
-- **fuzzing** decision: proposed + confirmed, or "not a fuzz candidate because …";
-- **finish**: run the gate, then `git mv` the spec into `docs/done/`.
+authored by the author ≠ approved by the user. User may amend before any code.
+Plan follows [plan-template.md](plan-template.md), every section, concisely.
 
 Mirror the todo's **Done when** (approval measured against the author's bar). Wait. Amended → fold in, re-present.

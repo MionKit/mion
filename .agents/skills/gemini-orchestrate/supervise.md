@@ -17,13 +17,8 @@ Run `manage_subagents` (`Action: "list"`) for every active child (`conversationI
 
 ## Plan
 
-Approve via `send_message` when it:
-
-- does what the todo asks, all of it, nothing more (the todo's Out of scope holds);
-- follows `AGENTS.md`, the touched areas' AGENTS.md, and how `main` already does it;
-- names its tests, its docs page (or why none), and its fuzzing decision.
-
-Else `send_message` what to change.
+Run the [plan-review skill](../plan-review/) on it. Send the verdict and numbered findings via `send_message`.
+The plan also follows `AGENTS.md`, the touched areas' AGENTS.md, and how `main` already does it.
 
 ## PR
 
