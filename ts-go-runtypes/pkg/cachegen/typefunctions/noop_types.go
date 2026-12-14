@@ -172,6 +172,12 @@ func jsonNoopTopLevel(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMod
 	return result
 }
 
+// requiredAnyProp: a required property whose value can be undefined, so JSON drops its key and the restore writes it back.
+func requiredAnyProp(rt *reflection.RunType, ctx *EmitContext) bool {
+	isProp := rt.Kind == reflection.KindProperty || rt.Kind == reflection.KindPropertySignature
+	return isProp && !rt.Optional && holdsAnyValue(rt.Child, ctx)
+}
+
 func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
@@ -244,6 +250,10 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		resolved := ctx.ResolveRef(rt.Child)
 		if resolved == nil {
 			return true
+		}
+		// The restore writes back a required any / unknown key JSON dropped (emitPropertyRestoreFromJson).
+		if mode == noopModeRestore && requiredAnyProp(rt, ctx) {
+			return false
 		}
 		// A stripped value drops with empty code, as in strippedPropertyDrop, except one JSON.stringify would serialize
 		// (a Promise, a typed array): prepare (mutate) must `delete` it from the live object, and that is real code.
@@ -587,7 +597,9 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := compactFromJsonNoopRecursive(rt, ctx, make(map[string]struct{}))
+	// A lone property node restores through emitPropertyRestoreFromJson, which writes back a required any key.
+	// Only at the root: a union member's props must not move its envelope decision.
+	result := !requiredAnyProp(rt, ctx) && compactFromJsonNoopRecursive(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopCompactFromJson, rt.ID, result)
 	}
@@ -701,7 +713,7 @@ func isNoopForRestoreJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := restoreJsonSafeNoopRecursive(rt, ctx, make(map[string]struct{}))
+	result := !requiredAnyProp(rt, ctx) && restoreJsonSafeNoopRecursive(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopRestoreJsonSafe, rt.ID, result)
 	}

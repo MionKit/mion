@@ -332,7 +332,7 @@ function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn { // scriptc-
     const fn = entry.fn;
     if (!fn || fn === placeholder)
       throw new Error(`compiled fn "${entry.rtFnHash}" (${entry.typeName}) was called while its factory was still running`);
-    return fn(...args);
+    return fn(...args); // scriptc-allow SC6107
   };
   entry.fn = placeholder;
   try {

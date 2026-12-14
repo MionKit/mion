@@ -316,6 +316,15 @@ describe('a union value carrying a sibling arm key', () => {
   });
 });
 
+describe('a required unknown prop keeps its place in the clone JSON text', () => {
+  it('and its key goes only when it holds undefined', () => {
+    type Placed = {a: unknown; n: bigint};
+    const encode = createJsonEncoderFn<Placed>();
+    expect(encode({a: 1, n: 1n})).toBe('{"a":1,"n":"1"}');
+    expect(encode({a: undefined, n: 1n})).toBe('{"n":"1"}');
+  });
+});
+
 describe('compact goes keyed for an unknown prop', () => {
   it('whatever its name: a positional slot would write its undefined as null', () => {
     type ProtoUnknown = {toString: unknown; b?: number};

@@ -3,52 +3,55 @@
 // row's mutate pair.
 // An any or unknown value is the caller's own JSON: mion passes it through, so the samples are JSON data.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
-import type {
-  ReadonlyTags,
-  Color,
-  DateIndex,
-  Dict,
-  IndexWithProps,
-  Level,
-  LinkedList,
-  MaybeNode,
-  MaybeRecord,
-  NestedList,
-  NestedObject,
-  NumberRecord,
-  Parent,
-  Person,
-  QuotedKeys,
-  Template,
-  UndefinedOnlyProps,
-  UndefinedUnionProps,
+import {
+  wireRows,
+  type ReadonlyTags,
+  type DateIndex,
+  type Dict,
+  type IndexWithProps,
+  type Level,
+  type LinkedList,
+  type MaybeNode,
+  type MaybeRecord,
+  type NestedList,
+  type NestedObject,
+  type NumberRecord,
+  type Parent,
+  type Person,
+  type QuotedKeys,
+  type Template,
+  type UndefinedOnlyProps,
+  type UndefinedUnionProps,
 } from './wireTypesEveryNode.rows.ts';
-import {row, type WireRow} from './wireRow.ts';
-import type {Money} from './wireTypesClasses.rows.ts';
-import type {
-  BigOrBool,
-  DateOrString,
-  LiteralUnion,
-  LooseUnion,
-  MaybeColor,
-  ObjectOrNull,
-  ScalarUnion,
-  ShapeUnion,
-  SubWrapUnion,
-  UnionArray,
+import {row, type Color, type WireRow} from './wireRow.ts';
+import {classRows, type Money} from './wireTypesClasses.rows.ts';
+import {
+  unionRows,
+  type BigOrBool,
+  type DateOrString,
+  type LiteralUnion,
+  type LooseUnion,
+  type MaybeColor,
+  type ObjectOrNull,
+  type ScalarUnion,
+  type ShapeUnion,
+  type SubWrapUnion,
+  type UnionArray,
 } from './wireTypesUnions.rows.ts';
-import type {
-  BigintSet,
-  DateIntersection,
-  DateMap,
-  DateRecord,
-  FixedTuple,
-  LiteralKeyRecord,
-  MaybeKeyMap,
-  NamedTuple,
-  UndefinedSlotTuple,
+import {
+  otherRows,
+  type BigintSet,
+  type DateIntersection,
+  type DateMap,
+  type DateRecord,
+  type FixedTuple,
+  type KeyedUndefined,
+  type LiteralKeyRecord,
+  type MaybeKeyMap,
+  type NamedTuple,
+  type UndefinedSlotTuple,
 } from './wireTypesOthers.rows.ts';
-import type {Tree} from './wireTypesTree.rows.ts';
+import {treeRows, type Tree} from './wireTypesTree.rows.ts';
 
 // A method is not data: the wire leaves it out. scriptc cannot hold the sample's function.
 type WithMethod = {a: string; m(): number};
@@ -60,10 +63,11 @@ const firstAny = {a: 1} as any;
 const firstUnknown = [1, 'a'] as unknown;
 
 type TemplateIndex = {id?: string; [key: `x${string}`]: number};
+type AbsentKeyIndex = {id: string; [key: `x${string}`]: undefined; [key: string]: string | undefined};
 
 // A root with no data has no wire: its factories throw. Where a typed signature names it, its W_ prints `null` until
 // scriptc can lower `never[]` (TestTypedEmit_NonDataRootWireIsNull in the Go resolver pins that).
-export type SymbolsOnly = {s: symbol[]};
+type SymbolsOnly = {s: symbol[]};
 export const symbolsOnlyFactories = [
   // @mion-downgrade-error json-prepare-clone-all-members-skipped-root
   () => createPrepareForJsonFn<SymbolsOnly>(),
@@ -71,9 +75,9 @@ export const symbolsOnlyFactories = [
   () => createPrepareForJsonFn<SymbolsOnly>(undefined, {strategy: 'compact'}),
 ];
 
-export type OptionalTuple = [Date, string?, boolean?];
-export type RestTuple = [Date, ...string[]];
-export type UndefinedSet = Set<undefined>;
+type OptionalTuple = [Date, string?, boolean?];
+type RestTuple = [Date, ...string[]];
+type UndefinedSet = Set<undefined>;
 
 export const looseWireRows: WireRow[] = [
   row<any>({
@@ -148,8 +152,7 @@ export const looseWireRows: WireRow[] = [
       {a: null, b: 'z'},
       {a: undefined, b: 'w'},
     ],
-    // JSON drops a key holding undefined: clone and compact restore it as undefined, mutate leaves it out.
-    restored: {mutate: () => [{a: 1, b: 'x'}, {a: {c: [1]}, b: 'y'}, {a: null, b: 'z'}, {b: 'w'}]},
+    // JSON drops a key holding undefined: every restore writes it back as undefined.
     ids: [getRunTypeId<UnknownProp>(), getRunTypeId({a: 1, b: 'x'} as UnknownProp)],
     clone: [createPrepareForJsonFn<UnknownProp>(), createRestoreFromJsonFn<UnknownProp>()],
     compact: [
@@ -159,7 +162,6 @@ export const looseWireRows: WireRow[] = [
   }),
   row<AnyProp>({
     name: 'required any prop',
-    restored: {mutate: () => [{a: 'v', b: 'x'}, {a: [true], b: 'y'}, {b: 'w'}]},
     samples: (): AnyProp[] => [
       {a: 'v', b: 'x'},
       {a: [true], b: 'y'},
@@ -170,6 +172,18 @@ export const looseWireRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<AnyProp>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<AnyProp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<AbsentKeyIndex>({
+    name: 'index of undefined beside a live index',
+    samples: (): AbsentKeyIndex[] => [{id: 'a', xa: undefined, other: 'o'}],
+    // A key the undefined index holds never reaches the wire.
+    restored: {clone: () => [{id: 'a', other: 'o'}], compact: () => [{id: 'a', other: 'o'}]},
+    ids: [getRunTypeId<AbsentKeyIndex>(), getRunTypeId({id: 'a'} as AbsentKeyIndex)],
+    clone: [createPrepareForJsonFn<AbsentKeyIndex>(), createRestoreFromJsonFn<AbsentKeyIndex>()],
+    compact: [
+      createPrepareForJsonFn<AbsentKeyIndex>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<AbsentKeyIndex>(undefined, {strategy: 'compact'}),
     ],
   }),
   row<TemplateIndex>({
@@ -415,6 +429,14 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
     createPrepareForJsonFn<TemplateIndex>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<TemplateIndex>(undefined, {strategy: 'mutate'}),
   ],
+  'index of undefined beside a live index': [
+    createPrepareForJsonFn<AbsentKeyIndex>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<AbsentKeyIndex>(undefined, {strategy: 'mutate'}),
+  ],
+  'required undefined prop in a keyed object': [
+    createPrepareForJsonFn<KeyedUndefined>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<KeyedUndefined>(undefined, {strategy: 'mutate'}),
+  ],
   'required unknown prop': [
     createPrepareForJsonFn<UnknownProp>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<UnknownProp>(undefined, {strategy: 'mutate'}),
@@ -528,3 +550,6 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
     createRestoreFromJsonFn<DateIntersection>(undefined, {strategy: 'mutate'}),
   ],
 };
+
+/** Every rows table, the Node-only one included. **/
+export const allWireRows: WireRow[] = [...wireRows, ...treeRows, ...classRows, ...unionRows, ...otherRows, ...looseWireRows];

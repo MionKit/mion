@@ -11,6 +11,8 @@ export type LiteralKeyRecord = Record<'a' | 'b', bigint>;
 export type DateMap = Map<string, Date>;
 export type MaybeKeyMap = Map<string | undefined, number>;
 export type BigintSet = Set<bigint>;
+// Keyed by its optional slot, which may hold null: `u` has no key on that wire and comes back as undefined.
+export type KeyedUndefined = {s: string; u: undefined; a?: number | null | boolean};
 export type DateIntersection = {a: string} & {b: Date};
 
 export const otherRows: WireRow[] = [
@@ -107,6 +109,20 @@ export const otherRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<Date>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<Date>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<KeyedUndefined>({
+    name: 'required undefined prop in a keyed object',
+    samples: (): KeyedUndefined[] => [
+      {s: 'x', u: undefined},
+      {s: 'y', u: undefined, a: null},
+      {s: 'z', u: undefined, a: 2},
+    ],
+    ids: [getRunTypeId<KeyedUndefined>(), getRunTypeId({s: 'x', u: undefined} as KeyedUndefined)],
+    clone: [createPrepareForJsonFn<KeyedUndefined>(), createRestoreFromJsonFn<KeyedUndefined>()],
+    compact: [
+      createPrepareForJsonFn<KeyedUndefined>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<KeyedUndefined>(undefined, {strategy: 'compact'}),
     ],
   }),
   row<DateIntersection>({

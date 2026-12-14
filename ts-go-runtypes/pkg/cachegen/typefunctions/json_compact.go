@@ -165,7 +165,8 @@ func objectHasIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
 func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []compactDeclaredSlot {
 	var slots []compactDeclaredSlot
 	for _, member := range wireObjectOf(rt, ctx, wireCompact).Members {
-		if member.Role != roleProp {
+		// A required roleAbsent member (keyed only) still has a slot: its restore writes it back as `undefined`.
+		if member.Role != roleProp && member.Role != roleAbsent {
 			reportMemberDrop(member, ctx)
 			continue
 		}
