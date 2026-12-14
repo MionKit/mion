@@ -1,4 +1,4 @@
-// execAsync (scripts/lib/scriptc.mjs) names the signal that killed a native binary, so a crash is not read as `exit 1`.
+// execAsync names the signal that killed a native binary, so a crash is not read as `exit 1`.
 import {describe, expect, it} from 'vitest';
 // @ts-expect-error untyped .mjs
 import {execAsync} from '../../../scripts/lib/scriptc.mjs';
