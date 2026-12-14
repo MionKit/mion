@@ -16,6 +16,7 @@ import {looseWireRows} from './wireTypesEveryNodeJs.rows.ts';
 import {treeRows} from './wireTypesTree.rows.ts';
 import {classRows} from './wireTypesClasses.rows.ts';
 import {unionRows} from './wireTypesUnions.rows.ts';
+import {otherRows} from './wireTypesOthers.rows.ts';
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../..');
 
@@ -29,13 +30,11 @@ const NO_ROW: Partial<Record<keyof typeof RunTypeKind, string>> = {
   method: 'not data, left out of every wire',
   callSignature: 'not data, left out of every wire',
   function: 'not data, left out of every wire',
-  parameter: 'only inside a function, never on a wire',
   promise: 'not data, left out of every wire',
   typeParameter: 'resolved before the wire, never a node of it',
   infer: 'resolved before the wire, never a node of it',
-  // Covered by the groups still to come.
-  intersection: 'others group',
-  rest: 'others group',
+  intersection: 'resolved before the wire, never a node of it',
+  rest: 'resolved before the wire, never a node of it',
 };
 
 function collectKinds(runType: RunType, kinds: Set<unknown>, seen: Set<RunType>): void {
@@ -53,6 +52,12 @@ const NO_SHAPE_CHECK: Record<string, string> = {
   'optional prop next to a template key index': 'T_ prints the template key as string, already widened',
 };
 
+// Rows whose JSONShape<T> is wider than W_, each with its reason: W_ must still fit inside it.
+const SHAPE_WIDER: Record<string, string> = {
+  'tuple with optional slots': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
+  'tuple with a rest': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
+};
+
 // Rows whose JSON text is not checked against W_ / C_ on Node, each with its reason.
 const NO_TEXT_CHECK: Record<string, string> = {
   'class with its own serialize handler': 'Node registers the handler at run time, after the build printed the declared props',
@@ -62,7 +67,7 @@ const NO_TEXT_CHECK: Record<string, string> = {
 const SHAPE_CHECK_PRELUDE = [
   'type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;',
   'type Norm<W> = W extends readonly [infer I, infer V]',
-  '  ? I extends number ? (number extends I ? {[K in keyof W]: Norm<W[K]>} : I extends -1 ? [-1, Norm<V>] : [number, Norm<V>]) : {[K in keyof W]: Norm<W[K]>}',
+  '  ? [I] extends [number] ? (number extends I ? {[K in keyof W]: Norm<W[K]>} : [I] extends [-1] ? [-1, Norm<V>] : [number, Norm<V>]) : {[K in keyof W]: Norm<W[K]>}',
   '  : W extends object ? {[K in keyof W]: Norm<W[K]>} : W;',
 ];
 
@@ -79,7 +84,9 @@ function wireCheckModule(rows: readonly WireRow[], shapeImport: string): string 
     if (!(row.name in NO_SHAPE_CHECK)) {
       lines.push(
         `import type {T_${id}} from './gen/plain/types/t/${id}.ts';`,
-        `export const s${rowIndex}: Same<JSONShape<T_${id}>, Norm<W_${id}>> = true; // ${row.name}`
+        row.name in SHAPE_WIDER
+          ? `export const s${rowIndex}: [Norm<W_${id}>] extends [JSONShape<T_${id}>] ? true : false = true; // ${row.name}`
+          : `export const s${rowIndex}: Same<JSONShape<T_${id}>, Norm<W_${id}>> = true; // ${row.name}`
       );
     }
     const texts = row.texts();
@@ -128,7 +135,7 @@ describe('wire types match the wire on every node kind', () => {
   it('every node kind holding data has a row', () => {
     const kinds = new Set<unknown>();
     const seen = new Set<RunType>();
-    for (const row of [...wireRows, ...treeRows, ...classRows, ...unionRows, ...looseWireRows])
+    for (const row of [...wireRows, ...treeRows, ...classRows, ...unionRows, ...otherRows, ...looseWireRows])
       collectKinds(getRTUtils().getRunType(row.ids[0]) as RunType, kinds, seen);
     const missing = Object.entries(RunTypeKind)
       .filter(([name, kind]) => !kinds.has(kind) && !(name in NO_ROW))
@@ -149,17 +156,18 @@ describe('wire types match the wire on every node kind', () => {
       const treeModule = path.join(__dirname, 'wireTypesTree.rows.ts');
       const classModule = path.join(__dirname, 'wireTypesClasses.rows.ts');
       const unionModule = path.join(__dirname, 'wireTypesUnions.rows.ts');
+      const otherModule = path.join(__dirname, 'wireTypesOthers.rows.ts');
       compileRows(
         dir,
         'plain',
-        [rowsModule, treeModule, classModule, unionModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')],
+        [rowsModule, treeModule, classModule, unionModule, otherModule, path.join(__dirname, 'wireTypesEveryNodeJs.rows.ts')],
         []
       );
       // Only for its typed modules: the scriptc target refuses the Node-only rows.
-      compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule, unionModule], ['--target', 'scriptc']);
+      compileRows(dir, 'scriptc', [rowsModule, treeModule, classModule, unionModule, otherModule], ['--target', 'scriptc']);
       const genDir = path.join(dir, 'gen/plain');
       // A noop encoder writes the value itself, so its type prints no W_ or C_: its samples must pass through as they are.
-      const allRows = [...wireRows, ...treeRows, ...classRows, ...unionRows, ...looseWireRows];
+      const allRows = [...wireRows, ...treeRows, ...classRows, ...unionRows, ...otherRows, ...looseWireRows];
       const hasWireType = (row: WireRow) => fs.existsSync(path.join(genDir, 'types/w', `${row.ids[0]}.ts`));
       for (const row of allRows.filter((item) => !hasWireType(item))) {
         for (const value of [...row.cloneResults(), ...row.compactResults()])
@@ -209,7 +217,7 @@ describe('wire types match the wire on every node kind', () => {
         .split(/\n(?=\S)/)
         .filter((error) => error.trim() && !/^(?!wireCheck\.ts|gen\/)\S+\.ts\(\d+,\d+\): /.test(error));
       expect(errors.join('\n')).toBe('');
-      const unknownNames = [...Object.keys(NO_SHAPE_CHECK), ...Object.keys(NO_TEXT_CHECK)].filter(
+      const unknownNames = [...Object.keys(NO_SHAPE_CHECK), ...Object.keys(SHAPE_WIDER), ...Object.keys(NO_TEXT_CHECK)].filter(
         (name) => !typedRows.some((row) => row.name === name)
       );
       expect(unknownNames).toEqual([]);

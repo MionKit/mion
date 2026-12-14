@@ -1,5 +1,6 @@
-// The rows the scriptc target refuses: `any`, `unknown`, a method, a record of undefined, a template key index, and
-// every row's mutate pair.
+// The rows the scriptc target refuses: `any`, `unknown`, a method, a record of undefined, a template key index, the
+// built-ins and tuples its compiler limits name (optional and rest tuples, `Set<void>`, URL, Temporal), and every
+// row's mutate pair.
 // An any or unknown value is the caller's own JSON: mion passes it through, so the samples are JSON data.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 import type {
@@ -36,6 +37,17 @@ import type {
   SubWrapUnion,
   UnionArray,
 } from './wireTypesUnions.rows.ts';
+import type {
+  BigintSet,
+  DateIntersection,
+  DateMap,
+  DateRecord,
+  FixedTuple,
+  LiteralKeyRecord,
+  MaybeKeyMap,
+  NamedTuple,
+  UndefinedSlotTuple,
+} from './wireTypesOthers.rows.ts';
 import type {Tree} from './wireTypesTree.rows.ts';
 
 // A method is not data: the wire leaves it out. scriptc cannot hold the sample's function.
@@ -58,6 +70,10 @@ export const symbolsOnlyFactories = [
   // @mion-downgrade-error json-prepare-clone-all-members-skipped-root
   () => createPrepareForJsonFn<SymbolsOnly>(undefined, {strategy: 'compact'}),
 ];
+
+export type OptionalTuple = [Date, string?, boolean?];
+export type RestTuple = [Date, ...string[]];
+export type UndefinedSet = Set<undefined>;
 
 export const looseWireRows: WireRow[] = [
   row<any>({
@@ -164,6 +180,56 @@ export const looseWireRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<TemplateIndex>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<TemplateIndex>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<OptionalTuple>({
+    name: 'tuple with optional slots',
+    samples: (): OptionalTuple[] => [[new Date(0)], [new Date(0), 'x'], [new Date(0), 'x', true], [new Date(0), undefined, true]],
+    ids: [getRunTypeId<OptionalTuple>(), getRunTypeId([new Date(0)] as OptionalTuple)],
+    clone: [createPrepareForJsonFn<OptionalTuple>(), createRestoreFromJsonFn<OptionalTuple>()],
+    compact: [
+      createPrepareForJsonFn<OptionalTuple>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<OptionalTuple>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<RestTuple>({
+    name: 'tuple with a rest',
+    samples: (): RestTuple[] => [[new Date(0)], [new Date(0), 'a', 'b']],
+    ids: [getRunTypeId<RestTuple>(), getRunTypeId([new Date(0)] as RestTuple)],
+    clone: [createPrepareForJsonFn<RestTuple>(), createRestoreFromJsonFn<RestTuple>()],
+    compact: [
+      createPrepareForJsonFn<RestTuple>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<RestTuple>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<UndefinedSet>({
+    name: 'Set of undefined',
+    samples: (): UndefinedSet[] => [new Set([undefined])],
+    ids: [getRunTypeId<UndefinedSet>(), getRunTypeId(new Set() as UndefinedSet)],
+    clone: [createPrepareForJsonFn<UndefinedSet>(), createRestoreFromJsonFn<UndefinedSet>()],
+    compact: [
+      createPrepareForJsonFn<UndefinedSet>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<UndefinedSet>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<URL>({
+    name: 'URL',
+    samples: (): URL[] => [new URL('https://a.b/c')],
+    ids: [getRunTypeId<URL>(), getRunTypeId(new URL('https://a.b/') as URL)],
+    clone: [createPrepareForJsonFn<URL>(), createRestoreFromJsonFn<URL>()],
+    compact: [
+      createPrepareForJsonFn<URL>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<URL>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<Temporal.Instant>({
+    name: 'Temporal instant',
+    samples: (): Temporal.Instant[] => [Temporal.Instant.fromEpochMilliseconds(0)],
+    ids: [getRunTypeId<Temporal.Instant>(), getRunTypeId(Temporal.Instant.fromEpochMilliseconds(0) as Temporal.Instant)],
+    clone: [createPrepareForJsonFn<Temporal.Instant>(), createRestoreFromJsonFn<Temporal.Instant>()],
+    compact: [
+      createPrepareForJsonFn<Temporal.Instant>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<Temporal.Instant>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];
@@ -400,5 +466,65 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'array of a union': [
     createPrepareForJsonFn<UnionArray>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<UnionArray>(undefined, {strategy: 'mutate'}),
+  ],
+  'fixed tuple': [
+    createPrepareForJsonFn<FixedTuple>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<FixedTuple>(undefined, {strategy: 'mutate'}),
+  ],
+  'tuple with optional slots': [
+    createPrepareForJsonFn<OptionalTuple>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<OptionalTuple>(undefined, {strategy: 'mutate'}),
+  ],
+  'tuple with an undefined slot': [
+    createPrepareForJsonFn<UndefinedSlotTuple>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<UndefinedSlotTuple>(undefined, {strategy: 'mutate'}),
+  ],
+  'tuple with a rest': [
+    createPrepareForJsonFn<RestTuple>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<RestTuple>(undefined, {strategy: 'mutate'}),
+  ],
+  'named tuple': [
+    createPrepareForJsonFn<NamedTuple>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<NamedTuple>(undefined, {strategy: 'mutate'}),
+  ],
+  'record of Dates': [
+    createPrepareForJsonFn<DateRecord>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<DateRecord>(undefined, {strategy: 'mutate'}),
+  ],
+  'record with literal keys': [
+    createPrepareForJsonFn<LiteralKeyRecord>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<LiteralKeyRecord>(undefined, {strategy: 'mutate'}),
+  ],
+  Map: [
+    createPrepareForJsonFn<DateMap>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<DateMap>(undefined, {strategy: 'mutate'}),
+  ],
+  'Map with undefined keys': [
+    createPrepareForJsonFn<MaybeKeyMap>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<MaybeKeyMap>(undefined, {strategy: 'mutate'}),
+  ],
+  Set: [
+    createPrepareForJsonFn<BigintSet>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<BigintSet>(undefined, {strategy: 'mutate'}),
+  ],
+  'Set of undefined': [
+    createPrepareForJsonFn<UndefinedSet>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<UndefinedSet>(undefined, {strategy: 'mutate'}),
+  ],
+  Date: [
+    createPrepareForJsonFn<Date>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<Date>(undefined, {strategy: 'mutate'}),
+  ],
+  URL: [
+    createPrepareForJsonFn<URL>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<URL>(undefined, {strategy: 'mutate'}),
+  ],
+  'Temporal instant': [
+    createPrepareForJsonFn<Temporal.Instant>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<Temporal.Instant>(undefined, {strategy: 'mutate'}),
+  ],
+  intersection: [
+    createPrepareForJsonFn<DateIntersection>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<DateIntersection>(undefined, {strategy: 'mutate'}),
   ],
 };
