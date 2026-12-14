@@ -1,32 +1,44 @@
-// The rows the scriptc target refuses: `any`, `unknown`, a method, a record of undefined, and every row's mutate pair.
+// The rows the scriptc target refuses: `any`, `unknown`, a method, a record of undefined, a template key index, and
+// every row's mutate pair.
 // An any or unknown value is the caller's own JSON: mion passes it through, so the samples are JSON data.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 import type {
+  ReadonlyTags,
   Color,
+  DateIndex,
+  Dict,
   IndexWithProps,
   Level,
+  LinkedList,
+  MaybeNode,
   MaybeRecord,
+  NestedList,
   NestedObject,
   NumberRecord,
+  Parent,
   Person,
-  Prepare,
   QuotedKeys,
-  Restore,
   Template,
   UndefinedOnlyProps,
   UndefinedUnionProps,
   WireRow,
 } from './wireTypesEveryNode.rows.ts';
+import {row} from './wireTypesEveryNode.rows.ts';
+import type {Tree} from './wireTypesTree.rows.ts';
 
 // A method is not data: the wire leaves it out. scriptc cannot hold the sample's function.
 type WithMethod = {a: string; m(): number};
 type UndefinedRecord = Record<string, undefined>;
+type UnknownProp = {a: unknown; b: string};
+type AnyProp = {a: any; b: string};
 
 const firstAny = {a: 1} as any;
 const firstUnknown = [1, 'a'] as unknown;
 
+type TemplateIndex = {id?: string; [key: `x${string}`]: number};
+
 export const looseWireRows: WireRow[] = [
-  {
+  row<any>({
     name: 'any',
     samples: () => [{a: 1}, [1, 'a'], 'a', null],
     ids: [getRunTypeId<any>(), getRunTypeId(firstAny)],
@@ -35,8 +47,8 @@ export const looseWireRows: WireRow[] = [
       createPrepareForJsonFn<any>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<any>(undefined, {strategy: 'compact'}),
     ],
-  },
-  {
+  }),
+  row<unknown>({
     name: 'unknown',
     samples: () => [[1, 'a'], {b: [true]}, 2],
     ids: [getRunTypeId<unknown>(), getRunTypeId(firstUnknown)],
@@ -45,8 +57,8 @@ export const looseWireRows: WireRow[] = [
       createPrepareForJsonFn<unknown>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<unknown>(undefined, {strategy: 'compact'}),
     ],
-  },
-  {
+  }),
+  row<unknown[]>({
     name: 'array of unknown',
     samples: () => [[1, 'a', {b: null}]],
     ids: [getRunTypeId<unknown[]>(), getRunTypeId([1] as unknown[])],
@@ -55,8 +67,8 @@ export const looseWireRows: WireRow[] = [
       createPrepareForJsonFn<unknown[]>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<unknown[]>(undefined, {strategy: 'compact'}),
     ],
-  },
-  {
+  }),
+  row<any[]>({
     name: 'array of any',
     samples: () => [[{a: 1}, 'b']],
     ids: [getRunTypeId<any[]>(), getRunTypeId([1] as any[])],
@@ -65,19 +77,20 @@ export const looseWireRows: WireRow[] = [
       createPrepareForJsonFn<any[]>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<any[]>(undefined, {strategy: 'compact'}),
     ],
-  },
-  {
+  }),
+  row<WithMethod>({
     name: 'object with a method',
     samples: () => [{a: 'x', m: () => 1}],
-    restored: {clone: () => [{a: 'x'}], compact: () => [{a: 'x'}]},
+    // The restore holds no method: an assertion types that data-only value as the row's T.
+    restored: {clone: () => [{a: 'x'} as WithMethod], compact: () => [{a: 'x'} as WithMethod]},
     ids: [getRunTypeId<WithMethod>(), getRunTypeId({a: 'x', m: () => 1} as WithMethod)],
     clone: [createPrepareForJsonFn<WithMethod>(), createRestoreFromJsonFn<WithMethod>()],
     compact: [
       createPrepareForJsonFn<WithMethod>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<WithMethod>(undefined, {strategy: 'compact'}),
     ],
-  },
-  {
+  }),
+  row<UndefinedRecord>({
     name: 'record of undefined',
     samples: () => [{a: undefined}, {}],
     // A key only holding `undefined` is never on the wire.
@@ -88,10 +101,55 @@ export const looseWireRows: WireRow[] = [
       createPrepareForJsonFn<UndefinedRecord>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<UndefinedRecord>(undefined, {strategy: 'compact'}),
     ],
-  },
+  }),
+  row<UnknownProp>({
+    name: 'required unknown prop',
+    samples: (): UnknownProp[] => [
+      {a: 1, b: 'x'},
+      {a: {c: [1]}, b: 'y'},
+      {a: null, b: 'z'},
+      {a: undefined, b: 'w'},
+    ],
+    // JSON drops a key holding undefined: clone and compact restore it as undefined, mutate leaves it out.
+    restored: {mutate: () => [{a: 1, b: 'x'}, {a: {c: [1]}, b: 'y'}, {a: null, b: 'z'}, {b: 'w'}]},
+    ids: [getRunTypeId<UnknownProp>(), getRunTypeId({a: 1, b: 'x'} as UnknownProp)],
+    clone: [createPrepareForJsonFn<UnknownProp>(), createRestoreFromJsonFn<UnknownProp>()],
+    compact: [
+      createPrepareForJsonFn<UnknownProp>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<UnknownProp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<AnyProp>({
+    name: 'required any prop',
+    restored: {mutate: () => [{a: 'v', b: 'x'}, {a: [true], b: 'y'}, {b: 'w'}]},
+    samples: (): AnyProp[] => [
+      {a: 'v', b: 'x'},
+      {a: [true], b: 'y'},
+      {a: undefined, b: 'w'},
+    ],
+    ids: [getRunTypeId<AnyProp>(), getRunTypeId({a: 1, b: 'x'} as AnyProp)],
+    clone: [createPrepareForJsonFn<AnyProp>(), createRestoreFromJsonFn<AnyProp>()],
+    compact: [
+      createPrepareForJsonFn<AnyProp>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<AnyProp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<TemplateIndex>({
+    name: 'optional prop next to a template key index',
+    samples: (): TemplateIndex[] => [{xa: 1}, {id: 'a', xb: 2}],
+    ids: [getRunTypeId<TemplateIndex>(), getRunTypeId({xa: 1} as TemplateIndex)],
+    clone: [createPrepareForJsonFn<TemplateIndex>(), createRestoreFromJsonFn<TemplateIndex>()],
+    compact: [
+      createPrepareForJsonFn<TemplateIndex>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TemplateIndex>(undefined, {strategy: 'compact'}),
+    ],
+  }),
 ];
 
 /** Each row's mutate pair, by row name. **/
+type Prepare = (value: any) => unknown;
+type Restore = (value: unknown) => unknown;
+
 export const mutatePairs: Record<string, [Prepare, Restore]> = {
   string: [
     createPrepareForJsonFn<string>(undefined, {strategy: 'mutate'}),
@@ -228,5 +286,53 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'object with a method': [
     createPrepareForJsonFn<WithMethod>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<WithMethod>(undefined, {strategy: 'mutate'}),
+  ],
+  'recursive interface': [
+    createPrepareForJsonFn<Tree>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<Tree>(undefined, {strategy: 'mutate'}),
+  ],
+  'optional recursive prop': [
+    createPrepareForJsonFn<LinkedList>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<LinkedList>(undefined, {strategy: 'mutate'}),
+  ],
+  'recursive prop holding undefined in a union': [
+    createPrepareForJsonFn<MaybeNode>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<MaybeNode>(undefined, {strategy: 'mutate'}),
+  ],
+  'mutually recursive interfaces': [
+    createPrepareForJsonFn<Parent>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<Parent>(undefined, {strategy: 'mutate'}),
+  ],
+  'recursive array': [
+    createPrepareForJsonFn<NestedList>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<NestedList>(undefined, {strategy: 'mutate'}),
+  ],
+  'recursive index signature': [
+    createPrepareForJsonFn<Dict>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<Dict>(undefined, {strategy: 'mutate'}),
+  ],
+  'readonly array of Date': [
+    createPrepareForJsonFn<readonly Date[]>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<readonly Date[]>(undefined, {strategy: 'mutate'}),
+  ],
+  'index signature next to a Date prop': [
+    createPrepareForJsonFn<DateIndex>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<DateIndex>(undefined, {strategy: 'mutate'}),
+  ],
+  'readonly array and tuple passed through next to a Date': [
+    createPrepareForJsonFn<ReadonlyTags>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<ReadonlyTags>(undefined, {strategy: 'mutate'}),
+  ],
+  'optional prop next to a template key index': [
+    createPrepareForJsonFn<TemplateIndex>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TemplateIndex>(undefined, {strategy: 'mutate'}),
+  ],
+  'required unknown prop': [
+    createPrepareForJsonFn<UnknownProp>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<UnknownProp>(undefined, {strategy: 'mutate'}),
+  ],
+  'required any prop': [
+    createPrepareForJsonFn<AnyProp>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<AnyProp>(undefined, {strategy: 'mutate'}),
   ],
 };
