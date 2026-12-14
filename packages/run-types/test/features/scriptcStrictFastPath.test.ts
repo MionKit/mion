@@ -398,6 +398,20 @@ describe('scriptc strict typed fast path', () => {
     expect(createJsonParseFn(value, {strategy: 'compact'})(json)).toStrictEqual(value);
   });
 
+  // A compact optional Date slot reads `string | 0`, which scriptc only builds a Date from once cast to string.
+  it('a compact object with an optional Date parses typed on static <T>() and reflection (val) forms', () => {
+    interface Visit {
+      at?: Date;
+    }
+    const values: Visit[] = [{at: new Date('2026-01-02T00:00:00.000Z')}, {}];
+    const sample = values[0]!;
+    for (const value of values) {
+      const json = createJsonEncoderFn<Visit>(undefined, {strategy: 'compact'})(value)!;
+      expect(createJsonParseFn<Visit>(undefined, {strategy: 'compact'})(json)).toStrictEqual(value);
+      expect(createJsonParseFn(sample, {strategy: 'compact'})(json)).toStrictEqual(value);
+    }
+  });
+
   // An inherited name such as `constructor` needs an own-property check, which scriptc runs dynamic: not here.
   it('an optional quoted property name round-trips on static <T>() and reflection (val) forms', () => {
     interface Labeled {

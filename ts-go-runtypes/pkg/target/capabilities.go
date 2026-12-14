@@ -70,3 +70,8 @@ func (profile Profile) CopiesTypedCollectionsToUnknown() bool {
 
 // LooseReorderedKeyedWrites: an encoder writing an optional member above a required one stays untyped.
 func (profile Profile) LooseReorderedKeyedWrites() bool { return profile.active("keyed-write-order") }
+
+// CastsDateConstructorArg: a typed parse builds a Date from its string read `as string`.
+func (profile Profile) CastsDateConstructorArg() bool {
+	return profile.active("date-from-narrowed-union")
+}

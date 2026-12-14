@@ -188,5 +188,12 @@
     "scope": "typed",
     "why": "JSON.stringify writes a typed object's keys in the order of the first type with those keys, not in the order they were set. A compact encoder writing an optional member after a required one declared below it builds that object dynamic, as compact did before it was typed, so its wire keeps Node's key order. Clone keeps its typed object: going dynamic would cost strict builds.",
     "guide": "A `clone` JSON encoder, and with `target: 'scriptc'` a `compact` one, writes an optional property declared above a required one in declaration order. Node writes it after the required ones, with the same keys and values."
+  },
+  {
+    "id": "date-from-narrowed-union",
+    "bug": 18,
+    "capability": "CastsDateConstructorArg",
+    "scope": "typed",
+    "why": "`new Date(s)` runs on the dynamic tier when `s` was narrowed to string out of `string | 0`, a compact slot's type, so the typed parse passes it `as string`."
   }
 ]

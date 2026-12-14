@@ -945,6 +945,21 @@ func TestTypedWire_CompactObjectUnionStaysLoose(t *testing.T) {
 	}
 }
 
+// scriptc types no `new Date(v)` whose v narrowed from a compact slot's `string | 0`, so the parse casts it, as on
+// an optional Date in a compact object.
+func TestTypedWire_CompactDateParseCastsString(t *testing.T) {
+	refs := map[string]*reflection.RunType{"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
+	refs["od"] = &reflection.RunType{ID: "od", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "at", IsSafeName: true, Optional: true, Child: makeRef("dat")},
+	}}
+	walker := newTypedWireTestWalker(refs["od"], "prc", ParseEmitter{strategy: parseStrategyCompact}, refs)
+	walker.Profile = scriptcProfile()
+	code, _, _ := walker.Compile()
+	if ts := TsText(walker.ContextLines() + code); !strings.Contains(ts, "= new Date(el0 as string)") {
+		t.Errorf("expected the Date built from a string cast:\n%s", ts)
+	}
+}
+
 // Found by the typed-emit soak: a Set of a branded string (`string & {x: number}`) restored through `new Set(v)`,
 // a Set<string> TS refuses as T_<id>. Its items now take the brand cast one by one, in both wire forms.
 func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
