@@ -139,3 +139,16 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
     copies: its type marker is public;
   - `MockOptions` and the mocking helpers take open records and run dynamic;
   - the cycle walker (`nav`) walks values of any shape.
+
+### Generator fallbacks still untyped (found by the wire types suite)
+
+Counted in the strict `--target scriptc` output of `features/wireTypesEveryNode`, untyped functions (`v: any`) per type:
+
+| Type | Emitter | Untyped functions |
+| --- | --- | --- |
+| index signature next to a Date prop, `{id: Date; [key: string]: Date \| number}` | clone and compact encoders (`pjs`, `cj`), clone and compact restores (`rjs`, `cjr`) | 10 |
+| recursive prop holding undefined in a union, `{n: number; next: MaybeNode \| undefined}` | compact encoder and restore of the type and of its inner union | 6 |
+| recursive index signature, `{[key: string]: Dict \| string}` | validator (`val`) | 2 |
+| recursive array, `(number \| NestedList)[]` | validator (`val`) | 1 |
+
+Each new class in a build adds one branch to these untyped functions, which is why class rows live in their own suite.
