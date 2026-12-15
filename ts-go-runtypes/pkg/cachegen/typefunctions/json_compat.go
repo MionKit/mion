@@ -154,6 +154,14 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 			reflection.SubKindNonSerializable:
 			return false
 		case reflection.SubKindNone:
+			// A named class's handler writes or rebuilds it (registry branch, or scriptc's registered handler), so even
+			// nested in a union member it does not round-trip raw.
+			if registryClassName(rt, ctx) != "" {
+				return false
+			}
+			if _, ok := scriptcClassReg(rt, ctx); ok {
+				return false
+			}
 			return objectChildrenCompat(rt, ctx, visited)
 		}
 		return false
