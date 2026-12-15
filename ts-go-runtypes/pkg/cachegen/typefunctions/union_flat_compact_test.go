@@ -262,9 +262,9 @@ func TestCompactUnionLayout(t *testing.T) {
 				t.Errorf("compactUnionMembersTransform = %v, want %v", got, row.want)
 			}
 			layout := buildCompactFlatLayout(refTable["uni"], ctx)
-			if layout.PositionalMerged != row.wantPositional || layout.hasDiscriminator() != row.wantWrapper {
+			if layout.PositionalMerged != row.wantPositional || layout.NeedsDiscriminator != row.wantWrapper {
 				t.Errorf("layout PositionalMerged = %v, paired = %v; want %v, %v",
-					layout.PositionalMerged, layout.hasDiscriminator(), row.wantPositional, row.wantWrapper)
+					layout.PositionalMerged, layout.NeedsDiscriminator, row.wantPositional, row.wantWrapper)
 			}
 		})
 	}
@@ -305,8 +305,7 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(dated, family)
-		// The record writes an object too, so the merged object is the `[-1, …]` pair, read from its own local.
-		if !strings.Contains(got, "r0[k0] = pw0[k0];") || !strings.Contains(got, "let p0 = pw0.a;p0 = typeof p0 === 'string' ? new Date(p0) : p0;r0.a = p0;") {
+		if !strings.Contains(got, "r0[k0] = v[k0];") || !strings.Contains(got, "let p0 = v.a;p0 = typeof p0 === 'string' ? new Date(p0) : p0;r0.a = p0;") {
 			t.Errorf("[%s] the object member must copy every wire key and restore Date without mutating v, got:\n%s", family, got)
 		}
 	}
@@ -493,9 +492,9 @@ func TestBuildCompactFlatLayout_PositionalAndWrapper(t *testing.T) {
 	for name, row := range cases {
 		t.Run(name, func(t *testing.T) {
 			layout := compactLayout(t, row.build(&unionFixture{}))
-			if layout.PositionalMerged != row.wantPositional || layout.hasDiscriminator() != row.wantWrapper {
+			if layout.PositionalMerged != row.wantPositional || layout.NeedsDiscriminator != row.wantWrapper {
 				t.Errorf("PositionalMerged = %v, paired = %v; want %v, %v",
-					layout.PositionalMerged, layout.hasDiscriminator(), row.wantPositional, row.wantWrapper)
+					layout.PositionalMerged, layout.NeedsDiscriminator, row.wantPositional, row.wantWrapper)
 			}
 		})
 	}

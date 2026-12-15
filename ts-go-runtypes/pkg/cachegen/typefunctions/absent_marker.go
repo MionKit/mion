@@ -158,7 +158,7 @@ func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) 
 	}
 	var classes wireClasses
 	for _, cand := range mp.Candidates {
-		if cand.NeedsDiscriminator && len(mp.Candidates) > 1 {
+		if mp.NeedsDiscriminator {
 			continue
 		}
 		classes |= encodedWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))

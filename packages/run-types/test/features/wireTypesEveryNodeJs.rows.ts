@@ -35,6 +35,14 @@ import {
   type ShapeUnion,
   type SubWrapUnion,
   type UnionArray,
+  type StampProp,
+  type StampOptional,
+  type StampList,
+  type StampTuple,
+  type StampRecord,
+  type StampMap,
+  type StampSet,
+  type StampNode,
 } from './wireTypesUnions.rows.ts';
 import {
   otherRows,
@@ -550,6 +558,38 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'array of a union': [
     createPrepareForJsonFn<UnionArray>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<UnionArray>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union at a prop': [
+    createPrepareForJsonFn<StampProp>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampProp>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union at an optional prop': [
+    createPrepareForJsonFn<StampOptional>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampOptional>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union as array items': [
+    createPrepareForJsonFn<StampList>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampList>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union in a tuple slot': [
+    createPrepareForJsonFn<StampTuple>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampTuple>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union as record values': [
+    createPrepareForJsonFn<StampRecord>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampRecord>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union as Map values': [
+    createPrepareForJsonFn<StampMap>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampMap>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union as Set items': [
+    createPrepareForJsonFn<StampSet>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampSet>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union in a recursive type': [
+    createPrepareForJsonFn<StampNode>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampNode>(undefined, {strategy: 'mutate'}),
   ],
   'fixed tuple': [
     createPrepareForJsonFn<FixedTuple>(undefined, {strategy: 'mutate'}),

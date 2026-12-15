@@ -108,7 +108,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		if body != "" && !strings.HasSuffix(body, ";") && !strings.HasSuffix(body, "}") {
 			body += ";"
 		}
-		if m.NeedsDiscriminator {
+		if layout.NeedsDiscriminator {
 			body += v + " = [" + strconv.Itoa(m.OriginalIndex) + ", " + v + "]"
 		}
 		bodyByIndex[m.OriginalIndex] = body
@@ -150,7 +150,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		if body != "" {
 			body += ";"
 		}
-		if layout.MergedNeedsDiscriminator {
+		if layout.NeedsDiscriminator {
 			body += v + " = [-1, " + v + "]"
 		}
 		clause := "if (typeof " + v + " === 'object' && " + v + " !== null) {" + body + "}"
@@ -240,7 +240,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 			}
 		}
 		body := strings.TrimSpace(jc.Code)
-		if cand.NeedsDiscriminator {
+		if mp.NeedsDiscriminator {
 			if body != "" && !strings.HasSuffix(body, ";") && !strings.HasSuffix(body, "}") {
 				body += ";"
 			}
@@ -306,49 +306,31 @@ func emitMergedPropsInPlace(ctx *EmitContext, v string, layout FlatLayout) (stri
 	return strings.Join(propParts, ";"), true
 }
 
-// emitUnionRestore decodes the union wire: an `[index, value]` pair by its index, a bare member by its JSON kind,
-// unique among the bare members (needsDiscriminator). The wire is untrusted, so a pair is shape-checked before the
-// unwrap (reflection.MustValidateJson lists KindUnion for that reason) and an unknown index throws the typed `[mion]`
-// error. A bare value no member writes is left for validate. When every member is paired a non-pair throws too:
-// leaving it would let validate accept it through a member it never encoded as.
+// emitUnionRestore decodes the union wire: every member's `[index, value]` pair by its index, or each bare member by
+// its JSON kind, unique among the members (needsDiscriminator). The wire is untrusted, so a pair is shape-checked
+// before the unwrap (reflection.MustValidateJson lists KindUnion for that reason), an unknown index throws the typed
+// `[mion]` error, and a non-pair throws too: leaving it would let validate accept it through a member it never encoded
+// as. A bare value no member writes is left for validate.
 // rebuildRaw (rjs): a raw merged object is rebuilt too, to drop undeclared keys, so a raw member sharing its JSON
 // kind keeps its own clause, by the encoder's guard, ahead of the rebuild.
 func emitUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArm, rebuildRaw bool) RTCode {
-	var tagged, bare []string
-	allTagged := len(layout.ObjectMembers) == 0 || layout.MergedNeedsDiscriminator
-	for _, m := range layout.AtomicMembers {
-		allTagged = allTagged && m.NeedsDiscriminator
+	if layout.NeedsDiscriminator {
+		return emitPairedUnionRestore(ctx, v, layout, objectArm, rebuildRaw)
 	}
-	// Beside bare members the pair unwraps into its own local: an in-place unwrap of v would add `[1]` to the error
-	// paths of the bare branches too (resolveParsePaths reads the text, not the branches).
-	payload := v
-	if !allTagged {
-		payload = ctx.NextLocalVar("pw")
-	}
-
-	if len(layout.ObjectMembers) > 0 && (layout.MergedNeedsDiscriminator || rebuildRaw || layout.MergedArm.class != decodeRaw) {
-		at := v
-		if layout.MergedNeedsDiscriminator {
-			at = payload
-		}
-		body, ok := objectArm(ctx, at, layout)
+	var bare []string
+	if len(layout.ObjectMembers) > 0 && (rebuildRaw || layout.MergedArm.class != decodeRaw) {
+		body, ok := objectArm(ctx, v, layout)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		guard := unknownKeysObjectGuard(at)
+		guard := unknownKeysObjectGuard(v)
 		if rebuildRaw {
-			guard = restoreObjectGuard(at)
+			guard = restoreObjectGuard(v)
 		}
 		if layout.PositionalMerged {
-			guard = "Array.isArray(" + at + ")"
+			guard = "Array.isArray(" + v + ")"
 		}
-		if layout.MergedNeedsDiscriminator {
-			// Leave wrong-shaped payloads untouched for validation.
-			if body != "" {
-				body = "if (" + guard + ") {" + body + "}"
-			}
-			tagged = append(tagged, "if (-1 === %s) {"+body+"}")
-		} else if body != "" {
+		if body != "" {
 			bare = append(bare, "if ("+guard+") {"+body+"}")
 		}
 	}
@@ -356,64 +338,77 @@ func emitUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 	var shadows []string
 	for _, m := range layout.AtomicMembers {
 		raw := m.Arm.class == decodeRaw
-		if !m.NeedsDiscriminator && raw && !rebuildRaw {
+		if raw && !rebuildRaw {
 			continue
 		}
-		if m.NeedsDiscriminator && payload != v {
-			ctx.SetChildAccessor(payload)
-		}
 		restoreRT := ctx.CompileChild(m.Ref, CodeS)
-		ctx.SetChildAccessor("")
 		if restoreRT.Type == CodeNS {
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		code := strings.TrimSpace(restoreRT.Code)
-		if !m.NeedsDiscriminator && raw {
+		if raw {
 			// rjs: a raw member still rebuilds inside (dropping undeclared keys), picked by the encoder's guard since
 			// raw members may share a JSON kind; with nothing to rebuild it only shadows the merged object's rebuild.
-			sharesObjectKind := len(layout.ObjectMembers) > 0 && !layout.MergedNeedsDiscriminator && m.Arm.kinds&layout.MergedArm.kinds != 0
+			sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
 			if code != "" || sharesObjectKind {
 				shadows = append(shadows, "if ("+atomicStructuralGuard(m.Resolved, ctx, v)+") {"+terminated(code)+"}")
 			}
 			continue
 		}
-		if m.NeedsDiscriminator {
-			tagged = append(tagged, "if (%s === "+strconv.Itoa(m.OriginalIndex)+") {"+terminated(code)+"}")
-		} else if code != "" {
-			guard := "if (" + jsonKindsGuard(m.Arm.kinds, v) + ") {"
-			if strings.HasPrefix(code, guard) && closesAtEnd(code, len(guard)-1) {
-				// The member's restore already opens on its kind's guard (an array rebuild): no second copy.
-				bare = append(bare, code)
-			} else {
-				bare = append(bare, guard+terminated(code)+"}")
-			}
+		if code == "" {
+			continue
+		}
+		guard := "if (" + jsonKindsGuard(m.Arm.kinds, v) + ") {"
+		if strings.HasPrefix(code, guard) && closesAtEnd(code, len(guard)-1) {
+			// The member's restore already opens on its kind's guard (an array rebuild): no second copy.
+			bare = append(bare, code)
+		} else {
+			bare = append(bare, guard+terminated(code)+"}")
 		}
 	}
-	bare = append(shadows, bare...)
-
-	var clauses []string
-	if len(tagged) > 0 {
-		decVar := ctx.NextLocalVar("dec")
-		for i, arm := range tagged {
-			tagged[i] = strings.Replace(arm, "%s", decVar, 1)
-		}
-		unwrap, rewrap := v+" = "+v+"[1];", ""
-		if payload != v {
-			unwrap, rewrap = "let "+payload+" = "+v+"[1];", v+" = "+payload+";"
-		}
-		pair := "if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
-			"const " + decVar + " = " + v + "[0]; " + unwrap +
-			strings.Join(tagged, " else ") + " else {" + unionIndexThrow(decVar) + "}" + rewrap + "}"
-		if allTagged {
-			return RTCode{Code: pair + unionDecodeThrow(v+beforeUnwrap+decVar), Type: CodeS}
-		}
-		clauses = append(clauses, pair)
-	}
-	clauses = append(clauses, bare...)
+	clauses := append(shadows, bare...)
 	if len(clauses) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	return RTCode{Code: strings.Join(clauses, " else "), Type: CodeS}
+}
+
+// emitPairedUnionRestore unwraps `v` in place and restores the member its index names.
+func emitPairedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArm, rebuildRaw bool) RTCode {
+	var tagged []string
+	if len(layout.ObjectMembers) > 0 {
+		body, ok := objectArm(ctx, v, layout)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		guard := unknownKeysObjectGuard(v)
+		if rebuildRaw {
+			guard = restoreObjectGuard(v)
+		}
+		if layout.PositionalMerged {
+			guard = "Array.isArray(" + v + ")"
+		}
+		// Leave wrong-shaped payloads untouched for validation.
+		if body != "" {
+			body = "if (" + guard + ") {" + body + "}"
+		}
+		tagged = append(tagged, "if (-1 === %s) {"+body+"}")
+	}
+	for _, m := range layout.AtomicMembers {
+		restoreRT := ctx.CompileChild(m.Ref, CodeS)
+		if restoreRT.Type == CodeNS {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		tagged = append(tagged, "if (%s === "+strconv.Itoa(m.OriginalIndex)+") {"+terminated(strings.TrimSpace(restoreRT.Code))+"}")
+	}
+	decVar := ctx.NextLocalVar("dec")
+	for i, arm := range tagged {
+		tagged[i] = strings.Replace(arm, "%s", decVar, 1)
+	}
+	pair := "if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
+		"const " + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];" +
+		strings.Join(tagged, " else ") + " else {" + unionIndexThrow(decVar) + "}}"
+	return RTCode{Code: pair + unionDecodeThrow(v+beforeUnwrap+decVar), Type: CodeS}
 }
 
 // wireDiscAccessor reads the discriminant off the wire object, a slot of the positional array in compact.
@@ -432,8 +427,8 @@ func (layout FlatLayout) wireDiscAccessor(v string) string {
 	return layout.discAccessor(v)
 }
 
-// emitMergedPropRestore is the decode-side mirror of emitMergedPropPrepare: a `[subIdx, value]` candidate by its
-// index, a bare one by the discriminant, else by its JSON kind, unique among the bare candidates (needsDiscriminator).
+// emitMergedPropRestore is the decode-side mirror of emitMergedPropPrepare: `[subIdx, value]` candidates by their
+// index, bare ones by the discriminant, else by their JSON kind, unique among the candidates (needsDiscriminator).
 func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext) (string, bool) {
 	if len(mp.Candidates) == 1 {
 		ctx.SetChildAccessor(accessor)
@@ -444,26 +439,32 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		return strings.TrimSpace(jc.Code), true
 	}
-	useDisc := discAccessor != "" && mp.hasDiscDispatch()
-	subDecVar := ""
-	// As in emitUnionRestore: beside bare candidates the pair unwraps into its own local.
-	payload := accessor
-	for _, cand := range mp.Candidates {
-		if !cand.NeedsDiscriminator {
-			payload = ctx.NextLocalVar("pw")
-			break
+	if mp.NeedsDiscriminator {
+		subDecVar := ""
+		var tagged []string
+		for i, cand := range mp.Candidates {
+			ctx.SetChildAccessor(accessor)
+			jc := ctx.CompileChild(cand.ChildRef, CodeS)
+			ctx.SetChildAccessor("")
+			if jc.Type == CodeNS {
+				return "", false
+			}
+			if subDecVar == "" {
+				subDecVar = ctx.NextLocalVar("sub")
+			}
+			tagged = append(tagged, "if ("+subDecVar+" === "+strconv.Itoa(i)+") {"+terminated(strings.TrimSpace(jc.Code))+"}")
 		}
+		return "if (Array.isArray(" + accessor + ") && " + accessor + ".length === 2 && typeof " + accessor + "[0] === 'number') {" +
+			"const " + subDecVar + " = " + accessor + "[0]; " + accessor + " = " + accessor + "[1];" +
+			strings.Join(tagged, " else ") + unionDecodeThrow(subDecVar) + "}", true
 	}
-	var tagged, bare []string
-	for i, cand := range mp.Candidates {
-		if !cand.NeedsDiscriminator && cand.Arm.class == decodeRaw {
+	useDisc := discAccessor != "" && mp.hasDiscDispatch()
+	var bare []string
+	for _, cand := range mp.Candidates {
+		if cand.Arm.class == decodeRaw {
 			continue
 		}
-		if cand.NeedsDiscriminator {
-			ctx.SetChildAccessor(payload)
-		} else {
-			ctx.SetChildAccessor(accessor)
-		}
+		ctx.SetChildAccessor(accessor)
 		jc := ctx.CompileChild(cand.ChildRef, CodeS)
 		ctx.SetChildAccessor("")
 		if jc.Type == CodeNS {
@@ -471,11 +472,6 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		body := terminated(strings.TrimSpace(jc.Code))
 		switch {
-		case cand.NeedsDiscriminator:
-			if subDecVar == "" {
-				subDecVar = ctx.NextLocalVar("sub")
-			}
-			tagged = append(tagged, "if ("+subDecVar+" === "+strconv.Itoa(i)+") {"+body+"}")
 		case body == "" || cand.Resolved == nil:
 		case useDisc:
 			bare = append(bare, "if ("+discCandidateGuard(discAccessor, cand)+") {"+body+"}")
@@ -483,18 +479,7 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 			bare = append(bare, "if ("+jsonKindsGuard(cand.Arm.kinds, accessor)+") {"+body+"}")
 		}
 	}
-	var clauses []string
-	if len(tagged) > 0 {
-		unwrap, rewrap := accessor+" = "+accessor+"[1];", ""
-		if payload != accessor {
-			unwrap, rewrap = "let "+payload+" = "+accessor+"[1];", accessor+" = "+payload+";"
-		}
-		clauses = append(clauses, "if (Array.isArray("+accessor+") && "+accessor+".length === 2 && typeof "+accessor+"[0] === 'number') {"+
-			"const "+subDecVar+" = "+accessor+"[0]; "+unwrap+
-			strings.Join(tagged, " else ")+unionDecodeThrow(subDecVar)+rewrap+"}")
-	}
-	clauses = append(clauses, bare...)
-	return strings.Join(clauses, " else "), true
+	return strings.Join(bare, " else "), true
 }
 
 // closesAtEnd reports that the brace opening at code[open] closes on code's last byte, skipping quoted strings.

@@ -115,7 +115,7 @@ func jscUnionDump() protocol.Dump {
 	}
 }
 
-// Date and string both write a string: Date is the `[0, value]` pair, string stays bare.
+// Date and string both write a string, so each member is an `[index, value]` pair.
 func TestJsonSchemaDoc_CollidingUnionRendersThePair(t *testing.T) {
 	out := renderJscToString(t, jscUnionDump())
 	entry := extractInitLine(out, jscKey("uni1"))
@@ -125,7 +125,7 @@ func TestJsonSchemaDoc_CollidingUnionRendersThePair(t *testing.T) {
 	for _, fragment := range []string{
 		"jsType: 'union'",
 		"prefixItems: [{const: 0}, {type: 'string', format: 'date-time', jsType: 'Date'}]",
-		"items: false}, {type: 'string'}]",
+		"prefixItems: [{const: 1}, {type: 'string'}]",
 		"minItems: 2, items: false",
 	} {
 		if !strings.Contains(entry, fragment) {

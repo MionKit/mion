@@ -21,8 +21,9 @@ type FlatLayout struct {
 	ObjectMembers []FlatObject
 	// MergedProps is the deduplicated property list across ObjectMembers, ordered by first appearance.
 	MergedProps []FlatMergedProp
-	// MergedNeedsDiscriminator: the merged object is written `[-1, merged]` (needsDiscriminator).
-	MergedNeedsDiscriminator bool
+	// NeedsDiscriminator: every arm is written `[index, value]`, the merged object as `[-1, merged]`, as two arms
+	// write the same JSON kind (needsDiscriminator).
+	NeedsDiscriminator bool
 	// MergedArm is the merged object's JSON kind and read-back class, valid with ObjectMembers.
 	MergedArm unionArm
 	// RoundTripsRaw: every arm's JSON is its value, so the decoders have nothing to read back.
@@ -64,8 +65,6 @@ type FlatAtomic struct {
 	// Its arm guards by EXACT constructor ahead of the structural fallback, never `instanceof`, which a
 	// subclass instance would also satisfy (see atomicEncodeDispatch).
 	ClassName string
-	// NeedsDiscriminator: written `[OriginalIndex, value]`, as another member writes the same JSON kind.
-	NeedsDiscriminator bool
 	// Arm is the member's JSON kinds and read-back class (decodeClassOf).
 	Arm unionArm
 }
@@ -92,6 +91,8 @@ type FlatMergedProp struct {
 	Placeholder string
 	// EnumGuard: some member guards the key (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
 	EnumGuard bool
+	// NeedsDiscriminator: every candidate is written `[candidateIndex, value]`, as two write the same JSON kind.
+	NeedsDiscriminator bool
 }
 
 type FlatPropCandidate struct {
@@ -103,33 +104,8 @@ type FlatPropCandidate struct {
 	// Populated only with a usable discriminant; a candidate shared by two members carries both their values.
 	// The encoders dispatch to this candidate on a discriminant match instead of re-validating.
 	DiscValues []string
-	// NeedsDiscriminator: written `[candidateIndex, value]`, as another candidate writes the same JSON kind.
-	NeedsDiscriminator bool
 	// Arm is the candidate's JSON kinds and read-back class (decodeClassOf).
 	Arm unionArm
-}
-
-// hasCandidateDiscriminator reports a candidate written `[candidateIndex, value]`.
-func (mp FlatMergedProp) hasCandidateDiscriminator() bool {
-	for _, cand := range mp.Candidates {
-		if cand.NeedsDiscriminator {
-			return true
-		}
-	}
-	return false
-}
-
-// hasDiscriminator reports an arm written `[index, value]`.
-func (layout FlatLayout) hasDiscriminator() bool {
-	if layout.MergedNeedsDiscriminator {
-		return true
-	}
-	for _, m := range layout.AtomicMembers {
-		if m.NeedsDiscriminator {
-			return true
-		}
-	}
-	return false
 }
 
 // hasDiscDispatch reports whether the prop can select candidates by discriminant: every candidate must
@@ -235,9 +211,7 @@ func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm
 		if len(mp.Candidates) < 2 || layout.HasDiscriminant {
 			continue
 		}
-		for k, needs := range needsDiscriminator(arms) {
-			mp.Candidates[k].NeedsDiscriminator = needs
-		}
+		mp.NeedsDiscriminator = needsDiscriminator(arms)
 	}
 
 	if form == wireCompact {
@@ -274,18 +248,12 @@ func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm
 		layout.RoundTripsRaw = layout.RoundTripsRaw && arm.class == decodeRaw
 		arms = append(arms, arm)
 	}
-	needs := needsDiscriminator(arms)
-	for i, arm := range arms {
+	layout.NeedsDiscriminator = needsDiscriminator(arms)
+	for _, arm := range arms {
 		layout.WireKinds |= arm.kinds
-		if needs[i] {
-			layout.WireKinds |= jsonArray
-		}
 	}
-	for i := range layout.AtomicMembers {
-		layout.AtomicMembers[i].NeedsDiscriminator = needs[i]
-	}
-	if len(layout.ObjectMembers) > 0 {
-		layout.MergedNeedsDiscriminator = needs[len(needs)-1]
+	if layout.NeedsDiscriminator {
+		layout.WireKinds = jsonArray
 	}
 	return layout
 }
@@ -304,7 +272,7 @@ func (layout FlatLayout) mergedDecodeClass(ctx *EmitContext, form wireForm) stri
 		}
 	}
 	for _, mp := range layout.MergedProps {
-		if mp.hasCandidateDiscriminator() {
+		if mp.NeedsDiscriminator {
 			return "merged"
 		}
 	}
@@ -645,7 +613,7 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 		return false
 	}
 	for _, mp := range layout.MergedProps {
-		if mp.hasCandidateDiscriminator() || mp.HasStrippedCandidate {
+		if mp.NeedsDiscriminator || mp.HasStrippedCandidate {
 			return false
 		}
 	}

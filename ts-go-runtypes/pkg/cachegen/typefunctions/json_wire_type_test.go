@@ -130,13 +130,13 @@ func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
 		SafeUnionChildren: []*reflection.RunType{makeRef("big"), makeRef("objA"), makeRef("objB")}}
 	unionNodes := []*reflection.RunType{big, num, str, tagA, valA, tagB, valB, objA, objB, union}
 	layout := buildFlatLayout(union, layoutCtx(t, unionNodes))
-	if layout.hasDiscriminator() || len(layout.AtomicMembers) != 1 || len(layout.MergedProps) != 2 {
+	if layout.NeedsDiscriminator || len(layout.AtomicMembers) != 1 || len(layout.MergedProps) != 2 {
 		t.Fatalf("fixture no longer lays out as expected: %+v", layout)
 	}
-	// bigint and string both write a JSON string: the bigint candidate is paired, the string one bare.
+	// bigint and string both write a JSON string, so both candidates are paired.
 	val := layout.MergedProps[1]
-	want := "string | {tag: string; val?: [0, string] | string}"
-	if val.Name != "val" || !val.Candidates[0].NeedsDiscriminator || val.Candidates[1].NeedsDiscriminator || val.Required {
+	want := "string | {tag: string; val?: [0, string] | [1, string]}"
+	if val.Name != "val" || !val.NeedsDiscriminator || val.Required {
 		t.Fatalf("fixture's merged val prop changed: %+v", val)
 	}
 	if got, err := wireTypeText(t, unionNodes, "uni", RenderOpts{}); err != nil || got != want {
@@ -399,7 +399,7 @@ func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
 			false, "W_obj | string"},
 		{"candidates needing a sub-wrap", []*reflection.RunType{
 			prop("paS", "a", "str", false), prop("paB", "a", "big", false), object("obS", "paS"), object("obB", "paB"),
-			union("obS", "obB")}, true, "{a: string | [1, string]}"},
+			union("obS", "obB")}, true, "{a: [0, string] | [1, string]}"},
 		{"optional on one member", []*reflection.RunType{
 			prop("pa", "a", "big", false), prop("pbOpt", "b", "big", true), prop("pb", "b", "big", false),
 			object("obA", "pa", "pbOpt"), object("obB", "pb"), union("obA", "obB")}, false, "W_obA | W_obB"},
@@ -411,9 +411,9 @@ func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
 	} {
 		nodes := append(append([]*reflection.RunType{}, atoms...), shape.nodes...)
 		layout := buildFlatLayout(nodes[len(nodes)-1], layoutCtx(t, nodes))
-		paired := layout.hasDiscriminator()
+		paired := layout.NeedsDiscriminator
 		for _, prop := range layout.MergedProps {
-			paired = paired || prop.hasCandidateDiscriminator()
+			paired = paired || prop.NeedsDiscriminator
 		}
 		if paired != shape.paired {
 			t.Errorf("%s: the encoder writes a pair = %v, the fixture says %v", shape.name, paired, shape.paired)

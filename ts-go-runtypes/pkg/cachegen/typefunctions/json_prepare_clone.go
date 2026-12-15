@@ -898,7 +898,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			}
 		}
 		resultExpr := memberExpr
-		if m.NeedsDiscriminator {
+		if layout.NeedsDiscriminator {
 			cast := ""
 			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.typedEncode() {
 				cast = ctx.walker.tsAnn(" as " + ctx.wireTypeRef(rt.ID))
@@ -913,7 +913,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 
 	if len(layout.ObjectMembers) > 0 {
 		envelope := func(objLit string) string {
-			if !layout.MergedNeedsDiscriminator {
+			if !layout.NeedsDiscriminator {
 				return objLit
 			}
 			cast := ""
@@ -1034,7 +1034,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 	} else if layout.hasIndexSignatureMember(ctx) {
 		objLit = emitMergedObjectOpenClone(layout, vObj, props, ctx)
 	} else if member != nil {
-		return memberArmAccumulator(v, layout, props, union, ctx), layout.MergedNeedsDiscriminator, true
+		return memberArmAccumulator(v, layout, props, union, ctx), layout.NeedsDiscriminator, true
 	} else {
 		clone := buildSafeObjectClone(nil, props, ctx)
 		objLit = clone.Code
@@ -1087,7 +1087,7 @@ func joinGuards(a, b string) string {
 func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, union *reflection.RunType, ctx *EmitContext) string {
 	wire := ctx.wireTypeRef(union.ID)
 	record := wire
-	if layout.MergedNeedsDiscriminator {
+	if layout.NeedsDiscriminator {
 		record = "Extract<" + wire + ", [-1, unknown]>[1]"
 	}
 	var builder strings.Builder
@@ -1100,7 +1100,7 @@ func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, uni
 		}
 		builder.WriteString("if (" + prop.presence() + ") " + propertyAccessor("_o", prop.name, prop.isSafeName) + "=" + prop.expr + ";")
 	}
-	if layout.MergedNeedsDiscriminator {
+	if layout.NeedsDiscriminator {
 		builder.WriteString("const _r" + ctx.walker.tsAnn(": "+wire) + "=[-1, _o];return _r;")
 	} else {
 		builder.WriteString("return _o;")
@@ -1175,7 +1175,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 				guard = objectGuard(accessor, validateExpr)
 			}
 		}
-		if cand.NeedsDiscriminator {
+		if mp.NeedsDiscriminator {
 			candExpr = "[" + strconv.Itoa(i) + ", " + candExpr + "]"
 		}
 		transforms = transforms || candExpr != accessor

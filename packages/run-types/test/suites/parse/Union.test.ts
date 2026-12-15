@@ -264,7 +264,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('mixed atomic + object union Date | User | bigint pairs only the colliding member (static)', () => {
+  it('mixed atomic + object union Date | User | bigint pairs every member (static)', () => {
     const enc = createJsonEncoderFn<MixedUnion>();
     const parse = createParseFn<MixedUnion>();
     const oracle = createReferenceParse<MixedUnion>(createRestoreFromJsonFn<MixedUnion>(), createValidateFn<MixedUnion>());
@@ -294,18 +294,17 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     for (const bad of badInputs) {
       assertParseMatchesOracle(parse, oracle, bad);
     }
-    // Date and bigint both write a string: one is bare, the other the pair; the object member is bare.
-    const dateWire = encodeToWire(enc, new Date('2026-06-01T12:00:00.000Z'));
-    const bigintWire = encodeToWire(enc, 1n);
-    expect(Array.isArray(dateWire) !== Array.isArray(bigintWire)).toBe(true);
-    const [paired, pairedKind] = Array.isArray(dateWire) ? [dateWire, 'date'] : [bigintWire, 'bigint'];
+    // Date and bigint both write a string, so every member is a pair, the object under -1.
+    const dateIdx = (encodeToWire(enc, new Date('2026-06-01T12:00:00.000Z')) as [number, unknown])[0];
+    const bigintIdx = (encodeToWire(enc, 1n) as [number, unknown])[0];
     expect(() => parse([99, 'x'])).toThrow('rt-parse-validation-error: expected union at $[0], got number');
-    expect(() => parse([-1, null])).toThrow('rt-parse-validation-error: expected union at $[0], got number');
-    expectValidationError(parse, [(paired as [number, unknown])[0], 'not-it'], pairedKind);
+    expectValidationError(parse, [-1, null], 'object');
+    expectValidationError(parse, [dateIdx, 'not-a-date'], 'date');
+    expectValidationError(parse, [bigintIdx, 'not-a-bigint'], 'bigint');
     expectValidationError(parse, 'not-it', 'union');
   });
 
-  it('mixed atomic + object union Date | User | bigint pairs only the colliding member (reflection)', () => {
+  it('mixed atomic + object union Date | User | bigint pairs every member (reflection)', () => {
     const sample = 1n as MixedUnion;
     const enc = createJsonEncoderFn(sample);
     const parse = createParseFn(sample);
@@ -320,7 +319,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('merged props pick their candidate by discriminant, else pair the colliding one, and keep input immutable (static)', () => {
+  it('merged props pick their candidate by discriminant, else pair each candidate, and keep input immutable (static)', () => {
     const enc = createJsonEncoderFn<SubWrapDiscUnion>();
     const parse = createParseFn<SubWrapDiscUnion>();
     const oracle = createReferenceParse<SubWrapDiscUnion>(
@@ -347,7 +346,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       'rt-parse-validation-error: expected union at $, got array'
     );
 
-    // With no discriminant, Date and bigint collide on the string: one candidate is bare, the other `[subIdx, value]`.
+    // With no discriminant, Date and bigint collide on the string: each candidate is `[subIdx, value]`.
     const encND = createJsonEncoderFn<SubWrapNonDiscUnion>();
     const parseND = createParseFn<SubWrapNonDiscUnion>();
     const oracleND = createReferenceParse<SubWrapNonDiscUnion>(
@@ -356,10 +355,10 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     );
     const wireNDDate = encodeToWire(encND, {data: new Date('2026-01-01T00:00:00.000Z')}) as {data: unknown};
     const wireNDBig = encodeToWire(encND, {data: 42n}) as {data: unknown};
-    expect(Array.isArray(wireNDDate.data) !== Array.isArray(wireNDBig.data)).toBe(true);
+    expect(Array.isArray(wireNDDate.data) && Array.isArray(wireNDBig.data)).toBe(true);
     assertParseMatchesOracle(parseND, oracleND, wireNDDate);
     assertParseMatchesOracle(parseND, oracleND, wireNDBig);
-    const subIdx = ((Array.isArray(wireNDDate.data) ? wireNDDate.data : wireNDBig.data) as [number, unknown])[0];
+    const subIdx = (wireNDDate.data as [number, unknown])[0];
     for (const bad of [{data: [5, 'x']}, {data: [subIdx, 'bad']}, {data: [1 - subIdx, 'bad']}, {data: 5}]) {
       assertParseMatchesOracle(parseND, oracleND, bad);
     }

@@ -160,11 +160,13 @@ func TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps(t *testing.T) {
 export const decode = createJsonDecoderFn<T>();
 export type T = {f: Date | string} | {f: bigint} | Date | string;
 `)
-	// The Date is paired beside the bare string and the bare merged object, whose paths gain no `[1]`.
+	// Date and string collide, so every member is paired, the merged object under `-1`: its paths gain `[1]`. The
+	// prop `f` holds that paired union (an array) or a bigint (a string), each read by its JSON kind.
 	for _, want := range []string{
 		`'number','$[0]',utl.kindOf(dec1))`,
-		`utl.invalid('union','$.f[0]',utl.kindOf(sub0))`,
-		`'number','$.f[1][0]',utl.kindOf(dec0))`,
+		`utl.invalid('union','$',utl.kindOf(u0))`,
+		`utl.invalid('union','$[1].f',utl.kindOf(p0))`,
+		`'number','$[1].f[0]',utl.kindOf(dec0))`,
 	} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("missing %s in:\n%s", want, rendered)

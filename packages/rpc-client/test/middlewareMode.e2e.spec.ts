@@ -64,9 +64,9 @@ describe('mion API mounted in-process (middleware mode)', () => {
     });
 
     expect(response.status).toBe(200);
-    // sayHello returns `string | RpcError`: the string is written as is, only an error would carry a member index
+    // sayHello returns `string | RpcError`, so the reply carries mion's tagged-union wire shape
     // — i.e. the route's compiled serializer really ran, not some passthrough.
-    expect(await response.json()).toMatchObject({sayHello: 'Hello Leo Tungsten'});
+    expect(await response.json()).toMatchObject({sayHello: [0, 'Hello Leo Tungsten']});
   }, 120_000);
 
   it('rejects an invalid payload the same way the standalone server does', async () => {
