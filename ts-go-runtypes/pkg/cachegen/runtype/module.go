@@ -19,8 +19,7 @@ import (
 // renderFactoryArgs builds the positional-arg slice for one `rt(…)` call. An absent slot renders as "", so the
 // comma-join leaves a JS array HOLE that reads back as undefined under the runtime's index-only access at zero
 // bytes. Trailing holes are trimmed; the first two args (`id`, `kind`) are always present.
-// root holds a reflection ROOT's own facts (rootFacts); every non-root passes the zero value.
-// fixedTuples adds the fixed-length tuple wire slots (22, 23).
+// Non-roots pass the zero rootFacts; fixedTuples adds the fixed-length tuple wire slots (22, 23).
 func renderFactoryArgs(runType *reflection.RunType, root rootFacts, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
 	jsonMaxArg := ""
 	if root.jsonMax > 0 {

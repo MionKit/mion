@@ -1268,8 +1268,7 @@ describe('client', () => {
       }
     });
 
-    // A plain `[0, "x"]` is also a valid index pair, so where a tagged union has a member a plain array could be,
-    // the server refuses the first call whatever its value, and the retry reads the member that was sent.
+    // A plain `[0, "x"]` is a valid index pair, so a tagged union with an array-like member refuses any first call.
     const day = new Date('2024-02-02T02:02:02.000Z');
     const pairCases = [
       ['a pair beside Date | string', (r: any) => r.readStampOrPair([1, 'x']), 'readStampOrPair', 'list:[1,"x"]', 2],
