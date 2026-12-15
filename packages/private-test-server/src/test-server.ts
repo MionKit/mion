@@ -244,6 +244,13 @@ type NoteRuns = {
 };
 const noteRuns: NoteRuns = {getNote: 0, saveNote: 0, touchNote: 0, clearNote: 0, failNote: 0, adminNote: 0, wrongNote: 0};
 
+/** Names the union member a value was read as, so a misread shows in the answer. */
+function memberRead(value: unknown): string {
+  if (value instanceof Date) return `date:${value.toISOString()}`;
+  if (Array.isArray(value)) return `list:${JSON.stringify(value)}`;
+  return `text:${value as string}`;
+}
+
 function placedText(when: {at: Date}, slot: [string, ...Date[]]): string {
   return `${when.at.toISOString()}|${slot[0]}:[${slot
     .slice(1)
@@ -468,6 +475,16 @@ const routes = {
   // a union of a JSON member and a JavaScript-only one: its wire form is a [index, value] envelope,
   // which the optimistic body cannot write, so this route is the retry case
   echoStringOrDate: route((_ctx, value: string | Date): string => (value instanceof Date ? value.toISOString() : value)),
+  // unions with a member a plain array could be: a plain `[0, "x"]` reads as an index pair, so the first call is
+  // refused and retried with the rows; each answers which member it read
+  readStampOrPair: route((_ctx, value: Date | string | [number, string]): string => memberRead(value)),
+  readTagPairOrStamp: route((_ctx, value: [0, string] | Date | string): string => memberRead(value)),
+  readPairOrText: route((_ctx, value: [number, string] | string): string => memberRead(value)),
+  readDateThenStampOrPair: route(
+    (_ctx, day: Date, value: Date | string | [number, string]): string => `${day.toISOString()} ${memberRead(value)}`
+  ),
+  readListOrStamp: route((_ctx, value: (number | string)[] | Date | string): string => memberRead(value)),
+  readNestedStampOrPair: route((_ctx, value: {u: Date | string | [number, string]}): string => memberRead(value.u)),
   getSameSet: route((_ctx, set: Set<string>): Set<string> => set),
   addToSet: route((_ctx, set: Set<string>, item: string): Set<string> => {
     set.add(item);

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/hashid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/jsonsize"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -90,7 +91,7 @@ const (
 func rowBytes(rows []string, nodes map[string]*reflection.RunType, fixedTuples bool) int {
 	size := 0
 	for _, id := range rows {
-		size += len(strings.Join(renderFactoryArgs(nodes[id], 0, nodes, fixedTuples), ",")) + 3
+		size += len(strings.Join(renderFactoryArgs(nodes[id], rootFacts{}, nodes, fixedTuples), ",")) + 3
 	}
 	return size
 }
@@ -156,7 +157,7 @@ func CollectEntries(dump protocol.Dump, opts RowOptions, moduleOf func(protocol.
 	graph := entrymodules.Graph{}
 	nodes := indexNodes(dump.RunTypes)
 	// A row is written once, so it carries its size limit when it is a root anywhere in the program.
-	args := rowArgs{jsonMax: rootJSONMaxBytes(slices.Sorted(maps.Keys(homes.roots)), nodes, opts), fixedTuples: opts.FixedTuples}
+	args := rowArgs{roots: rootRowFacts(slices.Sorted(maps.Keys(homes.roots)), nodes, opts), fixedTuples: opts.FixedTuples}
 	sitesByModule := groupReflectionSites(dump, moduleOf)
 	emittedShared := map[string]bool{}
 	// Sorted, so the graph is deterministic.
@@ -238,7 +239,7 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 	relSlots := make([][]string, len(rows))
 	keyParts := make([]string, len(rows))
 	for i, id := range rows {
-		rowSlots[i] = renderFactoryArgs(nodes[id], args.jsonMax[id], nodes, args.fixedTuples)
+		rowSlots[i] = renderFactoryArgs(nodes[id], args.roots[id], nodes, args.fixedTuples)
 		// Refs ride the parallel `rels` array as row indices, or as ids for a row another module holds; only
 		// expression-specials need the footer, so ini is mostly a hole.
 		relSlots[i] = relationSlots(nodes[id], indexOf)
@@ -246,8 +247,11 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 			writeBundleSpecials(&footer, nodes[id])
 		}
 		keyParts[i] = id
-		if max, bounded := args.jsonMax[id]; bounded {
-			keyParts[i] += ":" + strconv.Itoa(max)
+		if facts := args.roots[id]; facts.jsonMax > 0 {
+			keyParts[i] += ":" + strconv.Itoa(facts.jsonMax)
+		}
+		if args.roots[id].encoderOnly {
+			keyParts[i] += ":e"
 		}
 	}
 	// Trailing leaf rows carry no relations: trimmed, the runtime's `rels[i]` read returns undefined for them.
@@ -341,7 +345,7 @@ type RowOptions struct {
 
 // rowArgs is what a data entry's rows render from besides the nodes.
 type rowArgs struct {
-	jsonMax     map[string]int
+	roots       map[string]rootFacts
 	fixedTuples bool
 }
 
@@ -354,7 +358,7 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 	// As on the bundle path, a mock-shaped site's fmt entries ride the root node's own module as SoftDeps.
 	extraDeps := reflectionSiteDemandKeys(dump.Sites)
 	nodes := indexNodes(dump.RunTypes)
-	rootJSONMax := rootJSONMaxBytes(reflectionRoots(dump.Sites), nodes, opts)
+	roots := rootRowFacts(reflectionRoots(dump.Sites), nodes, opts)
 	for _, runType := range dump.RunTypes {
 		if runType == nil || runType.ID == "" {
 			continue
@@ -363,7 +367,7 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 		// Per-node footers wire ref slots through `c('<id>')` registry lookups, each child riding its own module
 		// dep, unlike the data bundle's row indices.
 		writeFooter(&footer, runType)
-		args := renderFactoryArgs(runType, rootJSONMax[runType.ID], nodes, opts.FixedTuples)
+		args := renderFactoryArgs(runType, roots[runType.ID], nodes, opts.FixedTuples)
 		graph.Add(&entrymodules.Entry{
 			Key:      runType.ID,
 			Kind:     entrymodules.KindRunType,
@@ -376,21 +380,33 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 	return graph
 }
 
-// rootJSONMaxBytes computes the compact-JSON maximum (cachegen/jsonsize) of every fully bounded reflection
-// root, keyed by id. Only roots carry the number: mion reads it off the params / return roots it injects, and a
-// nested row would only bloat every bundle. An unbounded root is absent, so its row renders the slot as a hole.
-func rootJSONMaxBytes(roots []string, nodes map[string]*reflection.RunType, opts RowOptions) map[string]int {
-	if !opts.JSONMaxBytes {
-		return nil
-	}
-	out := make(map[string]int, len(roots))
+// rootFacts are the build facts only a reflection root's row carries: mion reads them off the params / return
+// roots it injects, and on a nested row they would only bloat every bundle.
+type rootFacts struct {
+	// jsonMax is the compact-JSON maximum (cachegen/jsonsize, slot 21), 0 when unbounded or off (a hole).
+	jsonMax int
+	// encoderOnly adds the "encoderOnly" flag (typefunctions.EncoderOnly): a value sent without the encoder can
+	// read as the wrong union member, so the router refuses a call that came without the rows.
+	encoderOnly bool
+}
+
+// rootRowFacts computes the rootFacts of every root, keyed by id; a root with none is absent.
+func rootRowFacts(roots []string, nodes map[string]*reflection.RunType, opts RowOptions) map[string]rootFacts {
+	out := make(map[string]rootFacts, len(roots))
 	for _, root := range roots {
 		node := nodes[root]
 		if node == nil {
 			continue
 		}
-		if result := jsonsize.MaxBytes(node, nodes, opts.FixedTuples); result.Bounded {
-			out[root] = result.Bytes
+		var facts rootFacts
+		if opts.JSONMaxBytes {
+			if result := jsonsize.MaxBytes(node, nodes, opts.FixedTuples); result.Bounded {
+				facts.jsonMax = result.Bytes
+			}
+		}
+		facts.encoderOnly = typefunctions.EncoderOnly(node, nodes, opts.FixedTuples)
+		if facts != (rootFacts{}) {
+			out[root] = facts
 		}
 	}
 	return out
