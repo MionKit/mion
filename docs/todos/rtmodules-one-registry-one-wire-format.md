@@ -96,7 +96,7 @@ This is TypeScript only. Entry layouts, the names generated code calls, and the 
    as is, the cycle placeholder stays, and the `EvalError` label from `buildOrNameEntry` (L278) stays.
    Members generated code calls keep their names: `getRT`, `getPureFn`, `usePureFn`, `hasPureFn`,
    `getCompiledPureFn`, `useRunType`, `invalid`, `isInvalid`, `circularError`, `csEpoch`,
-   `getClassSerializer`, `deserializeClass`.
+   `getClassSerializer`, `newClassInstance`.
 
 5. `packages/run-types/src/runtypes/entryTuple.ts`:
    - `registerTypeFnTuple` (L740-766) builds a `RunTypesModule`:

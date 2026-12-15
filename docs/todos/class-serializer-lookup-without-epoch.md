@@ -10,12 +10,12 @@ created: 2026-12-12
 ## Intent
 
 Generated encode and decode code for a user class reads three members of the utils object: `csEpoch`,
-`getClassSerializer`, `deserializeClass`. The first two are a hand-made cache protocol: a counter bumped on
+`getClassSerializer`, `newClassInstance`. The first two are a hand-made cache protocol: a counter bumped on
 every registry change, compared on every call. The protocol is spread over the runtime and two places in the
 generator. The utils object should hold services only, so shrink this to the least it needs.
 
 `csEpoch` and `getClassSerializer` read shared registry state, so they cannot be pure functions.
-`deserializeClass` reads only its arguments, so it can.
+`newClassInstance` reads only its arguments, so it can.
 
 Today, per class in a generated function:
 
@@ -45,7 +45,7 @@ The implementer plans the details.
      - `ts-go-runtypes/pkg/cachegen/typefunctions/class_serializer.go`: `classSerializerLookup`.
      - `ts-go-runtypes/pkg/cachegen/typefunctions/union_flat_layout.go`: a second copy of the refresh line
        (the `cix_` variables).
-2. `deserializeClass` as a built-in pure function, reached through the generator's one pure-fn choke point
+2. `newClassInstance` as a built-in pure function, reached through the generator's one pure-fn choke point
    (`UsePureFn`). Skip this step if it costs speed or bundle size, and say so in the PR.
 
 Generated code text changes, so expect golden and parity fixtures to move.
