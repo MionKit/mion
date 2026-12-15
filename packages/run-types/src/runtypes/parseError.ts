@@ -76,6 +76,8 @@ function nodeExpectedWord(expected: string): string {
 
 /** Prefixes a nested parse error's path with the parent's; an unknown path on either side drops the path. **/
 export function atPath(err: unknown, parentPath: string | undefined): unknown {
+  // A stack overflow passes through untouched: running a regex this deep would overflow again as a SyntaxError.
+  if (err instanceof Error && err.name === 'RangeError') return err;
   // Narrowed first: comparing an `unknown` to an Error sends atPath to scriptc's dynamic tier.
   if (!(err instanceof Error) || err !== lastErr) {
     if (isParseValidationError(err)) {

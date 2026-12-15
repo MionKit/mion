@@ -18,6 +18,22 @@ const scriptcTexts = [
   {raw: 'expected set<bigint> at $.bag, got object', expected: 'array', path: '$.bag', got: 'object'},
 ];
 
+// First in the file: the regexes compile on first use, and a first compile this deep is what overflowed.
+describe('atPath at the stack limit', () => {
+  it('passes a stack overflow through as itself, even with no stack left for its own checks', () => {
+    // Each frame adds its path while unwinding, like nested decoders: the frames nearest the overflow have
+    // almost no stack, and a check run there would overflow again as another error.
+    function descend(): never {
+      try {
+        return descend();
+      } catch (err) {
+        throw atPath(err, '$.next');
+      }
+    }
+    expect(() => descend()).toThrow(RangeError);
+  });
+});
+
 describe('scriptc shape TypeError to the parse error', () => {
   it(`the texts below come from scriptc ${SCRIPTC_VERSION}, the version the workspace pins`, () => {
     const rootPkg = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
