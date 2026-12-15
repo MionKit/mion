@@ -15,6 +15,18 @@ export type LooseUnion = {a: string} | {b: Date};
 export type SubWrapUnion = {v: string} | {v: Date};
 export type ObjectOrNull = {a: bigint} | null;
 export type UnionArray = (Date | number)[];
+// `Date | string` at every position a value sits: only the Date, which writes a string like the string member, is paired.
+export type StampProp = {at: DateOrString};
+export type StampOptional = {at?: DateOrString};
+export type StampList = DateOrString[];
+export type StampTuple = [DateOrString, number];
+export type StampRecord = Record<string, DateOrString>;
+export type StampMap = Map<string, DateOrString>;
+export type StampSet = Set<DateOrString>;
+export interface StampNode {
+  at: DateOrString;
+  next?: StampNode;
+}
 
 export const unionRows: WireRow[] = [
   row<ScalarUnion>({
@@ -138,6 +150,114 @@ export const unionRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<UnionArray>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<UnionArray>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampProp>({
+    name: 'colliding union at a prop',
+    json: {
+      clone: ['{"at":[1,"1970-01-01T00:00:00.000Z"]}', '{"at":"a"}'],
+      compact: ['[[1,"1970-01-01T00:00:00.000Z"]]', '["a"]'],
+    },
+    samples: (): StampProp[] => [{at: new Date(0)}, {at: 'a'}],
+    ids: [getRunTypeId<StampProp>(), getRunTypeId({at: 'a'} as StampProp)],
+    clone: [createPrepareForJsonFn<StampProp>(), createRestoreFromJsonFn<StampProp>()],
+    compact: [
+      createPrepareForJsonFn<StampProp>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampProp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampOptional>({
+    name: 'colliding union at an optional prop',
+    json: {
+      clone: ['{"at":[1,"1970-01-01T00:00:00.000Z"]}', '{"at":"a"}', '{}'],
+      compact: ['[[1,"1970-01-01T00:00:00.000Z"]]', '["a"]', '[0]'],
+    },
+    samples: (): StampOptional[] => [{at: new Date(0)}, {at: 'a'}, {}],
+    ids: [getRunTypeId<StampOptional>(), getRunTypeId({at: 'a'} as StampOptional)],
+    clone: [createPrepareForJsonFn<StampOptional>(), createRestoreFromJsonFn<StampOptional>()],
+    compact: [
+      createPrepareForJsonFn<StampOptional>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampOptional>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampList>({
+    name: 'colliding union as array items',
+    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]']},
+    samples: (): StampList[] => [[new Date(0), 'a']],
+    ids: [getRunTypeId<StampList>(), getRunTypeId(['a'] as StampList)],
+    clone: [createPrepareForJsonFn<StampList>(), createRestoreFromJsonFn<StampList>()],
+    compact: [
+      createPrepareForJsonFn<StampList>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampList>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampTuple>({
+    name: 'colliding union in a tuple slot',
+    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '["a",2]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '["a",2]']},
+    samples: (): StampTuple[] => [
+      [new Date(0), 1],
+      ['a', 2],
+    ],
+    ids: [getRunTypeId<StampTuple>(), getRunTypeId(['a', 2] as StampTuple)],
+    clone: [createPrepareForJsonFn<StampTuple>(), createRestoreFromJsonFn<StampTuple>()],
+    compact: [
+      createPrepareForJsonFn<StampTuple>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampTuple>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampRecord>({
+    name: 'colliding union as record values',
+    json: {clone: ['{"x":[1,"1970-01-01T00:00:00.000Z"],"y":"a"}'], compact: ['{"x":[1,"1970-01-01T00:00:00.000Z"],"y":"a"}']},
+    samples: (): StampRecord[] => [{x: new Date(0), y: 'a'}],
+    ids: [getRunTypeId<StampRecord>(), getRunTypeId({y: 'a'} as StampRecord)],
+    clone: [createPrepareForJsonFn<StampRecord>(), createRestoreFromJsonFn<StampRecord>()],
+    compact: [
+      createPrepareForJsonFn<StampRecord>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampRecord>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampMap>({
+    name: 'colliding union as Map values',
+    json: {
+      clone: ['[["x",[1,"1970-01-01T00:00:00.000Z"]],["y","a"]]'],
+      compact: ['[["x",[1,"1970-01-01T00:00:00.000Z"]],["y","a"]]'],
+    },
+    samples: (): StampMap[] => [
+      new Map<string, DateOrString>([
+        ['x', new Date(0)],
+        ['y', 'a'],
+      ]),
+    ],
+    ids: [getRunTypeId<StampMap>(), getRunTypeId(new Map<string, DateOrString>() as StampMap)],
+    clone: [createPrepareForJsonFn<StampMap>(), createRestoreFromJsonFn<StampMap>()],
+    compact: [
+      createPrepareForJsonFn<StampMap>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampMap>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampSet>({
+    name: 'colliding union as Set items',
+    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]']},
+    samples: (): StampSet[] => [new Set<DateOrString>([new Date(0), 'a'])],
+    ids: [getRunTypeId<StampSet>(), getRunTypeId(new Set<DateOrString>() as StampSet)],
+    clone: [createPrepareForJsonFn<StampSet>(), createRestoreFromJsonFn<StampSet>()],
+    compact: [
+      createPrepareForJsonFn<StampSet>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampSet>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampNode>({
+    name: 'colliding union in a recursive type',
+    json: {
+      clone: ['{"at":"a","next":{"at":[1,"1970-01-01T00:00:00.000Z"]}}'],
+      compact: ['["a",[[1,"1970-01-01T00:00:00.000Z"],0]]'],
+    },
+    samples: (): StampNode[] => [{at: 'a', next: {at: new Date(0)}}],
+    ids: [getRunTypeId<StampNode>(), getRunTypeId({at: 'a'} as StampNode)],
+    clone: [createPrepareForJsonFn<StampNode>(), createRestoreFromJsonFn<StampNode>()],
+    compact: [
+      createPrepareForJsonFn<StampNode>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampNode>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];
