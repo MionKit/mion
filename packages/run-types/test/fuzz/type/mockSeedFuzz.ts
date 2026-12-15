@@ -8,7 +8,7 @@ import {randomRunType} from '../core/runTypeGen.ts';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
 import {MockRandom} from '../../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
-import type {RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
+import type {ResolvedMockOptions} from '../../../src/mocking/mockTypes.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 // Side-effect: registers the per-kind format mock fns (uuid / number / bigint)
 // so a runtype carrying a formatAnnotation resolves through the seeded path.
@@ -19,7 +19,7 @@ import '../../../src/formats/index.ts';
  *  undefined). Small collection / string caps keep generations fast. **/
 export function generateMock(runType: RunType, seed: number | undefined): unknown {
   const random = seed === undefined ? undefined : new MockRandom(seed);
-  const options: RunTypeMockOptions = {
+  const options: ResolvedMockOptions = {
     mock: {...defaultMockOptions, seed, random, maxRandomItemsLength: 6, maxRandomStringLength: 12},
   };
   return mockRunType(runType, options, []);

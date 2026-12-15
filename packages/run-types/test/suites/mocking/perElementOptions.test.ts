@@ -5,7 +5,7 @@ import {describe, it, expect} from 'vitest';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
 import {MockRandom} from '../../../src/mocking/mockRandom.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
-import type {MockOptions, RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
+import type {MockOptions, ResolvedMockOptions} from '../../../src/mocking/mockTypes.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
@@ -25,7 +25,7 @@ const numberTuple = {
 const pin = (n: number): MockOptions => ({...defaultMockOptions, minNumber: n, maxNumber: n});
 
 function mockTuple(perElem: {tupleOptions?: MockOptions[]; paramsOptions?: MockOptions[]}): unknown {
-  const options: RunTypeMockOptions = {mock: {...defaultMockOptions, ...perElem}};
+  const options: ResolvedMockOptions = {mock: {...defaultMockOptions, ...perElem}};
   return mockRunType(numberTuple, options, []);
 }
 
@@ -49,7 +49,7 @@ describe('per-element mock options — tupleOptions and its paramsOptions alias'
   // The seed fix in mergeChildOptions: per-element options replace the mock bag,
   // so the seeded RNG must be carried over or the overridden slots go random.
   it('a seeded mock with per-element options stays deterministic', () => {
-    const build = (): RunTypeMockOptions => ({
+    const build = (): ResolvedMockOptions => ({
       mock: {
         ...defaultMockOptions,
         seed: 42,

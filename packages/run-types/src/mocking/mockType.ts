@@ -4,13 +4,14 @@
 // Cyclic types terminate through `decayOptionsForNesting`, which divides `optionalProbability` and
 // `maxRandomItemsLength` by the re-entry count, and `mockRunType` bailing out past `maxMockRecursion`.
 
-import type {MockNodeContext, MockOptions, MockStep, ResolvedMockOptions, RunTypeMockOptions} from './mockTypes.ts';
+import type {MockNodeContext, MockOptions, MockStep, ResolvedMockOptions} from './mockTypes.ts';
 import type {RunType} from '../runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
 import {childSchemaMatches, hasFlag, isMockSamplingError} from './childMatch.ts';
 import {isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
+import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -20,14 +21,8 @@ import {mockTemporal, isTemporalSubKind, temporalBoundsFromAnnotation} from './m
 import {mockUrlObject} from './mockStringFormat.ts';
 import {mockFromGenerator} from './generators/index.ts';
 
-/** Entry for a caller holding a full `mock` bag (tests); createMockDataFn resolves its options and calls mockResolved. **/
-// oxfmt-ignore
-export function mockRunType(runType: RunType, options: RunTypeMockOptions, stack: RunType[] = []): unknown { // scriptc-allow SC6107
-  return mockResolved(runType, options as ResolvedMockOptions, stack);
-}
-
 /** The cycle detector is reference identity, since the runTypes cache shares one object per cyclic ref. **/
-export function mockResolved(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
+export function mockRunType(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
   stack.push(runType);
   try {
     const baseMockOpts = options.mock;
@@ -99,8 +94,7 @@ function decayOptionsForNesting(options: ResolvedMockOptions, nestLevel: number)
 }
 
 /** A mock object to fill; its values are whatever the walker draws, so it has no static layout. **/
-// oxfmt-ignore
-function emptyRecord(): Record<string | number, unknown> { // scriptc-allow SC6107
+function emptyRecord(): Record<string | number, unknown> {
   return {};
 }
 
@@ -338,7 +332,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
           }
           const entryItems: unknown[] = [];
           for (let n = 0; n < entry.min; n++) {
-            const item = mockResolved(entry.child, childOpts, stack);
+            const item = mockRunType(entry.child, childOpts, stack);
             if (!childSchemaMatches(item, child)) {
               throw new Error(
                 'Cannot mock contains: the contains child and the items type are contradictory. ' +
@@ -354,7 +348,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
         let fillerAttempts = 0;
         while (items.length < Math.max(length, matched.length) && fillerAttempts < 64) {
           fillerAttempts++;
-          const filler = mockResolved(child, childOpts, stack);
+          const filler = mockRunType(child, childOpts, stack);
           if (containsChecks.every((entry) => !childSchemaMatches(filler, entry.child))) items.push(filler);
         }
         if (arrayParams?.uniqueItems === true) {
@@ -381,7 +375,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
         let attempts = 0;
         while (items.length < length && attempts < length * 32) {
           attempts++;
-          const item = mockResolved(child, childOpts, stack);
+          const item = mockRunType(child, childOpts, stack);
           if (!isNew(item)) continue;
           items.push(item);
         }
@@ -395,7 +389,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
         return items;
       }
       const items: unknown[] = [];
-      for (let i = 0; i < length; i++) items.push(mockResolved(child, childOpts, stack));
+      for (let i = 0; i < length; i++) items.push(mockRunType(child, childOpts, stack));
       return items;
     }
     case RunTypeKind.tuple: {
@@ -406,7 +400,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
       const params = children.map((member, index) => {
         const baseOpts = withHookStep(options, {kind: 'slot', index});
         const childOpts = perElemOptions?.[index] ? mergeChildOptions(baseOpts, perElemOptions[index]) : baseOpts;
-        return mockResolved(member, childOpts, stack);
+        return mockRunType(member, childOpts, stack);
       });
       // Flatten a trailing rest member into the tuple.
       const lastMember = children[children.length - 1];
@@ -447,14 +441,14 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
         const length = random.int(0, mOps.maxRandomItemsLength);
         const itemOpts = withHookStep(shrinkForNestedItems(options, stack), {kind: 'item'});
         const items: unknown[] = [];
-        for (let i = 0; i < length; i++) items.push(mockResolved(child, itemOpts, stack));
+        for (let i = 0; i < length; i++) items.push(mockRunType(child, itemOpts, stack));
         return items;
       }
       if (runType.optional && !isRestTupleMember(runType)) {
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > mOps.optionalProbability)) return undefined;
       }
-      return mockResolved(child, options, stack);
+      return mockRunType(child, options, stack);
     }
     case RunTypeKind.rest: {
       const child = runType.child as RunType | undefined;
@@ -462,7 +456,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
       const length = random.int(0, mOps.maxRandomItemsLength);
       const itemOpts = withHookStep(shrinkForNestedItems(options, stack), {kind: 'item'});
       const items: unknown[] = [];
-      for (let i = 0; i < length; i++) items.push(mockResolved(child, itemOpts, stack));
+      for (let i = 0; i < length; i++) items.push(mockRunType(child, itemOpts, stack));
       return items;
     }
     case RunTypeKind.objectLiteral:
@@ -483,7 +477,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
         const present = hookPresence(runType, options, random);
         if (present === false || (present === undefined && random.float() > probability)) return undefined;
       }
-      return mockResolved(child, options, stack);
+      return mockRunType(child, options, stack);
     }
     case RunTypeKind.indexSignature: {
       const child = runType.child as RunType | undefined;
@@ -518,7 +512,10 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
           default:
             throw new Error(`Invalid index signature key kind: ${keyKind}`);
         }
-        parent[propName as string] = mockResolved(child, valueOpts, stack);
+        const value = mockRunType(child, valueOpts, stack);
+        // A symbol key needs Reflect: the mock record is typed by string and number keys only.
+        if (typeof propName === 'symbol') Reflect.set(parent, propName, value);
+        else parent[propName] = value;
       }
       return parent;
     }
@@ -535,14 +532,14 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
       }
       const index = mOps.unionIndex ?? random.int(0, children.length - 1);
       // An explicit unionIndex is the author's pick — no silent fallback.
-      if (mOps.unionIndex !== undefined) return mockResolved(children[index], options, stack);
+      if (mOps.unionIndex !== undefined) return mockRunType(children[index], options, stack);
       // A constrained arm can exhaust its rejection sampling while its siblings are fine, so fall through to the
       // remaining arms; only an all-arms failure surfaces.
       let samplingFailure: unknown;
       for (let offset = 0; offset < children.length; offset++) {
         const arm = children[(index + offset) % children.length];
         try {
-          return mockResolved(arm, options, stack);
+          return mockRunType(arm, options, stack);
         } catch (error) {
           if (!isMockSamplingError(error)) throw error;
           samplingFailure = error;
@@ -555,7 +552,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
     case RunTypeKind.promise: {
       const child = runType.child as RunType | undefined;
       const timeOut = mOps.promiseTimeOut || 0;
-      const resolveInner = () => (child ? mockResolved(child, options, stack) : undefined);
+      const resolveInner = () => (child ? mockRunType(child, options, stack) : undefined);
       return new Promise((resolve, reject) => {
         const finish = () => {
           if (mOps.promiseReject) return reject(mOps.promiseReject);
@@ -600,7 +597,7 @@ function buildObjectLiteral(
       continue;
     }
     if (memberKind === RunTypeKind.indexSignature) {
-      const indexed = mockResolved(member, options, stack);
+      const indexed = mockRunType(member, options, stack);
       if (indexed && typeof indexed === 'object') Object.assign(parent, indexed);
       continue;
     }
@@ -608,7 +605,7 @@ function buildObjectLiteral(
     if (name === undefined) continue;
     // The property / propertySignature arm threads these options through to the member's child value.
     const memberOpts = withHookStep(options, {kind: 'property', name});
-    const value = mockResolved(member, memberOpts, stack);
+    const value = mockRunType(member, memberOpts, stack);
     parent[name] = value;
   }
   // A formattedObject annotation shapes the draw into the declared key-count bounds, because record mocks deal
@@ -652,7 +649,7 @@ function buildObjectLiteral(
       let attempts = 0;
       while (Object.keys(parent).length < params.minProperties && attempts < 32) {
         attempts++;
-        const indexed = mockResolved(indexMember, options, stack);
+        const indexed = mockRunType(indexMember, options, stack);
         if (indexed && typeof indexed === 'object') Object.assign(parent, indexed);
         trimDisallowedKeys();
       }
@@ -675,15 +672,15 @@ function buildObjectLiteral(
       const matching = patternProps.filter((_entry, index) => regexes[index].test(key));
       // One matching pattern regenerates the value from ITS child, sound by construction.
       // Overlapping patterns would need a value satisfying ALL of them, so the key drops instead.
-      if (matching.length === 1) parent[key] = mockResolved(matching[0].value, valueOpts, stack);
+      if (matching.length === 1) parent[key] = mockRunType(matching[0].value, valueOpts, stack);
       else if (matching.length > 1) delete parent[key];
     }
     patternProps.forEach((entry, index) => {
       if (!entry.key) return;
-      const generated = mockResolved(entry.key, options, stack);
+      const generated = mockRunType(entry.key, options, stack);
       if (typeof generated === 'string' && regexes[index].test(generated) && !(generated in parent)) {
         const others = patternProps.some((_other, otherIndex) => otherIndex !== index && regexes[otherIndex].test(generated));
-        if (!others) parent[generated] = mockResolved(entry.value, valueOpts, stack);
+        if (!others) parent[generated] = mockRunType(entry.value, valueOpts, stack);
       }
     });
   }
@@ -704,7 +701,7 @@ function buildObjectLiteral(
       const entryValue = parent[key];
       delete parent[key];
       for (let attempt = 0; attempt < 8; attempt++) {
-        const renamed = mockResolved(propNames[0], options, stack);
+        const renamed = mockRunType(propNames[0], options, stack);
         if (typeof renamed !== 'string' || renamed in parent) continue;
         if (!propNames.every((entry) => childSchemaMatches(renamed, entry))) continue;
         parent[renamed] = entryValue;
@@ -729,12 +726,7 @@ function mockNonSerializableNative(runType: RunType): unknown {
     case 'ArrayBuffer':
       return new ArrayBuffer(8);
     case 'SharedArrayBuffer':
-      // Undefined where cross-origin isolation is off: the construction throws a ReferenceError there.
-      try {
-        return new SharedArrayBuffer(8);
-      } catch {
-        return new ArrayBuffer(8);
-      }
+      return typeof SharedArrayBuffer !== 'undefined' ? new SharedArrayBuffer(8) : new ArrayBuffer(8);
     case 'DataView':
       return new DataView(new ArrayBuffer(8));
     case 'Int8Array':
@@ -773,11 +765,7 @@ function clampToItemBounds(params: ItemBoundsParams | undefined, length: number)
 }
 
 /** The collection bounds a formattedArray / formattedSet / formattedMap annotation carries. **/
-interface ItemBoundsParams {
-  minItems?: number;
-  maxItems?: number;
-  uniqueItems?: boolean;
-}
+type ItemBoundsParams = Pick<FormattedCollectionParams, 'minItems' | 'maxItems' | 'uniqueItems'>;
 
 function structuralParamsOf(runType: RunType, name: string): ItemBoundsParams | undefined {
   const annotation = runType.formatAnnotation;
@@ -789,7 +777,7 @@ function structuralParamsOf(runType: RunType, name: string): ItemBoundsParams | 
   return {
     minItems: typeof minItems === 'number' ? minItems : undefined,
     maxItems: typeof maxItems === 'number' ? maxItems : undefined,
-    uniqueItems: typeof uniqueItems === 'boolean' ? uniqueItems : undefined,
+    uniqueItems: uniqueItems === true ? true : undefined,
   };
 }
 
@@ -865,10 +853,10 @@ function mockMap(runType: RunType, options: ResolvedMockOptions, stack: RunType[
     unique: mapParams?.uniqueItems === true,
     // The contains child is a tuple over `[key, value]`; an `unknown` slot means "skip this half".
     drawMatch: (child) => {
-      const drawn = mockResolved(child, withHookStep(entryOpts, {kind: 'item'}), stack);
+      const drawn = mockRunType(child, withHookStep(entryOpts, {kind: 'item'}), stack);
       const pair: [unknown, unknown] = Array.isArray(drawn) && drawn.length === 2 ? [drawn[0], drawn[1]] : [undefined, undefined];
-      if (!childSchemaMatches(pair[0], keyType)) pair[0] = mockResolved(keyType, keyOpts, stack);
-      if (!childSchemaMatches(pair[1], valueType)) pair[1] = mockResolved(valueType, valueOpts, stack);
+      if (!childSchemaMatches(pair[0], keyType)) pair[0] = mockRunType(keyType, keyOpts, stack);
+      if (!childSchemaMatches(pair[1], valueType)) pair[1] = mockRunType(valueType, valueOpts, stack);
       if (!childSchemaMatches(pair, child)) {
         throw new Error(
           'Cannot mock contains: the contains child and the Map entry type are contradictory (a Map entry is its ' +
@@ -877,7 +865,7 @@ function mockMap(runType: RunType, options: ResolvedMockOptions, stack: RunType[
       }
       return pair;
     },
-    drawFiller: () => [mockResolved(keyType, keyOpts, stack), mockResolved(valueType, valueOpts, stack)],
+    drawFiller: () => [mockRunType(keyType, keyOpts, stack), mockRunType(valueType, valueOpts, stack)],
     insertKeyOf: (pair) => pair[0],
     collapseError:
       'Cannot mock contains: a Map holds one entry per key, so the drawn matches collapsed and minContains cannot ' +
@@ -904,7 +892,7 @@ function mockSet(runType: RunType, options: ResolvedMockOptions, stack: RunType[
     containsChecks: (runType.contains ?? []) as ContainsEntry[],
     unique: setParams?.uniqueItems === true,
     drawMatch: (child) => {
-      const item = mockResolved(child, containsOpts, stack);
+      const item = mockRunType(child, containsOpts, stack);
       if (!childSchemaMatches(item, elementType)) {
         throw new Error(
           'Cannot mock contains: the contains child and the Set member type are contradictory. ' +
@@ -913,7 +901,7 @@ function mockSet(runType: RunType, options: ResolvedMockOptions, stack: RunType[
       }
       return item;
     },
-    drawFiller: () => mockResolved(elementType, memberOpts, stack),
+    drawFiller: () => mockRunType(elementType, memberOpts, stack),
     insertKeyOf: (member) => member,
     collapseError:
       'Cannot mock contains: a Set holds one copy of a member, so the drawn matches collapsed and minContains ' +

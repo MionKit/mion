@@ -9,10 +9,10 @@
 
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunType} from '../runtypes/types.ts';
-import type {ResolvedMockOptions, RunTypeMockOptions} from './mockTypes.ts';
+import type {ResolvedMockOptions} from './mockTypes.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
-import {mockResolved} from './mockType.ts';
+import {mockRunType} from './mockType.ts';
 import {negativeForStringFormat} from './mockStringFormat.ts';
 
 const K = RunTypeKind;
@@ -298,13 +298,8 @@ function injectInvalid(
 }
 
 // mockRunTypeInvalid is the `invalid` counterpart of mockRunType: a fresh valid mock with one position corrupted.
-// oxfmt-ignore
-export function mockRunTypeInvalid(runType: RunType, options: RunTypeMockOptions, stack: RunType[] = []): unknown { // scriptc-allow SC6107
-  return mockResolvedInvalid(runType, options as ResolvedMockOptions, stack);
-}
-
-export function mockResolvedInvalid(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
-  const base = mockResolved(runType, options, stack);
+export function mockRunTypeInvalid(runType: RunType, options: ResolvedMockOptions, stack: RunType[] = []): unknown {
+  const base = mockRunType(runType, options, stack);
   const random = options.mock.random ?? nativeMockRandom;
   return injectInvalid(base, runType, options.mock.invalidLeafProbability ?? 0.85, random);
 }

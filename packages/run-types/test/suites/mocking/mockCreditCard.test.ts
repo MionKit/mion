@@ -11,7 +11,6 @@ import {describe, it, expect} from 'vitest';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
 import {mockRunTypeInvalid} from '../../../src/mocking/mockInvalid.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
-import type {RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
@@ -45,7 +44,7 @@ function cardNode(params: CardParams = {}): RunType {
 }
 
 function mockCard(node: RunType, extra?: Partial<typeof defaultMockOptions>): unknown {
-  return mockRunType(node, {mock: {...defaultMockOptions, ...extra}} as RunTypeMockOptions, []);
+  return mockRunType(node, {mock: {...defaultMockOptions, ...extra}}, []);
 }
 
 describe('credit card mock — one shared network table', () => {
@@ -146,7 +145,7 @@ describe('credit card mock — invalid option', () => {
   it('always produces a value the validator rejects', () => {
     const node = cardNode();
     for (let i = 0; i < ITERATIONS; i++) {
-      const card = mockRunTypeInvalid(node, {mock: {...defaultMockOptions, invalid: true}} as RunTypeMockOptions, []);
+      const card = mockRunTypeInvalid(node, {mock: {...defaultMockOptions, invalid: true}}, []);
       const valid = typeof card === 'string' && isCreditCard(card, {}) === '';
       expect(valid, `${String(card)} should be rejected`).toBe(false);
     }
@@ -157,7 +156,7 @@ describe('credit card mock — invalid option', () => {
     let nonStrings = 0;
     let brokenCards = 0;
     for (let i = 0; i < ITERATIONS; i++) {
-      const card = mockRunTypeInvalid(node, {mock: {...defaultMockOptions, invalid: true}} as RunTypeMockOptions, []);
+      const card = mockRunTypeInvalid(node, {mock: {...defaultMockOptions, invalid: true}}, []);
       if (typeof card !== 'string') nonStrings++;
       else if (/^[0-9]{12,19}$/.test(card)) {
         // Card-shaped, so the mode names the checksum rather than the shape.
