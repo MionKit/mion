@@ -440,6 +440,34 @@ describe('Client Routes should', () => {
     expect(answered.body.plain).toBe(1);
   });
 
+  // plain `[0, "x"]` reads as the index pair of the string member: valid, but not what was sent
+  it('stops a first send to a method whose union can mistake a plain pair for an index pair, its rows in the refusal', async () => {
+    const router = createMionRouter();
+    let ran = false;
+    router.initRoutes({
+      mionFetchMetadata,
+      pairOrStamp: router.route((ctx, value: [number, string] | Date | string): number => {
+        ran = true;
+        return typeof value === 'string' ? value.length : 0;
+      }),
+      stamp: router.route((ctx, value: Date | string): number => (typeof value === 'string' ? value.length : 0)),
+    });
+    const send = async (id: string, params: unknown[]) => {
+      const body = JSON.stringify({[id]: params, [methodsId]: metaParams([id])});
+      return dispatchRoute(`/${id}`, body, headersFromRecord({}), headersFromRecord({}), {body} as any, {});
+    };
+    expect(getRouteExecutable('pairOrStamp')?.paramsEncoderOnly).toBe(true);
+    expect(getRouteExecutable('stamp')?.paramsEncoderOnly).toBeUndefined();
+    const first = await send('pairOrStamp', [[0, 'x']]);
+    const refusal = unwrap(first.body[methodsId]) as RpcError<'serialization-error', FetchMetadataOnlyData>;
+    expect(refusal.type).toBe('serialization-error');
+    expect(Object.keys(refusal.errorData!.metadata.methods)).toContain('pairOrStamp');
+    expect(ran).toBe(false);
+    // a union with no member a plain array could be is not stopped
+    const answered = await send('stamp', [[0, 'x']]);
+    expect(answered.body.stamp).toBe(1);
+  });
+
   it('lists rest params to a client only with fixedTuples', () => {
     const router = createMionRouter();
     router.initRoutes({items: router.route((ctx, first: number, ...items: unknown[]): number => first + items.length)});

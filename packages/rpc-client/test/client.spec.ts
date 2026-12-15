@@ -1268,6 +1268,45 @@ describe('client', () => {
       }
     });
 
+    // A plain `[0, "x"]` is also a valid index pair, so where a tagged union has a member a plain array could be,
+    // the server refuses the first call whatever its value, and the retry reads the member that was sent.
+    const day = new Date('2024-02-02T02:02:02.000Z');
+    const pairCases = [
+      ['a pair beside Date | string', (r: any) => r.readStampOrPair([1, 'x']), 'readStampOrPair', 'list:[1,"x"]', 2],
+      ['a pair spelled like an index pair', (r: any) => r.readTagPairOrStamp([0, 'x']), 'readTagPairOrStamp', 'list:[0,"x"]', 2],
+      ['a pair in a union with no collision', (r: any) => r.readPairOrText([1, 'x']), 'readPairOrText', 'list:[1,"x"]', 1],
+      [
+        'a Date param before the union',
+        (r: any) => r.readDateThenStampOrPair(day, [1, 'x']),
+        'readDateThenStampOrPair',
+        `${day.toISOString()} list:[1,"x"]`,
+        2,
+      ],
+      ['an array member', (r: any) => r.readListOrStamp([1, 'x']), 'readListOrStamp', 'list:[1,"x"]', 2],
+      [
+        'the union inside an object param',
+        (r: any) => r.readNestedStampOrPair({u: [0, 'x']}),
+        'readNestedStampOrPair',
+        'list:[0,"x"]',
+        2,
+      ],
+    ] as const;
+    it.each(pairCases)('%s: the member sent is the member read', async (_name, call, id, expected, trips) => {
+      const {routes, middlewares} = initClient<MyApi>({baseURL});
+      middlewares.auth.onRequest((auth) => auth(authHeaders));
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      try {
+        const [value, error] = await call(routes).call();
+        expect(error).toBeUndefined();
+        expect(value).toBe(expected);
+        const requests = requestsOf(fetchSpy);
+        expect(requests).toHaveLength(trips);
+        expect(requests.at(-1)!.body[id]).toBeDefined();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
     it('a compact route with scalar params still goes optimistic and decodes its positional answer', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL});
       middlewares.auth.onRequest((auth) => auth(authHeaders));

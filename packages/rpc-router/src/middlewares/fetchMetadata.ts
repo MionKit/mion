@@ -55,6 +55,15 @@ function fetchMetadata(ctx: CallContext, methodsIds?: string[], mode?: FetchMeta
       errorData: {metadata},
       statusCode: StatusCodes.UNEXPECTED_ERROR,
     });
+  // a plain `[0, "x"]` for `[number, string] | Date | string` reads as an index pair: a valid but wrong member
+  const encoderOnly = methodsIds.filter((id) => (getMiddlewareExecutable(id) || getRouteExecutable(id))?.paramsEncoderOnly);
+  if (encoderOnly.length)
+    return new FatalError<'serialization-error', FetchMetadataOnlyData>({
+      type: 'serialization-error',
+      publicMessage: `Params of '${encoderOnly.join("', '")}' need the encoder, resend with the rows.`,
+      errorData: {metadata},
+      statusCode: StatusCodes.UNEXPECTED_ERROR,
+    });
   return metadata;
 }
 

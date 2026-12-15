@@ -105,6 +105,9 @@ export interface MethodWithJitFns extends MethodMetadata {
   /** Largest compact-JSON size of a valid params tuple, from the build (`jsonMaxBytes` on the
    *  params reflection root); undefined when any param type has no maximum. */
   paramsJsonMaxBytes?: number;
+  /** A params value sent without the encoder can read as the wrong union member (`encoderOnly` on the params
+   *  reflection root), so a call that came without the rows is refused. */
+  paramsEncoderOnly?: boolean;
   headersParam?: HeadersMethodWithJitFns;
   headersReturn?: HeadersMethodWithJitFns;
 }

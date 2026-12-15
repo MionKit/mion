@@ -7,6 +7,7 @@ package runtype
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,12 +19,16 @@ import (
 // renderFactoryArgs builds the positional-arg slice for one `rt(…)` call. An absent slot renders as "", so the
 // comma-join leaves a JS array HOLE that reads back as undefined under the runtime's index-only access at zero
 // bytes. Trailing holes are trimmed; the first two args (`id`, `kind`) are always present.
-// jsonMaxBytes is the compact-JSON maximum of a reflection ROOT (slot 21, see cachegen/jsonsize); every non-root
-// and every unbounded root passes 0, which renders a hole. fixedTuples adds the fixed-length tuple wire slots (22, 23).
-func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
+// root holds a reflection ROOT's own facts (rootFacts); every non-root passes the zero value.
+// fixedTuples adds the fixed-length tuple wire slots (22, 23).
+func renderFactoryArgs(runType *reflection.RunType, root rootFacts, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
 	jsonMaxArg := ""
-	if jsonMaxBytes > 0 {
-		jsonMaxArg = strconv.Itoa(jsonMaxBytes)
+	if root.jsonMax > 0 {
+		jsonMaxArg = strconv.Itoa(root.jsonMax)
+	}
+	flags := runType.Flags
+	if root.encoderOnly {
+		flags = append(slices.Clip(flags), "encoderOnly")
 	}
 	args := []string{
 		quoteJS(runType.ID),                    // 0: id
@@ -40,7 +45,7 @@ func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int, nodes map[
 		boolArg(runType.IsSafeName),            // 11: isSafeName
 		intPtrArg(runType.Position),            // 12: position
 		boolArg(runType.IsCircular),            // 13: isCircular
-		flagsArg(runType.Flags),                // 14: flags
+		flagsArg(flags),                        // 14: flags
 		stringArg(runType.Description),         // 15: description
 		jsonArg(runType.DefaultVal),            // 16: defaultVal
 		enumArg(runType.EnumVal),               // 17: enumVal

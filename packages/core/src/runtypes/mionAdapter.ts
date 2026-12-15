@@ -116,6 +116,8 @@ export interface RtMethodReflection {
   /** The build-time compact-JSON maximum of the params tuple / return value (see `jsonMaxBytes` on
    *  RunType); undefined when the type has an unbounded part. */
   paramsJsonMaxBytes?: number;
+  /** The build's `encoderOnly` flag on the params root: a plain value can read as the wrong union member. */
+  paramsEncoderOnly?: boolean;
   headersParam?: RtHeadersReflection;
   headersReturn?: RtHeadersReflection;
   syncId?: string;
@@ -378,6 +380,8 @@ export function getReflectionFromMarkers(
   if (rtFns.syncId !== undefined) reflection.syncId = resolveInjectedTypeId(rtFns.syncId, `${methodId}#sync`);
   // the size maxima sit on the reflection ROOT rows the markers already inject: one property read, no walk
   if (typeof paramsRunType?.jsonMaxBytes === 'number') reflection.paramsJsonMaxBytes = paramsRunType.jsonMaxBytes;
+  const paramsFlags = (paramsRunType as {flags?: unknown})?.flags;
+  if (Array.isArray(paramsFlags) && paramsFlags.includes('encoderOnly')) reflection.paramsEncoderOnly = true;
   // any handler returning a HeadersSubset (directly or in a union) sets response headers, so the declared
   // names + validation fns are exposed for dispatch to apply and validate
   const returnHeaderNames = getHeaderNamesFromRunType(returnRunType);
