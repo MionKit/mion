@@ -248,6 +248,7 @@ function createRTFunction<F extends AnyFn>(fnName: string, identityFn: F): (val?
 // Standard family wrappers.
 // The `as unknown as Create...Fn` cast restores the generic <T> the Go marker scanner reads at call sites.
 // Interfaces, not function types: scriptc calls an inline `createX<T>()(v)` statically only through an interface.
+// Each `scriptc-allow SC6107` mark on a wrapper: scriptc bug 29, narrowed-param-adapter.
 // =============================================================================
 
 const identityValueFn = (v: unknown) => v;
