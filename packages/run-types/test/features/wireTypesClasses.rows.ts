@@ -59,6 +59,17 @@ registerClassSerializer<Tock, {n: string}>(Tock, {
   serialize: (tock) => ({n: tock.n}),
   deserialize: (wire) => new Tock(wire.n),
 });
+// A class with an index signature: a type reads it as a record, the build as a named class.
+export class Bag {
+  [key: string]: string;
+}
+registerClassSerializer<Bag, Record<string, string>>(Bag, {
+  serialize: (bag) => ({...bag}),
+  deserialize: (wire) => Object.assign(new Bag(), wire),
+});
+const bagOf = (key: string, value: string): Bag => Object.assign(new Bag(), {[key]: value});
+export type BagsOrTexts = Bag[] | string[];
+export type BagOrCounts = Bag | Record<string, number>;
 export type TocksOrTexts = Tock[] | string[];
 export type TockPropOrTexts = {a: Tock[]} | {a: string[]};
 
@@ -117,6 +128,28 @@ export const classRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<TockPropOrTexts>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<TockPropOrTexts>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<BagsOrTexts>({
+    name: 'an array of an indexed class beside a string array',
+    json: {clone: ['[1,[{"k":"x"}]]', '[0,["y"]]'], compact: ['[1,[{"k":"x"}]]', '[0,["y"]]']},
+    samples: (): BagsOrTexts[] => [[bagOf('k', 'x')], ['y']],
+    ids: [getRunTypeId<BagsOrTexts>(), getRunTypeId(['y'] as BagsOrTexts)],
+    clone: [createPrepareForJsonFn<BagsOrTexts>(), createRestoreFromJsonFn<BagsOrTexts>()],
+    compact: [
+      createPrepareForJsonFn<BagsOrTexts>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<BagsOrTexts>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<BagOrCounts>({
+    name: 'an indexed class beside a record',
+    json: {clone: ['[0,{"k":"x"}]', '[1,{"n":1}]'], compact: ['[0,{"k":"x"}]', '[1,{"n":1}]']},
+    samples: (): BagOrCounts[] => [bagOf('k', 'x'), {n: 1}],
+    ids: [getRunTypeId<BagOrCounts>(), getRunTypeId({n: 1} as BagOrCounts)],
+    clone: [createPrepareForJsonFn<BagOrCounts>(), createRestoreFromJsonFn<BagOrCounts>()],
+    compact: [
+      createPrepareForJsonFn<BagOrCounts>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<BagOrCounts>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];

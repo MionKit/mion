@@ -90,6 +90,20 @@ type JSONShapeMerges<M> = M extends readonly unknown[] | JSONShapeStringNative |
         : true
     : false;
 
+/** An object with an index signature, like `Record<string, number>`: a named class can have one too. **/
+type JSONShapeIndexObject<M> = M extends readonly unknown[] | JSONShapeStringNative | ReadonlyMap<any, any> | ReadonlySet<any>
+  ? false
+  : M extends object
+    ? JSONShapeBroadObject<M> extends true
+      ? false
+      : JSONShapeMerges<M> extends true
+        ? false
+        : true
+    : false;
+
+/** An object type that may be a named class (isNamedUserClass), which a type can not tell. **/
+type JSONShapeMayBeClass<M> = JSONShapeMerges<M> extends true ? true : JSONShapeIndexObject<M>;
+
 /** The type twin of isJsonCompatible (json_compat.go): the value round-trips raw through JSON with no transform. A
  *  nested object may be a named class, which does not: Opt reads it as compatible, else not. **/
 type JSONShapeCompat<T, Seen extends unknown[], Opt extends boolean = false> = [T] extends [never]
@@ -100,7 +114,7 @@ type JSONShapeCompat<T, Seen extends unknown[], Opt extends boolean = false> = [
       ? JSONShapeAllTrue<
           T extends unknown
             ? Opt extends false
-              ? JSONShapeMerges<T> extends true
+              ? JSONShapeMayBeClass<T> extends true
                 ? false
                 : JSONShapeMemberCompat<T, Seen, Opt>
               : JSONShapeMemberCompat<T, Seen, Opt>
@@ -109,7 +123,7 @@ type JSONShapeCompat<T, Seen extends unknown[], Opt extends boolean = false> = [
       : Opt extends false
         ? Seen extends []
           ? JSONShapeMemberCompat<T, Seen, Opt>
-          : JSONShapeMerges<T> extends true
+          : JSONShapeMayBeClass<T> extends true
             ? false
             : JSONShapeMemberCompat<T, Seen, Opt>
         : JSONShapeMemberCompat<T, Seen, Opt>;
@@ -305,15 +319,33 @@ type JSONShapeUnion<T, Depth extends number> =
     ? JSONShapeNode<T, Depth>
     : JSONShapeMergedMembers<T> extends infer O
       ? [O] extends [never]
-        ? JSONShapeArmsWire<JSONShapeAtomicArms<T>, Depth, never>
+        ? JSONShapeArmsWire<JSONShapeAtomicArms<T>, Depth, never> | JSONShapeIndexReading<T, never, Depth, never>
         :
             | JSONShapeArmsWire<JSONShapeAtomicArms<T> | JSONShapeMergedArm<O>, Depth, O>
             | JSONShapeArmsWire<JSONShapeAtomicArms<T> | (O extends unknown ? JSONShapeClassArm<O> : never), Depth, O>
+            | JSONShapeIndexReading<T, JSONShapeMergedArm<O>, Depth, O>
+            | JSONShapeIndexReading<T, O extends unknown ? JSONShapeClassArm<O> : never, Depth, O>
       : never;
 
 type JSONShapeAtomicMembers<T> = T extends unknown ? (JSONShapeMerges<T> extends true ? never : T) : never;
 
 type JSONShapeAtomicArms<T> = JSONShapeAtomicMembers<T> extends infer M ? (M extends unknown ? JSONShapeArmOf<M> : never) : never;
+
+/** The atomic arms with each index-signature object read as a named class, which it may be. **/
+type JSONShapeAtomicClassArms<T> =
+  JSONShapeAtomicMembers<T> extends infer M
+    ? M extends unknown
+      ? JSONShapeIndexObject<M> extends true
+        ? JSONShapeClassArm<M>
+        : JSONShapeArmOf<M>
+      : never
+    : never;
+
+type JSONShapeHasIndexMember<T> = true extends (T extends unknown ? JSONShapeIndexObject<T> : never) ? true : false;
+
+/** The reading where index-signature members are named classes, beside the Other arms; never without one. **/
+type JSONShapeIndexReading<T, Other, Depth extends number, O> =
+  JSONShapeHasIndexMember<T> extends true ? JSONShapeArmsWire<JSONShapeAtomicClassArms<T> | Other, Depth, O> : never;
 
 type JSONShapeMergedArm<O> = {m: 'merged'; k: 'o'; r: JSONShapeRaw<O>; id: 'merged'};
 
@@ -369,13 +401,15 @@ type JSONShapeCandidateArms<C> = C extends [infer V]
 
 /** A union's JSON kinds (FlatLayout.WireKinds): its members' kinds, or an array once they collide. Read off the
  *  members, not a built wire: building it per merged prop at every level of a recursive union is exponential. **/
-type JSONShapeUnionKinds<V, O = JSONShapeMergedMembers<V>> = (
-  [O] extends [never]
-    ? JSONShapeState<JSONShapeAtomicArms<V>>
-    :
-        | JSONShapeState<JSONShapeAtomicArms<V> | JSONShapeMergedArm<O>>
-        | JSONShapeState<JSONShapeAtomicArms<V> | (O extends unknown ? JSONShapeClassArm<O> : never)>
-) extends infer S
+type JSONShapeUnionKinds<V, O = JSONShapeMergedMembers<V>> =
+  | ([O] extends [never]
+      ? JSONShapeState<JSONShapeAtomicArms<V>>
+      :
+          | JSONShapeState<JSONShapeAtomicArms<V> | JSONShapeMergedArm<O>>
+          | JSONShapeState<JSONShapeAtomicArms<V> | (O extends unknown ? JSONShapeClassArm<O> : never)>)
+  | (JSONShapeHasIndexMember<V> extends true
+      ? JSONShapeState<JSONShapeAtomicClassArms<V> | ([O] extends [never] ? never : JSONShapeMergedArm<O>)>
+      : never) extends infer S
   ? ([Exclude<S, 'bare'>] extends [never] ? never : 'a') | ([Exclude<S, 'pair'>] extends [never] ? never : JSONShapeKinds<V>)
   : never;
 
