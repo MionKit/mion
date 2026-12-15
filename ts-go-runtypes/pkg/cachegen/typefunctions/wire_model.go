@@ -180,27 +180,38 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 	return 0
 }
 
-// unionKindsOf memoizes per walk a result that read no union laid out outside it (those read an assumption that
-// may still move); without that, nested unions are laid out again per merged prop at every level.
+// unionKindsOf memoizes a union's kinds per walk. A union that may reach itself memoizes only a result that read no
+// union laid out outside it (those read an assumption that may still move); without that, nested recursive unions
+// are laid out again per merged prop at every level.
 func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
+	if ctx.walker == nil {
+		return buildFlatLayoutForm(rt, ctx, form, false).WireKinds
+	}
 	key := wireObjectKey{rt, form}
-	if ctx.walker != nil {
-		if kinds, ok := ctx.walker.unionKinds[key]; ok {
-			return kinds
-		}
+	if kinds, ok := ctx.walker.unionKinds[key]; ok {
+		return kinds
+	}
+	if !unionMayReachItself(rt, ctx) {
+		kinds := buildFlatLayoutForm(rt, ctx, form, false).WireKinds
+		ctx.walker.memoUnionKinds(key, kinds)
+		return kinds
 	}
 	depth, outerRead := len(ctx.unionKindsInProgress), ctx.unionKindsOuterRead
 	ctx.unionKindsOuterRead = math.MaxInt
 	kinds := buildFlatLayoutForm(rt, ctx, form, false).WireKinds
 	ownReadsOnly := ctx.unionKindsOuterRead >= depth
 	ctx.unionKindsOuterRead = min(outerRead, ctx.unionKindsOuterRead)
-	if ctx.walker != nil && ownReadsOnly {
-		if ctx.walker.unionKinds == nil {
-			ctx.walker.unionKinds = map[wireObjectKey]jsonKinds{}
-		}
-		ctx.walker.unionKinds[key] = kinds
+	if ownReadsOnly {
+		ctx.walker.memoUnionKinds(key, kinds)
 	}
 	return kinds
+}
+
+func (w *Walker) memoUnionKinds(key wireObjectKey, kinds jsonKinds) {
+	if w.unionKinds == nil {
+		w.unionKinds = map[wireObjectKey]jsonKinds{}
+	}
+	w.unionKinds[key] = kinds
 }
 
 // unionLayoutKey names a union layout being built, so the same union met inside it reads as every kind.

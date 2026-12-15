@@ -160,7 +160,9 @@ type Walker struct {
 	wireObjects map[wireObjectKey]wireObjectModel
 	// unionKinds memoises a union's JSON kinds per node and form, when exact (unionKindsOf).
 	unionKinds map[wireObjectKey]jsonKinds
-	wireTuples map[*reflection.RunType]wireTupleModel
+	// reachesCircular memoises whether a union's ref closure holds a circular node (unionMayReachItself).
+	reachesCircular map[*reflection.RunType]bool
+	wireTuples      map[*reflection.RunType]wireTupleModel
 	// Emitter supplies the per-fn args, dispatch, and finalize logic.
 	Emitter Emitter
 	// VariantOptions carries the `ValidateOptions` set for THIS walker only. The

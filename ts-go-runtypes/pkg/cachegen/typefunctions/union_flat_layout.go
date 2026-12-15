@@ -134,7 +134,7 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 // shared state would complicate the emitter pipeline. report=false keeps a predicate from repeating the drop diagnostics.
 func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm, report bool) FlatLayout {
 	key := unionLayoutKey(rt, form)
-	if ctx.unionKindsInProgress[key] != nil {
+	if ctx.unionKindsInProgress[key] != nil || !unionMayReachItself(rt, ctx) {
 		return buildFlatLayoutOnce(rt, ctx, form, report)
 	}
 	if ctx.unionKindsInProgress == nil {
@@ -156,6 +156,35 @@ func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm
 	}
 	assumption.kinds = jsonEveryKind
 	return buildFlatLayoutOnce(rt, ctx, form, false)
+}
+
+// unionMayReachItself: the union's ref closure holds a circular node. Every cycle has one (the serializer flags the
+// target of each back-edge), so a union without one never meets itself while laid out.
+func unionMayReachItself(rt *reflection.RunType, ctx *EmitContext) bool {
+	if ctx.walker != nil {
+		if reaches, ok := ctx.walker.reachesCircular[rt]; ok {
+			return reaches
+		}
+	}
+	resolve := func(ref *reflection.RunType) *reflection.RunType { return nil }
+	if ctx.walker != nil {
+		resolve = ctx.ResolveRef
+	}
+	reaches := false
+	reflection.WalkGraphResolved(rt, resolve, func(node *reflection.RunType) reflection.WalkAction {
+		if node.IsCircular {
+			reaches = true
+			return reflection.WalkStop
+		}
+		return reflection.WalkContinue
+	})
+	if ctx.walker != nil {
+		if ctx.walker.reachesCircular == nil {
+			ctx.walker.reachesCircular = map[*reflection.RunType]bool{}
+		}
+		ctx.walker.reachesCircular[rt] = reaches
+	}
+	return reaches
 }
 
 // unionKindsAssumption is the kinds a union being laid out reads of itself, whether it read them, and how many
