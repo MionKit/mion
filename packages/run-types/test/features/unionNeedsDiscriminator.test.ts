@@ -23,6 +23,8 @@ interface OracleCase {
   name: string;
   members: Member[];
   clone: [Encode, Decode];
+  /** Writes the clone JSON text; the members' own JSON is read off their clone encoders. **/
+  mutate: [Encode, Decode];
   compact: [Encode, Decode];
 }
 
@@ -96,6 +98,7 @@ function checkCase(oracle: OracleCase, form: Form): void {
 }
 
 const compact = {strategy: 'compact'} as const;
+const mutate = {strategy: 'mutate'} as const;
 const when = new Date(0);
 const whenText = '1970-01-01T00:00:00.000Z';
 const site = new URL('https://mion.io/');
@@ -112,6 +115,10 @@ const cases: OracleCase[] = [
       {sample: () => 1, clone: createPrepareForJsonFn<number>(), compact: createPrepareForJsonFn<number>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<string | number>(), createRestoreFromJsonFn<string | number>()],
+    mutate: [
+      createPrepareForJsonFn<string | number>(undefined, mutate),
+      createRestoreFromJsonFn<string | number>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<string | number>(undefined, compact),
       createRestoreFromJsonFn<string | number>(undefined, compact),
@@ -128,6 +135,7 @@ const cases: OracleCase[] = [
       {sample: () => 1, clone: createPrepareForJsonFn<number>(), compact: createPrepareForJsonFn<number>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<Date | number>(), createRestoreFromJsonFn<Date | number>()],
+    mutate: [createPrepareForJsonFn<Date | number>(undefined, mutate), createRestoreFromJsonFn<Date | number>(undefined, mutate)],
     compact: [
       createPrepareForJsonFn<Date | number>(undefined, compact),
       createRestoreFromJsonFn<Date | number>(undefined, compact),
@@ -144,6 +152,7 @@ const cases: OracleCase[] = [
       {sample: () => null, clone: createPrepareForJsonFn<null>(), compact: createPrepareForJsonFn<null>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<Date | null>(), createRestoreFromJsonFn<Date | null>()],
+    mutate: [createPrepareForJsonFn<Date | null>(undefined, mutate), createRestoreFromJsonFn<Date | null>(undefined, mutate)],
     compact: [createPrepareForJsonFn<Date | null>(undefined, compact), createRestoreFromJsonFn<Date | null>(undefined, compact)],
   },
   {
@@ -157,6 +166,10 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<bigint | boolean>(), createRestoreFromJsonFn<bigint | boolean>()],
+    mutate: [
+      createPrepareForJsonFn<bigint | boolean>(undefined, mutate),
+      createRestoreFromJsonFn<bigint | boolean>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<bigint | boolean>(undefined, compact),
       createRestoreFromJsonFn<bigint | boolean>(undefined, compact),
@@ -174,6 +187,10 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<Tone | undefined>(), createRestoreFromJsonFn<Tone | undefined>()],
+    mutate: [
+      createPrepareForJsonFn<Tone | undefined>(undefined, mutate),
+      createRestoreFromJsonFn<Tone | undefined>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<Tone | undefined>(undefined, compact),
       createRestoreFromJsonFn<Tone | undefined>(undefined, compact),
@@ -192,6 +209,10 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<string | null | undefined>(), createRestoreFromJsonFn<string | null | undefined>()],
+    mutate: [
+      createPrepareForJsonFn<string | null | undefined>(undefined, mutate),
+      createRestoreFromJsonFn<string | null | undefined>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<string | null | undefined>(undefined, compact),
       createRestoreFromJsonFn<string | null | undefined>(undefined, compact),
@@ -212,6 +233,7 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<Date | string>(), createRestoreFromJsonFn<Date | string>()],
+    mutate: [createPrepareForJsonFn<Date | string>(undefined, mutate), createRestoreFromJsonFn<Date | string>(undefined, mutate)],
     compact: [
       createPrepareForJsonFn<Date | string>(undefined, compact),
       createRestoreFromJsonFn<Date | string>(undefined, compact),
@@ -228,6 +250,7 @@ const cases: OracleCase[] = [
       {sample: () => 'x', clone: createPrepareForJsonFn<'x'>(), compact: createPrepareForJsonFn<'x'>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<Date | 'x'>(), createRestoreFromJsonFn<Date | 'x'>()],
+    mutate: [createPrepareForJsonFn<Date | 'x'>(undefined, mutate), createRestoreFromJsonFn<Date | 'x'>(undefined, mutate)],
     compact: [createPrepareForJsonFn<Date | 'x'>(undefined, compact), createRestoreFromJsonFn<Date | 'x'>(undefined, compact)],
   },
   {
@@ -237,6 +260,10 @@ const cases: OracleCase[] = [
       {sample: () => '7', clone: createPrepareForJsonFn<string>(), compact: createPrepareForJsonFn<string>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<bigint | string>(), createRestoreFromJsonFn<bigint | string>()],
+    mutate: [
+      createPrepareForJsonFn<bigint | string>(undefined, mutate),
+      createRestoreFromJsonFn<bigint | string>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<bigint | string>(undefined, compact),
       createRestoreFromJsonFn<bigint | string>(undefined, compact),
@@ -257,6 +284,7 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<URL | string>(), createRestoreFromJsonFn<URL | string>()],
+    mutate: [createPrepareForJsonFn<URL | string>(undefined, mutate), createRestoreFromJsonFn<URL | string>(undefined, mutate)],
     compact: [
       createPrepareForJsonFn<URL | string>(undefined, compact),
       createRestoreFromJsonFn<URL | string>(undefined, compact),
@@ -273,6 +301,7 @@ const cases: OracleCase[] = [
       {sample: () => 7n, clone: createPrepareForJsonFn<bigint>(), compact: createPrepareForJsonFn<bigint>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<Date | bigint>(), createRestoreFromJsonFn<Date | bigint>()],
+    mutate: [createPrepareForJsonFn<Date | bigint>(undefined, mutate), createRestoreFromJsonFn<Date | bigint>(undefined, mutate)],
     compact: [
       createPrepareForJsonFn<Date | bigint>(undefined, compact),
       createRestoreFromJsonFn<Date | bigint>(undefined, compact),
@@ -290,6 +319,10 @@ const cases: OracleCase[] = [
       {sample: () => 1, clone: createPrepareForJsonFn<number>(), compact: createPrepareForJsonFn<number>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<Date | string | number>(), createRestoreFromJsonFn<Date | string | number>()],
+    mutate: [
+      createPrepareForJsonFn<Date | string | number>(undefined, mutate),
+      createRestoreFromJsonFn<Date | string | number>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<Date | string | number>(undefined, compact),
       createRestoreFromJsonFn<Date | string | number>(undefined, compact),
@@ -311,6 +344,10 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<Date | string | number[]>(), createRestoreFromJsonFn<Date | string | number[]>()],
+    mutate: [
+      createPrepareForJsonFn<Date | string | number[]>(undefined, mutate),
+      createRestoreFromJsonFn<Date | string | number[]>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<Date | string | number[]>(undefined, compact),
       createRestoreFromJsonFn<Date | string | number[]>(undefined, compact),
@@ -327,6 +364,10 @@ const cases: OracleCase[] = [
       {sample: () => 1, clone: createPrepareForJsonFn<number>(), compact: createPrepareForJsonFn<number>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<Date[] | number>(), createRestoreFromJsonFn<Date[] | number>()],
+    mutate: [
+      createPrepareForJsonFn<Date[] | number>(undefined, mutate),
+      createRestoreFromJsonFn<Date[] | number>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<Date[] | number>(undefined, compact),
       createRestoreFromJsonFn<Date[] | number>(undefined, compact),
@@ -347,6 +388,10 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<Date[] | string[]>(), createRestoreFromJsonFn<Date[] | string[]>()],
+    mutate: [
+      createPrepareForJsonFn<Date[] | string[]>(undefined, mutate),
+      createRestoreFromJsonFn<Date[] | string[]>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<Date[] | string[]>(undefined, compact),
       createRestoreFromJsonFn<Date[] | string[]>(undefined, compact),
@@ -363,6 +408,10 @@ const cases: OracleCase[] = [
       {sample: () => null, clone: createPrepareForJsonFn<null>(), compact: createPrepareForJsonFn<null>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<Set<string> | null>(), createRestoreFromJsonFn<Set<string> | null>()],
+    mutate: [
+      createPrepareForJsonFn<Set<string> | null>(undefined, mutate),
+      createRestoreFromJsonFn<Set<string> | null>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<Set<string> | null>(undefined, compact),
       createRestoreFromJsonFn<Set<string> | null>(undefined, compact),
@@ -380,6 +429,10 @@ const cases: OracleCase[] = [
       {sample: () => null, clone: createPrepareForJsonFn<null>(), compact: createPrepareForJsonFn<null>(undefined, compact)},
     ],
     clone: [createPrepareForJsonFn<{a: bigint} | null>(), createRestoreFromJsonFn<{a: bigint} | null>()],
+    mutate: [
+      createPrepareForJsonFn<{a: bigint} | null>(undefined, mutate),
+      createRestoreFromJsonFn<{a: bigint} | null>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<{a: bigint} | null>(undefined, compact),
       createRestoreFromJsonFn<{a: bigint} | null>(undefined, compact),
@@ -401,18 +454,76 @@ const cases: OracleCase[] = [
       },
     ],
     clone: [createPrepareForJsonFn<{a: string} | string[]>(), createRestoreFromJsonFn<{a: string} | string[]>()],
+    mutate: [
+      createPrepareForJsonFn<{a: string} | string[]>(undefined, mutate),
+      createRestoreFromJsonFn<{a: string} | string[]>(undefined, mutate),
+    ],
     compact: [
       createPrepareForJsonFn<{a: string} | string[]>(undefined, compact),
       createRestoreFromJsonFn<{a: string} | string[]>(undefined, compact),
     ],
   },
+  {
+    name: '1n | 2n (two bigints read back the same way)',
+    members: [
+      {
+        sample: () => 1n as const,
+        clone: createPrepareForJsonFn<1n>(),
+        compact: createPrepareForJsonFn<1n>(undefined, compact),
+        decodes: 'bigint',
+      },
+      {
+        sample: () => 2n as const,
+        clone: createPrepareForJsonFn<2n>(),
+        compact: createPrepareForJsonFn<2n>(undefined, compact),
+        decodes: 'bigint',
+      },
+    ],
+    clone: [createPrepareForJsonFn<1n | 2n>(), createRestoreFromJsonFn<1n | 2n>()],
+    mutate: [createPrepareForJsonFn<1n | 2n>(undefined, mutate), createRestoreFromJsonFn<1n | 2n>(undefined, mutate)],
+    compact: [createPrepareForJsonFn<1n | 2n>(undefined, compact), createRestoreFromJsonFn<1n | 2n>(undefined, compact)],
+  },
 ];
+
+class Owner {
+  constructor(public name = '') {}
+}
 
 describe('every union member carries the index once two members share a JSON kind with different decodes', () => {
   for (const oracle of cases) {
     it(`${oracle.name}: clone`, () => checkCase(oracle, 'clone'));
     it(`${oracle.name}: compact`, () => checkCase(oracle, 'compact'));
+    it(`${oracle.name}: mutate writes the clone JSON and reads it back`, () => {
+      const [encode, decode] = oracle.mutate;
+      oracle.members.forEach((member, index) => {
+        const json: unknown = JSON.parse(JSON.stringify(encode(member.sample())));
+        expect(json, `${oracle.name}, member ${index}`).toEqual(JSON.parse(JSON.stringify(oracle.clone[0](member.sample()))));
+        expect(decode(json), `${oracle.name}, member ${index} read back`).toEqual(member.sample());
+      });
+    });
   }
+
+  // A merged prop's candidates follow the same rule; a named class can write any JSON kind but null.
+  it('a named class candidate pairs its prop, and mutate writes it as clone does at any depth', () => {
+    type ClassOrText = {a: Owner} | {a: string};
+    const clone = createPrepareForJsonFn<ClassOrText[]>();
+    const mutateEncode = createPrepareForJsonFn<ClassOrText[]>(undefined, mutate);
+    const mutateDecode = createRestoreFromJsonFn<ClassOrText[]>(undefined, mutate);
+    const sample = (): ClassOrText[] => [{a: 'x'}, {a: new Owner('o')}];
+    const json = JSON.parse(JSON.stringify(clone(sample()))) as {a: [number, unknown]}[];
+    expect(json.map((item) => Array.isArray(item.a) && typeof item.a[0] === 'number')).toEqual([true, true]);
+    expect(JSON.parse(JSON.stringify(mutateEncode(sample())))).toEqual(json);
+    expect((mutateDecode(json) as ClassOrText[])[0]).toEqual({a: 'x'});
+  });
+
+  it('a raw object candidate beside a converted one is still rebuilt by the clone decoder', () => {
+    type Nested = {a: {x: string}} | {a: Date};
+    const decode = createRestoreFromJsonFn<Nested>();
+    const encode = createPrepareForJsonFn<Nested>();
+    const wire = JSON.parse(JSON.stringify(encode({a: {x: '1'}}))) as {a: {x: string; evil?: number}};
+    wire.a.evil = 1;
+    expect(decode(wire)).toEqual({a: {x: '1'}});
+  });
 
   it('the same JSON text reads back as the member it was written for', () => {
     const [encode, decode] = cases.find((oracle) => oracle.name === 'Date | string')!.clone;

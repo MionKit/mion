@@ -139,7 +139,7 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 				return false
 			}
 		}
-		return true
+		return !mergedPropHoldsClass(children, ctx)
 
 	case reflection.KindClass:
 		if reflection.IsTemporalSubKind(rt.SubKind) {
@@ -157,6 +157,38 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 			return objectChildrenCompat(rt, ctx, visited)
 		}
 		return false
+	}
+	return false
+}
+
+// mergedPropHoldsClass: two object members declare one prop with different types, one a named class, which can
+// write any JSON kind, so the merged prop is paired (needsDiscriminator) and the union does not ride raw.
+func mergedPropHoldsClass(children []*reflection.RunType, ctx *EmitContext) bool {
+	types := map[string]map[string]bool{}
+	classProps := map[string]bool{}
+	for _, child := range children {
+		resolved := ctx.ResolveRef(child)
+		if !unionMemberMerges(resolved, ctx) {
+			continue
+		}
+		for _, member := range wireObjectOf(resolved, ctx, wireKeyed).Members {
+			if member.Role != roleProp || member.Member == nil || member.Member.Child == nil {
+				continue
+			}
+			name := member.Member.Name
+			if types[name] == nil {
+				types[name] = map[string]bool{}
+			}
+			types[name][member.Member.Child.ID] = true
+			if value := ctx.ResolveRef(member.Member.Child); value != nil && isNamedUserClass(value) {
+				classProps[name] = true
+			}
+		}
+	}
+	for name := range classProps {
+		if len(types[name]) > 1 {
+			return true
+		}
 	}
 	return false
 }
