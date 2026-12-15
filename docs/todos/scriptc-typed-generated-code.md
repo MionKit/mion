@@ -87,6 +87,16 @@ Measured in the strict `--target scriptc` output of the wire types suites; use a
   recursive array validators, discriminated object union and object-or-null compact forms, Map keyed by a union
   (`e0?: any`), `patternProperties` objects (their `T` and `W` print no index signature), remove unknown keys of a
   mixed index signature object.
+- Mocking: per-type generated mock functions. Today `mockType` and its helpers walk an open record of options
+  and run dynamic.
+- The JSON schema document (`jsonSchemaDoc`) builds an `any` tree.
+- Registry init reads `globalThis.Date` untyped.
+- `strategy: 'mutate'` forms: `--target scriptc` refuses them, so the suites build them non-strict (pinned). A
+  mutate encoder writes wire values into typed slots, which the binary refuses: `Set` / `Map` of objects holding a
+  `bigint`, a `bigint` rest tuple (serialization/Iterables, serialization/Tuples, pinned no-run).
+- `JSON.stringify` reaching a `bigint` (SC3001): seen in the serialization suites, from test samples carrying extra
+  props outside `T`. Fixed there as a test cause (the samples go through `untyped`); a generated encoder handed a
+  wrong-shaped value still reaches it.
 - The empty object type `{}`: scriptc 0.5.1 flags a typed `const o: W = {}` where `W` includes `{}`. Confirm with
   scriptc whether it is a bug; if by design, the contract gives `{}` a fixed type.
 

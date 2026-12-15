@@ -1,17 +1,16 @@
 // id-integrity / serializers — for EVERY serialization + format-serialization case, the value-first encoder
 // (`createJsonEncoderFn(RT.x())`) must match the type-first one on the samples: same wire ⇒ same runtype.
-// Reuses each case's thunks, no per-case data; see util/idIntegrityAsserts.ts.
+// Each case's run object carries the check; see util/idIntegrityAsserts.ts.
 
 import {describe, it} from 'vitest';
 import {SERIALIZATION_SPEC} from '../serialization/index.ts';
 import {FORMAT_SERIALIZATION_SUITE} from '../format-serialization/index.ts';
-import type {SerializationCase} from '../serialization/types.ts';
-import {assertSerializerIdIntegrity} from '../../util/idIntegrityAsserts.ts';
+import type {SerializationCaseRun} from '../serialization/types.ts';
 
-function register(suiteName: string, suite: Record<string, Record<string, SerializationCase>>): void {
+function register(suiteName: string, suite: Record<string, Readonly<Record<string, SerializationCaseRun>>>): void {
   for (const [groupName, cases] of Object.entries(suite)) {
     for (const c of Object.values(cases)) {
-      it(`${suiteName} / ${groupName} — ${c.title}`, () => assertSerializerIdIntegrity(c));
+      it(`${suiteName} / ${groupName} — ${c.title}`, () => c.idIntegrity());
     }
   }
 }

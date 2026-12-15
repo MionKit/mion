@@ -61,16 +61,16 @@ const SUITES = [
   {name: 'parse/Union', noCompile: 0, noRun: 3},
   {name: 'parse/WrongShape', noCompile: 0, noRun: 0},
   {name: 'serialization/Arrays', noCompile: 0, noRun: 0},
-  {name: 'serialization/Objects', noCompile: 0, noRun: 10},
+  {name: 'serialization/Objects', noCompile: 0, noRun: 2}, // generated-code typing work: mutate forms
   {name: 'serialization/Records', noCompile: 0, noRun: 42},
-  {name: 'serialization/Tuples', noCompile: 12, noRun: 0},
+  {name: 'serialization/Tuples', noCompile: 12, noRun: 2}, // generated-code typing work: mutate forms
   {name: 'serialization/CircularRefs', noCompile: 12, noRun: 0},
   {name: 'serialization/Unions', noCompile: 0, noRun: 0},
   {name: 'serialization/DateTime', noCompile: 48, noRun: 0},
-  {name: 'serialization/Iterables', noCompile: 6, noRun: 6},
+  {name: 'serialization/Iterables', noCompile: 6, noRun: 12}, // generated-code typing work: mutate forms
   {name: 'serialization/UtilityTypes', noCompile: 0, noRun: 6},
   {name: 'serialization/TemplateLiterals', noCompile: 12, noRun: 0},
-  {name: 'serialization/Functions', noCompile: 18, noRun: 0},
+  {name: 'serialization/Functions', noCompile: 30, noRun: 0}, // optional-rest-tuple-value
   {name: 'serialization/ExtraParams', noCompile: 0, noRun: 0},
   {name: 'serialization/Others', noCompile: 0, noRun: 5},
   {name: 'serialization/LargeObjects', noCompile: 0, noRun: 0},
@@ -93,13 +93,13 @@ const SUITES = [
   {name: 'format-transform/StringFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/NumberFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/BigintFormat', noCompile: 0, noRun: 0},
-  {name: 'format-serialization/StringFormat', noCompile: 0, noRun: 0},
+  {name: 'format-serialization/StringFormat', noCompile: 12, noRun: 0}, // tuple-branded-string-members
   {name: 'format-serialization/DateTime', noCompile: 36, noRun: 0},
   {name: 'format-serialization/Currency', noCompile: 0, noRun: 0},
   {name: 'format-serialization/Realworld', noCompile: 18, noRun: 0},
   {name: 'format-serialization/CircularGuard', noCompile: 0, noRun: 0},
   {name: 'cloning/Arrays', noCompile: 0, noRun: 0},
-  {name: 'cloning/Objects', noCompile: 0, noRun: 4},
+  {name: 'cloning/Objects', noCompile: 0, noRun: 6}, // object-create-class-instance
   {name: 'cloning/Records', noCompile: 0, noRun: 0},
   {name: 'cloning/Tuples', noCompile: 2, noRun: 0},
   {name: 'cloning/CircularRefs', noCompile: 0, noRun: 0},
@@ -111,7 +111,7 @@ const SUITES = [
   {name: 'cloning/Functions', noCompile: 0, noRun: 0},
   {name: 'cloning/ExtraParams', noCompile: 0, noRun: 0},
   {name: 'cloning/Others', noCompile: 0, noRun: 0},
-  {name: 'cloning/LargeObjects', noCompile: 0, noRun: 1},
+  {name: 'cloning/LargeObjects', noCompile: 0, noRun: 1}, // object-create-class-instance
   {name: 'cloning/Realworld', noCompile: 0, noRun: 0},
   {name: 'overrides/overrides', noCompile: 0, noRun: 2},
   {
@@ -127,11 +127,12 @@ const SUITES = [
   {name: 'id-integrity/distinctness', noCompile: 0, noRun: 0},
   {
     name: 'id-integrity/serializers',
-    noCompile: 28,
+    // The no-compile cases of serialization/Functions and format-serialization/StringFormat.
+    noCompile: 32,
     noRun: 9,
     idIntegrity: {
       describe: 'id-integrity / serializers — value-first schema encoder output equals type-first',
-      assertFn: 'assertSerializerIdIntegrity',
+      runMember: 'idIntegrity',
       groups: 'serialization',
     },
   },
@@ -305,7 +306,7 @@ const FIXED_TUPLES_SUITES = [
 const STRICT_SCRIPTC_SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, plain: {noCompile: 0, noRun: 8}, strictDiagnostics: {SC6001: 34, SC6101: 2, SC6107: 277}},
   {name: 'parse/Atomic', noCompile: 1, noRun: 0, nonStrict: 2, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 42}}, // tuple-branded-string-members, literal-tuple-slot-cast-unchecked
-  {name: 'serialization/Atomic', noCompile: 3, noRun: 3, nonStrict: 72, plain: {noCompile: 3, noRun: 3}, strictDiagnostics: {SC6101: 5, SC6107: 50}},
+  {name: 'serialization/Atomic', noCompile: 3, noRun: 3, nonStrict: 72, plain: {noCompile: 3, noRun: 3}, strictDiagnostics: {SC6107: 34}},
   {name: 'cloning/Atomic', noCompile: 0, noRun: 0, nonStrict: 3, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 10}},
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
@@ -1161,12 +1162,18 @@ const ID_INTEGRITY_SHARDS = {
 
 function idIntegrityCaseType(groups) {
   return groups === 'serialization'
-    ? {caseType: 'SerializationCase', caseTypeFile: '../serialization/types.ts'}
+    ? {caseType: 'SerializationCaseRun', caseTypeFile: '../serialization/types.ts'}
     : {caseType: 'ValidationCase', caseTypeFile: '../validation/types.ts'};
 }
 
-function idIntegrityLoopLine(suiteName, groupName, assertFn, casesVar) {
-  return `  for (const c of Object.values(${casesVar})) it(\`${suiteName} / ${groupName} — \${c.title}\`, () => ${assertFn}(c));`;
+// Validation cases go to an assert; serialization run objects carry their check as a member.
+function idIntegrityLoopLine(suiteName, groupName, {assertFn, runMember}, casesVar) {
+  const call = runMember ? `c.${runMember}()` : `${assertFn}(c)`;
+  return `  for (const c of Object.values(${casesVar})) it(\`${suiteName} / ${groupName} — \${c.title}\`, () => ${call});`;
+}
+
+function idIntegrityImport(assertFns) {
+  return assertFns.length > 0 ? `import {${assertFns.join(', ')}} from '../../util/idIntegrityAsserts.ts';\n` : '';
 }
 
 function shardDataFile(dataFile, base, shardBounds, suffix) {
@@ -1212,7 +1219,7 @@ function shardEntries(suite) {
   const entry = path.join(OUT_DIR, 'test/scriptc-suites', rel);
   const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
   if (suite.idIntegrity) {
-    const {describe: desc, assertFn, groups} = suite.idIntegrity;
+    const {describe: desc, groups} = suite.idIntegrity;
     const outSuitesDir = path.join(OUT_DIR, 'test/scriptc-suites/suites');
     const idDir = path.dirname(entry);
     const base = path.basename(suite.name);
@@ -1227,14 +1234,14 @@ function shardEntries(suite) {
       const loops = items
         .map(
           ({suiteName, groupName}, idx) =>
-            `  const c${idx}: Record<string, ${caseType}> = G${idx};\n` + idIntegrityLoopLine(suiteName, groupName, assertFn, `c${idx}`)
+            `  const c${idx}: Record<string, ${caseType}> = G${idx};\n` + idIntegrityLoopLine(suiteName, groupName, suite.idIntegrity, `c${idx}`)
         )
         .join('\n');
       const code =
         `import {describe, it} from '../../util/nativeRunner.ts';\n` +
         `${imports}\n` +
         `import type {${caseType}} from '${caseTypeFile}';\n` +
-        `import {${assertFn}} from '../../util/idIntegrityAsserts.ts';\n` +
+        idIntegrityImport(suite.idIntegrity.assertFn ? [suite.idIntegrity.assertFn] : []) +
         `describe(${JSON.stringify(desc)}, () => {\n${loops}\n});\n`;
       writeFileSync(shardEntry, code);
       tasks.push({suite, entry: shardEntry, binary: `${binary}__shard${shardIndex}`});
@@ -1411,19 +1418,19 @@ async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict
         const dataMatch = entryText.match(new RegExp(`from '\\./(${meta.fileBase}(?:\\.__shard\\d+)?\\.ts)'`));
         const dataName = dataMatch ? dataMatch[1] : `${meta.fileBase}.ts`;
         const {caseType, caseTypeFile} = idIntegrityCaseType(meta.groups);
-        const assertFns = [...new Set(piggybacks.map((entry) => entry.idIntegrity.assertFn))].join(', ');
+        const assertFns = [...new Set(piggybacks.map((entry) => entry.idIntegrity.assertFn).filter(Boolean))];
         const blocks = piggybacks
           .map(
             (entry) =>
               `describe(${JSON.stringify(entry.idIntegrity.describe)}, () => {\n` +
-              `${idIntegrityLoopLine(meta.suiteName, meta.groupName, entry.idIntegrity.assertFn, '__idCases')}\n` +
+              `${idIntegrityLoopLine(meta.suiteName, meta.groupName, entry.idIntegrity, '__idCases')}\n` +
               `});`
           )
           .join('\n');
         const appendix =
           `\nimport {${meta.groupName} as __idGroup} from './${dataName}';\n` +
           `import type {${caseType} as __IdCase} from '${caseTypeFile}';\n` +
-          `import {${assertFns}} from '../../util/idIntegrityAsserts.ts';\n` +
+          idIntegrityImport(assertFns) +
           `const __idCases: Record<string, __IdCase> = __idGroup;\n` +
           `${blocks}\n`;
         writeFileSync(task.entry, entryText + appendix);
@@ -1508,7 +1515,9 @@ async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict
       const deserializeNoRun = suite.noCompileReason
         ? []
         : [...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form)));
-      const nonStrict = suite.noCompileReason ? new Set() : namesFor(node, copied.nonStrict ?? []);
+      // Only `--target scriptc` refuses the non-strict sites: a regular pass runs them like any test.
+      const targetsScriptc = strictTarget || plainOfStrict;
+      const nonStrict = suite.noCompileReason || !targetsScriptc ? new Set() : namesFor(node, copied.nonStrict ?? []);
       // Each pass pins only the tests it runs: the strict pass all but the non-strict ones, the plain pass only those.
       const inPass = (name) => (plainOfStrict ? nonStrict.has(name) : !(strictTarget && nonStrict.has(name)));
       const noRun = suite.noCompileReason

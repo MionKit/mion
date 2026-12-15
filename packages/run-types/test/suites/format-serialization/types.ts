@@ -1,1 +1,1 @@
-export type {SerializationCase} from '../serialization/types.ts';
+export type {SerializationCase, SerializationCaseRun, SerializationData} from '../serialization/types.ts';

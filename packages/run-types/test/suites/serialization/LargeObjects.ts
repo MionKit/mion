@@ -1,10 +1,43 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const LARGE_OBJECTS = {
-  wide_interface: {
+// Classes used as `T` live at module scope: scriptc types each class declaration as its own type, so
+// per-thunk copies never match.
+class LargeClassA {
+  kind!: 'classA';
+  alpha!: string;
+  count!: number;
+  flag!: boolean;
+  when!: Date;
+  total!: bigint;
+  tags!: string[];
+}
+
+class LargeClassB {
+  kind!: 'classB';
+  beta!: string;
+  ratio!: number;
+  enabled!: boolean;
+  releasedAt!: Date;
+  score!: bigint;
+  metadata!: {label: string; weight: number};
+}
+
+class LargeClassC {
+  kind!: 'classC';
+  gamma!: string;
+  amount!: number;
+  paid!: boolean;
+  processedAt!: Date;
+  txId!: string;
+  steps!: number[];
+}
+
+export const LARGE_OBJECTS: Readonly<Record<string, SerializationCaseRun>> = {
+  wide_interface: defineSerializationCase({
     title: 'Wide Interface',
     description:
       'Single interface with 30+ properties spanning scalars, Date, bigint, and a nested object, exercising the per-field walk cost without any union dispatch.',
@@ -359,8 +392,8 @@ export const LARGE_OBJECTS = {
       };
       return {values: [record]};
     },
-  },
-  object_union_5: {
+  }),
+  object_union_5: defineSerializationCase({
     title: 'Object Union',
     description:
       'Five-member discriminated union of distinct large event shapes where the flat encoder should win clearly, since non-flat runs a validate walk per candidate member.',
@@ -855,8 +888,8 @@ export const LARGE_OBJECTS = {
         ],
       };
     },
-  },
-  mixed_union_atomic_and_large_objects: {
+  }),
+  mixed_union_atomic_and_large_objects: defineSerializationCase({
     title: 'Mixed Union',
     description:
       'A string | number | ProductEvent | UserEvent union that exercises the flat encoder atomic short-circuit alongside the merged-object envelope.',
@@ -1088,8 +1121,8 @@ export const LARGE_OBJECTS = {
         ],
       };
     },
-  },
-  deep_nested: {
+  }),
+  deep_nested: defineSerializationCase({
     title: 'Deep Nested',
     description: 'Walks five levels of nested arrays of objects to amplify per-property overhead.',
     mutateEncoder: () => {
@@ -1349,8 +1382,8 @@ export const LARGE_OBJECTS = {
       const level1: DeepNestedLevel1 = {root: 'l1', categories: [level2, level2]};
       return {values: [level1]};
     },
-  },
-  large_class_union: {
+  }),
+  large_class_union: defineSerializationCase({
     title: 'Large Class Union',
     description:
       'Three-member discriminated union of large class instances. These classes are UNREGISTERED, so decode returns plain objects; a registered class serializer would rebuild the instance.',
@@ -1360,188 +1393,26 @@ export const LARGE_OBJECTS = {
     // The wires diverge by design, so skip the schema-equivalence driver; the type-first round-trips still run.
     idDivergent: true,
     mutateEncoder: () => {
-      class LargeClassA {
-        kind!: 'classA';
-        alpha!: string;
-        count!: number;
-        flag!: boolean;
-        when!: Date;
-        total!: bigint;
-        tags!: string[];
-      }
-      class LargeClassB {
-        kind!: 'classB';
-        beta!: string;
-        ratio!: number;
-        enabled!: boolean;
-        releasedAt!: Date;
-        score!: bigint;
-        metadata!: {label: string; weight: number};
-      }
-      class LargeClassC {
-        kind!: 'classC';
-        gamma!: string;
-        amount!: number;
-        paid!: boolean;
-        processedAt!: Date;
-        txId!: string;
-        steps!: number[];
-      }
       type LargeClassUnion = LargeClassA | LargeClassB | LargeClassC;
       return createJsonEncoderFn<LargeClassUnion>(undefined, {strategy: 'mutate'});
     },
     cloneEncoder: () => {
-      class LargeClassA {
-        kind!: 'classA';
-        alpha!: string;
-        count!: number;
-        flag!: boolean;
-        when!: Date;
-        total!: bigint;
-        tags!: string[];
-      }
-      class LargeClassB {
-        kind!: 'classB';
-        beta!: string;
-        ratio!: number;
-        enabled!: boolean;
-        releasedAt!: Date;
-        score!: bigint;
-        metadata!: {label: string; weight: number};
-      }
-      class LargeClassC {
-        kind!: 'classC';
-        gamma!: string;
-        amount!: number;
-        paid!: boolean;
-        processedAt!: Date;
-        txId!: string;
-        steps!: number[];
-      }
       type LargeClassUnion = LargeClassA | LargeClassB | LargeClassC;
       return createJsonEncoderFn<LargeClassUnion>(undefined, {strategy: 'clone'});
     },
     compactEncoder: () => {
-      class LargeClassA {
-        kind!: 'classA';
-        alpha!: string;
-        count!: number;
-        flag!: boolean;
-        when!: Date;
-        total!: bigint;
-        tags!: string[];
-      }
-      class LargeClassB {
-        kind!: 'classB';
-        beta!: string;
-        ratio!: number;
-        enabled!: boolean;
-        releasedAt!: Date;
-        score!: bigint;
-        metadata!: {label: string; weight: number};
-      }
-      class LargeClassC {
-        kind!: 'classC';
-        gamma!: string;
-        amount!: number;
-        paid!: boolean;
-        processedAt!: Date;
-        txId!: string;
-        steps!: number[];
-      }
       type LargeClassUnion = LargeClassA | LargeClassB | LargeClassC;
       return createJsonEncoderFn<LargeClassUnion>(undefined, {strategy: 'compact'});
     },
     cloneDecoder: () => {
-      class LargeClassA {
-        kind!: 'classA';
-        alpha!: string;
-        count!: number;
-        flag!: boolean;
-        when!: Date;
-        total!: bigint;
-        tags!: string[];
-      }
-      class LargeClassB {
-        kind!: 'classB';
-        beta!: string;
-        ratio!: number;
-        enabled!: boolean;
-        releasedAt!: Date;
-        score!: bigint;
-        metadata!: {label: string; weight: number};
-      }
-      class LargeClassC {
-        kind!: 'classC';
-        gamma!: string;
-        amount!: number;
-        paid!: boolean;
-        processedAt!: Date;
-        txId!: string;
-        steps!: number[];
-      }
       type LargeClassUnion = LargeClassA | LargeClassB | LargeClassC;
       return createJsonDecoderFn<LargeClassUnion>();
     },
     mutateDecoder: () => {
-      class LargeClassA {
-        kind!: 'classA';
-        alpha!: string;
-        count!: number;
-        flag!: boolean;
-        when!: Date;
-        total!: bigint;
-        tags!: string[];
-      }
-      class LargeClassB {
-        kind!: 'classB';
-        beta!: string;
-        ratio!: number;
-        enabled!: boolean;
-        releasedAt!: Date;
-        score!: bigint;
-        metadata!: {label: string; weight: number};
-      }
-      class LargeClassC {
-        kind!: 'classC';
-        gamma!: string;
-        amount!: number;
-        paid!: boolean;
-        processedAt!: Date;
-        txId!: string;
-        steps!: number[];
-      }
       type LargeClassUnion = LargeClassA | LargeClassB | LargeClassC;
       return createJsonDecoderFn<LargeClassUnion>(undefined, {strategy: 'mutate'});
     },
     compactDecoder: () => {
-      class LargeClassA {
-        kind!: 'classA';
-        alpha!: string;
-        count!: number;
-        flag!: boolean;
-        when!: Date;
-        total!: bigint;
-        tags!: string[];
-      }
-      class LargeClassB {
-        kind!: 'classB';
-        beta!: string;
-        ratio!: number;
-        enabled!: boolean;
-        releasedAt!: Date;
-        score!: bigint;
-        metadata!: {label: string; weight: number};
-      }
-      class LargeClassC {
-        kind!: 'classC';
-        gamma!: string;
-        amount!: number;
-        paid!: boolean;
-        processedAt!: Date;
-        txId!: string;
-        steps!: number[];
-      }
       type LargeClassUnion = LargeClassA | LargeClassB | LargeClassC;
       return createJsonDecoderFn<LargeClassUnion>(undefined, {strategy: 'compact'});
     },
@@ -1612,33 +1483,6 @@ export const LARGE_OBJECTS = {
         ])
       ),
     getTestData: () => {
-      class LargeClassA {
-        kind!: 'classA';
-        alpha!: string;
-        count!: number;
-        flag!: boolean;
-        when!: Date;
-        total!: bigint;
-        tags!: string[];
-      }
-      class LargeClassB {
-        kind!: 'classB';
-        beta!: string;
-        ratio!: number;
-        enabled!: boolean;
-        releasedAt!: Date;
-        score!: bigint;
-        metadata!: {label: string; weight: number};
-      }
-      class LargeClassC {
-        kind!: 'classC';
-        gamma!: string;
-        amount!: number;
-        paid!: boolean;
-        processedAt!: Date;
-        txId!: string;
-        steps!: number[];
-      }
       const a = new LargeClassA();
       a.kind = 'classA';
       a.alpha = 'alpha-value';
@@ -1689,5 +1533,5 @@ export const LARGE_OBJECTS = {
         ],
       };
     },
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

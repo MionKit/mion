@@ -4,8 +4,8 @@
 
 import {expect} from 'vitest';
 import type {Thunk, ValidationCase} from '../suites/validation/types.ts';
-import type {SerializationCase} from '../suites/serialization/types.ts';
-import {deepCloneForRoundTrip} from './equalsHelpers.ts';
+import type {JsonEncoderFn} from '@mionjs/run-types';
+import type {SerializationCase, SerializationData} from '../suites/serialization/types.ts';
 
 function resolveThunk<T>(thunk: Thunk<T> | undefined): (() => T) | undefined {
   if (!thunk || thunk === 'not-supported') return undefined;
@@ -121,7 +121,7 @@ export function assertDataOnlyEquivalence(c: ValidationCase): void {
  *  the other side by `id-integrity/distinctness.test.ts`, which pins that
  *  meaningfully-distinct types do NOT collapse to one cached factory — so a
  *  degenerate id scheme can't slip past both drivers. **/
-export function assertSerializerIdIntegrity(c: SerializationCase): void {
+export function assertSerializerIdIntegrity<T, D>(c: SerializationCase<T, D>): void {
   // Broad types (any/unknown/object) encode via identity and may throw on
   // non-serialisable members — not a reliable id signal.
   if (c.roundTripBestEffort) return;
@@ -131,12 +131,24 @@ export function assertSerializerIdIntegrity(c: SerializationCase): void {
   if (c.idDivergent) return;
   const altEncoder = resolveThunk(c.schemaEncoder);
   if (!altEncoder || c.factoryThrows) return;
-  const altEncode = altEncoder();
-  const typeEncode = c.cloneEncoder();
-  const {values} = (c.getTestDataForStringify ?? c.getTestData)();
-  values.forEach((reference, i) => {
-    const fromAlt = altEncode(deepCloneForRoundTrip(reference));
-    const fromType = typeEncode(deepCloneForRoundTrip(reference));
-    expect(fromAlt, `${c.title}: json — value-first schema encoder output must equal type-first [values[${i}]]`).toBe(fromType);
-  });
+  compareEncoders<T>(c.title, altEncoder(), c.cloneEncoder(), c.getTestDataForStringify ?? c.getTestData);
+}
+
+/** scriptc calls a `void`-input encoder only with a local as its argument, not an element read. **/
+function compareEncoders<T>(
+  title: string,
+  altEncode: JsonEncoderFn<T>,
+  typeEncode: JsonEncoderFn<T>,
+  getTestData: () => SerializationData<T>
+): void {
+  // Each call of a data thunk builds fresh values, so neither encoder sees the other's input.
+  const forType = getTestData().values;
+  const references = getTestData().values;
+  for (let i = 0; i < references.length; i++) {
+    const reference = references[i];
+    const input = forType[i];
+    const fromAlt = altEncode(reference);
+    const fromType = typeEncode(input);
+    expect(fromAlt, `${title}: json — value-first schema encoder output must equal type-first [values[${i}]]`).toBe(fromType);
+  }
 }

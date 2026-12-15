@@ -14,14 +14,15 @@
 
 import * as TF from '@mionjs/run-types/formats';
 import * as TFT from '@mionjs/run-types/formats/temporal';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 import '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 
 const T = (globalThis as {Temporal: typeof Temporal}).Temporal;
 
-export const DATETIME = {
-  date: {
+export const DATETIME: Readonly<Record<string, SerializationCaseRun>> = {
+  date: defineSerializationCase<TF.Date<{min: '2020-01-01T00:00:00'; max: '2020-12-31T23:59:59'}>>({
     title: 'TF.Date',
     description:
       'JSON round-trips of TF.Date, a native Date branded with date-range bounds; the min/max brand constrains validation only, so the Date serializes exactly like an unbranded Date, carrying the toJSON() ISO string in JSON.',
@@ -48,9 +49,9 @@ export const DATETIME = {
         new Date(Date.UTC(2020, 0, 1)), // range lower-edge
       ],
     }),
-  },
+  }),
 
-  instant: {
+  instant: defineSerializationCase<TFT.Instant<{min: '2020-01-01T00:00:00Z'; max: '2020-12-31T23:59:59Z'}>>({
     title: 'TFT.Instant',
     scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
@@ -82,9 +83,9 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.instant({min: '2020-01-01T00:00:00Z', max: '2020-12-31T23:59:59Z'})),
     schemaDecoder: () => createJsonDecoderFn(TFT.instant({min: '2020-01-01T00:00:00Z', max: '2020-12-31T23:59:59Z'})),
     getTestData: () => ({values: [T.Instant.from('2020-06-15T12:00:00Z')]}),
-  },
+  }),
 
-  plainDate: {
+  plainDate: defineSerializationCase<TFT.PlainDate<{min: '2020-01-01'; max: '2020-12-31'}>>({
     title: 'TFT.PlainDate',
     scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
@@ -106,9 +107,9 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainDate({min: '2020-01-01', max: '2020-12-31'})),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainDate({min: '2020-01-01', max: '2020-12-31'})),
     getTestData: () => ({values: [T.PlainDate.from('2020-06-15')]}),
-  },
+  }),
 
-  plainTime: {
+  plainTime: defineSerializationCase<TFT.PlainTime<{min: '09:00:00'; max: '17:00:00'}>>({
     title: 'TFT.PlainTime',
     scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
@@ -127,9 +128,9 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainTime({min: '09:00:00', max: '17:00:00'})),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainTime({min: '09:00:00', max: '17:00:00'})),
     getTestData: () => ({values: [T.PlainTime.from('12:30:00')]}),
-  },
+  }),
 
-  plainDateTime: {
+  plainDateTime: defineSerializationCase<TFT.PlainDateTime<{min: '2020-01-01T00:00:00'; max: '2020-12-31T23:59:59'}>>({
     title: 'TFT.PlainDateTime',
     scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
@@ -161,9 +162,9 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainDateTime({min: '2020-01-01T00:00:00', max: '2020-12-31T23:59:59'})),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainDateTime({min: '2020-01-01T00:00:00', max: '2020-12-31T23:59:59'})),
     getTestData: () => ({values: [T.PlainDateTime.from('2020-06-15T12:00:00')]}),
-  },
+  }),
 
-  plainYearMonth: {
+  plainYearMonth: defineSerializationCase<TFT.PlainYearMonth<{min: '2020-01'; max: '2020-12'}>>({
     title: 'TFT.PlainYearMonth',
     scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
@@ -184,9 +185,9 @@ export const DATETIME = {
     schemaEncoder: () => createJsonEncoderFn(TFT.plainYearMonth({min: '2020-01', max: '2020-12'})),
     schemaDecoder: () => createJsonDecoderFn(TFT.plainYearMonth({min: '2020-01', max: '2020-12'})),
     getTestData: () => ({values: [T.PlainYearMonth.from('2020-06')]}),
-  },
+  }),
 
-  zonedDateTime: {
+  zonedDateTime: defineSerializationCase<TFT.ZonedDateTime<{min: '2020-01-01T00:00:00[UTC]'; max: '2020-12-31T23:59:59[UTC]'}>>({
     title: 'TFT.ZonedDateTime',
     scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
@@ -221,5 +222,5 @@ export const DATETIME = {
     schemaDecoder: () =>
       createJsonDecoderFn(TFT.zonedDateTime({min: '2020-01-01T00:00:00[UTC]', max: '2020-12-31T23:59:59[UTC]'})),
     getTestData: () => ({values: [T.ZonedDateTime.from('2020-06-15T12:00:00[UTC]')]}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

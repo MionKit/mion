@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const ARRAYS = {
-  array: {
+export const ARRAYS: Readonly<Record<string, SerializationCaseRun>> = {
+  array: defineSerializationCase<string[]>({
     title: 'Array',
     description:
       'Root `string[]` round-trips identically through JSON, with samples covering a populated array and the empty case.',
@@ -17,8 +18,8 @@ export const ARRAYS = {
     schemaEncoder: () => createJsonEncoderFn(RT.array(TF.string())),
     schemaDecoder: () => createJsonDecoderFn(RT.array(TF.string())),
     getTestData: () => ({values: [['hello', 'world'], []]}),
-  },
-  array_date: {
+  }),
+  array_date: defineSerializationCase<Date[]>({
     title: 'Date array',
     description: '`Date[]` encodes each element to an ISO string on the JSON wire and restores to a Date.',
     serializeNotes:
@@ -34,8 +35,8 @@ export const ARRAYS = {
     getTestData: () => ({
       values: [[new Date('2000-08-06T02:13:00.000Z'), new Date('2001-09-07T03:14:00.000Z')], []],
     }),
-  },
-  array_bigint_literal: {
+  }),
+  array_bigint_literal: defineSerializationCase<(1n | 2n)[]>({
     title: 'Bigint literal array',
     description: '`(1n | 2n)[]` encodes each element to a decimal string, the same transform a `bigint[]` element takes.',
     serializeNotes:
@@ -49,8 +50,8 @@ export const ARRAYS = {
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.union([RT.literal(1n), RT.literal(2n)]))),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.union([RT.literal(1n), RT.literal(2n)]))),
     getTestData: () => ({values: [[1n, 2n], [1n], []]}),
-  },
-  undefined_in_array: {
+  }),
+  undefined_in_array: defineSerializationCase<undefined[]>({
     title: 'Undefined array elements',
     description: '`undefined[]` array slots cannot hold undefined on the JSON wire, so each is serialized as null.',
     serializeNotes:
@@ -64,8 +65,8 @@ export const ARRAYS = {
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.literal(undefined))),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.literal(undefined))),
     getTestData: () => ({values: [[undefined, undefined]]}),
-  },
-  null_in_array: {
+  }),
+  null_in_array: defineSerializationCase<null[]>({
     title: 'Null array elements',
     description: '`null[]` array slots serialize as the JSON `null` literal across every strategy.',
     serializeNotes: 'A null element must emit the literal `null` on the wire.',
@@ -78,8 +79,8 @@ export const ARRAYS = {
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.literal(null))),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.literal(null))),
     getTestData: () => ({values: [[null, null], []]}),
-  },
-  nullable_number_array: {
+  }),
+  nullable_number_array: defineSerializationCase<(number | null)[]>({
     title: 'Nullable number array',
     description: '`(number | null)[]` round-trips a mix of numbers and nulls identically across every strategy.',
     serializeNotes: 'The common nullable-element case: each null in the array must survive as the JSON `null` literal.',
@@ -92,8 +93,8 @@ export const ARRAYS = {
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.union([TF.number(), RT.literal(null)]))),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.union([TF.number(), RT.literal(null)]))),
     getTestData: () => ({values: [[1, null, 2], [null], []]}),
-  },
-  void_in_array: {
+  }),
+  void_in_array: defineSerializationCase<void[]>({
     title: 'Void array elements',
     description: '`void[]` array slots serialize as null across every strategy (same wire as undefined elements).',
     serializeNotes:
@@ -107,8 +108,8 @@ export const ARRAYS = {
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.void())),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.void())),
     getTestData: () => ({values: [[undefined, undefined]]}),
-  },
-  multi_dimensional: {
+  }),
+  multi_dimensional: defineSerializationCase<string[][]>({
     title: 'Multi-dimensional array',
     description:
       'Nested `string[][]` round-trips identically through JSON, with samples mixing ragged inner arrays alongside empty inner and outer arrays.',
@@ -121,8 +122,8 @@ export const ARRAYS = {
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.array(TF.string()))),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.array(TF.string()))),
     getTestData: () => ({values: [[['hello', 'world'], ['a', 'b'], []], []]}),
-  },
-  non_serializable_in_array: {
+  }),
+  non_serializable_in_array: defineSerializationCase<symbol[]>({
     title: 'Non-serializable array elements',
     description:
       '`symbol[]` should throw at RT-compile time per the reference semantics because a non-serializable element propagates to the root.',
@@ -146,8 +147,8 @@ export const ARRAYS = {
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.symbol())),
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  array_circular: {
+  }),
+  array_circular: defineSerializationCase({
     title: 'Circular array',
     description:
       'Self-referential `type CircularArray = CircularArray[]` exercises recursive element walking via the value-first `RT.circular` builder and a deeply nested empty-array sample.',
@@ -191,5 +192,5 @@ export const ARRAYS = {
       arr[0][0].push([]);
       return {values: [arr, []]};
     },
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

@@ -1,7 +1,8 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
 // Real-world DTO scenarios — the SAME relational / CMS / API / form shapes the
 // realworld benchmark runs (container/benchmarks/shared/cases/realworld), so the serialization
@@ -164,8 +165,8 @@ const toBeCheckedSchema = () =>
     deeplyNested: RT.object({foo: TF.string(), num: TF.number(), bool: RT.boolean()}),
   });
 
-export const REALWORLD = {
-  user: {
+export const REALWORLD: Readonly<Record<string, SerializationCaseRun>> = {
+  user: defineSerializationCase({
     title: 'User',
     description:
       'A relational user record with a numeric id, email, name, optional age, a roles union array, an active flag and a createdAt string.',
@@ -200,9 +201,9 @@ export const REALWORLD = {
     schemaEncoder: () => createJsonEncoderFn(userSchema()),
     schemaDecoder: () => createJsonDecoderFn(userSchema()),
     getTestData: () => ({values: [sampleUser(), sampleUser({age: 30, roles: ['admin', 'editor']})]}),
-  },
+  }),
 
-  order: {
+  order: defineSerializationCase({
     title: 'Order',
     description:
       'A nested order with an inline customer ref, an array of line items, a shipping address, a status union, a total, and an optional note.',
@@ -266,9 +267,9 @@ export const REALWORLD = {
       const ok = makeOrder();
       return {values: [ok, {...ok, note: 'gift', status: 'shipped' as const}]};
     },
-  },
+  }),
 
-  blogPost: {
+  blogPost: defineSerializationCase({
     title: 'Blog post',
     description:
       'A CMS post with ids, slug, body, a tags array, an inline author, a published flag with optional publishedAt, and a nested meta counter object.',
@@ -310,9 +311,9 @@ export const REALWORLD = {
       const ok = makeBlogPost();
       return {values: [ok, {...ok, publishedAt: '2024-01-02'}]};
     },
-  },
+  }),
 
-  product: {
+  product: defineSerializationCase({
     title: 'Product',
     description:
       'A catalog product with a currency union, an inStock flag, a categories array, and an optional nested dimensions object.',
@@ -352,9 +353,9 @@ export const REALWORLD = {
       const ok = makeProduct();
       return {values: [ok, {...ok, dimensions: {width: 1, height: 2, depth: 3}}]};
     },
-  },
+  }),
 
-  productPage: {
+  productPage: defineSerializationCase({
     title: 'Product page',
     description: 'A paginated API response with an array of products plus page, pageSize, total and hasMore metadata.',
     cloneEncoder: () => {
@@ -407,9 +408,9 @@ export const REALWORLD = {
       const ok: ProductPage = {data: [makeProduct()], page: 1, pageSize: 20, total: 1, hasMore: false};
       return {values: [ok, {data: [], page: 2, pageSize: 20, total: 0, hasMore: false}]};
     },
-  },
+  }),
 
-  registrationForm: {
+  registrationForm: defineSerializationCase({
     title: 'Registration form',
     description:
       'A signup form with email, password, an `acceptedTerms: true` literal, and a nested profile with an optional age.',
@@ -441,9 +442,9 @@ export const REALWORLD = {
       const ok = makeRegistrationForm();
       return {values: [ok, {...ok, profile: {...ok.profile, age: 30}}]};
     },
-  },
+  }),
 
-  toBeChecked: {
+  toBeChecked: defineSerializationCase({
     title: 'Moltar benchmark DTO',
     description:
       'The flat scalar record with one nested object used by the published typescript-runtime-type-benchmarks comparison, carried here unchanged so its numbers line up with ours.',
@@ -481,8 +482,8 @@ export const REALWORLD = {
       const ok = makeToBeChecked();
       return {values: [ok, {...ok, number: 0, boolean: false, deeplyNested: {foo: '', num: -0.5, bool: true}}]};
     },
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};
 
 const sampleUser = (over: Partial<User> = {}): User => ({
   id: 1,

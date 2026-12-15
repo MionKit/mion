@@ -11,11 +11,11 @@ export const FORMAT_SERIALIZATION_SUITE = {
   BIGINT_FORMAT,
   DATETIME,
 } as const satisfies {
-  REALWORLD: Record<string, import('./types.ts').SerializationCase>;
-  STRING_FORMAT: Record<string, import('./types.ts').SerializationCase>;
-  NUMBER_FORMAT: Record<string, import('./types.ts').SerializationCase>;
-  BIGINT_FORMAT: Record<string, import('./types.ts').SerializationCase>;
-  DATETIME: Record<string, import('./types.ts').SerializationCase>;
+  REALWORLD: Readonly<Record<string, import('./types.ts').SerializationCaseRun>>;
+  STRING_FORMAT: Readonly<Record<string, import('./types.ts').SerializationCaseRun>>;
+  NUMBER_FORMAT: Readonly<Record<string, import('./types.ts').SerializationCaseRun>>;
+  BIGINT_FORMAT: Readonly<Record<string, import('./types.ts').SerializationCaseRun>>;
+  DATETIME: Readonly<Record<string, import('./types.ts').SerializationCaseRun>>;
 };
 
 export * from './types.ts';

@@ -19,6 +19,8 @@
 //      This helper pads the shorter array with undefined values so both
 //      sides have the same length, then recurses into each slot.
 
+// Every function here walks values of any shape: no static form, so each stays dynamic on purpose.
+
 /** Recursively normalize actual + expected for `toEqual`. Returns
  *  new plain-object / plain-array structures so prototype mismatches
  *  between class instances and round-tripped JSON disappear; arrays
@@ -36,7 +38,9 @@
  *  `{name: 'x', cb: () => null}` — the round-trip leaves the function
  *  out, the reference still has it. Stripping it on both sides gives
  *  the honest "did the non-function shape survive?" comparison. **/
-export function normalizeForComparison(actual: any, expected: any): {actual: any; expected: any} {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+export function normalizeForComparison(actual: any, expected: any): {actual: any; expected: any} { // scriptc-allow SC6101 SC6107
   // Handle symbols — different Symbol instances with the same description
   // are NOT equal under Vitest's toEqual. Round-tripping a symbol through
   // prepareForJson/JSON.parse/restoreFromJsonMutate produces a brand-new
@@ -106,8 +110,11 @@ export function normalizeForComparison(actual: any, expected: any): {actual: any
   // already skip them, so the only way to compare honestly is to drop
   // them on the reference side too.
   if (actual && expected && typeof actual === 'object' && typeof expected === 'object') {
-    const actualKeys = Object.keys(actual).filter((k) => typeof actual[k] !== 'function');
-    const expectedKeys = Object.keys(expected).filter((k) => typeof expected[k] !== 'function');
+    // scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+    // oxfmt-ignore
+    const actualKeys = Object.keys(actual).filter((k) => typeof actual[k] !== 'function'); // scriptc-allow SC6101 SC6107
+    // oxfmt-ignore
+    const expectedKeys = Object.keys(expected).filter((k) => typeof expected[k] !== 'function'); // scriptc-allow SC6101 SC6107
     const allKeys = [...new Set([...actualKeys, ...expectedKeys])];
     const resultActual: any = {};
     const resultExpected: any = {};
@@ -122,21 +129,27 @@ export function normalizeForComparison(actual: any, expected: any): {actual: any
   return {actual, expected};
 }
 
-function normalizeArrayForComparison(arr: any[], targetLength: number): any[] {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+function normalizeArrayForComparison(arr: any[], targetLength: number): any[] { // scriptc-allow SC6101 SC6107
   if (arr.length >= targetLength) return arr;
   const out: any[] = arr.slice();
   while (out.length < targetLength) out.push(undefined);
   return out;
 }
 
-function compareStableKey(left: unknown, right: unknown): number {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+function compareStableKey(left: unknown, right: unknown): number { // scriptc-allow SC6101 SC6107
   const leftKey = stableKey(left);
   const rightKey = stableKey(right);
   return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
 }
 
 /** Sorts normalized entries so Map equality ignores insertion order. **/
-function normalizeMapEntries(map: Map<unknown, unknown>): Array<[unknown, unknown]> {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+function normalizeMapEntries(map: Map<unknown, unknown>): Array<[unknown, unknown]> { // scriptc-allow SC6101 SC6107
   const entries: Array<[unknown, unknown]> = [];
   for (const [key, value] of map.entries()) {
     const normKey = normalizeForComparison(key, key).actual;
@@ -147,7 +160,9 @@ function normalizeMapEntries(map: Map<unknown, unknown>): Array<[unknown, unknow
 }
 
 /** Sorts normalized elements so Set equality ignores insertion order. **/
-function normalizeSetElements(set: Set<unknown>): unknown[] {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+function normalizeSetElements(set: Set<unknown>): unknown[] { // scriptc-allow SC6101 SC6107
   const elements: unknown[] = [];
   for (const element of set.values()) elements.push(normalizeForComparison(element, element).actual);
   return elements.sort(compareStableKey);
@@ -157,8 +172,11 @@ function normalizeSetElements(set: Set<unknown>): unknown[] {
  *  `JSON.stringify` with sorted object keys so structurally-equal members
  *  produce the same key regardless of property insertion order; bigint and
  *  undefined are made stringify-safe. **/
-function stableKey(value: any): string {
-  return JSON.stringify(value, (_k, v) => {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+function stableKey(value: any): string { // scriptc-allow SC6101 SC6107
+  // oxfmt-ignore
+  return JSON.stringify(value, (_k, v) => { // scriptc-allow SC6101 SC6107
     if (typeof v === 'bigint') return `__bigint:${v.toString()}`;
     if (v === undefined) return '__undefined';
     if (v && typeof v === 'object' && !Array.isArray(v)) {
@@ -172,7 +190,9 @@ function stableKey(value: any): string {
 
 /** The serializer mutates `v` in place; without a fresh copy the comparison side sees the mutated shape.
  *  Functions and Promises pass through uncloned: their round-trip tests are gated by `getRoundTripValid` overrides. **/
-export function deepCloneForRoundTrip(value: any): any {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+export function deepCloneForRoundTrip(value: any): any { // scriptc-allow SC6101 SC6107
   if (value === null || value === undefined) return value;
   const t = typeof value;
   if (t === 'symbol' || t === 'function') return value;
@@ -213,7 +233,9 @@ export function deepCloneForRoundTrip(value: any): any {
 /** True for a TC39 `Temporal.*` instance. Detected via the well-known
  *  `Symbol.toStringTag` (e.g. 'Temporal.PlainDate') so it covers all eight
  *  types without importing the Temporal lib or enumerating them. **/
-export function isTemporalInstance(value: any): boolean {
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
+// oxfmt-ignore
+export function isTemporalInstance(value: any): boolean { // scriptc-allow SC6101 SC6107
   if (value === null || typeof value !== 'object') return false;
   const tag = (value as {[Symbol.toStringTag]?: unknown})[Symbol.toStringTag];
   return typeof tag === 'string' && tag.startsWith('Temporal.');

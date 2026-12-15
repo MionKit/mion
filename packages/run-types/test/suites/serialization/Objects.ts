@@ -2,10 +2,82 @@ import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const OBJECTS = {
-  interface: {
+// Classes used as `T` live at module scope: scriptc types each class declaration as its own type, so
+// per-thunk copies never match.
+class MySerializableClass {
+  name: string;
+  surname: string;
+  id: number;
+  startDate: Date;
+  constructor() {
+    this.name = 'John';
+    this.surname = 'Doe';
+    this.id = 0;
+    this.startDate = new Date('2000-08-06T02:13:00.000Z');
+  }
+  getFullName() {
+    return `${this.name} ${this.surname}`;
+  }
+}
+
+class BaseClass {
+  baseProp: string = 'base';
+}
+
+class ExtendedClass extends BaseClass {
+  extendedProp: string = 'extended';
+}
+
+class NonSerializableClass {
+  constructor(
+    public name: string,
+    public surname: string,
+    public id: number,
+    public startDate: Date
+  ) {}
+  getFullName() {
+    return `${this.name} ${this.surname}`;
+  }
+}
+
+class Ledger {
+  constructor(
+    public owner: string,
+    public opened: Date,
+    public balance: bigint,
+    public tags: string[]
+  ) {}
+  summary(): string {
+    return `${this.owner}:${this.balance}`;
+  }
+}
+registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.opened, d.balance, d.tags)});
+
+class Vertex {
+  constructor(
+    public x: number,
+    public y: number
+  ) {}
+  norm(): number {
+    return Math.hypot(this.x, this.y);
+  }
+}
+registerClassSerializer(Vertex, {deserialize: (d) => new Vertex(d.x, d.y)});
+
+export const OBJECTS: Readonly<Record<string, SerializationCaseRun>> = {
+  interface: defineSerializationCase<{
+    startDate: Date;
+    quantity: number;
+    name: string;
+    nullValue: null;
+    big: bigint;
+    stringArray: string[];
+    "weird prop name \n?>'\\\t\r": string;
+    optionalString?: string;
+  }>({
     title: 'Interface',
     description:
       'Object literal mixing a Date field, bigint, number, string, null, a string array, a weird-named key, and an optional string, exercising Date and bigint wire round-trip plus an optional prop present in one sample and absent in the other.',
@@ -115,8 +187,8 @@ export const OBJECTS = {
       const valueWithOptional = {...value, optionalString: 'hello3'};
       return {values: [value, valueWithOptional]};
     },
-  },
-  many_optional_props: {
+  }),
+  many_optional_props: defineSerializationCase({
     title: 'Many optional props',
     description:
       'Object with 32 optional number properties whose samples carry sparse subsets and an empty object, exercising optional-prop presence/absence handling through JSON at scale.',
@@ -267,8 +339,8 @@ export const OBJECTS = {
     getTestData: () => ({
       values: [{a0: 0, a1: 1, b0: 16, a8: 8, b7: 23, b15: 31}, {a0: 0, b8: 24}, {}],
     }),
-  },
-  class: {
+  }),
+  class: defineSerializationCase({
     title: 'Class',
     description:
       'Class instance with string, number, and Date data fields plus a getFullName() method that serializes its data fields only and decodes to a plain object, dropping the method and losing the prototype.',
@@ -277,259 +349,70 @@ export const OBJECTS = {
       'The startDate Date field round-trips via ISO string.',
     ],
     mutateEncoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn<MySerializableClass>(undefined, {strategy: 'mutate'});
     },
     cloneEncoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn<MySerializableClass>(undefined, {strategy: 'clone'});
     },
     compactEncoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn<MySerializableClass>(undefined, {strategy: 'compact'});
     },
     cloneDecoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn<MySerializableClass>();
     },
     mutateDecoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn<MySerializableClass>(undefined, {strategy: 'mutate'});
     },
     compactDecoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn<MySerializableClass>(undefined, {strategy: 'compact'});
     },
     schemaEncoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn(RT.classType(MySerializableClass));
     },
     schemaDecoder: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn(RT.classType(MySerializableClass));
     },
     getTestData: () => {
-      class MySerializableClass {
-        name: string;
-        surname: string;
-        id: number;
-        startDate: Date;
-        constructor() {
-          this.name = 'John';
-          this.surname = 'Doe';
-          this.id = 0;
-          this.startDate = new Date('2000-08-06T02:13:00.000Z');
-        }
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       const item = new MySerializableClass();
       const restored = {name: item.name, surname: item.surname, id: item.id, startDate: item.startDate};
       return {values: [new MySerializableClass()], deserializedValues: [restored]};
     },
-  },
-  extended_class: {
+  }),
+  extended_class: defineSerializationCase({
     title: 'Extended class',
     description:
       'Subclass instance whose serializable shape combines its own extendedProp with the inherited baseProp, confirming inherited string fields are walked and round-tripped alongside own fields.',
     serializeNotes:
       'Inherited baseProp is included in the projection; both fields are plain strings so the round-trip is symmetric (no deserializedValues override).',
     mutateEncoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonEncoderFn<ExtendedClass>(undefined, {strategy: 'mutate'});
     },
     cloneEncoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonEncoderFn<ExtendedClass>(undefined, {strategy: 'clone'});
     },
     compactEncoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonEncoderFn<ExtendedClass>(undefined, {strategy: 'compact'});
     },
     cloneDecoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonDecoderFn<ExtendedClass>();
     },
     mutateDecoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonDecoderFn<ExtendedClass>(undefined, {strategy: 'mutate'});
     },
     compactDecoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonDecoderFn<ExtendedClass>(undefined, {strategy: 'compact'});
     },
     schemaEncoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonEncoderFn(RT.classType(ExtendedClass));
     },
     schemaDecoder: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return createJsonDecoderFn(RT.classType(ExtendedClass));
     },
     getTestData: () => {
-      class BaseClass {
-        baseProp: string = 'base';
-      }
-      class ExtendedClass extends BaseClass {
-        extendedProp: string = 'extended';
-      }
       return {values: [new ExtendedClass()]};
     },
-  },
-  non_serializable_class: {
+  }),
+  non_serializable_class: defineSerializationCase({
     title: 'Non-serializable class',
     description:
       'Class instance round-trips to a plain object: the method is dropped and the instance prototype is not restored, while the data fields (including the startDate Date) survive.',
@@ -538,135 +421,36 @@ export const OBJECTS = {
       'The startDate Date field round-trips via ISO string.',
     ],
     mutateEncoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn<NonSerializableClass>(undefined, {strategy: 'mutate'});
     },
     cloneEncoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn<NonSerializableClass>(undefined, {strategy: 'clone'});
     },
     compactEncoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn<NonSerializableClass>(undefined, {strategy: 'compact'});
     },
     cloneDecoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn<NonSerializableClass>();
     },
     mutateDecoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn<NonSerializableClass>(undefined, {strategy: 'mutate'});
     },
     compactDecoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn<NonSerializableClass>(undefined, {strategy: 'compact'});
     },
     schemaEncoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonEncoderFn(RT.classType(NonSerializableClass));
     },
     schemaDecoder: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       return createJsonDecoderFn(RT.classType(NonSerializableClass));
     },
     getTestData: () => {
-      class NonSerializableClass {
-        constructor(
-          public name: string,
-          public surname: string,
-          public id: number,
-          public startDate: Date
-        ) {}
-        getFullName() {
-          return `${this.name} ${this.surname}`;
-        }
-      }
       const item = new NonSerializableClass('John', 'Doe', 0, new Date('2000-08-06T02:13:00.000Z'));
       const restored = {name: item.name, surname: item.surname, id: item.id, startDate: item.startDate};
       return {values: [item], deserializedValues: [restored]};
     },
-  },
-  undefined_in_object: {
+  }),
+  undefined_in_object: defineSerializationCase<{a: string; b: number; c: undefined}>({
     title: 'Undefined prop',
     description:
       'Object with an explicitly `undefined`-typed property alongside string and number fields, where the undefined-valued key is omitted from JSON output so the restored shape drops it (asymmetric deserializedValues).',
@@ -683,8 +467,8 @@ export const OBJECTS = {
       values: [{a: 'hello', b: 42, c: undefined}],
       deserializedValues: [{a: 'hello', b: 42}],
     }),
-  },
-  object_bigint_literal_props: {
+  }),
+  object_bigint_literal_props: defineSerializationCase<{a: 1n; b: 2n}>({
     title: 'Bigint literal props',
     description: '`{a: 1n; b: 2n}` encodes both props to decimal strings, the same transform plain `bigint` props take.',
     serializeNotes:
@@ -698,8 +482,8 @@ export const OBJECTS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({a: RT.literal(1n), b: RT.literal(2n)})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({a: RT.literal(1n), b: RT.literal(2n)})),
     getTestData: () => ({values: [{a: 1n, b: 2n}]}),
-  },
-  optional_properties_order: {
+  }),
+  optional_properties_order: defineSerializationCase<{a: string; b?: string}>({
     title: 'Optional props order',
     description:
       'Object with a required string followed by an optional string whose samples cover the optional prop present and absent, checking each round-trips without reordering or dropping the required field.',
@@ -712,8 +496,8 @@ export const OBJECTS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({a: TF.string(), b: RT.optional(TF.string())})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({a: TF.string(), b: RT.optional(TF.string())})),
     getTestData: () => ({values: [{a: 'helloA', b: 'helloB'}, {a: 'helloA'}]}),
-  },
-  all_optional_fields: {
+  }),
+  all_optional_fields: defineSerializationCase<{a?: string; b?: string}>({
     title: 'All optional fields',
     description:
       'Object where every property is an optional string, with samples covering both present, one present, and the empty object to verify a fully-optional shape round-trips with any subset of keys.',
@@ -726,8 +510,19 @@ export const OBJECTS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({a: RT.optional(TF.string()), b: RT.optional(TF.string())})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({a: RT.optional(TF.string()), b: RT.optional(TF.string())})),
     getTestData: () => ({values: [{a: 'helloA', b: 'helloB'}, {a: 'helloA'}, {}]}),
-  },
-  extras_passthrough_unsafe: {
+  }),
+  extras_passthrough_unsafe: defineSerializationCase<{
+    startDate: Date;
+    quantity: number;
+    name: string;
+    nullValue: null;
+    stringArray: string[];
+    bigInt: bigint;
+    optionalString?: string;
+    "weird prop name \n?>'\\\t\r": string;
+    deep: {a: string; b: number};
+    '?other weird p': {c: string; d: number};
+  }>({
     title: 'Extras passthrough',
     description:
       'Canonical baseline for the unsafe `prepareForJson + JSON.stringify` path where declared children get transformed while structural extras (top-level and nested-in-declared-composites) pass through unchanged, mirroring the `03JsonObjects.spec.ts` strip-extras case whose strip expectation is commented out, with the safe `stripUnknownKeys` divergence exercised in EXTRA_PARAMS.',
@@ -894,8 +689,8 @@ export const OBJECTS = {
       // round-trip restores the declared-only shape.
       return {values: [objectWithExtraParams], deserializedValues: [noExtraParams]};
     },
-  },
-  interface_circular: {
+  }),
+  interface_circular: defineSerializationCase({
     title: 'Circular interface',
     description:
       'Self-referential interface with an optional `child` of its own type, exercising (de)serialization of a recursively-defined object across a finite nested tree.',
@@ -952,8 +747,8 @@ export const OBJECTS = {
     getTestData: () => ({
       values: [{name: 'leaf'}, {name: 'hello', child: {name: 'world'}}, {name: 'a', child: {name: 'b', child: {name: 'c'}}}],
     }),
-  },
-  interface_circular_array: {
+  }),
+  interface_circular_array: defineSerializationCase({
     title: 'Circular array',
     description:
       'Self-referential interface that recurses through an optional array of its own type, with samples covering an empty children array and a populated one to exercise recursion via an array element.',
@@ -1013,8 +808,8 @@ export const OBJECTS = {
         {name: 'hello', children: [{name: 'world'}]},
       ],
     }),
-  },
-  interface_circular_deep: {
+  }),
+  interface_circular_deep: defineSerializationCase({
     title: 'Circular deep',
     description:
       'Self-referential interface whose recursion is buried inside a nested `embedded` object with a bigint field at each level, exercising deep recursion plus bigint round-trip at multiple depths.',
@@ -1107,8 +902,8 @@ export const OBJECTS = {
         },
       ],
     }),
-  },
-  interface_root_not_circular: {
+  }),
+  interface_root_not_circular: defineSerializationCase({
     title: 'Non-circular root',
     description:
       'Non-recursive root with literal `isRoot: true` and a circular `ciChild` that wraps a deeply-recursive bigint-bearing member, confirming a non-circular root resolves correctly when it embeds a circular type.',
@@ -1201,9 +996,9 @@ export const OBJECTS = {
     },
     getTestData: () => ({
       values: [
-        {isRoot: true, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}},
+        {isRoot: true as const, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}},
         {
-          isRoot: true,
+          isRoot: true as const,
           ciChild: {
             name: 'hello',
             big: 2n,
@@ -1212,8 +1007,8 @@ export const OBJECTS = {
         },
       ],
     }),
-  },
-  interface_multiple_circular: {
+  }),
+  interface_multiple_circular: defineSerializationCase({
     title: 'Multiple circular',
     description:
       'Self-referential root that also references two further circular interfaces, a bigint-bearing tree and a Date-bearing one, exercising several distinct circular types coexisting in one graph with Date and bigint fields.',
@@ -1406,9 +1201,9 @@ export const OBJECTS = {
       };
       return {
         values: [
-          {isRoot: true, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}, ciDate},
+          {isRoot: true as const, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}, ciDate},
           {
-            isRoot: true,
+            isRoot: true as const,
             ciChild: {
               name: 'hello',
               big: 1n,
@@ -1417,16 +1212,16 @@ export const OBJECTS = {
             ciDate,
           },
           {
-            isRoot: true,
+            isRoot: true as const,
             ciChild: {name: 'outer', big: 3n, embedded: {hello: 'outerEmbedded'}},
-            ciRoort: {isRoot: true, ciChild: {name: 'inner', big: 5n, embedded: {hello: 'innerEmbedded'}}, ciDate},
+            ciRoort: {isRoot: true as const, ciChild: {name: 'inner', big: 5n, embedded: {hello: 'innerEmbedded'}}, ciDate},
             ciDate: ciDateNested,
           },
         ],
       };
     },
-  },
-  interface_with_methods: {
+  }),
+  interface_with_methods: defineSerializationCase({
     title: 'Interface with methods',
     description:
       'Interface with a string field plus a function-typed `methodProp` where the non-serializable method is dropped from the projection, so the restored shape keeps only the data field (asymmetric deserializedValues).',
@@ -1489,117 +1284,34 @@ export const OBJECTS = {
       } as ObjectWithMethods;
       return {values: [objWithMethod], deserializedValues: [{name: 'John'}]};
     },
-  },
+  }),
   // OBJECTS reaches every serialization consumer; thunks must register classes inline (suite AGENTS.md).
   // Classes are not RT models, so unsupported value-first schemas skip id-integrity.
-  registered_root_class: {
+  registered_root_class: defineSerializationCase({
     title: 'Registered root class (Date + bigint + array)',
     serializeNotes:
       'A registered `Ledger` class round-trips its declared props through every strategy and reconstructs a real instance; Date rides its ISO arm and bigint its decimal-string arm. Value-first schema not-supported (a class is not an `RT.*` model).',
     mutateEncoder: () => {
-      class Ledger {
-        constructor(
-          public owner: string,
-          public opened: Date,
-          public balance: bigint,
-          public tags: string[]
-        ) {}
-        summary(): string {
-          return `${this.owner}:${this.balance}`;
-        }
-      }
-      registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.opened, d.balance, d.tags)});
       return createJsonEncoderFn<Ledger>(undefined, {strategy: 'mutate'});
     },
     cloneEncoder: () => {
-      class Ledger {
-        constructor(
-          public owner: string,
-          public opened: Date,
-          public balance: bigint,
-          public tags: string[]
-        ) {}
-        summary(): string {
-          return `${this.owner}:${this.balance}`;
-        }
-      }
-      registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.opened, d.balance, d.tags)});
       return createJsonEncoderFn<Ledger>(undefined, {strategy: 'clone'});
     },
     compactEncoder: () => {
-      class Ledger {
-        constructor(
-          public owner: string,
-          public opened: Date,
-          public balance: bigint,
-          public tags: string[]
-        ) {}
-        summary(): string {
-          return `${this.owner}:${this.balance}`;
-        }
-      }
-      registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.opened, d.balance, d.tags)});
       return createJsonEncoderFn<Ledger>(undefined, {strategy: 'compact'});
     },
     cloneDecoder: () => {
-      class Ledger {
-        constructor(
-          public owner: string,
-          public opened: Date,
-          public balance: bigint,
-          public tags: string[]
-        ) {}
-        summary(): string {
-          return `${this.owner}:${this.balance}`;
-        }
-      }
-      registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.opened, d.balance, d.tags)});
       return createJsonDecoderFn<Ledger>();
     },
     mutateDecoder: () => {
-      class Ledger {
-        constructor(
-          public owner: string,
-          public opened: Date,
-          public balance: bigint,
-          public tags: string[]
-        ) {}
-        summary(): string {
-          return `${this.owner}:${this.balance}`;
-        }
-      }
-      registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.opened, d.balance, d.tags)});
       return createJsonDecoderFn<Ledger>(undefined, {strategy: 'mutate'});
     },
     compactDecoder: () => {
-      class Ledger {
-        constructor(
-          public owner: string,
-          public opened: Date,
-          public balance: bigint,
-          public tags: string[]
-        ) {}
-        summary(): string {
-          return `${this.owner}:${this.balance}`;
-        }
-      }
-      registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.opened, d.balance, d.tags)});
       return createJsonDecoderFn<Ledger>(undefined, {strategy: 'compact'});
     },
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
     getTestData: () => {
-      class Ledger {
-        constructor(
-          public owner: string,
-          public opened: Date,
-          public balance: bigint,
-          public tags: string[]
-        ) {}
-        summary(): string {
-          return `${this.owner}:${this.balance}`;
-        }
-      }
       return {
         values: [
           new Ledger('alice', new Date('2023-06-01T00:00:00.000Z'), 10000000000000000000n, ['x', 'y']),
@@ -1609,105 +1321,36 @@ export const OBJECTS = {
     },
     scriptc: {
       skip: 'no-run',
-      forms: ['mutate - mutate', 'mutate - clone', 'clone - mutate', 'clone - clone', 'compact'],
-      reason: 'scriptc enforces nominal class identity across inline thunk class declarations',
+      forms: ['mutate - mutate', 'mutate - clone'],
+      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
       version: '0.5.1',
     },
-  },
-  nested_registered_class: {
+  }),
+  nested_registered_class: defineSerializationCase({
     title: 'Object holding a registered class property',
     serializeNotes:
       'A registered `Vertex` class nested as `origin` reconstructs inside the containing object through every strategy. Value-first schema not-supported (contains a class).',
     mutateEncoder: () => {
-      class Vertex {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        norm(): number {
-          return Math.hypot(this.x, this.y);
-        }
-      }
-      registerClassSerializer(Vertex, {deserialize: (d) => new Vertex(d.x, d.y)});
       return createJsonEncoderFn<{name: string; origin: Vertex}>(undefined, {strategy: 'mutate'});
     },
     cloneEncoder: () => {
-      class Vertex {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        norm(): number {
-          return Math.hypot(this.x, this.y);
-        }
-      }
-      registerClassSerializer(Vertex, {deserialize: (d) => new Vertex(d.x, d.y)});
       return createJsonEncoderFn<{name: string; origin: Vertex}>(undefined, {strategy: 'clone'});
     },
     compactEncoder: () => {
-      class Vertex {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        norm(): number {
-          return Math.hypot(this.x, this.y);
-        }
-      }
-      registerClassSerializer(Vertex, {deserialize: (d) => new Vertex(d.x, d.y)});
       return createJsonEncoderFn<{name: string; origin: Vertex}>(undefined, {strategy: 'compact'});
     },
     cloneDecoder: () => {
-      class Vertex {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        norm(): number {
-          return Math.hypot(this.x, this.y);
-        }
-      }
-      registerClassSerializer(Vertex, {deserialize: (d) => new Vertex(d.x, d.y)});
       return createJsonDecoderFn<{name: string; origin: Vertex}>();
     },
     mutateDecoder: () => {
-      class Vertex {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        norm(): number {
-          return Math.hypot(this.x, this.y);
-        }
-      }
-      registerClassSerializer(Vertex, {deserialize: (d) => new Vertex(d.x, d.y)});
       return createJsonDecoderFn<{name: string; origin: Vertex}>(undefined, {strategy: 'mutate'});
     },
     compactDecoder: () => {
-      class Vertex {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        norm(): number {
-          return Math.hypot(this.x, this.y);
-        }
-      }
-      registerClassSerializer(Vertex, {deserialize: (d) => new Vertex(d.x, d.y)});
       return createJsonDecoderFn<{name: string; origin: Vertex}>(undefined, {strategy: 'compact'});
     },
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
     getTestData: () => {
-      class Vertex {
-        constructor(
-          public x: number,
-          public y: number
-        ) {}
-        norm(): number {
-          return Math.hypot(this.x, this.y);
-        }
-      }
       return {
         values: [
           {name: 'triangle', origin: new Vertex(3, 4)},
@@ -1715,14 +1358,8 @@ export const OBJECTS = {
         ],
       };
     },
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mutate - mutate', 'mutate - clone', 'clone - mutate', 'clone - clone', 'compact'],
-      reason: 'scriptc enforces nominal class identity across inline thunk class declarations',
-      version: '0.5.1',
-    },
-  },
-  nullable_optional_fields: {
+  }),
+  nullable_optional_fields: defineSerializationCase<{s?: string | null; n?: number | null}>({
     title: 'Nullable optional fields',
     description:
       'Optional props that may also be null ({s?: string | null; n?: number | null}); a present null and an absent prop stay distinct on every strategy.',
@@ -1747,5 +1384,5 @@ export const OBJECTS = {
         })
       ),
     getTestData: () => ({values: [{s: 'x', n: 1}, {s: null, n: null}, {}]}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

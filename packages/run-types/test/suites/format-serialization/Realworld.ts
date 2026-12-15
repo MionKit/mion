@@ -1,5 +1,6 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 import * as RT from '@mionjs/run-types/builders';
 import '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
@@ -12,8 +13,22 @@ import {registerClassSerializer} from '@mionjs/run-types/runtime';
 // SELF-DECLARING: the `interface` (with its branded format fields) is written inside
 // the thunk body, so the doc-gen extracts a real, self-contained snippet.
 
-export const REALWORLD = {
-  user: {
+// Classes used as `T` live at module scope: scriptc types each class declaration as its own type, so
+// per-thunk copies never match.
+class Invoice {
+  constructor(
+    public ref: string,
+    public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
+    public issued: Date
+  ) {}
+  total(): number {
+    return this.cents / 100;
+  }
+}
+registerClassSerializer(Invoice, {deserialize: (d) => new Invoice(d.ref, d.cents, d.issued)});
+
+export const REALWORLD: Readonly<Record<string, SerializationCaseRun>> = {
+  user: defineSerializationCase({
     title: 'User',
     description:
       'A DTO whose id is a `TF.UUIDv4` and email a `TF.Email`, both serialising as their plain underlying string so the round-trip is symmetric on every strategy.',
@@ -79,9 +94,9 @@ export const REALWORLD = {
         {id: '6f9619ff-8b86-4011-b42d-00cf4fc964ff', name: 'Grace Hopper', email: 'grace@example.com'},
       ],
     }),
-  },
+  }),
 
-  order: {
+  order: defineSerializationCase({
     title: 'Order',
     description:
       'A DTO mixing two formats, a `TF.UUIDv4` id and a `TF.Email` contact, with a numeric total, a `Date` placedAt and a string-literal status union.',
@@ -181,21 +196,20 @@ export const REALWORLD = {
           email: 'ada@example.com',
           total: 78,
           placedAt: new Date('2024-01-02T03:04:05.000Z'),
-          status: 'paid',
+          status: 'paid' as const,
         },
         {
           id: '0d8f2b1c-1e2a-4d3b-9f4c-5a6b7c8d9e0f',
           email: 'grace@example.com',
           total: 0,
           placedAt: new Date('2024-06-15T00:00:00.000Z'),
-          status: 'pending',
+          status: 'pending' as const,
         },
       ],
     }),
-  },
-  // Each thunk defines the class + registerClassSerializer INLINE (self-declaring).
+  }),
   // Value-first schema is 'not-supported' (a class is not an `RT.*` model), so id-integrity skips it.
-  invoice_currency_and_date: {
+  invoice_currency_and_date: defineSerializationCase({
     title: 'Class with a currency-format field + Date',
     scriptc: {
       skip: 'no-compile',
@@ -206,102 +220,26 @@ export const REALWORLD = {
       'A registered `Invoice` class carrying a `TF.Currency<{integer,min:0,max:65535}>` field and a Date. Reconstruction composes with the format families: the currency field is a plain number on the wire, the Date rides its ISO-string arm, and decode rebuilds a real Invoice.',
     serializeNotes: ['Class serializer keyed by type id. Value-first schema is not-supported (a class is not an `RT.*` model).'],
     mutateEncoder: () => {
-      class Invoice {
-        constructor(
-          public ref: string,
-          public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
-          public issued: Date
-        ) {}
-        total(): number {
-          return this.cents / 100;
-        }
-      }
-      registerClassSerializer(Invoice, {deserialize: (d) => new Invoice(d.ref, d.cents, d.issued)});
       return createJsonEncoderFn<Invoice>(undefined, {strategy: 'mutate'});
     },
     cloneEncoder: () => {
-      class Invoice {
-        constructor(
-          public ref: string,
-          public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
-          public issued: Date
-        ) {}
-        total(): number {
-          return this.cents / 100;
-        }
-      }
-      registerClassSerializer(Invoice, {deserialize: (d) => new Invoice(d.ref, d.cents, d.issued)});
       return createJsonEncoderFn<Invoice>(undefined, {strategy: 'clone'});
     },
     compactEncoder: () => {
-      class Invoice {
-        constructor(
-          public ref: string,
-          public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
-          public issued: Date
-        ) {}
-        total(): number {
-          return this.cents / 100;
-        }
-      }
-      registerClassSerializer(Invoice, {deserialize: (d) => new Invoice(d.ref, d.cents, d.issued)});
       return createJsonEncoderFn<Invoice>(undefined, {strategy: 'compact'});
     },
     cloneDecoder: () => {
-      class Invoice {
-        constructor(
-          public ref: string,
-          public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
-          public issued: Date
-        ) {}
-        total(): number {
-          return this.cents / 100;
-        }
-      }
-      registerClassSerializer(Invoice, {deserialize: (d) => new Invoice(d.ref, d.cents, d.issued)});
       return createJsonDecoderFn<Invoice>();
     },
     mutateDecoder: () => {
-      class Invoice {
-        constructor(
-          public ref: string,
-          public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
-          public issued: Date
-        ) {}
-        total(): number {
-          return this.cents / 100;
-        }
-      }
-      registerClassSerializer(Invoice, {deserialize: (d) => new Invoice(d.ref, d.cents, d.issued)});
       return createJsonDecoderFn<Invoice>(undefined, {strategy: 'mutate'});
     },
     compactDecoder: () => {
-      class Invoice {
-        constructor(
-          public ref: string,
-          public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
-          public issued: Date
-        ) {}
-        total(): number {
-          return this.cents / 100;
-        }
-      }
-      registerClassSerializer(Invoice, {deserialize: (d) => new Invoice(d.ref, d.cents, d.issued)});
       return createJsonDecoderFn<Invoice>(undefined, {strategy: 'compact'});
     },
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
     getTestData: () => {
-      class Invoice {
-        constructor(
-          public ref: string,
-          public cents: TF.Currency<{integer: true; min: 0; max: 65535}>,
-          public issued: Date
-        ) {}
-        total(): number {
-          return this.cents / 100;
-        }
-      }
       return {
         values: [
           new Invoice('A-1', 1999, new Date('2024-01-02T03:04:05.000Z')),
@@ -309,5 +247,5 @@ export const REALWORLD = {
         ],
       };
     },
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

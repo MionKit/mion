@@ -146,6 +146,28 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
   - `MockOptions` and the mocking helpers take open records and run dynamic;
   - the cycle walker (`nav`) walks values of any shape.
 
+### PR 2 group 1 progress
+
+- Case files declare each case with `defineXCase<T>(c)`, which binds the typed run functions at definition; tables
+  hold the uniform run objects. Every serialization and format-serialization file moved, not only Atomic.
+- A `class`, `enum` or `unique symbol` used as `T` lives at module scope: scriptc types them nominally, so a
+  per-thunk declaration is a new type each time. This unpins the two registered class cases of serialization/Objects.
+- New scriptc bugs: 23 `generic-walk-narrowed-member` (test helpers that walk any value carry `scriptc-allow SC6107`
+  marks naming it), 24 `generic-object-method-dynamic` (no workaround needed), 25
+  `structured-clone-typed-collection` (the no-mutation snapshot copies collections member by member) and 26
+  `object-create-class-instance` (the cloning class cases skip running).
+- Mutate forms writing wire values into typed slots (`Set` / `Map` of objects with a `bigint`, a `bigint` rest tuple)
+  skip running, pinned to the generated-code typing todo.
+- The test-harness deep equal can move to per-type generated equality once the generated-code typing todo has it.
+- Audit every existing `scriptc-allow` mark: each names a scriptc bug with a repro, or the code gets typed and the
+  mark is removed. Counts at group 1: `test/util/nativeRunner.ts` 63, `src/runtypes/entryTuple.ts` 40,
+  `src/runtypes/rtUtils.ts` 15, `src/createRTFunctions.ts` 13, `test/util/equalsHelpers.ts` 11 (bug 23),
+  `src/runtypes/pure-fns-utils.ts` 10, `src/runtypes/classSerializerRegistry.ts` 9, `src/standard/jsonSchemaDoc.ts` 5,
+  `src/runtypes/builderCore.ts` 4, `test/util/serializationAsserts.ts` 2 (bug 23), `test/util/cloningAsserts.ts` 2
+  (bug 23), `src/runtypes/pureFn.ts` 2, and 1 each in `test/features/scriptcStrictFastPath.test.ts`,
+  `src/standard/issueMapping.ts`, `src/standard/createStandardSchema.ts`, `src/runtypes/circular.ts`,
+  `src/markers.ts`, `src/formats/string/string-formats-pure-fns.ts` (paths under `packages/run-types/`).
+
 ### Generator fallbacks still untyped (found by the wire types suite; typed by the generated-code typing todo)
 
 Counted in the strict `--target scriptc` output of the `features/wireTypes*` suites, untyped functions (`v: any`) per type:

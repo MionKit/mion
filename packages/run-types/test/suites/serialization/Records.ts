@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun, SerializationData} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const RECORDS = {
-  index_property: {
+export const RECORDS: Readonly<Record<string, SerializationCaseRun>> = {
+  index_property: defineSerializationCase<{[key: string]: string}>({
     title: 'Index property',
     description:
       'Root `{[key: string]: string}` dynamic-key record of string values where JSON round-trips every key/value pair (and empty objects) as a plain object with no per-value transform on the atomic string values.',
@@ -18,14 +19,14 @@ export const RECORDS = {
     compactDecoder: () => createJsonDecoderFn<{[key: string]: string}>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.record(TF.string())),
     schemaDecoder: () => createJsonDecoderFn(RT.record(TF.string())),
-    getTestData: () => ({values: [{key1: 'value1', key2: 'value2'}, {}]}),
+    getTestData: (): SerializationData<{[key: string]: string}> => ({values: [{key1: 'value1', key2: 'value2'}, {}]}),
     scriptc: {
       skip: 'no-run',
       reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
       version: '0.5.1',
     },
-  },
-  index_property_and_prop: {
+  }),
+  index_property_and_prop: defineSerializationCase<{a: string; [key: string]: string}>({
     title: 'Property and index',
     description:
       'Root `{a: string; [key: string]: string}` with a declared `a` plus a string-valued index signature where JSON round-trips the declared property alongside any number of dynamic string keys, with samples covering the `a`-only shape and one with an extra `b` key.',
@@ -39,14 +40,16 @@ export const RECORDS = {
     compactDecoder: () => createJsonDecoderFn<{a: string; [key: string]: string}>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.intersection(RT.record(TF.string()), RT.object({a: TF.string()}))),
     schemaDecoder: () => createJsonDecoderFn(RT.intersection(RT.record(TF.string()), RT.object({a: TF.string()}))),
-    getTestData: () => ({values: [{a: 'helloA'}, {a: 'helloA', b: 'helloB'}]}),
+    getTestData: (): SerializationData<{a: string; [key: string]: string}> => ({
+      values: [{a: 'helloA'}, {a: 'helloA', b: 'helloB'}],
+    }),
     scriptc: {
       skip: 'no-run',
       reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
       version: '0.5.1',
     },
-  },
-  index_property_extra: {
+  }),
+  index_property_extra: defineSerializationCase<{a: string; b: number; [key: string]: string | number}>({
     title: 'Index with unions',
     description:
       'Root `{a: string; b: number; [key: string]: string | number}` with declared `a`/`b` plus a `string | number` index signature where JSON round-trips the declared props alongside dynamic keys whose per-value union is resolved structurally on encode and decode.',
@@ -77,8 +80,8 @@ export const RECORDS = {
       reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
       version: '0.5.1',
     },
-  },
-  multiple_index_props: {
+  }),
+  multiple_index_props: defineSerializationCase<{[key: string]: string; [key: number]: string; [abc: symbol]: Date}>({
     title: 'Multiple index signatures',
     description:
       'Root `{[key: string]: string; [key: number]: string; [abc: symbol]: Date}` with three heterogeneous index signatures where string and number keys round-trip as object keys while non-serializable symbol-keyed entries are silently dropped, leaving the decoded value with only the string/number keys.',
@@ -103,7 +106,7 @@ export const RECORDS = {
     // `Record<string, string>`, which does not match the declared multi-index type.
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
-    getTestData: () => {
+    getTestData: (): SerializationData<{[key: string]: string; [key: number]: string; [abc: symbol]: Date}> => {
       const objWithSymbolKeys = {
         key1: 'value1',
         key2: 'value2',
@@ -115,9 +118,8 @@ export const RECORDS = {
       // round-trip restores them as string keys — the headline number-key→string
       // behavior. (`{5: 'five'}` and `{'5': 'five'}` are the same object.)
       const objWithNumericKeys = {0: 'zero', 5: 'five', key1: 'value1'};
-      const values: unknown[] = [{key1: 'value1', key2: 'value2'}, objWithSymbolKeys, objWithNumericKeys];
       return {
-        values,
+        values: [{key1: 'value1', key2: 'value2'}, objWithSymbolKeys, objWithNumericKeys],
         deserializedValues: [
           {key1: 'value1', key2: 'value2'},
           {key1: 'value1', key2: 'value2'},
@@ -130,8 +132,8 @@ export const RECORDS = {
       reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
       version: '0.5.1',
     },
-  },
-  index_property_nested: {
+  }),
+  index_property_nested: defineSerializationCase<{[key: string]: {[key: string]: number}}>({
     title: 'Nested index',
     description:
       'Root `{[key: string]: {[key: string]: number}}` record whose values are themselves string-keyed number records, where JSON round-trips both levels of dynamic keys as nested plain objects with no per-value transform on the atomic number values.',
@@ -151,8 +153,8 @@ export const RECORDS = {
       reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
       version: '0.5.1',
     },
-  },
-  index_property_nested_date: {
+  }),
+  index_property_nested_date: defineSerializationCase<{[key: string]: {[key: string]: Date}}>({
     title: 'Nested Date index',
     description:
       'Root `{[key: string]: {[key: string]: Date}}` record of string-keyed records whose innermost values are `Date`, where JSON round-trips both levels of dynamic keys with each `Date` becoming an ISO string on encode and rebuilt via `new Date(...)` on decode.',
@@ -181,8 +183,8 @@ export const RECORDS = {
       reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
       version: '0.5.1',
     },
-  },
-  index_property_bigint: {
+  }),
+  index_property_bigint: defineSerializationCase<{[key: string]: bigint}>({
     title: 'Bigint index',
     description:
       'Root `{[key: string]: bigint}` dynamic-key record of bigint values where JSON serializes each value as a decimal string (not natively JSON-encodable) and restores it with `BigInt(...)`, and keys round-trip as plain object keys.',
@@ -198,7 +200,7 @@ export const RECORDS = {
     compactDecoder: () => createJsonDecoderFn<{[key: string]: bigint}>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.record(TF.bigInt())),
     schemaDecoder: () => createJsonDecoderFn(RT.record(TF.bigInt())),
-    getTestData: () => ({
+    getTestData: (): SerializationData<{[key: string]: bigint}> => ({
       values: [
         {key1: 1n, key2: 2n},
         {hello: 1n, world: 2n},
@@ -209,8 +211,8 @@ export const RECORDS = {
       reason: 'scriptc 0.5.1 segfaults on encoder/decoder calls for index-signature types',
       version: '0.5.1',
     },
-  },
-  index_property_non_root: {
+  }),
+  index_property_non_root: defineSerializationCase<{b: string; c: {a: string; [key: string]: string}}>({
     title: 'Non-root index',
     description:
       'Root object `{b: string; c: {...}}` where the nested `c` carries a declared `a` plus a string-valued index signature, so JSON round-trips the fixed root shape while the nested `c` admits arbitrary dynamic string keys alongside `a`.',
@@ -229,5 +231,5 @@ export const RECORDS = {
     schemaDecoder: () =>
       createJsonDecoderFn(RT.object({b: TF.string(), c: RT.intersection(RT.record(TF.string()), RT.object({a: TF.string()}))})),
     getTestData: () => ({values: [{b: 'hello', c: {a: 'world', c: 'world'}}]}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

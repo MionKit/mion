@@ -1,10 +1,12 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn, type AnyOf} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun, SerializationData} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
+import {untyped} from '../../util/untyped.ts';
 
-export const UNIONS = {
-  union: {
+export const UNIONS: Readonly<Record<string, SerializationCaseRun>> = {
+  union: defineSerializationCase<Date | number | string | null | bigint>({
     title: 'Atomic union',
     description:
       'Untagged union of scalar atoms (Date | number | string | null | bigint) whose members resolve by runtime kind with no discriminator, encoding Date to an ISO string and bigint to a decimal string while number, string and null pass through unchanged.',
@@ -19,8 +21,8 @@ export const UNIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
     getTestData: () => ({values: [new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n]}),
-  },
-  union_array: {
+  }),
+  union_array: defineSerializationCase<string[] | number[] | boolean[] | Date[]>({
     title: 'Union of arrays',
     description:
       'Untagged union of homogeneous arrays (string[] | number[] | boolean[] | Date[]) where the matched member is chosen by element kind, only the Date[] arm applies a per-element Date↔ISO string transform, and an empty `[]` value satisfies every arm.',
@@ -45,8 +47,8 @@ export const UNIONS = {
         [],
       ],
     }),
-  },
-  with_discriminator: {
+  }),
+  with_discriminator: defineSerializationCase<(string | bigint | boolean | Date)[]>({
     title: 'Array of scalar union',
     description:
       'Array whose element type is an untagged scalar union (string | bigint | boolean | Date) where each element resolves independently by runtime kind (bigint to decimal strings, Date to ISO strings), and the mixed sample [1n, "b", date] exercises per-element member selection within one array.',
@@ -71,8 +73,8 @@ export const UNIONS = {
         ],
       };
     },
-  },
-  union_object_with_discriminator: {
+  }),
+  union_object_with_discriminator: defineSerializationCase<{a: string; aa: boolean} | {b: number} | {c: bigint} | {d?: string}>({
     title: 'Union of object shapes',
     description:
       'Untagged union of object shapes ({a; aa} | {b} | {c: bigint} | {d?}) with no literal discriminator, where members resolve structurally by which required keys are present, the {c: bigint} arm applies bigint↔string, and the all-optional {d?} arm matches an empty object.',
@@ -108,8 +110,8 @@ export const UNIONS = {
         ])
       ),
     getTestData: () => ({values: [{a: 'world', aa: true}, {b: 7}, {c: 1n}, {d: 'hello'}, {}]}),
-  },
-  union_nested_object_member: {
+  }),
+  union_nested_object_member: defineSerializationCase<{kind: 't0'} | {kind: 't1'; f0: [{'with"quote': boolean}]} | {kind: 't2'}>({
     title: 'Tagged union with a nested object member',
     description:
       'Tagged union ({kind: "t0"} | {kind: "t1"; f0: [{"with\"quote": boolean}]} | {kind: "t2"}) where every member is plain JSON data, but one member holds a tuple with a nested object. The keyed strategies round-trip it raw; compact must keep its union envelope because it turns the nested object into a positional array.',
@@ -155,8 +157,13 @@ export const UNIONS = {
     getTestData: () => ({
       values: [{kind: 't0'}, {kind: 't1', f0: [{'with"quote': true}]}, {kind: 't1', f0: [{'with"quote': false}]}, {kind: 't2'}],
     }),
-  },
-  union_with_discriminator_property: {
+  }),
+  union_with_discriminator_property: defineSerializationCase<
+    | {type: 'a'; otherProp: boolean}
+    | {type: 'b'; otherProp: number}
+    | {type: 'c'; otherProp: string; time: Date}
+    | {type: boolean; otherProp: string}
+  >({
     title: 'Discriminated union',
     description:
       'Union keyed on a `type` discriminator with literal arms type:"a"/"b"/"c" plus a non-literal type:boolean arm, where the decoder picks the member by `type` and the type:"c" arm carries a Date↔ISO transform on its `time` prop.',
@@ -232,8 +239,10 @@ export const UNIONS = {
         {type: true, otherProp: 'typeD'},
       ],
     }),
-  },
-  union_mixed_with_discriminator: {
+  }),
+  union_mixed_with_discriminator: defineSerializationCase<
+    string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'}
+  >({
     title: 'Mixed arrays and objects',
     description:
       'Untagged union mixing array members (string[] | number[] | boolean[]) and object members ({a; aa} | {b} | {c: bigint; aa: "string"}) where dispatch first splits on array-vs-object kind, then resolves the matched shape structurally, and the {c: bigint} object arm carries bigint↔string.',
@@ -298,8 +307,10 @@ export const UNIONS = {
         {c: 9007199254740993n, aa: 'string'},
       ],
     }),
-  },
-  union_index_property_with_discriminator: {
+  }),
+  union_index_property_with_discriminator: defineSerializationCase<
+    string[] | {a: string; aa: boolean} | {b: number} | {a: string; [key: string]: string} | {[key: string]: bigint; b: bigint}
+  >({
     title: 'Union with index signatures',
     description:
       'Untagged union including record-like members with index signatures ({a; [key]: string} and {[key]: bigint; b: bigint}) modelled value-first as record∩object intersections, where members resolve structurally and the bigint-record arm encodes every index-keyed value (including the {b: 1n, c: 2n} sample) bigint↔string.',
@@ -373,11 +384,13 @@ export const UNIONS = {
           RT.intersection(RT.record(TF.bigInt()), RT.object({b: TF.bigInt()})),
         ])
       ),
-    getTestData: () => ({
+    getTestData: (): SerializationData<
+      string[] | {a: string; aa: boolean} | {b: number} | {a: string; [key: string]: string} | {[key: string]: bigint; b: bigint}
+    > => ({
       values: [['a', 'b', 'c'], {a: 'hello', aa: true}, {b: 7}, {a: 'rec', extra: 'val'}, {b: 1n, c: 2n}],
     }),
-  },
-  circular_union_with_discriminator: {
+  }),
+  circular_union_with_discriminator: defineSerializationCase({
     title: 'Circular union',
     description:
       'Self-referential union UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[] recursing through the optional prop `a` and the array arm, where each node resolves by kind, the value-first form uses RT.circular(…self()…) to follow the recursion to arbitrary depth, and Date members encode Date↔ISO.',
@@ -433,7 +446,8 @@ export const UNIONS = {
     },
     getTestData: () => {
       const date = new Date('2000-08-06T02:13:00.000Z');
-      const values: unknown[] = [
+      type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
+      const values: UnionC[] = [
         new Date(date.getTime()),
         123,
         'hello',
@@ -447,8 +461,11 @@ export const UNIONS = {
       ];
       return {values};
     },
-  },
-  union_with_methods: {
+  }),
+  union_with_methods: defineSerializationCase<
+    {name: string; getName(): string} | {age: number; getAge(): number} | {active: boolean; isActive(): boolean},
+    {name: string} | {age: number} | {active: boolean}
+  >({
     title: 'Union with methods',
     description:
       'Union of object shapes each carrying a method ({name; getName()} | {age; getAge()} | {active; isActive()}), where methods are non-serializable at a property position so each matched member serializes its data prop only and the method is silently dropped, restoring {name}, {age}, {active}.',
@@ -518,8 +535,8 @@ export const UNIONS = {
         deserializedValues: [{name: 'John'}, {age: 25}, {active: true}],
       };
     },
-  },
-  union_with_any: {
+  }),
+  union_with_any: defineSerializationCase<number | {name: string} | any>({
     title: 'Union with any',
     description:
       'Union containing `any` (number | {name} | any) where the `any` arm absorbs the whole union at the type-checker layer so the compiled type is bare `any` (value-first equivalent RT.any()), and serialization is a best-effort JSON pass over whatever value arrives (number, object, string, boolean, null).',
@@ -539,8 +556,8 @@ export const UNIONS = {
     schemaDecoder: () => createJsonDecoderFn(RT.any()),
     roundTripBestEffort: true,
     getTestData: () => ({values: [42, {name: 'test'}, 'fallback to any', true, null]}),
-  },
-  union_with_non_serializable: {
+  }),
+  union_with_non_serializable: defineSerializationCase<Date | number | string | (() => any)>({
     title: 'Union with non-serializable member',
     description:
       'A function arm projects to never under DataOnly, so it is DROPPED from the union: the serializer and validator handle the remaining Date | number | string members, matching DataOnly<Date | number | string | (() => any)> = Date | number | string.',
@@ -557,7 +574,7 @@ export const UNIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.func({ret: RT.any()})])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.func({ret: RT.any()})])),
     getTestData: () => ({values: [new Date('2000-08-06T02:13:00.000Z'), 123, 'hello']}),
-  },
+  }),
 
   // ──────────────────────────────────────────────────────────────
   // Documented throw cases: prepareForJson does NOT strip
@@ -573,7 +590,7 @@ export const UNIONS = {
   // serialize. The flag `jsonStringifyThrows` opts the case into
   // the throw-asserting adapter path.
 
-  union_extra_bigint_prop_throws: {
+  union_extra_bigint_prop_throws: defineSerializationCase<{a: string} | {b: number}>({
     title: 'Extra bigint prop',
     description:
       'Input `{b: 123, c: 123n}` matches the `{b: number}` arm and we preserve the structural extra `c: 123n` with no implicit strip, so JSON.stringify throws on the bigint — extras pass through unchanged unless pre-stripped when they may carry non-serializable values.',
@@ -588,12 +605,12 @@ export const UNIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.union([RT.object({a: TF.string()}), RT.object({b: TF.number()})])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([RT.object({a: TF.string()}), RT.object({b: TF.number()})])),
     jsonStringifyThrows: true,
-    getTestData: () => ({values: [{b: 123, c: 123n}]}),
+    getTestData: () => ({values: [untyped({b: 123, c: 123n})]}),
     // Clone drops the extra `c: 123n` before stringify, so the round-trip succeeds declared-only.
-    getTestDataForStringify: () => ({values: [{b: 123, c: 123n}], deserializedValues: [{b: 123}]}),
-  },
+    getTestDataForStringify: () => ({values: [untyped({b: 123, c: 123n})], deserializedValues: [{b: 123}]}),
+  }),
 
-  union_extra_symbol_prop_drops: {
+  union_extra_symbol_prop_drops: defineSerializationCase<{a: string} | {b: number}>({
     title: 'Extra symbol prop',
     description:
       'Same contract as the extra-bigint case but with a symbol extra that JSON.stringify silently drops (returns `{"b":123}` with no throw), so this case round-trips with the extra silently lost.',
@@ -613,10 +630,10 @@ export const UNIONS = {
     // anyway. Documenting via `deserializedValues` instead of the
     // throw flag — the symbol prop vanishes, the rest survives.
     getTestData: () => ({
-      values: [{b: 123, sym: Symbol('extra')}],
+      values: [untyped({b: 123, sym: Symbol('extra')})],
       deserializedValues: [{b: 123}],
     }),
-  },
+  }),
 
   // ----------------------------------------------------------------
   // Flattened-union shared-prop cases. When two union members declare
@@ -628,7 +645,9 @@ export const UNIONS = {
   // both encoder modes against both decoder modes via the adapter.
   // ----------------------------------------------------------------
 
-  shared_prop_same_type: {
+  shared_prop_same_type: defineSerializationCase<
+    {kind: 'created'; at: Date; by: string} | {kind: 'updated'; at: Date; reviewers: string[]}
+  >({
     title: 'Shared prop same type',
     description:
       'Discriminator `kind` selects the member and shared prop `at: Date` has the identical Date↔ISO transform on both branches, so the round-trip only needs to prove the dispatch does not lose the prop or double-transform it.',
@@ -676,9 +695,11 @@ export const UNIONS = {
         {kind: 'updated', at: new Date('2001-09-07T03:14:00.000Z'), reviewers: ['bob', 'carol']},
       ],
     }),
-  },
+  }),
 
-  shared_prop_divergent_date_string: {
+  shared_prop_divergent_date_string: defineSerializationCase<
+    {kind: 'event'; when: Date; label: string} | {kind: 'note'; when: string; label: string}
+  >({
     title: 'Shared prop Date or string',
     description:
       'Discriminator `kind` resolves the member and shared prop `when: Date | string` must take the matched-member transform (`kind:event` → Date↔ISO, `kind:note` → raw string passthrough), since composing both would corrupt either branch by reapplying `Date.toISOString()` to a plain string or parsing a string as a Date.',
@@ -726,9 +747,11 @@ export const UNIONS = {
         {kind: 'note', when: 'tomorrow morning', label: 'reminder'},
       ],
     }),
-  },
+  }),
 
-  shared_prop_divergent_bigint_number: {
+  shared_prop_divergent_bigint_number: defineSerializationCase<
+    {form: 'big'; id: bigint; label: string} | {form: 'small'; id: number; label: string}
+  >({
     title: 'Shared prop bigint or number',
     description:
       'Discriminator `form` resolves the member and shared prop `id: bigint | number` must follow the matched-member transform (`form:big` → bigint↔string, `form:small` → raw number) while the other shared prop `label: string` is identical on both branches and must survive either dispatch.',
@@ -776,9 +799,9 @@ export const UNIONS = {
         {form: 'small', id: 42, label: 'fits in number'},
       ],
     }),
-  },
+  }),
 
-  shared_prop_no_discriminator_structural: {
+  shared_prop_no_discriminator_structural: defineSerializationCase<{a: string; b: number} | {a: boolean; c: Date}>({
     title: 'Shared prop structural',
     description:
       "With no tag-like literal field, members are differentiated by a divergent shared prop `a` (string vs boolean sub-union) and unique companion props (`b: number` vs `c: Date`), so the encoder/decoder dispatch must work purely on which member's required props match the input rather than a literal-discriminator fast path.",
@@ -800,8 +823,8 @@ export const UNIONS = {
         {a: true, c: new Date('2000-08-06T02:13:00.000Z')},
       ],
     }),
-  },
-  any_of_union: {
+  }),
+  any_of_union: defineSerializationCase<AnyOf<[{kind: 'a'; n: number}, {kind: 'b'; s: string}]>>({
     title: 'anyOf at-least-one union',
     description:
       'The AnyOf spelling IS the plain union: identical wire behavior, identical cached encoders, through every JSON strategy.',
@@ -831,8 +854,12 @@ export const UNIONS = {
         {kind: 'b', s: 'x'},
       ],
     }),
-  },
-  union_payment_method: {
+  }),
+  union_payment_method: defineSerializationCase<
+    | {type: 'credit_card'; lastFourDigits: string; expiryMonth: number; expiryYear: number; brand: string}
+    | {type: 'bank_account'; bankName: string; accountLastFour: string; routingNumber: string}
+    | {type: 'paypal'; email: string}
+  >({
     title: 'Payment method union',
     description:
       "Discriminated union of three object shapes with disjoint props; compact writes one positional array over every member's props, a missing prop holding the first of 0, null, false its type cannot be.",
@@ -917,8 +944,8 @@ export const UNIONS = {
         {type: 'paypal', email: 'john.paypal@example.com'},
       ],
     }),
-  },
-  union_shared_optional: {
+  }),
+  union_shared_optional: defineSerializationCase<{email: string} | {email: string; phone?: string}>({
     title: 'Members sharing a prop',
     description:
       'Union where one member adds an optional prop to the other ({email} | {email; phone?}); no member is picked on encode, so the optional survives on every strategy.',
@@ -939,8 +966,8 @@ export const UNIONS = {
         RT.union([RT.object({email: TF.string()}), RT.object({email: TF.string(), phone: RT.optional(TF.string())})])
       ),
     getTestData: () => ({values: [{email: 'a@b.c', phone: '123'}, {email: 'a@b.c'}]}),
-  },
-  union_object_or_null: {
+  }),
+  union_object_or_null: defineSerializationCase<{tag: string} | null>({
     title: 'Object or null',
     description:
       'Union of one object and null; null is a plain JSON scalar, so compact needs no member index to tell it from the object.',
@@ -953,8 +980,8 @@ export const UNIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.union([RT.object({tag: TF.string()}), RT.literal(null)])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([RT.object({tag: TF.string()}), RT.literal(null)])),
     getTestData: () => ({values: [{tag: 'x'}, null]}),
-  },
-  union_object_or_string_array: {
+  }),
+  union_object_or_string_array: defineSerializationCase<{a: string} | string[]>({
     title: 'Object or string array',
     description:
       'Union of an object and a string array; compact writes the object as an array too, so it keeps the member index to tell them apart.',
@@ -967,8 +994,8 @@ export const UNIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.union([RT.object({a: TF.string()}), RT.array(TF.string())])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([RT.object({a: TF.string()}), RT.array(TF.string())])),
     getTestData: () => ({values: [{a: 'x'}, ['x', 'y'], []]}),
-  },
-  union_shared_slot_types: {
+  }),
+  union_shared_slot_types: defineSerializationCase<{k: 'a'; f?: Date} | {k: 'b'; f?: number} | {k: 'c'}>({
     title: 'Same prop, different types',
     description:
       'Members declare one optional prop with different types (Date on one, number on another, absent on a third); the prop keeps its per-member codec on every strategy.',
@@ -1001,8 +1028,16 @@ export const UNIONS = {
     getTestData: () => ({
       values: [{k: 'a', f: new Date('2024-01-01T00:00:00.000Z')}, {k: 'a'}, {k: 'b', f: 1}, {k: 'b'}, {k: 'c'}],
     }),
-  },
-  union_nested_object_unions: {
+  }),
+  union_nested_object_unions: defineSerializationCase<
+    | {
+        kind: 'text';
+        body: string;
+        style?: {type: 'plain'} | {type: 'rich'; marks: ({mark: 'bold'} | {mark: 'link'; href: string; at?: Date})[]};
+      }
+    | {kind: 'image'; src: string; caption?: {lang: string; text: string} | null}
+    | {kind: 'group'; items: ({kind: 'ref'; id: number} | {kind: 'inline'; note: string | null})[]}
+  >({
     title: 'Nested object unions',
     description:
       'Three-level nesting: a union of objects whose props hold more unions of objects (an optional style union holding an array of a mark union with an optional Date, a nullable caption object, an array of an item union with a nullable string), each level resolving its own members.',
@@ -1170,5 +1205,5 @@ export const UNIONS = {
         },
       ],
     }),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

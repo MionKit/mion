@@ -1,8 +1,9 @@
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const OTHERS = {
-  promise_jsonStringify_error: {
+export const OTHERS: Readonly<Record<string, SerializationCaseRun>> = {
+  promise_jsonStringify_error: defineSerializationCase<Promise<string>>({
     title: 'Root Promise',
     description:
       'A root `Promise<string>` is non-serializable, so the Go pipeline renders the factory as alwaysThrow and every encoder / decoder invocation throws.',
@@ -27,8 +28,8 @@ export const OTHERS = {
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  non_serializable: {
+  }),
+  non_serializable: defineSerializationCase<Int8Array>({
     title: 'Root Int8Array',
     description:
       'A root `Int8Array` is non-serializable, so the factory renders as alwaysThrow and every encoder / decoder invocation throws for JSON.',
@@ -51,8 +52,8 @@ export const OTHERS = {
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  non_serializable_interface: {
+  }),
+  non_serializable_interface: defineSerializationCase<{a: Int8Array; b: string}, {b: string}>({
     title: 'Int8Array in interface',
     description:
       'An interface member of a non-serializable type (`Int8Array`) is DROPPED, matching `DataOnly<{a: Int8Array; b: string}>` = `{b: string}`: every encoder serializes the remaining shape and the member round-trips away (a build-time `-non-data-property-dropped` Warning flags the drop). A ROOT array or tuple of them cannot drop anything and alwaysThrows; an object whose every member drops alwaysThrows too (`-all-members-skipped-root`).',
@@ -77,8 +78,8 @@ export const OTHERS = {
       reason: 'scriptc rejects Int8Array values passed through generic object types',
       version: '0.5.1',
     },
-  },
-  non_serializable_array: {
+  }),
+  non_serializable_array: defineSerializationCase<Int8Array[]>({
     title: 'Int8Array in array',
     description:
       'An array of non-serializable `Int8Array` elements renders the factory as alwaysThrow because a non-serializable element is a propagating position, so every encoder / decoder invocation throws for JSON.',
@@ -101,8 +102,8 @@ export const OTHERS = {
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  non_serializable_tuple: {
+  }),
+  non_serializable_tuple: defineSerializationCase<[Int8Array]>({
     title: 'Int8Array in tuple',
     description:
       'A tuple with a non-serializable `Int8Array` slot renders the factory as alwaysThrow because a non-serializable tuple slot is a propagating position, so every encoder / decoder invocation throws for JSON.',
@@ -125,5 +126,5 @@ export const OTHERS = {
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

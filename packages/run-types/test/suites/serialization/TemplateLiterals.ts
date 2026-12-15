@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun, SerializationData} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const TEMPLATE_LITERALS = {
-  url_string: {
+export const TEMPLATE_LITERALS: Readonly<Record<string, SerializationCaseRun>> = {
+  url_string: defineSerializationCase<`api/users/${number}`>({
     title: 'Root template literal',
     description:
       'Root template-literal type `` `api/users/${number}` `` round-trips identically through JSON as a plain string, with samples covering integer, negative, fractional, and max-safe-integer interpolations.',
@@ -28,8 +29,8 @@ export const TEMPLATE_LITERALS = {
         `api/users/${Number.MAX_SAFE_INTEGER}`,
       ],
     }),
-  },
-  url_in_object: {
+  }),
+  url_in_object: defineSerializationCase<{url: `api/user/${number}`; method: string}>({
     title: 'Template literal property',
     description:
       'Object with a template-literal-typed `url` property plus a plain `method: string` round-trips identically through JSON as plain strings.',
@@ -50,8 +51,8 @@ export const TEMPLATE_LITERALS = {
         {url: 'api/user/-7', method: 'DELETE'},
       ],
     }),
-  },
-  url_index_key: {
+  }),
+  url_index_key: defineSerializationCase<{[key: `api/${string}`]: number}>({
     title: 'Template literal index key',
     description:
       'Record whose index-signature key is a template literal `` `api/${string}` `` with `number` values round-trips as a plain key/value object through JSON, including the empty-object case.',
@@ -70,9 +71,11 @@ export const TEMPLATE_LITERALS = {
     compactDecoder: () => createJsonDecoderFn<{[key: `api/${string}`]: number}>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.record(RT.templateLiteral(['api/', TF.string()]), TF.number())),
     schemaDecoder: () => createJsonDecoderFn(RT.record(RT.templateLiteral(['api/', TF.string()]), TF.number())),
-    getTestData: () => ({values: [{}, {'api/users': 1, 'api/posts': 2}, {'api/v1/users': 7, 'api/admin': 0}]}),
-  },
-  url_index_key_with_named: {
+    getTestData: (): SerializationData<{[key: `api/${string}`]: number}> => ({
+      values: [{}, {'api/users': 1, 'api/posts': 2}, {'api/v1/users': 7, 'api/admin': 0}],
+    }),
+  }),
+  url_index_key_with_named: defineSerializationCase<{meta: string; [key: `api/${string}`]: string | number}>({
     title: 'Index key with named sibling',
     description:
       'Object combining a template-literal-keyed index signature (`` `api/${string}` `` → `string | number`) with a sibling named `meta: string` resolves to an intersection of the keyed record and an object carrying the named prop, round-tripping as a plain object through JSON.',
@@ -109,8 +112,8 @@ export const TEMPLATE_LITERALS = {
           RT.object({meta: TF.string()})
         )
       ),
-    getTestData: () => ({
+    getTestData: (): SerializationData<{meta: string; [key: `api/${string}`]: string | number}> => ({
       values: [{meta: 'a'}, {meta: 'b', 'api/users': 1}, {meta: 'c', 'api/users': 1, 'api/posts': 2}],
     }),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun, SerializationData} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const UTILITY_TYPES = {
-  awaited: {
+export const UTILITY_TYPES: Readonly<Record<string, SerializationCaseRun>> = {
+  awaited: defineSerializationCase<Awaited<Promise<{a: string; b: number; c: Date}>>>({
     title: 'Awaited',
     description:
       '`Awaited<Promise<T>>` unwraps the promise at the type level and resolves to the plain object `{a: string; b: number; c: Date}`, so the serializer sees only that resolved shape through JSON.',
@@ -23,8 +24,8 @@ export const UTILITY_TYPES = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({a: TF.string(), b: TF.number(), c: TF.date()})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({a: TF.string(), b: TF.number(), c: TF.date()})),
     getTestData: () => ({values: [{a: 'hello', b: 1, c: new Date('2000-08-06T02:13:00.000Z')}]}),
-  },
-  exclude_atomic: {
+  }),
+  exclude_atomic: defineSerializationCase<Exclude<'name' | 'age' | number, 'age'>>({
     title: 'Exclude',
     description:
       "`Exclude<'name' | 'age' | number, 'age'>` removes the `'age'` member from the atomic union, resolving to `'name' | number`, which round-trips identically through JSON.",
@@ -39,8 +40,8 @@ export const UTILITY_TYPES = {
     schemaDecoder: () =>
       createJsonDecoderFn(RT.exclude(RT.union([RT.literal('name'), RT.literal('age'), TF.number()]), RT.literal('age'))),
     getTestData: () => ({values: ['name', 3, 4]}),
-  },
-  exclude_objects: {
+  }),
+  exclude_objects: defineSerializationCase({
     title: 'Exclude objects',
     description:
       '`Exclude<Shape, Circle>` drops the `Circle` member from the object union, resolving to the `Square | Triangle` discriminated union keyed on each `kind` literal, and since all fields are plain numbers/strings the round-trip is symmetric through JSON.',
@@ -110,12 +111,12 @@ export const UTILITY_TYPES = {
       ),
     getTestData: () => ({
       values: [
-        {kind: 'square', x: 5},
-        {kind: 'triangle', x: 5, y: 10},
+        {kind: 'square' as const, x: 5},
+        {kind: 'triangle' as const, x: 5, y: 10},
       ],
     }),
-  },
-  required_properties: {
+  }),
+  required_properties: defineSerializationCase<Required<{name?: string; age?: number; createdAt?: Date}>>({
     title: 'Required',
     description:
       '`Required<{name?; age?; createdAt?: Date}>` strips optionality from every property, resolving to the all-required object `{name: string; age: number; createdAt: Date}` that the serializer then encodes as a mandatory shape through JSON.',
@@ -145,8 +146,8 @@ export const UTILITY_TYPES = {
     getTestData: () => ({
       values: [{name: 'John', age: 30, createdAt: new Date('2000-08-06T02:13:00.000Z')}],
     }),
-  },
-  extract_atomic: {
+  }),
+  extract_atomic: defineSerializationCase<Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>>({
     title: 'Extract',
     description:
       "`Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>` keeps only the members of the atomic union assignable to the second argument, resolving to `'name' | 'createdAt'`, which round-trips identically through JSON.",
@@ -176,8 +177,8 @@ export const UTILITY_TYPES = {
         )
       ),
     getTestData: () => ({values: ['name']}),
-  },
-  extract_objects: {
+  }),
+  extract_objects: defineSerializationCase({
     title: 'Extract objects',
     description:
       '`Extract<Shape, ToExtract>` keeps the object-union members assignable to `ToExtract`, dropping `Circle` to resolve the `Square | Triangle` discriminated union, and since all fields are plain numbers/strings the round-trip is symmetric through JSON.',
@@ -239,9 +240,9 @@ export const UTILITY_TYPES = {
           ])
         )
       ),
-    getTestData: () => ({values: [{kind: 'square', x: 5}]}),
-  },
-  partial_properties: {
+    getTestData: () => ({values: [{kind: 'square' as const, x: 5}]}),
+  }),
+  partial_properties: defineSerializationCase<Partial<{name: string; age: number; createdAt: Date}>>({
     title: 'Partial',
     description:
       '`Partial<{name; age; createdAt: Date}>` makes every property optional, resolving to `{name?: string; age?: number; createdAt?: Date}`, with samples covering each property in isolation plus the empty object so omitted optional slots simply do not appear on the wire.',
@@ -266,8 +267,10 @@ export const UTILITY_TYPES = {
       const createdAt = new Date('2000-08-06T02:13:00.000Z');
       return {values: [{name: 'John'}, {age: 30}, {createdAt}, {}]};
     },
-  },
-  pick_properties: {
+  }),
+  pick_properties: defineSerializationCase<
+    Pick<{name: string; age: number; createdAt: Date; email: string}, 'name' | 'createdAt'>
+  >({
     title: 'Pick',
     description:
       "`Pick<{name; age; createdAt: Date; email}, 'name' | 'createdAt'>` keeps only the selected keys, resolving to `{name: string; createdAt: Date}`, so the dropped `age`/`email` are not part of the resolved shape and never appear on the wire.",
@@ -304,8 +307,8 @@ export const UTILITY_TYPES = {
         RT.pick(RT.object({name: TF.string(), age: TF.number(), createdAt: TF.date(), email: TF.string()}), ['name', 'createdAt'])
       ),
     getTestData: () => ({values: [{name: 'John', createdAt: new Date('2000-08-06T02:13:00.000Z')}]}),
-  },
-  omit_properties: {
+  }),
+  omit_properties: defineSerializationCase<Omit<{name: string; age: number; createdAt: Date; email: string}, 'email'>>({
     title: 'Omit',
     description:
       "`Omit<{name; age; createdAt: Date; email}, 'email'>` removes the `email` key, resolving to the email-less shape `{name: string; age: number; createdAt: Date}` that the serializer sees through JSON.",
@@ -341,8 +344,8 @@ export const UTILITY_TYPES = {
         RT.omit(RT.object({name: TF.string(), age: TF.number(), createdAt: TF.date(), email: TF.string()}), ['email'])
       ),
     getTestData: () => ({values: [{name: 'John', age: 30, createdAt: new Date('2000-08-06T02:13:00.000Z')}]}),
-  },
-  record_type: {
+  }),
+  record_type: defineSerializationCase<Record<string, Date>>({
     title: 'Record',
     description:
       '`Record<string, Date>` resolves to an object with a `string` index signature whose values are Date, accepting arbitrary string keys and round-tripping each Date value, with the empty object as a boundary sample.',
@@ -358,7 +361,7 @@ export const UTILITY_TYPES = {
     // validation Object.ts string-keyed record cases using RT.record(<value>)).
     schemaEncoder: () => createJsonEncoderFn(RT.record(TF.date())),
     schemaDecoder: () => createJsonDecoderFn(RT.record(TF.date())),
-    getTestData: () => ({
+    getTestData: (): SerializationData<Record<string, Date>> => ({
       values: [
         {
           key1: new Date('2000-08-06T02:13:00.000Z'),
@@ -372,5 +375,5 @@ export const UTILITY_TYPES = {
       reason: 'scriptc crashes (SIGSEGV) on Record<string, T> encoder/decoder calls',
       version: '0.5.1',
     },
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

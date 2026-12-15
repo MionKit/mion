@@ -13,13 +13,14 @@ import * as TF from '@mionjs/run-types/formats';
 import * as TFT from '@mionjs/run-types/formats/temporal';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
 const T = (globalThis as {Temporal: typeof Temporal}).Temporal;
 
-export const DATETIME = {
+export const DATETIME: Readonly<Record<string, SerializationCaseRun>> = {
   // Duplicated from Atomic.ts so the date/time family reads as one group here too.
-  date: {
+  date: defineSerializationCase<Date>({
     title: 'date',
     description: 'Root `Date` round-trips through JSON, returning a real Date instance on decode.',
     serializeNotes: 'JSON serializes Date to an ISO string and revives it with `new Date(...)`.',
@@ -41,9 +42,9 @@ export const DATETIME = {
         new Date('1969-12-31T23:59:59.500Z'),
       ],
     }),
-  },
+  }),
 
-  instant: {
+  instant: defineSerializationCase<Temporal.Instant>({
     title: 'Temporal.Instant',
     description:
       'Root `Temporal.Instant`, an exact point on the timeline, round-trips through JSON, returning a real Instant on decode.',
@@ -59,9 +60,9 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.instant()),
     getTestData: () => ({values: [T.Instant.from('2020-01-15T10:30:00Z'), T.Instant.fromEpochMilliseconds(0)]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
+  }),
 
-  zonedDateTime: {
+  zonedDateTime: defineSerializationCase<Temporal.ZonedDateTime>({
     title: 'Temporal.ZonedDateTime',
     description:
       'Root `Temporal.ZonedDateTime`, an instant plus time zone and calendar, round-trips through JSON, returning a real ZonedDateTime on decode.',
@@ -77,9 +78,9 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.zonedDateTime()),
     getTestData: () => ({values: [T.ZonedDateTime.from('2020-01-15T10:30:00[UTC]')]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
+  }),
 
-  plainDate: {
+  plainDate: defineSerializationCase<Temporal.PlainDate>({
     title: 'Temporal.PlainDate',
     description:
       'Root `Temporal.PlainDate`, a calendar date with no time or zone, round-trips through JSON, returning a real PlainDate on decode.',
@@ -94,9 +95,9 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.plainDate()),
     getTestData: () => ({values: [T.PlainDate.from('2020-08-24'), T.PlainDate.from('1999-01-01')]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
+  }),
 
-  plainTime: {
+  plainTime: defineSerializationCase<Temporal.PlainTime>({
     title: 'Temporal.PlainTime',
     description:
       'Root `Temporal.PlainTime`, a wall-clock time with no date or zone, round-trips through JSON, returning a real PlainTime on decode.',
@@ -111,9 +112,9 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.plainTime()),
     getTestData: () => ({values: [T.PlainTime.from('19:39:09'), T.PlainTime.from('00:00:00')]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
+  }),
 
-  plainDateTime: {
+  plainDateTime: defineSerializationCase<Temporal.PlainDateTime>({
     title: 'Temporal.PlainDateTime',
     description:
       'Root `Temporal.PlainDateTime`, a date and time with no zone, round-trips through JSON, returning a real PlainDateTime on decode.',
@@ -129,9 +130,9 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.plainDateTime()),
     getTestData: () => ({values: [T.PlainDateTime.from('1995-12-07T15:00:00')]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
+  }),
 
-  plainYearMonth: {
+  plainYearMonth: defineSerializationCase<Temporal.PlainYearMonth>({
     title: 'Temporal.PlainYearMonth',
     description:
       'Root `Temporal.PlainYearMonth`, a year and month with no day, round-trips through JSON, returning a real PlainYearMonth on decode.',
@@ -146,9 +147,9 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.plainYearMonth()),
     getTestData: () => ({values: [T.PlainYearMonth.from('2020-10')]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
+  }),
 
-  plainMonthDay: {
+  plainMonthDay: defineSerializationCase<Temporal.PlainMonthDay>({
     title: 'Temporal.PlainMonthDay',
     description:
       'Root `Temporal.PlainMonthDay`, a month and day with no year, round-trips through JSON, returning a real PlainMonthDay on decode.',
@@ -163,9 +164,9 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.plainMonthDay()),
     getTestData: () => ({values: [T.PlainMonthDay.from('07-14')]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
+  }),
 
-  duration: {
+  duration: defineSerializationCase<Temporal.Duration>({
     title: 'Temporal.Duration',
     description:
       'Root `Temporal.Duration`, a length of time rather than a point, round-trips through JSON, returning a real Duration on decode.',
@@ -181,5 +182,5 @@ export const DATETIME = {
     schemaDecoder: () => createJsonDecoderFn(TFT.duration()),
     getTestData: () => ({values: [T.Duration.from('P1Y2M10DT2H30M'), T.Duration.from('PT0S')]}),
     scriptc: {skip: 'no-compile', reason: 'scriptc has no Temporal global', version: '0.5.1'},
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

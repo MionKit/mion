@@ -2,22 +2,14 @@
 // NumberFormat: the brand must never change what goes on the wire.
 import {describe, it} from 'vitest';
 import {CURRENCY} from './Currency.ts';
-import {
-  assertMutateMutateRoundTrip,
-  assertMutateCloneRoundTrip,
-  assertCloneMutateRoundTrip,
-  assertCloneCloneRoundTrip,
-  assertCompactRoundTrip,
-  assertSchemaJsonRoundTrip,
-} from '../../util/serializationAsserts.ts';
 
 describe('format-serialization / Currency', () => {
   for (const c of Object.values(CURRENCY)) {
-    it(`mutate - mutate - ${c.title}`, () => assertMutateMutateRoundTrip(c));
-    it(`mutate - clone - ${c.title}`, () => assertMutateCloneRoundTrip(c));
-    it(`clone - mutate - ${c.title}`, () => assertCloneMutateRoundTrip(c));
-    it(`clone - clone - ${c.title}`, () => assertCloneCloneRoundTrip(c));
-    it(`compact - ${c.title}`, () => assertCompactRoundTrip(c));
-    it(`schema - json - ${c.title}`, () => assertSchemaJsonRoundTrip(c));
+    it(`mutate - mutate - ${c.title}`, () => c.mutateMutate());
+    it(`mutate - clone - ${c.title}`, () => c.mutateClone());
+    it(`clone - mutate - ${c.title}`, () => c.cloneMutate());
+    it(`clone - clone - ${c.title}`, () => c.cloneClone());
+    it(`compact - ${c.title}`, () => c.compact());
+    it(`schema - json - ${c.title}`, () => c.schemaJson());
   }
 });

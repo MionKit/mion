@@ -23,7 +23,7 @@ function isOpaqueHandle(value: object): boolean {
  *  Functions and opaque handles are excluded (pass-through by contract);
  *  everything else object-typed counts — sharing any of them between input
  *  and clone would leak mutations across. **/
-// Walks values of any shape: no static form, so it stays dynamic on purpose.
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
 // oxfmt-ignore
 function collectMutableRefs(value: unknown, out: Set<object>, seen: Set<object>): void { // scriptc-allow SC6107
   if (value === null || typeof value !== 'object') return;
@@ -66,7 +66,7 @@ export function assertNoSharedMutableRefs(input: unknown, out: unknown): void {
   }
 }
 
-// Reads the prototype of any value: no static form, so it stays dynamic on purpose.
+// scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
 // oxfmt-ignore
 function assertSamePrototype(out: object, input: object): void { // scriptc-allow SC6107
   // Booleans, not `toBeInstanceOf(Date)`: a class handed to the runner's untyped param runs dynamic under scriptc.
@@ -119,6 +119,18 @@ export function defineCloneCase<T>(c: CloningCase<T>): CloningCaseRun {
     scriptc: c.scriptc,
     run: () => {
       assertCloneCase<T>(c);
+    },
+  };
+}
+
+/** `defineCloneCase` for a `never` case. scriptc never-forwarded-by-generic: a generic cannot forward a `never`-typed
+ *  case to another generic, so this one is not generic. **/
+export function defineNeverCloneCase(c: CloningCase<never>): CloningCaseRun {
+  return {
+    title: c.title,
+    scriptc: c.scriptc,
+    run: () => {
+      assertCloneCase<never>(c);
     },
   };
 }

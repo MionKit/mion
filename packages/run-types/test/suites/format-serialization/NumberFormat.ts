@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 import '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 
-export const NUMBER_FORMAT = {
-  number_integer: {
+export const NUMBER_FORMAT: Readonly<Record<string, SerializationCaseRun>> = {
+  number_integer: defineSerializationCase<TF.Integer>({
     title: 'Integer',
     description:
       'JSON (de)serialization of TF.Integer (number branded {integer:true}, no min/max); JSON writes the plain number, with samples including MAX_SAFE_INTEGER / MIN_SAFE_INTEGER.',
@@ -17,8 +18,8 @@ export const NUMBER_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.integer()),
     schemaDecoder: () => createJsonDecoderFn(TF.integer()),
     getTestData: () => ({values: [10, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]}),
-  },
-  number_float: {
+  }),
+  number_float: defineSerializationCase<TF.Float>({
     title: 'Float',
     description:
       'JSON (de)serialization of TF.Float (number branded {float:true}); JSON writes the plain number, with samples including a negative and an exponent literal (1.23e10).',
@@ -31,5 +32,5 @@ export const NUMBER_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.float()),
     schemaDecoder: () => createJsonDecoderFn(TF.float()),
     getTestData: () => ({values: [10.5, -3.14, 1.23e10]}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

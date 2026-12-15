@@ -63,8 +63,14 @@
     "capability": "CastsBrandedStringReads",
     "scope": "typed",
     "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020), and a value of it does not compile under --strict (SC2006).",
-    "sites": ["packages/run-types/test/features/scriptcStrictFastPath.test.ts"],
-    "pins": ["scripts/core/scriptc-suites.mjs:parse/Atomic"],
+    "sites": [
+      "packages/run-types/test/features/scriptcStrictFastPath.test.ts",
+      "packages/run-types/test/suites/format-serialization/StringFormat.ts"
+    ],
+    "pins": [
+      "scripts/core/scriptc-suites.mjs:parse/Atomic",
+      "scripts/core/scriptc-suites.mjs:format-serialization/StringFormat"
+    ],
     "guide": "A string format with a tuple parameter (like `mockSamples`) has no string methods, and `.length` on an array property whose items hold one fails with `SC2020`."
   },
   {
@@ -152,8 +158,10 @@
     "why": "A tuple type with an optional or rest element cannot hold a value (SC2001), so a decoded one stays untyped.",
     "sites": [
       "packages/rpc-router/src/middlewares/fetchMetadata.ts",
-      "packages/rpc-client/src/middlewares/fetchMetadata.ts"
+      "packages/rpc-client/src/middlewares/fetchMetadata.ts",
+      "packages/run-types/test/suites/serialization/Functions.ts"
     ],
+    "pins": ["scripts/core/scriptc-suites.mjs:serialization/Functions"],
     "guide": "A tuple type with an optional or rest element does not compile as a typed value (`SC2001`), and a typed `JSON.parse` never checks a spread tuple."
   },
   {
@@ -223,8 +231,43 @@
     "id": "never-forwarded-by-generic",
     "bug": 22,
     "scope": "scriptc",
-    "why": "A generic function forwarding a record instantiated with `never` to another generic does not compile (SC2002): `never` lowers as `number` in a parameter and `void` in a return. The `never` clone case calls its assert directly instead of through `defineCloneCase`.",
-    "sites": ["packages/run-types/test/suites/cloning/Atomic.ts"]
+    "why": "A generic function forwarding a record instantiated with `never` to another generic does not compile (SC2002): `never` lowers as `number` in a parameter and `void` in a return. The suites build a `never` case through a non-generic define helper.",
+    "sites": ["packages/run-types/test/util/cloningAsserts.ts", "packages/run-types/test/util/serializationAsserts.ts"]
+  },
+  {
+    "id": "generic-walk-narrowed-member",
+    "bug": 23,
+    "scope": "scriptc",
+    "why": "A generic value walker instantiated with a primitive does not compile (SC2020): a member read after `Array.isArray` narrows a `T` has no lowering, and `--strict` refuses every other instantiation as dynamic tier. The test helpers that walk values of any shape (deep equal, round-trip clone, ref walk, snapshot) carry `scriptc-allow SC6107` marks naming this bug; their callers stay typed.",
+    "sites": [
+      "packages/run-types/test/util/cloningAsserts.ts",
+      "packages/run-types/test/util/equalsHelpers.ts",
+      "packages/run-types/test/util/serializationAsserts.ts"
+    ]
+  },
+  {
+    "id": "generic-object-method-dynamic",
+    "bug": 24,
+    "scope": "scriptc",
+    "why": "A generic method of an object literal compiles to the dynamic tier, which --strict refuses (SC6107); the same body as a generic function or a generic class method compiles statically. Nothing works around it: the suites build their cases with generic functions."
+  },
+  {
+    "id": "structured-clone-typed-collection",
+    "bug": 25,
+    "scope": "scriptc",
+    "why": "`structuredClone` of a typed Set or Map of objects repeats its first element in every slot. The serialization suites' no-mutation snapshot copies collections and the plain objects holding them member by member.",
+    "sites": ["packages/run-types/test/util/serializationAsserts.ts"]
+  },
+  {
+    "id": "object-create-class-instance",
+    "bug": 26,
+    "scope": "scriptc",
+    "why": "An object made by `Object.create` from a class prototype is refused as an instance of the class (`expected <Class> at $, got object`). The class cloner rebuilds instances that way, so the cloning suites skip running their class cases.",
+    "sites": [
+      "packages/run-types/test/suites/cloning/Objects.ts",
+      "packages/run-types/test/suites/cloning/LargeObjects.ts"
+    ],
+    "pins": ["scripts/core/scriptc-suites.mjs:cloning/Objects", "scripts/core/scriptc-suites.mjs:cloning/LargeObjects"]
   },
   {
     "id": "typed-entry-copy",

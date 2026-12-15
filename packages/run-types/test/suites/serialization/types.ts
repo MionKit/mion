@@ -8,7 +8,9 @@ export type SchemaThunk<F> = (() => F) | 'not-supported';
 
 /** One case in the JSON serialization suite. Mirrors the `SingleTest`
  *  shape but with our marker-based thunks in place of the raw RunType. **/
-export interface SerializationCase {
+/** `D` is what the decoders build: `DataOnly<T>`, spelled out where it differs from `T` (a dropped member or method).
+ *  A separate parameter, not `DataOnly<T>` here: scriptc cannot lower that conditional type inside a generic. **/
+export interface SerializationCase<T, D = T> {
   title: string;
   description?: string;
 
@@ -20,18 +22,18 @@ export interface SerializationCase {
   serializeNotes?: string | string[];
 
   /** One thunk per strategy, named for it; only `mutateEncoder` + `mutateDecoder` keeps undeclared keys. **/
-  cloneEncoder: () => JsonEncoderFn<any>;
-  mutateEncoder: () => JsonEncoderFn<any>;
-  compactEncoder: () => JsonEncoderFn<any>;
+  cloneEncoder: () => JsonEncoderFn<T>;
+  mutateEncoder: () => JsonEncoderFn<T>;
+  compactEncoder: () => JsonEncoderFn<T>;
 
   /** `cloneDecoder` drops undeclared keys; `mutateDecoder` passes them through untouched. **/
-  cloneDecoder: () => JsonDecoderFn;
-  mutateDecoder: () => JsonDecoderFn;
+  cloneDecoder: () => JsonDecoderFn<D>;
+  mutateDecoder: () => JsonDecoderFn<D>;
 
   /** Decoder for the `compact` (positional-array) wire — `createJsonDecoderFn<T>(undefined,
    *  {strategy: 'compact'})`. Rebuilds the keyed object from positions. Pairs ONLY
    *  with `compactEncoder`; round-trips strip undeclared keys (shape-derived). **/
-  compactDecoder: () => JsonDecoderFn;
+  compactDecoder: () => JsonDecoderFn<D>;
 
   /** Sample values to round-trip via the **mutate** path
    *  (`prepareForJson + JSON.stringify` / `JSON.parse + restoreFromJsonMutate`).
@@ -49,10 +51,10 @@ export interface SerializationCase {
    *  symbol-keyed extras, etc.
    *
    *  Mirrors the `getTestData` shape. **/
-  getTestData: () => {values: unknown[]; deserializedValues?: unknown[]};
+  getTestData: () => SerializationData<T>;
 
   /** Test data for the paths that strip extras; set only when stripping changes the result. **/
-  getTestDataForStringify?: () => {values: unknown[]; deserializedValues?: unknown[]};
+  getTestDataForStringify?: () => SerializationData<T>;
 
   /** Broad types (any / unknown / object) where the round-trip is
    *  best-effort via JSON. The adapter weakens the assertion: succeed
@@ -94,9 +96,33 @@ export interface SerializationCase {
   /** Value-first variants (`createJsonEncoderFn(rt)`), the JSON pair on the default clone strategy. Each thunk builds
    *  its `RT.*` model inline BY DESIGN, staying self-contained for benchmarks, code extraction and doc-gen.
    *  REQUIRED: a thunk, or `'not-supported'` when no `RT.*` builder can express it (say why in `serializeNotes`). **/
-  schemaEncoder: SchemaThunk<JsonEncoderFn<any>>;
-  schemaDecoder: SchemaThunk<JsonDecoderFn>;
+  schemaEncoder: SchemaThunk<JsonEncoderFn<T>>;
+  schemaDecoder: SchemaThunk<JsonDecoderFn<D>>;
 
   /** Native scriptc build/run skip metadata (only for real scriptc limits). **/
   scriptc?: ScriptcSkip;
+}
+
+/** A data builder whose literal holds index-signature records annotates its return with this: TS widens such an
+ *  array literal to a union that no longer fits the record type. `deserializedValues` may differ in shape from `T`
+ *  (a class decodes to a plain object), so it stays untyped: the comparison normalizes both sides. **/
+export interface SerializationData<T> {
+  values: T[];
+  deserializedValues?: unknown[];
+}
+
+/** A case with its asserts bound while `T` is known: a table of them loops under one type, typed end to end.
+ *  `source` is the case itself, for the Node-only benchmark tools that read its thunks. **/
+export interface SerializationCaseRun {
+  title: string;
+  scriptc?: ScriptcSkip;
+  source: object;
+  mutateMutate: () => void;
+  mutateClone: () => void;
+  cloneMutate: () => void;
+  cloneClone: () => void;
+  compact: () => void;
+  schemaJson: () => void;
+  /** Value-first schema encoder output equals the type-first one (id-integrity suite). **/
+  idIntegrity: () => void;
 }

@@ -1,10 +1,12 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
+import {untyped} from '../../util/untyped.ts';
 
-export const EXTRA_PARAMS = {
-  extras_passthrough_compatible: {
+export const EXTRA_PARAMS: Readonly<Record<string, SerializationCaseRun>> = {
+  extras_passthrough_compatible: defineSerializationCase<{declared: string}>({
     title: 'JSON-compatible extra',
     description:
       'Extra `extra: "hello"` is JSON-encodable, so the unsafe path round-trips it intact (prepareForJson never visits it and JSON.stringify keeps it) while the safe path strips it before serialise, leaving only the declared key.',
@@ -17,16 +19,16 @@ export const EXTRA_PARAMS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({declared: TF.string()})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({declared: TF.string()})),
     getTestData: () => ({
-      values: [{declared: 'x', extra: 'hello'}],
+      values: [untyped({declared: 'x', extra: 'hello'})],
       // Unsafe: extra preserved through round-trip.
     }),
     getTestDataForStringify: () => ({
-      values: [{declared: 'x', extra: 'hello'}],
+      values: [untyped({declared: 'x', extra: 'hello'})],
       deserializedValues: [{declared: 'x'}],
     }),
-  },
+  }),
 
-  extras_throws_bigint: {
+  extras_throws_bigint: defineSerializationCase<{declared: string}>({
     title: 'Bigint extra',
     description:
       'Extra `extra: 123n` is not JSON-encodable, so the unsafe path throws at JSON.stringify (prepareForJson never visits the bigint) while the safe path strips the extra via stripUnknownKeys before serialise, leaving the clean declared-only shape.',
@@ -39,14 +41,14 @@ export const EXTRA_PARAMS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({declared: TF.string()})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({declared: TF.string()})),
     jsonStringifyThrows: true,
-    getTestData: () => ({values: [{declared: 'x', extra: 123n}]}),
+    getTestData: () => ({values: [untyped({declared: 'x', extra: 123n})]}),
     getTestDataForStringify: () => ({
-      values: [{declared: 'x', extra: 123n}],
+      values: [untyped({declared: 'x', extra: 123n})],
       deserializedValues: [{declared: 'x'}],
     }),
-  },
+  }),
 
-  extras_dropped_symbol: {
+  extras_dropped_symbol: defineSerializationCase<{declared: string}>({
     title: 'Symbol-valued extra',
     description:
       'Extra `sym: Symbol("x")` is silently dropped by JSON.stringify per ECMAScript spec, so both paths produce declared-only output via different mechanisms (unsafe preserves it then stringify drops it; safe strips it before stringify).',
@@ -59,14 +61,14 @@ export const EXTRA_PARAMS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({declared: TF.string()})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({declared: TF.string()})),
     getTestData: () => ({
-      values: [{declared: 'x', sym: Symbol('extra')}],
+      values: [untyped({declared: 'x', sym: Symbol('extra')})],
       // JSON.stringify drops the symbol — restored shape has no `sym`.
       deserializedValues: [{declared: 'x'}],
     }),
     // Safe path produces the same output; no override needed.
-  },
+  }),
 
-  extras_dropped_function: {
+  extras_dropped_function: defineSerializationCase<{declared: string}>({
     title: 'Function-valued extra',
     description:
       'Extra `fn: () => 0` is silently dropped by JSON.stringify (function-valued props serialise to undefined and the key is omitted), so both paths produce declared-only output — strip removes the function on the safe path and JSON.stringify drops it on the unsafe path.',
@@ -79,13 +81,13 @@ export const EXTRA_PARAMS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({declared: TF.string()})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({declared: TF.string()})),
     getTestData: () => ({
-      values: [{declared: 'x', fn: () => 0}],
+      values: [untyped({declared: 'x', fn: () => 0})],
       deserializedValues: [{declared: 'x'}],
     }),
     // Safe path produces the same output; no override needed.
-  },
+  }),
 
-  extras_inside_atomic_union_member: {
+  extras_inside_atomic_union_member: defineSerializationCase<{declared: string}[] | number>({
     title: 'Extra inside a union member',
     description:
       'Extra `extra: "hello"` sits on the object inside the array member of `{declared: string}[] | number`: the unsafe path round-trips it intact, clone and compact strip it before serialise, and the clone decoder drops it when a caller sends it.',
@@ -98,16 +100,16 @@ export const EXTRA_PARAMS = {
     schemaEncoder: () => createJsonEncoderFn(RT.union([RT.array(RT.object({declared: TF.string()})), TF.number()])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([RT.array(RT.object({declared: TF.string()})), TF.number()])),
     getTestData: () => ({
-      values: [[{declared: 'x', extra: 'hello'}]],
+      values: [untyped([{declared: 'x', extra: 'hello'}])],
       // Unsafe: extra preserved through round-trip.
     }),
     getTestDataForStringify: () => ({
-      values: [[{declared: 'x', extra: 'hello'}]],
+      values: [untyped([{declared: 'x', extra: 'hello'}])],
       deserializedValues: [[{declared: 'x'}]],
     }),
-  },
+  }),
 
-  extras_inside_tuple_slot: {
+  extras_inside_tuple_slot: defineSerializationCase<[{declared: string}, number]>({
     title: 'Extra inside a tuple slot',
     description:
       'Extra `extra: "hello"` sits on the object in the first slot of `[{declared: string}, number]`: the unsafe path round-trips it intact, clone and compact strip it before serialise, and the clone decoder drops it when a caller sends it.',
@@ -120,16 +122,16 @@ export const EXTRA_PARAMS = {
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({required: [RT.object({declared: TF.string()}), TF.number()]})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [RT.object({declared: TF.string()}), TF.number()]})),
     getTestData: () => ({
-      values: [[{declared: 'x', extra: 'hello'}, 2]],
+      values: [untyped([{declared: 'x', extra: 'hello'}, 2])],
       // Unsafe: extra preserved through round-trip.
     }),
     getTestDataForStringify: () => ({
-      values: [[{declared: 'x', extra: 'hello'}, 2]],
+      values: [untyped([{declared: 'x', extra: 'hello'}, 2])],
       deserializedValues: [[{declared: 'x'}, 2]],
     }),
-  },
+  }),
 
-  nested_extras_in_declared_child: {
+  nested_extras_in_declared_child: defineSerializationCase<{outer: {declared: string}}>({
     title: 'Nested extra',
     description:
       'Extra `outer.extra` sits inside a declared `outer: {declared: string}` composite, confirming the extras semantic recurses through declared composites where unsafe preserves the nested extra and safe strips it.',
@@ -142,12 +144,12 @@ export const EXTRA_PARAMS = {
     schemaEncoder: () => createJsonEncoderFn(RT.object({outer: RT.object({declared: TF.string()})})),
     schemaDecoder: () => createJsonDecoderFn(RT.object({outer: RT.object({declared: TF.string()})})),
     getTestData: () => ({
-      values: [{outer: {declared: 'x', extra: 'y'}}],
+      values: [untyped({outer: {declared: 'x', extra: 'y'}})],
       // Unsafe: nested extra preserved.
     }),
     getTestDataForStringify: () => ({
-      values: [{outer: {declared: 'x', extra: 'y'}}],
+      values: [untyped({outer: {declared: 'x', extra: 'y'}})],
       deserializedValues: [{outer: {declared: 'x'}}],
     }),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

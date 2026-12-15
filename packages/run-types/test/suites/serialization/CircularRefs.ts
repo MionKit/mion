@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const CIRCULAR_REFS = {
-  circular_types: {
+export const CIRCULAR_REFS: Readonly<Record<string, SerializationCaseRun>> = {
+  circular_types: defineSerializationCase({
     title: 'Circular object',
     description:
       'Self-referential `{name: string; child?: CircularObject}` (a node with an optional child of its own type) exercises recursive object walking and the value-first `RT.circular` builder, with samples nesting one level deep.',
@@ -35,8 +36,8 @@ export const CIRCULAR_REFS = {
     schemaEncoder: () => createJsonEncoderFn(RT.circular(RT.object({name: TF.string(), child: RT.optional(RT.self())}))),
     schemaDecoder: () => createJsonDecoderFn(RT.circular(RT.object({name: TF.string(), child: RT.optional(RT.self())}))),
     getTestData: () => ({values: [{name: 'hello', child: {name: 'world'}}]}),
-  },
-  circular_union_array: {
+  }),
+  circular_union_array: defineSerializationCase({
     title: 'Circular union array',
     description:
       'Recursive `type CuArray = (CuArray | Date | number | string)[]` is an array whose elements are itself, Date, number, or string, exercising a recursive union element with a mix of scalar and Date members nested several levels deep.',
@@ -83,8 +84,8 @@ export const CIRCULAR_REFS = {
         ],
       };
     },
-  },
-  circular_tuple: {
+  }),
+  circular_tuple: defineSerializationCase({
     title: 'Circular tuple',
     description:
       'Recursive `interface CircularTuple { list: [bigint, CircularTuple?] }` is an object holding a tuple of a bigint and an optional self, exercising an object-to-tuple recursion cycle.',
@@ -135,11 +136,19 @@ export const CIRCULAR_REFS = {
       createJsonEncoderFn(RT.circular(RT.object({list: RT.tuple({required: [TF.bigInt()], optional: [RT.self()]})}))),
     schemaDecoder: () =>
       createJsonDecoderFn(RT.circular(RT.object({list: RT.tuple({required: [TF.bigInt()], optional: [RT.self()]})}))),
-    getTestData: () => ({
-      values: [{list: [1n, {list: [2n, {list: [3n, {list: [4n]}]}]}]}, {list: [1n, {list: [2n]}]}, {list: [1n]}],
-    }),
-  },
-  circular_index: {
+    getTestData: () => {
+      interface CircularTuple {
+        list: [bigint, CircularTuple?];
+      }
+      const values: CircularTuple[] = [
+        {list: [1n, {list: [2n, {list: [3n, {list: [4n]}]}]}]},
+        {list: [1n, {list: [2n]}]},
+        {list: [1n]},
+      ];
+      return {values};
+    },
+  }),
+  circular_index: defineSerializationCase({
     title: 'Circular index',
     description:
       'Recursive `interface CircularIndex { index: {[key: string]: CircularIndex} }` is a node whose `index` is a record of further nodes, exercising an object-to-record recursion cycle, with samples nesting several levels and bottoming out in an empty record.',
@@ -181,11 +190,15 @@ export const CIRCULAR_REFS = {
     },
     schemaEncoder: () => createJsonEncoderFn(RT.circular(RT.object({index: RT.record(RT.self())}))),
     schemaDecoder: () => createJsonDecoderFn(RT.circular(RT.object({index: RT.record(RT.self())}))),
-    getTestData: () => ({
-      values: [{index: {a: {index: {b: {index: {}}}}}}, {index: {a: {index: {}}}}, {index: {}}],
-    }),
-  },
-  circular_deep: {
+    getTestData: () => {
+      interface CircularIndex {
+        index: {[key: string]: CircularIndex};
+      }
+      const values: CircularIndex[] = [{index: {a: {index: {b: {index: {}}}}}}, {index: {a: {index: {}}}}, {index: {}}];
+      return {values};
+    },
+  }),
+  circular_deep: defineSerializationCase({
     title: 'Circular deep',
     description:
       'Recursive `interface CircularDeep { deep1: {deep2: {deep3: {deep4?: CircularDeep}}} }` places the self-reference four plain-object levels down behind an optional `deep4`, exercising a recursion cycle that only re-enters after deep nesting.',
@@ -236,8 +249,8 @@ export const CIRCULAR_REFS = {
     getTestData: () => ({
       values: [{deep1: {deep2: {deep3: {deep4: {deep1: {deep2: {deep3: {}}}}}}}}, {deep1: {deep2: {deep3: {}}}}],
     }),
-  },
-  circular_tuple_complex: {
+  }),
+  circular_tuple_complex: defineSerializationCase({
     title: 'Root circular tuple',
     description:
       'ROOT-level recursive tuple `type CircularTupleComplex = [bigint, CircularTupleComplex?]` is a tuple of a bigint and an optional self where each bigint slot JSON-encodes to a decimal string and the optional tail recurses, with samples nesting several levels deep.',
@@ -273,9 +286,13 @@ export const CIRCULAR_REFS = {
     // value-first by circular_tuple. Mirrors validation TUPLE.tuple_circular.
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
-    getTestData: () => ({values: [[1n, [2n, [3n, [4n]]]], [1n, [2n]], [1n]]}),
-  },
-  object_with_circular_array: {
+    getTestData: () => {
+      type CircularTupleComplex = [bigint, CircularTupleComplex?];
+      const values: CircularTupleComplex[] = [[1n, [2n, [3n, [4n]]]], [1n, [2n]], [1n]];
+      return {values};
+    },
+  }),
+  object_with_circular_array: defineSerializationCase({
     title: 'Object with circular array',
     description:
       'Recursive `{a: string; deep?: {b: string; c: number}; d?: ObjCircularArr[]}` is an object with a scalar, an optional plain nested object, and an optional array of itself, exercising an object-to-array-of-self recursion cycle alongside non-recursive sibling props.',
@@ -366,5 +383,5 @@ export const CIRCULAR_REFS = {
         },
       ],
     }),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

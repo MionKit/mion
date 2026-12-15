@@ -1,10 +1,22 @@
 import * as TF from '@mionjs/run-types/formats';
-import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn, type JsonDecoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun, SerializationData} from './types.ts';
+import {defineThrowingSerializationCase, defineSerializationCase} from '../../util/serializationAsserts.ts';
+import {untyped} from '../../util/untyped.ts';
 
-export const ATOMIC = {
-  string: {
+/** A type a case declares outside its thunks: an enum is nominal, so a copy per thunk would be a different type
+ *  each, and the case could not name one `T`. **/
+enum Color {
+  Red = 'red',
+  Green = 'green',
+  Blue = 'blue',
+}
+/** Same for a unique symbol: each `Symbol()` is its own type. **/
+const sym = Symbol('hello');
+
+export const ATOMIC: Readonly<Record<string, SerializationCaseRun>> = {
+  string: defineSerializationCase<string>({
     title: 'string',
     description:
       'Root `string` round-trips identically through JSON; samples cover empty strings and multi-byte UTF-8 (CJK, Arabic, Cyrillic, emoji) to exercise byte-offset handling.',
@@ -17,8 +29,8 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(TF.string()),
     schemaDecoder: () => createJsonDecoderFn(TF.string()),
     getTestData: () => ({values: ['hello', '', 'world', '', '你好', 'مرحبا', 'Здравствуйте', '🌍🚀✨']}),
-  },
-  number: {
+  }),
+  number: defineSerializationCase<number>({
     title: 'number',
     description:
       'Root `number` round-trips through JSON; samples span integers, negatives, fractions, the 2**31 boundary, and the JS safe-integer / min / max extremes.',
@@ -46,8 +58,8 @@ export const ATOMIC = {
         Number.MAX_VALUE,
       ],
     }),
-  },
-  number_not_supported: {
+  }),
+  number_not_supported: defineSerializationCase<number>({
     title: 'number edge cases',
     description: 'Infinity / NaN are not supported by all protocols and do not survive JSON encoding, becoming null on restore.',
     serializeNotes: ['JSON.stringify maps Infinity / -Infinity / NaN to null, so the clone / mutate paths restore null.'],
@@ -65,8 +77,8 @@ export const ATOMIC = {
       deserializedValues: [null, null, null],
     }),
     scriptc: {skip: 'no-run', reason: 'scriptc throws on a wrong shape at decode', version: '0.5.1'},
-  },
-  regexp: {
+  }),
+  regexp: defineSerializationCase<RegExp>({
     title: 'regexp',
     description:
       'A RegExp is not data: a pattern is code the receiver would run. At a root position every serialization family renders an alwaysThrow factory (json-prepare-non-data-root and friends), like a function.',
@@ -90,8 +102,8 @@ export const ATOMIC = {
     schemaDecoder: () => createJsonDecoderFn(RT.regexp()),
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  bigint: {
+  }),
+  bigint: defineSerializationCase<bigint>({
     title: 'bigint',
     description: 'Root `bigint` round-trips through JSON; bigint is not natively JSON-encodable so a transform applies.',
     serializeNotes: ['JSON encodes bigint to a decimal string and rebuilds it with `BigInt(...)` on decode.'],
@@ -106,8 +118,8 @@ export const ATOMIC = {
     // Span zero, negative, and a value beyond 64 bits / Number.MAX_SAFE_INTEGER
     // to exercise the decimal-string transform across magnitudes and signs.
     getTestData: () => ({values: [1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n]}),
-  },
-  boolean: {
+  }),
+  boolean: defineSerializationCase<boolean>({
     title: 'boolean',
     description: 'Root `boolean` round-trips identically through JSON; no transform is needed.',
     mutateEncoder: () => createJsonEncoderFn<boolean>(undefined, {strategy: 'mutate'}),
@@ -119,8 +131,8 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.boolean()),
     schemaDecoder: () => createJsonDecoderFn(RT.boolean()),
     getTestData: () => ({values: [true, false]}),
-  },
-  any: {
+  }),
+  any: defineSerializationCase<any>({
     scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any',
     description:
@@ -137,8 +149,8 @@ export const ATOMIC = {
     schemaDecoder: () => createJsonDecoderFn(RT.any()),
     roundTripBestEffort: true,
     getTestData: () => ({values: [42, 'hello', true, null, 0, -1, 1.1, {a: 1, b: 2}, [1, 2, 3, null]]}),
-  },
-  not_supported_any: {
+  }),
+  not_supported_any: defineSerializationCase<any>({
     scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any edge cases',
     description:
@@ -155,8 +167,8 @@ export const ATOMIC = {
     schemaDecoder: () => createJsonDecoderFn(RT.any()),
     roundTripBestEffort: true,
     getTestData: () => ({values: [undefined, [undefined, 123, null], new Date('2000-08-06T02:13:00.000Z'), BigInt(1)]}),
-  },
-  null: {
+  }),
+  null: defineSerializationCase<null>({
     title: 'null',
     description: 'Root `null` literal round-trips identically through JSON.',
     mutateEncoder: () => createJsonEncoderFn<null>(undefined, {strategy: 'mutate'}),
@@ -168,8 +180,8 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.literal(null)),
     schemaDecoder: () => createJsonDecoderFn(RT.literal(null)),
     getTestData: () => ({values: [null]}),
-  },
-  undefined: {
+  }),
+  undefined: defineSerializationCase<undefined>({
     title: 'undefined',
     description: 'Root `undefined` literal round-trips through JSON.',
     serializeNotes:
@@ -183,8 +195,8 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.literal(undefined)),
     schemaDecoder: () => createJsonDecoderFn(RT.literal(undefined)),
     getTestData: () => ({values: [undefined]}),
-  },
-  date: {
+  }),
+  date: defineSerializationCase<Date>({
     title: 'date',
     description: 'Root `Date` round-trips through JSON, returning a real Date instance on decode.',
     serializeNotes: 'JSON serializes Date to an ISO string and revives it with `new Date(...)`.',
@@ -205,8 +217,8 @@ export const ATOMIC = {
         new Date('1969-12-31T23:59:59.500Z'),
       ],
     }),
-  },
-  url: {
+  }),
+  url: defineSerializationCase<URL>({
     title: 'URL',
     description: 'Root `URL` round-trips through JSON, returning a real URL instance on decode.',
     serializeNotes: 'JSON serializes a URL to its href string and revives it with `new URL(...)`.',
@@ -229,8 +241,8 @@ export const ATOMIC = {
       ],
     }),
     scriptc: {skip: 'no-compile', reason: 'URL is not supported in scriptc', version: '0.5.1'},
-  },
-  enum_color: {
+  }),
+  enum_color: defineSerializationCase<Color>({
     title: 'enum',
     description:
       'String enum `Color` round-trips through JSON as its underlying string values; samples encode the `red` / `green` members.',
@@ -240,68 +252,23 @@ export const ATOMIC = {
     // `<Color>` is the named `KindEnum`. Same wire output, but structurally
     // distinct ids by design — so the serializer id-integrity check is skipped.
     idDivergent: true,
-    mutateEncoder: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return createJsonEncoderFn<Color>(undefined, {strategy: 'mutate'});
-    },
-    cloneEncoder: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return createJsonEncoderFn<Color>(undefined, {strategy: 'clone'});
-    },
-    compactEncoder: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return createJsonEncoderFn<Color>(undefined, {strategy: 'compact'});
-    },
-    cloneDecoder: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return createJsonDecoderFn<Color>();
-    },
-    mutateDecoder: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return createJsonDecoderFn<Color>(undefined, {strategy: 'mutate'});
-    },
-    compactDecoder: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return createJsonDecoderFn<Color>(undefined, {strategy: 'compact'});
-    },
+    mutateEncoder: () => createJsonEncoderFn<Color>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () => createJsonEncoderFn<Color>(undefined, {strategy: 'clone'}),
+    compactEncoder: () => createJsonEncoderFn<Color>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<Color>(),
+    mutateDecoder: () => createJsonDecoderFn<Color>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () => createJsonDecoderFn<Color>(undefined, {strategy: 'compact'}),
     // Value-first enum via the enum-like RECORD form (self-contained per thunk):
     // `RT.enum({...})` carries the value-union, same as the string-literal union.
     schemaEncoder: () => createJsonEncoderFn(RT.enum({Red: 'red', Green: 'green', Blue: 'blue'})),
-    schemaDecoder: () => createJsonDecoderFn(RT.enum({Red: 'red', Green: 'green', Blue: 'blue'})),
-    getTestData: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return {values: [Color.Red, Color.Green]};
+    // `RT.enum` decodes the value-union; each value is a `Color` member, so the narrowing cast is exact.
+    schemaDecoder: (): JsonDecoderFn<Color> => {
+      const decode = createJsonDecoderFn(RT.enum({Red: 'red', Green: 'green', Blue: 'blue'}));
+      return (serialized) => decode(serialized) as Color;
     },
-  },
-  symbol: {
+    getTestData: () => ({values: [Color.Red, Color.Green]}),
+  }),
+  symbol: defineSerializationCase<symbol>({
     title: 'symbol',
     description:
       'symbol at root is unsupported because identity does not survive a JSON round-trip, so the factory is rendered as alwaysThrow.',
@@ -325,8 +292,8 @@ export const ATOMIC = {
     schemaDecoder: () => createJsonDecoderFn(RT.symbol()),
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  object: {
+  }),
+  object: defineSerializationCase<object>({
     title: 'object',
     description:
       'The TS `object` primitive (any non-primitive) is serialized best-effort via raw JSON with no per-kind transform; samples cover a plain object and null.',
@@ -345,9 +312,9 @@ export const ATOMIC = {
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
     roundTripBestEffort: true,
-    getTestData: () => ({values: [{a: 42, b: 'hello'}, null]}),
-  },
-  void: {
+    getTestData: (): SerializationData<object> => ({values: [{a: 42, b: 'hello'}, untyped(null)]}),
+  }),
+  void: defineSerializationCase<void>({
     title: 'void',
     description: 'Root `void` round-trips through JSON with an undefined sample, decoding back to undefined.',
     serializeNotes:
@@ -361,19 +328,19 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.void()),
     schemaDecoder: () => createJsonDecoderFn(RT.void()),
     getTestData: () => ({values: [undefined]}),
-  },
-  never: {
+  }),
+  never: defineThrowingSerializationCase({
     title: 'never',
     description: 'never type cannot be JSON-encoded or decoded — invoking the factory throws.',
     mutateEncoder: () =>
       // @mion-downgrade-error json-prepare-never-root
-      createJsonEncoderFn<never>(undefined, {strategy: 'mutate'}) as unknown as (v: unknown) => string | undefined,
+      createJsonEncoderFn<never>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () =>
       // @mion-downgrade-error json-prepare-clone-never-root
-      createJsonEncoderFn<never>(undefined, {strategy: 'clone'}) as unknown as (v: unknown) => string | undefined,
+      createJsonEncoderFn<never>(undefined, {strategy: 'clone'}),
     compactEncoder: () =>
       // @mion-downgrade-error json-prepare-clone-never-root
-      createJsonEncoderFn<never>(undefined, {strategy: 'compact'}) as unknown as (v: unknown) => string | undefined,
+      createJsonEncoderFn<never>(undefined, {strategy: 'compact'}),
     // @mion-downgrade-error json-restore-never-root
     cloneDecoder: () => createJsonDecoderFn<never>(),
     // @mion-downgrade-error json-restore-never-root
@@ -383,14 +350,14 @@ export const ATOMIC = {
     // never resolves the same alwaysThrow factory via the value-first path.
     schemaEncoder: () =>
       // @mion-downgrade-error json-prepare-clone-never-root
-      createJsonEncoderFn(RT.never()) as unknown as (v: unknown) => string | undefined,
+      createJsonEncoderFn(RT.never()),
     // @mion-downgrade-error json-restore-never-root
     schemaDecoder: () => createJsonDecoderFn(RT.never()),
     // The 2020-12 boolean `false` schema denotes never — same alwaysThrow factory.
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  literal_string: {
+  }),
+  literal_string: defineSerializationCase<'hello'>({
     title: 'string literal',
     description: 'A string-literal type round-trips identically through JSON as a plain string.',
     mutateEncoder: () => createJsonEncoderFn<'hello'>(undefined, {strategy: 'mutate'}),
@@ -402,8 +369,8 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.literal('hello')),
     schemaDecoder: () => createJsonDecoderFn(RT.literal('hello')),
     getTestData: () => ({values: ['hello']}),
-  },
-  literal_number: {
+  }),
+  literal_number: defineSerializationCase<42>({
     title: 'number literal',
     description: 'A number-literal type round-trips identically through JSON as a plain number.',
     mutateEncoder: () => createJsonEncoderFn<42>(undefined, {strategy: 'mutate'}),
@@ -415,8 +382,8 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.literal(42)),
     schemaDecoder: () => createJsonDecoderFn(RT.literal(42)),
     getTestData: () => ({values: [42]}),
-  },
-  literal_bigint: {
+  }),
+  literal_bigint: defineSerializationCase<1n>({
     title: 'bigint literal',
     description:
       'A bigint-literal type takes the same decimal-string transform a plain `bigint` takes, on every encoder strategy.',
@@ -431,8 +398,8 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.literal(1n)),
     schemaDecoder: () => createJsonDecoderFn(RT.literal(1n)),
     getTestData: () => ({values: [1n]}),
-  },
-  literal_boolean: {
+  }),
+  literal_boolean: defineSerializationCase<true>({
     title: 'boolean literal',
     description: 'A boolean-literal type round-trips identically through JSON as a plain boolean.',
     mutateEncoder: () => createJsonEncoderFn<true>(undefined, {strategy: 'mutate'}),
@@ -444,47 +411,29 @@ export const ATOMIC = {
     schemaEncoder: () => createJsonEncoderFn(RT.literal(true)),
     schemaDecoder: () => createJsonDecoderFn(RT.literal(true)),
     getTestData: () => ({values: [true]}),
-  },
-  literal_symbol: {
+  }),
+  literal_symbol: defineSerializationCase<typeof sym>({
     title: 'symbol literal',
     description:
       'A symbol literal is refused at a root exactly like a bare `symbol`: the only value a decoder could build is a fresh `Symbol()`, never the symbol the type names.',
     serializeNotes:
       'This used to encode as `Symbol:` plus the description and decode into a new symbol, so the round trip returned a value the validator accepted but `===` did not match.',
-    mutateEncoder: () => {
-      const sym = Symbol('hello');
-      // @mion-downgrade-error json-prepare-symbol-root
-      return createJsonEncoderFn<typeof sym>(undefined, {strategy: 'mutate'});
-    },
-    cloneEncoder: () => {
-      const sym = Symbol('hello');
-      // @mion-downgrade-error json-prepare-clone-symbol-root
-      return createJsonEncoderFn<typeof sym>(undefined, {strategy: 'clone'});
-    },
-    compactEncoder: () => {
-      const sym = Symbol('hello');
-      // @mion-downgrade-error json-prepare-clone-symbol-root
-      return createJsonEncoderFn<typeof sym>(undefined, {strategy: 'compact'});
-    },
-    cloneDecoder: () => {
-      const sym = Symbol('hello');
-      // @mion-downgrade-error json-restore-symbol-root
-      return createJsonDecoderFn<typeof sym>();
-    },
-    mutateDecoder: () => {
-      const sym = Symbol('hello');
-      // @mion-downgrade-error json-restore-symbol-root
-      return createJsonDecoderFn<typeof sym>(undefined, {strategy: 'mutate'});
-    },
-    compactDecoder: () => {
-      const sym = Symbol('hello');
-      // @mion-downgrade-error json-restore-symbol-root
-      return createJsonDecoderFn<typeof sym>(undefined, {strategy: 'compact'});
-    },
+    // @mion-downgrade-error json-prepare-symbol-root
+    mutateEncoder: () => createJsonEncoderFn<typeof sym>(undefined, {strategy: 'mutate'}),
+    // @mion-downgrade-error json-prepare-clone-symbol-root
+    cloneEncoder: () => createJsonEncoderFn<typeof sym>(undefined, {strategy: 'clone'}),
+    // @mion-downgrade-error json-prepare-clone-symbol-root
+    compactEncoder: () => createJsonEncoderFn<typeof sym>(undefined, {strategy: 'compact'}),
+    // @mion-downgrade-error json-restore-symbol-root
+    cloneDecoder: () => createJsonDecoderFn<typeof sym>(),
+    // @mion-downgrade-error json-restore-symbol-root
+    mutateDecoder: () => createJsonDecoderFn<typeof sym>(undefined, {strategy: 'mutate'}),
+    // @mion-downgrade-error json-restore-symbol-root
+    compactDecoder: () => createJsonDecoderFn<typeof sym>(undefined, {strategy: 'compact'}),
     // No value-first builder names a unique symbol; `RT.symbol()` is the bare kind.
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

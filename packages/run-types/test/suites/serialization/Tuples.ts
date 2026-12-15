@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const TUPLES = {
-  tuple: {
+export const TUPLES: Readonly<Record<string, SerializationCaseRun>> = {
+  tuple: defineSerializationCase<[Date, number, string, null, string[], bigint]>({
     title: 'tuple',
     description:
       'Fixed-length mixed tuple [Date, number, string, null, string[], bigint] where the Date slot encodes to an ISO string and the bigint slot to a decimal string, while number, string, null and the string[] slot pass through unchanged.',
@@ -27,8 +28,8 @@ export const TUPLES = {
     getTestData: () => ({
       values: [[new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, ['a', 'b', 'c'], BigInt(123)]],
     }),
-  },
-  tuple_with_optional: {
+  }),
+  tuple_with_optional: defineSerializationCase<[number, bigint?, boolean?, number?]>({
     title: 'tuple with optionals',
     description:
       'Tuple [number, bigint?, boolean?, number?] with one required leading slot and three trailing optional slots that may be absent and round-trip symmetrically through JSON.',
@@ -56,8 +57,8 @@ export const TUPLES = {
       reason: 'scriptc cannot compile optional tuple elements (SC2009)',
       version: '0.5.1',
     },
-  },
-  tuple_rest_parameter: {
+  }),
+  tuple_rest_parameter: defineSerializationCase<[number, ...bigint[]]>({
     title: 'tuple rest',
     description:
       'Tuple [number, ...bigint[]] with one fixed number slot and a possibly-empty trailing bigint rest segment, where each rest bigint encodes to a decimal string and rebuilds with BigInt(...) on decode.',
@@ -72,8 +73,14 @@ export const TUPLES = {
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
     getTestData: () => ({values: [[34567, 1n, 2n, 3n], [3]]}),
-  },
-  tuple_bigint_literal: {
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'mutate - clone'],
+      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
+      version: '0.5.1',
+    },
+  }),
+  tuple_bigint_literal: defineSerializationCase<[1n, 2n]>({
     title: 'Bigint literal tuple',
     description: '`[1n, 2n]` encodes both slots to decimal strings, the same transform a plain `bigint` slot takes.',
     serializeNotes:
@@ -87,8 +94,8 @@ export const TUPLES = {
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({required: [RT.literal(1n), RT.literal(2n)]})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [RT.literal(1n), RT.literal(2n)]})),
     getTestData: () => ({values: [[1n, 2n]]}),
-  },
-  tuple_with_non_serializable: {
+  }),
+  tuple_with_non_serializable: defineSerializationCase<[number, () => any]>({
     title: 'tuple non-serializable slot',
     description:
       'Function-typed tuple slots are unsupported at every serialization family because tuple positions are structural, so rather than silently dropping to lossy null/undefined output the factory is rendered as alwaysThrow.',
@@ -113,8 +120,8 @@ export const TUPLES = {
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [TF.number(), RT.func({ret: RT.any()})]})),
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  tuple_circular: {
+  }),
+  tuple_circular: defineSerializationCase({
     title: 'tuple circular',
     description:
       'Self-referential root tuple [Date, number, string, null, string[], bigint, TupleCircular?] whose last optional slot recurses into the same tuple, with the Date slot encoding to an ISO string, the bigint slot to a decimal string, and the nested tuple round-tripping recursively through JSON.',
@@ -177,8 +184,8 @@ export const TUPLES = {
       reason: 'scriptc cannot compile optional tuple elements (SC2009)',
       version: '0.5.1',
     },
-  },
-  interface_circular_tuple: {
+  }),
+  interface_circular_tuple: defineSerializationCase({
     title: 'interface circular tuple',
     description:
       'Recursive interface whose optional `parent` is a [string, ICircularTuple] tuple forming an object-to-tuple cycle where every slot is serializable, so the whole graph round-trips symmetrically through JSON with the value-first schema mirroring the type via RT.circular.',
@@ -241,5 +248,5 @@ export const TUPLES = {
       const obj2: ICircularTuple = {name: 'hello', parent: ['world', {name: 'world', parent: ['hello', obj1]}]};
       return {values: [obj1, obj2]};
     },
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

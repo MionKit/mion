@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 import '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 
-export const BIGINT_FORMAT = {
-  bigint_positive_string: {
+export const BIGINT_FORMAT: Readonly<Record<string, SerializationCaseRun>> = {
+  bigint_positive_string: defineSerializationCase<TF.BigPositive>({
     title: 'TF.BigPositive',
     description:
       'JSON (de)serialization of TF.BigPositive (TF.BigInt<{min:0n}>, lower bound only); JSON serializes the bigint as a decimal string.',
@@ -20,5 +21,5 @@ export const BIGINT_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.bigPositive()),
     schemaDecoder: () => createJsonDecoderFn(TF.bigPositive()),
     getTestData: () => ({values: [0n, 42n, 123456789012345678901234567890n]}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

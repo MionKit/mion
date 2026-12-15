@@ -1,10 +1,11 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const ITERABLES = {
-  set_string: {
+export const ITERABLES: Readonly<Record<string, SerializationCaseRun>> = {
+  set_string: defineSerializationCase<Set<string>>({
     title: 'Set<string>',
     description:
       'Root `Set<string>` serializes to a JSON array via `Array.from(v)` and restores with `new Set(v)` (atomic string elements need no per-element transform).',
@@ -18,8 +19,8 @@ export const ITERABLES = {
     schemaEncoder: () => createJsonEncoderFn(RT.set(TF.string())),
     schemaDecoder: () => createJsonDecoderFn(RT.set(TF.string())),
     getTestData: () => ({values: [new Set<string>(['one', 'two', 'three'])]}),
-  },
-  set_nullable: {
+  }),
+  set_nullable: defineSerializationCase<Set<number | null>>({
     title: 'Set<number | null>',
     description: 'Root `Set<number | null>` keeps a `null` element across every strategy (serialized as the JSON null literal).',
     serializeNotes:
@@ -33,8 +34,8 @@ export const ITERABLES = {
     schemaEncoder: () => createJsonEncoderFn(RT.set(RT.union([TF.number(), RT.literal(null)]))),
     schemaDecoder: () => createJsonDecoderFn(RT.set(RT.union([TF.number(), RT.literal(null)]))),
     getTestData: () => ({values: [new Set<number | null>([1, null, 2])]}),
-  },
-  set_void: {
+  }),
+  set_void: defineSerializationCase<Set<void>>({
     title: 'Set<void>',
     description: 'Root `Set<void>` keeps its element across every strategy (serialized as the JSON null literal).',
     serializeNotes:
@@ -53,8 +54,8 @@ export const ITERABLES = {
       reason: 'scriptc cannot compile Set<void> (SC2020)',
       version: '0.5.1',
     },
-  },
-  set_small_object: {
+  }),
+  set_small_object: defineSerializationCase({
     title: 'Set<SmallObject>',
     description:
       'Root `Set<SmallObject>` whose elements carry string/number/boolean fields plus optional `Date` and `bigint` serializes to a JSON array of objects restored via `new Set(v)`, with each `Date` becoming an ISO string (restored with `new Date`) and each `bigint` a decimal string (restored with `BigInt(...)`).',
@@ -164,8 +165,14 @@ export const ITERABLES = {
         ],
       };
     },
-  },
-  objects_with_nested_sets: {
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'mutate - clone'],
+      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
+      version: '0.5.1',
+    },
+  }),
+  objects_with_nested_sets: defineSerializationCase({
     title: 'Nested sets',
     description:
       'Object with two `Set<{s: string; arr: number[]}>` properties where each nested set serializes to a JSON array of objects restored via `new Set(v)` (atomic-shaped elements need no value transform).',
@@ -257,8 +264,8 @@ export const ITERABLES = {
       reason: 'scriptc typed Set constructor requires unaliased nested object/array references during mutate/compact restore',
       version: '0.5.1',
     },
-  },
-  map_string_number: {
+  }),
+  map_string_number: defineSerializationCase<Map<string, number>>({
     title: 'Map<string, number>',
     description:
       'Root `Map<string, number>` serializes to a JSON array of `[key, value]` pairs via `Array.from(v)` and restores with `new Map(v)` (atomic string keys and number values need no per-entry transform).',
@@ -281,8 +288,8 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  map_string_small_object: {
+  }),
+  map_string_small_object: defineSerializationCase({
     title: 'Map<string, SmallObject>',
     description:
       "Root `Map<string, SmallObject>` with string keys and object values carrying optional `Date` and `bigint` serializes to a JSON array of `[key, value]` pairs restored via `new Map(v)`, with each value's `Date` becoming an ISO string and `bigint` a decimal string.",
@@ -394,8 +401,14 @@ export const ITERABLES = {
         ],
       };
     },
-  },
-  map_small_object_number: {
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'mutate - clone'],
+      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
+      version: '0.5.1',
+    },
+  }),
+  map_small_object_number: defineSerializationCase({
     title: 'Map<SmallObject, number>',
     description:
       'Root `Map<SmallObject, number>` keyed by an object with optional `Date`/`bigint` fields serializes to a JSON array of `[keyObject, value]` pairs restored via `new Map(v)`, with the key-side transform turning a `Date` field into an ISO string and a `bigint` field into a decimal string before rebuild.',
@@ -507,8 +520,14 @@ export const ITERABLES = {
         ],
       };
     },
-  },
-  objects_with_nested_maps: {
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'mutate - clone'],
+      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
+      version: '0.5.1',
+    },
+  }),
+  objects_with_nested_maps: defineSerializationCase({
     title: 'Nested maps',
     description:
       'Object with a nested `Map<string, {sm: {s: string; arr: number[]}}>` property where the map serializes to a JSON array of `[key, value]` pairs restored via `new Map(v)` (atomic-shaped values need no value transform).',
@@ -586,8 +605,8 @@ export const ITERABLES = {
       reason: 'scriptc typed Map constructor requires unaliased nested object/array references during mutate/compact restore',
       version: '0.5.1',
     },
-  },
-  map_with_bigint_keys: {
+  }),
+  map_with_bigint_keys: defineSerializationCase<Map<bigint, number>>({
     title: 'Bigint keys',
     description:
       'Root `Map<bigint, number>` keyed by bigint with number values serializes to a JSON array of `[key, value]` pairs restored via `new Map(v)`, with each bigint key emitted as a decimal string (not natively JSON-encodable) and rebuilt with `BigInt(...)` while number values pass through atomically.',
@@ -612,8 +631,8 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  map_with_date_values: {
+  }),
+  map_with_date_values: defineSerializationCase<Map<string, Date>>({
     title: 'Date values',
     description:
       'Root `Map<string, Date>` with string keys and `Date` values serializes to a JSON array of `[key, value]` pairs restored via `new Map(v)`, with each `Date` value becoming an ISO string on encode and rebuilt with `new Date(...)` on decode.',
@@ -637,5 +656,5 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

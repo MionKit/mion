@@ -1,14 +1,15 @@
 import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase, defineThrowingSerializationCase} from '../../util/serializationAsserts.ts';
 
-export const FUNCTIONS = {
+export const FUNCTIONS: Readonly<Record<string, SerializationCaseRun>> = {
   // Function parameter and return-type slicing uses TS utility types
   // (Parameters<typeof fn>, ReturnType<typeof fn>) rather than
   // bespoke createSerializationParamsFn / createSerializationReturnFn
   // helpers. Same type-level slicing, no extra factories.
-  parameters: {
+  parameters: defineSerializationCase<[a: number, b: boolean, c: string]>({
     title: 'Function parameters',
     description:
       'Parameters<fn> resolves to the fixed-length tuple [number, boolean, string], and all three scalar slots round-trip identically through JSON.',
@@ -57,8 +58,8 @@ export const FUNCTIONS = {
         [3, true, 'world'],
       ],
     }),
-  },
-  optional_params: {
+  }),
+  optional_params: defineSerializationCase<[a: Date, b?: boolean]>({
     title: 'Optional parameters',
     description:
       'Parameters<fn> resolves to the tuple [Date, boolean?] where the Date slot encodes to an ISO string and restores to a Date and the trailing optional boolean may be absent.',
@@ -66,7 +67,7 @@ export const FUNCTIONS = {
       'The Date slot serializes to an ISO string on the JSON wire and is rebuilt to a Date on decode; samples cover the optional boolean both present and absent.',
     scriptc: {
       skip: 'no-compile',
-      reason: 'scriptc cannot compile optional tuple element in JsonEncoderFn<T> (SC2009)',
+      reason: 'an optional tuple element does not compile in JsonEncoderFn<T> (SC2009, scriptc bug 13 optional-rest-tuple-value)',
       version: '0.5.1',
     },
     mutateEncoder: () => {
@@ -124,8 +125,8 @@ export const FUNCTIONS = {
       const d = new Date('2000-08-06T02:13:00.000Z');
       return {values: [[d, true], [d]]};
     },
-  },
-  function_return: {
+  }),
+  function_return: defineSerializationCase<Date>({
     title: 'Function return',
     description:
       'ReturnType<fn> resolves to a root Date that encodes to an ISO string on the JSON wire and is rebuilt to a Date on decode.',
@@ -187,8 +188,8 @@ export const FUNCTIONS = {
     schemaEncoder: () => createJsonEncoderFn(TF.date()),
     schemaDecoder: () => createJsonDecoderFn(TF.date()),
     getTestData: () => ({values: [new Date('2000-08-06T02:13:00.000Z')]}),
-  },
-  function_with_rest_parameters: {
+  }),
+  function_with_rest_parameters: defineSerializationCase<[a: number, b: boolean, ...c: Date[]]>({
     title: 'Rest parameters',
     description:
       'Parameters<fn> resolves to [number, boolean, ...Date[]] with two fixed slots and a trailing Date rest segment, where each rest Date encodes to an ISO string and restores to a Date and the rest segment may be empty.',
@@ -262,12 +263,17 @@ export const FUNCTIONS = {
         [3, true],
       ],
     }),
-  },
-  function_with_date_parameters: {
+  }),
+  function_with_date_parameters: defineSerializationCase<[a: Date, b?: boolean]>({
     title: 'Date parameters',
     description:
       'Parameters<fn> resolves to [Date, boolean?] where the Date slot encodes to an ISO string and restores to a Date and the trailing boolean is optional.',
     serializeNotes: 'The Date slot serializes to an ISO string on the JSON wire and is rebuilt to a Date on decode.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'an optional tuple element does not compile in JsonEncoderFn<T> (SC2009, scriptc bug 13 optional-rest-tuple-value)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => {
       function fnOptionalParams(a: Date, b?: boolean): bigint {
         void a;
@@ -323,8 +329,8 @@ export const FUNCTIONS = {
       const d = new Date('2000-08-06T02:13:00.000Z');
       return {values: [[d, true], [d]]};
     },
-  },
-  required_function_return: {
+  }),
+  required_function_return: defineSerializationCase<bigint>({
     title: 'Bigint return',
     description:
       'ReturnType<fn> resolves to a root bigint that JSON encodes to a decimal string and rebuilds with BigInt(...) on decode.',
@@ -380,8 +386,8 @@ export const FUNCTIONS = {
     schemaEncoder: () => createJsonEncoderFn(TF.bigInt()),
     schemaDecoder: () => createJsonDecoderFn(TF.bigInt()),
     getTestData: () => ({values: [1n]}),
-  },
-  function_with_only_rest_parameters: {
+  }),
+  function_with_only_rest_parameters: defineSerializationCase({
     title: 'Rest only parameters',
     description:
       'Parameters<fn> resolves to [...number[]] with no fixed slots, just a number rest segment that round-trips as a plain number array through JSON, including the empty case.',
@@ -436,13 +442,21 @@ export const FUNCTIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({rest: TF.number()})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({rest: TF.number()})),
     getTestData: () => ({values: [[3, 2, 1], []]}),
-  },
-  non_serializable_params: {
+  }),
+  non_serializable_params: defineSerializationCase<
+    [a: number, b: boolean, c?: () => null],
+    [a: number, b: boolean, c?: undefined]
+  >({
     title: 'Function parameter slot',
     description:
       'Parameters<fn> ends in an optional function slot so the tuple is [number, boolean, (() => null)?], and because a function-typed tuple slot is non-serializable at every family the factory renders as alwaysThrow so invoking any encoder or decoder throws.',
     serializeNotes:
       'Function-typed tuple slots were previously dropped silently by JSON; they now render as alwaysThrow, so factoryThrows fires on first lookup and no round-trip runs.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'an optional tuple element does not compile in JsonEncoderFn<T> (SC2009, scriptc bug 13 optional-rest-tuple-value)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => {
       function fnWithCallback(a: number, b: boolean, c?: () => null): Date {
         void a;
@@ -509,8 +523,8 @@ export const FUNCTIONS = {
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  function_promise_return_type: {
+  }),
+  function_promise_return_type: defineThrowingSerializationCase({
     title: 'Promise return',
     description: 'A Promise<T> return type is non-serializable at root, so every family renders the factory as alwaysThrow.',
     serializeNotes:
@@ -580,8 +594,8 @@ export const FUNCTIONS = {
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  function_return_type_is_function: {
+  }),
+  function_return_type_is_function: defineThrowingSerializationCase({
     title: 'Function return slot',
     description:
       'A function that returns another function is non-serializable at root, so every family renders the factory as alwaysThrow.',
@@ -652,8 +666,8 @@ export const FUNCTIONS = {
     schemaDecoder: 'not-supported',
     factoryThrows: true,
     getTestData: () => ({values: []}),
-  },
-  call_signature_params: {
+  }),
+  call_signature_params: defineSerializationCase<Parameters<{(a: number, b: boolean): string}>>({
     title: 'Call signature params',
     description:
       'Parameters of a call-signature interface resolve to the fixed-length tuple [number, boolean], and both scalar slots round-trip identically through JSON.',
@@ -667,8 +681,8 @@ export const FUNCTIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({required: [TF.number(), RT.boolean()]})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [TF.number(), RT.boolean()]})),
     getTestData: () => ({values: [[3, true]]}),
-  },
-  call_signature_return: {
+  }),
+  call_signature_return: defineSerializationCase<ReturnType<{(a: number, b: boolean): string}>>({
     title: 'Call signature return',
     description:
       'The return type of a call-signature interface resolves to a root string that round-trips identically through JSON.',
@@ -682,5 +696,5 @@ export const FUNCTIONS = {
     schemaEncoder: () => createJsonEncoderFn(TF.string()),
     schemaDecoder: () => createJsonDecoderFn(TF.string()),
     getTestData: () => ({values: ['result']}),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

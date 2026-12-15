@@ -4,7 +4,7 @@
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {CloneData, CloningCaseRun} from './types.ts';
-import {assertCloneCase, defineCloneCase} from '../../util/cloningAsserts.ts';
+import {defineCloneCase, defineNeverCloneCase} from '../../util/cloningAsserts.ts';
 import {untyped} from '../../util/untyped.ts';
 
 // The serialization suite's enum, so the `enum_color` case mirrors its case.
@@ -164,23 +164,17 @@ export const ATOMIC: Readonly<Record<string, CloningCaseRun>> = {
     getTestData: () => ({values: [undefined]}),
     passThrough: true,
   }),
-  // scriptc never-forwarded-by-generic: `defineCloneCase<never>` does not compile, so this case binds its assert itself.
-  never: {
+  never: defineNeverCloneCase({
     title: 'never',
-    run: () =>
-      assertCloneCase<never>({
-        title: 'never',
-        description:
-          'Root `never` has no inhabitants; the clone factory still builds an identity pass-through instead of throwing.',
-        cloneNotes: [
-          'Serializers render root `never` as alwaysThrow; the value-level clone treats it as opaque pass-through.',
-          'With no possible values, the mirrored empty sample set is definitionally complete.',
-        ],
-        clone: () => createRemoveUnknownKeysFn<never>(),
-        getTestData: () => ({values: []}),
-        passThrough: true,
-      }),
-  },
+    description: 'Root `never` has no inhabitants; the clone factory still builds an identity pass-through instead of throwing.',
+    cloneNotes: [
+      'Serializers render root `never` as alwaysThrow; the value-level clone treats it as opaque pass-through.',
+      'With no possible values, the mirrored empty sample set is definitionally complete.',
+    ],
+    clone: () => createRemoveUnknownKeysFn<never>(),
+    getTestData: () => ({values: []}),
+    passThrough: true,
+  }),
   literal_string: defineCloneCase<'hello'>({
     title: 'string literal',
     description: 'A string-literal type passes through by value.',

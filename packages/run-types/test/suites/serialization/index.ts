@@ -14,7 +14,7 @@ import {EXTRA_PARAMS} from './ExtraParams.ts';
 import {LARGE_OBJECTS} from './LargeObjects.ts';
 import {DATETIME} from './DateTime.ts';
 import {REALWORLD} from './Realworld.ts';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
 
 export const SERIALIZATION_SPEC = {
   REALWORLD,
@@ -33,6 +33,6 @@ export const SERIALIZATION_SPEC = {
   EXTRA_PARAMS,
   LARGE_OBJECTS,
   DATETIME,
-} as const satisfies Record<string, Record<string, SerializationCase>>;
+} as const satisfies Record<string, Readonly<Record<string, SerializationCaseRun>>>;
 
 export * from './types.ts';

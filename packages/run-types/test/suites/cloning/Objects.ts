@@ -158,7 +158,11 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
   }),
   class: defineCloneCase<MySerializableClass>({
     title: 'Class',
-    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
+    scriptc: {
+      skip: 'no-run',
+      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
+      version: '0.5.1',
+    },
     description:
       'Class instance rebuilds prototype-preservingly — `instanceof` holds and getFullName() still works on the clone — unlike serialization, which decays it to a plain object.',
     clone: () => createRemoveUnknownKeysFn<MySerializableClass>(),
@@ -170,6 +174,11 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
   }),
   extended_class: defineCloneCase<ExtendedClass>({
     title: 'Extended class',
+    scriptc: {
+      skip: 'no-run',
+      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
+      version: '0.5.1',
+    },
     description:
       'Subclass instance clones with its own extendedProp and the inherited baseProp both copied, and the prototype chain preserved so `instanceof ExtendedClass` holds.',
     clone: () => createRemoveUnknownKeysFn<ExtendedClass>(),
@@ -180,7 +189,11 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
   }),
   non_serializable_class: defineCloneCase<NonSerializableClass>({
     title: 'Non-serializable class',
-    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
+    scriptc: {
+      skip: 'no-run',
+      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
+      version: '0.5.1',
+    },
     description:
       '"Non-serializable" only on the wire: the clone rebuilds a real instance on the preserved prototype, keeping the data fields (including the startDate Date) and the working getFullName() method.',
     clone: () => createRemoveUnknownKeysFn<NonSerializableClass>(),
@@ -452,6 +465,11 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
   }),
   registered_root_class: defineCloneCase<Ledger>({
     title: 'Registered root class (Date + bigint + array)',
+    scriptc: {
+      skip: 'no-run',
+      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
+      version: '0.5.1',
+    },
     description:
       'The `Ledger` instance rebuilds prototype-preservingly with a fresh Date and tags array and its bigint copied by value — no serializer registry involved.',
     cloneNotes:
@@ -469,7 +487,11 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
   }),
   nested_registered_class: defineCloneCase<{name: string; origin: Vertex}>({
     title: 'Object holding a registered class property',
-    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
+    scriptc: {
+      skip: 'no-run',
+      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
+      version: '0.5.1',
+    },
     description:
       'A class instance nested as `origin` inside a plain object rebuilds prototype-preservingly in place — the container and the `Vertex` both get fresh identities.',
     clone: () => createRemoveUnknownKeysFn<{name: string; origin: Vertex}>(),
@@ -537,7 +559,11 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
   }),
   classInstance: defineCloneCase<Point>({
     title: 'class instance',
-    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
+    scriptc: {
+      skip: 'no-run',
+      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
+      version: '0.5.1',
+    },
     description:
       'A plain class instance rebuilds via `Object.create(Object.getPrototypeOf(v))` + declared-prop assigns: `instanceof` holds, prototype methods work, own extras drop, and the constructor never runs.',
     cloneNotes:

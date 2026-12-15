@@ -1,5 +1,6 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {SerializationCase} from './types.ts';
+import type {SerializationCaseRun} from './types.ts';
+import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 import * as RT from '@mionjs/run-types/builders';
 import '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
@@ -7,8 +8,8 @@ import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 const V4 = '9f1b8c2e-3d4a-4b5c-8d6e-1f2a3b4c5d6e';
 const V4_B = '00112233-4455-4677-8899-aabbccddeeff';
 
-export const STRING_FORMAT = {
-  string_maxLength: {
+export const STRING_FORMAT: Readonly<Record<string, SerializationCaseRun>> = {
+  string_maxLength: defineSerializationCase<TF.String<{maxLength: 5}>>({
     title: 'String maxLength',
     description:
       'JSON (de)serialization of TF.String<{maxLength: 5}>, a string branded with a length cap, where the maxLength brand constrains validation only and JSON serializes the plain underlying string.',
@@ -23,8 +24,8 @@ export const STRING_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.string({maxLength: 5})),
     schemaDecoder: () => createJsonDecoderFn(TF.string({maxLength: 5})),
     getTestData: () => ({values: ['', 'hello', 'abc']}),
-  },
-  uuidv4: {
+  }),
+  uuidv4: defineSerializationCase<TF.UUIDv4>({
     title: 'UUID v4',
     description:
       'JSON (de)serialization of TF.UUIDv4, a string branded {version:"4"}, where the UUID format is a string subKind so the canonical v4 UUID text round-trips unchanged.',
@@ -38,8 +39,8 @@ export const STRING_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.uuidv4()),
     schemaDecoder: () => createJsonDecoderFn(TF.uuidv4()),
     getTestData: () => ({values: [V4, V4_B]}),
-  },
-  date: {
+  }),
+  date: defineSerializationCase<TF.StringDate>({
     title: 'String date',
     description:
       'JSON (de)serialization of TF.StringDate, a STRING date such as "2024-02-29" rather than a native Date object, where the value stays an ISO date string on the wire and round-trips unchanged.',
@@ -54,8 +55,8 @@ export const STRING_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.stringDate()),
     schemaDecoder: () => createJsonDecoderFn(TF.stringDate()),
     getTestData: () => ({values: ['2024-02-29', '2026-05-28', '0001-01-01']}),
-  },
-  time: {
+  }),
+  time: defineSerializationCase<TF.StringTime>({
     title: 'String time ISO',
     description:
       'JSON (de)serialization of TF.StringTime, a STRING time-of-day such as "12:30:45Z" rather than a native Date or Temporal instance, where the value stays an ISO time string on the wire and round-trips unchanged.',
@@ -70,8 +71,8 @@ export const STRING_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.stringTime()),
     schemaDecoder: () => createJsonDecoderFn(TF.stringTime()),
     getTestData: () => ({values: ['12:30:45Z', '12:30:45.123Z', '00:00:00-08:00']}),
-  },
-  dateTime: {
+  }),
+  dateTime: defineSerializationCase<TF.StringDateTime>({
     title: 'String dateTime default',
     description:
       'JSON (de)serialization of TF.StringDateTime, a STRING dateTime such as "2024-02-29T12:30:45Z" rather than a native Date or Temporal instance, where the value stays an ISO dateTime string on the wire and round-trips unchanged.',
@@ -86,9 +87,15 @@ export const STRING_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.stringDateTime()),
     schemaDecoder: () => createJsonDecoderFn(TF.stringDateTime()),
     getTestData: () => ({values: ['2024-02-29T12:30:45Z', '2026-05-28T00:00:00.500+02:00']}),
-  },
-  email: {
+  }),
+  email: defineSerializationCase<TF.Email>({
     title: 'Email',
+    scriptc: {
+      skip: 'no-compile',
+      reason:
+        'a string format with a mockSamples tuple does not compile as a value (SC2009, scriptc bug 2 tuple-branded-string-members)',
+      version: '0.5.1',
+    },
     description:
       'JSON (de)serialization of TF.Email, a string branded with the built-in email pattern and length bounds, where the email string round-trips unchanged.',
     serializeNotes:
@@ -102,8 +109,8 @@ export const STRING_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.email()),
     schemaDecoder: () => createJsonDecoderFn(TF.email()),
     getTestData: () => ({values: ['john@example.com', 'jane.doe@mion.io']}),
-  },
-  alpha: {
+  }),
+  alpha: defineSerializationCase<TF.Alpha>({
     title: 'Alpha',
     description:
       'JSON (de)serialization of TF.Alpha, a string branded with the alphabetic-only pattern, where the letters-only string round-trips unchanged.',
@@ -119,8 +126,8 @@ export const STRING_FORMAT = {
     schemaEncoder: () => createJsonEncoderFn(TF.alpha()),
     schemaDecoder: () => createJsonDecoderFn(TF.alpha()),
     getTestData: () => ({values: ['Hello', 'abcXYZ']}),
-  },
-  object_with_formats: {
+  }),
+  object_with_formats: defineSerializationCase<{id: TF.UUIDv4; name: TF.String<{maxLength: 20}>}>({
     title: 'Format-branded object',
     description:
       'JSON (de)serialization of an object whose fields are format-branded strings ({id: TF.UUIDv4; name: TF.String<{maxLength: 20}>}), proving format brands compose under an objectLiteral where each field serializes as its base string.',
@@ -142,9 +149,15 @@ export const STRING_FORMAT = {
         {id: V4, name: 'a'.repeat(20)},
       ],
     }),
-  },
-  email_array: {
+  }),
+  email_array: defineSerializationCase<TF.Email[]>({
     title: 'Email array',
+    scriptc: {
+      skip: 'no-compile',
+      reason:
+        'a string format with a mockSamples tuple does not compile as a value (SC2009, scriptc bug 2 tuple-branded-string-members)',
+      version: '0.5.1',
+    },
     description:
       'JSON (de)serialization of TF.Email[], an array whose element is a format-branded string, proving format brands propagate through the array element kind where each element serializes as its base string.',
     serializeNotes: 'The element email brand is validation-only; the wire shape is a plain array of strings.',
@@ -159,5 +172,5 @@ export const STRING_FORMAT = {
     getTestData: () => ({
       values: [['john@example.com', 'jane.doe@mion.io'], [], ['solo@example.org']],
     }),
-  },
-} as const satisfies Record<string, SerializationCase>;
+  }),
+};

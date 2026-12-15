@@ -2,47 +2,46 @@
 
 Governs this dir AND [`../format-serialization/`](../format-serialization/).
 
-- Both express cases as `SerializationCase` records.
+- Both express each case as a `SerializationCase<T>` record wrapped in `defineSerializationCase<T>({...})`.
+  It binds the shared round-trip adapters of
+  [`../../util/serializationAsserts.ts`](../../util/serializationAsserts.ts) while `T` is known,
+  so a scriptc build keeps them typed.
 - Type lives in [`types.ts`](./types.ts); format-serialization re-exports it.
-- Each `*.ts` file exports a group of cases.
-- Sibling `*.test.ts` runs every case through the shared round-trip adapters in
-  [`../../util/serializationAsserts.ts`](../../util/serializationAsserts.ts):
+- Each `*.ts` file exports a group: `Readonly<Record<string, SerializationCaseRun>>`.
+- Sibling `*.test.ts` loops the run objects (`c.mutateMutate()`, `c.cloneClone()`, ...):
   mutate / clone on both sides, compact × compact, plus the value-first `schema` variants.
+- A case whose factories all throw (decoded type `never`) uses `defineThrowingSerializationCase`.
 
-## ⚠️ Every thunk is self-contained: define ALL types INLINE
+## ⚠️ Every thunk is self-contained: define types INLINE, classes at module scope
 
 - `SerializationCase` = bag of THUNKS: `mutateEncoder` / `cloneEncoder` / `compactEncoder` / `cloneDecoder` /
   `mutateDecoder` / `compactDecoder` / the `schema*` variants / `getTestData`.
-- Every type a thunk needs (interfaces, classes, `TF.*` format types, type aliases) MUST be declared INSIDE that thunk.
-  Never at module scope.
-- Duplication across thunks is deliberate and required.
+- Every type a thunk needs (interfaces, `TF.*` format types, type aliases) MUST be declared INSIDE that thunk.
+  Duplication across thunks is deliberate and required.
 - Why: each thunk is lifted out as a STANDALONE code sample (website doc pipeline, benchmark harness, code extraction).
-  It must compile + run in isolation.
-- Type from module scope (or shared via a module-level helper) breaks that extraction.
-  → Repeat the type, plus any `registerClassSerializer` / setup call it depends on, in full, in each thunk.
+- Exception: a `class`, `enum` or `unique symbol` used as `T`. scriptc types each declaration as its own type, so
+  per-thunk copies never match. It lives at module scope, once, with its `registerClassSerializer` call right after
+  (see [`Objects.ts`](./Objects.ts), [`Atomic.ts`](./Atomic.ts)).
 - See the `schemaEncoder` note in [`types.ts`](./types.ts).
-- Canonical shape: [`LargeObjects.large_class_union`](./LargeObjects.ts).
 
 ```ts
-// RIGHT: the class (and its register call) live inside the thunk
-mutateEncoder: () => {
-  class Ledger { constructor(public owner: string, public balance: bigint) {} }
-  registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.balance)});
-  return createJsonEncoderFn<Ledger>(undefined, {strategy: 'mutate'});
-},
-// WRONG: `class Ledger {}` at module scope, referenced from the thunk.
+// RIGHT: the class and its register call at module scope, the thunk names it
+class Ledger { constructor(public owner: string, public balance: bigint) {} }
+registerClassSerializer(Ledger, {deserialize: (d) => new Ledger(d.owner, d.balance)});
+// ...
+mutateEncoder: () => createJsonEncoderFn<Ledger>(undefined, {strategy: 'mutate'}),
+// WRONG: `class Ledger {}` declared again inside each thunk.
 ```
 
 ## Class-serializer cases
 
-- Define the class + its `registerClassSerializer(Cls, {deserialize})` INSIDE each thunk (rule above).
-- Registry keyed by the class's TYPE ID. Same name + shape → same id in every thunk.
-  So per-thunk classes register / look up consistently.
+- Register a class once, next to its module-scope declaration (rule above).
+- Registry keyed by the class's TYPE ID.
 - Round-trip comparison strips prototypes (`normalizeForComparison`).
-  Reconstructed instance compares structurally to the `getTestData` instance, whichever thunk's class made it.
+  Reconstructed instance compares structurally to the `getTestData` instance.
 - Class is not expressible as a value-first `RT.*` model → set `schemaEncoder` / `schemaDecoder` to `'not-supported'`.
   The id-integrity driver then skips the schema-vs-type comparison for that case.
-- Worked examples: `Objects.ts`, `format-serialization/Realworld.ts`.
+- Worked example: `Objects.ts`.
 
 ## Prefer an EXISTING group over a new one
 
