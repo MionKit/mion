@@ -50,6 +50,10 @@ func TestEncoderOnly(t *testing.T) {
 		{ID: "strArr", Kind: reflection.KindArray, Child: makeRef("str")},
 		tuple("strPair", item(0, "str", false), item(1, "str", false)),
 		tuple("restNum", rest(0, "num")),
+		tuple("leadRest", rest(0, "str"), item(1, "num", false), item(2, "str", false)),
+		tuple("leadRestNum", rest(0, "num"), item(1, "str", false)),
+		tuple("leadRestStr", rest(0, "str"), item(1, "str", false)),
+		tuple("leadRestThree", rest(0, "num"), item(1, "str", false), item(2, "str", false), item(3, "str", false)),
 	}
 	cases := []struct {
 		name  string
@@ -76,6 +80,10 @@ func TestEncoderOnly(t *testing.T) {
 			{ID: "unkArr", Kind: reflection.KindArray, Child: makeRef("unk")}, union("root", "unkArr", "dat", "str"),
 		}, true},
 		{"[...number[]] | Date | string", []*reflection.RunType{union("root", "restNum", "dat", "str")}, true},
+		{"[...string[], number, string] | Date | string", []*reflection.RunType{union("root", "leadRest", "dat", "str")}, true},
+		{"[...number[], string] | Date | string", []*reflection.RunType{union("root", "leadRestNum", "dat", "str")}, true},
+		{"[...string[], string] | Date | string", []*reflection.RunType{union("root", "leadRestStr", "dat", "str")}, false},
+		{"[...number[], string, string, string] | Date | string", []*reflection.RunType{union("root", "leadRestThree", "dat", "str")}, false},
 		{"string[] | Date | string", []*reflection.RunType{union("root", "strArr", "dat", "str")}, false},
 		{"[string, string] | Date | string", []*reflection.RunType{union("root", "strPair", "dat", "str")}, false},
 		{"{m: () => [number, string] | Date | string}", []*reflection.RunType{

@@ -59,24 +59,55 @@ func canReadAsPair(rt *reflection.RunType, ctx *EmitContext) bool {
 	case reflection.KindArray:
 		return mayBeNumber(rt.Child, ctx)
 	case reflection.KindTuple:
-		members := tupleMembers(rt, ctx)
-		if len(members) == 0 || !mayBeNumber(members[0].Child, ctx) {
-			return false
-		}
-		required, items := 0, 0
-		for _, member := range members {
-			if isRestTupleMember(member) {
-				return required <= 2
-			}
-			if !member.Optional {
-				required++
-			}
-			items++
-		}
-		return required <= 2 && items >= 2
+		return tupleCanReadAsPair(tupleMembers(rt, ctx), ctx)
 	case reflection.KindUnion:
 		for _, member := range rt.Children {
 			if canReadAsPair(member, ctx) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// tupleCanReadAsPair: some two-item fill of the tuple starts with a value that can be a number. Tries every count
+// of leading items and of rest items (a rest can sit first: `[...string[], number, string]`).
+func tupleCanReadAsPair(members []*reflection.RunType, ctx *EmitContext) bool {
+	var prefix, suffix []*reflection.RunType
+	var rest *reflection.RunType
+	for _, member := range members {
+		switch {
+		case isRestTupleMember(member):
+			rest = member
+		case rest == nil:
+			prefix = append(prefix, member)
+		default:
+			suffix = append(suffix, member)
+		}
+	}
+	requiredPrefix := 0
+	for _, member := range prefix {
+		if !member.Optional {
+			requiredPrefix++
+		}
+	}
+	maxRest := 0
+	if rest != nil {
+		maxRest = 2
+	}
+	for taken := requiredPrefix; taken <= len(prefix); taken++ {
+		for restItems := 0; restItems <= maxRest; restItems++ {
+			if taken+restItems+len(suffix) != 2 {
+				continue
+			}
+			first := rest
+			switch {
+			case taken > 0:
+				first = prefix[0]
+			case restItems == 0:
+				first = suffix[0]
+			}
+			if mayBeNumber(first.Child, ctx) {
 				return true
 			}
 		}
