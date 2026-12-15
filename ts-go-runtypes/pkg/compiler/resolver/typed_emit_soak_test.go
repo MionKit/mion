@@ -173,3 +173,28 @@ export type T = {f: Date | string} | {f: bigint} | Date | string;
 		}
 	}
 }
+
+// TestTypedEmitSoak_NullableWireReadIsCast: under scriptc, a record value or a merged-view prop whose wire may be `null` is read with a
+// cast, never a `!` scriptc throws on once the value is `null`.
+func TestTypedEmitSoak_NullableWireReadIsCast(t *testing.T) {
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": `import {createRestoreFromJsonFn} from '@mionjs/run-types';
+export type MaybeRecord = Record<string, string | undefined>;
+export interface MaybeNode {n: number; next: MaybeNode | undefined}
+export const record = createRestoreFromJsonFn<MaybeRecord>();
+export const node = createRestoreFromJsonFn<MaybeNode>();
+`}, constants.TargetScriptc)
+	rendered := strings.Join(sortedModuleBodies(resp.EntryModules), "\n")
+	for _, want := range []*regexp.Regexp{
+		regexp.MustCompile(`const el\d+ = v\[k\d+\] as W_\w+;`),
+		regexp.MustCompile(`const el\d+ = obj\d+\.next as W_\w+;`),
+	} {
+		if !want.MatchString(rendered) {
+			t.Errorf("no %s in:\n%s", want, rendered)
+		}
+	}
+	for _, banned := range []string{"v[k0]!", ".next!"} {
+		if strings.Contains(rendered, banned) {
+			t.Errorf("a nullable wire is read with a non-null assertion (%s):\n%s", banned, rendered)
+		}
+	}
+}
