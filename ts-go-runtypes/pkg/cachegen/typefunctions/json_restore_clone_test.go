@@ -110,7 +110,7 @@ func TestRestoreFromJsonClone_RebuildPositions(t *testing.T) {
 	runTypes := []*reflection.RunType{str, propA, inner, cls, mapKey, mapValue, mapNode, slot0, slot1, tuple, propList, self}
 
 	class := rjsEntry(t, runTypes, "cls")
-	if !strings.Contains(class, "utl.deserializeClass(") || !strings.Contains(class, "const r0 = {a:v.a};") {
+	if !strings.Contains(class, "if (v.a !== undefined) ci0.a = v.a;") || !strings.Contains(class, "const r0 = {a:v.a};") {
 		t.Errorf("a named class must rebuild its declared shape under the serializer registry branch; got:\n%s", class)
 	}
 	mapEntry := rjsEntry(t, runTypes, "map")

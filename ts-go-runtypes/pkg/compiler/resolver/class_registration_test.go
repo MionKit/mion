@@ -154,13 +154,13 @@ func TestScriptcClassReg_NoHandler_Static(t *testing.T) {
 	if reg.HasSerialize || reg.HasDeserialize {
 		t.Errorf("want no handler, got %+v", reg)
 	}
-	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", "if (data.x !== undefined) instance.x = data.x;", "if (data.y !== undefined) instance.y = data.y;")
+	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`, "if (data.x !== undefined) instance.x = data.x;", "if (data.y !== undefined) instance.y = data.y;")
 }
 
 func TestScriptcClassReg_NoHandler_Reflect(t *testing.T) {
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointNoHandler + "const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n"}, constants.TargetScriptc)
 	assertRegisteredDecoder(t, resp)
-	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()")
+	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`)
 }
 
 const moneySerialize = `export class Money { constructor(public cents: number = 0) {} }

@@ -252,6 +252,7 @@ const SUITES = [
   {name: 'features/rtUtils', noCompile: 1, noRun: 5, solo: true},
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
+  {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 1},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0},
@@ -312,6 +313,9 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 159}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
+  // Its pin: the native runner, as in every strict suite, and each class's handler, whose instance the generated
+  // decode entry returns through untyped code.
+  {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
@@ -622,6 +626,7 @@ const NO_COMPILE_REASONS = {
 };
 
 const JS_ONLY_FILES = [
+  {file: 'features/classRebuild.test.ts', reason: 'checks the rebuilt instance, which scriptc 0.5.1 copies into the decoder data-only return; scriptcStrictClassRebuild covers it there'},
   {file: 'features/classSerializerGenericsWarn.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
   {file: 'features/countEnumKeys.test.ts', reason: 'monkey-patches Object.keys to count invocations'},
   {file: 'features/entryTupleLiveFactoryFill.test.ts', reason: 'spies on globalThis.Function and tests new Function fallback'},

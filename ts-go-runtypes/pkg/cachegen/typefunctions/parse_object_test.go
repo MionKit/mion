@@ -411,7 +411,8 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		}
 		for _, want := range []string{
 			"utl.getClassSerializer(",
-			"utl.deserializeClass(",
+			"utl.newClassInstance(",
+			"if (v.a !== undefined) ci0.a = v.a;",
 			"?.fn(v) ?? true",
 			"utl.invalid('object',",
 			"const r0 = {a:el0};",
