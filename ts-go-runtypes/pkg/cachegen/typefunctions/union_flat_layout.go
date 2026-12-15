@@ -346,6 +346,29 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 	return prologue, arms
 }
 
+// classNullCheck refuses a registered serializer's null in a bare union beside a member that writes null, where it
+// would read back as that member; "" when the union is tagged, the member is no named class, or no member writes null.
+func (layout FlatLayout) classNullCheck(m FlatAtomic, result string) string {
+	if !layout.classMayWriteNull(m) {
+		return ""
+	}
+	return "if (" + result + " === null) throw new Error(" + quoteJS("The serializer registered for class "+m.ClassName+
+		" returned null in a union that also holds null or undefined, where it would read back as that member: return a non-null value.") + ");"
+}
+
+// classMayWriteNull: m is a named class in a bare union with another member that writes null.
+func (layout FlatLayout) classMayWriteNull(m FlatAtomic) bool {
+	if layout.NeedsDiscriminator || m.ClassName == "" {
+		return false
+	}
+	for _, other := range layout.AtomicMembers {
+		if other.OriginalIndex != m.OriginalIndex && other.Arm.kinds&jsonNull != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // atomicOnlyJsonIdentity reports whether the union is atomic members only, all JSON-compatible and
 // extra-proof: JSON preserves the shape and the decoder is identity, so the JSON encoders collapse to a
 // straight pass-through instead of a per-member validate-and-return-unchanged chain.

@@ -109,7 +109,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		if layout.NeedsDiscriminator {
 			body += v + " = [" + strconv.Itoa(m.OriginalIndex) + ", " + v + "]"
 		}
-		bodyByIndex[m.OriginalIndex] = body
+		bodyByIndex[m.OriginalIndex] = body + layout.classNullCheck(m, v)
 	}
 	for _, arm := range arms {
 		clause := "if (" + arm.Guard + ") {" + bodyByIndex[arm.Member.OriginalIndex] + "}"

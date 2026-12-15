@@ -904,10 +904,15 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			}
 			resultExpr = "[" + strconv.Itoa(m.OriginalIndex) + "," + memberExpr + "]" + cast
 		}
-		exprByIndex[m.OriginalIndex] = resultExpr
+		ret := "return " + resultExpr + ";"
+		if layout.classMayWriteNull(m) {
+			resVar := ctx.NextLocalVar("cr")
+			ret = "{const " + resVar + " = " + resultExpr + ";" + layout.classNullCheck(m, resVar) + "return " + resVar + ";}"
+		}
+		exprByIndex[m.OriginalIndex] = ret
 	}
 	for _, arm := range arms {
-		clauses = append(clauses, "if ("+arm.Guard+") return "+exprByIndex[arm.Member.OriginalIndex]+";")
+		clauses = append(clauses, "if ("+arm.Guard+") "+exprByIndex[arm.Member.OriginalIndex])
 	}
 
 	if len(layout.ObjectMembers) > 0 {
