@@ -138,7 +138,7 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
   index signature, so a keyed write never type checks.
 - `FN_HASHES` declares its entry type, so `getFnHash` reads the table in place instead of copying it.
 - Still untyped after PR 1, to type (pinned meanwhile, each pin names the work that removes it):
-  - sub-wrapped union props decode untyped (`typedObjectArms` excludes `NeedsSubWrap`);
+  - union props whose values carry a member index decode untyped;
   - a formatted object (`TF.FormattedObject`) decodes untyped: a typed result through its brand runs dynamic;
   - format transforms of a string format with a tuple param (`mockSamples`) hit bug 2;
   - `RunType<T>` of a recursive, callable, template or `never` `T` (builders, `getRunType`) does not compile or

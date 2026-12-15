@@ -137,7 +137,7 @@ Every member then encodes and decodes through its own type with no trial, on eve
 - W_ / C_, `JSONShape`, the JSON Schema document and every decoder family read the same rule. `JSONShape` is wider
   than W_ only where a type can't tell, each case listed with its reason.
 - Tests: `Date | string` in every position with a Date and an ISO-looking string, the other collisions, an oracle that
-  computes the rule from each member's own encoder and checks every union row, and a colliding-union fuzz flavour in
+  computes the rule from each member's own encoder over a list of unions (clone, mutate and compact), and a colliding-union fuzz flavour in
   the roundtrip lane.
 - Order: shared rule, then atomic, arrays, interfaces, recursive, unions, others; one PR, `!` commits for the wire.
 
