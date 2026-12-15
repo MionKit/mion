@@ -244,6 +244,9 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 			}
 			body += accessor + " = [" + strconv.Itoa(i) + ", " + accessor + "]"
 		}
+		if name := mp.nullableClassCandidate(i); body != "" && name != "" {
+			body = terminated(body) + classNullThrow(name, accessor)
+		}
 		transforms = transforms || body != ""
 		// An empty arm still ships: it shadows the later candidates' guards for this candidate's value.
 		arm := "if (" + guard + ") {" + body + "}"

@@ -242,6 +242,7 @@ class Slot {
 }
 type SlotOrNull = Slot | null;
 type SlotOrUndefined = Slot | undefined;
+type SlotPropOrNull = {a: Slot} | {a: null};
 
 function registerSlot(): void {
   registerClassSerializer<Slot, string | null>(Slot, {
@@ -265,6 +266,13 @@ describe('classSerializer union / a serializer that writes null beside null or u
     const encodeU = createJsonEncoderFn<SlotOrUndefined>();
     expect(() => encodeU(new Slot(0))).toThrow('class Slot returned null');
     expect(createJsonDecoderFn<SlotOrUndefined>()(encodeU(new Slot(3)) as string)).toEqual(new Slot(3));
+    // The same holds for a merged prop's candidates.
+    const encodeP = createJsonEncoderFn<SlotPropOrNull>();
+    const mutateP = createPrepareForJsonFn<SlotPropOrNull>(undefined, {strategy: 'mutate'});
+    expect(() => encodeP({a: new Slot(0)})).toThrow('class Slot returned null');
+    expect(() => mutateP({a: new Slot(0)})).toThrow('class Slot returned null');
+    expect(createJsonDecoderFn<SlotPropOrNull>()(encodeP({a: new Slot(4)}) as string)).toEqual({a: new Slot(4)});
+    expect(encodeP({a: null})).toBe('{"a":null}');
   });
 
   it('reflect — the class null is refused, other values round trip', () => {
