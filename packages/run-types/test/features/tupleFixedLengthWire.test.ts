@@ -219,12 +219,12 @@ describe('a tuple nested in other shapes', () => {
     expect(decode(json)).toStrictEqual(decoded);
   });
 
-  it('as a union member, inside the [index, value] envelope', () => {
+  it('as a union member beside a string, written bare', () => {
     type WithRest = Rest | string;
     const encode = createJsonEncoderFn<WithRest>();
     const decode: JsonDecoderFn<unknown> = createJsonDecoderFn<WithRest>();
     const json = String(encode([1, 'a', 'b']));
-    expect(JSON.parse(json)).toStrictEqual([expect.any(Number), [1, ['a', 'b']]]);
+    expect(JSON.parse(json)).toStrictEqual([1, ['a', 'b']]);
     expect(decode(json)).toStrictEqual([1, 'a', 'b']);
     expect(decode(String(encode('x')))).toBe('x');
   });

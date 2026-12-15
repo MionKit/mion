@@ -929,7 +929,7 @@ describe('a declared error in the return union, on a key-checking row', () => {
     const request = jsonRequest('declared');
     const response = await dispatchRoute('/declared', request.body, request.headers, headersFromRecord({}), request, {});
     expect(response.body[MION_ROUTES.thrownErrors]?.declared).toBeUndefined();
-    // a union rides as [memberIndex, value], so the payload is the second slot
+    // a class member shares the object kind with the plain member, so it rides as [memberIndex, value]
     expect(response.body.declared[1]).toMatchObject({type: 'nope'});
   });
 
@@ -938,7 +938,8 @@ describe('a declared error in the return union, on a key-checking row', () => {
     const request = jsonRequest('ok');
     const response = await dispatchRoute('/ok', request.body, request.headers, headersFromRecord({}), request, {});
     expect(response.hasErrors).toBeFalsy();
-    expect(response.body.ok[1]).toEqual({name: 'rex'});
+    // the plain object member is written as is
+    expect(response.body.ok).toEqual({name: 'rex'});
   });
 });
 

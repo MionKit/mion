@@ -49,7 +49,7 @@ type RawRequest = {
   body: string;
 };
 
-// The metadata route returns a union, so its answer rides the `[memberIndex, value]` envelope.
+// The metadata route's error answer rides the `[memberIndex, value]` pair, its rows go as they are.
 const unwrapUnion = (value: any): any => (Array.isArray(value) ? value[1] : value);
 
 describe('batches', () => {
@@ -818,7 +818,7 @@ describe('batches', () => {
 
       // a returned error is a declared response, never a thrown one: the batch keeps going
       expect(response.hasErrors).toBe(false);
-      // a union return travels as its `[index, value]` envelope once serialized
+      // a returned error is a class beside other union members, so it travels as an `[index, value]` pair
       const unwrap = (value: unknown): AnyRpcError => (Array.isArray(value) ? value[1] : value) as AnyRpcError;
       expect(unwrap(response.body.source).type).toBe('source-error');
       // the target's slot only ever holds what the target declares

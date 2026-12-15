@@ -24,10 +24,10 @@ function dispatch(path: string, body: unknown, urlQuery?: string) {
   return dispatchRoute(path, raw, headers, headersFromRecord({}), {headers, body: raw}, {}, undefined, urlQuery);
 }
 
-/** `RouteSyncError | void` is still a union to the encoder, so the answer is an `[index, value]` envelope. */
+/** `RouteSyncError | void`: an error class never writes `null`, `void`'s JSON, so the answer goes as is. */
 function syncSlot(response: Awaited<ReturnType<typeof dispatch>>): AnyRpcError | undefined {
   const slot = response.body[SYNC] as unknown;
-  return (Array.isArray(slot) ? slot[1] : slot) as AnyRpcError | undefined;
+  return (slot ?? undefined) as AnyRpcError | undefined;
 }
 let calls: string[];
 

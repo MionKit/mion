@@ -1,6 +1,5 @@
-// G5 regression: a Map / Set whose value type holds a union of object members. The flat-union encoder envelopes
-// object members `[-1, …]`, so `isJsonCompatible` must call such a union non-compatible, or the Map/Set clone-encode
-// fast path (`Array.from(v)`) skips the envelope the decoder still unwraps (a bad union index / a dropped value).
+// G5 regression: a Map / Set whose value type holds a union of object members. The Map/Set clone-encode fast path
+// (`Array.from(v)`) must write each member the way the union decoder reads it back.
 import {describe, it, expect} from 'vitest';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
 import {typecheckGeneratedType} from './tsValidate.ts';

@@ -444,7 +444,7 @@ describe('scriptc strict typed fast path', () => {
     }
   });
 
-  // The undefined member of an enveloped union writes the `null` JSON holds, never the value itself.
+  // A union writes its undefined member as the `null` JSON holds, never the value itself.
   it('a union with an undefined member encodes, decodes and parses typed on static <T>() and reflection (val) forms', () => {
     interface Note {
       text: string | undefined | null;
