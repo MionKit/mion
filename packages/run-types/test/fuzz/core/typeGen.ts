@@ -653,6 +653,9 @@ export interface GenOptions {
    *  because a lane that MUTATES `decl.props` in place (the type-modification
    *  fuzzer) would rename an inherited member on the wrong declaration. **/
   heritage?: boolean;
+  /** Also draw unions whose members write the same JSON kind (`Date | string | bigint | URL`), where the encoder
+   *  writes a member index. Off by default: one more union flavour in the draw would move every seed-pinned type. **/
+  collidingUnions?: boolean;
 }
 
 export const WILD_GEN_OPTIONS: GenOptions = {
@@ -1354,8 +1357,13 @@ function genObject(ctx: Ctx, depth: number): TypeShape {
 // serialisable subset: distinct literals, distinct primitive kinds, or tagged
 // objects with a distinct discriminant literal.
 function genUnion(ctx: Ctx, depth: number): TypeShape {
-  const flavour = pick(['literals', 'primitives', 'tagged'] as const);
+  // a plain string and a bigint have no JSON maximum, so the bounded lane draws no colliding union
+  const colliding = ctx.opts.collidingUnions === true && ctx.opts.boundedSizes !== true;
+  const flavour = pick(
+    colliding ? (['literals', 'primitives', 'tagged', 'colliding'] as const) : (['literals', 'primitives', 'tagged'] as const)
+  );
   const count = 2 + int(Math.max(1, ctx.opts.maxBreadth - 1));
+  if (flavour === 'colliding') return {kind: 'union', members: genCollidingMembers(count)};
   if (flavour === 'literals') return {kind: 'union', members: genDistinctLiterals(count)};
   if (flavour === 'primitives') return {kind: 'union', members: genDistinctPrimitives(count)};
   return {kind: 'union', members: genTaggedObjects(ctx, count, depth)};
@@ -1381,6 +1389,17 @@ function genDistinctPrimitives(count: number): TypeShape[] {
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled.slice(0, Math.max(2, Math.min(count, shuffled.length)));
+}
+
+/** A Date beside at least one other member writing a string, then other kinds: still value-level disjoint, as a
+ *  Date, a string, a bigint and a URL are different JS values. **/
+function genCollidingMembers(count: number): TypeShape[] {
+  const strings: TypeShape[] = [{kind: 'string'}, {kind: 'bigint'}, {kind: 'url'}];
+  const others: TypeShape[] = [{kind: 'number'}, {kind: 'boolean'}, {kind: 'null'}, {kind: 'array', elem: {kind: 'string'}}];
+  const members: TypeShape[] = [{kind: 'date'}, strings.splice(int(strings.length), 1)[0]!];
+  const pool = [...strings, ...others];
+  while (members.length < Math.min(count, 5) && pool.length) members.push(pool.splice(int(pool.length), 1)[0]!);
+  return members;
 }
 
 function genTaggedObjects(ctx: Ctx, count: number, depth: number): TypeShape[] {

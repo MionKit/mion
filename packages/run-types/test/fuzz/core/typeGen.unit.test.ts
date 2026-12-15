@@ -203,6 +203,22 @@ describe('typeGen — wild coverage', () => {
     }
   });
 
+  it('draws colliding unions only when asked, a Date beside another member writing a string', () => {
+    const stringKinds = new Set(['string', 'bigint', 'url']);
+    const isColliding = (s: {kind: string; members?: {kind: string}[]}) =>
+      s.kind === 'union' && !!s.members?.some((m) => m.kind === 'date') && !!s.members?.some((m) => stringKinds.has(m.kind));
+    let drawn = 0;
+    for (let i = 0; i < 200; i++) {
+      const plain = withSeededRandom(mixSeed(0x56, 'data', i), () => genType(DATA_GEN_OPTIONS));
+      eachShapeIn(plain, (s) => expect(isColliding(s as any), 'a colliding union without the option').toBe(false));
+      const asked = withSeededRandom(mixSeed(0x56, 'data', i), () => genType({...DATA_GEN_OPTIONS, collidingUnions: true}));
+      eachShapeIn(asked, (s) => {
+        if (isColliding(s as any)) drawn++;
+      });
+    }
+    expect(drawn).toBeGreaterThan(0);
+  });
+
   // A plain user class carrying only data properties IS data: it validates
   // structurally, and the emitters treat it exactly like an object literal. It
   // used to be excluded from this preset, which left every strong oracle

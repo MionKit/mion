@@ -36,6 +36,26 @@ describe('fuzz / all-strategy round-trip — every codec agrees over generated t
     );
   }
 
+  // Unions whose members write the same JSON kind carry a member index: every codec must still agree on it.
+  register(
+    'finds no oracle violations over unions whose members write the same JSON kind',
+    async () => {
+      const report = await runRoundtripFuzz({seed: entrySeed('roundtrip'), iterations: 60, gen: {collidingUnions: true}});
+      if (report.violations.length > 0 || report.crashes.length > 0) {
+        const summary = report.violations
+          .slice(0, 25)
+          .map((v) => `  [${v.oracle}/${v.lane}] ${v.target} (seed=${v.seed}): ${v.message}\n      ${v.value}`)
+          .join('\n');
+        throw new Error(
+          `${report.violations.length} oracle violation(s) + ${report.crashes.length} crash(es) over ${report.runs} types:\n${summary}` +
+            (report.crashes.length > 0 ? `\n${renderCrashes(report.crashes)}` : '')
+        );
+      }
+      expect(report.checked).toBeGreaterThan(0);
+    },
+    180_000
+  );
+
   // ROUNDS is the --quick tier, SOAK_MS the opt-in soak.
   const budget = laneBudget('MION_FUZZ_ROUNDTRIP_ROUNDS', 'MION_FUZZ_ROUNDTRIP_SOAK_MS');
   it.runIf(budget !== undefined)(
