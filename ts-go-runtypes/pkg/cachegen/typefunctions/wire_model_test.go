@@ -349,3 +349,26 @@ func TestUnionKinds_RecursiveUnionSettles(t *testing.T) {
 		}
 	}
 }
+
+// TestUnionWire_SameOnEveryTarget: a named class decides the union's wire by its type alone, so `Tick[] | string[]`
+// lays out the same under node, scriptc, and scriptc with Tick registered.
+func TestUnionWire_SameOnEveryTarget(t *testing.T) {
+	nodes := map[string]*reflection.RunType{
+		"str":  {ID: "str", Kind: reflection.KindString},
+		"tick": {ID: "tick", Kind: reflection.KindClass, TypeName: "Tick", Children: []*reflection.RunType{{Kind: reflection.KindProperty, Name: "n", IsSafeName: true, Child: makeRef("str")}}},
+		"aT":   {ID: "aT", Kind: reflection.KindArray, Child: makeRef("tick")},
+		"aS":   {ID: "aS", Kind: reflection.KindArray, Child: makeRef("str")},
+		"u":    {ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("aT"), makeRef("aS")}},
+	}
+	walkers := map[string]*Walker{
+		"node":            {RefTable: nodes, Profile: typedProfile(false)},
+		"scriptc":         {RefTable: nodes, Profile: scriptcProfile()},
+		"scriptc + class": {RefTable: nodes, Profile: scriptcProfile(), ClassRegistrations: map[string]ClassRegistration{"tick": {HasSerialize: true}}},
+	}
+	for name, walker := range walkers {
+		layout := buildFlatLayoutForm(nodes["u"], &EmitContext{walker: walker}, wireKeyed, false)
+		if !layout.NeedsDiscriminator {
+			t.Errorf("%s: Tick[] | string[] writes bare, want [index, value] on every target", name)
+		}
+	}
+}

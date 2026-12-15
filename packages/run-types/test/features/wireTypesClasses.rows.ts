@@ -51,6 +51,17 @@ registerClassSerializer<Stamp, StampWire>(Stamp, {
 });
 const firstStamp = new Stamp('x');
 
+// A union decides its wire by the class's type alone, registered or not, so it is the same on every target.
+export class Tock {
+  constructor(public n: string = '') {}
+}
+registerClassSerializer<Tock, {n: string}>(Tock, {
+  serialize: (tock) => ({n: tock.n}),
+  deserialize: (wire) => new Tock(wire.n),
+});
+export type TocksOrTexts = Tock[] | string[];
+export type TockPropOrTexts = {a: Tock[]} | {a: string[]};
+
 export const classRows: WireRow[] = [
   row<Price>({
     name: 'class with its own serialize handler',
@@ -83,6 +94,29 @@ export const classRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<Stamp>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<Stamp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  // A named class pairs the union on every target, whether or not it is registered.
+  row<TocksOrTexts>({
+    name: 'an array of a class beside a string array',
+    json: {clone: ['[1,[{"n":"x"}]]', '[0,["y"]]'], compact: ['[1,[{"n":"x"}]]', '[0,["y"]]']},
+    samples: (): TocksOrTexts[] => [[new Tock('x')], ['y']],
+    ids: [getRunTypeId<TocksOrTexts>(), getRunTypeId([new Tock('x')] as TocksOrTexts)],
+    clone: [createPrepareForJsonFn<TocksOrTexts>(), createRestoreFromJsonFn<TocksOrTexts>()],
+    compact: [
+      createPrepareForJsonFn<TocksOrTexts>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TocksOrTexts>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<TockPropOrTexts>({
+    name: 'a merged prop holding a class array or a string array',
+    json: {clone: ['{"a":[0,[{"n":"x"}]]}', '{"a":[1,["y"]]}'], compact: ['[[0,[{"n":"x"}]]]', '[[1,["y"]]]']},
+    samples: (): TockPropOrTexts[] => [{a: [new Tock('x')]}, {a: ['y']}],
+    ids: [getRunTypeId<TockPropOrTexts>(), getRunTypeId({a: ['y']} as TockPropOrTexts)],
+    clone: [createPrepareForJsonFn<TockPropOrTexts>(), createRestoreFromJsonFn<TockPropOrTexts>()],
+    compact: [
+      createPrepareForJsonFn<TockPropOrTexts>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TockPropOrTexts>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];

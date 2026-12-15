@@ -22,7 +22,7 @@ import {
   type UndefinedUnionProps,
 } from './wireTypesEveryNode.rows.ts';
 import {row, type Color, type WireRow} from './wireRow.ts';
-import {classRows, type Coin, type Price, type Stamp} from './wireTypesClasses.rows.ts';
+import {classRows, type Coin, type Price, type Stamp, type TockPropOrTexts, type TocksOrTexts} from './wireTypesClasses.rows.ts';
 import {
   unionRows,
   type BigOrBool,
@@ -546,6 +546,14 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'class whose wire type is wider than its serialize return': [
     createPrepareForJsonFn<Stamp>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<Stamp>(undefined, {strategy: 'mutate'}),
+  ],
+  'an array of a class beside a string array': [
+    createPrepareForJsonFn<TocksOrTexts>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TocksOrTexts>(undefined, {strategy: 'mutate'}),
+  ],
+  'a merged prop holding a class array or a string array': [
+    createPrepareForJsonFn<TockPropOrTexts>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TockPropOrTexts>(undefined, {strategy: 'mutate'}),
   ],
   'union of raw atomic arms': [
     createPrepareForJsonFn<ScalarUnion>(undefined, {strategy: 'mutate'}),

@@ -91,7 +91,7 @@ type JSONShapeMerges<M> = M extends readonly unknown[] | JSONShapeStringNative |
     : false;
 
 /** The type twin of isJsonCompatible (json_compat.go): the value round-trips raw through JSON with no transform. A
- *  nested union holding an object member may hold a named class, which does not: Opt reads it as compatible, else not. **/
+ *  nested object may be a named class, which does not: Opt reads it as compatible, else not. **/
 type JSONShapeCompat<T, Seen extends unknown[], Opt extends boolean = false> = [T] extends [never]
   ? true
   : unknown extends T
@@ -106,7 +106,13 @@ type JSONShapeCompat<T, Seen extends unknown[], Opt extends boolean = false> = [
               : JSONShapeMemberCompat<T, Seen, Opt>
             : never
         >
-      : JSONShapeMemberCompat<T, Seen, Opt>;
+      : Opt extends false
+        ? Seen extends []
+          ? JSONShapeMemberCompat<T, Seen, Opt>
+          : JSONShapeMerges<T> extends true
+            ? false
+            : JSONShapeMemberCompat<T, Seen, Opt>
+        : JSONShapeMemberCompat<T, Seen, Opt>;
 
 type JSONShapeMemberCompat<M, Seen extends unknown[], Opt extends boolean = false> = M extends JSONShapeStripped
   ? false
