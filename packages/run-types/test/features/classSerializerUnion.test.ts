@@ -283,5 +283,44 @@ describe('classSerializer union / a serializer that writes null beside null or u
     expect(() => encode(new Slot(0))).toThrow('class Slot returned null');
     expect(decode(encode(new Slot(7)) as string)).toEqual(new Slot(7));
     expect(decode(encode(null) as string)).toBeNull();
+    const encodeP = createJsonEncoderFn({a: new Slot(1)} as SlotPropOrNull);
+    expect(() => encodeP({a: new Slot(0)})).toThrow('class Slot returned null');
+  });
+});
+
+// ---- A class nested in a union's object member -------------------------------
+
+class Tick {
+  constructor(public n: number) {}
+}
+type TickOrText = {a: Tick} | string;
+type NestedTickOrNull = {a: {b: Tick}} | {a: null};
+
+function registerTick(): void {
+  registerClassSerializer<Tick, string>(Tick, {
+    serialize: (tick) => `t${tick.n}`,
+    deserialize: (wire) => new Tick(Number(wire.slice(1))),
+  });
+}
+
+// The class's serializer owns its JSON, so the union is not passed through as is.
+describe('classSerializer union / a class inside an object member', () => {
+  it('static — mutate and the decoder run the serializer', () => {
+    registerTick();
+    const mutate = createPrepareForJsonFn<TickOrText>(undefined, {strategy: 'mutate'});
+    const decode = createJsonDecoderFn<TickOrText>();
+    expect(JSON.stringify(mutate({a: new Tick(1)}))).toBe('{"a":"t1"}');
+    expect(decode('{"a":"t1"}')).toEqual({a: new Tick(1)});
+    const mutateN = createPrepareForJsonFn<NestedTickOrNull>(undefined, {strategy: 'mutate'});
+    expect(JSON.stringify(mutateN({a: {b: new Tick(3)}}))).toBe('{"a":{"b":"t3"}}');
+    expect(createJsonDecoderFn<NestedTickOrNull>()('{"a":{"b":"t3"}}')).toEqual({a: {b: new Tick(3)}});
+  });
+
+  it('reflect — mutate and the decoder run the serializer', () => {
+    registerTick();
+    const sample = {a: new Tick(1)} as TickOrText;
+    const mutate = createPrepareForJsonFn(sample, {strategy: 'mutate'});
+    expect(JSON.stringify(mutate({a: new Tick(2)}))).toBe('{"a":"t2"}');
+    expect(createJsonDecoderFn(sample)('{"a":"t2"}')).toEqual({a: new Tick(2)});
   });
 });
