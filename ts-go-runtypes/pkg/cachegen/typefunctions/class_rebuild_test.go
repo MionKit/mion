@@ -8,8 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// classRebuildFixture is a registered class `Acc` with a safe prop `a`, an unsafe-named prop `b-c` and a
-// setter-less accessor `g`, which a rebuild must never write.
+// classRebuildFixture is class `Acc`; its setter-less accessor `g` is the prop a rebuild must never write.
 func classRebuildFixture() []*reflection.RunType {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	propA := &reflection.RunType{ID: "pa", Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")}
@@ -28,8 +27,7 @@ var (
 	computedWrite = regexp.MustCompile(`ci\d+\[[A-Za-z_]`)
 )
 
-// Every family that decodes a class rebuilds it with one named write per declared writable property: the
-// registered `deserialize` first, else `utl.newClassInstance`. No key list loop, no computed-key write (bug 30).
+// Every decode family rebuilds a class with named writes only, no key-list loop and no computed key (bug 30).
 func TestClassRebuild_NamedWritesInEveryDecodeFamily(t *testing.T) {
 	fixture := classRebuildFixture()
 	for _, family := range []string{

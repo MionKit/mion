@@ -5,8 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-// Every decode family rebuilds a registered class the same way: the registered `deserialize`, else a bare
-// `new cls()` given each declared property by name. Undeclared wire keys never reach the instance.
+// Every decode family rebuilds a class alike: its `deserialize`, else `new cls()` given each declared prop by name.
 
 import {afterEach, describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn} from '@mionjs/run-types';

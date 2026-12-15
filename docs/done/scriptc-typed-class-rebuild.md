@@ -46,9 +46,9 @@ strict test work rebases on it (owner, 2026-12-15).
 
 ## Plan: typed rebuild in the emitted decode (approved 2026-12-15)
 
-- Measured on main (`scriptc coverage --explain-dynamic`, dynamic functions): a probe with `MockRandom`, a class with a
-  method and `deserializeClass` has 71; without only the computed write 41 (every `MockRandom` method static); without
-  the key loop 14. `features/scriptcStrictClassSerializer` stays at 210 (its classes have no methods).
+- Dynamic functions on main (`scriptc coverage --explain-dynamic`): a probe with `MockRandom`, a class with a method
+  and `deserializeClass` has 71. Without just the computed write: 41 (every `MockRandom` method static). Without the
+  key loop: 14. `features/scriptcStrictClassSerializer` stays at 210 (its classes have no methods).
 - One emitter, `classRebuild` in `class_serializer.go`, used by the restore wrapper (mutate, clone, compact, typed wire)
   and the parse wrapper: `if (cs.deserialize) v = cs.deserialize(v); else {const i = utl.newClassInstance(cs);
   if (v.a !== undefined) i.a = v.a; v = i}`. Same declared writable keys as the scriptc typed handler.
@@ -62,12 +62,12 @@ strict test work rebases on it (owner, 2026-12-15).
 - `classRebuild` in `class_serializer.go` emits the typed rebuild for every decode family (restore mutate, clone,
   compact, typed wire, parse); the structural decode runs only without a custom `serialize`, the rebuild once.
 - `newClassInstance` replaces `deserializeClass`; the typed instance is declared `any` in typed output.
-- The scriptc typed handler (`h/<id>`) now throws the same data-class-constructor-failed error (original as `cause`).
-- Bug 30 was not the only trigger: a probe showed the program-wide effect comes from any computed write into an
-  object typed by a cast, and `entryTuple.ts` and `jsonSchemaDoc.ts` still write that way, so in a program that calls a
-  factory `MockRandom` stays dynamic. Those sites went to their own todo. The removed allow marks moved scriptc's
-  attribution of the shared dynamic helpers to the `tupleToRecord` write (same functions, diffed), which now carries a
-  bug-30 mark so no pin rises.
+- The scriptc typed handler (`h/<id>`) now throws the data-class-constructor-failed error too; the original error is its `cause`, not part of the message.
+- The class rebuild's write was not the only trigger: a probe showed any computed write into an object typed by a
+  cast has the program-wide effect. `entryTuple.ts` and `jsonSchemaDoc.ts` still write that way, so `MockRandom` stays
+  dynamic in a program that calls a factory. Those sites went to their own todo.
+- Removing the allow marks made scriptc attribute the shared dynamic helpers to the `tupleToRecord` write instead
+  (same functions, diffed). That write now carries a bug-30 mark, so no pin rises.
 - Tests: `class_rebuild_test.go`, `classRebuild.test.ts` (Node only: scriptc copies the instance into the data-only
   return), new strict suite `features/scriptcStrictClassRebuild` (undeclared keys, constructor failure).
 
