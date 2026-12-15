@@ -372,3 +372,35 @@ func TestUnionWire_SameOnEveryTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestUnionKindsOf_ChainedRecursiveUnionsLayOutOnce: a nested union that read only its own assumed kinds is memoized,
+// so `U_k = {a: U_k; b: U_k+1} | {a: Date}` does not take 2^depth layouts (depth 18 took over 10s).
+func TestUnionKindsOf_ChainedRecursiveUnionsLayOutOnce(t *testing.T) {
+	const depth = 18
+	nodes := []*reflection.RunType{{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
+	prop := func(name, child string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(child)}
+	}
+	nodes = append(nodes, &reflection.RunType{ID: "oDat", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("a", "dat")}})
+	for level := 0; level <= depth; level++ {
+		u, o := "U"+strconv.Itoa(level), "O"+strconv.Itoa(level)
+		props := []*reflection.RunType{prop("a", u)}
+		if level < depth {
+			props = append(props, prop("b", "U"+strconv.Itoa(level+1)))
+		}
+		nodes = append(nodes,
+			&reflection.RunType{ID: o, Kind: reflection.KindObjectLiteral, Children: props},
+			&reflection.RunType{ID: u, Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef(o), makeRef("oDat")}})
+	}
+	ctx := layoutCtx(t, nodes)
+	done := make(chan FlatLayout, 1)
+	go func() { done <- buildFlatLayoutForm(ctx.ResolveRef(makeRef("U0")), ctx, wireKeyed, false) }()
+	select {
+	case layout := <-done:
+		if layout.NeedsDiscriminator || layout.WireKinds != jsonObject {
+			t.Fatalf("want a bare object union, got %+v", layout)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("layout took over 10s: chained recursive unions are not memoized")
+	}
+}
