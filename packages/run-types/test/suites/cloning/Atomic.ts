@@ -3,12 +3,14 @@
 // `Date` clones fresh; a `RegExp` is not data and is shared.
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {AnyCloneFn, CloningCase} from './types.ts';
+import type {CloneData, CloningCaseRun} from './types.ts';
+import {assertCloneCase, defineCloneCase} from '../../util/cloningAsserts.ts';
+import {untyped} from '../../util/untyped.ts';
 
-// Used by the kept `enum` case at the bottom; the mirrored `enum_color` case
-// shadows it with the serialization suite's Red/Green/Blue enum in its thunks.
+// The serialization suite's enum, so the `enum_color` case mirrors its case.
 enum Color {
   Red = 'red',
+  Green = 'green',
   Blue = 'blue',
 }
 
@@ -22,16 +24,16 @@ const opaqueFn = () => 1;
 const symA = Symbol('cloneA');
 const symB = Symbol('cloneB');
 
-export const ATOMIC = {
-  string: {
+export const ATOMIC: Readonly<Record<string, CloningCaseRun>> = {
+  string: defineCloneCase<string>({
     title: 'string',
     description: 'Root `string` passes through by value — primitives have no identity to refresh.',
     cloneNotes: 'Primitives compare by value; `clone(x) === x` is the correct and only possible result.',
     clone: () => createRemoveUnknownKeysFn<string>(),
     getTestData: () => ({values: ['hello', '', 'world', '', '你好', 'مرحبا', 'Здравствуйте', '🌍🚀✨']}),
     passThrough: true,
-  },
-  number: {
+  }),
+  number: defineCloneCase<number>({
     title: 'number',
     description: 'Root `number` passes through by value; samples span integers, fractions, and the JS extremes.',
     clone: () => createRemoveUnknownKeysFn<number>(),
@@ -52,16 +54,16 @@ export const ATOMIC = {
       ],
     }),
     passThrough: true,
-  },
-  number_not_supported: {
+  }),
+  number_not_supported: defineCloneCase<number>({
     title: 'number edge cases',
     description: 'Infinity / -Infinity / NaN pass through unchanged — unlike JSON serialization, which nulls them.',
     cloneNotes: 'Pass-through equality uses Object.is semantics, so the NaN sample compares fine.',
     clone: () => createRemoveUnknownKeysFn<number>(),
     getTestData: () => ({values: [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN]}),
     passThrough: true,
-  },
-  regexp: {
+  }),
+  regexp: defineCloneCase<RegExp>({
     title: 'regexp',
     description:
       'Root `RegExp` passes through by reference: a RegExp is not data (DataOnly strips it), so the clone shares it like a function.',
@@ -69,22 +71,22 @@ export const ATOMIC = {
     clone: () => createRemoveUnknownKeysFn<RegExp>(),
     getTestData: () => ({values: [/abc/, /xyz/i, /\d+/g, /^[a-z]+$/]}),
     passThrough: true,
-  },
-  bigint: {
+  }),
+  bigint: defineCloneCase<bigint>({
     title: 'bigint',
     description: 'Root `bigint` passes through by value (no JSON-style string projection — this is a value-level clone).',
     clone: () => createRemoveUnknownKeysFn<bigint>(),
     getTestData: () => ({values: [1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n]}),
     passThrough: true,
-  },
-  boolean: {
+  }),
+  boolean: defineCloneCase<boolean>({
     title: 'boolean',
     description: 'Root `boolean` passes through by value.',
     clone: () => createRemoveUnknownKeysFn<boolean>(),
     getTestData: () => ({values: [true, false]}),
     passThrough: true,
-  },
-  any: {
+  }),
+  any: defineCloneCase<any>({
     scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any',
     description: '`any` declares no shape, so the value passes through by reference — even the object and array samples.',
@@ -92,30 +94,30 @@ export const ATOMIC = {
     clone: () => createRemoveUnknownKeysFn<any>(),
     getTestData: () => ({values: [42, 'hello', true, null, 0, -1, 1.1, {a: 1, b: 2}, [1, 2, 3, null]]}),
     passThrough: true,
-  },
-  not_supported_any: {
+  }),
+  not_supported_any: defineCloneCase<any>({
     scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'any edge cases',
     description: 'undefined / Date / bigint break JSON under `any`, but a clone has no wire — they pass through untouched.',
     clone: () => createRemoveUnknownKeysFn<any>(),
     getTestData: () => ({values: [undefined, [undefined, 123, null], new Date('2000-08-06T02:13:00.000Z'), BigInt(1)]}),
     passThrough: true,
-  },
-  null: {
+  }),
+  null: defineCloneCase<null>({
     title: 'null',
     description: 'Root `null` passes through.',
     clone: () => createRemoveUnknownKeysFn<null>(),
     getTestData: () => ({values: [null]}),
     passThrough: true,
-  },
-  undefined: {
+  }),
+  undefined: defineCloneCase<undefined>({
     title: 'undefined',
     description: 'Root `undefined` passes through — nothing to rebuild, and no wire format to lose it in.',
     clone: () => createRemoveUnknownKeysFn<undefined>(),
     getTestData: () => ({values: [undefined]}),
     passThrough: true,
-  },
-  date: {
+  }),
+  date: defineCloneCase<Date>({
     title: 'date',
     description: 'Root `Date` clones fresh — a new instance rebuilt from `getTime()`, deep-equal to the input.',
     cloneNotes: 'Object-typed atom, so not pass-through: `setTime` on the clone must never touch the input.',
@@ -128,32 +130,15 @@ export const ATOMIC = {
         new Date('1969-12-31T23:59:59.500Z'),
       ],
     }),
-  },
-  // Mirrors the serialization suite's enum case. The local enum intentionally
-  // shadows the module-level `Color` (used by the kept `enum` case below) so
-  // each thunk stays self-contained, as in the serialization suite.
-  enum_color: {
+  }),
+  enum_color: defineCloneCase<Color>({
     title: 'enum',
     description: 'String enum members are plain strings at runtime and pass through by value.',
-    clone: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return createRemoveUnknownKeysFn<Color>();
-    },
-    getTestData: () => {
-      enum Color {
-        Red = 'red',
-        Green = 'green',
-        Blue = 'blue',
-      }
-      return {values: [Color.Red, Color.Green]};
-    },
+    clone: () => createRemoveUnknownKeysFn<Color>(),
+    getTestData: () => ({values: [Color.Red, Color.Green]}),
     passThrough: true,
-  },
-  symbol: {
+  }),
+  symbol: defineCloneCase<symbol>({
     title: 'symbol',
     description: 'Root `symbol` passes through by reference — immutable, so identity is the correct clone.',
     cloneNotes: [
@@ -163,72 +148,76 @@ export const ATOMIC = {
     clone: () => createRemoveUnknownKeysFn<symbol>(),
     getTestData: () => ({values: [symA, symB]}),
     passThrough: true,
-  },
-  object: {
+  }),
+  object: defineCloneCase<object>({
     title: 'object',
     description: 'The TS `object` primitive declares no shape — nothing to rebuild, so the value passes through by reference.',
     cloneNotes: 'Same category as `unknown`; the mirrored sample set includes `null`, which also passes through.',
     clone: () => createRemoveUnknownKeysFn<object>(),
-    getTestData: () => ({values: [{a: 42, b: 'hello'}, null]}),
+    getTestData: (): CloneData<object> => ({values: [{a: 42, b: 'hello'}, untyped(null)]}),
     passThrough: true,
-  },
-  void: {
+  }),
+  void: defineCloneCase<void>({
     title: 'void',
     description: 'Root `void` holds `undefined` at runtime and passes through by value.',
     clone: () => createRemoveUnknownKeysFn<void>(),
     getTestData: () => ({values: [undefined]}),
     passThrough: true,
-  },
+  }),
+  // scriptc never-forwarded-by-generic: `defineCloneCase<never>` does not compile, so this case binds its assert itself.
   never: {
     title: 'never',
-    description: 'Root `never` has no inhabitants; the clone factory still builds an identity pass-through instead of throwing.',
-    cloneNotes: [
-      'Serializers render root `never` as alwaysThrow; the value-level clone treats it as opaque pass-through.',
-      'With no possible values, the mirrored empty sample set is definitionally complete.',
-    ],
-    // `never` is the one type parameter contravariance can't absorb (`any` is
-    // not assignable to `never`) — erase it at the case boundary.
-    clone: () => createRemoveUnknownKeysFn<never>() as unknown as AnyCloneFn,
-    getTestData: () => ({values: []}),
-    passThrough: true,
+    run: () =>
+      assertCloneCase<never>({
+        title: 'never',
+        description:
+          'Root `never` has no inhabitants; the clone factory still builds an identity pass-through instead of throwing.',
+        cloneNotes: [
+          'Serializers render root `never` as alwaysThrow; the value-level clone treats it as opaque pass-through.',
+          'With no possible values, the mirrored empty sample set is definitionally complete.',
+        ],
+        clone: () => createRemoveUnknownKeysFn<never>(),
+        getTestData: () => ({values: []}),
+        passThrough: true,
+      }),
   },
-  literal_string: {
+  literal_string: defineCloneCase<'hello'>({
     title: 'string literal',
     description: 'A string-literal type passes through by value.',
     clone: () => createRemoveUnknownKeysFn<'hello'>(),
     getTestData: () => ({values: ['hello']}),
     passThrough: true,
-  },
-  literal_number: {
+  }),
+  literal_number: defineCloneCase<42>({
     title: 'number literal',
     description: 'A number-literal type passes through by value.',
     clone: () => createRemoveUnknownKeysFn<42>(),
     getTestData: () => ({values: [42]}),
     passThrough: true,
-  },
-  literal_boolean: {
+  }),
+  literal_boolean: defineCloneCase<true>({
     title: 'boolean literal',
     description: 'A boolean-literal type passes through by value.',
     clone: () => createRemoveUnknownKeysFn<true>(),
     getTestData: () => ({values: [true]}),
     passThrough: true,
-  },
+  }),
   // Target-only cases below: keys with no counterpart in the serialization
   // suite's atomic map, kept as-is.
-  function: {
+  function: defineCloneCase<() => number>({
     title: 'function (opaque)',
     description: 'A function-typed root passes through by reference — functions have no declared data shape to rebuild.',
     cloneNotes: 'Opaque pass-through: copying a function (or any resource handle) would be wrong, not just slow.',
     clone: () => createRemoveUnknownKeysFn<() => number>(),
     getTestData: () => ({values: [opaqueFn]}),
     passThrough: true,
-  },
-  unknown: {
+  }),
+  unknown: defineCloneCase<unknown>({
     scriptc: {skip: 'non-strict', reason: 'marker-scriptc-any-or-unknown', version: '0.5.1'},
     title: 'unknown (unshaped)',
     description: '`unknown` gives the emitter no declared shape — the value passes through by reference.',
     clone: () => createRemoveUnknownKeysFn<unknown>(),
     getTestData: () => ({values: [{anything: 1}]}),
     passThrough: true,
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};

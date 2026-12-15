@@ -2,7 +2,8 @@
 // Mirrors the serialization suite's CIRCULAR_REFS keys; circular object unions throw at creation (unknown-keys-object-union, Unions.ts).
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloneData, CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
 
 type CircularObject = {name: string; child?: CircularObject};
 
@@ -24,15 +25,15 @@ type CircularTupleComplex = [bigint, CircularTupleComplex?];
 
 type ObjCircularArr = {a: string; deep?: {b: string; c: number}; d?: ObjCircularArr[]};
 
-export const CIRCULAR_REFS = {
-  circular_types: {
+export const CIRCULAR_REFS: Readonly<Record<string, CloningCaseRun>> = {
+  circular_types: defineCloneCase<CircularObject>({
     title: 'Circular object',
     description:
       'Self-referential {name; child?} node clones by dep-call recursion — every level rebuilds as a fresh object and the absent optional child bottoms out the tree.',
     clone: () => createRemoveUnknownKeysFn<CircularObject>(),
     getTestData: () => ({values: [{name: 'hello', child: {name: 'world'}}]}),
-  },
-  circular_union_array: {
+  }),
+  circular_union_array: defineCloneCase<CuArray>({
     title: 'Circular union array',
     description:
       'Recursive array of (self | Date | number | string) rebuilds fresh at every level — nested arrays and Date elements clone fresh, scalar elements pass by value.',
@@ -49,8 +50,8 @@ export const CIRCULAR_REFS = {
         ],
       };
     },
-  },
-  circular_tuple: {
+  }),
+  circular_tuple: defineCloneCase<CircularTuple>({
     title: 'Circular tuple',
     description:
       'Object-to-tuple recursion clones each {list: [bigint, self?]} level as a fresh object holding a fresh tuple — bigint slots pass by value, absent optional tails stay absent.',
@@ -58,17 +59,17 @@ export const CIRCULAR_REFS = {
     getTestData: () => ({
       values: [{list: [1n, {list: [2n, {list: [3n, {list: [4n]}]}]}]}, {list: [1n, {list: [2n]}]}, {list: [1n]}],
     }),
-  },
-  circular_index: {
+  }),
+  circular_index: defineCloneCase<CircularIndex>({
     title: 'Circular index',
     description:
       'Object-to-record recursion rebuilds the `index` record fresh at every level, bottoming out at the empty record.',
     clone: () => createRemoveUnknownKeysFn<CircularIndex>(),
-    getTestData: () => ({
+    getTestData: (): CloneData<CircularIndex> => ({
       values: [{index: {a: {index: {b: {index: {}}}}}}, {index: {a: {index: {}}}}, {index: {}}],
     }),
-  },
-  circular_deep: {
+  }),
+  circular_deep: defineCloneCase<CircularDeep>({
     title: 'Circular deep',
     description:
       'The self-reference re-enters only four plain-object levels down behind the optional `deep4` — every intermediate object still rebuilds fresh on each pass.',
@@ -76,8 +77,8 @@ export const CIRCULAR_REFS = {
     getTestData: () => ({
       values: [{deep1: {deep2: {deep3: {deep4: {deep1: {deep2: {deep3: {}}}}}}}}, {deep1: {deep2: {deep3: {}}}}],
     }),
-  },
-  circular_tuple_complex: {
+  }),
+  circular_tuple_complex: defineCloneCase<CircularTupleComplex>({
     title: 'Root circular tuple',
     description:
       'ROOT-level recursive tuple [bigint, self?] clones as fresh nested tuples with every bigint slot passing by value.',
@@ -85,8 +86,8 @@ export const CIRCULAR_REFS = {
       'The serialization suite cannot author this shape value-first (RT.circular over a tuple hits TS2589) and opts its schema thunks out; cloning is type-first only, so no such carve-out is needed here.',
     clone: () => createRemoveUnknownKeysFn<CircularTupleComplex>(),
     getTestData: () => ({values: [[1n, [2n, [3n, [4n]]]], [1n, [2n]], [1n]]}),
-  },
-  object_with_circular_array: {
+  }),
+  object_with_circular_array: defineCloneCase<ObjCircularArr>({
     title: 'Object with circular array',
     description:
       'Recursive object with an optional array-of-self clones every node fresh — the plain `deep` object and each `d` element rebuild, scalars pass by value, absent optionals stay absent.',
@@ -110,5 +111,5 @@ export const CIRCULAR_REFS = {
         },
       ],
     }),
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};

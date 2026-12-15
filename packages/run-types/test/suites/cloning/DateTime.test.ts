@@ -4,13 +4,9 @@
 // case, delegating to util/cloningAsserts.ts.
 import {describe, it} from 'vitest';
 import {DATETIME} from './DateTime.ts';
-import type {CloningCase} from './types.ts';
-import {assertCloneCase} from '../../util/cloningAsserts.ts';
 
 describe('cloning / DateTime', () => {
-  // One case type for the loop: scriptc cannot compile a value of the union of every case's literal type.
-  const table: Readonly<Record<string, CloningCase>> = DATETIME;
-  for (const c of Object.values(table)) {
-    it(`clone - ${c.title}`, () => assertCloneCase(c));
+  for (const c of Object.values(DATETIME)) {
+    it(`clone - ${c.title}`, () => c.run());
   }
 });

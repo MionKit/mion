@@ -1,12 +1,17 @@
 /** Cloning-suite case, shaped like the serialization suite's.
  *  Only primitives and opaque values (functions, handles, `any`) pass through; those cases set `passThrough`. **/
 
+import type {RemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {ScriptcSkip} from '../validation/types.ts';
 
-/** Erases `T` once: strictFunctionTypes rejects `RemoveUnknownKeysFn<T>` where the `<unknown>` form is expected. **/
-export type AnyCloneFn = (value: any) => any;
+/** A data builder whose literal holds index-signature records annotates its return with this: TS widens such an
+ *  array literal to a union that no longer fits the record type. **/
+export interface CloneData<T> {
+  values: T[];
+  expected?: T[];
+}
 
-export interface CloningCase {
+export interface CloningCase<T> {
   title: string;
   description?: string;
   scriptc?: ScriptcSkip;
@@ -17,7 +22,7 @@ export interface CloningCase {
   cloneNotes?: string | string[];
 
   /** Inline `() => createRemoveUnknownKeysFn<T>()` so the plugin injects the runtype at the call site. **/
-  clone: () => AnyCloneFn;
+  clone: () => RemoveUnknownKeysFn<T>;
 
   /** Sample inputs. The builder MUST be deterministic — the asserts call it
    *  twice and use the second graph as an untouched twin to prove the input
@@ -27,7 +32,7 @@ export interface CloningCase {
    *  `expected` is set only when the clone differs from the input — an input
    *  carrying undeclared keys that the clone drops. Omitted → the clone must
    *  deep-equal the input. **/
-  getTestData: () => {values: unknown[]; expected?: unknown[]};
+  getTestData: () => CloneData<T>;
 
   /** Primitives and opaque unshaped values pass through: the identity
    *  assertion flips from "shares nothing mutable" to `clone(x) === x`. **/
@@ -39,5 +44,12 @@ export interface CloningCase {
   /** Optional extra assertions for behavior the generic checks can't express
    *  from data alone (a prototype method still working, RegExp lastIndex,
    *  …). Runs once per sample after the generic asserts. **/
-  verifyClone?: (out: unknown, input: unknown) => void;
+  verifyClone?: (out: T, input: T) => void;
+}
+
+/** A case with its assert bound while `T` is known: a table of them loops under one type, typed end to end. **/
+export interface CloningCaseRun {
+  title: string;
+  scriptc?: ScriptcSkip;
+  run: () => void;
 }

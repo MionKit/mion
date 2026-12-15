@@ -2,21 +2,22 @@
 // could keep unknown keys. Mirrors the serialization suite's UNIONS keys: what round-trips there throws here.
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
 
 type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
 
 type Disjoint = {a: string} | {b: number};
 
-export const UNIONS = {
-  union: {
+export const UNIONS: Readonly<Record<string, CloningCaseRun>> = {
+  union: defineCloneCase<Date | number | string | null | bigint>({
     title: 'Atomic union',
     description:
       'Untagged scalar union where the Date member gets a dispatch arm (fresh instance) and number, string, null and bigint fall through by value.',
     clone: () => createRemoveUnknownKeysFn<Date | number | string | null | bigint>(),
     getTestData: () => ({values: [new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n]}),
-  },
-  union_array: {
+  }),
+  union_array: defineCloneCase<string[] | number[] | boolean[] | Date[]>({
     title: 'Union of arrays',
     description:
       'Union of homogeneous arrays: every input rebuilds as a fresh array whose Date elements clone fresh and whose scalar elements pass by value.',
@@ -32,8 +33,8 @@ export const UNIONS = {
         [],
       ],
     }),
-  },
-  with_discriminator: {
+  }),
+  with_discriminator: defineCloneCase<(string | bigint | boolean | Date)[]>({
     title: 'Array of scalar union',
     description:
       'Array of an atomic scalar union rebuilds as a fresh array where each element dispatches independently — Dates clone fresh, string, bigint and boolean elements pass by value.',
@@ -49,8 +50,8 @@ export const UNIONS = {
         ],
       };
     },
-  },
-  union_object_with_discriminator: {
+  }),
+  union_object_with_discriminator: defineCloneCase<{a: string; aa: boolean} | {b: number} | {c: bigint} | {d?: string}>({
     title: 'Union of object shapes',
     description:
       'Untagged union of object shapes is unsupported for cloning — the factory throws at creation (unknown-keys-object-union) instead of guessing which shape to rebuild.',
@@ -60,8 +61,13 @@ export const UNIONS = {
     clone: () => createRemoveUnknownKeysFn<{a: string; aa: boolean} | {b: number} | {c: bigint} | {d?: string}>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  union_with_discriminator_property: {
+  }),
+  union_with_discriminator_property: defineCloneCase<
+    | {type: 'a'; otherProp: boolean}
+    | {type: 'b'; otherProp: number}
+    | {type: 'c'; otherProp: string; time: Date}
+    | {type: boolean; otherProp: string}
+  >({
     title: 'Discriminated union',
     description:
       'A literal `type` discriminator does not help clone v1 — object-bearing unions throw at factory creation (unknown-keys-object-union) whether tagged or not.',
@@ -77,8 +83,10 @@ export const UNIONS = {
       >(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  union_mixed_with_discriminator: {
+  }),
+  union_mixed_with_discriminator: defineCloneCase<
+    string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'}
+  >({
     title: 'Mixed arrays and objects',
     description:
       'Union mixing array members with object shapes throws at factory creation (unknown-keys-object-union) — the object arms poison the whole union for cloning.',
@@ -91,8 +99,10 @@ export const UNIONS = {
       >(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  union_index_property_with_discriminator: {
+  }),
+  union_index_property_with_discriminator: defineCloneCase<
+    string[] | {a: string; aa: boolean} | {b: number} | {a: string; [key: string]: string} | {[key: string]: bigint; b: bigint}
+  >({
     title: 'Union with index signatures',
     description:
       'Union including record-like members with index signatures throws at factory creation (unknown-keys-object-union) — index-signature shapes are object members like any other.',
@@ -109,8 +119,8 @@ export const UNIONS = {
       >(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  circular_union_with_discriminator: {
+  }),
+  circular_union_with_discriminator: defineCloneCase<UnionC>({
     title: 'Circular union',
     description:
       'Self-referential union carrying an object-literal arm throws at factory creation (unknown-keys-object-union) before any recursion is emitted.',
@@ -120,8 +130,10 @@ export const UNIONS = {
     clone: () => createRemoveUnknownKeysFn<UnionC>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  union_with_methods: {
+  }),
+  union_with_methods: defineCloneCase<
+    {name: string; getName(): string} | {age: number; getAge(): number} | {active: boolean; isActive(): boolean}
+  >({
     title: 'Union with methods',
     description:
       'Union of method-carrying object shapes throws at factory creation (unknown-keys-object-union) like any other object-bearing union — the methods never come into play.',
@@ -134,8 +146,8 @@ export const UNIONS = {
       >(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  union_with_any: {
+  }),
+  union_with_any: defineCloneCase<number | {name: string} | any>({
     title: 'Union with any',
     description:
       '`T | any` collapses to bare `any` in the checker, and `any` is an opaque unshaped value — cloning is the identity pass-through.',
@@ -146,8 +158,8 @@ export const UNIONS = {
     clone: () => createRemoveUnknownKeysFn<number | {name: string} | any>(),
     getTestData: () => ({values: [42, {name: 'test'}, 'fallback to any', true, null]}),
     passThrough: true,
-  },
-  union_with_non_serializable: {
+  }),
+  union_with_non_serializable: defineCloneCase<Date | number | string | (() => any)>({
     title: 'Union with non-serializable member',
     description:
       'The function arm stays in the clone domain as an opaque pass-through (serialization drops it via DataOnly) — Date inputs clone fresh, number and string pass by value.',
@@ -155,8 +167,8 @@ export const UNIONS = {
       'A function input would return by reference (opaque pass-through, not a dropped arm); the samples stick to the data members, mirroring the serialization suite — reference-compared function samples would have to be module-level consts.',
     clone: () => createRemoveUnknownKeysFn<Date | number | string | (() => any)>(),
     getTestData: () => ({values: [new Date('2000-08-06T02:13:00.000Z'), 123, 'hello']}),
-  },
-  union_extra_bigint_prop_throws: {
+  }),
+  union_extra_bigint_prop_throws: defineCloneCase<{a: string} | {b: number}>({
     title: 'Extra bigint prop',
     description:
       'The extra-prop JSON.stringify contract is serialization-only — for cloning the {a} | {b} union of object shapes throws at factory creation (unknown-keys-object-union) before any value flows.',
@@ -166,8 +178,8 @@ export const UNIONS = {
     clone: () => createRemoveUnknownKeysFn<{a: string} | {b: number}>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  union_extra_symbol_prop_drops: {
+  }),
+  union_extra_symbol_prop_drops: defineCloneCase<{a: string} | {b: number}>({
     title: 'Extra symbol prop',
     description:
       'Same contract as the extra-bigint case on the serialization side — for cloning the object-bearing union throws at factory creation (unknown-keys-object-union).',
@@ -177,8 +189,10 @@ export const UNIONS = {
     clone: () => createRemoveUnknownKeysFn<{a: string} | {b: number}>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  shared_prop_same_type: {
+  }),
+  shared_prop_same_type: defineCloneCase<
+    {kind: 'created'; at: Date; by: string} | {kind: 'updated'; at: Date; reviewers: string[]}
+  >({
     title: 'Shared prop same type',
     description:
       'Shared-prop discriminated union of object shapes throws at factory creation (unknown-keys-object-union) — shared-prop dispatch subtleties never arise without runtime arm discrimination.',
@@ -189,8 +203,10 @@ export const UNIONS = {
       createRemoveUnknownKeysFn<{kind: 'created'; at: Date; by: string} | {kind: 'updated'; at: Date; reviewers: string[]}>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  shared_prop_divergent_date_string: {
+  }),
+  shared_prop_divergent_date_string: defineCloneCase<
+    {kind: 'event'; when: Date; label: string} | {kind: 'note'; when: string; label: string}
+  >({
     title: 'Shared prop Date or string',
     description:
       'Divergent shared prop (`when: Date` vs `when: string`) is exactly the dispatch clone v1 does not have — the object-bearing union throws at factory creation (unknown-keys-object-union).',
@@ -201,8 +217,10 @@ export const UNIONS = {
       createRemoveUnknownKeysFn<{kind: 'event'; when: Date; label: string} | {kind: 'note'; when: string; label: string}>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  shared_prop_divergent_bigint_number: {
+  }),
+  shared_prop_divergent_bigint_number: defineCloneCase<
+    {form: 'big'; id: bigint; label: string} | {form: 'small'; id: number; label: string}
+  >({
     title: 'Shared prop bigint or number',
     description:
       'Shared `id: bigint | number` under a `form` discriminator throws at factory creation (unknown-keys-object-union) like every object-bearing union in clone v1.',
@@ -213,8 +231,8 @@ export const UNIONS = {
       createRemoveUnknownKeysFn<{form: 'big'; id: bigint; label: string} | {form: 'small'; id: number; label: string}>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-  shared_prop_no_discriminator_structural: {
+  }),
+  shared_prop_no_discriminator_structural: defineCloneCase<{a: string; b: number} | {a: boolean; c: Date}>({
     title: 'Shared prop structural',
     description:
       'Structural shared-prop union with no discriminator throws at factory creation (unknown-keys-object-union) — required-key dispatch exists only on the serialization side.',
@@ -224,39 +242,39 @@ export const UNIONS = {
     clone: () => createRemoveUnknownKeysFn<{a: string; b: number} | {a: boolean; c: Date}>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
+  }),
 
   // ──────────────────────────────────────────────────────────────
   // Cloning-only cases below — no serialization-suite counterpart.
 
-  primitiveMembers: {
+  primitiveMembers: defineCloneCase<string | number>({
     title: 'string | number',
     description: 'Every member is immutable — the union passes through by value.',
     clone: () => createRemoveUnknownKeysFn<string | number>(),
     getTestData: () => ({values: ['hello', 42]}),
     passThrough: true,
-  },
-  nullableDate: {
+  }),
+  nullableDate: defineCloneCase<{at: Date | null}>({
     title: 'Date | null',
     description: 'The Date member gets a dispatch arm (fresh instance); `null` falls through by value.',
     clone: () => createRemoveUnknownKeysFn<{at: Date | null}>(),
     getTestData: () => ({
       values: [{at: new Date('2021-05-06T07:08:09.000Z')}, {at: null}],
     }),
-  },
-  stringOrDate: {
+  }),
+  stringOrDate: defineCloneCase<string | Date>({
     title: 'string | Date',
     description: 'Mixed union at root: a Date input clones fresh, a string input passes through by value.',
     clone: () => createRemoveUnknownKeysFn<string | Date>(),
     getTestData: () => ({values: [new Date('2021-05-06T07:08:09.000Z'), 'plain']}),
-  },
-  stringOrArray: {
+  }),
+  stringOrArray: defineCloneCase<string | string[]>({
     title: 'string | string[]',
     description: 'The array member gets an `Array.isArray` arm (fresh array); the string falls through.',
     clone: () => createRemoveUnknownKeysFn<string | string[]>(),
     getTestData: () => ({values: [['a', 'b'], 'solo']}),
-  },
-  objectBearing: {
+  }),
+  objectBearing: defineCloneCase<Disjoint>({
     title: 'object-bearing union (unsupported)',
     description:
       'Unions with object members throw at factory creation — unknown-keys-object-union, the house alwaysThrow convention.',
@@ -266,5 +284,5 @@ export const UNIONS = {
     clone: () => createRemoveUnknownKeysFn<Disjoint>(),
     getTestData: () => ({values: []}),
     factoryThrows: true,
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};

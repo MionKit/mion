@@ -6,10 +6,11 @@
 // construction.
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloneData, CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
 
-export const TEMPLATE_LITERALS = {
-  url_string: {
+export const TEMPLATE_LITERALS: Readonly<Record<string, CloningCaseRun>> = {
+  url_string: defineCloneCase<`api/users/${number}`>({
     title: 'Root template literal',
     description:
       'A root `` `api/users/${number}` `` value is a plain string at runtime — a primitive with no identity to refresh, so it passes through by value.',
@@ -25,8 +26,8 @@ export const TEMPLATE_LITERALS = {
       ],
     }),
     passThrough: true,
-  },
-  url_in_object: {
+  }),
+  url_in_object: defineCloneCase<{url: `api/user/${number}`; method: string}>({
     title: 'Template literal property',
     description:
       'An object with a template-literal-typed `url` plus a plain `method: string` rebuilds as a fresh object whose string props are shared by value.',
@@ -38,21 +39,23 @@ export const TEMPLATE_LITERALS = {
         {url: 'api/user/-7', method: 'DELETE'},
       ],
     }),
-  },
-  url_index_key: {
+  }),
+  url_index_key: defineCloneCase<{[key: `api/${string}`]: number}>({
     title: 'Template literal index key',
     description:
       'A record keyed by `` `api/${string}` `` copies its pattern-matching entries onto a fresh object (they ARE the declared shape, including the empty-object case); non-matching keys would drop by construction.',
     clone: () => createRemoveUnknownKeysFn<{[key: `api/${string}`]: number}>(),
-    getTestData: () => ({values: [{}, {'api/users': 1, 'api/posts': 2}, {'api/v1/users': 7, 'api/admin': 0}]}),
-  },
-  url_index_key_with_named: {
+    getTestData: (): CloneData<{[key: `api/${string}`]: number}> => ({
+      values: [{}, {'api/users': 1, 'api/posts': 2}, {'api/v1/users': 7, 'api/admin': 0}],
+    }),
+  }),
+  url_index_key_with_named: defineCloneCase<{meta: string; [key: `api/${string}`]: string | number}>({
     title: 'Index key with named sibling',
     description:
       'A template-literal index signature (`` `api/${string}` `` → `string | number`) plus a named `meta: string` sibling clones onto one fresh object — the named prop is assigned and the pattern-matching keys are copied.',
     clone: () => createRemoveUnknownKeysFn<{meta: string; [key: `api/${string}`]: string | number}>(),
-    getTestData: () => ({
+    getTestData: (): CloneData<{meta: string; [key: `api/${string}`]: string | number}> => ({
       values: [{meta: 'a'}, {meta: 'b', 'api/users': 1}, {meta: 'c', 'api/users': 1, 'api/posts': 2}],
     }),
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};

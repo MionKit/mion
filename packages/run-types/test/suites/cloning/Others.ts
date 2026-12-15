@@ -8,7 +8,8 @@
 
 import {expect} from 'vitest';
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
 
 // Identity-stable opaque handles (shared by reference across the twice-called
 // builders, like the function consts elsewhere in the suite).
@@ -26,8 +27,8 @@ function advancedRegExp(): RegExp {
   return re;
 }
 
-export const OTHERS = {
-  promise_jsonStringify_error: {
+export const OTHERS: Readonly<Record<string, CloningCaseRun>> = {
+  promise_jsonStringify_error: defineCloneCase<Promise<string>>({
     title: 'Root Promise',
     description: 'A root `Promise<string>` is an opaque handle with no data shape to rebuild — it passes through by reference.',
     cloneNotes:
@@ -35,8 +36,8 @@ export const OTHERS = {
     clone: () => createRemoveUnknownKeysFn<Promise<string>>(),
     getTestData: () => ({values: [rootPromise]}),
     passThrough: true,
-  },
-  non_serializable: {
+  }),
+  non_serializable: defineCloneCase<Int8Array>({
     title: 'Root Int8Array',
     description: 'A root `Int8Array` is an opaque native handle — it passes through by reference.',
     cloneNotes:
@@ -44,8 +45,8 @@ export const OTHERS = {
     clone: () => createRemoveUnknownKeysFn<Int8Array>(),
     getTestData: () => ({values: [new Int8Array([1, 2, 3])]}),
     passThrough: true,
-  },
-  non_serializable_interface: {
+  }),
+  non_serializable_interface: defineCloneCase<{a: Int8Array}>({
     title: 'Int8Array in interface',
     description:
       'A declared `Int8Array`-typed member is KEPT on the clone, shared by reference — opaque handles cannot be rebuilt, and declared members are never dropped.',
@@ -53,8 +54,8 @@ export const OTHERS = {
       'The build emits a unknown-keys-non-data-shared advisory naming the shared member; writes through the shared handle are visible on both sides (overrideRemoveUnknownKeys is the escape hatch).',
     clone: () => createRemoveUnknownKeysFn<{a: Int8Array}>(),
     getTestData: () => ({values: [{a: typedA}]}),
-  },
-  non_serializable_array: {
+  }),
+  non_serializable_array: defineCloneCase<Int8Array[]>({
     title: 'Int8Array in array',
     description:
       'An `Int8Array[]` root clones to a fresh array (containers are never shared); the opaque elements ride along by reference.',
@@ -65,8 +66,8 @@ export const OTHERS = {
     // contract), so real samples are expressible: fresh outer array, shared
     // Int8Array elements.
     getTestData: () => ({values: [[typedA, typedB], []]}),
-  },
-  non_serializable_tuple: {
+  }),
+  non_serializable_tuple: defineCloneCase<[Int8Array]>({
     title: 'Int8Array in tuple',
     description:
       'A tuple with an `Int8Array` slot clones to a fresh array (tuples ride arrays); the opaque slot value rides along by reference.',
@@ -74,8 +75,8 @@ export const OTHERS = {
       'Divergence from the serializers: a non-serializable tuple slot alwaysThrows there, while the clone slices a fresh container and shares the opaque slot handle.',
     clone: () => createRemoveUnknownKeysFn<[Int8Array]>(),
     getTestData: () => ({values: [[typedA]]}),
-  },
-  regexp: {
+  }),
+  regexp: defineCloneCase<{re: RegExp}>({
     title: 'RegExp',
     description: 'A RegExp is not data (DataOnly strips it), so the clone shares the very same instance, like a function.',
     clone: () => createRemoveUnknownKeysFn<{re: RegExp}>(),
@@ -85,12 +86,12 @@ export const OTHERS = {
       expect(re).toBe((input as {re: RegExp}).re);
       expect(re.lastIndex).toBe(2);
     },
-  },
-  regexpRoot: {
+  }),
+  regexpRoot: defineCloneCase<RegExp>({
     title: 'RegExp root',
     description: 'A root RegExp passes through by reference.',
     clone: () => createRemoveUnknownKeysFn<RegExp>(),
     getTestData: () => ({values: [/xy+z/im]}),
     passThrough: true,
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};

@@ -4,7 +4,9 @@
 // values, object KEYS, and nested containers all rebuild fresh).
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
+import {untyped} from '../../util/untyped.ts';
 
 interface SmallObject {
   prop1: string;
@@ -32,27 +34,27 @@ interface Row {
   tags: string[];
 }
 
-export const ITERABLES = {
-  set_string: {
+export const ITERABLES: Readonly<Record<string, CloningCaseRun>> = {
+  set_string: defineCloneCase<Set<string>>({
     title: 'Set<string>',
     description: 'Immutable string elements make the constructor copy (`new Set(v)`) a complete deep clone.',
     clone: () => createRemoveUnknownKeysFn<Set<string>>(),
     getTestData: () => ({values: [new Set<string>(['one', 'two', 'three'])]}),
-  },
-  set_nullable: {
+  }),
+  set_nullable: defineCloneCase<Set<number | null>>({
     title: 'Set<number | null>',
     description: 'The `null` element passes by value inside the fresh Set — nullable atomics need no per-element rebuild.',
     clone: () => createRemoveUnknownKeysFn<Set<number | null>>(),
     getTestData: () => ({values: [new Set<number | null>([1, null, 2])]}),
-  },
-  set_void: {
+  }),
+  set_void: defineCloneCase<Set<void>>({
     title: 'Set<void>',
     scriptc: {skip: 'no-compile', reason: 'Set<void> does not lower (SC2009)', version: '0.5.1'},
     description: 'The `undefined` element passes by value inside the fresh Set.',
     clone: () => createRemoveUnknownKeysFn<Set<void>>(),
     getTestData: () => ({values: [new Set<void>([undefined])]}),
-  },
-  set_small_object: {
+  }),
+  set_small_object: defineCloneCase<Set<SmallObject>>({
     title: 'Set<SmallObject>',
     description:
       'Shaped elements rebuild per entry with fresh identities, re-wrapping each optional `Date` and passing `bigint` by value.',
@@ -66,8 +68,8 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  objects_with_nested_sets: {
+  }),
+  objects_with_nested_sets: defineCloneCase<DeepWithSet>({
     title: 'Nested sets',
     description:
       'Each nested Set property rebuilds as a fresh Set of per-element object clones — no reference shared with the input.',
@@ -83,8 +85,8 @@ export const ITERABLES = {
       ]);
       return {values: [{a: 'a', b: setB, c: setC}]};
     },
-  },
-  map_string_number: {
+  }),
+  map_string_number: defineCloneCase<Map<string, number>>({
     title: 'Map<string, number>',
     description: 'Immutable keys and values make the constructor copy (`new Map(v)`) a complete deep clone.',
     clone: () => createRemoveUnknownKeysFn<Map<string, number>>(),
@@ -97,8 +99,8 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  map_string_small_object: {
+  }),
+  map_string_small_object: defineCloneCase<Map<string, SmallObject>>({
     title: 'Map<string, SmallObject>',
     description:
       'Shaped values rebuild per entry with fresh identities, re-wrapping each optional `Date` and passing `bigint` by value.',
@@ -112,8 +114,8 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  map_small_object_number: {
+  }),
+  map_small_object_number: defineCloneCase<Map<SmallObject, number>>({
     title: 'Map<SmallObject, number>',
     description:
       'Object keys clone fresh too — each entry rebuilds its key object (optional `Date`/`bigint` fields included) inside the fresh Map.',
@@ -127,8 +129,8 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  objects_with_nested_maps: {
+  }),
+  objects_with_nested_maps: defineCloneCase<DeepWithMap>({
     title: 'Nested maps',
     description: 'The nested Map property rebuilds as a fresh Map whose shaped values clone fresh at every level.',
     clone: () => createRemoveUnknownKeysFn<DeepWithMap>(),
@@ -143,8 +145,8 @@ export const ITERABLES = {
         },
       ],
     }),
-  },
-  map_with_bigint_keys: {
+  }),
+  map_with_bigint_keys: defineCloneCase<Map<bigint, number>>({
     title: 'Bigint keys',
     description: 'Primitive bigint keys and number values make the constructor copy (`new Map(v)`) a complete deep clone.',
     clone: () => createRemoveUnknownKeysFn<Map<bigint, number>>(),
@@ -157,8 +159,8 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  map_with_date_values: {
+  }),
+  map_with_date_values: defineCloneCase<Map<string, Date>>({
     title: 'Date values',
     description:
       'Each Date value re-wraps into a fresh instance inside the fresh Map — mutating a cloned Date never touches the input.',
@@ -171,14 +173,14 @@ export const ITERABLES = {
         ]),
       ],
     }),
-  },
-  mapAtomic: {
+  }),
+  mapAtomic: defineCloneCase<Map<string, number>>({
     title: 'Map of atomics',
     description: 'Immutable entries make the constructor copy (`new Map(v)`) a complete deep clone.',
     clone: () => createRemoveUnknownKeysFn<Map<string, number>>(),
     getTestData: () => ({values: [new Map([['k', 1]]), new Map<string, number>()]}),
-  },
-  mapObjectValues: {
+  }),
+  mapObjectValues: defineCloneCase<Map<string, {a: string}>>({
     title: 'Map with object values',
     description: 'Shaped values rebuild per entry with fresh identities; value extras drop.',
     clone: () => createRemoveUnknownKeysFn<Map<string, {a: string}>>(),
@@ -186,23 +188,23 @@ export const ITERABLES = {
       values: [new Map([['k1', {a: 'x', extra: 'gone'} as {a: string}]])],
       expected: [new Map([['k1', {a: 'x'}]])],
     }),
-  },
-  setAtomic: {
+  }),
+  setAtomic: defineCloneCase<Set<string>>({
     title: 'Set of atomics',
     description: 'Immutable items make the constructor copy (`new Set(v)`) a complete deep clone.',
     clone: () => createRemoveUnknownKeysFn<Set<string>>(),
     getTestData: () => ({values: [new Set(['a', 'b'])]}),
-  },
-  setObjects: {
+  }),
+  setObjects: defineCloneCase<Set<{a: string}>>({
     title: 'Set of objects',
     description: 'Shaped items rebuild per element with fresh identities; item extras drop.',
     clone: () => createRemoveUnknownKeysFn<Set<{a: string}>>(),
     getTestData: () => ({
-      values: [new Set<unknown>([{a: 'x', extra: 'gone'}])],
+      values: [new Set<{a: string}>([untyped({a: 'x', extra: 'gone'})])],
       expected: [new Set([{a: 'x'}])],
     }),
-  },
-  deepComposition: {
+  }),
+  deepComposition: defineCloneCase<Map<string, Row[]>>({
     title: 'Map of object arrays',
     description: 'Containers compose: the Map, each array, each row, and each row array are all fresh; row extras drop.',
     clone: () => createRemoveUnknownKeysFn<Map<string, Row[]>>(),
@@ -210,5 +212,5 @@ export const ITERABLES = {
       values: [new Map([['r', [{id: 1, tags: ['a'], extra: true} as unknown as Row]]])],
       expected: [new Map([['r', [{id: 1, tags: ['a']}]]])],
     }),
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};

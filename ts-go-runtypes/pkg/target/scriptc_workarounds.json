@@ -220,6 +220,13 @@
     "guide": "A type holding itself through an array (`interface Tree {children: Tree[]}`) has `compact` JSON functions that do not compile under `--strict` (`SC2009`)."
   },
   {
+    "id": "never-forwarded-by-generic",
+    "bug": 22,
+    "scope": "scriptc",
+    "why": "A generic function forwarding a record instantiated with `never` to another generic does not compile (SC2002): `never` lowers as `number` in a parameter and `void` in a return. The `never` clone case calls its assert directly instead of through `defineCloneCase`.",
+    "sites": ["packages/run-types/test/suites/cloning/Atomic.ts"]
+  },
+  {
     "id": "typed-entry-copy",
     "scope": "scriptc",
     "why": "A typed getRT() result is a copy of the cache entry (SC6001), so a fn taken inside a dependency cycle holds the cycle placeholder, which forwards to the real fn once its factory returns.",

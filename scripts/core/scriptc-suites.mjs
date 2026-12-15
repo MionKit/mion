@@ -306,7 +306,7 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, plain: {noCompile: 0, noRun: 8}, strictDiagnostics: {SC6001: 34, SC6101: 2, SC6107: 277}},
   {name: 'parse/Atomic', noCompile: 1, noRun: 0, nonStrict: 2, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 42}}, // tuple-branded-string-members, literal-tuple-slot-cast-unchecked
   {name: 'serialization/Atomic', noCompile: 3, noRun: 3, nonStrict: 72, plain: {noCompile: 3, noRun: 3}, strictDiagnostics: {SC6101: 5, SC6107: 50}},
-  {name: 'cloning/Atomic', noCompile: 0, noRun: 0, nonStrict: 3, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 56}},
+  {name: 'cloning/Atomic', noCompile: 0, noRun: 0, nonStrict: 3, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 10}},
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 159}},
@@ -692,6 +692,16 @@ function moduleSpecifiers(sourceFile) {
 }
 
 // Extracts scriptc skip flags from a case literal; `=` matches exact test names, `$` matches suffixes.
+/** A case is an object literal, or one wrapped in its suite's `defineXCase(...)`. */
+function caseLiteral(node) {
+  if (ts.isObjectLiteralExpression(node)) return node;
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && /^define\w*Case$/.test(node.expression.text)) {
+    const [arg] = node.arguments;
+    if (arg && ts.isObjectLiteralExpression(arg)) return arg;
+  }
+  return undefined;
+}
+
 function caseFlag(objectLiteral, mode) {
   const property = (owner, name) =>
     owner.properties.find((prop) => ts.isPropertyAssignment(prop) && prop.name.getText() === name)?.initializer;
@@ -841,8 +851,9 @@ export function rewriteSuiteSource(
     }
     if (ts.isObjectLiteralExpression(node)) {
       for (const prop of node.properties) {
-        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
-        const flag = caseFlag(prop.initializer, mode);
+        const literal = ts.isPropertyAssignment(prop) ? caseLiteral(prop.initializer) : undefined;
+        if (!literal) continue;
+        const flag = caseFlag(literal, mode);
         if (!flag || flag.title === keepTitle) continue;
         if (flag.skip === 'no-run') {
           noRun.push(...flag.prefixes);
@@ -1165,8 +1176,9 @@ function shardDataFile(dataFile, base, shardBounds, suffix) {
   const visit = (node) => {
     if (ts.isObjectLiteralExpression(node)) {
       for (const prop of node.properties) {
-        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
-        const hasTitle = prop.initializer.properties.some(
+        const literal = ts.isPropertyAssignment(prop) ? caseLiteral(prop.initializer) : undefined;
+        if (!literal) continue;
+        const hasTitle = literal.properties.some(
           (inner) => ts.isPropertyAssignment(inner) && inner.name.getText() === 'title' && ts.isStringLiteralLike(inner.initializer)
         );
         if (hasTitle) caseProps.push(prop);

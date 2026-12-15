@@ -2,7 +2,8 @@
 // The union roots are object-bearing, so their factories throw at creation (unknown-keys-object-union).
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
 
 interface WideRecord {
   id: number;
@@ -154,8 +155,8 @@ class LargeClassC {
 
 type LargeClassUnion = LargeClassA | LargeClassB | LargeClassC;
 
-export const LARGE_OBJECTS = {
-  wide_interface: {
+export const LARGE_OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
+  wide_interface: defineCloneCase<WideRecord>({
     title: 'Wide Interface',
     description:
       'A single interface with 30+ properties spanning scalars, Date, bigint, and a nested meta object rebuilds field by field, exercising the per-property walk cost without any union dispatch.',
@@ -196,8 +197,8 @@ export const LARGE_OBJECTS = {
       };
       return {values: [record]};
     },
-  },
-  object_union_5: {
+  }),
+  object_union_5: defineCloneCase<LargeObjectUnion>({
     title: 'Object Union',
     description:
       'Five-member discriminated union of large event shapes — object-bearing unions are unsupported for cloning, so the factory throws unknown-keys-object-union at creation.',
@@ -253,8 +254,8 @@ export const LARGE_OBJECTS = {
       ],
     }),
     factoryThrows: true,
-  },
-  mixed_union_atomic_and_large_objects: {
+  }),
+  mixed_union_atomic_and_large_objects: defineCloneCase<MixedLargeUnion>({
     title: 'Mixed Union',
     description:
       'A string | number | ProductEvent | UserEvent union mixes atomic members with two large object arms — still object-bearing, so the factory throws unknown-keys-object-union at creation.',
@@ -285,8 +286,8 @@ export const LARGE_OBJECTS = {
       ],
     }),
     factoryThrows: true,
-  },
-  deep_nested: {
+  }),
+  deep_nested: defineCloneCase<DeepNestedLevel1>({
     title: 'Deep Nested',
     description:
       'Walks five levels of nested arrays of objects, rebuilding fresh objects and arrays at every level to amplify per-property overhead.',
@@ -300,8 +301,8 @@ export const LARGE_OBJECTS = {
       const level1: DeepNestedLevel1 = {root: 'l1', categories: [level2, level2]};
       return {values: [level1]};
     },
-  },
-  large_class_union: {
+  }),
+  large_class_union: defineCloneCase<LargeClassUnion>({
     title: 'Large Class Union',
     scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
@@ -334,5 +335,5 @@ export const LARGE_OBJECTS = {
       c.steps = [1, 2, 3];
       return {values: [a, b, c]};
     },
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};

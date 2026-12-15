@@ -4,7 +4,8 @@
 // case-for-case; their samples carry no undeclared keys, so only `payload` needs `expected`.
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
 
 export interface Payload {
   id: number;
@@ -93,8 +94,8 @@ interface RegistrationForm {
   profile: {firstName: string; lastName: string; age?: number};
 }
 
-export const REALWORLD = {
-  payload: {
+export const REALWORLD: Readonly<Record<string, CloningCaseRun>> = {
+  payload: defineCloneCase<Payload>({
     title: 'API payload',
     description:
       'A realistic parse-output shape: nested object, tags array, Map index, Date stamp. Every mutable position of the clone is a fresh identity, so downstream code can mutate freely.',
@@ -103,15 +104,15 @@ export const REALWORLD = {
       values: [makePayload(false), makePayload(true)],
       expected: [makePayload(false), makePayload(false)],
     }),
-  },
-  user: {
+  }),
+  user: defineCloneCase<User>({
     title: 'User',
     description:
       'A relational user record — roles array and scalar fields rebuild onto a fresh object sharing nothing with the input.',
     clone: () => createRemoveUnknownKeysFn<User>(),
     getTestData: () => ({values: [sampleUser(), sampleUser({age: 30, roles: ['admin', 'editor']})]}),
-  },
-  order: {
+  }),
+  order: defineCloneCase<Order>({
     title: 'Order',
     description:
       'A nested order — customer ref, line-item array, shipping address and optional note all clone with fresh identities at every depth.',
@@ -120,8 +121,8 @@ export const REALWORLD = {
       const ok = makeOrder();
       return {values: [ok, {...ok, note: 'gift', status: 'shipped' as const}]};
     },
-  },
-  blogPost: {
+  }),
+  blogPost: defineCloneCase<BlogPost>({
     title: 'Blog post',
     description:
       'A CMS post — tags array, inline author and nested meta counters rebuild fresh, so mutating the clone never touches the input.',
@@ -130,8 +131,8 @@ export const REALWORLD = {
       const ok = makeBlogPost();
       return {values: [ok, {...ok, publishedAt: '2024-01-02'}]};
     },
-  },
-  product: {
+  }),
+  product: defineCloneCase<Product>({
     title: 'Product',
     description:
       'A catalog product — the categories array clones fresh and the optional nested dimensions object rebuilds when present, stays absent when absent.',
@@ -140,8 +141,8 @@ export const REALWORLD = {
       const ok = makeProduct();
       return {values: [ok, {...ok, dimensions: {width: 1, height: 2, depth: 3}}]};
     },
-  },
-  productPage: {
+  }),
+  productPage: defineCloneCase<ProductPage>({
     title: 'Product page',
     description: 'A paginated API response — every product in `data` rebuilds element-by-element alongside fresh page metadata.',
     clone: () => createRemoveUnknownKeysFn<ProductPage>(),
@@ -149,8 +150,8 @@ export const REALWORLD = {
       const ok: ProductPage = {data: [makeProduct()], page: 1, pageSize: 20, total: 1, hasMore: false};
       return {values: [ok, {data: [], page: 2, pageSize: 20, total: 0, hasMore: false}]};
     },
-  },
-  registrationForm: {
+  }),
+  registrationForm: defineCloneCase<RegistrationForm>({
     title: 'Registration form',
     description:
       'A signup form — the nested profile (with its optional age) rebuilds fresh and the `acceptedTerms: true` literal carries through by value.',
@@ -159,8 +160,8 @@ export const REALWORLD = {
       const ok = makeRegistrationForm();
       return {values: [ok, {...ok, profile: {...ok.profile, age: 30}}]};
     },
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};
 
 const sampleUser = (over: Partial<User> = {}): User => ({
   id: 1,

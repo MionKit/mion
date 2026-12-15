@@ -2,7 +2,7 @@
 // reference, root prototype kept. `passThrough` asserts `clone(x) === x` instead, `factoryThrows` the unknown-keys-object-union throw.
 
 import {expect} from 'vitest';
-import type {CloningCase} from '../suites/cloning/types.ts';
+import type {CloningCase, CloningCaseRun} from '../suites/cloning/types.ts';
 
 /** True for object-typed values the clone contract deliberately passes
  *  through by reference: opaque handles the type system gives no declared
@@ -23,7 +23,9 @@ function isOpaqueHandle(value: object): boolean {
  *  Functions and opaque handles are excluded (pass-through by contract);
  *  everything else object-typed counts — sharing any of them between input
  *  and clone would leak mutations across. **/
-function collectMutableRefs(value: unknown, out: Set<object>, seen: Set<object>): void {
+// Walks values of any shape: no static form, so it stays dynamic on purpose.
+// oxfmt-ignore
+function collectMutableRefs(value: unknown, out: Set<object>, seen: Set<object>): void { // scriptc-allow SC6107
   if (value === null || typeof value !== 'object') return;
   if (seen.has(value)) return;
   seen.add(value);
@@ -32,18 +34,18 @@ function collectMutableRefs(value: unknown, out: Set<object>, seen: Set<object>)
   out.add(value);
   if (value instanceof Date) return;
   if (value instanceof Map) {
-    for (const [entryKey, entryValue] of value) {
+    for (const [entryKey, entryValue] of value as Map<unknown, unknown>) {
       collectMutableRefs(entryKey, out, seen);
       collectMutableRefs(entryValue, out, seen);
     }
     return;
   }
   if (value instanceof Set) {
-    for (const item of value) collectMutableRefs(item, out, seen);
+    for (const item of value as Set<unknown>) collectMutableRefs(item, out, seen);
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) collectMutableRefs(item, out, seen);
+    for (const item of value as unknown[]) collectMutableRefs(item, out, seen);
     return;
   }
   // Plain objects, class instances, Temporal instances (no enumerable own
@@ -64,25 +66,36 @@ export function assertNoSharedMutableRefs(input: unknown, out: unknown): void {
   }
 }
 
-function assertSamePrototype(out: object, input: object): void {
-  if (input instanceof Date) expect(out).toBeInstanceOf(Date);
-  else if (input instanceof Map) expect(out).toBeInstanceOf(Map);
-  else if (input instanceof Set) expect(out).toBeInstanceOf(Set);
-  else if (input instanceof RegExp) expect(out).toBeInstanceOf(RegExp);
+// Reads the prototype of any value: no static form, so it stays dynamic on purpose.
+// oxfmt-ignore
+function assertSamePrototype(out: object, input: object): void { // scriptc-allow SC6107
+  // Booleans, not `toBeInstanceOf(Date)`: a class handed to the runner's untyped param runs dynamic under scriptc.
+  if (input instanceof Date) expect(out instanceof Date).toBe(true);
+  else if (input instanceof Map) expect(out instanceof Map).toBe(true);
+  else if (input instanceof Set) expect(out instanceof Set).toBe(true);
+  else if (input instanceof RegExp) expect(out instanceof RegExp).toBe(true);
   else if (Array.isArray(input)) expect(Array.isArray(out)).toBe(true);
-  else expect(Object.getPrototypeOf(out)).toBe(Object.getPrototypeOf(input));
+  else expect(Object.getPrototypeOf(out) === Object.getPrototypeOf(input)).toBe(true);
 }
 
 /** The universal per-case assertion — see the module doc for the checklist. **/
-export function assertCloneCase(c: CloningCase): void {
+export function assertCloneCase<T>(c: CloningCase<T>): void {
   if (c.factoryThrows) {
-    expect(() => c.clone()).toThrow(/unknown-keys-object-union/);
+    // A try block, not `expect(fn).toThrow`: a function handed to an untyped param runs dynamic under scriptc.
+    let message = 'no error';
+    try {
+      c.clone();
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message).toMatch(/unknown-keys-object-union/);
     return;
   }
   const clone = c.clone();
   const {values, expected} = c.getTestData();
   const {values: twins} = c.getTestData();
-  values.forEach((input, index) => {
+  for (let index = 0; index < values.length; index++) {
+    const input = values[index];
     const out = clone(input);
     expect(out).toEqual(expected ? expected[index] : twins[index]);
     if (c.passThrough) {
@@ -96,5 +109,16 @@ export function assertCloneCase(c: CloningCase): void {
       }
     }
     c.verifyClone?.(out, input);
-  });
+  }
+}
+
+/** Binds the assert while `T` is known, so the table loop needs no erased case type. **/
+export function defineCloneCase<T>(c: CloningCase<T>): CloningCaseRun {
+  return {
+    title: c.title,
+    scriptc: c.scriptc,
+    run: () => {
+      assertCloneCase<T>(c);
+    },
+  };
 }

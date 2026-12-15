@@ -8,7 +8,8 @@
 
 import {expect} from 'vitest';
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
-import type {CloningCase} from './types.ts';
+import type {CloningCaseRun} from './types.ts';
+import {defineCloneCase} from '../../util/cloningAsserts.ts';
 
 // Class cases clone prototype-preservingly, so each class must be a single
 // module-scope identity shared by the clone thunk, the getTestData instances,
@@ -97,8 +98,17 @@ function makePoint(x: number, y: number, extra?: boolean): Point {
   return p;
 }
 
-export const OBJECTS = {
-  interface: {
+export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
+  interface: defineCloneCase<{
+    startDate: Date;
+    quantity: number;
+    name: string;
+    nullValue: null;
+    big: bigint;
+    stringArray: string[];
+    "weird prop name \n?>'\\\t\r": string;
+    optionalString?: string;
+  }>({
     title: 'Interface',
     description:
       'Object literal mixing a Date field, bigint, number, string, null, a string array, a weird-named key, and an optional string — every declared prop deep-clones with a fresh Date and array, and the absent optional stays absent.',
@@ -126,8 +136,8 @@ export const OBJECTS = {
       const valueWithOptional = {...value, optionalString: 'hello3'};
       return {values: [value, valueWithOptional]};
     },
-  },
-  many_optional_props: {
+  }),
+  many_optional_props: defineCloneCase({
     title: 'Many optional props',
     description:
       'Object with 32 optional number properties cloned from sparse subsets and the empty object — only the keys present are copied, absent optionals stay absent.',
@@ -145,8 +155,8 @@ export const OBJECTS = {
     getTestData: () => ({
       values: [{a0: 0, a1: 1, b0: 16, a8: 8, b7: 23, b15: 31}, {a0: 0, b8: 24}, {}],
     }),
-  },
-  class: {
+  }),
+  class: defineCloneCase<MySerializableClass>({
     title: 'Class',
     scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
@@ -157,8 +167,8 @@ export const OBJECTS = {
       expect(out).toBeInstanceOf(MySerializableClass);
       expect((out as MySerializableClass).getFullName()).toBe('John Doe');
     },
-  },
-  extended_class: {
+  }),
+  extended_class: defineCloneCase<ExtendedClass>({
     title: 'Extended class',
     description:
       'Subclass instance clones with its own extendedProp and the inherited baseProp both copied, and the prototype chain preserved so `instanceof ExtendedClass` holds.',
@@ -167,8 +177,8 @@ export const OBJECTS = {
     verifyClone: (out) => {
       expect(out).toBeInstanceOf(ExtendedClass);
     },
-  },
-  non_serializable_class: {
+  }),
+  non_serializable_class: defineCloneCase<NonSerializableClass>({
     title: 'Non-serializable class',
     scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
@@ -181,8 +191,8 @@ export const OBJECTS = {
       expect(out).toBeInstanceOf(NonSerializableClass);
       expect((out as NonSerializableClass).getFullName()).toBe('John Doe');
     },
-  },
-  undefined_in_object: {
+  }),
+  undefined_in_object: defineCloneCase<{a: string; b: number; c: undefined}>({
     title: 'Undefined prop',
     description:
       'A declared `undefined`-typed property is plain data for the clone: the `c` key is copied with its `undefined` value rather than dropped.',
@@ -190,22 +200,33 @@ export const OBJECTS = {
       'Serialization omits the undefined-valued key on the wire and it is absent after the round-trip; the clone has no wire and keeps the declared key present with value `undefined`.',
     clone: () => createRemoveUnknownKeysFn<{a: string; b: number; c: undefined}>(),
     getTestData: () => ({values: [{a: 'hello', b: 42, c: undefined}]}),
-  },
-  optional_properties_order: {
+  }),
+  optional_properties_order: defineCloneCase<{a: string; b?: string}>({
     title: 'Optional props order',
     description:
       'Required `a` plus optional `b` clone with the optional present in one sample and absent in the other; the absent key is never materialized on the clone.',
     clone: () => createRemoveUnknownKeysFn<{a: string; b?: string}>(),
     getTestData: () => ({values: [{a: 'helloA', b: 'helloB'}, {a: 'helloA'}]}),
-  },
-  all_optional_fields: {
+  }),
+  all_optional_fields: defineCloneCase<{a?: string; b?: string}>({
     title: 'All optional fields',
     description:
       'A fully-optional shape clones any subset of keys — both present, one present, and the empty object — copying exactly the keys that exist.',
     clone: () => createRemoveUnknownKeysFn<{a?: string; b?: string}>(),
     getTestData: () => ({values: [{a: 'helloA', b: 'helloB'}, {a: 'helloA'}, {}]}),
-  },
-  extras_passthrough_unsafe: {
+  }),
+  extras_passthrough_unsafe: defineCloneCase<{
+    startDate: Date;
+    quantity: number;
+    name: string;
+    nullValue: null;
+    stringArray: string[];
+    bigInt: bigint;
+    optionalString?: string;
+    "weird prop name \n?>'\\\t\r": string;
+    deep: {a: string; b: number};
+    '?other weird p': {c: string; d: number};
+  }>({
     title: 'Extras passthrough',
     description:
       'Cloning has no unsafe passthrough: undeclared extras at the root and inside declared nested objects are dropped by construction while every declared child deep-clones.',
@@ -253,8 +274,8 @@ export const OBJECTS = {
       };
       return {values: [objectWithExtraParams], expected: [noExtraParams]};
     },
-  },
-  interface_circular: {
+  }),
+  interface_circular: defineCloneCase({
     title: 'Circular interface',
     description:
       'Self-referential interface with an optional `child` of its own type deep-clones a finite nested tree with a fresh object at every level.',
@@ -268,8 +289,8 @@ export const OBJECTS = {
     getTestData: () => ({
       values: [{name: 'leaf'}, {name: 'hello', child: {name: 'world'}}, {name: 'a', child: {name: 'b', child: {name: 'c'}}}],
     }),
-  },
-  interface_circular_array: {
+  }),
+  interface_circular_array: defineCloneCase({
     title: 'Circular array',
     description:
       'Self-referential interface recursing through an optional array of itself clones the empty and populated children arrays with fresh array and element identities.',
@@ -286,8 +307,8 @@ export const OBJECTS = {
         {name: 'hello', children: [{name: 'world'}]},
       ],
     }),
-  },
-  interface_circular_deep: {
+  }),
+  interface_circular_deep: defineCloneCase({
     title: 'Circular deep',
     description:
       'Recursion buried inside a nested `embedded` object with a bigint at each level deep-clones every depth, the bigints passing by value.',
@@ -312,8 +333,8 @@ export const OBJECTS = {
         },
       ],
     }),
-  },
-  interface_root_not_circular: {
+  }),
+  interface_root_not_circular: defineCloneCase({
     title: 'Non-circular root',
     description:
       'Non-recursive root with literal `isRoot: true` embedding a circular bigint-bearing member clones correctly when only the nested type is circular.',
@@ -331,9 +352,9 @@ export const OBJECTS = {
     },
     getTestData: () => ({
       values: [
-        {isRoot: true, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}},
+        {isRoot: true as const, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}},
         {
-          isRoot: true,
+          isRoot: true as const,
           ciChild: {
             name: 'hello',
             big: 2n,
@@ -342,8 +363,8 @@ export const OBJECTS = {
         },
       ],
     }),
-  },
-  interface_multiple_circular: {
+  }),
+  interface_multiple_circular: defineCloneCase({
     title: 'Multiple circular',
     description:
       'Several distinct circular interfaces coexisting in one graph — a bigint-bearing tree and a Date-bearing one — deep-clone with fresh objects and fresh Dates at every level.',
@@ -394,9 +415,9 @@ export const OBJECTS = {
       };
       return {
         values: [
-          {isRoot: true, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}, ciDate},
+          {isRoot: true as const, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}, ciDate},
           {
-            isRoot: true,
+            isRoot: true as const,
             ciChild: {
               name: 'hello',
               big: 1n,
@@ -405,16 +426,16 @@ export const OBJECTS = {
             ciDate,
           },
           {
-            isRoot: true,
+            isRoot: true as const,
             ciChild: {name: 'outer', big: 3n, embedded: {hello: 'outerEmbedded'}},
-            ciRoort: {isRoot: true, ciChild: {name: 'inner', big: 5n, embedded: {hello: 'innerEmbedded'}}, ciDate},
+            ciRoort: {isRoot: true as const, ciChild: {name: 'inner', big: 5n, embedded: {hello: 'innerEmbedded'}}, ciDate},
             ciDate: ciDateNested,
           },
         ],
       };
     },
-  },
-  interface_with_methods: {
+  }),
+  interface_with_methods: defineCloneCase({
     title: 'Interface with methods',
     description:
       'A declared function-typed property is KEPT on the clone, shared by reference — functions cannot be rebuilt, and declared members are never dropped (only undeclared keys are).',
@@ -428,8 +449,8 @@ export const OBJECTS = {
       return createRemoveUnknownKeysFn<ObjectWithMethods>();
     },
     getTestData: () => ({values: [{name: 'John', methodProp}]}),
-  },
-  registered_root_class: {
+  }),
+  registered_root_class: defineCloneCase<Ledger>({
     title: 'Registered root class (Date + bigint + array)',
     description:
       'The `Ledger` instance rebuilds prototype-preservingly with a fresh Date and tags array and its bigint copied by value — no serializer registry involved.',
@@ -445,8 +466,8 @@ export const OBJECTS = {
     verifyClone: (out) => {
       expect(out).toBeInstanceOf(Ledger);
     },
-  },
-  nested_registered_class: {
+  }),
+  nested_registered_class: defineCloneCase<{name: string; origin: Vertex}>({
     title: 'Object holding a registered class property',
     scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
@@ -461,8 +482,8 @@ export const OBJECTS = {
     verifyClone: (out) => {
       expect((out as {origin: unknown}).origin).toBeInstanceOf(Vertex);
     },
-  },
-  flat: {
+  }),
+  flat: defineCloneCase<{a: string; b: number}>({
     title: 'flat object',
     description: 'A flat all-required object rebuilds; undeclared keys are dropped by construction and the input keeps them.',
     clone: () => createRemoveUnknownKeysFn<{a: string; b: number}>(),
@@ -476,8 +497,8 @@ export const OBJECTS = {
         {a: 'y', b: 2},
       ],
     }),
-  },
-  frozen: {
+  }),
+  frozen: defineCloneCase<{a: string}>({
     title: 'frozen input',
     description: 'A frozen input clones fine — the input is never written, and the clone is a fresh unfrozen object.',
     cloneNotes: 'The removed delete-based strip could never handle frozen inputs (strict-mode TypeError).',
@@ -489,8 +510,8 @@ export const OBJECTS = {
     verifyClone: (out) => {
       expect(Object.isFrozen(out)).toBe(false);
     },
-  },
-  optionalAbsent: {
+  }),
+  optionalAbsent: defineCloneCase<{a: string; b?: number}>({
     title: 'absent optional property',
     description: 'An absent optional stays ABSENT on the clone (no `key: undefined` placeholder).',
     clone: () => createRemoveUnknownKeysFn<{a: string; b?: number}>(),
@@ -504,8 +525,8 @@ export const OBJECTS = {
     verifyClone: (out) => {
       if ((out as {a: string}).a === 'x') expect('b' in (out as object)).toBe(false);
     },
-  },
-  nested: {
+  }),
+  nested: defineCloneCase<User>({
     title: 'nested object',
     description: 'Nested objects rebuild with fresh identities at every level; nested extras drop, the input keeps them.',
     clone: () => createRemoveUnknownKeysFn<User>(),
@@ -513,8 +534,8 @@ export const OBJECTS = {
       values: [{name: 'jane', address: {street: '10', city: 'sf', extra: true}}],
       expected: [{name: 'jane', address: {street: '10', city: 'sf'}}],
     }),
-  },
-  classInstance: {
+  }),
+  classInstance: defineCloneCase<Point>({
     title: 'class instance',
     scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
@@ -531,5 +552,5 @@ export const OBJECTS = {
       expect((out as Point).len()).toBe(5);
       expect('extra' in (out as object)).toBe(false);
     },
-  },
-} satisfies Record<string, CloningCase>;
+  }),
+};
