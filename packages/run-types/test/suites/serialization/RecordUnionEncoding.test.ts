@@ -70,16 +70,16 @@ describe('serialization / record-union JSON encoding (regression)', () => {
     expect(back.evil).toBeUndefined();
   });
 
-  it('Record<string, Date> | {type, isTypeError} pairs only the Date record (both write an object)', () => {
-    // Both members write an object; the plain one reads back as written and stays bare, the Date record does not and
-    // is the `[index, value]` pair, so the decoder knows to rebuild Dates. Round-trip must still be exact.
+  it('Record<string, Date> | {type, isTypeError} pairs both members (both write an object)', () => {
+    // Both members write an object and only the Date record needs Dates rebuilt, so both are `[index, value]` pairs:
+    // the object as `[-1, …]`, the record as `[<idx>, …]`. Round-trip must still be exact.
     type DateRecordUnion = Record<string, Date> | {type: string; isTypeError: true};
     const enc = createJsonEncoderFn<DateRecordUnion>();
     const dec = createJsonDecoderFn<DateRecordUnion>();
 
     const objWire = enc({type: 'oops', isTypeError: true})!;
     const recWire = enc({when: new Date('2020-01-02T03:04:05.000Z')})!;
-    expect(objWire).toBe('{"type":"oops","isTypeError":true}');
+    expect(objWire).toMatch(TOP_ENVELOPE);
     expect(recWire).toMatch(TOP_ENVELOPE);
 
     expect(dec(objWire)).toEqual({type: 'oops', isTypeError: true});

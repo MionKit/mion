@@ -1,7 +1,7 @@
 // The union `[index, value]` rule, worked out apart from the emitter: each member is encoded through its OWN encoder,
-// which gives its JSON kind and whether it reads back raw. Inside one JSON kind, one decode stays bare (the raw one,
-// else one picked by member order, which TypeScript sets); every other decode of that kind carries the index, and once
-// one does, so does every array. The union encoder must write each member exactly so, and the decoder give the member back.
+// which gives its JSON kind and whether it reads back raw. When two members write one JSON kind and read it back
+// differently, every member carries the index; else none does. The union encoder must write each member exactly so,
+// and the decoder give the member back.
 import {isDeepStrictEqual} from 'node:util';
 import {describe, expect, it} from 'vitest';
 import {createPrepareForJsonFn, createRestoreFromJsonFn} from '@mionjs/run-types';
@@ -74,20 +74,13 @@ function checkCase(oracle: OracleCase, form: Form): void {
   const written = writtenArms(oracle, form);
   const label = (index: number): string => `${oracle.name}, ${form}, member ${index}`;
   written.forEach((arm, index) => expect(arm.json, label(index)).toEqual(arms[index].json));
-  // inside one kind: the raw decode stays bare, else exactly one decode does; every other decode is tagged
-  const tagged = arms.map(() => false);
-  for (const kind of new Set(arms.map((arm) => arm.kind))) {
-    const members = arms.map((arm, index) => ({arm, index})).filter(({arm}) => arm.kind === kind);
-    const decodes = new Set(members.map(({arm}) => arm.decodes));
-    const bare = decodes.has('raw')
-      ? 'raw'
-      : (members.find(({index}) => written[index].tag === undefined)?.arm.decodes ?? members[0].arm.decodes);
-    for (const {arm, index} of members) tagged[index] = arm.decodes !== bare;
-  }
-  if (tagged.some(Boolean)) arms.forEach((arm, index) => (tagged[index] ||= arm.kind === 'array'));
+  // two decodes inside one kind: every member is tagged
+  const collides = [...new Set(arms.map((arm) => arm.kind))].some(
+    (kind) => new Set(arms.filter((arm) => arm.kind === kind).map((arm) => arm.decodes)).size > 1
+  );
   const tags = new Set<number>();
   written.forEach((arm, index) => {
-    expect(arm.tag !== undefined, `${label(index)} carries the index`).toBe(tagged[index]);
+    expect(arm.tag !== undefined, `${label(index)} carries the index`).toBe(collides);
     if (arm.tag === undefined) return;
     if (arms[index].object) expect(arm.tag, label(index)).toBe(-1);
     else {
@@ -415,7 +408,7 @@ const cases: OracleCase[] = [
   },
 ];
 
-describe('a union member carries the index only where it shares its JSON kind with another decode', () => {
+describe('every union member carries the index once two members share a JSON kind with different decodes', () => {
   for (const oracle of cases) {
     it(`${oracle.name}: clone`, () => checkCase(oracle, 'clone'));
     it(`${oracle.name}: compact`, () => checkCase(oracle, 'compact'));

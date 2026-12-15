@@ -82,17 +82,20 @@ interface Holder {
 describe('union documents describe the encoder wire', () => {
   const placed = new Date('2026-02-03T04:05:06.789Z');
 
-  test('a colliding union document pairs only the member that does not read back as written', () => {
+  test('a colliding union document pairs every member', () => {
     const doc = createJsonSchemaFn<Stamp>()();
     const at = (doc.properties as Record<string, Doc>).at;
     expect(at.jsType).toBe('union');
-    const [bare, pair] = at.anyOf as Doc[];
-    expect(bare).toEqual({type: 'string'});
-    expect(pair.type).toBe('array');
-    expect((pair.prefixItems as Doc[])[0]).toHaveProperty('const');
-    expect((pair.prefixItems as Doc[])[1].jsType).toBe('Date');
-    expect(pair.minItems).toBe(2);
-    expect(pair.items).toBe(false);
+    const pairs = at.anyOf as Doc[];
+    for (const pair of pairs) {
+      expect(pair.type).toBe('array');
+      expect((pair.prefixItems as Doc[])[0]).toHaveProperty('const');
+      expect(pair.minItems).toBe(2);
+      expect(pair.items).toBe(false);
+    }
+    expect(pairs.map((pair) => (pair.prefixItems as Doc[])[1].jsType ?? (pair.prefixItems as Doc[])[1].type)).toEqual(
+      expect.arrayContaining(['Date', 'string'])
+    );
   });
 
   test('the encoder output validates against the document, both members', () => {
@@ -102,10 +105,12 @@ describe('union documents describe the encoder wire', () => {
     encodeAndCheck(doc, encode, {at: 'plain text'});
   });
 
-  test('a Date spelled bare or a string spelled as a pair is rejected', () => {
+  test('a bare member of a colliding union is rejected', () => {
     const doc = createJsonSchemaFn<Stamp>()();
     const dateIndex = (JSON.parse(createJsonEncoderFn<Stamp>()({at: placed})!) as {at: [number, string]}).at[0];
-    expect(docAccepts(doc, {at: [dateIndex === 0 ? 1 : 0, 'plain text']}, doc)).toBe(false);
+    expect(docAccepts(doc, {at: 'plain text'}, doc)).toBe(false);
+    expect(docAccepts(doc, {at: placed.toISOString()}, doc)).toBe(false);
+    expect(docAccepts(doc, {at: [dateIndex === 0 ? 1 : 0, 'plain text']}, doc)).toBe(true);
     expect(docAccepts(doc, {at: [dateIndex, 'not a date']}, doc)).toBe(true); // the document checks format, not content
     expect(docAccepts(doc, {at: 5}, doc)).toBe(false);
   });

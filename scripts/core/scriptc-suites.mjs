@@ -329,8 +329,9 @@ const STRICT_SCRIPTC_SUITES = [
   // shape error out of the entry.
   {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 9}},
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
-  // code the emitters still write for an object union (compact, untagged, sub-wrapped, or next to null).
-  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 36}},
+  // code the emitters still write for an object union (compact, untagged, sub-wrapped, or next to null);
+  // +2 per Date | string position row: the generated restore entry's (v: unknown) cast into the union wire (dyn.adoptable).
+  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 50}},
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // entry the encoders still take for a Map keyed by a union (clone and compact).
   {name: 'features/wireTypesOthers', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 28}},

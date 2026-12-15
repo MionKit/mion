@@ -25,39 +25,10 @@ func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	checkMemberKeys := ctx.ChecksUnionMemberKeys() && unionChecksMemberKeys(dataOnlyUnionMembers(rt, ctx), ctx)
-	paired, bare := layout.splitByDiscriminator()
-	if len(paired.AtomicMembers) == 0 && len(paired.ObjectMembers) == 0 {
+	if !layout.NeedsDiscriminator {
 		return emitNonEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
 	}
-	pairCode := emitEnvelopedUnionParse(ctx, v, paired, checkMemberKeys, strategy)
-	if pairCode.Type == CodeNS || (len(bare.AtomicMembers) == 0 && len(bare.ObjectMembers) == 0) {
-		return pairCode
-	}
-	// Every member writing an array is paired (needsDiscriminator), so an array is a pair.
-	bareCode := emitNonEnvelopedUnionParse(ctx, v, bare, checkMemberKeys, strategy)
-	if bareCode.Type == CodeNS {
-		return bareCode
-	}
-	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + pairCode.Code + "} else {" + bareCode.Code + "}", Type: CodeS}
-}
-
-// splitByDiscriminator splits the members into those written `[index, value]` and those written bare.
-func (layout FlatLayout) splitByDiscriminator() (paired, bare FlatLayout) {
-	paired, bare = layout, layout
-	paired.AtomicMembers, bare.AtomicMembers = nil, nil
-	for _, member := range layout.AtomicMembers {
-		if member.NeedsDiscriminator {
-			paired.AtomicMembers = append(paired.AtomicMembers, member)
-		} else {
-			bare.AtomicMembers = append(bare.AtomicMembers, member)
-		}
-	}
-	if layout.MergedNeedsDiscriminator {
-		bare.ObjectMembers = nil
-	} else {
-		paired.ObjectMembers = nil
-	}
-	return paired, bare
+	return emitEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
 }
 
 func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix string, strategy parseStrategy) (string, RTCode, bool) {
@@ -90,7 +61,7 @@ func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, srcExpr, dst, pr
 func collectParseSubWrapSlots(ctx *EmitContext, layout FlatLayout) []parseSubWrapSlot {
 	var subSlots []parseSubWrapSlot
 	for _, mp := range layout.MergedProps {
-		if !mp.hasCandidateDiscriminator() {
+		if !mp.NeedsDiscriminator {
 			continue
 		}
 		candByID := make(map[string]int, len(mp.Candidates))
@@ -295,7 +266,7 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 		if !ok {
 			continue
 		}
-		if !slot.mp.Candidates[expectedIdx].NeedsDiscriminator {
+		if !slot.mp.NeedsDiscriminator {
 			checks = append(checks, slot.subVar+" < 0")
 			continue
 		}

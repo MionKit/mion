@@ -85,7 +85,7 @@ const post = (path: string, body: Record<string, unknown[]>, headers: Record<str
   send(path, 'POST', {...JSON_TYPE, ...headers}, body);
 const preflight = (path: string, origin = APP) => send(path, 'OPTIONS', {origin, 'access-control-request-method': 'POST'});
 const list = (value: string) => value.split(', ').sort();
-/** A returned error is declared, so it sits at the middleware's own key, as an `[index, value]` union pair */
+/** A returned error is declared, so it sits at the middleware's own key, as the `[index, value]` union envelope */
 const refusal = (response: MionResponse) => {
   const slot = response.body.mionSecurity;
   return Array.isArray(slot) ? slot[1] : slot;

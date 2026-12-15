@@ -15,7 +15,7 @@ export type LooseUnion = {a: string} | {b: Date};
 export type SubWrapUnion = {v: string} | {v: Date};
 export type ObjectOrNull = {a: bigint} | null;
 export type UnionArray = (Date | number)[];
-// `Date | string` at every position a value sits: only the Date, which writes a string like the string member, is paired.
+// `Date | string` at every position a value sits: the Date writes a string like the string member, so both are paired.
 export type StampProp = {at: DateOrString};
 export type StampOptional = {at?: DateOrString};
 export type StampList = DateOrString[];
@@ -42,7 +42,7 @@ export const unionRows: WireRow[] = [
   }),
   row<DateOrString>({
     name: 'union with a Date arm',
-    json: {clone: ['[1,"1970-01-01T00:00:00.000Z"]', '"a"'], compact: ['[1,"1970-01-01T00:00:00.000Z"]', '"a"']},
+    json: {clone: ['[1,"1970-01-01T00:00:00.000Z"]', '[0,"a"]'], compact: ['[1,"1970-01-01T00:00:00.000Z"]', '[0,"a"]']},
     samples: (): DateOrString[] => [new Date(0), 'a'],
     ids: [getRunTypeId<DateOrString>(), getRunTypeId('a' as DateOrString)],
     clone: [createPrepareForJsonFn<DateOrString>(), createRestoreFromJsonFn<DateOrString>()],
@@ -119,8 +119,8 @@ export const unionRows: WireRow[] = [
   row<SubWrapUnion>({
     name: 'merged prop that sub-wraps',
     json: {
-      clone: ['{"v":"x"}', '{"v":[1,"1970-01-01T00:00:00.000Z"]}'],
-      compact: ['["x"]', '[[1,"1970-01-01T00:00:00.000Z"]]'],
+      clone: ['{"v":[0,"x"]}', '{"v":[1,"1970-01-01T00:00:00.000Z"]}'],
+      compact: ['[[0,"x"]]', '[[1,"1970-01-01T00:00:00.000Z"]]'],
     },
     samples: (): SubWrapUnion[] => [{v: 'x'}, {v: new Date(0)}],
     ids: [getRunTypeId<SubWrapUnion>(), getRunTypeId({v: 'x'} as SubWrapUnion)],
@@ -155,8 +155,8 @@ export const unionRows: WireRow[] = [
   row<StampProp>({
     name: 'colliding union at a prop',
     json: {
-      clone: ['{"at":[1,"1970-01-01T00:00:00.000Z"]}', '{"at":"a"}'],
-      compact: ['[[1,"1970-01-01T00:00:00.000Z"]]', '["a"]'],
+      clone: ['{"at":[1,"1970-01-01T00:00:00.000Z"]}', '{"at":[0,"a"]}'],
+      compact: ['[[1,"1970-01-01T00:00:00.000Z"]]', '[[0,"a"]]'],
     },
     samples: (): StampProp[] => [{at: new Date(0)}, {at: 'a'}],
     ids: [getRunTypeId<StampProp>(), getRunTypeId({at: 'a'} as StampProp)],
@@ -169,8 +169,8 @@ export const unionRows: WireRow[] = [
   row<StampOptional>({
     name: 'colliding union at an optional prop',
     json: {
-      clone: ['{"at":[1,"1970-01-01T00:00:00.000Z"]}', '{"at":"a"}', '{}'],
-      compact: ['[[1,"1970-01-01T00:00:00.000Z"]]', '["a"]', '[0]'],
+      clone: ['{"at":[1,"1970-01-01T00:00:00.000Z"]}', '{"at":[0,"a"]}', '{}'],
+      compact: ['[[1,"1970-01-01T00:00:00.000Z"]]', '[[0,"a"]]', '[0]'],
     },
     samples: (): StampOptional[] => [{at: new Date(0)}, {at: 'a'}, {}],
     ids: [getRunTypeId<StampOptional>(), getRunTypeId({at: 'a'} as StampOptional)],
@@ -182,7 +182,7 @@ export const unionRows: WireRow[] = [
   }),
   row<StampList>({
     name: 'colliding union as array items',
-    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]']},
+    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],[0,"a"]]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],[0,"a"]]']},
     samples: (): StampList[] => [[new Date(0), 'a']],
     ids: [getRunTypeId<StampList>(), getRunTypeId(['a'] as StampList)],
     clone: [createPrepareForJsonFn<StampList>(), createRestoreFromJsonFn<StampList>()],
@@ -193,7 +193,10 @@ export const unionRows: WireRow[] = [
   }),
   row<StampTuple>({
     name: 'colliding union in a tuple slot',
-    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '["a",2]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '["a",2]']},
+    json: {
+      clone: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '[[0,"a"],2]'],
+      compact: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '[[0,"a"],2]'],
+    },
     samples: (): StampTuple[] => [
       [new Date(0), 1],
       ['a', 2],
@@ -207,7 +210,10 @@ export const unionRows: WireRow[] = [
   }),
   row<StampRecord>({
     name: 'colliding union as record values',
-    json: {clone: ['{"x":[1,"1970-01-01T00:00:00.000Z"],"y":"a"}'], compact: ['{"x":[1,"1970-01-01T00:00:00.000Z"],"y":"a"}']},
+    json: {
+      clone: ['{"x":[1,"1970-01-01T00:00:00.000Z"],"y":[0,"a"]}'],
+      compact: ['{"x":[1,"1970-01-01T00:00:00.000Z"],"y":[0,"a"]}'],
+    },
     samples: (): StampRecord[] => [{x: new Date(0), y: 'a'}],
     ids: [getRunTypeId<StampRecord>(), getRunTypeId({y: 'a'} as StampRecord)],
     clone: [createPrepareForJsonFn<StampRecord>(), createRestoreFromJsonFn<StampRecord>()],
@@ -219,8 +225,8 @@ export const unionRows: WireRow[] = [
   row<StampMap>({
     name: 'colliding union as Map values',
     json: {
-      clone: ['[["x",[1,"1970-01-01T00:00:00.000Z"]],["y","a"]]'],
-      compact: ['[["x",[1,"1970-01-01T00:00:00.000Z"]],["y","a"]]'],
+      clone: ['[["x",[1,"1970-01-01T00:00:00.000Z"]],["y",[0,"a"]]]'],
+      compact: ['[["x",[1,"1970-01-01T00:00:00.000Z"]],["y",[0,"a"]]]'],
     },
     samples: (): StampMap[] => [
       new Map<string, DateOrString>([
@@ -237,7 +243,7 @@ export const unionRows: WireRow[] = [
   }),
   row<StampSet>({
     name: 'colliding union as Set items',
-    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],"a"]']},
+    json: {clone: ['[[1,"1970-01-01T00:00:00.000Z"],[0,"a"]]'], compact: ['[[1,"1970-01-01T00:00:00.000Z"],[0,"a"]]']},
     samples: (): StampSet[] => [new Set<DateOrString>([new Date(0), 'a'])],
     ids: [getRunTypeId<StampSet>(), getRunTypeId(new Set<DateOrString>() as StampSet)],
     clone: [createPrepareForJsonFn<StampSet>(), createRestoreFromJsonFn<StampSet>()],
@@ -249,8 +255,8 @@ export const unionRows: WireRow[] = [
   row<StampNode>({
     name: 'colliding union in a recursive type',
     json: {
-      clone: ['{"at":"a","next":{"at":[1,"1970-01-01T00:00:00.000Z"]}}'],
-      compact: ['["a",[[1,"1970-01-01T00:00:00.000Z"],0]]'],
+      clone: ['{"at":[0,"a"],"next":{"at":[1,"1970-01-01T00:00:00.000Z"]}}'],
+      compact: ['[[0,"a"],[[1,"1970-01-01T00:00:00.000Z"],0]]'],
     },
     samples: (): StampNode[] => [{at: 'a', next: {at: new Date(0)}}],
     ids: [getRunTypeId<StampNode>(), getRunTypeId({at: 'a'} as StampNode)],

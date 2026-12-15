@@ -256,7 +256,7 @@ func wireObjectArmsText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout,
 		return nil, nil
 	}
 	for _, prop := range layout.MergedProps {
-		if prop.hasCandidateDiscriminator() {
+		if prop.NeedsDiscriminator {
 			merged, err := wireMergedKeyedText(w, emit, layout)
 			return []string{merged}, err
 		}
@@ -272,12 +272,12 @@ func wireObjectArmsText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout,
 	return arms, nil
 }
 
-// wireUnionText joins the atomic members and the object arms, each written `[index, value]` when it needs the
+// wireUnionText joins the atomic members and the object arms, each written `[index, value]` when the union needs the
 // discriminator, the object arms under index -1. An arm's value sits in an array slot, so `undefined` there is `null`.
 func wireUnionText(w *typeprint.Walk, layout FlatLayout, objects []string) (string, error) {
 	arms := make([]string, 0, len(layout.AtomicMembers)+len(objects))
 	for _, atomic := range layout.AtomicMembers {
-		if atomic.NeedsDiscriminator {
+		if layout.NeedsDiscriminator {
 			text, err := wireSlotText(w, atomic.Resolved, false)
 			if err != nil {
 				return "", err
@@ -291,7 +291,7 @@ func wireUnionText(w *typeprint.Walk, layout FlatLayout, objects []string) (stri
 		}
 		arms = append(arms, text)
 	}
-	if layout.MergedNeedsDiscriminator && len(objects) > 0 {
+	if layout.NeedsDiscriminator && len(objects) > 0 {
 		arms = append(arms, "[-1, "+strings.Join(schemadoc.SortArms(objects), " | ")+"]")
 	} else {
 		arms = append(arms, objects...)
@@ -327,7 +327,7 @@ func wireMergedKeyedText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout
 func wireMergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) {
 	var arms []string
 	for subIndex, candidate := range prop.Candidates {
-		if !candidate.NeedsDiscriminator {
+		if !prop.NeedsDiscriminator {
 			candText, err := typeprint.Print(w, candidate.Resolved)
 			if err != nil {
 				return "", err
@@ -346,8 +346,11 @@ func wireMergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) 
 
 // wireMergedKeyMayBeMissing: a bare candidate that can hold `undefined` lets JSON drop the key; a wrapped one is a pair.
 func wireMergedKeyMayBeMissing(emit *EmitContext, prop FlatMergedProp) bool {
+	if prop.NeedsDiscriminator {
+		return false
+	}
 	for _, candidate := range prop.Candidates {
-		if !candidate.NeedsDiscriminator && keyMayBeMissing(candidate.Resolved, emit) {
+		if keyMayBeMissing(candidate.Resolved, emit) {
 			return true
 		}
 	}

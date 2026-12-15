@@ -712,7 +712,7 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 	refs["ma"] = &reflection.RunType{ID: "ma", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("k", "la", false), prop("x", "dat", false)}}
 	refs["mb"] = &reflection.RunType{ID: "mb", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("k", "lb", false), prop("n", "num", false)}}
 	refs["ud"] = &reflection.RunType{ID: "ud", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("ma"), makeRef("mb")}}
-	// A named class may write any JSON kind: beside a string it is the `[0, …]` pair, the string bare.
+	// A named class may write any JSON kind: beside a string both are pairs.
 	refs["usr"] = &reflection.RunType{ID: "usr", Kind: reflection.KindClass, TypeName: "User", Children: []*reflection.RunType{prop("u", "num", false)}}
 	refs["uc"] = &reflection.RunType{ID: "uc", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("usr"), makeRef("str")}}
 	for _, tc := range []struct {
@@ -734,12 +734,12 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 			"const r0: T_ma = {k:om0.k,x:ctxFn0(v,om0)};return r0;",
 		}},
 		{"uc", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
-			"if (typeof v === 'string') {ur0 = v; break ul0;}",
-			"const up0: Extract<W_uc, [number, unknown]> = v;const idx0 = up0[0];if (up0[0] === 0) {",
+			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {",
+			"if (v[0] === 1) {const el1 = v[1];if (typeof el1 !== 'string')",
 		}},
 		{"uc", "rjs", RestoreFromJsonCloneEmitter{}, []string{
-			"if (typeof v === 'string') return v;",
-			"const up0: Extract<W_uc, [number, unknown]> = v;const idx0 = up0[0];if (up0[0] === 0) {",
+			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {",
+			"if (v[0] === 1) {const el1 = v[1];return el1;}",
 		}},
 	} {
 		t.Run(tc.union+"/"+tc.tag, func(t *testing.T) {
@@ -914,7 +914,7 @@ func TestTypedWire_UnmatchedRecordKeyThrowsUnderScriptc(t *testing.T) {
 }
 
 // A scalar union with a member read back differently: `string | undefined` writes undefined as a bare `null`, so the
-// typed parse reads it by its JSON kind; `null | undefined` both write `null`, so undefined is the `[1, null]` pair.
+// typed parse reads it by its JSON kind; `null | undefined` both write `null`, so both members are pairs.
 func TestTypedWire_ScalarUnionParsesBareOrPair(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"str": {ID: "str", Kind: reflection.KindString},
@@ -928,14 +928,14 @@ func TestTypedWire_ScalarUnionParsesBareOrPair(t *testing.T) {
 		paired bool
 	}{{"su", false}, {"nu", true}} {
 		layout := wireUnionOf(refs[row.union], &EmitContext{walker: &Walker{RefTable: refs}}, wireKeyed)
-		if layout.hasDiscriminator() != row.paired {
-			t.Fatalf("%s: the encoder pairs = %v, want %v", row.union, layout.hasDiscriminator(), row.paired)
+		if layout.NeedsDiscriminator != row.paired {
+			t.Fatalf("%s: the encoder pairs = %v, want %v", row.union, layout.NeedsDiscriminator, row.paired)
 		}
 		walker := newTypedWireTestWalker(refs[row.union], "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
 		walker.Profile = scriptcProfile()
 		code, _, _ := walker.Compile()
 		ts := TsText(walker.ContextLines() + code)
-		if strings.Contains(ts, "[0] === ") != row.paired || !strings.Contains(ts, "v === null") {
+		if strings.Contains(ts, "[0] === ") != row.paired || strings.Contains(ts, "v === null") == row.paired {
 			t.Errorf("%s: the typed parse reads the wrong wire, pair expected = %v:\n%s", row.union, row.paired, ts)
 		}
 	}
@@ -1042,8 +1042,8 @@ func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
 		emitter Emitter
 		want    string
 	}{
-		{"rjs", RestoreFromJsonCloneEmitter{}, "if (up0[0] === 0) {return undefined;}"},
-		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if (up0[0] === 0) {ur0 = undefined; break ul0;}"},
+		{"rjs", RestoreFromJsonCloneEmitter{}, "if (v[0] === 0) {return undefined;}"},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if (v[0] === 0) {ur0 = undefined; break ul0;}"},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["u"], tc.tag, tc.emitter, refs)

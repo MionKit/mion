@@ -156,7 +156,7 @@ func TestPrepareForJsonModule_MixedUnionWritesEachMemberBare(t *testing.T) {
 // TestPrepareForJsonModule_ConflictingPropSynthesizesSubUnion — when
 // two object members share a property name with different JSON
 // transforms ({a: bigint} | {a: Date}), both written as a JSON string, the merged-prop encoder MUST emit an inline
-// dispatch and the `[subIdx, value]` pair on the second candidate so the decoder can tell them apart.
+// dispatch and the `[subIdx, value]` pair on each candidate so the decoder can tell them apart.
 func TestPrepareForJsonModule_ConflictingPropSynthesizesSubUnion(t *testing.T) {
 	bigint := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
@@ -172,21 +172,18 @@ func TestPrepareForJsonModule_ConflictingPropSynthesizesSubUnion(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{bigint, date, propABig, propADat, obj1, obj2, union}}
 	out := renderModuleDefault(t, dump, "prepareForJsonMutate")
 
-	// Both write a JSON string: the first (bigint) stays bare, the Date is paired.
-	if strings.Contains(out, "v.a = [0, v.a]") {
-		t.Errorf("the first candidate must stay bare; got:\n%s", out)
-	}
-	if !strings.Contains(out, "v.a = [1, v.a]") {
-		t.Errorf("expected inline sub-union wrap `[1, v.a]` for conflicting prop; got:\n%s", out)
+	// Both write a JSON string, so both are paired.
+	if !strings.Contains(out, "v.a = [0, v.a]") || !strings.Contains(out, "v.a = [1, v.a]") {
+		t.Errorf("expected inline sub-union wraps `[0, v.a]` and `[1, v.a]` for conflicting prop; got:\n%s", out)
 	}
 	if !strings.Contains(out, "v.a.toString()") {
 		t.Errorf("expected bigint candidate prep on v.a; got:\n%s", out)
 	}
 }
 
-// TestRestoreFromJsonModule_CollidingMembersPairOnlyTheReadBack — `string | Date | number`: string and Date both write
-// a JSON string, so the Date, read back differently, is the `[1, value]` pair; string and number stay bare.
-func TestRestoreFromJsonModule_CollidingMembersPairOnlyTheReadBack(t *testing.T) {
+// TestRestoreFromJsonModule_PartialCollisionPairsEveryMember — `string | Date | number`: string and Date both write a
+// JSON string, so every member is a pair, the number too.
+func TestRestoreFromJsonModule_PartialCollisionPairsEveryMember(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
@@ -195,22 +192,19 @@ func TestRestoreFromJsonModule_CollidingMembersPairOnlyTheReadBack(t *testing.T)
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{str, date, num, union}}
 
 	prepare := unionEntry(t, renderModule(t, dump, "prepareForJsonMutate"), "prepareForJsonMutate")
-	for _, want := range []string{"v = [1, v]"} {
+	for _, want := range []string{"v = [0, v]", "v = [1, v]", "v = [2, v]"} {
 		if !strings.Contains(prepare, want) {
 			t.Errorf("prepare: want %q; got:\n%s", want, prepare)
 		}
 	}
-	if strings.Contains(prepare, "v = [0, v]") || strings.Contains(prepare, "v = [2, v]") {
-		t.Errorf("prepare: string and number must stay bare; got:\n%s", prepare)
-	}
 	restore := unionEntry(t, renderModule(t, dump, "restoreFromJsonMutate"), "restoreFromJsonMutate")
-	for _, want := range []string{"if (Array.isArray(v) && v.length === 2) {const dec0 = v[0]; let pw0 = v[1];if (dec0 === 1) {", "new Date("} {
+	for _, want := range []string{
+		"if (Array.isArray(v) && v.length === 2) {const dec0 = v[0]; v = v[1];if (dec0 === 0) {}",
+		"else if (dec0 === 1) {v = typeof v === 'string' ? new Date(v) : v;}", "else if (dec0 === 2) {}",
+	} {
 		if !strings.Contains(restore, want) {
 			t.Errorf("restore: want %q; got:\n%s", want, restore)
 		}
-	}
-	if strings.Contains(restore, "dec0 === 0") || strings.Contains(restore, "dec0 === 2") {
-		t.Errorf("restore: string and number must stay bare; got:\n%s", restore)
 	}
 }
 

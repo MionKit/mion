@@ -53,22 +53,20 @@ func wireHooksForContext(ctx *EmitContext) schemadoc.WireHooks {
 // decision is recomputed, so the document's pairs and the encoder's share one source.
 func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.UnionWireLayout {
 	layout := wireUnionOf(union, ctx, wireKeyed)
-	wire := &schemadoc.UnionWireLayout{MergedNeedsDiscriminator: layout.MergedNeedsDiscriminator}
-	wire.HasDiscriminator = layout.hasDiscriminator()
+	wire := &schemadoc.UnionWireLayout{NeedsDiscriminator: layout.NeedsDiscriminator}
 	for _, member := range layout.AtomicMembers {
-		wire.Atomics = append(wire.Atomics, schemadoc.UnionWireAtomic{
-			Node: member.Resolved, Index: member.OriginalIndex, NeedsDiscriminator: member.NeedsDiscriminator,
-		})
+		wire.Atomics = append(wire.Atomics, schemadoc.UnionWireAtomic{Node: member.Resolved, Index: member.OriginalIndex})
 	}
 	for _, member := range layout.ObjectMembers {
 		wire.Objects = append(wire.Objects, member.Resolved)
 	}
 	for _, mergedProp := range layout.MergedProps {
-		prop := schemadoc.UnionWireProp{Name: mergedProp.Name, IsSafeName: mergedProp.IsSafeName, Required: mergedProp.Required}
+		prop := schemadoc.UnionWireProp{
+			Name: mergedProp.Name, IsSafeName: mergedProp.IsSafeName, Required: mergedProp.Required,
+			NeedsDiscriminator: mergedProp.NeedsDiscriminator,
+		}
 		for _, candidate := range mergedProp.Candidates {
 			prop.Candidates = append(prop.Candidates, candidate.Resolved)
-			prop.CandidateNeedsDiscriminator = append(prop.CandidateNeedsDiscriminator, candidate.NeedsDiscriminator)
-			wire.HasDiscriminator = wire.HasDiscriminator || candidate.NeedsDiscriminator
 		}
 		wire.MergedProps = append(wire.MergedProps, prop)
 	}

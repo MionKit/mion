@@ -131,11 +131,12 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
     expect(parseWire(encode({a: {b: 'x'}}))).toEqual(expected);
   });
 
-  test('a merged key pairs only the candidate colliding with a raw one', () => {
+  test('a merged key pairs every candidate once two collide', () => {
     type Merged = {a: Date} | {a: string};
     const encode = createJsonEncoderFn<Merged>();
-    const expectedRaw: JSONShape<Merged> = {a: 'x'};
-    expect(parseWire(encode({a: 'x'}))).toEqual(expectedRaw);
+    const raw = parseWire(encode({a: 'x'})) as {a: [number, string]};
+    const expectedRaw: JSONShape<Merged> = {a: [raw.a[0], 'x']};
+    expect(raw).toEqual(expectedRaw);
     const parsed = parseWire(encode({a: placed})) as {a: [number, string]};
     const expected: JSONShape<Merged> = {a: [parsed.a[0], '2026-02-03T04:05:06.789Z']};
     expect(parsed).toEqual(expected);

@@ -193,25 +193,24 @@ func TestParseEmitter_PairedAndBareUnions(t *testing.T) {
 		want    []string
 		notWant []string
 	}{
-		{"Date | bigint pairs the second string member, the first stays bare", uDateBig, []string{
-			"if (Array.isArray(v)) {if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
-			"case 1:",
+		{"Date | bigint pairs both members, which write a string", uDateBig, []string{
+			"if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
+			"case 0:", "case 1:",
 			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
-			"if (typeof v === 'string') {try {",
-		}, []string{"case 0:"}},
+		}, []string{"if (typeof v === 'string')"}},
 		{"string | undefined reads each member by its JSON kind", uStrUndef, []string{
 			"if (typeof v === 'string') break", "if (v === null) {",
 		}, []string{"Array.isArray(v)", "case "}},
-		{"the merged object pairs under case -1 beside a record, which stays bare", uMixed, []string{
-			"case -1:", "utl.invalid('object',", "case 2:",
+		{"a record beside the merged object pairs every member, the merged one under case -1", uMixed, []string{
+			"case -1:", "utl.invalid('object',", "case 0:", "case 2:", "case 3:",
 			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
-		}, []string{"case 0:", "case 3:"}},
+		}, nil},
 		{"a discriminated merged prop picks its candidate by the discriminant, never a pair", uSubWrapDisc, []string{
 			"switch (", "case 'a':", "case 'b':",
 		}, []string{"Number.isInteger(", "case -1:"}},
-		{"colliding candidates pair the second one and gate each member by its candidate", uSubWrapNoDisc, []string{
-			"Number.isInteger(", "=== 1)", "< 0",
-		}, []string{"case -1:", "=== 0)"}},
+		{"colliding candidates pair each one and gate each member by its candidate", uSubWrapNoDisc, []string{
+			"Number.isInteger(", "=== 0)", "=== 1)",
+		}, []string{"case -1:"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			code, _, unsupported, _, _ := compileParseGraph(t, row.union, types, false)
@@ -357,8 +356,8 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		}
 	})
 
-	// The class may write any JSON kind, so beside the raw object it is the `[0, value]` pair; the object stays bare.
-	t.Run("parseCloneUnionKeys checks the paired named class and the bare object arm", func(t *testing.T) {
+	// The class may write any JSON kind, so beside the object both are pairs, the object under `-1`.
+	t.Run("parseCloneUnionKeys checks the paired named class and object arms", func(t *testing.T) {
 		clsItem := &reflection.RunType{
 			ID:       "clsItem",
 			TypeName: "TagItem",
@@ -380,7 +379,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		}
 		for _, want := range []string{
 			"case 0:",
-			"if (typeof v === 'object' && v !== null && !Array.isArray(v)) {try {",
+			"case -1:",
 			".serialize)",
 			"utl.invalid('union',",
 			"hUKFA",

@@ -308,46 +308,23 @@ type unionArm struct {
 	class string
 }
 
-// needsDiscriminator reports, per arm, whether it is written `[index, value]`: another arm shares one of its JSON kinds
-// with a different decode class, and it is not that kind's bare class (the raw one, else the first). Once one arm is,
-// every arm that writes an array is too, or a bare array could read as an index pair.
-func needsDiscriminator(arms []unionArm) []bool {
-	needs := make([]bool, len(arms))
-	tagged := false
+// needsDiscriminator reports whether a union writes every arm `[index, value]`: two arms share a JSON kind with
+// different decode classes, so the value alone can't say which one to decode. Then every arm is tagged, the bare one too.
+func needsDiscriminator(arms []unionArm) bool {
 	for kind := jsonString; kind <= jsonObject; kind <<= 1 {
-		bare, collides := "", false
+		class := ""
 		for _, arm := range arms {
 			if arm.kinds&kind == 0 {
 				continue
 			}
-			switch {
-			case bare == "":
-				bare = arm.class
-			case arm.class != bare:
-				collides = true
-				if arm.class == decodeRaw {
-					bare = decodeRaw
-				}
-			}
-		}
-		if !collides {
-			continue
-		}
-		for i, arm := range arms {
-			if arm.kinds&kind != 0 && arm.class != bare {
-				needs[i] = true
-				tagged = true
+			if class == "" {
+				class = arm.class
+			} else if arm.class != class {
+				return true
 			}
 		}
 	}
-	if tagged {
-		for i, arm := range arms {
-			if arm.kinds&jsonArray != 0 {
-				needs[i] = true
-			}
-		}
-	}
-	return needs
+	return false
 }
 
 // memberRole is what an object member is on the wire.

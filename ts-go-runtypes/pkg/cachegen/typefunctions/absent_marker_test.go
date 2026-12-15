@@ -183,20 +183,16 @@ func TestMergedSlotPlaceholder(t *testing.T) {
 	cand := func(id string, requiredSomewhere bool) FlatPropCandidate {
 		return FlatPropCandidate{ChildRef: makeRef(id), Resolved: refTable[id], Optional: !requiredSomewhere}
 	}
-	paired := func(id string) FlatPropCandidate {
-		return FlatPropCandidate{ChildRef: makeRef(id), Resolved: refTable[id], NeedsDiscriminator: true}
-	}
 	rows := map[string]struct {
 		mp   FlatMergedProp
 		want string
 		ok   bool
 	}{
-		"required slot has none":            {FlatMergedProp{Required: true, Candidates: []FlatPropCandidate{cand("num", true)}}, "", true},
-		"string slot":                       {FlatMergedProp{Candidates: []FlatPropCandidate{cand("str", true)}}, "0", true},
-		"number slot":                       {FlatMergedProp{Candidates: []FlatPropCandidate{cand("num", false)}}, "null", true},
-		"paired candidates are arrays":      {FlatMergedProp{Candidates: []FlatPropCandidate{paired("num"), paired("unk")}}, "0", true},
-		"paired number beside a string":     {FlatMergedProp{Candidates: []FlatPropCandidate{paired("num"), cand("str", false)}}, "0", true},
-		"paired string beside a number":     {FlatMergedProp{Candidates: []FlatPropCandidate{paired("str"), cand("num", false)}}, "null", true},
+		"required slot has none": {FlatMergedProp{Required: true, Candidates: []FlatPropCandidate{cand("num", true)}}, "", true},
+		"string slot":            {FlatMergedProp{Candidates: []FlatPropCandidate{cand("str", true)}}, "0", true},
+		"number slot":            {FlatMergedProp{Candidates: []FlatPropCandidate{cand("num", false)}}, "null", true},
+		"paired candidates are arrays": {FlatMergedProp{NeedsDiscriminator: true,
+			Candidates: []FlatPropCandidate{cand("num", false), cand("unk", false)}}, "0", true},
 		"string or number (no sub-wrap)":    {FlatMergedProp{Candidates: []FlatPropCandidate{cand("str", false), cand("num", false)}}, "null", true},
 		"optional unknown keeps keyed form": {FlatMergedProp{Candidates: []FlatPropCandidate{cand("unk", false)}}, "", false},
 		"required unknown keeps keyed form": {FlatMergedProp{Candidates: []FlatPropCandidate{cand("unk", true)}}, "", false},

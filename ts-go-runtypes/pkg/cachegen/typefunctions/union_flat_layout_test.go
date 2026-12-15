@@ -47,7 +47,7 @@ func TestBuildFlatLayout_AtomicOnly(t *testing.T) {
 			t.Errorf("AtomicMembers[%d].OriginalIndex = %d, want %d", i, m.OriginalIndex, i)
 		}
 	}
-	if layout.hasDiscriminator() || !layout.RoundTripsRaw {
+	if layout.NeedsDiscriminator || !layout.RoundTripsRaw {
 		t.Errorf("expected a raw union with no pair, got %+v", layout)
 	}
 	if len(layout.MergedProps) != 0 {
@@ -81,7 +81,7 @@ func TestBuildFlatLayout_MixedAtomicAndObject(t *testing.T) {
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obj" {
 		t.Fatalf("expected single ObjectMembers={obj}, got %+v", layout.ObjectMembers)
 	}
-	if layout.hasDiscriminator() || !layout.RoundTripsRaw {
+	if layout.NeedsDiscriminator || !layout.RoundTripsRaw {
 		t.Errorf("expected a raw union with no pair (both members JSON-compatible), got %+v", layout)
 	}
 	if len(layout.MergedProps) != 1 || layout.MergedProps[0].Name != "a" {
@@ -126,8 +126,8 @@ func TestBuildFlatLayout_SharedShapeAllRequired(t *testing.T) {
 }
 
 // TestBuildFlatLayout_CollidingCandidateNeedsDiscriminator —
-// `{a: string} | {a: bigint}`. Merged prop `a` has two candidates, both written as a JSON string: the bigint one,
-// read back differently, is written `[1, value]`, the string one bare.
+// `{a: string} | {a: bigint}`. Merged prop `a` has two candidates, both written as a JSON string and read back
+// differently, so each is written `[candidateIndex, value]`.
 func TestBuildFlatLayout_CollidingCandidateNeedsDiscriminator(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
@@ -151,9 +151,8 @@ func TestBuildFlatLayout_CollidingCandidateNeedsDiscriminator(t *testing.T) {
 	if len(mp.Candidates) != 2 {
 		t.Fatalf("expected 2 candidates (string + bigint), got %d", len(mp.Candidates))
 	}
-	if mp.Candidates[0].NeedsDiscriminator || !mp.Candidates[1].NeedsDiscriminator {
-		t.Errorf("expected only the bigint candidate to need the discriminator, got %v / %v",
-			mp.Candidates[0].NeedsDiscriminator, mp.Candidates[1].NeedsDiscriminator)
+	if !mp.NeedsDiscriminator {
+		t.Errorf("expected the candidates to need the discriminator")
 	}
 	if !mp.Required {
 		t.Errorf("expected Required=true (every member declares `a` non-optionally), got false")
@@ -244,7 +243,7 @@ func TestBuildFlatLayout_IndexSigFallsBackToAtomic(t *testing.T) {
 		t.Fatalf("expected non-indexed object in ObjectMembers, got %+v", layout.ObjectMembers)
 	}
 	// Record member + plain object member, both JSON-compatible ⇒ the union round-trips raw with no pair.
-	if layout.hasDiscriminator() || !layout.RoundTripsRaw {
+	if layout.NeedsDiscriminator || !layout.RoundTripsRaw {
 		t.Errorf("expected a raw union with no pair (record + object, both JSON-compatible), got %+v", layout)
 	}
 }
@@ -273,7 +272,7 @@ func TestBuildFlatLayout_ClassWithSubKindFallsBackToAtomic(t *testing.T) {
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obj" {
 		t.Fatalf("expected obj in ObjectMembers, got %+v", layout.ObjectMembers)
 	}
-	if layout.hasDiscriminator() || layout.RoundTripsRaw {
+	if layout.NeedsDiscriminator || layout.RoundTripsRaw {
 		t.Errorf("expected bare members that do not round-trip raw, got %+v", layout)
 	}
 }

@@ -56,11 +56,11 @@ const cases: Array<[keyof Wire, unknown, 'throws' | 'validate-refuses' | 'clone-
   ['tags', [1, 2], 'validate-refuses'],
   ['lookup', [['k', 'v']], 'validate-refuses'],
   ['lookup', [[1]], 'clone-refuses'],
-  // Date and bigint both write a string: one is bare, the other the pair; a value matching neither is left for validate.
-  ['either', 'garbage', 'validate-refuses'],
+  // Date and bigint both write a string, so both are the pair: a bare value is no pair.
+  ['either', 'garbage', 'throws'],
   ['either', [dateIndex, 'garbage'], 'validate-refuses'],
-  ['either', [otherIndex, 'garbage'], 'throws'],
-  ['either', null, 'validate-refuses'],
+  ['either', [otherIndex, 'garbage'], 'validate-refuses'],
+  ['either', null, 'throws'],
   ['either', [9, '1'], 'throws'],
 ];
 

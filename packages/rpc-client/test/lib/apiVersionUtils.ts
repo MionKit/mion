@@ -65,7 +65,7 @@ export function serveVersion(version: string | null, editRows?: RowEdit) {
 
 function rewriteRows(payload: string, editRows: RowEdit): string {
   const parsed = safeParse(payload);
-  // the metadata middleware's rows go as they are, an error as an `[index, value]` pair
+  // the metadata middleware declares a union, so its slot rides as an `[index, value]` envelope
   const slot = parsed?.['mionFetchMetadata'];
   const data = (Array.isArray(slot) ? slot[1] : slot) as SerializableMethodsData | undefined;
   if (!data?.methods) return payload;

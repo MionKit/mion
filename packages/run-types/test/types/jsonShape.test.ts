@@ -154,7 +154,7 @@ function assertionsContainers() {
   ];
 }
 
-// ── Unions: each member writes its own JSON, a pair only where two collide ──
+// ── Unions: each member writes its own JSON, every member a pair once two collide ──
 function assertionsUnions() {
   // JSON-natural unions round-trip raw.
   type _litUnion = Expect<Equals<JSONShape<'a' | 'b'>, 'a' | 'b'>>;
@@ -162,16 +162,16 @@ function assertionsUnions() {
   type _nullable = Expect<Equals<JSONShape<string | null>, string | null>>;
   // An undefined member writes `null`, which nothing else writes here.
   type _undefMember = Expect<Equals<JSONShape<string | undefined>, string | null>>;
-  // A Date writes a string like the raw string member, read back differently: the Date is the pair.
-  type _dateUnion = Expect<Same<JSONShape<Date | string>, string | [number, string]>>;
+  // A Date writes a string like the raw string member, read back differently: both members are the pair.
+  type _dateUnion = Expect<Same<JSONShape<Date | string>, [number, string]>>;
   type _dateNull = Expect<Equals<JSONShape<Date | null>, string | null>>;
   type _bigintUnion = Expect<Equals<JSONShape<bigint | boolean>, string | boolean>>;
   // Two bigints read back the same way: no pair.
   type _bigintLiterals = Expect<Equals<JSONShape<1n | 2n>, '1' | '2'>>;
-  // Date and bigint collide with no raw member: the bare one is the first by member order, which a type can not read.
-  type _noRawCollision = Expect<Same<JSONShape<Date | bigint>, string | [number, string]>>;
-  // Once a member is paired, an array member is too, or it could read as a pair.
-  type _arrayBesidePair = Expect<Same<JSONShape<Date | string | number[]>, string | [number, string] | [number, number[]]>>;
+  // Date and bigint collide with no raw member: both are the pair.
+  type _noRawCollision = Expect<Same<JSONShape<Date | bigint>, [number, string]>>;
+  // A collision pairs every member, one colliding with nothing too.
+  type _arrayBesidePair = Expect<Same<JSONShape<Date | string | number[]>, [number, string] | [number, number[]]>>;
   type _arrayAlone = Expect<Equals<JSONShape<Date | number[]>, string | number[]>>;
   // Each object member writes itself. A type can not tell an object type from a named class, which may be paired, so
   // a member reads as either wire, and beside a class the merged arm may be `[-1, …]`.
@@ -179,14 +179,11 @@ function assertionsUnions() {
   type Circle = {kind: 'circle'; r: string};
   type Square = {kind: 'square'; n: string};
   type _objUnion = Expect<Same<JSONShape<Shape>, Circle | Square | [-1, Circle | Square] | [number, Circle] | [number, Square]>>;
-  // With no discriminant, a merged key pairs the candidate colliding with a raw one, and the members merge.
+  // With no discriminant, colliding candidates of a merged key are all paired, and the members merge.
   type Merged = {a: Date | number} | {a: string};
-  type MergedA = {a: string | [number, string | number]};
+  type MergedA = {a: [number, string | number]};
   type _subWrap = Expect<
-    Same<
-      JSONShape<Merged>,
-      MergedA | [-1, MergedA] | {a: string | number} | [number, {a: string | number}] | {a: string} | [number, {a: string}]
-    >
+    Same<JSONShape<Merged>, MergedA | [-1, MergedA] | [number, {a: string | number}] | [number, {a: string}]>
   >;
   // A lone object member collides with nothing but objects, a class included: null stays bare.
   type _objNull = Expect<Same<JSONShape<{b: string} | null>, {b: string} | null>>;

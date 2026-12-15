@@ -257,48 +257,33 @@ type JSONShapeArmOf<M, K = JSONShapeKinds<M>> = {
   id: [M] extends [bigint] ? bigint : [M] extends [undefined | void] ? undefined : [M];
 };
 
-/** Two arms collide when they write a common JSON kind and do not read it back the same way. **/
+/** Two arms collide when they write a common JSON kind and do not read it back the same way: 'maybe' when only a
+ *  named class reading could make them collide. **/
 type JSONShapeCollides<A extends JSONShapeArm, O extends JSONShapeArm> = [A['k'] & O['k']] extends [never]
-  ? false
+  ? 'no'
   : [A['r'] | O['r']] extends ['raw']
-    ? false
+    ? 'no'
     : [A['r'] | O['r']] extends ['non']
       ? JSONShapeSame<A['id'], O['id']> extends true
-        ? false
-        : true
-      : true;
+        ? 'no'
+        : 'yes'
+      : 'non' extends A['r'] | O['r']
+        ? 'yes'
+        : 'maybe';
 
-type JSONShapeSharing<A extends JSONShapeArm, Others> = Others extends JSONShapeArm
-  ? JSONShapeCollides<A, Others> extends true
-    ? Others
-    : never
+/** needsDiscriminator, one state for the whole union: once two arms collide every arm is the pair, and either wire
+ *  when only a named class reading could make them collide, which a type can not tell. **/
+type JSONShapeState<Arms, A = Arms> = (
+  A extends JSONShapeArm ? JSONShapeCollisions<A, JSONShapeOthers<Arms, A>> : never
+) extends infer S
+  ? 'yes' extends S
+    ? 'pair'
+    : 'maybe' extends S
+      ? 'either'
+      : 'bare'
   : never;
 
-/** needsDiscriminator for one arm: a colliding arm is paired beside a raw one, and either wire when the bare one is the
- *  first by member order, which a type can not read. **/
-type JSONShapeState<A extends JSONShapeArm, Others> = A['r'] extends 'raw'
-  ? 'bare'
-  : [JSONShapeSharing<A, Others>] extends [never]
-    ? 'bare'
-    : A['r'] extends 'non'
-      ? 'raw' extends JSONShapeSharing<A, Others>['r']
-        ? 'pair'
-        : 'either'
-      : 'either';
-
-/** The final state: once an arm may be paired, an array arm may be too, or it could read as a pair. **/
-type JSONShapeFinal<A extends JSONShapeArm, Arms> =
-  JSONShapeState<A, JSONShapeOthers<Arms, A>> extends infer S
-    ? S extends 'bare'
-      ? 'a' extends A['k']
-        ? 'pair' extends JSONShapeStatesOver<JSONShapeOthers<Arms, A>, Arms>
-          ? 'pair'
-          : 'either' extends JSONShapeStatesOver<JSONShapeOthers<Arms, A>, Arms>
-            ? 'either'
-            : 'bare'
-        : 'bare'
-      : S
-    : never;
+type JSONShapeCollisions<A extends JSONShapeArm, Others> = Others extends JSONShapeArm ? JSONShapeCollides<A, Others> : never;
 
 /** The arms but A, told apart by member: Exclude would compare whole arms, raw checks included, and recurse. **/
 type JSONShapeOthers<Arms, A extends JSONShapeArm> = Arms extends JSONShapeArm
@@ -307,12 +292,10 @@ type JSONShapeOthers<Arms, A extends JSONShapeArm> = Arms extends JSONShapeArm
     : Arms
   : never;
 
-type JSONShapeStatesOver<Some, Arms> = Some extends JSONShapeArm ? JSONShapeState<Some, JSONShapeOthers<Arms, Some>> : never;
-
 type JSONShapeArmWire<State, Bare, Pair> = State extends 'bare' ? Bare : State extends 'pair' ? Pair : Bare | Pair;
 
 /** Go's flat union layout (union_flat_layout.go): each member writes its own JSON, the object members merged into one
- *  arm, and only a member colliding with another is the `[index, value]` pair (`[-1, value]` for the merged arm).
+ *  arm. Once two members collide every member is the `[index, value]` pair (`[-1, value]` for the merged arm).
  *  A type can not tell an object from a named class, its own arm of any JSON kind but null: both readings join. **/
 type JSONShapeUnion<T, Depth extends number> =
   JSONShapeIsUnion<T> extends false
@@ -337,11 +320,11 @@ type JSONShapeClassArm<M> = {m: ['class', M]; k: 's' | 'n' | 'b' | 'a' | 'o'; r:
 /** Two or more object members may mix both readings: a class beside the merged arm can pair it. **/
 type JSONShapeArmsWire<Arms, Depth extends number, O, A = Arms> = A extends JSONShapeArm
   ? A['m'] extends [infer M]
-    ? JSONShapeArmWire<JSONShapeFinal<A, Arms>, JSONShapeNode<M, Depth>, [number, JSONShapeItem<M, Depth>]>
+    ? JSONShapeArmWire<JSONShapeState<Arms>, JSONShapeNode<M, Depth>, [number, JSONShapeItem<M, Depth>]>
     : A['m'] extends ['class', infer M]
-      ? JSONShapeArmWire<JSONShapeFinal<A, Arms>, JSONShapeNode<M, Depth>, [number, JSONShapeNode<M, Depth>]>
+      ? JSONShapeArmWire<JSONShapeState<Arms>, JSONShapeNode<M, Depth>, [number, JSONShapeNode<M, Depth>]>
       : JSONShapeArmWire<
-          JSONShapeFinal<A, Arms> | (JSONShapeIsUnion<O> extends true ? (A['r'] extends 'raw' ? never : 'either') : never),
+          JSONShapeState<Arms> | (JSONShapeIsUnion<O> extends true ? (A['r'] extends 'raw' ? never : 'either') : never),
           JSONShapeMergedObjects<O, Depth>,
           [-1, JSONShapeMergedObjects<O, Depth>]
         >
@@ -360,9 +343,7 @@ type JSONShapeMergedPaired<O, Depth extends number> =
     ? 'bare'
     : {[K in JSONShapeMergedKeys<O>]-?: JSONShapeCandidateStates<JSONShapeCandidates<O, K>, Depth>}[JSONShapeMergedKeys<O>];
 
-type JSONShapeCandidateStates<C, Depth extends number, Arms = JSONShapeCandidateArms<C, Depth>, A = Arms> = A extends JSONShapeArm
-  ? JSONShapeFinal<A, Arms>
-  : never;
+type JSONShapeCandidateStates<C, Depth extends number> = JSONShapeState<JSONShapeCandidateArms<C, Depth>>;
 
 /** One merged key's candidates, one `[value]` per distinct declared type, as the Go layout dedupes them by type. **/
 type JSONShapeCandidates<O, K> = O extends unknown ? (K extends keyof O ? [JSONShapePropValue<O, K>] : never) : never;
@@ -435,7 +416,7 @@ type JSONShapeMergedValue<
 > = A extends JSONShapeArm
   ? A['m'] extends [infer V]
     ? JSONShapeArmWire<
-        Disc extends true ? 'bare' : JSONShapeFinal<A, Arms>,
+        Disc extends true ? 'bare' : JSONShapeState<Arms>,
         JSONShape<V, _JSONShapeDepth[Depth]>,
         [number, JSONShapeItem<V, Depth>]
       >

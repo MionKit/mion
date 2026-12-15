@@ -255,7 +255,7 @@ func TestDecodeClassOf_ReadBackPerNode(t *testing.T) {
 	}
 }
 
-// The tag goes only where two arms write the same JSON kind and read it back differently; the raw arm stays bare.
+// A union is tagged only where two arms write the same JSON kind and read it back differently; then every arm is.
 func TestNeedsDiscriminator_OnlyOnCollision(t *testing.T) {
 	str := unionArm{jsonString, decodeRaw}
 	num := unionArm{jsonNumber, decodeRaw}
@@ -267,24 +267,20 @@ func TestNeedsDiscriminator_OnlyOnCollision(t *testing.T) {
 	cases := []struct {
 		name string
 		arms []unionArm
-		want []bool
+		want bool
 	}{
-		{"string | number", []unionArm{str, num}, []bool{false, false}},
-		{"Date | number", []unionArm{date, num}, []bool{false, false}},
-		{"Date | string: the raw string stays bare", []unionArm{date, str}, []bool{true, false}},
-		{"Date | bigint: the first stays bare", []unionArm{date, big}, []bool{false, true}},
-		{"Date | string | array: an array beside a pair is paired", []unionArm{date, str, arr}, []bool{true, false, true}},
-		{"string[] | object", []unionArm{arr, obj}, []bool{false, false}},
-		{"named class | number", []unionArm{class, num}, []bool{true, false}},
-		{"named class alone", []unionArm{class}, []bool{false}},
+		{"string | number", []unionArm{str, num}, false},
+		{"Date | number", []unionArm{date, num}, false},
+		{"Date | string", []unionArm{date, str}, true},
+		{"Date | bigint", []unionArm{date, big}, true},
+		{"Date | string | number: a partial collision tags them all", []unionArm{date, str, num}, true},
+		{"string[] | object", []unionArm{arr, obj}, false},
+		{"named class | number", []unionArm{class, num}, true},
+		{"named class alone", []unionArm{class}, false},
 	}
 	for _, tc := range cases {
-		got := needsDiscriminator(tc.arms)
-		for i := range tc.want {
-			if got[i] != tc.want[i] {
-				t.Errorf("%s: needsDiscriminator = %v, want %v", tc.name, got, tc.want)
-				break
-			}
+		if got := needsDiscriminator(tc.arms); got != tc.want {
+			t.Errorf("%s: needsDiscriminator = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
