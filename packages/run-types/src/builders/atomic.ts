@@ -11,7 +11,7 @@ import type {RunType} from '../runtypes/types.ts';
 import type {InjectRunTypeId} from '../markers.ts';
 
 export function boolean(id?: InjectRunTypeId<boolean>): RunType<boolean> {
-  return builderResult(id, {type: 'boolean', formatParams: {}});
+  return builderResult(id, {type: 'boolean'});
 }
 
 /** `const V` narrows the argument to its literal type, so `literal(true)` is `RunType<true>`, not `RunType<boolean>`. **/
@@ -25,32 +25,33 @@ export function literal<const V extends string | number | bigint | boolean | nul
 /** No source/flags form: TS has no regex-literal type, and the id would then depend on data absent from `T`.
  *  To validate a STRING against a pattern, use `string({pattern: {source, flags, mockSamples}})`. **/
 export function regexp(id?: InjectRunTypeId<RegExp>): RunType<RegExp> {
-  return builderResult(id, {type: 'regexp', formatParams: {}});
+  return builderResult(id, {type: 'regexp'});
 }
 
 /** Symbol identity is not round-trippable, so `createValidateFn(symbol())` throws like the type-first `symbol`. **/
 export function symbol(id?: InjectRunTypeId<symbol>): RunType<symbol> {
-  return builderResult(id, {type: 'symbol', formatParams: {}});
+  return builderResult(id, {type: 'symbol'});
 }
 
 /** No-op validator: every value passes. **/
 export function any(id?: InjectRunTypeId<any>): RunType<any> {
-  return builderResult(id, {type: 'any', formatParams: {}});
+  return builderResult(id, {type: 'any'});
 }
 
 /** Every value passes, same as `any`. **/
 export function unknown(id?: InjectRunTypeId<unknown>): RunType<unknown> {
-  return builderResult(id, {type: 'unknown', formatParams: {}});
+  return builderResult(id, {type: 'unknown'});
 }
 
 /** No value passes: the validator returns `false` for every input. **/
 export function never(id?: InjectRunTypeId<never>): RunType<never> {
-  return builderResult<never>(id, {type: 'never', formatParams: {}});
+  const carrier = {type: 'never'};
+  return builderResult<never, typeof carrier>(id, carrier);
 }
 
 /** Accepts `undefined`, rejects `null`. Can't be named `void` (reserved word); re-exported as `void` by the index. **/
 export function voidType(id?: InjectRunTypeId<void>): RunType<void> {
-  return builderResult(id, {type: 'void', formatParams: {}});
+  return builderResult(id, {type: 'void'});
 }
 
 /** Validate matches by SHAPE (data properties, methods skipped), NOT `instanceof`: a plain object of the right shape passes.

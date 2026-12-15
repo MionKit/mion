@@ -18,7 +18,7 @@ export const RUN_TYPE_LIKE_KEYS: readonly string[] = ['kind', 'type', '__rtType'
 /** Resolves the live RunType node for an injected id: the exact node the type compiler produces for the builder's return type. **/
 // With no id (nested inside a composer, which the scanner reflects whole) or before the cache module has loaded, the `carrier` is returned instead.
 // oxfmt-ignore
-export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, carrier: unknown): RunType<T> { // scriptc-allow SC6107
+export function builderResult<T, C extends object>(id: InjectRunTypeId<T> | string | undefined, carrier: C): RunType<T> { // scriptc-allow SC6107
   // The plugin injects the runtype's entry: registering it brings in the type graph, children included, and yields the id.
   // A bare string id keeps working for callers that pre-resolved it.
   let resolvedId: string | undefined = typeof id === 'string' ? id : undefined;
@@ -32,7 +32,7 @@ export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, ca
   }
   // An empty `id` is the one member `RunType` requires: a scriptc build checks the cast.
   // The carrier rides under its own key: an object builder's property names can clash with RunType's.
-  const members = carrier as Record<string, unknown>;
+  const members = carrier as unknown as Record<string, unknown>;
   const standIn: Record<string, unknown> = {id: '', carrier};
   for (const key of RUN_TYPE_LIKE_KEYS) if (key in members) standIn[key] = members[key]; // scriptc-allow SC6107
   return standIn as unknown as RunType<T>;
@@ -45,29 +45,31 @@ export function brand<const B extends string>(name: B): BrandArg<B> {
   return {__rtBrandName: name};
 }
 
+/** A builder's params bag, also the carrier's `formatParams`. **/
+export type ParamsBag = Record<string, unknown>;
+
 /** Excludes entries: in emitMode ts they are plain objects too. **/
-export function isParamsBag(arg: unknown): boolean {
+export function isParamsBag(arg: unknown): arg is ParamsBag {
   return typeof arg === 'object' && arg !== null && !Array.isArray(arg) && !isEntryTuple(arg);
 }
 
 /** The plugin appends the resolved id as the TRAILING argument, and the params and brand slots before it are never strings, so the id is the last string. **/
 // Before injection there is no string argument, so the builder falls back to the carrier.
-export function lastInjectedId(...args: unknown[]): string | undefined {
-  for (let i = args.length - 1; i >= 0; i--) {
-    const arg = args[i];
-    if (typeof arg === 'string') return arg;
-    if (isEntryTuple(arg)) {
-      // The params and brand slots before it never carry an entry's kind members, so detection is unambiguous.
-      initFromTuple(arg);
-      return entryTupleKey(arg);
-    }
-  }
-  return undefined;
+export function lastInjectedId(first: unknown, second?: unknown, third?: unknown): string | undefined {
+  return injectedIdOf(third) ?? injectedIdOf(second) ?? injectedIdOf(first);
+}
+
+function injectedIdOf(arg: unknown): string | undefined {
+  if (typeof arg === 'string') return arg;
+  if (!isEntryTuple(arg)) return undefined;
+  // The params and brand slots before it never carry an entry's kind members, so detection is unambiguous.
+  initFromTuple(arg);
+  return entryTupleKey(arg);
 }
 
 /** A no-param builder for a FIXED named format `T` (`Email`, `Int8`), used by stringFormats.ts / numberFormats.ts / bigintFormats.ts. **/
 // The only param is the injected `InjectRunTypeId<T>` brand, so the scanner reflects `T` and the value-first id matches the type-first alias.
 // `tag` is the Go format name, carried only on the fallback carrier.
 export function presetBuilder<T>(tag: string): (id?: InjectRunTypeId<T>) => RunType<T> {
-  return (id?: InjectRunTypeId<T>) => builderResult(id, {type: tag, formatParams: {}}); // scriptc-allow SC6107
+  return (id?: InjectRunTypeId<T>) => builderResult(id, {type: tag}); // scriptc-allow SC6107
 }

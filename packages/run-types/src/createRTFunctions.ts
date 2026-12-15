@@ -3,7 +3,7 @@
 // family. The rtUtils singleton is the only cache; entries arrive as per-entry virtual module tuples
 // injected at each call site (see runtypes/entryTuple.ts).
 
-import {isRunTypeValue} from './runtypes/rtUtils.ts';
+import {runTypeIdOf} from './runtypes/rtUtils.ts';
 import {resolveEntryTupleFn} from './runtypes/entryTuple.ts';
 import type {AnyFn, RunType} from './runtypes/types.ts';
 import type {DataOnly, DataOnlyDefaultDepth, DataOnlyDepth} from './runtypes/dataOnly.ts';
@@ -224,7 +224,7 @@ export interface ParseOptions extends Omit<ValidateOptions, 'typedInput'> {
  *  injected tuple's key. **/
 // oxfmt-ignore
 function resolveTupleEntry<F extends AnyFn>(fnName: string, identityFn: F, val: unknown, args: unknown): F { // scriptc-allow SC6107
-  const runTypeId = isRunTypeValue(val) ? val.id : undefined;
+  const runTypeId = runTypeIdOf(val);
   return resolveEntryTupleFn(fnName, identityFn, runTypeId, args);
 }
 

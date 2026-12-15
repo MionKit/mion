@@ -1194,7 +1194,7 @@ export function url(
   brandOrId?: BrandArg<string> | InjectRunTypeId<UrlInstance>,
   id?: InjectRunTypeId<UrlInstance>
 ): RunType<UrlInstance> {
-  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : undefined;
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'nativeUrl', formatParams});
 }
 
@@ -1232,7 +1232,7 @@ export function stringDate(
   formatParamsOrId?: Partial<DateParams> | InjectRunTypeId<StringDate>,
   id?: InjectRunTypeId<StringDate>
 ): RunType<StringDate> {
-  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : undefined;
   const injectedId = typeof formatParamsOrId === 'string' ? formatParamsOrId : id;
   return builderResult(injectedId, {type: 'date', formatParams});
 }
@@ -1247,7 +1247,7 @@ export function stringTime(
   formatParamsOrId?: Partial<TimeParams> | InjectRunTypeId<StringTime>,
   id?: InjectRunTypeId<StringTime>
 ): RunType<StringTime> {
-  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : undefined;
   const injectedId = typeof formatParamsOrId === 'string' ? formatParamsOrId : id;
   return builderResult(injectedId, {type: 'time', formatParams});
 }
@@ -1262,7 +1262,7 @@ export function stringDateTime(
   formatParamsOrId?: Partial<DateTimeParams> | InjectRunTypeId<StringDateTime>,
   id?: InjectRunTypeId<StringDateTime>
 ): RunType<StringDateTime> {
-  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : undefined;
   const injectedId = typeof formatParamsOrId === 'string' ? formatParamsOrId : id;
   return builderResult(injectedId, {type: 'dateTime', formatParams});
 }
