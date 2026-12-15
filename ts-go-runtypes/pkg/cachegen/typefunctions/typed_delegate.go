@@ -21,8 +21,8 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 	if !ok || !op.SupportsTypedWire() {
 		return nil, false
 	}
-	// A root undefined restore ignores its input, and the decoder hands it the `[null]` envelope, not its wire type.
-	if (settings.Tag == "rjs" || settings.Tag == "cjr") && wireRootWrapped(runType) {
+	// A root undefined restore or parse ignores its input, and the JSON composites hand it the `[null]` envelope.
+	if wireRootWrapped(runType) {
 		return nil, false
 	}
 	return typedWireOptions(options), true

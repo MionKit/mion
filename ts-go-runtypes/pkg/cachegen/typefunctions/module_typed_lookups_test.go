@@ -142,8 +142,8 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 var plainWireLookup = regexp.MustCompile(`utl\.getRT<\(v: unknown\) => T_\w+>\('`)
 var typedWireLookup = regexp.MustCompile(`utl\.getRT<\(v: W_(\w+)\) => T_(\w+)>\('`)
 
-// TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate: the decoder hands a root undefined restore `[null]`,
-// so its plain entry keeps its own body instead of a `v as W_<id>` cast that would throw; parse keeps the delegate.
+// TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate: the JSON composites hand a root undefined restore or
+// parse `[null]`, so its plain entry keeps its own body instead of a `v as W_<id>` cast that would throw.
 func TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	for _, kind := range []reflection.ReflectionKind{reflection.KindUndefined, reflection.KindVoid} {
@@ -153,8 +153,8 @@ func TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate(t *testing.T) {
 			t.Errorf("kind %v: restore must not delegate through W_root:\n%s", kind, restore)
 		}
 		parse := joinEntries(t, FamilyByKey("parseClone").Collect(dump, opts, []ExtraRoot{{ID: "root"}}))
-		if !strings.Contains(parse, "w = v as W_root;") {
-			t.Errorf("kind %v: parse must keep the typed delegate:\n%s", kind, parse)
+		if strings.Contains(parse, "as W_root") || strings.Contains(parse, "getRT") {
+			t.Errorf("kind %v: parse must not delegate through W_root:\n%s", kind, parse)
 		}
 	}
 }
