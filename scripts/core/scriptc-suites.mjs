@@ -391,9 +391,9 @@ const NO_RUN_TESTS = {
     '=union try/catch rethrows non-validation decode errors instead of swallowing them (static & reflection)',
   ],
   'serialization/RecordUnionEncoding': [
-    '=Record<string, number> | {type, isTypeError} → bare object, never enveloped',
+    '=Record<string, number> | {type, isTypeError} → bare object, never paired',
     '=record-union round-trips through the decoder with an identity decode',
-    '=Record<string, Date> | {type, isTypeError} KEEPS the envelope (Date needs a transform)',
+    '=Record<string, Date> | {type, isTypeError} pairs both members (both write an object)',
   ],
   'overrides/overrides': [
     '=JsonValueFns — prepare / restore round-trip the overridden type, clone, mutate and compact',
