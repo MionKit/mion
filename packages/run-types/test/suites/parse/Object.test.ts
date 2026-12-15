@@ -249,8 +249,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     );
 
     const wire = {owner: 'Ada', createdAt: iso, amount: '100', extra: 'drop'};
-    assertParseMatchesOracle<Account>(parsePlain, oracleAccount, wire);
-    assertParseMatchesOracle<Account>(parsePlainRefl, oracleAccount, wire);
+    assertParseMatchesOracle<DataOnly<Account>>(parsePlain, oracleAccount, wire);
+    assertParseMatchesOracle<DataOnly<Account>>(parsePlainRefl, oracleAccount, wire);
 
     registerClassSerializer(Account, {
       deserialize: (data) => new Account(data.owner, data.createdAt, data.amount),
@@ -259,8 +259,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       const restored = parsePlain(wire);
       expect(restored instanceof Account).toBe(true);
       if (restored instanceof Account) expect(restored.label()).toBe('Ada:100');
-      assertParseMatchesOracle<Account>(parsePlain, oracleAccount, wire);
-      assertParseMatchesOracle<Account>(parsePlainRefl, oracleAccount, wire);
+      assertParseMatchesOracle<DataOnly<Account>>(parsePlain, oracleAccount, wire);
+      assertParseMatchesOracle<DataOnly<Account>>(parsePlainRefl, oracleAccount, wire);
       expectValidationError(parsePlain, {owner: 'Ada', createdAt: 'bad-date', amount: '100'}, 'date');
     } finally {
       unregisterClassSerializer(Account);

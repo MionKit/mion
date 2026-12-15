@@ -305,7 +305,7 @@ const FIXED_TUPLES_SUITES = [
 // plainBuild: true skips the strict build and its pin.
 const STRICT_SCRIPTC_SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, plain: {noCompile: 0, noRun: 8}, strictDiagnostics: {SC6001: 34, SC6101: 2, SC6107: 277}},
-  {name: 'parse/Atomic', noCompile: 1, noRun: 0, nonStrict: 2, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6101: 1, SC6107: 42}}, // tuple-branded-string-members, literal-tuple-slot-cast-unchecked
+  {name: 'parse/Atomic', noCompile: 1, noRun: 0, nonStrict: 2, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6107: 5}}, // tuple-branded-string-members, literal-tuple-slot-cast-unchecked; generated-code typing work: untyped validators
   {name: 'serialization/Atomic', noCompile: 3, noRun: 3, nonStrict: 75, plain: {noCompile: 3, noRun: 3}, strictDiagnostics: {SC6107: 1}}, // widened-return-adapter
   {name: 'cloning/Atomic', noCompile: 0, noRun: 0, nonStrict: 4, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6107: 4}}, // never-forwarded-by-generic, undefined-optional-callback-adapter
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.

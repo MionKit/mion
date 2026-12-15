@@ -89,6 +89,8 @@ Measured in the strict `--target scriptc` output of the wire types suites; use a
   mixed index signature object.
 - Mocking: per-type generated mock functions. Today `mockType` and its helpers walk an open record of options
   and run dynamic.
+- Validators of untyped input (no `typedInput`) take `v: any`: a literal or bounded number check on it (`v === 42`,
+  `Number.isFinite(v) && v <= 100`) runs dynamic (parse/Atomic oracles, pinned).
 - The JSON schema document (`jsonSchemaDoc`) builds an `any` tree.
 - Registry init reads `globalThis.Date` untyped.
 - `strategy: 'mutate'` forms: `--target scriptc` refuses them, so the suites build them non-strict (pinned). A

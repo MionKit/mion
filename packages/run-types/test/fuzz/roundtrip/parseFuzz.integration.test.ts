@@ -59,7 +59,7 @@ function checkParseMatchesReference(
       return `value mismatch: parse=${snapshot(actual.value)} vs ref=${snapshot(expected.value)}`;
     }
   } else if (actual.kind === 'throw' && expected.kind === 'throw') {
-    if (actual.ctor !== expected.ctor || actual.message !== expected.message) {
+    if (actual.name !== expected.name || actual.message !== expected.message) {
       return `throw mismatch: parse=${actual.message} vs ref=${expected.message}`;
     }
   }

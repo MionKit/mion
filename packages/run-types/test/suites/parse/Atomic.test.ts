@@ -1,8 +1,28 @@
 import {describe, expect, it} from 'vitest';
-import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import {
+  createJsonEncoderFn,
+  createJsonParseFn,
+  createParseFn,
+  createRestoreFromJsonFn,
+  createValidateFn,
+  getRunTypeId,
+} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import {assertParseMatchesOracle, createReferenceParse, expectThrowsTypeError, expectValidationError} from './oracle.ts';
+
+/** The JSON-ish values the wire hands a parse fn: a union keeps the input arrays typed. **/
+type WireInput = string | number | boolean | null | undefined | WireObject | number[];
+
+/** Types a bare `{}` sample: scriptc has no layout for the `{}` type a lone literal infers. **/
+interface WireObject {
+  readonly key?: string;
+}
+
+/** Types a mixed input literal: alone, `{}` and `[]` infer types scriptc cannot lay out. **/
+function wireInputs(values: WireInput[]): WireInput[] {
+  return values;
+}
 
 enum StringRole {
   Admin = 'admin',
@@ -29,7 +49,7 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   it('string (static)', () => {
     const parse = createParseFn<string>();
     const oracle = createReferenceParse<string>(createRestoreFromJsonFn<string>(), createValidateFn<string>());
-    for (const input of ['', 'hello', 'unicode 🚀', 123, true, null, undefined, {}, []]) {
+    for (const input of wireInputs(['', 'hello', 'unicode 🚀', 123, true, null, undefined, {}, []])) {
       assertParseMatchesOracle(parse, oracle, input);
     }
   });
@@ -46,7 +66,7 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   it('boolean (static)', () => {
     const parse = createParseFn<boolean>();
     const oracle = createReferenceParse<boolean>(createRestoreFromJsonFn<boolean>(), createValidateFn<boolean>());
-    for (const input of [true, false, 'true', 1, 0, null, undefined, {}]) {
+    for (const input of wireInputs([true, false, 'true', 1, 0, null, undefined, {}])) {
       assertParseMatchesOracle(parse, oracle, input);
     }
   });
@@ -63,7 +83,7 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   it('null (static)', () => {
     const parse = createParseFn<null>();
     const oracle = createReferenceParse<null>(createRestoreFromJsonFn<null>(), createValidateFn<null>());
-    for (const input of [null, undefined, false, 0, '', {}]) {
+    for (const input of wireInputs([null, undefined, false, 0, '', {}])) {
       assertParseMatchesOracle(parse, oracle, input);
     }
   });
@@ -80,9 +100,17 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   it('undefined (static)', () => {
     const parse = createParseFn<undefined>();
     const oracle = createReferenceParse<undefined>(createRestoreFromJsonFn<undefined>(), createValidateFn<undefined>());
-    for (const input of [undefined, null, 0, '', false, {}, []]) {
+    for (const input of wireInputs([undefined, null, 0, '', false, {}, []])) {
       assertParseMatchesOracle(parse, oracle, input);
     }
+  });
+
+  it('undefined and void JSON parse read the `[null]` wire the encoder writes', () => {
+    expect(createJsonEncoderFn<undefined>()(undefined)).toBe('[null]');
+    expect(createJsonEncoderFn<void>()(undefined)).toBe('[null]');
+    expect(createJsonParseFn<undefined>()('[null]')).toBe(undefined);
+    // A void result cannot be read as a value: the call itself must not throw.
+    createJsonParseFn<void>()('[null]');
   });
 
   it('undefined (reflection)', () => {
@@ -97,7 +125,7 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   it('void (static)', () => {
     const parse = createParseFn<void>();
     const oracle = createReferenceParse<void>(createRestoreFromJsonFn<void>(), createValidateFn<void>());
-    for (const input of [undefined, null, 0, '', false, {}]) {
+    for (const input of wireInputs([undefined, null, 0, '', false, {}])) {
       assertParseMatchesOracle(parse, oracle, input);
     }
   });
@@ -113,7 +141,7 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
 });
 
 describe('parse phase 1: number & numberMode variants (paired static and reflection)', () => {
-  const inputs: unknown[] = [
+  const inputs: WireInput[] = [
     0,
     -0,
     42,
@@ -192,7 +220,7 @@ describe('parse phase 1: number & numberMode variants (paired static and reflect
 });
 
 describe('parse phase 1: bigint & URL wire-converted leaves (paired static and reflection)', () => {
-  const bigintInputs: unknown[] = ['0', '42', '-9007199254740993', '', ' 42', '0x10', '12.3', 'abc', 42, null, undefined];
+  const bigintInputs: WireInput[] = ['0', '42', '-9007199254740993', '', ' 42', '0x10', '12.3', 'abc', 42, null, undefined];
 
   it('bigint (static)', () => {
     const parse = createParseFn<bigint>();
@@ -218,7 +246,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
   it('URL (static)', () => {
     const parse = createParseFn<URL>();
     const oracle = createReferenceParse<URL>(createRestoreFromJsonFn<URL>(), createValidateFn<URL>());
-    for (const input of [
+    for (const input of wireInputs([
       'https://example.com/a?b=1',
       'http://localhost:3000',
       '',
@@ -228,7 +256,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
       null,
       undefined,
       {},
-    ]) {
+    ])) {
       assertParseMatchesOracle(parse, oracle, input);
     }
     for (const badStr of ['', 'not-a-url', '://missing']) {

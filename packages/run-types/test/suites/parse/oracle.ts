@@ -24,27 +24,30 @@ export function createReferenceParse<T>(
   };
 }
 
-export type ParseOutcome = {kind: 'ok'; value: unknown} | {kind: 'validation'} | {kind: 'throw'; ctor: unknown; message: string};
+// `name`, not the constructor: a constructor read as a value runs dynamic in scriptc.
+export type ParseOutcome<T> = {kind: 'ok'; value: T} | {kind: 'validation'} | {kind: 'throw'; name: string; message: string};
 
-export function runParse(fn: (value: unknown) => unknown, input: unknown): ParseOutcome {
+export function runParse<R>(fn: (value: unknown) => R, input: unknown): ParseOutcome<R> {
   try {
     return {kind: 'ok', value: fn(input)};
   } catch (err) {
     if (isParseValidationError(err)) return {kind: 'validation'};
-    if (err instanceof Error) return {kind: 'throw', ctor: err.constructor, message: err.message};
-    return {kind: 'throw', ctor: typeof err, message: String(err)};
+    if (err instanceof Error) return {kind: 'throw', name: err.name, message: err.message};
+    return {kind: 'throw', name: typeof err, message: String(err)};
   }
 }
 
+// The parse fns are typed `=> T`, not `ParseFn<T>`: its `DataOnly<T>` return does not compile in a generic body
+// (generic-mapped-type-in-generic-body).
 export function assertParseMatchesOracle<T>(
-  parseFn: ParseFn<T>,
-  oracleFn: ParseFn<T>,
+  parseFn: (value: unknown) => T,
+  oracleFn: (value: unknown) => T,
   input: unknown,
   options?: {allowInputMutation?: boolean}
 ): void {
   const snapshot = deepCloneForRoundTrip(input);
-  const actual = runParse(parseFn, input);
-  const expected = runParse(oracleFn, snapshot);
+  const actual = runParse<T>(parseFn, input);
+  const expected = runParse<T>(oracleFn, snapshot);
 
   if (!options?.allowInputMutation) {
     expect(input).toEqual(snapshot);
@@ -54,45 +57,47 @@ export function assertParseMatchesOracle<T>(
   if (actual.kind === 'ok' && expected.kind === 'ok') {
     expect(actual.value).toEqual(expected.value);
   } else if (actual.kind === 'throw' && expected.kind === 'throw') {
-    expect(actual.ctor).toBe(expected.ctor);
+    expect(actual.name).toBe(expected.name);
     expect(actual.message).toBe(expected.message);
   }
 }
 
-export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input: I, expected?: string): void {
+// `I` comes from `fn` only: inferring it from `input` narrows a parse fn's `unknown` param, which scriptc adapts dynamically.
+// The caught value is kept as `Error | undefined`: an `unknown` one runs the whole helper dynamic in scriptc.
+export function expectValidationError<I, R>(fn: (v: I) => R, input: NoInfer<I>, expected?: string): void {
+  let caught: Error | undefined;
   try {
     fn(input);
-    expect.unreachable(`expected parse validation error (${expected ?? ''})`);
   } catch (err) {
-    expect(err instanceof Error).toBe(true);
-    expect(isParseValidationError(err)).toBe(true);
-    const message = (err as Error).message;
-    expect(message, 'the parse error has no path').toMatch(/ at \$/);
-    if (expected === undefined) return;
-    expect(message.startsWith(`${PARSE_VALIDATION_ERROR_PREFIX}: expected ${expected} at `), message).toBe(true);
+    caught = err instanceof Error ? err : undefined;
   }
+  expect(caught instanceof Error, `expected parse validation error (${expected ?? ''})`).toBe(true);
+  expect(isParseValidationError(caught)).toBe(true);
+  const message = caught?.message ?? '';
+  expect(message, 'the parse error has no path').toMatch(/ at \$/);
+  if (expected === undefined) return;
+  expect(message.startsWith(`${PARSE_VALIDATION_ERROR_PREFIX}: expected ${expected} at `), message).toBe(true);
 }
 
 /** The reference parse may reject with no path: on Node its validate sees the whole value, natively its restore may name one. **/
-export function expectOracleRejects<I = unknown>(fn: (v: I) => unknown, input: I): void {
-  let caught: unknown;
+export function expectOracleRejects<I, R>(fn: (v: I) => R, input: NoInfer<I>): void {
+  let caught: Error | undefined;
   try {
     fn(input);
   } catch (err) {
-    caught = err;
+    caught = err instanceof Error ? err : undefined;
   }
   expect(isParseValidationError(caught), String(caught)).toBe(true);
 }
 
-export function expectThrowsTypeError(fn: () => unknown): void {
-  let caught: unknown;
+export function expectThrowsTypeError<R>(fn: () => R): void {
+  let caught: Error | undefined;
   try {
     fn();
-    expect.unreachable('expected TypeError');
   } catch (err) {
-    caught = err;
+    caught = err instanceof Error ? err : undefined;
   }
-  expect(caught instanceof TypeError).toBe(true);
+  expect(caught instanceof TypeError, 'expected TypeError').toBe(true);
 }
 
 export function encodeToWire<T>(encode: (v: T) => string | undefined, value: T): unknown {
