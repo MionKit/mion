@@ -2,7 +2,7 @@
 // AGENTS.md requires both marker forms.
 
 import {afterEach, describe, expect, it} from 'vitest';
-import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+import {createJsonEncoderFn, createJsonDecoderFn, createPrepareForJsonFn} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {clearClassSerializers} from '../../src/runtypes/classSerializerRegistry.ts';
 
@@ -232,5 +232,48 @@ describe('classSerializer union / a base class and its subclass', () => {
     const base = decode(encode(new BaseErr('soft')) as string) as BaseErr;
     expect(base).toBeInstanceOf(BaseErr);
     expect(base).not.toBeInstanceOf(FatalErr);
+  });
+});
+
+// ---- A serializer that writes null beside a nullish member --------------------
+
+class Slot {
+  constructor(public n: number) {}
+}
+type SlotOrNull = Slot | null;
+type SlotOrUndefined = Slot | undefined;
+
+function registerSlot(): void {
+  registerClassSerializer<Slot, string | null>(Slot, {
+    serialize: (slot) => (slot.n === 0 ? null : String(slot.n)),
+    deserialize: (wire) => new Slot(wire === null ? 0 : Number(wire)),
+  });
+}
+
+// The union stays bare, so a serializer's null would read back as the null member: the encoder refuses it.
+describe('classSerializer union / a serializer that writes null beside null or undefined', () => {
+  it('static — the class null is refused, other values round trip', () => {
+    registerSlot();
+    const encode = createJsonEncoderFn<SlotOrNull>();
+    const decode = createJsonDecoderFn<SlotOrNull>();
+    const mutate = createPrepareForJsonFn<SlotOrNull>(undefined, {strategy: 'mutate'});
+    expect(() => encode(new Slot(0))).toThrow('class Slot returned null');
+    expect(() => mutate(new Slot(0))).toThrow('class Slot returned null');
+    expect(decode(encode(new Slot(7)) as string)).toEqual(new Slot(7));
+    expect(decode(encode(null) as string)).toBeNull();
+    expect(encode(new Slot(7))).toBe('"7"');
+    const encodeU = createJsonEncoderFn<SlotOrUndefined>();
+    expect(() => encodeU(new Slot(0))).toThrow('class Slot returned null');
+    expect(createJsonDecoderFn<SlotOrUndefined>()(encodeU(new Slot(3)) as string)).toEqual(new Slot(3));
+  });
+
+  it('reflect — the class null is refused, other values round trip', () => {
+    registerSlot();
+    const sample = new Slot(1) as SlotOrNull;
+    const encode = createJsonEncoderFn(sample);
+    const decode = createJsonDecoderFn(sample);
+    expect(() => encode(new Slot(0))).toThrow('class Slot returned null');
+    expect(decode(encode(new Slot(7)) as string)).toEqual(new Slot(7));
+    expect(decode(encode(null) as string)).toBeNull();
   });
 });
