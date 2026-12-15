@@ -253,6 +253,7 @@ const SUITES = [
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0},
+  {name: 'features/bundleRelations', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 1},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0},
@@ -315,6 +316,7 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Its SC6107s: the native runner plus each class's handler, whose instance the decode entry returns through untyped code.
   {name: 'features/scriptcStrictClassRebuild', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
+  {name: 'features/bundleRelations', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},

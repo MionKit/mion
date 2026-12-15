@@ -10,8 +10,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
-// tsKeyArray matches one `const NAME = [...] as const;` key array in entryTuple.ts.
-var tsKeyArray = regexp.MustCompile(`(?s)const ([A-Z_]+) = \[(.*?)\] as const;`)
+// tsKeyArray matches one `const NAME = [...] as const;` or `const NAME: T[] = [...];` key array in entryTuple.ts.
+var tsKeyArray = regexp.MustCompile(`(?s)const ([A-Z_]+)(?:: [^=]+)? = \[(.*?)\](?: as const)?;`)
 
 // tsKeyArrays reads every key array in entryTuple.ts, spreads resolved.
 func tsKeyArrays(t *testing.T) map[string][]string {
