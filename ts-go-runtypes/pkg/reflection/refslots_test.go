@@ -162,3 +162,24 @@ func TestWalkGraph_StopAndSkip(t *testing.T) {
 		t.Errorf("stop order = %s, want root,skipped,leafA", got)
 	}
 }
+
+// TestWalkGraphResolved_UsesTheResolver pins that a caller holding only a resolver reaches nodes behind refs,
+// and that a ref the resolver cannot find is skipped.
+func TestWalkGraphResolved_UsesTheResolver(t *testing.T) {
+	leaf := &RunType{ID: "leaf", Kind: KindString}
+	root := &RunType{ID: "root", Kind: KindObjectLiteral, Children: []*RunType{NewRef("leaf"), NewRef("missing")}}
+	resolve := func(ref *RunType) *RunType {
+		if ref.ID == "leaf" {
+			return leaf
+		}
+		return nil
+	}
+	var order []string
+	WalkGraphResolved(root, resolve, func(node *RunType) WalkAction {
+		order = append(order, node.ID)
+		return WalkContinue
+	})
+	if got := strings.Join(order, ","); got != "root,leaf" {
+		t.Errorf("order = %s, want root,leaf", got)
+	}
+}

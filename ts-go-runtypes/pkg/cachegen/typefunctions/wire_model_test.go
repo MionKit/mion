@@ -333,10 +333,10 @@ func TestUnionKinds_RecursiveUnionSettles(t *testing.T) {
 		"nul":  {ID: "nul", Kind: reflection.KindNull},
 		"oRec": {ID: "oRec", Kind: reflection.KindObjectLiteral, Children: prop("rec")},
 		"oDat": {ID: "oDat", Kind: reflection.KindObjectLiteral, Children: prop("dat")},
-		"rec":  {ID: "rec", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("oRec"), makeRef("oDat")}},
+		"rec":  {ID: "rec", Kind: reflection.KindUnion, IsCircular: true, Children: []*reflection.RunType{makeRef("oRec"), makeRef("oDat")}},
 		"recN": {ID: "recN", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("rec2"), makeRef("nul")}},
 		"oNxt": {ID: "oNxt", Kind: reflection.KindObjectLiteral, Children: prop("recN")},
-		"rec2": {ID: "rec2", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("oNxt"), makeRef("oDat")}},
+		"rec2": {ID: "rec2", Kind: reflection.KindUnion, IsCircular: true, Children: []*reflection.RunType{makeRef("oNxt"), makeRef("oDat")}},
 	}
 	for _, id := range []string{"rec", "rec2"} {
 		ctx := &EmitContext{walker: &Walker{RefTable: nodes}}
@@ -390,7 +390,7 @@ func TestUnionKindsOf_ChainedRecursiveUnionsLayOutOnce(t *testing.T) {
 		}
 		nodes = append(nodes,
 			&reflection.RunType{ID: o, Kind: reflection.KindObjectLiteral, Children: props},
-			&reflection.RunType{ID: u, Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef(o), makeRef("oDat")}})
+			&reflection.RunType{ID: u, Kind: reflection.KindUnion, IsCircular: true, Children: []*reflection.RunType{makeRef(o), makeRef("oDat")}})
 	}
 	ctx := layoutCtx(t, nodes)
 	done := make(chan FlatLayout, 1)

@@ -21,6 +21,11 @@ const (
 // nested-node bugs. The kind-aware noop and compat predicates in cachegen/typefunctions are NOT candidates:
 // each mirrors its own emitter's kind arms and must stay per-kind.
 func WalkGraph(root *RunType, refTable map[string]*RunType, visit func(node *RunType) WalkAction) {
+	WalkGraphResolved(root, func(ref *RunType) *RunType { return refTable[ref.ID] }, visit)
+}
+
+// WalkGraphResolved is WalkGraph for a caller that resolves KindRef slots itself (a walker holding only a resolver).
+func WalkGraphResolved(root *RunType, resolve func(ref *RunType) *RunType, visit func(node *RunType) WalkAction) {
 	visited := map[string]bool{}
 	stopped := false
 	var walk func(node *RunType)
@@ -29,7 +34,7 @@ func WalkGraph(root *RunType, refTable map[string]*RunType, visit func(node *Run
 			return
 		}
 		if node.Kind == KindRef {
-			node = refTable[node.ID]
+			node = resolve(node)
 			if node == nil {
 				return
 			}
