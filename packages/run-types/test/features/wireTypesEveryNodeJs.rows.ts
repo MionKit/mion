@@ -22,7 +22,16 @@ import {
   type UndefinedUnionProps,
 } from './wireTypesEveryNode.rows.ts';
 import {row, type Color, type WireRow} from './wireRow.ts';
-import {classRows, type Coin, type Price, type Stamp, type TockPropOrTexts, type TocksOrTexts} from './wireTypesClasses.rows.ts';
+import {
+  classRows,
+  type BagOrCounts,
+  type BagsOrTexts,
+  type Coin,
+  type Price,
+  type Stamp,
+  type TockPropOrTexts,
+  type TocksOrTexts,
+} from './wireTypesClasses.rows.ts';
 import {
   unionRows,
   type BigOrBool,
@@ -550,6 +559,14 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'an array of a class beside a string array': [
     createPrepareForJsonFn<TocksOrTexts>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<TocksOrTexts>(undefined, {strategy: 'mutate'}),
+  ],
+  'an array of an indexed class beside a string array': [
+    createPrepareForJsonFn<BagsOrTexts>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<BagsOrTexts>(undefined, {strategy: 'mutate'}),
+  ],
+  'an indexed class beside a record': [
+    createPrepareForJsonFn<BagOrCounts>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<BagOrCounts>(undefined, {strategy: 'mutate'}),
   ],
   'a merged prop holding a class array or a string array': [
     createPrepareForJsonFn<TockPropOrTexts>(undefined, {strategy: 'mutate'}),

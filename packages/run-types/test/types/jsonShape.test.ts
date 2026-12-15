@@ -208,7 +208,19 @@ function assertionsUnions() {
       {n: string}[] | string[] | [number, {n: string}[]] | [number, string[]]
     >
   >;
+  // An index-signature object may be a named class too, nested or as a member.
+  type Texts = {[k: string]: string};
+  type TextsWire = JSONShape<Texts>;
+  type NumsWire = JSONShape<Record<string, number>>;
+  type _indexItemMaybeClass = Expect<
+    Equals<JSONShape<Texts[] | string[]>, TextsWire[] | string[] | [number, TextsWire[]] | [number, string[]]>
+  >;
+  type _indexMemberMaybeClass = Expect<
+    Equals<JSONShape<Texts | Record<string, number>>, TextsWire | NumsWire | [number, TextsWire] | [number, NumsWire]>
+  >;
   return [] as unknown as [
+    _indexItemMaybeClass,
+    _indexMemberMaybeClass,
     _itemMaybeClass,
     _propItemMaybeClass,
     _litUnion,

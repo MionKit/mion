@@ -66,6 +66,9 @@ const SHAPE_WIDER: Record<string, string> = {
   'an array of a class beside a string array': 'a type can not tell an object member from a named class, which may be paired',
   'a merged prop holding a class array or a string array':
     'a type can not tell an object member from a named class, which may be paired',
+  'an array of an indexed class beside a string array':
+    'a type can not tell an object member from a named class, which may be paired',
+  'an indexed class beside a record': 'a type can not tell an object member from a named class, which may be paired',
   'a merged prop holding its own union beside a Date': 'JSONShape widens to unknown past its depth budget, which W_ is not',
   'a merged prop holding its own union or null beside a Date':
     'JSONShape widens to unknown past its depth budget, which W_ is not',
