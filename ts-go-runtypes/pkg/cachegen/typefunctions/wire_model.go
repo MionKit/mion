@@ -165,10 +165,11 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 	case wireAnyValue:
 		return jsonEveryKind
 	case wireUnion:
-		// A union met again inside its own layout may be anything there: its kinds are what is being computed.
-		if ctx.unionKindsInProgress[unionLayoutKey(rt, form)] {
+		// A union met again inside its own layout reads the kinds assumed for it (buildFlatLayoutForm's fixpoint).
+		if assumption := ctx.unionKindsInProgress[unionLayoutKey(rt, form)]; assumption != nil {
 			ctx.unionKindsCycleReads++
-			return jsonEveryKind
+			assumption.read = true
+			return assumption.kinds
 		}
 		return unionKindsOf(rt, ctx, form)
 	case wireMember:

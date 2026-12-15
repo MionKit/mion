@@ -133,15 +133,42 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 // buildFlatLayoutForm computes the whole layout in one pass, recomputed on each call: the work is bounded and
 // shared state would complicate the emitter pipeline. report=false keeps a predicate from repeating the drop diagnostics.
 func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm, report bool) FlatLayout {
-	layout := FlatLayout{}
 	key := unionLayoutKey(rt, form)
+	if ctx.unionKindsInProgress[key] != nil {
+		return buildFlatLayoutOnce(rt, ctx, form, report)
+	}
 	if ctx.unionKindsInProgress == nil {
-		ctx.unionKindsInProgress = map[string]bool{}
+		ctx.unionKindsInProgress = map[string]*unionKindsAssumption{}
 	}
-	if !ctx.unionKindsInProgress[key] {
-		ctx.unionKindsInProgress[key] = true
-		defer delete(ctx.unionKindsInProgress, key)
+	assumption := &unionKindsAssumption{}
+	ctx.unionKindsInProgress[key] = assumption
+	defer delete(ctx.unionKindsInProgress, key)
+	// A recursive union starts from no kinds and re-lays out until the kinds it reads of itself are the kinds it
+	// writes; one that never settles reads as every kind.
+	// Only the first pass reports: the drop diagnostics do not depend on the assumption.
+	for pass := range maxUnionKindsPasses {
+		assumption.read = false
+		layout := buildFlatLayoutOnce(rt, ctx, form, report && pass == 0)
+		if !assumption.read || layout.WireKinds == assumption.kinds {
+			return layout
+		}
+		assumption.kinds = layout.WireKinds
 	}
+	assumption.kinds = jsonEveryKind
+	return buildFlatLayoutOnce(rt, ctx, form, false)
+}
+
+// unionKindsAssumption is the kinds a union being laid out reads of itself, and whether it read them.
+type unionKindsAssumption struct {
+	kinds jsonKinds
+	read  bool
+}
+
+// maxUnionKindsPasses bounds the fixpoint: each pass moves the assumption, among at most 2^6 kind sets.
+const maxUnionKindsPasses = 8
+
+func buildFlatLayoutOnce(rt *reflection.RunType, ctx *EmitContext, form wireForm, report bool) FlatLayout {
+	layout := FlatLayout{}
 	// DataOnly-strip members so `Date | symbol` lays out as `Date`; an all-stripped union keeps its members
 	// and falls through to the alwaysThrow path (union_strip.go). Surviving refs stay gap-free so
 	// OriginalIndex (the loop index) is the symmetric encode/decode wire index.
