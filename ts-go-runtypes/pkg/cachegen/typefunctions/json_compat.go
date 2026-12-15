@@ -7,9 +7,7 @@ import (
 // isJsonCompatible reports whether values of `rt` round-trip identically through native `JSON.parse(JSON.stringify(v))`
 // AND get no encode/decode transform from any JSON emit family. Both halves matter: Date needs no encode work (toJSON is
 // enough), but the decode MUST call `new Date(...)`, so the round-trip is not identity-preserving and Date is false.
-// It is the sole input to the union wrap-or-not decision (unionNeedsTuple / atomicBranchNeedsTuple /
-// mergedPropNeedsSubWrap): either every member is compatible and the union rides raw, or EVERY member's encoded form
-// wraps so the decoder unwraps unconditionally. Nothing sniffs the shape at runtime.
+// In a union it says whether a member reads back raw (decodeClassOf), the input to the needsDiscriminator rule.
 // Cycles: a re-entry on a visited `rt.ID` counts as compatible; a non-cycle leaf that is not makes the outer call false.
 func isJsonCompatible(rt *reflection.RunType, ctx *EmitContext) bool {
 	// Resolve first: jsonCompatRecursive has no KindRef arm, so an unresolved ref would fall through to `return false` and
@@ -88,7 +86,7 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		return true
 
 	case reflection.KindTupleMember:
-		// Its JSON form is not its value, so a union holding it needs the `[index, value]` envelope.
+		// Its JSON form is not its value, so it does not read back raw in a union.
 		if isReshapedTupleMember(rt, ctx) {
 			return false
 		}
@@ -136,11 +134,8 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 			if !jsonCompatRecursive(resolved, ctx, visited) {
 				return false
 			}
-			// A member bucketing into the merged-object branch forces the `[-1, …]` envelope across the WHOLE union
-			// (union_flat_layout.go: AtomicNeedsTuple), so the union does NOT ride raw even with every member compatible.
-			// Without this a consumer trusting "no transform" fast-paths past the envelope on encode while the decoder still
-			// unwraps it (G5). Mirrors unionJsonNoop's decode arm (noop_types.go).
-			if unionMemberEnvelopes(resolved, ctx) {
+			// A named class is rebuilt on decode (decodeClassOf), so the union does not ride raw even with props that do.
+			if resolved != nil && isNamedUserClass(resolved) {
 				return false
 			}
 		}
@@ -166,12 +161,10 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 	return false
 }
 
-// unionMemberEnvelopes reports whether a resolved union member buckets into the flat-union merged-object branch, which
-// forces the `[-1, …]` envelope across the whole union. Mirrors buildFlatLayout's ObjectMembers bucketing
-// (union_flat_layout.go) and unionJsonNoop's decode arm (noop_types.go).
-// An object-like member with an index signature stays in the ATOMIC bucket, and a Date / Map / Set member is
-// non-JSON-compatible: both are caught by the per-member compat check instead.
-func unionMemberEnvelopes(resolved *reflection.RunType, ctx *EmitContext) bool {
+// unionMemberMerges reports whether a resolved union member buckets into the flat-union merged object, which the
+// clone decode rebuilds from its declared props. Mirrors buildFlatLayout's ObjectMembers bucketing
+// (union_flat_layout.go): an object-like member with an index signature stays in the atomic bucket.
+func unionMemberMerges(resolved *reflection.RunType, ctx *EmitContext) bool {
 	if resolved == nil {
 		return false
 	}

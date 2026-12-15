@@ -175,8 +175,15 @@ function walk(
         }
         return;
       }
-      // Bare: the flat layout told the members apart natively; descend into
-      // the first member whose JSON shape matches the node.
+      // Bare: the flat layout told the members apart natively. A bare object of
+      // two or more object members is the merged bag, any member's props present.
+      const objects = isRecord(node)
+        ? shape.members.map((member) => resolveObject(member, decls)).filter((props) => !!props)
+        : [];
+      if (objects.length > 1) {
+        for (const props of objects) walkProps(props, node as Record<string, unknown>, path, true, decls, out, seen);
+        return;
+      }
       const match = shape.members.find((member) => matches(member, node, decls));
       if (match) walk(match, node, path, true, decls, out, seen);
       return;

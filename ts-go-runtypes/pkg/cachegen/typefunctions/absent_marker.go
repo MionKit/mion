@@ -150,17 +150,17 @@ func firstFreeAbsentMarker(classes wireClasses) (string, bool) {
 	return "null", false
 }
 
-// mergedSlotAbsentMarker answers `0` for a sub-wrapped slot, always a `[subIdx, value]` array.
+// mergedSlotAbsentMarker picks a value no candidate writes; a `[subIdx, value]` candidate writes an array.
 // ok=false sends the union keyed: with no free value, a present `null` would read absent (wireCompactKeyed).
 func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) {
 	if mp.Required {
 		return "", true
 	}
-	if mp.NeedsSubWrap && len(mp.Candidates) > 1 {
-		return "0", true
-	}
 	var classes wireClasses
 	for _, cand := range mp.Candidates {
+		if cand.NeedsDiscriminator && len(mp.Candidates) > 1 {
+			continue
+		}
 		classes |= encodedWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))
 	}
 	placeholder, ok := firstFreeAbsentMarker(classes)

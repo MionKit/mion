@@ -1,10 +1,7 @@
-// Union documents describe the ENCODER'S wire — the flat-union envelope
-// (`[index, value]`, object members merged under index -1) that
-// createJsonEncoderFn writes and the decoder reads. These tests close the
-// loop at runtime: a small structural validator interprets the emitted
-// document and must ACCEPT everything the real encoder produces and REJECT
-// the natural (non-envelope) spelling, for wrapped and raw unions alike.
-// The document, the encoder and the decoder therefore speak one wire.
+// Union documents describe the ENCODER'S wire: each member as it writes itself, and the `[index, value]` pair only for
+// a member colliding with another on its JSON kind (`Date | string`). These tests close the loop at runtime: a small
+// structural validator interprets the emitted document and must ACCEPT everything the real encoder produces and
+// REJECT the other spelling. The document, the encoder and the decoder therefore speak one wire.
 
 import {describe, test, expect} from 'vitest';
 import {createJsonSchemaFn, createJsonEncoderFn} from '@mionjs/run-types';
@@ -85,18 +82,17 @@ interface Holder {
 describe('union documents describe the encoder wire', () => {
   const placed = new Date('2026-02-03T04:05:06.789Z');
 
-  test('a wrapped union document is the [index, value] envelope', () => {
+  test('a colliding union document pairs only the member that does not read back as written', () => {
     const doc = createJsonSchemaFn<Stamp>()();
     const at = (doc.properties as Record<string, Doc>).at;
     expect(at.jsType).toBe('union');
-    const arms = at.anyOf as Doc[];
-    expect(arms.length).toBe(2);
-    for (const arm of arms) {
-      expect(arm.type).toBe('array');
-      expect((arm.prefixItems as Doc[])[0]).toHaveProperty('const');
-      expect(arm.minItems).toBe(2);
-      expect(arm.items).toBe(false);
-    }
+    const [bare, pair] = at.anyOf as Doc[];
+    expect(bare).toEqual({type: 'string'});
+    expect(pair.type).toBe('array');
+    expect((pair.prefixItems as Doc[])[0]).toHaveProperty('const');
+    expect((pair.prefixItems as Doc[])[1].jsType).toBe('Date');
+    expect(pair.minItems).toBe(2);
+    expect(pair.items).toBe(false);
   });
 
   test('the encoder output validates against the document, both members', () => {
@@ -106,23 +102,25 @@ describe('union documents describe the encoder wire', () => {
     encodeAndCheck(doc, encode, {at: 'plain text'});
   });
 
-  test('the natural (non-envelope) spelling is rejected by a wrapped document', () => {
+  test('a Date spelled bare or a string spelled as a pair is rejected', () => {
     const doc = createJsonSchemaFn<Stamp>()();
-    expect(docAccepts(doc, {at: '2026-02-03T04:05:06.789Z'}, doc)).toBe(false);
+    const dateIndex = (JSON.parse(createJsonEncoderFn<Stamp>()({at: placed})!) as {at: [number, string]}).at[0];
+    expect(docAccepts(doc, {at: [dateIndex === 0 ? 1 : 0, 'plain text']}, doc)).toBe(false);
+    expect(docAccepts(doc, {at: [dateIndex, 'not a date']}, doc)).toBe(true); // the document checks format, not content
     expect(docAccepts(doc, {at: 5}, doc)).toBe(false);
   });
 
-  test('an object-member union round-trips through the [-1, merged] arm', () => {
+  test('an object-member union writes its members bare', () => {
     const doc = createJsonSchemaFn<Holder>()();
     const encode = createJsonEncoderFn<Holder>();
-    const circle = encodeAndCheck(doc, encode, {shape: {kind: 'circle', r: placed}}) as {shape: [number, unknown]};
-    expect(circle.shape[0]).toBe(-1);
+    const circle = encodeAndCheck(doc, encode, {shape: {kind: 'circle', r: placed}}) as {shape: {kind: string}};
+    expect(circle.shape.kind).toBe('circle');
     encodeAndCheck(doc, encode, {shape: {kind: 'square', n: 42n}});
-    // The natural object (no envelope) must NOT satisfy the document.
-    expect(docAccepts(doc, {shape: {kind: 'circle', r: '2026-02-03T04:05:06.789Z'}}, doc)).toBe(false);
+    // The `[-1, object]` pair is not the wire.
+    expect(docAccepts(doc, {shape: [-1, {kind: 'circle', r: '2026-02-03T04:05:06.789Z'}]}, doc)).toBe(false);
   });
 
-  test('a top-level wrapped union document matches the root encoder', () => {
+  test('a top-level colliding union document matches the root encoder', () => {
     const doc = createJsonSchemaFn<Date | string>()();
     expect(doc.jsType).toBe('union');
     const encode = createJsonEncoderFn<Date | string>();
@@ -144,16 +142,16 @@ describe('union documents describe the encoder wire', () => {
     encodeAndCheck(doc, encode, {state: 'off', level: 3});
   });
 
-  test('reflection form emits the same envelope document as the static form', () => {
+  test('reflection form emits the same union document as the static form', () => {
     const stamp: Stamp = {at: placed};
     expect(createJsonSchemaFn(stamp)()).toEqual(createJsonSchemaFn<Stamp>()());
   });
 
-  test('bigint members wrap and their digit strings validate', () => {
+  test('a bigint beside a boolean writes bare and its digit string validates', () => {
     const doc = createJsonSchemaFn<bigint | boolean>()();
-    expect(doc.jsType).toBe('union');
     const encode = createJsonEncoderFn<bigint | boolean>();
-    encodeAndCheck(doc, encode, 485n);
+    expect(encodeAndCheck(doc, encode, 485n)).toBe('485');
     encodeAndCheck(doc, encode, true);
+    expect(docAccepts(doc, [0, '485'], doc)).toBe(false);
   });
 });

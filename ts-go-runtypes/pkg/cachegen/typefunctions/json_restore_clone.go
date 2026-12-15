@@ -508,46 +508,7 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 	if layout.hasIndexSignatureMember(ctx) {
 		objectArm = emitMergedPropsOpenRebuild
 	}
-	if layout.AtomicNeedsTuple {
-		return emitEnvelopedUnionRestore(ctx, v, layout, objectArm)
-	}
-	return emitBareUnionRestoreSafe(ctx, v, layout, objectArm)
-}
-
-// emitBareUnionRestoreSafe is the un-enveloped wire: every member round-trips raw, so the ENCODER's own guards in the
-// encoder's own order pick the arm the encoder picked. An unmatched value is left for validate rather than thrown on,
-// because unlike the enveloped wire a bare value IS a legal wire form here.
-func emitBareUnionRestoreSafe(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArm) RTCode {
-	prologue, dispatchArms := layout.atomicEncodeDispatch(v, ctx)
-	var clauses []string
-
-	for _, arm := range dispatchArms {
-		restoreRT := ctx.CompileChild(arm.Member.Ref, CodeS)
-		if restoreRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		// An empty arm still ships: it SHADOWS the object clause below, stopping a bare `object` member being rebuilt.
-		clauses = append(clauses, "if ("+arm.Guard+") {"+terminated(strings.TrimSpace(restoreRT.Code))+"}")
-	}
-
-	if len(layout.ObjectMembers) > 0 {
-		body, ok := objectArm(ctx, v, layout)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		if body != "" {
-			guard := restoreObjectGuard(v)
-			if layout.PositionalMerged {
-				guard = "Array.isArray(" + v + ")"
-			}
-			clauses = append(clauses, "if ("+guard+") {"+body+"}")
-		}
-	}
-
-	if len(clauses) == 0 {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	return RTCode{Code: prologue + strings.Join(clauses, " else "), Type: CodeS}
+	return emitUnionRestore(ctx, v, layout, objectArm, true)
 }
 
 // Omits mergedPropSurvivingGuard: it checks runtime types, so wire-encoded values like Date strings would be dropped.
@@ -592,7 +553,7 @@ func writeMergedPropsRestoreInto(restore *strings.Builder, ctx *EmitContext, v, 
 			present = accessor + " !== undefined && " + accessor + " !== " + mp.Placeholder
 		}
 		tmpVar := ctx.NextLocalVar("p")
-		propCode, ok := emitMergedPropRestore(mp, tmpVar, ctx)
+		propCode, ok := emitMergedPropRestore(mp, tmpVar, layout.wireDiscAccessor(v), ctx)
 		if !ok {
 			return false
 		}

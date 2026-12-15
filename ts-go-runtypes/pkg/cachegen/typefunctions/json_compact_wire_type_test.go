@@ -67,7 +67,7 @@ func TestCompactWireTypeGen_Shapes(t *testing.T) {
 		"outer":    "[C_inner, string, null]",
 		"merged":   "[number | string, string | 0]",
 		"withAtom": "[number, string | 0] | string",
-		"withBig":  "[0, string] | [-1, [number, string | 0]]",
+		"withBig":  "[number, string | 0] | string",
 		"keyed":    "C_rec | {a: number; b?: string}",
 		"list":     "C_inner[]",
 		"set":      "C_inner[]",

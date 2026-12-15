@@ -242,7 +242,7 @@ const arrayRows: WireRow[] = [
   }),
   row<(string | undefined)[]>({
     name: 'array with undefined items',
-    json: {clone: ['[[1,"a"],[0,null]]', '[[0,null]]'], compact: ['[[1,"a"],[0,null]]', '[[0,null]]']},
+    json: {clone: ['["a",null]', '[null]'], compact: ['["a",null]', '[null]']},
     samples: () => [['a', undefined], [undefined]],
     ids: [getRunTypeId<(string | undefined)[]>(), getRunTypeId(['a'] as (string | undefined)[])],
     clone: [createPrepareForJsonFn<(string | undefined)[]>(), createRestoreFromJsonFn<(string | undefined)[]>()],
@@ -318,8 +318,8 @@ const objectRows: WireRow[] = [
   row<UndefinedUnionProps>({
     name: 'props holding undefined in a union',
     json: {
-      clone: ['{"a":[0,null]}', '{"a":[1,"x"],"b":"y"}', '{"a":[1,"x"]}'],
-      compact: ['[[0,null],0]', '[[1,"x"],"y"]', '[[1,"x"],0]'],
+      clone: ['{"a":null}', '{"a":"x","b":"y"}', '{"a":"x"}'],
+      compact: ['[null,0]', '["x","y"]', '["x",0]'],
     },
     samples: () => [{a: undefined}, {a: 'x', b: 'y'}, {a: 'x', b: undefined}],
     // Both wires drop the optional `b` key holding undefined.
@@ -394,7 +394,7 @@ const objectRows: WireRow[] = [
   }),
   row<MaybeRecord>({
     name: 'record holding undefined in a union',
-    json: {clone: ['{"a":[1,"x"],"b":[0,null]}'], compact: ['{"a":[1,"x"],"b":[0,null]}']},
+    json: {clone: ['{"a":"x","b":null}'], compact: ['{"a":"x","b":null}']},
     samples: () => [{a: 'x', b: undefined}],
     ids: [getRunTypeId<MaybeRecord>(), getRunTypeId({a: 'x'} as MaybeRecord)],
     clone: [createPrepareForJsonFn<MaybeRecord>(), createRestoreFromJsonFn<MaybeRecord>()],
@@ -417,8 +417,8 @@ const objectRows: WireRow[] = [
   row<DateIndex>({
     name: 'index signature next to a Date prop',
     json: {
-      clone: ['{"id":"1970-01-01T00:00:00.000Z","x":[0,1],"y":[1,"1970-01-01T00:00:01.000Z"]}'],
-      compact: ['{"id":"1970-01-01T00:00:00.000Z","x":[0,1],"y":[1,"1970-01-01T00:00:01.000Z"]}'],
+      clone: ['{"id":"1970-01-01T00:00:00.000Z","x":1,"y":"1970-01-01T00:00:01.000Z"}'],
+      compact: ['{"id":"1970-01-01T00:00:00.000Z","x":1,"y":"1970-01-01T00:00:01.000Z"}'],
     },
     samples: (): DateIndex[] => [{id: new Date(0), x: 1, y: new Date(1000)}],
     ids: [getRunTypeId<DateIndex>(), getRunTypeId({id: new Date(0)} as DateIndex)],
@@ -464,7 +464,7 @@ const recursiveRows: WireRow[] = [
   }),
   row<MaybeNode>({
     name: 'recursive prop holding undefined in a union',
-    json: {clone: ['{"n":1,"next":[-1,{"n":2,"next":[0,null]}]}'], compact: ['[1,[-1,[2,[0,null]]]]']},
+    json: {clone: ['{"n":1,"next":{"n":2,"next":null}}'], compact: ['[1,[2,null]]']},
     samples: () => [{n: 1, next: {n: 2, next: undefined}}],
     ids: [getRunTypeId<MaybeNode>(), getRunTypeId({n: 1, next: undefined} as MaybeNode)],
     clone: [createPrepareForJsonFn<MaybeNode>(), createRestoreFromJsonFn<MaybeNode>()],

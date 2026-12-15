@@ -118,6 +118,26 @@ func strippedMemberLabel(resolved *reflection.RunType, ctx *EmitContext) string 
 // warnings (validate-function-property-dropped etc.) so the silent projection is visible. The walker's dedup-by-code collapses it to
 // one diagnostic per family per walk; unknown-keys emitters register no code, so the slot is a no-op there.
 func dataOnlyUnionMembers(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	survivors := unionSurvivors(rt, ctx)
+	children := rt.SafeUnionChildren
+	if len(children) == 0 {
+		children = rt.Children
+	}
+	if len(survivors) == len(children) {
+		return survivors
+	}
+	var droppedLabels []string
+	for _, ref := range children {
+		if resolved := ctx.ResolveRef(ref); isStrippedUnionMember(resolved, ctx) {
+			droppedLabels = append(droppedLabels, strippedMemberLabel(resolved, ctx))
+		}
+	}
+	ctx.EmitDiagnosticSlot(SlotUnionMemberDropped, strings.Join(droppedLabels, ", "))
+	return survivors
+}
+
+// unionSurvivors is dataOnlyUnionMembers with no diagnostic.
+func unionSurvivors(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	children := rt.SafeUnionChildren
 	if len(children) == 0 {
 		children = rt.Children
@@ -135,16 +155,11 @@ func dataOnlyUnionMembers(rt *reflection.RunType, ctx *EmitContext) []*reflectio
 		return children
 	}
 	survivors := make([]*reflection.RunType, 0, len(children)-strippedCount)
-	droppedLabels := make([]string, 0, strippedCount)
 	for _, ref := range children {
-		resolved := ctx.ResolveRef(ref)
-		if isStrippedUnionMember(resolved, ctx) {
-			droppedLabels = append(droppedLabels, strippedMemberLabel(resolved, ctx))
-			continue
+		if !isStrippedUnionMember(ctx.ResolveRef(ref), ctx) {
+			survivors = append(survivors, ref)
 		}
-		survivors = append(survivors, ref)
 	}
-	ctx.EmitDiagnosticSlot(SlotUnionMemberDropped, strings.Join(droppedLabels, ", "))
 	return survivors
 }
 

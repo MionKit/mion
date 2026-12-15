@@ -24,7 +24,7 @@ interface OptionalHolder {
 type FormattedUnion = TF.Email | TF.String<{minLength: 10}>;
 type SharedNumFmtUnion = TF.Number<{lt: 10}> | TF.Number<{gt: 20}>;
 type SharedObjFmtUnion = {age: TF.Number<{lt: 10}>} | {age: TF.Number<{gt: 20}>};
-type SharedEnvelopedObjFmtUnion = {joined: Date; age: TF.Number<{lt: 10}>} | {joined: Date; age: TF.Number<{gt: 20}>};
+type SharedDatedObjFmtUnion = {joined: Date; age: TF.Number<{lt: 10}>} | {joined: Date; age: TF.Number<{gt: 20}>};
 type SharedMixedObjFmtUnion = {age: TF.Number<{lt: 10}>} | {age: TF.Number<{gt: 20}>} | {label: string};
 type SharedArrFmtUnion = TF.Number<{lt: 10}>[] | TF.Number<{gt: 20}>[];
 type SharedTupFmtUnion = [TF.Number<{lt: 10}>, TF.String<{minLength: 3}>?] | [TF.Number<{gt: 20}>, TF.String<{maxLength: 2}>?];
@@ -119,7 +119,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expect(createParseFn<MixedUnion>()).toBe(createParseFn(sample));
   });
 
-  it('non-enveloped atomic union string | number (static)', () => {
+  it('bare atomic union string | number (static)', () => {
     const parse = createParseFn<AtomicUnion>();
     const oracle = createReferenceParse<AtomicUnion>(createRestoreFromJsonFn<AtomicUnion>(), createValidateFn<AtomicUnion>());
     for (const input of ['hello', 0, 42, -3.5, true, null, undefined, {}, []]) {
@@ -130,7 +130,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parse, true, 'union');
   });
 
-  it('non-enveloped atomic union string | number (reflection)', () => {
+  it('bare atomic union string | number (reflection)', () => {
     const sample = 'hi' as AtomicUnion;
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<AtomicUnion>(createRestoreFromJsonFn(sample), createValidateFn(sample));
@@ -140,7 +140,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parse, Number.NaN, 'union');
   });
 
-  it('literal union dispatches without envelope (static)', () => {
+  it('literal union dispatches bare (static)', () => {
     const parse = createParseFn<LiteralUnion>();
     const oracle = createReferenceParse<LiteralUnion>(createRestoreFromJsonFn<LiteralUnion>(), createValidateFn<LiteralUnion>());
     for (const input of ['open', 'closed', 0, true, 'other', 1, false, null]) {
@@ -149,7 +149,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parse, 'other', 'union');
   });
 
-  it('literal union dispatches without envelope (reflection)', () => {
+  it('literal union dispatches bare (reflection)', () => {
     const sample = 'open' as LiteralUnion;
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<LiteralUnion>(createRestoreFromJsonFn(sample), createValidateFn(sample));
@@ -177,8 +177,10 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     for (const val of ['ok', undefined] as OptionalUnion[]) {
       assertParseMatchesOracle(parseOpt, oracleOpt, encodeToWire(encOpt, val));
     }
+    // No member collides: the string is its own wire and a pair spelling is refused.
     assertParseMatchesOracle(parseOpt, oracleOpt, 'bare-string');
-    expect(() => parseOpt('bare-string')).toThrow('rt-parse-validation-error: expected union at $, got string');
+    expect(parseOpt('bare-string')).toBe('bare-string');
+    expect(() => parseOpt([0, 'x'])).toThrow('rt-parse-validation-error: expected union at $, got array');
 
     const encBoth = createJsonEncoderFn<NullableOptionalUnion>();
     const parseBoth = createParseFn<NullableOptionalUnion>();
@@ -232,7 +234,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parse, 42, 'union');
   });
 
-  it('discriminated non-enveloped object union (static)', () => {
+  it('discriminated bare object union (static)', () => {
     const parse = createParseFn<DiscObjUnion>();
     const oracle = createReferenceParse<DiscObjUnion>(createRestoreFromJsonFn<DiscObjUnion>(), createValidateFn<DiscObjUnion>());
     const discInputs: unknown[] = [
@@ -252,7 +254,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parse, {kind: 'c'}, 'union');
   });
 
-  it('discriminated non-enveloped object union (reflection)', () => {
+  it('discriminated bare object union (reflection)', () => {
     const sample = {kind: 'a', x: 1} as DiscObjUnion;
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<DiscObjUnion>(createRestoreFromJsonFn(sample), createValidateFn(sample));
@@ -262,7 +264,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('mixed atomic + object enveloped union Date | User | bigint (static)', () => {
+  it('mixed atomic + object union Date | User | bigint pairs only the colliding member (static)', () => {
     const enc = createJsonEncoderFn<MixedUnion>();
     const parse = createParseFn<MixedUnion>();
     const oracle = createReferenceParse<MixedUnion>(createRestoreFromJsonFn<MixedUnion>(), createValidateFn<MixedUnion>());
@@ -292,15 +294,18 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     for (const bad of badInputs) {
       assertParseMatchesOracle(parse, oracle, bad);
     }
-    const dateIdx = (encodeToWire(enc, new Date('2026-06-01T12:00:00.000Z')) as [number, unknown])[0];
-    const bigintIdx = (encodeToWire(enc, 1n) as [number, unknown])[0];
+    // Date and bigint both write a string: one is bare, the other the pair; the object member is bare.
+    const dateWire = encodeToWire(enc, new Date('2026-06-01T12:00:00.000Z'));
+    const bigintWire = encodeToWire(enc, 1n);
+    expect(Array.isArray(dateWire) !== Array.isArray(bigintWire)).toBe(true);
+    const [paired, pairedKind] = Array.isArray(dateWire) ? [dateWire, 'date'] : [bigintWire, 'bigint'];
     expect(() => parse([99, 'x'])).toThrow('rt-parse-validation-error: expected union at $[0], got number');
-    expectValidationError(parse, [-1, null], 'object');
-    expectValidationError(parse, [dateIdx, 'not-a-date'], 'date');
-    expectValidationError(parse, [bigintIdx, 'not-a-bigint'], 'bigint');
+    expect(() => parse([-1, null])).toThrow('rt-parse-validation-error: expected union at $[0], got number');
+    expectValidationError(parse, [(paired as [number, unknown])[0], 'not-it'], pairedKind);
+    expectValidationError(parse, 'not-it', 'union');
   });
 
-  it('mixed atomic + object enveloped union Date | User | bigint (reflection)', () => {
+  it('mixed atomic + object union Date | User | bigint pairs only the colliding member (reflection)', () => {
     const sample = 1n as MixedUnion;
     const enc = createJsonEncoderFn(sample);
     const parse = createParseFn(sample);
@@ -315,7 +320,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('enveloped sub-wrapped merged props preserve input immutability and check subIdx (static)', () => {
+  it('merged props pick their candidate by discriminant, else pair the colliding one, and keep input immutable (static)', () => {
     const enc = createJsonEncoderFn<SubWrapDiscUnion>();
     const parse = createParseFn<SubWrapDiscUnion>();
     const oracle = createReferenceParse<SubWrapDiscUnion>(
@@ -323,33 +328,46 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       createValidateFn<SubWrapDiscUnion>()
     );
 
+    // The discriminant picks the candidate, so neither Date nor bigint is a pair.
     const wireDate = encodeToWire(enc, {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')});
     const wireBig = encodeToWire(enc, {kind: 'big', data: 12345678901234567890n});
+    expect(wireDate).toEqual({kind: 'date', data: '2026-01-01T00:00:00.000Z'});
     assertParseMatchesOracle(parse, oracle, wireDate);
     assertParseMatchesOracle(parse, oracle, wireBig);
-
-    const dateSubIdx = (wireDate as [number, {data: [number, string]}])[1].data[0];
-    assertParseMatchesOracle(parse, oracle, [-1, {kind: 'date', data: '2026-01-01T00:00:00.000Z'}]);
-    assertParseMatchesOracle(parse, oracle, [-1, {kind: 'date', data: [5, '2026-01-01T00:00:00.000Z']}]);
-    assertParseMatchesOracle(parse, oracle, [-1, {kind: 'date', data: [1 - dateSubIdx, '42']}]);
-    expectValidationError(parse, [-1, {kind: 'date', data: '2026-01-01T00:00:00.000Z'}], 'union');
-    expect(() => parse([-1, {kind: 'date', data: [5, '2026-01-01T00:00:00.000Z']}])).toThrow(
-      'rt-parse-validation-error: expected union at $[1].data[0], got number'
+    for (const bad of [
+      {kind: 'date', data: [0, '2026-01-01T00:00:00.000Z']},
+      {kind: 'date', data: 'not-a-date'},
+      {kind: 'big', data: 'x'},
+    ]) {
+      assertParseMatchesOracle(parse, oracle, bad);
+    }
+    expectValidationError(parse, {kind: 'date', data: 'not-a-date'}, 'date');
+    expectValidationError(parse, {kind: 'big', data: 'x'}, 'bigint');
+    expect(() => parse([-1, {kind: 'date', data: '2026-01-01T00:00:00.000Z'}])).toThrow(
+      'rt-parse-validation-error: expected union at $, got array'
     );
-    expectValidationError(parse, [-1, {kind: 'date', data: [1 - dateSubIdx, '42']}], 'union');
-    expectValidationError(parse, [-1, {kind: 'date', data: [dateSubIdx, 'not-a-date']}], 'date');
 
+    // With no discriminant, Date and bigint collide on the string: one candidate is bare, the other `[subIdx, value]`.
     const encND = createJsonEncoderFn<SubWrapNonDiscUnion>();
     const parseND = createParseFn<SubWrapNonDiscUnion>();
     const oracleND = createReferenceParse<SubWrapNonDiscUnion>(
       createRestoreFromJsonFn<SubWrapNonDiscUnion>(),
       createValidateFn<SubWrapNonDiscUnion>()
     );
-    assertParseMatchesOracle(parseND, oracleND, encodeToWire(encND, {data: new Date('2026-01-01T00:00:00.000Z')}));
-    assertParseMatchesOracle(parseND, oracleND, encodeToWire(encND, {data: 42n}));
+    const wireNDDate = encodeToWire(encND, {data: new Date('2026-01-01T00:00:00.000Z')}) as {data: unknown};
+    const wireNDBig = encodeToWire(encND, {data: 42n}) as {data: unknown};
+    expect(Array.isArray(wireNDDate.data) !== Array.isArray(wireNDBig.data)).toBe(true);
+    assertParseMatchesOracle(parseND, oracleND, wireNDDate);
+    assertParseMatchesOracle(parseND, oracleND, wireNDBig);
+    const subIdx = ((Array.isArray(wireNDDate.data) ? wireNDDate.data : wireNDBig.data) as [number, unknown])[0];
+    for (const bad of [{data: [5, 'x']}, {data: [subIdx, 'bad']}, {data: [1 - subIdx, 'bad']}, {data: 5}]) {
+      assertParseMatchesOracle(parseND, oracleND, bad);
+    }
+    expect(() => parseND({data: [5, 'x']})).toThrow('rt-parse-validation-error: expected union at $.data[0], got number');
+    expectValidationError(parseND, {data: [subIdx, 'bad']}, 'union');
   });
 
-  it('enveloped sub-wrapped merged props (reflection)', () => {
+  it('merged props pick their candidate by discriminant (reflection)', () => {
     const sample = {kind: 'big', data: 1n} as SubWrapDiscUnion;
     const enc = createJsonEncoderFn(sample);
     const parse = createParseFn(sample);
@@ -358,7 +376,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     assertParseMatchesOracle(parse, oracle, encodeToWire(enc, {kind: 'big', data: 42n}));
   });
 
-  it('nested unions decode inner and outer envelopes cleanly (static)', () => {
+  it('nested unions decode inner and outer pairs cleanly (static)', () => {
     const enc = createJsonEncoderFn<NestedUnion>();
     const parse = createParseFn<NestedUnion>();
     const oracle = createReferenceParse<NestedUnion>(createRestoreFromJsonFn<NestedUnion>(), createValidateFn<NestedUnion>());
@@ -372,7 +390,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('nested unions decode inner and outer envelopes cleanly (reflection)', () => {
+  it('nested unions decode inner and outer pairs cleanly (reflection)', () => {
     const sample = {kind: 'b', payload: true} as NestedUnion;
     const enc = createJsonEncoderFn(sample);
     const parse = createParseFn(sample);
@@ -433,7 +451,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('optional sub-wrapped merged prop handles absent and present values (static)', () => {
+  it('optional merged prop handles absent and present values (static)', () => {
     const enc = createJsonEncoderFn<OptSubWrapUnion>();
     const parse = createParseFn<OptSubWrapUnion>();
     const oracle = createReferenceParse<OptSubWrapUnion>(
@@ -450,7 +468,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('optional sub-wrapped merged prop handles absent and present values (reflection)', () => {
+  it('optional merged prop handles absent and present values (reflection)', () => {
     const sample = {kind: 'date'} as OptSubWrapUnion;
     const enc = createJsonEncoderFn(sample);
     const parse = createParseFn(sample);
@@ -481,19 +499,19 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
 
     const encSub = createJsonEncoderFn<SubWrapDiscUnion>();
     const parseSub = createParseFn<SubWrapDiscUnion>(undefined, {checkUnionUnknowns: true});
-    const wireDate = encodeToWire(encSub, {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}) as [
-      number,
-      {kind: 'date'; data: [number, string]},
-    ];
+    const wireDate = encodeToWire(encSub, {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}) as {
+      kind: 'date';
+      data: string;
+    };
     expect(parseSub(wireDate)).toEqual({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')});
-    expectValidationError(parseSub, [-1, {...wireDate[1], extra: 1}], 'union');
+    expectValidationError(parseSub, {...wireDate, extra: 1}, 'union');
 
     const encClass = createJsonEncoderFn<ClassOrObjUnion>();
     const parseClass = createParseFn<ClassOrObjUnion>(undefined, {checkUnionUnknowns: true});
     const wireCls = encodeToWire(encClass, new TagItem('ok')) as [number, {tag: string}];
     expect(parseClass(wireCls)).toEqual({tag: 'ok'});
     expectValidationError(parseClass, [wireCls[0], {tag: 'ok', extra: 1}], 'union');
-    expectValidationError(parseClass, [-1, {b: 1, tag: 'sibling'}], 'union');
+    expectValidationError(parseClass, {b: 1, tag: 'sibling'}, 'union');
 
     registerClassSerializer<TagItem, string>(TagItem, {
       serialize: (item) => item.tag,
@@ -527,12 +545,12 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     const subSample = {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')} as SubWrapDiscUnion;
     const encSub = createJsonEncoderFn(subSample);
     const parseSub = createParseFn(subSample, {checkUnionUnknowns: true});
-    const wireDate = encodeToWire(encSub, {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}) as [
-      number,
-      {kind: 'date'; data: [number, string]},
-    ];
+    const wireDate = encodeToWire(encSub, {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}) as {
+      kind: 'date';
+      data: string;
+    };
     expect(parseSub(wireDate)).toEqual({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')});
-    expectValidationError(parseSub, [-1, {...wireDate[1], extra: 1}], 'union');
+    expectValidationError(parseSub, {...wireDate, extra: 1}, 'union');
   });
 
   it('union try/catch rethrows non-validation decode errors instead of swallowing them (static & reflection)', () => {
@@ -541,15 +559,12 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     const sample = {b: 1} as UrlOrNumObj;
     const parseRefl = createParseFn(sample);
 
-    expect(parseStatic([-1, {link: 'https://example.com'}])).toEqual({link: new URL('https://example.com')});
-    expect(parseStatic([-1, {b: 42}])).toEqual({b: 42});
-    expectThrowsTypeError(() => parseStatic([-1, {link: 'not-a-url'}]));
-    expectValidationError(parseStatic, [-1, {link: 123}], 'union');
-
-    expect(parseRefl([-1, {link: 'https://example.com'}])).toEqual({link: new URL('https://example.com')});
-    expect(parseRefl([-1, {b: 42}])).toEqual({b: 42});
-    expectThrowsTypeError(() => parseRefl([-1, {link: 'not-a-url'}]));
-    expectValidationError(parseRefl, [-1, {link: 123}], 'union');
+    for (const parse of [parseStatic, parseRefl]) {
+      expect(parse({link: 'https://example.com'})).toEqual({link: new URL('https://example.com')});
+      expect(parse({b: 42})).toEqual({b: 42});
+      expectThrowsTypeError(() => parse({link: 'not-a-url'}));
+      expectValidationError(parse, {link: 123}, 'union');
+    }
   });
 
   it('shared-shape grouped format unions match oracle (static)', () => {
@@ -576,20 +591,20 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
     expectValidationError(parseObj, {age: 15}, 'union');
 
-    const encEnv = createJsonEncoderFn<SharedEnvelopedObjFmtUnion>();
-    const parseEnv = createParseFn<SharedEnvelopedObjFmtUnion>();
-    const oracleEnv = createReferenceParse<SharedEnvelopedObjFmtUnion>(
-      createRestoreFromJsonFn<SharedEnvelopedObjFmtUnion>(),
-      createValidateFn<SharedEnvelopedObjFmtUnion>()
+    const encEnv = createJsonEncoderFn<SharedDatedObjFmtUnion>();
+    const parseEnv = createParseFn<SharedDatedObjFmtUnion>();
+    const oracleEnv = createReferenceParse<SharedDatedObjFmtUnion>(
+      createRestoreFromJsonFn<SharedDatedObjFmtUnion>(),
+      createValidateFn<SharedDatedObjFmtUnion>()
     );
     for (const val of [
       {joined: new Date('2026-01-01T00:00:00.000Z'), age: 5 as TF.Number<{lt: 10}>},
       {joined: new Date('2026-06-01T00:00:00.000Z'), age: 25 as TF.Number<{gt: 20}>},
-    ] as SharedEnvelopedObjFmtUnion[]) {
+    ] as SharedDatedObjFmtUnion[]) {
       assertParseMatchesOracle(parseEnv, oracleEnv, encodeToWire(encEnv, val));
     }
-    assertParseMatchesOracle(parseEnv, oracleEnv, [-1, {joined: '2026-01-01T00:00:00.000Z', age: 15}]);
-    assertParseMatchesOracle(parseEnv, oracleEnv, [-1, {joined: 'not-a-date', age: 25}]);
+    assertParseMatchesOracle(parseEnv, oracleEnv, {joined: '2026-01-01T00:00:00.000Z', age: 15});
+    assertParseMatchesOracle(parseEnv, oracleEnv, {joined: 'not-a-date', age: 25});
 
     const parseMixed = createParseFn<SharedMixedObjFmtUnion>();
     const oracleMixed = createReferenceParse<SharedMixedObjFmtUnion>(
@@ -674,20 +689,20 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     const sampleEnv = {
       joined: new Date('2026-01-01T00:00:00.000Z'),
       age: 5 as TF.Number<{lt: 10}>,
-    } as SharedEnvelopedObjFmtUnion;
+    } as SharedDatedObjFmtUnion;
     const encEnv = createJsonEncoderFn(sampleEnv);
     const parseEnv = createParseFn(sampleEnv);
-    const oracleEnv = createReferenceParse<SharedEnvelopedObjFmtUnion>(
+    const oracleEnv = createReferenceParse<SharedDatedObjFmtUnion>(
       createRestoreFromJsonFn(sampleEnv),
       createValidateFn(sampleEnv)
     );
     for (const val of [
       {joined: new Date('2026-01-01T00:00:00.000Z'), age: 5 as TF.Number<{lt: 10}>},
       {joined: new Date('2026-06-01T00:00:00.000Z'), age: 25 as TF.Number<{gt: 20}>},
-    ] as SharedEnvelopedObjFmtUnion[]) {
+    ] as SharedDatedObjFmtUnion[]) {
       assertParseMatchesOracle(parseEnv, oracleEnv, encodeToWire(encEnv, val));
     }
-    assertParseMatchesOracle(parseEnv, oracleEnv, [-1, {joined: '2026-01-01T00:00:00.000Z', age: 15}]);
+    assertParseMatchesOracle(parseEnv, oracleEnv, {joined: '2026-01-01T00:00:00.000Z', age: 15});
 
     const sampleMixed = {label: 'ok'} as SharedMixedObjFmtUnion;
     const parseMixed = createParseFn(sampleMixed);

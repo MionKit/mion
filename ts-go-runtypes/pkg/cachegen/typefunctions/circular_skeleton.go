@@ -190,7 +190,7 @@ func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, 
 		for _, arm := range node.Children {
 			visit(nil, arm) // transparent — try each arm on the same value
 			if builder.wireMode {
-				// Enveloped JSON-wire unions carry the payload at index 1 (`[tag, payload]`).
+				// A paired union member carries its payload at index 1 (`[index, payload]`).
 				visit([]circSeg{{kind: "k", keyName: "1", keyNum: true}}, arm)
 			}
 		}

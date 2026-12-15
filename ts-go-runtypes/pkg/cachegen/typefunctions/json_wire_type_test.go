@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -123,7 +122,7 @@ func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
 	tagA := &reflection.RunType{ID: "tagA", Kind: reflection.KindProperty, Name: "tag", IsSafeName: true, Child: makeRef("str")}
 	valA := &reflection.RunType{ID: "valA", Kind: reflection.KindProperty, Name: "val", IsSafeName: true, Child: makeRef("big")}
 	tagB := &reflection.RunType{ID: "tagB", Kind: reflection.KindProperty, Name: "tag", IsSafeName: true, Child: makeRef("str")}
-	valB := &reflection.RunType{ID: "valB", Kind: reflection.KindProperty, Name: "val", IsSafeName: true, Optional: true, Child: makeRef("num")}
+	valB := &reflection.RunType{ID: "valB", Kind: reflection.KindProperty, Name: "val", IsSafeName: true, Optional: true, Child: makeRef("str")}
 	objA := &reflection.RunType{ID: "objA", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("tagA"), makeRef("valA")}}
 	objB := &reflection.RunType{ID: "objB", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("tagB"), makeRef("valB")}}
 	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion,
@@ -131,16 +130,17 @@ func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
 		SafeUnionChildren: []*reflection.RunType{makeRef("big"), makeRef("objA"), makeRef("objB")}}
 	unionNodes := []*reflection.RunType{big, num, str, tagA, valA, tagB, valB, objA, objB, union}
 	layout := buildFlatLayout(union, layoutCtx(t, unionNodes))
-	if !layout.AtomicNeedsTuple || len(layout.AtomicMembers) != 1 || len(layout.MergedProps) != 2 {
-		t.Fatalf("fixture no longer wraps as expected: %+v", layout)
+	if layout.hasDiscriminator() || len(layout.AtomicMembers) != 1 || len(layout.MergedProps) != 2 {
+		t.Fatalf("fixture no longer lays out as expected: %+v", layout)
 	}
+	// bigint and string both write a JSON string: the bigint candidate is paired, the string one bare.
 	val := layout.MergedProps[1]
-	want := fmt.Sprintf("[%d, string] | [-1, {tag: string; val?: [0, string] | [1, number]}]", layout.AtomicMembers[0].OriginalIndex)
-	if val.Name != "val" || !val.NeedsSubWrap || val.Required {
+	want := "string | {tag: string; val?: [0, string] | string}"
+	if val.Name != "val" || !val.Candidates[0].NeedsDiscriminator || val.Candidates[1].NeedsDiscriminator || val.Required {
 		t.Fatalf("fixture's merged val prop changed: %+v", val)
 	}
 	if got, err := wireTypeText(t, unionNodes, "uni", RenderOpts{}); err != nil || got != want {
-		t.Errorf("wrapped union wire = %q, %v; want %q", got, err, want)
+		t.Errorf("union wire = %q, %v; want %q", got, err, want)
 	}
 }
 
@@ -389,30 +389,34 @@ func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
 		{ID: "fn", Kind: reflection.KindFunction},
 	}
 	for _, shape := range []struct {
-		name  string
-		nodes []*reflection.RunType
-		wraps bool
-		want  string
+		name   string
+		nodes  []*reflection.RunType
+		paired bool
+		want   string
 	}{
 		{"atomic only", []*reflection.RunType{union("str", "num", "bln")}, false, "boolean | number | string"},
 		{"atom and plain object", []*reflection.RunType{prop("pa", "a", "num", false), object("obj", "pa"), union("str", "obj")},
 			false, "W_obj | string"},
 		{"candidates needing a sub-wrap", []*reflection.RunType{
 			prop("paS", "a", "str", false), prop("paB", "a", "big", false), object("obS", "paS"), object("obB", "paB"),
-			union("obS", "obB")}, true, "[-1, {a: [0, string] | [1, string]}]"},
+			union("obS", "obB")}, true, "{a: string | [1, string]}"},
 		{"optional on one member", []*reflection.RunType{
 			prop("pa", "a", "big", false), prop("pbOpt", "b", "big", true), prop("pb", "b", "big", false),
-			object("obA", "pa", "pbOpt"), object("obB", "pb"), union("obA", "obB")}, true, "[-1, {a?: string; b?: string}]"},
+			object("obA", "pa", "pbOpt"), object("obB", "pb"), union("obA", "obB")}, false, "W_obA | W_obB"},
 		{"method sibling strips a candidate", []*reflection.RunType{
 			prop("f0o", "f0", "str", true),
 			{ID: "f0m", Kind: reflection.KindMethodSignature, Name: "f0", IsSafeName: true},
 			prop("f1o", "f1", "big", true), prop("f1f", "f1", "fn", false),
-			object("obA", "f0o", "f1o"), object("obB", "f0m", "f1f"), union("obA", "obB")}, true, "[-1, {f0?: string; f1?: string}]"},
+			object("obA", "f0o", "f1o"), object("obB", "f0m", "f1f"), union("obA", "obB")}, false, "W_obA"},
 	} {
 		nodes := append(append([]*reflection.RunType{}, atoms...), shape.nodes...)
 		layout := buildFlatLayout(nodes[len(nodes)-1], layoutCtx(t, nodes))
-		if layout.AtomicNeedsTuple != shape.wraps {
-			t.Errorf("%s: the encoder wraps = %v, the fixture says %v", shape.name, layout.AtomicNeedsTuple, shape.wraps)
+		paired := layout.hasDiscriminator()
+		for _, prop := range layout.MergedProps {
+			paired = paired || prop.hasCandidateDiscriminator()
+		}
+		if paired != shape.paired {
+			t.Errorf("%s: the encoder writes a pair = %v, the fixture says %v", shape.name, paired, shape.paired)
 		}
 		if got, err := wireTypeText(t, nodes, "uni", RenderOpts{}); err != nil || got != shape.want {
 			t.Errorf("%s: wire = %q, %v; want %q", shape.name, got, err, shape.want)

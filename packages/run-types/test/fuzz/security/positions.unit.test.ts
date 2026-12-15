@@ -113,7 +113,7 @@ describe('collectPositions over the JSON wire', () => {
     expect(at('n')?.underCatchAll).toBe(false);
   });
 
-  it('descends a merged object bag ([-1, {…}]) over every object member', () => {
+  it('descends a merged object bag, bare or [-1, {…}], over every object member', () => {
     const union: GeneratedType = {
       decls: [],
       root: {
@@ -126,6 +126,8 @@ describe('collectPositions over the JSON wire', () => {
     };
     const found = collectPositions(union, [-1, {a: 'x', b: 1}]);
     expect(found.map((p) => `${p.path.join('.')}:${p.kind}`)).toEqual([':union', '1.a:string', '1.b:number']);
+    const bare = collectPositions(union, {a: 'x', b: 1});
+    expect(bare.map((p) => `${p.path.join('.')}:${p.kind}`)).toEqual([':union', 'a:string', 'b:number']);
   });
 
   it('picks the matching member of a bare union by JSON shape', () => {

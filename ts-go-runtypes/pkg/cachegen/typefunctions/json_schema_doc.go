@@ -30,8 +30,8 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 }
 
 // Emit renders the complete document for the root frame; child frames are never entered.
-// A union's wire layout comes from the REAL buildFlatLayout the JSON encoders compile from, so a wrapped union's
-// document describes the `[index, value]` envelope the encoder writes and the two cannot disagree.
+// A union's wire layout comes from the REAL buildFlatLayout the JSON encoders compile from, so the document describes
+// the `[index, value]` pairs the encoder writes and the two cannot disagree.
 func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
 	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}
@@ -50,25 +50,25 @@ func wireHooksForContext(ctx *EmitContext) schemadoc.WireHooks {
 }
 
 // unionWireLayoutFor projects the keyed flat layout's structural half into the renderer's view. A pure field mapping: no wire
-// decision is recomputed, so the document's envelope and the encoder's share one source.
+// decision is recomputed, so the document's pairs and the encoder's share one source.
 func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.UnionWireLayout {
 	layout := wireUnionOf(union, ctx, wireKeyed)
-	wire := &schemadoc.UnionWireLayout{Wraps: layout.AtomicNeedsTuple, HasMergedObjects: len(layout.ObjectMembers) > 0}
-	if !wire.Wraps {
-		return wire
-	}
+	wire := &schemadoc.UnionWireLayout{MergedNeedsDiscriminator: layout.MergedNeedsDiscriminator}
+	wire.HasDiscriminator = layout.hasDiscriminator()
 	for _, member := range layout.AtomicMembers {
-		wire.Atomics = append(wire.Atomics, schemadoc.UnionWireAtomic{Node: member.Resolved, Index: member.OriginalIndex})
+		wire.Atomics = append(wire.Atomics, schemadoc.UnionWireAtomic{
+			Node: member.Resolved, Index: member.OriginalIndex, NeedsDiscriminator: member.NeedsDiscriminator,
+		})
+	}
+	for _, member := range layout.ObjectMembers {
+		wire.Objects = append(wire.Objects, member.Resolved)
 	}
 	for _, mergedProp := range layout.MergedProps {
-		prop := schemadoc.UnionWireProp{
-			Name:         mergedProp.Name,
-			IsSafeName:   mergedProp.IsSafeName,
-			Required:     mergedProp.Required,
-			NeedsSubWrap: mergedProp.NeedsSubWrap,
-		}
+		prop := schemadoc.UnionWireProp{Name: mergedProp.Name, IsSafeName: mergedProp.IsSafeName, Required: mergedProp.Required}
 		for _, candidate := range mergedProp.Candidates {
 			prop.Candidates = append(prop.Candidates, candidate.Resolved)
+			prop.CandidateNeedsDiscriminator = append(prop.CandidateNeedsDiscriminator, candidate.NeedsDiscriminator)
+			wire.HasDiscriminator = wire.HasDiscriminator || candidate.NeedsDiscriminator
 		}
 		wire.MergedProps = append(wire.MergedProps, prop)
 	}

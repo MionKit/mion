@@ -34,23 +34,26 @@ type Document struct {
 
 // UnionWireLayout is the renderer's view of a union's WIRE layout, a projection of the JSON serializer's
 // FlatLayout (cachegen/typefunctions, union_flat_layout.go) provided by the caller so the document
-// describes the exact envelope the encoder writes. Wraps false means the union travels raw, and the
-// natural spelling (enum / anyOf / oneOf) is the wire truth.
+// describes the exact pairs the encoder writes. HasDiscriminator false means no member or prop value travels as an
+// `[index, value]` pair, and the natural spelling (enum / anyOf / oneOf) is the wire truth.
 type UnionWireLayout struct {
-	// Wraps mirrors FlatLayout.AtomicNeedsTuple: members travel as `[index, value]`, objects under -1.
-	Wraps bool
+	// HasDiscriminator: some member or merged prop candidate travels as `[index, value]`.
+	HasDiscriminator bool
 	// Atomics carries the per-member-dispatch members with their wire index.
 	Atomics []UnionWireAtomic
-	// HasMergedObjects is true when the union has mergeable object members, so the `[-1, …]` arm exists.
-	HasMergedObjects bool
+	// Objects are the mergeable object members, written as one merged object.
+	Objects []*reflection.RunType
+	// MergedNeedsDiscriminator: the merged object travels as `[-1, object]`.
+	MergedNeedsDiscriminator bool
 	// MergedProps is the merged-object property list, first-appearance order.
 	MergedProps []UnionWireProp
 }
 
-// UnionWireAtomic is one atomic-bucket member: its node and wire index.
+// UnionWireAtomic is one atomic-bucket member: its node, wire index, and whether it travels as `[Index, value]`.
 type UnionWireAtomic struct {
-	Node  *reflection.RunType
-	Index int
+	Node               *reflection.RunType
+	Index              int
+	NeedsDiscriminator bool
 }
 
 // UnionWireProp is one merged-object property. Candidates keeps the serializer's sub-index positions:
@@ -59,10 +62,20 @@ type UnionWireProp struct {
 	Name       string
 	IsSafeName bool
 	// Required mirrors the layout: declared non-optionally by EVERY object member, so the key always travels.
-	Required bool
-	// NeedsSubWrap: a conflicting prop's value travels as its own `[subIndex, value]` envelope.
-	NeedsSubWrap bool
-	Candidates   []*reflection.RunType
+	Required   bool
+	Candidates []*reflection.RunType
+	// CandidateNeedsDiscriminator, parallel to Candidates: that candidate's value travels as `[subIndex, value]`.
+	CandidateNeedsDiscriminator []bool
+}
+
+// hasCandidateDiscriminator reports a candidate written `[subIndex, value]`.
+func (prop UnionWireProp) hasCandidateDiscriminator() bool {
+	for _, needs := range prop.CandidateNeedsDiscriminator {
+		if needs {
+			return true
+		}
+	}
+	return false
 }
 
 // UnionLayoutFn supplies the wire layout for a union node.
@@ -343,30 +356,51 @@ func (r *docRenderer) enumText(node *reflection.RunType) string {
 	return fmt.Sprintf("{enum: [%s]}", strings.Join(SortArms(parts), ", "))
 }
 
-// unionText lets the WIRE decide the spelling: with a layout whose union wraps, the document describes
-// the serializer's envelope (`[index, value]` tuples, object members merged under -1), because that IS
-// what travels and what the decoder reads. A raw union and the layout-less convert-parity path keep the
+// unionText lets the WIRE decide the spelling: with a layout where something travels as an `[index, value]` pair, the
+// document describes the serializer's arms, because that IS what travels and what the decoder reads. A raw union and the layout-less convert-parity path keep the
 // natural vocabulary: oneOf (exclusive brand), a plain-literal enum list, or anyOf.
 func (r *docRenderer) unionText(node *reflection.RunType) string {
 	if r.layoutFor != nil {
-		if wire := r.layoutFor(node); wire != nil && wire.Wraps {
+		if wire := r.layoutFor(node); wire != nil && wire.HasDiscriminator {
 			return r.unionEnvelopeText(wire)
 		}
 	}
 	return r.unionNaturalText(node)
 }
 
-// unionEnvelopeText renders the flat-union wire envelope. Arm order is wire order, which is meaningful,
-// so deliberately NOT text-sorted like natural anyOf arms.
+// unionEnvelopeText renders the flat-union wire arms, a member that needs it as its `[index, value]` pair. Arm order
+// is wire order, deliberately NOT text-sorted like natural anyOf arms. The object members are one merged object when
+// a prop's candidate travels as a pair, else each its own arm.
 func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 	envelope := func(indexText, payload string) string {
 		return fmt.Sprintf("{type: 'array', prefixItems: [{const: %s}, %s], minItems: 2, items: false}", indexText, payload)
 	}
 	arms := make([]string, 0, len(wire.Atomics)+1)
 	for _, atomic := range wire.Atomics {
-		arms = append(arms, envelope(strconv.Itoa(atomic.Index), r.expr(atomic.Node)))
+		if atomic.NeedsDiscriminator {
+			arms = append(arms, envelope(strconv.Itoa(atomic.Index), r.expr(atomic.Node)))
+		} else {
+			arms = append(arms, r.expr(atomic.Node))
+		}
 	}
-	if wire.HasMergedObjects {
+	mergedProps := false
+	for _, prop := range wire.MergedProps {
+		mergedProps = mergedProps || prop.hasCandidateDiscriminator()
+	}
+	if len(wire.Objects) > 0 && !mergedProps {
+		objects := make([]string, 0, len(wire.Objects))
+		for _, object := range wire.Objects {
+			objects = append(objects, r.expr(object))
+		}
+		if !wire.MergedNeedsDiscriminator {
+			arms = append(arms, objects...)
+		} else if len(objects) == 1 {
+			arms = append(arms, envelope("-1", objects[0]))
+		} else {
+			arms = append(arms, envelope("-1", fmt.Sprintf("{anyOf: [%s]}", strings.Join(objects, ", "))))
+		}
+	}
+	if len(wire.Objects) > 0 && mergedProps {
 		propertyParts := make([]string, 0, len(wire.MergedProps))
 		requiredParts := make([]string, 0, len(wire.MergedProps))
 		for _, prop := range wire.MergedProps {
@@ -387,7 +421,10 @@ func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 			merged += fmt.Sprintf(", required: [%s]", strings.Join(requiredParts, ", "))
 		}
 		merged += "}"
-		arms = append(arms, envelope("-1", merged))
+		if wire.MergedNeedsDiscriminator {
+			merged = envelope("-1", merged)
+		}
+		arms = append(arms, merged)
 	}
 	return fmt.Sprintf("{anyOf: [%s], jsType: 'union'}", strings.Join(arms, ", "))
 }
@@ -400,7 +437,7 @@ func (r *docRenderer) mergedPropText(prop UnionWireProp, envelope func(string, s
 		if candidate == nil {
 			continue // a DataOnly-stripped candidate — never on the wire
 		}
-		if prop.NeedsSubWrap {
+		if prop.CandidateNeedsDiscriminator[subIndex] {
 			arms = append(arms, envelope(strconv.Itoa(subIndex), r.expr(candidate)))
 		} else {
 			arms = append(arms, r.expr(candidate))

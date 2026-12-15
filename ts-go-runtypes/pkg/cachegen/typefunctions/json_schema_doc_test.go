@@ -115,7 +115,8 @@ func jscUnionDump() protocol.Dump {
 	}
 }
 
-func TestJsonSchemaDoc_WrappedUnionRendersTheEnvelope(t *testing.T) {
+// Date and string both write a string: Date is the `[0, value]` pair, string stays bare.
+func TestJsonSchemaDoc_CollidingUnionRendersThePair(t *testing.T) {
 	out := renderJscToString(t, jscUnionDump())
 	entry := extractInitLine(out, jscKey("uni1"))
 	if entry == "" {
@@ -124,7 +125,7 @@ func TestJsonSchemaDoc_WrappedUnionRendersTheEnvelope(t *testing.T) {
 	for _, fragment := range []string{
 		"jsType: 'union'",
 		"prefixItems: [{const: 0}, {type: 'string', format: 'date-time', jsType: 'Date'}]",
-		"prefixItems: [{const: 1}, {type: 'string'}]",
+		"items: false}, {type: 'string'}]",
 		"minItems: 2, items: false",
 	} {
 		if !strings.Contains(entry, fragment) {
@@ -150,18 +151,20 @@ func TestJsonSchemaDoc_RawUnionKeepsTheNaturalSpelling(t *testing.T) {
 	}
 }
 
-func TestJsonSchemaDoc_ObjectUnionRendersTheMergedArm(t *testing.T) {
+// No two members write the same JSON kind: each object member is its own arm, no pair.
+func TestJsonSchemaDoc_ObjectUnionRendersEachMember(t *testing.T) {
 	out := renderJscToString(t, jscUnionDump())
 	entry := extractInitLine(out, jscKey("uni3"))
 	if entry == "" {
 		t.Fatalf("no jsc entry for the object union; render:\n%s", out)
 	}
+	if strings.Contains(entry, "prefixItems") {
+		t.Errorf("object-union document must write no pair, got:\n%s", entry)
+	}
 	for _, fragment := range []string{
-		"jsType: 'union'",
-		"prefixItems: [{const: -1}, {type: 'object', properties: {",
 		"r: {type: 'string', format: 'date-time', jsType: 'Date'}",
 		"n: {type: 'string'}",
-		"required: ['kind']",
+		"required: ['kind', 'r']",
 	} {
 		if !strings.Contains(entry, fragment) {
 			t.Errorf("object-union document missing %q, got:\n%s", fragment, entry)
