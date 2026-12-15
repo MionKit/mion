@@ -159,7 +159,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 				return "", "", false
 			}
 			arm := prologue + resVar + " = " + brandValue(member.Ref, expr, ctx) + "; break " + label + ";"
-			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + bindArmPayload(elVar, wire, arm) + arm + "}")
+			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + unionPairLengthCheck(wire) + bindArmPayload(elVar, wire, arm) + arm + "}")
 		}
 		if len(layout.ObjectMembers) > 0 {
 			objVar := ctx.NextLocalVar("obj")
@@ -168,7 +168,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			if !ok {
 				return "", "", false
 			}
-			body.WriteString("if (" + wire + "[0] === -1) {const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
+			body.WriteString("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
 		}
 		body.WriteString(unionIndexThrow(idxVar) + "}")
 		return body.String(), resVar, true
@@ -221,7 +221,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			arm := "return " + brandValue(member.Ref, expr, ctx) + ";"
-			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + bindArmPayload(elVar, wire, arm) + arm + "}")
+			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + unionPairLengthCheck(wire) + bindArmPayload(elVar, wire, arm) + arm + "}")
 		}
 		if len(layout.ObjectMembers) > 0 {
 			objVar := ctx.NextLocalVar("obj")
@@ -229,7 +229,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			body.WriteString("if (" + wire + "[0] === -1) {const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
+			body.WriteString("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
 		}
 		body.WriteString(unionIndexThrow(idxVar))
 		return RTCode{Code: body.String(), Type: CodeRB}
@@ -330,6 +330,12 @@ func bindBarePayload(elVar, wire, arm string) string {
 		return ""
 	}
 	return "const " + elVar + " = " + wire + ";"
+}
+
+// unionPairLengthCheck refuses a pair that is not two items, read inside a narrowed arm: scriptc reads no `length`
+// on a tuple union.
+func unionPairLengthCheck(wire string) string {
+	return "if (" + wire + ".length !== 2) " + throwInvalidAt("union", wire)
 }
 
 // bindArmPayload binds a tagged arm's payload only when the arm reads it: an undefined arm returns undefined.
