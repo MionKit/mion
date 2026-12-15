@@ -22,7 +22,7 @@ import type {
 } from './types.ts';
 import {
   getClassSerializer as getClassSerializerImpl,
-  deserializeClass as deserializeClassImpl,
+  newClassInstance as newClassInstanceImpl,
   classSerializerEpoch as classSerializerEpochImpl,
 } from './classSerializerRegistry.ts';
 import {CircularReferenceError} from './circular.ts';
@@ -30,7 +30,6 @@ import {atPath, invalidShape, isParseValidationError, kindOf, parseError} from '
 import type {JsonKind} from './types.ts';
 import type {CircularPath} from './circular.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
-import type {DataOnly} from './dataOnly.ts';
 import type {CompTimeArgs} from '../markers.ts';
 import type {PureFnId} from './pureFn.ts';
 
@@ -231,10 +230,9 @@ const rtUtils = { // scriptc-allow SC6107
   csEpoch(): number {
     return classSerializerEpochImpl();
   },
-  // Reconstruct a live instance from decoded data: prefers the registered `deserialize`, else auto-instantiates
-  // a zero-arg class and sets its declared properties (surfacing data-class-constructor-failed when the bare `new cls()` throws).
-  deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOnly<T>, keys: readonly string[]): T {
-    return deserializeClassImpl(entry, data, keys);
+  // Bare instance for a class decode without a registered `deserialize`; data-class-constructor-failed when `new cls()` throws.
+  newClassInstance(entry: ClassSerializerEntry): object {
+    return newClassInstanceImpl(entry);
   },
 };
 

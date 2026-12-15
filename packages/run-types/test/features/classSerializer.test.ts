@@ -179,7 +179,7 @@ describe('classSerializer / zero-arg class, nothing but the class', () => {
 
 // A class TS sees as zero-arg (so the auto-instantiate overload accepts it),
 // but whose constructor cannot run without real arguments. The auto
-// `new cls()` throws, which `deserializeClass` surfaces as data-class-constructor-failed.
+// `new cls()` throws, which `newClassInstance` surfaces as data-class-constructor-failed.
 class Needy {
   value: number;
   constructor() {

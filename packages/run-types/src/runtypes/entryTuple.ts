@@ -353,7 +353,8 @@ void _pinMissingHead;
 // oxfmt-ignore
 function tupleToRecord<R extends object>(keys: readonly string[], tuple: readonly unknown[]): R { // scriptc-allow SC6107
   const record: Record<string, unknown> = {};
-  for (let index = 0; index < keys.length; index++) record[keys[index]] = tuple[index];
+  // scriptc bug 30, computed-write-class-dispatch: scriptc attributes its shared dynamic key helpers to this write.
+  for (let index = 0; index < keys.length; index++) record[keys[index]] = tuple[index]; // scriptc-allow SC6107
   return record as R;
 }
 

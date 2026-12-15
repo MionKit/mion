@@ -66,7 +66,13 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	default:
 		body.WriteString("  const deserialize = handler?.deserialize;\n")
 		body.WriteString("  des_" + typeID + " = deserialize ? deserialize : (data: " + input + "): " + valueType + " => {\n")
-		body.WriteString("    const instance = new cls();\n")
+		// The same error the runtime registry's newClassInstance throws.
+		failed := quoteJS("[data-class-constructor-failed] Cannot reconstruct class \"" + className + "\": the automatic `new " + className + "()` failed, " +
+			"so its constructor needs arguments. Register a `deserialize` handler: " +
+			"registerClassSerializer(" + className + ", {deserialize: (data) => new " + className + "(/* … */)}). Original error: ")
+		body.WriteString("    let instance: " + valueType + ";\n")
+		body.WriteString("    try {\n      instance = new cls();\n    } catch (err) {\n")
+		body.WriteString("      throw new Error(" + failed + ", {cause: err});\n    }\n")
 		for _, key := range keys {
 			safe := reflection.IsSafeName(key)
 			// Like the runtime rebuild: an absent value keeps the class's own default.
@@ -111,8 +117,7 @@ func classRebuildKeys(node *reflection.RunType, resolve func(id string) *reflect
 		}
 		return resolve(rt.ID)
 	}}}
-	names, _ := collectObjectChildNames(node, ctx)
-	keys = writableKeyNames(node, ctx, dedupSortStrings(names))
+	keys = rebuildKeyNames(node, ctx)
 	for _, child := range objectMembers(node) {
 		member := ctx.ResolveRef(child)
 		if member == nil || !slices.Contains(keys, member.Name) {

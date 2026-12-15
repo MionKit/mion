@@ -38,20 +38,6 @@ func addObjectPropsToContext(rt *reflection.RunType, ctx *EmitContext) objectKey
 	}
 }
 
-// addWritableKeysToContext is for a class rebuild: strict knows a no-setter member, a rebuild must not write it.
-func addWritableKeysToContext(rt *reflection.RunType, ctx *EmitContext) string {
-	keys := addObjectPropsToContext(rt, ctx)
-	writable := writableKeyNames(rt, ctx, keys.rtChildrenNames)
-	if len(writable) == len(keys.rtChildrenNames) {
-		return keys.keysName
-	}
-	keysName := "kw_" + rt.ID
-	if !ctx.HasContextItem(keysName) {
-		ctx.SetContextItem(keysName, "const "+keysName+" = "+arrayToJSLiteral(writable))
-	}
-	return keysName
-}
-
 // writableKeyNames drops from names (sorted RT-children names) the setter-less accessors a rebuild must not write.
 func writableKeyNames(rt *reflection.RunType, ctx *EmitContext, names []string) []string {
 	writable := slices.Clone(names)

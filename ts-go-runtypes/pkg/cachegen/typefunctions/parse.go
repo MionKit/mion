@@ -383,31 +383,19 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 	if scriptcReg && !registration.HasSerialize {
 		return scriptcClassRestore(rt, ctx, registration, v, structural.Code)
 	}
-	var csVar, decl, custom string
-	if scriptcReg {
-		custom = scriptcClassRebuild(rt, registration, v, "")
-	} else {
-		csVar, decl = classSerializerLookup(ctx, rt.ID, className)
-		keys := addWritableKeysToContext(rt, ctx)
-		custom = v + " = utl.deserializeClass(" + csVar + ", " + v + ", " + keys + ")"
-	}
 	validateOp := "validate"
 	if ctx.ChecksUnknownKeys() {
 		validateOp = "validateStrict"
 	}
 	validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
 	ctx.registerRTLookup(validateHash)
-	customChecked := custom + ";if (!(" + validateHash + "?.fn(" + v + ") ?? true)) " + throwInvalidAt("object", v)
+	invalid := "!(" + validateHash + "?.fn(" + v + ") ?? true)"
 	if scriptcReg {
-		return RTCode{Code: customChecked, Type: CodeS}
+		return RTCode{Code: scriptcClassRebuild(rt, registration, v, "") + ";if (" + invalid + ") " + throwInvalidAt("object", v), Type: CodeS}
 	}
-	structuralThenRebuild := structural.Code
-	if structuralThenRebuild != "" {
-		structuralThenRebuild += ";"
-	}
-	structuralThenRebuild += "if (" + csVar + ") " + custom
-	branch := decl + ";if (" + csVar + " && " + csVar + ".serialize) {" + customChecked + "} else {" + structuralThenRebuild + "}"
-	return RTCode{Code: branch, Type: CodeS}
+	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
+	rebuild := classRebuild(rt, ctx, csVar, v) + ";if (" + csVar + ".serialize && " + invalid + ") " + throwInvalidAt("object", v)
+	return RTCode{Code: decl + ";" + structuralUnlessSerialize(csVar, structural.Code) + "if (" + csVar + ") {" + rebuild + "}", Type: CodeS}
 }
 
 func isSyntheticPatternPropSig(sig *reflection.RunType) bool {

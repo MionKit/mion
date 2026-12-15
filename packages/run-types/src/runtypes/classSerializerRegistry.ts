@@ -224,17 +224,13 @@ export function isClassSerializerRegistered(cls: AnyClass): boolean {
   return classStates.has(cls);
 }
 
-/** Reconstruct a live instance from decoded data, called by emitted decode bodies via
- *  `utl.deserializeClass(cs, data, keys)` where `keys` is the class's declared property names. Prefers the
- *  registered `deserialize`; otherwise auto-instantiates a zero-arg class and sets those declared properties.
- *  The rebuild is driven by the type, never by the keys on the wire, so an undeclared key (an own `__proto__`
- *  included) never touches the instance. Surfaces data-class-constructor-failed when the bare `new cls()` throws. */
+/** Bare instance for a class decode with no registered `deserialize`, called by emitted decode bodies via
+ *  `utl.newClassInstance(cs)`; the body then writes each declared property by name. Surfaces
+ *  data-class-constructor-failed when the bare `new cls()` throws. */
 // oxfmt-ignore
-export function deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOnly<T>, keys: readonly string[]): T { // scriptc-allow SC6107
-  if (entry.deserialize) return entry.deserialize(data);
-  let instance: object;
+export function newClassInstance(entry: ClassSerializerEntry): object { // scriptc-allow SC6107
   try {
-    instance = new entry.cls() as object; // scriptc-allow SC6107
+    return new entry.cls() as object; // scriptc-allow SC6107
   } catch (err) {
     const original = err instanceof Error ? err.message : String(err); // scriptc-allow SC6107
     const name = entry.cls.name || '<anonymous>';
@@ -245,14 +241,6 @@ export function deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOn
         `Original error: ${original}`
     );
   }
-  const source = data as Record<string, unknown>;
-  const target = instance as Record<string, unknown>;
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const value = source[key]; // scriptc-allow SC6107
-    if (value !== undefined) target[key] = value; // scriptc-allow SC6107
-  }
-  return instance as T;
 }
 
 /** Remove a single registered serializer by class reference (test isolation helper). Drops every id key the
