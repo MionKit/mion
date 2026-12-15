@@ -706,6 +706,15 @@ describe('every union member carries the index once two members share a JSON kin
     expect(decodeLists(JSON.parse('{"data":[{"id":"x"}]}'))).toEqual({data: [{id: 'x'}]});
   });
 
+  // An `object` candidate decodes to itself (empty body); it still has to win in the encoder's order.
+  it('an object candidate beside a typed one keeps the keys the encoder wrote', () => {
+    type Loose = {a: object} | {a: {x: string}};
+    const encode = createPrepareForJsonFn<Loose>();
+    const decode = createRestoreFromJsonFn<Loose>();
+    const value = {a: {x: 'a', y: 1}};
+    expect(decode(JSON.parse(JSON.stringify(encode(value))))).toEqual(value);
+  });
+
   // A decode run apart from validation (sanitizeParams, mapped params) must refuse what parse refuses.
   it('a merged prop that pairs every candidate refuses a bare value in restore, clone and mutate', () => {
     type Stamped = {a: Date} | {a: string};
