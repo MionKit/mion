@@ -8,13 +8,13 @@
 import {describe, it} from 'vitest';
 import {VALIDATION_SUITE} from '../validation/index.ts';
 import {FORMAT_VALIDATION_SUITE} from '../format-validation/index.ts';
-import type {ValidationCase} from '../validation/types.ts';
+import type {SuiteCase} from '../../util/validationAsserts.ts';
 import {assertValidatorIdIntegrity} from '../../util/idIntegrityAsserts.ts';
 
-function register(suiteName: string, suite: Record<string, Record<string, ValidationCase>>): void {
+function register(suiteName: string, suite: Record<string, Record<string, SuiteCase>>): void {
   for (const [groupName, cases] of Object.entries(suite)) {
     for (const c of Object.values(cases)) {
-      it(`${suiteName} / ${groupName} — ${c.title}`, () => assertValidatorIdIntegrity(c));
+      it(`${suiteName} / ${groupName} — ${c.title}`, () => ('run' in c ? c.idIntegrity() : assertValidatorIdIntegrity(c)));
     }
   }
 }

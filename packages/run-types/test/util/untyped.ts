@@ -5,3 +5,17 @@
 export function untyped(value: unknown): any {
   return value;
 }
+
+/** Hands `sample` to `use` as a typed input, converted once. Only a native build with a typed input checks that
+ *  conversion: a wrong-shaped sample throws `TypeError` there, so it counts as refused and this returns false. **/
+export function withInput<I>(sample: unknown, use: (input: I) => void): boolean {
+  let input: I;
+  try {
+    input = untyped(sample);
+  } catch (err) {
+    if (err instanceof TypeError) return false;
+    throw err;
+  }
+  use(input);
+  return true;
+}

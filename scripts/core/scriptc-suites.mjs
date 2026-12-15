@@ -303,8 +303,9 @@ const FIXED_TUPLES_SUITES = [
 // strictDiagnostics pins scriptc's generated-code findings per code; typing the generator lowers it to `{}`.
 // While any finding remains the strict build fails, so a plain `scriptc build` of the same output runs instead.
 // plainBuild: true skips the strict build and its pin.
+// untypedPlain: true runs every test on the plain pass too, its validators taking `unknown` input (untypeValidatorInput).
 const STRICT_SCRIPTC_SUITES = [
-  {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, plain: {noCompile: 0, noRun: 8}, strictDiagnostics: {SC6001: 34, SC6101: 2, SC6107: 277}},
+  {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, untypedPlain: true, plain: {noCompile: 0, noRun: 8}, strictDiagnostics: {SC6001: 34, SC6101: 2, SC6107: 277}},
   {name: 'parse/Atomic', noCompile: 1, noRun: 0, nonStrict: 2, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6107: 5}}, // tuple-branded-string-members, literal-tuple-slot-cast-unchecked; generated-code typing work: untyped validators
   {name: 'serialization/Atomic', noCompile: 3, noRun: 3, nonStrict: 75, plain: {noCompile: 3, noRun: 3}, strictDiagnostics: {SC6107: 1}}, // widened-return-adapter
   {name: 'cloning/Atomic', noCompile: 0, noRun: 0, nonStrict: 4, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6107: 4}}, // never-forwarded-by-generic, undefined-optional-callback-adapter
@@ -776,8 +777,18 @@ function copySuite(
   }
   for (const [prefix, reason] of rewritten.reasons) flags.reasons.set(prefix, reason);
   mkdirSync(path.dirname(target), {recursive: true});
-  writeFileSync(target, rewritten.output);
+  writeFileSync(target, untypedInputCopy ? untypeValidatorInput(rewritten.output) : rewritten.output);
   return flags;
+}
+
+// Set while copying an `untypedPlain` suite for the plain pass.
+let untypedInputCopy = false;
+
+/** The plain pass gives validators `unknown` input, so a wrong-shaped sample reaches the validator, not a checked cast. */
+export function untypeValidatorInput(text) {
+  return text
+    .replaceAll('typedInput: true', 'typedInput: false')
+    .replace('export type ValidationInput<T> = T;', 'export type ValidationInput<T> = T | unknown;');
 }
 
 /** `specifierFor` returns new specifier text or undefined to keep it; `no-compile` cases but `keepTitle` are cut. */
@@ -1307,6 +1318,7 @@ async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict
         flagsBySuite.set(key, {noRun: [], noCompile: [], reasons: new Map()});
         continue;
       }
+      untypedInputCopy = plainOfStrict && Boolean(suite.untypedPlain);
       const flags = copySuite(
         path.join(TEST_ROOT, suiteRelPath(suite)),
         undefined,
@@ -1317,6 +1329,7 @@ async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict
         strictTarget,
         NON_STRICT_TESTS[key]
       );
+      untypedInputCopy = false;
       if (suite.idIntegrity) {
         const mapTitle = (prefix) =>
           prefix.startsWith('$ - ')
@@ -1355,7 +1368,7 @@ async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict
       // The strict pass skips the non-strict forms it stubbed; the plain pass of a strict suite runs only those.
       const runtimeSkips = strictTarget ? [...flags.noRun, ...flags.nonStrict] : flags.noRun;
       if (runtimeSkips.length) noRunEntries.push([key, runtimeSkips]);
-      if (plainOfStrict) onlyEntries.push([key, flags.nonStrict]);
+      if (plainOfStrict && !suite.untypedPlain) onlyEntries.push([key, flags.nonStrict]);
     }
     const nativeBySuite = new Map(suites.map((suite) => [suite.name, new Map()]));
     const noRunBySuite = new Map();
@@ -1519,7 +1532,8 @@ async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict
       const targetsScriptc = strictTarget || plainOfStrict;
       const nonStrict = suite.noCompileReason || !targetsScriptc ? new Set() : namesFor(node, copied.nonStrict ?? []);
       // Each pass pins only the tests it runs: the strict pass all but the non-strict ones, the plain pass only those.
-      const inPass = (name) => (plainOfStrict ? nonStrict.has(name) : !(strictTarget && nonStrict.has(name)));
+      const inPass = (name) =>
+        plainOfStrict ? suite.untypedPlain || nonStrict.has(name) : !(strictTarget && nonStrict.has(name));
       const noRun = suite.noCompileReason
         ? new Set()
         : new Set([...deserializeNoRun, ...namesFor(node, copied.noRun)].filter(inPass));
@@ -1529,7 +1543,7 @@ async function runPass({suites, fixedTuples, strictTarget = false, plainOfStrict
         : [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
       noRunBySuite.set(key, noRun);
       const expected = plainOfStrict ? {...suite.plain, nonStrict: suite.nonStrict} : suite;
-      const flags = {noRun, noCompile, unmatched, nonStrict, plainOfStrict, expected};
+      const flags = {noRun, noCompile, unmatched, nonStrict, plainOfStrict, untypedPlain: Boolean(suite.untypedPlain), expected};
       const problems = compareSuite({node, native, flags});
       const ranHere = (results) => new Map([...results].filter(([name]) => inPass(name)));
       const totals = summarize({node: ranHere(node), native: ranHere(native), flags});
@@ -1628,8 +1642,8 @@ async function main() {
   // A strict suite's cases and forms that `--target scriptc` refuses by design still run, on a plain build.
   // With --keep, a failed strict pass stops there: the plain pass would replace the copy it keeps.
   const plainOfStrictPass = (suites, strictFailed) =>
-    suites.some((suite) => suite.nonStrict) && !(keep && strictFailed)
-      ? runPass({suites: suites.filter((suite) => suite.nonStrict), fixedTuples: false, plainOfStrict: true, keep: false, recheck, noBatch, summaryEntries})
+    suites.some((suite) => suite.nonStrict || suite.untypedPlain) && !(keep && strictFailed)
+      ? runPass({suites: suites.filter((suite) => suite.nonStrict || suite.untypedPlain), fixedTuples: false, plainOfStrict: true, keep: false, recheck, noBatch, summaryEntries})
       : false;
   if (strictOnly) {
     failed = await runPass({suites: selectedSuites, fixedTuples: false, strictTarget: true, keep, recheck, noBatch, summaryEntries});

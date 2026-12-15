@@ -3,7 +3,8 @@
 // Compile options (e.g. `numberMode`) fold into the variant key, so a schema form converges only with the SAME options.
 
 import {expect} from 'vitest';
-import type {Thunk, ValidationCase} from '../suites/validation/types.ts';
+import type {Thunk, TypedValidationCase, ValidationInput} from '../suites/validation/types.ts';
+import {withInput} from './untyped.ts';
 import type {JsonEncoderFn} from '@mionjs/run-types';
 import type {SerializationCase, SerializationData} from '../suites/serialization/types.ts';
 
@@ -17,7 +18,7 @@ function resolveThunk<T>(thunk: Thunk<T> | undefined): (() => T) | undefined {
  *  validate and getValidationErrors families. Skips factoryThrows (both forms throw at
  *  build), idDivergent (known not to converge by design), and any case missing
  *  one of the two forms (`'not-supported'` / omitted). **/
-export function assertValidatorIdIntegrity(c: ValidationCase): void {
+export function assertValidatorIdIntegrity<T>(c: TypedValidationCase<T>): void {
   if (c.factoryThrows) return;
   if (c.idDivergent) return;
 
@@ -58,7 +59,7 @@ export function assertValidatorIdIntegrity(c: ValidationCase): void {
  *  `dataOnlyDivergent` (root-level non-data kinds where `DataOnly<T>` collapses
  *  to `never`, so its factory throws instead of validating), plus any case
  *  missing a DataOnly thunk. **/
-export function assertDataOnlyEquivalence(c: ValidationCase): void {
+export function assertDataOnlyEquivalence<T>(c: TypedValidationCase<T>): void {
   if (c.factoryThrows) return;
   if (c.dataOnlyDivergent) return;
 
@@ -68,10 +69,15 @@ export function assertDataOnlyEquivalence(c: ValidationCase): void {
   if (validateDataOnly) {
     const isValid = validateDataOnly();
     valid.forEach((v, i) => {
-      expect(isValid(v), `${c.title} [dataOnly]: valid[${i}] should pass`).toBe(true);
+      const converted = withInput<ValidationInput<T>>(v, (input) => {
+        expect(isValid(input), `${c.title} [dataOnly]: valid[${i}] should pass`).toBe(true);
+      });
+      expect(converted, `${c.title} [dataOnly]: valid[${i}] converts to the input type`).toBe(true);
     });
     invalid.forEach((v, i) => {
-      expect(isValid(v), `${c.title} [dataOnly]: invalid[${i}] should fail`).toBe(false);
+      withInput<ValidationInput<T>>(v, (input) => {
+        expect(isValid(input), `${c.title} [dataOnly]: invalid[${i}] should fail`).toBe(false);
+      });
     });
   }
 
@@ -83,27 +89,24 @@ export function assertDataOnlyEquivalence(c: ValidationCase): void {
     // `expectedFormatErrors` (format payloads, no `getExpectedErrors`) — for
     // those, assert the CONTRACT (valid → no errors, invalid → ≥1 error), which
     // still proves DataOnly didn't change the validated shape.
-    if (c.getExpectedErrors) {
-      const expected = c.getExpectedErrors();
-      if (expected.length !== invalid.length) {
-        throw new Error(
-          `case ${c.title}: getExpectedErrors length (${expected.length}) must match invalid samples (${invalid.length})`
-        );
-      }
-      valid.forEach((v, i) => {
-        expect(getErr(v), `${c.title} [dataOnly]: valid[${i}] → no errors`).toEqual([]);
-      });
-      invalid.forEach((v, i) => {
-        expect(getErr(v), `${c.title} [dataOnly]: invalid[${i}]`).toEqual(expected[i]);
-      });
-    } else {
-      valid.forEach((v, i) => {
-        expect(getErr(v), `${c.title} [dataOnly]: valid[${i}] → no errors`).toEqual([]);
-      });
-      invalid.forEach((v, i) => {
-        expect(getErr(v).length, `${c.title} [dataOnly]: invalid[${i}] → ≥1 error`).toBeGreaterThan(0);
-      });
+    const expected = c.getExpectedErrors ? c.getExpectedErrors() : undefined;
+    if (expected && expected.length !== invalid.length) {
+      throw new Error(
+        `case ${c.title}: getExpectedErrors length (${expected.length}) must match invalid samples (${invalid.length})`
+      );
     }
+    valid.forEach((v, i) => {
+      const converted = withInput<ValidationInput<T>>(v, (input) => {
+        expect(getErr(input), `${c.title} [dataOnly]: valid[${i}] → no errors`).toEqual([]);
+      });
+      expect(converted, `${c.title} [dataOnly]: valid[${i}] converts to the input type`).toBe(true);
+    });
+    invalid.forEach((v, i) => {
+      withInput<ValidationInput<T>>(v, (input) => {
+        if (expected) expect(getErr(input), `${c.title} [dataOnly]: invalid[${i}]`).toEqual(expected[i]);
+        else expect(getErr(input).length, `${c.title} [dataOnly]: invalid[${i}] → ≥1 error`).toBeGreaterThan(0);
+      });
+    });
   }
 }
 

@@ -4,41 +4,26 @@
 // " (not implemented)" suffix in the it() title (built at registration time).
 import {describe, it} from 'vitest';
 import {ATOMIC} from './Atomic.ts';
-import type {ValidationCase} from './types.ts';
-import {
-  assertValidateStatic,
-  assertValidateReflect,
-  assertValidateDeserializeStatic,
-  assertValidateDeserializeReflect,
-  assertValidateSchema,
-  assertGetValidationErrorsStatic,
-  assertGetValidationErrorsReflect,
-  assertGetValidationErrorsDeserializeStatic,
-  assertGetValidationErrorsDeserializeReflect,
-  assertGetValidationErrorsSchema,
-  assertMockTypeStatic,
-  assertMockTypeReflect,
-  titleFor,
-} from '../../util/validationAsserts.ts';
+import type {ValidationCaseRun, VariantKey} from '../../util/validationAsserts.ts';
+
+const VARIANTS: VariantKey[] = [
+  'validate/static',
+  'validate/reflect',
+  'validate/deserialize-static',
+  'validate/deserialize-reflect',
+  'validate/schema',
+  'getValidationErrors/static',
+  'getValidationErrors/reflect',
+  'getValidationErrors/deserialize-static',
+  'getValidationErrors/deserialize-reflect',
+  'getValidationErrors/schema',
+  'mockType/static',
+  'mockType/reflect',
+];
 
 describe('validation / Atomic', () => {
-  // One case type for the loop: scriptc cannot compile a value of the union of every case's literal type.
-  const table: Readonly<Record<string, ValidationCase>> = ATOMIC;
-  const cases = Object.values(table);
-  for (const c of cases) {
-    it(titleFor(c, 'validate/static'), () => assertValidateStatic(c));
-    it(titleFor(c, 'validate/reflect'), () => assertValidateReflect(c));
-    it(titleFor(c, 'validate/deserialize-static'), () => assertValidateDeserializeStatic(c));
-    it(titleFor(c, 'validate/deserialize-reflect'), () => assertValidateDeserializeReflect(c));
-    it(titleFor(c, 'validate/schema'), () => assertValidateSchema(c));
-
-    it(titleFor(c, 'getValidationErrors/static'), () => assertGetValidationErrorsStatic(c));
-    it(titleFor(c, 'getValidationErrors/reflect'), () => assertGetValidationErrorsReflect(c));
-    it(titleFor(c, 'getValidationErrors/deserialize-static'), () => assertGetValidationErrorsDeserializeStatic(c));
-    it(titleFor(c, 'getValidationErrors/deserialize-reflect'), () => assertGetValidationErrorsDeserializeReflect(c));
-    it(titleFor(c, 'getValidationErrors/schema'), () => assertGetValidationErrorsSchema(c));
-
-    it(titleFor(c, 'mockType/static'), () => assertMockTypeStatic(c));
-    it(titleFor(c, 'mockType/reflect'), () => assertMockTypeReflect(c));
+  const table: Readonly<Record<string, ValidationCaseRun>> = ATOMIC;
+  for (const c of Object.values(table)) {
+    for (const key of VARIANTS) it(c.titleOf(key), () => c.run(key));
   }
 });

@@ -201,6 +201,41 @@ export interface ValidationCase {
   scriptc?: ScriptcSkip;
 }
 
+/** A validator's input under `typedInput`. The scriptc lane's plain pass rewrites it to `unknown` and drops
+ *  `typedInput`, so wrong-shaped samples reach the real validator there. **/
+export type ValidationInput<T> = T;
+
+/** Thunk fields whose validator takes the case's typed input. **/
+type TypedThunkFields =
+  | 'validate'
+  | 'validateReflect'
+  | 'deserializeValidate'
+  | 'deserializeValidateReflect'
+  | 'validateDataOnly'
+  | 'validateSchema'
+  | 'getValidationErrors'
+  | 'getValidationErrorsReflect'
+  | 'deserializeGetValidationErrors'
+  | 'deserializeGetValidationErrorsReflect'
+  | 'getValidationErrorsDataOnly'
+  | 'getValidationErrorsSchema';
+
+/** A {@link ValidationCase} whose validators take `T` (`typedInput: true`); `ValidationCase` is the `unknown` form. **/
+export interface TypedValidationCase<T> extends Omit<ValidationCase, TypedThunkFields> {
+  validate: Thunk<(value: ValidationInput<T>) => boolean>;
+  validateReflect: Thunk<(value: ValidationInput<T>) => boolean>;
+  deserializeValidate: Thunk<(value: ValidationInput<T>) => boolean>;
+  deserializeValidateReflect: Thunk<(value: ValidationInput<T>) => boolean>;
+  validateDataOnly: Thunk<(value: ValidationInput<T>) => boolean>;
+  validateSchema: Thunk<(value: ValidationInput<T>) => boolean>;
+  getValidationErrors: Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
+  getValidationErrorsReflect: Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
+  deserializeGetValidationErrors: Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
+  deserializeGetValidationErrorsReflect: Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
+  getValidationErrorsDataOnly: Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
+  getValidationErrorsSchema: Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
+}
+
 /** Annotate a `getSamples` mixing object shapes: a scriptc build cannot convert the inferred union to `unknown[]`. **/
 export interface ValidationSamples {
   valid: unknown[];

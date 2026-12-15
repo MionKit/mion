@@ -11,13 +11,13 @@ import {describe, it} from 'vitest';
 import '@mionjs/run-types/formats'; // value side-effect: register the format runtime checks
 import {VALIDATION_SUITE} from '../suites/validation/index.ts';
 import {FORMAT_VALIDATION_SUITE} from '../suites/format-validation/index.ts';
-import {assertStandardSchema, titleFor} from '../util/validationAsserts.ts';
+import {assertStandardSchema, runSuiteCase, suiteCaseTitle, titleFor} from '../util/validationAsserts.ts';
 
 describe('standard-schema / validation', () => {
   for (const [groupName, group] of Object.entries(VALIDATION_SUITE)) {
     describe(groupName, () => {
       for (const c of Object.values(group)) {
-        it(titleFor(c, 'standardSchema'), () => assertStandardSchema(c));
+        it(suiteCaseTitle(c, 'standardSchema'), () => runSuiteCase(c, 'standardSchema'));
       }
     });
   }

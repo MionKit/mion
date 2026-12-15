@@ -40,8 +40,9 @@ export function compareSuite({node, native, flags}) {
       continue;
     }
     // A strict suite's non-strict tests run only in its plain pass, the rest only in its strict pass.
+    // An `untypedPlain` suite runs every test in its plain pass too.
     const nonStrict = flags.nonStrict?.has(name) ?? false;
-    if (flags.plainOfStrict ? !nonStrict : nonStrict) {
+    if (flags.plainOfStrict ? !nonStrict && !flags.untypedPlain : nonStrict) {
       const nativeStatus = native.get(name);
       if (nativeStatus !== undefined && nativeStatus !== 'skip')
         problems.push(`"${name}" runs in the ${flags.plainOfStrict ? 'strict' : 'plain'} pass but the binary reported ${nativeStatus}`);

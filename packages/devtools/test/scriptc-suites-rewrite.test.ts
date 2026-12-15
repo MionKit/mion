@@ -2,7 +2,7 @@
 // `no-compile` case is removed whole, and every flag reports the test-name starts it covers.
 import {describe, expect, it} from 'vitest';
 // @ts-expect-error untyped .mjs
-import {rewriteSuiteSource} from '../../../scripts/core/scriptc-suites.mjs';
+import {rewriteSuiteSource, untypeValidatorInput} from '../../../scripts/core/scriptc-suites.mjs';
 
 const SUITE = `import {it} from 'vitest';
 import {x} from '@mionjs/run-types';
@@ -188,5 +188,18 @@ it('email', () => {});
     );
     expect(plain.output).toContain("it('email'");
     expect(plain.nonStrict).toEqual(['=email']);
+  });
+
+  it('gives validators unknown input on the plain pass of an untypedPlain suite', () => {
+    const typed = [
+      'export type ValidationInput<T> = T;',
+      'createValidateFn<bigint>(undefined, {typedInput: true});',
+      "createValidateFn<number>(undefined, {typedInput: true, numberMode: 'typeof'});",
+    ].join('\n');
+    expect(untypeValidatorInput(typed).split('\n')).toEqual([
+      'export type ValidationInput<T> = T | unknown;',
+      'createValidateFn<bigint>(undefined, {typedInput: false});',
+      "createValidateFn<number>(undefined, {typedInput: false, numberMode: 'typeof'});",
+    ]);
   });
 });

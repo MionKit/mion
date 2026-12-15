@@ -120,6 +120,15 @@ describe('scriptc compare', () => {
     ).toEqual(['"Atomic > never" runs in the strict pass but the binary reported pass', '1 non-strict tests, the lane pins 2']);
   });
 
+  it('runs every test of an untypedPlain suite in its plain pass', () => {
+    const plainFlags = {...cleanFlags(), nonStrict: new Set(['Atomic > string']), plainOfStrict: true, untypedPlain: true};
+    const expected = {noRun: 1, noCompile: 1, nonStrict: 1};
+    expect(compareSuite({node, native: clean(), flags: {...plainFlags, expected}})).toEqual([]);
+    expect(
+      compareSuite({node, native: new Map(clean()).set('Atomic > string', 'fail'), flags: {...plainFlags, expected}})
+    ).toEqual(['"Atomic > string" passes in node but failed in the binary']);
+  });
+
   it('reports a test that fails in node', () => {
     expect(compareSuite({node: new Map(node).set('Atomic > string', 'fail'), native: clean(), flags: cleanFlags()})).toEqual([
       'node: "Atomic > string" did not pass (fail)',

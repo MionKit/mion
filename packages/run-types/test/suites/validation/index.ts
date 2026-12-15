@@ -22,6 +22,7 @@ import {TYPE_MAPPINGS} from './TypeMappings.ts';
 import {DATETIME} from './DateTime.ts';
 import {REALWORLD} from './Realworld.ts';
 import type {ValidationCase} from './types.ts';
+import type {ValidationCaseRun} from '../../util/validationAsserts.ts';
 
 export const VALIDATION_SUITE = {
   REALWORLD,
@@ -38,7 +39,7 @@ export const VALIDATION_SUITE = {
   DATETIME,
 } as const satisfies {
   REALWORLD: Record<string, ValidationCase>;
-  ATOMIC: Record<string, ValidationCase>;
+  ATOMIC: Record<string, ValidationCaseRun>;
   ARRAY: Record<string, ValidationCase>;
   OBJECT: Record<string, ValidationCase>;
   TUPLE: Record<string, ValidationCase>;

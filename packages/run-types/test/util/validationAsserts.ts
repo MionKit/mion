@@ -15,17 +15,19 @@
 import {expect} from 'vitest';
 import {runTypeErrorsToIssues} from '@mionjs/run-types';
 import type {RTValidationError} from '@mionjs/run-types';
-import type {Thunk, ValidationCase} from '../suites/validation/types.ts';
+import type {Thunk, TypedValidationCase, ValidationCase, ValidationInput} from '../suites/validation/types.ts';
 import type {FormatValidationCase} from '../suites/format-validation/types.ts';
+import {withInput} from './untyped.ts';
+import {assertDataOnlyEquivalence, assertValidatorIdIntegrity} from './idIntegrityAsserts.ts';
 
-/** Assert-input shape: a {@link ValidationCase} with every thunk field made
+/** Assert-input shape: a {@link TypedValidationCase} with every thunk field made
  *  OPTIONAL (only `title` + `getSamples` stay required). The suites enforce the
  *  full required-thunk contract via `satisfies Record<string, ValidationCase>`;
  *  the asserts only READ the thunks (skipping any that are absent or
  *  `'not-supported'` via `resolveThunk`), so the minimal `ValueFirstCase` mirror
  *  used by the value-first-define suite — which intentionally carries a subset —
- *  can still flow through the shared helpers. **/
-export type AssertableCase = Partial<ValidationCase> & Pick<ValidationCase, 'title' | 'getSamples'>;
+ *  can still flow through the shared helpers. A `ValidationCase` is the `T = unknown` form. **/
+export type AssertableCase<T = unknown> = Partial<TypedValidationCase<T>> & Pick<TypedValidationCase<T>, 'title' | 'getSamples'>;
 
 /** Number of values to draw per mock case. Larger = better coverage;
  *  smaller = faster CI. 20 is enough to surface most random-pool drift
@@ -58,40 +60,48 @@ export type VariantKey =
   | `mockType/${'static' | 'reflect'}`
   | 'standardSchema';
 
-/** Resolves a variant key to the case's matching thunk field (function,
- *  `'not-supported'`, or `undefined`). 'getValidationErrors/format' points at the
- *  same static thunk as 'getValidationErrors/static' but is asserted with
- *  format-payload semantics by the format-validation suites. **/
-function thunkFor(c: AssertableCase, key: VariantKey): Thunk<unknown> | undefined {
+/** A thunk field's state: a function, the `'not-supported'` sentinel, or omitted. **/
+type ThunkState = 'fn' | 'not-supported' | 'missing';
+
+function stateOf<F>(thunk: Thunk<F> | undefined): ThunkState {
+  if (thunk === 'not-supported') return 'not-supported';
+  return thunk ? 'fn' : 'missing';
+}
+
+/** Resolves a variant key to the state of the case's matching thunk field.
+ *  'getValidationErrors/format' points at the same static thunk as
+ *  'getValidationErrors/static' but is asserted with format-payload semantics
+ *  by the format-validation suites. **/
+function variantState<T>(c: AssertableCase<T>, key: VariantKey): ThunkState {
   switch (key) {
     case 'validate/static':
-      return c.validate;
+      return stateOf(c.validate);
     case 'validate/reflect':
-      return c.validateReflect;
+      return stateOf(c.validateReflect);
     case 'validate/deserialize-static':
-      return c.deserializeValidate;
+      return stateOf(c.deserializeValidate);
     case 'validate/deserialize-reflect':
-      return c.deserializeValidateReflect;
+      return stateOf(c.deserializeValidateReflect);
     case 'validate/schema':
-      return c.validateSchema;
+      return stateOf(c.validateSchema);
     case 'getValidationErrors/static':
-      return c.getValidationErrors;
+      return stateOf(c.getValidationErrors);
     case 'getValidationErrors/reflect':
-      return c.getValidationErrorsReflect;
+      return stateOf(c.getValidationErrorsReflect);
     case 'getValidationErrors/deserialize-static':
-      return c.deserializeGetValidationErrors;
+      return stateOf(c.deserializeGetValidationErrors);
     case 'getValidationErrors/deserialize-reflect':
-      return c.deserializeGetValidationErrorsReflect;
+      return stateOf(c.deserializeGetValidationErrorsReflect);
     case 'getValidationErrors/schema':
-      return c.getValidationErrorsSchema;
+      return stateOf(c.getValidationErrorsSchema);
     case 'getValidationErrors/format':
-      return c.getValidationErrors;
+      return stateOf(c.getValidationErrors);
     case 'mockType/static':
-      return c.mockType;
+      return stateOf(c.mockType);
     case 'mockType/reflect':
-      return c.mockTypeReflect;
+      return stateOf(c.mockTypeReflect);
     case 'standardSchema':
-      return c.standardSchema;
+      return stateOf(c.standardSchema);
   }
 }
 
@@ -103,215 +113,198 @@ function thunkFor(c: AssertableCase, key: VariantKey): Thunk<unknown> | undefine
  *   - undefined         → " (not implemented)"
  *  Both gap markers surface in the test tree without anyone having to read
  *  the test body. **/
-export function titleFor(c: AssertableCase, key: VariantKey): string {
-  const value = thunkFor(c, key);
+export function titleFor<T>(c: AssertableCase<T>, key: VariantKey): string {
+  const state = variantState(c, key);
   const base = `${c.title} — ${key}`;
-  if (value === 'not-supported') return `${base} (not supported)`;
-  if (!value) return `${base} (not implemented)`;
+  if (state === 'not-supported') return `${base} (not supported)`;
+  if (state === 'missing') return `${base} (not implemented)`;
   return base;
+}
+
+// =========================================================================
+// typed cases: asserts bound while `T` is known
+// =========================================================================
+
+/** A validation case with its asserts bound while `T` is known, so a table loop needs no erased case type. **/
+export interface ValidationCaseRun extends Pick<ValidationCase, 'title' | 'standardSchema' | 'factoryThrows'> {
+  titleOf: (key: VariantKey) => string;
+  run: (key: VariantKey) => void;
+  idIntegrity: () => void;
+  dataOnly: () => void;
+}
+
+/** A validation table entry: a bound typed case, or a case whose validators take `unknown`. **/
+export type SuiteCase = ValidationCase | ValidationCaseRun;
+
+function runVariant<T>(c: TypedValidationCase<T>, key: VariantKey): void {
+  switch (key) {
+    case 'validate/static':
+      return assertValidateStatic<T>(c);
+    case 'validate/reflect':
+      return assertValidateReflect<T>(c);
+    case 'validate/deserialize-static':
+      return assertValidateDeserializeStatic<T>(c);
+    case 'validate/deserialize-reflect':
+      return assertValidateDeserializeReflect<T>(c);
+    case 'validate/schema':
+      return assertValidateSchema<T>(c);
+    case 'getValidationErrors/static':
+    case 'getValidationErrors/format':
+      return assertGetValidationErrorsStatic<T>(c);
+    case 'getValidationErrors/reflect':
+      return assertGetValidationErrorsReflect<T>(c);
+    case 'getValidationErrors/deserialize-static':
+      return assertGetValidationErrorsDeserializeStatic<T>(c);
+    case 'getValidationErrors/deserialize-reflect':
+      return assertGetValidationErrorsDeserializeReflect<T>(c);
+    case 'getValidationErrors/schema':
+      return assertGetValidationErrorsSchema<T>(c);
+    case 'mockType/static':
+      return assertMockTypeStatic<T>(c);
+    case 'mockType/reflect':
+      return assertMockTypeReflect<T>(c);
+    case 'standardSchema':
+      return assertStandardSchema<T>(c);
+  }
+}
+
+/** Binds a typed case's asserts; its validators take `T` (`typedInput: true`). **/
+export function defineValidationCase<T>(c: TypedValidationCase<T>): ValidationCaseRun {
+  return {
+    title: c.title,
+    standardSchema: c.standardSchema,
+    factoryThrows: c.factoryThrows,
+    titleOf: (key: VariantKey) => titleFor<T>(c, key),
+    run: (key: VariantKey) => runVariant<T>(c, key),
+    idIntegrity: () => assertValidatorIdIntegrity<T>(c),
+    dataOnly: () => assertDataOnlyEquivalence<T>(c),
+  };
+}
+
+/** Runs one variant of a table entry, bound or not. **/
+export function runSuiteCase(c: SuiteCase, key: VariantKey): void {
+  if ('run' in c) c.run(key);
+  else runVariant<unknown>(c, key);
+}
+
+/** The it() title of one variant of a table entry, bound or not. **/
+export function suiteCaseTitle(c: SuiteCase, key: VariantKey): string {
+  return 'titleOf' in c ? c.titleOf(key) : titleFor(c, key);
 }
 
 // =========================================================================
 // validate family — 5 variants
 // =========================================================================
 
-/** Static form: createValidateFn<T>(). **/
-export function assertValidateStatic(c: AssertableCase): void {
-  const factory = resolveThunk(c.validate);
+type TypedValidate<T> = Thunk<(value: ValidationInput<T>) => boolean>;
+type TypedGetErrors<T> = Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
+
+/** Valid samples pass, invalid ones fail. A wrong-shaped invalid sample a native typed input refuses at the conversion counts as failed. **/
+function checkValidate<T>(c: AssertableCase<T>, thunk: TypedValidate<T> | undefined, label: string): void {
+  const factory = resolveThunk(thunk);
   if (!factory) return;
   if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [static]: factory must throw`).toThrow();
+    expect(() => factory(), `${c.title} [${label}]: factory must throw`).toThrow();
     return;
   }
   const {valid, invalid} = c.getSamples();
-  const validateStatic = factory();
+  const validate = factory();
   valid.forEach((v, i) => {
-    expect(validateStatic(v), `${c.title} [static]: valid[${i}] should pass`).toBe(true);
+    const converted = withInput<ValidationInput<T>>(v, (input) => {
+      expect(validate(input), `${c.title} [${label}]: valid[${i}] should pass`).toBe(true);
+    });
+    expect(converted, `${c.title} [${label}]: valid[${i}] converts to the input type`).toBe(true);
   });
   invalid.forEach((v, i) => {
-    expect(validateStatic(v), `${c.title} [static]: invalid[${i}] should fail`).toBe(false);
+    withInput<ValidationInput<T>>(v, (input) => {
+      expect(validate(input), `${c.title} [${label}]: invalid[${i}] should fail`).toBe(false);
+    });
   });
+}
+
+/** Static form: createValidateFn<T>(). **/
+export function assertValidateStatic<T>(c: AssertableCase<T>): void {
+  checkValidate<T>(c, c.validate, 'static');
 }
 
 /** Reflect form: createValidateFn(value). T inferred from a runtime value's
  *  declared type; the value itself is discarded at runtime. **/
-export function assertValidateReflect(c: AssertableCase): void {
-  const factory = resolveThunk(c.validateReflect);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [reflect]: factory must throw`).toThrow();
-    return;
-  }
-  const {valid, invalid} = c.getSamples();
-  const validateReflect = factory();
-  valid.forEach((v, i) => {
-    expect(validateReflect(v), `${c.title} [reflect]: valid[${i}] should pass`).toBe(true);
-  });
-  invalid.forEach((v, i) => {
-    expect(validateReflect(v), `${c.title} [reflect]: invalid[${i}] should fail`).toBe(false);
-  });
+export function assertValidateReflect<T>(c: AssertableCase<T>): void {
+  checkValidate<T>(c, c.validateReflect, 'reflect');
 }
 
 /** Deserialize-static form: validator rebuilt from the serialized
  *  RTCompiledFnData.code body via `new Function('utl', code)(rtUtils)`. **/
-export function assertValidateDeserializeStatic(c: AssertableCase): void {
-  const factory = resolveThunk(c.deserializeValidate);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [deserialize-static]: factory must throw`).toThrow();
-    return;
-  }
-  const {valid, invalid} = c.getSamples();
-  const deserializedStatic = factory();
-  valid.forEach((v, i) => {
-    expect(deserializedStatic(v), `${c.title} [deserialize-static]: valid[${i}] should pass`).toBe(true);
-  });
-  invalid.forEach((v, i) => {
-    expect(deserializedStatic(v), `${c.title} [deserialize-static]: invalid[${i}] should fail`).toBe(false);
-  });
+export function assertValidateDeserializeStatic<T>(c: AssertableCase<T>): void {
+  checkValidate<T>(c, c.deserializeValidate, 'deserialize-static');
 }
 
 /** Deserialize-reflect form: same as deserialize-static but T inferred
  *  from a runtime value's declared type. **/
-export function assertValidateDeserializeReflect(c: AssertableCase): void {
-  const factory = resolveThunk(c.deserializeValidateReflect);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [deserialize-reflect]: factory must throw`).toThrow();
-    return;
-  }
-  const {valid, invalid} = c.getSamples();
-  const deserializedReflect = factory();
-  valid.forEach((v, i) => {
-    expect(deserializedReflect(v), `${c.title} [deserialize-reflect]: valid[${i}] should pass`).toBe(true);
-  });
-  invalid.forEach((v, i) => {
-    expect(deserializedReflect(v), `${c.title} [deserialize-reflect]: invalid[${i}] should fail`).toBe(false);
-  });
+export function assertValidateDeserializeReflect<T>(c: AssertableCase<T>): void {
+  checkValidate<T>(c, c.deserializeValidateReflect, 'deserialize-reflect');
 }
 
 /** Schema form: createValidateFn(<value-first builder schema>). Proves the
  *  value-first authoring path resolves a validator that agrees with the
  *  type-first surface on the same samples. **/
-export function assertValidateSchema(c: AssertableCase): void {
-  const factory = resolveThunk(c.validateSchema);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [schema]: factory must throw`).toThrow();
-    return;
-  }
-  const {valid, invalid} = c.getSamples();
-  const validateSchema = factory();
-  valid.forEach((v, i) => {
-    expect(validateSchema(v), `${c.title} [schema]: valid[${i}] should pass`).toBe(true);
-  });
-  invalid.forEach((v, i) => {
-    expect(validateSchema(v), `${c.title} [schema]: invalid[${i}] should fail`).toBe(false);
-  });
+export function assertValidateSchema<T>(c: AssertableCase<T>): void {
+  checkValidate<T>(c, c.validateSchema, 'schema');
 }
 
 // =========================================================================
 // getValidationErrors family — 5 variants
 // =========================================================================
 
-/** Static form: createGetValidationErrorsFn<T>(). **/
-export function assertGetValidationErrorsStatic(c: AssertableCase): void {
-  const factory = resolveThunk(c.getValidationErrors);
+/** Valid samples give no errors; invalid ones give `getExpectedErrors()[i]`, or at least one error when `exact` is false. **/
+function checkGetErrors<T>(c: AssertableCase<T>, thunk: TypedGetErrors<T> | undefined, label: string, exact: boolean): void {
+  const factory = resolveThunk(thunk);
   if (!factory) return;
   if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [static]: factory must throw`).toThrow();
+    expect(() => factory(), `${c.title} [${label}]: factory must throw`).toThrow();
     return;
   }
-  if (!c.getExpectedErrors) throw new Error(`case ${c.title}: missing getExpectedErrors thunk`);
+  if (exact && !c.getExpectedErrors) throw new Error(`case ${c.title}: missing getExpectedErrors thunk`);
   const {valid, invalid} = c.getSamples();
-  const expected = c.getExpectedErrors();
-  if (expected.length !== invalid.length) {
+  const expected = exact && c.getExpectedErrors ? c.getExpectedErrors() : [];
+  if (exact && expected.length !== invalid.length) {
     throw new Error(
       `case ${c.title}: getExpectedErrors length (${expected.length}) must match invalid samples (${invalid.length})`
     );
   }
-  const getErrStatic = factory();
+  const getErrors = factory();
   valid.forEach((v, i) => {
-    expect(getErrStatic(v), `${c.title} [static]: valid[${i}] → no errors`).toEqual([]);
+    const converted = withInput<ValidationInput<T>>(v, (input) => {
+      expect(getErrors(input), `${c.title} [${label}]: valid[${i}] → no errors`).toEqual([]);
+    });
+    expect(converted, `${c.title} [${label}]: valid[${i}] converts to the input type`).toBe(true);
   });
   invalid.forEach((v, i) => {
-    expect(getErrStatic(v), `${c.title} [static]: invalid[${i}]`).toEqual(expected[i]);
+    withInput<ValidationInput<T>>(v, (input) => {
+      if (exact) expect(getErrors(input), `${c.title} [${label}]: invalid[${i}]`).toEqual(expected[i]);
+      else expect(getErrors(input).length, `${c.title} [${label}]: invalid[${i}] → at least one error`).toBeGreaterThan(0);
+    });
   });
+}
+
+/** Static form: createGetValidationErrorsFn<T>(). **/
+export function assertGetValidationErrorsStatic<T>(c: AssertableCase<T>): void {
+  checkGetErrors<T>(c, c.getValidationErrors, 'static', true);
 }
 
 /** Reflect form: createGetValidationErrorsFn(value). **/
-export function assertGetValidationErrorsReflect(c: AssertableCase): void {
-  const factory = resolveThunk(c.getValidationErrorsReflect);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [reflect]: factory must throw`).toThrow();
-    return;
-  }
-  if (!c.getExpectedErrors) throw new Error(`case ${c.title}: missing getExpectedErrors thunk`);
-  const {valid, invalid} = c.getSamples();
-  const expected = c.getExpectedErrors();
-  if (expected.length !== invalid.length) {
-    throw new Error(
-      `case ${c.title}: getExpectedErrors length (${expected.length}) must match invalid samples (${invalid.length})`
-    );
-  }
-  const getErrReflect = factory();
-  valid.forEach((v, i) => {
-    expect(getErrReflect(v), `${c.title} [reflect]: valid[${i}] → no errors`).toEqual([]);
-  });
-  invalid.forEach((v, i) => {
-    expect(getErrReflect(v), `${c.title} [reflect]: invalid[${i}]`).toEqual(expected[i]);
-  });
+export function assertGetValidationErrorsReflect<T>(c: AssertableCase<T>): void {
+  checkGetErrors<T>(c, c.getValidationErrorsReflect, 'reflect', true);
 }
 
 /** Deserialize-static form: validator rebuilt from RTCompiledFnData.code. **/
-export function assertGetValidationErrorsDeserializeStatic(c: AssertableCase): void {
-  const factory = resolveThunk(c.deserializeGetValidationErrors);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [deserialize-static]: factory must throw`).toThrow();
-    return;
-  }
-  if (!c.getExpectedErrors) throw new Error(`case ${c.title}: missing getExpectedErrors thunk`);
-  const {valid, invalid} = c.getSamples();
-  const expected = c.getExpectedErrors();
-  if (expected.length !== invalid.length) {
-    throw new Error(
-      `case ${c.title}: getExpectedErrors length (${expected.length}) must match invalid samples (${invalid.length})`
-    );
-  }
-  const deserializedStatic = factory();
-  valid.forEach((v, i) => {
-    expect(deserializedStatic(v), `${c.title} [deserialize-static]: valid[${i}] → no errors`).toEqual([]);
-  });
-  invalid.forEach((v, i) => {
-    expect(deserializedStatic(v), `${c.title} [deserialize-static]: invalid[${i}]`).toEqual(expected[i]);
-  });
+export function assertGetValidationErrorsDeserializeStatic<T>(c: AssertableCase<T>): void {
+  checkGetErrors<T>(c, c.deserializeGetValidationErrors, 'deserialize-static', true);
 }
 
 /** Deserialize-reflect form. **/
-export function assertGetValidationErrorsDeserializeReflect(c: AssertableCase): void {
-  const factory = resolveThunk(c.deserializeGetValidationErrorsReflect);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [deserialize-reflect]: factory must throw`).toThrow();
-    return;
-  }
-  if (!c.getExpectedErrors) throw new Error(`case ${c.title}: missing getExpectedErrors thunk`);
-  const {valid, invalid} = c.getSamples();
-  const expected = c.getExpectedErrors();
-  if (expected.length !== invalid.length) {
-    throw new Error(
-      `case ${c.title}: getExpectedErrors length (${expected.length}) must match invalid samples (${invalid.length})`
-    );
-  }
-  const deserializedReflect = factory();
-  valid.forEach((v, i) => {
-    expect(deserializedReflect(v), `${c.title} [deserialize-reflect]: valid[${i}] → no errors`).toEqual([]);
-  });
-  invalid.forEach((v, i) => {
-    expect(deserializedReflect(v), `${c.title} [deserialize-reflect]: invalid[${i}]`).toEqual(expected[i]);
-  });
+export function assertGetValidationErrorsDeserializeReflect<T>(c: AssertableCase<T>): void {
+  checkGetErrors<T>(c, c.deserializeGetValidationErrorsReflect, 'deserialize-reflect', true);
 }
 
 /** Schema form: createGetValidationErrorsFn(<value-first builder schema>).
@@ -320,21 +313,8 @@ export function assertGetValidationErrorsDeserializeReflect(c: AssertableCase): 
  *  bare type-first error doesn't — we therefore assert the CONTRACT
  *  (valid → no errors; invalid → at least one error) rather than deep-equality
  *  with the type-first `expected`, which the static pass above already pins. **/
-export function assertGetValidationErrorsSchema(c: AssertableCase): void {
-  const factory = resolveThunk(c.getValidationErrorsSchema);
-  if (!factory) return;
-  if (c.factoryThrows) {
-    expect(() => factory(), `${c.title} [schema]: factory must throw`).toThrow();
-    return;
-  }
-  const {valid, invalid} = c.getSamples();
-  const getErrSchema = factory();
-  valid.forEach((v, i) => {
-    expect(getErrSchema(v), `${c.title} [schema]: valid[${i}] → no errors`).toEqual([]);
-  });
-  invalid.forEach((v, i) => {
-    expect(getErrSchema(v).length, `${c.title} [schema]: invalid[${i}] → at least one error`).toBeGreaterThan(0);
-  });
+export function assertGetValidationErrorsSchema<T>(c: AssertableCase<T>): void {
+  checkGetErrors<T>(c, c.getValidationErrorsSchema, 'schema', false);
 }
 
 // =========================================================================
@@ -343,7 +323,7 @@ export function assertGetValidationErrorsSchema(c: AssertableCase): void {
 
 /** Drives one mock fn for MOCK_ITERATIONS iterations and asserts each
  *  generated value passes the case's static validate. **/
-function runMockPass(c: AssertableCase, mockFn: () => unknown, label: string): void {
+function runMockPass<T>(c: AssertableCase<T>, mockFn: () => unknown, label: string): void {
   // expectMode === 'skip' means we exercise the mock generator but can't
   // validate output — either because the kind has no validate semantic
   // (functions) or because the paired validate factory is alwaysThrow
@@ -360,7 +340,10 @@ function runMockPass(c: AssertableCase, mockFn: () => unknown, label: string): v
   const isValid = validateFactory();
   for (let i = 0; i < MOCK_ITERATIONS; i++) {
     const generated = mockFn();
-    const ok = isValid(generated);
+    let ok = false;
+    withInput<ValidationInput<T>>(generated, (input) => {
+      ok = isValid(input);
+    });
     if (!ok) {
       throw new Error(
         `${c.title} [${label}]: iteration ${i} — generated value did not pass validate. value=${safeStringify(generated)}`
@@ -370,7 +353,7 @@ function runMockPass(c: AssertableCase, mockFn: () => unknown, label: string): v
 }
 
 /** Static form: createMockDataFn<T>(). **/
-export function assertMockTypeStatic(c: AssertableCase): void {
+export function assertMockTypeStatic<T>(c: AssertableCase<T>): void {
   const factory = resolveThunk(c.mockType);
   if (!factory) return;
   const expectMode = c.factoryThrows ? 'skip' : (c.mockTypeExpect ?? 'value');
@@ -379,11 +362,11 @@ export function assertMockTypeStatic(c: AssertableCase): void {
     expect(() => mockFn(), `${c.title} [static]: mock fn should throw`).toThrow();
     return;
   }
-  runMockPass(c, factory(), 'static');
+  runMockPass<T>(c, factory(), 'static');
 }
 
 /** Reflect form: createMockDataFn(value). **/
-export function assertMockTypeReflect(c: AssertableCase): void {
+export function assertMockTypeReflect<T>(c: AssertableCase<T>): void {
   const factory = resolveThunk(c.mockTypeReflect);
   if (!factory) return;
   const expectMode = c.factoryThrows ? 'skip' : (c.mockTypeExpect ?? 'value');
@@ -392,7 +375,7 @@ export function assertMockTypeReflect(c: AssertableCase): void {
     expect(() => mockFn(), `${c.title} [reflect]: mock fn should throw`).toThrow();
     return;
   }
-  runMockPass(c, factory(), 'reflect');
+  runMockPass<T>(c, factory(), 'reflect');
 }
 
 // =========================================================================
@@ -477,17 +460,9 @@ export function assertFormatGetValidationErrorsDeserializeReflect(c: FormatValid
  *  leaf builder reflects the FORMAT of a type, so its error detail may carry
  *  metadata the bare type-first error doesn't — assert the contract, not a
  *  deep-equal against an expected-errors table (the validation suite pins those). **/
-export function assertGetValidationErrorsContract(c: AssertableCase): void {
-  const factory = resolveThunk(c.getValidationErrors);
-  if (!factory) throw new Error(`case ${c.title}: missing getValidationErrors thunk`);
-  const {valid, invalid} = c.getSamples();
-  const getErr = factory();
-  valid.forEach((v, i) => {
-    expect(getErr(v), `${c.title} [getValidationErrors]: valid[${i}] → no errors`).toEqual([]);
-  });
-  invalid.forEach((v, i) => {
-    expect(getErr(v).length, `${c.title} [getValidationErrors]: invalid[${i}] → ≥1 error`).toBeGreaterThan(0);
-  });
+export function assertGetValidationErrorsContract<T>(c: AssertableCase<T>): void {
+  if (!resolveThunk(c.getValidationErrors)) throw new Error(`case ${c.title}: missing getValidationErrors thunk`);
+  checkGetErrors<T>(c, c.getValidationErrors, 'getValidationErrors', false);
 }
 
 // =========================================================================
@@ -506,7 +481,7 @@ export function assertGetValidationErrorsContract(c: AssertableCase): void {
  *  case's static `getValidationErrors` resolves, a CONSISTENCY check asserts the
  *  adapter faithfully maps that validator's raw output — so every type is
  *  cross-checked even without an authored Standard expectation. **/
-export function assertStandardSchema(c: AssertableCase): void {
+export function assertStandardSchema<T>(c: AssertableCase<T>): void {
   const factory = resolveThunk(c.standardSchema);
   if (!factory) return;
   if (c.factoryThrows) {
@@ -549,9 +524,12 @@ export function assertStandardSchema(c: AssertableCase): void {
     if (!result.issues) return;
     expect(result.issues.length, `${c.title} [standardSchema]: invalid[${i}] → ≥1 issue`).toBeGreaterThan(0);
     if (getErr) {
-      expect(result.issues, `${c.title} [standardSchema]: invalid[${i}] consistency vs getValidationErrors`).toEqual(
-        runTypeErrorsToIssues(getErr(v))
-      );
+      const issues = result.issues;
+      withInput<ValidationInput<T>>(v, (input) => {
+        expect(issues, `${c.title} [standardSchema]: invalid[${i}] consistency vs getValidationErrors`).toEqual(
+          runTypeErrorsToIssues(getErr(input))
+        );
+      });
     }
     if (expected) {
       expect(result.issues, `${c.title} [standardSchema]: invalid[${i}] expected issues`).toEqual(expected[i]);

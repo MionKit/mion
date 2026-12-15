@@ -18,6 +18,8 @@ import {
   // `entry.code` round-trip type against the published aliases.
   type PrepareForJsonFn,
   type RestoreFromJsonFn,
+  type createValidateFn,
+  type createGetValidationErrorsFn,
 } from '@mionjs/run-types';
 import {getRTUtils, isRunTypeValue, buildFactoryFromCode, entryCode} from '../../src/runtypes/rtUtils.ts';
 import {
@@ -97,23 +99,18 @@ const getValidationErrorsIdentity: GetValidationErrorsFn = () => [];
 // isRunTypeValue), but without the overload the type said otherwise — so
 // `mion convert` left these calls in type form while rewriting every
 // other factory around them, and the deserialize half of the suites never ran
-// value-first. Declaring the pair is what puts them on the same footing.
+// value-first. Declaring the pair is what puts them on the same footing. The validator twins reuse their
+// production twin's signature, so `{typedInput: true}` types them the same way.
 
 export const deserializeValidate = deserializeRTFunctionWithOptions<ValidateFn>(
   'deserializeValidate',
   (_value): _value is unknown => true
-) as unknown as (<T>(runType: RunType<T>, options?: ValidateOptions, id?: InjectTypeFnArgs<T, 'validate'>) => ValidateFn) &
-  (<T>(val?: T, options?: ValidateOptions, id?: InjectTypeFnArgs<T, 'validate'>) => ValidateFn);
+) as unknown as typeof createValidateFn;
 
 export const deserializeGetValidationErrors = deserializeRTFunctionWithOptions<GetValidationErrorsFn>(
   'deserializeGetValidationErrors',
   getValidationErrorsIdentity
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options?: ValidateOptions,
-  id?: InjectTypeFnArgs<T, 'validationErrors'>
-) => GetValidationErrorsFn) &
-  (<T>(val?: T, options?: ValidateOptions, id?: InjectTypeFnArgs<T, 'validationErrors'>) => GetValidationErrorsFn);
+) as unknown as typeof createGetValidationErrorsFn;
 
 export const deserializeRemoveUnknownKeys = deserializeRTFunction<RemoveUnknownKeysFn>(
   'deserializeRemoveUnknownKeys',
