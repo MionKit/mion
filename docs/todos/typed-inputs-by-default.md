@@ -53,7 +53,14 @@ The implementer plans the details. The investigation step first, covering:
   casts `v as C_<id>` / `W_<id>`. scriptc cannot adopt an `unknown` into an object wire statically, so every
   restore of an object wire is dynamic (`dyn.adoptable`, SC6107) in every program, not only in tests. A string wire
   casts statically. The strict pins counted as "typed restore of untyped JSON" in the wire suites may be this same
-  generated entry: check.
+  generated entry: check. The entry is the generic typed delegate (`typed_delegate.go`, rendered from `module.go`)
+  for every typed wire, not class code.
+- Measured by hand-patching the four entries of two object-wire classes to take `(v: C_<id>)` / `(v: W_<id>)`:
+  SC6107 dropped by exactly 4, and nothing moved to the decoder, the runner or a bridge. The catch: the entry's
+  `try { w = v as C_ } catch` is what turns scriptc's shape TypeError into the library's parse error
+  (`utl.invalidShape`, pinned by `parseFailureFromScriptc.test.ts`). With a typed parameter a wrong shape fails
+  before the body runs, so typed entries need the shape error raised where the untyped value enters (the generated
+  decoder, or the caller) to keep the same error on every target.
 - Tests: how many cases pass deliberately wrong values today, and how they would read with a cast.
 - Option `typedInput` itself (`createRTFunctions.ts` `ValidateOptions`, `fnHash.ts`): keep, flip the default, or
   drop.
