@@ -287,9 +287,7 @@ func TestNeedsDiscriminator_OnlyOnCollision(t *testing.T) {
 	}
 }
 
-// TestUnionKindsOf_NestedNullableObjectsLayOutOnce: `L0 | null` where each level holds four `L(i+1) | null`
-// props. A nested union's kinds are memoized inside the outer layout too, so this takes one layout per level,
-// not four to the power of the depth.
+// TestUnionKindsOf_NestedNullableObjectsLayOutOnce: nested union kinds memoize inside the outer layout, not 4^depth layouts.
 func TestUnionKindsOf_NestedNullableObjectsLayOutOnce(t *testing.T) {
 	const depth = 12
 	nodes := []*reflection.RunType{

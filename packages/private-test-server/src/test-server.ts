@@ -475,8 +475,7 @@ const routes = {
   // a union of a JSON member and a JavaScript-only one: its wire form is a [index, value] envelope,
   // which the optimistic body cannot write, so this route is the retry case
   echoStringOrDate: route((_ctx, value: string | Date): string => (value instanceof Date ? value.toISOString() : value)),
-  // unions with a member a plain array could be: a plain `[0, "x"]` reads as an index pair, so the first call is
-  // refused and retried with the rows; each answers which member it read
+  // where a plain `[0, "x"]` can read as an index pair, the first call is refused and retried with the rows
   readStampOrPair: route((_ctx, value: Date | string | [number, string]): string => memberRead(value)),
   readTagPairOrStamp: route((_ctx, value: [0, string] | Date | string): string => memberRead(value)),
   readPairOrText: route((_ctx, value: [number, string] | string): string => memberRead(value)),

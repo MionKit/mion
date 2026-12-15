@@ -2,9 +2,8 @@ package typefunctions
 
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 
-// EncoderOnly reports whether root holds, anywhere, a union written `[index, value]` (needsDiscriminator) with an
-// array or a tuple of two items among its members or merged-prop candidates: a value sent without the encoder,
-// `[0, "x"]` for `[number, string] | Date | string`, would then read as an index pair and land on the wrong member.
+// EncoderOnly reports whether root nests a tagged union with a member that can be a two-item array:
+// sent without the encoder, `[0, "x"]` for `[number, string] | Date | string` reads as an index pair, the wrong member.
 func EncoderOnly(root *reflection.RunType, nodes map[string]*reflection.RunType, fixedTuples bool) bool {
 	ctx := &EmitContext{walker: &Walker{RefTable: nodes, FixedTuples: fixedTuples}}
 	seen := map[*reflection.RunType]bool{}
@@ -26,7 +25,7 @@ func EncoderOnly(root *reflection.RunType, nodes map[string]*reflection.RunType,
 	return walk(root)
 }
 
-// taggedPairLike: the layout tags its members and one of them, or one merged-prop candidate, can be a pair.
+// taggedPairLike: a tagged layout has a member that can be a pair, or a tagged merged prop has such a candidate.
 func taggedPairLike(layout FlatLayout, ctx *EmitContext) bool {
 	if layout.NeedsDiscriminator {
 		for _, member := range layout.AtomicMembers {

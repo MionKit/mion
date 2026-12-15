@@ -380,13 +380,11 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 	return graph
 }
 
-// rootFacts are the build facts only a reflection root's row carries: mion reads them off the params / return
-// roots it injects, and on a nested row they would only bloat every bundle.
+// rootFacts ride only root rows: mion reads them off the params / return roots; on nested rows they bloat every bundle.
 type rootFacts struct {
 	// jsonMax is the compact-JSON maximum (cachegen/jsonsize, slot 21), 0 when unbounded or off (a hole).
 	jsonMax int
-	// encoderOnly adds the "encoderOnly" flag (typefunctions.EncoderOnly): a value sent without the encoder can
-	// read as the wrong union member, so the router refuses a call that came without the rows.
+	// encoderOnly adds the "encoderOnly" flag (typefunctions.EncoderOnly): the router refuses a call sent without the rows.
 	encoderOnly bool
 }
 
