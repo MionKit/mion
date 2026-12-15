@@ -64,10 +64,22 @@ export class Bag {
   [key: string]: string;
 }
 registerClassSerializer<Bag, Record<string, string>>(Bag, {
-  serialize: (bag) => ({...bag}),
-  deserialize: (wire) => Object.assign(new Bag(), wire),
+  serialize: (bag) => {
+    const wire: Record<string, string> = {};
+    for (const key of Object.keys(bag)) wire[key] = bag[key];
+    return wire;
+  },
+  deserialize: (wire) => {
+    const bag = new Bag();
+    for (const key of Object.keys(wire)) bag[key] = wire[key];
+    return bag;
+  },
 });
-const bagOf = (key: string, value: string): Bag => Object.assign(new Bag(), {[key]: value});
+const bagOf = (key: string, value: string): Bag => {
+  const bag = new Bag();
+  bag[key] = value;
+  return bag;
+};
 export type BagsOrTexts = Bag[] | string[];
 export type BagOrCounts = Bag | Record<string, number>;
 export type TocksOrTexts = Tock[] | string[];
