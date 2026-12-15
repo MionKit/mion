@@ -6,23 +6,19 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 // sent without the encoder, `[0, "x"]` for `[number, string] | Date | string` reads as an index pair, the wrong member.
 func EncoderOnly(root *reflection.RunType, nodes map[string]*reflection.RunType, fixedTuples bool) bool {
 	ctx := &EmitContext{walker: &Walker{RefTable: nodes, FixedTuples: fixedTuples}}
-	seen := map[*reflection.RunType]bool{}
-	var walk func(rt *reflection.RunType) bool
-	walk = func(rt *reflection.RunType) bool {
-		rt = ctx.ResolveRef(rt)
-		if rt == nil || seen[rt] || valueNonData(rt, ctx) != reflection.Data {
-			return false
+	found := false
+	reflection.WalkGraph(root, nodes, func(rt *reflection.RunType) reflection.WalkAction {
+		if valueNonData(rt, ctx) != reflection.Data {
+			return reflection.WalkSkipChildren
 		}
-		seen[rt] = true
 		if rt.Kind == reflection.KindUnion && (taggedPairLike(buildFlatLayoutForm(rt, ctx, wireKeyed, false), ctx) ||
 			taggedPairLike(buildFlatLayoutForm(rt, ctx, wireCompact, false), ctx)) {
-			return true
+			found = true
+			return reflection.WalkStop
 		}
-		found := false
-		rt.EachRefSlot(func(child *reflection.RunType) { found = found || walk(child) })
-		return found
-	}
-	return walk(root)
+		return reflection.WalkContinue
+	})
+	return found
 }
 
 // taggedPairLike: a tagged layout has a member that can read as a pair, or a tagged merged prop has such a candidate.
