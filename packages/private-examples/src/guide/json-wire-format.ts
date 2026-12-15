@@ -28,15 +28,20 @@ encodeMeetup({
 
 // start-unions
 interface Setting {
-  level: number | null; // every member is plain JSON
-  expires: Date | string; // Date is not plain JSON
+  level: number | null; // plain JSON: written as it is
+  due: Date | null; // a string or null: the kind of JSON tells them apart
+  expires: Date | string; // both strings: the Date carries its index
 }
 
 const encodeSetting = createJsonEncoderFn<Setting>();
 
-encodeSetting({level: null, expires: new Date('2024-05-01T10:00:00.000Z')});
-// {"level":null,"expires":[1,"2024-05-01T10:00:00.000Z"]}
+encodeSetting({
+  level: null,
+  due: new Date('2024-05-01T10:00:00.000Z'),
+  expires: new Date('2024-05-01T10:00:00.000Z'),
+});
+// {"level":null,"due":"2024-05-01T10:00:00.000Z","expires":[1,"2024-05-01T10:00:00.000Z"]}
 
-encodeSetting({level: 3, expires: 'never'});
-// {"level":3,"expires":[0,"never"]}
+encodeSetting({level: 3, due: null, expires: 'never'});
+// {"level":3,"due":null,"expires":"never"}
 // end-unions
