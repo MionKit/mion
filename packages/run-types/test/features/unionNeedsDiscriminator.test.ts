@@ -693,6 +693,28 @@ describe('every union member carries the index once two members share a JSON kin
     expect(decode(wire)).toEqual({a: {x: '1'}});
   });
 
+  // Two raw candidates write the same JSON kind: the clone decoder picks the one that validates, keeping its keys.
+  it('two raw candidates of one JSON kind each keep their keys in the clone decoder', () => {
+    type Data = {data: {id: string}} | {data: {code: number}};
+    type Lists = {data: {id: string}[]} | {data: {code: number}[]};
+    const decodeData = createRestoreFromJsonFn<Data>();
+    const decodeLists = createRestoreFromJsonFn<Lists>();
+    expect(decodeData(JSON.parse('{"data":{"code":1}}'))).toEqual({data: {code: 1}});
+    expect(decodeData(JSON.parse('{"data":{"id":"x"}}'))).toEqual({data: {id: 'x'}});
+    expect(decodeData(JSON.parse('{"data":{"id":"x","evil":1}}'))).toEqual({data: {id: 'x'}});
+    expect(decodeLists(JSON.parse('{"data":[{"code":1}]}'))).toEqual({data: [{code: 1}]});
+    expect(decodeLists(JSON.parse('{"data":[{"id":"x"}]}'))).toEqual({data: [{id: 'x'}]});
+  });
+
+  // A decode run apart from validation (sanitizeParams, mapped params) must refuse what parse refuses.
+  it('a merged prop that pairs every candidate refuses a bare value in restore, clone and mutate', () => {
+    type Stamped = {a: Date} | {a: string};
+    for (const decode of [createRestoreFromJsonFn<Stamped>(), createRestoreFromJsonFn<Stamped>(undefined, mutate)]) {
+      expect(() => decode(JSON.parse('{"a":"1970-01-01T00:00:00.000Z"}'))).toThrow();
+      expect(decode(JSON.parse('{"a":[1,"x"]}'))).toEqual({a: 'x'});
+    }
+  });
+
   it('the same JSON text reads back as the member it was written for', () => {
     const [encode, decode] = cases.find((oracle) => oracle.name === 'Date | string')!.clone;
     expect(decode(JSON.parse(JSON.stringify(encode(when))))).toEqual(when);
