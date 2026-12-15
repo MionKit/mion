@@ -320,7 +320,7 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0, strictDiagnostics: {SC2004: 9, SC2006: 2, SC2009: 9}}, // template-keyed-record
   // Pin: 6 in the native runner, 2 per decoded row (typed restore of untyped JSON), the `object` row's own values.
   // Plus untyped emitter code: index signature by a Date prop; recursive array, index signature, union holding undefined.
-  {name: 'features/wireTypesEveryNode', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 5, SC6107: 66}},
+  {name: 'features/wireTypesEveryNode', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 5, SC6107: 64}},
   // Its pin is the compact wire of a tree, a tuple holding itself through an array, which scriptc refuses.
   {name: 'features/wireTypesTree', noCompile: 0, noRun: 0, strictDiagnostics: {SC2009: 4, SC2004: 2}}, // recursive-tuple-through-array
   // Its pin is the native runner's expects and the class registry's error path; each class adds a branch to untyped
