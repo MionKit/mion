@@ -93,12 +93,18 @@ func withMergedView(ctx *EmitContext, view string, emit func() (string, bool)) (
 	return emit()
 }
 
-// requiredReadAccessor reads a required member prop; off a merged record view it adds a TS-only `!`.
-func requiredReadAccessor(v string, accessor string, ctx *EmitContext) string {
-	if ctx.walker != nil && ctx.walker.mergedViews[v] {
-		return accessor + ctx.walker.tsAnn("!")
+// requiredReadAccessor reads a required member prop; off a merged record view it adds a TS-only `!`, or a cast to the
+// prop's wire type when that may be `null`, as scriptc throws on a non-null assertion past a `null`.
+func requiredReadAccessor(v string, accessor string, prop *reflection.RunType, ctx *EmitContext) string {
+	if ctx.walker == nil || !ctx.walker.mergedViews[v] {
+		return accessor
 	}
-	return accessor
+	if jsonKindsOf(prop, ctx, ctx.wireForm())&jsonNull != 0 {
+		if ref := wireTypeRefOf(prop, ctx); ref != "" {
+			return accessor + ctx.walker.tsAnn(" as "+ref)
+		}
+	}
+	return accessor + ctx.walker.tsAnn("!")
 }
 
 // bindUnionWire names a non-identifier wire once: TS narrows `x[0] === n` only on a stable reference.

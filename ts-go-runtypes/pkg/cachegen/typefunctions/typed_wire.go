@@ -65,6 +65,17 @@ func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 	return ctx.wireTypeRef(resolved.ID)
 }
 
+// wireIndexRead reads a wire value the for-in walk yielded. A value that may be `null` is cast to its wire type, as
+// scriptc throws on a non-null assertion past a `null`.
+func wireIndexRead(obj string, sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
+	if jsonKindsOf(sig.Child, ctx, ctx.wireForm())&jsonNull != 0 {
+		if ref := wireTypeRefOf(sig.Child, ctx); ref != "" {
+			return obj + "[" + indexKey(sig, ctx, keyVar) + "]" + ctx.walker.tsAnn(" as "+ref)
+		}
+	}
+	return indexRead(obj, sig, ctx, keyVar)
+}
+
 // wireForm is the wire this walk reads or writes: compact for the compact families, keyed otherwise.
 func (ctx *EmitContext) wireForm() wireForm {
 	if ctx.walker == nil {
@@ -309,7 +320,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 			// A hoisted child fn takes the read as a param: a typed local gives it the prop's own wire type.
 			read = ctx.NextLocalVar("el")
 			bindWireLocal(slot.childRef, read, ctx)
-			reqBinds.WriteString("const " + read + " = " + requiredReadAccessor(v, accessor, ctx) + ";")
+			reqBinds.WriteString("const " + read + " = " + requiredReadAccessor(v, accessor, slot.childRef, ctx) + ";")
 		}
 		expr, ok := safeChildExpr(slot.childRef, read, ctx)
 		if !ok {
@@ -990,7 +1001,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 			}
 			continue
 		}
-		read := requiredReadAccessor(v, accessor, ctx)
+		read := requiredReadAccessor(v, accessor, slot.childRef, ctx)
 		childPrologue, childExpr, ok := compileTypedWireParseChild(ctx, slot.childRef, read)
 		if !ok {
 			return "", "", false
@@ -1170,7 +1181,7 @@ func emitTypedWireIndexLoop(signatures []*reflection.RunType, ctx *EmitContext, 
 		key := indexKey(sig, ctx, keyVar)
 		code := prologue + rVar + "[" + key + "] = " + brandValue(sig.Child, expr, ctx) + ";"
 		if strings.Contains(code, elVar) {
-			code = "const " + elVar + " = " + indexRead(v, sig, ctx, keyVar) + ";" + code
+			code = "const " + elVar + " = " + wireIndexRead(v, sig, ctx, keyVar) + ";" + code
 		}
 		item := arm{guard: indexSignatureKeyGuard(sig, ctx, keyVar), key: key, code: code, noop: prologue == "" && expr == elVar}
 		switch {
