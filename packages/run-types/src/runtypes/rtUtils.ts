@@ -40,12 +40,17 @@ export type RTUtils = typeof rtUtils;
 /** Runtime guard for the RUN-TYPE overload shared by every `createXxx` factory: the run-type a builder returns
  *  carries both a string `id` and a `kind`. Plain reflected values (the value/static form) don't carry `kind`,
  *  so they fall through to the plugin-injected id. **/
+export function isRunTypeValue(val: unknown): val is RunType {
+  return runTypeIdOf(val) !== undefined;
+}
+
+/** The id of a run-type value, `undefined` for any other value. **/
 // oxfmt-ignore
-export function isRunTypeValue(val: unknown): val is RunType { // scriptc-allow SC6107
-  if (typeof val !== 'object' || val === null) return false;
+export function runTypeIdOf(val: unknown): string | undefined { // scriptc-allow SC6107
+  if (typeof val !== 'object' || val === null) return undefined;
   // A builder's stand-in carries an empty id. Read as a record: a scriptc build checks a `RunType` cast.
   const id = (val as Record<string, unknown>).id;
-  return typeof id === 'string' && id !== '' && 'kind' in val;
+  return typeof id === 'string' && id !== '' && 'kind' in val ? id : undefined;
 }
 
 // Removal leaves an `undefined` slot (a delete would turn the object into a slow dictionary).
