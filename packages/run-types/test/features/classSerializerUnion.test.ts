@@ -250,7 +250,7 @@ function registerSlot(): void {
   });
 }
 
-// The union stays bare, so a serializer's null would read back as the null member: the encoder refuses it.
+// The union stays bare, so a serializer's null would read back as the null member.
 describe('classSerializer union / a serializer that writes null beside null or undefined', () => {
   it('static — the class null is refused, other values round trip', () => {
     registerSlot();

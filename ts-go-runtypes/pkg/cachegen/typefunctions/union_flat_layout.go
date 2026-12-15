@@ -346,8 +346,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 	return prologue, arms
 }
 
-// classNullCheck refuses a registered serializer's null in a bare union beside a member that writes null, where it
-// would read back as that member; "" when the union is tagged, the member is no named class, or no member writes null.
+// classNullCheck throws on a class serializer's null in a bare union, where it would read back as the null member.
 func (layout FlatLayout) classNullCheck(m FlatAtomic, result string) string {
 	if !layout.classMayWriteNull(m) {
 		return ""
@@ -356,7 +355,6 @@ func (layout FlatLayout) classNullCheck(m FlatAtomic, result string) string {
 		" returned null in a union that also holds null or undefined, where it would read back as that member: return a non-null value.") + ");"
 }
 
-// classMayWriteNull: m is a named class in a bare union with another member that writes null.
 func (layout FlatLayout) classMayWriteNull(m FlatAtomic) bool {
 	if layout.NeedsDiscriminator || m.ClassName == "" {
 		return false
