@@ -321,3 +321,31 @@ func TestUnionKindsOf_NestedNullableObjectsLayOutOnce(t *testing.T) {
 		t.Fatal("jsonKindsOf took over 10s: nested union layouts are not memoized")
 	}
 }
+
+// TestUnionKinds_RecursiveUnionSettles: a union read inside its own layout starts from no kinds, so `{a: R} | {a: Date}`
+// keeps `a` bare (R writes an object, Date a string) where reading R as every kind would pair it.
+func TestUnionKinds_RecursiveUnionSettles(t *testing.T) {
+	prop := func(child string) []*reflection.RunType {
+		return []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef(child)}}
+	}
+	nodes := map[string]*reflection.RunType{
+		"dat":  {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		"nul":  {ID: "nul", Kind: reflection.KindNull},
+		"oRec": {ID: "oRec", Kind: reflection.KindObjectLiteral, Children: prop("rec")},
+		"oDat": {ID: "oDat", Kind: reflection.KindObjectLiteral, Children: prop("dat")},
+		"rec":  {ID: "rec", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("oRec"), makeRef("oDat")}},
+		"recN": {ID: "recN", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("rec2"), makeRef("nul")}},
+		"oNxt": {ID: "oNxt", Kind: reflection.KindObjectLiteral, Children: prop("recN")},
+		"rec2": {ID: "rec2", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("oNxt"), makeRef("oDat")}},
+	}
+	for _, id := range []string{"rec", "rec2"} {
+		ctx := &EmitContext{walker: &Walker{RefTable: nodes}}
+		layout := buildFlatLayoutForm(nodes[id], ctx, wireKeyed, false)
+		if layout.NeedsDiscriminator || len(layout.MergedProps) != 1 || layout.MergedProps[0].NeedsDiscriminator {
+			t.Errorf("%s: want a bare union and a bare merged prop, got %+v", id, layout)
+		}
+		if layout.WireKinds != jsonObject {
+			t.Errorf("%s: wire kinds %06b, want object", id, layout.WireKinds)
+		}
+	}
+}
