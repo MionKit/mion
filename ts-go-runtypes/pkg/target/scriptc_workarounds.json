@@ -221,8 +221,13 @@
     "id": "computed-write-class-dispatch",
     "bug": 30,
     "scope": "all",
-    "why": "A computed-key write into an object typed by a cast (`(x as Record<string, unknown>)[key] = v`) anywhere in the program makes every class method call dynamic; a declared record, a typed record or a Map does not. The class rebuild was one such write: class decode now writes each declared property by name in the generated code. Other runtime writes remain, so class methods stay dynamic for now.",
-    "sites": ["packages/run-types/src/runtypes/entryTuple.ts"]
+    "why": "A computed-key write, `Object.assign`, `Reflect.set` or `Object.defineProperty` into an object scriptc did not see built as a `{}` literal in the same function (a cast, a parameter, a helper's return) anywhere in the program makes every class method call dynamic. So the class rebuild and the entry walker write by name, and the mock walkers write only into literals they built.",
+    "sites": [
+      "packages/run-types/src/runtypes/entryTuple.ts",
+      "packages/run-types/src/mocking/mockType.ts",
+      "packages/run-types/src/mocking/mockInvalid.ts",
+      "ts-go-runtypes/pkg/cachegen/typefunctions/class_serializer.go"
+    ]
   },
   {
     "id": "typed-entry-copy",

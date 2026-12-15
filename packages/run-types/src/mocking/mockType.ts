@@ -89,13 +89,7 @@ function decayOptionsForNesting(options: ResolvedMockOptions, nestLevel: number)
   if (mOps.arrayLength !== undefined) {
     next.arrayLength = nestLevel >= maxDepth ? 0 : decayItemsLength(mOps.arrayLength, nestLevel);
   }
-  if (mOps.parentObj) next.parentObj = emptyRecord();
   return {...options, mock: next};
-}
-
-/** A mock object to fill; its values are whatever the walker draws, so it has no static layout. **/
-function emptyRecord(): Record<string | number, unknown> {
-  return {};
 }
 
 /** Shared by recursive re-entry and nested collections. **/
@@ -485,7 +479,7 @@ function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: R
       if (!child || !keyType) return {};
       const length = random.int(0, mOps.maxRandomItemsLength);
       const valueOpts = withoutHook(shrinkForNestedItems(options, stack));
-      const parent = mOps.parentObj ?? emptyRecord();
+      const parent: Record<string | number, unknown> = {};
       const keyKind = keyType.kind as number;
       for (let i = 0; i < length; i++) {
         let propName: string | number | symbol;
@@ -587,7 +581,8 @@ function buildObjectLiteral(
   mOps: MockOptions
 ): Record<string | number, unknown> {
   const children = (runType.children ?? []) as RunType[];
-  const parent = mOps.parentObj ?? emptyRecord();
+  // Built here: outside-object computed writes make all scriptc class methods dynamic (computed-write-class-dispatch).
+  const parent: Record<string | number, unknown> = {};
   for (const member of children) {
     const memberKind = member.kind as number;
     if (memberKind === RunTypeKind.method || memberKind === RunTypeKind.methodSignature) {

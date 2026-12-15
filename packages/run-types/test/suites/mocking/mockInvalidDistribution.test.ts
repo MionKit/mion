@@ -15,7 +15,14 @@
 // containers really are replaced in the produced value.
 
 import {describe, it, expect} from 'vitest';
-import {mockRunTypeInvalid, collectInvalidTargets, chooseInvalidTarget, type Target} from '../../../src/mocking/mockInvalid.ts';
+import {
+  mockRunTypeInvalid,
+  collectInvalidTargets,
+  chooseInvalidTarget,
+  injectInvalid,
+  type Target,
+} from '../../../src/mocking/mockInvalid.ts';
+import {nativeMockRandom} from '../../../src/mocking/mockRandom.ts';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import type {ResolvedMockOptions, MockOptions} from '../../../src/mocking/mockTypes.ts';
@@ -81,7 +88,7 @@ function stableOptions(): ResolvedMockOptions {
 // Category of a chosen target, for bucketing the distribution.
 type Category = 'root' | 'intermediate' | 'leaf';
 function categoryOf(target: Target): Category {
-  if (target.parent === undefined) return 'root';
+  if (target.path.length === 0) return 'root';
   return target.isLeaf ? 'leaf' : 'intermediate';
 }
 
@@ -126,8 +133,8 @@ describe('invalidLeafProbability — target collection', () => {
     expect(maxDepth).toBeGreaterThanOrEqual(4);
     expect(depths).toEqual(Array.from({length: maxDepth + 1}, (_unused, depth) => depth));
 
-    const roots = targets.filter((target) => target.parent === undefined);
-    const intermediates = targets.filter((target) => target.parent !== undefined && !target.isLeaf);
+    const roots = targets.filter((target) => target.path.length === 0);
+    const intermediates = targets.filter((target) => target.path.length > 0 && !target.isLeaf);
     const leaves = targets.filter((target) => target.isLeaf);
     expect(roots).toHaveLength(1);
     expect(roots[0].depth).toBe(0);
@@ -258,5 +265,34 @@ describe('invalidLeafProbability — end-to-end corruption reaches intermediate 
       }
     }
     expect(sawIntermediate).toBe(true);
+  });
+});
+
+describe('injectInvalid — copies the path, never mutates the input', () => {
+  const Shape = objectOf([
+    prop('box', objectOf([prop('inner', objectOf([prop('value', num())]))])),
+    prop('list', arrayOf(objectOf([prop('n', num())]))),
+    prop('other', objectOf([prop('s', str())])),
+  ]);
+  const tag = Symbol('tag');
+
+  it('leaves the input as it was and shares every subtree off the corrupted path', () => {
+    for (let run = 0; run < 200; run++) {
+      const input = {box: {inner: {value: 1}}, list: [{n: 1}, {n: 2}], other: {s: 'a'}, [tag]: 'kept'};
+      const snapshot = {...structuredClone(input), [tag]: 'kept'};
+      // Loosely typed: scriptc checks a cast at runtime, and the corrupted value no longer fits the input's type.
+      const result = injectInvalid(input, Shape, 1, nativeMockRandom) as {box: unknown; list: unknown[]; other: unknown};
+      expect(input).toEqual(snapshot);
+      expect(result).not.toBe(input);
+      expect(Reflect.get(result, tag)).toBe('kept');
+      const changed = (['box', 'list', 'other'] as const).filter((key) => result[key] !== input[key]);
+      expect(changed).toHaveLength(1);
+      if (changed[0] !== 'box') expect(result.box).toBe(input.box);
+      if (changed[0] !== 'other') expect(result.other).toBe(input.other);
+      if (changed[0] === 'list') {
+        const kept = result.list.filter((item, index) => item === input.list[index]);
+        expect(kept).toHaveLength(1);
+      } else expect(result.list).toBe(input.list);
+    }
   });
 });

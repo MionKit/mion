@@ -43,8 +43,6 @@ export interface MockOptions {
   optionalProbability: number;
   /** Per-property override of `optionalProbability`. **/
   optionalPropertyProbability?: Record<string | number, number>;
-  /** Pre-built object the walker mutates for cyclic-shape parents; the decay helper clears it on each recursion. **/
-  parentObj?: Record<string | number, unknown>;
   /** Force a specific union branch. **/
   unionIndex?: number;
   tupleOptions?: MockOptions[];
