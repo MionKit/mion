@@ -30,7 +30,7 @@ encodeMeetup({
 interface Setting {
   level: number | null; // plain JSON: written as it is
   due: Date | null; // a string or null: the kind of JSON tells them apart
-  expires: Date | string; // both strings: every member carries its index
+  expires: Date | string; // both strings: the index picks the member to rebuild
 }
 
 const encodeSetting = createJsonEncoderFn<Setting>();
