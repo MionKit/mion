@@ -12,14 +12,14 @@ export class Bare {
 registerClassSerializer(Bare);
 
 // A constructor that cannot run bare: decode surfaces data-class-constructor-failed.
-export class Needy {
+export class StrictRebuildNeedy {
   x = 0;
   constructor() {
-    throw new Error('Needy needs arguments');
+    throw new Error('StrictRebuildNeedy needs arguments');
   }
 }
 
-registerClassSerializer(Needy);
+registerClassSerializer(StrictRebuildNeedy);
 
 // Own strict suite: each class adds scriptc dynamic fns program-wide, so these rows stay out of other pins.
 describe('scriptc strict class rebuild', () => {
@@ -30,7 +30,9 @@ describe('scriptc strict class rebuild', () => {
   });
 
   it('a class whose constructor needs arguments fails with data-class-constructor-failed', () => {
-    expect(() => createJsonDecoderFn<Needy>()('{"x":1}')).toThrow(/data-class-constructor-failed.*Needy/);
-    expect(() => createJsonParseFn<Needy>()('{"x":1}')).toThrow(/data-class-constructor-failed.*Needy/);
+    expect(() => createJsonDecoderFn<StrictRebuildNeedy>()('{"x":1}')).toThrow(
+      /data-class-constructor-failed.*StrictRebuildNeedy/
+    );
+    expect(() => createJsonParseFn<StrictRebuildNeedy>()('{"x":1}')).toThrow(/data-class-constructor-failed.*StrictRebuildNeedy/);
   });
 });

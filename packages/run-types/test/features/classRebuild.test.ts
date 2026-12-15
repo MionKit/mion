@@ -25,10 +25,10 @@ class Pt {
   }
 }
 
-class Needy {
+class RebuildNeedy {
   x = 0;
   constructor() {
-    throw new Error('Needy needs arguments');
+    throw new Error('RebuildNeedy needs arguments');
   }
 }
 
@@ -137,27 +137,27 @@ describe('class rebuild / undeclared keys never touch the instance', () => {
 function needyCodec(strategy: Strategy): {decode: (json: string) => unknown; parse: (json: string) => unknown} {
   if (strategy === 'mutate') {
     return {
-      decode: (json) => createJsonDecoderFn<Needy>(undefined, {strategy: 'mutate'})(json),
-      parse: (json) => createJsonParseFn<Needy>(undefined, {strategy: 'mutate'})(json),
+      decode: (json) => createJsonDecoderFn<RebuildNeedy>(undefined, {strategy: 'mutate'})(json),
+      parse: (json) => createJsonParseFn<RebuildNeedy>(undefined, {strategy: 'mutate'})(json),
     };
   }
   if (strategy === 'compact') {
     return {
-      decode: (json) => createJsonDecoderFn<Needy>(undefined, {strategy: 'compact'})(json),
-      parse: (json) => createJsonParseFn<Needy>(undefined, {strategy: 'compact'})(json),
+      decode: (json) => createJsonDecoderFn<RebuildNeedy>(undefined, {strategy: 'compact'})(json),
+      parse: (json) => createJsonParseFn<RebuildNeedy>(undefined, {strategy: 'compact'})(json),
     };
   }
-  return {decode: (json) => createJsonDecoderFn<Needy>()(json), parse: (json) => createJsonParseFn<Needy>()(json)};
+  return {decode: (json) => createJsonDecoderFn<RebuildNeedy>()(json), parse: (json) => createJsonParseFn<RebuildNeedy>()(json)};
 }
 
 describe('class rebuild / a constructor needing arguments fails with data-class-constructor-failed', () => {
   for (const strategy of strategies) {
     it(`${strategy} — decode and parse throw naming the class`, () => {
-      registerClassSerializer(Needy);
+      registerClassSerializer(RebuildNeedy);
       const {decode, parse} = needyCodec(strategy);
       const json = strategy === 'compact' ? '[1]' : '{"x":1}';
-      expect(() => decode(json)).toThrow(/data-class-constructor-failed.*Needy/);
-      expect(() => parse(json)).toThrow(/data-class-constructor-failed.*Needy/);
+      expect(() => decode(json)).toThrow(/data-class-constructor-failed.*RebuildNeedy/);
+      expect(() => parse(json)).toThrow(/data-class-constructor-failed.*RebuildNeedy/);
     });
   }
 });
