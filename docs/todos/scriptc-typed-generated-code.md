@@ -23,6 +23,12 @@ Fix it with a general pattern, not issue by issue. Today every family has a type
 node takes the loose path when the generator has no typed form for it. Each loose decision is a missing typed form
 for some node kind. Close those per kind, then delete the loose path.
 
+Pins only go down (owner, 2026-12-15): no part may raise a strict scriptc pin, move a suite or row to non-strict, or
+skip a strict row. A part that finds new findings types them in the same PR or stops and asks.
+
+The sites `--target scriptc` refuses today, `strategy: 'mutate'` and rest-not-last tuples, are in scope: each gets a
+typed form like any other kind. A root the user typed `any` / `unknown` has no static form and stays refused.
+
 The only allowed exception is a real scriptc bug: an entry in the upstream bug reports list with a minimal repro and
 the scriptc version. "Parked", "kept dynamic" or "by design" is not an exception.
 
