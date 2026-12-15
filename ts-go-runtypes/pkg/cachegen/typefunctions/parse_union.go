@@ -348,7 +348,8 @@ func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, 
 			block.WriteString(probeHash + "?.fn(" + srcVar + ");")
 		}
 	}
-	block.WriteString("let " + elVar + " = " + srcVar + ";" + terminated(childCode))
+	// `any`: a member that rebuilds its value (a Date from its string) reassigns a local the guard narrowed.
+	block.WriteString("let " + elVar + ctx.walker.tsAnn(": any") + " = " + srcVar + ";" + terminated(childCode))
 	if checkMemberKeys && !preCheckedMemberKeys {
 		block.WriteString(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, elVar))
 	}
