@@ -653,7 +653,7 @@ const cases: OracleCase[] = [
   },
 ];
 
-class Owner {
+class TextOwner {
   constructor(public name = '') {}
 }
 
@@ -673,11 +673,11 @@ describe('every union member carries the index once two members share a JSON kin
 
   // A merged prop's candidates follow the same rule; a named class can write any JSON kind but null.
   it('a named class candidate pairs its prop, and mutate writes it as clone does at any depth', () => {
-    type ClassOrText = {a: Owner} | {a: string};
+    type ClassOrText = {a: TextOwner} | {a: string};
     const clone = createPrepareForJsonFn<ClassOrText[]>();
     const mutateEncode = createPrepareForJsonFn<ClassOrText[]>(undefined, mutate);
     const mutateDecode = createRestoreFromJsonFn<ClassOrText[]>(undefined, mutate);
-    const sample = (): ClassOrText[] => [{a: 'x'}, {a: new Owner('o')}];
+    const sample = (): ClassOrText[] => [{a: 'x'}, {a: new TextOwner('o')}];
     const json: unknown[] = JSON.parse(JSON.stringify(clone(sample())));
     expect(json.map((item) => isIndexPair((item as Record<string, unknown>).a))).toEqual([true, true]);
     expect(JSON.parse(JSON.stringify(mutateEncode(sample())))).toEqual(json);
