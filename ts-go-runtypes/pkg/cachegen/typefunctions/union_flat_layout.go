@@ -44,7 +44,7 @@ type FlatLayout struct {
 	// An array is an ATOMIC member, so `{a: string}[] | number` has no ObjectMembers at all: without this the
 	// object inside the array is never compiled and its undeclared keys ride straight through.
 	AtomicsExtraProof bool
-	// PositionalMerged, set only by buildCompactFlatLayout, sends the merged object as ONE array over MergedProps.
+	// PositionalMerged, set only for the compact form, sends the merged object as ONE array over MergedProps.
 	PositionalMerged bool
 }
 

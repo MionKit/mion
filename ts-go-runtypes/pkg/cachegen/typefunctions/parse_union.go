@@ -79,15 +79,12 @@ func collectParseSubWrapSlots(ctx *EmitContext, layout FlatLayout) []parseSubWra
 	return subSlots
 }
 
-func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayout, withSubWrap bool) (string, string, []parseSubWrapSlot) {
+func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayout) (string, string, []parseSubWrapSlot) {
 	srcVar := ctx.NextLocalVar("src")
-	var subSlots []parseSubWrapSlot
+	subSlots := collectParseSubWrapSlots(ctx, layout)
 	subByName := map[string]parseSubWrapSlot{}
-	if withSubWrap {
-		subSlots = collectParseSubWrapSlots(ctx, layout)
-		for _, slot := range subSlots {
-			subByName[slot.mp.Name] = slot
-		}
+	for _, slot := range subSlots {
+		subByName[slot.mp.Name] = slot
 	}
 	var body strings.Builder
 	body.WriteString("const " + srcVar + " = {};")
@@ -183,7 +180,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 
 	if layout.PositionalMerged {
 		body.WriteString("if (!Array.isArray(" + objVar + ") || " + objVar + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") " + throwInvalidAt("object", objVar))
-		unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, objVar, layout, true)
+		unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, objVar, layout)
 		body.WriteString(unpackCode)
 		srcVar = unpackedVar
 		subSlots = slots
@@ -264,10 +261,6 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 		}
 		expectedIdx, ok := slot.candByID[childID]
 		if !ok {
-			continue
-		}
-		if !slot.mp.NeedsDiscriminator {
-			checks = append(checks, slot.subVar+" < 0")
 			continue
 		}
 		checks = append(checks, "("+slot.subVar+" === -1 || "+slot.subVar+" === "+strconv.Itoa(expectedIdx)+")")
@@ -377,7 +370,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 		srcVar, guard := v, "if (!("+unknownKeysObjectGuard(v)+")) "+throwInvalidAt("union", v)
 		var subSlots []parseSubWrapSlot
 		if layout.PositionalMerged {
-			unpackCode, unpacked, slots := emitUnpackPositionalMerged(ctx, v, layout, true)
+			unpackCode, unpacked, slots := emitUnpackPositionalMerged(ctx, v, layout)
 			srcVar, subSlots = unpacked, slots
 			guard = "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") " + throwInvalidAt("union", v) + unpackCode
 		} else {
@@ -406,7 +399,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 		var subSlots []parseSubWrapSlot
 		if layout.PositionalMerged {
 			arms.WriteString("if (Array.isArray(" + v + ") && " + v + ".length === " + strconv.Itoa(len(layout.MergedProps)) + ") {")
-			unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, v, layout, true)
+			unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, v, layout)
 			arms.WriteString(unpackCode)
 			srcVar, subSlots = unpackedVar, slots
 		} else {
