@@ -18,7 +18,7 @@ import {describe, it, expect} from 'vitest';
 import {mockRunTypeInvalid, collectInvalidTargets, chooseInvalidTarget, type Target} from '../../../src/mocking/mockInvalid.ts';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
-import type {RunTypeMockOptions, MockOptions} from '../../../src/mocking/mockTypes.ts';
+import type {ResolvedMockOptions, MockOptions} from '../../../src/mocking/mockTypes.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
@@ -73,7 +73,7 @@ const Model = objectOf([
 // Fixed-structure options: arrays / maps / sets get a constant length and every
 // optional is included, so the mocked value (and thus the target set) has the
 // same shape every time — a stable base for measuring the selection distribution.
-function stableOptions(): RunTypeMockOptions {
+function stableOptions(): ResolvedMockOptions {
   const mock: MockOptions = {...defaultMockOptions, arrayLength: 2, optionalProbability: 1};
   return {mock};
 }
@@ -215,7 +215,7 @@ describe('invalidLeafProbability — end-to-end corruption reaches intermediate 
     let intermediateReplaced = 0;
     let leafOnly = 0;
     for (let i = 0; i < runs; i++) {
-      const options: RunTypeMockOptions = {
+      const options: ResolvedMockOptions = {
         mock: {...defaultMockOptions, arrayLength: 2, optionalProbability: 1, invalid: true, invalidLeafProbability: p},
       };
       const value = mockRunTypeInvalid(Model, options) as Record<string, unknown>;
@@ -246,7 +246,7 @@ describe('invalidLeafProbability — end-to-end corruption reaches intermediate 
     // replaced container is no longer an object (so validate<T> fails on it).
     let sawIntermediate = false;
     for (let i = 0; i < 4000 && !sawIntermediate; i++) {
-      const options: RunTypeMockOptions = {
+      const options: ResolvedMockOptions = {
         mock: {...defaultMockOptions, arrayLength: 2, optionalProbability: 1, invalid: true, invalidLeafProbability: 0.5},
       };
       const value = mockRunTypeInvalid(Model, options) as Record<string, unknown>;

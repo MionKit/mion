@@ -11,11 +11,11 @@ import './mockNumberFormat.ts';
 import './mockBigIntFormat.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {CompTimeHints, InjectRunTypeId} from '../index.ts';
-import {mockResolved} from './mockType.ts';
-import {mockResolvedInvalid} from './mockInvalid.ts';
+import {mockRunType} from './mockType.ts';
+import {mockRunTypeInvalid} from './mockInvalid.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {defaultMockOptions} from './constants.mock.ts';
-import type {MockNodeHook, MockOptions, MockTypeFn, RunTypeMockOptions, ResolvedMockOptions, DeepPartial} from './mockTypes.ts';
+import type {MockOptions, MockTypeFn, RunTypeMockOptions, ResolvedMockOptions, DeepPartial} from './mockTypes.ts';
 
 function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunTypeMockOptions<T>, id?: unknown): MockTypeFn<T> {
   const injectedId = injectedIdOf(id);
@@ -39,8 +39,8 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
     const mockOpts = merged.mock;
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
-    if (mockOpts.invalid) return mockResolvedInvalid(runType, merged, []);
-    return mockResolved(runType, merged, []);
+    if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []);
+    return mockRunType(runType, merged, []);
   }) as MockTypeFn<T>;
 }
 
@@ -69,12 +69,10 @@ const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
 
 /** Shallow merge of the `mock` slot over `base`, so nested pool arrays are replaced when supplied, never merged.
  *  A `hook` seeds `hookCursor` from its `root`. **/
-// oxfmt-ignore
-function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions { // scriptc-allow SC6107
+function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions {
   const optsMock = opts?.mock as Partial<MockOptions> | undefined;
-  // The copy is only read: the merge spreads it into a fresh bag.
-  const result: ResolvedMockOptions = {mock: {...base.mock, ...optsMock}}; // scriptc-allow SC6001
-  const hook = (opts?.hook as MockNodeHook | undefined) ?? base.hook;
+  const result: ResolvedMockOptions = {mock: {...base.mock, ...optsMock}};
+  const hook = opts?.hook ?? base.hook;
   if (hook !== undefined) {
     result.hook = hook;
     result.hookCursor = hook.root;

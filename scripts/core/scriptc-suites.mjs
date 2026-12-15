@@ -159,6 +159,7 @@ const SUITES = [
   {name: 'mocking/mockSeed', noCompile: 1, noRun: 0},
   {name: 'mocking/perElementOptions', noCompile: 0, noRun: 0},
   {name: 'mocking/respectCollectionKeywords', noCompile: 0, noRun: 0},
+  {name: 'mocking/symbolIndexKeys', noCompile: 0, noRun: 1},
   {name: 'features/boundAliases', noCompile: 0, noRun: 0},
   {name: 'features/brand', noCompile: 0, noRun: 2},
   {name: 'features/builderStandIn', noCompile: 0, noRun: 0},
@@ -308,7 +309,7 @@ const FIXED_TUPLES_SUITES = [
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
-  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 156}},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 159}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
@@ -406,6 +407,8 @@ const NO_RUN_TESTS = {
     '=JsonValueFns — prepare / restore round-trip the overridden type nested in a parent',
   ],
   'mocking/mockCreditCard': ['=the mock generator and the validator read the SAME rules object'],
+  // A native object holds string and number keys only, so a mocked symbol key never lands (on main as well).
+  'mocking/symbolIndexKeys': ['=writes its entries under symbol keys'],
   'features/tupleFixedLengthWire': [
     '=a long rest decodes without spreading it into one call',
     '=inside an object, an array and a Map value',

@@ -9,7 +9,7 @@
 import {describe, it, expect} from 'vitest';
 import {mockRunTypeInvalid} from '../../../src/mocking/mockInvalid.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
-import type {RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
+import type {ResolvedMockOptions} from '../../../src/mocking/mockTypes.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
@@ -21,7 +21,7 @@ function rt(node: Partial<RunType>): RunType {
 }
 
 function invalidMock(runType: RunType, invalidLeafProbability: number, extra?: Partial<typeof defaultMockOptions>): unknown {
-  const options: RunTypeMockOptions = {mock: {...defaultMockOptions, ...extra, invalid: true, invalidLeafProbability}};
+  const options: ResolvedMockOptions = {mock: {...defaultMockOptions, ...extra, invalid: true, invalidLeafProbability}};
   return mockRunTypeInvalid(runType, options, []);
 }
 
