@@ -246,6 +246,7 @@ export function deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOn
     );
   }
   const source = data as Record<string, unknown>;
+  // scriptc bug 30 computed-write-class-dispatch: this write makes every class method call in the program dynamic.
   const target = instance as Record<string, unknown>;
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];

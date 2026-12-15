@@ -5,15 +5,15 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report twenty-nine compiler bugs upstream
+# scriptc 0.5.1: report thirty-one compiler bugs upstream
 
 ## Why
 
-Twenty-nine scriptc bugs, each an entry with a `bug` number in
+Thirty-one scriptc bugs, each an entry with a `bug` number in
 `ts-go-runtypes/pkg/target/scriptc_workarounds.json`, with a standalone repro in
-`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-six force workarounds in mion; bug 19 has none,
+`ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. Twenty-seven force workarounds in mion; bug 19 has none,
 mion's emitted code never hits it. Bug 21 has none yet: a `--strict` build of a type holding itself through an array
-fails. Bug 24 has none either: the suites use generic functions, not generic object methods. None is filed upstream
+fails. Bug 24 has none either: the suites use generic functions, not generic object methods. Bug 30 has none: no form of the write avoids it. None is filed upstream
 yet.
 
 ## Task

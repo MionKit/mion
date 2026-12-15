@@ -217,7 +217,9 @@ export const ATOMIC = {
     getExpectedErrors: () => [[{path: [], expected: 'date'}], [{path: [], expected: 'date'}], [{path: [], expected: 'date'}]],
   }),
 
-  enum_mixed: defineValidationCase<Color>({
+  // scriptc bug 16 literal-tuple-slot-cast-unchecked: a typed input lets a non-member value through, and the
+  // binary aborts in the validator. The validators take `unknown`.
+  enum_mixed: defineValidationCase<unknown>({
     title: 'Mixed enum',
     description:
       'An `enum Color {Red, Green="green", Blue=2}` validates its underlying numeric and string values, not the member names.',
@@ -232,47 +234,47 @@ export const ATOMIC = {
     // enum builder doc in src/builders/atomic.ts.
     idDivergent: true,
     validate: () => {
-      return createValidateFn<Color>(undefined, {typedInput: true});
+      return createValidateFn<Color>();
     },
     standardSchema: () => {
       return createStandardSchema<Color>();
     },
     validateDataOnly: () => {
-      return createValidateFn<DataOnly<Color>>(undefined, {typedInput: true});
+      return createValidateFn<DataOnly<Color>>();
     },
     validateSchema: () => {
-      return createValidateFn(RT.enum(Color), {typedInput: true});
+      return createValidateFn(RT.enum(Color));
     },
     deserializeValidate: () => {
-      return deserializeValidate<Color>(undefined, {typedInput: true});
+      return deserializeValidate<Color>();
     },
     validateReflect: () => {
       const v = Color.Red as Color;
-      return createValidateFn(v, {typedInput: true});
+      return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
       const v = Color.Red as Color;
-      return deserializeValidate(v, {typedInput: true});
+      return deserializeValidate(v);
     },
     getValidationErrors: () => {
-      return createGetValidationErrorsFn<Color>(undefined, {typedInput: true});
+      return createGetValidationErrorsFn<Color>();
     },
     getValidationErrorsDataOnly: () => {
-      return createGetValidationErrorsFn<DataOnly<Color>>(undefined, {typedInput: true});
+      return createGetValidationErrorsFn<DataOnly<Color>>();
     },
     getValidationErrorsSchema: () => {
-      return createGetValidationErrorsFn(RT.enum(Color), {typedInput: true});
+      return createGetValidationErrorsFn(RT.enum(Color));
     },
     deserializeGetValidationErrors: () => {
-      return deserializeGetValidationErrors<Color>(undefined, {typedInput: true});
+      return deserializeGetValidationErrors<Color>();
     },
     getValidationErrorsReflect: () => {
       const v = Color.Red as Color;
-      return createGetValidationErrorsFn(v, {typedInput: true});
+      return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
       const v = Color.Red as Color;
-      return deserializeGetValidationErrors(v, {typedInput: true});
+      return deserializeGetValidationErrors(v);
     },
     mockType: () => {
       return createMockDataFn<Color>();
@@ -300,34 +302,36 @@ export const ATOMIC = {
     ],
   }),
 
-  literal_2: defineValidationCase<2>({
+  // scriptc bug 16 literal-tuple-slot-cast-unchecked: a typed input lets a non-member value through, and the
+  // binary aborts in the validator. The validators take `unknown`.
+  literal_2: defineValidationCase<unknown>({
     title: 'Numeric literal',
     description: 'The numeric literal type `2` is matched by strict `===`, so the string "2" fails.',
     validateNotes: 'Strict === equality with the literal value. The string "2" is not the number 2.',
-    validate: () => createValidateFn<2>(undefined, {typedInput: true}),
+    validate: () => createValidateFn<2>(),
     standardSchema: () => createStandardSchema<2>(),
-    validateDataOnly: () => createValidateFn<DataOnly<2>>(undefined, {typedInput: true}),
-    validateSchema: () => createValidateFn(RT.literal(2), {typedInput: true}),
-    deserializeValidate: () => deserializeValidate<2>(undefined, {typedInput: true}),
+    validateDataOnly: () => createValidateFn<DataOnly<2>>(),
+    validateSchema: () => createValidateFn(RT.literal(2)),
+    deserializeValidate: () => deserializeValidate<2>(),
     validateReflect: () => {
       const v = 2 as const;
-      return createValidateFn(v, {typedInput: true});
+      return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
       const v = 2 as const;
-      return deserializeValidate(v, {typedInput: true});
+      return deserializeValidate(v);
     },
-    getValidationErrors: () => createGetValidationErrorsFn<2>(undefined, {typedInput: true}),
-    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<2>>(undefined, {typedInput: true}),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.literal(2), {typedInput: true}),
-    deserializeGetValidationErrors: () => deserializeGetValidationErrors<2>(undefined, {typedInput: true}),
+    getValidationErrors: () => createGetValidationErrorsFn<2>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<2>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.literal(2)),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<2>(),
     getValidationErrorsReflect: () => {
       const v = 2 as const;
-      return createGetValidationErrorsFn(v, {typedInput: true});
+      return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
       const v = 2 as const;
-      return deserializeGetValidationErrors(v, {typedInput: true});
+      return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<2>(),
     mockTypeReflect: () => {
@@ -923,34 +927,36 @@ export const ATOMIC = {
     getSamples: () => ({valid: [], invalid: []}),
   }),
 
-  undefined: defineValidationCase<undefined>({
+  // scriptc bug 31 generic-undefined-cast-drops-null: a typed input turns `null` into `undefined`, so the validator
+  // never sees it. The validators take `unknown`.
+  undefined: defineValidationCase<unknown>({
     title: 'Undefined',
     description: 'A strict `=== undefined` check treats undefined as distinct from null and other falsy values.',
     validateNotes: ['Strict === undefined check. `null`, `0`, `""`, `false`, `{}`, `[]` are all rejected.'],
-    validate: () => createValidateFn<undefined>(undefined, {typedInput: true}),
+    validate: () => createValidateFn<undefined>(),
     standardSchema: () => createStandardSchema<undefined>(),
-    validateDataOnly: () => createValidateFn<DataOnly<undefined>>(undefined, {typedInput: true}),
-    validateSchema: () => createValidateFn(RT.literal(undefined), {typedInput: true}),
-    deserializeValidate: () => deserializeValidate<undefined>(undefined, {typedInput: true}),
+    validateDataOnly: () => createValidateFn<DataOnly<undefined>>(),
+    validateSchema: () => createValidateFn(RT.literal(undefined)),
+    deserializeValidate: () => deserializeValidate<undefined>(),
     validateReflect: () => {
       const v: undefined = undefined;
-      return createValidateFn(v, {typedInput: true});
+      return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
       const v: undefined = undefined;
-      return deserializeValidate(v, {typedInput: true});
+      return deserializeValidate(v);
     },
-    getValidationErrors: () => createGetValidationErrorsFn<undefined>(undefined, {typedInput: true}),
-    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<undefined>>(undefined, {typedInput: true}),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.literal(undefined), {typedInput: true}),
-    deserializeGetValidationErrors: () => deserializeGetValidationErrors<undefined>(undefined, {typedInput: true}),
+    getValidationErrors: () => createGetValidationErrorsFn<undefined>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<undefined>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.literal(undefined)),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<undefined>(),
     getValidationErrorsReflect: () => {
       const v: undefined = undefined;
-      return createGetValidationErrorsFn(v, {typedInput: true});
+      return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
       const v: undefined = undefined;
-      return deserializeGetValidationErrors(v, {typedInput: true});
+      return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<undefined>(),
     mockTypeReflect: () => {
@@ -973,36 +979,38 @@ export const ATOMIC = {
     ],
   }),
 
-  void: defineValidationCase<void>({
+  // scriptc bug 31 generic-undefined-cast-drops-null: a typed input turns `null` into `undefined`, so the validator
+  // never sees it. The validators take `unknown`.
+  void: defineValidationCase<unknown>({
     title: 'Void',
     description: 'The `void` type validates like undefined, accepting undefined and a bare function return but rejecting null.',
     validateNotes: [
       'TS DIVERGENCE: `void` validates like `undefined` — it accepts `undefined` (and a bare `(): void => {}` return) but rejects `null`, unlike a `null | undefined` type.',
     ],
-    validate: () => createValidateFn<void>(undefined, {typedInput: true}),
+    validate: () => createValidateFn<void>(),
     standardSchema: () => createStandardSchema<void>(),
-    validateDataOnly: () => createValidateFn<DataOnly<void>>(undefined, {typedInput: true}),
-    validateSchema: () => createValidateFn(RT.void(), {typedInput: true}),
-    deserializeValidate: () => deserializeValidate<void>(undefined, {typedInput: true}),
+    validateDataOnly: () => createValidateFn<DataOnly<void>>(),
+    validateSchema: () => createValidateFn(RT.void()),
+    deserializeValidate: () => deserializeValidate<void>(),
     validateReflect: () => {
       const v: void = undefined;
-      return createValidateFn(v, {typedInput: true});
+      return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
       const v: void = undefined;
-      return deserializeValidate(v, {typedInput: true});
+      return deserializeValidate(v);
     },
-    getValidationErrors: () => createGetValidationErrorsFn<void>(undefined, {typedInput: true}),
-    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<void>>(undefined, {typedInput: true}),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.void(), {typedInput: true}),
-    deserializeGetValidationErrors: () => deserializeGetValidationErrors<void>(undefined, {typedInput: true}),
+    getValidationErrors: () => createGetValidationErrorsFn<void>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<void>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.void()),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<void>(),
     getValidationErrorsReflect: () => {
       const v: void = undefined;
-      return createGetValidationErrorsFn(v, {typedInput: true});
+      return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
       const v: void = undefined;
-      return deserializeGetValidationErrors(v, {typedInput: true});
+      return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<void>(),
     mockTypeReflect: () => {

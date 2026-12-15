@@ -126,7 +126,8 @@ function expectSameData(message: string, actual: unknown, expected: unknown): vo
 
 /** The mutate encoder writes wire values back into its input, so it gets a loose copy: on scriptc a typed copy
  *  refuses a string written into a bigint or Date slot. **/
-// generated-code typing work, mutate forms: a typed mutate encoder needs its own wire-typed input.
+// generated-code typing work, mutate forms: a typed mutate encoder needs its own wire-typed input. Passing each
+// typed encoder here adapts it dynamically (scriptc bug 29 narrowed-param-adapter).
 // oxfmt-ignore
 function encodeLooseCopy(encode: (value: any) => string | undefined, reference: unknown): string | undefined { // scriptc-allow SC6107
   return encode(deepCloneForRoundTrip(reference));

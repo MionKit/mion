@@ -1,4 +1,10 @@
-import type {GetValidationErrorsFn, RTValidationError, StandardSchemaV1, RTValidationIssue} from '@mionjs/run-types';
+import type {
+  GetValidationErrorsFn,
+  RTStandardSchemaV1,
+  RTValidationError,
+  StandardSchemaV1,
+  RTValidationIssue,
+} from '@mionjs/run-types';
 import type {MockTypeFn} from '@mionjs/run-types/mocking';
 
 /** Thunk that returns the variant's function, OR the `'not-supported'`
@@ -27,14 +33,15 @@ export type Thunk<T> = (() => T) | 'not-supported';
 type AnyValidateFn = (value: unknown) => boolean;
 type ValidateThunk = Thunk<AnyValidateFn>;
 
-/** Standard Schema factory-field thunk. Widened to `StandardSchemaV1<unknown>`
+/** Standard Schema factory-field thunk. Widened to `RTStandardSchemaV1<unknown>`
  *  for the same invariance reason as `AnyValidateFn`: `DataOnly<symbol>` is
  *  `never`, and `StandardSchemaV1<never>` is not assignable to a
- *  `StandardSchemaV1<any>` field. The asserts only read
+ *  `StandardSchemaV1<any>` field. The RT form keeps the layout `createStandardSchema` builds, so a scriptc build
+ *  converts nothing. The asserts only read
  *  `schema['~standard'].validate` (param `unknown`), so the output type never
  *  matters to them; the real per-`T` typing is still checked at the thunk's
  *  `createStandardSchema<T>()` call site. **/
-type AnyStandardSchema = StandardSchemaV1<unknown>;
+type AnyStandardSchema = RTStandardSchemaV1<unknown>;
 type StandardSchemaThunk = Thunk<AnyStandardSchema>;
 
 /** Widened to `=> unknown` because `DataOnly<T>` is checked invariantly across `MockTypeFn<T>` instantiations. **/

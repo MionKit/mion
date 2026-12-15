@@ -186,7 +186,8 @@
     "scope": "scriptc",
     "why": "A checked cast never checks a number literal, in a tuple slot or at the root, so a JSON union index or an enum value no member owns passes the cast and the binary aborts at the throw after the checks. Nothing works around it: mion keeps its wire and code.",
     "guide": "A typed JSON parse of a union with atomic and object members aborts the binary on an invalid union index, where Node throws the parse error.",
-    "pins": ["scripts/core/scriptc-suites.mjs:parse/Atomic"]
+    "sites": ["packages/run-types/test/suites/validation/Atomic.ts"],
+    "pins": ["scripts/core/scriptc-suites.mjs:parse/Atomic", "scripts/core/scriptc-suites.mjs:validation/Atomic"]
   },
   {
     "id": "keyed-write-order",
@@ -288,7 +289,23 @@
     "bug": 29,
     "scope": "scriptc",
     "why": "A function value stored under a call signature with a narrower parameter (`(val?: unknown) => F` as `CreateValidateFn`) runs through an adapter compiled to the dynamic tier. Every public createX factory is built this way, so each keeps a `scriptc-allow SC6107` mark.",
-    "sites": ["packages/run-types/src/createRTFunctions.ts"]
+    "sites": ["packages/run-types/src/createRTFunctions.ts", "packages/run-types/test/util/serializationAsserts.ts"],
+    "pins": ["scripts/core/scriptc-suites.mjs:serialization/Atomic"]
+  },
+  {
+    "id": "computed-write-class-dispatch",
+    "bug": 30,
+    "scope": "scriptc",
+    "why": "A computed-key write on an untyped object anywhere in the program makes every class method call dynamic. `deserializeClass` writes data keys onto a fresh instance, so every `MockRandom` method and each mocking function calling one stays dynamic.",
+    "sites": ["packages/run-types/src/runtypes/classSerializerRegistry.ts"]
+  },
+  {
+    "id": "generic-undefined-cast-drops-null",
+    "bug": 31,
+    "scope": "scriptc",
+    "why": "Inside a generic, a checked conversion to `undefined` or `void` turns `null` into `undefined` instead of refusing it, so a typed validator never sees the wrong value. The validation `undefined` and `void` cases take `unknown` input.",
+    "sites": ["packages/run-types/test/suites/validation/Atomic.ts"],
+    "pins": ["scripts/core/scriptc-suites.mjs:validation/Atomic"]
   },
   {
     "id": "typed-entry-copy",
