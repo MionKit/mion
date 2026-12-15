@@ -59,6 +59,7 @@ const SHAPE_WIDER: Record<string, string> = {
   'discriminated object union': 'a type can not tell an object member from a named class, which may be paired',
   'object union with no tag': 'a type can not tell an object member from a named class, which may be paired',
   'merged prop that sub-wraps': 'a type can not tell an object member from a named class, which may be paired',
+  'colliding union inside an object union': 'a type can not tell an object member from a named class, which may be paired',
 };
 
 // The arm index of a paired union member is a literal in W_ and `number` in JSONShape: a type can not read member order.

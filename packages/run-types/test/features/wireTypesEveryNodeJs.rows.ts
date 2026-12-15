@@ -43,6 +43,9 @@ import {
   type StampMap,
   type StampSet,
   type StampNode,
+  type StampKeyMap,
+  type StampInUnion,
+  type BigOrString,
 } from './wireTypesUnions.rows.ts';
 import {
   otherRows,
@@ -70,6 +73,7 @@ const firstUnknown = [1, 'a'] as unknown;
 
 type TemplateIndex = {id?: string; [key: `x${string}`]: number};
 type UnknownPropUnion = {a: unknown; k: string} | {b: string};
+type UrlOrString = URL | string;
 const droppedKeyUnion = () => [{a: 1, k: 'x'}, {k: 'y'}, {b: 'z'}] as UnknownPropUnion[];
 type AbsentKeyIndex = {id: string; [key: `x${string}`]: undefined; [key: string]: string | undefined};
 
@@ -291,6 +295,20 @@ export const looseWireRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<URL>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<URL>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<UrlOrString>({
+    name: 'URL or string',
+    json: {
+      clone: ['[1,"https://mion.io/"]', '[0,"https://mion.io/"]'],
+      compact: ['[1,"https://mion.io/"]', '[0,"https://mion.io/"]'],
+    },
+    samples: (): UrlOrString[] => [new URL('https://mion.io/'), 'https://mion.io/'],
+    ids: [getRunTypeId<UrlOrString>(), getRunTypeId('x' as UrlOrString)],
+    clone: [createPrepareForJsonFn<UrlOrString>(), createRestoreFromJsonFn<UrlOrString>()],
+    compact: [
+      createPrepareForJsonFn<UrlOrString>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<UrlOrString>(undefined, {strategy: 'compact'}),
     ],
   }),
   row<Temporal.Instant>({
@@ -590,6 +608,22 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'colliding union in a recursive type': [
     createPrepareForJsonFn<StampNode>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<StampNode>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union as a Map key': [
+    createPrepareForJsonFn<StampKeyMap>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampKeyMap>(undefined, {strategy: 'mutate'}),
+  ],
+  'colliding union inside an object union': [
+    createPrepareForJsonFn<StampInUnion>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampInUnion>(undefined, {strategy: 'mutate'}),
+  ],
+  'bigint or string': [
+    createPrepareForJsonFn<BigOrString>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<BigOrString>(undefined, {strategy: 'mutate'}),
+  ],
+  'URL or string': [
+    createPrepareForJsonFn<UrlOrString>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<UrlOrString>(undefined, {strategy: 'mutate'}),
   ],
   'fixed tuple': [
     createPrepareForJsonFn<FixedTuple>(undefined, {strategy: 'mutate'}),
