@@ -198,7 +198,19 @@ function assertionsUnions() {
   // A union read inside its own merged prop writes an object there, so the Date candidate stays bare.
   type SelfOrStamp = {a: SelfOrStamp} | {a: Date};
   type _selfCandidate = Expect<Equals<Extract<Extract<JSONShape<SelfOrStamp>, {a: unknown}>['a'], [number, string]>, never>>;
+  // An array item may be a named class, which Go pairs beside another array: both wires join, as for a class arm.
+  type _itemMaybeClass = Expect<
+    Equals<JSONShape<{n: string}[] | string[]>, {n: string}[] | string[] | [number, {n: string}[]] | [number, string[]]>
+  >;
+  type _propItemMaybeClass = Expect<
+    Equals<
+      Extract<JSONShape<{a: {n: string}[]} | {a: string[]}>, {a: unknown}>['a'],
+      {n: string}[] | string[] | [number, {n: string}[]] | [number, string[]]
+    >
+  >;
   return [] as unknown as [
+    _itemMaybeClass,
+    _propItemMaybeClass,
     _litUnion,
     _mixedNatural,
     _nullable,
