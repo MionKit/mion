@@ -222,7 +222,7 @@
     "bug": 30,
     "scope": "all",
     "why": "A computed-key write into an object typed by a cast (`(x as Record<string, unknown>)[key] = v`) anywhere in the program makes every class method call dynamic; a declared record, a typed record or a Map does not. The class rebuild was one such write: class decode now writes each declared property by name in the generated code. Other runtime writes remain, so class methods stay dynamic for now.",
-    "sites": ["packages/run-types/src/runtypes/classSerializerRegistry.ts", "packages/run-types/src/runtypes/entryTuple.ts"]
+    "sites": ["packages/run-types/src/runtypes/entryTuple.ts"]
   },
   {
     "id": "typed-entry-copy",
