@@ -47,9 +47,3 @@ func compactUnionMemberTransforms(resolved *reflection.RunType, ctx *EmitContext
 	}
 	return false
 }
-
-// buildCompactFlatLayout is the compact layout: the positional merged array spans every member's props, so encode
-// never picks a member.
-func buildCompactFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
-	return buildFlatLayoutForm(rt, ctx, wireCompact, true)
-}

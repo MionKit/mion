@@ -236,7 +236,7 @@ func TestPureAtomicUnion_StaysCompiledAway(t *testing.T) {
 	}
 }
 
-// TestCompactUnionLayout pins the compact member-transform verdict beside buildCompactFlatLayout's layout: a member
+// TestCompactUnionLayout pins the compact member-transform verdict beside the compact layout: a member
 // that transforms is paired only when another member writes the same JSON kind.
 func TestCompactUnionLayout(t *testing.T) {
 	cases := []struct {
@@ -261,7 +261,7 @@ func TestCompactUnionLayout(t *testing.T) {
 			if got := compactUnionMembersTransform(refTable["uni"], ctx, map[string]struct{}{}); got != row.want {
 				t.Errorf("compactUnionMembersTransform = %v, want %v", got, row.want)
 			}
-			layout := buildCompactFlatLayout(refTable["uni"], ctx)
+			layout := wireUnionOf(refTable["uni"], ctx, wireCompact)
 			if layout.PositionalMerged != row.wantPositional || layout.NeedsDiscriminator != row.wantWrapper {
 				t.Errorf("layout PositionalMerged = %v, paired = %v; want %v, %v",
 					layout.PositionalMerged, layout.NeedsDiscriminator, row.wantPositional, row.wantWrapper)
@@ -350,10 +350,10 @@ func (fixture *unionFixture) union(memberIDs ...string) protocol.Dump {
 	return protocol.Dump{RunTypes: fixture.nodes}
 }
 
-// compactLayout is buildCompactFlatLayout over a fixture's `uni` node.
+// compactLayout is the compact wire layout over a fixture's `uni` node.
 func compactLayout(t *testing.T, dump protocol.Dump) FlatLayout {
 	ctx := layoutCtx(t, dump.RunTypes)
-	return buildCompactFlatLayout(ctx.walker.RefTable["uni"], ctx)
+	return wireUnionOf(ctx.walker.RefTable["uni"], ctx, wireCompact)
 }
 
 // compactUnionEntry renders the union entry of family with the JS quotes unescaped.

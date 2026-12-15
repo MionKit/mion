@@ -864,7 +864,7 @@ func emitUnionPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 }
 
 // emitUnionPrepareForJsonCloneLayout is the encode body over a caller-built
-// layout — compact widens the envelope rule first (buildCompactFlatLayout).
+// layout — compact widens the envelope rule first.
 func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Code: "", Type: CodeS}
