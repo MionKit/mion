@@ -304,26 +304,26 @@ const FIXED_TUPLES_SUITES = [
 // plainBuild: true skips the strict build and its pin.
 // untypedPlain: true runs every test on the plain pass too, its validators taking `unknown` input (untypeValidatorInput).
 const STRICT_SCRIPTC_SUITES = [
-  {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, untypedPlain: true, plain: {noCompile: 0, noRun: 82}, strictDiagnostics: {SC6001: 31, SC6101: 2, SC6107: 272}}, // narrowed-param-adapter, computed-write-class-dispatch, literal-tuple-slot-cast-unchecked, generic-undefined-cast-drops-null; generated-code typing work: injected id tuples
+  {name: 'validation/Atomic', noCompile: 0, noRun: 74, nonStrict: 24, untypedPlain: true, plain: {noCompile: 0, noRun: 82}, strictDiagnostics: {SC6001: 24, SC6101: 2, SC6107: 276}}, // narrowed-param-adapter, computed-write-class-dispatch, literal-tuple-slot-cast-unchecked, generic-undefined-cast-drops-null; generated-code typing work: injected id tuples
   {name: 'parse/Atomic', noCompile: 1, noRun: 0, nonStrict: 2, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6107: 5}}, // tuple-branded-string-members, literal-tuple-slot-cast-unchecked; generated-code typing work: untyped validators
   {name: 'serialization/Atomic', noCompile: 3, noRun: 3, nonStrict: 75, plain: {noCompile: 3, noRun: 3}, strictDiagnostics: {SC6107: 12}}, // widened-return-adapter, narrowed-param-adapter
   {name: 'cloning/Atomic', noCompile: 0, noRun: 0, nonStrict: 4, plain: {noCompile: 0, noRun: 0}, strictDiagnostics: {SC6107: 4}}, // never-forwarded-by-generic, undefined-optional-callback-adapter
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
-  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
-  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 159}},
+  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 3}},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 156}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
-  {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
+  {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 3}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
-  {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
-  {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
+  {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 1}},
+  {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 1}},
   // Index signature items keep the shared uniqueItems helpers, on the dynamic tier by design.
-  {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 12}},
+  {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 9}},
   // Its pin is only the test's own template-keyed records, which scriptc refuses; every generated fn is typed.
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0, strictDiagnostics: {SC2004: 9, SC2006: 2, SC2009: 9}}, // template-keyed-record
-  // Pin: 6 in the native runner, 2 per decoded row (typed restore of untyped JSON), the `object` row's own values.
+  // Pin: 3 in the native runner, 2 per decoded row (typed restore of untyped JSON), the `object` row's own values.
   // Plus untyped emitter code: index signature by a Date prop; recursive array, index signature, union holding undefined.
   // 66 on main: the index signature by a Date prop row wrote its number | Date values as index pairs, 2 more.
-  {name: 'features/wireTypesEveryNode', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 5, SC6107: 64}},
+  {name: 'features/wireTypesEveryNode', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 5, SC6107: 61}},
   // Its pin is the compact wire of a tree, a tuple holding itself through an array, which scriptc refuses.
   {name: 'features/wireTypesTree', noCompile: 0, noRun: 0, strictDiagnostics: {SC2009: 4, SC2004: 2}}, // recursive-tuple-through-array
   // Its pin is the native runner's expects and the class registry's error path; each class adds a branch to untyped
@@ -332,8 +332,8 @@ const STRICT_SCRIPTC_SUITES = [
   // shape error out of the entry.
   // Raised from 9 with the owner's approval: its new union rows already fail the same way on main (per-row counts
   // in the PR that added them). The generated-code typing work brings it back down.
-  {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 4, SC6107: 41}},
-  // Its pin, by cause, measured row by row: 8 for the native runner and the round trip over unknown values, as in
+  {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 4, SC6107: 38}},
+  // Its pin, by cause, measured row by row: 5 for the native runner and the round trip over unknown values, as in
   // every wire suite; +2 per row holding a colliding union (Date | string, bigint | string), the generated restore
   // entry's (v: unknown) cast into the union wire (dyn.adoptable), 11 rows; 34 for the untyped code the emitters
   // still write for an object union (tagged 6, untagged 6, sub-wrapped 8, next to null 4, a colliding union inside 4,
@@ -341,10 +341,10 @@ const STRICT_SCRIPTC_SUITES = [
   // (3 + 3 + 3 + 4 with their collisions). A union that writes bare, and the record of a colliding union, add 0.
   // Raised from 77 with the owner's approval: its new union rows already fail the same way on main (per-row counts
   // in the PR that added them). The generated-code typing work brings it back down.
-  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 2, SC6107: 118}},
+  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 2, SC6107: 115}},
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // entry the encoders still take for a Map keyed by a union (clone and compact).
-  {name: 'features/wireTypesOthers', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 28}},
+  {name: 'features/wireTypesOthers', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 25}},
   // Its whole-value expects box, so a strict pin would grow with each case.
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
 ];
