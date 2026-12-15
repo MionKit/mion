@@ -310,6 +310,8 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parse, [dateIdx, 'not-a-date'], 'date');
     expectValidationError(parse, [bigintIdx, 'not-a-bigint'], 'bigint');
     expectValidationError(parse, 'not-it', 'union');
+    // a pair is exactly two items, on every target
+    expectValidationError(parse, [dateIdx, '2026-01-01T00:00:00.000Z', 'extra'], 'union');
   });
 
   it('mixed atomic + object union Date | User | bigint pairs every member (reflection)', () => {

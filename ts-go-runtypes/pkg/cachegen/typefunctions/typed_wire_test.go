@@ -734,12 +734,12 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 			"const r0: T_ma = {k:om0.k,x:ctxFn0(v,om0)};return r0;",
 		}},
 		{"uc", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
-			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {",
-			"if (v[0] === 1) {const el1 = v[1];if (typeof el1 !== 'string')",
+			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
+			"if (v[0] === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];if (typeof el1 !== 'string')",
 		}},
 		{"uc", "rjs", RestoreFromJsonCloneEmitter{}, []string{
-			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {",
-			"if (v[0] === 1) {const el1 = v[1];return el1;}",
+			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
+			"if (v[0] === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];return el1;}",
 		}},
 	} {
 		t.Run(tc.union+"/"+tc.tag, func(t *testing.T) {
@@ -1042,8 +1042,8 @@ func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
 		emitter Emitter
 		want    string
 	}{
-		{"rjs", RestoreFromJsonCloneEmitter{}, "if (v[0] === 0) {return undefined;}"},
-		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if (v[0] === 0) {ur0 = undefined; break ul0;}"},
+		{"rjs", RestoreFromJsonCloneEmitter{}, "if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));return undefined;}"},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));ur0 = undefined; break ul0;}"},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["u"], tc.tag, tc.emitter, refs)
