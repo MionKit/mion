@@ -67,6 +67,10 @@ type JSONShapeSeen<M, Seen extends unknown[]> = Seen extends [infer H, ...infer 
     : JSONShapeSeen<M, R>
   : false;
 
+/** `object`, `{}` or another object type with no keys. `object extends M` would also take any object whose keys are
+ *  all optional. **/
+type JSONShapeBroadObject<M> = M extends object ? ([keyof M] extends [never] ? true : false) : false;
+
 /** An object with no keys: it extends a Pick of only optional keys or an index signature. **/
 type JSONShapeNoKeys = Record<never, never>;
 
@@ -77,7 +81,7 @@ type JSONShapeIsIndexKey<K> = K extends symbol ? false : JSONShapeNoKeys extends
 type JSONShapeMerges<M> = M extends readonly unknown[] | JSONShapeStringNative | ReadonlyMap<any, any> | ReadonlySet<any>
   ? false
   : M extends object
-    ? object extends M
+    ? JSONShapeBroadObject<M> extends true
       ? false
       : true extends (keyof M extends infer K ? (K extends keyof M ? JSONShapeIsIndexKey<K> : never) : never)
         ? false
@@ -110,7 +114,7 @@ type JSONShapeMemberCompat<M, Seen extends unknown[], Opt extends boolean = fals
       ? true
       : M extends JSONShapeStringNative | ReadonlyMap<any, any> | ReadonlySet<any>
         ? false
-        : object extends M
+        : JSONShapeBroadObject<M> extends true
           ? true
           : JSONShapeSeen<M, Seen> extends true
             ? true
@@ -156,18 +160,20 @@ type JSONShapeArraySlot<V, Depth extends number> = undefined extends V
 type JSONShapeHas<J, C> = [Extract<J, C>] extends [never] ? false : true;
 
 /** Type twin of firstFreeAbsentMarker (absent_marker.go): the first of `0`, `null`, `false` the slot's members' wire cannot be. **/
-type JSONShapeMarker<J> = object extends J
-  ? null // unknown / {} / object — can be all three
-  :
-      | (JSONShapeHas<J, number> extends false
-          ? 0
-          : JSONShapeHas<J, null> extends false
-            ? null
-            : JSONShapeHas<J, boolean> extends false
-              ? false
-              : null)
-      // a named class may have a serializer, so Go answers `null` for it; a type cannot tell it from an object literal
-      | (JSONShapeHas<J, object> extends true ? null : never);
+type JSONShapeMarker<J> = unknown extends J
+  ? null
+  : true extends JSONShapeBroadObject<J>
+    ? null // unknown / {} / object — can be all three
+    :
+        | (JSONShapeHas<J, number> extends false
+            ? 0
+            : JSONShapeHas<J, null> extends false
+              ? null
+              : JSONShapeHas<J, boolean> extends false
+                ? false
+                : null)
+        // a named class may have a serializer, so Go answers `null` for it; a type cannot tell it from an object literal
+        | (JSONShapeHas<J, object> extends true ? null : never);
 
 /** A missing optional tuple slot travels as its absent marker; the marker reads its members one by one, like the Go side. **/
 type JSONShapeOptionalSlot<V, Depth extends number> =
@@ -226,7 +232,7 @@ type JSONShapeKinds<M> = unknown extends M
             : M extends readonly unknown[] | ReadonlyMap<any, any> | ReadonlySet<any>
               ? 'a'
               : M extends object
-                ? object extends M
+                ? JSONShapeBroadObject<M> extends true
                   ? 'a' | 'o'
                   : 'o'
                 : never;
@@ -521,7 +527,7 @@ type JSONShapeLadder<T, Depth extends number> =
             ? JSONShapeItem<E, Depth>[] // structurally-branded array — element wire, brand gone
             : never // unreachable — gate guarantees an array
         : T extends object
-          ? object extends T
+          ? JSONShapeBroadObject<T> extends true
             ? T // broad object / {} — keep
             : JSONShapeObject<T, Depth>
           : T;

@@ -213,6 +213,9 @@ function assertionsUnions() {
 
 // ── Objects: modifiers survive, non-data members drop, brands widen ──
 function assertionsObjectsAndBrands() {
+  // An object whose keys are all optional is still mapped, not kept as a broad object.
+  type _allOptional = Expect<Equals<JSONShape<{at?: Date; n?: bigint}>, {at?: string; n?: string}>>;
+  type _allOptionalBroad = Expect<Equals<JSONShape<{}>, {}>>;
   interface Order {
     readonly id: string;
     total: bigint;
