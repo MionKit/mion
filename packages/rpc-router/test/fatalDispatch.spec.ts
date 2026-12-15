@@ -32,7 +32,7 @@ const mion = createMionRouter();
 
 type RawRequest = {headers: MionHeaders; body: string};
 
-/** a union return travels as its `[index, value]` envelope once serialized */
+/** a returned error is a class beside other union members, so it travels as an `[index, value]` pair */
 const unwrap = (value: unknown): AnyRpcError => (Array.isArray(value) ? value[1] : value) as AnyRpcError;
 const unwrapValue = (value: unknown): unknown => (Array.isArray(value) ? value[1] : value);
 

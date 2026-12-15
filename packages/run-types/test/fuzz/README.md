@@ -404,7 +404,7 @@ vulnerability dictionary.
   every kind has attacks. To add an attack, add one row.
 - `positions.ts` — walks a generated type next to the PARSED JSON tree of a
   valid value (Date is a string there, a Map an array of pairs, a union member
-  sits in its `[index, value]` envelope) and yields every position with the
+  sits bare, or in its `[index, value]` envelope where two members collide) and yields every position with the
   kind that picks its attacks. Positions under a union or `any` carry
   `underCatchAll`, which downgrades `'reject'` to `'any'` (a sibling arm may
   legitimately accept).
