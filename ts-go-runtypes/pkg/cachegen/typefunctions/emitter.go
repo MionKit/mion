@@ -84,8 +84,9 @@ type EmitContext struct {
 	formatNode *reflection.RunType
 	// unionKindsInProgress holds the unions jsonKindsOf is laying out, so a recursive one reads its assumed kinds.
 	unionKindsInProgress map[string]*unionKindsAssumption
-	// unionKindsCycleReads counts the reads of an in-progress union, so a result that took none can be memoized.
-	unionKindsCycleReads int
+	// unionKindsOuterRead is the lowest nesting depth of an in-progress union read since unionKindsOf reset it, so a
+	// nested result that read only unions at its own depth or deeper (itself included) can be memoized.
+	unionKindsOuterRead int
 }
 
 func (ctx *EmitContext) emitFormat(rt *reflection.RunType, emit func() string) string {

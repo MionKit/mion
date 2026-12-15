@@ -140,7 +140,7 @@ func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm
 	if ctx.unionKindsInProgress == nil {
 		ctx.unionKindsInProgress = map[string]*unionKindsAssumption{}
 	}
-	assumption := &unionKindsAssumption{}
+	assumption := &unionKindsAssumption{depth: len(ctx.unionKindsInProgress)}
 	ctx.unionKindsInProgress[key] = assumption
 	defer delete(ctx.unionKindsInProgress, key)
 	// A recursive union starts from no kinds and re-lays out until the kinds it reads of itself are the kinds it
@@ -158,10 +158,12 @@ func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm
 	return buildFlatLayoutOnce(rt, ctx, form, false)
 }
 
-// unionKindsAssumption is the kinds a union being laid out reads of itself, and whether it read them.
+// unionKindsAssumption is the kinds a union being laid out reads of itself, whether it read them, and how many
+// unions were already being laid out around it.
 type unionKindsAssumption struct {
 	kinds jsonKinds
 	read  bool
+	depth int
 }
 
 // maxUnionKindsPasses bounds the fixpoint: each pass moves the assumption, among at most 2^6 kind sets.

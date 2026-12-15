@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -167,7 +168,7 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 	case wireUnion:
 		// A union met again inside its own layout reads the kinds assumed for it (buildFlatLayoutForm's fixpoint).
 		if assumption := ctx.unionKindsInProgress[unionLayoutKey(rt, form)]; assumption != nil {
-			ctx.unionKindsCycleReads++
+			ctx.unionKindsOuterRead = min(ctx.unionKindsOuterRead, assumption.depth)
 			assumption.read = true
 			return assumption.kinds
 		}
@@ -179,8 +180,8 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 	return 0
 }
 
-// unionKindsOf memoizes per walk a result that read no union still being laid out, which reads as every kind
-// there; without that, nested unions are laid out again per merged prop at every level.
+// unionKindsOf memoizes per walk a result that read no union laid out outside it (those read an assumption that
+// may still move); without that, nested unions are laid out again per merged prop at every level.
 func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	key := wireObjectKey{rt, form}
 	if ctx.walker != nil {
@@ -188,9 +189,12 @@ func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonK
 			return kinds
 		}
 	}
-	topLevel, cycleReads := len(ctx.unionKindsInProgress) == 0, ctx.unionKindsCycleReads
+	depth, outerRead := len(ctx.unionKindsInProgress), ctx.unionKindsOuterRead
+	ctx.unionKindsOuterRead = math.MaxInt
 	kinds := buildFlatLayoutForm(rt, ctx, form, false).WireKinds
-	if ctx.walker != nil && (topLevel || ctx.unionKindsCycleReads == cycleReads) {
+	ownReadsOnly := ctx.unionKindsOuterRead >= depth
+	ctx.unionKindsOuterRead = min(outerRead, ctx.unionKindsOuterRead)
+	if ctx.walker != nil && ownReadsOnly {
 		if ctx.walker.unionKinds == nil {
 			ctx.walker.unionKinds = map[wireObjectKey]jsonKinds{}
 		}
