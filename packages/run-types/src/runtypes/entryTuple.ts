@@ -72,7 +72,7 @@ const RUN_TYPE_FIELD_KEYS = [
 export type RunTypeRowRecord = Pick<RunType, (typeof RUN_TYPE_FIELD_KEYS)[number]>;
 
 // The ref-bearing RunType fields, in the wire order of a bundle `rels` row.
-// ⚠️ MUST match Go's runtype.renderRelations (pkg/cachegen/runtype/module.go).
+// ⚠️ MUST match Go's runtype.relationSlots (pkg/cachegen/runtype/module.go).
 // child/children lead — the most common fields — so the typical relRow is one or two slots long; the fields NOT
 // here (classType, literal, formatAnnotation) are JS expressions handled by the residual bundle ini.
 const RUN_TYPE_REL_KEYS = [
@@ -92,30 +92,11 @@ const RUN_TYPE_REL_KEYS = [
   'extends',
 ] as const;
 
-// Parallel to RUN_TYPE_REL_KEYS: true = the slot holds an ARRAY of relation targets, false = a single target.
-const RUN_TYPE_REL_IS_ARRAY = [
-  false, // child
-  true, // children
-  false, // index
-  false, // return
-  false, // indexType
-  true, // parameters
-  true, // safeUnionChildren
-  true, // unionDiscriminators
-  true, // typeMeta
-  true, // typeArguments
-  true, // arguments
-  true, // extendsArguments
-  true, // implements
-  true, // extends
-] as const;
-
 /** One relation target inside a bundle `rels` row: a row INDEX (number), a foreign id (string — a ref whose
  *  target is not a bundle row), or an inline non-ref RunType (object). **/
 type RunTypeRel = number | string | object;
 
-/** A bundle `rels` row — parallel by index to `rows`, and by slot to RUN_TYPE_REL_KEYS / RUN_TYPE_REL_IS_ARRAY.
- *  A slot is undefined when it carries no relation, and a whole row is undefined for a leaf node. **/
+/** Parallel by index to `rows`, by slot to RUN_TYPE_REL_KEYS; undefined slot = no relation, undefined row = leaf. **/
 export type RunTypeRelRow = readonly (RunTypeRel | readonly RunTypeRel[] | undefined)[];
 
 /** A standalone per-node runtype module (kind 0, `moduleMode: 'allModules'` only): the shared head plus a bundle
@@ -353,7 +334,7 @@ void _pinMissingHead;
 // oxfmt-ignore
 function tupleToRecord<R extends object>(keys: readonly string[], tuple: readonly unknown[]): R { // scriptc-allow SC6107
   const record: Record<string, unknown> = {};
-  // scriptc bug 30, computed-write-class-dispatch: scriptc attributes its shared dynamic key helpers to this write.
+  // scriptc reports its shared untyped-object helpers at the first write that uses them: this one.
   for (let index = 0; index < keys.length; index++) record[keys[index]] = tuple[index]; // scriptc-allow SC6107
   return record as R;
 }
@@ -602,11 +583,27 @@ function wireBundleRelations(utils: RTUtils, bundle: unknown): void { // scriptc
     if (!relRow) continue; // leaf row: no relations
     const runType = byIndex[i];
     if (!runType) continue;
-    const target = runType as unknown as Record<string, unknown>;
     for (let slot = 0; slot < RUN_TYPE_REL_KEYS.length; slot++) {
       const value = relAt(relRow, slot);
       if (value === undefined) continue;
-      target[RUN_TYPE_REL_KEYS[slot]] = RUN_TYPE_REL_IS_ARRAY[slot] ? (value as readonly unknown[]).map(resolve) : resolve(value);
+      // Named, as a computed key makes every scriptc class method dynamic (computed-write-class-dispatch).
+      // Case N is RUN_TYPE_REL_KEYS slot N; each cast sits in its own case because scriptc checks it at runtime.
+      switch (slot) {
+        case 0: runType.child = resolve(value) as RunType; break;
+        case 1: runType.children = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 2: runType.index = resolve(value) as RunType; break;
+        case 3: runType.return = resolve(value) as RunType; break;
+        case 4: runType.indexType = resolve(value) as RunType; break;
+        case 5: runType.parameters = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 6: runType.safeUnionChildren = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 7: runType.unionDiscriminators = (value as readonly unknown[]).map(resolve); break;
+        case 8: runType.typeMeta = (value as readonly unknown[]).map(resolve); break;
+        case 9: runType.typeArguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 10: runType.arguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 11: runType.extendsArguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 12: runType.implements = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 13: runType.extends = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+      }
     }
   }
 }
@@ -682,10 +679,9 @@ function registerTuple(utils: RTUtils, entry: unknown): boolean { // scriptc-all
 }
 
 // Ref slots start undefined until an ini patches them (the bundle footer, or the per-node ini under allModules).
-// Fields copied by name: a native compiler cannot spread a record read through an index signature.
-// oxfmt-ignore
-function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType { // scriptc-allow SC6107
-  const runType = {
+// Every field written by name (computed-write-class-dispatch); row fields in wire order.
+function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType {
+  return {
     child: undefined,
     index: undefined,
     return: undefined,
@@ -701,10 +697,31 @@ function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType { // scriptc-
     implements: undefined,
     extends: undefined,
     classType: undefined,
-  } as unknown as Record<string, unknown>;
-  const fields = record as unknown as Record<string, unknown>;
-  for (const field of RUN_TYPE_FIELD_KEYS) runType[field] = fields[field];
-  return runType as unknown as RunType;
+    id: record.id,
+    kind: record.kind,
+    subKind: record.subKind,
+    typeName: record.typeName,
+    name: record.name,
+    literal: record.literal,
+    optional: record.optional,
+    readonly: record.readonly,
+    isAbstract: record.isAbstract,
+    isStatic: record.isStatic,
+    visibility: record.visibility,
+    isSafeName: record.isSafeName,
+    position: record.position,
+    isCircular: record.isCircular,
+    flags: record.flags,
+    description: record.description,
+    defaultVal: record.defaultVal,
+    enumVal: record.enumVal,
+    values: record.values,
+    notSupported: record.notSupported,
+    nonEnumerable: record.nonEnumerable,
+    jsonMaxBytes: record.jsonMaxBytes,
+    absent: record.absent,
+    fixedWire: record.fixedWire,
+  };
 }
 
 // A per-node module (allModules). Re-registration is skipped so a footer-patched entry is never reset.

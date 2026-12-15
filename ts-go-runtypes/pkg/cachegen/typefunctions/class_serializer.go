@@ -216,7 +216,7 @@ func structuralUnlessSerialize(csVar string, structural string) string {
 }
 
 // classRebuild rebinds v to the class instance.
-// Named writes only: scriptc 0.5.1 makes a computed-key write a dynamic call of every class method in the program (bug 30).
+// Named writes only: a computed-key write makes every scriptc class method dynamic (computed-write-class-dispatch).
 func classRebuild(rt *reflection.RunType, ctx *EmitContext, csVar string, v string) string {
 	instance := ctx.NextLocalVar("ci")
 	var body strings.Builder

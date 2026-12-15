@@ -85,12 +85,8 @@ export function instantiateRunTypes(tuples: Record<string, EntryTuple>): Record<
   return registered;
 }
 
-// Relation-slot order + single/array split — duplicated from
-// RUN_TYPE_REL_KEYS / RUN_TYPE_REL_IS_ARRAY in
-// packages/run-types/src/runtypes/entryTuple.ts (kept local so this test
-// helper doesn't drag the whole mion type graph into the devtools
-// typecheck). Mirrors Go's runtype.renderRelations; the tests that walk the
-// reflected graph catch any drift.
+// Copy of RUN_TYPE_REL_KEYS + wireBundleRelations (run-types/src/runtypes/entryTuple.ts) and Go's relationSlots.
+// Kept local so the devtools typecheck skips the mion type graph; the tests walking the reflected graph catch drift.
 const REL_KEYS = [
   'child',
   'children',

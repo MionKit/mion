@@ -19,12 +19,10 @@ const K = RunTypeKind;
 
 const kindOf = (node: RunType): number => node.kind as number;
 
-// A corruptible position in the mocked value. `parent` / `key` are undefined for the root, which has no container
-// to mutate, so corrupting it replaces the value wholesale. `depth` is the value-nesting level (root = 0).
+// A corruptible position in the mocked value: `path` is the keys from the root, `depth` its length (root = 0).
 // `isLeaf` is true for a non-descended position: a primitive, or an opaque native (Date / Map / Set / RegExp / typed array).
 export interface Target {
-  parent: Record<string | number, unknown> | undefined;
-  key: string | number | undefined;
+  path: readonly (string | number)[];
   node: RunType | undefined;
   value: unknown;
   depth: number;
@@ -194,26 +192,18 @@ export function negativeFor(node: RunType | undefined, value: unknown, random: M
 // Co-walk `value` with its node, recording EVERY position as a corruption target tagged with its depth.
 // Each target keeps its ORIGINAL node, which may be a union, so negativeFor can pick a value outside it.
 // Containers are descended with their union-resolved node so children map to the in-play arm.
-function collect(
-  value: unknown,
-  node: RunType | undefined,
-  parent: Record<string | number, unknown> | undefined,
-  key: string | number | undefined,
-  depth: number,
-  out: Target[]
-): void {
+function collect(value: unknown, node: RunType | undefined, path: readonly (string | number)[], out: Target[]): void {
   const leaf = !isContainer(value);
-  out.push({parent, key, node, value, depth, isLeaf: leaf});
+  out.push({path, node, value, depth: path.length, isLeaf: leaf});
   if (leaf) return;
   const resolved = memberForValue(node, value);
   if (Array.isArray(value)) {
-    const arr = value as unknown as Record<string | number, unknown>;
-    value.forEach((child, index) => collect(child, elemNodeAt(resolved, index), arr, index, depth + 1, out));
+    value.forEach((child, index) => collect(child, elemNodeAt(resolved, index), [...path, index], out));
     return;
   }
   const container = value as Record<string, unknown>;
   for (const childKey of Object.keys(container)) {
-    collect(container[childKey], propChildNode(resolved, childKey), container, childKey, depth + 1, out);
+    collect(container[childKey], propChildNode(resolved, childKey), [...path, childKey], out);
   }
 }
 
@@ -221,7 +211,7 @@ function collect(
 // Exported for the tests asserting the selection distribution over depths (mockInvalidDistribution.test.ts).
 export function collectInvalidTargets(root: unknown, rootNode: RunType | undefined): Target[] {
   const out: Target[] = [];
-  collect(root, rootNode, undefined, undefined, 0, out);
+  collect(root, rootNode, [], out);
   return out;
 }
 
@@ -253,7 +243,7 @@ export function chooseInvalidTarget(
 ): Target | undefined {
   const corruptible = targets.filter(canCorrupt);
   if (corruptible.length === 0) return undefined;
-  const root = corruptible.find((target) => target.parent === undefined);
+  const root = corruptible.find((target) => target.path.length === 0);
 
   if (invalidLeafProbability >= 1) {
     const leaves = corruptible.filter((target) => target.isLeaf);
@@ -281,10 +271,8 @@ export function chooseInvalidTarget(
   return corruptible[corruptible.length - 1];
 }
 
-// injectInvalid corrupts ONE position of `root` so the value fails validation.
-// Corrupting the root replaces the whole value (returned); any other position mutates its parent in place.
-// When nothing is corruptible it falls back to replacing the root wholesale.
-function injectInvalid(
+// injectInvalid corrupts ONE position so the value fails validation; it copies the path and never mutates `root`.
+export function injectInvalid(
   root: unknown,
   rootNode: RunType | undefined,
   invalidLeafProbability: number,
@@ -292,9 +280,27 @@ function injectInvalid(
 ): unknown {
   const targets = collectInvalidTargets(root, rootNode);
   const chosen = chooseInvalidTarget(targets, invalidLeafProbability, random);
-  if (!chosen || chosen.parent === undefined) return negativeFor(rootNode, root, random);
-  chosen.parent[chosen.key as string | number] = negativeFor(chosen.node, chosen.value, random);
-  return root;
+  if (!chosen || chosen.path.length === 0) return negativeFor(rootNode, root, random);
+  return replaceAt(root, chosen.path, 0, negativeFor(chosen.node, chosen.value, random));
+}
+
+// Copies the path into literals built here, as mocks hold plain objects only.
+// A computed write into the mocked tree makes every scriptc class method dynamic (computed-write-class-dispatch).
+function replaceAt(value: unknown, path: readonly (string | number)[], at: number, replacement: unknown): unknown {
+  if (at === path.length) return replacement;
+  const key = path[at];
+  if (Array.isArray(value)) {
+    const list = value as readonly unknown[];
+    const items: unknown[] = [];
+    for (let index = 0; index < list.length; index++) {
+      items.push(index === key ? replaceAt(list[index], path, at + 1, replacement) : list[index]);
+    }
+    return items;
+  }
+  const source = value as Record<string, unknown>;
+  const copy: Record<string, unknown> = {...source};
+  copy[key as string] = replaceAt(source[key as string], path, at + 1, replacement);
+  return copy;
 }
 
 // mockRunTypeInvalid is the `invalid` counterpart of mockRunType: a fresh valid mock with one position corrupted.

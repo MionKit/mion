@@ -248,14 +248,10 @@ func writeFooter(buffer *strings.Builder, runType *reflection.RunType) {
 	writeExpressionSpecials(buffer, name, runType)
 }
 
-// relationSlots builds the index-based relation row for one bundle node: every ref target renders as its ROW
-// INDEX (a bare integer), an inline JS literal for a non-ref child, or the quoted id for a ref absent from the
-// bundle (the runtime falls back to a registry lookup). Trailing holes are trimmed; none left means a leaf with no
-// relations, so the caller emits a bundle-level hole. The slot order below MUST stay in lockstep with
-// RUN_TYPE_REL_KEYS / RUN_TYPE_REL_IS_ARRAY in packages/run-types/src/runtypes/entryTuple.ts; child/children
-// lead because they are by far the most common, keeping the usual row one or two slots long.
-// classType / formatAnnotation / footer literals are NOT here: they are JS expressions the residual footer
-// writes (writeBundleSpecials).
+// relationSlots builds one bundle node's relation row (encoding: relRef); an empty row is a leaf, a bundle-level hole.
+// Slot order MUST match RUN_TYPE_REL_KEYS and wireBundleRelations in packages/run-types/src/runtypes/entryTuple.ts.
+// child/children lead as the most common, keeping the usual row one or two slots long.
+// classType / formatAnnotation / footer literals are JS expressions the residual footer writes (writeBundleSpecials).
 func relationSlots(runType *reflection.RunType, indexOf map[string]int) []string {
 	slots := []string{
 		relRef(runType.Child, indexOf),                // 0 child
