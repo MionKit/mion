@@ -133,9 +133,9 @@ export interface MockNodeContext {
 /** Call-time options are typed loosely so the return type stays structurally stable across `T`. **/
 export type MockTypeFn<T = unknown> = (options?: DeepPartial<RunTypeMockOptions>) => DataOnly<T>;
 
-/** Recursive Partial over plain object branches; arrays, functions, `Date` and `MockRandom` stay whole. **/
+/** Recursive Partial over plain object branches; arrays, functions, `Date`, `MockRandom` and a hook stay whole. **/
 export type DeepPartial<T> = T extends object
-  ? T extends ReadonlyArray<unknown> | Date | MockRandom | ((...args: never[]) => unknown)
+  ? T extends ReadonlyArray<unknown> | Date | MockRandom | MockNodeHook | ((...args: never[]) => unknown)
     ? T
     : {[K in keyof T]?: DeepPartial<T[K]>}
   : T;

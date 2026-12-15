@@ -192,8 +192,8 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
   for (let attempt = 0; attempt < STRUCTURAL_MOCK_ATTEMPTS; attempt++) {
     // Back half of the attempts shrinks collection draws: short and empty arrays dodge contains / minItems
     // constraints long random arrays keep failing, turning a ~1e-4 exhaustion flake into never.
-    const attemptOptions =
-      attempt < STRUCTURAL_MOCK_ATTEMPTS / 2 ? options : {...options, mock: {...options.mock, arrayLength: attempt % 3}};
+    const attemptOptions: ResolvedMockOptions =
+      attempt < STRUCTURAL_MOCK_ATTEMPTS / 2 ? options : {...options, mock: shortArrays(options.mock, attempt % 3)};
     const candidate = mockKindSwitch(runType, attemptOptions, stack);
     if (!structuralFormatAccepts(candidate, structural)) continue;
     return candidate;
@@ -202,6 +202,11 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
     `Cannot mock a structural format: ${STRUCTURAL_MOCK_ATTEMPTS} candidates all failed the ${String(runType.formatAnnotation?.name)} constraints. ` +
       'Supply its values with a mock hook that satisfies them.'
   );
+}
+
+/** The same mock options with every collection draw `length` long. **/
+function shortArrays(mock: MockOptions, length: number): MockOptions {
+  return {...mock, arrayLength: length};
 }
 
 /** Per-kind dispatch; new kinds land here, NOT in helper files, so the whole switch lives in one place. **/
