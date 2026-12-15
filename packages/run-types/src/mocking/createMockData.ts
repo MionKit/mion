@@ -2,35 +2,24 @@
 // mock subtree from bundles that don't reference `createMockDataFn`.
 // Mock has no per-type RT cache: the walker reads `runTypesCache` and generates values at runtime.
 
-import {getRTUtils, isRunTypeValue} from '../runtypes/rtUtils.ts';
+import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
 import {entryTupleKey, initFromTuple, isEntryTuple} from '../runtypes/entryTuple.ts';
 // Registered with the mock subtree: type-only formats imports get elided, and format mocks then fail validation.
 // package.json `sideEffects` must list these bare imports or a production bundler drops them.
 import './mockStringFormat.ts';
 import './mockNumberFormat.ts';
 import './mockBigIntFormat.ts';
-import type {DataOnly} from '../runtypes/dataOnly.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {CompTimeHints, InjectRunTypeId} from '../index.ts';
-import {mockRunType} from './mockType.ts';
-import {mockRunTypeInvalid} from './mockInvalid.ts';
+import {mockResolved} from './mockType.ts';
+import {mockResolvedInvalid} from './mockInvalid.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {defaultMockOptions} from './constants.mock.ts';
-import type {MockNodeHook, MockOptions, MockTypeFn, RunTypeMockOptions, DeepPartial} from './mockTypes.ts';
+import type {MockNodeHook, MockOptions, MockTypeFn, RunTypeMockOptions, ResolvedMockOptions, DeepPartial} from './mockTypes.ts';
 
-function createMockDataFnImpl<T>(
-  valOrSchema?: T | RunType<T>,
-  options?: RunTypeMockOptions<T>,
-  id?: InjectRunTypeId<T>
-): MockTypeFn<T> {
-  const rawId: unknown = id;
-  let injectedId = typeof rawId === 'string' ? rawId : undefined;
-  if (isEntryTuple(id)) {
-    // The plugin injects the runtype's entry, not a plain id.
-    initFromTuple(id);
-    injectedId = entryTupleKey(id);
-  }
-  const effectiveId = isRunTypeValue(valOrSchema) ? valOrSchema.id : injectedId;
+function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunTypeMockOptions<T>, id?: unknown): MockTypeFn<T> {
+  const injectedId = injectedIdOf(id);
+  const effectiveId = runTypeIdOf(valOrSchema) ?? injectedId;
   if (effectiveId === undefined) {
     throw new Error(
       'createMockDataFn(): no id injected. @mionjs/devtools must be active for createMockDataFn to resolve the runtype graph.'
@@ -43,14 +32,15 @@ function createMockDataFnImpl<T>(
       `createMockDataFn(): no RunType entry for "${effectiveId}" in rtUtils. The build pipeline didn't emit a cache entry for that runtype.`
     );
   }
-  const factoryOpts = mergeMockOptions(undefined, options as DeepPartial<RunTypeMockOptions> | undefined);
-  return ((callOpts) => {
-    const merged = mergeMockOptions(factoryOpts, callOpts as DeepPartial<RunTypeMockOptions> | undefined);
-    const mockOpts = merged.mock as MockOptions;
+  const factoryOpts = mergeMockOptions(defaultResolvedOptions, options as DeepPartial<RunTypeMockOptions> | undefined);
+  // The walker returns `unknown`; only the public MockTypeFn<T> type names `DataOnly<T>`.
+  return ((callOpts: DeepPartial<RunTypeMockOptions> | undefined): unknown => {
+    const merged = mergeMockOptions(factoryOpts, callOpts);
+    const mockOpts = merged.mock;
     // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
-    if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []) as DataOnly<T>;
-    return mockRunType(runType, merged, []) as DataOnly<T>;
+    if (mockOpts.invalid) return mockResolvedInvalid(runType, merged, []);
+    return mockResolved(runType, merged, []);
   }) as MockTypeFn<T>;
 }
 
@@ -67,21 +57,23 @@ interface CreateMockDataFn {
  *  validates it, so a dynamic options bag stays legal and simply keeps the build-time knobs invisible. **/
 export const createMockDataFn: CreateMockDataFn = createMockDataFnImpl as never;
 
-/** Shallow merge of the `mock` slot, so nested pool arrays are replaced when supplied, never merged.
+/** The id the build injected: a plain id, or the runtype's entry, registered here before its key is read. **/
+function injectedIdOf(id: unknown): string | undefined {
+  if (typeof id === 'string') return id;
+  if (!isEntryTuple(id)) return undefined;
+  initFromTuple(id);
+  return entryTupleKey(id);
+}
+
+const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
+
+/** Shallow merge of the `mock` slot over `base`, so nested pool arrays are replaced when supplied, never merged.
  *  A `hook` seeds `hookCursor` from its `root`. **/
-function mergeMockOptions(
-  factoryOpts: RunTypeMockOptions | undefined,
-  callOpts: DeepPartial<RunTypeMockOptions> | undefined
-): RunTypeMockOptions {
-  const factoryMock = factoryOpts?.mock as Partial<MockOptions> | undefined;
-  const callMock = callOpts?.mock as Partial<MockOptions> | undefined;
-  const merged: MockOptions = {
-    ...defaultMockOptions,
-    ...factoryMock,
-    ...callMock,
-  };
-  const result: RunTypeMockOptions = {mock: merged};
-  const hook = (callOpts?.hook ?? factoryOpts?.hook) as MockNodeHook | undefined;
+// oxfmt-ignore
+function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions { // scriptc-allow SC6107
+  const optsMock = opts?.mock as Partial<MockOptions> | undefined;
+  const result: ResolvedMockOptions = {mock: {...base.mock, ...optsMock}};
+  const hook = (opts?.hook as MockNodeHook | undefined) ?? base.hook;
   if (hook !== undefined) {
     result.hook = hook;
     result.hookCursor = hook.root;

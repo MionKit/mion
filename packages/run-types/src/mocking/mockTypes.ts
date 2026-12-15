@@ -44,7 +44,7 @@ export interface MockOptions {
   /** Per-property override of `optionalProbability`. **/
   optionalPropertyProbability?: Record<string | number, number>;
   /** Pre-built object the walker mutates for cyclic-shape parents; the decay helper clears it on each recursion. **/
-  parentObj?: Record<string | number | symbol, unknown>;
+  parentObj?: Record<string | number, unknown>;
   /** Force a specific union branch. **/
   unionIndex?: number;
   tupleOptions?: MockOptions[];
@@ -89,6 +89,13 @@ export interface RunTypeMockOptions<T = unknown> {
   hookCursor?: unknown;
 }
 
+/** Internal: `RunTypeMockOptions` resolved over `defaultMockOptions` once per call, so the walker reads a full bag. **/
+export interface ResolvedMockOptions {
+  mock: MockOptions;
+  hook?: MockNodeHook;
+  hookCursor?: unknown;
+}
+
 /** Lets a caller supply or shape a node's value while the walker descends; every member but `root` is optional. **/
 export interface MockNodeHook<C = unknown> {
   /** The cursor at the walk's root. **/
@@ -126,5 +133,9 @@ export interface MockNodeContext {
 /** Call-time options are typed loosely so the return type stays structurally stable across `T`. **/
 export type MockTypeFn<T = unknown> = (options?: DeepPartial<RunTypeMockOptions>) => DataOnly<T>;
 
-/** Recursive Partial — every object branch becomes optional. **/
-export type DeepPartial<T> = T extends object ? (T extends ReadonlyArray<unknown> ? T : {[K in keyof T]?: DeepPartial<T[K]>}) : T;
+/** Recursive Partial over plain object branches; arrays, functions, `Date` and `MockRandom` stay whole. **/
+export type DeepPartial<T> = T extends object
+  ? T extends ReadonlyArray<unknown> | Date | MockRandom | ((...args: never[]) => unknown)
+    ? T
+    : {[K in keyof T]?: DeepPartial<T[K]>}
+  : T;

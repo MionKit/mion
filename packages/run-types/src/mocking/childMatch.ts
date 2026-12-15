@@ -153,15 +153,22 @@ function patternKeysSatisfied(record: Record<string, unknown>, node: RunType, de
 // a tupleMember wrapping one, or a tupleMember with flags: ['rest'] and the element as direct child (Go's tuple form).
 function restElement(member: RunType): RunType | undefined {
   if ((member.kind as number) === RunTypeKind.rest) return member.child as RunType | undefined;
-  if (Array.isArray(member.flags) && (member.flags as unknown[]).includes('rest')) return member.child as RunType | undefined;
+  if (hasFlag(member.flags, 'rest')) return member.child as RunType | undefined;
   const child = member.child as RunType | undefined;
   if (child && (child.kind as number) === RunTypeKind.rest) return child.child as RunType | undefined;
   return undefined;
 }
 
+/** True when a node's `flags` list holds `flag`. **/
+export function hasFlag(flags: unknown, flag: string): boolean {
+  if (!Array.isArray(flags)) return false;
+  for (const entry of flags as unknown[]) if (typeof entry === 'string' && entry === flag) return true;
+  return false;
+}
+
 function literalMatches(value: unknown, node: RunType): boolean {
   const literal = node.literal;
-  if (Array.isArray(node.flags) && (node.flags as unknown[]).includes('bigint')) {
+  if (hasFlag(node.flags, 'bigint')) {
     return typeof value === 'bigint' && value.toString() === String(literal);
   }
   return value === literal;
