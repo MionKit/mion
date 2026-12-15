@@ -126,7 +126,7 @@ function expectSameData(message: string, actual: unknown, expected: unknown): vo
 
 function checkRoundTrips<T, D>(
   c: SerializationCase<T, D>,
-  getTestData: () => SerializationData<T>,
+  getTestData: () => SerializationData<T, D>,
   encode: JsonEncoderFn<T>,
   decode: JsonDecoderFn<D>,
   label: string,

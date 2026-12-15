@@ -231,8 +231,9 @@
     "id": "never-forwarded-by-generic",
     "bug": 22,
     "scope": "scriptc",
-    "why": "A generic function forwarding a record instantiated with `never` to another generic does not compile (SC2002): `never` lowers as `number` in a parameter and `void` in a return. The suites build a `never` case through a non-generic define helper.",
-    "sites": ["packages/run-types/test/util/cloningAsserts.ts", "packages/run-types/test/util/serializationAsserts.ts"]
+    "why": "A generic function forwarding a record instantiated with `never` to another generic does not compile (SC2002): `never` lowers as `number` in a parameter and `void` in a return. The suites build a `never` case through a non-generic define helper. Under `--strict` the direct call still adapts the `never` clone function, which runs dynamic (SC6107).",
+    "sites": ["packages/run-types/test/util/cloningAsserts.ts", "packages/run-types/test/util/serializationAsserts.ts"],
+    "pins": ["scripts/core/scriptc-suites.mjs:cloning/Atomic"]
   },
   {
     "id": "generic-walk-narrowed-member",
@@ -268,6 +269,22 @@
       "packages/run-types/test/suites/cloning/LargeObjects.ts"
     ],
     "pins": ["scripts/core/scriptc-suites.mjs:cloning/Objects", "scripts/core/scriptc-suites.mjs:cloning/LargeObjects"]
+  },
+  {
+    "id": "widened-return-adapter",
+    "bug": 27,
+    "scope": "scriptc",
+    "why": "A function value stored where its return type widens to a union (`Decode<number>` as `Decode<number | null>`) runs through an adapter compiled to the dynamic tier. The serialization number edge case decodes Infinity and NaN to null, so its decoders widen.",
+    "sites": ["packages/run-types/test/suites/serialization/Atomic.ts"],
+    "pins": ["scripts/core/scriptc-suites.mjs:serialization/Atomic"]
+  },
+  {
+    "id": "undefined-optional-callback-adapter",
+    "bug": 28,
+    "scope": "scriptc",
+    "why": "A generic instantiated with `undefined` or `void` whose record has an optional callback member over `T` runs its bound closure through an adapter compiled to the dynamic tier. The cloning `undefined` and `void` cases carry `verifyClone?`.",
+    "sites": ["packages/run-types/test/util/cloningAsserts.ts"],
+    "pins": ["scripts/core/scriptc-suites.mjs:cloning/Atomic"]
   },
   {
     "id": "typed-entry-copy",

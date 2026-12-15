@@ -450,7 +450,7 @@ export const OBJECTS: Readonly<Record<string, SerializationCaseRun>> = {
       return {values: [item], deserializedValues: [restored]};
     },
   }),
-  undefined_in_object: defineSerializationCase<{a: string; b: number; c: undefined}>({
+  undefined_in_object: defineSerializationCase<{a: string; b: number; c: undefined}, {a: string; b: number; c?: undefined}>({
     title: 'Undefined prop',
     description:
       'Object with an explicitly `undefined`-typed property alongside string and number fields, where the undefined-valued key is omitted from JSON output so the restored shape drops it (asymmetric deserializedValues).',

@@ -154,6 +154,8 @@ export const ATOMIC: Readonly<Record<string, CloningCaseRun>> = {
     description: 'The TS `object` primitive declares no shape — nothing to rebuild, so the value passes through by reference.',
     cloneNotes: 'Same category as `unknown`; the mirrored sample set includes `null`, which also passes through.',
     clone: () => createRemoveUnknownKeysFn<object>(),
+    // A user's own `object` has no static layout in scriptc, so its values run dynamic, like `any` / `unknown`.
+    scriptc: {skip: 'non-strict', reason: 'the TS `object` type has no static layout in scriptc', version: '0.5.1'},
     getTestData: (): CloneData<object> => ({values: [{a: 42, b: 'hello'}, untyped(null)]}),
     passThrough: true,
   }),

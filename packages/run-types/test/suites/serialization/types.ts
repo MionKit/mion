@@ -51,10 +51,10 @@ export interface SerializationCase<T, D = T> {
    *  symbol-keyed extras, etc.
    *
    *  Mirrors the `getTestData` shape. **/
-  getTestData: () => SerializationData<T>;
+  getTestData: () => SerializationData<T, D>;
 
   /** Test data for the paths that strip extras; set only when stripping changes the result. **/
-  getTestDataForStringify?: () => SerializationData<T>;
+  getTestDataForStringify?: () => SerializationData<T, D>;
 
   /** Broad types (any / unknown / object) where the round-trip is
    *  best-effort via JSON. The adapter weakens the assertion: succeed
@@ -104,11 +104,10 @@ export interface SerializationCase<T, D = T> {
 }
 
 /** A data builder whose literal holds index-signature records annotates its return with this: TS widens such an
- *  array literal to a union that no longer fits the record type. `deserializedValues` may differ in shape from `T`
- *  (a class decodes to a plain object), so it stays untyped: the comparison normalizes both sides. **/
-export interface SerializationData<T> {
+ *  array literal to a union that no longer fits the record type. `D` is the decoded type, as in `SerializationCase`. **/
+export interface SerializationData<T, D = T> {
   values: T[];
-  deserializedValues?: unknown[];
+  deserializedValues?: D[];
 }
 
 /** A case with its asserts bound while `T` is known: a table of them loops under one type, typed end to end.

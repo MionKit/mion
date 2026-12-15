@@ -113,6 +113,7 @@ export function assertCloneCase<T>(c: CloningCase<T>): void {
 }
 
 /** Binds the assert while `T` is known, so the table loop needs no erased case type. **/
+// With `T` undefined or void, `verifyClone?` makes the bound closure run dynamic (scriptc bug 28 undefined-optional-callback-adapter).
 export function defineCloneCase<T>(c: CloningCase<T>): CloningCaseRun {
   return {
     title: c.title,

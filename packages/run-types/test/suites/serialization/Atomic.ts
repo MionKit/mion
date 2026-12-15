@@ -59,7 +59,8 @@ export const ATOMIC: Readonly<Record<string, SerializationCaseRun>> = {
       ],
     }),
   }),
-  number_not_supported: defineSerializationCase<number>({
+  // Decoders typed `number` widen to `number | null` here, which scriptc runs dynamic (scriptc bug 27 widened-return-adapter).
+  number_not_supported: defineSerializationCase<number, number | null>({
     title: 'number edge cases',
     description: 'Infinity / NaN are not supported by all protocols and do not survive JSON encoding, becoming null on restore.',
     serializeNotes: ['JSON.stringify maps Infinity / -Infinity / NaN to null, so the clone / mutate paths restore null.'],
@@ -313,6 +314,8 @@ export const ATOMIC: Readonly<Record<string, SerializationCaseRun>> = {
     schemaDecoder: 'not-supported',
     roundTripBestEffort: true,
     getTestData: (): SerializationData<object> => ({values: [{a: 42, b: 'hello'}, untyped(null)]}),
+    // A user's own `object` has no static layout in scriptc, so its values run dynamic, like `any` / `unknown`.
+    scriptc: {skip: 'non-strict', reason: 'the TS `object` type has no static layout in scriptc', version: '0.5.1'},
   }),
   void: defineSerializationCase<void>({
     title: 'void',

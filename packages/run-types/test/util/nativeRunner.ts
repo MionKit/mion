@@ -143,17 +143,16 @@ export function it(name: string, body: () => void): void {
   });
 }
 
-it.skip = (name: string, body: () => void): void => {
+function skipTest(name: string, body: () => void): void {
   report('skip', describeNames.concat([name]).join(' > '), currentSuite);
   nodeIt(name, {skip: true}, body);
-};
+}
 
-// oxfmt-ignore
-it.skipIf = (condition: unknown) => (name: string, body: () => void): void => { // scriptc-allow SC6107
-  if (!condition) return it(name, body);
-  it.skip(name, body);
-};
-it.runIf = (condition: unknown) => it.skipIf(!condition); // scriptc-allow SC6107
+// Named functions, not closures over `it`: a closure that calls `it` makes scriptc type every `it` member dynamic.
+type TestFn = (name: string, body: () => void) => void;
+it.skip = skipTest;
+it.skipIf = (condition: boolean | undefined): TestFn => (condition ? skipTest : it);
+it.runIf = (condition: boolean | undefined): TestFn => (condition ? it : skipTest);
 
 // oxfmt-ignore
 it.each = <Row extends readonly unknown[]>(cases: readonly Row[]) => (name: string, body: (...args: Row) => void): void => { // scriptc-allow SC6107
@@ -244,13 +243,14 @@ function isAsymmetricMatcher(value: unknown): value is AsymmetricMatcher { // sc
 
 // oxfmt-ignore
 function matchesAny(actual: unknown, ctor: unknown): boolean { // scriptc-allow SC6107
-  if (ctor === Number) return typeof actual === 'number' || actual instanceof Number;
-  if (ctor === String) return typeof actual === 'string' || actual instanceof String;
-  if (ctor === Boolean) return typeof actual === 'boolean' || actual instanceof Boolean;
-  if (ctor === BigInt) return typeof actual === 'bigint';
-  if (ctor === Function) return typeof actual === 'function';
-  if (ctor === Object) return actual !== null && typeof actual === 'object';
+  // By name: a builtin constructor read as a value compiles dynamic in scriptc.
   const name = typeof ctor === 'function' ? (ctor as {name?: string}).name : undefined;
+  if (name === 'Number') return typeof actual === 'number' || actual instanceof Number;
+  if (name === 'String') return typeof actual === 'string' || actual instanceof String;
+  if (name === 'Boolean') return typeof actual === 'boolean' || actual instanceof Boolean;
+  if (name === 'BigInt') return typeof actual === 'bigint';
+  if (name === 'Function') return typeof actual === 'function';
+  if (name === 'Object') return actual !== null && typeof actual === 'object';
   if (name === 'Symbol') return typeof actual === 'symbol';
   if (name === 'Array') return Array.isArray(actual);
   return typeof ctor === 'function' && actual instanceof (ctor as new (...args: unknown[]) => unknown);

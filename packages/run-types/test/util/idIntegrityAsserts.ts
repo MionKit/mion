@@ -131,15 +131,15 @@ export function assertSerializerIdIntegrity<T, D>(c: SerializationCase<T, D>): v
   if (c.idDivergent) return;
   const altEncoder = resolveThunk(c.schemaEncoder);
   if (!altEncoder || c.factoryThrows) return;
-  compareEncoders<T>(c.title, altEncoder(), c.cloneEncoder(), c.getTestDataForStringify ?? c.getTestData);
+  compareEncoders<T, D>(c.title, altEncoder(), c.cloneEncoder(), c.getTestDataForStringify ?? c.getTestData);
 }
 
 /** scriptc calls a `void`-input encoder only with a local as its argument, not an element read. **/
-function compareEncoders<T>(
+function compareEncoders<T, D>(
   title: string,
   altEncode: JsonEncoderFn<T>,
   typeEncode: JsonEncoderFn<T>,
-  getTestData: () => SerializationData<T>
+  getTestData: () => SerializationData<T, D>
 ): void {
   // Each call of a data thunk builds fresh values, so neither encoder sees the other's input.
   const forType = getTestData().values;
