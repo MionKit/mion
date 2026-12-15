@@ -14,6 +14,9 @@ interface B { kind: 'b'; n: number; s: Set<{d: Date}> }
 export type Pairs = Map<string, Item>;
 export type Keyed = Map<Item, Item>;
 export type Shape = A | B | number;
+class CtxFnPoint { x = 1 }
+// A named class may write any JSON kind, so it and the object member A are each a pair.
+export type Tagged = A | number | CtxFnPoint;
 export type Big = Map<string, bigint[]>;
 export type Keys = Map<string[], number>;
 export type Row = [string, ...Item[]];
@@ -23,6 +26,7 @@ const ctxFnLocalCallsStatic = `export const decodePairs = createJsonDecoderFn<Pa
 export const parsePairs = createJsonParseFn<Pairs>();
 export const parseKeyed = createJsonParseFn<Keyed>();
 export const parseShape = createJsonParseFn<Shape>();
+export const parseTagged = createJsonParseFn<Tagged>();
 export const isBig = createValidateFn<Big>(undefined, {typedInput: true});
 export const bigErrors = createGetValidationErrorsFn<Big>(undefined, {typedInput: true});
 export const isKeys = createValidateFn<Keys>(undefined, {typedInput: true});
@@ -35,6 +39,7 @@ const ctxFnLocalCallsReflection = `const item: Item = {id: 1, at: new Date(0)};
 const pairs: Pairs = new Map([['a', item]]);
 const keyed: Keyed = new Map([[item, item]]);
 const shape = 1 as Shape;
+const tagged = 1 as Tagged;
 const big: Big = new Map([['a', [1n]]]);
 const row: Row = ['a', item];
 const keys: Keys = new Map([[['a'], 1]]);
@@ -42,6 +47,7 @@ export const decodePairs = createJsonDecoderFn(pairs);
 export const parsePairs = createJsonParseFn(pairs);
 export const parseKeyed = createJsonParseFn(keyed);
 export const parseShape = createJsonParseFn(shape);
+export const parseTagged = createJsonParseFn(tagged);
 export const isBig = createValidateFn(big, {typedInput: true});
 export const bigErrors = createGetValidationErrorsFn(big, {typedInput: true});
 export const isKeys = createValidateFn(keys, {typedInput: true});

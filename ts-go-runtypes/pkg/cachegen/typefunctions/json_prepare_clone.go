@@ -898,7 +898,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			}
 		}
 		resultExpr := memberExpr
-		if layout.AtomicNeedsTuple {
+		if m.NeedsDiscriminator {
 			cast := ""
 			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.typedEncode() {
 				cast = ctx.walker.tsAnn(" as " + ctx.wireTypeRef(rt.ID))
@@ -913,7 +913,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 
 	if len(layout.ObjectMembers) > 0 {
 		envelope := func(objLit string) string {
-			if !layout.AtomicNeedsTuple {
+			if !layout.MergedNeedsDiscriminator {
 				return objLit
 			}
 			cast := ""
@@ -957,7 +957,6 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			// The clone strips undeclared keys, so only a union with a transform needs the `[-1, …]` envelope.
 			clauses = append(clauses, "if ("+objectGuard(v, "")+") return "+envelope(objLit)+";")
 		}
 	}
@@ -997,6 +996,9 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 		if mp.HasStrippedCandidate {
 			optional = true
 			presenceGuard = mergedPropSurvivingGuard(mp, accessor, ctx)
+			if member == nil && !layout.PositionalMerged {
+				presenceGuard = joinGuards(mergedPropDiscGuard(layout, mp, discAccessor), presenceGuard)
+			}
 		}
 		if layout.PositionalMerged {
 			// A positional slot cannot drop its key: a missing or foreign value writes the placeholder.
@@ -1032,7 +1034,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 	} else if layout.hasIndexSignatureMember(ctx) {
 		objLit = emitMergedObjectOpenClone(layout, vObj, props, ctx)
 	} else if member != nil {
-		return memberArmAccumulator(v, layout, props, union, ctx), layout.AtomicNeedsTuple, true
+		return memberArmAccumulator(v, layout, props, union, ctx), layout.MergedNeedsDiscriminator, true
 	} else {
 		clone := buildSafeObjectClone(nil, props, ctx)
 		objLit = clone.Code
@@ -1045,11 +1047,47 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 	return objLit, false, true
 }
 
+// mergedPropDiscGuard keeps a key some member declares stripped only on the members whose declaration survives, told
+// by the discriminant: the stripped member's wire type lacks the key, yet its value may pass a surviving codec's check.
+// Empty when every member writes it or there is no discriminant.
+func mergedPropDiscGuard(layout FlatLayout, mp FlatMergedProp, discAccessor string) string {
+	if discAccessor == "" {
+		return ""
+	}
+	var checks []string
+	for _, cand := range mp.Candidates {
+		if cand.Resolved == nil {
+			continue
+		}
+		if len(cand.DiscValues) == 0 {
+			return ""
+		}
+		for _, value := range cand.DiscValues {
+			checks = append(checks, discAccessor+" === "+value)
+		}
+	}
+	if len(checks) == 0 || len(checks) == len(layout.ObjectMembers) {
+		return ""
+	}
+	return strings.Join(checks, " || ")
+}
+
+// joinGuards ands two boolean guards, either maybe empty.
+func joinGuards(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	}
+	return "(" + a + ") && (" + b + ")"
+}
+
 // memberArmAccumulator types `_o` as the merged record so scriptc fills it in place, not copies it (SC6001).
 func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, union *reflection.RunType, ctx *EmitContext) string {
 	wire := ctx.wireTypeRef(union.ID)
 	record := wire
-	if layout.AtomicNeedsTuple {
+	if layout.MergedNeedsDiscriminator {
 		record = "Extract<" + wire + ", [-1, unknown]>[1]"
 	}
 	var builder strings.Builder
@@ -1062,7 +1100,7 @@ func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, uni
 		}
 		builder.WriteString("if (" + prop.presence() + ") " + propertyAccessor("_o", prop.name, prop.isSafeName) + "=" + prop.expr + ";")
 	}
-	if layout.AtomicNeedsTuple {
+	if layout.MergedNeedsDiscriminator {
 		builder.WriteString("const _r" + ctx.walker.tsAnn(": "+wire) + "=[-1, _o];return _r;")
 	} else {
 		builder.WriteString("return _o;")
@@ -1108,15 +1146,13 @@ func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit
 }
 
 // emitMergedPropPrepareSafe returns the clone EXPRESSION for one merged property's value, the
-// cloning analog of emitMergedPropPrepare. A multi-candidate prop needing a sub-wrap dispatches per
-// candidate and returns `[subIdx, cloneExpr]`.
+// cloning analog of emitMergedPropPrepare. A multi-candidate prop dispatches per candidate, returning
+// `[subIdx, cloneExpr]` for a candidate flagged NeedsDiscriminator.
 func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext) (string, bool) {
 	if len(mp.Candidates) == 1 {
 		return safeChildExpr(mp.Candidates[0].ChildRef, accessor, ctx)
 	}
-	if !mp.NeedsSubWrap {
-		return accessor, true
-	}
+	transforms := false
 	// With a usable discriminant, gate each arm by the discriminant value
 	// (stable across round-trip) instead of re-validating the prop value.
 	useDisc := discAccessor != "" && mp.hasDiscDispatch()
@@ -1139,9 +1175,13 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 				guard = objectGuard(accessor, validateExpr)
 			}
 		}
-		arms = append(arms, "if ("+guard+") return ["+strconv.Itoa(i)+", "+candExpr+"];")
+		if cand.NeedsDiscriminator {
+			candExpr = "[" + strconv.Itoa(i) + ", " + candExpr + "]"
+		}
+		transforms = transforms || candExpr != accessor
+		arms = append(arms, "if ("+guard+") return "+candExpr+";")
 	}
-	if len(arms) == 0 {
+	if !transforms {
 		return accessor, true
 	}
 	// A positional slot cannot drop its key, so no candidate matching writes the placeholder.

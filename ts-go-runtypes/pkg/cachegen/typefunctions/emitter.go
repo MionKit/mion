@@ -82,6 +82,8 @@ type EmitContext struct {
 	walker *Walker
 	// formatNode is the node whose format check is being emitted, for the checks that read its item types.
 	formatNode *reflection.RunType
+	// unionKindsInProgress holds the unions jsonKindsOf is laying out, so a recursive one stops at itself.
+	unionKindsInProgress map[string]bool
 }
 
 func (ctx *EmitContext) emitFormat(rt *reflection.RunType, emit func() string) string {

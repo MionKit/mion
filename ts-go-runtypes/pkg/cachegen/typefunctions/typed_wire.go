@@ -238,7 +238,7 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 
 	case reflection.KindUnion:
 		if layout, ok := typedWireUnionLayout(rt, ctx); ok {
-			return emitTypedWireUnionRestoreArms(ctx, v, layout)
+			return emitTypedWireUnionRestoreArms(rt, ctx, v, layout)
 		}
 		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
 			return emitUnionRestoreFromJsonCloneLayout(rt, ctx, tmp, wireUnionOf(rt, ctx, ctx.wireForm()))
@@ -827,8 +827,8 @@ func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
 
 func emitTypedWireUnionParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
 	guards := make([]string, 0, len(rt.Children))
-	// A union the encoder wraps travels as `[index, value]`, even when every arm is a scalar.
-	allScalar := len(rt.Children) > 0 && !wireUnionOf(rt, ctx, ctx.wireForm()).AtomicNeedsTuple
+	// Only a union whose JSON is its value: a member written another way (or as `[index, value]`) needs its decoder.
+	allScalar := len(rt.Children) > 0 && wireUnionOf(rt, ctx, ctx.wireForm()).RoundTripsRaw
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
 		guard, ok := typedWireScalarGuard(member, v)

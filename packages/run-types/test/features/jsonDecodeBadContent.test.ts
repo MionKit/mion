@@ -16,8 +16,7 @@ interface Wire {
   box?: Wire;
 }
 
-// The valid wire comes from the encoder itself, so the union envelope carries
-// whatever member index the build assigned to Date.
+// The valid wire comes from the encoder itself, so the Date pair carries whatever member index the build assigned.
 const encode = createJsonEncoderFn<Wire>();
 const valid = JSON.parse(
   encode({
@@ -57,9 +56,11 @@ const cases: Array<[keyof Wire, unknown, 'throws' | 'validate-refuses' | 'clone-
   ['tags', [1, 2], 'validate-refuses'],
   ['lookup', [['k', 'v']], 'validate-refuses'],
   ['lookup', [[1]], 'clone-refuses'],
+  // Date and bigint both write a string: one is bare, the other the pair; a value matching neither is left for validate.
+  ['either', 'garbage', 'validate-refuses'],
   ['either', [dateIndex, 'garbage'], 'validate-refuses'],
-  ['either', [otherIndex, 'garbage'], 'validate-refuses'],
-  ['either', null, 'throws'],
+  ['either', [otherIndex, 'garbage'], 'throws'],
+  ['either', null, 'validate-refuses'],
   ['either', [9, '1'], 'throws'],
 ];
 

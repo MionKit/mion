@@ -21,10 +21,14 @@ type FlatLayout struct {
 	ObjectMembers []FlatObject
 	// MergedProps is the deduplicated property list across ObjectMembers, ordered by first appearance.
 	MergedProps []FlatMergedProp
-	// AtomicNeedsTuple is the all-or-nothing wrap flag, the negation of roundTripsRaw.
-	// True iff some member carries a transform: the union wraps `[armIndex, value]` (atomic) or `[-1, merged]` (object).
-	// False when every member is JSON-compatible: no envelope, identity decode.
-	AtomicNeedsTuple bool
+	// MergedNeedsDiscriminator: the merged object is written `[-1, merged]` (needsDiscriminator).
+	MergedNeedsDiscriminator bool
+	// MergedArm is the merged object's JSON kind and read-back class, valid with ObjectMembers.
+	MergedArm unionArm
+	// RoundTripsRaw: every arm's JSON is its value, so the decoders have nothing to read back.
+	RoundTripsRaw bool
+	// WireKinds: the JSON kinds the union writes, an index pair being an array.
+	WireKinds jsonKinds
 	// HasDiscriminant is true iff the object members share one required, plain-literal discriminant property.
 	// The merged-prop sub-dispatch then picks a candidate by discriminant VALUE (see FlatPropCandidate.DiscValues).
 	// The discriminant survives a round-trip, so the sub-index stays byte-stable even when a prop's value
@@ -38,7 +42,6 @@ type FlatLayout struct {
 	// AtomicsExtraProof is true iff no atomic member can hide an undeclared key anywhere in its subtree.
 	// An array is an ATOMIC member, so `{a: string}[] | number` has no ObjectMembers at all: without this the
 	// object inside the array is never compiled and its undeclared keys ride straight through.
-	// A conjunct rather than a verdict, because buildCompactFlatLayout mutates AtomicNeedsTuple afterwards.
 	AtomicsExtraProof bool
 	// PositionalMerged, set only by buildCompactFlatLayout, sends the merged object as ONE array over MergedProps.
 	PositionalMerged bool
@@ -61,6 +64,10 @@ type FlatAtomic struct {
 	// Its arm guards by EXACT constructor ahead of the structural fallback, never `instanceof`, which a
 	// subclass instance would also satisfy (see atomicEncodeDispatch).
 	ClassName string
+	// NeedsDiscriminator: written `[OriginalIndex, value]`, as another member writes the same JSON kind.
+	NeedsDiscriminator bool
+	// Arm is the member's JSON kinds and read-back class (decodeClassOf).
+	Arm unionArm
 }
 
 type FlatObject struct {
@@ -74,9 +81,6 @@ type FlatMergedProp struct {
 	// Required is true iff every ObjectMember declared the property AND no declaration is `?:` optional.
 	// Lets the emit skip the per-prop `=== undefined` guard for these slots.
 	Required bool
-	// NeedsSubWrap is the all-or-nothing wrap flag for this prop's multi-candidate sub-dispatch:
-	// true iff at least one candidate is non-JSON-natural.
-	NeedsSubWrap bool
 	// HasStrippedCandidate is true iff an object member declared this name with a DataOnly-stripped type,
 	// dropped from Candidates.
 	// A value from that STRIPPED member still carries the key (`f2: Uint8Array` where a sibling declares `f2: Date`),
@@ -99,12 +103,39 @@ type FlatPropCandidate struct {
 	// Populated only with a usable discriminant; a candidate shared by two members carries both their values.
 	// The encoders dispatch to this candidate on a discriminant match instead of re-validating.
 	DiscValues []string
+	// NeedsDiscriminator: written `[candidateIndex, value]`, as another candidate writes the same JSON kind.
+	NeedsDiscriminator bool
+	// Arm is the candidate's JSON kinds and read-back class (decodeClassOf).
+	Arm unionArm
+}
+
+// hasCandidateDiscriminator reports a candidate written `[candidateIndex, value]`.
+func (mp FlatMergedProp) hasCandidateDiscriminator() bool {
+	for _, cand := range mp.Candidates {
+		if cand.NeedsDiscriminator {
+			return true
+		}
+	}
+	return false
+}
+
+// hasDiscriminator reports an arm written `[index, value]`.
+func (layout FlatLayout) hasDiscriminator() bool {
+	if layout.MergedNeedsDiscriminator {
+		return true
+	}
+	for _, m := range layout.AtomicMembers {
+		if m.NeedsDiscriminator {
+			return true
+		}
+	}
+	return false
 }
 
 // hasDiscDispatch reports whether the prop can select candidates by discriminant: every candidate must
 // carry at least one value, or it would be unreachable.
 func (mp FlatMergedProp) hasDiscDispatch() bool {
-	if len(mp.Candidates) < 2 || !mp.NeedsSubWrap {
+	if len(mp.Candidates) < 2 {
 		return false
 	}
 	for _, cand := range mp.Candidates {
@@ -118,14 +149,30 @@ func (mp FlatMergedProp) hasDiscDispatch() bool {
 	return true
 }
 
-// buildFlatLayout computes the whole layout in one pass, recomputed on each call: the work is bounded and
-// shared state would complicate the emitter pipeline.
+// buildFlatLayout is the keyed layout, its drop diagnostics reported.
 func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
+	return buildFlatLayoutForm(rt, ctx, wireKeyed, true)
+}
+
+// buildFlatLayoutForm computes the whole layout in one pass, recomputed on each call: the work is bounded and
+// shared state would complicate the emitter pipeline. report=false keeps a predicate from repeating the drop diagnostics.
+func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm, report bool) FlatLayout {
 	layout := FlatLayout{}
+	key := unionLayoutKey(rt, form)
+	if ctx.unionKindsInProgress == nil {
+		ctx.unionKindsInProgress = map[string]bool{}
+	}
+	if !ctx.unionKindsInProgress[key] {
+		ctx.unionKindsInProgress[key] = true
+		defer delete(ctx.unionKindsInProgress, key)
+	}
 	// DataOnly-strip members so `Date | symbol` lays out as `Date`; an all-stripped union keeps its members
 	// and falls through to the alwaysThrow path (union_strip.go). Surviving refs stay gap-free so
 	// OriginalIndex (the loop index) is the symmetric encode/decode wire index.
-	children := dataOnlyUnionMembers(rt, ctx)
+	children := unionSurvivors(rt, ctx)
+	if report {
+		children = dataOnlyUnionMembers(rt, ctx)
+	}
 	for i, ref := range children {
 		resolved := ctx.ResolveRef(ref)
 		if resolved == nil {
@@ -175,45 +222,93 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 		layout.DiscValues = discValueByMember
 	}
 
-	layout.MergedProps = buildMergedProps(layout.ObjectMembers, ctx, discValueByMember)
+	layout.MergedProps = buildMergedProps(layout.ObjectMembers, ctx, discValueByMember, report)
 
-	// The envelope is needed iff the union does NOT round-trip raw: some member carries a transform, so the
-	// decoder must know which arm produced a value. An object/record branch whose members are all
-	// JSON-compatible does not force the wrap: that is the record-union optimisation.
-	layout.AtomicNeedsTuple = !layout.roundTripsRaw(ctx)
-	// A named class atomic reconstructs on decode yet is JSON-compatible, so roundTripsRaw would leave the
-	// union identity-decoded, losing both the member index AND the reconstruction: force the envelope.
-	if layout.hasClassAtomic() {
-		layout.AtomicNeedsTuple = true
-	}
-
+	// A prop's candidates take the union rule among themselves; the discriminant already names each one's member.
 	for i := range layout.MergedProps {
 		mp := &layout.MergedProps[i]
-		if len(mp.Candidates) < 2 {
+		arms := make([]unionArm, len(mp.Candidates))
+		for k, cand := range mp.Candidates {
+			arms[k] = unionArm{kinds: jsonKindsOf(cand.ChildRef, ctx, form), class: decodeClassOf(cand.ChildRef, ctx, form)}
+			mp.Candidates[k].Arm = arms[k]
+		}
+		if len(mp.Candidates) < 2 || layout.HasDiscriminant {
 			continue
 		}
-		for _, cand := range mp.Candidates {
-			if cand.Resolved == nil {
-				continue
-			}
-			if !isJsonCompatible(cand.Resolved, ctx) {
-				mp.NeedsSubWrap = true
-				break
+		for k, needs := range needsDiscriminator(arms) {
+			mp.Candidates[k].NeedsDiscriminator = needs
+		}
+	}
+
+	if form == wireCompact {
+		layout.PositionalMerged = len(layout.ObjectMembers) > 0 && !layout.hasIndexSignatureMember(ctx)
+		for i := 0; layout.PositionalMerged && i < len(layout.MergedProps); i++ {
+			layout.MergedProps[i].Placeholder, layout.PositionalMerged = mergedSlotAbsentMarker(layout.MergedProps[i], ctx)
+		}
+		if !layout.PositionalMerged {
+			for i := range layout.MergedProps {
+				layout.MergedProps[i].Placeholder = ""
 			}
 		}
 	}
 
+	arms := make([]unionArm, 0, len(layout.AtomicMembers)+1)
+	layout.RoundTripsRaw = true
+	for i, m := range layout.AtomicMembers {
+		arm := unionArm{kinds: jsonKindsOf(m.Resolved, ctx, form), class: decodeClassOf(m.Resolved, ctx, form)}
+		// A compact union keeps an index-signature member keyed (compactUnionMemberTransforms), so only its values decide.
+		if form == wireCompact && arm.class != decodeRaw && !isNamedUserClass(m.Resolved) && isJsonCompatible(m.Resolved, ctx) &&
+			!compactUnionMemberTransforms(m.Resolved, ctx, make(map[string]struct{})) {
+			arm.class = decodeRaw
+		}
+		layout.AtomicMembers[i].Arm = arm
+		layout.RoundTripsRaw = layout.RoundTripsRaw && arm.class == decodeRaw
+		arms = append(arms, arm)
+	}
+	if len(layout.ObjectMembers) > 0 {
+		arm := unionArm{kinds: jsonObject, class: layout.mergedDecodeClass(ctx, form)}
+		if layout.PositionalMerged {
+			arm.kinds = jsonArray
+		}
+		layout.MergedArm = arm
+		layout.RoundTripsRaw = layout.RoundTripsRaw && arm.class == decodeRaw
+		arms = append(arms, arm)
+	}
+	needs := needsDiscriminator(arms)
+	for i, arm := range arms {
+		layout.WireKinds |= arm.kinds
+		if needs[i] {
+			layout.WireKinds |= jsonArray
+		}
+	}
+	for i := range layout.AtomicMembers {
+		layout.AtomicMembers[i].NeedsDiscriminator = needs[i]
+	}
+	if len(layout.ObjectMembers) > 0 {
+		layout.MergedNeedsDiscriminator = needs[len(needs)-1]
+	}
 	return layout
 }
 
-// hasClassAtomic reports whether any atomic member is a named plain user class (FlatAtomic.ClassName set).
-func (layout FlatLayout) hasClassAtomic() bool {
-	for _, m := range layout.AtomicMembers {
-		if m.ClassName != "" {
-			return true
+// mergedDecodeClass reads the merged object back raw only when every object member's JSON is its value.
+func (layout FlatLayout) mergedDecodeClass(ctx *EmitContext, form wireForm) string {
+	if layout.PositionalMerged {
+		return "merged"
+	}
+	for _, m := range layout.ObjectMembers {
+		if !isJsonCompatible(m.Resolved, ctx) {
+			return "merged"
+		}
+		if form == wireCompact && compactUnionMemberTransforms(m.Resolved, ctx, make(map[string]struct{})) {
+			return "merged"
 		}
 	}
-	return false
+	for _, mp := range layout.MergedProps {
+		if mp.hasCandidateDiscriminator() {
+			return "merged"
+		}
+	}
+	return decodeRaw
 }
 
 // atomicStructuralGuard is the JS boolean that selects an atomic member by its STRUCTURAL shape.
@@ -288,7 +383,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 // straight pass-through instead of a per-member validate-and-return-unchanged chain.
 // Literal members are JSON-identity, so this covers `'a' | 'b' | 'c'`, `true | false`, `'a' | 2 | string`.
 func (layout FlatLayout) atomicOnlyJsonIdentity() bool {
-	return len(layout.ObjectMembers) == 0 && !layout.AtomicNeedsTuple && layout.AtomicsExtraProof
+	return len(layout.ObjectMembers) == 0 && layout.RoundTripsRaw && layout.AtomicsExtraProof
 }
 
 // atomicMemberExtraProof is isExtraProof plus `any`, `unknown` and bare `object`, reached through any array
@@ -332,27 +427,6 @@ func (layout FlatLayout) hasIndexSignatureMember(ctx *EmitContext) bool {
 	return false
 }
 
-// roundTripsRaw reports whether every member, atomic AND object, is isJsonCompatible: none carries a transform.
-// Such a union passes through native JSON unchanged, so no `[armIndex, value]` / `[-1, merged]` envelope is
-// emitted and the decoder is identity; the object members still merge (the clone strategy keeps stripping
-// undeclared keys), only the wrap is dropped. That is the record-union optimisation, e.g.
-// `Record<string, number> | {type: string; isTypeError: true}` round-tripping as the bare object.
-// Strictly broader than atomicOnlyJsonIdentity, which also requires zero object members.
-// Drives AtomicNeedsTuple as its negation.
-func (layout FlatLayout) roundTripsRaw(ctx *EmitContext) bool {
-	for _, m := range layout.AtomicMembers {
-		if !isJsonCompatible(m.Resolved, ctx) {
-			return false
-		}
-	}
-	for _, m := range layout.ObjectMembers {
-		if !isJsonCompatible(m.Resolved, ctx) {
-			return false
-		}
-	}
-	return true
-}
-
 // buildMergedProps groups every object member's non-static, non-function-like properties by name, ordered
 // by the first appearance of each name across ObjectMembers.
 // Required is set only when EVERY member declares the property non-optionally, which lets the emit drop the
@@ -361,7 +435,7 @@ func (layout FlatLayout) roundTripsRaw(ctx *EmitContext) bool {
 // discValueByMember, when non-nil, is parallel to objectMembers and holds each member's discriminant JS
 // literal; a candidate accumulates the values of every member that declared it, so the encoders can
 // dispatch by discriminant instead of re-validating the prop value.
-func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByMember []string) []FlatMergedProp {
+func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByMember []string, report bool) []FlatMergedProp {
 	indexByName := make(map[string]int)
 	presentInMember := make(map[string][]bool)
 	hasOptionalDecl := make(map[string]bool)
@@ -378,21 +452,21 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 			case roleProp:
 			case roleMethod:
 				// The stripped-child branch below never sees a method, yet its key holds a function, so guard a same-name survivor.
-				reportMemberDrop(member, ctx)
+				reportMemberDropIf(report, member, ctx)
 				if prop.Name != "" {
 					strippedByName[prop.Name] = true
 				}
 				continue
 			case roleStripped:
 				// Drop it as emitProperty* does for a standalone object: keeping it alwaysThrows the WHOLE union (K2).
-				reportMemberDrop(member, ctx)
+				reportMemberDropIf(report, member, ctx)
 				if !isStrippedPropertyName(prop.Name) {
 					// Guard the surviving codec: a value from THIS member still carries the key with a foreign type (G3 / G4).
 					strippedByName[prop.Name] = true
 				}
 				continue
 			default:
-				reportMemberDrop(member, ctx)
+				reportMemberDropIf(report, member, ctx)
 				continue
 			}
 			childResolved := ctx.ResolveRef(prop.Child)
@@ -571,7 +645,7 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 		return false
 	}
 	for _, mp := range layout.MergedProps {
-		if mp.NeedsSubWrap || mp.HasStrippedCandidate {
+		if mp.hasCandidateDiscriminator() || mp.HasStrippedCandidate {
 			return false
 		}
 	}

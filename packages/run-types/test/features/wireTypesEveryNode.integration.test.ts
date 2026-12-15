@@ -54,10 +54,14 @@ const NO_SHAPE_CHECK: Record<string, string> = {
 const SHAPE_WIDER: Record<string, string> = {
   'tuple with optional slots': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
   'tuple with a rest': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
-  'required unknown prop in a union member': 'JSONShape adds the wrapped union arms: a type can not tell what unknown holds',
+  'required unknown prop in a union member': 'JSONShape adds the paired union arms: a type can not tell what unknown holds',
+  'recursive prop holding undefined in a union': 'JSONShape widens to unknown past its depth budget, which W_ is not',
+  'discriminated object union': 'a type can not tell an object member from a named class, which may be paired',
+  'object union with no tag': 'a type can not tell an object member from a named class, which may be paired',
+  'merged prop that sub-wraps': 'a type can not tell an object member from a named class, which may be paired',
 };
 
-// The arm index of an enveloped union is a literal in W_ and `number` in JSONShape: a type can not read member order.
+// The arm index of a paired union member is a literal in W_ and `number` in JSONShape: a type can not read member order.
 const SHAPE_CHECK_PRELUDE = [
   'type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;',
   'type Norm<W> = W extends readonly [infer I, infer V]',

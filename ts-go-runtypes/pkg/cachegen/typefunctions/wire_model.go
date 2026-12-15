@@ -1,8 +1,10 @@
 package typefunctions
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"strconv"
+	"strings"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // wire_model.go decides each type's JSON wire shape once; the encoders, decoders and the W_<id> printer read it and
@@ -121,6 +123,231 @@ func wireShapeOfClass(rt *reflection.RunType, ctx *EmitContext) wireShape {
 		return wireNonData
 	}
 	return wireObject
+}
+
+// jsonKinds is the set of JSON value kinds a node's wire can be.
+type jsonKinds uint8
+
+const (
+	jsonString jsonKinds = 1 << iota
+	jsonNumber
+	jsonBoolean
+	jsonNull
+	jsonArray
+	jsonObject
+	jsonEveryKind = jsonString | jsonNumber | jsonBoolean | jsonNull | jsonArray | jsonObject
+)
+
+// jsonKindsOf maps rt's wire shape to the JSON kinds it can write in the given form.
+// A named user class can be any kind but null: a registration the build can't see writes what its serialize returns.
+func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
+	rt = ctx.ResolveRef(rt)
+	if rt == nil {
+		return 0
+	}
+	if isNamedUserClass(rt) {
+		return jsonEveryKind &^ jsonNull
+	}
+	switch wireShapeOf(rt, ctx) {
+	case wireRaw:
+		return rawJsonKinds(rt)
+	case wireText:
+		return jsonString
+	case wireItems, wireEntries, wireTuple:
+		return jsonArray
+	case wireObject:
+		if form == wireCompact && !wireCompactKeyed(rt, ctx) {
+			return jsonArray
+		}
+		return jsonObject
+	case wireAbsent:
+		return jsonNull
+	case wireAnyValue:
+		return jsonEveryKind
+	case wireUnion:
+		// A union met again inside its own layout may be anything there: its kinds are what is being computed.
+		if ctx.unionKindsInProgress[unionLayoutKey(rt, form)] {
+			return jsonEveryKind
+		}
+		return buildFlatLayoutForm(rt, ctx, form, false).WireKinds
+	case wireMember:
+		return jsonKindsOf(rt.Child, ctx, form)
+	}
+	// wireNever, wireNonData, wireNone: never written.
+	return 0
+}
+
+// unionLayoutKey names a union layout being built, so the same union met inside it reads as every kind.
+func unionLayoutKey(rt *reflection.RunType, form wireForm) string {
+	return rt.ID + ":" + strconv.Itoa(int(form))
+}
+
+// rawJsonKinds is the kind of a value JSON writes as is; bare `object` is any object, an array included.
+func rawJsonKinds(rt *reflection.RunType) jsonKinds {
+	switch rt.Kind {
+	case reflection.KindString, reflection.KindTemplateLiteral:
+		return jsonString
+	case reflection.KindNumber:
+		return jsonNumber
+	case reflection.KindBoolean:
+		return jsonBoolean
+	case reflection.KindNull:
+		return jsonNull
+	case reflection.KindObject:
+		return jsonObject | jsonArray
+	case reflection.KindLiteral:
+		return jsonKindOfValue(rt.Literal)
+	case reflection.KindEnum:
+		var kinds jsonKinds
+		for _, value := range rt.Values {
+			kinds |= jsonKindOfValue(value)
+		}
+		if kinds == 0 {
+			return jsonString | jsonNumber
+		}
+		return kinds
+	}
+	return jsonEveryKind
+}
+
+func jsonKindOfValue(value any) jsonKinds {
+	switch value.(type) {
+	case nil:
+		return jsonNull
+	case bool:
+		return jsonBoolean
+	case string:
+		return jsonString
+	}
+	return jsonNumber
+}
+
+// isNamedUserClass: a plain class a user can register a serializer for.
+func isNamedUserClass(rt *reflection.RunType) bool {
+	return rt.Kind == reflection.KindClass && rt.SubKind == reflection.SubKindNone && userClassName(rt) != ""
+}
+
+// decodeRaw is the decode class of a member whose JSON is its value.
+const decodeRaw = "raw"
+
+// decodeClassOf names how rt's JSON is read back: raw, a text subkind, undefined, or the member's own decode.
+// Mergeable object members are not classed here: the union reads them as one merged arm (unionArmsOf).
+func decodeClassOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) string {
+	rt = ctx.ResolveRef(rt)
+	if rt == nil {
+		return decodeRaw
+	}
+	if isNamedUserClass(rt) {
+		return "class:" + rt.ID
+	}
+	if decodesRaw(rt, ctx, form) {
+		return decodeRaw
+	}
+	switch wireShapeOf(rt, ctx) {
+	case wireText:
+		if rt.Kind == reflection.KindBigInt {
+			return "bigint"
+		}
+		if rt.Kind == reflection.KindClass {
+			return "text:" + strconv.Itoa(int(rt.SubKind))
+		}
+	case wireAbsent:
+		return "undefined"
+	}
+	return "member:" + rt.ID
+}
+
+// decodesRaw: rt's JSON is its value, so the decoder leaves it as read.
+func decodesRaw(rt *reflection.RunType, ctx *EmitContext, form wireForm) bool {
+	if !isJsonCompatible(rt, ctx) {
+		return false
+	}
+	return form == wireKeyed || compactFromJsonNoopRecursive(rt, ctx, make(map[string]struct{}))
+}
+
+// jsonKindsGuard is the JS test that v's JSON value is one of kinds.
+func jsonKindsGuard(kinds jsonKinds, v string) string {
+	if kinds&jsonEveryKind == jsonEveryKind {
+		return "true"
+	}
+	var terms []string
+	if kinds&jsonString != 0 {
+		terms = append(terms, "typeof "+v+" === 'string'")
+	}
+	if kinds&jsonNumber != 0 {
+		terms = append(terms, "typeof "+v+" === 'number'")
+	}
+	if kinds&jsonBoolean != 0 {
+		terms = append(terms, "typeof "+v+" === 'boolean'")
+	}
+	switch kinds & (jsonNull | jsonArray | jsonObject) {
+	case jsonNull | jsonArray | jsonObject:
+		terms = append(terms, "typeof "+v+" === 'object'")
+	case jsonArray | jsonObject:
+		terms = append(terms, "(typeof "+v+" === 'object' && "+v+" !== null)")
+	default:
+		if kinds&jsonNull != 0 {
+			terms = append(terms, v+" === null")
+		}
+		if kinds&jsonArray != 0 {
+			terms = append(terms, "Array.isArray("+v+")")
+		}
+		if kinds&jsonObject != 0 {
+			terms = append(terms, "(typeof "+v+" === 'object' && "+v+" !== null && !Array.isArray("+v+"))")
+		}
+	}
+	if len(terms) == 1 {
+		return terms[0]
+	}
+	return "(" + strings.Join(terms, " || ") + ")"
+}
+
+// unionArm is one arm of a union's wire: an atomic member, or every mergeable object member as one.
+type unionArm struct {
+	kinds jsonKinds
+	class string
+}
+
+// needsDiscriminator reports, per arm, whether it is written `[index, value]`: another arm shares one of its JSON kinds
+// with a different decode class, and it is not that kind's bare class (the raw one, else the first). Once one arm is,
+// every arm that writes an array is too, or a bare array could read as an index pair.
+func needsDiscriminator(arms []unionArm) []bool {
+	needs := make([]bool, len(arms))
+	tagged := false
+	for kind := jsonString; kind <= jsonObject; kind <<= 1 {
+		bare, collides := "", false
+		for _, arm := range arms {
+			if arm.kinds&kind == 0 {
+				continue
+			}
+			switch {
+			case bare == "":
+				bare = arm.class
+			case arm.class != bare:
+				collides = true
+				if arm.class == decodeRaw {
+					bare = decodeRaw
+				}
+			}
+		}
+		if !collides {
+			continue
+		}
+		for i, arm := range arms {
+			if arm.kinds&kind != 0 && arm.class != bare {
+				needs[i] = true
+				tagged = true
+			}
+		}
+	}
+	if tagged {
+		for i, arm := range arms {
+			if arm.kinds&jsonArray != 0 {
+				needs[i] = true
+			}
+		}
+	}
+	return needs
 }
 
 // memberRole is what an object member is on the wire.
@@ -287,6 +514,13 @@ func wireMemberOf(member *reflection.RunType, ctx *EmitContext) wireMemberInfo {
 // isStrippedPropertyName: a name that can never be a data property (unsafe or symbol-keyed).
 func isStrippedPropertyName(name string) bool {
 	return reflection.IsUnsafePropertyName(name) || reflection.IsSymbolKeyedName(name)
+}
+
+// reportMemberDropIf is reportMemberDrop for a walk that a predicate also runs, quiet there.
+func reportMemberDropIf(report bool, info wireMemberInfo, ctx *EmitContext) {
+	if report {
+		reportMemberDrop(info, ctx)
+	}
 }
 
 // reportMemberDrop emits the drop diagnostic for a static, method or stripped member.
@@ -491,10 +725,7 @@ func wireRootWrapped(root *reflection.RunType) bool {
 
 // wireUnionOf is the union's flat layout in the given form.
 func wireUnionOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) FlatLayout {
-	if form == wireCompact {
-		return buildCompactFlatLayout(rt, ctx)
-	}
-	return buildFlatLayout(rt, ctx)
+	return buildFlatLayoutForm(rt, ctx, form, true)
 }
 
 // wireIndexSkipped reports an index signature no family writes; for-in never sees a symbol key.

@@ -77,10 +77,10 @@ describe('compact wire / unions', () => {
     expect(enc(null)).toBe('null');
   });
 
-  it('`undefined` is not a plain scalar on the wire, so it keeps the wrapper', () => {
+  it('`undefined` writes `null` beside a positional object, so neither needs the wrapper', () => {
     const enc = createJsonEncoderFn<ObjectOrUndefined>(undefined, compact);
     const dec = createJsonDecoderFn<ObjectOrUndefined>(undefined, compact);
-    expect(enc({a: 'x'})).toBe('[-1,["x"]]');
+    expect(enc({a: 'x'})).toBe('["x"]');
     expect(dec(enc({a: 'x'})!)).toEqual({a: 'x'});
     expect(dec(enc(undefined)!)).toBe(undefined);
   });
@@ -88,9 +88,9 @@ describe('compact wire / unions', () => {
   it('a value matching no candidate of a shared slot writes the placeholder', () => {
     const enc = createJsonEncoderFn<SharedSlot>(undefined, compact);
     const dec = createJsonDecoderFn<SharedSlot>(undefined, compact);
-    // `f` is undeclared on `c`: the slot holds `0` and decodes absent.
+    // `f` is undeclared on `c`: the slot holds `null`, which neither candidate writes, and decodes absent.
     const stray = {k: 'c', f: 1} as SharedSlot;
-    expect(enc(stray)).toBe('["c",0]');
+    expect(enc(stray)).toBe('["c",null]');
     expect(dec(enc(stray)!)).toEqual({k: 'c'});
   });
 
@@ -123,8 +123,8 @@ describe('compact wire / unions', () => {
     expect(createJsonEncoderFn<NestedObject>()({kind: 'b', f: {x: 1}})).toBe('{"kind":"b","f":{"x":1}}');
   });
 
-  it('atomic-only union whose array arm holds objects wraps its arms', () => {
-    expect(createJsonEncoderFn<ArrayOrString>(undefined, compact)([{a: 1}])).toBe('[1,[[1]]]');
+  it('atomic-only union whose array arm holds objects writes its arms bare', () => {
+    expect(createJsonEncoderFn<ArrayOrString>(undefined, compact)([{a: 1}])).toBe('[[1]]');
   });
 
   it('a record member keeps the keyed form: object values wrap, atomic values stay bare', () => {

@@ -120,9 +120,9 @@ function assertionsContainers() {
     Equals<JSONShape<readonly [number, ...string[]]>, readonly [number, ...string[]] | readonly [number, string[]]>
   >;
   type _empty = Expect<Equals<JSONShape<[]>, []>>;
-  // A required slot or item holding `undefined` in a union is that union's wire: the undefined arm wraps it.
-  type _undefSlot = Expect<Equals<JSONShape<[string | undefined]>, [[number, null] | [number, string]]>>;
-  type _undefElement = Expect<Equals<JSONShape<(string | undefined)[]>, ([number, null] | [number, string])[]>>;
+  // A required slot or item holding `undefined` in a union is that union's wire: the undefined arm writes `null`.
+  type _undefSlot = Expect<Equals<JSONShape<[string | undefined]>, [string | null]>>;
+  type _undefElement = Expect<Equals<JSONShape<(string | undefined)[]>, (string | null)[]>>;
   // A lone undefined item is JSON's `null`.
   type _undefItem = Expect<Equals<JSONShape<undefined[]>, null[]>>;
   // A structurally-branded plain array recovers its element wire, brand gone.
@@ -154,31 +154,42 @@ function assertionsContainers() {
   ];
 }
 
-// ── Unions: raw when every member is JSON-natural, else the flat envelope ──
+// ── Unions: each member writes its own JSON, a pair only where two collide ──
 function assertionsUnions() {
-  // JSON-natural unions round-trip raw — no envelope.
+  // JSON-natural unions round-trip raw.
   type _litUnion = Expect<Equals<JSONShape<'a' | 'b'>, 'a' | 'b'>>;
   type _mixedNatural = Expect<Equals<JSONShape<string | number>, string | number>>;
   type _nullable = Expect<Equals<JSONShape<string | null>, string | null>>;
-  // An undefined member is not JSON-natural: it wraps the union, its arm writing `null`.
-  type _undefMember = Expect<Equals<JSONShape<string | undefined>, [number, null] | [number, string]>>;
-  // Any JS-only member forces the all-or-nothing [index, value] envelope.
-  type _dateUnion = Expect<Same<JSONShape<Date | string>, [number, string]>>;
-  type _dateNull = Expect<Equals<JSONShape<Date | null>, [number, string] | [number, null]>>;
-  type _bigintUnion = Expect<Equals<JSONShape<bigint | boolean>, [number, string] | [number, false] | [number, true]>>;
-  // Object members merge into one `[-1, merged]` arm: a key some member lacks is optional.
+  // An undefined member writes `null`, which nothing else writes here.
+  type _undefMember = Expect<Equals<JSONShape<string | undefined>, string | null>>;
+  // A Date writes a string like the raw string member, read back differently: the Date is the pair.
+  type _dateUnion = Expect<Same<JSONShape<Date | string>, string | [number, string]>>;
+  type _dateNull = Expect<Equals<JSONShape<Date | null>, string | null>>;
+  type _bigintUnion = Expect<Equals<JSONShape<bigint | boolean>, string | boolean>>;
+  // Two bigints read back the same way: no pair.
+  type _bigintLiterals = Expect<Equals<JSONShape<1n | 2n>, '1' | '2'>>;
+  // Date and bigint collide with no raw member: the bare one is the first by member order, which a type can not read.
+  type _noRawCollision = Expect<Same<JSONShape<Date | bigint>, string | [number, string]>>;
+  // Once a member is paired, an array member is too, or it could read as a pair.
+  type _arrayBesidePair = Expect<Same<JSONShape<Date | string | number[]>, string | [number, string] | [number, number[]]>>;
+  type _arrayAlone = Expect<Equals<JSONShape<Date | number[]>, string | number[]>>;
+  // Each object member writes itself. A type can not tell an object type from a named class, which may be paired, so
+  // a member reads as either wire, and beside a class the merged arm may be `[-1, …]`.
   type Shape = {kind: 'circle'; r: Date} | {kind: 'square'; n: bigint};
-  type _objUnion = Expect<Same<JSONShape<Shape>, [-1, {kind: 'circle' | 'square'; r?: string; n?: string}]>>;
-  // A merged key with several declared types, one not JSON-natural, wraps each value as `[index, value]`.
+  type Circle = {kind: 'circle'; r: string};
+  type Square = {kind: 'square'; n: string};
+  type _objUnion = Expect<Same<JSONShape<Shape>, Circle | Square | [-1, Circle | Square] | [number, Circle] | [number, Square]>>;
+  // With no discriminant, a merged key pairs the candidate colliding with a raw one, and the members merge.
   type Merged = {a: Date | number} | {a: string};
-  type _subWrap = Expect<Same<JSONShape<Merged>, [-1, {a: [number, [number, string] | [number, number]] | [number, string]}]>>;
-  // An object type or `null` round-trips raw, but a type can not tell it from a named class, which wraps: either wire.
-  type _objNull = Expect<
-    Same<JSONShape<{b: string} | null>, {b: string} | null | [number, null] | [number, {b: string}] | [-1, {b: string}]>
+  type MergedA = {a: string | [number, string | number]};
+  type _subWrap = Expect<
+    Same<
+      JSONShape<Merged>,
+      MergedA | [-1, MergedA] | {a: string | number} | [number, {a: string | number}] | {a: string} | [number, {a: string}]
+    >
   >;
-  // A nested union holding an object member is not JSON-natural for its parent's union, as in the Go layout.
-  type Nested = {a: {b: string} | null};
-  type _nestedObj = Expect<Same<JSONShape<Nested | number>[0], number | -1>>;
+  // A lone object member collides with nothing but objects, a class included: null stays bare.
+  type _objNull = Expect<Same<JSONShape<{b: string} | null>, {b: string} | null>>;
   // An array of objects is JSON-natural: the union stays raw.
   type _objArray = Expect<Same<JSONShape<{b: string}[] | number>, {b: string}[] | number>>;
   return [] as unknown as [
@@ -189,10 +200,13 @@ function assertionsUnions() {
     _dateUnion,
     _dateNull,
     _bigintUnion,
+    _bigintLiterals,
+    _noRawCollision,
+    _arrayBesidePair,
+    _arrayAlone,
     _objUnion,
     _subWrap,
     _objNull,
-    _nestedObj,
     _objArray,
   ];
 }

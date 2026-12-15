@@ -1,11 +1,11 @@
-// A union has TWO wire forms, and which one applies is fixed by the TYPE, not by the value:
+// Each union member writes its own JSON; only a member colliding with another on its JSON kind is the
+// `[index, value]` pair, fixed by the TYPE, not by the value:
 //
-//   every member JSON-compatible  ->  the bare value, no index      {a:string} | {b:number}
-//   any member needs a transform  ->  [index, value]                {a:string} | Date
+//   no collision          ->  every member bare           {a:string} | {b:number}
+//   Date beside a string  ->  the Date is [index, value]  {a:string} | Date | string
 //
-// Both forms carry an object that a caller can hang an undeclared key on, and the bare form has no
-// index to dispatch on at all, so each family picks the arm from the value's own shape. That is
-// where the arms can drift apart.
+// A bare object a caller can hang an undeclared key on has no index to dispatch on, so each family picks the arm from
+// the value's own shape. That is where the arms can drift apart.
 //
 // One row per union shape, every encode and decode function on the same value.
 
@@ -30,7 +30,8 @@ type TwoObjects = {a: string} | {b: number};
 type Discriminated = {k: 1; a: string} | {k: 2; b: number};
 type ObjectOrPrimitive = {a: string} | number;
 type ObjectInsideArray = {a: string}[] | number;
-type Enveloped = {a: string} | Date;
+type BesidePair = {a: string} | Date | string;
+type AllPaired = string[] | Set<string>;
 type IndexSignatureMember = Record<string, number> | {a: string};
 
 describe('every union decode answers the same', () => {
@@ -90,24 +91,24 @@ describe('every union decode answers the same', () => {
         mutateDecoder: mutateDecoder<ObjectInsideArray>(),
       }),
     },
-    // The Date member forces the [index, value] envelope, so the object arrives under index -1.
-    'object under an envelope': {
+    // The Date member collides with the string and is the pair; the object stays bare beside it.
+    'object beside a paired member': {
       clean: {a: 'x'},
       value: {a: 'x'},
       wide: {a: 'x', evil: 1},
       fns: () => ({
-        cloneEncoder: createJsonEncoderFn<Enveloped>(undefined, {strategy: 'clone'}),
-        compactEncoder: createJsonEncoderFn<Enveloped>(undefined, {strategy: 'compact'}),
-        cloneDecoder: cloneDecoder<Enveloped>(),
-        cloneJsonDecoder: createJsonDecoderFn<Enveloped>(undefined, {strategy: 'clone'}),
-        compactDecoder: createJsonDecoderFn<Enveloped>(undefined, {strategy: 'compact'}),
-        mutateDecoder: mutateDecoder<Enveloped>(),
+        cloneEncoder: createJsonEncoderFn<BesidePair>(undefined, {strategy: 'clone'}),
+        compactEncoder: createJsonEncoderFn<BesidePair>(undefined, {strategy: 'compact'}),
+        cloneDecoder: cloneDecoder<BesidePair>(),
+        cloneJsonDecoder: createJsonDecoderFn<BesidePair>(undefined, {strategy: 'clone'}),
+        compactDecoder: createJsonDecoderFn<BesidePair>(undefined, {strategy: 'compact'}),
+        mutateDecoder: mutateDecoder<BesidePair>(),
       }),
     },
   };
 
   // The first plain object of a wire tree, the one `plantIntoWire` writes into and the one a decoder
-  // answers for. Compact envelopes some of these shapes and rides others raw, and either way the
+  // answers for. Compact pairs some of these shapes and writes others bare, and either way the
   // object is in there somewhere, so the test never assumes a layout.
   function firstObject(tree: unknown): Record<string, unknown> | null {
     if (Array.isArray(tree)) {
@@ -211,15 +212,15 @@ describe('every union decode answers the same', () => {
     for (const entry of thrown) expect(entry.message, `${entry.name} vs ${first.name}`).toBe(first.message);
   }
 
-  // An enveloped union's wire form is `[index, value]`. A bare object is not one, and nothing
-  // assumes an index for it: every decoder refuses, and refuses the SAME way.
-  it('every decoder refuses a bare object where the envelope is expected', () => {
+  // Every member of an array and a Set is the pair: a bare object is none, and nothing assumes an index for it. Every
+  // decoder refuses, and refuses the SAME way.
+  it('every decoder refuses a bare object where only pairs are written', () => {
     expectSameRefusal({
-      cloneDecoder: () => cloneDecoder<Enveloped>()('{"a":"x"}'),
-      cloneJsonDecoder: () => createJsonDecoderFn<Enveloped>(undefined, {strategy: 'clone'})('{"a":"x"}'),
-      compactDecoder: () => createJsonDecoderFn<Enveloped>(undefined, {strategy: 'compact'})('{"a":"x"}'),
-      mutateJsonDecoder: () => createJsonDecoderFn<Enveloped>(undefined, {strategy: 'mutate'})('{"a":"x"}'),
-      mutateDecoder: () => mutateDecoder<Enveloped>()('{"a":"x"}'),
+      cloneDecoder: () => cloneDecoder<AllPaired>()('{"a":"x"}'),
+      cloneJsonDecoder: () => createJsonDecoderFn<AllPaired>(undefined, {strategy: 'clone'})('{"a":"x"}'),
+      compactDecoder: () => createJsonDecoderFn<AllPaired>(undefined, {strategy: 'compact'})('{"a":"x"}'),
+      mutateJsonDecoder: () => createJsonDecoderFn<AllPaired>(undefined, {strategy: 'mutate'})('{"a":"x"}'),
+      mutateDecoder: () => mutateDecoder<AllPaired>()('{"a":"x"}'),
     });
   });
 
@@ -227,10 +228,10 @@ describe('every union decode answers the same', () => {
   // not merely on the wire being a two-slot array.
   it('every decoder refuses an index that names no member', () => {
     expectSameRefusal({
-      cloneDecoder: () => cloneDecoder<Enveloped>()('[99,{"a":"x"}]'),
-      cloneJsonDecoder: () => createJsonDecoderFn<Enveloped>(undefined, {strategy: 'clone'})('[99,{"a":"x"}]'),
-      compactDecoder: () => createJsonDecoderFn<Enveloped>(undefined, {strategy: 'compact'})('[99,{"a":"x"}]'),
-      mutateDecoder: () => mutateDecoder<Enveloped>()('[99,{"a":"x"}]'),
+      cloneDecoder: () => cloneDecoder<BesidePair>()('[99,{"a":"x"}]'),
+      cloneJsonDecoder: () => createJsonDecoderFn<BesidePair>(undefined, {strategy: 'clone'})('[99,{"a":"x"}]'),
+      compactDecoder: () => createJsonDecoderFn<BesidePair>(undefined, {strategy: 'compact'})('[99,{"a":"x"}]'),
+      mutateDecoder: () => mutateDecoder<BesidePair>()('[99,{"a":"x"}]'),
     });
   });
 

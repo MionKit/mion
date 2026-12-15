@@ -326,12 +326,10 @@ func jsonNoopObjectChildren(rt *reflection.RunType, ctx *EmitContext, mode jsonN
 	return true
 }
 
-// unionJsonNoop mirrors the flat-union emitters' shared "" gates and the buildFlatLayout bucketing they
-// share (union_flat_layout.go, AtomicNeedsTuple = !roundTripsRaw): BOTH halves are identity exactly when the
-// union round-trips raw, every member JSON-compatible after DataOnly-stripping, so mutate has no transform to
-// apply and no envelope to emit and the decoder nothing to unwrap. A member carrying a transform forces the
-// `[idx, value]` / `[-1, merged]` envelope on encode and the unwrap on decode. The degenerate all-dangling /
-// empty layout emits nothing on either half; the all-stripped case does NOT, see the guard.
+// unionJsonNoop mirrors the flat layout's RoundTripsRaw (union_flat_layout.go): BOTH halves are identity exactly when
+// every member is JSON-compatible after DataOnly-stripping and none is a named class, so nothing transforms and no
+// member is paired. The degenerate all-dangling / empty layout emits nothing on either half; the all-stripped case does
+// NOT, see the guard.
 func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 	children := rt.SafeUnionChildren
 	if len(children) == 0 {
@@ -369,14 +367,12 @@ func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 				}
 				continue
 			}
-			// A named plain user class routes as an atomic member forcing the `[idx, value]` envelope
-			// (buildFlatLayout.hasClassAtomic ⇒ AtomicNeedsTuple) and reconstructs the instance on decode, real
-			// code on both halves even though its props are JSON-compatible.
+			// A named plain user class routes as an atomic member that reconstructs the instance on decode, real code
+			// even though its props are JSON-compatible.
 			if resolved.Kind == reflection.KindClass && userClassName(resolved) != "" {
 				return false
 			}
-			// Object bucket: merges into the [-1, merged] envelope ONLY when it carries a transform, a fully
-			// JSON-compatible object / record member round-tripping raw instead.
+			// Object bucket: a fully JSON-compatible object / record member round-trips raw.
 			if !isJsonCompatible(resolved, ctx) {
 				return false
 			}
@@ -688,7 +684,7 @@ func compactFromJsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 	case reflection.KindUnion:
 		// The compact union arm is the SAFE restore, rebuilding each object from its declared shape, so a member that can
 		// hide an undeclared key (any object member, rebuilt from positions) rules out the identity.
-		return unionJsonNoop(rt, ctx) && !compactUnionNeedsEnvelope(rt, ctx, visited) &&
+		return unionJsonNoop(rt, ctx) && !compactUnionMembersTransform(rt, ctx, visited) &&
 			!anyUnionMember(rt, ctx, unionMemberHidesKey)
 	}
 	// undefined / void (force-rebind), bigint / symbol / regexp (value transforms), never / promise / function
@@ -799,10 +795,10 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 
 	case reflection.KindUnion:
 		// Mirrors the emit's atomicOnlyJsonIdentity() gate: identity only when no member carries an object shape
-		// to rebuild, none envelopes, and none can hide an undeclared key. Miss the last conjunct and the
+		// to rebuild, none is paired, and none can hide an undeclared key. Miss the last conjunct and the
 		// dispatch gate replaces the child call with empty code, so the rebuild never runs, the false positive
 		// the contract at the top of this file calls data corruption.
-		return unionJsonNoop(rt, ctx) && !anyUnionMember(rt, ctx, unionMemberEnvelopes) && !anyUnionMember(rt, ctx, unionMemberHidesKey)
+		return unionJsonNoop(rt, ctx) && !anyUnionMember(rt, ctx, unionMemberMerges) && !anyUnionMember(rt, ctx, unionMemberHidesKey)
 	}
 	// undefined / void (force-rebind), bigint / symbol / regexp (value transforms), never / promise / function
 	// kinds (unsupported): not noop.
@@ -811,7 +807,7 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 
 // anyUnionMember reports whether pred holds for a surviving member. Hand-rolled rather than read off
 // buildFlatLayout, which emits drop diagnostics a predicate must not duplicate (the reason
-// compactUnionNeedsEnvelope avoids it too); stripping mirrors dataOnlyUnionMembers via isStrippedUnionMember.
+// compactUnionMembersTransform avoids it too); stripping mirrors dataOnlyUnionMembers via isStrippedUnionMember.
 func anyUnionMember(rt *reflection.RunType, ctx *EmitContext, pred func(*reflection.RunType, *EmitContext) bool) bool {
 	children := rt.SafeUnionChildren
 	if len(children) == 0 {

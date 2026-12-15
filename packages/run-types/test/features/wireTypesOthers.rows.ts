@@ -84,7 +84,7 @@ export const otherRows: WireRow[] = [
   }),
   row<MaybeKeyMap>({
     name: 'Map with undefined keys',
-    json: {clone: ['[[[0,null],1],[[1,"k"],2]]'], compact: ['[[[0,null],1],[[1,"k"],2]]']},
+    json: {clone: ['[[null,1],["k",2]]'], compact: ['[[null,1],["k",2]]']},
     samples: (): MaybeKeyMap[] => [
       new Map([
         [undefined, 1],

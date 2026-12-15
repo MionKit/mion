@@ -149,7 +149,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 	})
 }
 
-func TestParseEmitter_EnvelopedUnions(t *testing.T) {
+func TestParseEmitter_PairedAndBareUnions(t *testing.T) {
 	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	dateRT := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	bigintRT := &reflection.RunType{ID: "bigint", Kind: reflection.KindBigInt}
@@ -171,7 +171,9 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 
 	uDateBig := &reflection.RunType{ID: "uDateBig", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("date"), makeRef("bigint")}}
 	uStrUndef := &reflection.RunType{ID: "uStrUndef", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("undef")}}
-	uMixed := &reflection.RunType{ID: "uMixed", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("date"), makeRef("objUser"), makeRef("bigint")}}
+	recBig := &reflection.RunType{ID: "recBig", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("bigint")}}}
+	uMixed := &reflection.RunType{ID: "uMixed", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("date"), makeRef("objUser"), makeRef("bigint"), makeRef("recBig")}}
 	uSubWrapDisc := &reflection.RunType{ID: "uSubWrapDisc", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objA"), makeRef("objB")}}
 	uSubWrapNoDisc := &reflection.RunType{ID: "uSubWrapNoDisc", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objSubA"), makeRef("objSubB")}}
 
@@ -179,95 +181,55 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 		"str": strRT, "date": dateRT, "bigint": bigintRT, "undef": undefRT,
 		"litA": litA, "litB": litB,
 		"pKindA": pKindA, "pKindB": pKindB, "pDataDate": pDataDate, "pDataBig": pDataBig, "pName": pName,
-		"objA": objA, "objB": objB, "objUser": objUser, "objSubA": objSubA, "objSubB": objSubB,
+		"objA": objA, "objB": objB, "objUser": objUser, "objSubA": objSubA, "objSubB": objSubB, "recBig": recBig,
 		"uDateBig": uDateBig, "uStrUndef": uStrUndef, "uMixed": uMixed,
 		"uSubWrapDisc": uSubWrapDisc, "uSubWrapNoDisc": uSubWrapNoDisc,
 	}
 
-	t.Run("Date | bigint checks envelope and switches directly by index", func(t *testing.T) {
-		code, _, unsupported, _, _ := compileParseGraph(t, uDateBig, types, false)
-		if unsupported {
-			t.Fatal("expected Date | bigint union to be supported")
-		}
-		for _, want := range []string{
-			"if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
-			"switch (",
-			"case 0:",
+	// Each row: the fragments the parse must hold, and those it must not.
+	for _, row := range []struct {
+		name    string
+		union   *reflection.RunType
+		want    []string
+		notWant []string
+	}{
+		{"Date | bigint pairs the second string member, the first stays bare", uDateBig, []string{
+			"if (Array.isArray(v)) {if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
 			"case 1:",
 			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
-		} {
-			if !strings.Contains(code, want) {
-				t.Errorf("want %q in:\n%s", want, code)
-			}
-		}
-	})
-
-	t.Run("string | undefined is enveloped", func(t *testing.T) {
-		code, _, unsupported, _, _ := compileParseGraph(t, uStrUndef, types, false)
-		if unsupported {
-			t.Fatal("expected string | undefined union to be supported")
-		}
-		for _, want := range []string{"if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));", "case 0:", "case 1:"} {
-			if !strings.Contains(code, want) {
-				t.Errorf("want %q in:\n%s", want, code)
-			}
-		}
-	})
-
-	t.Run("mixed Date | User | bigint routes object under case -1 and guards plain object", func(t *testing.T) {
-		code, _, unsupported, _, _ := compileParseGraph(t, uMixed, types, false)
-		if unsupported {
-			t.Fatal("expected mixed union to be supported")
-		}
-		for _, want := range []string{
-			"case -1:",
-			"utl.invalid('object',",
-			"case 0:",
-			"case 2:",
+			"if (typeof v === 'string') {try {",
+		}, []string{"case 0:"}},
+		{"string | undefined reads each member by its JSON kind", uStrUndef, []string{
+			"if (typeof v === 'string') break", "if (v === null) {",
+		}, []string{"Array.isArray(v)", "case "}},
+		{"the merged object pairs under case -1 beside a record, which stays bare", uMixed, []string{
+			"case -1:", "utl.invalid('object',", "case 2:",
 			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
-		} {
-			if !strings.Contains(code, want) {
-				t.Errorf("want %q in:\n%s", want, code)
+		}, []string{"case 0:", "case 3:"}},
+		{"a discriminated merged prop picks its candidate by the discriminant, never a pair", uSubWrapDisc, []string{
+			"switch (", "case 'a':", "case 'b':",
+		}, []string{"Number.isInteger(", "case -1:"}},
+		{"colliding candidates pair the second one and gate each member by its candidate", uSubWrapNoDisc, []string{
+			"Number.isInteger(", "=== 1)", "< 0",
+		}, []string{"case -1:", "=== 0)"}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			code, _, unsupported, _, _ := compileParseGraph(t, row.union, types, false)
+			if unsupported {
+				t.Fatal("expected the union to be supported")
 			}
-		}
-	})
-
-	t.Run("sub-wrapped discriminated merged prop unwraps into shallow copy and verifies subIdx", func(t *testing.T) {
-		code, _, unsupported, _, _ := compileParseGraph(t, uSubWrapDisc, types, false)
-		if unsupported {
-			t.Fatal("expected sub-wrapped discriminated union to be supported")
-		}
-		for _, want := range []string{
-			"case -1:",
-			"= {...",
-			"Number.isInteger(",
-			"switch (",
-			"case 'a':",
-			"case 'b':",
-			"=== -1 ||",
-		} {
-			if !strings.Contains(code, want) {
-				t.Errorf("want %q in:\n%s", want, code)
+			for _, want := range row.want {
+				if !strings.Contains(code, want) {
+					t.Errorf("want %q in:\n%s", want, code)
+				}
 			}
-		}
-	})
-
-	t.Run("sub-wrapped non-discriminated merged prop gates each member by its subIdx", func(t *testing.T) {
-		code, _, unsupported, _, _ := compileParseGraph(t, uSubWrapNoDisc, types, false)
-		if unsupported {
-			t.Fatal("expected sub-wrapped non-discriminated union to be supported")
-		}
-		for _, want := range []string{
-			"case -1:",
-			"= {...",
-			"=== 0)",
-			"=== 1)",
-		} {
-			if !strings.Contains(code, want) {
-				t.Errorf("want %q in:\n%s", want, code)
+			for _, notWant := range row.notWant {
+				if strings.Contains(code, notWant) {
+					t.Errorf("want no %q in:\n%s", notWant, code)
+				}
 			}
-		}
-	})
+		})
+	}
 }
 
 func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
@@ -373,8 +335,9 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		bigintRT := &reflection.RunType{ID: "bigint", Kind: reflection.KindBigInt}
 		pOptDate := makeProp("pOptDate", "data", "date", true)
 		pOptBig := makeProp("pOptBig", "data", "bigint", true)
-		objOptDate := &reflection.RunType{ID: "objOptDate", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pKindA"), makeRef("pOptDate")}}
-		objOptBig := &reflection.RunType{ID: "objOptBig", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pKindB"), makeRef("pOptBig")}}
+		// No discriminant, and Date and bigint both write a string: the bigint candidate is the `[1, value]` pair.
+		objOptDate := &reflection.RunType{ID: "objOptDate", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pOptDate")}}
+		objOptBig := &reflection.RunType{ID: "objOptBig", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pOptBig")}}
 		uOptSub := &reflection.RunType{ID: "uOptSub", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objOptDate"), makeRef("objOptBig")}}
 		types["bigint"] = bigintRT
 		types["pOptDate"] = pOptDate
@@ -394,7 +357,8 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		}
 	})
 
-	t.Run("parseCloneUnionKeys checks enveloped object and named class arms", func(t *testing.T) {
+	// The class may write any JSON kind, so beside the raw object it is the `[0, value]` pair; the object stays bare.
+	t.Run("parseCloneUnionKeys checks the paired named class and the bare object arm", func(t *testing.T) {
 		clsItem := &reflection.RunType{
 			ID:       "clsItem",
 			TypeName: "TagItem",
@@ -415,8 +379,8 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 			t.Fatal("expected class | object union to be supported")
 		}
 		for _, want := range []string{
-			"case -1:",
 			"case 0:",
+			"if (typeof v === 'object' && v !== null && !Array.isArray(v)) {try {",
 			".serialize)",
 			"utl.invalid('union',",
 			"hUKFA",

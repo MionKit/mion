@@ -167,7 +167,8 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 		refTable := map[string]*reflection.RunType{"armSub": armSub, "armSup": armSup, "uMutKeys": unionRT}
 		code := compileParseStrategy(t, unionRT, refTable, ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyMutate}}, "prmk_")
 		probeIdx := strings.Index(code, "_armSub?.fn(")
-		keyCheckIdx := strings.Index(code, "throw utl.invalid('union','$[1]'")
+		// The merged object is written bare, so the key check reports at the union's own path.
+		keyCheckIdx := strings.Index(code, "throw utl.invalid('union','$',")
 		mutateIdx := strings.Index(code, "['at'] = ")
 		if probeIdx < 0 || keyCheckIdx < 0 || mutateIdx < 0 {
 			t.Fatalf("expected probe, member-key check, and in-place mutation in:\n%s", code)
