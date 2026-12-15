@@ -119,8 +119,10 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
    public type or a runtime path is still made: plan it, and say so in the PR.
 2. **Suites strict**, one kind group at a time, each green in the scriptc suites lane before the next: atomic,
    arrays, objects, recursive types, unions, then the rest. Each group gets strict, typedInput and its pins.
-   Sites `--target scriptc` refuses by design (`any` / `unknown` roots, `strategy: 'mutate'`, rest-not-last
-   tuples, test-local classes) keep running as today, as the pinned non-strict exception naming the workaround.
+   Sites `--target scriptc` refuses today (`strategy: 'mutate'`, rest-not-last tuples, test-local classes) are not
+   exempt (owner, 2026-12-15): a generator gap goes to the generated-code typing todo, a harness cause is fixed
+   here. Until then they run as today, pinned with a comment naming that work. Only a root typed `any` / `unknown`
+   by the user stays refused, since the user's own type has no static form.
    A general cause found in a group is fixed in that group.
 3. **Benches** strict, the stage tsconfig gets `customConditions: ['scriptc']`, numbers re-run, pages updated,
    this spec moves to `docs/done/`. The typed-validation untyped baseline keeps its pinned `SC6107`.
