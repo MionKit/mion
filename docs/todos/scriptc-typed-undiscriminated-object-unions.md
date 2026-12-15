@@ -115,3 +115,25 @@ Every member then encodes and decodes through its own type with no trial, on eve
 
 - Typed JSON functions for discriminated unions and unions with at most one object member: already typed. Their wire
   and wire types are in the review above.
+
+## Plan: the discriminator only where two members collide (approved 2026-12-14)
+
+- Rule, beside `wireShapeOf` in `wire_model.go`: `jsonKindsOf(member, form)` maps the wire shape to the JSON kinds it
+  can write (wireText → string, items / entries / tuple → array, object → object or array when positional,
+  absent → null, any value → every kind, a union → its members' kinds plus array when it tags one, a named user class
+  → every kind but null). `decodeClassOf(member, form)`: `raw` when the JSON is the value, else the text subkind
+  (date, url, temporal, bigint), `undefined`, `merged` for all mergeable object members, or the member itself.
+- `needsDiscriminator(member)`: another member shares a JSON kind with a different decode class, and the member is not
+  the bare class of that kind (the raw one, else the first). Once any member carries it, every member that writes an
+  array carries it too. The same rule over a merged prop's candidates; with a discriminant no candidate carries it.
+- Encoders write `[index, value]` only for those members; decoders pick a bare member by its JSON kind, a tagged one by
+  its index, a discriminated object member by its discriminant (member by member, so a required `unknown` key comes
+  back). An undiscriminated object union keeps the merged restore, so `{a: unknown; k: string} | {b: string}` still
+  decodes `{"k":"x"}` without an `a` key: no member is known without trying each.
+- A named user class carries it next to anything but null: a registration the build can't see may write any kind.
+- W_ / C_, `JSONShape`, the JSON Schema document and every decoder family read the same flags. `JSONShape` is wider
+  than W_ only where a type can't tell, each case listed with its reason.
+- Tests: `Date | string` in every position with a Date and an ISO-looking string, the other collisions, an oracle that
+  computes the rule from each member's own encoder and checks every union row, and a colliding-union fuzz flavour in
+  the roundtrip lane.
+- Order: shared rule, then atomic, arrays, interfaces, recursive, unions, others; one PR, `!` commits for the wire.
