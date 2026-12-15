@@ -613,8 +613,19 @@ const UNUSED_SERIALIZATION_THUNKS = new Set([
   'schemaDecoder',
 ]);
 
+/** `defineXCase<T>({...})` with one object-literal argument, else null. */
+function defineCaseCall(node) {
+  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return null;
+  if (!/^define\w*Case$/.test(node.expression.text) || node.arguments.length !== 1) return null;
+  return ts.isObjectLiteralExpression(node.arguments[0]) ? node : null;
+}
+
 function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
-  const src = readFileSync(srcFile, 'utf8').replaceAll('as never', 'as any');
+  // The staged copy runs without the vitest helpers: drop their imports, box `untyped(x)` as `(<any>x)`.
+  const src = readFileSync(srcFile, 'utf8')
+    .replaceAll('as never', 'as any')
+    .replace(/^import \{[^}]*\} from '\.\.\/\.\.\/util\/(?:serializationAsserts|untyped)\.ts';\n/gm, '')
+    .replace(/\buntyped\(/g, '(<any>');
   const sf = ts.createSourceFile(srcFile, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const allCases = [];
   const active = [];
@@ -630,11 +641,16 @@ function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
     if (!ts.isVariableStatement(stmt)) continue;
     for (const decl of stmt.declarationList.declarations) {
       if (!ts.isIdentifier(decl.name) || decl.name.text !== group || !decl.initializer) continue;
+      // The table type names the run objects; the staged table holds the raw cases, so let TS infer it.
+      if (decl.type) removals.push([decl.name.getEnd(), decl.type.getEnd()]);
       let init = decl.initializer;
       while (init && (ts.isAsExpression(init) || ts.isSatisfiesExpression(init))) init = init.expression;
       if (!init || !ts.isObjectLiteralExpression(init)) continue;
       for (const prop of init.properties) {
-        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
+        if (!ts.isPropertyAssignment(prop)) continue;
+        const caseCall = defineCaseCall(prop.initializer);
+        const caseObj = caseCall ? caseCall.arguments[0] : prop.initializer;
+        if (!ts.isObjectLiteralExpression(caseObj)) continue;
         const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
         if (!name) continue;
         let factoryThrows = false;
@@ -643,7 +659,7 @@ function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
         let skipForms = null;
         let hasStringifyData = false;
         const unusedMembers = [];
-        for (const member of prop.initializer.properties) {
+        for (const member of caseObj.properties) {
           if (!ts.isPropertyAssignment(member) && !ts.isMethodDeclaration(member)) continue;
           const mname = ts.isIdentifier(member.name) || ts.isStringLiteralLike(member.name) ? member.name.text : null;
           if (mname && UNUSED_SERIALIZATION_THUNKS.has(mname)) unusedMembers.push(member);
@@ -677,6 +693,10 @@ function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
           continue;
         }
         for (const member of unusedMembers) removeProp(member);
+        if (caseCall) {
+          removals.push([caseCall.getStart(), caseObj.getStart()]);
+          removals.push([caseObj.getEnd(), caseCall.getEnd()]);
+        }
         active.push({key, group, name, hasStringifyData});
       }
     }

@@ -166,6 +166,12 @@ func walk(sourceText string, node *ast.Node) any {
 			out[key] = result
 		}
 		return out
+	case ast.KindCallExpression:
+		// Suite tables wrap each case as `defineXCase<T>({...})`: read the case literal.
+		if arg := caseLiteralArg(node); arg != nil {
+			return walk(sourceText, arg)
+		}
+		return nil
 	case ast.KindArrowFunction:
 		body := node.Body()
 		if body == nil {
@@ -175,6 +181,27 @@ func walk(sourceText string, node *ast.Node) any {
 	default:
 		return nil
 	}
+}
+
+// caseLiteralArg returns the object literal passed to a `define<Name>Case(...)` call, else nil.
+func caseLiteralArg(node *ast.Node) *ast.Node {
+	call := node.AsCallExpression()
+	callee := call.Expression
+	if callee == nil || callee.Kind != ast.KindIdentifier {
+		return nil
+	}
+	name := callee.Text()
+	if !strings.HasPrefix(name, "define") || !strings.HasSuffix(name, "Case") {
+		return nil
+	}
+	if call.Arguments == nil || len(call.Arguments.Nodes) != 1 {
+		return nil
+	}
+	arg := call.Arguments.Nodes[0]
+	if arg.Kind != ast.KindObjectLiteralExpression {
+		return nil
+	}
+	return arg
 }
 
 // propertyKeyText resolves an object-literal property name to its source key.

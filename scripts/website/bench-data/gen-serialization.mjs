@@ -428,7 +428,9 @@ async function main() {
 
   for (const [group, cases] of Object.entries(suite)) {
     const rows = [];
-    for (const [caseKey, caseObj] of Object.entries(cases)) {
+    for (const [caseKey, run] of Object.entries(cases)) {
+      // Each table entry is a run object; the raw case with its thunks is `source`.
+      const caseObj = run.source;
       doneCases += 1;
       progress(doneCases, totalCases, benchStart, `${group}.${caseKey}`);
 
