@@ -72,7 +72,8 @@ const defaultResolvedOptions: ResolvedMockOptions = {mock: defaultMockOptions};
 // oxfmt-ignore
 function mergeMockOptions(base: ResolvedMockOptions, opts: DeepPartial<RunTypeMockOptions> | undefined): ResolvedMockOptions { // scriptc-allow SC6107
   const optsMock = opts?.mock as Partial<MockOptions> | undefined;
-  const result: ResolvedMockOptions = {mock: {...base.mock, ...optsMock}};
+  // The copy is only read: the merge spreads it into a fresh bag.
+  const result: ResolvedMockOptions = {mock: {...base.mock, ...optsMock}}; // scriptc-allow SC6001
   const hook = (opts?.hook as MockNodeHook | undefined) ?? base.hook;
   if (hook !== undefined) {
     result.hook = hook;

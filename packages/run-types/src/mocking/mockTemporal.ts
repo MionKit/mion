@@ -11,6 +11,7 @@
 
 import {RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {MockRandom} from './mockRandom.ts';
+import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 
 // Minimal structural views of the global Temporal namespace, avoiding a hard dependency on the Temporal lib types,
 // which the repo's tsconfig lib predates.
@@ -296,9 +297,7 @@ export function mockTemporal(subKind: number, bounds: TemporalBounds | undefined
 }
 
 // temporalBoundsFromAnnotation returns undefined when no bound is set, or the annotation isn't a Temporal format.
-export function temporalBoundsFromAnnotation(
-  annotation: {name?: string; params?: Record<string, unknown>} | undefined
-): TemporalBounds | undefined {
+export function temporalBoundsFromAnnotation(annotation: FormatAnnotation | undefined): TemporalBounds | undefined {
   if (!annotation || !annotation.name || !annotation.name.startsWith('temporal')) return undefined;
   const params = annotation.params ?? {};
   const pick = (key: string): string | undefined => (typeof params[key] === 'string' ? (params[key] as string) : undefined);

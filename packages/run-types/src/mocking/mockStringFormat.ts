@@ -16,6 +16,7 @@ import {
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import type {
+  DomainPartParams,
   DomainPartsParams,
   EmailPartsParams,
   IPParams,
@@ -204,7 +205,7 @@ function generateCardNumber(network: CardNetwork, random: MockRandom): string {
 // Always plain digits: a number with no separator is valid whether or not the format declares any.
 function mockCreditCard(params: CreditCardParams, random: MockRandom, options?: MockOptions): string {
   // Pinning no network still generates for a real one: a made-up prefix is a number no issuer could have handed out.
-  const networks = params.networks?.length ? params.networks : CARD_NETWORKS;
+  const networks: readonly CardNetwork[] = params.networks?.length ? params.networks : CARD_NETWORKS;
   const network = networks[random.int(0, networks.length - 1)];
   if (options?.testCreditCards) {
     const pool = TEST_CARD_NUMBERS[network];
@@ -283,7 +284,7 @@ function mockDomain(params: DomainPartsParams, random: MockRandom): string {
 }
 
 // domainPartSamples prefers a names/tld sub-format's own `mockSamples` over its `pattern.mockSamples`.
-function domainPartSamples(part: {mockSamples?: Samples; pattern?: unknown} | undefined): readonly string[] | undefined {
+function domainPartSamples(part: DomainPartParams | undefined): readonly string[] | undefined {
   if (!part) return undefined;
   return toSampleList(part.mockSamples) ?? patternSampleList(asPattern(part.pattern));
 }
