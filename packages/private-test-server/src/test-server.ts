@@ -483,7 +483,12 @@ const routes = {
     (_ctx, day: Date, value: Date | string | [number, string]): string => `${day.toISOString()} ${memberRead(value)}`
   ),
   readListOrStamp: route((_ctx, value: (number | string)[] | Date | string): string => memberRead(value)),
+  readObjectOrStamp: route((_ctx, value: object | Date | string): string => memberRead(value)),
   readNestedStampOrPair: route((_ctx, value: {u: Date | string | [number, string]}): string => memberRead(value.u)),
+  // sanitizeParams decodes then validates in two steps: the decode alone must refuse a bare value the prop pairs.
+  readMergedStampOrText: route((_ctx, value: {a: Date} | {a: string}): string => memberRead(value.a), {
+    sanitizeParams: true,
+  }),
   getSameSet: route((_ctx, set: Set<string>): Set<string> => set),
   addToSet: route((_ctx, set: Set<string>, item: string): Set<string> => {
     set.add(item);

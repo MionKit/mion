@@ -45,6 +45,11 @@ func TestEncoderOnly(t *testing.T) {
 		object("oDate", "k", "dat"),
 		object("oStr", "k", "str"),
 		object("oPair", "k", "pair"),
+		{ID: "obj", Kind: reflection.KindObject},
+		{ID: "unk", Kind: reflection.KindUnknown},
+		{ID: "strArr", Kind: reflection.KindArray, Child: makeRef("str")},
+		tuple("strPair", item(0, "str", false), item(1, "str", false)),
+		tuple("restNum", rest(0, "num")),
 	}
 	cases := []struct {
 		name  string
@@ -66,6 +71,16 @@ func TestEncoderOnly(t *testing.T) {
 		{"[d: Date, u: Date | string]", []*reflection.RunType{
 			union("u", "dat", "str"), tuple("root", item(0, "dat", false), item(1, "u", false)),
 		}, false},
+		{"object | Date | string", []*reflection.RunType{union("root", "obj", "dat", "str")}, true},
+		{"unknown[] beside Date | string", []*reflection.RunType{
+			{ID: "unkArr", Kind: reflection.KindArray, Child: makeRef("unk")}, union("root", "unkArr", "dat", "str"),
+		}, true},
+		{"[...number[]] | Date | string", []*reflection.RunType{union("root", "restNum", "dat", "str")}, true},
+		{"string[] | Date | string", []*reflection.RunType{union("root", "strArr", "dat", "str")}, false},
+		{"[string, string] | Date | string", []*reflection.RunType{union("root", "strPair", "dat", "str")}, false},
+		{"{m: () => [number, string] | Date | string}", []*reflection.RunType{
+			union("u", "dat", "str", "pair"), {ID: "fn", Kind: reflection.KindFunction, Return: makeRef("u")}, object("root", "m", "fn"),
+		}, false},
 		{"type L = {next?: L; v: Date | string}", []*reflection.RunType{
 			union("u", "dat", "str"), {ID: "root", Kind: reflection.KindObjectLiteral, IsCircular: true, Children: []*reflection.RunType{
 				{Kind: reflection.KindPropertySignature, Name: "next", IsSafeName: true, Optional: true, Child: makeRef("root")},
@@ -84,4 +99,72 @@ func TestEncoderOnly(t *testing.T) {
 			}
 		})
 	}
+}
+
+// everyKindRows runs check on one node of every known kind, its Child a number, and fails a kind with no row.
+func everyKindRows(t *testing.T, what string, rows map[reflection.ReflectionKind]bool, check func(*reflection.RunType, *EmitContext) bool) {
+	t.Helper()
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	for kind := reflection.KindNever; kind < 256; kind++ {
+		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
+		want, ok := rows[kind]
+		switch {
+		case !known && !ok:
+			continue
+		case !ok:
+			t.Errorf("kind %d has no row: say whether %s", kind, what)
+			continue
+		}
+		node := &reflection.RunType{ID: "n", Kind: kind, Child: makeRef("num")}
+		ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"num": num, "n": node}}}
+		if got := check(node, ctx); got != want {
+			t.Errorf("kind %d: %s is %v, want %v", kind, what, got, want)
+		}
+	}
+}
+
+// TestCanReadAsPair_EveryKindHasARow: only an array, a tuple or a union of them, or a value of any JSON can be `[number, x]`.
+func TestCanReadAsPair_EveryKindHasARow(t *testing.T) {
+	rows := map[reflection.ReflectionKind]bool{
+		reflection.KindNever: false, reflection.KindAny: true, reflection.KindUnknown: true,
+		reflection.KindVoid: false, reflection.KindObject: true, reflection.KindString: false,
+		reflection.KindNumber: false, reflection.KindBoolean: false, reflection.KindSymbol: false,
+		reflection.KindBigInt: false, reflection.KindNull: false, reflection.KindUndefined: false,
+		reflection.KindRegexp: false, reflection.KindLiteral: false, reflection.KindTemplateLiteral: false,
+		reflection.KindProperty: false, reflection.KindMethod: false, reflection.KindFunction: false,
+		reflection.KindParameter: false, reflection.KindPromise: false, reflection.KindClass: false,
+		reflection.KindEnum: false, reflection.KindEnumMember: false,
+		reflection.KindUnion:        false, // no members
+		reflection.KindIntersection: false, reflection.KindArray: true,
+		reflection.KindTuple:       false, // no items
+		reflection.KindTupleMember: false, reflection.KindRest: false, reflection.KindObjectLiteral: false,
+		reflection.KindIndexSignature: false, reflection.KindPropertySignature: false,
+		reflection.KindMethodSignature: false, reflection.KindCallSignature: false,
+		reflection.KindTypeParameter: false, reflection.KindInfer: false,
+	}
+	everyKindRows(t, "it can read as a pair", rows, canReadAsPair)
+}
+
+// TestMayBeNumber_EveryKindHasARow: only a number, a numeric literal or enum, a union holding one, or any JSON.
+func TestMayBeNumber_EveryKindHasARow(t *testing.T) {
+	rows := map[reflection.ReflectionKind]bool{
+		reflection.KindNever: false, reflection.KindAny: true, reflection.KindUnknown: true,
+		reflection.KindVoid: false, reflection.KindObject: false, reflection.KindString: false,
+		reflection.KindNumber: true, reflection.KindBoolean: false, reflection.KindSymbol: false,
+		reflection.KindBigInt: false, reflection.KindNull: false, reflection.KindUndefined: false,
+		reflection.KindRegexp:          false,
+		reflection.KindLiteral:         false, // a null literal
+		reflection.KindTemplateLiteral: false,
+		reflection.KindProperty:        false, reflection.KindMethod: false, reflection.KindFunction: false,
+		reflection.KindParameter: false, reflection.KindPromise: false, reflection.KindClass: false,
+		reflection.KindEnum:         true, // no values: string or number
+		reflection.KindEnumMember:   false,
+		reflection.KindUnion:        false, // no members
+		reflection.KindIntersection: false, reflection.KindArray: false, reflection.KindTuple: false,
+		reflection.KindTupleMember: false, reflection.KindRest: false, reflection.KindObjectLiteral: false,
+		reflection.KindIndexSignature: false, reflection.KindPropertySignature: false,
+		reflection.KindMethodSignature: false, reflection.KindCallSignature: false,
+		reflection.KindTypeParameter: false, reflection.KindInfer: false,
+	}
+	everyKindRows(t, "it may be a number", rows, mayBeNumber)
 }
