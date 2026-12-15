@@ -19,10 +19,14 @@ and the serialization REALWORLD bench shard build strict. The other suites (224 
 use a plain `scriptc build`, and fixtures widen values to `any` / `unknown`.
 
 Unblocked (2026-12-14): typed bodies, typed clone and compact wire types and the typed parse path have landed. Gaps
-left in generated code show up in step 1 (measure) and get fixed there as general causes, following the existing
-emitters. Kept limits stay on the dynamic tier as they are: undiscriminated object unions and compact object unions
-(both parked, by design), sub-wrapped discriminated union decoders, `TF.FormattedObject` decoders, and the scriptc
-bugs in `scriptc_workarounds.json`.
+left in generated code show up in step 1 (measure) and get typed, following the existing emitters.
+
+**Rule (owner, 2026-12-15): nothing stays on the dynamic tier by choice.** This todo removes every `any` /
+`unknown` slow path the strict build finds, in generated code, the library and the test harness. No limit is
+"parked" or "kept". The only allowed pin is a real scriptc bug with a repro in the upstream bug reports list, or a
+suite whose subject is untyped input. The untyped generator emitters already known (object unions, sub-wrapped
+props, formatted objects, the fallbacks listed below) are typed by the generated-code typing todo; until a part of
+it lands, its suites pin the count with a comment naming that work, and the pin drops when it lands.
 
 ### Background the implementer needs
 
@@ -111,8 +115,8 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
 (207 builds, none strict-clean). Each PR branches fresh from `origin/main` after the previous one merges.
 
 1. **General generator, runtime and library fixes.** Typing only: the JS code slot, the wire and the errors stay
-   the same on Node. A parked limit (undiscriminated or compact object unions, a `scriptc_workarounds.json` bug)
-   stays pinned. A library fix that would change a public type or a runtime path stays pinned with its reason.
+   the same on Node. A `scriptc_workarounds.json` bug stays pinned with its repro. A library fix that would change a
+   public type or a runtime path is still made: plan it, and say so in the PR.
 2. **Suites strict**, one kind group at a time, each green in the scriptc suites lane before the next: atomic,
    arrays, objects, recursive types, unions, then the rest. Each group gets strict, typedInput and its pins.
    Sites `--target scriptc` refuses by design (`any` / `unknown` roots, `strategy: 'mutate'`, rest-not-last
@@ -131,7 +135,7 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
 - A `patternProperties` object keeps its JSON, parse and unknown-keys functions untyped: its `T` and `W` print no
   index signature, so a keyed write never type checks.
 - `FN_HASHES` declares its entry type, so `getFnHash` reads the table in place instead of copying it.
-- Kept as they are, pinned in PR 2:
+- Still untyped after PR 1, to type (pinned meanwhile, each pin names the work that removes it):
   - sub-wrapped union props decode untyped (`typedObjectArms` excludes `NeedsSubWrap`);
   - a formatted object (`TF.FormattedObject`) decodes untyped: a typed result through its brand runs dynamic;
   - format transforms of a string format with a tuple param (`mockSamples`) hit bug 2;
@@ -140,7 +144,7 @@ Measured first: every suite and bench shard built with `--target scriptc` + `--s
   - `MockOptions` and the mocking helpers take open records and run dynamic;
   - the cycle walker (`nav`) walks values of any shape.
 
-### Generator fallbacks still untyped (found by the wire types suite)
+### Generator fallbacks still untyped (found by the wire types suite; typed by the generated-code typing todo)
 
 Counted in the strict `--target scriptc` output of the `features/wireTypes*` suites, untyped functions (`v: any`) per type:
 

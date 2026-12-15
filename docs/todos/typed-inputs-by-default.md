@@ -11,7 +11,7 @@ created: 2026-12-14
 ## Size
 
 Complex: a breaking change to the input type of several generated function families, Go emitters and TS API.
-The investigation step may resize it (`must-split` per family) or reject it.
+The investigation step may resize it (`must-split` per family).
 
 ## Intent
 
@@ -23,8 +23,12 @@ input costs a dynamic conversion at every call (SC6107 in strict builds; about 5
 `typedInput` was added), and every test feeding untyped values pays it in its strict pin.
 
 Make typed inputs the default (possibly the only form), with a cast at the few call sites that start from
-untyped data. The implementer investigates first: if that finds real value in keeping `unknown` inputs, the todo
-is rejected with the findings recorded, and nothing is built.
+untyped data.
+
+**Decided (owner, 2026-12-15): generated code has no `any` or `unknown`, inputs included.** The investigation
+below decides how, not whether. The one hard constraint stays: untrusted input still gets full structural checks
+on every target. If a family truly cannot take a typed input under scriptc, that is a scriptc bug with a repro in
+the upstream bug reports list, not a reason to keep `unknown`.
 
 ## Direction
 
@@ -67,8 +71,8 @@ The implementer plans the details. The investigation step first, covering:
 - Breaking-change scope and release note if the default flips.
 
 Then, before any build: a findings section in this todo per generated function, with evidence from call sites
-and a scriptc strict build of one validator both ways, and a recommendation (keep as is, flip the default, or typed
-only). It goes to the owner as the plan; the owner approves the change or rejects the todo.
+and a scriptc strict build of one validator both ways, and the typed form for each (flip the default, or typed
+only), with how untrusted input keeps its structural checks. It goes to the owner as the plan.
 
 ## Docs
 
@@ -80,8 +84,7 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## Done when
 
-- Rejected: findings recorded here, status `rejected`, moved to `docs/done/` with `final-size`. Nothing else.
-- Approved: generated functions take typed input by default, untrusted input still gets full structural checks,
+- Generated functions take typed input by default, untrusted input still gets full structural checks,
   call sites and tests cast where they start from untyped data, docs updated, `final-size` written.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
