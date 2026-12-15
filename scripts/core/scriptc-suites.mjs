@@ -172,7 +172,7 @@ const SUITES = [
   {name: 'features/classSerializerNoGraph', noCompile: 4, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.5.1 SC2002)'},
   {name: 'features/classSerializerPrintedClass', noCompile: 4, noRun: 0, noCompileReason: 'cross-class nominal assertion (scriptc 0.5.1 SC1090)'},
   {name: 'features/classSerializerSubclass', noCompile: 6, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
-  {name: 'features/classSerializerUnion', noCompile: 10, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
+  {name: 'features/classSerializerUnion', noCompile: 12, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
   {name: 'features/cloneDecodeInsideMapSet', noCompile: 0, noRun: 1},
   {name: 'features/cloneRestoreShapes', noCompile: 0, noRun: 4},
   {name: 'features/compactWireForm', noCompile: 0, noRun: 1, solo: true}, // record-union-literal-as-unknown
@@ -211,7 +211,7 @@ const SUITES = [
   {name: 'features/issueMapping', noCompile: 0, noRun: 0},
   {name: 'features/jsOnlyPatterns', noCompile: 0, noRun: 0},
   {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 1},
-  {name: 'features/jsonDecodeBadContent', noCompile: 22, noRun: 0, noCompileReason: 'Temporal in payload type (scriptc 0.5.1 SC2020)'},
+  {name: 'features/jsonDecodeBadContent', noCompile: 23, noRun: 0, noCompileReason: 'Temporal in payload type (scriptc 0.5.1 SC2020)'},
   {name: 'features/jsonDecodeWireForm', noCompile: 21, noRun: 0, noCompileReason: 'Temporal and builtin instanceof (scriptc 0.5.1 SC1090/SC2020)'},
   {name: 'features/jsonMaxBytesOnRow', noCompile: 0, noRun: 1},
   {name: 'features/jsonRestoreNoMutation', noCompile: 0, noRun: 0},

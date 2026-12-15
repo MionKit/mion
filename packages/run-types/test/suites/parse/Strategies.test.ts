@@ -219,7 +219,7 @@ describe('parse phase 6: mutate strategy', () => {
     const parseNonDisc = createParseFn<NonDiscDateUnion>(undefined, {strategy: 'mutate'});
     const nonDiscSample = {at: new Date(ISO), val: 'hi'} as NonDiscDateUnion;
     const parseNonDiscRefl = createParseFn(nonDiscSample, {strategy: 'mutate'});
-    const arm2Wire = {at: ISO, val: 'hello', extra: 7};
+    const arm2Wire: unknown = {at: ISO, val: 'hello', extra: 7};
     const parsedArm2 = parseNonDisc(deepCloneForRoundTrip(arm2Wire)) as Record<string, unknown>;
     expect(parsedArm2.at).toBeInstanceOf(Date);
     expect(parsedArm2.val).toBe('hello');
@@ -236,11 +236,12 @@ describe('parse phase 6: mutate strategy', () => {
       createRestoreFromJsonFn<SubsetDateUnion>(undefined, {strategy: 'mutate'}),
       createValidateFn<SubsetDateUnion>(undefined, {checkUnionUnknowns: true})
     );
-    for (const input of [
+    const subsetInputs: unknown[] = [
       {at: ISO, a: 1},
       {at: ISO, a: 1, b: 'hello'},
       {at: ISO, a: 1, b: 'hello', rogue: true},
-    ]) {
+    ];
+    for (const input of subsetInputs) {
       assertParseMatchesOracle(parseSubset, oracleSubset, deepCloneForRoundTrip(input), {allowInputMutation: true});
       assertParseMatchesOracle(parseSubsetRefl, oracleSubset, deepCloneForRoundTrip(input), {allowInputMutation: true});
     }

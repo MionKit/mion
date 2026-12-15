@@ -5,6 +5,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {describe, expect, it} from 'vitest';
 import {createPrepareForJsonFn, createRestoreFromJsonFn} from '@mionjs/run-types';
+import {deepCloneForRoundTrip} from '../util/equalsHelpers.ts';
 
 type Encode = (value: any) => unknown;
 type Decode = (json: unknown) => unknown;
@@ -36,6 +37,10 @@ interface Arm {
   kind: string;
   decodes: string;
   object: boolean;
+}
+
+function isIndexPair(json: unknown): boolean {
+  return Array.isArray(json) && typeof json[0] === 'number';
 }
 
 function jsonKind(json: unknown): string {
@@ -659,7 +664,7 @@ describe('every union member carries the index once two members share a JSON kin
     it(`${oracle.name}: mutate writes the clone JSON and reads it back`, () => {
       const [encode, decode] = oracle.mutate;
       oracle.members.forEach((member, index) => {
-        const json: unknown = JSON.parse(JSON.stringify(encode(member.sample())));
+        const json: unknown = JSON.parse(JSON.stringify(encode(deepCloneForRoundTrip(member.sample()))));
         expect(json, `${oracle.name}, member ${index}`).toEqual(JSON.parse(JSON.stringify(oracle.clone[0](member.sample()))));
         expect(decode(json), `${oracle.name}, member ${index} read back`).toEqual(member.sample());
       });
@@ -673,8 +678,8 @@ describe('every union member carries the index once two members share a JSON kin
     const mutateEncode = createPrepareForJsonFn<ClassOrText[]>(undefined, mutate);
     const mutateDecode = createRestoreFromJsonFn<ClassOrText[]>(undefined, mutate);
     const sample = (): ClassOrText[] => [{a: 'x'}, {a: new Owner('o')}];
-    const json = JSON.parse(JSON.stringify(clone(sample()))) as {a: [number, unknown]}[];
-    expect(json.map((item) => Array.isArray(item.a) && typeof item.a[0] === 'number')).toEqual([true, true]);
+    const json: unknown[] = JSON.parse(JSON.stringify(clone(sample())));
+    expect(json.map((item) => isIndexPair((item as Record<string, unknown>).a))).toEqual([true, true]);
     expect(JSON.parse(JSON.stringify(mutateEncode(sample())))).toEqual(json);
     expect((mutateDecode(json) as ClassOrText[])[0]).toEqual({a: 'x'});
   });
