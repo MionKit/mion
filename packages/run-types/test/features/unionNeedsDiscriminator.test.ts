@@ -715,6 +715,15 @@ describe('every union member carries the index once two members share a JSON kin
     expect(decode(JSON.parse(JSON.stringify(encode(value))))).toEqual(value);
   });
 
+  // The same for atomic members: `unknown[]` decodes to itself and must win before `{x: string}[]` drops keys.
+  it('an unknown array beside a typed array keeps the keys the encoder wrote', () => {
+    type Items = unknown[] | {x: string}[];
+    const encode = createPrepareForJsonFn<Items>();
+    const decode = createRestoreFromJsonFn<Items>();
+    const value = [{x: 'a', y: 1}];
+    expect(decode(JSON.parse(JSON.stringify(encode(value))))).toEqual(value);
+  });
+
   // A decode run apart from validation (sanitizeParams, mapped params) must refuse what parse refuses.
   it('a merged prop that pairs every candidate refuses a bare value in restore, clone and mutate', () => {
     type Stamped = {a: Date} | {a: string};

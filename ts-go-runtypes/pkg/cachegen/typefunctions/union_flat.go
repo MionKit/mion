@@ -350,8 +350,9 @@ func emitUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 		if raw {
 			// rjs: a raw member still rebuilds inside (dropping undeclared keys), picked by the encoder's guard since
 			// raw members may share a JSON kind; with nothing to rebuild it only shadows the merged object's rebuild.
+			// An empty one beside a raw member of its kind keeps the encoder's order (`unknown[]` before `{x}[]`).
 			sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
-			if code != "" || sharesObjectKind {
+			if code != "" || sharesObjectKind || layout.rawAtomicKindShared(m) {
 				shadows = append(shadows, "if ("+atomicStructuralGuard(m.Resolved, ctx, v)+") {"+terminated(code)+"}")
 			}
 			continue
@@ -487,6 +488,16 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 	}
 	return strings.Join(bare, " else "), true
+}
+
+// rawAtomicKindShared: atomic member m reads back raw and another raw atomic member writes one of its JSON kinds.
+func (layout FlatLayout) rawAtomicKindShared(m FlatAtomic) bool {
+	for _, other := range layout.AtomicMembers {
+		if other.OriginalIndex != m.OriginalIndex && other.Arm.class == decodeRaw && other.Arm.kinds&m.Arm.kinds != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // rawKindShared: candidate i reads back raw and another raw candidate writes one of its JSON kinds.
