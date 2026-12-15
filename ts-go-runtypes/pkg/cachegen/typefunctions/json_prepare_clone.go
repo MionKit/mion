@@ -1183,7 +1183,12 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 			candExpr = "[" + strconv.Itoa(i) + ", " + candExpr + "]"
 		}
 		transforms = transforms || candExpr != accessor
-		arms = append(arms, "if ("+guard+") return "+candExpr+";")
+		ret := "return " + candExpr + ";"
+		if name := mp.nullableClassCandidate(i); name != "" {
+			resVar := ctx.NextLocalVar("cr")
+			ret = "{const " + resVar + " = " + candExpr + ";" + classNullThrow(name, resVar) + "return " + resVar + ";}"
+		}
+		arms = append(arms, "if ("+guard+") "+ret)
 	}
 	if !transforms {
 		return accessor, true

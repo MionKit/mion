@@ -351,8 +351,31 @@ func (layout FlatLayout) classNullCheck(m FlatAtomic, result string) string {
 	if !layout.classMayWriteNull(m) {
 		return ""
 	}
-	return "if (" + result + " === null) throw new Error(" + quoteJS("The serializer registered for class "+m.ClassName+
+	return classNullThrow(m.ClassName, result)
+}
+
+func classNullThrow(className, result string) string {
+	return "if (" + result + " === null) throw new Error(" + quoteJS("The serializer registered for class "+className+
 		" returned null in a union that also holds null or undefined, where it would read back as that member: return a non-null value.") + ");"
+}
+
+// nullableClassCandidate is candidate i's class name when it is a named class beside a candidate that writes null in
+// a bare merged prop, so its serializer's null must throw (classNullCheck's rule); "" otherwise.
+func (mp FlatMergedProp) nullableClassCandidate(i int) string {
+	cand := mp.Candidates[i]
+	if mp.NeedsDiscriminator || cand.Resolved == nil || cand.Resolved.Kind != reflection.KindClass {
+		return ""
+	}
+	name := userClassName(cand.Resolved)
+	if name == "" {
+		return ""
+	}
+	for j, other := range mp.Candidates {
+		if j != i && other.Arm.kinds&jsonNull != 0 {
+			return name
+		}
+	}
+	return ""
 }
 
 func (layout FlatLayout) classMayWriteNull(m FlatAtomic) bool {
