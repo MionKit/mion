@@ -71,11 +71,28 @@ const RUN_TYPE_FIELD_KEYS = [
  *  thunk and the single combined ini. **/
 export type RunTypeRowRecord = Pick<RunType, (typeof RUN_TYPE_FIELD_KEYS)[number]>;
 
+type RunTypeRelKey =
+  | 'child'
+  | 'children'
+  | 'index'
+  | 'return'
+  | 'indexType'
+  | 'parameters'
+  | 'safeUnionChildren'
+  | 'unionDiscriminators'
+  | 'typeMeta'
+  | 'typeArguments'
+  | 'arguments'
+  | 'extendsArguments'
+  | 'implements'
+  | 'extends';
+
 // The ref-bearing RunType fields, in the wire order of a bundle `rels` row.
 // ⚠️ MUST match Go's runtype.relationSlots (pkg/cachegen/runtype/module.go).
 // child/children lead — the most common fields — so the typical relRow is one or two slots long; the fields NOT
 // here (classType, literal, formatAnnotation) are JS expressions handled by the residual bundle ini.
-const RUN_TYPE_REL_KEYS = [
+// Not `as const`: scriptc 0.5.1 misreads an `as const` list of 11+ items by variable index (const-tuple-index-order).
+const RUN_TYPE_REL_KEYS: readonly RunTypeRelKey[] = [
   'child',
   'children',
   'index',
@@ -90,7 +107,7 @@ const RUN_TYPE_REL_KEYS = [
   'extendsArguments',
   'implements',
   'extends',
-] as const;
+];
 
 /** One relation target inside a bundle `rels` row: a row INDEX (number), a foreign id (string — a ref whose
  *  target is not a bundle row), or an inline non-ref RunType (object). **/

@@ -230,6 +230,13 @@
     ]
   },
   {
+    "id": "const-tuple-index-order",
+    "bug": 31,
+    "scope": "all",
+    "why": "An `as const` list of 11 or more items read by a variable index returns the wrong item: positions are taken in text order (0, 1, 10, 2, ...). So the entry walker's relation key list is typed `readonly RunTypeRelKey[]`; before, a scriptc binary wired bundle relations into the wrong fields.",
+    "sites": ["packages/run-types/src/runtypes/entryTuple.ts"]
+  },
+  {
     "id": "typed-entry-copy",
     "scope": "scriptc",
     "why": "A typed getRT() result is a copy of the cache entry (SC6001), so a fn taken inside a dependency cycle holds the cycle placeholder, which forwards to the real fn once its factory returns.",
