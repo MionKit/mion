@@ -181,18 +181,6 @@ func (g *CompactWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (st
 	return wireUnionText(w, layout, objects)
 }
 
-func (g *CompactWireTypeGen) bareAtomicArms(w *typeprint.Walk, layout FlatLayout) ([]string, error) {
-	arms := make([]string, 0, len(layout.AtomicMembers)+1)
-	for _, atomic := range layout.AtomicMembers {
-		text, err := typeprint.Print(w, atomic.Resolved)
-		if err != nil {
-			return nil, err
-		}
-		arms = append(arms, text)
-	}
-	return arms, nil
-}
-
 // mergedPositionalText: one slot per merged property, its candidates or its placeholder; a missing value is `null`.
 func (g *CompactWireTypeGen) mergedPositionalText(w *typeprint.Walk, layout FlatLayout) (string, error) {
 	parts := make([]string, 0, len(layout.MergedProps))
