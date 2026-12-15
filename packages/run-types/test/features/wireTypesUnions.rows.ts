@@ -37,6 +37,9 @@ export type TagTupleOrNumber = [0, string] | number;
 export type StampTupleOrString = [Date | string, number] | string;
 export type StampTuples = [Date, number] | [string, number];
 export type TupleCandidates = {k: [number, string]} | {k: string; z: number};
+export type RecursiveStampProp = {a: RecursiveStampProp} | {a: Date};
+export type NullableNextOrStamp = {next: NullableNextOrStamp | null} | {next: Date};
+export type EmptyOrStamps = {} | Date[];
 /** A plain string that reads as an ISO date: the case only the index tells apart from a Date. **/
 const isoText = '1970-01-01T00:00:00.000Z';
 
@@ -421,6 +424,45 @@ export const unionRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<TupleCandidates>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<TupleCandidates>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<RecursiveStampProp>({
+    name: 'a merged prop holding its own union beside a Date',
+    json: {
+      clone: ['{"a":{"a":"1970-01-01T00:00:00.000Z"}}', '{"a":"1970-01-01T00:00:00.000Z"}'],
+      compact: ['[["1970-01-01T00:00:00.000Z"]]', '["1970-01-01T00:00:00.000Z"]'],
+    },
+    samples: (): RecursiveStampProp[] => [{a: {a: new Date(0)}}, {a: new Date(0)}],
+    ids: [getRunTypeId<RecursiveStampProp>(), getRunTypeId({a: new Date(0)} as RecursiveStampProp)],
+    clone: [createPrepareForJsonFn<RecursiveStampProp>(), createRestoreFromJsonFn<RecursiveStampProp>()],
+    compact: [
+      createPrepareForJsonFn<RecursiveStampProp>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<RecursiveStampProp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<NullableNextOrStamp>({
+    name: 'a merged prop holding its own union or null beside a Date',
+    json: {
+      clone: ['{"next":null}', '{"next":{"next":"1970-01-01T00:00:00.000Z"}}'],
+      compact: ['[null]', '[["1970-01-01T00:00:00.000Z"]]'],
+    },
+    samples: (): NullableNextOrStamp[] => [{next: null}, {next: {next: new Date(0)}}],
+    ids: [getRunTypeId<NullableNextOrStamp>(), getRunTypeId({next: null} as NullableNextOrStamp)],
+    clone: [createPrepareForJsonFn<NullableNextOrStamp>(), createRestoreFromJsonFn<NullableNextOrStamp>()],
+    compact: [
+      createPrepareForJsonFn<NullableNextOrStamp>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<NullableNextOrStamp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<EmptyOrStamps>({
+    name: 'an empty object beside a Date array',
+    json: {clone: ['{}', '["1970-01-01T00:00:00.000Z"]'], compact: ['[-1,[]]', '[0,["1970-01-01T00:00:00.000Z"]]']},
+    samples: (): EmptyOrStamps[] => [{}, [new Date(0)]],
+    ids: [getRunTypeId<EmptyOrStamps>(), getRunTypeId({} as EmptyOrStamps)],
+    clone: [createPrepareForJsonFn<EmptyOrStamps>(), createRestoreFromJsonFn<EmptyOrStamps>()],
+    compact: [
+      createPrepareForJsonFn<EmptyOrStamps>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<EmptyOrStamps>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];

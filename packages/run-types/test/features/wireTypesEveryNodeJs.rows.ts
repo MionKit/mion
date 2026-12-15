@@ -53,6 +53,9 @@ import {
   type StampTupleOrString,
   type StampTuples,
   type TupleCandidates,
+  type RecursiveStampProp,
+  type NullableNextOrStamp,
+  type EmptyOrStamps,
 } from './wireTypesUnions.rows.ts';
 import {
   otherRows,
@@ -719,6 +722,18 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   intersection: [
     createPrepareForJsonFn<DateIntersection>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<DateIntersection>(undefined, {strategy: 'mutate'}),
+  ],
+  'a merged prop holding its own union beside a Date': [
+    createPrepareForJsonFn<RecursiveStampProp>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<RecursiveStampProp>(undefined, {strategy: 'mutate'}),
+  ],
+  'a merged prop holding its own union or null beside a Date': [
+    createPrepareForJsonFn<NullableNextOrStamp>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<NullableNextOrStamp>(undefined, {strategy: 'mutate'}),
+  ],
+  'an empty object beside a Date array': [
+    createPrepareForJsonFn<EmptyOrStamps>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<EmptyOrStamps>(undefined, {strategy: 'mutate'}),
   ],
 };
 

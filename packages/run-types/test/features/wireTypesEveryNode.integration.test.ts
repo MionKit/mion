@@ -56,16 +56,25 @@ const SHAPE_WIDER: Record<string, string> = {
   'tuple with a rest': 'JSONShape spells both tuple wires: a type can not see the fixedTuples build option',
   'required unknown prop in a union member': 'JSONShape adds the paired union arms: a type can not tell what unknown holds',
   'recursive prop holding undefined in a union': 'JSONShape widens to unknown past its depth budget, which W_ is not',
+  // A type can not tell an object type from a named class, so JSONShape adds the paired wire a class could make.
   'discriminated object union': 'a type can not tell an object member from a named class, which may be paired',
   'object union with no tag': 'a type can not tell an object member from a named class, which may be paired',
   'merged prop that sub-wraps': 'a type can not tell an object member from a named class, which may be paired',
   'colliding union inside an object union': 'a type can not tell an object member from a named class, which may be paired',
   'a pair-shaped tuple and a string as one merged prop':
     'a type can not tell an object member from a named class, which may be paired',
+  'a merged prop holding its own union beside a Date': 'JSONShape widens to unknown past its depth budget, which W_ is not',
+  'a merged prop holding its own union or null beside a Date':
+    'JSONShape widens to unknown past its depth budget, which W_ is not',
+};
+
+// Rows whose JSONShape<T> is normalized too: Norm reads a tuple member spelled like a pair (`[0, string]`) as one.
+const NORM_BOTH: Record<string, string> = {
+  'a tuple spelled like an index pair in a colliding union': 'W_ spells the tuple `[0, string]`, which Norm widens',
+  'a tuple spelled like an index pair in a union with no collision': 'W_ spells the tuple `[0, string]`, which Norm widens',
 };
 
 // The arm index of a paired union member is a literal in W_ and `number` in JSONShape: a type can not read member order.
-// Both sides are normalized: Norm can not tell a pair from a tuple member spelled like one (`[0, string]`).
 const SHAPE_CHECK_PRELUDE = [
   'type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;',
   'type Norm<W> = W extends readonly [infer I, infer V]',
@@ -86,8 +95,10 @@ function wireCheckModule(rows: readonly WireRow[], shapeImport: string): string 
       lines.push(
         `import type {T_${id}} from './gen/plain/types/t/${id}.ts';`,
         row.name in SHAPE_WIDER
-          ? `export const s${rowIndex}: [Norm<W_${id}>] extends [Norm<JSONShape<T_${id}>>] ? true : false = true; // ${row.name}`
-          : `export const s${rowIndex}: Same<Norm<JSONShape<T_${id}>>, Norm<W_${id}>> = true; // ${row.name}`
+          ? `export const s${rowIndex}: [Norm<W_${id}>] extends [JSONShape<T_${id}>] ? true : false = true; // ${row.name}`
+          : row.name in NORM_BOTH
+            ? `export const s${rowIndex}: Same<Norm<JSONShape<T_${id}>>, Norm<W_${id}>> = true; // ${row.name}`
+            : `export const s${rowIndex}: Same<JSONShape<T_${id}>, Norm<W_${id}>> = true; // ${row.name}`
       );
     }
     const texts = row.texts();
