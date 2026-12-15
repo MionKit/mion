@@ -553,7 +553,7 @@ func writeMergedPropsRestoreInto(restore *strings.Builder, ctx *EmitContext, v, 
 			present = accessor + " !== undefined && " + accessor + " !== " + mp.Placeholder
 		}
 		tmpVar := ctx.NextLocalVar("p")
-		propCode, ok := emitMergedPropRestore(mp, tmpVar, layout.wireDiscAccessor(v), ctx)
+		propCode, ok := emitMergedPropRestore(mp, tmpVar, layout.wireDiscAccessor(v), ctx, true)
 		if !ok {
 			return false
 		}

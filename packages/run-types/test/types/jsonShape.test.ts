@@ -185,6 +185,10 @@ function assertionsUnions() {
   type _subWrap = Expect<
     Same<JSONShape<Merged>, MergedA | [-1, MergedA] | [number, {a: string | number}] | [number, {a: string}]>
   >;
+  // A candidate's object type may be a named class, which can write any kind: a colliding candidate may be paired.
+  type ClassOrText = {a: {name: string}} | {a: string};
+  type ClassOrTextA = {a: string | [number, string] | {name: string} | [number, {name: string}]};
+  type _classCandidate = Expect<Same<Extract<JSONShape<ClassOrText>, {a: unknown}>, ClassOrTextA>>;
   // A lone object member collides with nothing but objects, a class included: null stays bare.
   type _objNull = Expect<Same<JSONShape<{b: string} | null>, {b: string} | null>>;
   // An array of objects is JSON-natural: the union stays raw.
@@ -203,6 +207,7 @@ function assertionsUnions() {
     _arrayAlone,
     _objUnion,
     _subWrap,
+    _classCandidate,
     _objNull,
     _objArray,
   ];

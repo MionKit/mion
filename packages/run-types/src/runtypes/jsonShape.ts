@@ -20,8 +20,7 @@ import type {DataOnlyNativeExtra} from './dataOnly.ts';
  *  (json_wire_type.go) case by case; wireTypesEveryNode.integration.test.ts checks the two agree on every row.
  *  ⚠️ NOT the shape of arbitrary third-party JSON: a union member colliding with another is an `[index, value]` pair.
  *  ⚠️ NEVER REFLECT it: `createValidateFn<JSONShape<T>>()` would validate the wire spelling with every brand deleted.
- *  Where a type can not tell, it is wider than W_: a pair's member index is `number`; which of two colliding members
- *  with no raw one stays bare depends on member order, so both read as either wire; a union holding an object type
+ *  Where a type can not tell, it is wider than W_: a pair's member index is `number`; a union holding an object type
  *  may hold a named class, which can be paired; past its depth budget it is `unknown`; and a ROOT-level `undefined`,
  *  which the encoder returns as `undefined`, is spelled `null` here. **/
 
@@ -343,7 +342,20 @@ type JSONShapeMergedPaired<O, Depth extends number> =
     ? 'bare'
     : {[K in JSONShapeMergedKeys<O>]-?: JSONShapeCandidateStates<JSONShapeCandidates<O, K>, Depth>}[JSONShapeMergedKeys<O>];
 
-type JSONShapeCandidateStates<C, Depth extends number> = JSONShapeState<JSONShapeCandidateArms<C, Depth>>;
+type JSONShapeCandidateStates<C, Depth extends number> = JSONShapeCandidateState<C, Depth>;
+
+/** A candidate's state over both readings: a type can not tell an object type from a named class, any kind but null. **/
+type JSONShapeCandidateState<C, Depth extends number> =
+  | JSONShapeState<JSONShapeCandidateArms<C, Depth>>
+  | JSONShapeState<JSONShapeCandidateClassArms<C, Depth>>;
+
+type JSONShapeCandidateClassArms<C, Depth extends number> = C extends [infer V]
+  ? JSONShapeIsUnion<V> extends false
+    ? [JSONShapeKinds<V>] extends ['o']
+      ? JSONShapeClassArm<V>
+      : JSONShapeCandidateArms<C, Depth>
+    : JSONShapeCandidateArms<C, Depth>
+  : never;
 
 /** One merged key's candidates, one `[value]` per distinct declared type, as the Go layout dedupes them by type. **/
 type JSONShapeCandidates<O, K> = O extends unknown ? (K extends keyof O ? [JSONShapePropValue<O, K>] : never) : never;
@@ -416,7 +428,7 @@ type JSONShapeMergedValue<
 > = A extends JSONShapeArm
   ? A['m'] extends [infer V]
     ? JSONShapeArmWire<
-        Disc extends true ? 'bare' : JSONShapeState<Arms>,
+        Disc extends true ? 'bare' : JSONShapeCandidateState<C, Depth>,
         JSONShape<V, _JSONShapeDepth[Depth]>,
         [number, JSONShapeItem<V, Depth>]
       >

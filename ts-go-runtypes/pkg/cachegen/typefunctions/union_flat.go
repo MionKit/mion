@@ -13,7 +13,7 @@ import (
 // The merge avoids the per-object `validate` walk on encode for a discriminated bag of N large classes. A member
 // whose JSON kind another member also writes, read back differently, is written `[memberIndex, value]`, the
 // merged object `[-1, merged]` (needsDiscriminator); a prop's candidates follow the same rule with `[subIdx, value]`.
-// Compact writes the merged object positionally (buildCompactFlatLayout).
+// Compact writes the merged object positionally.
 
 // flatUnionEncodeErrorVar registers the canonical encode-error context item once per emit pass, shared
 // across all three emit families so the renderer collapses to a single declaration.
@@ -290,7 +290,7 @@ func emitMergedPropsInPlace(ctx *EmitContext, v string, layout FlatLayout) (stri
 	var propParts []string
 	for _, mp := range layout.MergedProps {
 		accessor := propertyAccessor(v, mp.Name, mp.IsSafeName)
-		propCode, ok := emitMergedPropRestore(mp, accessor, layout.wireDiscAccessor(v), ctx)
+		propCode, ok := emitMergedPropRestore(mp, accessor, layout.wireDiscAccessor(v), ctx, false)
 		if !ok {
 			return "", false
 		}
@@ -429,7 +429,8 @@ func (layout FlatLayout) wireDiscAccessor(v string) string {
 
 // emitMergedPropRestore is the decode-side mirror of emitMergedPropPrepare: `[subIdx, value]` candidates by their
 // index, bare ones by the discriminant, else by their JSON kind, unique among the candidates (needsDiscriminator).
-func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext) (string, bool) {
+// rebuildRaw (rjs): a raw candidate is rebuilt too, to drop undeclared keys.
+func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext, rebuildRaw bool) (string, bool) {
 	if len(mp.Candidates) == 1 {
 		ctx.SetChildAccessor(accessor)
 		jc := ctx.CompileChild(mp.Candidates[0].ChildRef, CodeS)
@@ -461,7 +462,7 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 	useDisc := discAccessor != "" && mp.hasDiscDispatch()
 	var bare []string
 	for _, cand := range mp.Candidates {
-		if cand.Arm.class == decodeRaw {
+		if cand.Arm.class == decodeRaw && !rebuildRaw {
 			continue
 		}
 		ctx.SetChildAccessor(accessor)

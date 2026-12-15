@@ -158,7 +158,9 @@ type Walker struct {
 	derefFn func(*reflection.RunType) *reflection.RunType
 	// wireObjects and wireTuples memoise the wire model per node and form for this walk (wireObjectOf, wireTupleOf).
 	wireObjects map[wireObjectKey]wireObjectModel
-	wireTuples  map[*reflection.RunType]wireTupleModel
+	// unionKinds memoises a union's JSON kinds per node and form, once no union layout is in progress (jsonKindsOf).
+	unionKinds map[wireObjectKey]jsonKinds
+	wireTuples map[*reflection.RunType]wireTupleModel
 	// Emitter supplies the per-fn args, dispatch, and finalize logic.
 	Emitter Emitter
 	// VariantOptions carries the `ValidateOptions` set for THIS walker only. The

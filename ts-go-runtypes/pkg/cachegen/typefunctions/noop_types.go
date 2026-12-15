@@ -382,7 +382,7 @@ func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 			return false
 		}
 	}
-	return true
+	return !mergedPropHoldsClass(children, ctx)
 }
 
 /** isNoopForPrepareJsonSafe reports whether the pjs (clone-encode) entry for rt is the identity. **/

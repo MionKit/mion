@@ -169,12 +169,32 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 		if ctx.unionKindsInProgress[unionLayoutKey(rt, form)] {
 			return jsonEveryKind
 		}
-		return buildFlatLayoutForm(rt, ctx, form, false).WireKinds
+		return unionKindsOf(rt, ctx, form)
 	case wireMember:
 		return jsonKindsOf(rt.Child, ctx, form)
 	}
 	// wireNever, wireNonData, wireNone: never written.
 	return 0
+}
+
+// unionKindsOf builds a union's layout for its JSON kinds once per walk. Inside another union's layout that one reads
+// as every kind, so only a call with no layout in progress reads or keeps the memo.
+func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
+	key := wireObjectKey{rt, form}
+	topLevel := len(ctx.unionKindsInProgress) == 0
+	if ctx.walker != nil && topLevel {
+		if kinds, ok := ctx.walker.unionKinds[key]; ok {
+			return kinds
+		}
+	}
+	kinds := buildFlatLayoutForm(rt, ctx, form, false).WireKinds
+	if ctx.walker != nil && topLevel {
+		if ctx.walker.unionKinds == nil {
+			ctx.walker.unionKinds = map[wireObjectKey]jsonKinds{}
+		}
+		ctx.walker.unionKinds[key] = kinds
+	}
+	return kinds
 }
 
 // unionLayoutKey names a union layout being built, so the same union met inside it reads as every kind.
@@ -245,7 +265,7 @@ func decodeClassOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) stri
 	}
 	switch wireShapeOf(rt, ctx) {
 	case wireText:
-		if rt.Kind == reflection.KindBigInt {
+		if rt.Kind == reflection.KindBigInt || (rt.Kind == reflection.KindLiteral && literalFlavour(rt) == litBigInt) {
 			return "bigint"
 		}
 		if rt.Kind == reflection.KindClass {

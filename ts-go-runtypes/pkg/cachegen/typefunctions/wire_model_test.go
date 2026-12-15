@@ -242,6 +242,7 @@ func TestDecodeClassOf_ReadBackPerNode(t *testing.T) {
 	}{
 		{"string is raw", str, decodeRaw},
 		{"bigint", &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}, "bigint"},
+		{"bigint literal decodes as any bigint", &reflection.RunType{ID: "b1n", Kind: reflection.KindLiteral, Literal: "1n", Flags: []string{"bigint"}}, "bigint"},
 		{"date", &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "text:" + strconv.Itoa(int(reflection.SubKindDate))},
 		{"undefined", &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, "undefined"},
 		{"named class", &reflection.RunType{ID: "usr", Kind: reflection.KindClass, TypeName: "User"}, "class:usr"},
