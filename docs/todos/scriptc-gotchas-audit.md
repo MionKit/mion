@@ -26,7 +26,7 @@ found or created by the scriptc typing work must be listed there, so a user neve
 - Node-side behaviour changes found on the way (like `uniqueItems` comparing `Date` / `Map` / `Set` by value) go on
   the matching format page, not the scriptc page.
 - List object unions with no discriminant as a dynamic-tier case with the `scriptc-union-not-discriminated` warning
-  (`scriptc-typed-undiscriminated-object-unions.md`, parked).
+  (no single member type fits the merged record).
 - List a discriminated object union whose shared property has a different type per member (`{kind: 'a'; data: bigint}
   | {kind: 'b'; data: Date}`) as a dynamic-tier case: its JSON decoders stay untyped (typedObjectArms excludes
   NeedsSubWrap, typing it needs new emitted code).
