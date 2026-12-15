@@ -30,7 +30,7 @@ encodeMeetup({
 interface Setting {
   level: number | null; // plain JSON: written as it is
   due: Date | null; // a string or null: the kind of JSON tells them apart
-  expires: Date | string; // both strings: the Date carries its index
+  expires: Date | string; // both strings: every member carries its index
 }
 
 const encodeSetting = createJsonEncoderFn<Setting>();
@@ -43,5 +43,5 @@ encodeSetting({
 // {"level":null,"due":"2024-05-01T10:00:00.000Z","expires":[1,"2024-05-01T10:00:00.000Z"]}
 
 encodeSetting({level: 3, due: null, expires: 'never'});
-// {"level":3,"due":null,"expires":"never"}
+// {"level":3,"due":null,"expires":[0,"never"]}
 // end-unions

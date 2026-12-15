@@ -123,11 +123,12 @@ Every member then encodes and decodes through its own type with no trial, on eve
   absent → null, any value → every kind, a union → its members' kinds plus array when it tags one, a named user class
   → every kind but null). `decodeClassOf(member, form)`: `raw` when the JSON is the value, else the text subkind
   (date, url, temporal, bigint), `undefined`, `merged` for all mergeable object members, or the member itself.
-- `needsDiscriminator(member)`: another member shares a JSON kind with a different decode class, and the member is not
-  the bare class of that kind (the raw one, else the first). Once any member carries it, every member that writes an
-  array carries it too. The same rule over a merged prop's candidates; with a discriminant no candidate carries it.
-- Encoders write `[index, value]` only for those members; decoders pick a bare member by its JSON kind, a tagged one by
-  its index, a discriminated object member by its discriminant (member by member, so a required `unknown` key comes
+- `needsDiscriminator(arms)`, one answer per union (owner, 2026-12-15): two members share a JSON kind with different
+  decode classes. Then every member carries the index, the bare-kind one too (`string | Date` writes `[0, "x"]`), so a
+  plain value never reads as a pair. The same rule over a merged prop's candidates; with a discriminant no candidate
+  carries it.
+- Encoders write `[index, value]` for every member of such a union; decoders pick a bare member by its JSON kind, a
+  tagged one by its index, a discriminated object member by its discriminant (member by member, so a required `unknown` key comes
   back). An undiscriminated object union keeps the merged restore, so `{a: unknown; k: string} | {b: string}` still
   decodes `{"k":"x"}` without an `a` key: no member is known without trying each.
 - A named user class carries it next to anything but null: a registration the build can't see may write any kind.
