@@ -17,10 +17,8 @@ import (
 // Both handler halves are OPTIONAL, which shapes the emitted branches:
 //   - Encode routes through `entry.serialize` ONLY when present; a registered class without one encodes
 //     structurally, identical to an unregistered one, so decode can recurse that same wire shape.
-//   - Decode always rebuilds through classRebuild: `entry.deserialize` when registered, otherwise
-//     `utl.newClassInstance(cs_<id>)` (data-class-constructor-failed when `new cls()` throws) and one named
-//     write per DECLARED property. Driven by the type, never by the wire keys, so an undeclared key (own
-//     `__proto__` included) never lands on the instance, and no computed-key write exists (scriptc bug 30).
+//   - Decode rebuilds through classRebuild from the DECLARED props, never the wire keys, so an undeclared key
+//     (own `__proto__` included) never lands on the instance.
 //   - Without a custom `serialize`, decode runs the structural decode first (to recurse nested props) and
 //     only then reconstructs; with one, the handler owns the wire shape and decode skips the recurse.
 //
@@ -192,14 +190,8 @@ func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v str
 	return RTCode{Code: body, Type: CodeRB}
 }
 
-// wrapRestoreWithClassSerializer wraps the structural restoreFromJsonMutate body (`rj`, rebinds `v`) in a
-// runtime registry branch:
-//
-//	if (!cs_<id> || !cs_<id>.serialize) {<structural>} if (cs_<id>) {<classRebuild>}
-//
-// A custom `serialize` owns the wire shape (possibly not the declared props), so its decode hands the raw
-// value straight to the rebuild with no structural recurse. Anonymous classes return the structural body
-// unchanged. CodeNS propagates.
+// wrapRestoreWithClassSerializer gates the structural restoreFromJsonMutate body (`rj`, rebinds `v`) on the registry.
+// A custom `serialize` owns the wire, maybe not the declared props, so its decode skips the structural recurse.
 func wrapRestoreWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
@@ -223,9 +215,8 @@ func structuralUnlessSerialize(csVar string, structural string) string {
 	return "if (!" + csVar + " || !" + csVar + ".serialize) {" + structural + "}"
 }
 
-// classRebuild rebinds v to the class instance: the registered `deserialize`, else a bare instance given each
-// declared writable property by name. Named writes keep the shared runtime free of a computed-key write, which
-// scriptc 0.5.1 turns into a dynamic call of every class method in the program (bug 30).
+// classRebuild rebinds v to the class instance.
+// Named writes only: scriptc 0.5.1 makes a computed-key write a dynamic call of every class method in the program (bug 30).
 func classRebuild(rt *reflection.RunType, ctx *EmitContext, csVar string, v string) string {
 	instance := ctx.NextLocalVar("ci")
 	var body strings.Builder
@@ -240,7 +231,7 @@ func classRebuild(rt *reflection.RunType, ctx *EmitContext, csVar string, v stri
 	return body.String()
 }
 
-// rebuildKeyNames lists the declared properties a rebuild writes: sorted RT children minus setter-less accessors.
+// rebuildKeyNames lists the declared properties a rebuild writes.
 func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 	names, _ := collectObjectChildNames(rt, ctx)
 	return writableKeyNames(rt, ctx, dedupSortStrings(names))

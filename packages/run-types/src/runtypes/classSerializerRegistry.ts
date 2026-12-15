@@ -224,9 +224,7 @@ export function isClassSerializerRegistered(cls: AnyClass): boolean {
   return classStates.has(cls);
 }
 
-/** Bare instance for a class decode with no registered `deserialize`, called by emitted decode bodies via
- *  `utl.newClassInstance(cs)`; the body then writes each declared property by name. Surfaces
- *  data-class-constructor-failed when the bare `new cls()` throws. */
+/** Bare instance for a class decode with no `deserialize`; the emitted body then writes each declared prop by name. */
 // oxfmt-ignore
 export function newClassInstance(entry: ClassSerializerEntry): object { // scriptc-allow SC6107
   try {

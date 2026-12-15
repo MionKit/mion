@@ -230,7 +230,7 @@ const rtUtils = { // scriptc-allow SC6107
   csEpoch(): number {
     return classSerializerEpochImpl();
   },
-  // Bare instance for a class decode without a registered `deserialize`; data-class-constructor-failed when `new cls()` throws.
+  // Bare instance for a class decode with no `deserialize`; data-class-constructor-failed when `new cls()` throws.
   newClassInstance(entry: ClassSerializerEntry): object {
     return newClassInstanceImpl(entry);
   },

@@ -3,7 +3,6 @@ import {describe, expect, it} from 'vitest';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {createJsonDecoderFn, createJsonParseFn} from '@mionjs/run-types';
 
-// No handler: decode builds it with `new Bare()` and its declared props.
 export class Bare {
   x = 0;
   y = 0;
@@ -11,7 +10,6 @@ export class Bare {
 
 registerClassSerializer(Bare);
 
-// A constructor that cannot run bare: decode surfaces data-class-constructor-failed.
 export class StrictRebuildNeedy {
   x = 0;
   constructor() {
