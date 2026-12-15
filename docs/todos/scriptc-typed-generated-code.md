@@ -84,6 +84,111 @@ Measured in the strict `--target scriptc` output of the wire types suites; use a
 - The empty object type `{}`: scriptc 0.5.1 flags a typed `const o: W = {}` where `W` includes `{}`. Confirm with
   scriptc whether it is a bug; if by design, the contract gives `{}` a fixed type.
 
+## Evidence: the union gaps in detail
+
+Measured on the collision-only union work (#808, head 93e41bd, scriptc 0.5.1). Prefixes: `A0Qb` clone encode,
+`rpEK` compact encode, `Tkkg` clone decode, `q3Cv` compact decode, `Eq2V` validator, `ctxFnN` hoisted closures.
+Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`; line numbers are from that head.
+
+**Shared cause.** `Walker.useLooseInner()` (`walker.go:781`). When it fires, `argsList` (`walker.go:889`) types
+argument 0 `any`, `innerResultAnn` (`:924`) returns `: any`, `createFnInContext` (`:1066`) leaves closure parameters
+untyped, and `cachegen/tsannotate/tsannotate.go` (~120-160) fills the implicit `any`s (`v?: any`,
+`const r0: any = {}`). Each gap below is one reason the gate fires: give that node a typed form and the gate goes
+typed on its own.
+
+**1. Undiscriminated object unions (clone and compact).**
+
+- Where: `A0Qb` goes loose at `walker.go:788` (`!typedUnionArmsRoot`, `:848`); body
+  `emitUnionPrepareForJsonCloneLayout` (`json_prepare_clone.go:867`), whose typed branch (`:929`) is skipped
+  because `layout.typedObjectArms` (`union_flat_layout.go:704`) is false, so it casts `(v as any)` at `:958`.
+  `rpEK` and `q3Cv` go loose through `compactObjectUnion` (`walker.go:839`, `:818`); `typedWireUnionLayout`
+  (`typed_wire_union.go:11`) refuses compact with object members. `Tkkg` goes loose at `walker.go:817`, with untyped
+  `const rN = {}` from `emitMergedPropsRebuild` / `emitMergedPropsOpenRebuild` (`json_restore_clone.go:515`, `:526`)
+  and `let uN: any` from `emitTypedWireLooseFallback` (`typed_wire.go:135`).
+- Why: `typedObjectArms` needs one object member per arm, picked by a tag. With no tag the wire is one merged
+  record, and no typed form says which member it came from.
+- Typed form (probe: 0 findings under strict, correct output):
+
+  ```ts
+  type A = {a: string; b?: number};
+  type B = {a: Date; c: boolean};
+  type U = A | B;
+  type W = {a: string; b?: number; c?: boolean}; // the merged record, W_
+  function enc(v: U): W {
+    const a = v.a;
+    const o: W = {a: typeof a === 'string' ? a : a.toISOString()};
+    if ('b' in v && v.b !== undefined) o.b = v.b;
+    if ('c' in v) o.c = v.c;
+    return o;
+  }
+  function dec(w: W): U {
+    if (w.c !== undefined) {
+      const r: B = {a: new Date(w.a), c: w.c};
+      return r;
+    }
+    const r: A = {a: w.a};
+    if (w.b !== undefined) r.b = w.b;
+    return r;
+  }
+  ```
+
+- Go: the encoder gets a "merged, no tag" branch next to `json_prepare_clone.go:929`: `const _r: W_ = {...}`,
+  shared props read off `v`, member-only props behind `'k' in v` (copy `memberArmAccumulator`, `:1091`, and
+  `mergedObjectPrepareLiteral`, `:975`, without `as any`). The decoder picks the member with the tests
+  `emitMergedPropRestore` (`union_flat.go:435`) already writes, then builds that member typed (copy
+  `emitTypedWireUnionRestoreArms`, `typed_wire_union.go:205`, with `bindBareObjectWire` / `withMergedView` /
+  `requiredReadAccessor`). Never cast the merged record to the union: `r as U` gives SC2003 (no unambiguous layout:
+  the record fits two members by width). Then `typedObjectArms` (or a sibling) is true for this layout, and
+  `compactObjectUnion` leaves `useLooseInner` once compact builds the same record.
+- Risks: bug 17 keyed-write-order (write props in declared order), bug 20 typeof-cast-read-several-arms (read into a
+  local first), bug 3 recursive-json-union-literal (build recursive rows field by field), and never cast `v` to a
+  member before its test (an early member cast throws on a sibling).
+- Removes: `{a: R} | {a: Date}` 9 → ~0, `{next: R | null} | {next: Date}` 20 → ~0 (bug 3 may keep a few), most of
+  `{} | Date[]`. `scriptc-union-not-discriminated` is no longer reported for these rows.
+
+**2. Merged props that sub-wrap** (`{v: string} | {v: Date}`, `{a: Tock[]} | {a: string[]}`).
+
+- Where: encode `emitUnionAccessorCopy` / `mergedPropPrepareBody` / `emitUnionPrepareForJsonFlat`
+  (`union_flat.go:167`, `:205`, `:83`) write `[i, value]` into the merged prop; decode `emitMergedPropRestore`
+  (`union_flat.go:435`, pair branch `:456-462`) reads the pair and rewrites it in place (`x = x[1]`).
+- Why: besides the part 1 gate, an in-place rewrite cannot be typed.
+- Typed form (probe: 0 findings, the class round trips): `W_` prints the prop as `[0, A] | [1, B]`; the decoder
+  reads the pair into a new `const p`, narrows on `p[0] === n`, decodes `p[1]` into a new local, never assigns back.
+  Copy `unionPairLengthCheck` (`typed_wire_union.go:337`) and `emitTypedWireUnionParseArms` (`:122`).
+- Risks: bug 16 literal-tuple-slot-cast-unchecked (narrow on the const), bug 21 recursive-tuple-through-array,
+  bug 7 recursive-union-set-map-arm.
+- Removes: the two SC6101 "a for loop over any[]" in `q3Cv` / `Tkkg` of `{a: Tock[]} | {a: string[]}`.
+
+**3. The empty object type `{}`.**
+
+- Where: no JSON emitter. `T_` text from `convert/dataonlygen.go:109` → `convert/printtype.go:130`
+  (`typedObjectText`) prints `{}`, and every function whose signature uses it is dynamic.
+- Probes: `const o: {} = {}` and `function f(v: {} | Date[])` give SC6107; the same with `Record<string, never>` is
+  static.
+- Typed form: print an empty object member as `Record<string, never>` in `T_` and `W_` (`printtype.go:130` only). The
+  run type already means "no keys", so it matches the data; user code passing a value typed `{}` may need a cast.
+- Risk: bug 15 record-union-literal-as-unknown: probe `Record<string, never> | Date[]` with a literal argument first.
+
+**4. Class members reaching guard and sub-wrap code** (`{a: Tock[]} | {a: string[]}`, `Bag[] | string[]`,
+`Bag | Record<string, number>`).
+
+- Where: member guards call the plain validator, `unionMemberValidateCheck` (`json_prepare.go:491`) →
+  `Eq2V_<member>?.fn(v)`, typed by `sigValidate` (`tsmark.go:144`) with an `any` inner. A class with an index
+  signature (`Bag`) also fails `typedObjectArms` (`union_flat_layout.go:705`, `hasIndexSignatureMember` `:488`) and
+  trips `looseIndexSig` (`walker.go:789`); a class serializer writing `W_` trips `registrySerializedClass`
+  (`walker.go:915`).
+- Typed form: on a typed walk the guard calls the typed validator variant (`sigValidateTyped`, `tsmark.go:145`,
+  picked by `signatureForVariant`, `:197`) with the union slot type as input, or inlines `instanceof` for a class
+  (copy `tryInlineLeafValidateCheck`). An index-signature member copies declared props by name and the rest with
+  `for (const k in v)` into a `Record<string, X>` local (copy `emitMergedObjectOpenClone`,
+  `json_prepare_clone.go:1118`).
+- Risks: bug 15 (no literal typed as a union holding a Record), bug 11 mixed index, bug 19
+  undefined-arm-not-narrowed, bug 20.
+- Removes: most of `{a: Tock[]} | {a: string[]}` (11/+2 → ~0-3), 2-4 per `Bag` row.
+
+**Done check for these four:** `pnpm miondevx core scriptc-suites --strict --suite wireTypesUnions` and
+`--suite wireTypesClasses`, each row alone against the base, and the JSON text unchanged (no wire change).
+
 ## Direction
 
 The implementer plans each part. Measure first: build rows alone with `--strict --tier static-only` and list every
