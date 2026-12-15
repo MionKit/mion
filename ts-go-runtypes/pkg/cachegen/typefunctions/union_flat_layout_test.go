@@ -317,3 +317,24 @@ func TestBuildFlatLayout_MethodMemberMarksStrippedCandidate(t *testing.T) {
 		}
 	}
 }
+
+// TestNullableClassCandidate_OnlyNamedUserClasses: the serializer-null check names a user class, never a built-in.
+func TestNullableClassCandidate_OnlyNamedUserClasses(t *testing.T) {
+	nul := FlatPropCandidate{Resolved: &reflection.RunType{Kind: reflection.KindNull}, Arm: unionArm{kinds: jsonNull}}
+	cases := []struct {
+		cand *reflection.RunType
+		want string
+	}{
+		{&reflection.RunType{Kind: reflection.KindClass, TypeName: "Tick"}, "Tick"},
+		{&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"}, ""},
+		{&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindUrl, TypeName: "URL"}, ""},
+		{&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map"}, ""},
+		{&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set"}, ""},
+	}
+	for _, tc := range cases {
+		mp := FlatMergedProp{Candidates: []FlatPropCandidate{{Resolved: tc.cand, Arm: unionArm{kinds: jsonObject}}, nul}}
+		if got := mp.nullableClassCandidate(0); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.cand.TypeName, got, tc.want)
+		}
+	}
+}
