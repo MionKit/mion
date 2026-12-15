@@ -193,6 +193,11 @@ function assertionsUnions() {
   type _objNull = Expect<Same<JSONShape<{b: string} | null>, {b: string} | null>>;
   // An array of objects is JSON-natural: the union stays raw.
   type _objArray = Expect<Same<JSONShape<{b: string}[] | number>, {b: string}[] | number>>;
+  // `{}` merges as an object, which no array collides with; only a named class reading pairs it.
+  type _emptyBesideArray = Expect<Equals<JSONShape<{} | Date[]>, {} | string[] | [number, string[]] | [number, {}]>>;
+  // A union read inside its own merged prop writes an object there, so the Date candidate stays bare.
+  type SelfOrStamp = {a: SelfOrStamp} | {a: Date};
+  type _selfCandidate = Expect<Equals<Extract<Extract<JSONShape<SelfOrStamp>, {a: unknown}>['a'], [number, string]>, never>>;
   return [] as unknown as [
     _litUnion,
     _mixedNatural,
@@ -210,6 +215,8 @@ function assertionsUnions() {
     _classCandidate,
     _objNull,
     _objArray,
+    _emptyBesideArray,
+    _selfCandidate,
   ];
 }
 
