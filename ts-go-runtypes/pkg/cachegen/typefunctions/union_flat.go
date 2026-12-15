@@ -474,12 +474,14 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		body := terminated(strings.TrimSpace(jc.Code))
 		switch {
-		case body == "" || cand.Resolved == nil:
+		case cand.Resolved == nil:
+		case !useDisc && cand.Arm.class == decodeRaw && mp.rawKindShared(i):
+			// Two raw candidates share a JSON kind: pick by validate in the encoder's order, an empty body included
+			// (`object` must win before `{x: string}` drops its extra keys); none passing keeps the value.
+			bare = append(bare, "if ("+atomicStructuralGuard(cand.Resolved, ctx, accessor)+") {"+body+"}")
+		case body == "":
 		case useDisc:
 			bare = append(bare, "if ("+discCandidateGuard(discAccessor, cand)+") {"+body+"}")
-		case cand.Arm.class == decodeRaw && mp.rawKindShared(i):
-			// Two raw candidates share a JSON kind: pick by validate, as the encoder does; none passing keeps the value.
-			bare = append(bare, "if ("+atomicStructuralGuard(cand.Resolved, ctx, accessor)+") {"+body+"}")
 		default:
 			bare = append(bare, "if ("+jsonKindsGuard(cand.Arm.kinds, accessor)+") {"+body+"}")
 		}
