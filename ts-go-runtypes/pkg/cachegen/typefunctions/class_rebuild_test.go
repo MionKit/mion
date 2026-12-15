@@ -81,3 +81,27 @@ func TestClassRebuild_TypedOutputTypesTheInstance(t *testing.T) {
 		t.Errorf("plain JS carries no annotation:\n%s", JsText(code))
 	}
 }
+
+// The typed wire's class arms fall back to the same rebuild: compact restore and the parse fallback.
+func TestClassRebuild_TypedWireFallbacks(t *testing.T) {
+	fixture := classRebuildFixture()
+	refs := map[string]*reflection.RunType{}
+	for _, rt := range fixture {
+		refs[rt.ID] = rt
+	}
+	refs["cls"].ClassRef = &reflection.ClassRef{Name: "Acc"}
+	for tag, emitter := range map[string]Emitter{
+		"cjr": CompactFromJsonEmitter{},
+		"prs": ParseEmitter{strategy: parseStrategyClone},
+	} {
+		t.Run(tag, func(t *testing.T) {
+			code, _, _ := newTypedWireTestWalker(refs["cls"], tag, emitter, refs).Compile()
+			if !strings.Contains(code, "utl.newClassInstance(") || !namedWriteA.MatchString(code) || !namedWriteB.MatchString(code) {
+				t.Errorf("want the named-write rebuild in:\n%s", code)
+			}
+			if getterWrite.MatchString(code) || computedWrite.MatchString(code) {
+				t.Errorf("a getter or computed-key write in:\n%s", code)
+			}
+		})
+	}
+}
