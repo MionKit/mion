@@ -13,8 +13,7 @@ import {registerClassSerializer} from '@mionjs/run-types/runtime';
 // SELF-DECLARING: the `interface` (with its branded format fields) is written inside
 // the thunk body, so the doc-gen extracts a real, self-contained snippet.
 
-// Classes used as `T` live at module scope: scriptc types each class declaration as its own type, so
-// per-thunk copies never match.
+// Classes used as `T` live at module scope: scriptc types each declaration apart, so per-thunk copies never match.
 class Invoice {
   constructor(
     public ref: string,

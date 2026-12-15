@@ -2,8 +2,8 @@ import {expect} from 'vitest';
 import {isParseValidationError, PARSE_VALIDATION_ERROR_PREFIX, type ParseFn} from '@mionjs/run-types';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
 
-// `restore` returns `T`, not `DataOnly<T>`: a mapped type in a generic body does not compile under --strict
-// (generic-mapped-type-in-generic-body). Widening it to `unknown` instead turns a native `null` into `undefined`.
+// `restore` returns `T`, not `DataOnly<T>`: generic-mapped-type-in-generic-body under --strict.
+// Not `unknown` either: that turns a native `null` into `undefined`.
 export function createReferenceParse<T>(
   restore: (value: unknown) => T,
   validate: (value: unknown) => boolean
@@ -37,8 +37,7 @@ export function runParse<R>(fn: (value: unknown) => R, input: unknown): ParseOut
   }
 }
 
-// The parse fns are typed `=> T`, not `ParseFn<T>`: its `DataOnly<T>` return does not compile in a generic body
-// (generic-mapped-type-in-generic-body).
+// The parse fns are typed `=> T`, not `ParseFn<T>`: its `DataOnly<T>` return hits generic-mapped-type-in-generic-body.
 export function assertParseMatchesOracle<T>(
   parseFn: (value: unknown) => T,
   oracleFn: (value: unknown) => T,
@@ -62,7 +61,7 @@ export function assertParseMatchesOracle<T>(
   }
 }
 
-// `I` comes from `fn` only: inferring it from `input` narrows a parse fn's `unknown` param, which scriptc adapts dynamically.
+// `I` comes from `fn` only: inferring it from `input` narrows the `unknown` param, which scriptc adapts dynamically.
 // The caught value is kept as `Error | undefined`: an `unknown` one runs the whole helper dynamic in scriptc.
 export function expectValidationError<I, R>(fn: (v: I) => R, input: NoInfer<I>, expected?: string): void {
   let caught: Error | undefined;

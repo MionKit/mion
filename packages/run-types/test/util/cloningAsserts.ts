@@ -113,7 +113,7 @@ export function assertCloneCase<T>(c: CloningCase<T>): void {
 }
 
 /** Binds the assert while `T` is known, so the table loop needs no erased case type. **/
-// With `T` undefined or void, `verifyClone?` makes the bound closure run dynamic (scriptc bug 28 undefined-optional-callback-adapter).
+// With `T` undefined or void, `verifyClone?` runs the closure dynamic (scriptc bug 28 undefined-optional-callback-adapter).
 export function defineCloneCase<T>(c: CloningCase<T>): CloningCaseRun {
   return {
     title: c.title,
@@ -124,15 +124,13 @@ export function defineCloneCase<T>(c: CloningCase<T>): CloningCaseRun {
   };
 }
 
-/** `defineCloneCase` for a case whose typed form hits a scriptc bug, named at the call site: the case runs loose, so
- *  the scriptc build still runs it. **/
+/** For a case whose typed form hits a scriptc bug named at the call site: it runs loose, so scriptc still runs it. **/
 // oxfmt-ignore
 export function defineLooseCloneCase(c: CloningCase<any>): CloningCaseRun { // scriptc-allow SC6107
   return defineCloneCase<any>(c);
 }
 
-/** `defineCloneCase` for a `never` case. scriptc never-forwarded-by-generic: a generic cannot forward a `never`-typed
- *  case to another generic, so this one is not generic. **/
+/** Not generic: a generic cannot forward a `never`-typed case to another (scriptc never-forwarded-by-generic). **/
 export function defineNeverCloneCase(c: CloningCase<never>): CloningCaseRun {
   return {
     title: c.title,

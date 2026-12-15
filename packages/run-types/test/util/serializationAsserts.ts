@@ -33,8 +33,7 @@ function safeStructuredClone(input: unknown): {ok: true; snapshot: unknown} | {o
   }
 }
 
-// scriptc bug 25 structured-clone-typed-collection: `structuredClone` of a typed Set or Map of objects repeats its
-// first element, so collections and the plain objects holding them are copied member by member.
+// scriptc bug 25 structured-clone-typed-collection: cloning a typed Set or Map of objects repeats its first element.
 // oxfmt-ignore
 function snapshotOf(value: unknown): unknown { // scriptc-allow SC6107
   if (value instanceof Set) return new Set([...value].map(snapshotOf));
@@ -48,8 +47,7 @@ function snapshotOf(value: unknown): unknown { // scriptc-allow SC6107
   return structuredClone(value);
 }
 
-/** True when `run` throws. A try block, not `expect(fn).toThrow`: a function handed to an untyped param runs dynamic
- *  under scriptc. **/
+/** A try block, not `expect(fn).toThrow`: a function handed to an untyped param runs dynamic under scriptc. **/
 function throwsOn(run: () => void): boolean {
   try {
     run();
@@ -68,8 +66,7 @@ interface JsonRoundTripOpts {
   useStringifyTestData: boolean;
 }
 
-/** Encodes each sample and decodes it back. Each call of a data thunk builds fresh values, so the encoder gets its own
- *  copy and the reference stays untouched. **/
+/** Each data-thunk call builds fresh values, so the encoder gets its own copy and the reference stays untouched. **/
 function jsonRoundTrip<T, D>(
   c: SerializationCase<T, D>,
   encoder: () => JsonEncoderFn<T>,
@@ -115,8 +112,7 @@ function jsonRoundTrip<T, D>(
   checkRoundTrips<T, D>(c, getTestData, encoder(), decoder(), label, encLabel, opts.assertNoMutation);
 }
 
-/** Compares after normalizing both sides (Map / Set order, class instances to plain data). Values of any shape: not
- *  generic, so one dynamic copy serves every case. **/
+/** Not generic: one dynamic copy serves values of any shape, after normalizing Map / Set order and class instances. **/
 // scriptc bug 23 generic-walk-narrowed-member: a generic walker does not lower, so this one walks any value.
 // oxfmt-ignore
 function expectSameData(message: string, actual: unknown, expected: unknown): void { // scriptc-allow SC6101 SC6107
@@ -124,10 +120,9 @@ function expectSameData(message: string, actual: unknown, expected: unknown): vo
   expect(normalized.actual, message).toEqual(normalized.expected);
 }
 
-/** The mutate encoder writes wire values back into its input, so it gets a loose copy: on scriptc a typed copy
- *  refuses a string written into a bigint or Date slot. **/
-// generated-code typing work, mutate forms: a typed mutate encoder needs its own wire-typed input. Passing each
-// typed encoder here adapts it dynamically (scriptc bug 29 narrowed-param-adapter).
+/** Mutate writes wire values into its input: on scriptc a typed copy refuses a string in a bigint or Date slot. **/
+// generated-code typing work, mutate forms: a typed mutate encoder needs its own wire-typed input.
+// Until then each typed encoder passed here adapts dynamically (scriptc bug 29 narrowed-param-adapter).
 // oxfmt-ignore
 function encodeLooseCopy(encode: (value: any) => string | undefined, reference: unknown): string | undefined { // scriptc-allow SC6107
   return encode(deepCloneForRoundTrip(reference));
@@ -279,16 +274,14 @@ export function defineSerializationCase<T, D = T>(c: SerializationCase<T, D>): S
   };
 }
 
-/** `defineSerializationCase` for a case whose typed form hits a scriptc bug, named at the call site: the case runs
- *  loose, so the scriptc build still compiles and runs it. **/
+/** For a case whose typed form hits a scriptc bug named at the call site: it runs loose, so scriptc still builds it. **/
 // oxfmt-ignore
 export function defineLooseSerializationCase(c: SerializationCase<any>): SerializationCaseRun { // scriptc-allow SC6107
   return defineSerializationCase<any>(c);
 }
 
-/** `defineSerializationCase` for a case whose factories all throw, so its decoded type is `never`. scriptc
- *  never-forwarded-by-generic: a generic cannot forward a `never`-typed case to another generic, so nothing here is
- *  generic. **/
+/** For a case whose factories all throw, so its decoded type is `never`.
+ *  Not generic: a generic cannot forward a `never`-typed case to another (scriptc never-forwarded-by-generic). **/
 export function defineThrowingSerializationCase(c: SerializationCase<never>): SerializationCaseRun {
   const pair = (enc: string, dec: string, encoder: () => void, decoder: () => void): (() => void) => {
     return () => {

@@ -5,8 +5,7 @@ import type {SerializationCaseRun, SerializationData} from './types.ts';
 import {defineThrowingSerializationCase, defineSerializationCase} from '../../util/serializationAsserts.ts';
 import {untyped} from '../../util/untyped.ts';
 
-/** A type a case declares outside its thunks: an enum is nominal, so a copy per thunk would be a different type
- *  each, and the case could not name one `T`. **/
+/** Declared outside the thunks: an enum is nominal, so per-thunk copies could not share one `T`. **/
 enum Color {
   Red = 'red',
   Green = 'green',
@@ -59,7 +58,7 @@ export const ATOMIC: Readonly<Record<string, SerializationCaseRun>> = {
       ],
     }),
   }),
-  // Decoders typed `number` widen to `number | null` here, which scriptc runs dynamic (scriptc bug 27 widened-return-adapter).
+  // Decoders typed `number` widen to `number | null`, which scriptc runs dynamic (scriptc bug 27 widened-return-adapter).
   number_not_supported: defineSerializationCase<number, number | null>({
     title: 'number edge cases',
     description: 'Infinity / NaN are not supported by all protocols and do not survive JSON encoding, becoming null on restore.',

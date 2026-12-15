@@ -4,8 +4,7 @@
 import type {RemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {ScriptcSkip} from '../validation/types.ts';
 
-/** A data builder whose literal holds index-signature records annotates its return with this: TS widens such an
- *  array literal to a union that no longer fits the record type. **/
+/** Return type for data builders holding index-signature records: TS widens such literals to a non-matching union. **/
 export interface CloneData<T> {
   values: T[];
   expected?: T[];

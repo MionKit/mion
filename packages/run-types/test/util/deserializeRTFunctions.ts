@@ -89,18 +89,9 @@ function deserializeRTFunction<F extends AnyFn>(fnName: string, identityFn: F): 
 const identityValueFn = (v: unknown) => v;
 const getValidationErrorsIdentity: GetValidationErrorsFn = () => [];
 
-// The trailing `as unknown as <T>(...) => Fn` cast restores the generic <T>
-// signature the Go-side marker scanner reads to identify call sites. The
-// runtime function is a non-generic JS closure; <T> is type-checker-only.
-//
-// Each cast declares the SAME overload pair as its production twin: a
-// value-first `RunType<T>` in slot 0, then the reflection form. The runtime
-// already accepted a RunType there (resolveDeserializedEntry reads its id via
-// isRunTypeValue), but without the overload the type said otherwise — so
-// `mion convert` left these calls in type form while rewriting every
-// other factory around them, and the deserialize half of the suites never ran
-// value-first. Declaring the pair is what puts them on the same footing. The validator twins reuse their
-// production twin's signature, so `{typedInput: true}` types them the same way.
+// The `as unknown as` cast restores the generic <T> signature the Go marker scanner reads at call sites.
+// Each cast copies its production twin's overload pair (`RunType<T>` first), or `mion convert` leaves them in type form.
+// The validator twins reuse the twin's own type, so `{typedInput: true}` types them the same way.
 
 export const deserializeValidate = deserializeRTFunctionWithOptions<ValidateFn>(
   'deserializeValidate',

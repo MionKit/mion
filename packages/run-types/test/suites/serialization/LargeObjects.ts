@@ -4,8 +4,7 @@ import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCaseRun} from './types.ts';
 import {defineSerializationCase} from '../../util/serializationAsserts.ts';
 
-// Classes used as `T` live at module scope: scriptc types each class declaration as its own type, so
-// per-thunk copies never match.
+// Classes used as `T` live at module scope: scriptc types each declaration apart, so per-thunk copies never match.
 class LargeClassA {
   kind!: 'classA';
   alpha!: string;

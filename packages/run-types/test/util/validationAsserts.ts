@@ -20,13 +20,8 @@ import type {FormatValidationCase} from '../suites/format-validation/types.ts';
 import {withInput} from './untyped.ts';
 import {assertDataOnlyEquivalence, assertValidatorIdIntegrity} from './idIntegrityAsserts.ts';
 
-/** Assert-input shape: a {@link TypedValidationCase} with every thunk field made
- *  OPTIONAL (only `title` + `getSamples` stay required). The suites enforce the
- *  full required-thunk contract via `satisfies Record<string, ValidationCase>`;
- *  the asserts only READ the thunks (skipping any that are absent or
- *  `'not-supported'` via `resolveThunk`), so the minimal `ValueFirstCase` mirror
- *  used by the value-first-define suite — which intentionally carries a subset —
- *  can still flow through the shared helpers. A `ValidationCase` is the `T = unknown` form. **/
+/** Thunks optional so value-first-define's subset `ValueFirstCase` fits; the suites check the full set via `satisfies`.
+ *  A `ValidationCase` is the `T = unknown` form. **/
 export type AssertableCase<T = unknown> = Partial<TypedValidationCase<T>> & Pick<TypedValidationCase<T>, 'title' | 'getSamples'>;
 
 /** Number of values to draw per mock case. Larger = better coverage;
@@ -68,10 +63,7 @@ function stateOf<F>(thunk: Thunk<F> | undefined): ThunkState {
   return thunk ? 'fn' : 'missing';
 }
 
-/** Resolves a variant key to the state of the case's matching thunk field.
- *  'getValidationErrors/format' points at the same static thunk as
- *  'getValidationErrors/static' but is asserted with format-payload semantics
- *  by the format-validation suites. **/
+/** 'getValidationErrors/format' shares the static thunk; format-validation suites assert it as a format payload. **/
 function variantState<T>(c: AssertableCase<T>, key: VariantKey): ThunkState {
   switch (key) {
     case 'validate/static':
@@ -199,7 +191,7 @@ export function suiteCaseTitle(c: SuiteCase, key: VariantKey): string {
 type TypedValidate<T> = Thunk<(value: ValidationInput<T>) => boolean>;
 type TypedGetErrors<T> = Thunk<(value: ValidationInput<T>) => RTValidationError[]>;
 
-/** Valid samples pass, invalid ones fail. A wrong-shaped invalid sample a native typed input refuses at the conversion counts as failed. **/
+/** An invalid sample a native typed input refuses at the conversion counts as failed. **/
 function checkValidate<T>(c: AssertableCase<T>, thunk: TypedValidate<T> | undefined, label: string): void {
   const factory = resolveThunk(thunk);
   if (!factory) return;
@@ -256,7 +248,7 @@ export function assertValidateSchema<T>(c: AssertableCase<T>): void {
 // getValidationErrors family — 5 variants
 // =========================================================================
 
-/** Valid samples give no errors; invalid ones give `getExpectedErrors()[i]`, or at least one error when `exact` is false. **/
+/** Invalid samples give `getExpectedErrors()[i]`, or at least one error when `exact` is false. **/
 function checkGetErrors<T>(c: AssertableCase<T>, thunk: TypedGetErrors<T> | undefined, label: string, exact: boolean): void {
   const factory = resolveThunk(thunk);
   if (!factory) return;

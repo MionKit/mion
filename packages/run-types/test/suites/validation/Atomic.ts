@@ -217,8 +217,7 @@ export const ATOMIC = {
     getExpectedErrors: () => [[{path: [], expected: 'date'}], [{path: [], expected: 'date'}], [{path: [], expected: 'date'}]],
   }),
 
-  // scriptc bug 16 literal-tuple-slot-cast-unchecked: a typed input lets a non-member value through, and the
-  // binary aborts in the validator. The validators take `unknown`.
+  // scriptc bug 16 literal-tuple-slot-cast-unchecked: a typed input lets a non-member through and the binary aborts.
   enum_mixed: defineValidationCase<unknown>({
     title: 'Mixed enum',
     description:
@@ -302,8 +301,7 @@ export const ATOMIC = {
     ],
   }),
 
-  // scriptc bug 16 literal-tuple-slot-cast-unchecked: a typed input lets a non-member value through, and the
-  // binary aborts in the validator. The validators take `unknown`.
+  // scriptc bug 16 literal-tuple-slot-cast-unchecked: a typed input lets a non-member through and the binary aborts.
   literal_2: defineValidationCase<unknown>({
     title: 'Numeric literal',
     description: 'The numeric literal type `2` is matched by strict `===`, so the string "2" fails.',
@@ -927,8 +925,7 @@ export const ATOMIC = {
     getSamples: () => ({valid: [], invalid: []}),
   }),
 
-  // scriptc bug 31 generic-undefined-cast-drops-null: a typed input turns `null` into `undefined`, so the validator
-  // never sees it. The validators take `unknown`.
+  // scriptc bug 31 generic-undefined-cast-drops-null: a typed input turns `null` into `undefined` before the validator.
   undefined: defineValidationCase<unknown>({
     title: 'Undefined',
     description: 'A strict `=== undefined` check treats undefined as distinct from null and other falsy values.',
@@ -979,8 +976,7 @@ export const ATOMIC = {
     ],
   }),
 
-  // scriptc bug 31 generic-undefined-cast-drops-null: a typed input turns `null` into `undefined`, so the validator
-  // never sees it. The validators take `unknown`.
+  // scriptc bug 31 generic-undefined-cast-drops-null: a typed input turns `null` into `undefined` before the validator.
   void: defineValidationCase<unknown>({
     title: 'Void',
     description: 'The `void` type validates like undefined, accepting undefined and a bare function return but rejecting null.',

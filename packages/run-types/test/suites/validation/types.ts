@@ -33,14 +33,8 @@ export type Thunk<T> = (() => T) | 'not-supported';
 type AnyValidateFn = (value: unknown) => boolean;
 type ValidateThunk = Thunk<AnyValidateFn>;
 
-/** Standard Schema factory-field thunk. Widened to `RTStandardSchemaV1<unknown>`
- *  for the same invariance reason as `AnyValidateFn`: `DataOnly<symbol>` is
- *  `never`, and `StandardSchemaV1<never>` is not assignable to a
- *  `StandardSchemaV1<any>` field. The RT form keeps the layout `createStandardSchema` builds, so a scriptc build
- *  converts nothing. The asserts only read
- *  `schema['~standard'].validate` (param `unknown`), so the output type never
- *  matters to them; the real per-`T` typing is still checked at the thunk's
- *  `createStandardSchema<T>()` call site. **/
+/** Widened as `AnyValidateFn` is: `DataOnly<symbol>` is `never`, and `StandardSchemaV1<never>` fits no `<any>` field.
+ *  The RT form keeps the layout `createStandardSchema` builds, so a scriptc build converts nothing. **/
 type AnyStandardSchema = RTStandardSchemaV1<unknown>;
 type StandardSchemaThunk = Thunk<AnyStandardSchema>;
 
@@ -208,8 +202,7 @@ export interface ValidationCase {
   scriptc?: ScriptcSkip;
 }
 
-/** A validator's input under `typedInput`. The scriptc lane's plain pass rewrites it to `unknown` and drops
- *  `typedInput`, so wrong-shaped samples reach the real validator there. **/
+/** The scriptc plain pass makes this `unknown` and drops `typedInput`, so wrong-shaped samples reach the validator. **/
 export type ValidationInput<T> = T;
 
 /** Thunk fields whose validator takes the case's typed input. **/

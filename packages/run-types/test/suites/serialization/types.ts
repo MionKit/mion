@@ -8,8 +8,7 @@ export type SchemaThunk<F> = (() => F) | 'not-supported';
 
 /** One case in the JSON serialization suite. Mirrors the `SingleTest`
  *  shape but with our marker-based thunks in place of the raw RunType. **/
-/** `D` is what the decoders build: `DataOnly<T>`, spelled out where it differs from `T` (a dropped member or method).
- *  A separate parameter, not `DataOnly<T>` here: scriptc cannot lower that conditional type inside a generic. **/
+/** `D` is `DataOnly<T>` spelled out where it differs: scriptc cannot lower that conditional type in a generic. **/
 export interface SerializationCase<T, D = T> {
   title: string;
   description?: string;
@@ -103,15 +102,14 @@ export interface SerializationCase<T, D = T> {
   scriptc?: ScriptcSkip;
 }
 
-/** A data builder whose literal holds index-signature records annotates its return with this: TS widens such an
- *  array literal to a union that no longer fits the record type. `D` is the decoded type, as in `SerializationCase`. **/
+/** Return type for data builders holding index-signature records: TS widens such literals to a non-matching union. **/
 export interface SerializationData<T, D = T> {
   values: T[];
   deserializedValues?: D[];
 }
 
-/** A case with its asserts bound while `T` is known: a table of them loops under one type, typed end to end.
- *  `source` is the case itself, for the Node-only benchmark tools that read its thunks. **/
+/** Asserts bound while `T` is known, so a table of them loops under one type.
+ *  `source` is the raw case, for the Node-only benchmark tools that read its thunks. **/
 export interface SerializationCaseRun {
   title: string;
   scriptc?: ScriptcSkip;
