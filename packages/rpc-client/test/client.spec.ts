@@ -1282,11 +1282,26 @@ describe('client', () => {
         2,
       ],
       ['an array member', (r: any) => r.readListOrStamp([1, 'x']), 'readListOrStamp', 'list:[1,"x"]', 2],
+      ['an object member', (r: any) => r.readObjectOrStamp([0, 'x']), 'readObjectOrStamp', 'list:[0,"x"]', 2],
       [
         'the union inside an object param',
         (r: any) => r.readNestedStampOrPair({u: [0, 'x']}),
         'readNestedStampOrPair',
         'list:[0,"x"]',
+        2,
+      ],
+      [
+        'a merged prop pair, decoded apart from validation',
+        (r: any) => r.readMergedStampOrText({a: 'x'}),
+        'readMergedStampOrText',
+        'text:x',
+        2,
+      ],
+      [
+        'a merged prop Date, decoded apart from validation',
+        (r: any) => r.readMergedStampOrText({a: day}),
+        'readMergedStampOrText',
+        `date:${day.toISOString()}`,
         2,
       ],
     ] as const;
