@@ -159,7 +159,6 @@ function restElement(member: RunType): RunType | undefined {
   return undefined;
 }
 
-/** True when a node's `flags` list holds `flag`. **/
 export function hasFlag(flags: unknown, flag: string): boolean {
   if (!Array.isArray(flags)) return false;
   for (const entry of flags as unknown[]) if (typeof entry === 'string' && entry === flag) return true;

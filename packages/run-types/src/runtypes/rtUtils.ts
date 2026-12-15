@@ -44,7 +44,6 @@ export function isRunTypeValue(val: unknown): val is RunType {
   return runTypeIdOf(val) !== undefined;
 }
 
-/** The id of a run-type value, `undefined` for any other value. **/
 // oxfmt-ignore
 export function runTypeIdOf(val: unknown): string | undefined { // scriptc-allow SC6107
   if (typeof val !== 'object' || val === null) return undefined;

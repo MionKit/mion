@@ -779,7 +779,6 @@ interface ItemBoundsParams {
   uniqueItems?: boolean;
 }
 
-/** The bounds of a structural annotation whose name is `name`, else undefined. **/
 function structuralParamsOf(runType: RunType, name: string): ItemBoundsParams | undefined {
   const annotation = runType.formatAnnotation;
   if (annotation?.name !== name) return undefined;
