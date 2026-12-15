@@ -1319,12 +1319,6 @@ export const OBJECTS: Readonly<Record<string, SerializationCaseRun>> = {
         ],
       };
     },
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mutate - mutate', 'mutate - clone'],
-      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
-      version: '0.5.1',
-    },
   }),
   nested_registered_class: defineSerializationCase({
     title: 'Object holding a registered class property',

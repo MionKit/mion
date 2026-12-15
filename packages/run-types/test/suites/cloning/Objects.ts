@@ -9,7 +9,7 @@
 import {expect} from 'vitest';
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {CloningCaseRun} from './types.ts';
-import {defineCloneCase} from '../../util/cloningAsserts.ts';
+import {defineCloneCase, defineLooseCloneCase} from '../../util/cloningAsserts.ts';
 
 // Class cases clone prototype-preservingly, so each class must be a single
 // module-scope identity shared by the clone thunk, the getTestData instances,
@@ -172,13 +172,9 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
       expect((out as MySerializableClass).getFullName()).toBe('John Doe');
     },
   }),
-  extended_class: defineCloneCase<ExtendedClass>({
+  // scriptc bug 26 object-create-class-instance: the typed form refuses the cloned instance.
+  extended_class: defineLooseCloneCase({
     title: 'Extended class',
-    scriptc: {
-      skip: 'no-run',
-      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
-      version: '0.5.1',
-    },
     description:
       'Subclass instance clones with its own extendedProp and the inherited baseProp both copied, and the prototype chain preserved so `instanceof ExtendedClass` holds.',
     clone: () => createRemoveUnknownKeysFn<ExtendedClass>(),
@@ -463,13 +459,9 @@ export const OBJECTS: Readonly<Record<string, CloningCaseRun>> = {
     },
     getTestData: () => ({values: [{name: 'John', methodProp}]}),
   }),
-  registered_root_class: defineCloneCase<Ledger>({
+  // scriptc bug 26 object-create-class-instance: the typed form refuses the cloned instance.
+  registered_root_class: defineLooseCloneCase({
     title: 'Registered root class (Date + bigint + array)',
-    scriptc: {
-      skip: 'no-run',
-      reason: 'Object.create(proto) is refused as a class instance (scriptc bug 26 object-create-class-instance)',
-      version: '0.5.1',
-    },
     description:
       'The `Ledger` instance rebuilds prototype-preservingly with a fresh Date and tags array and its bigint copied by value — no serializer registry involved.',
     cloneNotes:

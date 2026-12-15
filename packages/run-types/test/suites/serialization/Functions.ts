@@ -2,7 +2,11 @@ import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCaseRun} from './types.ts';
-import {defineSerializationCase, defineThrowingSerializationCase} from '../../util/serializationAsserts.ts';
+import {
+  defineLooseSerializationCase,
+  defineSerializationCase,
+  defineThrowingSerializationCase,
+} from '../../util/serializationAsserts.ts';
 
 export const FUNCTIONS: Readonly<Record<string, SerializationCaseRun>> = {
   // Function parameter and return-type slicing uses TS utility types
@@ -264,16 +268,12 @@ export const FUNCTIONS: Readonly<Record<string, SerializationCaseRun>> = {
       ],
     }),
   }),
-  function_with_date_parameters: defineSerializationCase<[a: Date, b?: boolean]>({
+  // scriptc bug 13 optional-rest-tuple-value: the typed form does not compile (SC2009).
+  function_with_date_parameters: defineLooseSerializationCase({
     title: 'Date parameters',
     description:
       'Parameters<fn> resolves to [Date, boolean?] where the Date slot encodes to an ISO string and restores to a Date and the trailing boolean is optional.',
     serializeNotes: 'The Date slot serializes to an ISO string on the JSON wire and is rebuilt to a Date on decode.',
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'an optional tuple element does not compile in JsonEncoderFn<T> (SC2009, scriptc bug 13 optional-rest-tuple-value)',
-      version: '0.5.1',
-    },
     mutateEncoder: () => {
       function fnOptionalParams(a: Date, b?: boolean): bigint {
         void a;
@@ -443,20 +443,13 @@ export const FUNCTIONS: Readonly<Record<string, SerializationCaseRun>> = {
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({rest: TF.number()})),
     getTestData: () => ({values: [[3, 2, 1], []]}),
   }),
-  non_serializable_params: defineSerializationCase<
-    [a: number, b: boolean, c?: () => null],
-    [a: number, b: boolean, c?: undefined]
-  >({
+  // scriptc bug 13 optional-rest-tuple-value: the typed form does not compile (SC2009).
+  non_serializable_params: defineLooseSerializationCase({
     title: 'Function parameter slot',
     description:
       'Parameters<fn> ends in an optional function slot so the tuple is [number, boolean, (() => null)?], and because a function-typed tuple slot is non-serializable at every family the factory renders as alwaysThrow so invoking any encoder or decoder throws.',
     serializeNotes:
       'Function-typed tuple slots were previously dropped silently by JSON; they now render as alwaysThrow, so factoryThrows fires on first lookup and no round-trip runs.',
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'an optional tuple element does not compile in JsonEncoderFn<T> (SC2009, scriptc bug 13 optional-rest-tuple-value)',
-      version: '0.5.1',
-    },
     mutateEncoder: () => {
       function fnWithCallback(a: number, b: boolean, c?: () => null): Date {
         void a;

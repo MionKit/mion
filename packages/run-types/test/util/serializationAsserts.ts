@@ -3,7 +3,7 @@
 import {expect} from 'vitest';
 import type {JsonDecoderFn, JsonEncoderFn} from '@mionjs/run-types';
 import type {SchemaThunk, SerializationCase, SerializationCaseRun, SerializationData} from '../suites/serialization/types.ts';
-import {isTemporalInstance, normalizeForComparison} from './equalsHelpers.ts';
+import {deepCloneForRoundTrip, isTemporalInstance, normalizeForComparison} from './equalsHelpers.ts';
 import {assertSerializerIdIntegrity} from './idIntegrityAsserts.ts';
 
 /** Resolve a schema thunk to its factory, or `undefined` when omitted /
@@ -124,6 +124,14 @@ function expectSameData(message: string, actual: unknown, expected: unknown): vo
   expect(normalized.actual, message).toEqual(normalized.expected);
 }
 
+/** The mutate encoder writes wire values back into its input, so it gets a loose copy: on scriptc a typed copy
+ *  refuses a string written into a bigint or Date slot. **/
+// generated-code typing work, mutate forms: a typed mutate encoder needs its own wire-typed input.
+// oxfmt-ignore
+function encodeLooseCopy(encode: (value: any) => string | undefined, reference: unknown): string | undefined { // scriptc-allow SC6107
+  return encode(deepCloneForRoundTrip(reference));
+}
+
 function checkRoundTrips<T, D>(
   c: SerializationCase<T, D>,
   getTestData: () => SerializationData<T, D>,
@@ -143,7 +151,7 @@ function checkRoundTrips<T, D>(
 
     let serialized: string | undefined;
     try {
-      serialized = encode(input);
+      serialized = encLabel === 'mutate' ? encodeLooseCopy(encode, reference) : encode(input);
     } catch (e) {
       if (bestEffort) continue;
       throw e;
@@ -268,6 +276,13 @@ export function defineSerializationCase<T, D = T>(c: SerializationCase<T, D>): S
       assertSerializerIdIntegrity<T, D>(c);
     },
   };
+}
+
+/** `defineSerializationCase` for a case whose typed form hits a scriptc bug, named at the call site: the case runs
+ *  loose, so the scriptc build still compiles and runs it. **/
+// oxfmt-ignore
+export function defineLooseSerializationCase(c: SerializationCase<any>): SerializationCaseRun { // scriptc-allow SC6107
+  return defineSerializationCase<any>(c);
 }
 
 /** `defineSerializationCase` for a case whose factories all throw, so its decoded type is `never`. scriptc

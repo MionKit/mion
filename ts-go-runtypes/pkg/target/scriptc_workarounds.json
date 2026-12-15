@@ -67,10 +67,7 @@
       "packages/run-types/test/features/scriptcStrictFastPath.test.ts",
       "packages/run-types/test/suites/format-serialization/StringFormat.ts"
     ],
-    "pins": [
-      "scripts/core/scriptc-suites.mjs:parse/Atomic",
-      "scripts/core/scriptc-suites.mjs:format-serialization/StringFormat"
-    ],
+    "pins": ["scripts/core/scriptc-suites.mjs:parse/Atomic"],
     "guide": "A string format with a tuple parameter (like `mockSamples`) has no string methods, and `.length` on an array property whose items hold one fails with `SC2020`."
   },
   {

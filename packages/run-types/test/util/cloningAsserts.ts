@@ -124,6 +124,13 @@ export function defineCloneCase<T>(c: CloningCase<T>): CloningCaseRun {
   };
 }
 
+/** `defineCloneCase` for a case whose typed form hits a scriptc bug, named at the call site: the case runs loose, so
+ *  the scriptc build still runs it. **/
+// oxfmt-ignore
+export function defineLooseCloneCase(c: CloningCase<any>): CloningCaseRun { // scriptc-allow SC6107
+  return defineCloneCase<any>(c);
+}
+
 /** `defineCloneCase` for a `never` case. scriptc never-forwarded-by-generic: a generic cannot forward a `never`-typed
  *  case to another generic, so this one is not generic. **/
 export function defineNeverCloneCase(c: CloningCase<never>): CloningCaseRun {

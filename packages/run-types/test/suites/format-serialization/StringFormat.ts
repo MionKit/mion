@@ -1,6 +1,6 @@
 import * as TF from '@mionjs/run-types/formats';
 import type {SerializationCaseRun} from './types.ts';
-import {defineSerializationCase} from '../../util/serializationAsserts.ts';
+import {defineLooseSerializationCase, defineSerializationCase} from '../../util/serializationAsserts.ts';
 import * as RT from '@mionjs/run-types/builders';
 import '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
@@ -88,14 +88,9 @@ export const STRING_FORMAT: Readonly<Record<string, SerializationCaseRun>> = {
     schemaDecoder: () => createJsonDecoderFn(TF.stringDateTime()),
     getTestData: () => ({values: ['2024-02-29T12:30:45Z', '2026-05-28T00:00:00.500+02:00']}),
   }),
-  email: defineSerializationCase<TF.Email>({
+  // scriptc bug 2 tuple-branded-string-members: the typed form does not compile (SC2009).
+  email: defineLooseSerializationCase({
     title: 'Email',
-    scriptc: {
-      skip: 'no-compile',
-      reason:
-        'a string format with a mockSamples tuple does not compile as a value (SC2009, scriptc bug 2 tuple-branded-string-members)',
-      version: '0.5.1',
-    },
     description:
       'JSON (de)serialization of TF.Email, a string branded with the built-in email pattern and length bounds, where the email string round-trips unchanged.',
     serializeNotes:
@@ -150,14 +145,9 @@ export const STRING_FORMAT: Readonly<Record<string, SerializationCaseRun>> = {
       ],
     }),
   }),
-  email_array: defineSerializationCase<TF.Email[]>({
+  // scriptc bug 2 tuple-branded-string-members: the typed form does not compile (SC2009).
+  email_array: defineLooseSerializationCase({
     title: 'Email array',
-    scriptc: {
-      skip: 'no-compile',
-      reason:
-        'a string format with a mockSamples tuple does not compile as a value (SC2009, scriptc bug 2 tuple-branded-string-members)',
-      version: '0.5.1',
-    },
     description:
       'JSON (de)serialization of TF.Email[], an array whose element is a format-branded string, proving format brands propagate through the array element kind where each element serializes as its base string.',
     serializeNotes: 'The element email brand is validation-only; the wire shape is a plain array of strings.',

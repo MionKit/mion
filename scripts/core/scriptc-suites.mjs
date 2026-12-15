@@ -61,16 +61,16 @@ const SUITES = [
   {name: 'parse/Union', noCompile: 0, noRun: 3},
   {name: 'parse/WrongShape', noCompile: 0, noRun: 0},
   {name: 'serialization/Arrays', noCompile: 0, noRun: 0},
-  {name: 'serialization/Objects', noCompile: 0, noRun: 2}, // generated-code typing work: mutate forms
+  {name: 'serialization/Objects', noCompile: 0, noRun: 0},
   {name: 'serialization/Records', noCompile: 0, noRun: 42},
-  {name: 'serialization/Tuples', noCompile: 12, noRun: 2}, // generated-code typing work: mutate forms
+  {name: 'serialization/Tuples', noCompile: 12, noRun: 0},
   {name: 'serialization/CircularRefs', noCompile: 12, noRun: 0},
   {name: 'serialization/Unions', noCompile: 0, noRun: 0},
   {name: 'serialization/DateTime', noCompile: 48, noRun: 0},
-  {name: 'serialization/Iterables', noCompile: 6, noRun: 12}, // generated-code typing work: mutate forms
+  {name: 'serialization/Iterables', noCompile: 6, noRun: 6},
   {name: 'serialization/UtilityTypes', noCompile: 0, noRun: 6},
   {name: 'serialization/TemplateLiterals', noCompile: 12, noRun: 0},
-  {name: 'serialization/Functions', noCompile: 30, noRun: 0}, // optional-rest-tuple-value
+  {name: 'serialization/Functions', noCompile: 18, noRun: 0}, // optional-rest-tuple-value
   {name: 'serialization/ExtraParams', noCompile: 0, noRun: 0},
   {name: 'serialization/Others', noCompile: 0, noRun: 5},
   {name: 'serialization/LargeObjects', noCompile: 0, noRun: 0},
@@ -93,13 +93,13 @@ const SUITES = [
   {name: 'format-transform/StringFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/NumberFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/BigintFormat', noCompile: 0, noRun: 0},
-  {name: 'format-serialization/StringFormat', noCompile: 12, noRun: 0}, // tuple-branded-string-members
+  {name: 'format-serialization/StringFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/DateTime', noCompile: 36, noRun: 0},
   {name: 'format-serialization/Currency', noCompile: 0, noRun: 0},
   {name: 'format-serialization/Realworld', noCompile: 18, noRun: 0},
   {name: 'format-serialization/CircularGuard', noCompile: 0, noRun: 0},
   {name: 'cloning/Arrays', noCompile: 0, noRun: 0},
-  {name: 'cloning/Objects', noCompile: 0, noRun: 6}, // object-create-class-instance
+  {name: 'cloning/Objects', noCompile: 0, noRun: 4}, // object-create-class-instance
   {name: 'cloning/Records', noCompile: 0, noRun: 0},
   {name: 'cloning/Tuples', noCompile: 2, noRun: 0},
   {name: 'cloning/CircularRefs', noCompile: 0, noRun: 0},
@@ -127,8 +127,7 @@ const SUITES = [
   {name: 'id-integrity/distinctness', noCompile: 0, noRun: 0},
   {
     name: 'id-integrity/serializers',
-    // The no-compile cases of serialization/Functions and format-serialization/StringFormat.
-    noCompile: 32,
+    noCompile: 28,
     noRun: 9,
     idIntegrity: {
       describe: 'id-integrity / serializers — value-first schema encoder output equals type-first',

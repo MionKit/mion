@@ -165,12 +165,6 @@ export const ITERABLES: Readonly<Record<string, SerializationCaseRun>> = {
         ],
       };
     },
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mutate - mutate', 'mutate - clone'],
-      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
-      version: '0.5.1',
-    },
   }),
   objects_with_nested_sets: defineSerializationCase({
     title: 'Nested sets',
@@ -401,12 +395,6 @@ export const ITERABLES: Readonly<Record<string, SerializationCaseRun>> = {
         ],
       };
     },
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mutate - mutate', 'mutate - clone'],
-      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
-      version: '0.5.1',
-    },
   }),
   map_small_object_number: defineSerializationCase({
     title: 'Map<SmallObject, number>',
@@ -519,12 +507,6 @@ export const ITERABLES: Readonly<Record<string, SerializationCaseRun>> = {
           ]),
         ],
       };
-    },
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mutate - mutate', 'mutate - clone'],
-      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
-      version: '0.5.1',
     },
   }),
   objects_with_nested_maps: defineSerializationCase({

@@ -73,12 +73,6 @@ export const TUPLES: Readonly<Record<string, SerializationCaseRun>> = {
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
     getTestData: () => ({values: [[34567, 1n, 2n, 3n], [3]]}),
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mutate - mutate', 'mutate - clone'],
-      reason: 'mutate encoder writes wire values into typed slots (generated-code typing work, mutate forms)',
-      version: '0.5.1',
-    },
   }),
   tuple_bigint_literal: defineSerializationCase<[1n, 2n]>({
     title: 'Bigint literal tuple',
