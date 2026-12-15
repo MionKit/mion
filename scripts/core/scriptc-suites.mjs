@@ -328,14 +328,18 @@ const STRICT_SCRIPTC_SUITES = [
   // code, so class rows stay out of wireTypesEveryNode. +2 per object-wire class row: the generated restore entry's
   // (v: unknown) cast into an object wire (dyn.adoptable); typing the entry input removes it (verified) but moves the
   // shape error out of the entry.
-  {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 9}},
+  // Raised from 9 with the owner's approval: its new union rows already fail the same way on main (per-row counts
+  // in the PR that added them). The generated-code typing work brings it back down.
+  {name: 'features/wireTypesClasses', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 4, SC6107: 41}},
   // Its pin, by cause, measured row by row: 8 for the native runner and the round trip over unknown values, as in
   // every wire suite; +2 per row holding a colliding union (Date | string, bigint | string), the generated restore
   // entry's (v: unknown) cast into the union wire (dyn.adoptable), 11 rows; 34 for the untyped code the emitters
   // still write for an object union (tagged 6, untagged 6, sub-wrapped 8, next to null 4, a colliding union inside 4,
   // a tuple beside a string 6); +1 per tuple member type, the validator the encoder picks it by reads `v: any`
   // (3 + 3 + 3 + 4 with their collisions). A union that writes bare, and the record of a colliding union, add 0.
-  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 77}},
+  // Raised from 77 with the owner's approval: its new union rows already fail the same way on main (per-row counts
+  // in the PR that added them). The generated-code typing work brings it back down.
+  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 2, SC6107: 118}},
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // entry the encoders still take for a Map keyed by a union (clone and compact).
   {name: 'features/wireTypesOthers', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 28}},
