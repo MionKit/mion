@@ -494,7 +494,7 @@ func emitUnionRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
 
-// emitUnionRestoreFromJsonCloneLayout mirrors emitUnionPrepareForJsonCloneLayout; compact passes its widened layout.
+// emitUnionRestoreFromJsonCloneLayout mirrors emitUnionPrepareForJsonCloneLayout; compact passes its layout.
 // An index-signature member admits every key, so the object arm keeps unmatched keys.
 func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {

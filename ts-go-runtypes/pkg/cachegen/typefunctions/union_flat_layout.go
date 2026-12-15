@@ -22,7 +22,7 @@ type FlatLayout struct {
 	// MergedProps is the deduplicated property list across ObjectMembers, ordered by first appearance.
 	MergedProps []FlatMergedProp
 	// NeedsDiscriminator: every arm is written `[index, value]`, the merged object as `[-1, merged]`, as two arms
-	// write the same JSON kind (needsDiscriminator).
+	// decode one JSON kind differently (needsDiscriminator).
 	NeedsDiscriminator bool
 	// MergedArm is the merged object's JSON kind and read-back class, valid with ObjectMembers.
 	MergedArm unionArm
@@ -91,7 +91,7 @@ type FlatMergedProp struct {
 	Placeholder string
 	// EnumGuard: some member guards the key (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
 	EnumGuard bool
-	// NeedsDiscriminator: every candidate is written `[candidateIndex, value]`, as two write the same JSON kind.
+	// NeedsDiscriminator: every candidate is `[candidateIndex, value]`, as two decode one JSON kind differently.
 	NeedsDiscriminator bool
 }
 

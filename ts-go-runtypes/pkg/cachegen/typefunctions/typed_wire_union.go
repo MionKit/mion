@@ -315,7 +315,6 @@ func restoreArmReturn(code RTCode, v string) string {
 	}
 }
 
-// bindArmPayload binds a tagged arm's payload only when the arm reads it: an undefined arm returns undefined.
 // rawArmValue is what a bare raw arm returns: the literal for a null-only arm, as scriptc does not narrow the wire to
 // null on `=== null`, else the wire itself.
 func rawArmValue(member FlatAtomic, wire string) string {
@@ -333,6 +332,7 @@ func bindBarePayload(elVar, wire, arm string) string {
 	return "const " + elVar + " = " + wire + ";"
 }
 
+// bindArmPayload binds a tagged arm's payload only when the arm reads it: an undefined arm returns undefined.
 func bindArmPayload(elVar, wire, arm string) string {
 	if !strings.Contains(arm, elVar) {
 		return ""

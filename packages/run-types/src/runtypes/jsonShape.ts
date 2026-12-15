@@ -18,7 +18,7 @@ import type {DataOnlyNativeExtra} from './dataOnly.ts';
 /** `JSONShape<T>` — the RunTypes JSON WIRE shape of `T`: what `createJsonEncoderFn<T>()` writes and
  *  `createJsonDecoderFn<T>()` reads back, the clone wire. `DataOnly`'s wire twin, following the generated W_ wire type
  *  (json_wire_type.go) case by case; wireTypesEveryNode.integration.test.ts checks the two agree on every row.
- *  ⚠️ NOT the shape of arbitrary third-party JSON: a union member colliding with another is an `[index, value]` pair.
+ *  ⚠️ NOT the shape of arbitrary third-party JSON: colliding union members all travel as `[index, value]` pairs.
  *  ⚠️ NEVER REFLECT it: `createValidateFn<JSONShape<T>>()` would validate the wire spelling with every brand deleted.
  *  Where a type can not tell, it is wider than W_: a pair's member index is `number`; a union holding an object type
  *  may hold a named class, which can be paired; past its depth budget it is `unknown`; and a ROOT-level `undefined`,
@@ -331,7 +331,7 @@ type JSONShapeArmsWire<Arms, Depth extends number, O, A = Arms> = A extends JSON
 
 type JSONShapeMergedMembers<T> = T extends unknown ? (JSONShapeMerges<T> extends true ? T : never) : never;
 
-/** The merged arm writes each member as itself, or the one merged object once a key's candidate is paired. **/
+/** The merged arm writes each member as itself, or the one merged object once a key's candidates are paired. **/
 type JSONShapeMergedObjects<O, Depth extends number, P = JSONShapeMergedPaired<O, Depth>> =
   | ('pair' extends P ? never : O extends unknown ? JSONShapeNode<O, Depth> : never)
   | ([Exclude<P, 'bare'>] extends [never] ? never : JSONShapeMerged<O, Depth>);

@@ -177,8 +177,7 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 	return 0
 }
 
-// unionKindsOf builds a union's layout for its JSON kinds once per walk. Inside another union's layout that one reads
-// as every kind, so only a call with no layout in progress reads or keeps the memo.
+// unionKindsOf memoizes per walk only with no layout in progress: inside one, a union reads as every kind.
 func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	key := wireObjectKey{rt, form}
 	topLevel := len(ctx.unionKindsInProgress) == 0
@@ -328,8 +327,8 @@ type unionArm struct {
 	class string
 }
 
-// needsDiscriminator reports whether a union writes every arm `[index, value]`: two arms share a JSON kind with
-// different decode classes, so the value alone can't say which one to decode. Then every arm is tagged, the bare one too.
+// needsDiscriminator reports two arms sharing a JSON kind with different decode classes: the value alone can't say
+// which one to decode, so the union writes every arm `[index, value]`.
 func needsDiscriminator(arms []unionArm) bool {
 	for kind := jsonString; kind <= jsonObject; kind <<= 1 {
 		class := ""
