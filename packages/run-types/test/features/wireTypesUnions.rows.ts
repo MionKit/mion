@@ -30,6 +30,13 @@ export interface StampNode {
 export type StampKeyMap = Map<DateOrString, number>;
 export type StampInUnion = {kind: 'at'; at: DateOrString} | {kind: 'n'; n: number};
 export type BigOrString = bigint | string;
+export type TupleBesideStamp = Date | string | [number, string];
+export type TupleOrString = [number, string] | string;
+export type TagTupleBesideStamp = [0, string] | Date | string;
+export type TagTupleOrNumber = [0, string] | number;
+export type StampTupleOrString = [Date | string, number] | string;
+export type StampTuples = [Date, number] | [string, number];
+export type TupleCandidates = {k: [number, string]} | {k: string; z: number};
 /** A plain string that reads as an ISO date: the case only the index tells apart from a Date. **/
 const isoText = '1970-01-01T00:00:00.000Z';
 
@@ -322,6 +329,98 @@ export const unionRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<BigOrString>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<BigOrString>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<TupleBesideStamp>({
+    name: 'a pair-shaped tuple in a colliding union',
+    json: {
+      clone: ['[2,"1970-01-01T00:00:00.000Z"]', '[0,"x"]', '[1,[1,"x"]]'],
+      compact: ['[2,"1970-01-01T00:00:00.000Z"]', '[0,"x"]', '[1,[1,"x"]]'],
+    },
+    samples: (): TupleBesideStamp[] => [new Date(0), 'x', [1, 'x']],
+    ids: [getRunTypeId<TupleBesideStamp>(), getRunTypeId('x' as TupleBesideStamp)],
+    clone: [createPrepareForJsonFn<TupleBesideStamp>(), createRestoreFromJsonFn<TupleBesideStamp>()],
+    compact: [
+      createPrepareForJsonFn<TupleBesideStamp>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TupleBesideStamp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<TupleOrString>({
+    name: 'a pair-shaped tuple in a union with no collision',
+    json: {clone: ['[1,"x"]', '"x"'], compact: ['[1,"x"]', '"x"']},
+    samples: (): TupleOrString[] => [[1, 'x'], 'x'],
+    ids: [getRunTypeId<TupleOrString>(), getRunTypeId('x' as TupleOrString)],
+    clone: [createPrepareForJsonFn<TupleOrString>(), createRestoreFromJsonFn<TupleOrString>()],
+    compact: [
+      createPrepareForJsonFn<TupleOrString>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TupleOrString>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<TagTupleBesideStamp>({
+    name: 'a tuple spelled like an index pair in a colliding union',
+    json: {
+      clone: ['[1,[0,"x"]]', '[2,"1970-01-01T00:00:00.000Z"]', '[0,"x"]'],
+      compact: ['[1,[0,"x"]]', '[2,"1970-01-01T00:00:00.000Z"]', '[0,"x"]'],
+    },
+    samples: (): TagTupleBesideStamp[] => [[0, 'x'], new Date(0), 'x'],
+    ids: [getRunTypeId<TagTupleBesideStamp>(), getRunTypeId('x' as TagTupleBesideStamp)],
+    clone: [createPrepareForJsonFn<TagTupleBesideStamp>(), createRestoreFromJsonFn<TagTupleBesideStamp>()],
+    compact: [
+      createPrepareForJsonFn<TagTupleBesideStamp>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TagTupleBesideStamp>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<TagTupleOrNumber>({
+    name: 'a tuple spelled like an index pair in a union with no collision',
+    json: {clone: ['[0,"x"]', '5'], compact: ['[0,"x"]', '5']},
+    samples: (): TagTupleOrNumber[] => [[0, 'x'], 5],
+    ids: [getRunTypeId<TagTupleOrNumber>(), getRunTypeId(5 as TagTupleOrNumber)],
+    clone: [createPrepareForJsonFn<TagTupleOrNumber>(), createRestoreFromJsonFn<TagTupleOrNumber>()],
+    compact: [
+      createPrepareForJsonFn<TagTupleOrNumber>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TagTupleOrNumber>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampTupleOrString>({
+    name: 'a colliding union inside a tuple member',
+    json: {
+      clone: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '[[0,"x"],1]', '"x"'],
+      compact: ['[[1,"1970-01-01T00:00:00.000Z"],1]', '[[0,"x"],1]', '"x"'],
+    },
+    samples: (): StampTupleOrString[] => [[new Date(0), 1], ['x', 1], 'x'],
+    ids: [getRunTypeId<StampTupleOrString>(), getRunTypeId('x' as StampTupleOrString)],
+    clone: [createPrepareForJsonFn<StampTupleOrString>(), createRestoreFromJsonFn<StampTupleOrString>()],
+    compact: [
+      createPrepareForJsonFn<StampTupleOrString>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampTupleOrString>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<StampTuples>({
+    name: 'two tuple members read back differently',
+    json: {
+      clone: ['[1,["1970-01-01T00:00:00.000Z",1]]', '[0,["x",1]]'],
+      compact: ['[1,["1970-01-01T00:00:00.000Z",1]]', '[0,["x",1]]'],
+    },
+    samples: (): StampTuples[] => [
+      [new Date(0), 1],
+      ['x', 1],
+    ],
+    ids: [getRunTypeId<StampTuples>(), getRunTypeId(['x', 1] as StampTuples)],
+    clone: [createPrepareForJsonFn<StampTuples>(), createRestoreFromJsonFn<StampTuples>()],
+    compact: [
+      createPrepareForJsonFn<StampTuples>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<StampTuples>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  row<TupleCandidates>({
+    name: 'a pair-shaped tuple and a string as one merged prop',
+    json: {clone: ['{"k":[1,"x"]}', '{"k":"x","z":1}'], compact: ['[[1,"x"],null]', '["x",1]']},
+    samples: (): TupleCandidates[] => [{k: [1, 'x']}, {k: 'x', z: 1}],
+    ids: [getRunTypeId<TupleCandidates>(), getRunTypeId({k: 'x', z: 1} as TupleCandidates)],
+    clone: [createPrepareForJsonFn<TupleCandidates>(), createRestoreFromJsonFn<TupleCandidates>()],
+    compact: [
+      createPrepareForJsonFn<TupleCandidates>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<TupleCandidates>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];

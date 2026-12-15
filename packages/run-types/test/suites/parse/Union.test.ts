@@ -87,6 +87,14 @@ interface NestedB {
   payload: number | boolean;
 }
 type NestedUnion = NestedA | NestedB;
+type TupleBesideStamp = Date | string | [number, string];
+type TupleOrString = [number, string] | string;
+type TagTupleBesideStamp = [0, string] | Date | string;
+type TagTupleOrNumber = [0, string] | number;
+type StampTupleOrString = [Date | string, number] | string;
+type StampTuples = [Date, number] | [string, number];
+const at0 = new Date(0);
+const iso0 = '1970-01-01T00:00:00.000Z';
 
 interface OnlyA {
   a: string;
@@ -396,6 +404,85 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     const oracle = createReferenceParse<NestedUnion>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     assertParseMatchesOracle(parse, oracle, encodeToWire(enc, {kind: 'a', payload: new Date('2026-02-02T00:00:00.000Z')}));
     assertParseMatchesOracle(parse, oracle, encodeToWire(enc, {kind: 'b', payload: 7}));
+  });
+
+  // A tuple member shaped like `[index, value]`: a colliding union wraps it, `[2, [1, "x"]]`; a union with no collision
+  // writes it as is. Parse picks the member by value, and by index only in a colliding union.
+  it('a pair-shaped tuple member round trips and bad wires are refused, clone and compact (static)', () => {
+    const p1s = [createParseFn<TupleBesideStamp>(), createParseFn<TupleBesideStamp>(undefined, {strategy: 'compact'})];
+    const p2s = [createParseFn<TupleOrString>(), createParseFn<TupleOrString>(undefined, {strategy: 'compact'})];
+    const p3s = [createParseFn<TagTupleBesideStamp>(), createParseFn<TagTupleBesideStamp>(undefined, {strategy: 'compact'})];
+    const p4s = [createParseFn<TagTupleOrNumber>(), createParseFn<TagTupleOrNumber>(undefined, {strategy: 'compact'})];
+    const p5s = [createParseFn<StampTupleOrString>(), createParseFn<StampTupleOrString>(undefined, {strategy: 'compact'})];
+    const p6s = [createParseFn<StampTuples>(), createParseFn<StampTuples>(undefined, {strategy: 'compact'})];
+    for (const i of [0, 1]) {
+      const p1 = p1s[i];
+      expect(p1([2, iso0])).toEqual(at0);
+      expect(p1([0, 'x'])).toBe('x');
+      expect(p1([1, [1, 'x']])).toEqual([1, 'x']);
+      for (const bad of [[1, 'x'], [1, [1]], 'x', [3, 'x'], [1, [1, 'x', 3]]]) expectValidationError((v: unknown) => p1(v), bad);
+      const p2 = p2s[i];
+      expect(p2([1, 'x'])).toEqual([1, 'x']);
+      expect(p2('x')).toBe('x');
+      for (const bad of [[0, ['x']], [1], ['a', 'b']]) expectValidationError((v: unknown) => p2(v), bad);
+      const p3 = p3s[i];
+      expect(p3([1, [0, 'x']])).toEqual([0, 'x']);
+      expect(p3([2, iso0])).toEqual(at0);
+      expect(p3([0, 'x'])).toBe('x');
+      for (const bad of [[0, [1, 'x']], [1, [1, 'x']], 'x']) expectValidationError((v: unknown) => p3(v), bad);
+      const p4 = p4s[i];
+      expect(p4([0, 'x'])).toEqual([0, 'x']);
+      expect(p4(5)).toBe(5);
+      for (const bad of [[1, 'x'], [0, 5], 'x']) expectValidationError((v: unknown) => p4(v), bad);
+      const p5 = p5s[i];
+      expect(p5([[1, iso0], 1])).toEqual([at0, 1]);
+      expect(p5([[0, 'x'], 1])).toEqual(['x', 1]);
+      expect(p5('x')).toBe('x');
+      for (const bad of [
+        [['x'], 1],
+        [[0, 'x'], 'a'],
+        ['x', 1],
+      ])
+        expectValidationError((v: unknown) => p5(v), bad);
+      const p6 = p6s[i];
+      expect(p6([1, [iso0, 1]])).toEqual([at0, 1]);
+      expect(p6([0, ['x', 1]])).toEqual(['x', 1]);
+      for (const bad of [
+        ['x', 1],
+        [2, ['x', 1]],
+        [0, ['x']],
+      ])
+        expectValidationError((v: unknown) => p6(v), bad);
+    }
+  });
+
+  it('a pair-shaped tuple member round trips and bad wires are refused, clone and compact (reflection)', () => {
+    const p1s = [createParseFn('x' as TupleBesideStamp), createParseFn('x' as TupleBesideStamp, {strategy: 'compact'})];
+    const p2s = [createParseFn('x' as TupleOrString), createParseFn('x' as TupleOrString, {strategy: 'compact'})];
+    const p3s = [createParseFn('x' as TagTupleBesideStamp), createParseFn('x' as TagTupleBesideStamp, {strategy: 'compact'})];
+    const p4s = [createParseFn(5 as TagTupleOrNumber), createParseFn(5 as TagTupleOrNumber, {strategy: 'compact'})];
+    const p5s = [createParseFn('x' as StampTupleOrString), createParseFn('x' as StampTupleOrString, {strategy: 'compact'})];
+    const p6s = [createParseFn(['x', 1] as StampTuples), createParseFn(['x', 1] as StampTuples, {strategy: 'compact'})];
+    for (const i of [0, 1]) {
+      const p1 = p1s[i];
+      expect(p1([1, [1, 'x']])).toEqual([1, 'x']);
+      expectValidationError((v: unknown) => p1(v), [1, 'x']);
+      const p2 = p2s[i];
+      expect(p2([1, 'x'])).toEqual([1, 'x']);
+      expectValidationError((v: unknown) => p2(v), [0, ['x']]);
+      const p3 = p3s[i];
+      expect(p3([1, [0, 'x']])).toEqual([0, 'x']);
+      expectValidationError((v: unknown) => p3(v), [0, [1, 'x']]);
+      const p4 = p4s[i];
+      expect(p4([0, 'x'])).toEqual([0, 'x']);
+      expectValidationError((v: unknown) => p4(v), [1, 'x']);
+      const p5 = p5s[i];
+      expect(p5([[1, iso0], 1])).toEqual([at0, 1]);
+      expectValidationError((v: unknown) => p5(v), ['x', 1]);
+      const p6 = p6s[i];
+      expect(p6([0, ['x', 1]])).toEqual(['x', 1]);
+      expectValidationError((v: unknown) => p6(v), ['x', 1]);
+    }
   });
 
   it('weak all-optional object union rejects disjoint objects (static)', () => {

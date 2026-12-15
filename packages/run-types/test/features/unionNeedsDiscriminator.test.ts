@@ -483,6 +483,169 @@ const cases: OracleCase[] = [
     mutate: [createPrepareForJsonFn<1n | 2n>(undefined, mutate), createRestoreFromJsonFn<1n | 2n>(undefined, mutate)],
     compact: [createPrepareForJsonFn<1n | 2n>(undefined, compact), createRestoreFromJsonFn<1n | 2n>(undefined, compact)],
   },
+  {
+    name: 'Date | string | [number, string] (a pair-shaped tuple in a colliding union)',
+    members: [
+      {
+        sample: () => new Date(0),
+        clone: createPrepareForJsonFn<Date>(),
+        compact: createPrepareForJsonFn<Date>(undefined, compact),
+      },
+      {
+        sample: () => 'x',
+        clone: createPrepareForJsonFn<string>(),
+        compact: createPrepareForJsonFn<string>(undefined, compact),
+      },
+      {
+        sample: () => [1, 'x'] as [number, string],
+        clone: createPrepareForJsonFn<[number, string]>(),
+        compact: createPrepareForJsonFn<[number, string]>(undefined, compact),
+      },
+    ],
+    clone: [
+      createPrepareForJsonFn<Date | string | [number, string]>(),
+      createRestoreFromJsonFn<Date | string | [number, string]>(),
+    ],
+    mutate: [
+      createPrepareForJsonFn<Date | string | [number, string]>(undefined, mutate),
+      createRestoreFromJsonFn<Date | string | [number, string]>(undefined, mutate),
+    ],
+    compact: [
+      createPrepareForJsonFn<Date | string | [number, string]>(undefined, compact),
+      createRestoreFromJsonFn<Date | string | [number, string]>(undefined, compact),
+    ],
+  },
+  {
+    name: '[number, string] | string (a pair-shaped tuple, no collision)',
+    members: [
+      {
+        sample: () => [1, 'x'] as [number, string],
+        clone: createPrepareForJsonFn<[number, string]>(),
+        compact: createPrepareForJsonFn<[number, string]>(undefined, compact),
+      },
+      {
+        sample: () => 'x',
+        clone: createPrepareForJsonFn<string>(),
+        compact: createPrepareForJsonFn<string>(undefined, compact),
+      },
+    ],
+    clone: [createPrepareForJsonFn<[number, string] | string>(), createRestoreFromJsonFn<[number, string] | string>()],
+    mutate: [
+      createPrepareForJsonFn<[number, string] | string>(undefined, mutate),
+      createRestoreFromJsonFn<[number, string] | string>(undefined, mutate),
+    ],
+    compact: [
+      createPrepareForJsonFn<[number, string] | string>(undefined, compact),
+      createRestoreFromJsonFn<[number, string] | string>(undefined, compact),
+    ],
+  },
+  {
+    name: '[0, string] | Date | string (a tuple spelled like an index pair)',
+    members: [
+      {
+        sample: () => [0, 'x'] as [0, string],
+        clone: createPrepareForJsonFn<[0, string]>(),
+        compact: createPrepareForJsonFn<[0, string]>(undefined, compact),
+      },
+      {
+        sample: () => new Date(0),
+        clone: createPrepareForJsonFn<Date>(),
+        compact: createPrepareForJsonFn<Date>(undefined, compact),
+      },
+      {
+        sample: () => 'x',
+        clone: createPrepareForJsonFn<string>(),
+        compact: createPrepareForJsonFn<string>(undefined, compact),
+      },
+    ],
+    clone: [createPrepareForJsonFn<[0, string] | Date | string>(), createRestoreFromJsonFn<[0, string] | Date | string>()],
+    mutate: [
+      createPrepareForJsonFn<[0, string] | Date | string>(undefined, mutate),
+      createRestoreFromJsonFn<[0, string] | Date | string>(undefined, mutate),
+    ],
+    compact: [
+      createPrepareForJsonFn<[0, string] | Date | string>(undefined, compact),
+      createRestoreFromJsonFn<[0, string] | Date | string>(undefined, compact),
+    ],
+  },
+  {
+    name: '[0, string] | number (a tuple spelled like an index pair, no collision)',
+    members: [
+      {
+        sample: () => [0, 'x'] as [0, string],
+        clone: createPrepareForJsonFn<[0, string]>(),
+        compact: createPrepareForJsonFn<[0, string]>(undefined, compact),
+      },
+      {
+        sample: () => 5,
+        clone: createPrepareForJsonFn<number>(),
+        compact: createPrepareForJsonFn<number>(undefined, compact),
+      },
+    ],
+    clone: [createPrepareForJsonFn<[0, string] | number>(), createRestoreFromJsonFn<[0, string] | number>()],
+    mutate: [
+      createPrepareForJsonFn<[0, string] | number>(undefined, mutate),
+      createRestoreFromJsonFn<[0, string] | number>(undefined, mutate),
+    ],
+    compact: [
+      createPrepareForJsonFn<[0, string] | number>(undefined, compact),
+      createRestoreFromJsonFn<[0, string] | number>(undefined, compact),
+    ],
+  },
+  {
+    name: '[Date | string, number] | string (a colliding union inside a tuple member)',
+    members: [
+      {
+        sample: () => [new Date(0), 1] as [Date | string, number],
+        clone: createPrepareForJsonFn<[Date | string, number]>(),
+        compact: createPrepareForJsonFn<[Date | string, number]>(undefined, compact),
+      },
+      {
+        sample: () => 'x',
+        clone: createPrepareForJsonFn<string>(),
+        compact: createPrepareForJsonFn<string>(undefined, compact),
+      },
+    ],
+    clone: [
+      createPrepareForJsonFn<[Date | string, number] | string>(),
+      createRestoreFromJsonFn<[Date | string, number] | string>(),
+    ],
+    mutate: [
+      createPrepareForJsonFn<[Date | string, number] | string>(undefined, mutate),
+      createRestoreFromJsonFn<[Date | string, number] | string>(undefined, mutate),
+    ],
+    compact: [
+      createPrepareForJsonFn<[Date | string, number] | string>(undefined, compact),
+      createRestoreFromJsonFn<[Date | string, number] | string>(undefined, compact),
+    ],
+  },
+  {
+    name: '[Date, number] | [string, number] (two tuples read back differently)',
+    members: [
+      {
+        sample: () => [new Date(0), 1] as [Date, number],
+        clone: createPrepareForJsonFn<[Date, number]>(),
+        compact: createPrepareForJsonFn<[Date, number]>(undefined, compact),
+      },
+      {
+        sample: () => ['x', 1] as [string, number],
+        clone: createPrepareForJsonFn<[string, number]>(),
+        compact: createPrepareForJsonFn<[string, number]>(undefined, compact),
+      },
+    ],
+    clone: [
+      createPrepareForJsonFn<[Date, number] | [string, number]>(),
+      createRestoreFromJsonFn<[Date, number] | [string, number]>(),
+    ],
+    mutate: [
+      createPrepareForJsonFn<[Date, number] | [string, number]>(undefined, mutate),
+      createRestoreFromJsonFn<[Date, number] | [string, number]>(undefined, mutate),
+    ],
+    compact: [
+      createPrepareForJsonFn<[Date, number] | [string, number]>(undefined, compact),
+      createRestoreFromJsonFn<[Date, number] | [string, number]>(undefined, compact),
+    ],
+  },
 ];
 
 class Owner {
