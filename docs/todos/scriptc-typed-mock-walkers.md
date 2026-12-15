@@ -20,9 +20,9 @@ atomic validation suite 77 mocking functions are still dynamic.
 
 ## Known causes
 
-- `MockRandom` method calls: every class method call in the program is dynamic. The class rebuild no longer causes
-  it; other runtime code still does (computed writes into untyped objects, scriptc bug 30, and the untyped entry
-  walker in `runtypes/entryTuple.ts`). Re-measure once those are typed.
+- `MockRandom` method calls: every class method call in the program is dynamic. No computed write causes it any more;
+  the untyped entry walker in `runtypes/entryTuple.ts` and the native test runner still do. Re-measure once those
+  are typed.
 - `MockOptions` keeps open pools: `unknown[]` (`anyValuesList`, `promiseReject`) and per-kind options read by key.
 - The walker (`mockType.ts`, `mockInvalid.ts`, `childMatch.ts`, `generators/`) dispatches on the run type tree and
   returns values of any shape.

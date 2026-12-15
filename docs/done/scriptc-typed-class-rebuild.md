@@ -39,8 +39,11 @@ strict test work rebases on it (owner, 2026-12-15).
 
 ## Done when
 
-- No computed-key write on an instance in the class rebuild path; the strict build's dynamic count drops by the
-  program-wide effect (before/after in the PR), and no strict scriptc pin rises.
+- No computed-key write on an instance in the class rebuild path, and no write-form trigger of the program-wide effect
+  left in the runtime (class rebuild, entry relations, mock walkers); no strict scriptc pin rises.
+- The kept strict build of `features/scriptcStrictClassSerializer` plus one `MockRandom` call drops from 262 to
+  261 dynamic functions (before/after in the PR). `MockRandom` stays dynamic there: the untyped entry walker and
+  the native test runner still cause it, see the follow-up todo.
 - Tests: Go emit test for the typed rebuild per family; class round-trip tests on Node and scriptc pass, including
   the undeclared-key and constructor-failure cases.
 
@@ -63,14 +66,23 @@ strict test work rebases on it (owner, 2026-12-15).
   compact, typed wire, parse); the structural decode runs only without a custom `serialize`, the rebuild once.
 - `newClassInstance` replaces `deserializeClass`; the typed instance is declared `any` in typed output.
 - The scriptc typed handler (`h/<id>`) now throws the data-class-constructor-failed error too; the original error is its `cause`, not part of the message.
-- The class rebuild's write was not the only trigger: a probe showed any computed write into an object typed by a
-  cast has the program-wide effect. `entryTuple.ts` and `jsonSchemaDoc.ts` still write that way, so `MockRandom` stays
-  dynamic in a program that calls a factory. Those sites went to their own todo.
-- Removing the allow marks made scriptc attribute the shared dynamic helpers to the `tupleToRecord` write instead
-  (same functions, diffed). That write now carries a bug-30 mark, so no pin rises.
+- The class rebuild's write was not the only trigger: probes showed a computed write, `Object.assign`, `Reflect.set` or
+  `Object.defineProperty` into any object not built as a `{}` literal in the same function has the program-wide
+  effect. Fixed in the same PR: `wireBundleRelations` and `runTypeEntryFromRecord` write each field by name, the mock
+  walkers fill only literals they build, and `injectInvalid` copies the containers on the corrupted path instead of
+  writing into the mock (input left as is, off-path subtrees shared, same random draws, so seeded mocks are unchanged).
+- `MockOptions.parentObj` is gone (public type change): it handed the walker an outside record to write into.
+- Found on the way, scriptc bug 31 (`const-tuple-index-order`): an `as const` list of 11+ items read by a variable
+  index returns the wrong item, so every scriptc build wired bundle relations into the wrong fields, silently.
+  `RUN_TYPE_REL_KEYS` is now a typed array; new strict suite `features/bundleRelations` checks the fields.
+- With the class rebuild's marks gone, scriptc reports its shared untyped-object helpers at the `tupleToRecord` write
+  (a local literal, not a trigger), so that line keeps a `scriptc-allow SC6107` mark and no pin rises.
+- Even with every write trigger gone, `MockRandom` stays dynamic in a program that calls a factory: a bisect points
+  at the untyped entry walker (`initFromTuple`) and the native test runner. Those went to their own todo.
 - Tests: `class_rebuild_test.go`, `classRebuild.test.ts` (Node only: scriptc copies the instance into the data-only
   return), new strict suite `features/scriptcStrictClassRebuild` (undeclared keys, constructor failure).
 
 ## Size
 
-medium: a second emitter site (the scriptc handler) and a new strict suite on top of the planned small change.
+medium: a second emitter site (the scriptc handler), the other write triggers, scriptc bug 31 and two new strict
+suites on top of the planned small change.
