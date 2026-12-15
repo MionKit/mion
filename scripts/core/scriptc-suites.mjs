@@ -276,6 +276,7 @@ const SUITES = [
   {name: 'features/typedInput', noCompile: 0, noRun: 0},
   {name: 'features/unionDecodeAgree', noCompile: 24, noRun: 0, noCompileReason: 'narrowed type assertion at runtime (scriptc 0.5.1)'},
   {name: 'features/unionEnvelopeIndex', noCompile: 0, noRun: 0},
+  {name: 'features/unionNeedsDiscriminator', noCompile: 0, noRun: 0},
   {name: 'features/unionUnknownKeys', noCompile: 0, noRun: 0},
   {name: 'features/unknownAbsorption', noCompile: 0, noRun: 0},
   {name: 'features/unknownKeyFamiliesAgree', noCompile: 16, noRun: 0, noCompileReason: 'heterogeneous Object.entries and collection key cast (scriptc 0.5.1 SC1090/SC2020)'},
