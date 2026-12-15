@@ -66,10 +66,10 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	default:
 		body.WriteString("  const deserialize = handler?.deserialize;\n")
 		body.WriteString("  des_" + typeID + " = deserialize ? deserialize : (data: " + input + "): " + valueType + " => {\n")
-		// The same error the runtime registry's newClassInstance throws.
+		// The runtime registry's newClassInstance error, with the original error as its cause.
 		failed := quoteJS("[data-class-constructor-failed] Cannot reconstruct class \"" + className + "\": the automatic `new " + className + "()` failed, " +
 			"so its constructor needs arguments. Register a `deserialize` handler: " +
-			"registerClassSerializer(" + className + ", {deserialize: (data) => new " + className + "(/* … */)}). Original error: ")
+			"registerClassSerializer(" + className + ", {deserialize: (data) => new " + className + "(/* … */)}). The original error is the cause.")
 		body.WriteString("    let instance: " + valueType + ";\n")
 		body.WriteString("    try {\n      instance = new cls();\n    } catch (err) {\n")
 		body.WriteString("      throw new Error(" + failed + ", {cause: err});\n    }\n")
