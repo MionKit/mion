@@ -70,6 +70,9 @@ type JSONShapeSeen<M, Seen extends unknown[]> = Seen extends [infer H, ...infer 
  *  all optional. **/
 type JSONShapeBroadObject<M> = M extends object ? ([keyof M] extends [never] ? true : false) : false;
 
+/** `{}` or another keyless object literal, which a string extends: Go merges it as an object, unlike `object`. **/
+type JSONShapeEmptyLiteral<M> = JSONShapeBroadObject<M> extends true ? (string extends M ? true : false) : false;
+
 /** An object with no keys: it extends a Pick of only optional keys or an index signature. **/
 type JSONShapeNoKeys = Record<never, never>;
 
@@ -81,7 +84,7 @@ type JSONShapeMerges<M> = M extends readonly unknown[] | JSONShapeStringNative |
   ? false
   : M extends object
     ? JSONShapeBroadObject<M> extends true
-      ? false
+      ? JSONShapeEmptyLiteral<M>
       : true extends (keyof M extends infer K ? (K extends keyof M ? JSONShapeIsIndexKey<K> : never) : never)
         ? false
         : true
@@ -232,16 +235,11 @@ type JSONShapeKinds<M> = unknown extends M
               ? 'a'
               : M extends object
                 ? JSONShapeBroadObject<M> extends true
-                  ? 'a' | 'o'
+                  ? JSONShapeEmptyLiteral<M> extends true
+                    ? 'o'
+                    : 'a' | 'o'
                   : 'o'
                 : never;
-
-/** The JSON kinds a built wire can be. **/
-type JSONShapeWireKinds<W> = unknown extends W
-  ? 's' | 'n' | 'b' | 'z' | 'a' | 'o'
-  : W extends readonly unknown[]
-    ? 'a'
-    : JSONShapeKinds<W>;
 
 /** Whether a member reads back as written (decodeClassOf raw): 'maybe' when only a named class could say no. **/
 type JSONShapeRaw<M> = JSONShapeCompat<M, []> extends true ? 'raw' : JSONShapeCompat<M, [], true> extends true ? 'maybe' : 'non';
@@ -332,39 +330,47 @@ type JSONShapeArmsWire<Arms, Depth extends number, O, A = Arms> = A extends JSON
 type JSONShapeMergedMembers<T> = T extends unknown ? (JSONShapeMerges<T> extends true ? T : never) : never;
 
 /** The merged arm writes each member as itself, or the one merged object once a key's candidates are paired. **/
-type JSONShapeMergedObjects<O, Depth extends number, P = JSONShapeMergedPaired<O, Depth>> =
+type JSONShapeMergedObjects<O, Depth extends number, P = JSONShapeMergedPaired<O>> =
   | ('pair' extends P ? never : O extends unknown ? JSONShapeNode<O, Depth> : never)
   | ([Exclude<P, 'bare'>] extends [never] ? never : JSONShapeMerged<O, Depth>);
 
 /** Every merged key's candidate states, none paired when a discriminant picks the candidate. **/
-type JSONShapeMergedPaired<O, Depth extends number> =
+type JSONShapeMergedPaired<O> =
   JSONShapeHasDiscriminant<O> extends true
     ? 'bare'
-    : {[K in JSONShapeMergedKeys<O>]-?: JSONShapeCandidateStates<JSONShapeCandidates<O, K>, Depth>}[JSONShapeMergedKeys<O>];
-
-type JSONShapeCandidateStates<C, Depth extends number> = JSONShapeCandidateState<C, Depth>;
+    : {[K in JSONShapeMergedKeys<O>]-?: JSONShapeCandidateState<JSONShapeCandidates<O, K>>}[JSONShapeMergedKeys<O>];
 
 /** A candidate's state over both readings: a type can not tell an object type from a named class, any kind but null. **/
-type JSONShapeCandidateState<C, Depth extends number> =
-  | JSONShapeState<JSONShapeCandidateArms<C, Depth>>
-  | JSONShapeState<JSONShapeCandidateClassArms<C, Depth>>;
+type JSONShapeCandidateState<C> = JSONShapeState<JSONShapeCandidateArms<C>> | JSONShapeState<JSONShapeCandidateClassArms<C>>;
 
-type JSONShapeCandidateClassArms<C, Depth extends number> = C extends [infer V]
+type JSONShapeCandidateClassArms<C> = C extends [infer V]
   ? JSONShapeIsUnion<V> extends false
     ? [JSONShapeKinds<V>] extends ['o']
       ? JSONShapeClassArm<V>
-      : JSONShapeCandidateArms<C, Depth>
-    : JSONShapeCandidateArms<C, Depth>
+      : JSONShapeCandidateArms<C>
+    : JSONShapeCandidateArms<C>
   : never;
 
 /** One merged key's candidates, one `[value]` per distinct declared type, as the Go layout dedupes them by type. **/
 type JSONShapeCandidates<O, K> = O extends unknown ? (K extends keyof O ? [JSONShapePropValue<O, K>] : never) : never;
 
-type JSONShapeCandidateArms<C, Depth extends number> = C extends [infer V]
+type JSONShapeCandidateArms<C> = C extends [infer V]
   ? // A union candidate may write a pair, an array its type does not show.
     JSONShapeIsUnion<V> extends true
-    ? JSONShapeArmOf<V, JSONShapeWireKinds<JSONShape<V, _JSONShapeDepth[Depth]>>>
+    ? JSONShapeArmOf<V, JSONShapeUnionKinds<V>>
     : JSONShapeArmOf<V>
+  : never;
+
+/** A union's JSON kinds (FlatLayout.WireKinds): its members' kinds, or an array once they collide. Read off the
+ *  members, not a built wire: building it per merged prop at every level of a recursive union is exponential. **/
+type JSONShapeUnionKinds<V, O = JSONShapeMergedMembers<V>> = (
+  [O] extends [never]
+    ? JSONShapeState<JSONShapeAtomicArms<V>>
+    :
+        | JSONShapeState<JSONShapeAtomicArms<V> | JSONShapeMergedArm<O>>
+        | JSONShapeState<JSONShapeAtomicArms<V> | (O extends unknown ? JSONShapeClassArm<O> : never)>
+) extends infer S
+  ? ([Exclude<S, 'bare'>] extends [never] ? never : 'a') | ([Exclude<S, 'pair'>] extends [never] ? never : JSONShapeKinds<V>)
   : never;
 
 /** A discriminant (detectFlatDiscriminant): a key every object member requires, each a distinct plain literal. **/
@@ -423,12 +429,12 @@ type JSONShapeMergedValue<
   C,
   Depth extends number,
   Disc extends boolean,
-  Arms = JSONShapeCandidateArms<C, Depth>,
+  Arms = JSONShapeCandidateArms<C>,
   A = Arms,
 > = A extends JSONShapeArm
   ? A['m'] extends [infer V]
     ? JSONShapeArmWire<
-        Disc extends true ? 'bare' : JSONShapeCandidateState<C, Depth>,
+        Disc extends true ? 'bare' : JSONShapeCandidateState<C>,
         JSONShape<V, _JSONShapeDepth[Depth]>,
         [number, JSONShapeItem<V, Depth>]
       >
