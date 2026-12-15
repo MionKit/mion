@@ -60,9 +60,12 @@ const SHAPE_WIDER: Record<string, string> = {
   'object union with no tag': 'a type can not tell an object member from a named class, which may be paired',
   'merged prop that sub-wraps': 'a type can not tell an object member from a named class, which may be paired',
   'colliding union inside an object union': 'a type can not tell an object member from a named class, which may be paired',
+  'a pair-shaped tuple and a string as one merged prop':
+    'a type can not tell an object member from a named class, which may be paired',
 };
 
 // The arm index of a paired union member is a literal in W_ and `number` in JSONShape: a type can not read member order.
+// Both sides are normalized: Norm can not tell a pair from a tuple member spelled like one (`[0, string]`).
 const SHAPE_CHECK_PRELUDE = [
   'type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;',
   'type Norm<W> = W extends readonly [infer I, infer V]',
@@ -83,8 +86,8 @@ function wireCheckModule(rows: readonly WireRow[], shapeImport: string): string 
       lines.push(
         `import type {T_${id}} from './gen/plain/types/t/${id}.ts';`,
         row.name in SHAPE_WIDER
-          ? `export const s${rowIndex}: [Norm<W_${id}>] extends [JSONShape<T_${id}>] ? true : false = true; // ${row.name}`
-          : `export const s${rowIndex}: Same<JSONShape<T_${id}>, Norm<W_${id}>> = true; // ${row.name}`
+          ? `export const s${rowIndex}: [Norm<W_${id}>] extends [Norm<JSONShape<T_${id}>>] ? true : false = true; // ${row.name}`
+          : `export const s${rowIndex}: Same<Norm<JSONShape<T_${id}>>, Norm<W_${id}>> = true; // ${row.name}`
       );
     }
     const texts = row.texts();

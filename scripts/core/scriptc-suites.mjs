@@ -331,8 +331,9 @@ const STRICT_SCRIPTC_SUITES = [
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // code the emitters still write for an object union (compact, untagged, sub-wrapped, or next to null);
   // +2 per row holding a colliding union (Date | string, bigint | string): the generated restore entry's (v: unknown)
-  // cast into the union wire (dyn.adoptable).
-  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 58}},
+  // cast into the union wire (dyn.adoptable); +1 per tuple member type: the validator the encoder picks it by reads
+  // `v: any`.
+  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 77}},
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // entry the encoders still take for a Map keyed by a union (clone and compact).
   {name: 'features/wireTypesOthers', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 28}},

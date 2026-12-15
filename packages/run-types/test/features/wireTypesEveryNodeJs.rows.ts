@@ -46,6 +46,13 @@ import {
   type StampKeyMap,
   type StampInUnion,
   type BigOrString,
+  type TupleBesideStamp,
+  type TupleOrString,
+  type TagTupleBesideStamp,
+  type TagTupleOrNumber,
+  type StampTupleOrString,
+  type StampTuples,
+  type TupleCandidates,
 } from './wireTypesUnions.rows.ts';
 import {
   otherRows,
@@ -616,6 +623,34 @@ export const mutatePairs: Record<string, [Prepare, Restore]> = {
   'colliding union inside an object union': [
     createPrepareForJsonFn<StampInUnion>(undefined, {strategy: 'mutate'}),
     createRestoreFromJsonFn<StampInUnion>(undefined, {strategy: 'mutate'}),
+  ],
+  'a pair-shaped tuple in a colliding union': [
+    createPrepareForJsonFn<TupleBesideStamp>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TupleBesideStamp>(undefined, {strategy: 'mutate'}),
+  ],
+  'a pair-shaped tuple in a union with no collision': [
+    createPrepareForJsonFn<TupleOrString>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TupleOrString>(undefined, {strategy: 'mutate'}),
+  ],
+  'a tuple spelled like an index pair in a colliding union': [
+    createPrepareForJsonFn<TagTupleBesideStamp>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TagTupleBesideStamp>(undefined, {strategy: 'mutate'}),
+  ],
+  'a tuple spelled like an index pair in a union with no collision': [
+    createPrepareForJsonFn<TagTupleOrNumber>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TagTupleOrNumber>(undefined, {strategy: 'mutate'}),
+  ],
+  'a colliding union inside a tuple member': [
+    createPrepareForJsonFn<StampTupleOrString>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampTupleOrString>(undefined, {strategy: 'mutate'}),
+  ],
+  'two tuple members read back differently': [
+    createPrepareForJsonFn<StampTuples>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<StampTuples>(undefined, {strategy: 'mutate'}),
+  ],
+  'a pair-shaped tuple and a string as one merged prop': [
+    createPrepareForJsonFn<TupleCandidates>(undefined, {strategy: 'mutate'}),
+    createRestoreFromJsonFn<TupleCandidates>(undefined, {strategy: 'mutate'}),
   ],
   'bigint or string': [
     createPrepareForJsonFn<BigOrString>(undefined, {strategy: 'mutate'}),

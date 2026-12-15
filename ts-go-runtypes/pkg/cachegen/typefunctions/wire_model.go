@@ -284,6 +284,15 @@ func decodesRaw(rt *reflection.RunType, ctx *EmitContext, form wireForm) bool {
 	return form == wireKeyed || compactFromJsonNoopRecursive(rt, ctx, make(map[string]struct{}))
 }
 
+// untypedKindsGuard is jsonKindsGuard over an untyped value: TS narrows `any` by `Array.isArray` to `any[]`, which
+// a fixed-tuple wire refuses, so the check reads the value `as unknown` and leaves it `any`.
+func untypedKindsGuard(ctx *EmitContext, kinds jsonKinds, v string) string {
+	if ctx.walker == nil || ctx.TypedInput() || kinds&jsonArray == 0 {
+		return jsonKindsGuard(kinds, v)
+	}
+	return jsonKindsGuard(kinds, ctx.walker.tsAnn("(")+v+ctx.walker.tsAnn(" as unknown)"))
+}
+
 // jsonKindsGuard is the JS test that v's JSON value is one of kinds.
 func jsonKindsGuard(kinds jsonKinds, v string) string {
 	if kinds&jsonEveryKind == jsonEveryKind {

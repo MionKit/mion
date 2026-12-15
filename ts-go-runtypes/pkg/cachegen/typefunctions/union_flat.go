@@ -361,7 +361,7 @@ func emitUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 			// The member's restore already opens on its kind's guard (an array rebuild): no second copy.
 			bare = append(bare, code)
 		} else {
-			bare = append(bare, guard+terminated(code)+"}")
+			bare = append(bare, "if ("+untypedKindsGuard(ctx, m.Arm.kinds, v)+") {"+terminated(code)+"}")
 		}
 	}
 	clauses := append(shadows, bare...)
