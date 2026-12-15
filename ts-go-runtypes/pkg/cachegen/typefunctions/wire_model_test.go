@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -283,5 +284,42 @@ func TestNeedsDiscriminator_OnlyOnCollision(t *testing.T) {
 		if got := needsDiscriminator(tc.arms); got != tc.want {
 			t.Errorf("%s: needsDiscriminator = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestUnionKindsOf_NestedNullableObjectsLayOutOnce: `L0 | null` where each level holds four `L(i+1) | null`
+// props. A nested union's kinds are memoized inside the outer layout too, so this takes one layout per level,
+// not four to the power of the depth.
+func TestUnionKindsOf_NestedNullableObjectsLayOutOnce(t *testing.T) {
+	const depth = 12
+	nodes := []*reflection.RunType{
+		{ID: "nul", Kind: reflection.KindNull},
+		{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+	}
+	for level := 0; level <= depth; level++ {
+		id := "L" + strconv.Itoa(level)
+		props := []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "t", IsSafeName: true, Child: makeRef("dat")}}
+		if level < depth {
+			next := "U" + strconv.Itoa(level+1)
+			nodes = append(nodes, &reflection.RunType{ID: next, Kind: reflection.KindUnion,
+				Children: []*reflection.RunType{makeRef("L" + strconv.Itoa(level+1)), makeRef("nul")}})
+			for _, name := range []string{"a", "b", "c", "d"} {
+				props = append(props, &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true,
+					Optional: true, Child: makeRef(next)})
+			}
+		}
+		nodes = append(nodes, &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: props})
+	}
+	root := &reflection.RunType{ID: "U0", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("L0"), makeRef("nul")}}
+	ctx := layoutCtx(t, append(nodes, root))
+	done := make(chan jsonKinds, 1)
+	go func() { done <- jsonKindsOf(root, ctx, wireKeyed) }()
+	select {
+	case kinds := <-done:
+		if kinds != jsonObject|jsonNull {
+			t.Fatalf("kinds = %v, want object | null", kinds)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("jsonKindsOf took over 10s: nested union layouts are not memoized")
 	}
 }
