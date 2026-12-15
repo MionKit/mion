@@ -167,6 +167,7 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 	case wireUnion:
 		// A union met again inside its own layout may be anything there: its kinds are what is being computed.
 		if ctx.unionKindsInProgress[unionLayoutKey(rt, form)] {
+			ctx.unionKindsCycleReads++
 			return jsonEveryKind
 		}
 		return unionKindsOf(rt, ctx, form)
@@ -177,17 +178,18 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 	return 0
 }
 
-// unionKindsOf memoizes per walk only with no layout in progress: inside one, a union reads as every kind.
+// unionKindsOf memoizes per walk a result that read no union still being laid out, which reads as every kind
+// there; without that, nested unions are laid out again per merged prop at every level.
 func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	key := wireObjectKey{rt, form}
-	topLevel := len(ctx.unionKindsInProgress) == 0
-	if ctx.walker != nil && topLevel {
+	if ctx.walker != nil {
 		if kinds, ok := ctx.walker.unionKinds[key]; ok {
 			return kinds
 		}
 	}
+	topLevel, cycleReads := len(ctx.unionKindsInProgress) == 0, ctx.unionKindsCycleReads
 	kinds := buildFlatLayoutForm(rt, ctx, form, false).WireKinds
-	if ctx.walker != nil && topLevel {
+	if ctx.walker != nil && (topLevel || ctx.unionKindsCycleReads == cycleReads) {
 		if ctx.walker.unionKinds == nil {
 			ctx.walker.unionKinds = map[wireObjectKey]jsonKinds{}
 		}
