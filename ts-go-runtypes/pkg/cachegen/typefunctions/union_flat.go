@@ -455,11 +455,11 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		return "if (Array.isArray(" + accessor + ") && " + accessor + ".length === 2 && typeof " + accessor + "[0] === 'number') {" +
 			"const " + subDecVar + " = " + accessor + "[0]; " + accessor + " = " + accessor + "[1];" +
-			strings.Join(tagged, " else ") + unionDecodeThrow(subDecVar) + "}", true
+			strings.Join(tagged, " else ") + unionDecodeThrow(subDecVar) + "}" + unionDecodeThrow(accessor), true
 	}
 	useDisc := discAccessor != "" && mp.hasDiscDispatch()
 	var bare []string
-	for _, cand := range mp.Candidates {
+	for i, cand := range mp.Candidates {
 		if cand.Arm.class == decodeRaw && !rebuildRaw {
 			continue
 		}
@@ -474,11 +474,24 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		case body == "" || cand.Resolved == nil:
 		case useDisc:
 			bare = append(bare, "if ("+discCandidateGuard(discAccessor, cand)+") {"+body+"}")
+		case cand.Arm.class == decodeRaw && mp.rawKindShared(i):
+			// Two raw candidates share a JSON kind: pick by validate, as the encoder does; none passing keeps the value.
+			bare = append(bare, "if ("+atomicStructuralGuard(cand.Resolved, ctx, accessor)+") {"+body+"}")
 		default:
 			bare = append(bare, "if ("+jsonKindsGuard(cand.Arm.kinds, accessor)+") {"+body+"}")
 		}
 	}
 	return strings.Join(bare, " else "), true
+}
+
+// rawKindShared: candidate i reads back raw and another raw candidate writes one of its JSON kinds.
+func (mp FlatMergedProp) rawKindShared(i int) bool {
+	for j, other := range mp.Candidates {
+		if j != i && other.Arm.class == decodeRaw && other.Arm.kinds&mp.Candidates[i].Arm.kinds != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // closesAtEnd reports that the brace opening at code[open] closes on code's last byte, skipping quoted strings.
