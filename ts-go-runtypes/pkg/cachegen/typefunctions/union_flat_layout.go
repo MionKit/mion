@@ -392,13 +392,10 @@ func classNullThrow(className, result string) string {
 // a bare merged prop, so its serializer's null must throw (classNullCheck's rule); "" otherwise.
 func (mp FlatMergedProp) nullableClassCandidate(i int) string {
 	cand := mp.Candidates[i]
-	if mp.NeedsDiscriminator || cand.Resolved == nil || cand.Resolved.Kind != reflection.KindClass {
+	if mp.NeedsDiscriminator || cand.Resolved == nil || !isNamedUserClass(cand.Resolved) {
 		return ""
 	}
 	name := userClassName(cand.Resolved)
-	if name == "" {
-		return ""
-	}
 	for j, other := range mp.Candidates {
 		if j != i && other.Arm.kinds&jsonNull != 0 {
 			return name
