@@ -28,8 +28,8 @@ found or created by the scriptc typing work must be listed there, so a user neve
 - List object unions with no discriminant as a dynamic-tier case with the `scriptc-union-not-discriminated` warning
   (no single member type fits the merged record).
 - List a discriminated object union whose shared property has a different type per member (`{kind: 'a'; data: bigint}
-  | {kind: 'b'; data: Date}`) as a dynamic-tier case: its JSON decoders stay untyped (typedObjectArms excludes
-  NeedsSubWrap, typing it needs new emitted code).
+  | {kind: 'b'; data: Date}`) as a dynamic-tier case: its JSON decoders stay untyped (typing it needs new
+  emitted code).
 - List a formatted object (`TF.FormattedObject`) as a dynamic-tier case: its JSON decoders build an untyped result,
   since a typed result through its brand runs dynamic.
 - Run this after the typing todos in flight have merged, so it catches theirs too.
