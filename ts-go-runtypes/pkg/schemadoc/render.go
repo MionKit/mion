@@ -356,9 +356,8 @@ func (r *docRenderer) enumText(node *reflection.RunType) string {
 	return fmt.Sprintf("{enum: [%s]}", strings.Join(SortArms(parts), ", "))
 }
 
-// unionText lets the WIRE decide the spelling: with a layout where something travels as an `[index, value]` pair, the
-// document describes the serializer's arms, because that IS what travels and what the decoder reads. A raw union and the layout-less convert-parity path keep the
-// natural vocabulary: oneOf (exclusive brand), a plain-literal enum list, or anyOf.
+// unionText spells the serializer's arms once anything travels as an `[index, value]` pair: what the decoder reads.
+// A raw union and the layout-less convert-parity path keep oneOf (exclusive brand), a plain-literal enum, or anyOf.
 func (r *docRenderer) unionText(node *reflection.RunType) string {
 	if r.layoutFor != nil {
 		if wire := r.layoutFor(node); wire != nil && wire.hasDiscriminator() {
@@ -368,9 +367,8 @@ func (r *docRenderer) unionText(node *reflection.RunType) string {
 	return r.unionNaturalText(node)
 }
 
-// unionEnvelopeText renders the flat-union wire arms, a member that needs it as its `[index, value]` pair. Arm order
-// is wire order, deliberately NOT text-sorted like natural anyOf arms. The object members are one merged object when
-// a prop's candidate travels as a pair, else each its own arm.
+// unionEnvelopeText: every member is its `[index, value]` pair when the union needs the discriminator. Arm order is
+// wire order, NOT text-sorted. The object members are one merged object once a prop's candidates are pairs.
 func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 	envelope := func(indexText, payload string) string {
 		return fmt.Sprintf("{type: 'array', prefixItems: [{const: %s}, %s], minItems: 2, items: false}", indexText, payload)

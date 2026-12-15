@@ -150,7 +150,7 @@ func firstFreeAbsentMarker(classes wireClasses) (string, bool) {
 	return "null", false
 }
 
-// mergedSlotAbsentMarker picks a value no candidate writes; a `[subIdx, value]` candidate writes an array.
+// mergedSlotAbsentMarker picks a value no candidate writes; `[subIdx, value]` pairs are only arrays.
 // ok=false sends the union keyed: with no free value, a present `null` would read absent (wireCompactKeyed).
 func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) {
 	if mp.Required {

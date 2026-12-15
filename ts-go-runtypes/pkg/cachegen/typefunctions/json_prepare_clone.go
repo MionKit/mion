@@ -863,8 +863,7 @@ func emitUnionPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
 
-// emitUnionPrepareForJsonCloneLayout is the encode body over a caller-built
-// layout — compact widens the envelope rule first.
+// emitUnionPrepareForJsonCloneLayout is the encode body over a caller-built layout.
 func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -1146,8 +1145,8 @@ func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit
 }
 
 // emitMergedPropPrepareSafe returns the clone EXPRESSION for one merged property's value, the
-// cloning analog of emitMergedPropPrepare. A multi-candidate prop dispatches per candidate, returning
-// `[subIdx, cloneExpr]` for a candidate flagged NeedsDiscriminator.
+// cloning analog of emitMergedPropPrepare. A multi-candidate prop dispatches per candidate, every one returning
+// `[subIdx, cloneExpr]` when the prop needs the discriminator.
 func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext) (string, bool) {
 	if len(mp.Candidates) == 1 {
 		return safeChildExpr(mp.Candidates[0].ChildRef, accessor, ctx)

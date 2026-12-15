@@ -249,7 +249,7 @@ func (g *CloneWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (stri
 	return wireUnionText(w, layout, objects)
 }
 
-// wireObjectArmsText prints the object members one by one, or as the one merged object when a prop's candidate is
+// wireObjectArmsText prints the object members one by one, or as one merged object once a prop's candidates are
 // written `[subIdx, value]`: no member's own type says which.
 func wireObjectArmsText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout, memberText func(FlatObject) (string, error)) ([]string, error) {
 	if len(layout.ObjectMembers) == 0 {

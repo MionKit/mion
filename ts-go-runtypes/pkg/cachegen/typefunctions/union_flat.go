@@ -8,11 +8,10 @@ import (
 )
 
 // union_flat.go holds the three KindUnion emits of the JSON-serialiser family; the layout they iterate is
-// built by buildFlatLayout (union_flat_layout.go). Wire shape: each member writes its own JSON, object/class
-// members MERGED into one object carrying the union of their properties, each encoded when its key is defined.
-// The merge avoids the per-object `validate` walk on encode for a discriminated bag of N large classes. A member
-// whose JSON kind another member also writes, read back differently, is written `[memberIndex, value]`, the
-// merged object `[-1, merged]` (needsDiscriminator); a prop's candidates follow the same rule with `[subIdx, value]`.
+// built by buildFlatLayout (union_flat_layout.go). Object/class members MERGE into one object carrying the union of
+// their properties, which skips the per-object `validate` walk on encode. When two members share a JSON kind but decode
+// it differently (needsDiscriminator), every member is written `[memberIndex, value]`, the merged object
+// `[-1, merged]`; otherwise all are bare. A prop's candidates follow the same rule with `[subIdx, value]`.
 // Compact writes the merged object positionally.
 
 // flatUnionEncodeErrorVar registers the canonical encode-error context item once per emit pass, shared
@@ -79,9 +78,8 @@ func mergedPropSurvivingGuard(mp FlatMergedProp, accessor string, ctx *EmitConte
 
 // --- prepareForJson encode ---------------------------------------------------
 
-// emitUnionPrepareForJsonFlat is the encode side of the flat-union wire shape, mutating v: object members
-// get every defined property transformed, atomic members run their prepare, each wrapped `[index, v]` when it
-// needs the discriminator.
+// emitUnionPrepareForJsonFlat is the flat-union encode, mutating v; every member is wrapped `[index, v]` when the
+// union needs the discriminator.
 func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	layout := wireUnionOf(rt, ctx, wireKeyed)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
@@ -187,8 +185,8 @@ func emitUnionAccessorCopy(layout FlatLayout, v string, ctx *EmitContext) string
 
 // emitMergedPropPrepare returns the inline JS body that transforms one merged property's value, or
 // ("", true) when no transform is required.
-// Multi-candidate props run the matching candidate's transform; a candidate flagged NeedsDiscriminator also
-// wraps `[subIdx, value]`.
+// Multi-candidate props run the matching candidate's transform, every candidate wrapped `[subIdx, value]` when the
+// prop needs the discriminator.
 // Under mp.HasStrippedCandidate the surviving codec runs only for a matching value; a value from a
 // stripped member is `delete`d instead, matching its DataOnly projection (G3 / G4).
 func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discAccessor string, ctx *EmitContext) (string, bool) {

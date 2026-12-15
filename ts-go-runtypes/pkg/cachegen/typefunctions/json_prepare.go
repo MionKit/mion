@@ -128,8 +128,8 @@ func (PrepareForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 		return RTCode{Code: "", Type: CodeNS}
 
 	case reflection.KindUnion:
-		// Flat-union wire shape (union_flat.go): object members merge into one object so encode skips the
-		// per-member validate walk; a member is written `[index, value]` only where it collides with another.
+		// Flat-union wire shape (union_flat.go): object members merge so encode skips the per-member validate walk;
+		// all members pair as `[index, value]` when two decode one JSON kind differently.
 		return emitUnionPrepareForJsonFlat(rt, ctx, v)
 
 	case reflection.KindIntersection:
