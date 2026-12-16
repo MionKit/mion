@@ -20,9 +20,10 @@ import {
   collectInvalidTargets,
   chooseInvalidTarget,
   injectInvalid,
+  negativeFor,
   type Target,
 } from '../../../src/mocking/mockInvalid.ts';
-import {nativeMockRandom} from '../../../src/mocking/mockRandom.ts';
+import {MockRandom, nativeMockRandom} from '../../../src/mocking/mockRandom.ts';
 import {mockRunType} from '../../../src/mocking/mockType.ts';
 import {defaultMockOptions} from '../../../src/mocking/constants.mock.ts';
 import type {ResolvedMockOptions, MockOptions} from '../../../src/mocking/mockTypes.ts';
@@ -101,9 +102,9 @@ function sample(targets: Target[], p: number, n: number) {
   for (let i = 0; i < n; i++) {
     const chosen = chooseInvalidTarget(targets, p);
     if (!chosen) throw new Error('expected a target');
-    byDepth.set(chosen.depth, (byDepth.get(chosen.depth) ?? 0) + 1);
+    byDepth.set(chosen.path.length, (byDepth.get(chosen.path.length) ?? 0) + 1);
     byCategory[categoryOf(chosen)]++;
-    depthSum += chosen.depth;
+    depthSum += chosen.path.length;
   }
   return {byDepth, byCategory, meanDepth: depthSum / n, n};
 }
@@ -125,7 +126,7 @@ const N = 40000;
 describe('invalidLeafProbability — target collection', () => {
   const base = mockRunType(Model, stableOptions()) as Record<string, unknown>;
   const targets = collectInvalidTargets(base, Model);
-  const depths = [...new Set(targets.map((target) => target.depth))].sort((a, b) => a - b);
+  const depths = [...new Set(targets.map((target) => target.path.length))].sort((a, b) => a - b);
   const maxDepth = Math.max(...depths);
 
   it('collects every position — root, intermediate containers, and leaves — across all depths', () => {
@@ -137,12 +138,12 @@ describe('invalidLeafProbability — target collection', () => {
     const intermediates = targets.filter((target) => target.path.length > 0 && !target.isLeaf);
     const leaves = targets.filter((target) => target.isLeaf);
     expect(roots).toHaveLength(1);
-    expect(roots[0].depth).toBe(0);
+    expect(roots[0].path.length).toBe(0);
     // Intermediate containers exist at more than one depth (nested objects/arrays).
     expect(intermediates.length).toBeGreaterThanOrEqual(5);
-    expect(new Set(intermediates.map((target) => target.depth)).size).toBeGreaterThanOrEqual(2);
+    expect(new Set(intermediates.map((target) => target.path.length)).size).toBeGreaterThanOrEqual(2);
     // Leaves reach the deepest level.
-    expect(leaves.some((target) => target.depth === maxDepth)).toBe(true);
+    expect(leaves.some((target) => target.path.length === maxDepth)).toBe(true);
   });
 });
 
@@ -168,7 +169,7 @@ describe('invalidLeafProbability — crisp endpoints', () => {
 describe('invalidLeafProbability — depth distribution tracks p', () => {
   const base = mockRunType(Model, stableOptions()) as Record<string, unknown>;
   const targets = collectInvalidTargets(base, Model);
-  const levels = [...new Set(targets.map((target) => target.depth))].sort((a, b) => a - b);
+  const levels = [...new Set(targets.map((target) => target.path.length))].sort((a, b) => a - b);
 
   for (const p of [0.25, 0.5, 0.75]) {
     it(`p = ${p}: observed depth distribution matches the documented level-weight contract`, () => {
@@ -293,6 +294,32 @@ describe('injectInvalid — copies the path, never mutates the input', () => {
         const kept = result.list.filter((item, index) => item === input.list[index]);
         expect(kept).toHaveLength(1);
       } else expect(result.list).toBe(input.list);
+    }
+  });
+
+  it('keeps a typed array whole: it is a leaf, never descended into', () => {
+    const targets = collectInvalidTargets({buf: new Int8Array([1, 2])}, undefined);
+    expect(targets.map((target) => target.path)).toEqual([[], ['buf']]);
+    expect(targets[1].isLeaf).toBe(true);
+  });
+
+  // The write-in-place form it replaced, run on a copy: corrupt the chosen position inside its container.
+  function inPlace(root: unknown, node: RunType, p: number, random: MockRandom): unknown {
+    const chosen = chooseInvalidTarget(collectInvalidTargets(root, node), p, random);
+    if (!chosen || chosen.path.length === 0) return negativeFor(node, root, random);
+    let parent = root as Record<string | number, unknown>;
+    for (const key of chosen.path.slice(0, -1)) parent = parent[key] as Record<string | number, unknown>;
+    parent[chosen.path[chosen.path.length - 1]] = negativeFor(chosen.node, chosen.value, random);
+    return root;
+  }
+
+  it('gives the same value as the in-place form for the same seed', () => {
+    for (const p of [0.3, 0.85, 1]) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const base = mockRunType(Model, stableOptions());
+        const expected = inPlace(structuredClone(base), Model, p, new MockRandom(seed));
+        expect(injectInvalid(base, Model, p, new MockRandom(seed))).toEqual(expected);
+      }
     }
   });
 });

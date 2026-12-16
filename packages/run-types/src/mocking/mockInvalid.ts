@@ -19,13 +19,12 @@ const K = RunTypeKind;
 
 const kindOf = (node: RunType): number => node.kind as number;
 
-// A corruptible position in the mocked value: `path` is the keys from the root, `depth` its length (root = 0).
+// A corruptible position in the mocked value: `path` is the keys from the root, its length the depth (root = 0).
 // `isLeaf` is true for a non-descended position: a primitive, or an opaque native (Date / Map / Set / RegExp / typed array).
 export interface Target {
   path: readonly (string | number)[];
   node: RunType | undefined;
   value: unknown;
-  depth: number;
   isLeaf: boolean;
 }
 
@@ -35,7 +34,7 @@ function isContainer(value: unknown): value is Record<string, unknown> | unknown
   if (Array.isArray(value)) return true;
   return !(
     value instanceof Date ||
-    value instanceof Uint8Array ||
+    ArrayBuffer.isView(value) ||
     value instanceof Map ||
     value instanceof Set ||
     value instanceof RegExp
@@ -194,7 +193,7 @@ export function negativeFor(node: RunType | undefined, value: unknown, random: M
 // Containers are descended with their union-resolved node so children map to the in-play arm.
 function collect(value: unknown, node: RunType | undefined, path: readonly (string | number)[], out: Target[]): void {
   const leaf = !isContainer(value);
-  out.push({path, node, value, depth: path.length, isLeaf: leaf});
+  out.push({path, node, value, isLeaf: leaf});
   if (leaf) return;
   const resolved = memberForValue(node, value);
   if (Array.isArray(value)) {
@@ -252,15 +251,16 @@ export function chooseInvalidTarget(
   }
   if (invalidLeafProbability <= 0) return root ?? corruptible[0];
 
-  const maxDepth = corruptible.reduce((max, target) => Math.max(max, target.depth), 0);
+  const maxDepth = corruptible.reduce((max, target) => Math.max(max, target.path.length), 0);
   if (maxDepth === 0) return root ?? corruptible[0];
 
   const countAtDepth = new Map<number, number>();
-  for (const target of corruptible) countAtDepth.set(target.depth, (countAtDepth.get(target.depth) ?? 0) + 1);
+  for (const target of corruptible) countAtDepth.set(target.path.length, (countAtDepth.get(target.path.length) ?? 0) + 1);
 
   // Spread a level's weight evenly across its targets, so a level totals `levelWeight` however many nodes it holds.
   const weights = corruptible.map(
-    (target) => levelWeight(target.depth / maxDepth, invalidLeafProbability) / (countAtDepth.get(target.depth) as number)
+    (target) =>
+      levelWeight(target.path.length / maxDepth, invalidLeafProbability) / (countAtDepth.get(target.path.length) as number)
   );
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   let roll = random.float() * total;
