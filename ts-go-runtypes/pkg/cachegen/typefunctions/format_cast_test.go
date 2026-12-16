@@ -7,9 +7,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// A typed format read is `(v as string)` in TS on every target: a member read (`v.cc[i0]`) does not narrow
-// the `string | null` arm, so the format check would not type-check without it. The JS has no cast.
-// validationErrors checks a union through the validator, so it reads the format itself on a plain format array.
+// The TS casts on every target: a member read (`v.cc[i0]`) does not narrow the `string | null` arm.
+// validationErrors checks a union through the validator, so only a plain format array shows its own format read.
 func TestFormatValExpr_TypedReadCastsOnEveryTarget(t *testing.T) {
 	short := &reflection.RunType{ID: "short", Kind: reflection.KindString,
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 5.0}}}

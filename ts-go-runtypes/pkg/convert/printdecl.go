@@ -440,8 +440,7 @@ func MakeUniqueName(base string, taken func(name string) bool) string {
 	return name
 }
 
-// NewTypeModulePrinter prints the DataOnly<T> projection of a node with every reference-worthy child a
-// TypeModuleKey placeholder, so each type id prints once, in its own module; bare drops brands and user metadata.
+// NewTypeModulePrinter prints DataOnly<T> with each reference-worthy child a TypeModuleKey placeholder, one module per id.
 func NewTypeModulePrinter(resolve func(id string) *reflection.RunType, bare bool) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.gen = newDataOnlyGen
