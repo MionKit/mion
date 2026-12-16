@@ -59,6 +59,13 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
 - **Recursion** needs nothing new: a module-worthy child is always its own module, so a cycle crosses modules by
   name, and type-only imports may cycle.
 - **Cache**: type modules are not in the disk cache; no format change.
+- **Behavior to keep in `addTypeModules`**: a type the printer cannot spell is reported once
+  (`CodeWireTypeUnprintable`, `CodeValueTypeUnprintable`); a registered class's `T_` is the class itself; a class
+  with `serialize` owns its wire (`ClassWires`: the stated `W`, or `any` when that cannot be printed, and its `C_`
+  reuses the `W_`); a registered class gets a `d/<id>` data type and an `h/<id>` handler module.
+- **Proof**: while in review, keep the placeholder path in a test only and assert both paths print the same modules
+  with the same import lists. Delete it before merge.
+- Work unifying the visitor pattern across `typeprint.Generator` overlaps here: align with it first.
 
 ## Out of scope
 
@@ -75,5 +82,6 @@ None, because generated output and every user-facing behavior stay the same.
   its children as it prints them.
 - The bare print is a generator choice, not a flag read inside arms, with the visitor coverage test.
 - Every type module is byte-identical, in every emit mode and target, bare and not.
+- The scriptc strict lane passes with no pin raised.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.

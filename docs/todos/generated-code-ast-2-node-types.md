@@ -66,6 +66,22 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   bodies annotate their own locals with `W_`, and no body infers a union's merged wire shape. Deriving `W_` modules
   from encoder nodes would change output and needs its own decision with that evidence.
 - **Rendering twice**: JS and TypeScript come from one tree, rendered once per mode; no re-walk of the type graph.
+  `tsMark` exists today only so one render gives both outputs; the tree makes it unnecessary.
+- **Loose bodies need explicit `any`.** When `Walker.useLooseInner` (`walker.go:781`) fires, argument 0 is typed
+  `any`, closure parameters stay untyped and `tsannotate` fills the implicit `any`s (`v?: any`, `const r0: any = {}`).
+  Without `tsannotate`, those nodes must say `any` themselves, byte for byte. Separate scriptc work shrinks that gate;
+  keep the two in step.
+- **Lookup types are not the plain signature.** `KeyLookupType` / `NeverWireLookupType` (`tsmark.go`) loosen a
+  dependency lookup for the mutate families (`looseLookupTags` `:332`) and for the error collectors under a scriptc
+  workaround (`errorCollectorTags` `:337`). Under `fixedTuples` an encoder's input and wires differ from
+  `T_` / `W_` / `C_` (`placeholderRefs`, `json_shared.go:68`). Each stays a typed choice made when the node is built.
+- **Decisions read from emitted type text**: `json_prepare_clone.go:947` checks `TsText(v)` for a trailing `!`. With
+  typed nodes that is a node field.
+- **scriptc workarounds** read a `Profile` capability, never the target or the emit mode
+  ([typefunctions/AGENTS.md](../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md)). Node types follow the same
+  rule.
+- **Proof the new import record is complete**: while each part is in review, keep the old scanner in a test only,
+  run it over every emitted entry and assert it finds exactly the names the render collected. Delete it before merge.
 
 ## Parts
 
@@ -91,5 +107,6 @@ None, because generated output and every user-facing behavior stay the same.
 - No emitter writes TypeScript text by hand; types are node fields.
 - No scan, rewrite or re-parse of emitted text decides a type or an import.
 - Every emitted module is byte-identical in every emit mode and target, and a warm build imports what a cold one does.
+- The scriptc strict lane passes with no pin raised.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
