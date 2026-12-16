@@ -225,15 +225,14 @@
     "sites": [
       "packages/run-types/src/runtypes/entryTuple.ts",
       "packages/run-types/src/mocking/mockType.ts",
-      "packages/run-types/src/mocking/mockInvalid.ts",
-      "ts-go-runtypes/pkg/cachegen/typefunctions/class_serializer.go"
+      "packages/run-types/src/mocking/mockInvalid.ts"
     ]
   },
   {
     "id": "const-tuple-index-order",
     "bug": 31,
     "scope": "all",
-    "why": "An `as const` list of 11 or more items read by a variable index returns the wrong item: positions are taken in text order (0, 1, 10, 2, ...). So the entry walker's relation key list is typed `readonly RunTypeRelKey[]`; before, a scriptc binary wired bundle relations into the wrong fields.",
+    "why": "An `as const` list of 11 or more items read by a variable index returns the wrong item: positions are taken in text order (0, 1, 10, 2, ...). So the entry walker's relation key list is typed `readonly RunTypeRelKey[]`: its named-write `switch` reads the real key, where the old computed write read the same wrong key on both sides.",
     "sites": ["packages/run-types/src/runtypes/entryTuple.ts"]
   },
   {
