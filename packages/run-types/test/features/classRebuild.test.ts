@@ -160,3 +160,94 @@ describe('class rebuild / a constructor needing arguments fails with data-class-
     });
   }
 });
+
+class RebuildDefaults {
+  a = 1;
+  b?: number = 5;
+}
+
+function defaultsCodec(strategy: Strategy): {encode: (value: RebuildDefaults) => string} & Pick<Codec, 'decode' | 'parse'> {
+  if (strategy === 'mutate') {
+    return {
+      encode: (value) => createJsonEncoderFn<RebuildDefaults>(undefined, {strategy: 'mutate'})(value) as string,
+      decode: (json) => createJsonDecoderFn<RebuildDefaults>(undefined, {strategy: 'mutate'})(json),
+      parse: (json) => createJsonParseFn<RebuildDefaults>(undefined, {strategy: 'mutate'})(json),
+    };
+  }
+  if (strategy === 'compact') {
+    return {
+      encode: (value) => createJsonEncoderFn<RebuildDefaults>(undefined, {strategy: 'compact'})(value) as string,
+      decode: (json) => createJsonDecoderFn<RebuildDefaults>(undefined, {strategy: 'compact'})(json),
+      parse: (json) => createJsonParseFn<RebuildDefaults>(undefined, {strategy: 'compact'})(json),
+    };
+  }
+  return {
+    encode: (value) => createJsonEncoderFn<RebuildDefaults>()(value) as string,
+    decode: (json) => createJsonDecoderFn<RebuildDefaults>()(json),
+    parse: (json) => createJsonParseFn<RebuildDefaults>()(json),
+  };
+}
+
+describe('class rebuild / a missing prop keeps the class default', () => {
+  for (const strategy of strategies) {
+    it(`${strategy} — b stays 5 when the wire has only a`, () => {
+      registerClassSerializer(RebuildDefaults);
+      const {encode, decode, parse} = defaultsCodec(strategy);
+      const json = encode({a: 2});
+      for (const back of [decode(json), parse(json)]) {
+        expect(back).toBeInstanceOf(RebuildDefaults);
+        expect([(back as RebuildDefaults).a, (back as RebuildDefaults).b]).toEqual([2, 5]);
+      }
+    });
+  }
+});
+
+class RebuildTreeNode {
+  name = '';
+  child?: RebuildTreeNode;
+}
+
+function treeCodec(strategy: Strategy): {encode: (value: RebuildTreeNode) => string} & Pick<Codec, 'decode' | 'parse'> {
+  if (strategy === 'mutate') {
+    return {
+      encode: (value) => createJsonEncoderFn<RebuildTreeNode>(undefined, {strategy: 'mutate'})(value) as string,
+      decode: (json) => createJsonDecoderFn<RebuildTreeNode>(undefined, {strategy: 'mutate'})(json),
+      parse: (json) => createJsonParseFn<RebuildTreeNode>(undefined, {strategy: 'mutate'})(json),
+    };
+  }
+  if (strategy === 'compact') {
+    return {
+      encode: (value) => createJsonEncoderFn<RebuildTreeNode>(undefined, {strategy: 'compact'})(value) as string,
+      decode: (json) => createJsonDecoderFn<RebuildTreeNode>(undefined, {strategy: 'compact'})(json),
+      parse: (json) => createJsonParseFn<RebuildTreeNode>(undefined, {strategy: 'compact'})(json),
+    };
+  }
+  return {
+    encode: (value) => createJsonEncoderFn<RebuildTreeNode>()(value) as string,
+    decode: (json) => createJsonDecoderFn<RebuildTreeNode>()(json),
+    parse: (json) => createJsonParseFn<RebuildTreeNode>()(json),
+  };
+}
+
+describe('class rebuild / a self-referencing class rebuilds every level', () => {
+  for (const strategy of strategies) {
+    it(`${strategy} — root and child are both instances`, () => {
+      registerClassSerializer(RebuildTreeNode);
+      const leaf = new RebuildTreeNode();
+      leaf.name = 'leaf';
+      const root = new RebuildTreeNode();
+      root.name = 'root';
+      root.child = leaf;
+      const {encode, decode, parse} = treeCodec(strategy);
+      const json = encode(root);
+      for (const back of [decode(json), parse(json)]) {
+        const top = back as RebuildTreeNode;
+        expect(top).toBeInstanceOf(RebuildTreeNode);
+        expect(top.name).toBe('root');
+        expect(top.child).toBeInstanceOf(RebuildTreeNode);
+        expect(top.child?.name).toBe('leaf');
+        expect(top.child?.child).toBeUndefined();
+      }
+    });
+  }
+});
