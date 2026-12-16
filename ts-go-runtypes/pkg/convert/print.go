@@ -48,6 +48,8 @@ type printContext struct {
 	escapeCycle bool
 	// declarations collects the declarations the api-types generator prints, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
+	// bare prints base types: no format brand, no TF.Formatted* wrapper, no user metadata.
+	bare bool
 }
 
 // startWalk opens the context's type walk over resolve, rooted at rootID, printing through gen's output.

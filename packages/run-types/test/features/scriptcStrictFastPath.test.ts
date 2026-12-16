@@ -7,6 +7,7 @@ import {
   createFormatTransformFn,
   createPrepareForJsonFn,
   createValidateFn,
+  createGetValidationErrorsFn,
   getRunTypeId,
   isParseValidationError,
   PARSE_VALIDATION_ERROR_PREFIX,
@@ -485,6 +486,16 @@ describe('scriptc strict typed fast path', () => {
     expect(createJsonDecoderFn(id)(json)).toBe(id);
     expect(createJsonParseFn<TF.UUIDv4>()(json)).toBe(id);
     expect(createJsonParseFn(id)(json)).toBe(id);
+  });
+
+  it('a format check on a nullable array item type-checks typed on static <T>() and reflection (val) forms', () => {
+    type Cards = {cc: (TF.String<{maxLength: 5}> | null)[]};
+    const value: Cards = {cc: ['abc', null]};
+    const long: Cards = {cc: ['abcdef']};
+    expect(createValidateFn<Cards>(undefined, {typedInput: true})(value)).toBe(true);
+    expect(createValidateFn(value, {typedInput: true})(long)).toBe(false);
+    expect(createGetValidationErrorsFn<Cards>(undefined, {typedInput: true})(value).length).toBe(0);
+    expect(createGetValidationErrorsFn(value, {typedInput: true})(long).length).toBe(1);
   });
 
   it('a string-keyed record round-trips typed on static <T>() and reflection (val) forms', () => {

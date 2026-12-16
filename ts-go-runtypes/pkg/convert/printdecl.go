@@ -74,6 +74,8 @@ type DeclPrinter struct {
 	needs    importNeeds
 	// gen builds every context's output generator.
 	gen newGen
+	// bare prints base types: no format brand, no user metadata.
+	bare bool
 }
 
 // NewDeclPrinter prints over the graph resolve serves (runtype.Cache.NodeByID).
@@ -143,7 +145,7 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
 	return (&printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		declarations: printer}).startWalk(printer.gen, printer.resolve, rootID)
+		declarations: printer, bare: printer.bare}).startWalk(printer.gen, printer.resolve, rootID)
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -439,10 +441,11 @@ func MakeUniqueName(base string, taken func(name string) bool) string {
 }
 
 // NewTypeModulePrinter prints the DataOnly<T> projection of a node with every reference-worthy child a
-// TypeModuleKey placeholder, so each type id prints once, in its own module.
-func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
+// TypeModuleKey placeholder, so each type id prints once, in its own module; bare drops brands and user metadata.
+func NewTypeModulePrinter(resolve func(id string) *reflection.RunType, bare bool) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.gen = newDataOnlyGen
+	printer.bare = bare
 	return printer
 }
 

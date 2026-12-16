@@ -58,11 +58,7 @@ func (FormatTransformEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 	v := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindString:
-		// tuple-branded-string-members: no string method lowers on a branded type, so read the member as a plain string.
-		read := v
-		if ctx.Profile().CastsBrandedStringReads() {
-			read = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as string)")
-		}
+		read := ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as string)")
 		if expr := nodeFormatTransform(rt, read); expr != "" {
 			// A transform returns a plain string; cast it back to the member's branded type.
 			return RTCode{Code: v + " = " + ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+TypeRef(rt.ID)), Type: CodeE}
