@@ -33,4 +33,15 @@ describe('scriptc strict class rebuild', () => {
     );
     expect(() => createJsonParseFn<StrictRebuildNeedy>()('{"x":1}')).toThrow(/data-class-constructor-failed.*StrictRebuildNeedy/);
   });
+
+  it('keeps the constructor error as the cause', () => {
+    let causeMessage = '';
+    try {
+      createJsonDecoderFn<StrictRebuildNeedy>()('{"x":1}');
+    } catch (err) {
+      const cause = err instanceof Error ? err.cause : undefined;
+      causeMessage = cause instanceof Error ? cause.message : String(cause);
+    }
+    expect(causeMessage).toBe('StrictRebuildNeedy needs arguments');
+  });
 });
