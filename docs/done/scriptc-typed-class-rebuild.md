@@ -73,8 +73,9 @@ strict test work rebases on it (owner, 2026-12-15).
   writing into the mock (input left as is, off-path subtrees shared, same random draws, so seeded mocks are unchanged).
 - `MockOptions.parentObj` is gone (public type change): it handed the walker an outside record to write into.
 - Found on the way, scriptc bug 31 (`const-tuple-index-order`): an `as const` list of 11+ items read by a variable
-  index returns the wrong item, so every scriptc build wired bundle relations into the wrong fields, silently.
-  `RUN_TYPE_REL_KEYS` is now a typed array; new strict suite `features/bundleRelations` checks the fields.
+  index returns the wrong item. Main stayed right, as its computed write read the same wrong key on both sides; the
+  named-write `switch` needs the real key, so `RUN_TYPE_REL_KEYS` is now a typed array. New strict suite
+  `features/bundleRelations` checks the fields.
 - With the class rebuild's marks gone, scriptc reports its shared untyped-object helpers at the `tupleToRecord` write
   (a local literal, not a trigger), so that line keeps a `scriptc-allow SC6107` mark and no pin rises.
 - Even with every write trigger gone, `MockRandom` stays dynamic in a program that calls a factory: a bisect points

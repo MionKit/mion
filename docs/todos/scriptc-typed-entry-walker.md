@@ -22,13 +22,13 @@ harness.
 - Plus the native runner's `describe` / `it` / `expect` (`packages/run-types/test/util/nativeRunner.ts`): every
   `MockRandom` method dynamic (115).
 - Plus one `registerPureFnFactory` call (`src/runtypes/pureFn.ts:93`), which reaches `initFromTuple`
-  (`src/runtypes/entryTuple.ts:573`): dynamic (104).
-- In `initFromTuple`, dropping `collectClosure` (`entryTuple.ts:578`, body at `:634`) and `wireBundleRelations`
-  (`:581`, body at `:590`) together makes it clean (59, `MockRandom` 1). Either alone is not enough.
-- Inside `wireBundleRelations`, the read `const relRow = rels[i];` (`:601`) over `bundleRels(bundle)` keeps it
+  (`src/runtypes/entryTuple.ts:571`): dynamic (104).
+- In `initFromTuple`, dropping `collectClosure` (`entryTuple.ts:576`, body at `:633`) and `wireBundleRelations`
+  (`:579`, body at `:588`) together makes it clean (59, `MockRandom` 1). Either alone is not enough.
+- Inside `wireBundleRelations`, the read `const relRow = rels[i];` (`:599`) over `bundleRels(bundle)` keeps it
   dynamic: with `collectClosure` dropped, removing that loop gives 64, `MockRandom` 1.
 - Small probes of the same read shapes alone are clean, so the trigger is not yet isolated.
-- The `tupleToRecord` write (`entryTuple.ts:357`) carries a `scriptc-allow SC6107` mark that names no scriptc bug:
+- The `tupleToRecord` write (`entryTuple.ts:355`) carries a `scriptc-allow SC6107` mark that names no scriptc bug:
   scriptc reports its shared untyped-object helpers (`dyn.class.bagSet`, `bagGet`, `keys`) at the first write that
   uses them. Without the mark, `features/scriptcStrictClassSerializer` counts 7 dynamic functions against its pin of
   6; `Object.fromEntries` in its place gives 19.
