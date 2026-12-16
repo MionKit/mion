@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'fs'
 import { join, relative, resolve, dirname } from 'path'
 import { createRequire } from 'module'
 import { pathInsideRoot, resolveInRoots, type ExampleToolContext } from '../utils/repo-root'
+import { resolveSubpathImports, subpathImports } from '../utils/subpath-imports'
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -176,6 +177,7 @@ function loadPackageTypes(tool: ExampleToolContext): Map<string, string> {
       continue
     }
     const pkgDistDir = dirname(entry)
+    const imports = subpathImports(pkgDir)
     const dtsFiles = findFiles(pkgDistDir, /\.d\.ts$/)
     if (dtsFiles.length === 0) {
       console.warn(`[twoslash] ${pkg.name}: no .d.ts under ${relative(repoRoot, pkgDistDir)} (not built?), not mounted`)
@@ -197,7 +199,7 @@ function loadPackageTypes(tool: ExampleToolContext): Map<string, string> {
         let content = readFileSync(dtsFile, 'utf-8')
         // Our .d.ts files import `./types.ts` (tsc keeps the source spelling), but the VFS holds only .d.ts.
         content = content.replace(/(from\s+['"])([^'"]+)\.ts(['"])/g, '$1$2$3')
-        fsMap.set(virtualPath, content)
+        fsMap.set(virtualPath, resolveSubpathImports(content, dtsFile, imports))
       } catch (e) {
         console.warn(`Failed to read ${dtsFile}:`, e)
       }
@@ -209,11 +211,12 @@ function loadPackageTypes(tool: ExampleToolContext): Map<string, string> {
   for (const dep of externalDeps) {
     const depDir = join(repoRoot, 'node_modules', dep)
     if (!existsSync(depDir)) continue
+    const depImports = subpathImports(depDir)
     for (const dtsFile of findFiles(depDir, /\.d\.ts$/)) {
       try {
         // Same `.ts` suffix rewrite as the first-party types: a mion package installed from npm keeps the source spelling.
         const content = readFileSync(dtsFile, 'utf-8').replace(/(from\s+['"])([^'"]+)\.ts(['"])/g, '$1$2$3')
-        fsMap.set(`/node_modules/${dep}/${relative(depDir, dtsFile)}`, content)
+        fsMap.set(`/node_modules/${dep}/${relative(depDir, dtsFile)}`, resolveSubpathImports(content, dtsFile, depImports))
       } catch (e) {
         console.warn(`Failed to read ${dtsFile}:`, e)
       }
