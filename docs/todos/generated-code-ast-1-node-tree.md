@@ -27,6 +27,16 @@ same by construction.
 This is the base for later work that adds properties to nodes (the type of each node, so one function writes both
 code and type). That work is separate: this todo knows nothing about types.
 
+## Why
+
+- The owner's call: a node tree is the proper fix. Patching names into strings, or scanning emitted text after the
+  fact, only moves the problem around.
+- Once nodes carry types, type and code come from the same node, so they cannot drift.
+- Hoisting helpers, naming dependencies and finding free variables become tree questions instead of text surgery.
+- A tree allows passes before printing (debug output, optimisations).
+- The large emitter files (`validate.go`, `module.go`, `typed_wire.go`, `walker.go`, `json_prepare_clone.go`, about
+  1,100 to 1,400 lines each) mix control flow, string building and type text.
+
 ## Design decided with the owner
 
 - **A node keeps its children.** A node is its own text pieces plus its child nodes, never a child's text pasted in.
@@ -36,6 +46,13 @@ code and type). That work is separate: this todo knows nothing about types.
 - **Logic stays in the emitters.** All decisions and side effects (local name allocation, dependency and context
   item registration, branching) run when the node is built, in today's order. The function only glues finished
   pieces and children. A function that read walker state later would see state that has moved on and change output.
+
+  ```go
+  name := ctx.NextLocalVar("k") // decided now, same order as today
+  return Node{Src: func() string {
+      return "for (const " + name + " in v) {" + body.Src() + "}"
+  }}
+  ```
 - **A node also lists its children** next to the function, so a later pass can walk the tree without printing it.
 - **A node keeps its first printed result.** Emitters that read a child's text while building call its function;
   without the kept result, deep types print the same subtree again and again.
@@ -76,7 +93,10 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
 - `typefunctions` changes almost daily. A long-lived family PR keeps conflicting: keep each PR short and rebase often.
 - The repo's visitor rule ([ts-go-runtypes/AGENTS.md](../../ts-go-runtypes/AGENTS.md)) applies to any later pass
   that walks the tree: one switch, one arm per node kind, a coverage test that fails on a kind with no row. The join
-  pass itself is not a per-kind walk while `src` is a function.
+  pass itself is not a per-kind walk while `src` is a function. Work unifying the visitor pattern across
+  `typeprint.Generator` and the emitter walks overlaps here: align with it before the first part.
+- The JSON composite families (`json_composite.go`) read and write their own cached tuple text
+  (`tryReadCachedCompositeEntry`); a cached composite stays text, so the tree only covers what is freshly rendered.
 
 ## Parts
 
