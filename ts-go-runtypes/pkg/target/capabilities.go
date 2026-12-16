@@ -33,8 +33,8 @@ func (profile Profile) UntypedErrorCollectors() bool {
 	return profile.active("typed-array-copied-into-untyped-call")
 }
 
-// CastsBrandedStringReads: a branded string member is read `as string`.
-func (profile Profile) CastsBrandedStringReads() bool {
+// BareTypeModules: `T_<id>` modules print base types, with no format brand or user metadata.
+func (profile Profile) BareTypeModules() bool {
 	return profile.active("tuple-branded-string-members")
 }
 

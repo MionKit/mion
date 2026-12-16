@@ -31,8 +31,6 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 	single := &reflection.RunType{ID: "one", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
 	}}
-	branded := &reflection.RunType{ID: "br", Kind: reflection.KindString,
-		FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 3.0}}}
 	uniqueSet := &reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set",
 		Arguments:        []*reflection.RunType{{ID: "si", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Child: makeRef("str")}},
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"uniqueItems": true}}}
@@ -44,7 +42,7 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 	}
 	union := &reflection.RunType{ID: "un", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("ua"), makeRef("ub")}}
 	refs := map[string]*reflection.RunType{"str": str, "num": num, "fn": fn, "nd": nonData, "mix": mixed, "ot": optTuple,
-		"one": single, "br": branded, "set": uniqueSet, "un": union, "ua": tagged("ua", "la", "a", "str"), "ub": tagged("ub", "lb", "b", "num"),
+		"one": single, "set": uniqueSet, "un": union, "ua": tagged("ua", "la", "a", "str"), "ub": tagged("ub", "lb", "b", "num"),
 		"la": {ID: "la", Kind: reflection.KindLiteral, Literal: "a"}, "lb": {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"}}
 	for _, tc := range []struct {
 		id         string
@@ -61,7 +59,6 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 		{"data-only-values", nonData, "ruk", RemoveUnknownKeysEmitter{}, false, func(_, js string) bool { return !strings.Contains(js, "f:v.f") }, nil},
 		{"mixed-index-signature-write", mixed, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return !strings.Contains(ts, "const _r: ") }, nil},
 		{"slow-constructor-compare", single, "vλs", ValidateStrictEmitter{}, false, func(_, js string) bool { return !strings.Contains(js, "v.constructor === Object") }, nil},
-		{"tuple-branded-string-members", branded, "vλl", ValidateEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, "(v as string)") }, nil},
 		{"typed-unique-items", uniqueSet, "vλl", ValidateEmitter{}, true, func(_, js string) bool { return !strings.Contains(js, "getPureFn(") }, nil},
 		{"typed-set-as-unknown", uniqueSet, "vλl", ValidateEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, "new Set<unknown>()") }, []string{"typed-unique-items"}},
 		{"typed-union-arms", union, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return strings.Contains(ts, "const _o: W_un") }, nil},

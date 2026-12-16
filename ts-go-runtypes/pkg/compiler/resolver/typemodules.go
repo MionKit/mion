@@ -71,7 +71,8 @@ func (printer *wirePrinter) printable(typeID string) bool {
 
 // addTypeModules adds t/<id>, w/<id> and c/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
 func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
-	printer := convert.NewTypeModulePrinter(resolve)
+	// tuple-branded-string-members: typed T_<id> modules print plain types, with no brand or metadata.
+	printer := convert.NewTypeModulePrinter(resolve, opts.Profile.BareTypeModules())
 	wires := &wirePrinter{resolve: resolve, text: typefunctions.NewCloneWireTypeGen(resolve, opts).Text,
 		moduleID: typeprint.WireModuleID, cache: map[string]wireResult{}}
 	compacts := &wirePrinter{resolve: resolve, text: typefunctions.NewCompactWireTypeGen(resolve, opts).Text,

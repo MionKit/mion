@@ -8,6 +8,9 @@ import (
 var _ typeprint.Generator = (*dataOnlyGen)(nil)
 
 func (g *dataOnlyGen) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	if g.ctx.bare {
+		return "", false, nil
+	}
 	return g.ctx.formatBrand(n)
 }
 
@@ -165,5 +168,8 @@ func (g *dataOnlyGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string
 }
 
 func (g *dataOnlyGen) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
+	if g.ctx.bare {
+		return base, nil
+	}
 	return g.ctx.metaText(n, base)
 }

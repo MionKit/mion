@@ -518,15 +518,10 @@ func (ctx *EmitContext) depValExpr(v string) string {
 	return v
 }
 
-// formatValExpr casts branded strings `as string` under typedInput so scriptc lowers `.length` without SC2020.
+// formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.
 func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) string {
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
-		// tuple-branded-string-members: a branded string member is read as a plain string.
-		cast := ""
-		if ctx.Profile().CastsBrandedStringReads() {
-			cast = ctx.walker.tsAnn(" as string")
-		}
-		return "(" + ctx.Vλl + cast + ")"
+		return "(" + ctx.Vλl + ctx.walker.tsAnn(" as string") + ")"
 	}
 	return ctx.Vλl
 }

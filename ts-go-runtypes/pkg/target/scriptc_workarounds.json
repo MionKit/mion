@@ -60,9 +60,9 @@
   {
     "id": "tuple-branded-string-members",
     "bug": 2,
-    "capability": "CastsBrandedStringReads",
+    "capability": "BareTypeModules",
     "scope": "typed",
-    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020).",
+    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020). Brands are type-level only, so typed T_<id> modules print plain base types: no format brand, no user metadata.",
     "sites": ["packages/run-types/test/features/scriptcStrictFastPath.test.ts"],
     "guide": "A string format with a tuple parameter (like `mockSamples`) has no string methods, and `.length` on an array property whose items hold one fails with `SC2020`."
   },

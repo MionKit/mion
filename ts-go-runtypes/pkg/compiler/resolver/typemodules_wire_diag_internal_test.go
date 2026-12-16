@@ -1,12 +1,15 @@
 package resolver
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // TestReportUnprintable: the error names the type, or its id when it has no name.
@@ -150,5 +153,39 @@ func TestAddTypeModules_UnprintableCompactFailsLoudly(t *testing.T) {
 	}
 	if graph[entrymodules.CompactTypeDeclKey("bad")] != nil || len(graph["aaaa_bad"].CompactTypeImports) != 0 {
 		t.Errorf("an unprintable compact type got a module or an import")
+	}
+}
+
+// TestAddTypeModules_BareWhileBug2IsOpen: typed T_ modules stay bare until tuple-branded-string-members is fixed.
+func TestAddTypeModules_BareWhileBug2IsOpen(t *testing.T) {
+	email := &reflection.RunType{ID: "email", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{
+		Name: "stringFormat", Params: map[string]any{"mockSamples": []any{"a"}}}}
+	meta := &reflection.RunType{ID: "meta", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "tag", IsSafeName: true, Optional: true, Child: &reflection.RunType{ID: "one", Kind: reflection.KindLiteral, Literal: 1.0}}}}
+	user := &reflection.RunType{ID: "user", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "email", IsSafeName: true, Child: email},
+		{Kind: reflection.KindPropertySignature, Name: "id", IsSafeName: true, Child: &reflection.RunType{ID: "id", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{meta}}},
+	}}
+	nodes := map[string]*reflection.RunType{"user": user, "email": email, "meta": meta}
+	resolve := func(id string) *reflection.RunType { return nodes[id] }
+	typeText := func(profile target.Profile) *entrymodules.Entry {
+		graph := entrymodules.Graph{}
+		graph.Add(&entrymodules.Entry{Key: "aaaa_user", Kind: entrymodules.KindTypeFn, FamilyTag: "vλl",
+			Args: []string{"function(v: T_user): boolean{return true}"}})
+		addTypeModules(graph, resolve, typefunctions.RenderOpts{Profile: profile})
+		return graph[entrymodules.TypeDeclKey("user")]
+	}
+	open := target.MustNew(constants.TargetScriptc, constants.EmitTS, true)
+	if bare := typeText(open); bare == nil || bare.TypeText != "{email: string; id: string}" || len(bare.FormatImports) != 0 {
+		t.Errorf("while bug 2 is open T_user is bare, got %+v", bare)
+	}
+	// A Node TS emit is a typed build too, so its T_ modules are bare as well.
+	node := target.MustNew(constants.TargetJS, constants.EmitTS, true)
+	if bare := typeText(node); bare == nil || bare.TypeText != "{email: string; id: string}" || len(bare.FormatImports) != 0 {
+		t.Errorf("a Node TS emit prints T_user bare too, got %+v", bare)
+	}
+	branded := typeText(open.WithFixed("tuple-branded-string-members"))
+	if branded == nil || !strings.Contains(branded.TypeText, "TF.String<{mockSamples: ['a']}>") || !strings.Contains(branded.TypeText, "id: string & T_meta") {
+		t.Errorf("once bug 2 is fixed T_user keeps its brands, got %+v", branded)
 	}
 }
