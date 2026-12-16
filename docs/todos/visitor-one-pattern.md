@@ -24,8 +24,11 @@ background worker.
 Pick one and name it: the **visitor**, written "visitor (giant switch)" in the rule so either word finds it. In
 this repo a visitor is one function with one big `switch` on the kind, simple kinds handled inside the `case`. It
 is never an interface with one method per kind (the textbook visitor, today's `Generator`). The rule says so in
-one line, because that textbook meaning is what an agent reaches for first. Function names stay as they are (they
-say what the walk does); the `//mion:visitor` label is what marks and finds them.
+one line, because that textbook meaning is what an agent reaches for first.
+
+Every visitor's name ends in `Visitor`, so "the validate visitor" finds `ValidateEmitter.EmitVisitor` with one
+search, no doc needed: `EmitVisitor` (every code family), `formatNoopVisitor`, `printVisitor`, `mockVisitor` in
+TS. No other function name ends in `Visitor` (types for tsgo syntax walks, like `ast.Visitor`, are out of scope).
 
 It is the kind `switch`. It was the original rule (Oct 2026: "one switch per walk, one arm per kind"), the 13
 code families already use it, it is the fastest (cheap checks: 9.1 against 11.6 ns per node for a method table in
@@ -59,13 +62,13 @@ The implementer plans the details. Fixed points:
 
 ### The pattern: a visitor (giant switch)
 
-- A walk is one function whose body is one `switch n.Kind`. It lists every kind, has no `default`, and a
-  trivial kind answers inline; a non-trivial one calls a named function (TS-style: `emitObjectValidate`,
-  `printUnion`). Return type is free per walk: a string today, a code node once generated code becomes a node
-  tree, a bool for checks.
+- A walk is one function named `...Visitor` whose body is one `switch n.Kind`. It lists every kind, has no
+  `default`, and a trivial kind answers inline; a non-trivial one calls a named function (TS-style:
+  `emitObjectValidate`, `printUnion`). Return type is free per walk: a string today, a code node once generated
+  code becomes a node tree, a bool for checks.
 
   ```go
-  func (e ValidateEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+  func (e ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
   	switch rt.Kind {
   	case reflection.KindString:
   		return RTCode{Code: "typeof " + ctx.Vλl + " === 'string'", Type: CodeE}
@@ -77,7 +80,10 @@ The implementer plans the details. Fixed points:
   }
   ```
 
-- A switch over a few kinds that is not a walk (`isObjectLikeKind`) stays as it is.
+- A switch over a few kinds that is not a walk (`isObjectLikeKind`) stays as it is, and its name does not end in
+  `Visitor`.
+- Each part renames the walks it moves to `...Visitor` (the `Emitter.Emit` method becomes `EmitVisitor`). A
+  rename is a pure rename: no other change in the same commit.
 - Every walk enters a node through a shared front door that resolves refs and guards cycles:
   `typefunctions.Walker` for code families, `typeprint.Print` for printers (its hooks stay, the 36-method
   `Generator` becomes one switch method per printer), one small `reflection` helper for checks.
@@ -138,8 +144,9 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## Done when
 
-- Every Go walk over kinds is one `switch` with every kind and no `default`; no walk dispatches twice or type
-  tests the emitter; the `Generator` interface and the `reflection` function tables are gone.
+- Every Go and TS walk over kinds is named `...Visitor` and is one `switch` with every kind and no `default`; no
+  walk dispatches twice or type tests the emitter; the `Generator` interface and the `reflection` function
+  tables are gone.
 - Every TS walk over kinds fails typecheck on a missing kind.
 - The `type T = T[]` crash is fixed and tested in every family, all three shapes.
 - Generated output byte-identical at every part, except that fix.

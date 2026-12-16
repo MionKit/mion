@@ -38,11 +38,11 @@ Known bugs the new tests will hit (more may surface; each gets fixed in the part
 
 The implementer plans the details. Fixed points:
 
-- A visitor's label names its row test:
+- A visitor (named `...Visitor`) carries a label naming its row test:
 
   ```go
   //mion:visitor TestValidate_EveryKindHasARow
-  func (e ValidateEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+  func (e ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
   ```
 
 ### The contract test
@@ -51,6 +51,8 @@ One shared helper, called from a test in each package that has walks, standard l
 (`go/parser`, `go/ast.ParseDirective`). A prototype of about 150 lines caught each break on purpose. It fails when:
 
 - a `switch` on a kind sits in a function with neither label;
+- a function named `...Visitor` has no `visitor` label, or a `visitor` label sits on a function not named
+  `...Visitor`;
 - a `visitor` switch misses a kind or has a `default` (kinds read from `reflection`, so a new kind needs no edit);
 - a `visitor` names a row test that does not exist or never calls it;
 - an `..._EveryKindHasARow` test is named by no `visitor` (both directions, like
