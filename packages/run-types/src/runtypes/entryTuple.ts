@@ -604,22 +604,24 @@ function wireBundleRelations(utils: RTUtils, bundle: unknown): void { // scriptc
       const value = relAt(relRow, slot);
       if (value === undefined) continue;
       // Named, as a computed key makes every scriptc class method dynamic (computed-write-class-dispatch).
-      // Case N is RUN_TYPE_REL_KEYS slot N; each cast sits in its own case because scriptc checks it at runtime.
-      switch (slot) {
-        case 0: runType.child = resolve(value) as RunType; break;
-        case 1: runType.children = (value as readonly unknown[]).map(resolve) as RunType[]; break;
-        case 2: runType.index = resolve(value) as RunType; break;
-        case 3: runType.return = resolve(value) as RunType; break;
-        case 4: runType.indexType = resolve(value) as RunType; break;
-        case 5: runType.parameters = (value as readonly unknown[]).map(resolve) as RunType[]; break;
-        case 6: runType.safeUnionChildren = (value as readonly unknown[]).map(resolve) as RunType[]; break;
-        case 7: runType.unionDiscriminators = (value as readonly unknown[]).map(resolve); break;
-        case 8: runType.typeMeta = (value as readonly unknown[]).map(resolve); break;
-        case 9: runType.typeArguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
-        case 10: runType.arguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
-        case 11: runType.extendsArguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
-        case 12: runType.implements = (value as readonly unknown[]).map(resolve) as RunType[]; break;
-        case 13: runType.extends = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+      // Each cast sits in its own case because scriptc checks it at runtime.
+      const key = RUN_TYPE_REL_KEYS[slot];
+      switch (key) {
+        case 'child': runType.child = resolve(value) as RunType; break;
+        case 'children': runType.children = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 'index': runType.index = resolve(value) as RunType; break;
+        case 'return': runType.return = resolve(value) as RunType; break;
+        case 'indexType': runType.indexType = resolve(value) as RunType; break;
+        case 'parameters': runType.parameters = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 'safeUnionChildren': runType.safeUnionChildren = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 'unionDiscriminators': runType.unionDiscriminators = (value as readonly unknown[]).map(resolve); break;
+        case 'typeMeta': runType.typeMeta = (value as readonly unknown[]).map(resolve); break;
+        case 'typeArguments': runType.typeArguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 'arguments': runType.arguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 'extendsArguments': runType.extendsArguments = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 'implements': runType.implements = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        case 'extends': runType.extends = (value as readonly unknown[]).map(resolve) as RunType[]; break;
+        default: { const unhandled: never = key; throw new Error(`unknown relation slot ${String(unhandled)}`); }
       }
     }
   }
@@ -738,7 +740,7 @@ function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType {
     jsonMaxBytes: record.jsonMaxBytes,
     absent: record.absent,
     fixedWire: record.fixedWire,
-  };
+  } satisfies Record<keyof RunTypeRowRecord | RunTypeRelKey | 'classType', unknown>;
 }
 
 // A per-node module (allModules). Re-registration is skipped so a footer-patched entry is never reset.
