@@ -225,6 +225,7 @@ export function isClassSerializerRegistered(cls: AnyClass): boolean {
 }
 
 /** Bare instance for a class decode with no `deserialize`; the emitted body then writes each declared prop by name. */
+// Marked for scriptc: it builds a class picked at runtime and reads any error class, both untyped by nature.
 // oxfmt-ignore
 export function newClassInstance(entry: ClassSerializerEntry): object { // scriptc-allow SC6107
   try {
@@ -236,7 +237,8 @@ export function newClassInstance(entry: ClassSerializerEntry): object { // scrip
       `[data-class-constructor-failed] Cannot reconstruct class "${name}": the automatic \`new ${name}()\` failed, ` +
         `so its constructor needs arguments. Register a \`deserialize\` handler: ` +
         `registerClassSerializer(${name}, {deserialize: (data) => new ${name}(/* … */)}). ` +
-        `Original error: ${original}`
+        `Original error: ${original}`,
+      {cause: err}
     );
   }
 }
