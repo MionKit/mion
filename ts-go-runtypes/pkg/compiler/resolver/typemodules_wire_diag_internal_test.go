@@ -179,7 +179,7 @@ func TestAddTypeModules_BareWhileBug2IsOpen(t *testing.T) {
 	if bare := typeText(open); bare == nil || bare.TypeText != "{email: string; id: string}" || len(bare.FormatImports) != 0 {
 		t.Errorf("while bug 2 is open T_user is bare, got %+v", bare)
 	}
-	// A Node TS emit is a typed build too, so its T_ modules are bare as well.
+	// A Node TS emit is a typed build too.
 	node := target.MustNew(constants.TargetJS, constants.EmitTS, true)
 	if bare := typeText(node); bare == nil || bare.TypeText != "{email: string; id: string}" || len(bare.FormatImports) != 0 {
 		t.Errorf("a Node TS emit prints T_user bare too, got %+v", bare)
