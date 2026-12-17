@@ -462,9 +462,8 @@ func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool
 	return atomicExtraProofRecursive(resolved, ctx, make(map[string]struct{}))
 }
 
-// atomicExtraProofRecursive answers false for a node already on the path: `type T = T[]` reaches itself through
-// arrays and tuples only, and the dispatch it then keeps is the safe answer. Path-scoped, so a repeated sibling
-// (`[string[], string[]]`) still answers true.
+// atomicExtraProofRecursive answers false on a cycle like `type T = T[]`, which keeps the dispatch: the safe answer.
+// The guard is path-scoped, so a repeated sibling (`[string[], string[]]`) still answers true.
 func atomicExtraProofRecursive(resolved *reflection.RunType, ctx *EmitContext, onPath map[string]struct{}) bool {
 	if resolved.ID != "" {
 		if _, seen := onPath[resolved.ID]; seen {
