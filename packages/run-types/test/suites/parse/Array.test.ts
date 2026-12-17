@@ -7,6 +7,8 @@ import {assertParseMatchesOracle, createReferenceParse, expectValidationError} f
 type BoundedUniqueNums = TF.FormattedArray<number[], {minItems: 1; maxItems: 3; uniqueItems: true}>;
 type ContainsBigInt = TF.FormattedArray<unknown[], {contains: bigint; minContains: 1; maxContains: 2}>;
 type ContainsGtTen = TF.FormattedArray<number[], {contains: TF.Number<{gt: 10}>; minContains: 1}>;
+type ShortKeysObj = TF.FormattedObject<object, {propertyNames: TF.String<{maxLength: 1}>}>;
+type ContainsShortKeys = TF.FormattedArray<unknown[], {contains: ShortKeysObj; minContains: 2}>;
 
 describe('parse phase 2: arrays (paired static and reflection)', () => {
   it('resolves static and reflection forms to the same run-type id and compiled fn', () => {
@@ -137,5 +139,31 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
     expect(parseBig([1n, 'a'])).toEqual([1n, 'a']);
     expectValidationError(parseBig, ['a', 'b'], 'array');
     expectValidationError(parseBig, [1n, 2n, 3n], 'array');
+  });
+
+  it('contains counts only items passing the key checks (static and reflection)', () => {
+    const inputs = [
+      [{a: 1}, {b: 2}],
+      [{a: 1}, {bb: 2}],
+      [{aa: 1}, {bb: 2}, 3],
+    ];
+    const parse = createParseFn<ContainsShortKeys>();
+    const oracle = createReferenceParse<ContainsShortKeys>(
+      createRestoreFromJsonFn<ContainsShortKeys>(),
+      createValidateFn<ContainsShortKeys>()
+    );
+    for (const input of inputs) {
+      assertParseMatchesOracle(parse, oracle, input);
+    }
+    expect(parse([{a: 1}, {b: 2}])).toEqual([{a: 1}, {b: 2}]);
+    expectValidationError(parse, [{a: 1}, {bb: 2}], 'array');
+
+    const sample = [{a: 1}, {b: 2}] as ContainsShortKeys;
+    const parseRefl = createParseFn(sample);
+    const oracleRefl = createReferenceParse<ContainsShortKeys>(createRestoreFromJsonFn(sample), createValidateFn(sample));
+    for (const input of inputs) {
+      assertParseMatchesOracle(parseRefl, oracleRefl, input);
+    }
+    expectValidationError(parseRefl, [{aa: 1}, {bb: 2}, 3], 'array');
   });
 });
