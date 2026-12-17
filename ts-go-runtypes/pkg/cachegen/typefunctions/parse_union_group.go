@@ -401,11 +401,11 @@ func postConstraintPredicateVisitor(rt *reflection.RunType, ctx *EmitContext, ta
 		reflection.KindPropertySignature,
 		reflection.KindMethodSignature,
 		reflection.KindInfer,
-		reflection.KindCallSignature:
-		return "", false
-	default:
+		reflection.KindCallSignature,
+		reflection.KindRef:
 		return "", false
 	}
+	panic("unreachable")
 }
 
 func emitObjectPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targetExpr string) (string, bool) {
