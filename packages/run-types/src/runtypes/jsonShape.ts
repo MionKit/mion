@@ -349,7 +349,7 @@ type JSONShapeIndexReading<T, Other, Depth extends number, O> =
 
 type JSONShapeMergedArm<O> = {m: 'merged'; k: 'o'; r: JSONShapeRaw<O>; id: 'merged'};
 
-/** A member read as a named class (jsonKindsOf): any JSON kind but null, decoded as its own class. **/
+/** A member read as a named class (jsonKindsVisitor): any JSON kind but null, decoded as its own class. **/
 type JSONShapeClassArm<M> = {m: ['class', M]; k: 's' | 'n' | 'b' | 'a' | 'o'; r: 'non'; id: ['class', M]};
 
 /** Two or more object members may mix both readings: a class beside the merged arm can pair it. **/

@@ -99,7 +99,7 @@ func requiredReadAccessor(v string, accessor string, prop *reflection.RunType, c
 	if ctx.walker == nil || !ctx.walker.mergedViews[v] {
 		return accessor
 	}
-	if jsonKindsOf(prop, ctx, ctx.wireForm())&jsonNull != 0 {
+	if jsonKindsVisitor(prop, ctx, ctx.wireForm())&jsonNull != 0 {
 		if ref := wireTypeRefOf(prop, ctx); ref != "" {
 			return accessor + ctx.walker.tsAnn(" as "+ref)
 		}

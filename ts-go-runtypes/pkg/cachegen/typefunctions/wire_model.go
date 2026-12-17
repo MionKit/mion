@@ -139,9 +139,9 @@ const (
 	jsonEveryKind = jsonString | jsonNumber | jsonBoolean | jsonNull | jsonArray | jsonObject
 )
 
-// jsonKindsOf maps rt's wire shape to the JSON kinds it can write in the given form.
+// jsonKindsVisitor maps rt's wire shape to the JSON kinds it can write in the given form.
 // A named user class can be any kind but null: a registration the build can't see writes what its serialize returns.
-func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
+func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return 0
@@ -174,7 +174,7 @@ func jsonKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKi
 		}
 		return unionKindsOf(rt, ctx, form)
 	case wireMember:
-		return jsonKindsOf(rt.Child, ctx, form)
+		return jsonKindsVisitor(rt.Child, ctx, form)
 	}
 	// wireNever, wireNonData, wireNone: never written.
 	return 0
