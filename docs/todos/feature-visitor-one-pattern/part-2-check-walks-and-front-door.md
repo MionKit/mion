@@ -95,6 +95,18 @@ designs it and adds it with its callers.
   decide whether a verdict may be memoized, and `visitChildren` keys its memo by `(id, level)` and feeds
   `MorePaths`: neither is a plain node → answer check, and `ValueNonData` feeds every emitter. They stay.
 
+## Todo check (against `af97672`)
+
+- Only part 1 (#823) touched the area since this plan: in `tf/` it changed test files only (kind loops stop at
+  `reflection.NumKinds`). Every `tf/` source line cited here still matches.
+- `NonDataOf` now lists every kind with the same answers: the `sharedValueSlot` mapping in step 3 holds.
+- Part 1 already wrote the pre-answer half of the front-door line in `ts-go-runtypes/AGENTS.md` (Docs).
+- Plan review rules: a `Child == nil` / `resolved == nil` check at a call site stays ahead of `Visit` with its
+  answer; walk state is a pointer, `Visitor` / `Known` bound after construction; a `KeepSeen: false` walk unmarks
+  only its own mark; every wrapper reads its memo before building a walk; `Known` runs on ID-less nodes too
+  (memo part gated on the ID). A throwaway fact-diff gate (every `factsStore` write plus `acceptsNull` and
+  `atomicMemberExtraProof` answers, base vs branch) runs beside the byte gate; it is not committed.
+
 ## Plan
 
 ### Shared rules for every walk here
@@ -364,7 +376,7 @@ Every existing test keeps every row; only how it reaches its walk changes:
 - `tf/absent_marker_test.go:11` (`encodedWireClasses` loses its map argument); `:98`
   `TestCompactWireClasses_EveryKindHasARow` keeps its rows.
 - `tf/plain_call_gate_test.go:139,161`: unchanged (wrappers keep their names).
-- `tf/wire_model_test.go:202,231,314` call `jsonKindsVisitor`; `:12` `TestWireShapeOf_EveryKindHasARow` and
+- `tf/wire_model_test.go:194,223,306` call `jsonKindsVisitor`; `:12` `TestWireShapeOf_EveryKindHasARow` and
   `:172` `TestJsonKindsOf_EveryKindHasARow` keep their rows.
 - `tf/parse_recursive_test.go:395` calls `childPositionVisitor`; `:327` keeps its rows.
 - `tf/parse_union_test.go:870` (through `baseShapeKey`, unchanged); `tf/union_flat_compact_test.go:261` builds
@@ -395,14 +407,14 @@ Every existing test keeps every row; only how it reaches its walk changes:
 
 Agent docs only, no site page (the walk pattern is internal):
 
-- `ts-go-runtypes/AGENTS.md`: the rule's front-door line (part 1: "Each node enters through the walk's front door
-  (resolves refs, guards cycles): `typefunctions.Walker` (code families), `typeprint.Print` (printers).") gains
-  `reflection.CheckWalk` (checks) and "a pre-answer over the whole subtree (non-data, memo) asked by the front
-  door is not a kind dispatch" (owner decision).
+- `ts-go-runtypes/AGENTS.md`: the rule's front-door line (part 1 already says it may pre-answer the whole subtree
+  and never dispatches on kind before the switch) gains `reflection.CheckWalk` (checks).
   Keep the line count: the file is at the 100-line limit (`scripts/ci/check-tree.mjs:190`).
 - `pkg/reflection/AGENTS.md`, "One walk per side": one line beside `WalkGraph`: a kind-aware check over a graph
   is a visitor entered through `CheckWalk` ([checkwalk.go](checkwalk.go)), which resolves refs, guards cycles and
-  asks the pre-answers (non-data, memo).
+  asks the pre-answers (non-data, memo). The "Three exceptions" bullet on the typefunctions predicates
+  points to it, and so does `WalkGraph`'s doc comment (`reflection/walk.go`), which today only says they are not
+  candidates.
 - `.agents/skills/add-diagnostic/SKILL.md:73`: `extraProofRecursive` → `extraProofVisitor`; `:76` "the
   `NonDataOf` guard at the top" → "the non-data pre-answer in the walk's front door (`CheckWalk`)".
 
