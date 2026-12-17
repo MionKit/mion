@@ -40,7 +40,8 @@ created: 2026-07-22 # absolute date (today): conventional
 ## The arc
 
 1. **Capture** the idea + the *why*. Not a restatement: if terse ("dedup the union guard"), draw out why + constraints.
-   Short: you record a request, not solve it.
+   You record a request, not solve it, but the implementer starts with fresh context: the todo is all it gets.
+   Everything this conversation settled goes in `## Context` ([write.md](write.md#context)), none of it left out.
    Check `docs/todos/`, `docs/done/`, `docs/maybe/` for the same topic. Match → surface it, never file a duplicate
    (user may reopen or extend it).
 2. **Classify** `type` and `size` ([sizes.md](sizes.md)) yourself (type usually obvious).
@@ -58,6 +59,8 @@ created: 2026-07-22 # absolute date (today): conventional
 4. **Investigate** to the matching depth. Detail → [investigate.md](investigate.md).
 5. **Present** the exact todo (frontmatter + body) with the approval workflow in [the tool mapping](../TOOLS.md).
    User may amend type, spec choice, direction, wording. Fold edits in, re-present. No file before approval.
+   Before presenting, re-read the conversation: each decision, constraint, rejected option and explanation the
+   user gave is in the todo. Missing one → add it first.
 6. **Write** `docs/todos/<slug>.md` (a feature: `feature-<slug>/feature.md` in it), header + body.
    Detail + templates → [write.md](write.md).
    Close: tell the user where it is filed; they can pick it up any time with `implement-todo`

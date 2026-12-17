@@ -23,14 +23,31 @@ Body, sized to `spec`. Every body opens with `## Size`: one line, why this size 
 A `feature` umbrella (`feature-<slug>/feature.md`, [sizes.md](sizes.md#feature)) adds `## Parts`: one line per part.
 
 
-- **Guidelines**, lean:
+- **Guidelines**, lean on investigation, never on context:
   - `## Intent`: what and why.
+  - `## Context`: below.
   - `## Direction`: rough approach + verified pointers/constraints; say plainly the implementer plans the details.
   - `## Docs`: the page, "existing section <title>" or "new section" (or "none, because …"), + fixed last line below.
   - `## Done when`: rough acceptance bar, ending with the simplification pass.
 - **Full plan**: shape every full-plan spec in `docs/todos/` follows (open one with `spec: full-plan` to see it):
-  - `## Problem`, `## Plan` (or `## Fix direction`) with `file:line` pointers, `## Tests`, `## Docs`,
-    `## Fuzzing` (if a feature), `## Out of scope`, `## Done when`.
+  - `## Problem`, `## Context` (below), `## Plan` (or `## Fix direction`) with `file:line` pointers, `## Tests`,
+    `## Docs`, `## Fuzzing` (if a feature), `## Out of scope`, `## Done when`.
+
+## Context
+
+The implementer, a plan reviewer or a child session reads only the todo. Whatever was discussed and is not
+written here is lost. Both shapes carry `## Context`, as long as it needs to be:
+
+- How the involved code works today, as explained or found in the conversation: the model, the flow, the names.
+- Architecture decisions taken with the user, each with its reason. A rule the user stated → their words, quoted.
+- Options considered and rejected, each with why, so the implementer does not propose them again.
+- Constraints and preferences: what must not change, order, compatibility, style, scope the user drew.
+- Open questions the user left open, marked as open, never answered for them.
+
+No conversation behind the todo (a finding, a quick note) → what you verified, and "no prior discussion".
+Points only, no narrative of who said what when. Never cite another todo (Never in [SKILL.md](SKILL.md)).
+
+## Docs section
 
 Every `## Docs` section, both shapes, ends with this step, word for word (line break optional):
 
