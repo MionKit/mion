@@ -13,8 +13,8 @@ Part 2 of the `feature-visitor-one-pattern` umbrella (`feature.md` in this folde
 ## Size
 
 `complex`: one PR in one area (`cachegen/typefunctions` + one new file in `reflection`), but it adds a shared
-abstraction, `reflection.CheckWalk` (the check front door), and moves 16 walks and 4 kind classifiers onto the
-visitor shape with generated output byte-identical.
+abstraction, `reflection.CheckWalk` (the check front door), and moves 16 walks onto the visitor shape and makes 14
+one-node helpers list every kind, with generated output byte-identical.
 
 ## Problem
 
@@ -30,8 +30,8 @@ value's JSON be `null`?"). In `cachegen/typefunctions` each one is a hand-writte
   (`removeUnknownKeysNoopRecursive`), `isNamedUserClass` before the switch (`jsonKindsOf`), and a fallback to a
   second walk after it (`atomicExtraProofRecursive`).
 
-Four kind classifiers the walks lean on (`wireShapeOf`, `rawJsonKinds`, `rtTypeName`, `leafKindLabel`) end the
-same way, and two of them test kinds before their switch.
+Fourteen one-node helpers (they look at one node and never visit children) end the same way: a fallback that
+answers for kinds they never name. Four of them test kinds before their switch.
 
 Preconditions: part 1 has merged (the rule in `ts-go-runtypes/AGENTS.md` names the visitor (giant switch) and
 its front doors; `reflection` has its first visitors). Part 1 does not add the check front door: this part
@@ -54,7 +54,10 @@ designs it and adds it with its callers.
   part's front door.
 - Seam with part 3, agreed through the coordinator: part 2 takes every `tf/` walk or kind classifier reached
   outside `Emit` that answers a question (bool, bitset, key, label, shape): the walks below plus
-  `baseShapeKeyWalk`, `wireShapeOf`, `rawJsonKinds`, `encodedWireClasses`, `rtTypeName`, `leafKindLabel`.
+  `baseShapeKeyWalk`, `wireShapeOf`, `rawJsonKinds`, `encodedWireClasses`, `rtTypeName`, `leafKindLabel`, and
+  the other question-answering one-node helpers of step 6 (`canMutateInPlace` included, though it sits in
+  `parse_union.go`: it answers a yes/no and writes no JS). Part 3a owns `isInlinableLeafValidateKind` and
+  `baseKindGuard`, and keeps `refusesAllSkipped` and `structuralWrapperName` as they are.
   Part 3 (3a/3b code families, 3c typed-wire visitors) takes every walk that writes JS: each `Emit`,
   `emitKindDefault` (validate, validationErrors), `emitParseKind`, `emitChildPostConstraintPredicate`,
   `directBaseWireGuard`, `atomicWirePreGuard`, `uniqueKeyGen.key`, and the typed-wire walks.
@@ -67,7 +70,8 @@ designs it and adds it with its callers.
 - **The non-data verdict and the memo are pre-answers of the front door (`Known`), not cases.**
   `isStrippedUnionMember` reads `reflection.ValueNonData`, a whole-value verdict that depends on the subtree
   (an array of functions, an all-skipped object), so it cannot be split per kind; like the memo, it is a fact
-  decided once elsewhere. It stays a single call before the switch, owned by the front door. Open question 1.
+  decided once elsewhere. It stays a single call before the switch, owned by the front door. Owner decision
+  (umbrella): a front-door pre-answer over the whole subtree is not a kind dispatch.
 - **A per-kind non-data test moves into its cases.** `sharedValueSlot` reads `reflection.NonDataOf`, which is
   decided by kind (plus a union's members and an object's call signature), so it maps onto cases.
   `isNamedUserClass` is a plain kind test: into its cases.
@@ -75,10 +79,11 @@ designs it and adds it with its callers.
   (switches on `wireShape`, carries `form`, needs no guard, a union re-entry reads `ctx.unionKindsInProgress`),
   `eachChildPosition` (void: yields child positions to `computeEdges`, whose path guard + `leadsToCircular` prune
   stay), `baseShapeKeyWalk` (carries `isRoot` per call, pointer-keyed path guard; moving it to an ID key is a
-  behaviour question, not a move). Open question 2.
-- **Classifiers are not walks**: they keep their names (no `Visitor` suffix) but list every kind and `KindRef`
+  behaviour question, not a move). Owner decision (umbrella): they keep their own guard; moving them onto the
+  shared pattern is not this part's work.
+- **One-node helpers are not walks**: they keep their names (no `Visitor` suffix) but list every kind and `KindRef`
   with the answer the fallback gave, `panic("unreachable")` after, no test before the switch. `KindRef` is
-  listed in a classifier because it has no front door and a caller may pass an unresolved node; a visitor behind
+  listed in a one-node helper because it has no front door and a caller may pass an unresolved node; a visitor behind
   `CheckWalk` never sees one, so it lists no `KindRef`.
 - **Rejected:** merging `atomicExtraProofRecursive` into `extraProofRecursive` behind an option. They answer
   different questions (strip work vs share by reference), the atomic one has no memo, no non-data check and a path
@@ -100,8 +105,9 @@ designs it and adds it with its callers.
   `func(*RunType, *EmitContext) bool`) do not move.
 - Body: one `switch rt.Kind` listing all 36 kinds, no `default`, every `case` ends in a `return`,
   `panic("unreachable")` after the switch. `eachChildPosition`'s visitor is void: bare `return`s, same panic.
-- Each kind the fallback absorbed gets a `case` (grouped by answer) returning exactly that answer, right or
-  wrong. Wrong answers are for the visitor contract test todo.
+- Each kind the fallback absorbed is listed in a `case` returning exactly that answer, right or wrong. Kinds with
+  the same answer share one `case` line (owner decision, umbrella). Wrong answers are for the visitor contract
+  test todo.
 - A `case` whose loop falls out of the switch today gets an explicit trailing `return <old bottom value>`
   (listed per walk).
 - Case bodies move verbatim; only the recursive calls change (`walk.check.Visit(child)`), and the `visited`
@@ -255,7 +261,7 @@ shared subtrees and could move a greatest-fixpoint answer.
   fall out: add `return false`. `canReadAsPair`'s Array case and `tupleCanReadAsPair` `:71` keep calling the
   `mayBeNumber` wrapper (a fresh walk, as today).
 
-### Step 6: walks that keep their own guard, and the classifiers
+### Step 6: walks that keep their own guard, and the one-node helpers
 
 - `jsonKindsOf` `tf/wire_model.go:144` → `jsonKindsVisitor`. Its switch is on `wireShapeOf(rt, ctx)` and lists
   all 13 `wireShape` values. The pre-switch `isNamedUserClass(rt)` `:149` moves into the cases a named user class
@@ -273,7 +279,9 @@ shared subtrees and could move a greatest-fixpoint answer.
   the `default` `:126-127` (only a resolved node reaches the switch, `:49-54`), add the panic. Its pre-switch
   refusals `:55` test node flags, not kinds: they stay. Helpers keep their names (`baseShapeKeyClass` `:172`
   keeps its subkind `default`). Entry `baseShapeKey` `:41` unchanged.
-- Classifiers (not walks, names unchanged, `KindRef` listed with the old answer):
+- One-node helpers (owner decision, umbrella): a helper that looks at one node and whose fallback answers for
+  kinds it never names lists every kind (shared `case` lines, `KindRef` with the old answer, `panic("unreachable")`
+  after) and keeps its name. A nil check before the switch is not a kind test: it stays.
   - `wireShapeOf` `tf/wire_model.go:55`: Intersection, TypeParameter, EnumMember, Rest, Infer, `KindRef` →
     `wireNone` (today's bottom return `:94`). Reword its comment `:54` ("the one visitor over every kind") to
     "classifier": "visitor" now names walks only.
@@ -292,22 +300,59 @@ shared subtrees and could move a greatest-fixpoint answer.
     Unknown, Void, Object, String, Number, Boolean, BigInt, Null, Undefined, TemplateLiteral, Property, Parameter,
     TypeParameter, Enum, Intersection, Array, Tuple, TupleMember, EnumMember, Rest, IndexSignature,
     PropertySignature, Infer (+ ObjectLiteral / Union when not a function).
+  - `jsonWireSupports` `tf/json_shared.go:16`: Parameter, TypeParameter, EnumMember, Rest, Infer, `KindRef` →
+    false (`:63`).
+  - `validationSupports` `tf/validate.go:45`: Parameter, TypeParameter, Intersection, EnumMember, Rest, Infer,
+    `KindRef` → false (`:94`).
+  - `unknownKeysSupports` `tf/unknownkeys_shared.go:378`: Parameter, TypeParameter, EnumMember, Rest, Infer,
+    `KindRef` → false.
+  - `isNoopForPrepareJsonSafe` `tf/noop_types.go:395`: 23 kinds + `KindRef` → false (`:420`): Never, Void, Symbol,
+    BigInt, Undefined, Regexp, Property, Method, Function, Parameter, Promise, Class, TypeParameter, Union,
+    TupleMember, EnumMember, Rest, ObjectLiteral, IndexSignature, PropertySignature, MethodSignature, Infer,
+    CallSignature.
+  - `canMutateInPlace` `tf/parse_union.go:304`: delete `default: return true` (`:317-318`); 22 kinds + `KindRef` →
+    true: Object, Symbol, Regexp, Property, Method, Function, Parameter, Promise, TypeParameter, Union,
+    Intersection, Array, Tuple, TupleMember, EnumMember, Rest, ObjectLiteral, IndexSignature, PropertySignature,
+    MethodSignature, Infer, CallSignature.
+  - `DefaultIsRTInlined` `tf/inlining.go:41` (switch `:51`): the 31 other kinds + `KindRef` →
+    `ctx.RT.TypeName == "" || reflection.FamilyOf(ctx.RT.Kind) != reflection.FamilyCollection` (today's tail
+    `:62-65`, negated exactly). The `IsCircular` / `InlineAllInternal` checks before the switch are not kind tests.
+  - `memberIsOptional` `tf/validate.go:1109`: every kind but IndexSignature (false), plus `KindRef`, →
+    `rt.Optional` on one line (today Property / PropertySignature and the fallback `:1119` give the same).
+  - `decodeClassOf` `tf/wire_model.go:272`: its switch on `wireShapeOf` lists all 13 shapes; the `wireText` case
+    keeps its bigint / class tests and ends in an explicit `return "member:" + rt.ID`; the other 11 shapes →
+    `"member:" + rt.ID` (`:294`). The pre-switch `isNamedUserClass` `:277` moves into the `wireObject` and
+    `wireNonData` cases (the only shapes a named user class gets), after `decodesRaw`. Same answers: a named user
+    class is never JSON-compatible (`tf/json_compat.go:159`), so `decodesRaw` answers false for it before reaching
+    `compactFromJsonNoop`; the one new effect is `isJsonCompatible`'s memo store for that class, the same verdict
+    any later caller computes.
+  - `nonDataTypeLabel` `tf/union_strip.go:167` (the owner's earlier "leave it" predates the one-node rule: its
+    fallback answers `TypeName` or `"value"` for kinds it never names). One `switch node.Kind`; the pre-switch
+    `NonDataOf` switch `:171-178` and the `TypeName` test `:185` move into the cases, in today's order:
+    Function, Method, MethodSignature, CallSignature → `"function"`; Symbol → `"symbol"`; Never → `"never"`;
+    Promise → `"Promise"`; Regexp → `"RegExp"`; Literal → `"symbol"` for a symbol literal; ObjectLiteral and
+    Union → the `NonDataOf` label when it is function / symbol / never; then every case: `TypeName` if set, else
+    `"object"` (ObjectLiteral), `"union"`, `"array"`, `"tuple"`, Map / Set / `"class"` (Class subkinds), `"value"`
+    (the other 26 kinds + `KindRef`). The nil check stays.
+  - `indexSignatureText` `tf/union_strip.go:262`: String → `"[key: string]"`, Number → `"[key: number]"`, the other
+    34 kinds + `KindRef` → `"[key]"`. A nil index keeps answering `"[key]"` before the switch.
 
 ### Not walks, stay as they are
 
-Non-recursive classifiers over a few kinds (`isNoopForPrepareJsonSafe`, `isNoopForValidate`,
-`isNoopForValidationErrors`, `decodeClassOf`, `jsonWireSupports`, `canMutateInPlace`, `unionMemberBearsKeys`,
-`hasMixedIndexSigObject`, `refusesAllSkipped`, `DefaultIsRTInlined`, `nonDataTypeLabel` and `indexSignatureText`
-in `tf/union_strip.go`); `jsonStringifyLeaks` (`tf/json_prepare.go:242`: recurses only through union members and
-takes its per-kind answer from `NonDataOf`); kind-blind `WalkGraph` callbacks that test one kind (`EncoderOnly`,
-`reachesSpreadTuple`, `unionMayReachItself`, `hasAnyParsePostConstraints`).
+Plain few-kinds yes/no tests (no answer hidden in a fallback): `isNoopForValidate`, `isNoopForValidationErrors`,
+`unionMemberBearsKeys`, `hasMixedIndexSigObject`, `FormatTransformEmitter.Supports`, `isObjectLikeKind`,
+`isMethodMember`. `jsonStringifyLeaks` (`tf/json_prepare.go:242`): its only kind test is a plain union test, and
+every other kind's answer is `reflection.NonDataOf`'s verdict, decided in `reflection` (part 1's area).
+Kind-blind `WalkGraph` callbacks that test one kind (`EncoderOnly`, `reachesSpreadTuple`, `unionMayReachItself`,
+`hasAnyParsePostConstraints`). Part 3a's: `refusesAllSkipped`, `structuralWrapperName`,
+`isInlinableLeafValidateKind`, `baseKindGuard`.
 
 ### Build order
 
 1. `reflection/checkwalk.go` + its test.
 2. Renames (step 2), one commit per file.
 3. One commit per group, riskiest first so the gate speaks early: noop predicates (step 3), compat + extra-proof
-   (step 4), smaller checks (step 5), own-guard walks + classifiers (step 6). After each, `go test` green; the
+   (step 4), smaller checks (step 5), own-guard walks + one-node helpers (step 6). After each, `go test` green; the
    byte-identical gate after steps 3 and 4 and at the end.
 4. The comment fixes, the agent docs (Docs), the simplify-comments pass.
 
@@ -327,6 +372,9 @@ Every existing test keeps every row; only how it reaches its walk changes:
   shapes through every family keep passing); `tf/noop_types_test.go`, `tf/json_compat_test.go`,
   `tf/json_compat_ref_test.go`, `tf/callable_interface_dataonly_test.go:144,147` (`leafKindLabel`, both rows),
   `tf/json_prepare_clone_literal_test.go`, `tf/json_tuple_wire_test.go`: unchanged entry points.
+- The one-node helpers keep their names and signatures, so their tests (`tf/wire_model_test.go:254`
+  `decodeClassOf`, `tf/noop_types_test.go:204` `isNoopForPrepareJsonSafe`, the `Supports` and label tests) run
+  unchanged.
 - The rest of the umbrella's row-test list (`nondata_agreement_test.go:133`, `unique_key_test.go:159`,
   `json_wire_type_test.go:46,243`, `typed_wire_test.go:21`, the `reflection`, `cmd/code-digest`, `apitypes`,
   `routerrules` ones) is untouched and stays green.
@@ -349,8 +397,8 @@ Agent docs only, no site page (the walk pattern is internal):
 
 - `ts-go-runtypes/AGENTS.md`: the rule's front-door line (part 1: "Each node enters through the walk's front door
   (resolves refs, guards cycles): `typefunctions.Walker` (code families), `typeprint.Print` (printers).") gains
-  `reflection.CheckWalk` (checks) and, if open question 1 is answered as recommended, "a pre-answer (non-data,
-  memo) asked by the front door is not a kind dispatch".
+  `reflection.CheckWalk` (checks) and "a pre-answer over the whole subtree (non-data, memo) asked by the front
+  door is not a kind dispatch" (owner decision).
   Keep the line count: the file is at the 100-line limit (`scripts/ci/check-tree.mjs:190`).
 - `pkg/reflection/AGENTS.md`, "One walk per side": one line beside `WalkGraph`: a kind-aware check over a graph
   is a visitor entered through `CheckWalk` ([checkwalk.go](checkwalk.go)), which resolves refs, guards cycles and
@@ -372,11 +420,13 @@ this change touched, review its report against the code, and commit it as its ow
 - The typed-wire parse / restore walks (`emitTypedWireParseKind`, `emitTypedWireRestore`,
   `emitTypedWireClassParse`): part 3c. This part only renames their `jsonKindsOf` calls (`tf/typed_wire.go:71`,
   `tf/typed_wire_union.go:102`).
-- The W_ / compact wire-type printers and `json_schema_doc.go` in `tf/` (`typeprint` generators, e.g.
-  `wireNativeClassText`): part 4.
-- Merging `atomicExtraProofVisitor` into `extraProofVisitor`; moving the own-guard walks onto `CheckWalk`; an ID
-  key for `baseShapeKeyVisitor`: behaviour changes, not moves (see Decisions).
-- `reflection.ValueNonData` / `NonDataPositions` (part 1); TS walks (part 5); new row tests and `//mion:visitor`
+- The W_ and compact wire-type printers in `tf/` (`json_wire_type.go`, `json_compact_wire_type.go`: `typeprint`
+  generators, e.g. `wireNativeClassText`): part 6. The root-only jsonSchema family (`json_schema_doc.go`): a named
+  exception in part 3a; the schema walk it calls (`schemadoc`): part 4.
+- Merging `atomicExtraProofVisitor` into `extraProofVisitor`; an ID key for `baseShapeKeyVisitor`: behaviour
+  changes, not moves (see Decisions). Moving the own-guard walks onto the shared pattern: not part of this
+  umbrella's parts (owner decision).
+- `reflection.ValueNonData` / `NonDataPositions` (part 1); TS walks (parts 5a, 5b); new row tests and `//mion:visitor`
   labels (the visitor contract test todo).
 
 ## Done when
@@ -384,10 +434,11 @@ this change touched, review its report against the code, and commit it as its ow
 - `reflection.CheckWalk` exists with its unit test; the 13 check walks of steps 3-5 enter every node through it
   and no `visited` / `seen` map is threaded through their signatures.
 - The 16 walks are named `...Visitor`, each one `switch` listing every kind (`jsonKindsVisitor`: every
-  `wireShape`), no `default`, `panic("unreachable")` after; the 4 classifiers list every kind plus `KindRef`, same
-  panic.
-- No pre-switch kind test is left in them: `sharedValueSlot`, `isNamedUserClass`, `rtTypeName`'s subkind test and
-  `leafKindLabel`'s function test live in their cases; the atomic extra-proof fallback is a listed case.
+  `wireShape`), no `default`, `panic("unreachable")` after; the 14 one-node helpers of step 6 list every kind plus
+  `KindRef`, same panic, names unchanged.
+- No pre-switch kind test is left in them: `sharedValueSlot`, `isNamedUserClass` (both uses), `rtTypeName`'s
+  subkind test, `leafKindLabel`'s and `nonDataTypeLabel`'s non-data tests live in their cases; the atomic
+  extra-proof fallback is a listed case.
 - The #818 cycle stays fixed: `TestAtomicMemberExtraProof_*` and `TestFamilies_RecursiveArrayUnionCompiles` green.
 - Generated output byte-identical on both tsconfigs; Go tests, lint, check:tree green.
 - `ts-go-runtypes/AGENTS.md`, `reflection/AGENTS.md` and the add-diagnostic skill name `CheckWalk` and the new
@@ -395,9 +446,3 @@ this change touched, review its report against the code, and commit it as its ow
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
 
-## Open questions (owner)
-
-1. Non-data and memo pre-answers live in the front door's `Known` hook, one call before the switch (recommended:
-   `ValueNonData` is a whole-subtree verdict that cannot be split per kind), rather than inside every case.
-2. `jsonKindsVisitor`, `childPositionVisitor` and `baseShapeKeyVisitor` keep their own guard (recommended: per-call
-   arguments, a different guard, or none needed), rather than every walk going through `CheckWalk`.

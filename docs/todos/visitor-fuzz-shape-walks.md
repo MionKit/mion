@@ -1,0 +1,83 @@
+---
+type: chore
+spec: guidelines
+size: medium
+status: blocked
+created: 2026-12-17
+---
+
+# Fuzz shape walks: one exhaustive switch each
+
+## Size
+
+`medium`: test-only, one area (`packages/run-types/test/fuzz`), five files, following the TS visitor pattern the
+umbrella sets. No new abstraction.
+
+## Intent
+
+The random type generator describes each type with its own `TypeShape` (`kind: 'number' | 'array' | 'ref' | ...`),
+not a RunType node. Five fuzz files walk those shapes with `switch (shape.kind)` plus a `default`, or with if-chains.
+A shape kind they do not name silently gets the default answer, so a new shape kind can quietly shrink what the
+fuzz tests check. Give each such walk the TS visitor form: one switch listing every shape kind, no hidden answer,
+a missing kind fails typecheck.
+
+Blocked until part 5b of the umbrella "Visitor (the giant switch): one pattern for every type walk" has merged:
+it moves the RunType fuzz oracles in the same folders and sets the TS form these walks copy.
+
+## Context
+
+- Owner decision (umbrella planning, 2026-12-17): these shape walks are not RunType walks, so they stay out of the
+  umbrella; the owner asked for their own todo. This is it. No prior discussion of the details.
+- The TS visitor form (umbrella, parts 5a / 5b): one `switch` listing every kind, `default: { kind satisfies
+  never; <today's fallback> }`, today's run-time answer kept. Here the union is `TypeShape['kind']` (string
+  literals), so narrowing works with no cast:
+
+  ```ts
+  switch (shape.kind) {
+    case 'number': return ...;
+    // ...every TypeShape kind
+    default: {
+      shape satisfies never; // a new shape kind fails typecheck here
+      return <today's fallback>;
+    }
+  }
+  ```
+
+- `TypeShape` is in `packages/run-types/test/fuzz/core/typeGen.ts:32` (about 30 kinds, `ref` included); `Decl`
+  (`interface`, `type`, `class`, `enum`) at `:587`. Several walks also branch on `decl.kind` with if-chains inside
+  their `ref` case.
+- The five files and their shape switches at HEAD `ab2f061` (confirm after part 5b):
+  - `test/fuzz/core/typeGen.ts`: `:466`, `:514`, `:1489` (and `decl.kind` at `:1596`);
+  - `test/fuzz/value/shapeValue.ts`: `:81`, `:242`, `:324`, `:397`;
+  - `test/fuzz/convert/convertRoundtrip.ts`: `:72` (and `decl.kind` at `:91`);
+  - `test/fuzz/roundtrip/roundtripOracle.ts`: `:353`, `:432`, `:473`; if-chains `:342-346`, `:419-426`;
+  - `test/fuzz/security/positions.ts`: `:65`, `:259`; if-chains `:235-239`.
+  Some have a `default`, some already list every kind; a one-shape test (`shape.kind === 'function'`) is not a
+  walk.
+- Fuzz rules (the fuzz-testing skill): seed-pinned types must not move. A switch rewrite must keep every random
+  draw in the same order, or every pinned seed changes (`typeGen.ts:657` notes how easily that happens).
+- Open for the owner: whether these walks take the `...Visitor` name. The umbrella reserves `Visitor` for walks
+  over RunType kinds; a shape walk is a walk over the generator's own type graph. The implementer recommends.
+
+## Direction
+
+- After part 5b, list every function in `test/fuzz/` that walks a `TypeShape` or `Decl` by kind, switch or
+  if-chain; leave one-shape tests alone.
+- Give each one switch over every kind with `satisfies never` in the `default`, keeping today's fallback and
+  today's answers.
+- Shared copied helpers (ref resolution through `decls`, object props of a shape) may move to one file next to
+  part 5b's `test/fuzz/core/runTypeNodes.ts` if they are true copies.
+- Same seeds give the same types and values before and after.
+- The implementer plans the details.
+
+## Docs
+
+None, because only test code changes.
+
+## Done when
+
+- Every shape walk in `test/fuzz/` is one exhaustive switch; dropping a `case` from any of them fails
+  `pnpm run lint` (typecheck).
+- Seed-pinned fuzz runs give the same types and values; the run-types tests green on a bootstrapped host.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
+  each committed on its own.

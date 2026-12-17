@@ -50,7 +50,7 @@ Found by the investigation, fixed or removed here:
   wrong answers are for the contract test todo to catch.
 - 18 walks dispatch twice (a helper re-tests kinds before the main switch); `ParseEmitter.Emit` runs a whole
   second walk (`emitTypedWireParseKind`, `typed_wire.go:550`) that pokes the walker's stack directly.
-- Modes are picked by type tests on the emitter (`ctx.ChecksUnknownKeys()`, `keepsNestedNonData()`, 22 call
+- Modes are picked by type tests on the emitter (`ctx.ChecksUnknownKeys()`, `keepsNestedNonData()`, 27 call
   sites) instead of a plain option.
 - The TS fuzz oracles copy `unwrap`, `isRestMember`, `isOpaqueValueType` up to three times each.
 
@@ -61,14 +61,23 @@ refactor.
 
 ## Parts
 
-Sizes and any further split are set when each part is planned (`complex` at most per part).
+Sizes and any further split are set when each part is planned (`complex` at most per part). Built in this order.
 
-1. Rule docs and the `reflection` arm tables. open
-2. typefunctions check walks, and the shared check front door. open
-3. typefunctions code families: every `Emit` becomes an `EmitVisitor` switch, emitter type tests become family
-   options, and typed-wire parse and restore become their own visitors. open
-4. `typeprint`, `convert`, `schemadoc`, `jsonsize`. blocked on the type naming rework
-5. TS walks, oracles and copied helpers. open
+1. Rule docs and the `reflection` arm tables. `medium`, open, [part-1](part-1-rule-docs-and-reflection-tables.md)
+2. typefunctions check walks, and the shared check front door. `complex`, open,
+   [part-2](part-2-check-walks-and-front-door.md)
+3a. Every code family `Emit` becomes an `EmitVisitor` switch listing every kind; checks added after the switch
+    move to an `EmitConstraints` step. `complex`, open, [part-3a](part-3a-emit-visitor-switches.md)
+3b. Emitter type tests become family options. `complex`, open, [part-3b](part-3b-emitter-options.md)
+3c. Typed-wire parse and restore become their own visitors. `complex`, open,
+    [part-3c](part-3c-typed-wire-visitors.md)
+4. `convert` builders, `schemadoc`, `jsonsize`, drizzle walks, the eager tuple slot walk (none need the type naming
+   rework). `complex`, open, [part-4](part-4-converters-and-docs-walks.md)
+5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, open,
+    [part-5a](part-5a-shipped-ts-walks.md)
+5b. TS fuzz and test oracles, copied helpers. `medium`, open, [part-5b](part-5b-ts-fuzz-oracles.md)
+6. `typeprint` printers: the `Generator` becomes one `PrintVisitor` per printer. `complex`, blocked on the type
+   naming rework, [part-6](part-6-typeprint-printers.md)
 
 ## Direction
 
@@ -104,11 +113,33 @@ Each part's todo holds its plan. Shared by every part:
 - A variant of the same output (strict, bare, fixed tuples) is an option field read inside a `case`. A different
   output is its own walk. Never a type test on the emitter, never a second kind dispatch before the switch.
 
+### Owner decisions (planning, 2026-12-17)
+
+- A front-door pre-answer over the whole subtree (the non-data verdict, a memo) may run before the switch: it is
+  not a kind dispatch.
+- Formerly-defaulted kinds with the same answer share one `case` line.
+- Checks a family adds after its switch (format, contains, patternProperties, propertyNames) move to one
+  `EmitConstraints` step the walker runs after `EmitVisitor`. Part 3a reports to the owner first if this changes
+  the walker's architecture beyond that one step.
+- Root-only families (classSerializerReg, jsonSchema) visit no nodes: a named exception, no switch.
+- TS walks keep today's runtime fallback in their `default: { kind satisfies never; ... }`. Throwing instead is
+  its own guidelines todo.
+- Check walks that do not fit `reflection.CheckWalk` (jsonKinds, the circular skeleton child walk, baseShapeKey)
+  keep their own guard. Moving them onto the shared pattern is its own guidelines todo.
+- Bare printing is an option field, not its own printer.
+- A helper that looks at one node and never visits children: if its fallback gives an answer for kinds it never
+  names, it lists every kind (shared `case` lines, `KindRef`, then the panic) and keeps its name. A plain "is it one
+  of these few kinds?" yes/no stays as it is.
+- Family short-name checks (`w.FamilyTag == "pjs"`) are not part of 3b: their own guidelines todo.
+- Switches over the fuzz type generator's own `shape.kind` are not part of this feature: their own guidelines todo.
+- Part 6 renames the five `...Gen` printer types to `...Printer` in one rename-only commit.
+- Part 5a converts core's `getHeaderNamesFromRunType` (public name kept, calls an internal `headerNamesVisitor`).
+
 ### Order with other work
 
 - The planned generated-code node tree rewrites case bodies in place. With a switch, no dispatch change is
-  needed for it. Parts 3 and 4 touch the same lines: the orchestrator sets the order.
-- Part 4 changes `typeprint`: start it once the type naming rework in `typeprint` / `resolver/typemodules.go` /
+  needed for it. Parts 3a-3c and 6 touch the same lines: the orchestrator sets the order.
+- Part 6 changes `typeprint`: start it once the type naming rework in `typeprint` / `resolver/typemodules.go` /
   `tsmark.go` has merged.
 
 ### Every part
