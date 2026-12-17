@@ -7,7 +7,7 @@ Detail for [SKILL.md](SKILL.md) step 0. These comments control builds, diagnosti
 - Keep the entire comment byte for byte: tag, arguments, diagnostic names, surrounding text.
 - Never delete, shorten, reflow, split, combine or move it. Never change its comment delimiters.
 - Keep its attachment: a line directive targets the same next statement, a declaration tag stays on its declaration.
-- These rules override the one-line and word-count rules.
+- These rules override the one-line guideline and the word-count check.
 - Comment mixes prose with a semantic tag → keep the whole comment unchanged.
 - Package name like `@mionjs/devtools` in plain prose is not a tag. Prose may be simplified when no tool reads it.
 - Unfamiliar marker → inspect `ts-go-runtypes/cmd/code-digest/digest.go` and its reader. Unsure → keep, report why.

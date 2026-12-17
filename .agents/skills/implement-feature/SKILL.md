@@ -32,8 +32,8 @@ Done = every part merged and `feature.md` in `docs/done/feature-<slug>/`.
     [write.md](../create-todo/write.md), [how-to-write.md](../create-todo/how-to-write.md)) as `spec: full-plan`,
     `part-<n>-<topic>.md` in the feature folder;
   - size it on its own: `complex` at most. Bigger → report the split, write nothing;
-  - write ideas, not code: the model, every blocker with its solution, the final design. No paths, line numbers,
-    private names or edit lists: the build child maps the design to code against `main` as it is then;
+  - write ideas more than code: the model, every blocker with its solution, the final design. Paths, line
+    numbers, private names and edit lists only where they help: the build child maps the design to code;
   - write every proof it gathered as a fact with how to re-check it (a count, a tiny wrong-output example), and
     each rejected option with why. The build session starts cold: what is not in the todo is lost;
   - edit no other file; return the path, the size and any question only the owner can answer.

@@ -18,10 +18,10 @@ the implementer re-derives current state anyway, so over-investigating wastes th
 ## Full plan: deep, with an independent planning agent
 
 Do the thinking now, so `implement-todo` only maps the design to code. Read as much code as it takes,
-then write what you learned as ideas ([how-to-write.md](how-to-write.md)), never as pointers or edit lists.
+then write what you learned as ideas ([how-to-write.md](how-to-write.md)) rather than pointers or edit lists.
 
 - **Understand today**: enough to explain the involved model in plain words: the pieces, their jobs, the flow.
-- **Hunt blockers**, each confirmed in code, tests or history, never guessed: other callers that rely on today's
+- **Hunt blockers**, each confirmed in code, tests or history rather than guessed: other callers that rely on today's
   behavior, wire / API / generated output changes, breaking changes, size or speed budgets, rules in agent docs
   that conflict, order with other open work, known upstream bugs, earlier fixes in `docs/done/` that did not hold.
   Each one gets a solution and the options rejected. One only the owner can settle → ask, with a recommendation.

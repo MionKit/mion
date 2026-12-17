@@ -65,7 +65,7 @@ Metadata `spec` (set by `create-todo`) is the switch. It decides how much diggin
 - Plan names page AND placement: existing section (which) or new, via *Where a change goes* list in
   [container/website/AGENTS.md](../../../container/website/AGENTS.md).
 - Writing it: ideal section template there.
-  Language rules: *Website Documentation* in [AGENTS.md](../../../AGENTS.md).
+  Language guide: [website-writing.md](../../docs/website-writing.md).
   Read the wrong / right pairs in [the simplify-docs skill](../simplify-docs/examples.md) first.
   Step 10 simplification checks this; it is not a substitute.
 

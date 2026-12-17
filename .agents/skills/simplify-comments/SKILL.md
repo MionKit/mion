@@ -12,20 +12,20 @@ a wrong comment, or one that lost its one fact, is worse than a long one.
 
 Output: files edited in place, plus a report of every comment changed, deleted or kept, with the reason.
 
-## The rules
+## Guidelines
 
 Read first, every run: [code-style.md](../../docs/code-style.md) + [examples.md](examples.md)
 (real before / after comments from this repo).
 
-1. **One line, under ~120 chars.** Not a paragraph squeezed onto one line: past ~120, cut words,
+1. **Aim for one line, under ~120 chars.** Not a paragraph squeezed onto one line: past ~120, cut words,
    or split into two lines of one sentence each. A `/** */` or `/* */` one-liner counts.
-   Only multi-line comment: file header, one paragraph max, only when name + exports do not give the file's reason.
+   Usual multi-line exception: file header, one paragraph, when name + exports do not give the file's reason.
 2. **Only what code cannot say**: reason, constraint, invariant, ordering requirement, trap,
    or link to what forced the choice. What the code below shows (what it does, what it calls,
    what the branch checks, what the variable holds) goes.
 3. **Correct over short.** Shortening would drop the fact → keep fact, cut words around it.
    Unsure what it means → read the code until sure. Still unsure → leave it, list in report.
-4. **Always shorter, usually much shorter.** Five lines to one is normal.
+4. **Shorter, usually much shorter** (a hard check). Five lines to one is normal.
    Came out longer = failed edit: revert, list under Kept with why.
 
 ## Scope

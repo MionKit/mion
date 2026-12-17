@@ -11,9 +11,12 @@ Write for an agent scanning fast. Fewest words that keep every fact.
 - Keep why only when the rule looks wrong without it. One clause: "(else pnpm sees a cycle)".
 - Keep symptoms an agent will match: exact error text, exit codes, log lines.
 - Symbols ok: `→` (then / use / leads to), `=` (means), `+` (and), `/` (or).
-- Imperative: "Run X", "Never Y". Not "You should consider running X".
+- Imperative: "Run X". Not "You should consider running X".
+- Rule vs guideline: "Never" / "Always" / "must" only where breaking it does damage (lost work, broken build,
+  unsafe git, wrong published facts). Judgment calls (style, wording, structure) read as guidelines:
+  "prefer", "usually", "aim for", plus when an exception is fine. Keep each line's strength when compacting.
 - ⚠️ only for rules agents break. Max 3 per file.
-- CAPS for one word max per bullet (NEVER, ONLY, BOTH).
+- CAPS for one word max per bullet (NEVER, ONLY, BOTH), and only on a real rule.
 - Lists beat tables unless 3+ columns of real data.
 - Code block only for a command sequence agent copies. Single command → inline.
 - Headings short: noun or job. "Containers", "Release", "Run tests".
