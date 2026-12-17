@@ -42,6 +42,7 @@ func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot 
 	return baseShapeKeyVisitor(rt, ctx, compactMode, isRoot, map[*reflection.RunType]bool{})
 }
 
+// baseShapeKeyVisitor keeps its own pointer-keyed path guard, not CheckWalk: it carries isRoot per call.
 func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
 	if rt == nil {
 		return "", false
@@ -123,9 +124,8 @@ func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, 
 		reflection.KindInfer,
 		reflection.KindCallSignature:
 		return "", false
-	default:
-		return "", false
 	}
+	panic("unreachable")
 }
 
 func baseShapeKeyLiteral(rt *reflection.RunType) (string, bool) {

@@ -168,33 +168,44 @@ func nonDataTypeLabel(node *reflection.RunType, resolve RefResolver) string {
 	if node == nil {
 		return "value"
 	}
-	switch reflection.NonDataOf(node, resolve) {
-	case reflection.NonDataFunction:
-		return "function"
-	case reflection.NonDataSymbol:
-		return "symbol"
-	case reflection.NonDataNever:
-		return "never"
-	}
 	switch node.Kind {
+	case reflection.KindFunction, reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature:
+		return "function"
+	case reflection.KindSymbol:
+		return "symbol"
+	case reflection.KindNever:
+		return "never"
 	case reflection.KindPromise:
 		return "Promise"
 	case reflection.KindRegexp:
 		return "RegExp"
-	}
-	if node.TypeName != "" {
-		return node.TypeName
-	}
-	switch node.Kind {
-	case reflection.KindUnion:
-		return "union"
+	case reflection.KindLiteral:
+		if reflection.NonDataOf(node, resolve) == reflection.NonDataSymbol {
+			return "symbol"
+		}
+		return declaredNameOr(node, "value")
+	case reflection.KindObjectLiteral, reflection.KindUnion:
+		// A callable interface, or a union of functions, symbols or nevers.
+		switch reflection.NonDataOf(node, resolve) {
+		case reflection.NonDataFunction:
+			return "function"
+		case reflection.NonDataSymbol:
+			return "symbol"
+		case reflection.NonDataNever:
+			return "never"
+		}
+		if node.Kind == reflection.KindUnion {
+			return declaredNameOr(node, "union")
+		}
+		return declaredNameOr(node, "object")
 	case reflection.KindArray:
-		return "array"
+		return declaredNameOr(node, "array")
 	case reflection.KindTuple:
-		return "tuple"
-	case reflection.KindObjectLiteral:
-		return "object"
+		return declaredNameOr(node, "tuple")
 	case reflection.KindClass:
+		if node.TypeName != "" {
+			return node.TypeName
+		}
 		switch node.SubKind {
 		case reflection.SubKindMap:
 			return "Map"
@@ -202,8 +213,23 @@ func nonDataTypeLabel(node *reflection.RunType, resolve RefResolver) string {
 			return "Set"
 		}
 		return "class"
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindInfer, reflection.KindRef:
+		return declaredNameOr(node, "value")
 	}
-	return "value"
+	panic("unreachable")
+}
+
+// declaredNameOr is the node's declared name, else fallback.
+func declaredNameOr(node *reflection.RunType, fallback string) string {
+	if node.TypeName != "" {
+		return node.TypeName
+	}
+	return fallback
 }
 
 // nonDataReason says why a value is dropped: `is a function`, or `holds a symbol` for one deeper inside.
@@ -260,13 +286,25 @@ func unionArmLabel(arm *reflection.RunType, resolve RefResolver) string {
 
 // indexSignatureText names an index signature the way the user wrote it, `[key: string]`.
 func indexSignatureText(signature *reflection.RunType, resolve RefResolver) string {
-	if index := resolve(signature.Index); index != nil {
-		switch index.Kind {
-		case reflection.KindString:
-			return "[key: string]"
-		case reflection.KindNumber:
-			return "[key: number]"
-		}
+	index := resolve(signature.Index)
+	if index == nil {
+		return "[key]"
 	}
-	return "[key]"
+	switch index.Kind {
+	case reflection.KindString:
+		return "[key: string]"
+	case reflection.KindNumber:
+		return "[key: number]"
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return "[key]"
+	}
+	panic("unreachable")
 }

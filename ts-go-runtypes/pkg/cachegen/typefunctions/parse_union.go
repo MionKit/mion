@@ -314,9 +314,15 @@ func canMutateInPlace(rt *reflection.RunType) bool {
 		return false
 	case reflection.KindClass:
 		return rt.SubKind == reflection.SubKindNone || rt.SubKind == reflection.SubKindSet || rt.SubKind == reflection.SubKindMap
-	default:
+	case reflection.KindObject, reflection.KindSymbol, reflection.KindRegexp, reflection.KindProperty,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindTypeParameter, reflection.KindUnion, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return true
 	}
+	panic("unreachable")
 }
 
 func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, resolved *reflection.RunType, className string, checkMemberKeys bool, label string, probeMutate bool) string {

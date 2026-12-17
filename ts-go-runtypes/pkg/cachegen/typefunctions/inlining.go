@@ -58,9 +58,15 @@ func DefaultIsRTInlined(ctx *InlineContext) bool {
 	case reflection.KindArray, reflection.KindObjectLiteral, reflection.KindTuple, reflection.KindUnion:
 		// Keyed on TypeName directly: KindArray is FamilyMember and would slip past the FamilyOf guard below.
 		return ctx.RT.TypeName == ""
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return ctx.RT.TypeName == "" || reflection.FamilyOf(ctx.RT.Kind) != reflection.FamilyCollection
 	}
-	if ctx.RT.TypeName != "" && reflection.FamilyOf(ctx.RT.Kind) == reflection.FamilyCollection {
-		return false
-	}
-	return true
+	panic("unreachable")
 }
