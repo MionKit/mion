@@ -1,28 +1,71 @@
-# Step 6 - Write the doc
+# Writing the todo
 
-On approval only.
+Read before drafting (step 4) and use it when writing (step 6). File name, date and header: [SKILL.md](SKILL.md).
+These are guidelines for both specs, guidelines and full plan: use judgment.
 
-- `<slug>`: short kebab-case from the title, reads like it (`stamp-the-resolver-binary.md`, not `todo-3.md`):
-  the user recognizes it by filename in the `implement-todo` picker. Check no collision with an existing file.
-  Pieces of a `must-split` request share one prefix, numbered: `<slug>-1-<topic>.md`, `<slug>-2-<topic>.md`.
-- `created`: today's date, absolute (`2026-07-22`, not "today"): relative dates rot.
+## Ideas, not code
 
-```markdown
----
-type: <fix | feature | docs | chore>
-spec: <full-plan | guidelines>
-size: <trivial | small | medium | complex | feature>
-status: ready
-created: <YYYY-MM-DD>
----
+A todo explains the work. implement-todo turns it into file edits later, against the code as it is then.
+Paths, line numbers and private names tend to go stale before that, and an edit list hides the idea behind it.
+Aim to write what a reader new to this code needs to understand the problem and judge the fix.
 
-# <Concise title>
-```
+| Usually write                                                  | Usually leave out                                 |
+| -------------------------------------------------------------- | ------------------------------------------------- |
+| Behavior: what happens today, what should happen               | File paths, line numbers                          |
+| The model: the pieces, what each one owns, how data flows      | Private function, variable, field and type names  |
+| Areas by role: "the Go resolver", "the client package"         | Edit lists: "in X, rename Y, then add Z"          |
+| Public names a user sees: API, options, CLI flags, diagnostics | Code of the fix, diffs, test file placement       |
+| Facts found, with how to re-check them in words                | Raw command output, search dumps                  |
+| A tiny example of the behavior: input, wrong output, right one | Step by step instructions the implementer re-does |
 
-Body, sized to `spec`: sections, wording and examples in [how-to-write.md](how-to-write.md). Read it before
-drafting. Both specs lean on ideas over code: paths, line numbers, private names and edit lists only when they help.
+- Project vocabulary ("run type", "marker", "kind") is not a pointer: keep it, define it if a newcomer needs it.
+- Counted something → what, how many, why it matters. The implementer re-counts.
+- A specific name helps when it carries the meaning: the file is the subject (a config, a lockfile, a workflow),
+  a stable entry point its role alone would not find (skip the line number), a tiny repro whose code is the bug.
+  Ask: still true after the code moves, and says more than a description would?
+- Older todos in `docs/todos/` cite `file:line` heavily: not a model to copy.
+
+Wrong / right:
+
+- Wrong: "In `reflection/value_nondata.go:41`, inline `valueNonDataArm(node.Kind)` into `valueWalk.value`."
+- Right: "The non-data check looks up a helper per type kind. Kinds it does not list fall to a default answer, so
+  a new kind gets a silent guess. Make it one switch naming every kind: a new kind then needs a decision."
+- Wrong: "`rg -n 'default:' pkg/ | wc -l` → 41". Right: "About 40 walks over kinds end in a catch-all branch."
+
+## Guidelines body
+
+Short: the concept, the issue, what to do. The implementer investigates and plans.
+
+- `## Size`: one line, why ([sizes.md](sizes.md)).
+- `## Intent`: what and why, in the user's terms.
+- `## Context`: below.
+- `## Direction`: rough approach + constraints found. Say plainly the implementer plans the details.
+- `## Docs`: below. `## Done when`: the acceptance bar, ending with both simplification passes.
+
+## Full plan body
+
+Deep investigation, written as ideas. It aims to settle every design question, so the implementer mostly maps it
+to code. Reader test: someone who knows the project but not this code gets the problem, the design, every risk.
+
+- `## Size`, then `## Problem`: what is wrong or missing, who notices, a tiny example.
+- `## Context`: below, led by how the involved parts work today as a model (pieces, jobs, flow).
+- `## Blockers`: all that could stop or break the work, each confirmed rather than guessed. Per blocker: what it
+  is, why it blocks, the solution, the options rejected with why. Owner must settle it → open, with a
+  recommendation. None → "none found", and what was checked. E.g. "**The client bundle has a size budget.** The
+  new validator adds code to every bundle. Solution: generate it only for routes that use it. Rejected: a runtime
+  switch, the code still ships."
+- `## Design`: the final implementation as concepts. End state first: the new or changed pieces, what each owns,
+  how they fit, what is reused, what is new and why. Then the stages in order, each a working step, not an edit.
+  E.g. "End state: every walk over type kinds is one switch naming each kind. Stages: 1. the docs describe the
+  pattern. 2. the reflection walks follow it. 3. the printers follow it."
+- `## Tests`: the behaviors pinned and the layer (Go unit, JS unit, end to end). Marker API → both
+  `getRunTypeId` call shapes.
+- `## Docs` (below), `## Fuzzing` (a feature: the cheap oracle, or why none).
+- `## Out of scope`: what this todo leaves out, and who takes it (a later part by number, or nobody).
+- `## Done when`: concrete, checkable.
+
+Skip or merge a section with nothing to say; say why in one line.
 A `feature` umbrella (`feature-<slug>/feature.md`, [sizes.md](sizes.md#feature)) adds `## Parts`: one line per part.
-Older todos in `docs/todos/` cite `file:line` heavily: not a model to copy.
 
 ## Context
 

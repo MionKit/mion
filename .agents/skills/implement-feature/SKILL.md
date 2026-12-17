@@ -29,8 +29,7 @@ Done = every part merged and `feature.md` in `docs/done/feature-<slug>/`.
 - Child prompt:
   - the umbrella path, its own part line, one line each for the parts before and after (to plan the seams);
   - write the todo with [create-todo](../create-todo/) ([investigate.md](../create-todo/investigate.md),
-    [write.md](../create-todo/write.md), [how-to-write.md](../create-todo/how-to-write.md)) as `spec: full-plan`,
-    `part-<n>-<topic>.md` in the feature folder;
+    [write.md](../create-todo/write.md)) as `spec: full-plan`, `part-<n>-<topic>.md` in the feature folder;
   - size it on its own: `complex` at most. Bigger → report the split, write nothing;
   - write ideas more than code: the model, every blocker with its solution, the final design. Paths, line
     numbers, private names and edit lists only where they help: the build child maps the design to code;

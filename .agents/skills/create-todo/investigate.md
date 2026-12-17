@@ -18,7 +18,7 @@ the implementer re-derives current state anyway, so over-investigating wastes th
 ## Full plan: deep, with an independent planning agent
 
 Do the thinking now, so `implement-todo` only maps the design to code. Read as much code as it takes,
-then write what you learned as ideas ([how-to-write.md](how-to-write.md)) rather than pointers or edit lists.
+then write what you learned as ideas ([write.md](write.md)) rather than pointers or edit lists.
 
 - **Understand today**: enough to explain the involved model in plain words: the pieces, their jobs, the flow.
 - **Hunt blockers**, each confirmed in code, tests or history rather than guessed: other callers that rely on today's
@@ -32,4 +32,4 @@ then write what you learned as ideas ([how-to-write.md](how-to-write.md)) rather
 - **Docs** impact. Feature → fuzzing candidate? Cheap oracle: round-trip, determinism, or compare-to-a-trusted-source.
 - Draw **Out of scope** explicitly + a concrete **Done when**.
 - Large surface → spawn an independent research or planning agent (tool mapping). Brief it with
-  [how-to-write.md](how-to-write.md): it reports ideas and blockers, not file lists.
+  [write.md](write.md): it reports ideas and blockers, not file lists.
