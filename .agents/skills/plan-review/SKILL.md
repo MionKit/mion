@@ -12,7 +12,7 @@ Output: one verdict + numbered findings sent to the plan's author. Never edits, 
 
 ## Read first
 
-- The todo in full: header (`size`), Intent / Direction / Done when / Out of scope.
+- The todo in full: header (`size`), Intent or Problem, Direction or Design, Blockers, Done when, Out of scope.
   A feature part: also its umbrella's `## Parts`.
 - The plan. Missing template section → finding 1: "send the full plan".
 - The owner's standing direction for this run, if an orchestrator holds one.
@@ -31,8 +31,8 @@ Each check that fails is a finding: what is wrong, what the plan must say or do 
    (specs from older releases: `git log --diff-filter=D -- docs/done`).
    The same area was fixed before → the plan says why that did not hold. No answer → finding.
 5. **Overlap**: files or behaviour shared with other running work or open todos. Conflicting decisions or order.
-6. **Risks**: each named risk has a check. Unnamed ones: wire / API output, breaking change, perf path, known
-   scriptc bug, generated output, target-specific behaviour.
+6. **Risks**: each named risk has a check, each blocker the todo lists has its solution in the plan. Unnamed ones:
+   wire / API output, breaking change, perf path, known scriptc bug, generated output, target-specific behaviour.
 7. **Tests**: placement per the package's `test/AGENTS.md`. They check behaviour, not implementation.
    No case moved out of a lane, skipped, or hidden to keep a pin or a count.
 8. **Docs and release**: user-facing change has its page. Breaking → `!` commit, release note.
