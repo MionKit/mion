@@ -349,7 +349,7 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 		}
 	}
 
-	childPred, ok := emitChildPostConstraintPredicate(rt, ctx, targetExpr)
+	childPred, ok := postConstraintPredicateVisitor(rt, ctx, targetExpr)
 	if !ok {
 		return "", false
 	}
@@ -359,7 +359,7 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 	return strings.Join(parts, " && "), true
 }
 
-func emitChildPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targetExpr string) (string, bool) {
+func postConstraintPredicateVisitor(rt *reflection.RunType, ctx *EmitContext, targetExpr string) (string, bool) {
 	switch rt.Kind {
 	case reflection.KindObjectLiteral:
 		return emitObjectPostConstraintPredicate(rt, ctx, targetExpr)
