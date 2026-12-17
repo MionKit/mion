@@ -83,6 +83,9 @@ Apply the clean/red rule from [Roles](SKILL.md#when-you-merge-and-when-you-ask):
   → `vX.Y.Z` tag on prod → published GitHub Release, body = curated `## [X.Y.Z]` CHANGELOG.md section.
 - Watch: `gh run list --workflow=publish.yml --limit 1`, then `gh run watch <id>`.
 - `vX.Y.Z` tag exists → frozen branch is done, delete it: `git push origin --delete release/vX.Y.Z`.
+- Then clear the shipped specs: `docs/done/` holds only specs since the last release, and the tag keeps the rest.
+  PR into `main` (`chore(docs): clear the specs shipped in vX.Y.Z`, rebase-merge) deleting exactly what the tag has:
+  `git ls-tree -r --name-only vX.Y.Z docs/done | grep -v '\.gitkeep$' | xargs git rm -q --ignore-unmatch`.
 - Success → hand the developer the finishing steps, in order:
   1. `pnpm miondevx release stage-approve` from an up-to-date `main` (it refuses a checkout whose
      `version.json` differs from prod's): asks the 2FA OTP once (reused while its ~30s window lasts,

@@ -19,16 +19,12 @@ git log --oneline $(git merge-base origin/main origin/prod)..origin/main   # unr
 
 ```bash
 git checkout -b chore/release-X.Y.Z
-git rm -rq docs/done/ ':!docs/done/.gitkeep'   # clear the shipped specs, keep the folder
-git commit -m "chore(docs): clear the specs shipped in vX.Y.Z"
 pnpm miondevx website test-counts    # recount the homepage test tiles; commit if it changed
 pnpm miondevx website test-counts --check   # fails loud if it could not count
 pnpm miondevx release bump X.Y.Z     # lockstep bump, commits chore(release): vX.Y.Z, tags locally
 git tag -d vX.Y.Z               # ALWAYS delete the local tag: CI tags prod itself
 ```
 
-- `docs/done/` holds only the specs shipped since the last release. Everything in it ships in this one, so the
-  bump clears it in its own commit; git history keeps every spec (`git log --diff-filter=D -- docs/done`).
 - Counts move with every test-adding PR and only the release gate checks them (`test-counts --check`).
   Changed → own commit `chore(website): refresh the homepage test counts` BEFORE the bump,
   so the changelog `--amend` below still lands on the release commit.
