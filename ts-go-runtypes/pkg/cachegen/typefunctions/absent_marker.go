@@ -20,9 +20,9 @@ const (
 	wireNotNull = wireNumber | wireBoolean
 )
 
-// encodedWireClasses reports which of number / null / boolean rt's JSON encode can be, in any strategy.
+// encodedWireClassesVisitor reports which of number / null / boolean rt's JSON encode can be, in any strategy.
 // Unsure answers all three: a wrong "none" lets a real value read as absent, a wrong "all" only costs a byte.
-func encodedWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
+func encodedWireClassesVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return 0
@@ -64,7 +64,7 @@ func encodedWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[st
 	case reflection.KindUnion:
 		return wireClassesOfUnion(rt, ctx, visited)
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindTupleMember, reflection.KindRest:
-		return encodedWireClasses(rt.Child, ctx, visited)
+		return encodedWireClassesVisitor(rt.Child, ctx, visited)
 	}
 	return wireAll
 }
@@ -120,7 +120,7 @@ func wireClassesOfClass(rt *reflection.RunType) wireClasses {
 func wireClassesOfUnion(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
 	var classes wireClasses
 	anyUnionMember(rt, ctx, func(member *reflection.RunType, ctx *EmitContext) bool {
-		classes |= encodedWireClasses(member, ctx, visited)
+		classes |= encodedWireClassesVisitor(member, ctx, visited)
 		return false
 	})
 	return classes
@@ -128,7 +128,7 @@ func wireClassesOfUnion(rt *reflection.RunType, ctx *EmitContext, visited map[st
 
 // absentMarkerOf is the marker a missing slot holding child writes; encoder and decoder both ask it, so they agree.
 func absentMarkerOf(child *reflection.RunType, ctx *EmitContext) string {
-	marker, _ := firstFreeAbsentMarker(encodedWireClasses(child, ctx, make(map[string]struct{})))
+	marker, _ := firstFreeAbsentMarker(encodedWireClassesVisitor(child, ctx, make(map[string]struct{})))
 	return marker
 }
 
@@ -161,7 +161,7 @@ func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) 
 		if mp.NeedsDiscriminator {
 			continue
 		}
-		classes |= encodedWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))
+		classes |= encodedWireClassesVisitor(cand.ChildRef, ctx, make(map[string]struct{}))
 	}
 	placeholder, ok := firstFreeAbsentMarker(classes)
 	if !ok {

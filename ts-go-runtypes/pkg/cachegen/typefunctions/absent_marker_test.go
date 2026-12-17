@@ -6,9 +6,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// wireClassesOfRoot runs encodedWireClasses over the last node of a fixture, the rest serving as its ref table.
+// wireClassesOfRoot runs encodedWireClassesVisitor over the last node of a fixture, the rest serving as its ref table.
 func wireClassesOfRoot(t *testing.T, nodes []*reflection.RunType) wireClasses {
-	return encodedWireClasses(nodes[len(nodes)-1], layoutCtx(t, nodes), make(map[string]struct{}))
+	return encodedWireClassesVisitor(nodes[len(nodes)-1], layoutCtx(t, nodes), make(map[string]struct{}))
 }
 
 // wireNode builds a one-node fixture of kind, its Child (if any) pointing at a number.
@@ -24,7 +24,7 @@ type wireClassRow struct {
 	want  wireClasses
 }
 
-// wireClassByKind is encodedWireClasses' expected answer per kind.
+// wireClassByKind is encodedWireClassesVisitor' expected answer per kind.
 var wireClassByKind = map[reflection.ReflectionKind]wireClassRow{
 	reflection.KindNever:             {wireNode(reflection.KindNever), 0},
 	reflection.KindAny:               {wireNode(reflection.KindAny), wireAll},
@@ -106,7 +106,7 @@ func TestCompactWireClasses_EveryKindHasARow(t *testing.T) {
 			continue
 		}
 		if got := wireClassesOfRoot(t, row.build()); got != row.want {
-			t.Errorf("kind %d: encodedWireClasses = %03b, want %03b", kind, got, row.want)
+			t.Errorf("kind %d: encodedWireClassesVisitor = %03b, want %03b", kind, got, row.want)
 		}
 	}
 }
@@ -147,7 +147,7 @@ func TestCompactWireClasses_Rows(t *testing.T) {
 	}
 	for name, row := range rows {
 		if got := wireClassesOfRoot(t, row.build()); got != row.want {
-			t.Errorf("%s: encodedWireClasses = %03b, want %03b", name, got, row.want)
+			t.Errorf("%s: encodedWireClassesVisitor = %03b, want %03b", name, got, row.want)
 		}
 	}
 }
