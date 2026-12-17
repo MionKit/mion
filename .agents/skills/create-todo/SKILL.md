@@ -59,13 +59,16 @@ created: 2026-07-22 # absolute date (today): conventional
    - Asked the `type` question in step 2 → fold both into one question-tool call.
    - Split pieces → one call, one answer per piece.
 4. **Investigate** to the matching depth. Detail → [investigate.md](investigate.md).
-   Both specs are written as ideas, not code: [how-to-write.md](how-to-write.md), with wrong / right examples.
+   Both specs lean on ideas over code: [write.md](write.md), with wrong / right examples.
 5. **Present** the exact todo (frontmatter + body) with the approval workflow in [the tool mapping](../TOOLS.md).
    User may amend type, spec choice, direction, wording. Fold edits in, re-present. No file before approval.
    Before presenting, re-read the conversation: each decision, constraint, rejected option and explanation the
    user gave is in the todo. Missing one → add it first.
-6. **Write** `docs/todos/<slug>.md` (a feature: `feature-<slug>/feature.md` in it), header + body.
-   Detail + templates → [write.md](write.md).
+6. **Write** `docs/todos/<slug>.md` (a feature: `feature-<slug>/feature.md` in it): the header, `# <Title>`,
+   the body ([write.md](write.md)). On approval only.
+   - `<slug>`: short kebab-case that reads like the title (`stamp-the-resolver-binary`, not `todo-3`): the user
+     picks by filename in `implement-todo`. No collision. `must-split` pieces: `<slug>-1-<topic>.md`, ….
+   - `created`: today's date, absolute (`2026-07-22`, not "today"): relative dates rot.
    Close: tell the user where it is filed; they can pick it up any time with `implement-todo`
    (a `feature`: `implement-feature`).
 
