@@ -94,7 +94,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
 		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
-		// Every other kind (number / boolean / union / intersection / Map / Set / Date / function / …) is identity.
+		// Every other kind (number / boolean / union / intersection / function / …) is identity.
 		return RTCode{Code: "", Type: CodeS}
 	}
 	panic("unreachable")
