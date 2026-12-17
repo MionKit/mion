@@ -11,7 +11,7 @@ implementer's plan and the plan review, written again as `final-size:` when the 
 | `complex`    | One PR that crosses areas (Go + TS, generator + runtime) or adds an abstraction, layer, flag, |
 |              | diagnostic or breaking change. Each of those is a decision the owner sees in the plan.        |
 | `must-split` | Holds pieces that can merge on their own. Never built as is: split first (below).             |
-| `feature`    | Needs several PRs in order, with progress tracked. Built part by part (below).                |
+| `feature`    | Needs several PRs in order. An umbrella, never built itself: each part is its own todo.       |
 
 ## Pick the size
 
@@ -26,10 +26,16 @@ implementer's plan and the plan review, written again as `final-size:` when the 
 
 ## feature
 
-- One todo doc. `## Parts` lists every part in order: one line of intent, its size (`complex` at most) and a status
-  (`open`, `in progress`, `done (#PR)`).
-- Each part is its own PR, planned by its own agent when its turn comes. The plan covers that part only.
-- A part's PR ticks its status. The doc moves to `docs/done/` with the last part.
+A todo is the self-contained document of ONE PR. A `feature` needs several, so it is an umbrella, never built itself.
+
+- File `docs/todos/feature-<slug>.md`. Holds intent, order and `## Parts`: one line per part (intent, size
+  `complex` at most, status `open` / `in progress` / `done (#PR)`, then the part's todo file once it exists).
+  Never a part's detailed plan: that lives in the part's todo.
+- Work on the feature starts → read the umbrella, then plan every part independently (one fresh planning agent per
+  part): each part is big enough for its own `spec: full-plan` todo, `<slug>-<n>-<topic>.md`, sized on its own.
+  Then build part 1 from its own todo.
+- A part's todo moves to `docs/done/` with its PR, which ticks the umbrella's line.
+  The umbrella moves to `docs/done/` with the last part.
 
 ## final-size
 

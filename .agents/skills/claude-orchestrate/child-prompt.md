@@ -12,7 +12,7 @@ and the skill first. Never use the question or plan-mode tools: every question g
 
 1. Plan, following the skill's plan template, every section. Send it to `<parent>`, end your turn, wait.
    Findings come numbered: answer each by number, send the plan again when asked.
-2. Approved → the skill's remaining steps, to the end. Size `complex` or `feature`: after the first build step,
+2. Approved → the skill's remaining steps, to the end. Size `complex`: after the first build step,
    message `<parent>` once: still the approved plan, or what changed.
 3. Open the PR with the CI labels it needs (`.agents/docs/pr-ready.md`). Drive CI green, checking it yourself after
    each push. Rebase on `origin/main`, never merge it in.
