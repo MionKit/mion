@@ -459,19 +459,27 @@ func (layout FlatLayout) atomicOnlyJsonIdentity() bool {
 // isExtraProof answers false for those three because it also decides whether a value may be SHARED by
 // reference, so widening it would start sharing `any[]` somewhere unrelated: this gate stays local.
 func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool {
-	return atomicExtraProofVisitor(resolved, ctx, make(map[string]struct{}))
+	return newAtomicExtraProofWalk(ctx).check.Visit(resolved)
 }
 
-// atomicExtraProofVisitor answers false on a cycle like `type T = T[]`, which keeps the dispatch: the safe answer.
+// atomicExtraProofWalk answers false on a cycle like `type T = T[]`, which keeps the dispatch: the safe answer.
 // The guard is path-scoped, so a repeated sibling (`[string[], string[]]`) still answers true.
-func atomicExtraProofVisitor(resolved *reflection.RunType, ctx *EmitContext, onPath map[string]struct{}) bool {
-	if resolved.ID != "" {
-		if _, seen := onPath[resolved.ID]; seen {
-			return false
-		}
-		onPath[resolved.ID] = struct{}{}
-		defer delete(onPath, resolved.ID)
+type atomicExtraProofWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newAtomicExtraProofWalk(ctx *EmitContext) *atomicExtraProofWalk {
+	walk := &atomicExtraProofWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.atomicExtraProofVisitor,
+		OnNil: false, OnReentry: false, KeepSeen: false,
 	}
+	return walk
+}
+
+func (walk *atomicExtraProofWalk) atomicExtraProofVisitor(resolved *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch resolved.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject:
 		return true
@@ -483,16 +491,25 @@ func atomicExtraProofVisitor(resolved *reflection.RunType, ctx *EmitContext, onP
 			return true
 		}
 		leaf := ctx.ResolveRef(resolved.Child)
-		return leaf != nil && atomicExtraProofVisitor(leaf, ctx, onPath)
+		return leaf != nil && walk.check.Visit(leaf)
 	case reflection.KindTuple:
 		for _, child := range resolved.Children {
-			if member := ctx.ResolveRef(child); member != nil && !atomicExtraProofVisitor(member, ctx, onPath) {
+			if member := ctx.ResolveRef(child); member != nil && !walk.check.Visit(member) {
 				return false
 			}
 		}
 		return true
+	// Every other kind answers as isExtraProof, a fresh walk of its own.
+	case reflection.KindNever, reflection.KindVoid, reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
+		reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindClass,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return isExtraProof(resolved, ctx)
 	}
-	return isExtraProof(resolved, ctx)
+	panic("unreachable")
 }
 
 // hasIndexSignatureMember reports whether an atomic member carries an index signature.

@@ -10,16 +10,15 @@ import (
 // In a union it says whether a member reads back raw (decodeClassOf), the input to the needsDiscriminator rule.
 // Cycles: a re-entry on a visited `rt.ID` counts as compatible; a non-cycle leaf that is not makes the outer call false.
 func isJsonCompatible(rt *reflection.RunType, ctx *EmitContext) bool {
-	// Resolve first: jsonCompatVisitor has no KindRef arm, so an unresolved ref would fall through to `return false` and
-	// be memoized under the target type's structural id, poisoning its verdict for every later caller.
-	// Map/Set inner types reach here as unresolved refs, so this guard is load-bearing.
+	// Resolve first, so the memo reads and stores the target's verdict under its own id: Map/Set inner types reach here
+	// as refs.
 	rt = ctx.ResolveRef(rt)
 	if rt != nil && rt.ID != "" {
 		if verdict, known := ctx.walker.factsLookup(factJsonCompat, rt.ID); known {
 			return verdict
 		}
 	}
-	result := jsonCompatVisitor(rt, ctx, make(map[string]struct{}))
+	result := newJsonCompatWalk(ctx).check.Visit(rt)
 	// Only COMPLETED top-level walks are stored: an intermediate node's in-walk value can depend on the cycle-back
 	// assumption for an ancestor still on the stack, so it is not context-free. The top-level result is.
 	if rt != nil && rt.ID != "" {
@@ -28,24 +27,32 @@ func isJsonCompatible(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result
 }
 
-func jsonCompatVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	if rt == nil {
-		return false
+// jsonCompatWalk is isJsonCompatible's walk: a nil node is not compatible, a re-entry is.
+type jsonCompatWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newJsonCompatWalk(ctx *EmitContext) *jsonCompatWalk {
+	walk := &jsonCompatWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.jsonCompatVisitor, Known: walk.known,
+		OnNil: false, OnReentry: true, KeepSeen: true,
 	}
-	// Non-data renders a CodeNS throw, which any shortcut verdict here would hide.
-	if isStrippedUnionMember(rt, ctx) {
-		return false
+	return walk
+}
+
+// known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo, a completed top-level
+// verdict being context-free, so reusable at any depth.
+func (walk *jsonCompatWalk) known(rt *reflection.RunType) (bool, bool) {
+	if isStrippedUnionMember(rt, walk.ctx) {
+		return false, true
 	}
-	if rt.ID != "" {
-		// A completed top-level verdict is context-free, so it is reusable at any depth.
-		if verdict, known := ctx.walker.factsLookup(factJsonCompat, rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			return true
-		}
-		visited[rt.ID] = struct{}{}
-	}
+	return walk.ctx.walker.factsKnown(factJsonCompat, rt)
+}
+
+func (walk *jsonCompatWalk) jsonCompatVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
 
 	case reflection.KindString,
@@ -75,11 +82,11 @@ func jsonCompatVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 		if rt.Child == nil {
 			return true
 		}
-		return jsonCompatVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
+		return walk.check.Visit(ctx.ResolveRef(rt.Child))
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !jsonCompatVisitor(ctx.ResolveRef(child), ctx, visited) {
+			if !walk.check.Visit(ctx.ResolveRef(child)) {
 				return false
 			}
 		}
@@ -93,7 +100,7 @@ func jsonCompatVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 		if rt.Child == nil {
 			return true
 		}
-		return jsonCompatVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
+		return walk.check.Visit(ctx.ResolveRef(rt.Child))
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		if rt.Child == nil {
@@ -104,21 +111,21 @@ func jsonCompatVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 		if resolved != nil && isCallableValue(resolved, ctx) {
 			return true
 		}
-		return jsonCompatVisitor(resolved, ctx, visited)
+		return walk.check.Visit(resolved)
 
 	case reflection.KindIndexSignature:
 		if rt.Child == nil {
 			return true
 		}
-		return jsonCompatVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
+		return walk.check.Visit(ctx.ResolveRef(rt.Child))
 
 	case reflection.KindObjectLiteral:
-		return objectChildrenCompat(rt, ctx, visited)
+		return walk.objectChildrenCompat(rt)
 
 	case reflection.KindIntersection:
 		// Defensive: the checker usually pre-resolves intersections; one that slips through is compatible iff its parts are.
 		for _, child := range rt.Children {
-			if !jsonCompatVisitor(ctx.ResolveRef(child), ctx, visited) {
+			if !walk.check.Visit(ctx.ResolveRef(child)) {
 				return false
 			}
 		}
@@ -131,7 +138,7 @@ func jsonCompatVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 		}
 		for _, child := range children {
 			resolved := ctx.ResolveRef(child)
-			if !jsonCompatVisitor(resolved, ctx, visited) {
+			if !walk.check.Visit(resolved) {
 				return false
 			}
 			// A named class is rebuilt on decode (decodeClassOf), so the union does not ride raw even with props that do.
@@ -159,11 +166,16 @@ func jsonCompatVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 			if isNamedUserClass(rt) {
 				return false
 			}
-			return objectChildrenCompat(rt, ctx, visited)
+			return walk.objectChildrenCompat(rt)
 		}
 		return false
+
+	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // mergedPropHoldsClass: two object members declare one prop with different types, one a named class, which can
@@ -216,12 +228,12 @@ func unionMemberMerges(resolved *reflection.RunType, ctx *EmitContext) bool {
 
 // objectChildrenCompat is the shared body for ObjectLiteral and plain Class; it skips static and function-like members
 // the same way the per-kind dispatch does.
-func objectChildrenCompat(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	for _, resolved := range wireWalkedMembers(rt, ctx) {
-		if isHiddenAccessor(resolved, ctx) {
+func (walk *jsonCompatWalk) objectChildrenCompat(rt *reflection.RunType) bool {
+	for _, resolved := range wireWalkedMembers(rt, walk.ctx) {
+		if isHiddenAccessor(resolved, walk.ctx) {
 			return false
 		}
-		if !jsonCompatVisitor(resolved, ctx, visited) {
+		if !walk.check.Visit(resolved) {
 			return false
 		}
 	}
