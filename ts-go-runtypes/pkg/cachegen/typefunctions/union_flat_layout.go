@@ -459,6 +459,20 @@ func (layout FlatLayout) atomicOnlyJsonIdentity() bool {
 // isExtraProof answers false for those three because it also decides whether a value may be SHARED by
 // reference, so widening it would start sharing `any[]` somewhere unrelated: this gate stays local.
 func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool {
+	return atomicExtraProofRecursive(resolved, ctx, make(map[string]struct{}))
+}
+
+// atomicExtraProofRecursive answers false for a node already on the path: `type T = T[]` reaches itself through
+// arrays and tuples only, and the dispatch it then keeps is the safe answer. Path-scoped, so a repeated sibling
+// (`[string[], string[]]`) still answers true.
+func atomicExtraProofRecursive(resolved *reflection.RunType, ctx *EmitContext, onPath map[string]struct{}) bool {
+	if resolved.ID != "" {
+		if _, seen := onPath[resolved.ID]; seen {
+			return false
+		}
+		onPath[resolved.ID] = struct{}{}
+		defer delete(onPath, resolved.ID)
+	}
 	switch resolved.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject:
 		return true
@@ -470,10 +484,10 @@ func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool
 			return true
 		}
 		leaf := ctx.ResolveRef(resolved.Child)
-		return leaf != nil && atomicMemberExtraProof(leaf, ctx)
+		return leaf != nil && atomicExtraProofRecursive(leaf, ctx, onPath)
 	case reflection.KindTuple:
 		for _, child := range resolved.Children {
-			if member := ctx.ResolveRef(child); member != nil && !atomicMemberExtraProof(member, ctx) {
+			if member := ctx.ResolveRef(child); member != nil && !atomicExtraProofRecursive(member, ctx, onPath) {
 				return false
 			}
 		}
