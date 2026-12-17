@@ -25,7 +25,7 @@ func EncoderOnly(root *reflection.RunType, nodes map[string]*reflection.RunType,
 func taggedPairLike(layout FlatLayout, ctx *EmitContext) bool {
 	if layout.NeedsDiscriminator {
 		for _, member := range layout.AtomicMembers {
-			if canReadAsPairVisitor(member.Resolved, ctx) {
+			if canReadAsPair(member.Resolved, ctx) {
 				return true
 			}
 		}
@@ -35,7 +35,7 @@ func taggedPairLike(layout FlatLayout, ctx *EmitContext) bool {
 			continue
 		}
 		for _, cand := range mp.Candidates {
-			if canReadAsPairVisitor(cand.Resolved, ctx) {
+			if canReadAsPair(cand.Resolved, ctx) {
 				return true
 			}
 		}
@@ -43,27 +43,47 @@ func taggedPairLike(layout FlatLayout, ctx *EmitContext) bool {
 	return false
 }
 
-// canReadAsPairVisitor: the value's plain JSON can be a two-item array with a number first.
-func canReadAsPairVisitor(rt *reflection.RunType, ctx *EmitContext) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return false
-	}
+// canReadAsPair: the value's plain JSON can be a two-item array with a number first.
+func canReadAsPair(rt *reflection.RunType, ctx *EmitContext) bool {
+	walk := &canReadAsPairWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{Resolve: ctx.ResolveRef, Visitor: walk.canReadAsPairVisitor}
+	return walk.check.Visit(rt)
+}
+
+// canReadAsPairWalk recurses only into union members, and TS flattens unions, so a union never holds itself on one
+// path: the front door's path guard (false) never fires, as no guard did before it. A nil node answers false.
+type canReadAsPairWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func (walk *canReadAsPairWalk) canReadAsPairVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject:
 		return true
 	case reflection.KindArray:
-		return mayBeNumberVisitor(rt.Child, ctx)
+		return mayBeNumber(rt.Child, ctx)
 	case reflection.KindTuple:
 		return tupleCanReadAsPair(tupleMembers(rt, ctx), ctx)
 	case reflection.KindUnion:
 		for _, member := range rt.Children {
-			if canReadAsPairVisitor(member, ctx) {
+			if walk.check.Visit(member) {
 				return true
 			}
 		}
+		return false
+	case reflection.KindNever, reflection.KindVoid, reflection.KindString, reflection.KindNumber,
+		reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // tupleCanReadAsPair: some two-item fill of the tuple starts with a value that can be a number. Tries every count
@@ -103,7 +123,7 @@ func tupleCanReadAsPair(members []*reflection.RunType, ctx *EmitContext) bool {
 			case restItems == 0:
 				first = suffix[0]
 			}
-			if mayBeNumberVisitor(first.Child, ctx) {
+			if mayBeNumber(first.Child, ctx) {
 				return true
 			}
 		}
@@ -111,12 +131,19 @@ func tupleCanReadAsPair(members []*reflection.RunType, ctx *EmitContext) bool {
 	return false
 }
 
-// mayBeNumberVisitor: the value's plain JSON can be a number.
-func mayBeNumberVisitor(rt *reflection.RunType, ctx *EmitContext) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return false
-	}
+// mayBeNumber: the value's plain JSON can be a number.
+func mayBeNumber(rt *reflection.RunType, ctx *EmitContext) bool {
+	walk := &mayBeNumberWalk{}
+	walk.check = reflection.CheckWalk[bool]{Resolve: ctx.ResolveRef, Visitor: walk.mayBeNumberVisitor}
+	return walk.check.Visit(rt)
+}
+
+// mayBeNumberWalk recurses only into union members, as canReadAsPairWalk does. A nil node answers false.
+type mayBeNumberWalk struct {
+	check reflection.CheckWalk[bool]
+}
+
+func (walk *mayBeNumberWalk) mayBeNumberVisitor(rt *reflection.RunType) bool {
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindNumber:
 		return true
@@ -124,10 +151,20 @@ func mayBeNumberVisitor(rt *reflection.RunType, ctx *EmitContext) bool {
 		return rawJsonKinds(rt)&jsonNumber != 0
 	case reflection.KindUnion:
 		for _, member := range rt.Children {
-			if mayBeNumberVisitor(member, ctx) {
+			if walk.check.Visit(member) {
 				return true
 			}
 		}
+		return false
+	case reflection.KindNever, reflection.KindVoid, reflection.KindObject, reflection.KindString,
+		reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindClass, reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return false
 	}
-	return false
+	panic("unreachable")
 }

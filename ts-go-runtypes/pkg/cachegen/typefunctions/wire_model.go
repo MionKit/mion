@@ -470,7 +470,7 @@ func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wi
 			if member.Role != roleProp {
 				continue
 			}
-			marker, free := firstFreeAbsentMarker(encodedWireClassesVisitor(member.Member.Child, ctx, make(map[string]struct{})))
+			marker, free := firstFreeAbsentMarker(encodedWireClasses(member.Member.Child, ctx))
 			member.Marker = marker
 			if !free && (member.Member.Optional || member.EnumGuard || holdsAnyValue(member.Member.Child, ctx)) {
 				model.Keyed = true
@@ -735,7 +735,7 @@ func wireTupleSlotOf(member *reflection.RunType, fixed bool, ctx *EmitContext) w
 			slot.Absent = absentMarkerOf(member.Child, ctx)
 		}
 	}
-	slot.BatchNull = fixed && !acceptsNullVisitor(member.Child, ctx, map[*reflection.RunType]bool{})
+	slot.BatchNull = fixed && !acceptsNull(member.Child, ctx)
 	return slot
 }
 
