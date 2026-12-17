@@ -691,8 +691,7 @@ func (walk *removeUnknownKeysNoopWalk) removeUnknownKeysNoopVisitor(rt *reflecti
 	ctx := walk.ctx
 	switch rt.Kind {
 
-	// A value the copy can only share (sharedValueSlot): the entry must compile so the warning fires, or the
-	// refusal throws.
+	// Only shared, never copied (sharedValueSlot): the entry must compile so the warning fires, or the refusal throws.
 	case reflection.KindFunction, reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature,
 		reflection.KindPromise, reflection.KindRegexp:
 		return false

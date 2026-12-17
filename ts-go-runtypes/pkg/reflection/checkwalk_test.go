@@ -2,7 +2,6 @@ package reflection
 
 import "testing"
 
-// countWalk answers true when every child answers true, and counts each node it is handed.
 type countWalk struct {
 	refs   map[string]*RunType
 	visits map[string]int

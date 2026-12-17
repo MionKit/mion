@@ -1,10 +1,7 @@
 package reflection
 
-// CheckWalk is the front door of a check visitor: it resolves a ref, answers a nil node, a known node and a
-// re-entry, and hands every other node to Visitor. One value per top-level question; not safe for concurrent use.
-//
-// Visit order: resolve a KindRef → nil gives OnNil → Known → an ID already seen gives OnReentry → Visitor.
-// An ID-less node is never guarded. Bind Visitor and Known once, as method values of the walk's state.
+// CheckWalk is the front door of a check visitor. One value per top-level question; not safe for concurrent use.
+// Bind Visitor and Known once, as method values of the walk's state.
 type CheckWalk[T any] struct {
 	Resolve   func(*RunType) *RunType  // KindRef → node, nil when dangling
 	Visitor   func(*RunType) T         // the walk's ...Visitor

@@ -50,8 +50,8 @@ func canReadAsPair(rt *reflection.RunType, ctx *EmitContext) bool {
 	return walk.check.Visit(rt)
 }
 
-// canReadAsPairWalk recurses only into union members, and TS flattens unions, so a union never holds itself on one
-// path: the front door's path guard (false) never fires, as no guard did before it. A nil node answers false.
+// canReadAsPairWalk recurses only into union members, which TS flattens, so its path guard never fires.
+// A nil node answers false.
 type canReadAsPairWalk struct {
 	ctx   *EmitContext
 	check reflection.CheckWalk[bool]

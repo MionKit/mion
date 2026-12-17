@@ -10,8 +10,7 @@ import (
 // In a union it says whether a member reads back raw (decodeClassOf), the input to the needsDiscriminator rule.
 // Cycles: a re-entry on a visited `rt.ID` counts as compatible; a non-cycle leaf that is not makes the outer call false.
 func isJsonCompatible(rt *reflection.RunType, ctx *EmitContext) bool {
-	// Resolve first, so the memo reads and stores the target's verdict under its own id: Map/Set inner types reach here
-	// as refs.
+	// Resolve first, so the memo keys the target's own verdict: Map/Set inner types arrive as refs.
 	rt = ctx.ResolveRef(rt)
 	if rt != nil && rt.ID != "" {
 		if verdict, known := ctx.walker.factsLookup(factJsonCompat, rt.ID); known {
@@ -42,8 +41,7 @@ func newJsonCompatWalk(ctx *EmitContext) *jsonCompatWalk {
 	return walk
 }
 
-// known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo, a completed top-level
-// verdict being context-free, so reusable at any depth.
+// known: non-data first (a shortcut would hide its CodeNS throw), then the memo: a top-level verdict is context-free.
 func (walk *jsonCompatWalk) known(rt *reflection.RunType) (bool, bool) {
 	return strippedOrMemo(walk.ctx, factJsonCompat, rt)
 }

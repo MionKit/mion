@@ -138,7 +138,7 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 }
 
 // childPositionVisitor yields navigable children; empty segs mean a transparent step on the same value.
-// Own guard, not CheckWalk: it answers nothing, it yields child positions to computeEdges, which guards the path.
+// Not CheckWalk: it answers nothing, and computeEdges guards the path.
 func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	switch node.Kind {
 	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindIntersection:
@@ -210,7 +210,6 @@ func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunTyp
 		reflection.KindTemplateLiteral, reflection.KindMethod, reflection.KindFunction, reflection.KindPromise,
 		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindEnumMember, reflection.KindIndexSignature,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
-		// No child.
 		return
 	}
 	panic("unreachable")

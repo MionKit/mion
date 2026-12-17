@@ -93,7 +93,6 @@ func restoreKeyGuardReachable(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result
 }
 
-// restoreKeyGuardWalk is restoreKeyGuardReachable's walk: a node already visited answers false.
 type restoreKeyGuardWalk struct {
 	ctx   *EmitContext
 	check reflection.CheckWalk[bool]
@@ -194,8 +193,7 @@ func requiredAnyProp(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isProp && !rt.Optional && holdsAnyValue(rt.Child, ctx)
 }
 
-// jsonNoopWalk is jsonNoopTopLevel's walk. A nil / dangling child contributes no code, as in the walker, and a
-// re-entry is assumed noop (greatest fixpoint).
+// jsonNoopWalk: a nil / dangling child emits no code, as in the walker; a re-entry is assumed noop (greatest fixpoint).
 type jsonNoopWalk struct {
 	ctx   *EmitContext
 	mode  jsonNoopMode
@@ -481,8 +479,7 @@ func isNoopForFormatTransform(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result
 }
 
-// formatNoopWalk is isNoopForFormatTransform's walk. A nil / dangling child contributes no code, as in the walker,
-// and a re-entry is assumed noop (greatest fixpoint).
+// formatNoopWalk: a nil / dangling child emits no code, as in the walker; a re-entry is assumed noop (greatest fixpoint).
 type formatNoopWalk struct {
 	ctx   *EmitContext
 	check reflection.CheckWalk[bool]
@@ -497,8 +494,8 @@ func newFormatNoopWalk(ctx *EmitContext) *formatNoopWalk {
 	return walk
 }
 
-// known: the memo, then an fmt-overridden node, which redirects to the user's cfn, real code on any path reaching it.
-// The override test runs before the seen mark; same answers, as the walk is a pure AND that ends on the first false.
+// known: an fmt-overridden node redirects to the user's cfn, real code on any path reaching it.
+// Asking it before the seen mark is safe: the walk is a pure AND that stops at the first false.
 func (walk *formatNoopWalk) known(rt *reflection.RunType) (bool, bool) {
 	if verdict, known := walk.ctx.walker.factsKnown(factNoopFormatTransform, rt); known {
 		return verdict, true
@@ -659,8 +656,7 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result && !restoreKeyGuardReachable(rt, ctx)
 }
 
-// compactFromJsonNoopWalk is isNoopForCompactFromJson's walk. A nil / dangling child contributes no code, and a re-entry is assumed
-// noop (greatest fixpoint).
+// compactFromJsonNoopWalk: a nil / dangling child emits no code; a re-entry is assumed noop (greatest fixpoint).
 type compactFromJsonNoopWalk struct {
 	ctx   *EmitContext
 	check reflection.CheckWalk[bool]
@@ -782,8 +778,7 @@ func isNoopForRestoreJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result
 }
 
-// restoreJsonSafeNoopWalk is isNoopForRestoreJsonSafe's walk. A nil / dangling child contributes no code, and a re-entry is assumed
-// noop (greatest fixpoint).
+// restoreJsonSafeNoopWalk: a nil / dangling child emits no code; a re-entry is assumed noop (greatest fixpoint).
 type restoreJsonSafeNoopWalk struct {
 	ctx   *EmitContext
 	check reflection.CheckWalk[bool]
