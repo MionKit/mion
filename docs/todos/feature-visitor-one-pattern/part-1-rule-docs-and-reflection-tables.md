@@ -172,6 +172,12 @@ answer unnamed kinds through their fallback, so all three change. Names kept, no
   `ts-go-runtypes/AGENTS.md` is at 99 lines, root `AGENTS.md` at 90, `reflection/AGENTS.md` at 62.
 - No em or en dashes in agent docs. No doc names a `docs/todos/` or `docs/done/` file.
 
+### Todo check (2026-12-17)
+
+Range `627896b..2d633f6` (origin/main): no commit touches a named path. Every pointer above holds; no earlier part
+merged; owner decisions followed. Re-run: 10 `< 256` loops, same lines; kind counts per classifier match. Plan
+review added: before the panics land, list every caller that builds a kind from a number read off disk or the wire.
+
 No owner conversation behind this part beyond the umbrella's direction and its "Owner decisions" section.
 
 ## Plan
