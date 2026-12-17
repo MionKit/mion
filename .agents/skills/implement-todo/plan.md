@@ -17,6 +17,7 @@ Source: `docs/todos/*.md` + part todos in `docs/todos/feature-*/` ONLY. Never li
 
 ## Step 2 - Read fully, then summarize
 
+- Part todo of a feature (`docs/todos/feature-*/part-*.md`) → run [part-check.md](part-check.md) after this step.
 - Start with the metadata header. `create-todo` todos open with YAML frontmatter:
   `type` (`fix` | `feature` | `docs` | `chore`) and `spec` (`full-plan` | `guidelines`). These drive everything.
 - Header optional: older or hand-filed todos may lack one. Missing → not a blocker:
