@@ -75,7 +75,10 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		// Atomic JSON-compatible kinds — Finalize collapses to noop.
 		return RTCode{Code: "", Type: CodeS}
 
-	case reflection.KindNever:
+	case reflection.KindNever, reflection.KindPromise, reflection.KindFunction, reflection.KindMethod,
+		reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
+		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer,
+		reflection.KindRef:
 		return RTCode{Code: "", Type: CodeNS}
 
 	case reflection.KindBigInt:
@@ -114,9 +117,6 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		}
 		return RTCode{Code: "", Type: CodeNS}
 
-	case reflection.KindPromise:
-		return RTCode{Code: "", Type: CodeNS}
-
 	case reflection.KindObjectLiteral:
 		return emitObjectPrepareForJsonClone(rt, ctx, v)
 
@@ -126,17 +126,10 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 	case reflection.KindTuple:
 		return emitTuplePrepareForJsonClone(rt, ctx, v)
 
-	case reflection.KindFunction, reflection.KindMethod,
-		reflection.KindMethodSignature, reflection.KindCallSignature:
-		return RTCode{Code: "", Type: CodeNS}
-
 	case reflection.KindUnion:
 		return emitUnionPrepareForJsonClone(rt, ctx, v)
 
-	case reflection.KindIntersection:
-		return RTCode{Code: "", Type: CodeS}
-
-	case reflection.KindTemplateLiteral:
+	case reflection.KindIntersection, reflection.KindTemplateLiteral:
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindLiteral:
@@ -153,10 +146,6 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 	case reflection.KindTupleMember:
 		// Same as Property: a tuple member is consumed inline by its parent tuple.
 		return RTCode{Code: "", Type: CodeS}
-
-	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
-		reflection.KindInfer, reflection.KindRef:
-		return RTCode{Code: "", Type: CodeNS}
 	}
 	panic("unreachable")
 }
