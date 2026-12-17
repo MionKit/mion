@@ -4,6 +4,7 @@ On approval only.
 
 - `<slug>`: short kebab-case from the title, reads like it (`stamp-the-resolver-binary.md`, not `todo-3.md`):
   the user recognizes it by filename in the `implement-todo` picker. Check no collision with an existing file.
+  Pieces of a `must-split` request share one prefix, numbered: `<slug>-1-<topic>.md`, `<slug>-2-<topic>.md`.
 - `created`: today's date, absolute (`2026-07-22`, not "today"): relative dates rot.
 
 ```markdown

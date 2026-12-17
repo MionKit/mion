@@ -21,7 +21,9 @@ implementer's plan and the plan review, written again as `final-size:` when the 
 
 ## must-split
 
-- Pieces independent of each other → one todo per piece, each sized on its own. No `must-split` todo is filed.
+- Pieces independent of each other → one todo per piece, each sized on its own. No `must-split` todo is ever
+  written to disk: only its pieces, as `<slug>-<n>-<topic>.md` (one shared prefix, numbered from 1). The numbers
+  group them, they set no order: each piece merges on its own.
 - Pieces that must land in order → it is a `feature`.
 
 ## feature
