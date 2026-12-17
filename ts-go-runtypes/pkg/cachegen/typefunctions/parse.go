@@ -37,7 +37,7 @@ func (ParseEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }
 
-// Supports lets unsupported kinds reach Emit's CodeNS so they compile to alwaysThrow.
+// Supports lets unsupported kinds reach EmitVisitor's CodeNS so they compile to alwaysThrow.
 func (ParseEmitter) Supports(rt *reflection.RunType) bool {
 	return rt != nil
 }
@@ -75,7 +75,7 @@ func (ParseEmitter) Finalize(raw string) (string, bool) {
 
 func (ParseEmitter) ReturnName() string { return "v" }
 
-func (emitter ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}

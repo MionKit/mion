@@ -557,7 +557,7 @@ func (lyingNoopEmitter) ReturnName() string                { return "v" }
 func (lyingNoopEmitter) EmitDependencyCall(*reflection.RunType, string, *EmitContext) string {
 	return ""
 }
-func (lyingNoopEmitter) Emit(*reflection.RunType, *EmitContext, CodeType) RTCode {
+func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
 	return RTCode{Code: "v.x = 1", Type: CodeS}
 }
 func (lyingNoopEmitter) Finalize(raw string) (string, bool) {

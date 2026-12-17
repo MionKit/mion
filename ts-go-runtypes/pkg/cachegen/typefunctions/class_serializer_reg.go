@@ -28,9 +28,9 @@ func (ClassSerializerRegEmitter) IsRTInlined(ctx *InlineContext) bool {
 	return true
 }
 
-// Emit returns the class-name card body; an anonymous name renders as null and the registry falls back
+// EmitVisitor returns the class-name card body; an anonymous name renders as null and the registry falls back
 // to runtime cls.name, exactly as the codec side skips its registry branch.
-func (ClassSerializerRegEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
+func (ClassSerializerRegEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	name := userClassName(rt)
 	if name == "" {
 		return RTCode{Code: "return null;", Type: CodeRB}

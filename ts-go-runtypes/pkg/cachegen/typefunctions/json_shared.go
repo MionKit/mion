@@ -9,8 +9,8 @@ import (
 
 // jsonWireSupports is the ONE supported-kind set for every JSON-wire family (prepare, restore,
 // stringify and the compact / safe variants), so a kind gaining JSON support lands here once.
-// KindNever / KindPromise / SubKindNonSerializable are SUPPORTED so each family's Emit can surface
-// its own runtime-throwing factory; KindArray gates on a non-nil child, which Emit would panic on.
+// KindNever / KindPromise / SubKindNonSerializable are SUPPORTED so each family's EmitVisitor can surface
+// its own runtime-throwing factory; KindArray gates on a non-nil child, which EmitVisitor would panic on.
 // KindIntersection is resolved by tsgo at the checker layer; supported as a defensive noop in case
 // a resolution path produces an unresolved intersection.
 func jsonWireSupports(rt *reflection.RunType) bool {

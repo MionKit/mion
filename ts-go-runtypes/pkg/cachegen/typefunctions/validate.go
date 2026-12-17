@@ -40,7 +40,7 @@ func (ValidateEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string 
 }
 
 // validationSupports is the kind set shared by validate AND validationErrors: both families must cover exactly the same kinds.
-// Keep it in lockstep with the `switch` in Emit — drift would silently emit broken JS or skip a valid kind.
+// Keep it in lockstep with the `switch` in EmitVisitor — drift would silently emit broken JS or skip a valid kind.
 // KindEnumMember is excluded on purpose: the reference throws "Enum member operations are not supported" from emitIsType.
 func validationSupports(rt *reflection.RunType) bool {
 	if rt == nil {
@@ -56,7 +56,7 @@ func validationSupports(rt *reflection.RunType) bool {
 		reflection.KindLiteral, reflection.KindEnum:
 		return true
 	case reflection.KindArray:
-		// A malformed KindArray with Child=nil would otherwise reach Emit and panic.
+		// A malformed KindArray with Child=nil would otherwise reach EmitVisitor and panic.
 		return rt.Child != nil
 	case reflection.KindObjectLiteral:
 		return true
@@ -116,10 +116,10 @@ func (ValidateEmitter) ReturnName() string {
 	return "v"
 }
 
-// Emit is the single big switch over ReflectionKind; each arm mirrors the reference's `emitIsType` for that node.
+// EmitVisitor is the single big switch over ReflectionKind; each arm mirrors the reference's `emitIsType` for that node.
 // Single-quoted JS string literals throughout, to keep the JSON envelope's escape budget small.
 // A kind Supports rejects can still arrive from a parent recursing into a child; it falls through to the CodeNS sentinel below.
-func (e ValidateEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
+func (e ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	base := e.emitKindDefault(rt, ctx, expectedCType)
 	// A format predicate AND-chains AFTER the kind check, so `typeof v === 'string'` runs before the format regex / call.
 	// Structural formats ride statement-shaped bases: they must hoist through the tier-3 ctxFn wrap or the constraint is silently dropped.

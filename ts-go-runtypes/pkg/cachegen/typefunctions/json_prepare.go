@@ -38,11 +38,11 @@ func (PrepareForJsonEmitter) ReturnName() string {
 	return "v"
 }
 
-// Emit dispatches the per-kind switch; most atomic kinds are noops.
+// EmitVisitor dispatches the per-kind switch; most atomic kinds are noops.
 // A non-noop atomic returns CodeE in the `v = <expression>` form rather than a bare expression, so
 // the walker's expression-in-statement wrap appends `;` and v is really mutated before `return v`.
 // Unsupported kinds emit CodeNS — the walker latches IsUnsupported and skips this entry's factory.
-func (PrepareForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}

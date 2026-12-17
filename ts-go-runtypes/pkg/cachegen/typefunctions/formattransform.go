@@ -49,9 +49,9 @@ func (FormatTransformEmitter) ReturnName() string {
 	return "v"
 }
 
-// Emit — only format-branded strings transform, collections recurse to reach them, and everything else is
+// EmitVisitor — only format-branded strings transform, collections recurse to reach them, and everything else is
 // identity (empty CodeS, collapsed to `return v` by Finalize).
-func (FormatTransformEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}

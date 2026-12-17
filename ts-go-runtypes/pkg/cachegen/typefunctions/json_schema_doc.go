@@ -8,7 +8,7 @@ import (
 // JsonSchemaDocEmitter implements the `jsonSchema` (jsc) cache family: the per-type JSON Schema DOCUMENT, rendered at
 // build time and shipped as a factory whose fn RETURNS the document object. Consumers call the fn once and post-process
 // at runtime (portable strip, target check).
-// Unlike every value-walking family the whole document renders INLINE at the root frame in one Emit call: the renderer's
+// Unlike every value-walking family the whole document renders INLINE at the root frame in one EmitVisitor call: the renderer's
 // own walk handles children, cycles close via `$defs`, and no cross-entry deps are emitted.
 // Degradation warnings the renderer collects (unspellable corners rendered as `{}`) are dropped here; the document stays
 // under-constrained, never wrong. Surfacing them through the diagnostics catalog is a follow-up.
@@ -29,10 +29,10 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 	return true
 }
 
-// Emit renders the complete document for the root frame; child frames are never entered.
+// EmitVisitor renders the complete document for the root frame; child frames are never entered.
 // A union's wire layout comes from the REAL buildFlatLayout the JSON encoders compile from, so the document describes
 // the `[index, value]` pairs the encoder writes and the two cannot disagree.
-func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
+func (JsonSchemaDocEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
 	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}
 }

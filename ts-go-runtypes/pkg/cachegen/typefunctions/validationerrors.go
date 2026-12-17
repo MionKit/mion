@@ -51,10 +51,10 @@ func (ValidationErrorsEmitter) ReturnName() string {
 	return "er"
 }
 
-// Emit dispatches the per-kind switch; each arm emits CodeS statements that append errors via callRTErr or recurse into
+// EmitVisitor dispatches the per-kind switch; each arm emits CodeS statements that append errors via callRTErr or recurse into
 // children with the path segment threaded through SetChildPathLiteral.
 // An unsupported kind emits CodeNS, the walker latches the signal and the renderer drops the factory, as in ValidateEmitter.
-func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
+func (e ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	base := e.emitKindDefault(rt, ctx, expectedCType)
 	// A format check is appended after the base-kind check and runs only behind the base's POSITIVE predicate, so format errors
 	// surface only for values of the right underlying kind.
