@@ -411,7 +411,7 @@ func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForPrepareJsonSafe reports whether the pjs (clone-encode) entry for rt is the identity. **/
-// Mirrors PrepareForJsonCloneEmitter.Emit's noop arms: atomic JSON kinds (not undefined, which the clone writes as
+// Mirrors PrepareForJsonCloneEmitter.EmitVisitor's noop arms: atomic JSON kinds (not undefined, which the clone writes as
 // null), primitive literals, the defensive intersection / template-literal arms, and the
 // extra-proof pass-through gates on arrays and tuples, an extra-proof subtree being shared by reference.
 // An object or class ALWAYS clones, the clone being what strips undeclared keys, so it is never noop here
@@ -454,7 +454,7 @@ func isNoopForPrepareJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForFormatTransform reports whether the fmt entry for rt is the identity. **/
-// Mirrors FormatTransformEmitter.Emit exactly: the ONLY non-identity leaf is a string whose FormatAnnotation
+// Mirrors FormatTransformEmitter.EmitVisitor exactly: the ONLY non-identity leaf is a string whose FormatAnnotation
 // carries a value transform, objects / user classes / properties / arrays / tuples recurse to reach one, and
 // every other kind, unions included, is the emitter's identity default arm. Unlike the JSON predicates the
 // default arm is therefore TRUE; when an emit arm learns a new transform position, add the mirror arm here.
@@ -594,7 +594,7 @@ func (walk *formatNoopWalk) formatNoopObjectChildren(rt *reflection.RunType) boo
 }
 
 /** isNoopForValidate reports whether the val entry for rt is `() => true`. **/
-// Mirrors ValidateEmitter.Emit: only a root any / unknown emits the bare `true`, every other kind emitting a
+// Mirrors ValidateEmitter.EmitVisitor: only a root any / unknown emits the bare `true`, every other kind emitting a
 // load-bearing check. Identical for every ValidateOptions variant: options cannot make any/unknown check more.
 // No non-data guard: only any / unknown answer yes, and neither is non-data.
 func isNoopForValidate(rt *reflection.RunType, ctx *EmitContext) bool {
@@ -611,7 +611,7 @@ func isNoopForValidate(rt *reflection.RunType, ctx *EmitContext) bool {
 
 /** isNoopForValidationErrors reports whether the verr entry for rt is the
  *  error-list passthrough. **/
-// Mirrors ValidationErrorsEmitter.Emit: only root any/unknown emit nothing.
+// Mirrors ValidationErrorsEmitter.EmitVisitor: only root any/unknown emit nothing.
 // No non-data guard: only any / unknown answer yes, and neither is non-data.
 func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
@@ -625,14 +625,14 @@ func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown
 }
 
-// Mirrors ParseEmitter.Emit.
+// Mirrors ParseEmitter.EmitVisitor.
 func isNoopForParse(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isNoopForValidate(rt, ctx)
 }
 
 /** isNoopForCompactFromJson reports whether the cjr entry for rt is the
  *  identity. **/
-// Mirrors CompactFromJsonEmitter.Emit, which reuses restoreFromJsonMutate's arms EXCEPT at object positions,
+// Mirrors CompactFromJsonEmitter.EmitVisitor, which reuses restoreFromJsonMutate's arms EXCEPT at object positions,
 // where the positional-to-keyed rebuild is real work for every object shape rj would let round-trip raw. The
 // union arm IS emitUnionRestoreFromJsonFlat, so its noop condition delegates to the shared restore-side rule.
 func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
@@ -756,7 +756,7 @@ func (walk *compactFromJsonNoopWalk) compactFromJsonNoopVisitor(rt *reflection.R
 
 /** isNoopForRestoreJsonSafe reports whether the rjs entry for rt is the
  *  identity. **/
-// Mirrors RestoreFromJsonCloneEmitter.Emit, which reuses restoreFromJsonMutate's arms EXCEPT where it
+// Mirrors RestoreFromJsonCloneEmitter.EmitVisitor, which reuses restoreFromJsonMutate's arms EXCEPT where it
 // rebuilds, and a rebuild is real work at every object shape rj would let round-trip raw. Unlike cjr this
 // returns ONE verdict with no separate key-guard conjunct, cjr's shape half feeding the compact envelope
 // decision while rjs has no second reader. Never route this predicate into a wire-shape decision: the wire

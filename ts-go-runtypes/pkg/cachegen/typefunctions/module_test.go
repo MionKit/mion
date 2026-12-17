@@ -174,7 +174,7 @@ func TestValidateModule_FunctionsMode(t *testing.T) {
 // TestValidateModule_AtomicEmitBodies asserts the emit body for each
 // atomic kind we ported from the reference implementation. One row per
 // kind keeps the regression surface explicit — drift in any single arm
-// of ValidateEmitter.Emit lands as a focused failure here.
+// of ValidateEmitter.EmitVisitor lands as a focused failure here.
 //
 // Bodies must match the corresponding node's emitIsType output
 // (ref: packages/run-types/src/nodes/atomic/<name>.ts).

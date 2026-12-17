@@ -30,7 +30,7 @@ func (RemoveUnknownKeysEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }
 
-// Supports mirrors the unknown-keys family gate: functions and promises reach Emit, which shares or refuses them per `sharedValues`.
+// Supports mirrors the unknown-keys family gate: functions and promises reach EmitVisitor, which shares or refuses them per `sharedValues`.
 func (RemoveUnknownKeysEmitter) Supports(rt *reflection.RunType) bool {
 	return unknownKeysSupports(rt)
 }
@@ -64,9 +64,9 @@ func (RemoveUnknownKeysEmitter) Finalize(raw string) (string, bool) {
 	return code, false
 }
 
-// Emit returns CodeE, a self-returning CodeRB, or empty CodeS, meaning the child's clone IS its accessor.
+// EmitVisitor returns CodeE, a self-returning CodeRB, or empty CodeS, meaning the child's clone IS its accessor.
 // Parents share or refuse a child that can only be shared before compiling it, so the shared arm is reached at the root.
-func (emitter RemoveUnknownKeysEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -632,7 +632,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }
 
-// isNoopForRemoveUnknownKeys must mirror the Emit arms, or the noop fastpath shares a mutable position.
+// isNoopForRemoveUnknownKeys must mirror the EmitVisitor arms, or the noop fastpath shares a mutable position.
 // No NonDataOf guard: this family copies or shares non-data by sharedValueSlot, which the walk below asks instead.
 // iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, "" when a slot has no named type or the walk is untyped.
 func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) string {

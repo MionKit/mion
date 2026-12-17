@@ -10,7 +10,7 @@ import (
 // RestoreFromJsonCloneEmitter is the decode mirror of PrepareForJsonCloneEmitter. It reads the SAME keyed wire `rj`
 // reads (the one `pjs` writes) but REBUILDS each object from the declared shape, which is what makes the `clone`
 // strategy's "undeclared keys are dropped" promise hold for a payload mion did not write.
-// Emit spells out the diverging arms; every other arm is restoreFromJsonMutate's, and recursion routes back through THIS
+// EmitVisitor spells out the diverging arms; every other arm is restoreFromJsonMutate's, and recursion routes back through THIS
 // emitter via ctx.CompileChild. The object arms REBIND the accessor (`v = _r`), which is why EmitDependencyCall captures
 // the child's return.
 type RestoreFromJsonCloneEmitter struct{}
@@ -52,8 +52,8 @@ func (RestoreFromJsonCloneEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitC
 	return isNoopForRestoreJsonSafe(rt, ctx)
 }
 
-// Emit handles all container restore arms non-mutating; leaf transforms delegate to RestoreFromJsonEmitter.
-func (RestoreFromJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, codeType CodeType) RTCode {
+// EmitVisitor handles all container restore arms non-mutating; leaf transforms delegate to RestoreFromJsonEmitter.
+func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, codeType CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -83,7 +83,7 @@ func (RestoreFromJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext
 	case reflection.KindUnion:
 		return emitUnionRestoreFromJsonClone(rt, ctx, v)
 	}
-	return RestoreFromJsonEmitter{}.Emit(rt, ctx, codeType)
+	return RestoreFromJsonEmitter{}.EmitVisitor(rt, ctx, codeType)
 }
 
 // terminated appends the `;` a statement needs before the next one.

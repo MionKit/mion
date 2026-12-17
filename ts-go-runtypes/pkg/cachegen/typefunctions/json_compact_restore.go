@@ -52,8 +52,8 @@ func (CompactFromJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContex
 	return isNoopForCompactFromJson(rt, ctx)
 }
 
-// Emit mirrors RestoreFromJsonEmitter.Emit; only the object-literal and plain-class arms do the positional rebuild.
-func (CompactFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+// EmitVisitor mirrors RestoreFromJsonEmitter.EmitVisitor; only the object-literal and plain-class arms do the positional rebuild.
+func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}

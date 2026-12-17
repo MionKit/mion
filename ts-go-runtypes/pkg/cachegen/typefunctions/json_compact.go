@@ -54,8 +54,8 @@ func (CompactForJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContext
 	return isNoopForPrepareJsonSafe(rt, ctx)
 }
 
-// Emit mirrors PrepareForJsonCloneEmitter.Emit; only the object-literal and plain-class arms go positional.
-func (CompactForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+// EmitVisitor mirrors PrepareForJsonCloneEmitter.EmitVisitor; only the object-literal and plain-class arms go positional.
+func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}

@@ -186,7 +186,7 @@ type Walker struct {
 	// emitters push more frames through EmitContext.CompileChild.
 	Stack []StackItem
 	// localVarCounters numbers the names NextLocalVar hands out, one counter per
-	// prefix. A flat per-prefix counter is enough because each Emit allocates a
+	// prefix. A flat per-prefix counter is enough because each EmitVisitor allocates a
 	// fixed number of names once.
 	localVarCounters map[string]int
 	localVarTypes    map[string]string
@@ -438,7 +438,7 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 	return walker
 }
 
-// nextLocalVar hands out a fresh local-variable name. Each prefix numbers separately, so one Emit can
+// nextLocalVar hands out a fresh local-variable name. Each prefix numbers separately, so one EmitVisitor can
 // allocate `i0` and `res0` without the second colliding with the first.
 func (w *Walker) nextLocalVar(prefix string) string {
 	count := w.localVarCounters[prefix]
@@ -717,7 +717,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		return RTCode{Code: callCode, Type: CodeE}
 	}
 	emitCtx := w.getEmitContext(w.Vλl)
-	result := w.Emitter.Emit(rt, emitCtx, expectedCType)
+	result := w.Emitter.EmitVisitor(rt, emitCtx, expectedCType)
 	w.putEmitContext(emitCtx)
 	return result
 }
