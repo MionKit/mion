@@ -33,7 +33,7 @@ func TestNonDataPositions_EveryArmReports(t *testing.T) {
 		KindTuple:             &RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: fn()}}},
 	}
 	for kind := KindNever; kind < NumKinds; kind++ {
-		// The probe holds a function in every slot an arm reads: a kind that descends reports one, a leaf none.
+		// A function in every slot an arm reads: a kind that descends reports one, a leaf none.
 		probe := &RunType{Kind: kind, Name: "f", Index: &RunType{Kind: KindString}, Child: fn(),
 			Children: []*RunType{fn(), {Kind: KindTupleMember, Child: fn()}, prop("g", fn())}}
 		descends := len(inBudget(probe, nil)) != 0
