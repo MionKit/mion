@@ -62,7 +62,7 @@ func TestValueNonData_EveryKindHasARow(t *testing.T) {
 	}
 }
 
-// panicked reports whether run panics: a visitor panics on a kind it has no case for.
+// panicked catches the panic a visitor raises on a kind it has no case for.
 func panicked(run func()) (did bool) {
 	defer func() { did = recover() != nil }()
 	run()

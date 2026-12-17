@@ -62,8 +62,7 @@ func (walk *valueWalk) valueNonDataVisitor(node *RunType) NonData {
 	case KindNever, KindSymbol, KindRegexp, KindLiteral, KindFunction, KindParameter, KindPromise, KindCallSignature,
 		KindMethod, KindMethodSignature:
 		return NonDataOf(node, walk.resolve)
-	// An intersection reaches the emitters merged; a member or slot is read through its owner's arm; an unresolved
-	// ref (resolve nil or missed) reads as data.
+	// Emitters get an intersection merged; a member or slot is read by its owner's arm; an unresolved ref is data.
 	case KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindBigInt, KindNull,
 		KindUndefined, KindTemplateLiteral, KindEnum, KindEnumMember, KindTypeParameter, KindInfer, KindIntersection,
 		KindProperty, KindPropertySignature, KindIndexSignature, KindTupleMember, KindRest, KindRef:
