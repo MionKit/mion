@@ -68,7 +68,7 @@ func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 // wireIndexRead reads a wire value the for-in walk yielded. A value that may be `null` is cast to its wire type, as
 // scriptc throws on a non-null assertion past a `null`.
 func wireIndexRead(obj string, sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
-	if jsonKindsOf(sig.Child, ctx, ctx.wireForm())&jsonNull != 0 {
+	if jsonKindsVisitor(sig.Child, ctx, ctx.wireForm())&jsonNull != 0 {
 		if ref := wireTypeRefOf(sig.Child, ctx); ref != "" {
 			return obj + "[" + indexKey(sig, ctx, keyVar) + "]" + ctx.walker.tsAnn(" as "+ref)
 		}

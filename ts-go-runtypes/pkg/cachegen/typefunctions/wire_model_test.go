@@ -191,7 +191,7 @@ func TestJsonKindsOf_EveryKindHasARow(t *testing.T) {
 		}
 		node := &reflection.RunType{ID: "n", Kind: kind, Child: str, TypeName: "User"}
 		ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{"str": str, "n": node}}}
-		if got := jsonKindsOf(node, ctx, wireKeyed); got != want {
+		if got := jsonKindsVisitor(node, ctx, wireKeyed); got != want {
 			t.Errorf("kind %d: json kinds %06b, want %06b", kind, got, want)
 		}
 	}
@@ -220,7 +220,7 @@ func TestJsonKindsOf_FormsAndClasses(t *testing.T) {
 		{"union: its members' kinds", union, wireKeyed, jsonString | jsonObject},
 	}
 	for _, tc := range cases {
-		if got := jsonKindsOf(tc.node, ctx, tc.form); got != tc.want {
+		if got := jsonKindsVisitor(tc.node, ctx, tc.form); got != tc.want {
 			t.Errorf("%s: json kinds %06b, want %06b", tc.name, got, tc.want)
 		}
 	}
@@ -303,14 +303,14 @@ func TestUnionKindsOf_NestedNullableObjectsLayOutOnce(t *testing.T) {
 	root := &reflection.RunType{ID: "U0", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("L0"), makeRef("nul")}}
 	ctx := layoutCtx(t, append(nodes, root))
 	done := make(chan jsonKinds, 1)
-	go func() { done <- jsonKindsOf(root, ctx, wireKeyed) }()
+	go func() { done <- jsonKindsVisitor(root, ctx, wireKeyed) }()
 	select {
 	case kinds := <-done:
 		if kinds != jsonObject|jsonNull {
 			t.Fatalf("kinds = %v, want object | null", kinds)
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("jsonKindsOf took over 10s: nested union layouts are not memoized")
+		t.Fatal("jsonKindsVisitor took over 10s: nested union layouts are not memoized")
 	}
 }
 

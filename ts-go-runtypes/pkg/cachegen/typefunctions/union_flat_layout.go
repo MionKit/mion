@@ -263,7 +263,7 @@ func buildFlatLayoutOnce(rt *reflection.RunType, ctx *EmitContext, form wireForm
 		mp := &layout.MergedProps[i]
 		arms := make([]unionArm, len(mp.Candidates))
 		for k, cand := range mp.Candidates {
-			arms[k] = unionArm{kinds: jsonKindsOf(cand.ChildRef, ctx, form), class: decodeClassOf(cand.ChildRef, ctx, form)}
+			arms[k] = unionArm{kinds: jsonKindsVisitor(cand.ChildRef, ctx, form), class: decodeClassOf(cand.ChildRef, ctx, form)}
 			mp.Candidates[k].Arm = arms[k]
 		}
 		if len(mp.Candidates) < 2 || layout.HasDiscriminant {
@@ -287,7 +287,7 @@ func buildFlatLayoutOnce(rt *reflection.RunType, ctx *EmitContext, form wireForm
 	arms := make([]unionArm, 0, len(layout.AtomicMembers)+1)
 	layout.RoundTripsRaw = true
 	for i, m := range layout.AtomicMembers {
-		arm := unionArm{kinds: jsonKindsOf(m.Resolved, ctx, form), class: decodeClassOf(m.Resolved, ctx, form)}
+		arm := unionArm{kinds: jsonKindsVisitor(m.Resolved, ctx, form), class: decodeClassOf(m.Resolved, ctx, form)}
 		// A compact union keeps an index-signature member keyed (compactUnionMemberTransforms), so only its values decide.
 		if form == wireCompact && arm.class != decodeRaw && !isNamedUserClass(m.Resolved) && isJsonCompatible(m.Resolved, ctx) &&
 			!compactUnionMemberTransforms(m.Resolved, ctx, make(map[string]struct{})) {

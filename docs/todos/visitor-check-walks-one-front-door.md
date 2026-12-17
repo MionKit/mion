@@ -39,7 +39,7 @@ exists.
   decision, so a per-node allocation shows as a slowdown).
 - Why each of the four stayed out (the parts' reasons; line numbers at HEAD `ab2f061`, `tf/` =
   `ts-go-runtypes/pkg/cachegen/typefunctions/`):
-  - `jsonKindsOf` (`tf/wire_model.go:144`): switches on `wireShapeOf(rt, ctx)` (13 wire shapes), not on the kind;
+  - `jsonKindsVisitor` (`tf/wire_model.go:144`): switches on `wireShapeOf(rt, ctx)` (13 wire shapes), not on the kind;
     takes a `form` per call; has no cycle guard. It resolves the ref itself, and a union met again inside its own
     layout reads the assumed kinds from `ctx.unionKindsInProgress` (the fixpoint of `buildFlatLayoutForm`,
     `tf/union_flat_layout.go:137-145`), memoized in `ctx.walker.unionKinds`.
@@ -69,7 +69,7 @@ exists.
   - Copies of the shared shape: each walk keeps a small front door of its own, written in the same order and
     named the same way as `CheckWalk.Visit`, so a reader sees one pattern even where one type does not fit.
   - Another way: for example, treat `childPositionVisitor` as a child enumerator (not a walk) and put
-    `computeEdges` behind the front door; or show `jsonKindsOf` needs no guard and only a shared resolve step.
+    `computeEdges` behind the front door; or show `jsonKindsVisitor` needs no guard and only a shared resolve step.
 
 ## Direction
 
