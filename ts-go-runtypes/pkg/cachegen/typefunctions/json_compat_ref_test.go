@@ -6,14 +6,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Regression: isJsonCompatible must resolve a raw KindRef before walking it.
-// Map/Set inner types (mapKeyValueTypes / setItemType) arrive here as
-// unresolved refs; before the fix, jsonCompatVisitor had no KindRef arm so
-// the ref fell through to `return false` AND was memoized under the ref's id
-// (= the target type's structural id), poisoning that type's verdict for every
-// later caller sharing the FactsTable. The visible symptom was an unrelated
-// merged-prop union (e.g. {a:string;b:number} | {a:boolean;c:Date}) wrongly
-// sub-wrapping prop `a`.
+// Regression: a raw ref (Map/Set inner types) walked unresolved answered false, memoized under its target's id.
+// That poisoned the target for every later caller: a merged-prop union then wrongly sub-wrapped prop `a`.
 func TestIsJsonCompatible_RawRefDoesNotPoison(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	ctx := jsonCompatCtx(t, []*reflection.RunType{str})

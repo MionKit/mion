@@ -118,7 +118,6 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	return refs
 }
 
-// acceptsNull reports whether rt's value can be null.
 func acceptsNull(rt *reflection.RunType, ctx *EmitContext) bool {
 	walk := &acceptsNullWalk{}
 	walk.check = reflection.CheckWalk[bool]{
