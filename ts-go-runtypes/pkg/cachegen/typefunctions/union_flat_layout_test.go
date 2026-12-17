@@ -367,8 +367,7 @@ func TestUnionMayReachItself(t *testing.T) {
 	}
 }
 
-// recursiveArrayUnionShapes builds `U = T | number` for each T that nests itself through arrays or tuples only:
-// `T = T[]`, `T = T[][]`, `T = [T, number?]`. Every graph's root (last node) is the union.
+// recursiveArrayUnionShapes builds `T | number` for `T = T[]`, `T = T[][]`, `T = [T, number?]`; the root union is last.
 func recursiveArrayUnionShapes() map[string][]*reflection.RunType {
 	union := func() *reflection.RunType {
 		return &reflection.RunType{
@@ -423,8 +422,7 @@ func TestFamilies_RecursiveArrayUnionCompiles(t *testing.T) {
 	}
 }
 
-// TestAtomicMemberExtraProof_RepeatedSiblingStaysTrue: the guard is path-scoped, so `[string[], string[]]` (both
-// members one id) answers as before.
+// TestAtomicMemberExtraProof_RepeatedSiblingStaysTrue: the guard is path-scoped, so a repeated member id stays true.
 func TestAtomicMemberExtraProof_RepeatedSiblingStaysTrue(t *testing.T) {
 	pos0, pos1 := 0, 1
 	ctx := layoutCtx(t, []*reflection.RunType{
