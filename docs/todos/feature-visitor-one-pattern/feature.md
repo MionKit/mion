@@ -63,7 +63,8 @@ refactor.
 
 Sizes and any further split are set when each part is planned (`complex` at most per part). Built in this order.
 
-1. Rule docs and the `reflection` arm tables. `medium`, open, [part-1](part-1-rule-docs-and-reflection-tables.md)
+1. Rule docs and the `reflection` arm tables. `medium`, done (#823),
+   [part-1](../../done/feature-visitor-one-pattern/part-1-rule-docs-and-reflection-tables.md)
 2. typefunctions check walks, and the shared check front door. `complex`, open,
    [part-2](part-2-check-walks-and-front-door.md)
 3a. Every code family `Emit` becomes an `EmitVisitor` switch listing every kind; checks added after the switch
