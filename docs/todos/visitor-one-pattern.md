@@ -13,7 +13,7 @@ created: 2026-12-16
 `feature`: a crash fix, then every `RunType` walk in Go and TS moved onto one pattern, area by area. One PR per
 part.
 
-## Intent
+## Problem
 
 A "walk" visits every node of a type graph (a `RunType` tree, with refs and cycles) and answers per kind.
 Today there are five ways to write one: the `typeprint` Generator (an interface with one method per kind, 5
@@ -56,9 +56,16 @@ contract test and the missing `..._EveryKindHasARow` tests is its own todo, "Vis
 after this one merges. New tests can surface new bugs; keeping them out of the move keeps each move PR a pure
 refactor.
 
-## Direction
+## Parts
 
-Fixed points, applied per part below:
+1. Fix the `atomicMemberExtraProof` crash with a cycle guard. `small`, done (this PR).
+2. Rule docs and the `reflection` arm tables. `medium`, open.
+3. typefunctions check walks. `complex`, open.
+4. typefunctions code families. `complex`, open.
+5. `typeprint`, `convert`, `schemadoc`, `jsonsize`. `complex`, open.
+6. TS walks, oracles and copied helpers. `medium`, open.
+
+## Plan
 
 ### The pattern: a visitor (giant switch)
 
@@ -90,49 +97,18 @@ Fixed points, applied per part below:
 - A variant of the same output (strict, bare, fixed tuples) is an option field read inside a `case`. A different
   output is its own walk. Never a type test on the emitter, never a second kind dispatch before the switch.
 
-### Out of scope
-
-- Kind-blind graph questions keep `reflection.WalkGraph` with a callback. A callback that switches on kind
-  becomes a visitor.
-- tsgo checker-type and syntax walks (serializer, `typeid`, `apitypes`, `marker`, purity) walk tsgo's own trees.
-  They keep `ForEachChild` + one switch. Their one found bug (`apitypes/ids.go:52`, no cycle guard)
-  is fixed in the contract test todo.
-
 ### Order with other work
 
 - The planned generated-code node tree rewrites case bodies in place. With a switch, no dispatch change is
   needed for it. Parts 4 and 5 touch the same lines: the orchestrator sets the order.
-- Part 5 changes `typeprint`: start it once `generated-code-ast-3-type-module-names` (the type naming rework in
-  `typeprint` / `resolver/typemodules.go` / `tsmark.go`) has merged.
+- Part 5 changes `typeprint`: start it once the type naming rework in `typeprint` / `resolver/typemodules.go` /
+  `tsmark.go` has merged.
 
-## Parts
-
-1. Fix the `atomicMemberExtraProof` crash with a cycle guard. `small`, done (this PR).
-2. Rule docs and the `reflection` arm tables. `medium`, open.
-3. typefunctions check walks. `complex`, open.
-4. typefunctions code families. `complex`, open.
-5. `typeprint`, `convert`, `schemadoc`, `jsonsize`. `complex`, open. Starts after
-   `generated-code-ast-3-type-module-names` merges.
-6. TS walks, oracles and copied helpers. `medium`, open.
+### Every part
 
 Paths below are relative to `ts-go-runtypes/pkg/`; `tf/` is `cachegen/typefunctions/`. Line numbers are from
 `5c909a5`: confirm each before editing.
 
-### Every part
-
-- **Byte-identical gate.** Build the base and branch binaries (`go build -buildvcs=false -o <bin> ./cmd/mion`). In
-  `packages/run-types`, run both with
-  `<bin> compile --tsconfig tsconfig.json --emit-mode ts --pattern-sample-count 0 --gen-dir <dir>` (and again with
-  `tsconfig.fixedTuples.json`). `diff -r` must be empty. `--pattern-sample-count 0` is needed because unseeded
-  pattern `mockSamples` re-roll each build by design (`constants.go:605`). `go -C ts-go-runtypes test ./pkg/...
-  ./cmd/...` stays green, golden fixtures included.
-- **Row tests keep running.** Eleven `_EveryKindHasARow` tests: `cmd/code-digest/walk_coverage_test.go:9`;
-  `tf/nondata_agreement_test.go:133`, `tf/wire_model_test.go:12,172`, `tf/absent_marker_test.go:98`,
-  `tf/parse_union_test.go:870`, `tf/parse_recursive_test.go:327`, `tf/plain_call_gate_test.go:139,161`;
-  `reflection/value_nondata_test.go:46`, `reflection/nondata_positions_test.go:8`. Six more under other names:
-  `tf/unique_key_test.go:159`, `tf/json_wire_type_test.go:46,243`, `tf/typed_wire_test.go:21`,
-  `compiler/apitypes/outside_test.go:417`, `compiler/routerrules/drizzlevisitor_test.go:16`. A part may change
-  how a test reaches its walk, never drop a row.
 - **Renames first.** Each walk's rename to `...Visitor` is its own commit, with no other change.
 - **Each formerly-defaulted kind** gets its own `case` returning exactly what the default returned, wrong or not;
   then `panic("unreachable")` after the switch.
@@ -145,10 +121,6 @@ every family that lays out the union (`buildFlatLayoutOnce`, and the noop predic
 `unionMemberHidesKey`). It now calls `atomicExtraProofRecursive` with a path-scoped `onPath` set: a node already
 on the path answers `false`, the safe answer `extraProofRecursive` gives on re-entry. Path-scoped, not
 walk-scoped, so a repeated sibling (`[string[], string[]]`) still answers `true`.
-
-Tests (`tf/union_flat_cycle_test.go`): the three shapes × all 25 `Families` rows through `Collect`, the direct
-call, the repeated sibling, and `canReadAsPair` over the shapes (it recurses through unions only, so it cannot
-cycle). Gate: generated output identical.
 
 ### Part 2: rule docs and `reflection`
 
@@ -298,12 +270,44 @@ comment, and leave the answer to the contract test todo. Non-recursive classifie
   behaviour: `invalidValue.ts:255` `isRestMember` has no `'rest'` flag check (stays local, renamed `isRestKind`);
   `referenceClone.ts:143` adds a symbol-literal clause (calls the shared one, keeps that clause).
 
+## Tests
+
+Every part:
+
+- **Byte-identical gate.** Build the base and branch binaries (`go build -buildvcs=false -o <bin> ./cmd/mion`). In
+  `packages/run-types`, run both with
+  `<bin> compile --tsconfig tsconfig.json --emit-mode ts --pattern-sample-count 0 --gen-dir <dir>` (and again with
+  `tsconfig.fixedTuples.json`). `diff -r` must be empty. `--pattern-sample-count 0` is needed because unseeded
+  pattern `mockSamples` re-roll each build by design (`constants.go:605`). `go -C ts-go-runtypes test ./pkg/...
+  ./cmd/...` stays green, golden fixtures included.
+- **Row tests keep running.** Eleven `_EveryKindHasARow` tests: `cmd/code-digest/walk_coverage_test.go:9`;
+  `tf/nondata_agreement_test.go:133`, `tf/wire_model_test.go:12,172`, `tf/absent_marker_test.go:98`,
+  `tf/parse_union_test.go:870`, `tf/parse_recursive_test.go:327`, `tf/plain_call_gate_test.go:139,161`;
+  `reflection/value_nondata_test.go:46`, `reflection/nondata_positions_test.go:8`. Six more under other names:
+  `tf/unique_key_test.go:159`, `tf/json_wire_type_test.go:46,243`, `tf/typed_wire_test.go:21`,
+  `compiler/apitypes/outside_test.go:417`, `compiler/routerrules/drizzlevisitor_test.go:16`. A part may change
+  how a test reaches its walk, never drop a row.
+- No new row tests: they come with the visitor contract test todo.
+
+Part 1 (in `tf/union_flat_layout_test.go`): `TestFamilies_RecursiveArrayUnionCompiles` runs the three shapes
+through `Collect` for every `Families` row; `TestAtomicMemberExtraProof_CycleTerminates` calls the function
+directly; `TestAtomicMemberExtraProof_RepeatedSiblingStaysTrue` pins `[string[], string[]]`. Gate: generated
+output identical.
+
 ## Docs
 
 None, because no user-facing behaviour or page changes. The contributor rules change in part 2.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
+
+## Out of scope
+
+- Kind-blind graph questions keep `reflection.WalkGraph` with a callback. A callback that switches on kind
+  becomes a visitor.
+- tsgo checker-type and syntax walks (serializer, `typeid`, `apitypes`, `marker`, purity) walk tsgo's own trees.
+  They keep `ForEachChild` + one switch. Their one found bug (`apitypes/ids.go:52`, no cycle guard)
+  is fixed in the contract test todo.
 
 ## Done when
 
