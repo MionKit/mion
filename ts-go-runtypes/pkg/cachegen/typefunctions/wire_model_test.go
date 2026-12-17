@@ -29,12 +29,8 @@ func TestWireShapeOf_EveryKindHasARow(t *testing.T) {
 	}
 	ctx := &EmitContext{walker: &Walker{}}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
-		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
 		want, ok := rows[kind]
-		switch {
-		case !known && !ok:
-			continue
-		case !ok:
+		if !ok {
 			t.Errorf("kind %d has no row: say what its wire is", kind)
 			continue
 		}
@@ -138,7 +134,7 @@ func TestWireTupleOf_FixedAndShort(t *testing.T) {
 }
 
 func TestWireRootWrapped_OnlyUndefinedAndVoid(t *testing.T) {
-	for kind := reflection.KindNever; kind < 255; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		want := kind == reflection.KindUndefined || kind == reflection.KindVoid
 		if got := wireRootWrapped(&reflection.RunType{Kind: kind}); got != want {
 			t.Errorf("kind %d: wrapped %v, want %v", kind, got, want)
@@ -188,12 +184,8 @@ func TestJsonKindsOf_EveryKindHasARow(t *testing.T) {
 		reflection.KindTypeParameter: 0, reflection.KindInfer: 0,
 	}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
-		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
 		want, ok := rows[kind]
-		switch {
-		case !known && !ok:
-			continue
-		case !ok:
+		if !ok {
 			t.Errorf("kind %d has no row: say which JSON kinds it writes", kind)
 			continue
 		}

@@ -113,17 +113,13 @@ func TestEncoderOnly(t *testing.T) {
 	}
 }
 
-// everyKindRows runs check on one node of every known kind, its Child a number, and fails a kind with no row.
+// everyKindRows runs check on one node of every kind, its Child a number, and fails a kind with no row.
 func everyKindRows(t *testing.T, what string, rows map[reflection.ReflectionKind]bool, check func(*reflection.RunType, *EmitContext) bool) {
 	t.Helper()
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
-		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
 		want, ok := rows[kind]
-		switch {
-		case !known && !ok:
-			continue
-		case !ok:
+		if !ok {
 			t.Errorf("kind %d has no row: say whether %s", kind, what)
 			continue
 		}
