@@ -13,20 +13,21 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 - Go-only tests need no binary, but DO read built marker dist `packages/run-types/dist`.
 - `pnpm run check:builds` covers both.
 
-## ⚠️ Every Go walk is a visitor, and a test proves it reaches every node
+## ⚠️ Every walk over kinds is a visitor (giant switch), and a test proves it reaches every node
 
-Any walk over a `RunType` graph, checker type, tsgo syntax or our declaration kinds.
-Pattern = TypeScript's own (its node builder + `.d.ts` emitter).
-
-- One switch per walk, one arm per kind. Each kind → own fn, named TS-style:
-  `transformTypeReference`, `expandClassDecl`.
-- Never re-test the same kinds in helpers around it. Models: `typeprint.Print` (pkg/typeprint),
-  `visitTypeUse` (compiler/apitypes/outside.go).
-- An output = its own `typeprint.Generator`, one method per kind. Never a flag picking another output inside an arm,
-  never an embedded generator, never a second dispatch before the switch, never a nil-field check.
-  A render option the generator shares with its encoder (fixed tuples, the target profile) stays a field of it.
-- Always visit children + descendants: `RunType` → `reflection.WalkGraph` / `EachRefSlot`, syntax → `ForEachChild`.
-- Never a hand-picked `range node.Children` for a whole-type question: [walk rule](pkg/reflection/AGENTS.md).
+- Visitor = ONE function named `...Visitor`, its body one `switch` on the kind: every kind, no `default`,
+  `panic("unreachable")` after. Never an interface with one method per kind (the textbook visitor).
+- Trivial kind → inside its `case`; kinds sharing an answer share one `case` line. Others → a named fn, TS-style
+  (`emitObjectValidate`, `valueOfUnion`). Model: `valueNonDataVisitor` (pkg/reflection/value_nondata.go).
+- Only a visitor's name ends in `Visitor`. No switch rule: a yes/no "one of these few kinds?" (`isObjectLikeKind`),
+  a root-only family visiting no node (classSerializerReg, jsonSchema), tsgo trees (`ForEachChild` + one switch).
+- One-node helper whose fallback answers kinds it never names → lists every kind (shared `case` lines), same name.
+- Each node enters through its front door (resolves refs, guards cycles, may pre-answer the whole subtree, e.g.
+  the non-data verdict): `typefunctions.Walker`, `typeprint.Print`. Never a kind dispatch before the switch.
+- A variant (strict, bare, fixed tuples) → an option field read inside a `case`. Another output → its own
+  visitor. Never a type test on the emitter, never a nil-field check.
+- Kind-blind graph question → `reflection.WalkGraph` / `EachRefSlot` callback; one switching on kind = a visitor.
+  Never a hand-picked `range node.Children`: [walk rule](pkg/reflection/AGENTS.md).
 - Coverage test per walk: loops every kind, fails on a kind with no row (its arm, refused, or only walked through).
   It also checks each row against the real code.
 - Copy one: `TestPrinters_PrintOrRefuseEachKind` + `TestPrintersCoverRunType` (convert),
