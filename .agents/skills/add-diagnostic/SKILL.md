@@ -73,7 +73,7 @@ In the code's row: `Headline` (`Register` derives `Slots` from it), `Summary`, `
 The noop, JSON-compat and safe-to-share predicates (`noop_types.go`, `json_compat.go`, `extraProofVisitor`) decide
 "no work needed" WITHOUT walking. When one says yes, the child is never compiled.
 
-- A kind the emitter refuses must answer "no" there too (the `NonDataOf` guard at the top does this for non-data).
+- A kind the emitter refuses must answer "no" there too (for non-data, the walk's front door `CheckWalk` does this).
 - A child the noop gate skips is still rendered for its findings (`elided` list in `module.go`): keep new gates there.
 - The runtime tripwire `noop-predicate mismatch` on stderr means a predicate and an emitter disagree: fix the arm.
 
