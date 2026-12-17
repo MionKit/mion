@@ -155,6 +155,11 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 	return RTCode{Code: "", Type: CodeNS}
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (PrepareForJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // emitLiteralPrepareForJson encodes bigint and symbol literals; a primitive literal is a noop.
 func emitLiteralPrepareForJson(rt *reflection.RunType, v string) RTCode {
 	switch literalFlavour(rt) {
@@ -510,7 +515,7 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v st
 // tryInlineLeafValidateCheck returns the inline isType expression for `member` against accessor `v`
 // when member is a self-contained leaf whose validate emit is a single expression with no context
 // vars and no recursion — the only case that can be spliced into an `if (…)` guard.
-// It reuses ValidateEmitter.emitKindDefault under a throwaway EmitContext, which is safe ONLY
+// It reuses ValidateEmitter.EmitVisitor (the switch, no EmitConstraints) under a throwaway EmitContext, which is safe ONLY
 // because the gated leaf kinds read solely `ctx.Vλl` and never mutate the walker (no NextLocalVar,
 // SetContextItem, CompileChild, registerRTLookup or EmitDiagnostic).
 func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
@@ -518,7 +523,7 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 		return "", false
 	}
 	sub := &EmitContext{Vλl: v, walker: ctx.walker}
-	rt := ValidateEmitter{}.emitKindDefault(member, sub, CodeE)
+	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
 	// Empty / CodeNS means unsupported, and a bare `true` / `false` carries no discriminating
 	// power: leave both to the cache path's `?? true` noop rather than baking in a constant.
 	if rt.Type != CodeE || rt.Code == "" || rt.Code == "true" || rt.Code == "false" {

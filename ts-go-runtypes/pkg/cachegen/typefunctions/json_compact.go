@@ -144,6 +144,11 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 	return RTCode{Code: "", Type: CodeNS}
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (CompactForJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // compactDeclaredSlot is one declared object property occupying a positional slot, in canonical child order.
 type compactDeclaredSlot struct {
 	name          string

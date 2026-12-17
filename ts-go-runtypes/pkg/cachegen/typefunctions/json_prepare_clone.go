@@ -159,6 +159,11 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 	return RTCode{Code: "", Type: CodeNS}
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (PrepareForJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // emitLiteralPrepareForJsonClone encodes bigint and symbol literals; a primitive literal is a noop.
 func emitLiteralPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	switch literalFlavour(rt) {

@@ -560,6 +560,9 @@ func (lyingNoopEmitter) EmitDependencyCall(*reflection.RunType, string, *EmitCon
 func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
 	return RTCode{Code: "v.x = 1", Type: CodeS}
 }
+func (lyingNoopEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
 func (lyingNoopEmitter) Finalize(raw string) (string, bool) {
 	code := normaliseWhitespace(raw)
 	if code == "" || code == "return v" {

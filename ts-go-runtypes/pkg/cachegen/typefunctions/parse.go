@@ -21,7 +21,11 @@ const (
 )
 
 // ParseEmitter emits fused wire decode + validate bodies across clone, mutate, and compact strategies.
-type ParseEmitter struct{ strategy parseStrategy }
+// baseOnly is a union group's base parse: no post-constraints, constrained children parsed inline (emitParseBase).
+type ParseEmitter struct {
+	strategy parseStrategy
+	baseOnly bool
+}
 
 // ParseStrictEmitter enforces `checkUnknowns: true`.
 type ParseStrictEmitter struct{ ParseEmitter }
@@ -75,14 +79,24 @@ func (ParseEmitter) Finalize(raw string) (string, bool) {
 
 func (ParseEmitter) ReturnName() string { return "v" }
 
-func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt == nil {
-		return RTCode{Code: "", Type: CodeNS}
+// typedWire reports a typed-input parse, which takes the typed-wire walk and applies its own post-checks.
+func (emitter ParseEmitter) typedWire(ctx *EmitContext) bool {
+	return !emitter.baseOnly && ctx.TypedInput() && emitter.strategy != parseStrategyMutate
+}
+
+// childCompiler compiles a child: through the walker, or inline through the base walk when baseOnly.
+func (emitter ParseEmitter) childCompiler() parseChildCompiler {
+	if emitter.baseOnly {
+		return compileParseBaseChild(emitter.strategy)
 	}
-	if ctx.TypedInput() && emitter.strategy != parseStrategyMutate {
-		return emitTypedWireParse(rt, ctx)
+	return compileParseChild
+}
+
+// EmitConstraints appends the node's format, contains, patternProperties and propertyNames checks to base.
+func (emitter ParseEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
+	if rt == nil || emitter.typedWire(ctx) {
+		return base
 	}
-	base := emitParseKind(rt, ctx, emitter.strategy, compileParseChild)
 	return applyParsePostConstraints(rt, ctx, base)
 }
 
@@ -232,7 +246,13 @@ func throwBadKeyAt(keyType *reflection.RunType, accessor string) string {
 	return "throw utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",'string');"
 }
 
-func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
+func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	if rt == nil {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	if emitter.typedWire(ctx) {
+		return emitTypedWireParse(rt, ctx)
+	}
 	v := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
@@ -260,14 +280,14 @@ func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrat
 		return emitBigIntParse(ctx, v)
 
 	case reflection.KindObjectLiteral:
-		return emitObjectParse(rt, ctx, v, strategy, compileChild)
+		return emitObjectParse(rt, ctx, v, emitter.strategy, emitter.childCompiler())
 
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindIndexSignature:
 		// Consumed inline by emitObjectParse.
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindClass:
-		return emitClassParse(rt, ctx, v, strategy, compileChild)
+		return emitClassParse(rt, ctx, v, emitter.strategy, emitter.childCompiler())
 
 	case reflection.KindLiteral:
 		return emitLiteralParse(rt, ctx, v)
@@ -279,10 +299,10 @@ func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrat
 		return emitTemplateLiteralParse(rt, ctx, v)
 
 	case reflection.KindArray:
-		return emitArrayParse(rt, ctx, v, strategy, compileChild)
+		return emitArrayParse(rt, ctx, v, emitter.strategy, emitter.childCompiler())
 
 	case reflection.KindTuple:
-		return emitTupleParse(rt, ctx, v, strategy, compileChild)
+		return emitTupleParse(rt, ctx, v, emitter.strategy, emitter.childCompiler())
 
 	case reflection.KindTupleMember:
 		// Consumed inline by emitTupleParse.
@@ -296,7 +316,7 @@ func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrat
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindUnion:
-		return emitUnionParse(rt, ctx, v, strategy)
+		return emitUnionParse(rt, ctx, v, emitter.strategy)
 
 	case reflection.KindNever,
 		reflection.KindSymbol, reflection.KindRegexp,
