@@ -420,8 +420,11 @@ func unknownKeysSupports(rt *reflection.RunType) bool {
 		reflection.KindMethodSignature, reflection.KindCallSignature:
 		// Function values have no enumerable own keys to check, so the emit is a noop.
 		return true
+	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindInfer, reflection.KindRef:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // objectCallSignatureChild returns the node's call-signature child, or nil; a shape that has one is a Function with

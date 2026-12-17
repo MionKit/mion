@@ -59,8 +59,11 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 		return reflection.IsTemporalSubKind(rt.SubKind)
 	case reflection.KindPromise:
 		return true
+	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindInfer, reflection.KindRef:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // placeholderRefs types a fixedTuples root tuple's encoder input and wires with `null |` on each BatchNull slot

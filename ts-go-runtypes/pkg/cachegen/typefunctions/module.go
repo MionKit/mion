@@ -921,10 +921,15 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 	if leaf == nil {
 		return "Unsupported"
 	}
-	if reflection.NonDataOf(leaf, resolve) == reflection.NonDataFunction {
-		return "Function"
-	}
 	switch leaf.Kind {
+	case reflection.KindFunction, reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature:
+		return "Function"
+	case reflection.KindObjectLiteral, reflection.KindUnion:
+		// A callable interface, or a union of functions.
+		if reflection.NonDataOf(leaf, resolve) == reflection.NonDataFunction {
+			return "Function"
+		}
+		return "Unsupported"
 	case reflection.KindNever:
 		return "Never"
 	case reflection.KindSymbol:
@@ -933,6 +938,7 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 		if literalFlavour(leaf) == litSymbol {
 			return "Symbol"
 		}
+		return "Unsupported"
 	case reflection.KindPromise:
 		return "Promise"
 	case reflection.KindRegexp:
@@ -945,8 +951,16 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 			return "NonSerializableClass"
 		}
 		return "Class"
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection,
+		reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindInfer,
+		reflection.KindRef:
+		return "Unsupported"
 	}
-	return "Unsupported"
+	panic("unreachable")
 }
 
 // alwaysThrowArgs is the alwaysThrow tuple tail; its last slot is the complete throw message, as no catalog ships.
@@ -993,16 +1007,6 @@ func rtTypeName(runType *reflection.RunType) string {
 	if runType.TypeName != "" {
 		return runType.TypeName
 	}
-	if runType.Kind == reflection.KindClass {
-		switch runType.SubKind {
-		case reflection.SubKindDate:
-			return "date"
-		case reflection.SubKindMap:
-			return "map"
-		case reflection.SubKindSet:
-			return "set"
-		}
-	}
 	switch runType.Kind {
 	case reflection.KindAny:
 		return "any"
@@ -1040,6 +1044,14 @@ func rtTypeName(runType *reflection.RunType) string {
 	case reflection.KindObjectLiteral:
 		return "objectLiteral"
 	case reflection.KindClass:
+		switch runType.SubKind {
+		case reflection.SubKindDate:
+			return "date"
+		case reflection.SubKindMap:
+			return "map"
+		case reflection.SubKindSet:
+			return "set"
+		}
 		return "class"
 	case reflection.KindProperty:
 		return "property"
@@ -1065,8 +1077,11 @@ func rtTypeName(runType *reflection.RunType) string {
 		return "templateLiteral"
 	case reflection.KindPromise:
 		return "promise"
+	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer, reflection.KindRef:
+		return ""
 	}
-	return ""
+	panic("unreachable")
 }
 
 func boolJS(b bool) string {

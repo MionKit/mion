@@ -51,7 +51,7 @@ const (
 	wireNone
 )
 
-// wireShapeOf is the one visitor over every kind: what its JSON is. The W_ printer reads it.
+// wireShapeOf is the one classifier over every kind: what its JSON is. The W_ printer reads it.
 func wireShapeOf(rt *reflection.RunType, ctx *EmitContext) wireShape {
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
@@ -89,9 +89,12 @@ func wireShapeOf(rt *reflection.RunType, ctx *EmitContext) wireShape {
 		return wireMember
 	case reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature:
 		return wireNonData
+	// Resolved before any emitter runs.
+	case reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindInfer, reflection.KindRef:
+		return wireNone
 	}
-	// KindIntersection, KindTypeParameter, KindEnumMember, KindRest, KindInfer: resolved before any emitter runs.
-	return wireNone
+	panic("unreachable")
 }
 
 // wireShapeOfLiteral: a bigint literal travels as its digits, a symbol literal never.
@@ -141,13 +144,11 @@ const (
 
 // jsonKindsVisitor maps rt's wire shape to the JSON kinds it can write in the given form.
 // A named user class can be any kind but null: a registration the build can't see writes what its serialize returns.
+// Own guard, not CheckWalk: it switches on the wire shape and carries form; a union met again reads its assumption.
 func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return 0
-	}
-	if isNamedUserClass(rt) {
-		return jsonEveryKind &^ jsonNull
 	}
 	switch wireShapeOf(rt, ctx) {
 	case wireRaw:
@@ -157,6 +158,9 @@ func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) j
 	case wireItems, wireEntries, wireTuple:
 		return jsonArray
 	case wireObject:
+		if isNamedUserClass(rt) {
+			return jsonEveryKind &^ jsonNull
+		}
 		if form == wireCompact && !wireCompactKeyed(rt, ctx) {
 			return jsonArray
 		}
@@ -175,9 +179,17 @@ func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) j
 		return unionKindsOf(rt, ctx, form)
 	case wireMember:
 		return jsonKindsVisitor(rt.Child, ctx, form)
+	case wireNonData:
+		// A stripped named class.
+		if isNamedUserClass(rt) {
+			return jsonEveryKind &^ jsonNull
+		}
+		return 0
+	case wireNever, wireNone:
+		// Never written.
+		return 0
 	}
-	// wireNever, wireNonData, wireNone: never written.
-	return 0
+	panic("unreachable")
 }
 
 // unionKindsOf memoizes a union's kinds per walk. A union that may reach itself memoizes only a result that read no
@@ -243,8 +255,17 @@ func rawJsonKinds(rt *reflection.RunType) jsonKinds {
 			return jsonString | jsonNumber
 		}
 		return kinds
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindUndefined, reflection.KindRegexp, reflection.KindProperty,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindClass, reflection.KindTypeParameter, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature, reflection.KindRef:
+		return jsonEveryKind
 	}
-	return jsonEveryKind
+	panic("unreachable")
 }
 
 func jsonKindOfValue(value any) jsonKinds {
@@ -274,9 +295,6 @@ func decodeClassOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) stri
 	if rt == nil {
 		return decodeRaw
 	}
-	if isNamedUserClass(rt) {
-		return "class:" + rt.ID
-	}
 	if decodesRaw(rt, ctx, form) {
 		return decodeRaw
 	}
@@ -288,10 +306,19 @@ func decodeClassOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) stri
 		if rt.Kind == reflection.KindClass {
 			return "text:" + strconv.Itoa(int(rt.SubKind))
 		}
+		return "member:" + rt.ID
 	case wireAbsent:
 		return "undefined"
+	case wireObject, wireNonData:
+		// A named class never decodes raw (it is not JSON-compatible), so it is classed here.
+		if isNamedUserClass(rt) {
+			return "class:" + rt.ID
+		}
+		return "member:" + rt.ID
+	case wireRaw, wireAnyValue, wireItems, wireEntries, wireTuple, wireUnion, wireNever, wireMember, wireNone:
+		return "member:" + rt.ID
 	}
-	return "member:" + rt.ID
+	panic("unreachable")
 }
 
 // decodesRaw: rt's JSON is its value, so the decoder leaves it as read.

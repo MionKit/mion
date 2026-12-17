@@ -138,10 +138,12 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 }
 
 // childPositionVisitor yields navigable children; empty segs mean a transparent step on the same value.
+// Own guard, not CheckWalk: it answers nothing, it yields child positions to computeEdges, which guards the path.
 func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	switch node.Kind {
 	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindIntersection:
 		builder.eachObjectMember(node, visit)
+		return
 	case reflection.KindClass:
 		switch node.SubKind {
 		case reflection.SubKindMap:
@@ -165,8 +167,10 @@ func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunTyp
 		default:
 			// Date / Temporal / RegExp and other atomic builtins have no walkable children.
 		}
+		return
 	case reflection.KindArray:
 		visit([]circSeg{{kind: "a"}}, node.Child)
+		return
 	case reflection.KindTuple:
 		afterRest := false
 		for i, child := range node.Children {
@@ -186,6 +190,7 @@ func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunTyp
 			}
 			visit([]circSeg{{kind: "k", keyName: strconv.Itoa(i), keyNum: true}}, child)
 		}
+		return
 	case reflection.KindUnion:
 		for _, arm := range node.Children {
 			visit(nil, arm) // transparent — try each arm on the same value
@@ -194,10 +199,21 @@ func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunTyp
 				visit([]circSeg{{kind: "k", keyName: "1", keyNum: true}}, arm)
 			}
 		}
+		return
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindParameter,
 		reflection.KindTupleMember, reflection.KindRest:
 		visit(nil, node.Child) // wrapper — unwrap, no segment
+		return
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindString,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
+		reflection.KindTemplateLiteral, reflection.KindMethod, reflection.KindFunction, reflection.KindPromise,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindEnumMember, reflection.KindIndexSignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		// No child.
+		return
 	}
+	panic("unreachable")
 }
 
 func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {

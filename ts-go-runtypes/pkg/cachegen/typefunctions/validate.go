@@ -90,8 +90,11 @@ func validationSupports(rt *reflection.RunType) bool {
 	case reflection.KindTemplateLiteral:
 		// Without a populated Literal payload the regex would be `^$`, matching only the empty string.
 		return rt.Literal != nil
+	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer, reflection.KindRef:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 func (ValidateEmitter) Supports(rt *reflection.RunType) bool {
@@ -1111,12 +1114,20 @@ func memberIsOptional(rt *reflection.RunType) bool {
 		return false
 	}
 	switch rt.Kind {
-	case reflection.KindProperty, reflection.KindPropertySignature:
-		return rt.Optional
 	case reflection.KindIndexSignature:
 		return false
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindClass,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindObjectLiteral, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return rt.Optional
 	}
-	return rt.Optional
+	panic("unreachable")
 }
 
 // emitPropertyValidate handles KindProperty / KindPropertySignature, setting the accessor (`v.<name>`, or `v["name"]` for

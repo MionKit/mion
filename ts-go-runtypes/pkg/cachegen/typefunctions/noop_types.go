@@ -446,8 +446,16 @@ func isNoopForPrepareJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 			return true
 		}
 		return isExtraProof(rt, ctx)
+	case reflection.KindNever, reflection.KindVoid, reflection.KindSymbol, reflection.KindBigInt,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindClass,
+		reflection.KindTypeParameter, reflection.KindUnion, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature, reflection.KindRef:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 /** isNoopForFormatTransform reports whether the fmt entry for rt is the identity. **/
