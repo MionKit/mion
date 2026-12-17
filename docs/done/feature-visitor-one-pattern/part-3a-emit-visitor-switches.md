@@ -374,13 +374,20 @@ Built as planned. Differences:
   carrying `Contains`, `PatternProps` or `PropNames`. `FormattedObject<object, {propertyNames}>` (or
   `patternProperties`) projects to a `KindObject` with key checks and no format, so it was inlined as the bare
   object guard: parse counted `{b: 1}` toward `contains` of that type while validate refused it. The helper now
-  refuses a leaf with any of the three; `TestInlineLeaf_KeyChecksKeepTheirValidate` pins it. Generated output for
+  refuses a leaf with any of the three; `TestInlineLeaf_KeyChecksKeepTheirValidate` pins all three, and a
+  run-types parse test checks the item count. Generated output for
   the run-types suite stays byte-identical (no fixture had that shape).
 - `ts-go-runtypes/AGENTS.md`: the clause made the front-door bullet three lines; the coverage-test bullet went to
   one line to stay at 100.
 - formatTransform's kept fallback comment lost "Map / Set / Date": those are `KindClass`, not in the new case.
 - Fall-through check before the panics: only restoreFromJsonClone's Class case could leave its `case` (subkinds
   other than None / Map / Set); it got the old delegation as its trailing return.
+- Row tests added (review finding). The stand-in above is weaker than it says: it skips formatTransform (no leaf
+  code) and never compiles Parameter, TypeParameter, EnumMember, Rest, Infer or Ref, the kinds the new cases add.
+  `kind_rows_test.go` now pins those six kinds' answer in all 11 `EmitVisitor` switches, and every kind's row in
+  `isInlinableLeafValidateKind` and `baseKindGuard`. Full per-kind arm tables stay with the contract-test feature.
+- Kept the owner decision "formerly-defaulted kinds share one new `case` line per family" where an older line
+  already gives the same answer (review nit): one visible line per family for the kinds no family walks.
 
 ## Done when
 
