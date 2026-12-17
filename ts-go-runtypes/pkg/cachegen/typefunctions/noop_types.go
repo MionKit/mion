@@ -411,12 +411,10 @@ func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForPrepareJsonSafe reports whether the pjs (clone-encode) entry for rt is the identity. **/
-// Mirrors PrepareForJsonCloneEmitter.EmitVisitor's noop arms: atomic JSON kinds (not undefined, which the clone writes as
-// null), primitive literals, the defensive intersection / template-literal arms, and the
-// extra-proof pass-through gates on arrays and tuples, an extra-proof subtree being shared by reference.
-// An object or class ALWAYS clones, the clone being what strips undeclared keys, so it is never noop here
-// even when JSON-compatible; a union keeps its guard chain + throw like pj. No memo: the arms are O(1) apart
-// from the already-memoized isExtraProof.
+// Mirrors PrepareForJsonCloneEmitter.EmitVisitor's noop arms. Undefined is not noop: the clone writes it as null.
+// An extra-proof array / tuple passes through: the subtree is shared by reference.
+// An object or class ALWAYS clones, even when JSON-compatible: the clone is what strips undeclared keys.
+// A union keeps its guard chain + throw like pj. No memo: the arms are O(1) apart from the memoized isExtraProof.
 func isNoopForPrepareJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
@@ -454,10 +452,8 @@ func isNoopForPrepareJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForFormatTransform reports whether the fmt entry for rt is the identity. **/
-// Mirrors FormatTransformEmitter.EmitVisitor exactly: the ONLY non-identity leaf is a string whose FormatAnnotation
-// carries a value transform, objects / user classes / properties / arrays / tuples recurse to reach one, and
-// every other kind, unions included, is the emitter's identity default arm. Unlike the JSON predicates the
-// default arm is therefore TRUE; when an emit arm learns a new transform position, add the mirror arm here.
+// Mirrors FormatTransformEmitter.EmitVisitor exactly: unlike the JSON predicates, a kind with no transform is TRUE, unions too.
+// When an emit arm learns a new transform position, add the mirror arm here.
 // fmt is publicly overridable, so a node carrying Overrides["fmt"] is never identity, the walker dep-calling
 // its cfn redirect. The dispatch gate skips the predicate for the DIRECT override child, but a deeper
 // descendant's override must falsify the walk here, or the gate would elide the subtree reaching the redirect.

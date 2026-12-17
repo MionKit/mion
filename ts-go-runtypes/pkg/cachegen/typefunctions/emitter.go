@@ -20,19 +20,15 @@ type ArgSpec struct {
 	Default string
 }
 
-// Emitter is the per-fn implementation surface, one per rt function id. All fn-specific logic lives behind
-// this interface, so the Walker drives traversal without knowing which fn is being emitted: a new fn is one
-// new file with one Emitter struct and one `switch rt.Kind` inside EmitVisitor, and zero Walker edits.
+// Emitter holds one rt function's logic: a new fn is one file with one `switch rt.Kind` in EmitVisitor, zero Walker edits.
 // The Walker runs EmitVisitor, then EmitConstraints, on each inlined node.
 type Emitter interface {
 	// Args returns the inner function's parameter list. The first entry's Name is
 	// the base value accessor, which the Walker uses as the root frame's Vλl.
 	Args() []ArgSpec
 
-	// Supports reports whether EmitVisitor will produce valid code for rt at the top
-	// level, so the renderer can skip it instead of letting EmitVisitor panic. Children
-	// compiled from inside EmitVisitor or EmitConstraints are NOT gated: a child kind the
-	// switch doesn't handle should panic loudly so the bug surfaces at compile time.
+	// Supports gates only the top level, so the renderer skips rt instead of letting EmitVisitor panic.
+	// Children are NOT gated: an unhandled child kind should panic loudly so the bug surfaces at compile time.
 	Supports(rt *reflection.RunType) bool
 
 	// IsRTInlined answers the intrinsic "is rt cheap enough to inline?" question.
@@ -44,13 +40,11 @@ type Emitter interface {
 	// not policy: share unless you have a concrete reason to diverge.
 	IsRTInlined(ctx *InlineContext) bool
 
-	// EmitVisitor is the family's one switch over the kind, run once per inlined node in the RunType
-	// graph. expectedCType is the parent frame's required CodeType, which most
-	// emitters can ignore: the Walker reconciles.
+	// EmitVisitor is the family's one kind switch, run once per inlined node.
+	// expectedCType is the parent frame's required CodeType; most emitters ignore it, the Walker reconciles.
 	EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode
 
-	// EmitConstraints adds the checks that run after the switch on the node's own value (format, contains,
-	// patternProperties, propertyNames) to base, the EmitVisitor result. Most families return base.
+	// EmitConstraints adds the node's own-value checks (format, contains, patternProperties, propertyNames) to base.
 	EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode
 
 	// EmitDependencyCall returns the JS expression that invokes a pre-rendered
@@ -77,12 +71,8 @@ type Emitter interface {
 	ReturnName() string
 }
 
-// EmitContext is the narrow surface EmitVisitor and EmitConstraints implementations see. They never touch the
-// Walker directly, which keeps the interface stable and keeps emitters out of traversal state.
-//
-// Vλl is a snapshot taken when EmitVisitor is called. CompileChild can recurse into nested kinds, but the walker
-// has popped back to this frame by the time it returns, so Vλl stays correct for the whole EmitVisitor body
-// and for the EmitConstraints call that follows it on the same context.
+// EmitContext keeps emitters off the Walker, so the interface stays stable and emitters out of traversal state.
+// Vλl is a snapshot: CompileChild pops back to this frame before returning, so it holds for EmitVisitor and EmitConstraints.
 type EmitContext struct {
 	Vλl    string
 	walker *Walker
@@ -122,7 +112,7 @@ func (ctx *EmitContext) IsRoot() bool {
 	return ctx.walker != nil && len(ctx.walker.Stack) == 1
 }
 
-// InRootTuple reports whether the current EmitVisitor call is a member of the tuple at the RT function's outermost frame.
+// InRootTuple reports whether the current node is a member of the tuple at the RT function's outermost frame.
 func (ctx *EmitContext) InRootTuple() bool {
 	if ctx.walker == nil || len(ctx.walker.Stack) != 2 {
 		return false

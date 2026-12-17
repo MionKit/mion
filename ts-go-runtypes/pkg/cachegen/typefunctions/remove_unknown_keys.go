@@ -30,7 +30,7 @@ func (RemoveUnknownKeysEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }
 
-// Supports mirrors the unknown-keys family gate: functions and promises reach EmitVisitor, which shares or refuses them per `sharedValues`.
+// Supports lets functions and promises reach EmitVisitor, which shares or refuses them per `sharedValues`.
 func (RemoveUnknownKeysEmitter) Supports(rt *reflection.RunType) bool {
 	return unknownKeysSupports(rt)
 }
@@ -151,7 +151,6 @@ func (emitter RemoveUnknownKeysEmitter) shareValue(rt *reflection.RunType, ctx *
 	return RTCode{Code: "", Type: CodeS}, true
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (RemoveUnknownKeysEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }
@@ -664,8 +663,6 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }
 
-// isNoopForRemoveUnknownKeys must mirror the EmitVisitor arms, or the noop fastpath shares a mutable position.
-// No NonDataOf guard: this family copies or shares non-data by sharedValueSlot, which the walk below asks instead.
 // iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, "" when a slot has no named type or the walk is untyped.
 func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) string {
 	if ctx.walker == nil || !ctx.walker.Typed {
@@ -682,6 +679,8 @@ func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) string
 	return strings.Join(refs, ", ")
 }
 
+// isNoopForRemoveUnknownKeys must mirror the EmitVisitor arms, or the noop fastpath shares a mutable position.
+// No NonDataOf guard: this family copies or shares non-data by sharedValueSlot, which the walk below asks instead.
 func isNoopForRemoveUnknownKeys(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {

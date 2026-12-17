@@ -38,10 +38,8 @@ func (PrepareForJsonEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor dispatches the per-kind switch; most atomic kinds are noops.
-// A non-noop atomic returns CodeE in the `v = <expression>` form rather than a bare expression, so
-// the walker's expression-in-statement wrap appends `;` and v is really mutated before `return v`.
-// Unsupported kinds emit CodeNS — the walker latches IsUnsupported and skips this entry's factory.
+// EmitVisitor: a non-noop atomic returns CodeE as `v = <expr>`, so the statement wrap really mutates v before `return v`.
+// Unsupported kinds emit CodeNS: the walker latches IsUnsupported and skips this entry's factory.
 func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -159,7 +157,6 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 	panic("unreachable")
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (PrepareForJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }
@@ -516,12 +513,9 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v st
 	return "(" + base + " && " + gate + ")"
 }
 
-// tryInlineLeafValidateCheck returns the inline isType expression for `member` against accessor `v`
-// when member is a self-contained leaf whose validate emit is a single expression with no context
-// vars and no recursion — the only case that can be spliced into an `if (…)` guard.
-// It reuses ValidateEmitter.EmitVisitor (the switch, no EmitConstraints) under a throwaway EmitContext, which is safe ONLY
-// because the gated leaf kinds read solely `ctx.Vλl` and never mutate the walker (no NextLocalVar,
-// SetContextItem, CompileChild, registerRTLookup or EmitDiagnostic).
+// tryInlineLeafValidateCheck returns member's validate as one context-free, non-recursive expression for an `if (…)`.
+// Calling ValidateEmitter.EmitVisitor alone (no EmitConstraints) on a throwaway context is safe ONLY because gated leaves
+// read only `ctx.Vλl` and never mutate the walker: no NextLocalVar, SetContextItem, CompileChild, registerRTLookup, EmitDiagnostic.
 func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
 	if !isInlinableLeafValidateKind(member) {
 		return "", false
@@ -536,12 +530,10 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 	return rt.Code, true
 }
 
-// isInlinableLeafValidateKind reports whether member's validate emit is a self-contained
-// single-expression LEAF, safe to inline into a union dispatch guard (tryInlineLeafValidateCheck).
-// Excluded: format-branded members, members with contains / patternProperties / propertyNames checks
-// and template literals (they hoist a context item), compound kinds and Map / Set (they recurse
-// through CompileChild), NonSerializable (CodeNS), and any / unknown / never / symbol (a constant or
-// diagnostic arm, no discriminating value).
+// isInlinableLeafValidateKind reports whether member's validate is a single-expression LEAF for tryInlineLeafValidateCheck.
+// Excluded: format, contains, patternProperties or propertyNames checks and template literals (they hoist a context item),
+// compound kinds and Map / Set (they recurse), NonSerializable (CodeNS), and any / unknown / never / symbol
+// (a constant or diagnostic arm, no discriminating value).
 func isInlinableLeafValidateKind(member *reflection.RunType) bool {
 	if member == nil || member.FormatAnnotation != nil ||
 		len(member.Contains) > 0 || len(member.PatternProps) > 0 || len(member.PropNames) > 0 {

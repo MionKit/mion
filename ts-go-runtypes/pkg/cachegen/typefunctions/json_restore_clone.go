@@ -7,12 +7,10 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// RestoreFromJsonCloneEmitter is the decode mirror of PrepareForJsonCloneEmitter. It reads the SAME keyed wire `rj`
-// reads (the one `pjs` writes) but REBUILDS each object from the declared shape, which is what makes the `clone`
-// strategy's "undeclared keys are dropped" promise hold for a payload mion did not write.
-// EmitVisitor spells out the diverging arms; every other arm is restoreFromJsonMutate's, and recursion routes back through THIS
-// emitter via ctx.CompileChild. The object arms REBIND the accessor (`v = _r`), which is why EmitDependencyCall captures
-// the child's return.
+// RestoreFromJsonCloneEmitter is the decode mirror of PrepareForJsonCloneEmitter: it reads rj's keyed wire (pjs writes it)
+// but REBUILDS each object from the declared shape, so `clone` drops undeclared keys even in a payload mion did not write.
+// Arms it does not spell out are restoreFromJsonMutate's, recursing back through THIS emitter via ctx.CompileChild.
+// Object arms REBIND the accessor (`v = _r`), which is why EmitDependencyCall captures the child's return.
 type RestoreFromJsonCloneEmitter struct{}
 
 func (RestoreFromJsonCloneEmitter) Args() []ArgSpec {
@@ -52,7 +50,7 @@ func (RestoreFromJsonCloneEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitC
 	return isNoopForRestoreJsonSafe(rt, ctx)
 }
 
-// EmitVisitor handles all container restore arms non-mutating; leaf transforms delegate to RestoreFromJsonEmitter.
+// EmitVisitor restores containers without mutating; leaf transforms delegate to RestoreFromJsonEmitter.
 func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, codeType CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -97,7 +95,6 @@ func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *Emit
 	panic("unreachable")
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (RestoreFromJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }

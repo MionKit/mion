@@ -213,9 +213,8 @@ func TestUnionInlineLeaf_FormatMemberStaysCrossFamily(t *testing.T) {
 	}
 }
 
-// A leaf carrying a contains, propertyNames or patternProperties check (`object & {propertyNames}`) is not a self-contained
-// leaf: the inline check would be the bare object guard and drop the key check, so parse counted `{b: 1}` toward
-// `contains` while validate refused it.
+// A leaf with a contains, propertyNames or patternProperties check must not inline: the bare object guard drops the
+// key check, so parse counted `{b: 1}` toward `contains` while validate refused it.
 func TestInlineLeaf_KeyChecksKeepTheirValidate(t *testing.T) {
 	cases := map[string]func(obj *reflection.RunType){
 		"propertyNames": func(obj *reflection.RunType) { obj.PropNames = []*reflection.RunType{makeRef("lita")} },

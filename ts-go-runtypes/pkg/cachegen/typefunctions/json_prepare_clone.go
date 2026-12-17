@@ -59,10 +59,8 @@ func (PrepareForJsonCloneEmitter) Finalize(raw string) (string, bool) {
 	return code, false
 }
 
-// EmitVisitor dispatches the per-kind switch, returning a CodeE expression for the clone of v, a
-// self-returning CodeRB block when the body needs locals, or empty CodeS for a noop.
-// Composition rule: an empty child Code means the parent uses the input accessor (`v.<name>`,
-// `v[i]`, `_e`) directly — that expression IS the clone, since no transform is needed.
+// EmitVisitor returns a CodeE clone of v, a self-returning CodeRB when it needs locals, or empty CodeS for a noop.
+// An empty child Code means the parent uses the input accessor (`v.<name>`, `v[i]`, `_e`) as the clone.
 func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -163,7 +161,6 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 	panic("unreachable")
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (PrepareForJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }

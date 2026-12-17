@@ -5,13 +5,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// JsonSchemaDocEmitter implements the `jsonSchema` (jsc) cache family: the per-type JSON Schema DOCUMENT, rendered at
-// build time and shipped as a factory whose fn RETURNS the document object. Consumers call the fn once and post-process
-// at runtime (portable strip, target check).
-// Unlike every value-walking family the whole document renders INLINE at the root frame in one EmitVisitor call: the renderer's
-// own walk handles children, cycles close via `$defs`, and no cross-entry deps are emitted.
-// Degradation warnings the renderer collects (unspellable corners rendered as `{}`) are dropped here; the document stays
-// under-constrained, never wrong. Surfacing them through the diagnostics catalog is a follow-up.
+// JsonSchemaDocEmitter is the `jsonSchema` (jsc) family: a build-time factory whose fn RETURNS the type's JSON Schema
+// document, which consumers call once and post-process at runtime (portable strip, target check).
+// The renderer's own walk handles children, cycles close via `$defs`, and no cross-entry deps are emitted.
+// Its degradation warnings (unspellable corners rendered `{}`) are dropped: the document is under-constrained, never wrong.
+// Surfacing them through the diagnostics catalog is a follow-up.
 type JsonSchemaDocEmitter struct{}
 
 // Args — single ignored value arg, the walker's minimal frame shape.
@@ -29,16 +27,13 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 	return true
 }
 
-// EmitVisitor renders the complete document for the root frame; child frames are never entered.
-// A union's wire layout comes from the REAL buildFlatLayout the JSON encoders compile from, so the document describes
-// the `[index, value]` pairs the encoder writes and the two cannot disagree.
-// Root-only family: it renders the root whole and visits no node, so it has no kind switch.
+// EmitVisitor has no kind switch: it renders the whole document at the root and never enters a child frame.
+// Union layouts come from the encoders' REAL buildFlatLayout, so the document and the `[index, value]` wire cannot disagree.
 func (JsonSchemaDocEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
 	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (JsonSchemaDocEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// everyKind lists KindRef plus KindNever..KindCallSignature, the input range of every kind switch.
+// everyKind is the input range of every kind switch.
 func everyKind() []reflection.ReflectionKind {
 	kinds := []reflection.ReflectionKind{reflection.KindRef}
 	for kind := reflection.KindNever; kind <= reflection.KindCallSignature; kind++ {
@@ -52,8 +52,7 @@ func TestBaseKindGuard_EveryKindHasARow(t *testing.T) {
 	}
 }
 
-// TestEmitVisitor_UnwalkedKindsKeepTheirAnswer pins the kinds each family's switch now names only to keep
-// the old fallback answer: no family emits code for them, and a dropped label panics.
+// TestEmitVisitor_UnwalkedKindsKeepTheirAnswer: no family emits code for these kinds, and a dropped label panics.
 func TestEmitVisitor_UnwalkedKindsKeepTheirAnswer(t *testing.T) {
 	unwalked := []reflection.ReflectionKind{
 		reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember,

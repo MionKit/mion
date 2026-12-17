@@ -244,9 +244,8 @@ func baseKindGuard(rt *reflection.RunType, vλl, numberMode string) string {
 	panic("unreachable")
 }
 
-// EmitVisitor dispatches the per-kind switch; each arm emits CodeS statements that append errors via callRTErr or recurse into
-// children with the path segment threaded through SetChildPathLiteral.
-// An unsupported kind emits CodeNS, the walker latches the signal and the renderer drops the factory, as in ValidateEmitter.
+// EmitVisitor arms emit CodeS statements appending errors via callRTErr, or recurse with the path set by SetChildPathLiteral.
+// An unsupported kind emits CodeNS: the walker latches it and the renderer drops the factory, as in ValidateEmitter.
 func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
