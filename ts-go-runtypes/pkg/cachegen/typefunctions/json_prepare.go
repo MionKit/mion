@@ -538,11 +538,13 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 
 // isInlinableLeafValidateKind reports whether member's validate emit is a self-contained
 // single-expression LEAF, safe to inline into a union dispatch guard (tryInlineLeafValidateCheck).
-// Excluded: format-branded members and template literals (they hoist a context item), compound
-// kinds and Map / Set (they recurse through CompileChild), NonSerializable (CodeNS), and
-// any / unknown / never / symbol (a constant or diagnostic arm, no discriminating value).
+// Excluded: format-branded members, members with contains / patternProperties / propertyNames checks
+// and template literals (they hoist a context item), compound kinds and Map / Set (they recurse
+// through CompileChild), NonSerializable (CodeNS), and any / unknown / never / symbol (a constant or
+// diagnostic arm, no discriminating value).
 func isInlinableLeafValidateKind(member *reflection.RunType) bool {
-	if member == nil || member.FormatAnnotation != nil {
+	if member == nil || member.FormatAnnotation != nil ||
+		len(member.Contains) > 0 || len(member.PatternProps) > 0 || len(member.PropNames) > 0 {
 		return false
 	}
 	switch member.Kind {
