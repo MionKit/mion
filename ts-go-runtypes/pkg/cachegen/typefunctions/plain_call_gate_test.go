@@ -150,7 +150,7 @@ func TestCanReadAsPair_EveryKindHasARow(t *testing.T) {
 		reflection.KindMethodSignature: false, reflection.KindCallSignature: false,
 		reflection.KindTypeParameter: false, reflection.KindInfer: false,
 	}
-	everyKindRows(t, "it can read as a pair", rows, canReadAsPair)
+	everyKindRows(t, "it can read as a pair", rows, canReadAsPairVisitor)
 }
 
 // TestMayBeNumber_EveryKindHasARow: only a number, a numeric literal or enum, a union holding one, or any JSON.
@@ -174,5 +174,5 @@ func TestMayBeNumber_EveryKindHasARow(t *testing.T) {
 		reflection.KindMethodSignature: false, reflection.KindCallSignature: false,
 		reflection.KindTypeParameter: false, reflection.KindInfer: false,
 	}
-	everyKindRows(t, "it may be a number", rows, mayBeNumber)
+	everyKindRows(t, "it may be a number", rows, mayBeNumberVisitor)
 }

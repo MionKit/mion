@@ -25,7 +25,7 @@ func EncoderOnly(root *reflection.RunType, nodes map[string]*reflection.RunType,
 func taggedPairLike(layout FlatLayout, ctx *EmitContext) bool {
 	if layout.NeedsDiscriminator {
 		for _, member := range layout.AtomicMembers {
-			if canReadAsPair(member.Resolved, ctx) {
+			if canReadAsPairVisitor(member.Resolved, ctx) {
 				return true
 			}
 		}
@@ -35,7 +35,7 @@ func taggedPairLike(layout FlatLayout, ctx *EmitContext) bool {
 			continue
 		}
 		for _, cand := range mp.Candidates {
-			if canReadAsPair(cand.Resolved, ctx) {
+			if canReadAsPairVisitor(cand.Resolved, ctx) {
 				return true
 			}
 		}
@@ -43,8 +43,8 @@ func taggedPairLike(layout FlatLayout, ctx *EmitContext) bool {
 	return false
 }
 
-// canReadAsPair: the value's plain JSON can be a two-item array with a number first.
-func canReadAsPair(rt *reflection.RunType, ctx *EmitContext) bool {
+// canReadAsPairVisitor: the value's plain JSON can be a two-item array with a number first.
+func canReadAsPairVisitor(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return false
@@ -53,12 +53,12 @@ func canReadAsPair(rt *reflection.RunType, ctx *EmitContext) bool {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject:
 		return true
 	case reflection.KindArray:
-		return mayBeNumber(rt.Child, ctx)
+		return mayBeNumberVisitor(rt.Child, ctx)
 	case reflection.KindTuple:
 		return tupleCanReadAsPair(tupleMembers(rt, ctx), ctx)
 	case reflection.KindUnion:
 		for _, member := range rt.Children {
-			if canReadAsPair(member, ctx) {
+			if canReadAsPairVisitor(member, ctx) {
 				return true
 			}
 		}
@@ -103,7 +103,7 @@ func tupleCanReadAsPair(members []*reflection.RunType, ctx *EmitContext) bool {
 			case restItems == 0:
 				first = suffix[0]
 			}
-			if mayBeNumber(first.Child, ctx) {
+			if mayBeNumberVisitor(first.Child, ctx) {
 				return true
 			}
 		}
@@ -111,8 +111,8 @@ func tupleCanReadAsPair(members []*reflection.RunType, ctx *EmitContext) bool {
 	return false
 }
 
-// mayBeNumber: the value's plain JSON can be a number.
-func mayBeNumber(rt *reflection.RunType, ctx *EmitContext) bool {
+// mayBeNumberVisitor: the value's plain JSON can be a number.
+func mayBeNumberVisitor(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return false
@@ -124,7 +124,7 @@ func mayBeNumber(rt *reflection.RunType, ctx *EmitContext) bool {
 		return rawJsonKinds(rt)&jsonNumber != 0
 	case reflection.KindUnion:
 		for _, member := range rt.Children {
-			if mayBeNumber(member, ctx) {
+			if mayBeNumberVisitor(member, ctx) {
 				return true
 			}
 		}
