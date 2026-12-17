@@ -68,7 +68,8 @@ Sizes and any further split are set when each part is planned (`complex` at most
 2. typefunctions check walks, and the shared check front door. `complex`, done (#824),
    [part-2](../../done/feature-visitor-one-pattern/part-2-check-walks-and-front-door.md)
 3a. Every code family `Emit` becomes an `EmitVisitor` switch listing every kind; checks added after the switch
-    move to an `EmitConstraints` step. `complex`, open, [part-3a](part-3a-emit-visitor-switches.md)
+    move to an `EmitConstraints` step. `complex`, done (#825),
+    [part-3a](../../done/feature-visitor-one-pattern/part-3a-emit-visitor-switches.md)
 3b. Emitter type tests become family options. `complex`, open, [part-3b](part-3b-emitter-options.md)
 3c. Typed-wire parse and restore become their own visitors. `complex`, open,
     [part-3c](part-3c-typed-wire-visitors.md)
