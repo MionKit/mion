@@ -735,7 +735,7 @@ func wireTupleSlotOf(member *reflection.RunType, fixed bool, ctx *EmitContext) w
 			slot.Absent = absentMarkerOf(member.Child, ctx)
 		}
 	}
-	slot.BatchNull = fixed && !acceptsNull(member.Child, ctx, map[*reflection.RunType]bool{})
+	slot.BatchNull = fixed && !acceptsNullVisitor(member.Child, ctx, map[*reflection.RunType]bool{})
 	return slot
 }
 
