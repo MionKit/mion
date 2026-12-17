@@ -582,7 +582,7 @@ func isExtraProof(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := extraProofVisitor(rt, ctx, make(map[string]struct{}))
+	result := newExtraProofWalk(ctx).check.Visit(rt)
 	// Only completed top-level walks are stored (same note as isJsonCompatible): an intermediate
 	// node's in-walk value may rest on a cycle-back assumption for an ancestor still on the stack.
 	if rt != nil && rt.ID != "" {
@@ -591,23 +591,31 @@ func isExtraProof(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result
 }
 
-func extraProofVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	if rt == nil {
-		return false
+// extraProofWalk is isExtraProof's walk: a nil node and a re-entry answer false, cloning being the safe answer.
+type extraProofWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newExtraProofWalk(ctx *EmitContext) *extraProofWalk {
+	walk := &extraProofWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.extraProofVisitor, Known: walk.known,
+		OnNil: false, OnReentry: false, KeepSeen: true,
 	}
-	// Non-data renders a CodeNS throw, which any shortcut verdict here would hide.
-	if isStrippedUnionMember(rt, ctx) {
-		return false
+	return walk
+}
+
+// known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
+func (walk *extraProofWalk) known(rt *reflection.RunType) (bool, bool) {
+	if isStrippedUnionMember(rt, walk.ctx) {
+		return false, true
 	}
-	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factExtraProof, rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			return false
-		}
-		visited[rt.ID] = struct{}{}
-	}
+	return walk.ctx.walker.factsKnown(factExtraProof, rt)
+}
+
+func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindNull, reflection.KindEnum, reflection.KindTemplateLiteral:
@@ -620,10 +628,10 @@ func extraProofVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 		if rt.Child == nil {
 			return true
 		}
-		return extraProofVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
+		return walk.check.Visit(ctx.ResolveRef(rt.Child))
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !extraProofVisitor(ctx.ResolveRef(child), ctx, visited) {
+			if !walk.check.Visit(ctx.ResolveRef(child)) {
 				return false
 			}
 		}
@@ -635,20 +643,27 @@ func extraProofVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 		if rt.Child == nil {
 			return true
 		}
-		return extraProofVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
+		return walk.check.Visit(ctx.ResolveRef(rt.Child))
 	case reflection.KindUnion:
 		children := rt.SafeUnionChildren
 		if len(children) == 0 {
 			children = rt.Children
 		}
 		for _, child := range children {
-			if !extraProofVisitor(ctx.ResolveRef(child), ctx, visited) {
+			if !walk.check.Visit(ctx.ResolveRef(child)) {
 				return false
 			}
 		}
 		return true
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // emitArrayPrepareForJsonClone is a noop when the element type is extra-proof: the input array can
