@@ -115,7 +115,7 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	return refs
 }
 
-func acceptsNull(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.RunType]bool) bool {
+func acceptsNullVisitor(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.RunType]bool) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil || seen[rt] {
 		return false
@@ -126,7 +126,7 @@ func acceptsNull(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.
 		return true
 	case reflection.KindUnion:
 		for _, member := range rt.Children {
-			if acceptsNull(member, ctx, seen) {
+			if acceptsNullVisitor(member, ctx, seen) {
 				return true
 			}
 		}
