@@ -72,3 +72,19 @@ func TestPlainCallGate_RecursiveArrayShapes(t *testing.T) {
 		})
 	}
 }
+
+// TestAtomicMemberExtraProof_RepeatedSiblingStaysTrue: the guard is path-scoped, so `[string[], string[]]` (both
+// members one id) answers as before.
+func TestAtomicMemberExtraProof_RepeatedSiblingStaysTrue(t *testing.T) {
+	pos0, pos1 := 0, 1
+	ctx := layoutCtx(t, []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "strArr", Kind: reflection.KindArray, Child: makeRef("str")},
+		{ID: "tm0", Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("strArr")},
+		{ID: "tm1", Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("strArr")},
+		{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tm1")}},
+	})
+	if !atomicMemberExtraProof(ctx.ResolveRef(makeRef("tup")), ctx) {
+		t.Error("[string[], string[]] must stay extra-proof")
+	}
+}
