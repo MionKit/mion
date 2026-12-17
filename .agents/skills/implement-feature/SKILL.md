@@ -31,6 +31,8 @@ Done = every part merged and `feature.md` in `docs/done/feature-<slug>/`.
   - write the todo with [create-todo](../create-todo/) ([investigate.md](../create-todo/investigate.md),
     [write.md](../create-todo/write.md)) as `spec: full-plan`, `part-<n>-<topic>.md` in the feature folder;
   - size it on its own: `complex` at most. Bigger → report the split, write nothing;
+  - write every proof it gathered into the todo: repro test code, commands and their output, counts, each
+    rejected option with why. The build session starts cold: what is not in the todo is lost;
   - edit no other file; return the path, the size and any question only the owner can answer.
 - Check the set, not the code:
   - every umbrella line has exactly one todo, and the todos cover all the umbrella promises;
@@ -39,6 +41,9 @@ Done = every part merged and `feature.md` in `docs/done/feature-<slug>/`.
 - Gap or overlap → send it back to the child that owns the part. A reported split → split the umbrella line
   (4 → 4a, 4b), one new child per piece.
 - Owner questions from all children → one question call, each with a recommendation. Pass answers back.
+- A follow-up todo the owner asks for while planning (outside the feature) → a flat todo, listed under the
+  umbrella's `## Follow-ups` with the part it waits for. Its slot in the build order: after that part and after any
+  later part that edits the same files. Step 3 builds it in that slot, like a part.
 - Update `## Parts`: size, status, file per line. Present the table (part, size, waits for, file) for approval.
 - Approved → one docs PR with the umbrella and the part todos only, CI green, merged into `main`.
 
@@ -52,8 +57,11 @@ Done = every part merged and `feature.md` in `docs/done/feature-<slug>/`.
 - No session tools → run implement-todo yourself, part by part, each PR merged before the next starts.
 - A part's PR moves its todo to `docs/done/feature-<slug>/` and ticks its line `done (#PR)`.
   The last part's PR also moves `feature.md` there.
-- A merged part makes a later part's todo stale (code moved, a decision changed) → before that part starts, a
-  planning child refreshes its todo (as in step 2), in a docs PR merged first: children clone `main`.
+- Each build child checks its part todo against `main` before planning
+  ([part-check.md](../implement-todo/part-check.md)), in its own session, so the check and the build share one
+  context. Same scope → its PR's first commit updates the todo.
+- The check stops on a change of scope, size, part order or an owner decision → a planning child rewrites that
+  todo (as in step 2), in a docs PR merged first: children clone `main`. Questions go to the owner as in step 2.
 - A `blocked` part → stop there and report what it waits on. Never build past it.
 
 ## Stop
