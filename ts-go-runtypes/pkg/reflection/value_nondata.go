@@ -38,8 +38,7 @@ func (walk *valueWalk) value(node *RunType) NonData {
 	}
 	walk.onStack[node] = true
 	cycleReads := walk.cycleReads
-	arm, _ := valueNonDataVisitor(node.Kind)
-	verdict := arm(walk, node)
+	verdict := walk.valueNonDataVisitor(node)
 	delete(walk.onStack, node)
 	if walk.cycleReads == cycleReads {
 		walk.done[node] = verdict
@@ -47,34 +46,31 @@ func (walk *valueWalk) value(node *RunType) NonData {
 	return verdict
 }
 
-// valueNonDataVisitor: TestValueNonData_EveryKindHasARow catches ok false.
-func valueNonDataVisitor(kind ReflectionKind) (arm func(walk *valueWalk, node *RunType) NonData, ok bool) {
-	switch kind {
+// valueNonDataVisitor: TestValueNonData_EveryKindHasARow runs every kind through it.
+func (walk *valueWalk) valueNonDataVisitor(node *RunType) NonData {
+	switch node.Kind {
 	case KindUnion:
-		return valueOfUnion, true
+		return valueOfUnion(walk, node)
 	case KindArray:
-		return valueOfArray, true
+		return walk.slot(node.Child)
 	case KindTuple:
-		return valueOfTuple, true
+		return valueOfTuple(walk, node)
 	case KindClass:
-		return valueOfClass, true
+		return valueOfClass(walk, node)
 	case KindObjectLiteral:
-		return valueOfObject, true
+		return valueOfObject(walk, node)
 	case KindNever, KindSymbol, KindRegexp, KindLiteral, KindFunction, KindParameter, KindPromise, KindCallSignature,
 		KindMethod, KindMethodSignature:
-		return valueOfLeaf, true
-	// An intersection reaches the emitters merged; a member or slot is read through its owner's arm.
+		return NonDataOf(node, walk.resolve)
+	// An intersection reaches the emitters merged; a member or slot is read through its owner's arm; an unresolved
+	// ref (resolve nil or missed) reads as data.
 	case KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindBigInt, KindNull,
 		KindUndefined, KindTemplateLiteral, KindEnum, KindEnumMember, KindTypeParameter, KindInfer, KindIntersection,
-		KindProperty, KindPropertySignature, KindIndexSignature, KindTupleMember, KindRest:
-		return valueOfData, true
+		KindProperty, KindPropertySignature, KindIndexSignature, KindTupleMember, KindRest, KindRef:
+		return Data
 	}
-	return valueOfData, false
+	panic("unreachable")
 }
-
-func valueOfData(*valueWalk, *RunType) NonData { return Data }
-
-func valueOfLeaf(walk *valueWalk, node *RunType) NonData { return NonDataOf(node, walk.resolve) }
 
 // valueOfUnion: a union with every arm skipped is skipped whole, so `X | (() => void)` is one decision.
 func valueOfUnion(walk *valueWalk, node *RunType) NonData {
@@ -88,8 +84,6 @@ func valueOfUnion(walk *valueWalk, node *RunType) NonData {
 	}
 	return NonDataAllSkipped
 }
-
-func valueOfArray(walk *valueWalk, node *RunType) NonData { return walk.slot(node.Child) }
 
 func valueOfTuple(walk *valueWalk, node *RunType) NonData {
 	for _, slot := range node.Children {
