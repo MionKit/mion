@@ -43,7 +43,7 @@ Found by the investigation, fixed or removed here:
   stack-overflowed the resolver for 6 families (encoder, decoder, parse, removeUnknownKeys, prepareForJson,
   restoreFromJson), because `atomicMemberExtraProof` (`cachegen/typefunctions/union_flat_layout.go`) recursed with
   no cycle guard. It now goes through `atomicExtraProofRecursive` with a path-scoped `onPath` set: a node already
-  on the path answers `false` (the safe answer, as `extraProofRecursive` gives on re-entry); path-scoped, so a
+  on the path answers `false` (the safe answer, as `extraProofVisitor` gives on re-entry); path-scoped, so a
   repeated sibling (`[string[], string[]]`) still answers `true`. `tf/union_flat_layout_test.go` runs the three
   shapes through every family. When part 2 moves this walk, the guard moves into its front door.
 - About 20 `default` branches absorb new kinds. The move lists each kind with the answer the `default` gave;

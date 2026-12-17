@@ -582,7 +582,7 @@ func isExtraProof(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := extraProofRecursive(rt, ctx, make(map[string]struct{}))
+	result := extraProofVisitor(rt, ctx, make(map[string]struct{}))
 	// Only completed top-level walks are stored (same note as isJsonCompatible): an intermediate
 	// node's in-walk value may rest on a cycle-back assumption for an ancestor still on the stack.
 	if rt != nil && rt.ID != "" {
@@ -591,7 +591,7 @@ func isExtraProof(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result
 }
 
-func extraProofRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func extraProofVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	if rt == nil {
 		return false
 	}
@@ -620,10 +620,10 @@ func extraProofRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		if rt.Child == nil {
 			return true
 		}
-		return extraProofRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
+		return extraProofVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !extraProofRecursive(ctx.ResolveRef(child), ctx, visited) {
+			if !extraProofVisitor(ctx.ResolveRef(child), ctx, visited) {
 				return false
 			}
 		}
@@ -635,14 +635,14 @@ func extraProofRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		if rt.Child == nil {
 			return true
 		}
-		return extraProofRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
+		return extraProofVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
 	case reflection.KindUnion:
 		children := rt.SafeUnionChildren
 		if len(children) == 0 {
 			children = rt.Children
 		}
 		for _, child := range children {
-			if !extraProofRecursive(ctx.ResolveRef(child), ctx, visited) {
+			if !extraProofVisitor(ctx.ResolveRef(child), ctx, visited) {
 				return false
 			}
 		}
