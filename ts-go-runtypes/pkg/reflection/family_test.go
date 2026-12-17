@@ -51,4 +51,13 @@ func TestFamilyOf_EveryDeclaredKind(t *testing.T) {
 			t.Errorf("kind %d is classified now: drop it from unclassifiedKinds", kind)
 		}
 	}
+	// The other one-node classifiers list every kind too, KindRef included.
+	for _, kind := range append(declaredKinds(t), KindRef) {
+		if panicked(func() { NonDataOf(&RunType{Kind: kind}, nil) }) {
+			t.Errorf("kind %d has no case in NonDataOf", kind)
+		}
+		if panicked(func() { MustValidateJson(&RunType{Kind: kind}) }) {
+			t.Errorf("kind %d has no case in MustValidateJson", kind)
+		}
+	}
 }

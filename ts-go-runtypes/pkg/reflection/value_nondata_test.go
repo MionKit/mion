@@ -46,9 +46,6 @@ func valueRows() map[ReflectionKind]struct {
 func TestValueNonData_EveryKindHasARow(t *testing.T) {
 	rows := valueRows()
 	for kind := KindNever; kind < NumKinds; kind++ {
-		if FamilyOf(kind) == FamilyUnknown && kind != KindTypeParameter && kind != KindInfer {
-			continue
-		}
 		row, ok := rows[kind]
 		if !ok {
 			t.Errorf("kind %d has no row in valueRows", kind)
