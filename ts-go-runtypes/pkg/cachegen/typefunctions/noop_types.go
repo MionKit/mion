@@ -86,27 +86,34 @@ func restoreKeyGuardReachable(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := restoreKeyGuardVisitor(rt, ctx, make(map[string]struct{}))
+	result := newRestoreKeyGuardWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(factRestoreKeyGuard, rt.ID, result)
 	}
 	return result
 }
 
-func restoreKeyGuardVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return false
+// restoreKeyGuardWalk is restoreKeyGuardReachable's walk: a node already visited answers false.
+type restoreKeyGuardWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newRestoreKeyGuardWalk(ctx *EmitContext) *restoreKeyGuardWalk {
+	walk := &restoreKeyGuardWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.restoreKeyGuardVisitor, Known: walk.known,
+		OnNil: false, OnReentry: false, KeepSeen: true,
 	}
-	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factRestoreKeyGuard, rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			return false
-		}
-		visited[rt.ID] = struct{}{}
-	}
+	return walk
+}
+
+func (walk *restoreKeyGuardWalk) known(rt *reflection.RunType) (bool, bool) {
+	return walk.ctx.walker.factsKnown(factRestoreKeyGuard, rt)
+}
+
+func (walk *restoreKeyGuardWalk) restoreKeyGuardVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
 	case reflection.KindIndexSignature:
 		if rt.Child == nil || wireIndexSkipped(rt, ctx) {
@@ -114,14 +121,14 @@ func restoreKeyGuardVisitor(rt *reflection.RunType, ctx *EmitContext, visited ma
 		}
 		return ctx.ResolveRef(rt.Child) != nil
 	case reflection.KindObjectLiteral:
-		return restoreKeyGuardInMembers(rt, ctx, visited)
+		return walk.restoreKeyGuardInMembers(rt)
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
-			return restoreKeyGuardInMembers(rt, ctx, visited)
+			return walk.restoreKeyGuardInMembers(rt)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			for _, argument := range rt.Arguments {
-				if wrapper := ctx.ResolveRef(argument); wrapper != nil && restoreKeyGuardVisitor(wrapper.Child, ctx, visited) {
+				if wrapper := ctx.ResolveRef(argument); wrapper != nil && walk.check.Visit(wrapper.Child) {
 					return true
 				}
 			}
@@ -131,23 +138,32 @@ func restoreKeyGuardVisitor(rt *reflection.RunType, ctx *EmitContext, visited ma
 		if child := ctx.ResolveRef(rt.Child); child == nil || isStrippedPropertyName(rt.Name) || isStrippedUnionMember(child, ctx) {
 			return false
 		}
-		return restoreKeyGuardVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 	case reflection.KindTupleMember, reflection.KindRest, reflection.KindArray:
-		return restoreKeyGuardVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if restoreKeyGuardVisitor(child, ctx, visited) {
+			if walk.check.Visit(child) {
 				return true
 			}
 		}
+		return false
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
+		reflection.KindTemplateLiteral, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
+		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // restoreKeyGuardInMembers is the object arm: a static or function-like member never compiles.
-func restoreKeyGuardInMembers(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	for _, member := range wireWalkedMembers(rt, ctx) {
-		if restoreKeyGuardVisitor(member, ctx, visited) {
+func (walk *restoreKeyGuardWalk) restoreKeyGuardInMembers(rt *reflection.RunType) bool {
+	for _, member := range wireWalkedMembers(rt, walk.ctx) {
+		if walk.check.Visit(member) {
 			return true
 		}
 	}
@@ -165,7 +181,7 @@ func jsonNoopTopLevel(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMod
 			return verdict
 		}
 	}
-	result := jsonNoopVisitor(rt, ctx, mode, make(map[string]struct{}))
+	result := newJsonNoopWalk(ctx, mode).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(mode.factKind(), rt.ID, result)
 	}
@@ -178,25 +194,33 @@ func requiredAnyProp(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isProp && !rt.Optional && holdsAnyValue(rt.Child, ctx)
 }
 
-func jsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode, visited map[string]struct{}) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		// Mirrors the walker: nil / dangling children contribute no code.
-		return true
+// jsonNoopWalk is jsonNoopTopLevel's walk. A nil / dangling child contributes no code, as in the walker, and a
+// re-entry is assumed noop (greatest fixpoint).
+type jsonNoopWalk struct {
+	ctx   *EmitContext
+	mode  jsonNoopMode
+	check reflection.CheckWalk[bool]
+}
+
+func newJsonNoopWalk(ctx *EmitContext, mode jsonNoopMode) *jsonNoopWalk {
+	walk := &jsonNoopWalk{ctx: ctx, mode: mode}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.jsonNoopVisitor, Known: walk.known,
+		OnNil: true, OnReentry: true, KeepSeen: true,
 	}
-	// Non-data renders a CodeNS throw, which any shortcut verdict here would hide.
-	if isStrippedUnionMember(rt, ctx) {
-		return false
+	return walk
+}
+
+// known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
+func (walk *jsonNoopWalk) known(rt *reflection.RunType) (bool, bool) {
+	if isStrippedUnionMember(rt, walk.ctx) {
+		return false, true
 	}
-	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(mode.factKind(), rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			return true
-		}
-		visited[rt.ID] = struct{}{}
-	}
+	return walk.ctx.walker.factsKnown(walk.mode.factKind(), rt)
+}
+
+func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
+	ctx, mode := walk.ctx, walk.mode
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown,
@@ -222,11 +246,11 @@ func jsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode
 		if rt.Child == nil {
 			return true
 		}
-		return jsonNoopVisitor(rt.Child, ctx, mode, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !jsonNoopVisitor(child, ctx, mode, visited) {
+			if !walk.check.Visit(child) {
 				return false
 			}
 		}
@@ -241,7 +265,7 @@ func jsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode
 		if rt.Child == nil {
 			return true
 		}
-		return jsonNoopVisitor(rt.Child, ctx, mode, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		if rt.Child == nil {
@@ -263,7 +287,7 @@ func jsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode
 			}
 			return true
 		}
-		return jsonNoopVisitor(resolved, ctx, mode, visited)
+		return walk.check.Visit(resolved)
 
 	case reflection.KindIndexSignature:
 		if rt.Child == nil {
@@ -274,10 +298,10 @@ func jsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode
 		if wireIndexSkipped(rt, ctx) {
 			return mode != noopModePrepare || !indexSignatureLeaks(rt, ctx)
 		}
-		return jsonNoopVisitor(rt.Child, ctx, mode, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindObjectLiteral:
-		return jsonNoopObjectChildren(rt, ctx, mode, visited)
+		return walk.jsonNoopObjectChildren(rt)
 
 	case reflection.KindClass:
 		if reflection.IsTemporalSubKind(rt.SubKind) {
@@ -299,27 +323,33 @@ func jsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode
 			if registration, ok := scriptcClassReg(rt, ctx); ok && (mode == noopModeRestore || registration.HasSerialize) {
 				return false
 			}
-			return jsonNoopObjectChildren(rt, ctx, mode, visited)
+			return walk.jsonNoopObjectChildren(rt)
 		}
 		// SubKindNonSerializable and any future subkind: CodeNS arms.
 		return false
 
 	case reflection.KindUnion:
 		return unionJsonNoop(rt, ctx)
-	}
+
 	// Void (`v = undefined` on both halves), BigInt / Symbol / Regexp (value transforms), Never / Promise /
-	// function kinds (CodeNS), and any future kind: not noop.
-	return false
+	// function kinds (CodeNS): not noop.
+	case reflection.KindNever, reflection.KindVoid, reflection.KindSymbol, reflection.KindBigInt, reflection.KindRegexp,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature:
+		return false
+	}
+	panic("unreachable")
 }
 
 // jsonNoopObjectChildren mirrors the object emits' member walk: a static or function-like member is a
 // skipped slot, every surviving property must be noop. Same skip set as objectChildrenCompat (json_compat.go).
-func jsonNoopObjectChildren(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode, visited map[string]struct{}) bool {
-	for _, resolved := range wireWalkedMembers(rt, ctx) {
-		if mode == noopModePrepare && isHiddenAccessor(resolved, ctx) {
+func (walk *jsonNoopWalk) jsonNoopObjectChildren(rt *reflection.RunType) bool {
+	for _, resolved := range wireWalkedMembers(rt, walk.ctx) {
+		if walk.mode == noopModePrepare && isHiddenAccessor(resolved, walk.ctx) {
 			return false
 		}
-		if !jsonNoopVisitor(resolved, ctx, mode, visited) {
+		if !walk.check.Visit(resolved) {
 			return false
 		}
 	}
@@ -386,8 +416,8 @@ func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForPrepareJsonSafe reports whether the pjs (clone-encode) entry for rt is the identity. **/
-// Mirrors PrepareForJsonCloneEmitter.Emit's noop arms: atomic JSON kinds (undefined included, the clone feeds
-// native JSON.stringify), primitive literals, the defensive intersection / template-literal arms, and the
+// Mirrors PrepareForJsonCloneEmitter.Emit's noop arms: atomic JSON kinds (not undefined, which the clone writes as
+// null), primitive literals, the defensive intersection / template-literal arms, and the
 // extra-proof pass-through gates on arrays and tuples, an extra-proof subtree being shared by reference.
 // An object or class ALWAYS clones, the clone being what strips undeclared keys, so it is never noop here
 // even when JSON-compatible; a union keeps its guard chain + throw like pj. No memo: the arms are O(1) apart
@@ -439,44 +469,55 @@ func isNoopForFormatTransform(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := formatNoopVisitor(rt, ctx, make(map[string]struct{}))
+	result := newFormatNoopWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopFormatTransform, rt.ID, result)
 	}
 	return result
 }
 
-func formatNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		// Mirrors the walker: nil / dangling children contribute no code.
-		return true
+// formatNoopWalk is isNoopForFormatTransform's walk. A nil / dangling child contributes no code, as in the walker,
+// and a re-entry is assumed noop (greatest fixpoint).
+type formatNoopWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newFormatNoopWalk(ctx *EmitContext) *formatNoopWalk {
+	walk := &formatNoopWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.formatNoopVisitor, Known: walk.known,
+		OnNil: true, OnReentry: true, KeepSeen: true,
 	}
-	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factNoopFormatTransform, rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			return true
-		}
-		visited[rt.ID] = struct{}{}
+	return walk
+}
+
+// known: the memo, then an fmt-overridden node, which redirects to the user's cfn, real code on any path reaching it.
+// The override test runs before the seen mark; same answers, as the walk is a pure AND that ends on the first false.
+func (walk *formatNoopWalk) known(rt *reflection.RunType) (bool, bool) {
+	if verdict, known := walk.ctx.walker.factsKnown(factNoopFormatTransform, rt); known {
+		return verdict, true
 	}
-	// An fmt-overridden node redirects to the user's cfn, real code on any path reaching it.
 	if overrideHashForTag(rt, "fmt") != "" {
-		return false
+		return false, true
 	}
+	return false, false
+}
+
+func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
 
 	case reflection.KindString:
 		return nodeFormatTransform(rt, "v") == ""
 
 	case reflection.KindObjectLiteral:
-		return formatNoopObjectChildren(rt, ctx, visited)
+		return walk.formatNoopObjectChildren(rt)
 
 	case reflection.KindClass:
 		if rt.SubKind == reflection.SubKindNone {
 			// User classes recurse like objects (emitObjectFormat).
-			return formatNoopObjectChildren(rt, ctx, visited)
+			return walk.formatNoopObjectChildren(rt)
 		}
 		// Date / Map / Set / Temporal / builtins: identity arm.
 		return true
@@ -490,17 +531,17 @@ func formatNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 			// Skipped slots in emitPropertyFormat.
 			return true
 		}
-		return formatNoopVisitor(resolved, ctx, visited)
+		return walk.check.Visit(resolved)
 
 	case reflection.KindArray:
 		if rt.Child == nil {
 			return true
 		}
-		return formatNoopVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !formatNoopVisitor(child, ctx, visited) {
+			if !walk.check.Visit(child) {
 				return false
 			}
 		}
@@ -510,18 +551,27 @@ func formatNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[str
 		if rt.Child == nil {
 			return true
 		}
-		return formatNoopVisitor(rt.Child, ctx, visited)
-	}
+		return walk.check.Visit(rt.Child)
+
 	// Everything else mirrors the emitter's identity default arm (number / boolean / union / intersection /
 	// enum / literal / index signature / function kinds / …), which emits no transform.
-	return true
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature:
+		return true
+	}
+	panic("unreachable")
 }
 
 // formatNoopObjectChildren mirrors emitObjectFormat's member walk: a static or function-like member is a
 // skipped slot, every surviving property must be noop.
-func formatNoopObjectChildren(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func (walk *formatNoopWalk) formatNoopObjectChildren(rt *reflection.RunType) bool {
 	for _, childRef := range objectMembers(rt) {
-		resolved := ctx.ResolveRef(childRef)
+		resolved := walk.ctx.ResolveRef(childRef)
 		if resolved == nil {
 			continue
 		}
@@ -534,7 +584,7 @@ func formatNoopObjectChildren(rt *reflection.RunType, ctx *EmitContext, visited 
 		if skipsFormat(rt, resolved) {
 			continue
 		}
-		if !formatNoopVisitor(resolved, ctx, visited) {
+		if !walk.check.Visit(resolved) {
 			return false
 		}
 	}
@@ -595,7 +645,7 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	}
 	// A lone property node restores through emitPropertyRestoreFromJson, which writes back a required any key.
 	// Only at the root: a union member's props must not move its envelope decision.
-	result := !requiredAnyProp(rt, ctx) && compactFromJsonNoopVisitor(rt, ctx, make(map[string]struct{}))
+	result := !requiredAnyProp(rt, ctx) && newCompactFromJsonNoopWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopCompactFromJson, rt.ID, result)
 	}
@@ -604,24 +654,32 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result && !restoreKeyGuardReachable(rt, ctx)
 }
 
-func compactFromJsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return true
+// compactFromJsonNoopWalk is isNoopForCompactFromJson's walk. A nil / dangling child contributes no code, and a re-entry is assumed
+// noop (greatest fixpoint).
+type compactFromJsonNoopWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newCompactFromJsonNoopWalk(ctx *EmitContext) *compactFromJsonNoopWalk {
+	walk := &compactFromJsonNoopWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.compactFromJsonNoopVisitor, Known: walk.known,
+		OnNil: true, OnReentry: true, KeepSeen: true,
 	}
-	// Non-data renders a CodeNS throw, which any shortcut verdict here would hide.
-	if isStrippedUnionMember(rt, ctx) {
-		return false
+	return walk
+}
+
+// known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
+func (walk *compactFromJsonNoopWalk) known(rt *reflection.RunType) (bool, bool) {
+	if isStrippedUnionMember(rt, walk.ctx) {
+		return false, true
 	}
-	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factNoopCompactFromJson, rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			return true
-		}
-		visited[rt.ID] = struct{}{}
-	}
+	return walk.ctx.walker.factsKnown(factNoopCompactFromJson, rt)
+}
+
+func (walk *compactFromJsonNoopWalk) compactFromJsonNoopVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown,
@@ -649,17 +707,17 @@ func compactFromJsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visite
 		if resolved == nil || isStrippedUnionMember(resolved, ctx) {
 			return true
 		}
-		return compactFromJsonNoopVisitor(resolved, ctx, visited)
+		return walk.check.Visit(resolved)
 
 	case reflection.KindArray:
 		if rt.Child == nil {
 			return true
 		}
-		return compactFromJsonNoopVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !compactFromJsonNoopVisitor(child, ctx, visited) {
+			if !walk.check.Visit(child) {
 				return false
 			}
 		}
@@ -673,23 +731,29 @@ func compactFromJsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visite
 		if rt.Child == nil {
 			return true
 		}
-		return compactFromJsonNoopVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindIndexSignature:
 		if rt.Child == nil || isSymbolKeyedIndexSig(rt, ctx) {
 			return true
 		}
-		return compactFromJsonNoopVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindUnion:
 		// The compact union arm is the SAFE restore, rebuilding each object from its declared shape, so a member that can
 		// hide an undeclared key (any object member, rebuilt from positions) rules out the identity.
-		return unionJsonNoop(rt, ctx) && !compactUnionMembersTransform(rt, ctx, visited) &&
+		return unionJsonNoop(rt, ctx) && !walk.compactUnionMembersTransform(rt) &&
 			!anyUnionMember(rt, ctx, unionMemberHidesKey)
-	}
+
 	// undefined / void (force-rebind), bigint / symbol / regexp (value transforms), never / promise / function
-	// kinds (unsupported), and any future kind: not noop.
-	return false
+	// kinds (unsupported): not noop.
+	case reflection.KindNever, reflection.KindVoid, reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined,
+		reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return false
+	}
+	panic("unreachable")
 }
 
 /** isNoopForRestoreJsonSafe reports whether the rjs entry for rt is the
@@ -709,31 +773,39 @@ func isNoopForRestoreJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := !requiredAnyProp(rt, ctx) && restoreJsonSafeNoopVisitor(rt, ctx, make(map[string]struct{}))
+	result := !requiredAnyProp(rt, ctx) && newRestoreJsonSafeNoopWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopRestoreJsonSafe, rt.ID, result)
 	}
 	return result
 }
 
-func restoreJsonSafeNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return true
+// restoreJsonSafeNoopWalk is isNoopForRestoreJsonSafe's walk. A nil / dangling child contributes no code, and a re-entry is assumed
+// noop (greatest fixpoint).
+type restoreJsonSafeNoopWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newRestoreJsonSafeNoopWalk(ctx *EmitContext) *restoreJsonSafeNoopWalk {
+	walk := &restoreJsonSafeNoopWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.restoreJsonSafeNoopVisitor, Known: walk.known,
+		OnNil: true, OnReentry: true, KeepSeen: true,
 	}
-	// Non-data renders a CodeNS throw, which any shortcut verdict here would hide.
-	if isStrippedUnionMember(rt, ctx) {
-		return false
+	return walk
+}
+
+// known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
+func (walk *restoreJsonSafeNoopWalk) known(rt *reflection.RunType) (bool, bool) {
+	if isStrippedUnionMember(rt, walk.ctx) {
+		return false, true
 	}
-	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factNoopRestoreJsonSafe, rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			return true
-		}
-		visited[rt.ID] = struct{}{}
-	}
+	return walk.ctx.walker.factsKnown(factNoopRestoreJsonSafe, rt)
+}
+
+func (walk *restoreJsonSafeNoopWalk) restoreJsonSafeNoopVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown,
@@ -761,7 +833,7 @@ func restoreJsonSafeNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visite
 		if resolved == nil || isStrippedUnionMember(resolved, ctx) {
 			return true
 		}
-		return restoreJsonSafeNoopVisitor(resolved, ctx, visited)
+		return walk.check.Visit(resolved)
 
 	case reflection.KindArray:
 		if rt.Child == nil {
@@ -769,11 +841,11 @@ func restoreJsonSafeNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visite
 		}
 		// Deliberately NOT isExtraProof, the shortcut prepareForJsonClone takes: extraProofVisitor answers true
 		// for a bigint or symbol literal, both of which this emitter transforms, and that would be corruption.
-		return restoreJsonSafeNoopVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !restoreJsonSafeNoopVisitor(child, ctx, visited) {
+			if !walk.check.Visit(child) {
 				return false
 			}
 		}
@@ -786,7 +858,7 @@ func restoreJsonSafeNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visite
 		if rt.Child == nil {
 			return true
 		}
-		return restoreJsonSafeNoopVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
 
 	case reflection.KindIndexSignature:
 		// A skipped or child-less signature emits nothing; everything else ships the rebuild or rj's
@@ -799,10 +871,16 @@ func restoreJsonSafeNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visite
 		// dispatch gate replaces the child call with empty code, so the rebuild never runs, the false positive
 		// the contract at the top of this file calls data corruption.
 		return unionJsonNoop(rt, ctx) && !anyUnionMember(rt, ctx, unionMemberMerges) && !anyUnionMember(rt, ctx, unionMemberHidesKey)
-	}
+
 	// undefined / void (force-rebind), bigint / symbol / regexp (value transforms), never / promise / function
 	// kinds (unsupported): not noop.
-	return false
+	case reflection.KindNever, reflection.KindVoid, reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined,
+		reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
+		return false
+	}
+	panic("unreachable")
 }
 
 // anyUnionMember reports whether pred holds for a surviving member. Hand-rolled rather than read off

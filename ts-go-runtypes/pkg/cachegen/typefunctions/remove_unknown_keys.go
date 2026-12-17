@@ -660,33 +660,42 @@ func isNoopForRemoveUnknownKeys(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := removeUnknownKeysNoopVisitor(rt, ctx, make(map[string]struct{}))
+	result := newRemoveUnknownKeysNoopWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopRemoveUnknownKeys, rt.ID, result)
 	}
 	return result
 }
 
-func removeUnknownKeysNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return true
+// removeUnknownKeysNoopWalk is isNoopForRemoveUnknownKeys's walk. A re-entry is unreachable (a cycle passes an
+// object / class node, which answers false); true keeps the walk total.
+type removeUnknownKeysNoopWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[bool]
+}
+
+func newRemoveUnknownKeysNoopWalk(ctx *EmitContext) *removeUnknownKeysNoopWalk {
+	walk := &removeUnknownKeysNoopWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.removeUnknownKeysNoopVisitor, Known: walk.known,
+		OnNil: true, OnReentry: true, KeepSeen: true,
 	}
-	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factNoopRemoveUnknownKeys, rt.ID); known {
-			return verdict
-		}
-		if _, seen := visited[rt.ID]; seen {
-			// Unreachable: a cycle passes an object/class node, which returned false; true keeps the walk total.
-			return true
-		}
-		visited[rt.ID] = struct{}{}
-	}
-	if _, shared := sharedValueSlot(rt, ctx); shared {
-		// The entry must compile so the warning fires, or the refusal throws.
-		return false
-	}
+	return walk
+}
+
+func (walk *removeUnknownKeysNoopWalk) known(rt *reflection.RunType) (bool, bool) {
+	return walk.ctx.walker.factsKnown(factNoopRemoveUnknownKeys, rt)
+}
+
+func (walk *removeUnknownKeysNoopWalk) removeUnknownKeysNoopVisitor(rt *reflection.RunType) bool {
+	ctx := walk.ctx
 	switch rt.Kind {
+
+	// A value the copy can only share (sharedValueSlot): the entry must compile so the warning fires, or the
+	// refusal throws.
+	case reflection.KindFunction, reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature,
+		reflection.KindPromise, reflection.KindRegexp:
+		return false
 
 	// Mutable positions always need a live clone body.
 	case reflection.KindObjectLiteral,
@@ -695,7 +704,8 @@ func removeUnknownKeysNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visi
 
 	case reflection.KindClass:
 		switch rt.SubKind {
-		case reflection.SubKindNone, reflection.SubKindMap, reflection.SubKindSet, reflection.SubKindDate, reflection.SubKindUrl:
+		case reflection.SubKindNone, reflection.SubKindMap, reflection.SubKindSet, reflection.SubKindDate, reflection.SubKindUrl,
+			reflection.SubKindNonSerializable:
 			return false
 		}
 		if reflection.IsTemporalSubKind(rt.SubKind) {
@@ -708,15 +718,19 @@ func removeUnknownKeysNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visi
 		if rt.Child == nil {
 			return true
 		}
-		return removeUnknownKeysNoopVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
+		return walk.check.Visit(ctx.ResolveRef(rt.Child))
 
 	case reflection.KindTupleMember:
 		if rt.Child == nil {
 			return true
 		}
-		return removeUnknownKeysNoopVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
+		return walk.check.Visit(ctx.ResolveRef(rt.Child))
 
 	case reflection.KindUnion:
+		// A union of function / opaque members is shared whole.
+		if _, shared := sharedValueSlot(rt, ctx); shared {
+			return false
+		}
 		// An object-bearing union is unsupported, so never noop; an atomic union is identity iff every member is.
 		for _, member := range rt.Children {
 			if _, shared := sharedValueSlot(ctx.ResolveRef(member), ctx); shared {
@@ -731,12 +745,19 @@ func removeUnknownKeysNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visi
 			if m.Resolved == nil {
 				continue
 			}
-			if !removeUnknownKeysNoopVisitor(m.Resolved, ctx, visited) {
+			if !walk.check.Visit(m.Resolved) {
 				return false
 			}
 		}
 		return true
-	}
+
 	// Immutable kinds (primitives, symbols, enums, literals, bigints, void/null/undefined/never) and any/unknown/object.
-	return true
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer:
+		return true
+	}
+	panic("unreachable")
 }

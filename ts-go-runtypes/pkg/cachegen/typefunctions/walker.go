@@ -331,6 +331,14 @@ func (w *Walker) factsLookup(kind factKind, id string) (verdict bool, known bool
 	return verdict, known
 }
 
+// factsKnown is factsLookup for a check walk's pre-answer: an ID-less node has no memo entry.
+func (w *Walker) factsKnown(kind factKind, rt *reflection.RunType) (verdict bool, known bool) {
+	if rt.ID == "" {
+		return false, false
+	}
+	return w.factsLookup(kind, rt.ID)
+}
+
 func (w *Walker) factsStore(kind factKind, id string, verdict bool) {
 	if w == nil || w.facts == nil {
 		return

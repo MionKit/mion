@@ -258,7 +258,7 @@ func TestCompactUnionLayout(t *testing.T) {
 				refTable[rt.ID] = rt
 			}
 			ctx := &EmitContext{walker: &Walker{RefTable: refTable}}
-			if got := compactUnionMembersTransform(refTable["uni"], ctx, map[string]struct{}{}); got != row.want {
+			if got := newCompactFromJsonNoopWalk(ctx).compactUnionMembersTransform(refTable["uni"]); got != row.want {
 				t.Errorf("compactUnionMembersTransform = %v, want %v", got, row.want)
 			}
 			layout := wireUnionOf(refTable["uni"], ctx, wireCompact)
