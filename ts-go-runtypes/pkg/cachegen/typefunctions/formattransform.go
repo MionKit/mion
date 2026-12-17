@@ -86,9 +86,18 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindTupleMember:
 		return emitTupleMemberFormat(rt, ctx, v)
+
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
+		reflection.KindTemplateLiteral, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
+		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		// Every other kind (number / boolean / union / intersection / Map / Set / Date / function / …) is identity.
+		return RTCode{Code: "", Type: CodeS}
 	}
-	// Every other kind (number / boolean / union / intersection / Map / Set / Date / function / …) is identity.
-	return RTCode{Code: "", Type: CodeS}
+	panic("unreachable")
 }
 
 // EmitConstraints returns base: this family adds no checks after its switch.

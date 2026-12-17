@@ -140,8 +140,12 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 			return RTCode{Code: "", Type: CodeS}
 		}
 		return emitElementLoop(rt.Child, ctx, v, "0", v+".length")
+
+	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindInfer, reflection.KindRef:
+		return RTCode{Code: "", Type: CodeNS}
 	}
-	return RTCode{Code: "", Type: CodeNS}
+	panic("unreachable")
 }
 
 // EmitConstraints returns base: this family adds no checks after its switch.

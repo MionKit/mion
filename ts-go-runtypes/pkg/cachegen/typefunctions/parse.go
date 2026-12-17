@@ -318,16 +318,13 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 	case reflection.KindUnion:
 		return emitUnionParse(rt, ctx, v, emitter.strategy)
 
-	case reflection.KindNever,
-		reflection.KindSymbol, reflection.KindRegexp,
-		reflection.KindFunction, reflection.KindMethod,
-		reflection.KindMethodSignature, reflection.KindCallSignature,
-		reflection.KindPromise:
-		return RTCode{Code: "", Type: CodeNS}
-
-	default:
+	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Code: "", Type: CodeNS}
 	}
+	panic("unreachable")
 }
 
 func emitNumberParse(ctx *EmitContext, v string) RTCode {

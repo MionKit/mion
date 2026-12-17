@@ -544,10 +544,14 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		// The template literal compiles to an anchored regex at RT-build time, hoisted into the closure prologue so it is built
 		// once per factory rather than per call.
 		return emitTemplateLiteralValidate(rt, ctx, v)
+
+	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer, reflection.KindRef:
+		// Unsupported kind: the CodeNS sentinel makes the walker latch IsUnsupported and composite parents propagate it up, so the
+		// whole top-level entry is skipped instead of crashing the renderer.
+		return RTCode{Code: "", Type: CodeNS}
 	}
-	// Unsupported kind: the CodeNS sentinel makes the walker latch IsUnsupported and composite parents propagate it up, so the
-	// whole top-level entry is skipped instead of crashing the renderer.
-	return RTCode{Code: "", Type: CodeNS}
+	panic("unreachable")
 }
 
 // emitTupleValidate handles KindTuple, composing a CodeRB body.
