@@ -10,8 +10,8 @@ created: 2026-12-16
 
 ## Size
 
-`feature`: a crash fix, then every `RunType` walk in Go and TS moved onto one pattern, area by area. An umbrella:
-each part is its own full-plan todo and PR.
+`feature`: every `RunType` walk in Go and TS moved onto one pattern, area by area. An umbrella: each part is its
+own full-plan todo and PR.
 
 ## Problem
 
@@ -39,10 +39,13 @@ one-line methods.
 
 Found by the investigation, fixed or removed here:
 
-- A real crash: `type T = T[]; type U = T | number;` stack-overflows the resolver for 6 families (encoder,
-  decoder, parse, removeUnknownKeys, prepareForJson, restoreFromJson). `atomicMemberExtraProof`
-  (`cachegen/typefunctions/union_flat_layout.go:461`) recurses with no cycle guard. Also `T[][]` and
-  `[T, number?]`.
+- A real crash, **already fixed (#818)**: `type T = T[]; type U = T | number;` (also `T[][]` and `[T, number?]`)
+  stack-overflowed the resolver for 6 families (encoder, decoder, parse, removeUnknownKeys, prepareForJson,
+  restoreFromJson), because `atomicMemberExtraProof` (`cachegen/typefunctions/union_flat_layout.go`) recursed with
+  no cycle guard. It now goes through `atomicExtraProofRecursive` with a path-scoped `onPath` set: a node already
+  on the path answers `false` (the safe answer, as `extraProofRecursive` gives on re-entry); path-scoped, so a
+  repeated sibling (`[string[], string[]]`) still answers `true`. `tf/union_flat_layout_test.go` runs the three
+  shapes through every family. When part 2 moves this walk, the guard moves into its front door.
 - About 20 `default` branches absorb new kinds. The move lists each kind with the answer the `default` gave;
   wrong answers are for the contract test todo to catch.
 - 18 walks dispatch twice (a helper re-tests kinds before the main switch); `ParseEmitter.Emit` runs a whole
@@ -58,16 +61,14 @@ refactor.
 
 ## Parts
 
-1. Fix the `atomicMemberExtraProof` crash with a cycle guard. `small`, done (#818):
-   `docs/done/feature-visitor-one-pattern/part-1-crash-guard.md`.
-2. Rule docs and the `reflection` arm tables. `medium`, open.
-3. typefunctions check walks, and the shared check front door. `complex`, open.
-4. typefunctions code families, three PRs:
-   - 4a. Every `Emit` becomes an `EmitVisitor` switch. `complex`, open.
-   - 4b. Emitter type tests become family options. `medium`, open.
-   - 4c. Typed-wire parse and restore become their own visitors (after 4a and 4b). `medium`, open.
-5. `typeprint`, `convert`, `schemadoc`, `jsonsize`. `complex`, blocked on the type naming rework.
-6. TS walks, oracles and copied helpers. `complex`, open.
+Sizes and any further split are set when each part is planned (`complex` at most per part).
+
+1. Rule docs and the `reflection` arm tables. open
+2. typefunctions check walks, and the shared check front door. open
+3. typefunctions code families: every `Emit` becomes an `EmitVisitor` switch, emitter type tests become family
+   options, and typed-wire parse and restore become their own visitors. open
+4. `typeprint`, `convert`, `schemadoc`, `jsonsize`. blocked on the type naming rework
+5. TS walks, oracles and copied helpers. open
 
 ## Direction
 
@@ -99,15 +100,15 @@ Each part's todo holds its plan. Shared by every part:
   rename is a pure rename: no other change in the same commit.
 - Every walk enters a node through a shared front door that resolves refs and guards cycles:
   `typefunctions.Walker` for code families, `typeprint.Print` for printers (its hooks stay, the 35-method
-  `Generator` becomes one switch method per printer), one small `reflection` helper for checks (added in part 3).
+  `Generator` becomes one switch method per printer), one small `reflection` helper for checks (added in part 2).
 - A variant of the same output (strict, bare, fixed tuples) is an option field read inside a `case`. A different
   output is its own walk. Never a type test on the emitter, never a second kind dispatch before the switch.
 
 ### Order with other work
 
 - The planned generated-code node tree rewrites case bodies in place. With a switch, no dispatch change is
-  needed for it. Parts 4 and 5 touch the same lines: the orchestrator sets the order.
-- Part 5 changes `typeprint`: start it once the type naming rework in `typeprint` / `resolver/typemodules.go` /
+  needed for it. Parts 3 and 4 touch the same lines: the orchestrator sets the order.
+- Part 4 changes `typeprint`: start it once the type naming rework in `typeprint` / `resolver/typemodules.go` /
   `tsmark.go` has merged.
 
 ### Every part
@@ -148,8 +149,8 @@ Paths below are relative to `ts-go-runtypes/pkg/`; `tf/` is `cachegen/typefuncti
   walk dispatches twice or type tests the emitter; the `Generator` interface and the `reflection` function
   tables are gone.
 - Every TS walk over kinds fails typecheck on a missing kind.
-- The `type T = T[]` crash is fixed and tested in every family, all three shapes.
-- Generated output byte-identical at every part, except that fix.
+- The `type T = T[]` crash stays fixed (#818) and tested in every family, all three shapes.
+- Generated output byte-identical at every part.
 - `AGENTS.md` (root) and `ts-go-runtypes/AGENTS.md` name one pattern, the visitor (giant switch); no agent doc
   describes a visitor as a method-per-kind interface or a `Generator` any more.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
