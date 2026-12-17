@@ -23,13 +23,13 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
   a root-only family visiting no node (classSerializerReg, jsonSchema), tsgo trees (`ForEachChild` + one switch).
 - One-node helper whose fallback answers kinds it never names → lists every kind (shared `case` lines), same name.
 - Each node enters through its front door (resolves refs, guards cycles, may pre-answer the whole subtree, e.g.
-  non-data): `typefunctions.Walker`, `typeprint.Print`, `reflection.CheckWalk` (checks). No kind test before the switch.
+  non-data): `typefunctions.Walker` (runs `EmitVisitor`, then the family's `EmitConstraints`: format, contains, key
+  patterns), `typeprint.Print`, `reflection.CheckWalk` (checks). No kind test before the switch.
 - A variant (strict, bare, fixed tuples) → an option field read inside a `case`. Another output → its own
   visitor. Never a type test on the emitter, never a nil-field check.
 - Kind-blind graph question → `reflection.WalkGraph` / `EachRefSlot` callback; one switching on kind = a visitor.
   Never a hand-picked `range node.Children`: [walk rule](pkg/reflection/AGENTS.md).
-- Coverage test per walk: loops every kind, fails on a kind with no row (its arm, refused, or only walked through).
-  It also checks each row against the real code.
+- Coverage test per walk: loops every kind, fails on a kind with no row (arm, refused, walked through) or a wrong row.
 - Copy one: `TestPrinters_PrintOrRefuseEachKind` + `TestPrintersCoverRunType` (convert),
   `TestWireTypeGens_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
   `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestEachRefSlot_CoversEveryChildSlot` (reflection).
