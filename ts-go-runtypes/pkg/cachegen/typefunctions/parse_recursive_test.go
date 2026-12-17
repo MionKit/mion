@@ -362,7 +362,7 @@ func TestCircularSkeleton_EveryKindHasARow(t *testing.T) {
 		reflection.KindPromise:           "leaf",
 		reflection.KindRef:               "resolved-before-walk",
 	}
-	for kind := reflection.KindNever; kind < 256; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
 			continue
 		}

@@ -418,7 +418,7 @@ func TestNestedDiagCorpus_CoversEveryNonDataKind(t *testing.T) {
 	required := []*reflection.RunType{
 		{Kind: reflection.KindObjectLiteral}, {Kind: reflection.KindLiteral}, {Kind: reflection.KindClass},
 	}
-	for kind := reflection.KindNever; kind < 256; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		if reflection.FamilyOf(kind) != reflection.FamilyUnknown && reflection.NonDataOf(&reflection.RunType{Kind: kind}, nil) != reflection.Data {
 			required = append(required, &reflection.RunType{Kind: kind})
 		}

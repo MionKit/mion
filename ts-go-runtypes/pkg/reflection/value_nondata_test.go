@@ -45,7 +45,7 @@ func valueRows() map[ReflectionKind]struct {
 // ask about it directly, and its owner's arm reads its value.
 func TestValueNonData_EveryKindHasARow(t *testing.T) {
 	rows := valueRows()
-	for kind := KindNever; kind < 256; kind++ {
+	for kind := KindNever; kind < NumKinds; kind++ {
 		if FamilyOf(kind) == FamilyUnknown && kind != KindTypeParameter && kind != KindInfer {
 			continue
 		}
