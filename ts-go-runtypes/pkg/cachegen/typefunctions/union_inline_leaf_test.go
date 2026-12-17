@@ -212,3 +212,34 @@ func TestUnionInlineLeaf_FormatMemberStaysCrossFamily(t *testing.T) {
 		t.Errorf("inlined bigint member must NOT record a CrossFamilyDeps edge; got %v", rendered.crossFamilyDeps)
 	}
 }
+
+// A leaf carrying a propertyNames or patternProperties check (`object & {propertyNames}`) is not a self-contained
+// leaf: the inline check would be the bare object guard and drop the key check, so parse counted `{b: 1}` toward
+// `contains` while validate refused it.
+func TestInlineLeaf_KeyChecksKeepTheirValidate(t *testing.T) {
+	cases := map[string]func(obj *reflection.RunType){
+		"propertyNames": func(obj *reflection.RunType) { obj.PropNames = []*reflection.RunType{makeRef("lita")} },
+		"patternProperties": func(obj *reflection.RunType) {
+			obj.PatternProps = []*reflection.PatternPropCheck{{Source: "^a", Key: makeRef("str"), Value: makeRef("lita")}}
+		},
+	}
+	for name, addCheck := range cases {
+		t.Run(name, func(t *testing.T) {
+			unk := &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}
+			str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+			lit := &reflection.RunType{ID: "lita", Kind: reflection.KindLiteral, Literal: "a"}
+			obj := &reflection.RunType{ID: "objk", Kind: reflection.KindObject}
+			addCheck(obj)
+			arr := &reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: makeRef("unk")}
+			arr.Contains = []*reflection.ContainsCheck{{Child: makeRef("objk"), Min: 1, Max: -1}}
+			dump := protocol.Dump{RunTypes: []*reflection.RunType{unk, str, lit, obj, arr}}
+			out := renderModule(t, dump, "parseClone")
+			if strings.Contains(out, "if ((typeof v[ci0] === 'object' && v[ci0] !== null)) cn0++") {
+				t.Errorf("contains must not count items by the bare object guard; got:\n%s", out)
+			}
+			if !strings.Contains(out, "objk") || !strings.Contains(out, "?.fn(v[ci0])") {
+				t.Errorf("contains must match items through the member's validate entry; got:\n%s", out)
+			}
+		})
+	}
+}
