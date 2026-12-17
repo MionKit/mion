@@ -558,8 +558,15 @@ func isInlinableLeafValidateKind(member *reflection.RunType) bool {
 		// and a plain user class recurse through CompileChild, NonSerializable emits CodeNS.
 		return member.SubKind == reflection.SubKindDate || member.SubKind == reflection.SubKindUrl ||
 			reflection.IsTemporalSubKind(member.SubKind)
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindSymbol,
+		reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindParameter,
+		reflection.KindTypeParameter, reflection.KindUnion, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindInfer, reflection.KindRef:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // looseCheckGate returns the extra property-presence gate for an all-optional object-like union

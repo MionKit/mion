@@ -231,8 +231,17 @@ func baseKindGuard(rt *reflection.RunType, vλl, numberMode string) string {
 	case reflection.KindObjectLiteral, reflection.KindObject:
 		// Structural object formats read Object.keys — same throw guard.
 		return "typeof " + vλl + " === 'object' && " + vλl + " !== null"
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid,
+		reflection.KindBoolean, reflection.KindSymbol, reflection.KindNull, reflection.KindUndefined,
+		reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature, reflection.KindRef:
+		return ""
 	}
-	return ""
+	panic("unreachable")
 }
 
 // EmitVisitor dispatches the per-kind switch; each arm emits CodeS statements that append errors via callRTErr or recurse into
