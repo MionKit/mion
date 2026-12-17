@@ -459,12 +459,12 @@ func (layout FlatLayout) atomicOnlyJsonIdentity() bool {
 // isExtraProof answers false for those three because it also decides whether a value may be SHARED by
 // reference, so widening it would start sharing `any[]` somewhere unrelated: this gate stays local.
 func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool {
-	return atomicExtraProofRecursive(resolved, ctx, make(map[string]struct{}))
+	return atomicExtraProofVisitor(resolved, ctx, make(map[string]struct{}))
 }
 
-// atomicExtraProofRecursive answers false on a cycle like `type T = T[]`, which keeps the dispatch: the safe answer.
+// atomicExtraProofVisitor answers false on a cycle like `type T = T[]`, which keeps the dispatch: the safe answer.
 // The guard is path-scoped, so a repeated sibling (`[string[], string[]]`) still answers true.
-func atomicExtraProofRecursive(resolved *reflection.RunType, ctx *EmitContext, onPath map[string]struct{}) bool {
+func atomicExtraProofVisitor(resolved *reflection.RunType, ctx *EmitContext, onPath map[string]struct{}) bool {
 	if resolved.ID != "" {
 		if _, seen := onPath[resolved.ID]; seen {
 			return false
@@ -483,10 +483,10 @@ func atomicExtraProofRecursive(resolved *reflection.RunType, ctx *EmitContext, o
 			return true
 		}
 		leaf := ctx.ResolveRef(resolved.Child)
-		return leaf != nil && atomicExtraProofRecursive(leaf, ctx, onPath)
+		return leaf != nil && atomicExtraProofVisitor(leaf, ctx, onPath)
 	case reflection.KindTuple:
 		for _, child := range resolved.Children {
-			if member := ctx.ResolveRef(child); member != nil && !atomicExtraProofRecursive(member, ctx, onPath) {
+			if member := ctx.ResolveRef(child); member != nil && !atomicExtraProofVisitor(member, ctx, onPath) {
 				return false
 			}
 		}
