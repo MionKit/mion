@@ -60,20 +60,14 @@ refactor.
 
 1. Fix the `atomicMemberExtraProof` crash with a cycle guard. `small`, done (#818):
    `docs/done/feature-visitor-one-pattern/part-1-crash-guard.md`.
-2. Rule docs and the `reflection` arm tables. `medium`, open:
-   `part-2-rules-and-reflection.md`.
-3. typefunctions check walks, and the shared check front door. `complex`, open:
-   `part-3-check-walks.md`.
+2. Rule docs and the `reflection` arm tables. `medium`, open.
+3. typefunctions check walks, and the shared check front door. `complex`, open.
 4. typefunctions code families, three PRs:
-   - 4a. Every `Emit` becomes an `EmitVisitor` switch. `complex`, open:
-     `part-4a-emit-visitors.md`.
-   - 4b. Emitter type tests become family options. `medium`, open:
-     `part-4b-family-options.md`.
-   - 4c. Typed-wire parse and restore become their own visitors (after 4a and 4b). `medium`, open:
-     `part-4c-typed-wire-walks.md`.
-5. `typeprint`, `convert`, `schemadoc`, `jsonsize`. `complex`, blocked on the type naming rework:
-   `part-5-printers.md`.
-6. TS walks, oracles and copied helpers. `complex`, open: `part-6-ts.md`.
+   - 4a. Every `Emit` becomes an `EmitVisitor` switch. `complex`, open.
+   - 4b. Emitter type tests become family options. `medium`, open.
+   - 4c. Typed-wire parse and restore become their own visitors (after 4a and 4b). `medium`, open.
+5. `typeprint`, `convert`, `schemadoc`, `jsonsize`. `complex`, blocked on the type naming rework.
+6. TS walks, oracles and copied helpers. `complex`, open.
 
 ## Direction
 
