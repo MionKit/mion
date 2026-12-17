@@ -243,6 +243,16 @@ because each `EmitVisitor` has direct callers outside the walker's front door (p
 
 No owner conversation behind this part beyond the umbrella's direction and its "Owner decisions" section.
 
+### Todo check (against `61c9882`)
+
+Commits `451635c..61c9882` on `cachegen/`, `reflection/` and `ts-go-runtypes/AGENTS.md` are all part 2's. No
+change to scope, size or decisions. The kind lists above, re-run from the Go AST, match exactly. Line numbers
+moved: walker `Emit` call `tf/walker.go:720`; validate `Emit` `:122`, `emitKindDefault` `:361`; validationErrors
+`Emit` `:57`, `emitKindDefault` `:241`, `baseKindGuard` `:202`; parse `Emit` `:78`, `emitParseKind` `:235`;
+removeUnknownKeys `Emit` `:69` (pre-check `:74`); restoreFromJsonClone delegation `:86`;
+`emitChildPostConstraintPredicate` `tf/parse_union_group.go:362`, `emitParseBase` `:312`;
+`isInlinableLeafValidateKind` `tf/json_prepare.go:535`.
+
 ## Plan
 
 Branch from `origin/main` (with parts 1 and 2 merged). Commits in this order, each Conventional, each green on
