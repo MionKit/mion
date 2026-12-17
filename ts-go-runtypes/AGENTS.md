@@ -23,7 +23,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
   a root-only family visiting no node (classSerializerReg, jsonSchema), tsgo trees (`ForEachChild` + one switch).
 - One-node helper whose fallback answers kinds it never names → lists every kind (shared `case` lines), same name.
 - Each node enters through its front door (resolves refs, guards cycles, may pre-answer the whole subtree, e.g.
-  the non-data verdict): `typefunctions.Walker`, `typeprint.Print`. Never a kind dispatch before the switch.
+  non-data): `typefunctions.Walker`, `typeprint.Print`, `reflection.CheckWalk` (checks). No kind test before the switch.
 - A variant (strict, bare, fixed tuples) → an option field read inside a `case`. Another output → its own
   visitor. Never a type test on the emitter, never a nil-field check.
 - Kind-blind graph question → `reflection.WalkGraph` / `EachRefSlot` callback; one switching on kind = a visitor.

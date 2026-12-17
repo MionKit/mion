@@ -16,8 +16,11 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
   (written syntax, follows each reference into the declaration it names).
 - Hand-rolled `for _, child := range node.Children` in a new pass = the bug.
 - A `WalkGraph` callback that switches on kind is a visitor instead.
+- A kind-aware check over a graph is a visitor entered through `CheckWalk` ([checkwalk.go](checkwalk.go)): it resolves
+  refs, guards cycles, asks the pre-answers (non-data, memo).
 - Three exceptions, each a visitor because it mirrors per-kind cases elsewhere:
-  - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's arms);
+  - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's
+    arms), entered through `CheckWalk`;
   - `NonDataPositions` ([nondata_positions.go](nondata_positions.go)): DataOnly's mapped slots only, never a parent
     interface, type argument, parameter or pattern-keyed value. Its row test runs every kind (`nonDataPositionVisitor`).
   - `ValueNonData` ([value_nondata.go](value_nondata.go)): the positions every emitter skips (member, index

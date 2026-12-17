@@ -18,8 +18,8 @@ const (
 //
 // THE walk for a standalone pass asking a whole-type question. A hand-rolled
 // `for _, child := range node.Children` reaches one child slot only and is the shape that produced the
-// nested-node bugs. The kind-aware noop and compat predicates in cachegen/typefunctions are NOT candidates:
-// each mirrors its own emitter's kind arms and must stay per-kind.
+// nested-node bugs. A kind-aware check (the noop and compat predicates in cachegen/typefunctions) is NOT a
+// candidate: it mirrors its emitter's kind cases, so it is a visitor entered through CheckWalk.
 func WalkGraph(root *RunType, refTable map[string]*RunType, visit func(node *RunType) WalkAction) {
 	WalkGraphResolved(root, func(ref *RunType) *RunType { return refTable[ref.ID] }, visit)
 }
