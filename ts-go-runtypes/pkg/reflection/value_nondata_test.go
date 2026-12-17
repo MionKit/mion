@@ -49,18 +49,27 @@ func TestValueNonData_EveryKindHasARow(t *testing.T) {
 		if FamilyOf(kind) == FamilyUnknown && kind != KindTypeParameter && kind != KindInfer {
 			continue
 		}
-		if _, ok := valueNonDataVisitor(kind); !ok {
-			t.Errorf("kind %d has no arm in valueNonDataVisitor: say how a value of it is read", kind)
-		}
 		row, ok := rows[kind]
 		if !ok {
 			t.Errorf("kind %d has no row in valueRows", kind)
 			continue
 		}
-		if got := ValueNonData(row.node, nil); got != row.want {
+		var got NonData
+		if panicked(func() { got = ValueNonData(row.node, nil) }) {
+			t.Errorf("kind %d has no case in valueNonDataVisitor: say how a value of it is read", kind)
+			continue
+		}
+		if got != row.want {
 			t.Errorf("kind %d: ValueNonData = %v, want %v", kind, got, row.want)
 		}
 	}
+}
+
+// panicked reports whether run panics: a visitor panics on a kind it has no case for.
+func panicked(run func()) (did bool) {
+	defer func() { did = recover() != nil }()
+	run()
+	return false
 }
 
 func TestValueNonData(t *testing.T) {
