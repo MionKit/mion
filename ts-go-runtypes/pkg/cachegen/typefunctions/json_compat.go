@@ -45,10 +45,7 @@ func newJsonCompatWalk(ctx *EmitContext) *jsonCompatWalk {
 // known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo, a completed top-level
 // verdict being context-free, so reusable at any depth.
 func (walk *jsonCompatWalk) known(rt *reflection.RunType) (bool, bool) {
-	if isStrippedUnionMember(rt, walk.ctx) {
-		return false, true
-	}
-	return walk.ctx.walker.factsKnown(factJsonCompat, rt)
+	return strippedOrMemo(walk.ctx, factJsonCompat, rt)
 }
 
 func (walk *jsonCompatWalk) jsonCompatVisitor(rt *reflection.RunType) bool {

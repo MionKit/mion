@@ -213,10 +213,7 @@ func newJsonNoopWalk(ctx *EmitContext, mode jsonNoopMode) *jsonNoopWalk {
 
 // known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
 func (walk *jsonNoopWalk) known(rt *reflection.RunType) (bool, bool) {
-	if isStrippedUnionMember(rt, walk.ctx) {
-		return false, true
-	}
-	return walk.ctx.walker.factsKnown(walk.mode.factKind(), rt)
+	return strippedOrMemo(walk.ctx, walk.mode.factKind(), rt)
 }
 
 func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
@@ -680,10 +677,7 @@ func newCompactFromJsonNoopWalk(ctx *EmitContext) *compactFromJsonNoopWalk {
 
 // known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
 func (walk *compactFromJsonNoopWalk) known(rt *reflection.RunType) (bool, bool) {
-	if isStrippedUnionMember(rt, walk.ctx) {
-		return false, true
-	}
-	return walk.ctx.walker.factsKnown(factNoopCompactFromJson, rt)
+	return strippedOrMemo(walk.ctx, factNoopCompactFromJson, rt)
 }
 
 func (walk *compactFromJsonNoopWalk) compactFromJsonNoopVisitor(rt *reflection.RunType) bool {
@@ -806,10 +800,7 @@ func newRestoreJsonSafeNoopWalk(ctx *EmitContext) *restoreJsonSafeNoopWalk {
 
 // known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
 func (walk *restoreJsonSafeNoopWalk) known(rt *reflection.RunType) (bool, bool) {
-	if isStrippedUnionMember(rt, walk.ctx) {
-		return false, true
-	}
-	return walk.ctx.walker.factsKnown(factNoopRestoreJsonSafe, rt)
+	return strippedOrMemo(walk.ctx, factNoopRestoreJsonSafe, rt)
 }
 
 func (walk *restoreJsonSafeNoopWalk) restoreJsonSafeNoopVisitor(rt *reflection.RunType) bool {

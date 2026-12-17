@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -183,7 +184,7 @@ func nonDataTypeLabel(node *reflection.RunType, resolve RefResolver) string {
 		if reflection.NonDataOf(node, resolve) == reflection.NonDataSymbol {
 			return "symbol"
 		}
-		return declaredNameOr(node, "value")
+		return cmp.Or(node.TypeName, "value")
 	case reflection.KindObjectLiteral, reflection.KindUnion:
 		// A callable interface, or a union of functions, symbols or nevers.
 		switch reflection.NonDataOf(node, resolve) {
@@ -195,13 +196,13 @@ func nonDataTypeLabel(node *reflection.RunType, resolve RefResolver) string {
 			return "never"
 		}
 		if node.Kind == reflection.KindUnion {
-			return declaredNameOr(node, "union")
+			return cmp.Or(node.TypeName, "union")
 		}
-		return declaredNameOr(node, "object")
+		return cmp.Or(node.TypeName, "object")
 	case reflection.KindArray:
-		return declaredNameOr(node, "array")
+		return cmp.Or(node.TypeName, "array")
 	case reflection.KindTuple:
-		return declaredNameOr(node, "tuple")
+		return cmp.Or(node.TypeName, "tuple")
 	case reflection.KindClass:
 		if node.TypeName != "" {
 			return node.TypeName
@@ -219,17 +220,9 @@ func nonDataTypeLabel(node *reflection.RunType, resolve RefResolver) string {
 		reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection,
 		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
 		reflection.KindPropertySignature, reflection.KindInfer, reflection.KindRef:
-		return declaredNameOr(node, "value")
+		return cmp.Or(node.TypeName, "value")
 	}
 	panic("unreachable")
-}
-
-// declaredNameOr is the node's declared name, else fallback.
-func declaredNameOr(node *reflection.RunType, fallback string) string {
-	if node.TypeName != "" {
-		return node.TypeName
-	}
-	return fallback
 }
 
 // nonDataReason says why a value is dropped: `is a function`, or `holds a symbol` for one deeper inside.
