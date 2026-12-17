@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-17
 ---
 
@@ -13,6 +14,8 @@ created: 2026-12-17
 `medium`: one PR in one area (`ts-go-runtypes/pkg/reflection`: 5 source files, 2 test files) plus 3 agent docs,
 and a one-line loop bound in 8 more Go test files. No new abstraction, no output change: the pattern itself was
 decided in the umbrella.
+
+Final: `medium`, as planned (19 files, about +130 / -115 lines; one more loop and 4 dead guards in tests).
 
 ## Problem
 
@@ -175,8 +178,19 @@ answer unnamed kinds through their fallback, so all three change. Names kept, no
 ### Todo check (2026-12-17)
 
 Range `627896b..2d633f6` (origin/main): no commit touches a named path. Every pointer above holds; no earlier part
-merged; owner decisions followed. Re-run: 10 `< 256` loops, same lines; kind counts per classifier match. Plan
-review added: before the panics land, list every caller that builds a kind from a number read off disk or the wire.
+merged; owner decisions followed. Re-run: 10 `< 256` loops, same lines; kind counts per classifier match.
+
+Plan review asked for every non-test caller that builds a kind from a number read off disk or the wire. None reaches
+`NonDataOf`, `FamilyOf`, `MustValidateJson` or either visitor, so none can hit the new panics:
+
+- `schemadoc.SpanKind` (`schemadoc/leaf.go:299`) and its callers `schemadoc/keywords.go:297`,
+  `typeprint/helpers.go:196`: each switches locally over a few kinds, with its own fallback.
+- `tf/validate.go:968` (`spanRegexPattern`) and `cachegen/jsonsize/jsonsize.go:285` (`spanKind`): same, local switch.
+- No Go code decodes a `RunType` back from JSON: the disk cache stores no `RunType`, `protocol.Request` carries none.
+
+Review found an 11th loop, `tf/wire_model_test.go:141` (`kind < 255`, missed by the `< 256` grep): it ends at
+`NumKinds` too. With every loop ending at `NumKinds`, four guards that skipped kinds past it could never fire, so they
+went: `reflection/value_nondata_test.go:49`, `tf/wire_model_test.go:32,191`, `tf/plain_call_gate_test.go:121`.
 
 No owner conversation behind this part beyond the umbrella's direction and its "Owner decisions" section.
 
@@ -189,9 +203,10 @@ Branch from `origin/main`. Commits in this order, each Conventional, each green 
    `valueNonDataVisitor`, `nonDataPositionArm` → `nonDataPositionVisitor`, at every use: `value_nondata.go:41,50-51`,
    `nondata_positions.go:122,148,150`, `value_nondata_test.go:52-53`, `nondata_positions_test.go:10-11,36` (the
    identifier inside test error strings too). No other change in this commit, bodies and signatures untouched.
-2. **`valueNonDataVisitor` answers per case** (`refactor(reflection): ValueNonData walks through one switch`).
+2. **`valueNonDataVisitor` answers per case** (`refactor(reflection): walk value non-data through one switch`).
    - Method `func (walk *valueWalk) valueNonDataVisitor(node *RunType) NonData`, body one `switch node.Kind` with
-     the same 36 kinds grouped as today, plus `case KindRef: return Data`, no `default`, `panic("unreachable")`.
+     the same 36 kinds grouped as today, `KindRef` on the shared `return Data` line, no `default`,
+     `panic("unreachable")`.
    - Cases: `KindUnion` → `valueOfUnion(walk, node)`; `KindArray` → `walk.slot(node.Child)`; `KindTuple` →
      `valueOfTuple(walk, node)`; `KindClass` → `valueOfClass(walk, node)`; `KindObjectLiteral` →
      `valueOfObject(walk, node)`; the 10 leaf kinds → `NonDataOf(node, walk.resolve)`; the 21 data kinds →
@@ -199,11 +214,12 @@ Branch from `origin/main`. Commits in this order, each Conventional, each green 
    - `value` (line 41-42) becomes `verdict := walk.valueNonDataVisitor(node)`. Delete `valueOfData`,
      `valueOfLeaf`, `valueOfArray`. Replace the line-50 comment with one line naming the row test.
    - Test reach, same commit (see Tests).
-3. **`nonDataPositionVisitor` answers per case** (`refactor(reflection): NonDataPositions walks through one
+3. **`nonDataPositionVisitor` answers per case** (`refactor(reflection): walk non-data positions through one
    switch`).
    - Method `func (walk *nonDataWalk) nonDataPositionVisitor(node *RunType, path string, level int)`, one
      `switch node.Kind`: the 13 descending kinds call today's functions (`KindArray` and `KindTupleMember, KindRest`
-     inlined as above), the 23 leaf kinds plus `KindRef` → `return`, `panic("unreachable")` after.
+     inlined as above), the 23 leaf kinds plus `KindRef` share one `return` line (each case ends in `return`: the
+     method returns nothing), `panic("unreachable")` after.
    - `visitChildren`: drop the `descend` lookup and its nil early return (lines 122-125); both `descend(...)` calls
      (lines 127, 142) become `walk.nonDataPositionVisitor(node, path, level)`. Rest unchanged. Delete
      `visitArrayItem`, `visitTupleSlot`. Keep the line-148/149 comment's second line ("Slots follow DataOnly, not
@@ -211,8 +227,8 @@ Branch from `origin/main`. Commits in this order, each Conventional, each green 
    - Test reach, same commit (see Tests).
 4. **Kind loops end at `NumKinds`** (`test: loop kinds up to NumKinds`): the 10 loop bounds of Context, "One-node
    classifiers". No other change; all green before and after.
-5. **One-node classifiers list every kind** (`refactor(reflection): NonDataOf, FamilyOf and MustValidateJson list
-   every kind`): the cases of Context, "One-node classifiers", then `panic("unreachable")` after each switch.
+5. **One-node classifiers list every kind** (`refactor(reflection): list every kind in NonDataOf, FamilyOf and
+   MustValidateJson`): the cases of Context, "One-node classifiers", then `panic("unreachable")` after each switch.
 6. **Rule docs** (`docs(agents): one walk pattern, the visitor (giant switch)`). See Docs for the text.
 7. Gates (below), then the simplify-docs commit, then the simplify-comments commit (`implement-todo` runs both).
 
@@ -244,8 +260,10 @@ No new row test (umbrella). Every existing row keeps running; only how two tests
   `hasRow && !descends` → "is a leaf but has a row here"; `!hasRow && descends` → "descends but has no row here";
   `hasRow && len(inBudget(root, nil)) != 1` → "want one position". The `parents` map (13 rows) is unchanged.
 - One-node classifiers: `TestFamilyOf_EveryDeclaredKind` (`reflection/family_test.go:44`, its `unclassifiedKinds`
-  list unchanged), `TestNonDataAgreement_EveryKindHasARow` and the `TestMustValidateJson_*` tests in
-  `tf/must_validate_json_test.go` call them on every kind; a dropped case panics there. Rows unchanged.
+  list unchanged) runs `FamilyOf` on every declared kind, and now also `NonDataOf` and `MustValidateJson` on every
+  declared kind plus `KindRef`, each inside `panicked`: a dropped case fails with "kind %d has no case in ...". No
+  existing test reached `MustValidateJson` on every kind, nor `NonDataOf` on `KindTypeParameter` / `KindInfer`.
+  Rows unchanged.
 - Break one case on purpose in each visitor (drop a kind from its `case` list), watch the matching test fail with
   the new message, restore.
 - Must stay green unchanged: the other row tests the umbrella lists (`tf/nondata_agreement_test.go:133` reads
