@@ -4,7 +4,8 @@ Analysis only. No file edits until step 6 approval.
 
 ## Step 1 - Pick the todo and the mode
 
-Source: `docs/todos/*.md` + `docs/todos/feature-*/` ONLY (a feature folder = one entry).
+Source: `docs/todos/*.md` + part todos in `docs/todos/feature-*/` ONLY. Never list a `size: feature` todo or a
+`feature.md` umbrella: named one → stop, point to [implement-feature](../implement-feature/).
 `docs/done/` = finished, `docs/maybe/` = parked, not ready. Ignore `.gitkeep`.
 
 - User named one (filename, path under `docs/todos/`, unambiguous description like "the union guard dedup one")
@@ -37,10 +38,8 @@ Metadata `spec` (set by `create-todo`) is the switch. It decides how much diggin
   read referenced code, grep real call sites. Plan rests on facts, not guesses.
   Anything broad → spawn an independent research/planning agent (tool mapping).
 - **Size**: re-check the header `size` against what investigation found ([sizes.md](../create-todo/sizes.md)).
-  No `size` → set one. Changed → say so and why in the plan. Became `must-split` → stop and report it, build
-  nothing. `feature` (umbrella, never built) → part todos missing? Create them first, one per part, each planned
-  independently (one fresh planning agent per part) as its own `part-<n>-<topic>.md` in the feature folder.
-  Then build the next `open` part's todo only.
+  No `size` → set one. Changed → say so and why in the plan. Became `must-split` or `feature` → stop and report
+  it, build nothing (`feature` → [implement-feature](../implement-feature/)).
 - **No header**: judge from shape. Full Problem/Plan/Tests/Done-when with real pointers = `full-plan`;
   loose pointer or "figure out X" list = `guidelines`.
 

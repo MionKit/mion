@@ -23,7 +23,7 @@ Each check that fails is a finding: what is wrong, what the plan must say or do 
 
 1. **Goal**: the one-line goal is the todo's intent, all of it, nothing more. Done when items can be checked.
 2. **Size** ([sizes.md](../create-todo/sizes.md)): the plan's scope fits the size. Grew → resize.
-   `must-split` → verdict split. A `feature` umbrella is never planned: plan its part's own todo.
+   `must-split` → verdict split. A `feature` umbrella is never planned: [implement-feature](../implement-feature/).
 3. **New code**: every new file, type, abstraction, layer, intermediate model, flag, diagnostic or public API has
    a reason the existing code cannot do it. Look for ones the plan builds without listing them.
    An architectural one (a new layer, model or pipeline stage, a public API, a breaking change) → escalate.
