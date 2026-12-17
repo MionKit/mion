@@ -27,7 +27,8 @@ Each check that fails is a finding: what is wrong, what the plan must say or do 
 3. **New code**: every new file, type, abstraction, layer, intermediate model, flag, diagnostic or public API has
    a reason the existing code cannot do it. Look for ones the plan builds without listing them.
    An architectural one (a new layer, model or pipeline stage, a public API, a breaking change) → escalate.
-4. **History**: run `git log --since=30.days --oneline -- <the plan's paths>` and search `docs/done/` yourself.
+4. **History**: run `git log --since=30.days --oneline -- <the plan's paths>` and search `docs/done/` yourself
+   (specs from older releases: `git log --diff-filter=D -- docs/done`).
    The same area was fixed before → the plan says why that did not hold. No answer → finding.
 5. **Overlap**: files or behaviour shared with other running work or open todos. Conflicting decisions or order.
 6. **Risks**: each named risk has a check. Unnamed ones: wire / API output, breaking change, perf path, known
