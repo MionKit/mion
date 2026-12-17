@@ -73,6 +73,7 @@ func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *Emit
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreClone(rt, ctx, v)
 		}
+		return RestoreFromJsonEmitter{}.EmitVisitor(rt, ctx, codeType)
 
 	case reflection.KindArray:
 		return emitArrayRestoreClone(rt, ctx, v)
@@ -82,8 +83,18 @@ func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *Emit
 
 	case reflection.KindUnion:
 		return emitUnionRestoreFromJsonClone(rt, ctx, v)
+
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return RestoreFromJsonEmitter{}.EmitVisitor(rt, ctx, codeType)
 	}
-	return RestoreFromJsonEmitter{}.EmitVisitor(rt, ctx, codeType)
+	panic("unreachable")
 }
 
 // EmitConstraints returns base: this family adds no checks after its switch.
