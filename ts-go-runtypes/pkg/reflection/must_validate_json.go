@@ -35,6 +35,12 @@ func MustValidateJson(rt *RunType) bool {
 			return true
 		}
 		return rt.SubKind == SubKindDate || rt.SubKind == SubKindMap || rt.SubKind == SubKindSet || rt.SubKind == SubKindUrl
+	case KindNever, KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindSymbol, KindNull,
+		KindUndefined, KindRegexp, KindTemplateLiteral, KindProperty, KindMethod, KindFunction, KindParameter, KindPromise,
+		KindTypeParameter, KindEnum, KindIntersection, KindArray, KindTuple, KindTupleMember, KindEnumMember, KindRest,
+		KindObjectLiteral, KindIndexSignature, KindPropertySignature, KindMethodSignature, KindInfer, KindCallSignature,
+		KindRef:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
