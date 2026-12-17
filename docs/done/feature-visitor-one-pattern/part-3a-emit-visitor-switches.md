@@ -386,8 +386,10 @@ Built as planned. Differences:
   code) and never compiles Parameter, TypeParameter, EnumMember, Rest, Infer or Ref, the kinds the new cases add.
   `kind_rows_test.go` now pins those six kinds' answer in all 11 `EmitVisitor` switches, and every kind's row in
   `isInlinableLeafValidateKind` and `baseKindGuard`. Full per-kind arm tables stay with the contract-test feature.
-- Kept the owner decision "formerly-defaulted kinds share one new `case` line per family" where an older line
-  already gives the same answer (review nit): one visible line per family for the kinds no family walks.
+- Same-answer lines folded (review nit, then the owner's line-count ask). compact, compactRestore and
+  prepareForJsonClone had several uncommented `case` lines with the same answer: each answer is one line now.
+  prepareForJson, restoreFromJson, validate and validationErrors keep the new line apart: every older line with
+  that answer carries its own reason comment.
 
 ## Done when
 
