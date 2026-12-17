@@ -47,8 +47,11 @@ func FamilyOf(kind ReflectionKind) Family {
 
 	case KindFunction, KindMethod, KindMethodSignature, KindCallSignature:
 		return FamilyFunction
+
+	case KindRef, KindTypeParameter, KindInfer:
+		return FamilyUnknown
 	}
-	return FamilyUnknown
+	panic("unreachable")
 }
 
 // PopulateFamily stamps Family and NotSupported (NonDataOf) on runType and every node its ref slots reach. Idempotent.

@@ -35,6 +35,7 @@ func NonDataOf(runType *RunType, resolve func(*RunType) *RunType) NonData {
 		if slices.Contains(runType.Flags, "symbol") {
 			return NonDataSymbol
 		}
+		return Data
 	case KindNever:
 		return NonDataNever
 	case KindPromise, KindRegexp:
@@ -43,14 +44,21 @@ func NonDataOf(runType *RunType, resolve func(*RunType) *RunType) NonData {
 		if runType.SubKind == SubKindNonSerializable {
 			return NonDataOpaque
 		}
+		return Data
 	case KindObjectLiteral:
 		if hasCallSignature(runType, resolve) {
 			return NonDataFunction
 		}
+		return Data
 	case KindUnion:
 		return unionNonData(runType, resolve)
+	case KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindBigInt, KindNull,
+		KindUndefined, KindTemplateLiteral, KindProperty, KindParameter, KindTypeParameter, KindEnum, KindIntersection,
+		KindArray, KindTuple, KindTupleMember, KindEnumMember, KindRest, KindIndexSignature, KindPropertySignature,
+		KindInfer, KindRef:
+		return Data
 	}
-	return Data
+	panic("unreachable")
 }
 
 // DataOnlyKeeps reports a not-data platform class (`Error`, `Blob`): DataOnly keeps its shape at every depth.
