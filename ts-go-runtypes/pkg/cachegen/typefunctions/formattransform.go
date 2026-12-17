@@ -91,6 +91,11 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	return RTCode{Code: "", Type: CodeS}
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (FormatTransformEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // nodeFormatTransform returns rt's transform expression applied to `v` (`v.trim().toLowerCase()`), through
 // the optional formats.FormatTransformer capability, or "" when the format specifies no transform.
 func nodeFormatTransform(rt *reflection.RunType, v string) string {

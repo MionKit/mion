@@ -315,7 +315,7 @@ func emitParseBase(rt *reflection.RunType, ctx *EmitContext, v string, strategy 
 	}
 	savedV := ctx.Vλl
 	ctx.Vλl = v
-	code := emitParseKind(rt, ctx, strategy, compileParseBaseChild(strategy))
+	code := ParseEmitter{strategy: strategy, baseOnly: true}.EmitVisitor(rt, ctx, CodeS)
 	ctx.Vλl = savedV
 	return code
 }

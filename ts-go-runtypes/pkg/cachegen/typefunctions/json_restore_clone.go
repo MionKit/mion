@@ -86,6 +86,11 @@ func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *Emit
 	return RestoreFromJsonEmitter{}.EmitVisitor(rt, ctx, codeType)
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (RestoreFromJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // terminated appends the `;` a statement needs before the next one.
 func terminated(code string) string {
 	if code == "" || strings.HasSuffix(code, "}") || strings.HasSuffix(code, ";") {

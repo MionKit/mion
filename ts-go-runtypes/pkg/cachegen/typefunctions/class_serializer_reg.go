@@ -30,12 +30,18 @@ func (ClassSerializerRegEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // EmitVisitor returns the class-name card body; an anonymous name renders as null and the registry falls back
 // to runtime cls.name, exactly as the codec side skips its registry branch.
+// Root-only family: it renders the root whole and visits no node, so it has no kind switch.
 func (ClassSerializerRegEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	name := userClassName(rt)
 	if name == "" {
 		return RTCode{Code: "return null;", Type: CodeRB}
 	}
 	return RTCode{Code: "return " + quoteJS(name) + ";", Type: CodeRB}
+}
+
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (ClassSerializerRegEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
 }
 
 // EmitDependencyCall is unreachable (IsRTInlined is always true).

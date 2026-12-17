@@ -116,11 +116,8 @@ func (ValidateEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor is the single big switch over ReflectionKind; each arm mirrors the reference's `emitIsType` for that node.
-// Single-quoted JS string literals throughout, to keep the JSON envelope's escape budget small.
-// A kind Supports rejects can still arrive from a parent recursing into a child; it falls through to the CodeNS sentinel below.
-func (e ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
-	base := e.emitKindDefault(rt, ctx, expectedCType)
+// EmitConstraints chains the node's format, contains, patternProperties and propertyNames checks onto base.
+func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
 	// A format predicate AND-chains AFTER the kind check, so `typeof v === 'string'` runs before the format regex / call.
 	// Structural formats ride statement-shaped bases: they must hoist through the tier-3 ctxFn wrap or the constraint is silently dropped.
 	if base.Code != "" && rt != nil && rt.FormatAnnotation != nil {
@@ -358,7 +355,10 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) string 
 	return fnVar + "(" + ctx.Vλl + ")"
 }
 
-func (ValidateEmitter) emitKindDefault(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+// EmitVisitor is the single big switch over ReflectionKind; each arm mirrors the reference's `emitIsType` for that node.
+// Single-quoted JS string literals throughout, to keep the JSON envelope's escape budget small.
+// A kind Supports rejects can still arrive from a parent recursing into a child; it falls through to the CodeNS sentinel below.
+func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeE}
 	}

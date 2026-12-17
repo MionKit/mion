@@ -144,6 +144,11 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	return RTCode{Code: "", Type: CodeNS}
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (RestoreFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // emitLiteralRestoreFromJson defers to the base kind, with the same flag dispatch as emitLiteralPrepareForJson.
 func emitLiteralRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	switch literalFlavour(rt) {

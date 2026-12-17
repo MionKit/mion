@@ -124,6 +124,11 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 	}
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (RemoveUnknownKeysEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // sharedValueSlot reports a value the copy can only share, and its warning; a symbol is a primitive, so it is not here.
 func sharedValueSlot(rt *reflection.RunType, ctx *EmitContext) (DiagSlot, bool) {
 	if rt == nil {

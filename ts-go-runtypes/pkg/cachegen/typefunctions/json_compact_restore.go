@@ -148,6 +148,11 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	return RTCode{Code: "", Type: CodeNS}
 }
 
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (CompactFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
+}
+
 // emitObjectCompactFromJson decodes positional arrays using the encoder's shared collectCompactDeclaredSlots order.
 func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if isCallableValue(rt, ctx) {

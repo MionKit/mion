@@ -592,9 +592,9 @@ func (w *Walker) ContextLines() string {
 	return strings.Join(w.ContextItems.liveIn(w.Code), ";\n")
 }
 
-// compileNode is the recursive entry point: push the frame, dispatch through the Emitter, reconcile the
-// result against the parent's expected code type, pop. KindRef sentinels resolve against w.RefTable before
-// pushStack, so the per-kind switch never sees a placeholder.
+// compileNode is the recursive entry point: push the frame, dispatch through the Emitter (EmitVisitor, then
+// EmitConstraints), reconcile the result against the parent's expected code type, pop. KindRef sentinels resolve
+// against w.RefTable before pushStack, so the per-kind switch never sees a placeholder.
 //
 // Once w.IsUnsupported is set it short-circuits and returns CodeNS, so a compound parent up the recursion
 // chain propagates the sentinel without emitting: no further work happens under an unsupported node.
@@ -718,6 +718,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 	}
 	emitCtx := w.getEmitContext(w.Vλl)
 	result := w.Emitter.EmitVisitor(rt, emitCtx, expectedCType)
+	result = w.Emitter.EmitConstraints(rt, emitCtx, result)
 	w.putEmitContext(emitCtx)
 	return result
 }

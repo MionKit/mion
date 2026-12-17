@@ -32,9 +32,15 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 // EmitVisitor renders the complete document for the root frame; child frames are never entered.
 // A union's wire layout comes from the REAL buildFlatLayout the JSON encoders compile from, so the document describes
 // the `[index, value]` pairs the encoder writes and the two cannot disagree.
+// Root-only family: it renders the root whole and visits no node, so it has no kind switch.
 func (JsonSchemaDocEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
 	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}
+}
+
+// EmitConstraints returns base: this family adds no checks after its switch.
+func (JsonSchemaDocEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
+	return base
 }
 
 func wireHooksForContext(ctx *EmitContext) schemadoc.WireHooks {
