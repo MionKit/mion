@@ -157,23 +157,21 @@ Each walk: renamed, entered through `reflection.CheckWalk` (facts memo stays in 
 listed. `isStrippedUnionMember` is a verdict of another walk (`ValueNonData`), not a kind dispatch: it stays as a
 front-door step, `stripNonData`.
 
-| Walk | Becomes | Kinds the default absorbed → answer |
-|---|---|---|
-| `restoreKeyGuardRecursive` `tf/noop_types.go:96` | `restoreKeyGuardVisitor` | 27 others → `false` |
-| `jsonNoopRecursive` `tf/noop_types.go:181` | `jsonNoopVisitor` | Never, Void, Symbol, BigInt, Regexp, Method, Function, Parameter, Promise, TypeParameter, EnumMember, Rest, MethodSignature, Infer, CallSignature → `false` |
-| `formatNoopRecursive` `tf/noop_types.go:449` | `formatNoopVisitor` | 28 others → `true` |
-| `compactFromJsonNoopRecursive` `tf/noop_types.go:607` | `compactFromJsonNoopVisitor` | jsonNoop's 15 + Undefined → `false` |
-| `restoreJsonSafeNoopRecursive` `tf/noop_types.go:719` | `restoreJsonSafeNoopVisitor` | same 16 → `false` |
-| `removeUnknownKeysNoopRecursive` `tf/remove_unknown_keys.go:670` | `removeUnknownKeysNoopVisitor` | 27 → `true`; the pre-switch `sharedValueSlot` (:685) moves into the cases `NonDataOf` can flag |
-| `jsonCompatRecursive` `tf/json_compat.go:31` | `jsonCompatVisitor` | Never, Symbol, Regexp, Method, Function, Parameter, Promise, TypeParameter, EnumMember, Rest, MethodSignature, Infer, CallSignature → `false` |
-| `extraProofRecursive` `tf/json_prepare_clone.go:594` + `atomicMemberExtraProof` | one `extraProofVisitor`, option `atomic` | 25 → `false`. The atomic variant's fallback to `isExtraProof` (a second dispatch) goes: Any / Unknown / Object answer `opts.atomic`; `atomic` passes only through Array / Tuple / TupleMember, as today; one fact key per option |
-| `acceptsNull` `tf/json_shared.go:118` | `acceptsNullVisitor` | 32 → `false`; the pointer-keyed `seen` becomes the front door |
-| `encodedWireClasses` `tf/absent_marker.go:25` | `encodedWireClassesVisitor` | Never, Symbol, Regexp, Method, Function, Promise, MethodSignature, CallSignature → `wireAll` |
-| `jsonKindsOf` `tf/wire_model.go:144` | `jsonKindsVisitor` (switches on wire shape) | wireNever, wireNonData, wireNone → `0`; the pre-switch `isNamedUserClass` (:149) moves into the object shape case |
-| `(*uniqueKeyGen).key` `tf/unique_key.go:134` | `uniqueKeyVisitor` | 21 → refuse; its `visiting` guard stays (it refuses, never answers a value) |
-| `eachChildPosition` `tf/circular_skeleton.go:141` | `circularChildVisitor` | 24 → no child |
-| `canReadAsPair`, `mayBeNumber` `tf/plain_call_gate.go:47,115` | `readAsPairVisitor`, `mayBeNumberVisitor` | 30 → `false` each |
-| `baseShapeKeyWalk` `tf/parse_union_group.go:45` | `baseShapeKeyVisitor` | already 36 rows; the literal `default` (:126) goes |
+- `restoreKeyGuardRecursive` `tf/noop_types.go:96` → `restoreKeyGuardVisitor`: 27 others → `false`.
+- `jsonNoopRecursive` `tf/noop_types.go:181` → `jsonNoopVisitor`: Never, Void, Symbol, BigInt, Regexp, Method, Function, Parameter, Promise, TypeParameter, EnumMember, Rest, MethodSignature, Infer, CallSignature → `false`.
+- `formatNoopRecursive` `tf/noop_types.go:449` → `formatNoopVisitor`: 28 others → `true`.
+- `compactFromJsonNoopRecursive` `tf/noop_types.go:607` → `compactFromJsonNoopVisitor`: jsonNoop's 15 + Undefined → `false`.
+- `restoreJsonSafeNoopRecursive` `tf/noop_types.go:719` → `restoreJsonSafeNoopVisitor`: same 16 → `false`.
+- `removeUnknownKeysNoopRecursive` `tf/remove_unknown_keys.go:670` → `removeUnknownKeysNoopVisitor`: 27 → `true`; the pre-switch `sharedValueSlot` (:685) moves into the cases `NonDataOf` can flag.
+- `jsonCompatRecursive` `tf/json_compat.go:31` → `jsonCompatVisitor`: Never, Symbol, Regexp, Method, Function, Parameter, Promise, TypeParameter, EnumMember, Rest, MethodSignature, Infer, CallSignature → `false`.
+- `extraProofRecursive` `tf/json_prepare_clone.go:594` + `atomicMemberExtraProof` → one `extraProofVisitor`, option `atomic`: 25 → `false`. The atomic variant's fallback to `isExtraProof` (a second dispatch) goes: Any / Unknown / Object answer `opts.atomic`; `atomic` passes only through Array / Tuple / TupleMember, as today; one fact key per option.
+- `acceptsNull` `tf/json_shared.go:118` → `acceptsNullVisitor`: 32 → `false`; the pointer-keyed `seen` becomes the front door.
+- `encodedWireClasses` `tf/absent_marker.go:25` → `encodedWireClassesVisitor`: Never, Symbol, Regexp, Method, Function, Promise, MethodSignature, CallSignature → `wireAll`.
+- `jsonKindsOf` `tf/wire_model.go:144` → `jsonKindsVisitor` (switches on wire shape): wireNever, wireNonData, wireNone → `0`; the pre-switch `isNamedUserClass` (:149) moves into the object shape case.
+- `(*uniqueKeyGen).key` `tf/unique_key.go:134` → `uniqueKeyVisitor`: 21 → refuse; its `visiting` guard stays (it refuses, never answers a value).
+- `eachChildPosition` `tf/circular_skeleton.go:141` → `circularChildVisitor`: 24 → no child.
+- `canReadAsPair`, `mayBeNumber` `tf/plain_call_gate.go:47,115` → `readAsPairVisitor`, `mayBeNumberVisitor`: 30 → `false` each.
+- `baseShapeKeyWalk` `tf/parse_union_group.go:45` → `baseShapeKeyVisitor`: already 36 rows; the literal `default` (:126) goes.
 
 Also: the comment at `tf/noop_types.go:389` claims Undefined is a noop while the switch answers `false`; fix the
 comment, and leave the answer to the contract test todo. Non-recursive classifiers (`isNoopForPrepareJsonSafe`,
@@ -279,7 +277,7 @@ Every part:
   `<bin> compile --tsconfig tsconfig.json --emit-mode ts --pattern-sample-count 0 --gen-dir <dir>` (and again with
   `tsconfig.fixedTuples.json`). `diff -r` must be empty. `--pattern-sample-count 0` is needed because unseeded
   pattern `mockSamples` re-roll each build by design (`constants.go:605`). `go -C ts-go-runtypes test ./pkg/...
-  ./cmd/...` stays green, golden fixtures included.
+./cmd/...` stays green, golden fixtures included.
 - **Row tests keep running.** Eleven `_EveryKindHasARow` tests: `cmd/code-digest/walk_coverage_test.go:9`;
   `tf/nondata_agreement_test.go:133`, `tf/wire_model_test.go:12,172`, `tf/absent_marker_test.go:98`,
   `tf/parse_union_test.go:870`, `tf/parse_recursive_test.go:327`, `tf/plain_call_gate_test.go:139,161`;
