@@ -71,15 +71,12 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 		return RTCode{Code: "", Type: CodeS}
 	}
 	v := ctx.Vλl
-	if slot, shared := sharedValueSlot(rt, ctx); shared {
-		if !emitter.shareOrRefuse(slot, "the value", rt, ctx) {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		return RTCode{Code: "", Type: CodeS}
-	}
 	switch rt.Kind {
 
 	case reflection.KindObjectLiteral:
+		if code, shared := emitter.shareValue(rt, ctx); shared {
+			return code
+		}
 		return emitter.emitObject(rt, ctx, v, false)
 
 	case reflection.KindClass:
@@ -98,6 +95,9 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 		case reflection.SubKindUrl:
 			// Mutable (every component has a setter), so always re-wrap.
 			return RTCode{Code: "new URL(" + v + ".href)", Type: CodeE}
+		case reflection.SubKindNonSerializable:
+			code, _ := emitter.shareValue(rt, ctx)
+			return code
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 			// Immutable, but still a fresh instance: `clone(x).field !== x.field` must hold for every object-typed field.
@@ -116,12 +116,39 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 		return emitter.buildIndexObject(nil, v, "{}", nil, nil, []*reflection.RunType{rt}, ctx)
 
 	case reflection.KindUnion:
+		if code, shared := emitter.shareValue(rt, ctx); shared {
+			return code
+		}
 		return emitter.emitUnion(rt, ctx)
 
-	// Immutable kinds (a bigint is not `.toString()`ed: no JSON projection here) and any / unknown / object are shared.
-	default:
+	case reflection.KindRegexp, reflection.KindMethod, reflection.KindFunction, reflection.KindPromise,
+		reflection.KindMethodSignature, reflection.KindCallSignature:
+		code, _ := emitter.shareValue(rt, ctx)
+		return code
+
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindLiteral,
+		reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindParameter,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection, reflection.KindTupleMember,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindPropertySignature, reflection.KindInfer,
+		reflection.KindRef:
+		// Immutable kinds (a bigint is not `.toString()`ed: no JSON projection here) and any / unknown / object are shared.
 		return RTCode{Code: "", Type: CodeS}
 	}
+	panic("unreachable")
+}
+
+// shareValue answers a value the copy can only share (a function or an opaque value); false for data.
+func (emitter RemoveUnknownKeysEmitter) shareValue(rt *reflection.RunType, ctx *EmitContext) (RTCode, bool) {
+	slot, shared := sharedValueSlot(rt, ctx)
+	if !shared {
+		return RTCode{}, false
+	}
+	if !emitter.shareOrRefuse(slot, "the value", rt, ctx) {
+		return RTCode{Code: "", Type: CodeNS}, true
+	}
+	return RTCode{Code: "", Type: CodeS}, true
 }
 
 // EmitConstraints returns base: this family adds no checks after its switch.
