@@ -15,8 +15,8 @@ reports its dependencies.
 
 ## Status
 
-Waits for the owner's go-ahead. Before any build, the implementer investigates in depth and settles every open
-question with the owner.
+Part 8 of the `feature-generated-code-ast` umbrella, independent of the other parts. Waits for the owner's
+go-ahead. Before any build, the implementer investigates in depth and settles every open question with the owner.
 
 ## Intent
 
@@ -50,7 +50,7 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
 - **Plain (bare) types from #814**: merged as a `bare` field on the data-only printer context
   (`convert/printdecl.go:77`, `convert/print.go:51`), set from `Profile.BareTypeModules()` in `typemodules.go:75`,
   and checked inside the generator's own arms (`convert/dataonlygen.go:11`, `:171`, `convert/printtype.go:237`).
-  The repo's visitor rule ([ts-go-runtypes/AGENTS.md](../../ts-go-runtypes/AGENTS.md)) says an output is its own
+  The repo's visitor rule ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)) says an output is its own
   `typeprint.Generator` and never a flag picking another output inside an arm. The bare print should become its own
   generator (or the type module generator's own choice), fixed in this work.
 - **Placeholders that stay**: `convert` source conversion and `compiler/apitypes/outside.go` choose the final name
