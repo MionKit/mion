@@ -7,8 +7,8 @@ import (
 
 func TestNonDataPositions_EveryKindHasARow(t *testing.T) {
 	for kind := KindNever; kind < NumKinds; kind++ {
-		if _, ok := nonDataPositionArm(kind); !ok {
-			t.Errorf("kind %d has no arm in nonDataPositionArm: say which of its slots hold data", kind)
+		if _, ok := nonDataPositionVisitor(kind); !ok {
+			t.Errorf("kind %d has no arm in nonDataPositionVisitor: say which of its slots hold data", kind)
 		}
 	}
 }
@@ -33,7 +33,7 @@ func TestNonDataPositions_EveryArmReports(t *testing.T) {
 		KindTuple:             &RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: fn()}}},
 	}
 	for kind := KindNever; kind < NumKinds; kind++ {
-		descend, _ := nonDataPositionArm(kind)
+		descend, _ := nonDataPositionVisitor(kind)
 		root, hasRow := parents[kind]
 		switch {
 		case descend == nil && hasRow:

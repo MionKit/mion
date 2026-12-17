@@ -49,8 +49,8 @@ func TestValueNonData_EveryKindHasARow(t *testing.T) {
 		if FamilyOf(kind) == FamilyUnknown && kind != KindTypeParameter && kind != KindInfer {
 			continue
 		}
-		if _, ok := valueNonDataArm(kind); !ok {
-			t.Errorf("kind %d has no arm in valueNonDataArm: say how a value of it is read", kind)
+		if _, ok := valueNonDataVisitor(kind); !ok {
+			t.Errorf("kind %d has no arm in valueNonDataVisitor: say how a value of it is read", kind)
 		}
 		row, ok := rows[kind]
 		if !ok {

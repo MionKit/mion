@@ -119,7 +119,7 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	if node == nil {
 		return
 	}
-	descend, _ := nonDataPositionArm(node.Kind)
+	descend, _ := nonDataPositionVisitor(node.Kind)
 	if descend == nil {
 		return
 	}
@@ -145,9 +145,9 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	walk.walked[key] = [2]int{start, len(walk.hits)}
 }
 
-// nonDataPositionArm: nil is a leaf or non-data NonDataOf reports first; TestNonDataPositions_EveryKindHasARow catches ok false.
+// nonDataPositionVisitor: nil is a leaf or non-data NonDataOf reports first; TestNonDataPositions_EveryKindHasARow catches ok false.
 // Slots follow DataOnly, not EachRefSlot: a parent interface, type argument, parameter or pattern-keyed value is no slot.
-func nonDataPositionArm(kind ReflectionKind) (descend func(walk *nonDataWalk, node *RunType, path string, level int), ok bool) {
+func nonDataPositionVisitor(kind ReflectionKind) (descend func(walk *nonDataWalk, node *RunType, path string, level int), ok bool) {
 	switch kind {
 	case KindProperty, KindPropertySignature:
 		return visitProperty, true

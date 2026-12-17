@@ -38,7 +38,7 @@ func (walk *valueWalk) value(node *RunType) NonData {
 	}
 	walk.onStack[node] = true
 	cycleReads := walk.cycleReads
-	arm, _ := valueNonDataArm(node.Kind)
+	arm, _ := valueNonDataVisitor(node.Kind)
 	verdict := arm(walk, node)
 	delete(walk.onStack, node)
 	if walk.cycleReads == cycleReads {
@@ -47,8 +47,8 @@ func (walk *valueWalk) value(node *RunType) NonData {
 	return verdict
 }
 
-// valueNonDataArm: TestValueNonData_EveryKindHasARow catches ok false.
-func valueNonDataArm(kind ReflectionKind) (arm func(walk *valueWalk, node *RunType) NonData, ok bool) {
+// valueNonDataVisitor: TestValueNonData_EveryKindHasARow catches ok false.
+func valueNonDataVisitor(kind ReflectionKind) (arm func(walk *valueWalk, node *RunType) NonData, ok bool) {
 	switch kind {
 	case KindUnion:
 		return valueOfUnion, true
