@@ -21,7 +21,7 @@ series or in parallel (max 3).
 
 - A todo needing another's result waits for its merge. Todos touching the same files run one after another.
 - Sizes ([sizes.md](../create-todo/sizes.md)): a `must-split` todo is split before any child starts. A `feature`
-  runs part by part, one child per part, each planning only its part.
+  umbrella is never a child's todo: its part todos go in the docs PR, then one child per part todo, in order.
 - Skill per child: [implement-todo](../implement-todo/), automatic mode.
 - Children clone `main`: new or unmerged todos → one docs PR, merged before any child starts.
 - Show a table (order, todo, waits for). Start on the user's ok.

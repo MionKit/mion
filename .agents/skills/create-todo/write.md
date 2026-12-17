@@ -19,7 +19,7 @@ created: <YYYY-MM-DD>
 ```
 
 Body, sized to `spec`. Every body opens with `## Size`: one line, why this size ([sizes.md](sizes.md)).
-`feature` adds `## Parts`.
+A `feature` umbrella (`feature-<slug>.md`, [sizes.md](sizes.md#feature)) adds `## Parts`: one line per part.
 
 
 - **Guidelines**, lean:

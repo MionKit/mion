@@ -12,7 +12,8 @@ Output: one verdict + numbered findings sent to the plan's author. Never edits, 
 
 ## Read first
 
-- The todo in full: header (`size`), Intent / Direction / Done when / Out of scope, `## Parts` if a `feature`.
+- The todo in full: header (`size`), Intent / Direction / Done when / Out of scope.
+  A feature part: also its umbrella's `## Parts`.
 - The plan. Missing template section → finding 1: "send the full plan".
 - The owner's standing direction for this run, if an orchestrator holds one.
 
@@ -22,7 +23,7 @@ Each check that fails is a finding: what is wrong, what the plan must say or do 
 
 1. **Goal**: the one-line goal is the todo's intent, all of it, nothing more. Done when items can be checked.
 2. **Size** ([sizes.md](../create-todo/sizes.md)): the plan's scope fits the size. Grew → resize.
-   `must-split` → verdict split. `feature` → the plan covers one part only.
+   `must-split` → verdict split. A `feature` umbrella is never planned: plan its part's own todo.
 3. **New code**: every new file, type, abstraction, layer, intermediate model, flag, diagnostic or public API has
    a reason the existing code cannot do it. Look for ones the plan builds without listing them.
    An architectural one (a new layer, model or pipeline stage, a public API, a breaking change) → escalate.
@@ -39,7 +40,7 @@ Each check that fails is a finding: what is wrong, what the plan must say or do 
 
 ## Second look
 
-`complex` or `feature` → before the verdict, one fresh independent planning agent (tool mapping) gets the todo and
+`complex` → before the verdict, one fresh independent planning agent (tool mapping) gets the todo and
 the plan, nothing else, and is asked: what does this plan miss, what would you build instead, smaller? Weigh its
 answer under the checks above.
 
@@ -48,7 +49,8 @@ answer under the checks above.
 - **approve**: no findings.
 - **approve with changes**: findings the author applies without another review.
 - **revise**: findings that change the approach. The author sends the plan again.
-- **split**: the size is `must-split` or `feature`. Send the parts; each gets its own plan.
+- **split**: the size is `must-split`, or the plan covers a `feature` umbrella. Send the parts; each gets its own
+  todo and plan.
 - **escalate**: an owner decision (check 3, or a question only the owner answers). Ask the owner in one message,
   every open decision with a recommendation. The author waits.
 
@@ -57,7 +59,7 @@ Decisions taken (yours and the owner's) go into the todo's plan section when the
 
 ## While building and after
 
-- `complex` or `feature`: the author sends one check-in after the first step: still the approved plan, or what
+- `complex`: the author sends one check-in after the first step: still the approved plan, or what
   changed. A change of approach → review again.
 - At the PR: the author lists every difference from the approved plan, and the review-pr findings with how each
   was handled. Compare those, not just the diff against the todo.

@@ -44,7 +44,8 @@ created: 2026-07-22 # absolute date (today): conventional
    Check `docs/todos/`, `docs/done/`, `docs/maybe/` for the same topic. Match → surface it, never file a duplicate
    (user may reopen or extend it).
 2. **Classify** `type` and `size` ([sizes.md](sizes.md)) yourself (type usually obvious).
-   `must-split` → present the split todos instead. `feature` → one doc with `## Parts`.
+   `must-split` → present the split todos instead. `feature` → umbrella `feature-<slug>.md` with `## Parts`;
+   one full-plan todo per part, planned when work starts ([sizes.md](sizes.md#feature)).
    Ask (question tool) only if truly ambiguous ("improve X" = fix or feature?). State both in your summary.
 3. **Ask** full plan or guidelines? Always the user's choice; never answer it for them. Lead with guidelines:
    - **Guidelines** (usual, not a lesser one): record intent + direction.
@@ -59,10 +60,10 @@ created: 2026-07-22 # absolute date (today): conventional
 
 ## Never
 
-- Implement anything. This skill writes one file per todo (several only for a `must-split` request).
+- Implement anything. This skill writes one file per todo (several for a `must-split` request or a feature's parts).
   Work wanted now → `implement-todo`.
 - Link to a specific todo from anywhere else (root AGENTS.md rule). In the todo you write too:
-  describe the shape, never cite a sibling spec.
+  describe the shape, never cite a sibling spec. Only exception: a `feature` umbrella and its part todos.
 
 ## Gotchas
 

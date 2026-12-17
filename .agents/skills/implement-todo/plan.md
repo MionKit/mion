@@ -37,7 +37,9 @@ Metadata `spec` (set by `create-todo`) is the switch. It decides how much diggin
   Anything broad → spawn an independent research/planning agent (tool mapping).
 - **Size**: re-check the header `size` against what investigation found ([sizes.md](../create-todo/sizes.md)).
   No `size` → set one. Changed → say so and why in the plan. Became `must-split` → stop and report it, build
-  nothing. `feature` → plan the next `open` part only.
+  nothing. `feature` (umbrella, never built) → part todos missing? Plan each part independently first (one fresh
+  planning agent per part), each written as its own `spec: full-plan` todo via create-todo. Then build the next
+  `open` part's todo only.
 - **No header**: judge from shape. Full Problem/Plan/Tests/Done-when with real pointers = `full-plan`;
   loose pointer or "figure out X" list = `guidelines`.
 

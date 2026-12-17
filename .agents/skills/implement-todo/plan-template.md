@@ -5,7 +5,7 @@ Every plan, every section, in this order. One line where one line says it. The p
 
 1. **Goal**: the todo's intent in one line, and its Done when.
 2. **Size**: the header size, kept or changed with the reason ([sizes.md](../create-todo/sizes.md)).
-   `feature`: which part this plan covers.
+   A part of a feature: the part's own todo, and its umbrella line.
 3. **Change**: what changes, key files, in build order. Node order where the work follows node kinds.
 4. **Reuse and new**: the existing code each step extends. Then every NEW thing: file, type, abstraction, layer,
    intermediate model, flag, diagnostic, public API. Each with why the existing code cannot do it. None → "none".
