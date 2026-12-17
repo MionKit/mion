@@ -20,6 +20,7 @@ One `ask_question` call: pick todos from `docs/todos/` or file new ones ([create
 ## 2. Order
 
 - A todo needing another's result waits for its merge. Todos touching the same files run one after another.
+- A `feature` umbrella is never a child's todo: run it with [implement-feature](../implement-feature/).
 - Skill per child: [implement-todo](../implement-todo/), automatic mode.
 - New or unmerged todos → one docs PR, merged to `main` before any child starts.
 - Show a table (order, todo, mode, waits for). Start on the user's ok.

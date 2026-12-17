@@ -10,6 +10,9 @@ Use [the tool mapping](../TOOLS.md) for assistant-specific calls and fallbacks.
 Carry one `docs/todos/` spec through: plan, build, review, simplification, open PR, green CI.
 Done = PR open AND green, not before.
 
+⚠️ Never a `feature` todo (`size: feature`, or a `feature-<slug>/feature.md` umbrella): stop before planning and
+route it to [implement-feature](../implement-feature/). A part todo in a feature folder is an ordinary todo.
+
 ## Modes (asked once, step 1)
 
 Planning (steps 1-6) asks the user questions in BOTH modes. Mode only decides what follows approval:
@@ -53,6 +56,7 @@ Planning (steps 1-6) asks the user questions in BOTH modes. Mode only decides wh
 - Skip tests on a fix or a feature: the gate rejects it.
 - Add fuzzing without asking, or hand-roll the fuzzer: route to the fuzzy-testing skill.
 - Pull candidates from `docs/done/` or `docs/maybe/`: only `docs/todos/` holds ready work.
+- Plan or build a `feature` umbrella, or create its part todos: that is [implement-feature](../implement-feature/).
 - Exceed the todo's stated Out of scope. Leave the spec in `docs/todos/` after finishing it.
 - Move a diverged spec unchanged: update it to what shipped before `git mv` to `docs/done/`.
 - Skip the review. Open the PR before review + both simplification passes are committed.

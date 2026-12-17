@@ -31,9 +31,9 @@ A todo is the self-contained document of ONE PR. A `feature` needs several, so i
 - A feature lives in its own folder, `docs/todos/feature-<slug>/`. The umbrella is `feature.md`: intent, order
   and `## Parts`, one line per part (intent, size `complex` at most, status `open` / `in progress` /
   `done (#PR)`, then the part's file once it exists). Never a part's detailed plan: that lives in the part's todo.
-- Filing a feature writes `feature.md` only. Work on it starts → read the umbrella, then create the part todos,
-  one per part, each planned independently (one fresh planning agent per part): `part-<n>-<topic>.md` in the same
-  folder, its own `spec: full-plan` (or `guidelines`) todo, sized on its own. Then build part 1 from its own todo.
+- Filing a feature writes `feature.md` only. Work on it = [implement-feature](../implement-feature/): children
+  write the part todos, one per part, each planned on its own (`part-<n>-<topic>.md` in the same folder,
+  `spec: full-plan`, sized on its own), then build them in order. implement-todo never takes a `feature`.
 - A part's todo moves to `docs/done/feature-<slug>/` with its PR, which ticks the umbrella's line.
   `feature.md` moves there with the last part.
 
