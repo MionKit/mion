@@ -660,14 +660,14 @@ func isNoopForRemoveUnknownKeys(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := removeUnknownKeysNoopRecursive(rt, ctx, make(map[string]struct{}))
+	result := removeUnknownKeysNoopVisitor(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopRemoveUnknownKeys, rt.ID, result)
 	}
 	return result
 }
 
-func removeUnknownKeysNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func removeUnknownKeysNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return true
@@ -708,13 +708,13 @@ func removeUnknownKeysNoopRecursive(rt *reflection.RunType, ctx *EmitContext, vi
 		if rt.Child == nil {
 			return true
 		}
-		return removeUnknownKeysNoopRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
+		return removeUnknownKeysNoopVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
 
 	case reflection.KindTupleMember:
 		if rt.Child == nil {
 			return true
 		}
-		return removeUnknownKeysNoopRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
+		return removeUnknownKeysNoopVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
 
 	case reflection.KindUnion:
 		// An object-bearing union is unsupported, so never noop; an atomic union is identity iff every member is.
@@ -731,7 +731,7 @@ func removeUnknownKeysNoopRecursive(rt *reflection.RunType, ctx *EmitContext, vi
 			if m.Resolved == nil {
 				continue
 			}
-			if !removeUnknownKeysNoopRecursive(m.Resolved, ctx, visited) {
+			if !removeUnknownKeysNoopVisitor(m.Resolved, ctx, visited) {
 				return false
 			}
 		}
