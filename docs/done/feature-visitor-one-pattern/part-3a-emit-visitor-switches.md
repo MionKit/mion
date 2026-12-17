@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -15,6 +16,8 @@ Part 3a of the `feature-visitor-one-pattern` umbrella (`feature.md` in this fold
 `complex`: one PR in one area (`cachegen/typefunctions`), but it changes the `Emitter` interface every code family
 implements (one method renamed, one method added) and moves 11 family switches and one post-constraint walk onto
 the visitor shape with generated output byte-identical.
+
+Final: as sized, plus one related fix commit (see Shipped).
 
 ## Problem
 
@@ -362,6 +365,22 @@ None: a pure refactor with no new behaviour; the byte-identical gate is the orac
   (umbrella "Owner decisions").
 - The planned generated-code node tree rewrites these case bodies in place: no dispatch change needed for it; the
   orchestrator sets the order (umbrella "Order with other work").
+
+## Shipped
+
+Built as planned. Differences:
+
+- **A related bug fixed in its own commit.** `isInlinableLeafValidateKind` refused a format-branded leaf but not one
+  carrying `Contains`, `PatternProps` or `PropNames`. `FormattedObject<object, {propertyNames}>` (or
+  `patternProperties`) projects to a `KindObject` with key checks and no format, so it was inlined as the bare
+  object guard: parse counted `{b: 1}` toward `contains` of that type while validate refused it. The helper now
+  refuses a leaf with any of the three; `TestInlineLeaf_KeyChecksKeepTheirValidate` pins it. Generated output for
+  the run-types suite stays byte-identical (no fixture had that shape).
+- `ts-go-runtypes/AGENTS.md`: the clause made the front-door bullet three lines; the coverage-test bullet went to
+  one line to stay at 100.
+- formatTransform's kept fallback comment lost "Map / Set / Date": those are `KindClass`, not in the new case.
+- Fall-through check before the panics: only restoreFromJsonClone's Class case could leave its `case` (subkinds
+  other than None / Map / Set); it got the old delegation as its trailing return.
 
 ## Done when
 
