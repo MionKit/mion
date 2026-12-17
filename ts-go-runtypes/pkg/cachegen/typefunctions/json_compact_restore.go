@@ -63,13 +63,15 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	v := ctx.Vλl
 	switch rt.Kind {
 
-	case reflection.KindAny, reflection.KindUnknown,
-		reflection.KindNull,
-		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
-		reflection.KindObject, reflection.KindEnum:
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindNull, reflection.KindString,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindObject, reflection.KindEnum,
+		reflection.KindIntersection, reflection.KindTemplateLiteral:
 		return RTCode{Code: "", Type: CodeS}
 
-	case reflection.KindNever:
+	case reflection.KindNever, reflection.KindSymbol, reflection.KindPromise, reflection.KindFunction,
+		reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
+		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer,
+		reflection.KindRef:
 		return RTCode{Code: "", Type: CodeNS}
 
 	case reflection.KindUndefined:
@@ -80,9 +82,6 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindBigInt:
 		return RTCode{Code: bigintRestoreCode(v, ctx), Type: CodeE}
-
-	case reflection.KindSymbol:
-		return RTCode{Code: "", Type: CodeNS}
 
 	case reflection.KindRegexp:
 		// Unsupported: a RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
@@ -107,9 +106,6 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		}
 		return RTCode{Code: "", Type: CodeNS}
 
-	case reflection.KindPromise:
-		return RTCode{Code: "", Type: CodeNS}
-
 	case reflection.KindObjectLiteral:
 		return emitObjectCompactFromJson(rt, ctx, v)
 
@@ -125,29 +121,15 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	case reflection.KindTupleMember:
 		return emitTupleMemberRestoreFromJson(rt, ctx, v)
 
-	case reflection.KindFunction, reflection.KindMethod,
-		reflection.KindMethodSignature, reflection.KindCallSignature:
-		return RTCode{Code: "", Type: CodeNS}
-
 	case reflection.KindUnion:
 		// Same compact layout as the encode (union_flat_compact.go), so both sides agree on envelope and positional merge.
 		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
-
-	case reflection.KindIntersection:
-		return RTCode{Code: "", Type: CodeS}
-
-	case reflection.KindTemplateLiteral:
-		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindLiteral:
 		return emitLiteralRestoreFromJson(rt, ctx, v)
 
 	case reflection.KindArray:
 		return emitArrayRestoreClone(rt, ctx, v)
-
-	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
-		reflection.KindInfer, reflection.KindRef:
-		return RTCode{Code: "", Type: CodeNS}
 	}
 	panic("unreachable")
 }

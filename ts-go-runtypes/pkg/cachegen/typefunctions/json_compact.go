@@ -62,20 +62,20 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 	v := ctx.Vλl
 	switch rt.Kind {
 
-	case reflection.KindAny, reflection.KindUnknown,
-		reflection.KindNull,
-		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
-		reflection.KindObject, reflection.KindEnum:
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindNull, reflection.KindString,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindObject, reflection.KindEnum,
+		reflection.KindIntersection, reflection.KindTemplateLiteral, reflection.KindProperty,
+		reflection.KindPropertySignature, reflection.KindTupleMember:
 		return RTCode{Code: "", Type: CodeS}
 
-	case reflection.KindNever:
+	case reflection.KindNever, reflection.KindSymbol, reflection.KindPromise, reflection.KindFunction,
+		reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
+		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer,
+		reflection.KindRef:
 		return RTCode{Code: "", Type: CodeNS}
 
 	case reflection.KindBigInt:
 		return RTCode{Code: v + ".toString()", Type: CodeE}
-
-	case reflection.KindSymbol:
-		return RTCode{Code: "", Type: CodeNS}
 
 	case reflection.KindRegexp:
 		// Unsupported: a RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
@@ -103,9 +103,6 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		}
 		return RTCode{Code: "", Type: CodeNS}
 
-	case reflection.KindPromise:
-		return RTCode{Code: "", Type: CodeNS}
-
 	case reflection.KindObjectLiteral:
 		return emitObjectCompactForJson(rt, ctx, v)
 
@@ -115,35 +112,15 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 	case reflection.KindTuple:
 		return emitTuplePrepareForJsonClone(rt, ctx, v)
 
-	case reflection.KindFunction, reflection.KindMethod,
-		reflection.KindMethodSignature, reflection.KindCallSignature:
-		return RTCode{Code: "", Type: CodeNS}
-
 	case reflection.KindUnion:
 		// Layout rules live in union_flat_compact.go; nested objects inside members go positional via CompileChild.
 		return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
-
-	case reflection.KindIntersection:
-		return RTCode{Code: "", Type: CodeS}
-
-	case reflection.KindTemplateLiteral:
-		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindLiteral:
 		return emitLiteralPrepareForJsonClone(rt, ctx, v)
 
 	case reflection.KindArray:
 		return emitArrayPrepareForJsonClone(rt, ctx, v)
-
-	case reflection.KindProperty, reflection.KindPropertySignature:
-		return RTCode{Code: "", Type: CodeS}
-
-	case reflection.KindTupleMember:
-		return RTCode{Code: "", Type: CodeS}
-
-	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
-		reflection.KindInfer, reflection.KindRef:
-		return RTCode{Code: "", Type: CodeNS}
 	}
 	panic("unreachable")
 }
