@@ -20,9 +20,9 @@ created: <YYYY-MM-DD>
 ```
 
 Body, sized to `spec`: sections, wording and examples in [how-to-write.md](how-to-write.md). Read it before
-drafting. Ideas, not code: no paths, line numbers, private names or edit lists, in either spec.
+drafting. Both specs lean on ideas over code: paths, line numbers, private names and edit lists only when they help.
 A `feature` umbrella (`feature-<slug>/feature.md`, [sizes.md](sizes.md#feature)) adds `## Parts`: one line per part.
-Older todos in `docs/todos/` may cite `file:line`: never copy that shape.
+Older todos in `docs/todos/` cite `file:line` heavily: not a model to copy.
 
 ## Context
 

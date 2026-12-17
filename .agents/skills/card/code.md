@@ -24,9 +24,9 @@ import code from './typed-match.snippet.ts?raw';
 </template>
 ```
 
-## Rules for a good code card
+## A good code card
 
-- About 15 lines of code at most. The window fits about 80 columns; a longer line fails the layout check.
-- Highlight the two or three lines the card is about, not more (`3`, `11-12` or `3,7-8`, 1-based).
+- Aim for about 15 lines of code. The window fits about 80 columns; a longer line fails the layout check.
+- Usually highlight the two or three lines the card is about (`3`, `11-12` or `3,7-8`, 1-based).
 - The code keeps its hand layout: `tools/code-card/cards/` is never reformatted.
 - `lang` on `CardCode` picks the colours: `ts` (default), `js`, `json`, `bash`, `go`…

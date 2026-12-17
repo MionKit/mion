@@ -15,23 +15,23 @@ Output: pages + examples edited in place, plus a report of every change and ever
 
 ## The arc
 
-1. **Read the rules** before touching anything.
+1. **Read the writing guides** before touching anything.
 2. **Scope**: which pages + examples, which sections changed.
 3. **Page structure**: merge, rewrite, split, move or keep each changed section.
 4. **Section by section**: title, shape, paragraph, example, repetition, accuracy.
 5. **Verify**: examples compile, links resolve, no dashes.
 6. **Report**.
 
-## Step 1 - Read the rules
+## Step 1 - Read the writing guides
 
 Read these three in full, every run (they change):
 
-- [website-writing.md](../../docs/website-writing.md): language rules + banned words.
+- [website-writing.md](../../docs/website-writing.md): language guide + banned words.
 - [container/website/AGENTS.md](../../../container/website/AGENTS.md), section *Writing guidelines*:
   ideal section template, where a change goes, the merge / rewrite / split / move / keep table.
 - [examples.md](examples.md) + its linked pages: real wrong / right titles, sentences and example code.
 
-Never paraphrase the rules from memory. Quote the rule in the report when a change rests on it.
+Quote the guide, not your memory of it: in the report, cite the line a change rests on.
 
 ## Step 2 - Scope
 

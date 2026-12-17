@@ -26,11 +26,11 @@ App: [tools/code-card/](../../../tools/code-card/). A card is a small `.vue` fil
 4. **Follow the kind's file**, then look at the PNG before sending it (Read it: nothing cut off, right lines
    highlighted, title on one line). Send it with SendUserFile (`display: 'render'`) and offer tweaks.
 
-## Rules for every card
+## Every card
 
 - **Real API only.** Every name in code exists in the repo, or is a planned feature the user named.
   Not shipped yet → say "coming soon" in the title.
 - **Real numbers only.** Measure them (git, `wc`, logs, a benchmark) right before the card. Never round up.
   Estimates say so: `≤`, `~`, or "about".
-- **One idea per card.** A title that fits one line; the `<em>` words in it are the takeaway.
+- **One idea per card**, as a guideline. A title that fits one line; the `<em>` words in it are the takeaway.
 - Plain words in title, subtitle, labels and footer ([writing rules](../../docs/website-writing.md)). No em dashes.
