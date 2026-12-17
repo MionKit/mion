@@ -767,7 +767,7 @@ func restoreJsonSafeNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visite
 		if rt.Child == nil {
 			return true
 		}
-		// Deliberately NOT isExtraProof, the shortcut prepareForJsonClone takes: extraProofRecursive answers true
+		// Deliberately NOT isExtraProof, the shortcut prepareForJsonClone takes: extraProofVisitor answers true
 		// for a bigint or symbol literal, both of which this emitter transforms, and that would be corruption.
 		return restoreJsonSafeNoopVisitor(rt.Child, ctx, visited)
 
