@@ -44,24 +44,29 @@ created: 2026-07-22 # absolute date (today): conventional
    Check `docs/todos/`, `docs/done/`, `docs/maybe/` for the same topic. Match → surface it, never file a duplicate
    (user may reopen or extend it).
 2. **Classify** `type` and `size` ([sizes.md](sizes.md)) yourself (type usually obvious).
-   `must-split` → present the split todos instead. `feature` → folder `feature-<slug>/`, umbrella `feature.md` with
-   `## Parts`; one `part-<n>-<topic>.md` todo per part, created when work starts ([sizes.md](sizes.md#feature)).
+   `must-split` → never written: present the pieces instead, `<slug>-<n>-<topic>.md` ([sizes.md](sizes.md#must-split)).
+   `feature` → folder `feature-<slug>/`, umbrella `feature.md` with `## Parts`; one `part-<n>-<topic>.md` todo per
+   part, created when work starts ([sizes.md](sizes.md#feature)).
+   Present + write (steps 5, 6) the pieces as one set: one approval, one file each.
    Ask (question tool) only if truly ambiguous ("improve X" = fix or feature?). State both in your summary.
 3. **Ask** full plan or guidelines? Always the user's choice; never answer it for them. Lead with guidelines:
    - **Guidelines** (usual, not a lesser one): record intent + direction.
      `implement-todo` investigates + plans later, with fresh context.
    - **Full plan**: deep planning now, spec ready to build. Only when user wants the thinking up front.
    - Asked the `type` question in step 2 → fold both into one question-tool call.
+   - Split pieces → one call, one answer per piece.
 4. **Investigate** to the matching depth. Detail → [investigate.md](investigate.md).
 5. **Present** the exact todo (frontmatter + body) with the approval workflow in [the tool mapping](../TOOLS.md).
    User may amend type, spec choice, direction, wording. Fold edits in, re-present. No file before approval.
 6. **Write** `docs/todos/<slug>.md` (a feature: `feature-<slug>/feature.md` in it), header + body.
    Detail + templates → [write.md](write.md).
-   Close: tell the user where it is filed; they can pick it up any time with `implement-todo`.
+   Close: tell the user where it is filed; they can pick it up any time with `implement-todo`
+   (a `feature`: `implement-feature`).
 
 ## Never
 
-- Implement anything. This skill writes one file per todo (several for a `must-split` request or a feature's parts).
+- Implement anything. This skill writes one file per todo: the pieces of a `must-split` request (never the request),
+  or a feature's `feature.md` (its part todos come later, from [implement-feature](../implement-feature/)).
   Work wanted now → `implement-todo`.
 - Link to a specific todo from anywhere else (root AGENTS.md rule). In the todo you write too:
   describe the shape, never cite a sibling spec. Only exception: a `feature` umbrella and its part todos.
