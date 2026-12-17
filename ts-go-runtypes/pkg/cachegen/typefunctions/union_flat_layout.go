@@ -290,7 +290,7 @@ func buildFlatLayoutOnce(rt *reflection.RunType, ctx *EmitContext, form wireForm
 		arm := unionArm{kinds: jsonKindsVisitor(m.Resolved, ctx, form), class: decodeClassOf(m.Resolved, ctx, form)}
 		// A compact union keeps an index-signature member keyed (compactUnionMemberTransforms), so only its values decide.
 		if form == wireCompact && arm.class != decodeRaw && !isNamedUserClass(m.Resolved) && isJsonCompatible(m.Resolved, ctx) &&
-			!compactUnionMemberTransforms(m.Resolved, ctx, make(map[string]struct{})) {
+			!newCompactFromJsonNoopWalk(ctx).compactUnionMemberTransforms(m.Resolved) {
 			arm.class = decodeRaw
 		}
 		layout.AtomicMembers[i].Arm = arm
@@ -325,7 +325,7 @@ func (layout FlatLayout) mergedDecodeClass(ctx *EmitContext, form wireForm) stri
 		if !isJsonCompatible(m.Resolved, ctx) {
 			return "merged"
 		}
-		if form == wireCompact && compactUnionMemberTransforms(m.Resolved, ctx, make(map[string]struct{})) {
+		if form == wireCompact && newCompactFromJsonNoopWalk(ctx).compactUnionMemberTransforms(m.Resolved) {
 			return "merged"
 		}
 	}
