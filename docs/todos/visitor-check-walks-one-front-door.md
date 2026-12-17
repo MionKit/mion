@@ -47,7 +47,7 @@ exists.
     each child position (path segments + child) to a callback. The walk and its guard live in the caller,
     `computeEdges` (`:107`): resolve, stop at a circular node, prune with `leadsToCircular` (`:241`), an `onPath`
     path guard keyed by ID, and a path of segments carried per call.
-  - `baseShapeKeyWalk` (`tf/parse_union_group.go:45`, entry `baseShapeKey` `:41`): carries `compactMode` and
+  - `baseShapeKeyVisitor` (`tf/parse_union_group.go:45`, entry `baseShapeKey` `:41`): carries `compactMode` and
     `isRoot` per call (children get `isRoot` false), refuses a node before the guard (`NotSupported`,
     `IsCircular`, an override hash, pattern props), and keys its path guard by pointer
     (`map[*reflection.RunType]bool`); re-entry answers `("", false)`. Part 2 rejected an ID key as a behaviour

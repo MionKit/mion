@@ -39,10 +39,10 @@ func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // Wire-shape key without format, contains, or propNames; compact non-root objects keep positional slot order.
 func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool) (string, bool) {
-	return baseShapeKeyWalk(rt, ctx, compactMode, isRoot, map[*reflection.RunType]bool{})
+	return baseShapeKeyVisitor(rt, ctx, compactMode, isRoot, map[*reflection.RunType]bool{})
 }
 
-func baseShapeKeyWalk(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
 	if rt == nil {
 		return "", false
 	}
@@ -179,18 +179,18 @@ func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, compactMode, is
 	case reflection.SubKindUrl:
 		return "url", true
 	case reflection.SubKindSet:
-		itemKey, ok := baseShapeKeyWalk(setItemType(rt, ctx), ctx, compactMode, false, visited)
+		itemKey, ok := baseShapeKeyVisitor(setItemType(rt, ctx), ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
 		return "set(" + itemKey + ")", true
 	case reflection.SubKindMap:
 		keyType, valType := mapKeyValueTypes(rt, ctx)
-		keyKey, ok := baseShapeKeyWalk(keyType, ctx, compactMode, false, visited)
+		keyKey, ok := baseShapeKeyVisitor(keyType, ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
-		valKey, ok := baseShapeKeyWalk(valType, ctx, compactMode, false, visited)
+		valKey, ok := baseShapeKeyVisitor(valType, ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
@@ -212,7 +212,7 @@ func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, i
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	parts := make([]string, 0, len(slots))
 	for _, slot := range slots {
-		childKey, ok := baseShapeKeyWalk(slot.childRef, ctx, compactMode, false, visited)
+		childKey, ok := baseShapeKeyVisitor(slot.childRef, ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
@@ -235,7 +235,7 @@ func baseShapeKeyArray(rt *reflection.RunType, ctx *EmitContext, compactMode boo
 	if rt.Child == nil {
 		return "", false
 	}
-	childKey, ok := baseShapeKeyWalk(rt.Child, ctx, compactMode, false, visited)
+	childKey, ok := baseShapeKeyVisitor(rt.Child, ctx, compactMode, false, visited)
 	if !ok {
 		return "", false
 	}
@@ -259,7 +259,7 @@ func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, compactMode boo
 				childKey = "undef"
 			} else {
 				var ok bool
-				childKey, ok = baseShapeKeyWalk(member.Child, ctx, compactMode, false, visited)
+				childKey, ok = baseShapeKeyVisitor(member.Child, ctx, compactMode, false, visited)
 				if !ok {
 					return "", false
 				}

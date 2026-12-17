@@ -213,7 +213,7 @@ because each `EmitVisitor` has direct callers outside the walker's front door (p
   `postConstraintPredicateVisitor`; its front door stays `emitPostConstraintPredicate`
   (`tf/parse_union_group.go:323`: resolves the ref, emits the node's own format / contains / propertyNames
   predicate, then calls the visitor). It has no cycle guard and needs none: it only runs on union-group members,
-  and `baseShapeKeyWalk` (`:55`, `:59`) refuses a circular or revisited node before a group forms.
+  and `baseShapeKeyVisitor` (`:55`, `:59`) refuses a circular or revisited node before a group forms.
 - **One-node helpers whose fallback answers for kinds they never name list every kind** (owner decision,
   umbrella: they keep their names, no `Visitor` suffix; shared `case` lines, `KindRef`, `panic("unreachable")`).
   A plain few-kinds yes/no (a membership test such as `isObjectLikeKind`) stays. Two such helpers sit in the code
