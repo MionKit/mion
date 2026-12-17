@@ -112,7 +112,7 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 		if current == nil {
 			return
 		}
-		builder.eachChildPosition(current, func(segs []circSeg, childType *reflection.RunType) {
+		builder.childPositionVisitor(current, func(segs []circSeg, childType *reflection.RunType) {
 			child := builder.resolve(childType)
 			if child == nil {
 				return
@@ -137,8 +137,8 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 	return edges
 }
 
-// eachChildPosition yields navigable children; empty segs mean a transparent step on the same value.
-func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
+// childPositionVisitor yields navigable children; empty segs mean a transparent step on the same value.
+func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	switch node.Kind {
 	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindIntersection:
 		builder.eachObjectMember(node, visit)
