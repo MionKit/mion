@@ -115,23 +115,43 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	return refs
 }
 
-func acceptsNullVisitor(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.RunType]bool) bool {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil || seen[rt] {
-		return false
+// acceptsNull reports whether rt's value can be null.
+func acceptsNull(rt *reflection.RunType, ctx *EmitContext) bool {
+	walk := &acceptsNullWalk{}
+	walk.check = reflection.CheckWalk[bool]{
+		Resolve: ctx.ResolveRef, Visitor: walk.acceptsNullVisitor, OnNil: false, OnReentry: false, KeepSeen: true,
 	}
-	seen[rt] = true
+	return walk.check.Visit(rt)
+}
+
+// acceptsNullWalk is acceptsNull's walk: an OR, so a nil node and a re-entry answer false.
+type acceptsNullWalk struct {
+	check reflection.CheckWalk[bool]
+}
+
+func (walk *acceptsNullWalk) acceptsNullVisitor(rt *reflection.RunType) bool {
 	switch rt.Kind {
 	case reflection.KindNull, reflection.KindAny, reflection.KindUnknown:
 		return true
 	case reflection.KindUnion:
 		for _, member := range rt.Children {
-			if acceptsNullVisitor(member, ctx, seen) {
+			if walk.check.Visit(member) {
 				return true
 			}
 		}
+		return false
+	case reflection.KindNever, reflection.KindVoid, reflection.KindObject, reflection.KindString,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindIntersection, reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature:
+		return false
 	}
-	return false
+	panic("unreachable")
 }
 
 // emitElementLoop is the in-place walk prepare / restore / compact-restore share for arrays and rest tuple items.

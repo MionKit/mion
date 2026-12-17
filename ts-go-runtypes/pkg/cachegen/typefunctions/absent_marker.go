@@ -20,23 +20,30 @@ const (
 	wireNotNull = wireNumber | wireBoolean
 )
 
-// encodedWireClassesVisitor reports which of number / null / boolean rt's JSON encode can be, in any strategy.
+// encodedWireClasses reports which of number / null / boolean rt's JSON encode can be, in any strategy.
 // Unsure answers all three: a wrong "none" lets a real value read as absent, a wrong "all" only costs a byte.
-func encodedWireClassesVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
-	rt = ctx.ResolveRef(rt)
-	if rt == nil {
-		return 0
+func encodedWireClasses(rt *reflection.RunType, ctx *EmitContext) wireClasses {
+	walk := &encodedWireClassesWalk{ctx: ctx}
+	walk.check = reflection.CheckWalk[wireClasses]{
+		Resolve: ctx.ResolveRef, Visitor: walk.encodedWireClassesVisitor, Known: walk.known,
+		OnNil: 0, OnReentry: 0, KeepSeen: true,
 	}
-	// Not data: never written.
-	if isStrippedUnionMember(rt, ctx) {
-		return 0
-	}
-	if rt.ID != "" {
-		if _, seen := visited[rt.ID]; seen {
-			return 0
-		}
-		visited[rt.ID] = struct{}{}
-	}
+	return walk.check.Visit(rt)
+}
+
+// encodedWireClassesWalk is encodedWireClasses's walk: a nil node and a re-entry write nothing.
+type encodedWireClassesWalk struct {
+	ctx   *EmitContext
+	check reflection.CheckWalk[wireClasses]
+}
+
+// known: not data, never written.
+func (walk *encodedWireClassesWalk) known(rt *reflection.RunType) (wireClasses, bool) {
+	return 0, isStrippedUnionMember(rt, walk.ctx)
+}
+
+func (walk *encodedWireClassesWalk) encodedWireClassesVisitor(rt *reflection.RunType) wireClasses {
+	ctx := walk.ctx
 	switch rt.Kind {
 	case reflection.KindNumber:
 		return wireNumber
@@ -62,11 +69,14 @@ func encodedWireClassesVisitor(rt *reflection.RunType, ctx *EmitContext, visited
 	case reflection.KindClass:
 		return wireClassesOfClass(rt)
 	case reflection.KindUnion:
-		return wireClassesOfUnion(rt, ctx, visited)
+		return walk.wireClassesOfUnion(rt)
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindTupleMember, reflection.KindRest:
-		return encodedWireClassesVisitor(rt.Child, ctx, visited)
+		return walk.check.Visit(rt.Child)
+	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindPromise, reflection.KindMethodSignature, reflection.KindCallSignature:
+		return wireAll
 	}
-	return wireAll
+	panic("unreachable")
 }
 
 // wireClassesOfLiteral: a bigint literal travels as a string, a symbol literal is never written.
@@ -117,10 +127,10 @@ func wireClassesOfClass(rt *reflection.RunType) wireClasses {
 }
 
 // wireClassesOfUnion ORs the surviving members.
-func wireClassesOfUnion(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
+func (walk *encodedWireClassesWalk) wireClassesOfUnion(rt *reflection.RunType) wireClasses {
 	var classes wireClasses
-	anyUnionMember(rt, ctx, func(member *reflection.RunType, ctx *EmitContext) bool {
-		classes |= encodedWireClassesVisitor(member, ctx, visited)
+	anyUnionMember(rt, walk.ctx, func(member *reflection.RunType, _ *EmitContext) bool {
+		classes |= walk.check.Visit(member)
 		return false
 	})
 	return classes
@@ -128,7 +138,7 @@ func wireClassesOfUnion(rt *reflection.RunType, ctx *EmitContext, visited map[st
 
 // absentMarkerOf is the marker a missing slot holding child writes; encoder and decoder both ask it, so they agree.
 func absentMarkerOf(child *reflection.RunType, ctx *EmitContext) string {
-	marker, _ := firstFreeAbsentMarker(encodedWireClassesVisitor(child, ctx, make(map[string]struct{})))
+	marker, _ := firstFreeAbsentMarker(encodedWireClasses(child, ctx))
 	return marker
 }
 
@@ -161,7 +171,7 @@ func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) 
 		if mp.NeedsDiscriminator {
 			continue
 		}
-		classes |= encodedWireClassesVisitor(cand.ChildRef, ctx, make(map[string]struct{}))
+		classes |= encodedWireClasses(cand.ChildRef, ctx)
 	}
 	placeholder, ok := firstFreeAbsentMarker(classes)
 	if !ok {
