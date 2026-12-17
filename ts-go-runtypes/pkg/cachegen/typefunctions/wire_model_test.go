@@ -165,7 +165,7 @@ func TestWireModel_Memoised(t *testing.T) {
 }
 
 // Every kind has a row: the JSON kinds its wire can be, keyed and compact. A node no emitter writes has none.
-func TestJsonKindsOf_EveryKindHasARow(t *testing.T) {
+func TestJsonKindsVisitor_EveryKindHasARow(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	notNull := jsonEveryKind &^ jsonNull
 	rows := map[reflection.ReflectionKind]jsonKinds{
@@ -197,7 +197,7 @@ func TestJsonKindsOf_EveryKindHasARow(t *testing.T) {
 	}
 }
 
-func TestJsonKindsOf_FormsAndClasses(t *testing.T) {
+func TestJsonKindsVisitor_FormsAndClasses(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{

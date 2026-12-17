@@ -608,10 +608,7 @@ func newExtraProofWalk(ctx *EmitContext) *extraProofWalk {
 
 // known: non-data renders a CodeNS throw, which any shortcut verdict would hide; then the memo.
 func (walk *extraProofWalk) known(rt *reflection.RunType) (bool, bool) {
-	if isStrippedUnionMember(rt, walk.ctx) {
-		return false, true
-	}
-	return walk.ctx.walker.factsKnown(factExtraProof, rt)
+	return strippedOrMemo(walk.ctx, factExtraProof, rt)
 }
 
 func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {

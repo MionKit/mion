@@ -339,6 +339,14 @@ func (w *Walker) factsKnown(kind factKind, rt *reflection.RunType) (verdict bool
 	return w.factsLookup(kind, rt.ID)
 }
 
+// strippedOrMemo is the shared check pre-answer: a stripped non-data member is false, else the memo.
+func strippedOrMemo(ctx *EmitContext, kind factKind, rt *reflection.RunType) (verdict bool, known bool) {
+	if isStrippedUnionMember(rt, ctx) {
+		return false, true
+	}
+	return ctx.walker.factsKnown(kind, rt)
+}
+
 func (w *Walker) factsStore(kind factKind, id string, verdict bool) {
 	if w == nil || w.facts == nil {
 		return

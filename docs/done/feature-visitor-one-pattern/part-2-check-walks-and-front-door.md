@@ -392,7 +392,7 @@ Every existing test keeps every row; only how it reaches its walk changes:
   `TestCompactWireClasses_EveryKindHasARow` keeps its rows.
 - `tf/plain_call_gate_test.go:139,161`: unchanged (wrappers keep their names).
 - `tf/wire_model_test.go:194,223,306` call `jsonKindsVisitor`; `:12` `TestWireShapeOf_EveryKindHasARow` and
-  `:172` `TestJsonKindsOf_EveryKindHasARow` keep their rows.
+  `:172` `TestJsonKindsVisitor_EveryKindHasARow` keep their rows.
 - `tf/parse_recursive_test.go:395` calls `childPositionVisitor`; `:327` keeps its rows.
 - `tf/parse_union_test.go:870` (through `baseShapeKey`, unchanged); `tf/union_flat_compact_test.go:261` builds
   `newCompactFromJsonNoopWalk`; `tf/union_flat_layout_test.go:407,435` (wrapper unchanged, the three #818
