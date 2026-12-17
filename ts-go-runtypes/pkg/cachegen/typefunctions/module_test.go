@@ -171,14 +171,8 @@ func TestValidateModule_FunctionsMode(t *testing.T) {
 	}
 }
 
-// TestValidateModule_AtomicEmitBodies asserts the emit body for each
-// atomic kind we ported from the reference implementation. One row per
-// kind keeps the regression surface explicit — drift in any single arm
-// of ValidateEmitter.EmitVisitor lands as a focused failure here.
-//
-// Bodies must match the corresponding node's emitIsType output
-// (ref: packages/run-types/src/nodes/atomic/<name>.ts).
-// `return ` prefix is added by the walker / Finalize.
+// TestValidateModule_AtomicEmitBodies: one row per atomic kind, so drift in one ValidateEmitter.EmitVisitor arm fails alone.
+// Bodies must match that node's emitIsType (packages/run-types/src/nodes/atomic/<name>.ts), minus the walker's `return `.
 func TestValidateModule_AtomicEmitBodies(t *testing.T) {
 	rows := []struct {
 		name string

@@ -54,7 +54,7 @@ func (CompactForJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContext
 	return isNoopForPrepareJsonSafe(rt, ctx)
 }
 
-// EmitVisitor mirrors PrepareForJsonCloneEmitter.EmitVisitor; only the object-literal and plain-class arms go positional.
+// EmitVisitor mirrors PrepareForJsonCloneEmitter.EmitVisitor; only object-literal and plain-class arms go positional.
 func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -148,7 +148,6 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 	panic("unreachable")
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (CompactForJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }

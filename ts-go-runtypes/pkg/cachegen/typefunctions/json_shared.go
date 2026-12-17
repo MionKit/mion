@@ -7,12 +7,10 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// jsonWireSupports is the ONE supported-kind set for every JSON-wire family (prepare, restore,
-// stringify and the compact / safe variants), so a kind gaining JSON support lands here once.
-// KindNever / KindPromise / SubKindNonSerializable are SUPPORTED so each family's EmitVisitor can surface
-// its own runtime-throwing factory; KindArray gates on a non-nil child, which EmitVisitor would panic on.
-// KindIntersection is resolved by tsgo at the checker layer; supported as a defensive noop in case
-// a resolution path produces an unresolved intersection.
+// jsonWireSupports is the ONE supported-kind set for every JSON-wire family, so a kind gaining JSON support lands here once.
+// KindNever / KindPromise / SubKindNonSerializable are SUPPORTED so each family's EmitVisitor can emit a throwing factory.
+// KindArray needs a non-nil child, or EmitVisitor panics.
+// KindIntersection is a defensive noop: tsgo resolves intersections, but a resolution path could leave one.
 func jsonWireSupports(rt *reflection.RunType) bool {
 	if rt == nil {
 		return false

@@ -52,7 +52,7 @@ func (CompactFromJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContex
 	return isNoopForCompactFromJson(rt, ctx)
 }
 
-// EmitVisitor mirrors RestoreFromJsonEmitter.EmitVisitor; only the object-literal and plain-class arms do the positional rebuild.
+// EmitVisitor mirrors RestoreFromJsonEmitter.EmitVisitor; only object-literal and plain-class arms rebuild from positions.
 func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -152,7 +152,6 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	panic("unreachable")
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (CompactFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }

@@ -49,8 +49,7 @@ func (FormatTransformEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor — only format-branded strings transform, collections recurse to reach them, and everything else is
-// identity (empty CodeS, collapsed to `return v` by Finalize).
+// EmitVisitor: only format-branded strings transform; the rest is identity (empty CodeS, Finalize makes it `return v`).
 func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -94,13 +93,11 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
 		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
-		// Every other kind (number / boolean / union / intersection / function / …) is identity.
 		return RTCode{Code: "", Type: CodeS}
 	}
 	panic("unreachable")
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (FormatTransformEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }

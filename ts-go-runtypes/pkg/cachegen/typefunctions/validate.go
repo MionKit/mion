@@ -40,7 +40,7 @@ func (ValidateEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string 
 }
 
 // validationSupports is the kind set shared by validate AND validationErrors: both families must cover exactly the same kinds.
-// Keep it in lockstep with the `switch` in EmitVisitor — drift would silently emit broken JS or skip a valid kind.
+// Keep it in lockstep with EmitVisitor's switch: drift would silently emit broken JS or skip a valid kind.
 // KindEnumMember is excluded on purpose: the reference throws "Enum member operations are not supported" from emitIsType.
 func validationSupports(rt *reflection.RunType) bool {
 	if rt == nil {
@@ -355,9 +355,9 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) string 
 	return fnVar + "(" + ctx.Vλl + ")"
 }
 
-// EmitVisitor is the single big switch over ReflectionKind; each arm mirrors the reference's `emitIsType` for that node.
-// Single-quoted JS string literals throughout, to keep the JSON envelope's escape budget small.
-// A kind Supports rejects can still arrive from a parent recursing into a child; it falls through to the CodeNS sentinel below.
+// EmitVisitor arms mirror the reference's `emitIsType` per node.
+// JS strings are single-quoted to keep the JSON envelope's escape budget small.
+// A kind Supports rejects can still arrive as a child; it takes the CodeNS arm.
 func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeE}
@@ -547,8 +547,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 
 	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer, reflection.KindRef:
-		// Unsupported kind: the CodeNS sentinel makes the walker latch IsUnsupported and composite parents propagate it up, so the
-		// whole top-level entry is skipped instead of crashing the renderer.
+		// CodeNS: the walker latches IsUnsupported and parents propagate it, so the entry is skipped, not a renderer crash.
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	panic("unreachable")

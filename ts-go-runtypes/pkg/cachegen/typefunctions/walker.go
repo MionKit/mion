@@ -185,9 +185,7 @@ type Walker struct {
 	// Stack is the live traversal stack: the root is pushed on Compile entry, and
 	// emitters push more frames through EmitContext.CompileChild.
 	Stack []StackItem
-	// localVarCounters numbers the names NextLocalVar hands out, one counter per
-	// prefix. A flat per-prefix counter is enough because each EmitVisitor allocates a
-	// fixed number of names once.
+	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
 	localVarCounters map[string]int
 	localVarTypes    map[string]string
 	// Code is the assembled function body, the most recent root-level emitted code;
@@ -438,8 +436,7 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 	return walker
 }
 
-// nextLocalVar hands out a fresh local-variable name. Each prefix numbers separately, so one EmitVisitor can
-// allocate `i0` and `res0` without the second colliding with the first.
+// nextLocalVar numbers each prefix separately, so one EmitVisitor can allocate both `i0` and `res0`.
 func (w *Walker) nextLocalVar(prefix string) string {
 	count := w.localVarCounters[prefix]
 	w.localVarCounters[prefix] = count + 1
@@ -592,12 +589,8 @@ func (w *Walker) ContextLines() string {
 	return strings.Join(w.ContextItems.liveIn(w.Code), ";\n")
 }
 
-// compileNode is the recursive entry point: push the frame, dispatch through the Emitter (EmitVisitor, then
-// EmitConstraints), reconcile the result against the parent's expected code type, pop. KindRef sentinels resolve
-// against w.RefTable before pushStack, so the per-kind switch never sees a placeholder.
-//
-// Once w.IsUnsupported is set it short-circuits and returns CodeNS, so a compound parent up the recursion
-// chain propagates the sentinel without emitting: no further work happens under an unsupported node.
+// compileNode resolves KindRef sentinels against w.RefTable before pushStack, so the kind switch never sees a placeholder.
+// Once w.IsUnsupported is set it returns CodeNS, so parents propagate the sentinel and nothing more is emitted under it.
 func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTCode {
 	if w.IsUnsupported {
 		return RTCode{Code: "", Type: CodeNS}

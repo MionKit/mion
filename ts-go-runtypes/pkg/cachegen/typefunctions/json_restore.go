@@ -37,9 +37,8 @@ func (RestoreFromJsonEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor dispatches the per-kind switch, each arm mirroring that kind's emitRestoreFromJson.
-// A converting arm rebuilds only from the exact wire form and leaves any other value for validate to refuse.
-// The JS bare-expression form (`BigInt(v)`) is emitted as `v = BigInt(v)`, so v is mutated before the trailing `return v`.
+// EmitVisitor arms mirror each kind's emitRestoreFromJson; a converting arm leaves all but the exact wire form for validate.
+// A bare expression (`BigInt(v)`) is emitted as `v = BigInt(v)`, so v is mutated before the trailing `return v`.
 func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -148,7 +147,6 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	panic("unreachable")
 }
 
-// EmitConstraints returns base: this family adds no checks after its switch.
 func (RestoreFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
 	return base
 }
