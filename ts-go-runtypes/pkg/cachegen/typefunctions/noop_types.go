@@ -86,14 +86,14 @@ func restoreKeyGuardReachable(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := restoreKeyGuardRecursive(rt, ctx, make(map[string]struct{}))
+	result := restoreKeyGuardVisitor(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(factRestoreKeyGuard, rt.ID, result)
 	}
 	return result
 }
 
-func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func restoreKeyGuardVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return false
@@ -121,7 +121,7 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 			return restoreKeyGuardInMembers(rt, ctx, visited)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			for _, argument := range rt.Arguments {
-				if wrapper := ctx.ResolveRef(argument); wrapper != nil && restoreKeyGuardRecursive(wrapper.Child, ctx, visited) {
+				if wrapper := ctx.ResolveRef(argument); wrapper != nil && restoreKeyGuardVisitor(wrapper.Child, ctx, visited) {
 					return true
 				}
 			}
@@ -131,12 +131,12 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 		if child := ctx.ResolveRef(rt.Child); child == nil || isStrippedPropertyName(rt.Name) || isStrippedUnionMember(child, ctx) {
 			return false
 		}
-		return restoreKeyGuardRecursive(rt.Child, ctx, visited)
+		return restoreKeyGuardVisitor(rt.Child, ctx, visited)
 	case reflection.KindTupleMember, reflection.KindRest, reflection.KindArray:
-		return restoreKeyGuardRecursive(rt.Child, ctx, visited)
+		return restoreKeyGuardVisitor(rt.Child, ctx, visited)
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if restoreKeyGuardRecursive(child, ctx, visited) {
+			if restoreKeyGuardVisitor(child, ctx, visited) {
 				return true
 			}
 		}
@@ -147,7 +147,7 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 // restoreKeyGuardInMembers is the object arm: a static or function-like member never compiles.
 func restoreKeyGuardInMembers(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	for _, member := range wireWalkedMembers(rt, ctx) {
-		if restoreKeyGuardRecursive(member, ctx, visited) {
+		if restoreKeyGuardVisitor(member, ctx, visited) {
 			return true
 		}
 	}
@@ -165,7 +165,7 @@ func jsonNoopTopLevel(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMod
 			return verdict
 		}
 	}
-	result := jsonNoopRecursive(rt, ctx, mode, make(map[string]struct{}))
+	result := jsonNoopVisitor(rt, ctx, mode, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(mode.factKind(), rt.ID, result)
 	}
@@ -178,7 +178,7 @@ func requiredAnyProp(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isProp && !rt.Optional && holdsAnyValue(rt.Child, ctx)
 }
 
-func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode, visited map[string]struct{}) bool {
+func jsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		// Mirrors the walker: nil / dangling children contribute no code.
@@ -222,11 +222,11 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		if rt.Child == nil {
 			return true
 		}
-		return jsonNoopRecursive(rt.Child, ctx, mode, visited)
+		return jsonNoopVisitor(rt.Child, ctx, mode, visited)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !jsonNoopRecursive(child, ctx, mode, visited) {
+			if !jsonNoopVisitor(child, ctx, mode, visited) {
 				return false
 			}
 		}
@@ -241,7 +241,7 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		if rt.Child == nil {
 			return true
 		}
-		return jsonNoopRecursive(rt.Child, ctx, mode, visited)
+		return jsonNoopVisitor(rt.Child, ctx, mode, visited)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		if rt.Child == nil {
@@ -263,7 +263,7 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 			}
 			return true
 		}
-		return jsonNoopRecursive(resolved, ctx, mode, visited)
+		return jsonNoopVisitor(resolved, ctx, mode, visited)
 
 	case reflection.KindIndexSignature:
 		if rt.Child == nil {
@@ -274,7 +274,7 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		if wireIndexSkipped(rt, ctx) {
 			return mode != noopModePrepare || !indexSignatureLeaks(rt, ctx)
 		}
-		return jsonNoopRecursive(rt.Child, ctx, mode, visited)
+		return jsonNoopVisitor(rt.Child, ctx, mode, visited)
 
 	case reflection.KindObjectLiteral:
 		return jsonNoopObjectChildren(rt, ctx, mode, visited)
@@ -319,7 +319,7 @@ func jsonNoopObjectChildren(rt *reflection.RunType, ctx *EmitContext, mode jsonN
 		if mode == noopModePrepare && isHiddenAccessor(resolved, ctx) {
 			return false
 		}
-		if !jsonNoopRecursive(resolved, ctx, mode, visited) {
+		if !jsonNoopVisitor(resolved, ctx, mode, visited) {
 			return false
 		}
 	}
@@ -439,14 +439,14 @@ func isNoopForFormatTransform(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := formatNoopRecursive(rt, ctx, make(map[string]struct{}))
+	result := formatNoopVisitor(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopFormatTransform, rt.ID, result)
 	}
 	return result
 }
 
-func formatNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func formatNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		// Mirrors the walker: nil / dangling children contribute no code.
@@ -490,17 +490,17 @@ func formatNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 			// Skipped slots in emitPropertyFormat.
 			return true
 		}
-		return formatNoopRecursive(resolved, ctx, visited)
+		return formatNoopVisitor(resolved, ctx, visited)
 
 	case reflection.KindArray:
 		if rt.Child == nil {
 			return true
 		}
-		return formatNoopRecursive(rt.Child, ctx, visited)
+		return formatNoopVisitor(rt.Child, ctx, visited)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !formatNoopRecursive(child, ctx, visited) {
+			if !formatNoopVisitor(child, ctx, visited) {
 				return false
 			}
 		}
@@ -510,7 +510,7 @@ func formatNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		if rt.Child == nil {
 			return true
 		}
-		return formatNoopRecursive(rt.Child, ctx, visited)
+		return formatNoopVisitor(rt.Child, ctx, visited)
 	}
 	// Everything else mirrors the emitter's identity default arm (number / boolean / union / intersection /
 	// enum / literal / index signature / function kinds / …), which emits no transform.
@@ -534,7 +534,7 @@ func formatNoopObjectChildren(rt *reflection.RunType, ctx *EmitContext, visited 
 		if skipsFormat(rt, resolved) {
 			continue
 		}
-		if !formatNoopRecursive(resolved, ctx, visited) {
+		if !formatNoopVisitor(resolved, ctx, visited) {
 			return false
 		}
 	}
@@ -595,7 +595,7 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	}
 	// A lone property node restores through emitPropertyRestoreFromJson, which writes back a required any key.
 	// Only at the root: a union member's props must not move its envelope decision.
-	result := !requiredAnyProp(rt, ctx) && compactFromJsonNoopRecursive(rt, ctx, make(map[string]struct{}))
+	result := !requiredAnyProp(rt, ctx) && compactFromJsonNoopVisitor(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopCompactFromJson, rt.ID, result)
 	}
@@ -604,7 +604,7 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result && !restoreKeyGuardReachable(rt, ctx)
 }
 
-func compactFromJsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func compactFromJsonNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return true
@@ -649,17 +649,17 @@ func compactFromJsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		if resolved == nil || isStrippedUnionMember(resolved, ctx) {
 			return true
 		}
-		return compactFromJsonNoopRecursive(resolved, ctx, visited)
+		return compactFromJsonNoopVisitor(resolved, ctx, visited)
 
 	case reflection.KindArray:
 		if rt.Child == nil {
 			return true
 		}
-		return compactFromJsonNoopRecursive(rt.Child, ctx, visited)
+		return compactFromJsonNoopVisitor(rt.Child, ctx, visited)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !compactFromJsonNoopRecursive(child, ctx, visited) {
+			if !compactFromJsonNoopVisitor(child, ctx, visited) {
 				return false
 			}
 		}
@@ -673,13 +673,13 @@ func compactFromJsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		if rt.Child == nil {
 			return true
 		}
-		return compactFromJsonNoopRecursive(rt.Child, ctx, visited)
+		return compactFromJsonNoopVisitor(rt.Child, ctx, visited)
 
 	case reflection.KindIndexSignature:
 		if rt.Child == nil || isSymbolKeyedIndexSig(rt, ctx) {
 			return true
 		}
-		return compactFromJsonNoopRecursive(rt.Child, ctx, visited)
+		return compactFromJsonNoopVisitor(rt.Child, ctx, visited)
 
 	case reflection.KindUnion:
 		// The compact union arm is the SAFE restore, rebuilding each object from its declared shape, so a member that can
@@ -709,14 +709,14 @@ func isNoopForRestoreJsonSafe(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := !requiredAnyProp(rt, ctx) && restoreJsonSafeNoopRecursive(rt, ctx, make(map[string]struct{}))
+	result := !requiredAnyProp(rt, ctx) && restoreJsonSafeNoopVisitor(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopRestoreJsonSafe, rt.ID, result)
 	}
 	return result
 }
 
-func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func restoreJsonSafeNoopVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return true
@@ -761,7 +761,7 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		if resolved == nil || isStrippedUnionMember(resolved, ctx) {
 			return true
 		}
-		return restoreJsonSafeNoopRecursive(resolved, ctx, visited)
+		return restoreJsonSafeNoopVisitor(resolved, ctx, visited)
 
 	case reflection.KindArray:
 		if rt.Child == nil {
@@ -769,11 +769,11 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		}
 		// Deliberately NOT isExtraProof, the shortcut prepareForJsonClone takes: extraProofRecursive answers true
 		// for a bigint or symbol literal, both of which this emitter transforms, and that would be corruption.
-		return restoreJsonSafeNoopRecursive(rt.Child, ctx, visited)
+		return restoreJsonSafeNoopVisitor(rt.Child, ctx, visited)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !restoreJsonSafeNoopRecursive(child, ctx, visited) {
+			if !restoreJsonSafeNoopVisitor(child, ctx, visited) {
 				return false
 			}
 		}
@@ -786,7 +786,7 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		if rt.Child == nil {
 			return true
 		}
-		return restoreJsonSafeNoopRecursive(rt.Child, ctx, visited)
+		return restoreJsonSafeNoopVisitor(rt.Child, ctx, visited)
 
 	case reflection.KindIndexSignature:
 		// A skipped or child-less signature emits nothing; everything else ships the rebuild or rj's

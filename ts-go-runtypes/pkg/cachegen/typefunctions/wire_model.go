@@ -299,7 +299,7 @@ func decodesRaw(rt *reflection.RunType, ctx *EmitContext, form wireForm) bool {
 	if !isJsonCompatible(rt, ctx) {
 		return false
 	}
-	return form == wireKeyed || compactFromJsonNoopRecursive(rt, ctx, make(map[string]struct{}))
+	return form == wireKeyed || compactFromJsonNoopVisitor(rt, ctx, make(map[string]struct{}))
 }
 
 // untypedKindsGuard reads v `as unknown`: TS narrows `any` by `Array.isArray` to `any[]`, which a fixed-tuple wire refuses.
