@@ -392,7 +392,7 @@ func TestCircularSkeleton_EveryKindHasARow(t *testing.T) {
 		builder := &circSkeletonBuilder{refTable: refTable, wireMode: wireMode}
 		for kind, node := range sampleNodes {
 			visited := 0
-			builder.eachChildPosition(node, func(_ []circSeg, _ *reflection.RunType) { visited++ })
+			builder.childPositionVisitor(node, func(_ []circSeg, _ *reflection.RunType) { visited++ })
 			if visited == 0 {
 				t.Errorf("kind %d (wireMode=%v) yielded 0 child positions", kind, wireMode)
 			}

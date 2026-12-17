@@ -43,7 +43,7 @@ exists.
     takes a `form` per call; has no cycle guard. It resolves the ref itself, and a union met again inside its own
     layout reads the assumed kinds from `ctx.unionKindsInProgress` (the fixpoint of `buildFlatLayoutForm`,
     `tf/union_flat_layout.go:137-145`), memoized in `ctx.walker.unionKinds`.
-  - `(*circSkeletonBuilder).eachChildPosition` (`tf/circular_skeleton.go:141`): void, one level only, yields
+  - `(*circSkeletonBuilder).childPositionVisitor` (`tf/circular_skeleton.go:141`): void, one level only, yields
     each child position (path segments + child) to a callback. The walk and its guard live in the caller,
     `computeEdges` (`:107`): resolve, stop at a circular node, prune with `leadsToCircular` (`:241`), an `onPath`
     path guard keyed by ID, and a path of segments carried per call.
