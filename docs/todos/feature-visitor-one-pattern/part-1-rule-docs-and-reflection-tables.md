@@ -10,8 +10,9 @@ created: 2026-12-17
 
 ## Size
 
-`medium`: one PR in one area (`ts-go-runtypes/pkg/reflection`: 2 source files, 2 test files) plus 3 agent docs.
-No new abstraction, no output change: the pattern itself was decided in the umbrella.
+`medium`: one PR in one area (`ts-go-runtypes/pkg/reflection`: 5 source files, 2 test files) plus 3 agent docs,
+and a one-line loop bound in 8 more Go test files. No new abstraction, no output change: the pattern itself was
+decided in the umbrella.
 
 ## Problem
 
@@ -58,12 +59,44 @@ unless rooted.
 
 A switch over a few kinds that is not a walk stays, and its name does not end in `Visitor` (umbrella rule):
 
-- `NonDataOf` (`reflection/nondata.go:25`), `FamilyOf` (`reflection/family.go:26`), `MustValidateJson`
-  (`reflection/must_validate_json.go:19`): per-node classifiers with a fall-through answer.
 - `valueWalk.skippedMembers` (`value_nondata.go:161`, `switch member.Kind` with `default: continue`): a member filter
   over 6 member kinds inside `valueOfClass` / `valueOfObject`.
 - `valueOfClass` / `visitClass` `switch node.SubKind`: a subkind switch inside one case.
 - `AllSkippedParts` (`node.Kind == KindUnion`), `WalkGraph` / `WalkGraphResolved` (`reflection/walk.go`, kind-blind).
+
+### One-node classifiers that list every kind (owner's one-node rule)
+
+Owner decision: a helper that looks at one node and never visits children, whose fallback answers for kinds it
+never names, lists every kind (same-answer kinds on shared `case` lines) and keeps its name. All three below
+answer unnamed kinds through their fallback, so all three change. Names kept, no `Visitor` suffix, no rename:
+
+| Helper | Fallback today | Kinds it answers for |
+| --- | --- | --- |
+| `NonDataOf` (`reflection/nondata.go:25`, fallback :53) | `return Data` (3 cases fall through to it) | 24 + `KindRef` |
+| `FamilyOf` (`reflection/family.go:26`, fallback :51) | `return FamilyUnknown` | 2 + `KindRef` |
+| `MustValidateJson` (`reflection/must_validate_json.go:19`, :39) | `return false` | 32 + `KindRef` |
+
+- `NonDataOf`: `KindLiteral`, `KindClass`, `KindObjectLiteral` each end with `return Data` inside their case. One
+  shared case line returns `Data` for `KindAny`, `KindUnknown`, `KindVoid`, `KindObject`, `KindString`,
+  `KindNumber`, `KindBoolean`, `KindBigInt`, `KindNull`, `KindUndefined`, `KindTemplateLiteral`, `KindProperty`,
+  `KindParameter`, `KindTypeParameter`, `KindEnum`, `KindIntersection`, `KindArray`, `KindTuple`,
+  `KindTupleMember`, `KindEnumMember`, `KindRest`, `KindIndexSignature`, `KindPropertySignature`, `KindInfer`,
+  `KindRef`. The `nil` check before the switch stays (no node, no kind).
+- `FamilyOf`: `case KindRef, KindTypeParameter, KindInfer: return FamilyUnknown` (the doc comment already names
+  these three).
+- `MustValidateJson`: one shared `return false` line for the other 32 kinds plus `KindRef`; the `nil` check stays.
+- Each gets `panic("unreachable")` after the switch. That breaks the 10 test loops that probe `kind < 256` through
+  `FamilyOf` to find the known kinds (`FamilyOf` answered `FamilyUnknown` past `NumKinds`, and each loop skipped
+  those). Their bound becomes `kind < NumKinds`, the same set of rows (no row exists past `NumKinds`):
+  `reflection/value_nondata_test.go:48`, `tf/nondata_agreement_test.go:134`, `tf/wire_model_test.go:31,190`,
+  `tf/absent_marker_test.go:99`, `tf/parse_recursive_test.go:365`, `tf/plain_call_gate_test.go:120`,
+  `tf/json_wire_type_test.go:317`, `convert/print_coverage_test.go:270`,
+  `compiler/resolver/nested_diag_corpus_test.go:421` (re-grep `< 256` before editing).
+- No production caller hands these an int outside the enum: kinds come from the resolver, and the enum is
+  append-only (`reflection/runtype.go:11`). `schemadoc.SpanKind` reads a wire number but feeds only labels.
+- Left as is: `skippedMembers`' member filter (`default: continue`). It runs over an object's member list inside a
+  walk, not one node, and its `Property` / `IndexSignature` cases fall through to shared code after the switch, so a
+  `panic` after it cannot work.
 
 ### Decisions taken in this plan (each with its reason)
 
@@ -88,9 +121,12 @@ A switch over a few kinds that is not a walk stays, and its name does not end in
 - **`visit` keeps calling `NonDataOf` before `visitChildren`.** It is the walk's stop rule (a non-data value
   position is reported, never entered), read from the one shared "is it data?" classifier
   (`reflection/AGENTS.md`, "'Is it data?' is decided once"), not a helper that re-tests kinds to pick an arm.
-  Moving it into each case would copy `NonDataOf`'s kind list into the visitor. Open for the owner (see below).
-- **Formerly-defaulted kinds** (umbrella "Every part" rule), each its own `case` returning exactly what the
-  default returned, then `panic("unreachable")` after the switch:
+  Moving it into each case would copy `NonDataOf`'s kind list into the visitor. Owner decision (umbrella "Owner
+  decisions"): "A front-door pre-answer over the whole subtree (the non-data verdict, a memo) may run before the
+  switch: it is not a kind dispatch." The same holds for the `done` memo read in `valueWalk.value`.
+- **Formerly-defaulted kinds** (umbrella "Every part" rule), each listed in a `case` returning exactly what the
+  default returned, then `panic("unreachable")` after the switch. Owner decision: kinds with the same answer share
+  one `case` line. Here each visitor has one such kind:
 
   | Visitor | Kind | Default answer kept |
   | --- | --- | --- |
@@ -111,6 +147,19 @@ A switch over a few kinds that is not a walk stays, and its name does not end in
   output is its own walk. Never a type test on the emitter, never a second kind dispatch before the switch."
 - "Kind-blind graph questions keep `reflection.WalkGraph` with a callback. A callback that switches on kind becomes
   a visitor." tsgo checker-type and syntax walks "keep `ForEachChild` + one switch" and are not renamed.
+- Owner decisions (umbrella "Owner decisions", 2026-12-17) the rule docs carry:
+  - "A front-door pre-answer over the whole subtree (the non-data verdict, a memo) may run before the switch: it
+    is not a kind dispatch."
+  - "Formerly-defaulted kinds with the same answer share one `case` line."
+  - "Root-only families (classSerializerReg, jsonSchema) visit no nodes: a named exception, no switch."
+    (`tf/families.go:49,51`; both emitters panic on a dep-call: `class_serializer_reg.go:43`,
+    `json_schema_doc.go:78`.)
+  - TS form: `default: { kind satisfies never; <today's fallback> }`. "TS walks keep today's runtime fallback";
+    throwing instead is its own guidelines todo, not this feature.
+  - Bare printing is an option field, not its own printer (already the option-field line).
+  - One-node helpers (look at one node, never visit children): if the fallback answers for kinds the helper never
+    names, it lists every kind, same-answer kinds on shared `case` lines, and keeps its name (no `Visitor`). A
+    plain "is it one of these few kinds?" yes/no stays as it is.
 - No function name ends in `Visitor` today (verified by grep over `ts-go-runtypes/pkg`, `cmd` and `packages`).
 - Examples a doc cites must exist. Verified at HEAD: `emitObjectValidate` (`tf/validate.go:1022`),
   `isObjectLikeKind` (`tf/kinds.go:12`), `typefunctions.Walker` (`tf/walker.go:130`), `typeprint.Print`
@@ -123,7 +172,7 @@ A switch over a few kinds that is not a walk stays, and its name does not end in
   `ts-go-runtypes/AGENTS.md` is at 99 lines, root `AGENTS.md` at 90, `reflection/AGENTS.md` at 62.
 - No em or en dashes in agent docs. No doc names a `docs/todos/` or `docs/done/` file.
 
-No owner conversation behind this part beyond the umbrella's decisions.
+No owner conversation behind this part beyond the umbrella's direction and its "Owner decisions" section.
 
 ## Plan
 
@@ -154,8 +203,12 @@ Branch from `origin/main`. Commits in this order, each Conventional, each green 
      `visitArrayItem`, `visitTupleSlot`. Keep the line-148/149 comment's second line ("Slots follow DataOnly, not
      EachRefSlot: ...") on the visitor.
    - Test reach, same commit (see Tests).
-4. **Rule docs** (`docs(agents): one walk pattern, the visitor (giant switch)`). See Docs for the text.
-5. Gates (below), then the simplify-docs commit, then the simplify-comments commit (`implement-todo` runs both).
+4. **Kind loops end at `NumKinds`** (`test: loop kinds up to NumKinds`): the 10 loop bounds of Context, "One-node
+   classifiers". No other change; all green before and after.
+5. **One-node classifiers list every kind** (`refactor(reflection): NonDataOf, FamilyOf and MustValidateJson list
+   every kind`): the cases of Context, "One-node classifiers", then `panic("unreachable")` after each switch.
+6. **Rule docs** (`docs(agents): one walk pattern, the visitor (giant switch)`). See Docs for the text.
+7. Gates (below), then the simplify-docs commit, then the simplify-comments commit (`implement-todo` runs both).
 
 ### Byte-identical gate
 
@@ -184,6 +237,9 @@ No new row test (umbrella). Every existing row keeps running; only how two tests
   kinds report, a leaf reports nothing since it never reads a slot). Keep all three errors with that test:
   `hasRow && !descends` → "is a leaf but has a row here"; `!hasRow && descends` → "descends but has no row here";
   `hasRow && len(inBudget(root, nil)) != 1` → "want one position". The `parents` map (13 rows) is unchanged.
+- One-node classifiers: `TestFamilyOf_EveryDeclaredKind` (`reflection/family_test.go:44`, its `unclassifiedKinds`
+  list unchanged), `TestNonDataAgreement_EveryKindHasARow` and the `TestMustValidateJson_*` tests in
+  `tf/must_validate_json_test.go` call them on every kind; a dropped case panics there. Rows unchanged.
 - Break one case on purpose in each visitor (drop a kind from its `case` list), watch the matching test fail with
   the new message, restore.
 - Must stay green unchanged: the other row tests the umbrella lists (`tf/nondata_agreement_test.go:133` reads
@@ -199,33 +255,44 @@ Agent docs only, no website page, no CHANGELOG entry (internal refactor). Each s
 (`node scripts/ci/check-tree.mjs` clean).
 
 - `ts-go-runtypes/AGENTS.md:16-35`: rewrite the section in at most its current 20 lines (file at 99 of 100).
-  Draft, implementer tightens to fit:
+  Draft (21 lines with the kept bullets: the file lands at exactly 100), implementer tightens if a line runs past
+  120 chars or the file past 100 lines:
 
   ```markdown
   ## ⚠️ Every walk over kinds is a visitor (giant switch), and a test proves it reaches every node
 
   - Visitor = ONE function named `...Visitor`, its body one `switch` on the kind: every kind, no `default`,
-    `panic("unreachable")` after it. Never an interface with one method per kind (the textbook visitor).
-  - Trivial kind → answered inside its `case`. Other kinds → a named fn, TS-style: `emitObjectValidate`,
-    `valueOfUnion`. Return type free per walk. Model: `valueNonDataVisitor` (pkg/reflection/value_nondata.go).
-  - Only a visitor's name ends in `Visitor`. A few-kinds switch that is no walk (`isObjectLikeKind`) stays as is.
-  - Each node enters through the walk's front door (resolves refs, guards cycles): `typefunctions.Walker` (code
-    families), `typeprint.Print` (printers). Never a second kind dispatch before the switch.
-  - Same output, a variant (strict, bare, fixed tuples) → an option field read inside a `case`. Another output →
-    its own visitor. Never a type test on the emitter, never a nil-field check.
+    `panic("unreachable")` after. Never an interface with one method per kind (the textbook visitor).
+  - Trivial kind → inside its `case`; kinds sharing an answer share one `case` line. Others → a named fn, TS-style
+    (`emitObjectValidate`, `valueOfUnion`). Model: `valueNonDataVisitor` (pkg/reflection/value_nondata.go).
+  - Only a visitor's name ends in `Visitor`. No switch rule: a yes/no "one of these few kinds?" (`isObjectLikeKind`),
+    a root-only family visiting no node (classSerializerReg, jsonSchema), tsgo trees (`ForEachChild` + one switch).
+  - One-node helper whose fallback answers kinds it never names → lists every kind (shared `case` lines), same name.
+  - Each node enters through its front door (resolves refs, guards cycles, may pre-answer the whole subtree, e.g.
+    the non-data verdict): `typefunctions.Walker`, `typeprint.Print`. Never a kind dispatch before the switch.
+  - A variant (strict, bare, fixed tuples) → an option field read inside a `case`. Another output → its own
+    visitor. Never a type test on the emitter, never a nil-field check.
   - Kind-blind graph question → `reflection.WalkGraph` / `EachRefSlot` callback; one switching on kind = a visitor.
     Never a hand-picked `range node.Children`: [walk rule](pkg/reflection/AGENTS.md).
-  - tsgo checker-type + syntax walks: `ForEachChild` + one switch, no `Visitor` name. Model: `visitTypeUse`.
-  - (keep the "Coverage test per walk", "Copy one" and "Break one row" bullets as they are)
+  - (keep the "Coverage test per walk" (2 lines), "Copy one" (3 lines) and "Break one row" bullets as they are)
   ```
 
-  Gone: "An output = its own `typeprint.Generator`, one method per kind", "never an embedded generator", "A render
-  option the generator shares with its encoder ... stays a field of it" (covered by the option-field line), and the
-  "Pattern = TypeScript's own" line if space runs out.
-- Root `AGENTS.md`: one bullet in "Where things live", after the "Code style + comments" bullet, at most 2 lines:
-  "Walk over kinds, Go or TS = a visitor (giant switch): one `...Visitor` fn, one `switch` on the kind, every kind,
-  no `default`. Never one method per kind. [Rule](ts-go-runtypes/AGENTS.md#<section anchor>)." Check the anchor
-  the way the existing `#marker-test-coverage-rule` link resolves.
+  Gone: lines 18-19 ("Any walk over ..." scope line, "Pattern = TypeScript's own"), "An output = its own
+  `typeprint.Generator`, one method per kind", "never an embedded generator", "A render option the generator
+  shares with its encoder ... stays a field of it" (covered by the option-field line), the `visitTypeUse` model
+  (tsgo trees are named in the exception line). The TS form lives in the root bullet (below), not here: this
+  file is Go only.
+- Root `AGENTS.md`: one bullet in "Where things live", after the "Code style + comments" bullet, at most 4 lines
+  (root goes 90 → 94):
+
+  ```markdown
+  - Walk over kinds, Go or TS = a visitor (giant switch): one `...Visitor` fn, one `switch` on the kind, every
+    kind listed, same-answer kinds on one `case` line. Never one method per kind. Go: no `default`,
+    `panic("unreachable")` after. TS: `default: { kind satisfies never; <today's fallback> }`, so a missing kind
+    fails typecheck. [Rule](ts-go-runtypes/AGENTS.md#<section anchor>).
+  ```
+
+  Check the anchor the way the existing `#marker-test-coverage-rule` link resolves.
 - `ts-go-runtypes/pkg/reflection/AGENTS.md`:
   - line 18: "Three exceptions, each mirroring per-kind arms elsewhere, so each stays per-kind:" → each is a
     visitor because it mirrors per-kind cases elsewhere.
@@ -246,39 +313,42 @@ None: a pure refactor with no new behavior; the byte-identical gate is the oracl
 
 ## Out of scope
 
-- The shared check front door (the small `reflection` helper), its name in the rule doc's front-door line, the
+- The shared check front door (`reflection.CheckWalk`), its name in the rule doc's front-door line, the
   typefunctions check walks and the kind-aware noop + compat predicates `reflection/AGENTS.md:19` names: part 2.
   Part 2 also decides whether `valueWalk.value` and `nonDataWalk.visitChildren` move onto its helper; this part
   keeps both front doors as they are.
-- Every code family's `Emit` → `EmitVisitor`, emitter type tests → family options, typed-wire parse and restore as
-  their own visitors: part 3.
-- Removing `typeprint.Generator` (the code; this part only drops it from the docs), `convert` (`DeclPrinter`,
-  `expandClassDecl`), `schemadoc`, `jsonsize`: part 4.
-- TS walks, fuzz oracles and copied helpers, the TS idiom that makes a missing kind fail typecheck and its line
-  in the rule docs, and the "giant switch" wording in `docs/FUZZING.md` / `packages/run-types/test/fuzz/README.md`:
-  part 5.
+- Every code family's `Emit` → `EmitVisitor` and the `EmitConstraints` step (the rule line naming it, if any),
+  the root-only families' code: part 3a. Emitter type tests → family options: part 3b. Typed-wire parse and
+  restore as their own visitors: part 3c.
+- `convert` builders (`DeclPrinter`, `expandClassDecl`), `schemadoc`, `jsonsize`, drizzle walks, the eager tuple
+  slot walk: part 4.
+- Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example, each written in the TS form this
+  part puts in the rule: part 5a. TS fuzz and test oracles, copied helpers, the "giant switch" wording in
+  `docs/FUZZING.md` / `packages/run-types/test/fuzz/README.md`: part 5b.
+- Removing `typeprint.Generator` from the code (this part only drops it from the docs), one `PrintVisitor` per
+  printer: part 6.
+- Throwing instead of the old fallback at TS run time, moving the check walks that keep their own guard onto the
+  shared pattern: their own guidelines todos (umbrella "Owner decisions"), not this feature.
 - `//mion:visitor` labels, the contract test, new `..._EveryKindHasARow` tests (a `KindRef` row included): the
   visitor contract test the umbrella's `## Problem` names, after this feature.
 - tsgo checker-type and syntax walks (`apitypes`, `marker`, `typeid`, serializer, purity): umbrella out of scope.
-- `NonDataOf`, `FamilyOf`, `MustValidateJson`, `skippedMembers`' member filter, the `SubKind` switches: not walks,
-  they stay (Context, "What stays as it is").
+- `skippedMembers`' member filter, the `SubKind` switches: not walks, not one-node helpers, they stay (Context).
 
 ## Done when
 
 - `valueNonDataVisitor` and `nonDataPositionVisitor` are each one `switch` over all 36 kinds plus `KindRef`, no
   `default`, `panic("unreachable")` after; no function in `reflection` returns a per-kind function value; the
   rename landed as its own commit.
+- `NonDataOf`, `FamilyOf` and `MustValidateJson` list every kind plus `KindRef` (shared case lines), no fallback,
+  `panic("unreachable")` after; no kind loop in Go tests runs past `NumKinds`.
 - `TestValueNonData_EveryKindHasARow`, `TestNonDataPositions_EveryKindHasARow` and
   `TestNonDataPositions_EveryArmReports` keep every row and fail on a dropped case (checked by hand once).
 - Byte-identical gate empty for both tsconfigs; `go -C ts-go-runtypes test ./pkg/... ./cmd/...`, `pnpm run lint`
   and `pnpm test` green on a bootstrapped host.
 - Root `AGENTS.md` and `ts-go-runtypes/AGENTS.md` name one pattern, the visitor (giant switch), with the
-  one-line "never an interface with one method per kind"; no agent doc names `typeprint.Generator` as the pattern;
+  one-line "never an interface with one method per kind", the front-door pre-answer, the shared `case` line for
+  same-answer kinds, the root-only family exception, the one-node helper rule and the TS
+  `default: { kind satisfies never; ... }` form; no agent doc names `typeprint.Generator` as the pattern;
   `node scripts/ci/check-tree.mjs` clean.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
-
-## Open question for the owner
-
-- `nonDataWalk.visit` calls `NonDataOf` before entering the visitor (Context, decisions). Keep it as the walk's
-  stop rule (recommended: it reads the one shared classifier, picks no arm), or fold the check into each case?

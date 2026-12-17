@@ -50,9 +50,8 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
 - **Plain (bare) types from #814**: merged as a `bare` field on the data-only printer context
   (`convert/printdecl.go:77`, `convert/print.go:51`), set from `Profile.BareTypeModules()` in `typemodules.go:75`,
   and checked inside the generator's own arms (`convert/dataonlygen.go:11`, `:171`, `convert/printtype.go:237`).
-  The repo's visitor rule ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)) says an output is its own
-  `typeprint.Generator` and never a flag picking another output inside an arm. The bare print should become its own
-  generator (or the type module generator's own choice), fixed in this work.
+  It stays that option field: the owner decided bare printing is a variant read inside a `case`, not its own
+  printer. Keep it set from one place.
 - **Placeholders that stay**: `convert` source conversion and `compiler/apitypes/outside.go` choose the final name
   per output file (import aliases, `MakeUniqueName`), so the name really is not known at print time there.
   `DeclRef`, `ReplaceDeclRefs` and `DeclRefKeys` keep serving them.
@@ -80,7 +79,7 @@ None, because generated output and every user-facing behavior stay the same.
 
 - The type module path writes no placeholder and runs no `DeclRefKeys` / `ReplaceDeclRefs`; each generator records
   its children as it prints them.
-- The bare print is a generator choice, not a flag read inside arms, with the visitor coverage test.
+- The bare print stays one option field, set from one place.
 - Every type module is byte-identical, in every emit mode and target, bare and not.
 - The scriptc strict lane passes with no pin raised.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
