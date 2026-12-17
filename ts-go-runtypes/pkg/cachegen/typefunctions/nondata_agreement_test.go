@@ -131,7 +131,7 @@ func ownNonDataRule(emitter Emitter, nonData reflection.NonData) bool {
 }
 
 func TestNonDataAgreement_EveryKindHasARow(t *testing.T) {
-	for kind := reflection.KindNever; kind < 256; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
 			continue
 		}

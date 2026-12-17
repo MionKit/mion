@@ -117,7 +117,7 @@ func TestEncoderOnly(t *testing.T) {
 func everyKindRows(t *testing.T, what string, rows map[reflection.ReflectionKind]bool, check func(*reflection.RunType, *EmitContext) bool) {
 	t.Helper()
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
-	for kind := reflection.KindNever; kind < 256; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
 		want, ok := rows[kind]
 		switch {

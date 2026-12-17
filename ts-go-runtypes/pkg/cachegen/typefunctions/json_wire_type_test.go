@@ -314,7 +314,7 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 		reflection.KindIntersection: same(refused, nil), reflection.KindEnumMember: same(refused, nil),
 		reflection.KindRest: same(refused, nil),
 	}
-	for kind := reflection.KindNever; kind < 256; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
 			continue
 		}

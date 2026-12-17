@@ -28,7 +28,7 @@ func TestWireShapeOf_EveryKindHasARow(t *testing.T) {
 		reflection.KindTypeParameter: wireNone, reflection.KindInfer: wireNone,
 	}
 	ctx := &EmitContext{walker: &Walker{}}
-	for kind := reflection.KindNever; kind < 256; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
 		want, ok := rows[kind]
 		switch {
@@ -187,7 +187,7 @@ func TestJsonKindsOf_EveryKindHasARow(t *testing.T) {
 		reflection.KindMethodSignature: 0, reflection.KindCallSignature: 0,
 		reflection.KindTypeParameter: 0, reflection.KindInfer: 0,
 	}
-	for kind := reflection.KindNever; kind < 256; kind++ {
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		known := reflection.FamilyOf(kind) != reflection.FamilyUnknown || kind == reflection.KindTypeParameter || kind == reflection.KindInfer
 		want, ok := rows[kind]
 		switch {
