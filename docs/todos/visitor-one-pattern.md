@@ -58,7 +58,7 @@ refactor.
 
 ## Parts
 
-1. Fix the `atomicMemberExtraProof` crash with a cycle guard. `small`, done (this PR).
+1. Fix the `atomicMemberExtraProof` crash with a cycle guard. `small`, done (#818).
 2. Rule docs and the `reflection` arm tables. `medium`, open.
 3. typefunctions check walks. `complex`, open.
 4. typefunctions code families. `complex`, open.
