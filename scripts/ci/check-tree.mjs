@@ -10,9 +10,9 @@ import {REPO_ROOT} from '../lib/env.mjs';
 import {lockstepDrift} from '../lib/workspace-dirs.mjs';
 import {capture, die, note, reportCliError, success} from '../lib/proc.mjs';
 
-// A path under docs/todos/ or docs/done/ ending in a spec filename. Specs get
-// deleted, so any reference to one rots; the rule is that nothing names them.
-export const SPEC_REFERENCE = /docs\/(todos|done)\/[a-z0-9-]+\.md/;
+// A path under docs/todos/ or docs/done/ (or a feature-<slug>/ folder in them) ending in a spec filename.
+// Specs get deleted, so any reference to one rots; the rule is that nothing names them.
+export const SPEC_REFERENCE = /docs\/(todos|done)\/(feature-[a-z0-9-]+\/)?[a-z0-9-]+\.md/;
 // Where naming a spec is legitimate: the two spec directories themselves, the
 // changelog (history), the vendored submodule and every isolated dependency tree.
 export const SPEC_REFERENCE_EXEMPT = /^(docs\/(todos|done)\/|CHANGELOG\.md$|ts-go-runtypes\/third_party\/)|(^|\/)(_deps|node_modules)\//;
