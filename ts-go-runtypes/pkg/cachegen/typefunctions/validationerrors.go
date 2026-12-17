@@ -436,8 +436,12 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 			Code: "if (!Array.isArray(" + v + ")) {" + callRTErr(ctx, "array", "") + "} else {" + itemsCode + "}",
 			Type: CodeS,
 		}
+
+	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer, reflection.KindRef:
+		return RTCode{Code: "", Type: CodeNS}
 	}
-	return RTCode{Code: "", Type: CodeNS}
+	panic("unreachable")
 }
 
 // EmitDependencyCall returns the call into a pre-rendered child validationErrors entry, wrapped in a
