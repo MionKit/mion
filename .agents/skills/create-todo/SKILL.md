@@ -44,8 +44,8 @@ created: 2026-07-22 # absolute date (today): conventional
    Check `docs/todos/`, `docs/done/`, `docs/maybe/` for the same topic. Match → surface it, never file a duplicate
    (user may reopen or extend it).
 2. **Classify** `type` and `size` ([sizes.md](sizes.md)) yourself (type usually obvious).
-   `must-split` → present the split todos instead. `feature` → umbrella `feature-<slug>.md` with `## Parts`;
-   one full-plan todo per part, planned when work starts ([sizes.md](sizes.md#feature)).
+   `must-split` → present the split todos instead. `feature` → folder `feature-<slug>/`, umbrella `feature.md` with
+   `## Parts`; one `part-<n>-<topic>.md` todo per part, created when work starts ([sizes.md](sizes.md#feature)).
    Ask (question tool) only if truly ambiguous ("improve X" = fix or feature?). State both in your summary.
 3. **Ask** full plan or guidelines? Always the user's choice; never answer it for them. Lead with guidelines:
    - **Guidelines** (usual, not a lesser one): record intent + direction.
@@ -55,7 +55,8 @@ created: 2026-07-22 # absolute date (today): conventional
 4. **Investigate** to the matching depth. Detail → [investigate.md](investigate.md).
 5. **Present** the exact todo (frontmatter + body) with the approval workflow in [the tool mapping](../TOOLS.md).
    User may amend type, spec choice, direction, wording. Fold edits in, re-present. No file before approval.
-6. **Write** `docs/todos/<slug>.md`, header + body. Detail + templates → [write.md](write.md).
+6. **Write** `docs/todos/<slug>.md` (a feature: `feature-<slug>/feature.md` in it), header + body.
+   Detail + templates → [write.md](write.md).
    Close: tell the user where it is filed; they can pick it up any time with `implement-todo`.
 
 ## Never

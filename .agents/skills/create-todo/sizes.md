@@ -28,14 +28,14 @@ implementer's plan and the plan review, written again as `final-size:` when the 
 
 A todo is the self-contained document of ONE PR. A `feature` needs several, so it is an umbrella, never built itself.
 
-- File `docs/todos/feature-<slug>.md`. Holds intent, order and `## Parts`: one line per part (intent, size
-  `complex` at most, status `open` / `in progress` / `done (#PR)`, then the part's todo file once it exists).
-  Never a part's detailed plan: that lives in the part's todo.
-- Work on the feature starts → read the umbrella, then plan every part independently (one fresh planning agent per
-  part): each part is big enough for its own `spec: full-plan` todo, `<slug>-<n>-<topic>.md`, sized on its own.
-  Then build part 1 from its own todo.
-- A part's todo moves to `docs/done/` with its PR, which ticks the umbrella's line.
-  The umbrella moves to `docs/done/` with the last part.
+- A feature lives in its own folder, `docs/todos/feature-<slug>/`. The umbrella is `feature.md`: intent, order
+  and `## Parts`, one line per part (intent, size `complex` at most, status `open` / `in progress` /
+  `done (#PR)`, then the part's file once it exists). Never a part's detailed plan: that lives in the part's todo.
+- Filing a feature writes `feature.md` only. Work on it starts → read the umbrella, then create the part todos,
+  one per part, each planned independently (one fresh planning agent per part): `part-<n>-<topic>.md` in the same
+  folder, its own `spec: full-plan` (or `guidelines`) todo, sized on its own. Then build part 1 from its own todo.
+- A part's todo moves to `docs/done/feature-<slug>/` with its PR, which ticks the umbrella's line.
+  `feature.md` moves there with the last part.
 
 ## final-size
 

@@ -41,6 +41,7 @@ Tell the user, then see it solved. Never let one live only in chat (AGENTS.md: f
   Edit the todo to describe what was ACTUALLY built before it moves. Stale spec in `docs/done/` misleads.
 - **Final size**: add `final-size:` to the header + one line under `## Size` ([sizes.md](../create-todo/sizes.md)).
   A feature part's todo also ticks its line in the umbrella's `## Parts`; the umbrella moves with the last part.
-- **Move the spec**: `git mv` from `docs/todos/` into `docs/done/`. Hard PR-readiness requirement.
+- **Move the spec**: `git mv` from `docs/todos/` into `docs/done/` (a part: `docs/done/feature-<slug>/`).
+  Hard PR-readiness requirement.
   Shipped only PART → SPLIT, never park: moved doc records what landed + why the rest was cut;
   remainder = NEW `docs/todos/` spec that reads on its own. No half-done lane.

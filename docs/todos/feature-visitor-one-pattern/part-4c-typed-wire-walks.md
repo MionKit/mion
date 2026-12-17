@@ -10,8 +10,8 @@ created: 2026-12-17
 
 Part 4c of the `feature-visitor-one-pattern` umbrella.
 
-Preconditions: `visitor-one-pattern-4a-emit-visitors.md` (families have `EmitVisitor` + `AfterVisit`) and
-`visitor-one-pattern-4b-family-options.md` (`FamilyOptions` on each family row, set on the walker) are merged.
+Preconditions: `part-4a-emit-visitors.md` (families have `EmitVisitor` + `AfterVisit`) and
+`part-4b-family-options.md` (`FamilyOptions` on each family row, set on the walker) are merged.
 
 ## Size
 
