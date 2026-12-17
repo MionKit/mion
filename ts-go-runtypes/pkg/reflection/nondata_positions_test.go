@@ -7,8 +7,8 @@ import (
 
 func TestNonDataPositions_EveryKindHasARow(t *testing.T) {
 	for kind := KindNever; kind < NumKinds; kind++ {
-		if _, ok := nonDataPositionVisitor(kind); !ok {
-			t.Errorf("kind %d has no arm in nonDataPositionVisitor: say which of its slots hold data", kind)
+		if panicked(func() { NonDataPositions(&RunType{Kind: kind}, nil, 0) }) {
+			t.Errorf("kind %d has no case in nonDataPositionVisitor: say which of its slots hold data", kind)
 		}
 	}
 }
@@ -33,15 +33,15 @@ func TestNonDataPositions_EveryArmReports(t *testing.T) {
 		KindTuple:             &RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: fn()}}},
 	}
 	for kind := KindNever; kind < NumKinds; kind++ {
-		descend, _ := nonDataPositionVisitor(kind)
+		// The probe holds a function in every slot an arm reads: a kind that descends reports one, a leaf none.
+		probe := &RunType{Kind: kind, Name: "f", Index: &RunType{Kind: KindString}, Child: fn(),
+			Children: []*RunType{fn(), {Kind: KindTupleMember, Child: fn()}, prop("g", fn())}}
+		descends := len(inBudget(probe, nil)) != 0
 		root, hasRow := parents[kind]
 		switch {
-		case descend == nil && hasRow:
+		case !descends && hasRow:
 			t.Errorf("kind %d is a leaf but has a row here", kind)
-		case descend == nil:
-			if positions := inBudget(&RunType{Kind: kind, Child: fn(), Children: []*RunType{fn()}}, nil); len(positions) != 0 {
-				t.Errorf("leaf kind %d reports %+v", kind, positions)
-			}
+		case !descends:
 		case !hasRow:
 			t.Errorf("kind %d descends but has no row here", kind)
 		case len(inBudget(root, nil)) != 1:

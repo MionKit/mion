@@ -119,12 +119,8 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	if node == nil {
 		return
 	}
-	descend, _ := nonDataPositionVisitor(node.Kind)
-	if descend == nil {
-		return
-	}
 	if node.ID == "" {
-		descend(walk, node, path, level)
+		walk.nonDataPositionVisitor(node, path, level)
 		return
 	}
 	if walk.onPath[node.ID] {
@@ -139,43 +135,53 @@ func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
 	}
 	owner, ownerPath, start := walk.owner, walk.ownerPath, len(walk.hits)
 	walk.onPath[node.ID], walk.owner, walk.ownerPath = true, node.ID, path
-	descend(walk, node, path, level)
+	walk.nonDataPositionVisitor(node, path, level)
 	delete(walk.onPath, node.ID)
 	walk.owner, walk.ownerPath = owner, ownerPath
 	walk.walked[key] = [2]int{start, len(walk.hits)}
 }
 
-// nonDataPositionVisitor: nil is a leaf or non-data NonDataOf reports first; TestNonDataPositions_EveryKindHasARow catches ok false.
+// nonDataPositionVisitor: a leaf, or a non-data value NonDataOf reports first, has no slot to visit.
 // Slots follow DataOnly, not EachRefSlot: a parent interface, type argument, parameter or pattern-keyed value is no slot.
-func nonDataPositionVisitor(kind ReflectionKind) (descend func(walk *nonDataWalk, node *RunType, path string, level int), ok bool) {
-	switch kind {
+func (walk *nonDataWalk) nonDataPositionVisitor(node *RunType, path string, level int) {
+	switch node.Kind {
 	case KindProperty, KindPropertySignature:
-		return visitProperty, true
+		visitProperty(walk, node, path, level)
+		return
 	case KindMethod, KindMethodSignature:
-		return visitMethod, true
+		visitMethod(walk, node, path, level)
+		return
 	case KindIndexSignature:
-		return visitIndexSignature, true
+		visitIndexSignature(walk, node, path, level)
+		return
 	case KindTupleMember, KindRest:
-		return visitTupleSlot, true
+		walk.visit(node.Child, path, level+1)
+		return
 	case KindClass:
-		return visitClass, true
+		visitClass(walk, node, path, level)
+		return
 	case KindObjectLiteral:
-		return visitMembers, true
+		visitMembers(walk, node, path, level)
+		return
 	case KindUnion:
-		return visitUnionArms, true
+		visitUnionArms(walk, node, path, level)
+		return
 	case KindIntersection:
-		return visitIntersection, true
+		visitIntersection(walk, node, path, level)
+		return
 	case KindArray:
-		return visitArrayItem, true
+		walk.visit(node.Child, path+"[]", level+1)
+		return
 	case KindTuple:
-		return visitTupleSlots, true
+		visitTupleSlots(walk, node, path, level)
+		return
+	// KindRef is unreachable today: every caller resolves first.
 	case KindNever, KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean, KindBigInt, KindNull,
-		KindUndefined, KindLiteral, KindTemplateLiteral, KindEnum, KindEnumMember, KindTypeParameter, KindInfer:
-		return nil, true
-	case KindSymbol, KindRegexp, KindPromise, KindFunction, KindCallSignature, KindParameter:
-		return nil, true
+		KindUndefined, KindLiteral, KindTemplateLiteral, KindEnum, KindEnumMember, KindTypeParameter, KindInfer,
+		KindSymbol, KindRegexp, KindPromise, KindFunction, KindCallSignature, KindParameter, KindRef:
+		return
 	}
-	return nil, false
+	panic("unreachable")
 }
 
 // visitUnionArms: DataOnly maps each arm at the union's own level.
@@ -191,18 +197,10 @@ func visitIntersection(walk *nonDataWalk, node *RunType, path string, level int)
 	}
 }
 
-func visitArrayItem(walk *nonDataWalk, node *RunType, path string, level int) {
-	walk.visit(node.Child, path+"[]", level+1)
-}
-
 func visitTupleSlots(walk *nonDataWalk, node *RunType, path string, level int) {
 	for i, slot := range node.Children {
 		walk.visitChildren(walk.resolve(slot), path+"["+strconv.Itoa(i)+"]", level)
 	}
-}
-
-func visitTupleSlot(walk *nonDataWalk, slot *RunType, path string, level int) {
-	walk.visit(slot.Child, path, level+1)
 }
 
 // visitClass reads Map / Set items from their type arguments and a user class's members; other built-ins are leaves.
