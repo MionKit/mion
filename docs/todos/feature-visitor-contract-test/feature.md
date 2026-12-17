@@ -25,7 +25,7 @@ visitor with no label, a missing kind, a `default`, or a row test missing on eit
 
 Known bugs the new tests will hit (more may surface; each gets fixed in the part that finds it, with its own test):
 
-- `formatNoopRecursive` (`noop_types.go`) and `removeUnknownKeysNoopRecursive` (`remove_unknown_keys.go`) answered
+- `formatNoopVisitor` (`noop_types.go`) and `removeUnknownKeysNoopRecursive` (`remove_unknown_keys.go`) answered
   `true` ("no code needed") in their old `default`. The move kept those answers; some are wrong.
 - `convert/canonical.go` picks child slots by hand and skips `TypeArguments`, `Extends`, `Implements`,
   `SafeUnionChildren`, `UnionDiscriminators` (check whether on purpose).
@@ -70,7 +70,7 @@ Row tests stay as they are: one row per kind, run against the real function. TS 
    `apitypes/ids.go`. Add the labels and the contract test to the visitor rule in
    `ts-go-runtypes/AGENTS.md`. `complex`, open.
 2. Same for `typefunctions`: label every walk, add the missing row tests, fix what they surface, including the two
-   defaults that answered `true` (`formatNoopRecursive`, `removeUnknownKeysNoopRecursive`). `complex`, open.
+   defaults that answered `true` (`formatNoopVisitor`, `removeUnknownKeysNoopRecursive`). `complex`, open.
 
 Output changes only where a test proves a bug, each fix with its own test.
 

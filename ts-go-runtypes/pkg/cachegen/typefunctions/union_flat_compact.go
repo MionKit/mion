@@ -5,7 +5,7 @@ import (
 )
 
 // compactUnionMembersTransform reports a member the compact decode reads back, positionalizing a nested object being one
-// isJsonCompatible can not see. Read by the cjr noop predicate (compactFromJsonNoopRecursive).
+// isJsonCompatible can not see. Read by the cjr noop predicate (compactFromJsonNoopVisitor).
 // visited is the caller's cycle set: a self-referential member re-enters as identity (greatest fixpoint).
 func compactUnionMembersTransform(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	children := rt.SafeUnionChildren
@@ -31,7 +31,7 @@ func compactUnionMemberTransforms(resolved *reflection.RunType, ctx *EmitContext
 	keyed := resolved.Kind == reflection.KindObjectLiteral ||
 		(resolved.Kind == reflection.KindClass && resolved.SubKind == reflection.SubKindNone && userClassName(resolved) == "")
 	if !keyed {
-		return !compactFromJsonNoopRecursive(resolved, ctx, visited)
+		return !compactFromJsonNoopVisitor(resolved, ctx, visited)
 	}
 	for _, childRef := range resolved.Children {
 		member := ctx.ResolveRef(childRef)
@@ -40,7 +40,7 @@ func compactUnionMemberTransforms(resolved *reflection.RunType, ctx *EmitContext
 		}
 		switch member.Kind {
 		case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindIndexSignature:
-			if !compactFromJsonNoopRecursive(member, ctx, visited) {
+			if !compactFromJsonNoopVisitor(member, ctx, visited) {
 				return true
 			}
 		}
