@@ -23,8 +23,8 @@ Source: `docs/todos/*.md` + part todos in `docs/todos/feature-*/` ONLY. Never li
 - Header optional: older or hand-filed todos may lack one. Missing → not a blocker:
   - derive `type` + `spec` from prose (Status line, shape), plus `status` / `created`;
   - plan to write that header back (step 7, after approval) so the next run reads it directly.
-- Read the whole file. Follow enough `file:line` pointers to understand the change.
-- Specs cite exact `file:line` locations that drift: strong hints, confirm current location before editing.
+- Read the whole file. Todos describe ideas, not files: find the code behind each piece they describe.
+- Older specs cite `file:line` locations that drift: hints only, confirm the current location before editing.
 - Summarize to user:
   - **What** it is + **what kind** (`type`, or inferred: bug fix, feature, docs, chore/refactor).
   - Its **status**, and its **Done when** + **Out of scope** if present: they set the acceptance bar + boundaries.
@@ -34,14 +34,15 @@ Source: `docs/todos/*.md` + part todos in `docs/todos/feature-*/` ONLY. Never li
 
 Metadata `spec` (set by `create-todo`) is the switch. It decides how much digging precedes the step 6 plan:
 
-- **`spec: full-plan`**: complete plan (Problem / Plan / Tests / Done-when, real pointers). Plan from it.
+- **`spec: full-plan`**: complete design (Problem / Blockers / Design / Tests / Done when). Plan from it: map each
+  idea and blocker solution to the code, no redesign. Code contradicts the design → step 5 question.
 - **`spec: guidelines`**: direction + intent only; deep planning left to you. Investigate now:
   read referenced code, grep real call sites. Plan rests on facts, not guesses.
   Anything broad → spawn an independent research/planning agent (tool mapping).
 - **Size**: re-check the header `size` against what investigation found ([sizes.md](../create-todo/sizes.md)).
   No `size` → set one. Changed → say so and why in the plan. Became `must-split` or `feature` → stop and report
   it, build nothing (`feature` → [implement-feature](../implement-feature/)).
-- **No header**: judge from shape. Full Problem/Plan/Tests/Done-when with real pointers = `full-plan`;
+- **No header**: judge from shape. Full Problem / Design (or Plan) / Tests / Done when = `full-plan`;
   loose pointer or "figure out X" list = `guidelines`.
 
 ## Step 4 - Tests / docs / fuzzing

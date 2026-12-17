@@ -33,7 +33,8 @@ created: 2026-07-22 # absolute date (today): conventional
 
 - `type`: `fix` (corrects wrong behavior), `feature` (new capability), `docs` (documentation only),
   `chore` (refactor / tooling / infra, no user-facing behavior change).
-- `spec`: `full-plan` = complete plan, build directly. `guidelines` = direction + intent; implementer plans first.
+- `spec`: `full-plan` = complete design, implementer maps it to code. `guidelines` = direction + intent;
+  implementer plans first.
 - `size`: how big the work is, picked from [sizes.md](sizes.md), every todo, guidelines too.
 - Never omit or guess `type` / `spec`: a wrong `spec` sends the implementer down the wrong path.
 
@@ -53,10 +54,12 @@ created: 2026-07-22 # absolute date (today): conventional
 3. **Ask** full plan or guidelines? Always the user's choice; never answer it for them. Lead with guidelines:
    - **Guidelines** (usual, not a lesser one): record intent + direction.
      `implement-todo` investigates + plans later, with fresh context.
-   - **Full plan**: deep planning now, spec ready to build. Only when user wants the thinking up front.
+   - **Full plan**: deep planning now: model, every blocker with its solution, final design. Still ideas, not
+     files. Only when user wants the thinking up front.
    - Asked the `type` question in step 2 → fold both into one question-tool call.
    - Split pieces → one call, one answer per piece.
 4. **Investigate** to the matching depth. Detail → [investigate.md](investigate.md).
+   Both specs are written as ideas, not code: [how-to-write.md](how-to-write.md), with wrong / right examples.
 5. **Present** the exact todo (frontmatter + body) with the approval workflow in [the tool mapping](../TOOLS.md).
    User may amend type, spec choice, direction, wording. Fold edits in, re-present. No file before approval.
    Before presenting, re-read the conversation: each decision, constraint, rejected option and explanation the
