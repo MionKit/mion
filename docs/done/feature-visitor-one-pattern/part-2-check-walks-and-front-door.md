@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -15,6 +16,8 @@ Part 2 of the `feature-visitor-one-pattern` umbrella (`feature.md` in this folde
 `complex`: one PR in one area (`cachegen/typefunctions` + one new file in `reflection`), but it adds a shared
 abstraction, `reflection.CheckWalk` (the check front door), and moves 16 walks onto the visitor shape and makes 14
 one-node helpers list every kind, with generated output byte-identical.
+
+Final: `complex`, as sized.
 
 ## Problem
 
@@ -367,6 +370,18 @@ Kind-blind `WalkGraph` callbacks that test one kind (`EncoderOnly`, `reachesSpre
    (step 4), smaller checks (step 5), own-guard walks + one-node helpers (step 6). After each, `go test` green; the
    byte-identical gate after steps 3 and 4 and at the end.
 4. The comment fixes, the agent docs (Docs), the simplify-comments pass.
+
+## What shipped (differences from the plan)
+
+- `decodeClassOf` now runs `decodesRaw` before the named-class check (that check moved into the `wireObject` /
+  `wireNonData` cases). Generated output is byte-identical; the only fact change is a new `isJsonCompatible`
+  memo store (`false`) for five go-test corpus IDs, the same verdict the base gave wherever it stored one.
+- `nonDataTypeLabel` has 22 "other" kinds, not 26: the count in the plan was off, every kind is listed.
+- `CheckWalk` unit tests added at plan review: `KeepSeen: false` unmarks only its own mark, and `Known` runs on
+  an ID-less node.
+- New `factsKnown(kind, rt)` in `walker.go`: the memo lookup that `Known` uses, gated on the ID.
+- `canReadAsPair` and `mayBeNumber` each got their own small walk struct and wrapper, not one shared walk.
+- Perf, median of 5 `tsconfig.json` compiles: base 36.09s, branch 35.94s.
 
 ## Tests
 
