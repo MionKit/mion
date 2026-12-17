@@ -10,7 +10,7 @@ import (
 // In a union it says whether a member reads back raw (decodeClassOf), the input to the needsDiscriminator rule.
 // Cycles: a re-entry on a visited `rt.ID` counts as compatible; a non-cycle leaf that is not makes the outer call false.
 func isJsonCompatible(rt *reflection.RunType, ctx *EmitContext) bool {
-	// Resolve first: jsonCompatRecursive has no KindRef arm, so an unresolved ref would fall through to `return false` and
+	// Resolve first: jsonCompatVisitor has no KindRef arm, so an unresolved ref would fall through to `return false` and
 	// be memoized under the target type's structural id, poisoning its verdict for every later caller.
 	// Map/Set inner types reach here as unresolved refs, so this guard is load-bearing.
 	rt = ctx.ResolveRef(rt)
@@ -19,7 +19,7 @@ func isJsonCompatible(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	result := jsonCompatRecursive(rt, ctx, make(map[string]struct{}))
+	result := jsonCompatVisitor(rt, ctx, make(map[string]struct{}))
 	// Only COMPLETED top-level walks are stored: an intermediate node's in-walk value can depend on the cycle-back
 	// assumption for an ancestor still on the stack, so it is not context-free. The top-level result is.
 	if rt != nil && rt.ID != "" {
@@ -28,7 +28,7 @@ func isJsonCompatible(rt *reflection.RunType, ctx *EmitContext) bool {
 	return result
 }
 
-func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func jsonCompatVisitor(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	if rt == nil {
 		return false
 	}
@@ -75,11 +75,11 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		if rt.Child == nil {
 			return true
 		}
-		return jsonCompatRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
+		return jsonCompatVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
 
 	case reflection.KindTuple:
 		for _, child := range rt.Children {
-			if !jsonCompatRecursive(ctx.ResolveRef(child), ctx, visited) {
+			if !jsonCompatVisitor(ctx.ResolveRef(child), ctx, visited) {
 				return false
 			}
 		}
@@ -93,7 +93,7 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		if rt.Child == nil {
 			return true
 		}
-		return jsonCompatRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
+		return jsonCompatVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		if rt.Child == nil {
@@ -104,13 +104,13 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		if resolved != nil && isCallableValue(resolved, ctx) {
 			return true
 		}
-		return jsonCompatRecursive(resolved, ctx, visited)
+		return jsonCompatVisitor(resolved, ctx, visited)
 
 	case reflection.KindIndexSignature:
 		if rt.Child == nil {
 			return true
 		}
-		return jsonCompatRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
+		return jsonCompatVisitor(ctx.ResolveRef(rt.Child), ctx, visited)
 
 	case reflection.KindObjectLiteral:
 		return objectChildrenCompat(rt, ctx, visited)
@@ -118,7 +118,7 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 	case reflection.KindIntersection:
 		// Defensive: the checker usually pre-resolves intersections; one that slips through is compatible iff its parts are.
 		for _, child := range rt.Children {
-			if !jsonCompatRecursive(ctx.ResolveRef(child), ctx, visited) {
+			if !jsonCompatVisitor(ctx.ResolveRef(child), ctx, visited) {
 				return false
 			}
 		}
@@ -131,7 +131,7 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		}
 		for _, child := range children {
 			resolved := ctx.ResolveRef(child)
-			if !jsonCompatRecursive(resolved, ctx, visited) {
+			if !jsonCompatVisitor(resolved, ctx, visited) {
 				return false
 			}
 			// A named class is rebuilt on decode (decodeClassOf), so the union does not ride raw even with props that do.
@@ -221,7 +221,7 @@ func objectChildrenCompat(rt *reflection.RunType, ctx *EmitContext, visited map[
 		if isHiddenAccessor(resolved, ctx) {
 			return false
 		}
-		if !jsonCompatRecursive(resolved, ctx, visited) {
+		if !jsonCompatVisitor(resolved, ctx, visited) {
 			return false
 		}
 	}

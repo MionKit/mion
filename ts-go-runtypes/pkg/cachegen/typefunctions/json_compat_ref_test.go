@@ -8,7 +8,7 @@ import (
 
 // Regression: isJsonCompatible must resolve a raw KindRef before walking it.
 // Map/Set inner types (mapKeyValueTypes / setItemType) arrive here as
-// unresolved refs; before the fix, jsonCompatRecursive had no KindRef arm so
+// unresolved refs; before the fix, jsonCompatVisitor had no KindRef arm so
 // the ref fell through to `return false` AND was memoized under the ref's id
 // (= the target type's structural id), poisoning that type's verdict for every
 // later caller sharing the FactsTable. The visible symptom was an unrelated
