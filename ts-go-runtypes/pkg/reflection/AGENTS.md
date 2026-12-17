@@ -15,12 +15,14 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
 - Checker-side twins: `detectSilentAnyInGraph` (resolver, over `*checker.Type`), `marker.EachWrittenTypeRef`
   (written syntax, follows each reference into the declaration it names).
 - Hand-rolled `for _, child := range node.Children` in a new pass = the bug.
-- Three exceptions, each mirroring per-kind arms elsewhere, so each stays per-kind:
+- A `WalkGraph` callback that switches on kind is a visitor instead.
+- Three exceptions, each a visitor because it mirrors per-kind cases elsewhere:
   - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's arms);
   - `NonDataPositions` ([nondata_positions.go](nondata_positions.go)): DataOnly's mapped slots only, never a parent
-    interface, type argument, parameter or pattern-keyed value. Its arm test runs every row.
+    interface, type argument, parameter or pattern-keyed value. Its row test runs every kind (`nonDataPositionVisitor`).
   - `ValueNonData` ([value_nondata.go](value_nondata.go)): the positions every emitter skips (member, index
-    signature, union arm) vs those it cannot (array, tuple, Map and Set items). Its arm test runs every row.
+    signature, union arm) vs those it cannot (array, tuple, Map and Set items). Its row test runs every kind
+    (`valueNonDataVisitor`).
 - Their object members go through `objectMembers`: THE member list a codec walks
   (declared children + patternProperties entries as synthetic index signatures).
 

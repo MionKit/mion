@@ -80,6 +80,10 @@ Removed/renamed option, setting key, config key, lint rule, export, alias, CLI f
 - Pipeline invariants: [.agents/docs/architecture.md](.agents/docs/architecture.md).
   Read before touching markers, rewrites, caches, validators / decoders or the request pipeline.
 - Code style + comments: [.agents/docs/code-style.md](.agents/docs/code-style.md). Read before editing source code.
+- Walk over kinds, Go or TS = a visitor (giant switch): one `...Visitor` fn, one `switch` on the kind, every
+  kind listed, same-answer kinds on one `case` line. Never one method per kind. Go: no `default`,
+  `panic("unreachable")` after. TS: `default: { kind satisfies never; <today's fallback> }`, so a missing kind
+  fails typecheck. [Rule](ts-go-runtypes/AGENTS.md), "Every walk over kinds is a visitor".
 - Tests, typecheck, lint: [.agents/docs/testing.md](.agents/docs/testing.md). Read before adding or running tests.
 - Env vars: [.agents/docs/env-vars.md](.agents/docs/env-vars.md). Read before adding or reading an env var.
 - Git workflow + release line: [.agents/docs/git.md](.agents/docs/git.md). Read before a rebase, push or release.
