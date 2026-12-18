@@ -257,6 +257,13 @@ describe('buildRtTableFromGraph', () => {
     expect(() => buildRtTableFromGraph(graph, makeFake().buildTable)).toThrowError(/not a literal type/);
   });
 
+  it('names a version mismatch for a kind it does not list', () => {
+    const graph = tableNode('t', {c: colNode('varchar', {length: {id: id(), kind: 999}})});
+    expect(() => buildRtTableFromGraph(graph, makeFake().buildTable)).toThrowError(
+      /unknown kind 999.*update @mionjs\/drizzle-orm to match @mionjs\/run-types/
+    );
+  });
+
   it('rejects a names entry that is not a string literal', () => {
     const names = obj({bio: lit(5)});
     const graph = obj({'þ@rtTableBrand': lit('pg'), name: lit('t'), columns: obj({bio: colNode('varchar')}), names});

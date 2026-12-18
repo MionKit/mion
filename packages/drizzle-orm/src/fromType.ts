@@ -142,7 +142,7 @@ function literalValueVisitor(node: ReflectedNode, where: string, onPath: Set<Ref
       return fail(`${where} is not a literal type (kind ${String(node.kind)}), only literal values can ride a column type`);
     default: {
       kind satisfies never;
-      fail(`${where} is not a literal type (kind ${String(node.kind)}), only literal values can ride a column type`);
+      fail(`${where}: unknown kind ${String(node.kind)}, update @mionjs/drizzle-orm to match @mionjs/run-types`);
     }
   }
 }
