@@ -35,3 +35,23 @@ gen dir while the suite loaded: something deletes or rewrites that dir while ano
 
 - The race is named and fixed, with a test that fails before the fix.
 - 3 full `pnpm test` runs in a row show no `Cannot find module …/.mion/types/` error.
+
+## Plan: run leases for the genDir sweep (approved 2026-12-18, automatic mode)
+
+Investigation (3 clean full runs, write/delete logs on the plugin and the sweep):
+
+- One writer per genDir inside a run: the project's own plugin. Its regenerates only add modules, never prune live ones.
+- `packages/core/src/errors.ts` is transformed once per project, in that project's own vite server and module graph,
+  so no project can get another's import path.
+- The deleter is `scripts/lib/vitest-clean-gendir.ts`: every `vitest run` ends by sweeping every `.mion` under the
+  repo root (root config) and its projects, including genDirs a second vitest process in the same checkout is still
+  reading. Reproduced: sweeping during `vitest run --project drizzle-example-app` gives the exact
+  `Cannot find module '../../private-drizzle-example-app/.mion/types/fGyS_gUCfYGS.js'` error.
+
+Fix:
+
+- Each vitest process leaves a lease (`node_modules/.cache/mion-vitest-runs/<pid>`) at globalSetup.
+- Teardown drops its own lease, then sweeps only when no other live process holds one. Dead leases are removed.
+  The last run to finish sweeps; a lost race leaves gitignored files behind, never deletes live ones.
+- Test: a child process holding a lease keeps the genDir alive through another run's teardown; once it exits the
+  sweep runs. Fails before the fix.

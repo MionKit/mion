@@ -1,4 +1,5 @@
 import {defineConfig} from 'vitest/config';
+import {genDirSweep} from './scripts/lib/vitest-clean-gendir.ts';
 
 // Root vitest config — the 6 runtypes projects + the 19 mion-side projects run from
 // one root, and this list is the SINGLE SOURCE OF TRUTH for which projects exist:
@@ -81,7 +82,7 @@ export default defineConfig({
     // boots its runtypes resolver and writes its genDir even when none of its tests
     // run, and per-project teardowns only fire for projects that ran — while the
     // root project's globalSetup initializes on every run.
-    globalSetup: ['./scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
     // Coverage is a root-level (cross-project) concern. Vitest 4 removed
     // `coverage.all`; the report now defaults to covered files only, so the
     // explicit `include` below is what keeps whole-source coverage.

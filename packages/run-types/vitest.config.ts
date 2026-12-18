@@ -2,6 +2,7 @@ import {configDefaults, defineConfig} from 'vitest/config';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import runtypesPlugin from '@mionjs/devtools/runtypes/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PACKAGE_ROOT = resolve(HERE);
@@ -73,7 +74,7 @@ export default defineConfig({
     // project's root, which is exactly the plugin's `cwd` above). The old local
     // test/support/global-cleanup.ts resolved one directory short (test/.mion)
     // and so never actually removed the tree.
-    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

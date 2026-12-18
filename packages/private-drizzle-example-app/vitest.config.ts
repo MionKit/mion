@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 // The plugin resolves tableFromType / toDrizzle markers and gives the routes their build-time validators.
 export default defineConfig({
@@ -17,7 +18,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/**/*.spec.ts', 'test/**/*.test.ts'],
-    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
     // heavy: the cost test compiles whole programs
     testTimeout: 120_000,
     hookTimeout: 60_000,

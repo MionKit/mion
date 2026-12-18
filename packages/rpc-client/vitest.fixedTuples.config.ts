@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 // vitest.config.ts's params wire suite with client and server built with fixedTuples on, in their own program and genDir.
 export default defineConfig({
@@ -20,7 +21,7 @@ export default defineConfig({
     environment: 'node',
     include: ['test/tupleWire.spec.ts'],
     provide: {fixedTuples: true},
-    globalSetup: ['./globalSetup.fixedTuples.ts', '../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: ['./globalSetup.fixedTuples.ts', genDirSweep()],
     maxWorkers: 1,
     testTimeout: 30000,
   },

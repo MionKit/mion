@@ -39,7 +39,7 @@ const MION_PROGRAM = [
 // Modules that reach outside the graph on purpose, and what they reach: keyed instead of blocking the file.
 // A key ending in `/` covers its whole directory.
 export const DECLARED = {
-  // Teardown only: deletes the genDirs after the whole run.
+  // Deletes the genDirs after the whole run; its run leases are state, not input.
   'scripts/lib/vitest-clean-gendir.ts': [],
   'packages/run-types/test/types/compileHarness.ts': RUN_TYPES_PROGRAM,
   'packages/run-types/test/types/builderCostHarness.ts': RUN_TYPES_PROGRAM,

@@ -2,6 +2,7 @@ import {defineConfig} from 'vitest/config';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import runtypesPlugin from '@mionjs/devtools/runtypes/vite';
+import {genDirSweep} from '../../../../scripts/lib/vitest-clean-gendir.ts';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PACKAGE_ROOT = resolve(HERE, '../..');
@@ -36,7 +37,7 @@ export default defineConfig({
     environment: 'node',
     include: ['*.test.ts'],
     // teardown-only: removes this project's .mion genDir after the run
-    globalSetup: ['../../../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
     testTimeout: 30000,
   },
 });

@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 // vitest.config.ts's sources and test server with `client: {routes: 'bundle'}`, in their own program and genDir; the server
 // runs in its own process (test/lib/laneServer.ts) so it is the one this program compiled.
@@ -21,7 +22,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/bundled/**/*.spec.ts'],
-    globalSetup: ['./test/lib/laneServer.ts', '../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: ['./test/lib/laneServer.ts', genDirSweep()],
     maxWorkers: 1,
   },
 });

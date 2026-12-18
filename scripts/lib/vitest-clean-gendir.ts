@@ -14,10 +14,13 @@
 // genDirs that project INITIALIZATION creates for projects that never run a test
 // (their own teardowns don't fire).
 //
-// Safe to reference from any project: vitest runs ALL projects' teardowns after
-// the WHOLE multi-project run, so no still-running suite can be using a dir.
+// Vitest runs every project's teardown after the whole run, but a SECOND vitest
+// process in the same checkout (a filtered run beside a full one) still reads its
+// genDirs then: each process holds a lease, and only the last one alive sweeps.
+import {mkdirSync, writeFileSync} from 'node:fs';
 import {readdir, rm} from 'node:fs/promises';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import type {TestProject} from 'vitest/node';
 
 // Never recurse into these: huge trees (node_modules, .git, third_party), build
@@ -35,7 +38,7 @@ const MAX_DEPTH = 5;
 // Per-target `.mion-<target>` dirs are RunTypes-only and go wholesale.
 export const RUNTYPES_HALVES = ['types', 'rpc', 'api', 'README.md'];
 
-async function removeGenDirs(dir: string, depth: number): Promise<void> {
+async function removeGenDirs(dir: string, depth: number, otherRunStarted: () => Promise<boolean>): Promise<void> {
   let entries;
   try {
     entries = await readdir(dir, {withFileTypes: true});
@@ -47,6 +50,7 @@ async function removeGenDirs(dir: string, depth: number): Promise<void> {
   await Promise.all(
     entries.map(async (entry) => {
       if (!entry.isDirectory()) return; // symlinks are not followed
+      if ((entry.name === '.mion' || entry.name.startsWith('.mion-')) && (await otherRunStarted())) return;
       if (entry.name === '.mion') {
         await Promise.all(RUNTYPES_HALVES.map((half) => rm(join(dir, entry.name, half), {recursive: true, force: true})));
         return;
@@ -56,12 +60,61 @@ async function removeGenDirs(dir: string, depth: number): Promise<void> {
         return;
       }
       if (SKIP_DIRS.has(entry.name) || depth >= MAX_DEPTH) return;
-      await removeGenDirs(join(dir, entry.name), depth + 1);
+      await removeGenDirs(join(dir, entry.name), depth + 1, otherRunStarted);
     })
   );
 }
 
-export default function cleanRunTypesGenDirs(project: TestProject): () => Promise<void> {
-  const root = project.config.root;
-  return () => removeGenDirs(root, 0);
+const SELF = fileURLToPath(import.meta.url);
+// Shared by every vitest process in this checkout; node_modules is never swept.
+const RUN_LEASES = join(SELF, '../../../node_modules/.cache/mion-vitest-runs');
+
+// Sync, so a config takes it while loading: project servers write their genDirs before any globalSetup runs.
+export function holdRunLease(leases: string): void {
+  mkdirSync(leases, {recursive: true});
+  writeFileSync(join(leases, String(process.pid)), '');
 }
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+async function otherRunIsLive(leases: string): Promise<boolean> {
+  const names = await readdir(leases).catch(() => [] as string[]);
+  const live = await Promise.all(
+    names.map(async (name) => {
+      if (name === String(process.pid)) return false;
+      if (isAlive(Number(name))) return true;
+      await rm(join(leases, name), {force: true});
+      return false;
+    })
+  );
+  return live.includes(true);
+}
+
+export function genDirCleanup(leases: string): (project: TestProject) => Promise<() => Promise<void>> {
+  return async (project) => {
+    holdRunLease(leases);
+    const root = project.config.root;
+    return async () => {
+      // Dropped first, so of two runs ending together at least the later one sweeps.
+      await rm(join(leases, String(process.pid)), {force: true});
+      // Checked again before each genDir: a run starting mid-walk is already writing its own.
+      const otherRunStarted = () => otherRunIsLive(leases);
+      if (!(await otherRunStarted())) await removeGenDirs(root, 0, otherRunStarted);
+    };
+  };
+}
+
+// The globalSetup entry for a vitest config: takes this process's lease now and returns this file's path.
+export function genDirSweep(): string {
+  holdRunLease(RUN_LEASES);
+  return SELF;
+}
+
+export default genDirCleanup(RUN_LEASES);
