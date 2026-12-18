@@ -1,9 +1,10 @@
-// Phase 2 — the THIRD giant switch: a seeded, recursive generator of random
-// TypeScript types, deliberately spanning the WIDEST shape space we can throw at
-// the pipeline. Where Phase 1 fuzzes VALUES against fixed types, this fuzzes the
-// TYPES themselves: each generated type becomes a real declaration with one
-// createX<T>() / getRunTypeId<T>() call site per family, and the whole Go
-// resolver → plugin → runtime pipeline must handle it without crashing.
+// Phase 2 — the third generator (after the mock and invalid-value visitors): a
+// seeded, recursive generator of random TypeScript types, deliberately spanning
+// the WIDEST shape space we can throw at the pipeline. Where Phase 1 fuzzes
+// VALUES against fixed types, this fuzzes the TYPES themselves: each generated
+// type becomes a real declaration with one createX<T>() / getRunTypeId<T>()
+// call site per family, and the whole Go resolver → plugin → runtime pipeline
+// must handle it without crashing.
 //
 // The space is intentionally adversarial — not just clean DTOs:
 //   - scalars + literals + `Date` / `RegExp` / `bigint`,
