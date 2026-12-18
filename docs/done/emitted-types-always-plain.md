@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-18
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-18
 
 medium: one PR in the Go resolver (type printer, target profile, type module builder) plus tests and todo text.
 It removes an option and adds nothing. Generated output stays byte-identical.
+
+Final: as sized.
 
 ## Problem
 
@@ -129,7 +132,22 @@ None found. Checked:
 3. The todos that describe the bare option or tie the plain print to the registry entry are updated: the visitor
    printer part, the type module naming part, and the typed `TF.Email` test values todo.
 
-## Tests
+## Plan amendments (approved 2026-12-18)
+
+Plan review asked for these; they shipped:
+
+- **No format imports from the type module printer.** With plain printing nothing on the data-only path sets an
+  import need (only the brand and wrapper steps do), so `TypeModuleText` returns just the text. The type module
+  builder's two `FormatImports` assignments and the `W_ = T_` check on them went. The `FormatImports` field stays:
+  registered classes set it.
+- **One native class switch.** `nativeClassBase` spells a native class and names the wrapper a Map / Set may take.
+  `nativeClassText` wraps that through the shared collection step for the declaration and source printers. The
+  data-only printer's class case calls the base; its array and object cases call `typeprint.ArrayText` /
+  `typeprint.ObjectText` directly.
+- **Registry `why` keeps only what scriptc does.** The sentence tying plain `T_` modules to the entry went.
+- **The plain printer test file is `printdecl_plain_test.go`.**
+- **Umbrella text too.** The visitor umbrella's variant example and owner decision named bare printing: updated.
+
 
 All Go unit tests. No marker API change, so the paired `getRunTypeId` call shapes do not apply.
 

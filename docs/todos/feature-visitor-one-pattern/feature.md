@@ -128,7 +128,7 @@ Each part's todo holds its plan. Shared by every part:
 - Every walk enters a node through a shared front door that resolves refs and guards cycles:
   `typefunctions.Walker` for code families, `typeprint.Print` for printers (its hooks stay, the 35-method
   `Generator` becomes one switch method per printer), one small `reflection` helper for checks (added in part 2).
-- A variant of the same output (strict, bare, fixed tuples) is an option field read inside a `case`. A different
+- A variant of the same output (strict, fixed tuples) is an option field read inside a `case`. A different
   output is its own walk. Never a type test on the emitter, never a second kind dispatch before the switch.
 
 ### Owner decisions (planning, 2026-12-17)
@@ -145,7 +145,8 @@ Each part's todo holds its plan. Shared by every part:
 - Every check walk that can cycle enters through `reflection.CheckWalk` (F2, plan review 2026-12-18): baseShapeKey,
   the circular skeleton edges, the eager tuple walk (one per tuple side), part 6's record alias walk.
   `jsonKindsVisitor` is the exception: no guard; recursion ends in `unionKindsInProgress`.
-- Bare printing is an option field, not its own printer.
+- Bare printing is an option field, not its own printer. Moot since `T_<id>` modules print plain always: one form,
+  no option.
 - A helper that looks at one node and never visits children: if its fallback gives an answer for kinds it never
   names, it lists every kind (shared `case` lines, `KindRef`, then the panic) and keeps its name. A plain "is it one
   of these few kinds?" yes/no stays as it is.
