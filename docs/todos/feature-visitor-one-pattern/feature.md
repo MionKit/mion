@@ -142,8 +142,9 @@ Each part's todo holds its plan. Shared by every part:
 - Root-only families (classSerializerReg, jsonSchema) visit no nodes: a named exception, no switch.
 - TS walks keep today's runtime fallback in their `default: { kind satisfies never; ... }`. Throwing instead is
   its own guidelines todo.
-- Check walks that do not fit `reflection.CheckWalk` (jsonKinds, the circular skeleton child walk, baseShapeKey)
-  keep their own guard. Moving them onto the shared pattern is its own guidelines todo.
+- Every check walk that can cycle enters through `reflection.CheckWalk` (F2, plan review 2026-12-18): baseShapeKey,
+  the circular skeleton edges, the eager tuple walk (one per tuple side), part 6's record alias walk.
+  `jsonKindsVisitor` is the exception: no guard; recursion ends in `unionKindsInProgress`.
 - Bare printing is an option field, not its own printer.
 - A helper that looks at one node and never visits children: if its fallback gives an answer for kinds it never
   names, it lists every kind (shared `case` lines, `KindRef`, then the panic) and keeps its name. A plain "is it one

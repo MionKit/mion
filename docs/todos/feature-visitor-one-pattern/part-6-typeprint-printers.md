@@ -115,8 +115,8 @@ reads `reflection.ValueNonData` (part 1's visitor, public entry unchanged).
   own printer, which wins? Answer: option field. The umbrella rule: "A variant of the same output (strict, bare,
   fixed tuples) is an option field read inside a `case`."
 - Other owner decisions this part applies: kinds with the same answer share one `case` line; a front-door
-  pre-answer may run before the switch; check walks that do not fit `reflection.CheckWalk` keep their own guard
-  (moving them is the own-guard check walks guidelines todo, not this umbrella).
+  pre-answer may run before the switch; every check walk that can cycle enters through `reflection.CheckWalk`
+  (umbrella follow-up F2, plan review 2026-12-18).
 - The umbrella: the front door for printers is `typeprint.Print`, "its hooks stay, the 35-method `Generator`
   becomes one switch method per printer"; "Done when: ... the `Generator` interface ... gone".
 - Root `AGENTS.md`: "A removed thing leaves NO trace": no comment, doc or spec line may name `typeprint.Generator`
@@ -150,11 +150,12 @@ reads `reflection.ValueNonData` (part 1's visitor, public entry unchanged).
   (`:329-344`) goes: `namingGen` gets an option field `onProperty func(*Walk, *RunType) (string, error)` read in
   its `KindProperty` case (the option-field pattern), so `PrintMember`'s tests pass a recorder instead of a second
   fake.
-- **`recordAliasWouldCycle` keeps its own guard.** On `reflection.CheckWalk[bool]` it would be `Known` = the root
-  check, `KeepSeen` true, `OnNil` / `OnReentry` false, except that `CheckWalk` never guards an ID-less node while
-  today's walk marks `seen[""]` and answers `false` for every later ID-less node. Changing that is a behavior
-  question, not a move, so it keeps its guard (owner decision for check walks that do not fit) and joins the
-  own-guard check walks guidelines todo's list (Docs).
+- **`recordAliasWouldCycle` enters through `reflection.CheckWalk[bool]`** (owner, F2 plan review 2026-12-18):
+  `Resolve` = `w.Deref`, `Known` = the root check, `KeepSeen` true, `OnNil` / `OnReentry` false: the eager tuple
+  walk's pattern (`convert/print.go`). `CheckWalk` never guards an ID-less node while today's walk marks
+  `seen[""]` and answers `false` for every later ID-less node: that behavior change gets its own commit and a
+  hand-built-graph test before the move. F2's probe saw no ID-less node reach this walk in any Go test or corpus
+  compile.
 - **Closures become methods**: the contract test that follows labels function declarations, so the record-alias
   walk becomes a small state struct with a front-door method and a visitor method.
 - **Rejected:** a bare printer of its own (owner decision); keeping the compile-time length pin (no table is
@@ -301,27 +302,25 @@ func (g *dataOnlyGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (st
 
 In `typeprint/shape.go`, `recordAliasWouldCycle` keeps its name and signature (caller `:195`).
 
-- Commit A (`refactor(typeprint): the record alias walk is a method`): lift the closure, body unchanged:
+- Commit A (`refactor(typeprint): the record alias walk never guards an ID-less node`): skip the seen set for
+  `node.ID == ""`, plus a test with two ID-less union arms, the second reaching the root.
+- Commit B (`refactor(typeprint): the record alias walk enters through CheckWalk`): lift the closure, if-chain
+  (`:224-242`) unchanged as the `Visitor`:
 
   ```go
   // recordCycleWalk asks whether a Record value reaches the printed root through eager positions.
   type recordCycleWalk struct {
   	w       *Walk
   	shapeOf ShapeFunc
-  	// seen keeps its own guard: it marks an ID-less node under "", which CheckWalk never guards.
-  	seen map[string]bool
+  	check   reflection.CheckWalk[bool]
   }
-
-  // visit is the front door: deref, nil, the root, then a node seen before.
-  func (walk *recordCycleWalk) visit(node *reflection.RunType) bool
   ```
 
-  `visit` holds today's `:213-223` and the if-chain (`:224-242`) as is.
-- Commit B (`refactor(typeprint): the record alias walk is one switch`): `visit` ends with
-  `return walk.recordAliasCycleVisitor(node)`, one `switch node.Kind`: `KindUnion` → each arm through
-  `walk.visit` (today's `:224-230`), `KindObjectLiteral` → the shape and the lone plain index value through
-  `walk.visit` (`:235-241`, comment kept), every other kind and `KindRef` (reached with a nil `Resolve`) in one
-  case → `false`; `panic("unreachable")` after.
+- Commit C (`refactor(typeprint): the record alias walk is one switch`): the `Visitor` becomes
+  `recordAliasCycleVisitor`, one `switch node.Kind`: `KindUnion` → each arm through `walk.check.Visit` (today's
+  `:224-230`), `KindObjectLiteral` → the shape and the lone plain index value through `walk.check.Visit`
+  (`:235-241`, comment kept), every other kind and `KindRef` (reached with a nil `Resolve`) in one case →
+  `false`; `panic("unreachable")` after.
 
 ### 6. Rename the printer types (`refactor: the ...Gen printers are ...Printer`)
 
@@ -442,8 +441,6 @@ No website page, no CHANGELOG entry (internal refactor, no output change).
   `TestWireTypeGens_PrintsOrRefusesEachKind` → `TestWireTypePrinters_PrintsOrRefusesEachKind`.
 - The visitor contract test feature: add `recordAliasCycleVisitor` to its "No row test today" list, and note that
   each printer's `PrintVisitor` (test fake `namingPrinter` included) needs a label naming its row test.
-- The own-guard check walks guidelines todo: add `recordAliasCycleVisitor` (`typeprint/shape.go`, seen set marks
-  ID-less nodes under `""`) to the walks it assesses.
 
 These may go stale once this part merges: the visitor rule in `ts-go-runtypes/AGENTS.md` (its front-door line
 naming `typeprint.Print`, its "copy one" tests) and the umbrella's "Done when" line on the `Generator` interface.
@@ -465,7 +462,6 @@ keeps running in the Go suite).
   `EmitContext` / `Walker`, emitter options, typed-wire walks: parts 3a-3c. TS walks: parts 5a, 5b.
 - Placeholders, `DeclRef`, `addTypeModules`, how a printer records its children, and the bare spelling itself: the
   type naming rework. This part moves its result, it changes none of it.
-- Moving `recordAliasCycleVisitor` onto `CheckWalk`: the own-guard check walks guidelines todo (owner decision).
 - `//mion:visitor` labels, the contract test, new row tests: the visitor contract test feature.
 - The switches listed in Problem under "Switches that stay as they are": they stay.
 
@@ -475,7 +471,7 @@ keeps running in the Go suite).
   `PrintVisitor`; `dispatch` keeps its range guard; `Walk.Printer` replaces `Walk.Gen`.
 - Each of the five printers has one `PrintVisitor`: one `switch` naming all 36 kinds, same-answer kinds on one
   `case` line, no `default`, `panic("unreachable")` after it, no kind methods left; bare stays an option field.
-- `recordAliasCycleVisitor` is one `switch` over every kind plus `KindRef`, behind its own front door method; no
+- `recordAliasCycleVisitor` is one `switch` over every kind plus `KindRef`, entered through `reflection.CheckWalk`; no
   closure walk left in `typeprint`.
 - `TestPrinters_PrintOrRefuseEachKind` and `TestWireTypeGens_PrintsOrRefusesEachKind` loop every kind below
   `NumKinds` with `TypeParameter` and `Infer` rows; every other row listed in Tests still runs; each break on
