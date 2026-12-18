@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+status: done
+final-size: complex
 created: 2026-12-17
 ---
 
@@ -17,6 +18,8 @@ the "Every part" rules and the "Owner decisions" live there).
 the lockstep train, `@mionjs/drizzle-orm` on the drizzle line, `@mionjs/examples`) plus one website page, two CI
 labels. No new abstraction. One bug fix (a recursive literal
 type overflows the stack in drizzle-orm), in its own commit; everything else keeps behavior.
+
+Final: `complex`, as planned (9 files, product code +216 net before review fixes).
 
 ## Problem
 
@@ -164,10 +167,11 @@ Same line parts 1 and 2 drew:
   `kindOf` (`mockInvalid.ts:20`) returns `RunTypeKindValue` instead of `number`; its other callers compare with
   `===` and keep compiling.
 - **drizzle-orm lists every kind locally.** `reflectedKinds` grows to all 37 entries in `RunTypeKind` order,
-  `as const satisfies typeof RunTypeKind` with `import type {RunTypeKind} from '@mionjs/run-types'` (type-only,
-  erased: the "no runtime import" rule holds). Probed with `tsc`: a wrong value, a missing key and an extra key all
-  fail typecheck. `type ReflectedKind = (typeof reflectedKinds)[keyof typeof reflectedKinds]`. The `KIND_*`
-  consts (`:26-29`) stay for the one-kind checks elsewhere in the file. `fromType.spec.ts:83-86` stays as is.
+  `as const satisfies typeof RunTypeKind` with `import type {RunTypeKind, RunTypeKindValue} from '@mionjs/run-types'`
+  (type-only, erased: the "no runtime import" rule holds). Probed with `tsc`: a wrong value, a missing key and an
+  extra key all fail typecheck, so the switch casts `kind` to `RunTypeKindValue` (no local copy of that type).
+  `KIND_LITERAL` and `KIND_TUPLE` stay for the one-kind checks elsewhere; `KIND_UNDEFINED` and
+  `KIND_OBJECT_LITERAL` go (unused once the switch names the kinds). `fromType.spec.ts:83-86` stays as is.
 - **The drizzle cycle guard is path-scoped, in a front door.** New `literalValue(node, where, onPath)`: a node already
   in `onPath` fails with `` `${where}: a recursive type has no literal spelling` `` (the Go refusal text part 4 uses,
   so one search finds both); else add it, call `literalValueVisitor(node, where, onPath)`, delete it, return the
@@ -229,10 +233,11 @@ Branch from `origin/main`. Commits in this order, Conventional, each green on
      group with the 16 formerly-defaulted kinds → `return typeofInverse(value);`,
      `default: { kind satisfies never; return typeofInverse(value); }`.
 5. **`literalValueVisitor` is one switch** (`refactor(drizzle-orm): literalValueVisitor lists every kind`):
-   - `reflectedKinds` with all 37 kinds, `satisfies typeof RunTypeKind`, the type import, `ReflectedKind`; reword
+   - `reflectedKinds` with all 37 kinds, `satisfies typeof RunTypeKind`, the type import; reword
      the comment `:17-19` in one line (local list, typecheck pins it to `RunTypeKind`).
-   - Body: `const kind = node.kind as ReflectedKind; switch (kind)`: `literal`, `undefined`, `tuple`,
-     `objectLiteral` with today's bodies; the other 33 kinds in one group → today's `fail(...)`;
+   - Body: `const kind = node.kind as RunTypeKindValue; switch (kind)`: `literal`, `undefined`, `tuple`,
+     `objectLiteral` with today's bodies; the other 33 kinds in one group → `return fail(...)` (eslint
+     `no-fallthrough` rejects a bare `fail(...)` before `default`);
      `default: { kind satisfies never; fail(...same...); }`.
 6. **The recursive literal fix**, failing test first, own commit
    (`fix(drizzle-orm): refuse a recursive literal type in tableFromType instead of overflowing the stack`):
