@@ -712,16 +712,21 @@ Built as planned, step by step; every byte gate empty on both tsconfigs, the rec
   folds say "the clone / compact wire printer".
 - The compact printer's refused case carries one comment ("the last five" collapse in the serializer): it had no
   comment on its method kinds before.
-- Product lines (non-test Go under `ts-go-runtypes/pkg`): +632 / −953, net −321.
+- Product lines (non-test Go under `ts-go-runtypes/pkg`): +651 / −972, net −321.
 - Breaks on purpose seen failing: `KindTemplateLiteral` dropped from `dataOnlyPrinter` and `KindRegexp` from the
   compact printer panic their row tests; `recordAliasCycleVisitor`'s `KindUnion` answering `false` fails
   `TestChain_RecursiveIndexPrintsTheLiteralSpelling`; `admitMember` keeping `KindIndexSignature` fails nothing, as
   the index branch above takes it.
+- Review fixes: the `Walk` field is unexported (`printer`, nothing outside `typeprint` reads it); printer
+  receivers are `printer`, not `g`; `recordCycleWalk.printWalk`, not `w`; the dispatch test is
+  `TestDispatch_EveryKindReachesThePrinter`; the switch and the rename to `recordAliasCycleVisitor` are two commits.
+- Review found a second out-of-enum panic (`recordAliasCycleVisitor`, Decisions) and asked for tests:
+  `TestRecordAliasCycleVisitor_EveryKindHasARow` (it surfaced nothing new) and `TestOutOfEnumKind_Panics`.
 
 ## Done when
 
 - `typeprint` has no `Generator`, `arm`, `arms`, length pins or `refuseKind`; `Printer` is the four hooks plus
-  `PrintVisitor`; `dispatch` keeps its range guard; `Walk.Printer` replaces `Walk.Gen`.
+  `PrintVisitor`; `dispatch` keeps its range guard; the unexported `Walk.printer` replaces `Walk.Gen`.
 - Each of the five printers has one `PrintVisitor`: one `switch` naming all 36 kinds, same-answer kinds on one
   `case` line, no `default`, `panic("unreachable")` after it, no kind methods left; `dataOnlyPrinter` stays plain
   with no option.
