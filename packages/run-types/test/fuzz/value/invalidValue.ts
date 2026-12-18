@@ -55,45 +55,36 @@ const sub = RunTypeSubKind;
 export function invalidValueVisitor(runType: RunType): InvalidValue {
   const k = runType.kind as RunTypeKindValue;
   switch (k) {
-    // No value is invalid for these — the validator is a no-op `() => true`.
-    case kind.any:
-    case kind.unknown:
-      return {value: FRESH_ALIEN(), proven: false};
     // `never` rejects everything, so any value is a valid invalid sample.
     case kind.never:
+    case kind.null:
+    case kind.undefined:
+    case kind.void:
       return {value: 0, proven: true};
     case kind.string:
     case kind.templateLiteral:
+    case kind.bigint:
       return {value: 123, proven: true};
     case kind.number:
       return {value: 'not-a-number', proven: true};
     case kind.boolean:
       return {value: 'not-a-boolean', proven: true};
-    case kind.bigint:
-      return {value: 123, proven: true};
     case kind.symbol:
       return {value: 'not-a-symbol', proven: true};
-    case kind.null:
-      return {value: 0, proven: true};
-    case kind.undefined:
-    case kind.void:
-      return {value: 0, proven: true};
     case kind.regexp:
       return {value: 'not-a-regexp', proven: true};
     case kind.object:
+    case kind.array:
+    case kind.tuple:
+    case kind.rest:
+    case kind.objectLiteral:
+    case kind.intersection:
+    case kind.indexSignature:
       return {value: 42, proven: true};
     case kind.literal:
       return invalidForLiteral(runType.literal);
     case kind.enum:
       return invalidForEnum(runType.values as unknown[] | undefined);
-    case kind.array:
-    case kind.tuple:
-    case kind.rest:
-      return {value: 42, proven: true};
-    case kind.objectLiteral:
-    case kind.intersection:
-    case kind.indexSignature:
-      return {value: 42, proven: true};
     case kind.class:
       return invalidForClass(runType.subKind as number | undefined);
     // Single-child wrappers: invalid means an invalid child.
@@ -102,10 +93,12 @@ export function invalidValueVisitor(runType: RunType): InvalidValue {
     case kind.parameter:
     case kind.tupleMember:
       return runType.child ? invalidValueVisitor(runType.child) : {value: FRESH_ALIEN(), proven: false};
+    // No value is invalid for any/unknown: the validator is a no-op `() => true`.
     // Cannot prove a single value fails every union branch from here, so the
     // walker never targets a union; this path is only a best-effort fallback.
+    case kind.any:
+    case kind.unknown:
     case kind.union:
-      return {value: FRESH_ALIEN(), proven: false};
     case kind.method:
     case kind.function:
     case kind.promise:

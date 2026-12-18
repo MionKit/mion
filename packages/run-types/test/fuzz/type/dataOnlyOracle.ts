@@ -104,8 +104,8 @@ export function memberMismatchVisitor(
   const recurse = (typeChild: RunType | undefined, dataOnlyChild: RunType | undefined, childPath: string) =>
     typeChild && dataOnlyChild ? memberMismatchVisitor(typeChild, dataOnlyChild, resolve, childPath, depth + 1, seen) : [];
 
-  const k = typeNode.kind as RunTypeKindValue;
-  switch (k) {
+  const kind = typeNode.kind as RunTypeKindValue;
+  switch (kind) {
     case RunTypeKind.objectLiteral:
       return objectMismatches(typeNode, dataOnlyNode, resolve, path, recurse);
     case RunTypeKind.class:
@@ -159,7 +159,7 @@ export function memberMismatchVisitor(
     case RunTypeKind.ref:
       return [];
     default: {
-      k satisfies never;
+      kind satisfies never;
       return [];
     }
   }
@@ -214,19 +214,22 @@ export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
     const visitSlots = (slots: Slot[]) => {
       for (const [slot, slotPath] of slots) heldNonDataGapVisitor(slot, slotPath);
     };
-    const k = node.kind as RunTypeKindValue;
-    switch (k) {
+    const heldInObject = () => {
+      const {named, indexes} = keptMembers(node, resolve, false);
+      for (const [name, member] of named) held(member.child, `${path}.${name}`);
+      for (const index of indexes) held(index.child, `${path}[key]`);
+    };
+    const kind = node.kind as RunTypeKindValue;
+    switch (kind) {
       case RunTypeKind.union:
         for (const [position, arm] of (node.children ?? []).entries()) held(arm, `${path}|${position}`);
         return;
       case RunTypeKind.objectLiteral:
-        return heldInObject(node, resolve, path, held);
+        return heldInObject();
       case RunTypeKind.class:
-        return node.subKind === RunTypeSubKind.none
-          ? heldInObject(node, resolve, path, held)
-          : visitSlots(entrySlots(node, resolve, path));
+        return node.subKind === RunTypeSubKind.none ? heldInObject() : visitSlots(entrySlots(node, resolve, path));
       case RunTypeKind.array:
-        return visitSlots(arraySlots(node, path));
+        return visitSlots([[node.child, `${path}[]`]]);
       case RunTypeKind.tuple:
         return visitSlots(tupleSlots(node, resolve, path));
       case RunTypeKind.never:
@@ -263,24 +266,13 @@ export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
       case RunTypeKind.ref:
         return;
       default: {
-        k satisfies never;
+        kind satisfies never;
         return;
       }
     }
   };
   heldNonDataGapVisitor(type, '$');
   return gaps;
-}
-
-function heldInObject(
-  node: RunType,
-  resolve: Resolve,
-  path: string,
-  held: (child: RunType | undefined, childPath: string) => void
-) {
-  const {named, indexes} = keptMembers(node, resolve, false);
-  for (const [name, member] of named) held(member.child, `${path}.${name}`);
-  for (const index of indexes) held(index.child, `${path}[key]`);
 }
 
 /** The Go side's reflection.ValueNonData != Data: a value every family drops, read from its `notSupported` leaves. **/
@@ -290,8 +282,8 @@ function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack 
   if (node.notSupported) return true;
   onStack.add(node);
   try {
-    const k = node.kind as RunTypeKindValue;
-    switch (k) {
+    const kind = node.kind as RunTypeKindValue;
+    switch (kind) {
       case RunTypeKind.union:
         return (
           (node.children ?? []).length > 0 && (node.children ?? []).every((arm) => holdsNoDataVisitor(arm, resolve, onStack))
@@ -302,7 +294,7 @@ function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack 
         if (node.subKind === RunTypeSubKind.none) return objectHoldsNoData(node, resolve, onStack);
         return slotHoldsNoData(entrySlots(node, resolve, ''), resolve, onStack);
       case RunTypeKind.array:
-        return slotHoldsNoData(arraySlots(node, ''), resolve, onStack);
+        return slotHoldsNoData([[node.child, '[]']], resolve, onStack);
       case RunTypeKind.tuple:
         return slotHoldsNoData(tupleSlots(node, resolve, ''), resolve, onStack);
       case RunTypeKind.never:
@@ -339,7 +331,7 @@ function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack 
       case RunTypeKind.ref:
         return false;
       default: {
-        k satisfies never;
+        kind satisfies never;
         return false;
       }
     }
@@ -372,10 +364,6 @@ function slotHoldsNoData(slots: Slot[], resolve: Resolve, onStack: Set<RunType>)
 
 /** A value slot of an array, tuple, Map or Set, with its path. **/
 type Slot = [RunType | undefined, string];
-
-function arraySlots(node: RunType, path: string): Slot[] {
-  return [[node.child, `${path}[]`]];
-}
 
 function tupleSlots(node: RunType, resolve: Resolve, path: string): Slot[] {
   return (node.children ?? []).map((member, position) => [deref(member, resolve)?.child, `${path}[${position}]`]);

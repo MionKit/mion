@@ -102,9 +102,6 @@ function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknow
       return cloneShapedObject(node, value, true, table);
     }
 
-    case kind.regexp:
-      return value; // not data — shared by reference like a function
-
     case kind.array: {
       if (!node.child) return (value as unknown[]).slice();
       const elemType = node.child;
@@ -130,7 +127,7 @@ function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknow
 
     // Immutable kinds (primitives, enums, literals, template literals,
     // bigint, null/undefined/void/never) and opaque kinds (any/unknown/bare
-    // object, symbol, function kinds, promise) — shared by reference.
+    // object, symbol, function kinds, promise, regexp) — shared by reference.
     case kind.never:
     case kind.any:
     case kind.unknown:
@@ -143,6 +140,7 @@ function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknow
     case kind.bigint:
     case kind.null:
     case kind.undefined:
+    case kind.regexp:
     case kind.literal:
     case kind.templateLiteral:
     case kind.method:
