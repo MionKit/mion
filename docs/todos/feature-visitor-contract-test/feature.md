@@ -30,8 +30,8 @@ Known bugs the new tests will hit (more may surface; each gets fixed in the part
 - `convert/canonical.go` picks child slots by hand and skips `TypeArguments`, `Extends`, `Implements`,
   `SafeUnionChildren`, `UnionDiscriminators` (check whether on purpose).
 - `apitypes/ids.go:52` has no cycle guard.
-- No row test today: the noop / compat / extra-proof checks, `acceptsNull`, `jsonStringifyLeaks`, `builderExpr`,
-  drizzle `literalText`, `RenderDocumentWire`, `uniqueKeyGen`. The 13 code families are covered only by
+- No row test today: the noop / compat / extra-proof checks, `acceptsNull`, `jsonStringifyLeaks`, `builderVisitor`,
+  `literalValueVisitor`, `docVisitor`, `uniqueKeyGen`. The 13 code families are covered only by
   `TestNonDataAgreement_RootThrowsWithItsOwnCode` (every kind at the root, checking only the error thrown).
 
 ## Direction
