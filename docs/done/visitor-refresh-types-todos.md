@@ -2,7 +2,8 @@
 type: docs
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-18
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-18
 
 `small`: docs only, one concern (todos under `docs/todos/` describing the printers as they were), a handful of
 lines in a few files, found by one search.
+
+Final size: `small`, as planned: three todos, five lines rewritten, docs only.
 
 ## Intent
 
@@ -74,3 +77,15 @@ this change touched, review its report against the code, and commit it as its ow
 - F5's line in the visitor one-pattern umbrella (moved to `docs/done/` by part 6) is ticked `done (#PR)`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file
   (none expected), each committed on its own.
+
+## Plan: refresh the three todos (approved 2026-12-18, orchestrator brief)
+
+- `feature-generated-code-ast/part-8-type-module-names.md`: its two Context lines on the printer shape become one
+  line saying the printers are `typeprint.Printer`s and the plan must be re-checked against `Printer` +
+  `PrintVisitor`.
+- `feature-generated-code-ast/feature.md`: the visitor overlap line names `typeprint.Printer` (one `PrintVisitor`
+  switch each) and asks to re-check the plan against it.
+- `feature-scriptc-typed-generated-code/feature.md`: "one method per kind (`typeprint.Generator`)" becomes "one
+  `PrintVisitor` switch over every kind (`typeprint.Printer`)"; the coverage test example becomes
+  `TestWireTypePrinters_PrintsOrRefusesEachKind`.
+- The search regex gains `TypeGens?(\b|_)`, so test names like `TestWireTypeGens_` are found.
