@@ -540,50 +540,56 @@ func (ctx *printContext) eagerTupleCycleDiag(root *reflection.RunType, decl *dec
 // changes identity and will not convert back. The type form carries it fine, `type Pair = [number,
 // Pair]` being an ordinary deferred alias.
 func (ctx *printContext) selfLandsInEagerTupleSlot(root *reflection.RunType) bool {
-	seen := map[string]bool{}
-	var walk func(node *reflection.RunType, crossedTuple bool) bool
-	walk = func(node *reflection.RunType, crossedTuple bool) bool {
-		node = ctx.walk.Deref(node)
-		if node == nil {
-			return false
-		}
-		if node.ID == ctx.walk.RootID && crossedTuple {
-			return true
-		}
-		// The key carries the flag: a node first reached outside a tuple slot must stay walkable inside one.
-		key := node.ID
-		if crossedTuple {
-			key += "!"
-		}
-		if seen[key] {
-			return false
-		}
-		seen[key] = true
-		found := false
-		ctx.unionArms(node, func(arm *reflection.RunType) {
-			if !found {
-				found = walk(arm, crossedTuple)
-			}
-		})
-		if found || node.Kind != reflection.KindTuple {
-			return found
-		}
-		shape, ok := typeprint.TupleMembers(ctx.walk, node)
-		if !ok {
-			return false
-		}
-		slots := append(append([]*reflection.RunType{}, shape.Required...), shape.Optional...)
-		if shape.Rest != nil {
-			slots = append(slots, shape.Rest)
-		}
-		for _, slot := range slots {
-			if walk(slot, true) {
-				return true
-			}
-		}
+	walk := &eagerTupleWalk{ctx: ctx, seen: map[string]bool{}}
+	return walk.visit(root, false)
+}
+
+// eagerTupleWalk carries selfLandsInEagerTupleSlot's seen set.
+type eagerTupleWalk struct {
+	ctx  *printContext
+	seen map[string]bool
+}
+
+func (walk *eagerTupleWalk) visit(node *reflection.RunType, crossedTuple bool) bool {
+	node = walk.ctx.walk.Deref(node)
+	if node == nil {
 		return false
 	}
-	return walk(root, false)
+	if node.ID == walk.ctx.walk.RootID && crossedTuple {
+		return true
+	}
+	// The key carries the flag: a node first reached outside a tuple slot must stay walkable inside one.
+	key := node.ID
+	if crossedTuple {
+		key += "!"
+	}
+	if walk.seen[key] {
+		return false
+	}
+	walk.seen[key] = true
+	found := false
+	walk.ctx.unionArms(node, func(arm *reflection.RunType) {
+		if !found {
+			found = walk.visit(arm, crossedTuple)
+		}
+	})
+	if found || node.Kind != reflection.KindTuple {
+		return found
+	}
+	shape, ok := typeprint.TupleMembers(walk.ctx.walk, node)
+	if !ok {
+		return false
+	}
+	slots := append(append([]*reflection.RunType{}, shape.Required...), shape.Optional...)
+	if shape.Rest != nil {
+		slots = append(slots, shape.Rest)
+	}
+	for _, slot := range slots {
+		if walk.visit(slot, true) {
+			return true
+		}
+	}
+	return false
 }
 
 // liveSymbolName resolves the source-level name a node's live symbol is spelled with and checks it
