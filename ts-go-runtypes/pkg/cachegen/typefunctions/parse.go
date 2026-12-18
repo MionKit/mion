@@ -67,11 +67,6 @@ func (ParseEmitter) Finalize(raw string) (string, bool) {
 
 func (ParseEmitter) ReturnName() string { return "v" }
 
-// typedWire reports a typed-input parse, which takes the typed-wire walk and applies its own post-checks.
-func (emitter ParseEmitter) typedWire(ctx *EmitContext) bool {
-	return !emitter.baseOnly && ctx.TypedInput() && emitter.strategy != parseStrategyMutate
-}
-
 // childCompiler compiles a child: through the walker, or inline through the base walk when baseOnly.
 func (emitter ParseEmitter) childCompiler() parseChildCompiler {
 	if emitter.baseOnly {
@@ -82,7 +77,7 @@ func (emitter ParseEmitter) childCompiler() parseChildCompiler {
 
 // EmitConstraints appends the node's format, contains, patternProperties and propertyNames checks to base.
 func (emitter ParseEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
-	if rt == nil || emitter.typedWire(ctx) {
+	if rt == nil {
 		return base
 	}
 	return applyParsePostConstraints(rt, ctx, base)
@@ -237,9 +232,6 @@ func throwBadKeyAt(keyType *reflection.RunType, accessor string) string {
 func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
-	}
-	if emitter.typedWire(ctx) {
-		return emitTypedWireParse(rt, ctx)
 	}
 	v := ctx.Vλl
 	switch rt.Kind {
