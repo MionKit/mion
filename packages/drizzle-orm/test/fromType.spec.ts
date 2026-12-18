@@ -260,7 +260,7 @@ describe('buildRtTableFromGraph', () => {
   it('names a version mismatch for a kind it does not list', () => {
     const graph = tableNode('t', {c: colNode('varchar', {length: {id: id(), kind: 999}})});
     expect(() => buildRtTableFromGraph(graph, makeFake().buildTable)).toThrowError(
-      /unknown kind 999.*update @mionjs\/drizzle-orm to match @mionjs\/run-types/
+      /unknown kind 999, align @mionjs\/drizzle-orm with @mionjs\/run-types and @mionjs\/devtools/
     );
   });
 
