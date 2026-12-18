@@ -15,7 +15,7 @@ type CompactWireTypeGen struct {
 	emit    *EmitContext
 }
 
-var _ typeprint.Generator = (*CompactWireTypeGen)(nil)
+var _ typeprint.Printer = (*CompactWireTypeGen)(nil)
 
 // NewCompactWireTypeGen reads the same render options as the compact encoder.
 func NewCompactWireTypeGen(resolve func(id string) *reflection.RunType, opts RenderOpts) *CompactWireTypeGen {

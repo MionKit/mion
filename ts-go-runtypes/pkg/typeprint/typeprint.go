@@ -9,8 +9,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// Generator spells one output form. A generator missing a kind method does not compile.
-type Generator interface {
+// Printer spells one output form. A printer missing a kind method does not compile.
+type Printer interface {
 	// Reference answers a node that prints as a name, placeholder or self reference instead of its structure.
 	Reference(w *Walk, n *reflection.RunType) (text string, isRef bool, err error)
 	// BackEdge answers a node already on the walk path that Reference did not close.
@@ -53,46 +53,46 @@ type Generator interface {
 	CallSignature(w *Walk, n *reflection.RunType) (string, error)
 }
 
-type arm func(Generator, *Walk, *reflection.RunType) (string, error)
+type arm func(Printer, *Walk, *reflection.RunType) (string, error)
 
 // arms is positional in kind order, so a missing entry shortens it and fails the length pins below.
 var arms = [...]arm{
-	Generator.Never,             // KindNever
-	Generator.Any,               // KindAny
-	Generator.Unknown,           // KindUnknown
-	Generator.Void,              // KindVoid
-	Generator.Object,            // KindObject
-	Generator.String,            // KindString
-	Generator.Number,            // KindNumber
-	Generator.Boolean,           // KindBoolean
-	Generator.Symbol,            // KindSymbol
-	Generator.BigInt,            // KindBigInt
-	Generator.Null,              // KindNull
-	Generator.Undefined,         // KindUndefined
-	Generator.Regexp,            // KindRegexp
-	Generator.Literal,           // KindLiteral
-	Generator.TemplateLiteral,   // KindTemplateLiteral
-	Generator.Property,          // KindProperty
-	Generator.Method,            // KindMethod
-	Generator.Function,          // KindFunction
-	Generator.Parameter,         // KindParameter
-	Generator.Promise,           // KindPromise
-	Generator.Class,             // KindClass
-	refuseKind,                  // KindTypeParameter
-	Generator.Enum,              // KindEnum
-	Generator.Union,             // KindUnion
-	refuseKind,                  // KindIntersection
-	Generator.Array,             // KindArray
-	Generator.Tuple,             // KindTuple
-	Generator.TupleMember,       // KindTupleMember
-	refuseKind,                  // KindEnumMember
-	refuseKind,                  // KindRest
-	Generator.ObjectLiteral,     // KindObjectLiteral
-	Generator.IndexSignature,    // KindIndexSignature
-	Generator.PropertySignature, // KindPropertySignature
-	Generator.MethodSignature,   // KindMethodSignature
-	refuseKind,                  // KindInfer
-	Generator.CallSignature,     // KindCallSignature
+	Printer.Never,             // KindNever
+	Printer.Any,               // KindAny
+	Printer.Unknown,           // KindUnknown
+	Printer.Void,              // KindVoid
+	Printer.Object,            // KindObject
+	Printer.String,            // KindString
+	Printer.Number,            // KindNumber
+	Printer.Boolean,           // KindBoolean
+	Printer.Symbol,            // KindSymbol
+	Printer.BigInt,            // KindBigInt
+	Printer.Null,              // KindNull
+	Printer.Undefined,         // KindUndefined
+	Printer.Regexp,            // KindRegexp
+	Printer.Literal,           // KindLiteral
+	Printer.TemplateLiteral,   // KindTemplateLiteral
+	Printer.Property,          // KindProperty
+	Printer.Method,            // KindMethod
+	Printer.Function,          // KindFunction
+	Printer.Parameter,         // KindParameter
+	Printer.Promise,           // KindPromise
+	Printer.Class,             // KindClass
+	refuseKind,                // KindTypeParameter
+	Printer.Enum,              // KindEnum
+	Printer.Union,             // KindUnion
+	refuseKind,                // KindIntersection
+	Printer.Array,             // KindArray
+	Printer.Tuple,             // KindTuple
+	Printer.TupleMember,       // KindTupleMember
+	refuseKind,                // KindEnumMember
+	refuseKind,                // KindRest
+	Printer.ObjectLiteral,     // KindObjectLiteral
+	Printer.IndexSignature,    // KindIndexSignature
+	Printer.PropertySignature, // KindPropertySignature
+	Printer.MethodSignature,   // KindMethodSignature
+	refuseKind,                // KindInfer
+	Printer.CallSignature,     // KindCallSignature
 }
 
 // A kind added to reflection without a table entry, a dropped entry, or an extra one fails to build.
@@ -102,7 +102,7 @@ var (
 )
 
 // refuseKind answers the kinds the serializer collapses before a printer sees them.
-func refuseKind(_ Generator, _ *Walk, n *reflection.RunType) (string, error) {
+func refuseKind(_ Printer, _ *Walk, n *reflection.RunType) (string, error) {
 	return "", Unsupported(n)
 }
 
@@ -122,7 +122,7 @@ func Unsupported(n *reflection.RunType) error {
 
 // Walk is one print's state: the graph, the generator and the path guarding cycles.
 type Walk struct {
-	Gen     Generator
+	Printer Printer
 	Resolve func(id string) *reflection.RunType
 	// RootID is the printed root's id, where self references close.
 	RootID string
@@ -133,9 +133,9 @@ type Walk struct {
 	memberAt   int
 }
 
-// NewWalk starts a walk over resolve for gen.
-func NewWalk(gen Generator, resolve func(id string) *reflection.RunType, rootID string) *Walk {
-	return &Walk{Gen: gen, Resolve: resolve, RootID: rootID}
+// NewWalk starts a walk over resolve for printer.
+func NewWalk(printer Printer, resolve func(id string) *reflection.RunType, rootID string) *Walk {
+	return &Walk{Printer: printer, Resolve: resolve, RootID: rootID}
 }
 
 // Deref follows a `{kind:-1, id}` ref sentinel to its canonical node.
@@ -178,24 +178,24 @@ func Print(w *Walk, n *reflection.RunType) (string, error) {
 	}
 	// A type is never its container's member, so a member kind reached here refuses.
 	defer w.inMember(nil, 0)()
-	if text, isRef, err := w.Gen.Reference(w, n); isRef || err != nil {
+	if text, isRef, err := w.Printer.Reference(w, n); isRef || err != nil {
 		return text, err
 	}
 	leave, entered := w.Enter(n)
 	if !entered {
-		return w.Gen.BackEdge(w, n)
+		return w.Printer.BackEdge(w, n)
 	}
 	defer leave()
 	text, err := printCore(w, n)
 	if err != nil {
 		return "", err
 	}
-	return w.Gen.Meta(w, n, text)
+	return w.Printer.Meta(w, n, text)
 }
 
 // printCore renders n's format or kind spelling, without reference, cycle guard or metadata.
 func printCore(w *Walk, n *reflection.RunType) (string, error) {
-	if text, isFormat, err := w.Gen.Format(w, n); isFormat || err != nil {
+	if text, isFormat, err := w.Printer.Format(w, n); isFormat || err != nil {
 		return text, err
 	}
 	return dispatch(w, n)
@@ -206,7 +206,7 @@ func dispatch(w *Walk, n *reflection.RunType) (string, error) {
 	if n.Kind < 0 || int(n.Kind) >= len(arms) {
 		return "", Unsupported(n)
 	}
-	return arms[n.Kind](w.Gen, w, n)
+	return arms[n.Kind](w.Printer, w, n)
 }
 
 // PrintMember dispatches member, the index-th member of container, with Container and MemberIndex naming them.

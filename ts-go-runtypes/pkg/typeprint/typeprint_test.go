@@ -96,7 +96,7 @@ func TestPrintMember_NamesContainerAndIndex(t *testing.T) {
 	w := NewWalk(namingGen{}, nil, "")
 	var seen []string
 	gen := memberGen{seen: &seen}
-	w.Gen = gen
+	w.Printer = gen
 	if _, err := PrintMember(w, outer, 2, &reflection.RunType{Kind: reflection.KindProperty, Name: "first"}); err != nil {
 		t.Fatal(err)
 	}
