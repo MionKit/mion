@@ -268,7 +268,7 @@ func typedObjectRestoreArms(ctx *EmitContext, obj string, layout FlatLayout) (st
 		for i, member := range layout.ObjectMembers {
 			memberObj, bind := narrowObjectMember(ctx, obj, member, layout)
 			ctx.walker.pushStack(member.Resolved)
-			code := emitTypedWireRestore(member.Resolved, ctx, memberObj)
+			code := typedWireRestoreVisitor(member.Resolved, ctx, memberObj)
 			ctx.walker.popStack(RTCode{})
 			if code.Type == CodeNS {
 				return "", false
