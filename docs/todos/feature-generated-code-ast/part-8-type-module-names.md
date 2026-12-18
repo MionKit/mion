@@ -10,7 +10,7 @@ created: 2026-12-16
 
 ## Size
 
-complex: crosses the type printer, the data-only and wire generators and the resolver, and changes how a generator
+complex: crosses the type printer, the data-only and wire printers and the resolver, and changes how a printer
 reports its dependencies.
 
 ## Status
@@ -38,7 +38,7 @@ write it and record the dependency at that moment.
 Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
 
 - **Placeholder**: `typeprint.ModuleRef` (`typeprint/helpers.go:84`) returns `DeclRef(key)` (`:13`), the text
-  `\x00t:<id>\x00` (or `w:` / `c:`). The data-only generator (`convert/dataonlygen.go`) and the wire generators
+  `\x00t:<id>\x00` (or `w:` / `c:`). The data-only printer (`convert/dataonlyprinter.go`) and the wire printers
   (`cachegen/typefunctions/json_wire_type.go`, `json_compact_wire_type.go`) use it.
 - **Scan and replace**: `addTypeModules` (`compiler/resolver/typemodules.go:73`) reads the placeholders back with
   `DeclRefKeys` to queue child modules and fill import lists (`:226`, `:263`, `:291`, `:327`, and in
@@ -49,7 +49,7 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
   Printing the wire form with value names for its children and comparing gives the same answer with no rewrite.
 - **Plain types**: the data-only printer has one form, plain, with no option: its `Format` hook spells no brand,
   its `Meta` hook returns the base, and its array, object and class cases skip the `TF.Formatted*` wrapper
-  (`convert/dataonlygen.go`). Keep it that way.
+  (`convert/dataonlyprinter.go`). Keep it that way.
 - **Placeholders that stay**: `convert` source conversion and `compiler/apitypes/outside.go` choose the final name
   per output file (import aliases, `MakeUniqueName`), so the name really is not known at print time there.
   `DeclRef`, `ReplaceDeclRefs` and `DeclRefKeys` keep serving them.
@@ -76,7 +76,7 @@ None, because generated output and every user-facing behavior stay the same.
 
 ## Done when
 
-- The type module path writes no placeholder and runs no `DeclRefKeys` / `ReplaceDeclRefs`; each generator records
+- The type module path writes no placeholder and runs no `DeclRefKeys` / `ReplaceDeclRefs`; each printer records
   its children as it prints them.
 - The data-only printer stays plain, with no option.
 - Every type module is byte-identical, in every emit mode and target.

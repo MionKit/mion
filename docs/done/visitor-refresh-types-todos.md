@@ -52,7 +52,7 @@ Part 6 has merged (#842): the names to write are the ones it shipped.
 - Find every hit, excluding `docs/done/`:
 
   ```sh
-  rg -n "typeprint\.Generator|Generator interface|one method per kind|\barms\b|refuseKind|TypeGens?(\b|_)|TypeGen_|CloneWireTypeGen|CompactWireTypeGen|sourceTypeGen|declGen|dataOnlyGen|outputGen|namingGen|TestGenerators" docs/todos
+  rg -n "typeprint\.Generator|Generator interface|one method per kind|\barms\b|refuseKind|TypeGens?(\b|_)|TypeGen_|CloneWireTypeGen|CompactWireTypeGen|sourceTypeGen|declGen|dataOnlyGen|outputGen|namingGen|TestGenerators|dataonlygen|declgen|sourcegen|generators(_test)?\.go" docs/todos
   ```
 
   Read each hit in context: `arms` also means union arms, which stay.
@@ -72,7 +72,8 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## Done when
 
-- The search above, run over `docs/todos/`, finds no old printer name; every remaining `arms` hit means union arms.
+- The search above, run over `docs/todos/`, finds no old printer name; every remaining `arms` hit means union or switch
+  arms, not the printers' table.
 - Each touched todo names the printers as part 6 shipped them.
 - F5's line in the visitor one-pattern umbrella (moved to `docs/done/` by part 6) is ticked `done (#PR)`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file
@@ -88,4 +89,8 @@ this change touched, review its report against the code, and commit it as its ow
 - `feature-scriptc-typed-generated-code/feature.md`: "one method per kind (`typeprint.Generator`)" becomes "one
   `PrintVisitor` switch over every kind (`typeprint.Printer`)"; the coverage test example becomes
   `TestWireTypePrinters_PrintsOrRefusesEachKind`.
-- The search regex gains `TypeGens?(\b|_)`, so test names like `TestWireTypeGens_` are found.
+- The search regex gains `TypeGens?(\b|_)`, so test names like `TestWireTypeGens_` are found, and the renamed
+  file names (`dataonlygen`, `declgen`, `sourcegen`, `generators.go`), found in review.
+- The type naming part calls the data-only and wire printers "printers", not "generators", and names
+  `convert/dataonlyprinter.go`. The scriptc umbrella's `{}` evidence points at `dataonlyprinter.go` +
+  `typeprint.ObjectText`, with a re-check line on where the typed form goes.

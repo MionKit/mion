@@ -168,11 +168,12 @@ typed on its own.
 
 **3. The empty object type `{}`.**
 
-- Where: no JSON emitter. `T_` text from `convert/dataonlygen.go:109` → `convert/printtype.go:130`
-  (`typedObjectText`) prints `{}`, and every function whose signature uses it is dynamic.
+- Where: no JSON emitter. `T_` text from `convert/dataonlyprinter.go:69` → `typeprint/shape.go:177`
+  (`ObjectText`) prints `{}`, and every function whose signature uses it is dynamic.
 - Probes: `const o: {} = {}` and `function f(v: {} | Date[])` give SC6107; the same with `Record<string, never>` is
   static.
-- Typed form: print an empty object member as `Record<string, never>` in `T_` and `W_` (`printtype.go:130` only). The
+- Typed form: print an empty object member as `Record<string, never>` in `T_` and `W_` (re-check where against
+  `Printer` + `PrintVisitor`: `T_` no longer goes through `printtype.go:130`). The
   run type already means "no keys", so it matches the data; user code passing a value typed `{}` may need a cast.
 - Risk: bug 15 record-union-literal-as-unknown: probe `Record<string, never> | Date[]` with a literal argument first.
 
