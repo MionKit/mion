@@ -1,6 +1,6 @@
 package convert
 
-// printtype.go holds the type-first text pieces the output generators share, entered through `typeExpr`.
+// printtype.go holds the type-first text pieces the output printers share, entered through `typeExpr`.
 // The builders target renders its embedded escape text through it too (print.go's escapeTypeText).
 
 import (
@@ -26,7 +26,7 @@ func (ctx *printContext) temporalBrandText(annotation *reflection.FormatAnnotati
 	return fmt.Sprintf("%s.%s<%s>", ctx.names.TFT, family.TypeAlias, paramsText), true
 }
 
-// typeExpr renders a node's type-first spelling through the context's generator.
+// typeExpr renders a node's type-first spelling through the context's printer.
 func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic) {
 	text, err := typeprint.Print(ctx.walk, node)
 	return text, ctx.diagOf(err)
@@ -81,7 +81,7 @@ func (ctx *printContext) functionTypeText(node *reflection.RunType) (string, *Di
 	return fmt.Sprintf("(%s) => %s", paramsText, returnText), nil
 }
 
-// parameterListText renders a signature-bearing node's parameter list, each parameter through the generator.
+// parameterListText renders a signature-bearing node's parameter list, each parameter through the printer.
 func (ctx *printContext) parameterListText(node *reflection.RunType) (string, *Diagnostic) {
 	var parts []string
 	for index, paramRef := range node.Parameters {

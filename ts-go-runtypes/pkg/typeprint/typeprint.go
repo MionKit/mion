@@ -38,7 +38,7 @@ func Unsupported(n *reflection.RunType) error {
 	return refuse("%s is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", schemadoc.KindLabel(n.Kind))
 }
 
-// Walk is one print's state: the graph, the generator and the path guarding cycles.
+// Walk is one print's state: the graph, the printer and the path guarding cycles.
 type Walk struct {
 	Printer Printer
 	Resolve func(id string) *reflection.RunType
@@ -88,7 +88,7 @@ func (w *Walk) Container() *reflection.RunType { return w.container }
 
 func (w *Walk) MemberIndex() int { return w.memberAt }
 
-// Print renders n: its reference, else its structure through the generator, wrapped in its metadata.
+// Print renders n: its reference, else its structure through the printer, wrapped in its metadata.
 func Print(w *Walk, n *reflection.RunType) (string, error) {
 	n = w.Deref(n)
 	if n == nil {

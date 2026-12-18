@@ -628,7 +628,7 @@ type JSONShapeIndex<T, Depth extends number, I = JSONShapeIndexKeys<T>> = [I] ex
           | (I extends number ? never : JSONShapeFieldWires<T, Depth>);
       };
 
-/** The keyed object wire, twin of json_wire_type.go ObjectLiteral. **/
+/** The keyed object wire, twin of the clone printer's `KindObjectLiteral` case. **/
 type JSONShapeObject<T, Depth extends number> = JSONShapeFlat<
   {[K in keyof T as JSONShapeFieldKey<T, K> extends 'req' ? K : never]: JSONShape<T[K], _JSONShapeDepth[Depth]>} & {
     [K in keyof T as JSONShapeFieldKey<T, K> extends 'opt' ? K : never]?: JSONShape<
