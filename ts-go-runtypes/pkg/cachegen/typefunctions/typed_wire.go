@@ -158,7 +158,7 @@ func emitTypedWireRestoreFallback(v string, ctx *EmitContext, emit func(tmp stri
 	return RTCode{Code: prologue + "return " + expr + ";", Type: CodeRB}
 }
 
-// typedWireRestoreVisitor emits non-mutating W_<id> -> T_<id> restoreFromJsonClone bodies so v stays statically typed.
+// typedWireRestoreVisitor emits non-mutating W_<id> -> T_<id> restore bodies so v stays statically typed.
 func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}

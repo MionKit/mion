@@ -773,14 +773,14 @@ func (w *Walker) popStack(result RTCode) {
 	}
 }
 
-// inlineFrame runs visit with child as the current frame, for a typed-wire walk that composes the child's code itself.
+// inlineFrame serves a typed-wire walk that composes the child's code itself.
 func (w *Walker) inlineFrame(child *reflection.RunType, visit func()) {
 	w.pushStack(child)
 	visit()
 	w.popStack(RTCode{})
 }
 
-// looseFrame runs emit as the plain variant over the any local tmp: walker and frame accessors read tmp, typed input off.
+// looseFrame renders emit as the plain variant over the `any` local tmp.
 func (w *Walker) looseFrame(tmp string, emit func() RTCode) RTCode {
 	prevVλl, prevFrameVλl, typed := w.Vλl, "", w.TypedInput()
 	w.Vλl = tmp
