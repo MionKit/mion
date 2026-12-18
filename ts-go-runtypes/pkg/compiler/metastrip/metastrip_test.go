@@ -219,6 +219,11 @@ func TestStrip_LiftsMarkerBrandsOnEveryArm(t *testing.T) {
 	assertStrip(t,
 		"type InjectBatchId<Routes> = (string | Readonly<Record<string, string>>) & {\n  readonly __rtInjectBatchIdBrand?: Routes;\n};\ntype B = InjectBatchId<1>;\n",
 		"type InjectBatchId<Routes> = (string | Readonly<Record<string, string>>);\ntype B = InjectBatchId<1>;\n")
+	// With no primitive arm the brand is not metadata anywhere: an object marker stays as written.
+	source := "interface Entry {id: string}\ntype InjectRunTypeId<T> = Entry & {readonly __rtInjectRunTypeIdBrand?: T};\ntype I = InjectRunTypeId<1>;\n"
+	if got := stripSources(t, map[string]string{"main.ts": source}); got != source {
+		t.Errorf("an object marker changed:\ngot %q", got)
+	}
 }
 
 // A union arm over a type parameter is a generic definition: it stays as written, its uses strip.
