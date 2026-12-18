@@ -4,8 +4,8 @@
 // object (the key would be declared).
 
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {isOpaqueValueType, isRestMember, unwrap} from '../core/runTypeNodes.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {hasIndexSignature, isOpaqueValueType, isRestMember, unwrap} from '../core/runTypeNodes.ts';
 
 const kind = RunTypeKind;
 const sub = RunTypeSubKind;
@@ -14,21 +14,6 @@ const sub = RunTypeSubKind;
 export interface ExtrasValue {
   value: unknown;
   injectedCount: number;
-}
-
-/** True for an ObjectLiteral / Class<None> node with NO index signatures —
- *  the only positions where an undeclared key is provably (a) ignored by
- *  validate and (b) dropped by a correct exact-shape clone. **/
-function isPlainObjectContainer(node: RunType): boolean {
-  const k = node.kind as number;
-  const isObjectish =
-    k === kind.objectLiteral || (k === kind.class && ((node.subKind as number | undefined) ?? sub.none) === sub.none);
-  if (!isObjectish) return false;
-  for (const child of (node.children ?? []) as RunType[]) {
-    if ((child.kind as number) === kind.indexSignature) return false;
-    if ((child.kind as number) === kind.callSignature) return false; // callable interface — function-like, not a plain object
-  }
-  return true;
 }
 
 /** True for values an object-position injection can write into. **/
@@ -61,49 +46,93 @@ function extrasPositionVisitor(
   path: Array<string | number>,
   out: Array<Array<string | number>>
 ): void {
-  const k = node.kind as number;
-
-  if (isPlainObjectContainer(node)) {
-    if (!isPlainRecordValue(value)) return;
-    out.push(path);
-    for (const member of (node.children ?? []) as RunType[]) {
-      const memberKind = member.kind as number;
-      if (member.isStatic) continue;
-      if (memberKind !== kind.property && memberKind !== kind.propertySignature) continue;
-      const name = member.name as string | number | undefined;
-      if (name === undefined || !member.child) continue;
-      const memberValue = value[name];
-      if (memberValue === undefined) continue; // absent optional — nothing to descend
-      const childType = member.child;
-      if (isOpaqueValueType(childType)) continue;
-      extrasPositionVisitor(childType, memberValue, [...path, name], out);
+  const k = node.kind as RunTypeKindValue;
+  switch (k) {
+    // Only an ObjectLiteral / Class<None> with NO index signature is a position: there an undeclared key is
+    // provably (a) ignored by validate and (b) dropped by a correct exact-shape clone.
+    case kind.objectLiteral:
+      if (!hasIndexSignature(node)) extrasInObject(node, value, path, out);
+      return;
+    case kind.class:
+      if (((node.subKind as number | undefined) ?? sub.none) === sub.none && !hasIndexSignature(node))
+        extrasInObject(node, value, path, out);
+      return;
+    case kind.array:
+      if (!Array.isArray(value) || !node.child) return;
+      for (let i = 0; i < value.length; i++) {
+        if (value[i] === undefined) continue;
+        extrasPositionVisitor(node.child, value[i], [...path, i], out);
+      }
+      return;
+    case kind.tuple: {
+      if (!Array.isArray(value)) return;
+      const members = (node.children ?? []) as RunType[];
+      for (let i = 0; i < members.length; i++) {
+        const member = members[i];
+        if (isRestMember(member)) continue; // rest positions shift — skip the tail
+        if (i >= value.length || value[i] === undefined) continue;
+        extrasPositionVisitor(unwrap(member), value[i], [...path, i], out);
+      }
+      return;
     }
-    return;
-  }
-
-  if (k === kind.array) {
-    if (!Array.isArray(value) || !node.child) return;
-    for (let i = 0; i < value.length; i++) {
-      if (value[i] === undefined) continue;
-      extrasPositionVisitor(node.child, value[i], [...path, i], out);
+    // Everything else — union, Map/Set, index-sig objects, promises, opaque
+    // and immutable leaves — is neither an injection position nor descended.
+    case kind.never:
+    case kind.any:
+    case kind.unknown:
+    case kind.void:
+    case kind.object:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.regexp:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.property:
+    case kind.method:
+    case kind.function:
+    case kind.parameter:
+    case kind.promise:
+    case kind.typeParameter:
+    case kind.enum:
+    case kind.union:
+    case kind.intersection:
+    case kind.tupleMember:
+    case kind.enumMember:
+    case kind.rest:
+    case kind.indexSignature:
+    case kind.propertySignature:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+    case kind.ref:
+      return;
+    default: {
+      k satisfies never;
+      return;
     }
-    return;
   }
+}
 
-  if (k === kind.tuple) {
-    if (!Array.isArray(value)) return;
-    const members = (node.children ?? []) as RunType[];
-    for (let i = 0; i < members.length; i++) {
-      const member = members[i];
-      if (isRestMember(member)) continue; // rest positions shift — skip the tail
-      if (i >= value.length || value[i] === undefined) continue;
-      extrasPositionVisitor(unwrap(member), value[i], [...path, i], out);
-    }
-    return;
+function extrasInObject(node: RunType, value: unknown, path: Array<string | number>, out: Array<Array<string | number>>): void {
+  if (!isPlainRecordValue(value)) return;
+  out.push(path);
+  for (const member of (node.children ?? []) as RunType[]) {
+    const memberKind = member.kind as number;
+    if (member.isStatic) continue;
+    if (memberKind !== kind.property && memberKind !== kind.propertySignature) continue;
+    const name = member.name as string | number | undefined;
+    if (name === undefined || !member.child) continue;
+    const memberValue = value[name];
+    if (memberValue === undefined) continue; // absent optional — nothing to descend
+    const childType = member.child;
+    if (isOpaqueValueType(childType)) continue;
+    extrasPositionVisitor(childType, memberValue, [...path, name], out);
   }
-
-  // Everything else — union, Map/Set, index-sig objects, promises, opaque
-  // and immutable leaves — is neither an injection position nor descended.
 }
 
 const EXTRA_VALUES: Array<() => unknown> = [() => 'fz-extra', () => 42.5, () => true, () => null, () => -7];
