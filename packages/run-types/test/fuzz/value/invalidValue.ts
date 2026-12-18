@@ -26,6 +26,7 @@
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {unwrap} from '../core/runTypeNodes.ts';
 
 /** A wrong value for one node, plus whether it is PROVABLY invalid for that
  *  node's kind in isolation (ignoring ancestors — the walker handles those). **/
@@ -154,21 +155,6 @@ function isObjectContainer(runType: RunType): boolean {
   return false;
 }
 
-/** Unwrap property/parameter/tupleMember wrappers to the type they carry. **/
-function unwrap(runType: RunType): RunType {
-  let current = runType;
-  while (
-    current.child &&
-    (current.kind === kind.property ||
-      current.kind === kind.propertySignature ||
-      current.kind === kind.parameter ||
-      current.kind === kind.tupleMember)
-  ) {
-    current = current.child;
-  }
-  return current;
-}
-
 /** Walk a runtype tree alongside a concrete (valid) value, collecting every
  *  position where a kind-wrong value is PROVABLY invalid for the whole root.
  *  Descent stops at union/any/unknown/index-signature/Map/Set so no collected
@@ -213,7 +199,7 @@ function mutationTargetVisitor(runType: RunType, value: unknown, path: Array<str
     const members = (node.children ?? []) as RunType[];
     for (let i = 0; i < members.length; i++) {
       const member = members[i];
-      if (isRestMember(member)) continue; // rest length is fluid — skip
+      if (isRestNodeMember(member)) continue; // rest length is fluid — skip
       if (i >= value.length || value[i] === undefined) continue;
       mutationTargetVisitor(member.child ?? member, value[i], [...path, i], out);
     }
@@ -252,7 +238,8 @@ function isMapOrSet(runType: RunType): boolean {
   return runType.kind === kind.class && (subKind === sub.map || subKind === sub.set);
 }
 
-function isRestMember(member: RunType): boolean {
+/** A rest node or a member wrapping one; unlike the shared isRestMember, a `flags: ['rest']` member is not one. **/
+function isRestNodeMember(member: RunType): boolean {
   if (member.kind === kind.rest) return true;
   return member.child !== undefined && member.child.kind === kind.rest;
 }

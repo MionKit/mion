@@ -45,6 +45,7 @@
 import type {RunType} from '../../../src/runtypes/types.ts';
 import type {RTValidationErrorPathSegment} from '../../../src/createRTFunctions.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {hasIndexSignature, isOpaqueValueType, isRestMember, unwrap} from '../core/runTypeNodes.ts';
 import {deepCopyValue} from '../cloning/extrasValue.ts';
 
 const kind = RunTypeKind;
@@ -74,49 +75,12 @@ export interface PlantedUnknownKey {
  *  round trip unchanged, so the wire and runtime readings agree. **/
 export const UNKNOWN_KEY_PREFIX = '__fz_uk_';
 
-const FUNCTION_LIKE_KINDS = new Set<number>([kind.function, kind.method, kind.methodSignature, kind.callSignature]);
-
-/** Unwrap the property / parameter / tupleMember carriers (mirrors extrasValue.ts). **/
-function unwrap(runType: RunType): RunType {
-  let current = runType;
-  while (
-    current.child &&
-    (current.kind === kind.property ||
-      current.kind === kind.propertySignature ||
-      current.kind === kind.parameter ||
-      current.kind === kind.tupleMember)
-  ) {
-    current = current.child;
-  }
-  return current;
-}
-
-/** Kinds whose member VALUE is opaque — nothing inside is a keyed position. **/
-function isOpaqueValueType(node: RunType): boolean {
-  const k = node.kind as number;
-  if (FUNCTION_LIKE_KINDS.has(k)) return true;
-  if (k === kind.symbol || k === kind.promise) return true;
-  if (k === kind.class && (node.subKind as number | undefined) === sub.nonSerializable) return true;
-  return false;
-}
-
 /** An ObjectLiteral or a plain user Class — the two nodes that carry declared
  *  property names and therefore an unknown-key check. **/
 function isObjectish(node: RunType): boolean {
   const k = node.kind as number;
   if (k === kind.objectLiteral) return true;
   return k === kind.class && ((node.subKind as number | undefined) ?? sub.none) === sub.none;
-}
-
-/** True when the node declares an index signature — every key matching it is
- *  declared, which is the documented carve-out. A callable interface is
- *  function-like rather than a plain object, so it is out too. **/
-function hasIndexSignature(node: RunType): boolean {
-  for (const child of (node.children ?? []) as RunType[]) {
-    const k = child.kind as number;
-    if (k === kind.indexSignature || k === kind.callSignature) return true;
-  }
-  return false;
 }
 
 /** Values an object-position plant can write into. A Date / RegExp / Map /
@@ -131,12 +95,6 @@ function isPlainRecordValue(value: unknown): value is Record<string, unknown> {
     !(value instanceof Date) &&
     !(value instanceof RegExp)
   );
-}
-
-function isRestMember(member: RunType): boolean {
-  if (member.kind === kind.rest) return true;
-  if (member.child !== undefined && member.child.kind === kind.rest) return true;
-  return Array.isArray(member.flags) && (member.flags as string[]).includes('rest');
 }
 
 /** The union's answer for the WHOLE family: one member with an index
