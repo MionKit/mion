@@ -8,7 +8,7 @@
 import {getRunTypeId, RunTypeKind} from '@mionjs/run-types';
 import {FAMILY_TAG_TO_FN_KEY, getRTFunction, getRTUtils} from '@mionjs/run-types/runtime';
 import {getRunType} from '@mionjs/run-types';
-import type {GetValidationErrorsFn, InjectRunTypeId, RunType, ValidateFn} from '@mionjs/run-types';
+import type {GetValidationErrorsFn, InjectRunTypeId, RunType, RunTypeKindValue, ValidateFn} from '@mionjs/run-types';
 import type {FnHashKey} from '@mionjs/run-types/runtime';
 import {buildPureFnFactoryFromCode} from '@mionjs/run-types/runtime';
 import {getJitFnHashes} from '../routerUtils.ts';
@@ -420,19 +420,63 @@ export function getHeaderNamesFromRunType(runType: RunType<unknown>): string[] |
   return headerNamesVisitor(runType as RtNodeLike);
 }
 
-function headerNamesVisitor(root: RtNodeLike): string[] | undefined {
-  if (root.kind === RunTypeKind.union) {
-    for (const member of root.children ?? []) {
-      const names = headerNamesVisitor(member);
-      if (names) return names;
+function headerNamesVisitor(node: RtNodeLike): string[] | undefined {
+  const kind = node.kind as RunTypeKindValue;
+  switch (kind) {
+    case RunTypeKind.union:
+      for (const member of node.children ?? []) {
+        const names = headerNamesVisitor(member);
+        if (names) return names;
+      }
+      return undefined;
+    case RunTypeKind.class: {
+      if (node.typeName !== 'HeadersSubset') return undefined;
+      const headersProp = node.children?.find((child) => child.name === 'headers');
+      const propNodes = headersProp?.child?.children;
+      if (!propNodes) return [];
+      return propNodes.map((prop) => prop.name).filter((name): name is string => typeof name === 'string');
     }
-    return undefined;
+    case RunTypeKind.never:
+    case RunTypeKind.any:
+    case RunTypeKind.unknown:
+    case RunTypeKind.void:
+    case RunTypeKind.object:
+    case RunTypeKind.string:
+    case RunTypeKind.number:
+    case RunTypeKind.boolean:
+    case RunTypeKind.symbol:
+    case RunTypeKind.bigint:
+    case RunTypeKind.null:
+    case RunTypeKind.undefined:
+    case RunTypeKind.regexp:
+    case RunTypeKind.literal:
+    case RunTypeKind.templateLiteral:
+    case RunTypeKind.property:
+    case RunTypeKind.method:
+    case RunTypeKind.function:
+    case RunTypeKind.parameter:
+    case RunTypeKind.promise:
+    case RunTypeKind.typeParameter:
+    case RunTypeKind.enum:
+    case RunTypeKind.intersection:
+    case RunTypeKind.array:
+    case RunTypeKind.tuple:
+    case RunTypeKind.tupleMember:
+    case RunTypeKind.enumMember:
+    case RunTypeKind.rest:
+    case RunTypeKind.objectLiteral:
+    case RunTypeKind.indexSignature:
+    case RunTypeKind.propertySignature:
+    case RunTypeKind.methodSignature:
+    case RunTypeKind.infer:
+    case RunTypeKind.callSignature:
+    case RunTypeKind.ref:
+      return undefined;
+    default: {
+      kind satisfies never;
+      return undefined;
+    }
   }
-  if (root.kind !== RunTypeKind.class || root.typeName !== 'HeadersSubset') return undefined;
-  const headersProp = root.children?.find((child) => child.name === 'headers');
-  const propNodes = headersProp?.child?.children;
-  if (!propNodes) return [];
-  return propNodes.map((prop) => prop.name).filter((name): name is string => typeof name === 'string');
 }
 
 /** The unresolved validate pair of a HeadersSubset marker payload; throws on a missing or partial one. */
