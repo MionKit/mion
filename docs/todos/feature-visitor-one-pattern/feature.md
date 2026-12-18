@@ -92,8 +92,8 @@ waits for and after any later part that edits the same files:
 
 - F1. Family short-name checks onto `FamilyOptions`: done (#829),
   [visitor-family-tag-checks](../../done/visitor-family-tag-checks.md).
-- F2. Walks that keep their own cycle guard onto one front door: `visitor-check-walks-one-front-door.md`. Waits for
-  2 and 4.
+- F2. Walks that keep their own cycle guard onto one front door: done (#831),
+  [visitor-check-walks-one-front-door](../../done/visitor-check-walks-one-front-door.md).
 - F3. Fuzz type generator `shape.kind` switches: `visitor-fuzz-shape-walks.md`. Waits for 5b.
 - F4. TS visitors throw on an unknown kind at run time: `visitor-ts-default-throw.md`. Waits for 5b.
 
