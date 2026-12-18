@@ -11,7 +11,6 @@ func (printer *declTypePrinter) Format(_ *typeprint.Walk, n *reflection.RunType)
 	return printer.ctx.formatBrand(n)
 }
 
-// PrintVisitor spells n's kind: one switch over every kind.
 func (printer *declTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
