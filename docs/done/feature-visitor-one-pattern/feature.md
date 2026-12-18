@@ -2,7 +2,7 @@
 type: chore
 spec: guidelines
 size: feature
-status: ready
+status: done
 created: 2026-12-16
 ---
 
@@ -64,24 +64,24 @@ refactor.
 Sizes and any further split are set when each part is planned (`complex` at most per part). Built in this order.
 
 1. Rule docs and the `reflection` arm tables. `medium`, done (#823),
-   [part-1](../../done/feature-visitor-one-pattern/part-1-rule-docs-and-reflection-tables.md)
+   [part-1](part-1-rule-docs-and-reflection-tables.md)
 2. typefunctions check walks, and the shared check front door. `complex`, done (#824),
-   [part-2](../../done/feature-visitor-one-pattern/part-2-check-walks-and-front-door.md)
+   [part-2](part-2-check-walks-and-front-door.md)
 3a. Every code family `Emit` becomes an `EmitVisitor` switch listing every kind; checks added after the switch
     move to an `EmitConstraints` step. `complex`, done (#825),
-    [part-3a](../../done/feature-visitor-one-pattern/part-3a-emit-visitor-switches.md)
+    [part-3a](part-3a-emit-visitor-switches.md)
 3b. Emitter type tests become family options. `complex`, done (#826),
-    [part-3b](../../done/feature-visitor-one-pattern/part-3b-emitter-options.md)
+    [part-3b](part-3b-emitter-options.md)
 3c. Typed-wire parse and restore become their own visitors. `complex`, done (#827),
-    [part-3c](../../done/feature-visitor-one-pattern/part-3c-typed-wire-visitors.md)
+    [part-3c](part-3c-typed-wire-visitors.md)
 4. `convert` builders, `schemadoc`, `jsonsize`, drizzle walks, the eager tuple slot walk (none need the type naming
    rework). `complex`, done (#830),
-   [part-4](../../done/feature-visitor-one-pattern/part-4-converters-and-docs-walks.md)
+   [part-4](part-4-converters-and-docs-walks.md)
 5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, done (#832),
-    [part-5a](../../done/feature-visitor-one-pattern/part-5a-shipped-ts-walks.md)
-5b. TS fuzz and test oracles, copied helpers. `medium`, done (#834), [part-5b](../../done/feature-visitor-one-pattern/part-5b-ts-fuzz-oracles.md)
+    [part-5a](part-5a-shipped-ts-walks.md)
+5b. TS fuzz and test oracles, copied helpers. `medium`, done (#834), [part-5b](part-5b-ts-fuzz-oracles.md)
 6. `typeprint` printers: the `Generator` becomes one `PrintVisitor` per printer, planned on the printers as they
-   are on main. `complex`, ready, [part-6](part-6-typeprint-printers.md)
+   are on main. `complex`, done (#PR), [part-6](part-6-typeprint-printers.md)
 
 ## Follow-ups
 
@@ -91,13 +91,13 @@ waits for and after any later part that edits the same files:
 `1 → 2 → 3a → 3b → 3c → F1 → 4 → F2 → 5a → 5b → F3 → F4 → 6 → F5`
 
 - F1. Family short-name checks onto `FamilyOptions`: done (#829),
-  [visitor-family-tag-checks](../../done/visitor-family-tag-checks.md).
+  [visitor-family-tag-checks](../visitor-family-tag-checks.md).
 - F2. Walks that keep their own cycle guard onto one front door: done (#831),
-  [visitor-check-walks-one-front-door](../../done/visitor-check-walks-one-front-door.md).
+  [visitor-check-walks-one-front-door](../visitor-check-walks-one-front-door.md).
 - F3. Fuzz type generator `shape.kind` switches: done (#836),
-  [visitor-fuzz-shape-walks](../../done/visitor-fuzz-shape-walks.md).
+  [visitor-fuzz-shape-walks](../visitor-fuzz-shape-walks.md).
 - F4. TS visitors throw on an unknown kind at run time: done (#839),
-  [visitor-ts-default-throw](../../done/visitor-ts-default-throw.md).
+  [visitor-ts-default-throw](../visitor-ts-default-throw.md).
 - F5. Refresh the todos that name the old printer shape (`typeprint.Generator`, `...Gen` printers, per-kind
   methods, `arms`): `visitor-refresh-types-todos.md`. Waits for 6.
 
