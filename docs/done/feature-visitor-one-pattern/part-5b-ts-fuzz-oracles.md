@@ -15,7 +15,7 @@ created: 2026-12-17
 Eleven walks and three one-node helpers move onto the visitor shape, all test code, no shipped code, no new
 abstraction, no output change.
 
-Final: `medium` as planned. Net +455 lines of test code (cap +480), ~440 of it the listed kinds.
+Final: `medium` as planned. Net +425 lines of test code (cap +480), ~450 of it the listed kinds.
 
 ## Problem
 
@@ -291,7 +291,7 @@ No website page (internal test code), no CHANGELOG entry.
     (`invalidValueVisitor`)"; "Mirrors `mockSwitch` in `mockType.ts`" → "Mirrors `mockVisitor` in `mockType.ts`".
   - lines 28, 321, 327 (`typeGen.ts`, "the THIRD giant switch"): `typeGen` walks its own `TypeShape`, not a
     `RunType`, so "giant switch" there would read as a visitor. Reword to "the third generator" (after the mock
-    and invalid-value visitors). Same for the `core/typeGen.ts:1` header comment.
+    and invalid-value visitors). The `core/typeGen.ts:1` header comment drops the phrase (comment pass).
   - layout table: add a `core/runTypeNodes.ts` row after `core/runTypeGen.ts` ("RunType node helpers the oracles
     share: `unwrap`, `isRestMember`, `isOpaqueValueType`, `hasIndexSignature`, `FUNCTION_LIKE_KINDS`").
   - Add no em dashes in new text.

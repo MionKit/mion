@@ -79,7 +79,7 @@ Sizes and any further split are set when each part is planned (`complex` at most
    [part-4](../../done/feature-visitor-one-pattern/part-4-converters-and-docs-walks.md)
 5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, done (#832),
     [part-5a](../../done/feature-visitor-one-pattern/part-5a-shipped-ts-walks.md)
-5b. TS fuzz and test oracles, copied helpers. `medium`, open, [part-5b](part-5b-ts-fuzz-oracles.md)
+5b. TS fuzz and test oracles, copied helpers. `medium`, done (#834), [part-5b](../../done/feature-visitor-one-pattern/part-5b-ts-fuzz-oracles.md)
 6. `typeprint` printers: the `Generator` becomes one `PrintVisitor` per printer. `complex`, blocked on the type
    naming rework, [part-6](part-6-typeprint-printers.md)
 
