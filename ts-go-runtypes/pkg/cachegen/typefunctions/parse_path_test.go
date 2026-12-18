@@ -176,8 +176,7 @@ func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
 	}
 }
 
-// TestParsePaths_RestoreDepCallsPrefixThePath: the JSON restores throw too (wrong union index, fixed-tuple length), so
-// a dep call into a named child prefixes where the parent read it, as parse's do.
+// TestParsePaths_RestoreDepCallsPrefixThePath: JSON restores throw too (bad union index, tuple length), as parse does.
 func TestParsePaths_RestoreDepCallsPrefixThePath(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},

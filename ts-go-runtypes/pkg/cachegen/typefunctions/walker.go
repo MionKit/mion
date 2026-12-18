@@ -581,8 +581,7 @@ func (FormatTransformEmitter) EmitCircularGuard(string, string) string      { pa
 func (JsonSchemaDocEmitter) EmitCircularGuard(string, string) string        { panic(noCircularGuard) }
 func (ClassSerializerRegEmitter) EmitCircularGuard(string, string) string   { panic(noCircularGuard) }
 
-// emitCircularGuard hoists the findCycle alias and the baked skeleton const into the factory closure and
-// prepends the family's guard statement.
+// emitCircularGuard prepends the family's guard; its findCycle alias and skeleton const hoist into the factory closure.
 func (w *Walker) emitCircularGuard() {
 	ctx := w.getEmitContext(w.Vλl)
 	defer w.putEmitContext(ctx)

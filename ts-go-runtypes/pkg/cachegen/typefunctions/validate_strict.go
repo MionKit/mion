@@ -3,7 +3,7 @@ package typefunctions
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 
 // The FUSED validator families behind `{checkUnknowns: true}`: one function, one walk, "valid AND no undeclared keys".
-// Each is a plain emitter with `keyCheck: keyCheckAll` (families.go); the key check is spliced only into emitObjectValidate /
+// Each is a plain emitter with `keyCheckAll` (families.go); the key check is spliced only into emitObjectValidate /
 // emitObjectValidationErrors, gated on ctx.ChecksUnknownKeys(), so there is one switch, not two that can drift.
 // validationErrorsStrict adds one `{expected:'never'}` per undeclared key at its owning node, interleaved in walk order
 // beside that object's type errors (pinned by test).

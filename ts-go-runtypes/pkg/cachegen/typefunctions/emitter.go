@@ -20,8 +20,8 @@ type ArgSpec struct {
 	Default string
 }
 
-// Emitter holds one rt function's logic: a new fn is one file with one `switch rt.Kind` in EmitVisitor, one row in
-// Families and its FamilyOptions, zero Walker edits. Every method is required, so a missing hook fails to compile.
+// Emitter holds one rt function's logic: a new fn is one file with a `switch rt.Kind` in EmitVisitor, a Families row
+// and its FamilyOptions, zero Walker edits. No optional methods, so a missing hook fails to compile.
 // The Walker runs EmitVisitor, then EmitConstraints, on each inlined node.
 type Emitter interface {
 	// Args returns the inner function's parameter list. The first entry's Name is
@@ -66,8 +66,7 @@ type Emitter interface {
 	//   prepareForJson et al: empty → ("return v", true)
 	Finalize(rawCode string) (code string, isNoop bool)
 
-	// IsNoopType decides "is this family's entry for rt the family identity?" over the TYPE GRAPH: the noop
-	// VERDICT is the predicate's, never the emitted text's (noop_types.go says how each predicate mirrors its emitter).
+	// IsNoopType: is rt's entry the family identity? Decided on the type graph, never the emitted text (noop_types.go).
 	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
 
 	// DiagCodeFor is the family's diagnostic code at a child-position silent-skip slot; "" disables emission there.
@@ -80,8 +79,8 @@ type Emitter interface {
 	// DiagLabelForLeaf is the alwaysThrow message argument when the family has its own; "" uses the shared label.
 	DiagLabelForLeaf(leaf *reflection.RunType) string
 
-	// EmitCircularGuard is the guard statement an armed `rejectCircularRefs` entry runs before its body.
-	// JSON composites inline theirs in json_composite.go.
+	// EmitCircularGuard is the guard an armed `rejectCircularRefs` entry runs first.
+	// JSON composites inline theirs (json_composite.go).
 	EmitCircularGuard(fcpAlias, skeletonConst string) string
 
 	// FamilyOptions is what the family's walk reads to pick a variant of its output; the walker copies it once.
@@ -193,12 +192,8 @@ func (ctx *EmitContext) CrossFamilyVariantHash(opName string) string {
 	return operations.VariantHash(opName, ctx.VariantOptionNames())
 }
 
-// ChecksUnknownKeys reports whether the family being rendered folds the unknown-key check into its own walk
-// (the fused validateStrict / validationErrorsStrict families), which the shared object-ish arms splice on.
-//
-// UNLIKE HasVariantOption this is NOT root-scoped: the verdict rides the family's options, which every child
-// entry of a family shares, so the root and the whole subtree agree. That is why the fused validators are
-// families rather than variants — see validate_strict.go.
+// ChecksUnknownKeys: the fused validateStrict / validationErrorsStrict families; object-ish arms splice the check.
+// Unlike HasVariantOption, not root-scoped: every child entry shares it, so these are families (validate_strict.go).
 func (ctx *EmitContext) ChecksUnknownKeys() bool {
 	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckAll
 }
@@ -209,9 +204,8 @@ func (ctx *EmitContext) keepsNestedNonData() bool {
 	return ctx != nil && ctx.walker != nil && ctx.walker.options.keepsNestedNonData
 }
 
-// ChecksUnionMemberKeys reports whether the family being rendered asserts, on each union arm, that the member which
-// matched declares every key on the value (the validateUnionKeys / validationErrorsUnionKeys families).
-// Rides the family's options like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.
+// ChecksUnionMemberKeys: each union arm asserts the matched member declares every key (validateUnionKeys families).
+// Not root-scoped, like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.
 func (ctx *EmitContext) ChecksUnionMemberKeys() bool {
 	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckUnionMembers
 }

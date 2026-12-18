@@ -22,10 +22,8 @@ import (
 // stores only COMPLETED top-level verdicts, since an intermediate node's in-walk value can depend on the
 // cycle-back assumption for an ancestor still on the stack.
 
-// Emitter.IsNoopType decides "is this family's entry for T the family identity?" over the TYPE GRAPH: the
-// noop VERDICT is the predicate's, never the emitted text's. Finalize's shape result survives only as the
-// renderer's tripwire, a predicate claiming noop while the compiled body disagrees ships the live body and
-// logs (renderEntryWithDeps).
+// Emitter.IsNoopType owns the verdict; Finalize's shape result is only the renderer's tripwire: a predicate
+// claiming noop over a body that disagrees ships the live body and logs (renderEntryWithDeps).
 //
 // Each predicate mirrors ITS OWN emitter arm by arm, and where an emitter arm delegates to another family's
 // helpers the predicate arm delegates to that family's predicate the same way (compactForJson reuses
