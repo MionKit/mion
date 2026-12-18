@@ -350,7 +350,7 @@ func TestWireTypePrinters_PrintsOrRefusesEachKind(t *testing.T) {
 	}
 }
 
-// An embedded generator would answer a kind the wire never chose, so the wire generator spells all of them.
+// An embedded printer would answer a kind the wire never chose, so the wire printer spells all of them.
 func TestWireTypePrinters_EmbedsNothing(t *testing.T) {
 	for _, typ := range []reflect.Type{reflect.TypeOf(CloneWireTypePrinter{}), reflect.TypeOf(CompactWireTypePrinter{})} {
 		for i := range typ.NumField() {

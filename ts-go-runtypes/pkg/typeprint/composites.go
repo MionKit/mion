@@ -97,7 +97,7 @@ func TypeArgumentsText(w *Walk, name string, n *reflection.RunType) (string, err
 	return fmt.Sprintf("%s<%s>", name, strings.Join(argumentTexts, ", ")), nil
 }
 
-// TupleText prints `[A, B?, ...C[]]` or `[A, ...B[], C]`, each member through the generator.
+// TupleText prints `[A, B?, ...C[]]` or `[A, ...B[], C]`, each member through the printer.
 func TupleText(w *Walk, n *reflection.RunType, readonly bool) (string, error) {
 	if !tupleSpellable(w, n) {
 		return "", Unsupported(n)
