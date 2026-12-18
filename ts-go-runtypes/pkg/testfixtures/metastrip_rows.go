@@ -19,4 +19,7 @@ var MetadataStripRows = []MetadataStripRow{
 	{"TF.FormattedArray<string[], {minItems: 1}>", "string[]", "['a']"},
 	{"TF.FormattedSet<Set<string>, {maxItems: 3}>", "Set<string>", "new Set(['a'])"},
 	{"TF.FormattedMap<Map<string, number>, {minItems: 1}>", "Map<string, number>", "new Map([['a', 1]])"},
+	// A mapped type flattens a branded object into one object of data + sentinels: it keeps id, the brand-only member drops.
+	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Readonly<{id: string}>", "{id: 'a'}"},
+	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<{id: string}>", "{id: 'a'}"},
 }

@@ -89,7 +89,9 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		for _, objectMember := range objectMembers {
 			if annotation := typeid.FormatAnnotationFromType(cache.typeChecker, objectMember); annotation != nil {
 				annotations = append(annotations, annotation)
-				continue
+				if !typeid.HasDataProperties(cache.typeChecker, objectMember) {
+					continue
+				}
 			}
 			// A pure `{__rtFormatBrand}` nominal-brand member is TS-only: skipping it keeps the wire output and
 			// the id identical to the unbranded twin. See IsFormatBrandMember.
@@ -173,7 +175,9 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 			}
 			if annotation := typeid.FormatAnnotationFromType(cache.typeChecker, objectMember); annotation != nil {
 				annotations = append(annotations, annotation)
-				continue
+				if !typeid.HasDataProperties(cache.typeChecker, objectMember) {
+					continue
+				}
 			}
 			if typeid.IsFormatBrandMember(cache.typeChecker, objectMember) {
 				continue

@@ -280,7 +280,7 @@ func slotParts(typeChecker *checker.Checker, tsType *checker.Type) (*checker.Typ
 			base = member
 		case memberFlags&checker.TypeFlagsObject != 0:
 			annotation := FormatAnnotationFromType(typeChecker, member)
-			if annotation == nil {
+			if annotation == nil || HasDataProperties(typeChecker, member) {
 				if IsFormatBrandMember(typeChecker, member) {
 					continue // an unbranded format carries no params
 				}

@@ -194,6 +194,30 @@ getRunTypeId<[string?, ...unknown[]] & number[]>();
 	}
 }
 
+// TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin: a slot object holding data beside its brand sentinels (a
+// mapped type over a branded object) resolves like the data and the brand written apart: the data is never dropped.
+func TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin(t *testing.T) {
+	const twins = foldBrands + `type Flat = number & Readonly<{id: string; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
+type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
+`
+	_, flattened := rootFor(t, twins+"getRunTypeId<[Flat?, ...unknown[]] & Min5[]>();\n")
+	_, apart := rootFor(t, twins+"getRunTypeId<[Apart?, ...unknown[]] & Min5[]>();\n")
+	if flattened.Kind != apart.Kind || flattened.ID != apart.ID {
+		t.Errorf("flattened slot: kind %d id %s, want its twin's kind %d id %s", flattened.Kind, flattened.ID, apart.Kind, apart.ID)
+	}
+}
+
+func TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin_Reflect(t *testing.T) {
+	const twins = foldBrands + `type Flat = number & Readonly<{id: string; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
+type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};
+`
+	_, flattened := rootFor(t, twins+"declare const value: [Flat?, ...unknown[]] & Min5[];\ngetRunTypeId(value);\n")
+	_, apart := rootFor(t, twins+"declare const value: [Apart?, ...unknown[]] & Min5[];\ngetRunTypeId(value);\n")
+	if flattened.Kind != apart.Kind || flattened.ID != apart.ID {
+		t.Errorf("flattened slot: kind %d id %s, want its twin's kind %d id %s", flattened.Kind, flattened.ID, apart.Kind, apart.ID)
+	}
+}
+
 // TestTupleMerge_ClosedSideCapsTheMerge — a single closed tuple closes the
 // merge at its fixed length; the open side's tail is dropped.
 func TestTupleMerge_ClosedSideCapsTheMerge(t *testing.T) {
