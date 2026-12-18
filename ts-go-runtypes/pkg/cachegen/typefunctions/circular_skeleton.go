@@ -125,7 +125,8 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 				edges = append(edges, circEdge{path: childPath, to: builder.index[child.ID]})
 				return
 			}
-			if !builder.leadsToCircular(child) || onPath[child.ID] {
+			// An ID-less node is never guarded, as in CheckWalk.
+			if !builder.leadsToCircular(child) || (child.ID != "" && onPath[child.ID]) {
 				return
 			}
 			onPath[child.ID] = true
