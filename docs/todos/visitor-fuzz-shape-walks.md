@@ -81,3 +81,34 @@ None, because only test code changes.
 - Seed-pinned fuzz runs give the same types and values; the run-types tests green on a bootstrapped host.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Todo check (2026-12-18, `fb9a68c..d4809da`)
+
+Two commits touch these files since the todo: `b31e6d0` (docs + `typeGen.ts` comments) and `e964d0c` (comment
+trims). No walk logic moved. Line drift only: `typeGen.ts` switches now `:463`, `:511`, `:1486`, `decl.kind` at
+`:1593`. Three `typeGen.ts` walks the todo did not list: `describeShape` (`:1630`), `collectRefs` (`:1669`),
+`countNodes` (`:1745`). Part 5b's `core/runTypeNodes.ts` holds RunType helpers only. No change to scope or size.
+
+## Plan (approved 2026-12-18)
+
+Every walk over `TypeShape` / `Decl` kinds in `test/fuzz/` gets one switch over every kind with
+`default: { x satisfies never; <today's fallback> }`, or loses its kind dispatch to a kind-blind helper:
+
+- `core/typeGen.ts`: `childShapes` lists every kind (the one child list); `collectRefs`, `countNodes`,
+  `isConvertibleShape` and the unit test's `eachShape` descend through it. `declShapes` moves here from
+  `convert/convertRoundtrip.ts`; `anyShape`, `declRefs`, `countNodes` and the unit tests' decl walks use it.
+  `hasStructuralParams` becomes kind-blind (`'structural' in shape`), so it has no kind list to drift.
+  `admitsUndefined` and `describeShape` list every kind. `renderType` / `renderDecl` already fail typecheck on a
+  missing case: unchanged.
+- `value/shapeValue.ts`: `valueOf`, `floorValue`, `safe` (its `SAFE_LEAF` pre-check becomes case labels),
+  `collectSites` list every kind; `refValue` and the `ref` cases switch on `decl.kind`. `disjointValue` becomes one
+  "accepts a string" yes/no.
+- `roundtrip/roundtripOracle.ts`: `walkRisk`, `objectProps`, `wireClasses`, `shapeCanBeNull`.
+- `security/positions.ts`: `walk`, `resolveObject`, `matches`.
+- Unit test helpers: `conforms` / `refConforms` (`value/shapeValue.unit.test.ts`).
+- Stay: one-shape tests and plain yes/no helpers (`renderProp`, `heritageClause`, `rootTuple`,
+  `narrowedOverride`, the generator's decl filters, `omitProp`, `dataless`, `dataProps`).
+- Names: no `...Visitor` rename (owner, 2026-12-18): the umbrella keeps `Visitor` for walks over RunType kinds,
+  and renaming exported shape helpers churns tests and lanes for no check gained.
+- Proof: a throwaway differential probe (seeded generator output and every walk's answers, plus a per-kind
+  corpus) gives the same output before and after every build commit.
