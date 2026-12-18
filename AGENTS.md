@@ -82,8 +82,8 @@ Removed/renamed option, setting key, config key, lint rule, export, alias, CLI f
 - Code style + comments: [.agents/docs/code-style.md](.agents/docs/code-style.md). Read before editing source code.
 - Walk over RunType kinds, Go or TS = a visitor (giant switch): one `...Visitor` fn, one `switch` on the kind, every
   kind listed, same-answer kinds on one `case` line. Never one method per kind. Go: no `default`,
-  `panic("unreachable")` after. TS: `default: { kind satisfies never; <today's fallback> }`, so a missing kind
-  fails typecheck. [Rule](ts-go-runtypes/AGENTS.md), "Every walk over kinds is a visitor".
+  `panic("unreachable")` after. TS: `default: { kind satisfies never; <fallback> }`: a missing kind fails typecheck;
+  the fallback answers right for any kind, else throws the version-mismatch error. [Rule](ts-go-runtypes/AGENTS.md).
   Other kind walks (fuzz `shape.kind` walks) use the same one-switch form, without the `...Visitor` name.
 - Tests, typecheck, lint: [.agents/docs/testing.md](.agents/docs/testing.md). Read before adding or running tests.
 - Env vars: [.agents/docs/env-vars.md](.agents/docs/env-vars.md). Read before adding or reading an env var.
