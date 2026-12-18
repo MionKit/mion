@@ -77,8 +77,8 @@ Sizes and any further split are set when each part is planned (`complex` at most
 4. `convert` builders, `schemadoc`, `jsonsize`, drizzle walks, the eager tuple slot walk (none need the type naming
    rework). `complex`, done (#830),
    [part-4](../../done/feature-visitor-one-pattern/part-4-converters-and-docs-walks.md)
-5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, open,
-    [part-5a](part-5a-shipped-ts-walks.md)
+5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, done (#832),
+    [part-5a](../../done/feature-visitor-one-pattern/part-5a-shipped-ts-walks.md)
 5b. TS fuzz and test oracles, copied helpers. `medium`, open, [part-5b](part-5b-ts-fuzz-oracles.md)
 6. `typeprint` printers: the `Generator` becomes one `PrintVisitor` per printer. `complex`, blocked on the type
    naming rework, [part-6](part-6-typeprint-printers.md)
