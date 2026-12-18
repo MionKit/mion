@@ -14,7 +14,7 @@ Part 4 of the `feature-visitor-one-pattern` umbrella (`feature.md` in this folde
 ## Size
 
 `complex`: one Go PR across three areas (`convert`, `schemadoc`, `cachegen/jsonsize`), six walks moved onto the
-visitor shape, three one-node helpers listing every kind, one new helper type (`drizzleGraph`), and one bug fix
+visitor shape, three one-node helpers listing every kind, two new helper types (`drizzleGraph`, `eagerTupleWalk`), and one bug fix
 (a recursive literal in a drizzle table type runs the process out of memory) that adds a refusal. Generated output
 stays byte-identical.
 
@@ -135,7 +135,7 @@ subshell with `ulimit -v 8000000`.
   walk's seen key carries `crossedTuple` and it pre-answers at the root, so `CheckWalk` (ID key) does not fit. Owner
   decision (umbrella): check walks that do not fit `CheckWalk` keep their own guard; moving them is its own
   guidelines todo.
-- **The leaf format step stays in front of the switch** (`builderExpr`, `exprCore`): it reads the format
+- **The leaf format step stays in front of the switch** (`builderVisitor`, `docVisitor`): it reads the format
   annotation of any kind, not the kind. Same for the drizzle Sql carrier probe: it reads members of any node.
   Moving the probe into the `ObjectLiteral` case would change the answer for any other kind carrying that member, so
   it is not a pure move. (The TS twin probes only objects; no reachable difference, since `Sql` is an interface.)
@@ -148,23 +148,21 @@ subshell with `ulimit -v 8000000`.
 - **`KindLabel` keeps a line after its switch** for an int outside the enum (`fmt.Sprintf("kind %d", kind)`), not a
   panic: typeprint's dispatch range guard refuses such an int with `Unsupported`, which calls `KindLabel`; a panic
   would turn that refusal into a crash. Every real kind and `KindRef` is listed.
-- **The member switch becomes a named helper** (`objectMemberRole`), because a switch inside a loop whose
+- **The member switch becomes a named helper** (`keepObjectMember`), because a switch inside a loop whose
   `Property` case falls through to the code below cannot end in a panic.
 - **Closures become methods**: the visitor contract test that follows this feature labels function declarations.
   Drizzle: a small `drizzleGraph` type holds what the closures captured. Eager tuple: a small `eagerTupleWalk` type
   holds the seen set, so no map is threaded through signatures (as part 2 does for check walks).
-- **Names**: `builderVisitor`, `docVisitor`, `jsonSizeVisitor`, `literalValueVisitor`, `entryValueVisitor`,
-  `eagerTupleSlotVisitor`. `literalValueVisitor` matches the TS twin's name in part 5a (`fromType.ts`
+- **Names**: `builderVisitor`, `docVisitor`, `jsonSizeVisitor`, `literalValueVisitor`, `eagerTupleSlotVisitor`. `literalValueVisitor` matches the TS twin's name in part 5a (`fromType.ts`
   `literalValueOf` → `literalValueVisitor`), so one search finds both. Front doors keep their names
-  (`builderExpr`, `expr` / `exprCore`, `walk`, `literalText`, `entryValueText`, `selfLandsInEagerTupleSlot`).
+  (`builderExpr`, `expr`, `walk`, `literalText`, `selfLandsInEagerTupleSlot`).
 - **Formerly-defaulted kinds** (umbrella rule), each listed with exactly the old answer, same-answer kinds on one
   `case` line (owner decision). `KindRef` is listed where the front door can hand one over (builders, schemadoc,
   eager tuple: a nil `Resolve` leaves it), as part 1 does; not where `deref` always replaces it (jsonsize, drizzle).
   An int outside the enum, never produced by the resolver, now panics instead.
 - **The drizzle guard is path-scoped** (like the #818 fix): a node already on the current path refuses; a
-  non-recursive alias used twice as siblings (`[P, P]`) still prints. One `onPath` set on `drizzleGraph`, shared by
-  both drizzle walks. When the entry walk hands a node to the literal walk (`ObjectLiteral` Sql carrier, every other
-  kind), it calls the literal walk past its guard (`literalNode`), because that node is already on the path.
+  non-recursive alias used twice as siblings (`[P, P]`) still prints. One `onPath` set on `drizzleGraph`, in the
+  one drizzle front door.
 - **The fix is related work** (root `AGENTS.md`: fixed in the same PR, own commit, own test). Commit type `fix`,
   so git-cliff lists it in `CHANGELOG.md`.
 
@@ -201,19 +199,18 @@ front door (steps 2 to 6), not renames.
 
 ### 2. Builders: `builderVisitor`
 
-- Commit A, extract: `rt` / `tf` closures (`:32-39`) become methods `ctx.rtCall(call)` / `ctx.tfCall(call)` (same
-  bodies; used by the format step and the switch). The switch (`:73-339`, fall-through `return` included) moves
-  unchanged into `func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diagnostic)`.
-  `builderExpr` keeps the front door and the format step (`:15-72`) and ends with `return ctx.builderVisitor(node)`.
-  Recursive calls keep calling `builderExpr`.
+- Commit A, extract: everything after the front door (`:32-339`: the `rt` / `tf` closures, the format step, the
+  switch, the fall-through `return`) moves unchanged into
+  `func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diagnostic)`; the format step stays at
+  its top as a pre-answer (owner decision), so the closures stay closures. `builderExpr` keeps the front door
+  (`:15-31`) and ends with `return ctx.builderVisitor(node)`. Recursive calls keep calling `builderExpr`.
 - Commit B, list every kind: one case for the 13 kinds above plus `reflection.KindRef` returning
   `"", unsupportedDiag(node, ctx.decl)`; drop the fall-through `return`; `panic("unreachable")` after the switch.
 
 ### 3. schemadoc: `docVisitor`
 
-- Commit A: the switch (`render.go:234-300`, fall-through included) moves unchanged into
-  `func (r *docRenderer) docVisitor(node *reflection.RunType) string`; `exprCore` keeps the format step and ends with
-  `return r.docVisitor(node)`. `expr` stays the front door; `metaText` keeps calling `exprCore`.
+- Commit A, rename only: `exprCore` → `docVisitor`; the format step stays at its top as a pre-answer. `expr` stays
+  the front door; `metaText` calls `docVisitor`.
 - Commit B: one case for the 10 kinds plus `KindRef` returning
   `r.degrade("%s has no document spelling; rendered as {}", KindLabel(node.Kind))`, the panic after.
 
@@ -224,35 +221,26 @@ reflection.KindIndexSignature, reflection.KindInfer, reflection.KindCallSignatur
 `unbounded(path, "kind "+strconv.Itoa(int(rt.Kind))+" has no JSON size rule")`, then `panic("unreachable")`. Fix the
 `MaxBytes` comment (`:70`): every kind has a case; these five answer unbounded.
 
-### 5. Drizzle: two visitors, then the cycle guard
+### 5. Drizzle: one visitor, then the cycle guard
 
 Commit A, lift the closures unchanged (`refactor(convert): lift the drizzle graph readers out of specFromGraph`):
+a small `drizzleGraph` type (`resolve`, `decl`, `fileInfo`, `deps`; the fix adds `onPath`) with methods `deref`,
+`properties`, `member`, `literalText(node, where)`, `entryValueText(node, where)` (the closure bodies at `:1037`,
+`:1045`, `:1058`, `:1067`, `:1237`). `specFromGraph` builds `graph` and calls `graph.<reader>` (a later commit drops
+a `deref, properties, member := graph.deref, ...` alias line).
 
-```go
-// drizzleGraph reads one table declaration's reflected graph.
-type drizzleGraph struct {
-	resolve  func(id string) *reflection.RunType
-	decl     *declaration
-	fileInfo *drizzleFileInfo
-	deps     drizzleDeps
-}
-```
+Commit B, one visitor (`refactor(convert): one drizzle literal visitor, table extras as an entry flag`): the entry
+walk is the literal walk plus the `{col}` / `{table, col}` spellings, a variant of the same output, so it becomes an
+`entry bool` field on `drizzleGraph`, read inside the cases (umbrella: a variant is an option field):
 
-- Methods `deref`, `properties`, `member`, `literalText(node, where)`, `entryValueText(node, where)`: the closure
-  bodies at `:1037`, `:1045`, `:1058`, `:1067`, `:1237`. `sqlSpelling` reads `g.fileInfo.sqlSpelling`.
-- In `specFromGraph`: `graph := &drizzleGraph{resolve: resolved.Resolve, decl: decl, fileInfo: fileInfo, deps:
-  deps}`, then `deref, properties, member := graph.deref, graph.properties, graph.member`, so its body changes only
-  where it calls `literalText` / `entryValueText` (`graph.literalText`, `graph.entryValueText`).
-
-Commit B, the visitors (`refactor(convert): the drizzle literal and entry walks are visitors`):
-
-- `literalText` keeps deref, nil → refuse, the Sql carrier probe, then `return g.literalValueVisitor(node, where)`.
-- `literalValueVisitor`: the four cases as today, plus one case listing the other 32 kinds →
-  `"", drizzleRefuse(g.decl, "%s: not a literal type (kind %d)", where, node.Kind)`; the panic.
-- `entryValueText`: deref, nil → refuse, then `return g.entryValueVisitor(node, where)`.
-- `entryValueVisitor`: `ObjectLiteral` → `g.entryObjectText(node, where)` (body `:1242-1279`), `Tuple` →
-  `g.entryTupleText(node, where)` (body `:1281-1294`), the other 34 kinds in one case →
-  `g.literalText(node, where)`; the panic.
+- `literalText(node, where)`: deref; nil → "missing entry value" under `entry`, else "missing literal node";
+  the Sql carrier probe (it also covers the entry walk's `ObjectLiteral` Sql check: a tuple member's name never
+  ends in `@rtSqlTextKey`); then `return graph.literalValueVisitor(node, where)`.
+- `literalValueVisitor`: `Literal`, `Undefined` as today; `Tuple` recurses; `ObjectLiteral` tries the
+  `{col}` / `{table, col}` spellings under `entry`, then spells its members (a nil member is skipped under `entry`,
+  refused otherwise, as each walk did); one case for the other 32 kinds →
+  `"", drizzleRefuse(graph.decl, "%s: not a literal type (kind %d)", where, node.Kind)`; the panic.
+- `specFromGraph` sets `graph.entry = true` before the table extras loop. `entryValueText` is gone.
 
 Commit C, the fix (`fix(convert): refuse a recursive literal in a drizzle table type instead of running out of
 memory`). Failing test first:
@@ -260,18 +248,21 @@ memory`). Failing test first:
 - `TestDrizzle_RecursiveLiteralRefuses` in `convert/drizzle_test.go`, `eachDialect`, type form →
   `convert.Options{Target: convert.TargetBuilders}`, through `convertDrizzleOne`. Rows: the four shapes in Context
   (column `default: [R]`, `default: [O]`, extras entry `['chk', R]`, `['chk', O]`), each expecting
-  `expectRefusal(t, diags, output, "a recursive type has no literal spelling")` and the declaration left as
-  written. One more row, a non-recursive alias used twice (`type P = readonly [1, 2]`, `default: [[P, P]]`),
-  converts with no diagnostic and prints `default: [[[1, 2], [1, 2]]]` (checked at planning; the guard is
-  path-scoped). Watch the recursive rows fail under the memory cap.
-- Guard: `onPath map[string]bool` on `drizzleGraph` (allocated in `specFromGraph`). In both front doors, after the
-  nil check: a node with an `ID` already on the path →
-  `"", drizzleRefuse(g.decl, "%s: a recursive type has no literal spelling", where)`; else mark it and
-  `defer delete`. `literalText` becomes deref, nil, guard, `return g.literalNode(node, where)`; `literalNode` = the
-  Sql carrier probe + `g.literalValueVisitor(node, where)`. The entry walk's two hand-offs (the Sql carrier in
-  `entryObjectText`, the shared case in `entryValueVisitor`) call `g.literalNode`, not `literalText` (the node is
-  already on the path).
+  `expectRefusal(t, diags, output, "a recursive type has no literal spelling")` and the table declaration left as
+  written (the file's other aliases still convert). One more row, a non-recursive alias used twice
+  (`type P = readonly [1, 2]`, `default: [[P, P]]`), converts with no diagnostic and prints
+  `default: [[[1, 2], [1, 2]]]`. The recursive rows ran out of memory under the cap before the fix.
+- Guard: `onPath map[string]bool` on `drizzleGraph`, in the one front door after the nil check, skipped for a node
+  with no id like `typeprint`'s cycle guard: a node already on the path →
+  `"", drizzleRefuse(graph.decl, "%s: a recursive type has no literal spelling", where)`; else mark it and
+  `defer delete`.
 - Output for every other table is unchanged (`drizzle_test.go`, `TestFuzz_DrizzleRoundTrip` green).
+
+Commit D, found while lifting (`fix(convert): refuse a drizzle references prop whose actions slot is missing`):
+`specFromGraph` read `actionsMember.Child` with no nil check, so a `references` tuple whose actions slot resolves to
+nothing panicked. It now refuses with the existing "malformed references prop" text. Test:
+`TestSpecFromGraph_MissingReferencesActionsRefuses` (`convert/drizzle_graph_test.go`, a hand-built graph: real
+sources always resolve the slot).
 
 ### 6. Eager tuple walk: `eagerTupleSlotVisitor`
 
@@ -312,27 +303,12 @@ One commit (`refactor(schemadoc): one-node kind helpers list every kind`). Same 
   unnamed kinds → `fmt.Sprintf("kind %d", kind)`; after the switch the same `return fmt.Sprintf("kind %d", kind)`
   for an int outside the enum (Decisions).
 - `TemplateSpanSchemaText`: the `Literal` case ends with an explicit `return "", false` (its inner switch falls
-  out today); one case for the other 32 kinds plus `KindRef` → `"", false`; `panic("unreachable")` after.
-- `objectText`: a helper next to it,
-
-  ```go
-  // objectMemberRole says how an object member reaches the document.
-  func objectMemberRole(kind reflection.ReflectionKind) memberRole {
-  	switch kind {
-  	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
-  		return memberOffWire // not data: never on the wire
-  	case reflection.KindPropertySignature, reflection.KindProperty:
-  		return memberSpelled
-  	case reflection.KindNever, /* ...the other 30 kinds, IndexSignature included */ reflection.KindRef:
-  		return memberUnspelled
-  	}
-  	panic("unreachable")
-  }
-  ```
-
-  with `type memberRole int` and the three constants. In the loop: `switch objectMemberRole(member.Kind)`:
-  `memberOffWire` → `continue`; `memberUnspelled` → the same `r.warn(...)` and `continue`; `memberSpelled` → falls
-  to the code below, as today.
+  out today); one case for the other 32 kinds plus `KindRef` → `"", false`; after the switch `return "", false`
+  for a payload number outside the enum (Todo check).
+- `objectText`: a method next to it, `(*docRenderer).keepObjectMember(member) bool`: `CallSignature`,
+  `MethodSignature`, `Method` → false (not data); `PropertySignature`, `Property` → true; the other 31 kinds
+  (`IndexSignature` included, handled before the loop reaches it) plus `KindRef` → the same `r.warn(...)` in the case,
+  false; the panic after. The loop: `if !r.keepObjectMember(member) { continue }`.
 
 ### 8. Gates, then the passes
 
@@ -349,8 +325,9 @@ One commit (`refactor(schemadoc): one-node kind helpers list every kind`). Same 
 
 ## Tests
 
-No new row tests (umbrella: they come with the visitor contract test). The one new test is step 5's fix test,
-`TestDrizzle_RecursiveLiteralRefuses` (every dialect, four recursive rows plus the repeated-sibling row).
+No new row tests (umbrella: they come with the visitor contract test). Two new tests, one per fix in step 5:
+`TestDrizzle_RecursiveLiteralRefuses` (every dialect, four recursive rows plus the repeated-sibling row) and
+`TestSpecFromGraph_MissingReferencesActionsRefuses`. No existing test expectation changed.
 
 Must stay green, unchanged:
 
@@ -363,8 +340,7 @@ Must stay green, unchanged:
   checks a tsgo syntax walk, not a drizzle `RunType` walk).
 
 No test pins the formerly-defaulted answers of `builderVisitor` (13 + `KindRef`), `docVisitor` (10 + `KindRef`),
-`jsonSizeVisitor` (5), `literalValueVisitor` (32), `entryValueVisitor` (34) or `eagerTupleSlotVisitor`
-(34 + `KindRef`), nor of the three schemadoc helpers (step 7). Each returns exactly the old answer; a kind left
+`jsonSizeVisitor` (5), `literalValueVisitor` (32) or `eagerTupleSlotVisitor` (34 + `KindRef`), nor of the three schemadoc helpers (step 7). Each returns exactly the old answer; a kind left
 out panics at run time until the contract test adds their rows. `schemadoc/render_test.go`
 `TestRender_SymbolKeyedMembersDrop` and the schemadoc golden corpus cover the member roles that occur.
 
@@ -415,15 +391,17 @@ oracle for the move.
 
 ## Done when
 
-- `builderVisitor`, `docVisitor`, `jsonSizeVisitor`, `drizzleGraph.literalValueVisitor`,
-  `drizzleGraph.entryValueVisitor` and `eagerTupleWalk.eagerTupleSlotVisitor` are each one `switch` naming every kind
+- `builderVisitor`, `docVisitor`, `jsonSizeVisitor`, `drizzleGraph.literalValueVisitor` (the table-extras walk
+  folded in as its `entry` flag) and `eagerTupleWalk.eagerTupleSlotVisitor` are each one `switch` naming every kind
   (plus `KindRef` where listed above), no `default`, `panic("unreachable")` after, each formerly-defaulted kind
   returning its old answer; no closure walk is left in `specFromGraph` or `selfLandsInEagerTupleSlot`; `unionArms`
   is gone; the `walkKind` rename landed as its own commit.
-- `KindLabel`, `TemplateSpanSchemaText` and `objectMemberRole` list every kind plus `KindRef`, keep their old
-  answers (warning texts byte-identical); `KindLabel` keeps its out-of-enum line, the other two panic.
+- `KindLabel`, `TemplateSpanSchemaText` and `keepObjectMember` list every kind plus `KindRef`, keep their old
+  answers (warning texts byte-identical); `KindLabel` and `TemplateSpanSchemaText` keep an out-of-enum line,
+  `keepObjectMember` panics.
 - A recursive literal in a drizzle table type refuses with "a recursive type has no literal spelling" in every
-  dialect, `TestDrizzle_RecursiveLiteralRefuses` green, in its own `fix` commit.
+  dialect, `TestDrizzle_RecursiveLiteralRefuses` green, in its own `fix` commit. A missing `references` actions
+  slot refuses instead of panicking, in its own `fix` commit.
 - Byte-identical gate empty for both tsconfigs; `go -C ts-go-runtypes test ./pkg/... ./cmd/...`, `pnpm run lint` and
   `pnpm test` green on a bootstrapped host.
 - The website sentence is in.
