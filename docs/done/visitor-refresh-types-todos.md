@@ -14,7 +14,7 @@ created: 2026-12-18
 `small`: docs only, one concern (todos under `docs/todos/` describing the printers as they were), a handful of
 lines in a few files, found by one search.
 
-Final size: `small`, as planned: three todos, five lines rewritten, docs only.
+Final size: `small`, as planned: three todos, the six lines the search found, docs only.
 
 ## Intent
 
@@ -43,7 +43,7 @@ Part 6 has merged (#842): the names to write are the ones it shipped.
   and three lines in the scriptc typed generated code feature umbrella ("one printer per output, one method per kind
   (`typeprint.Generator`, ...)" and a test name). Re-run it: part 6 or later work may have changed the list.
 - Re-run after part 6 merged (2026-12-18, `origin/main`): the same five lines, plus a third line in the type
-  naming part (the Context line part 6 added). The regex misses `TestWireTypeGens_` (`_` is a word character):
+  naming part (the Context line part 6 added). The first regex missed `TestWireTypeGens_` (`_` is a word character):
   `TypeGens?(\b|_)` catches it.
 - No prior discussion beyond the owner's words above.
 
