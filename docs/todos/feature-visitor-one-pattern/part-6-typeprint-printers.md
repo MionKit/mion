@@ -69,7 +69,8 @@ The five printers, each asserting `var _ typeprint.Generator`:
 - The three `convert` printers are built in `convert/generators.go:14-16` and held as `outputGen`
   (`convert/print.go:666-670`: `typeprint.Generator` plus `shape`), in the field `printContext.gen`
   (`convert/print.go:38`), created by `startWalk(gen newGen, ...)` (`:54`). `DeclPrinter.gen`
-  (`convert/printdecl.go:76`) holds the constructor: `newDeclGen` (`:87`), or `newDataOnlyGen` for `NewTypeModulePrinter` (`:444`).
+  (`convert/printdecl.go:76`) holds the constructor: `newDeclGen` (`:87`), or `newDataOnlyGen` for
+  `NewTypeModulePrinter` (`:444`).
   `newSourceTypeGen` is passed at `convert/print.go:204,274,492`, `convert/callsites.go:289` and
   `convert/export_test.go:9`.
 - `dataOnlyGen` prints plain always, with no option (since #835): its
@@ -178,7 +179,8 @@ visitor, public entry unchanged).
   (`refusedKinds` refuse, the rest print their name). `memberGen` (`:329-344`, embeds `namingGen` to override
   `Property`) goes: `namingGen` gets an option field `onProperty func(*Walk, *reflection.RunType) (string, error)`
   read in its `KindProperty` case (the option-field pattern), and the two `PrintMember` tests pass today's recorder
-  body there. Expected strings unchanged.
+  body there. Expected strings unchanged. The case tests `onProperty != nil`, which `ts-go-runtypes/AGENTS.md:28-29`
+  ("never a nil-field check") forbids in product walks: accepted, test-only fake, never in a product printer.
 - **`recordAliasWouldCycle` enters through `reflection.CheckWalk[bool]`**: `Resolve` = `w.Deref`, `Known` = the root
   check (`node.ID == w.RootID` → `true`), `KeepSeen` true (today's set is visited-ever), `OnNil` / `OnReentry` false:
   the eager tuple walk's pattern (`convert/print.go:529-536`, F2). Today's order (nil, root, seen) is `Visit`'s
@@ -200,7 +202,10 @@ visitor, public entry unchanged).
   error`, nil = keep, else today's refusal; every kind and `KindRef` listed, `IndexSignature` in the refusing case
   with a comment that the index branch above takes it; `panic("unreachable")` after. The loop: `if err :=
   admitMember(...); err != nil { return Shape{}, err }`. The checks before it keep their order (index branch,
-  `@nonEnumerable`, key check), so every answer is the same.
+  `@nonEnumerable`, key check), so every answer for a kind in the enum is the same. **One behaviour change, accepted:**
+  a member kind outside the enum (not `KindRef`, not `0..NumKinds-1`) is refused today by the `default`
+  (`typeprint/shape.go:85`); after, it hits the panic. Part 4's `keepObjectMember` made the same trade (a member
+  switch, `panic("unreachable")` after). No serializer writes such a kind; the PR body says so.
 - **Gate: two tsconfigs, as parts 2-4 ran it.** Changed from the earlier plan's third `--target scriptc` run: the
   printers read only `RenderOpts.FixedTuples` (`tf/json_wire_type.go:34`); scriptc's other difference, the target
   profile, never reaches a printer (`TestWireTypeGens_PrintsOrRefusesEachKind` runs every row under both profiles
@@ -301,16 +306,47 @@ None else found. Checked: no other package implements or names `typeprint.Genera
 
 ## Plan
 
-Branch from `origin/main`. Each step below is its own commit, builds, and keeps
-`go -C ts-go-runtypes test ./pkg/... ./cmd/...` green (after `pnpm run check:builds`, see Host note). Keep the
-comment that explains a kind's answer on that kind's `case`. Case bodies move verbatim.
+Branch from `origin/main`. Each step below is its own commit (step 4: one per printer, 4a-4e; step 5: A, B, C).
+Keep the comment that explains a kind's answer on that kind's `case`. Case bodies move verbatim.
+
+**Checks after every commit** (from the repo root; `pnpm run check:builds` once first, see Host note). `pnpm run
+lint` covers no Go, so the Go lines are separate, as `ci.yml:182,191` runs them:
+
+```sh
+pnpm run format && pnpm run lint
+test -z "$(cd ts-go-runtypes && gofmt -l cmd pkg)"
+(cd ts-go-runtypes && go vet ./cmd/... ./pkg/... && go test -count=1 ./pkg/... ./cmd/...)
+```
+
+**Byte gate after every product commit** (3, 4a-4e, 5A-5C, 6, 8; steps 1, 2 and 7 change no output path but may
+run it too). Base once, before step 1, while the tree is still `origin/main` at the branch point:
+
+```sh
+G=/tmp/part6-gate   # outside the repo
+go -C ts-go-runtypes build -buildvcs=false -o $G/base-mion ./cmd/mion
+(cd packages/run-types && for c in tsconfig tsconfig.fixedTuples; do
+  $G/base-mion compile --tsconfig $c.json --emit-mode ts --pattern-sample-count 0 --gen-dir $G/base-$c; done)
+```
+
+After the commit (about 35 s per tsconfig):
+
+```sh
+go -C ts-go-runtypes build -buildvcs=false -o $G/mion ./cmd/mion
+(cd packages/run-types && for c in tsconfig tsconfig.fixedTuples; do rm -rf $G/branch-$c
+  $G/mion compile --tsconfig $c.json --emit-mode ts --pattern-sample-count 0 --gen-dir $G/branch-$c
+  diff -r $G/base-$c $G/branch-$c || echo "BYTE GATE FAILED: $c"; done)
+```
+
+Any diff stops the build: find the case that answers differently before the next commit. `--pattern-sample-count 0`
+because unseeded pattern `mockSamples` re-roll each build by design.
 
 ### 1. Rename only (`refactor(typeprint): Generator is Printer`)
 
 `typeprint.Generator` → `typeprint.Printer` everywhere it is an identifier (interface, `arm`, `arms` entries,
 `refuseKind`), field `Walk.Gen` → `Walk.Printer`, `NewWalk`'s `gen Generator` → `printer Printer`; the five `var _`
 asserts, `outputGen`'s embed (`convert/print.go:668`), `convert/generators_test.go:12`, `typeprint_test.go:99`.
-No other change (comments in step 7).
+The doc comments of the renamed identifiers follow: `typeprint/typeprint.go:12` ("Generator spells one output
+form ..."), `:136` ("... for gen"). Other comments in step 7.
 
 ### 2. Each printer gets a `PrintVisitor` (kind methods still in place)
 
@@ -355,7 +391,13 @@ In `typeprint/typeprint.go`:
 - Package comment (`:1-2`): each output form is one `Printer` whose `PrintVisitor` is one switch over every kind;
   `Print` is the front door they share.
 - Same commit: `namingGen` drops its kind methods (its `PrintVisitor` answers inline), `memberGen` goes for the
-  `onProperty` option, `TestDispatch` renamed and rewritten (Tests). Run the byte-identical gate here.
+  `onProperty` option, `TestDispatch` renamed and rewritten, the two printer row tests drop their `FamilyUnknown`
+  skip and gain `TypeParameter` / `Infer` rows (Tests). Safe to drop: probed at `32bc122` (throwaway, not
+  committed), a bare `TypeParameter` and a bare `Infer` node each reach `refuseKind` through `dispatch` in all three
+  convert paths the convert row test calls (`NewDeclPrinter(...).TypeToString`,
+  `NewTypeModulePrinter(...).TypeModuleText`, `SourceTypeText`), each refused "kind 21 / 34 is not convertible
+  yet". The wire rows take the same `Print` → `dispatch` path the `Intersection` / `EnumMember` / `Rest` rows
+  already take.
 
 ### 4. Fold each printer's kind methods into its switch (one commit per printer)
 
@@ -405,8 +447,6 @@ func (g *dataOnlyGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (st
 }
 ```
 
-Run the byte-identical gate after the last printer.
-
 ### 5. `recordAliasWouldCycle`: `recordAliasCycleVisitor`
 
 In `typeprint/shape.go`, `recordAliasWouldCycle` keeps its name and signature (caller `:195`).
@@ -414,6 +454,8 @@ In `typeprint/shape.go`, `recordAliasWouldCycle` keeps its name and signature (c
 - Commit A (`refactor(typeprint): the record alias walk never guards an ID-less node`): skip the seen set for
   `node.ID == ""`, plus `TestRecordAliasWouldCycle_IDLessNodesAreNeverGuarded`: a hand-built graph whose root's
   index value is a union of two ID-less object arms, the second reaching the root; before: `false`, after: `true`.
+  The walk's `RootID` is non-empty (`"root"`): with `""`, every ID-less node counts as the root
+  (`node.ID == w.RootID`, `typeprint/shape.go:217`) and the test proves nothing.
 - Commit B (`refactor(typeprint): the record alias walk enters through CheckWalk`): lift the closure, the if-chain
   (`:224-242`) unchanged as the `Visitor`:
 
@@ -426,14 +468,15 @@ In `typeprint/shape.go`, `recordAliasWouldCycle` keeps its name and signature (c
   }
   ```
 
-  `recordAliasWouldCycle` builds it (`Resolve: w.Deref`, `Visitor: walk.recordAliasCycleVisitor`, `Known:
-  walk.isRoot`, `KeepSeen: true`) and returns `walk.check.Visit(value)`; recursion goes through `walk.check.Visit`.
-- Commit C (`refactor(typeprint): the record alias walk is one switch`): the `Visitor` becomes
-  `recordAliasCycleVisitor`, one `switch node.Kind`: `KindUnion` → each arm through `walk.check.Visit` (today's
-  `:224-230`), `KindObjectLiteral` → the shape and the lone plain index value through `walk.check.Visit` (`:235-241`,
-  comment kept), every other kind and `KindRef` (reached with a nil `Resolve`) in one case → `false`;
-  `panic("unreachable")` after.
-- Gate for B and C, beside the byte gate: the throwaway answer log (a counter per answer in
+  `recordAliasWouldCycle` builds it (`Resolve: w.Deref`, `Visitor: walk.visit`, `Known: walk.isRoot`, `KeepSeen:
+  true`) and returns `walk.check.Visit(value)`; recursion goes through `walk.check.Visit`. The method is `visit`, a
+  neutral name: only a visitor's name ends in `Visitor` (`ts-go-runtypes/AGENTS.md:21`), and it is still an if-chain.
+- Commit C (`refactor(typeprint): the record alias walk is one switch`): the if-chain becomes one switch and only
+  then takes the name `recordAliasCycleVisitor` (rename + switch, nothing else): one `switch node.Kind`:
+  `KindUnion` → each arm through `walk.check.Visit` (today's `:224-230`), `KindObjectLiteral` → the shape and the
+  lone plain index value through `walk.check.Visit` (`:235-241`, comment kept), every other kind and `KindRef`
+  (reached with a nil `Resolve`) in one case → `false`; `panic("unreachable")` after.
+- Gate for A, B and C, beside the byte gate: the throwaway answer log (a counter per answer in
   `recordAliasWouldCycle`, as in "Proof"), base vs branch, over the Go suite and both corpus compiles: the same.
   Not committed.
 
@@ -459,19 +502,27 @@ One rename-only commit, nothing else changed (`git mv` for the files):
 - Agent doc, same commit: `ts-go-runtypes/AGENTS.md:34` names `TestWireTypeGens_PrintsOrRefusesEachKind` →
   `TestWireTypePrinters_PrintsOrRefusesEachKind`.
 
-Callers: `compiler/resolver/typemodules.go:75,77`, `convert/printdecl.go:87,444`, `convert/print.go:204,274,492`,
-`convert/callsites.go:289`, `convert/export_test.go:9`, `convert/printdecl_typemodule_test.go:178,206`, the `tf`
-tests. Afterwards
-`grep -rnE "TypeGens?\b|TypeGen_|TypeGen\(|declGen|dataOnlyGen|sourceTypeGen|outputGen|newGen\b|namingGen|memberGen|TestGenerators" ts-go-runtypes AGENTS.md .agents`
+Constructor callers: `compiler/resolver/typemodules.go:75,77`, `convert/printdecl.go:87,444`,
+`convert/print.go:204,274,492`, `convert/callsites.go:289`, `convert/export_test.go:9`,
+`convert/printdecl_typemodule_test.go:178,206`, the `tf` tests. Field readers: `ctx.gen` at `convert/print.go:55,56`,
+`convert/printbuilder.go:203` (`ctx.gen.shape`), `convert/printtype.go:131` (`ctx.gen.shape`),
+`convert/printdecl.go:345` (`ctx.gen.shape`); `printer.gen` at `convert/printdecl.go:146` (into `startWalk`). Each
+renamed identifier's doc comment renames with it (`convert/generators.go:11,18,21,24`, `convert/print.go:37,666`,
+`convert/printdecl.go:75`, `tf/json_wire_type.go:12,21`, `tf/json_compact_wire_type.go:11,20`,
+`tf/json_wire_type_test.go:20` (`printedWireText`'s `gen`), `typeprint_test.go:235`). Afterwards
+`grep -rnE "TypeGens?\b|TypeGen_|TypeGen\(|declGen|dataOnlyGen|sourceTypeGen|outputGen|newGen\b|namingGen|memberGen|TestGenerators" ts-go-runtypes AGENTS.md .agents packages/*/src`
 (excluding `third_party/`) finds none (mock and format generators are unrelated).
 
 ### 7. Comments (`docs(typeprint): printer, not generator, in comments`)
 
-Every comment that names the interface or a printer as "generator" says "printer": `typeprint/typeprint.go:1,12,123,
-173,204`, `typeprint/composites.go:100`, `convert/print.go:37,666`, `convert/printdecl.go:75`, `convert/printers.go:11`,
-`convert/printtype.go:3,29,84`, `convert/export_test.go:5`, `convert/printers_test.go:10`, `typeprint_test.go:235`,
-`tf/json_wire_type_test.go:20,355`. Find them all with
-`grep -rni generator ts-go-runtypes/pkg/typeprint ts-go-runtypes/pkg/convert ts-go-runtypes/pkg/cachegen/typefunctions/json_*wire_type*`;
+Every comment left that names the interface or a printer as "generator" says "printer" (steps 1 and 6 already
+renamed the doc comments of renamed identifiers): `typeprint/typeprint.go:1,123,173,204`,
+`typeprint/composites.go:100`, `convert/printtype.go:3,29,84`, `convert/export_test.go:5`,
+`convert/printers_test.go:10`, `tf/json_wire_type_test.go:355`. One TS comment names a Go method the fold deletes:
+`packages/run-types/src/runtypes/jsonShape.ts:631` "twin of json_wire_type.go ObjectLiteral" → "twin of the clone
+printer's `KindObjectLiteral` case" (`jsonShape.ts:20` names only the file, which stays). Find them all with
+`grep -rni generator ts-go-runtypes/pkg/typeprint ts-go-runtypes/pkg/convert ts-go-runtypes/pkg/cachegen/typefunctions/json_*wire_type*`
+and `rg -n "wire_type\.go [A-Z]" packages/*/src`;
 leave the ones that mean something else (`convert/print.go:49` "the api-types generator" output, `drizzle.go:1374`
 "the manifest generator", `drizzle_test.go:1004`, mock / format generators).
 
@@ -518,7 +569,7 @@ Docs (below), then the full gate (Finish), then the simplify-docs commit, then t
 ## Risks
 
 - **Generated output change** (a case answering differently from its deleted method). Checked by: the byte gate on
-  both tsconfigs after steps 3, 4 and 5 and at the end (covers `T_` / `W_` / `C_`); the Go suite with goldens and the
+  both tsconfigs after every product commit (covers `T_` / `W_` / `C_`); the Go suite with goldens and the
   devtools convert / api-types suites (`sourceTypeGen`, `declGen`); the printer row tests (every kind, every printer).
 - **A kind with no `case`** panics at run time instead of failing the build (the length pin goes). Checked by: the two
   printer row tests loop every kind below `NumKinds` with no skip after step 3's rows; each break on purpose seen
@@ -578,6 +629,7 @@ No website page, no CHANGELOG entry (internal refactor, no output change).
   ```sh
   rg -n "typeprint.Generator|Generator interface|TypeGens?\b|namingGen" -g '*.md' \
     AGENTS.md ts-go-runtypes .agents packages/*/AGENTS.md
+  rg -n "typeprint.Generator|TypeGens?\b|TypeGen_|declGen|dataOnlyGen|sourceTypeGen|wire_type\.go [A-Z]" packages/*/src
   ```
 
   (excluding `third_party/`). The rule lines "Never one method per kind" (`AGENTS.md:84`,
@@ -607,27 +659,24 @@ Not a fuzz candidate: a pure refactor with no new behaviour; the byte-identical 
 
 ## Questions
 
-None left for the owner. Settled while planning (orchestrator to confirm): `templateSpanText` keeps a line after its
-switch (recommended, part 4's twin); `CollectShape`'s switch becomes `admitMember` (recommended, part 4's
-`keepObjectMember`); the scriptc gate run is dropped (recommended, the printers never read the profile).
+None left. Confirmed at plan review (2026-12-18): `templateSpanText` keeps a line after its switch (part 4's
+twin); `CollectShape`'s switch becomes `admitMember` (part 4's `keepObjectMember`); the scriptc gate run is dropped
+(the printers never read the profile); part 8's line names part 6 in words, no path.
 
 ## Finish
 
-- Byte-identical gate (umbrella "Every part"): build base (`origin/main` at the branch point) and branch with
-  `go -C ts-go-runtypes build -buildvcs=false -o <bin> ./cmd/mion`; in `packages/run-types` run each with
-  `<bin> compile --tsconfig tsconfig.json --emit-mode ts --pattern-sample-count 0 --gen-dir <dir>`, and again with
-  `--tsconfig tsconfig.fixedTuples.json`; `diff -r` of each pair empty. `--pattern-sample-count 0` because unseeded
-  pattern `mockSamples` re-roll each build by design. Say in the PR the gen dir holds `types/t`, `types/w`,
-  `types/c` (counts as in Proof).
-- `go -C ts-go-runtypes test ./pkg/... ./cmd/...` (after `pnpm run check:builds`), `pnpm run lint`,
-  `pnpm run format`, then `pnpm test` on a bootstrapped host (the devtools convert and api-types suites run the
-  `mion` binary).
-- **Net product line target: about −300 lines** (non-test Go under `ts-go-runtypes/pkg`, `git diff --stat` base vs
+- Byte-identical gate (umbrella "Every part") once more on the final branch, with the commands under Plan; both
+  `diff -r` empty. Say in the PR the gen dir holds `types/t`, `types/w`, `types/c` (counts as in Proof).
+- The per-commit checks under Plan (format, lint, `gofmt -l` empty, `go vet`, Go tests), then `pnpm test` on a
+  bootstrapped host (the devtools convert and api-types suites run the `mion` binary).
+- **Net product line target: about −280 lines** (non-test Go under `ts-go-runtypes/pkg`, `git diff --stat` base vs
   branch). Estimate: the five folds about −270 (kind methods 688 lines today, switches with shared cases about 420),
   `typeprint.go` about −80 (31 interface lines, the table, pins and `refuseKind`), the record-alias walk,
-  `admitMember` and `templateSpanText` about +35. **Cap: −200.** A net above −200 (fewer than 200 lines removed)
-  means trivial kinds were not inlined or same-answer kinds not shared: stop and explain in the PR before asking
-  for review.
+  `admitMember` and `templateSpanText` about +35 to +50 (plan review counted −280 to −290 net). **Cap: −200.** A
+  net above −200 (fewer than 200 lines removed) means trivial kinds were not inlined or same-answer kinds not
+  shared: stop and explain in the PR before asking for review.
+- PR body states the one behaviour change: `admitMember` panics on a member kind outside the enum, where the
+  `default` refused it (Decisions, part 4's `keepObjectMember` precedent).
 - `final-size:` in the header, one line under `## Size`, `git mv` this todo into
   `docs/done/feature-visitor-one-pattern/`.
 
