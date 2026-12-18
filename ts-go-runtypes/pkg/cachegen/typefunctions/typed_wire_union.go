@@ -131,9 +131,9 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			var arms strings.Builder
 			for i, member := range layout.ObjectMembers {
 				memberObj, bind := narrowObjectMember(ctx, obj, member, layout)
-				ctx.walker.pushStack(member.Resolved)
-				prologue, expr, ok := emitTypedWireParseExpr(member.Resolved, ctx, memberObj)
-				ctx.walker.popStack(RTCode{})
+				var prologue, expr string
+				var ok bool
+				ctx.walker.inlineFrame(member.Resolved, func() { prologue, expr, ok = emitTypedWireParseExpr(member.Resolved, ctx, memberObj) })
 				if !ok {
 					return "", false
 				}
@@ -267,9 +267,8 @@ func typedObjectRestoreArms(ctx *EmitContext, obj string, layout FlatLayout) (st
 		var arms strings.Builder
 		for i, member := range layout.ObjectMembers {
 			memberObj, bind := narrowObjectMember(ctx, obj, member, layout)
-			ctx.walker.pushStack(member.Resolved)
-			code := typedWireRestoreVisitor(member.Resolved, ctx, memberObj)
-			ctx.walker.popStack(RTCode{})
+			var code RTCode
+			ctx.walker.inlineFrame(member.Resolved, func() { code = typedWireRestoreVisitor(member.Resolved, ctx, memberObj) })
 			if code.Type == CodeNS {
 				return "", false
 			}

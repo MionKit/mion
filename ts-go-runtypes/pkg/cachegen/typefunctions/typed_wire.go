@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -135,33 +134,9 @@ func brandValue(ref *reflection.RunType, expr string, ctx *EmitContext) string {
 func emitTypedWireLooseFallback(v string, ctx *EmitContext, emit func(tmp string) RTCode) (string, string, bool) {
 	uVar := ctx.NextLocalVar("u")
 	prevCtx := ctx.Vλl
-	var prevWalker, prevStack string
-	var prevTypedInput bool
-	hasStack := ctx.walker != nil && len(ctx.walker.Stack) > 0
-	if ctx.walker != nil {
-		prevWalker = ctx.walker.Vλl
-		ctx.walker.Vλl = uVar
-		if hasStack {
-			prevStack = ctx.walker.Stack[len(ctx.walker.Stack)-1].Vλl
-			ctx.walker.Stack[len(ctx.walker.Stack)-1].Vλl = uVar
-		}
-		prevTypedInput = ctx.walker.VariantOptions[constants.TypedInputOption]
-		if prevTypedInput {
-			ctx.walker.VariantOptions[constants.TypedInputOption] = false
-		}
-	}
 	ctx.Vλl = uVar
-	rtCode := emit(uVar)
+	rtCode := ctx.walker.looseFrame(uVar, func() RTCode { return emit(uVar) })
 	ctx.Vλl = prevCtx
-	if ctx.walker != nil {
-		ctx.walker.Vλl = prevWalker
-		if hasStack {
-			ctx.walker.Stack[len(ctx.walker.Stack)-1].Vλl = prevStack
-		}
-		if prevTypedInput {
-			ctx.walker.VariantOptions[constants.TypedInputOption] = true
-		}
-	}
 	if rtCode.Type == CodeNS {
 		return "", "", false
 	}
@@ -472,19 +447,20 @@ func compileTypedWireParseChild(ctx *EmitContext, child *reflection.RunType, acc
 	if resolved == nil {
 		return "", accessor, true
 	}
-	if ctx.walker != nil {
-		ctx.walker.pushStack(resolved)
-		shouldDepend, _ := ctx.walker.shouldDependOnChild(resolved)
-		if shouldDepend {
-			ctx.walker.popStack(RTCode{})
-			expr, ok := safeChildExpr(child, accessor, ctx)
-			return "", expr, ok
-		}
-		prologue, expr, ok := emitTypedWireParseExpr(resolved, ctx, accessor)
-		ctx.walker.popStack(RTCode{})
-		return prologue, expr, ok
+	if ctx.walker == nil {
+		return emitTypedWireParseExpr(resolved, ctx, accessor)
 	}
-	return emitTypedWireParseExpr(resolved, ctx, accessor)
+	var prologue, expr string
+	ok, depend := true, false
+	ctx.walker.inlineFrame(resolved, func() {
+		if depend, _ = ctx.walker.shouldDependOnChild(resolved); !depend {
+			prologue, expr, ok = emitTypedWireParseExpr(resolved, ctx, accessor)
+		}
+	})
+	if depend {
+		expr, ok = safeChildExpr(child, accessor, ctx)
+	}
+	return prologue, expr, ok
 }
 
 func emitTypedWireParseExpr(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {

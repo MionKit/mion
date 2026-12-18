@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -218,5 +219,19 @@ func TestContextLines_DropsWhatTheBodyNeverReaches(t *testing.T) {
 	w.Code = "return helper(v) && cs_x_ep"
 	if got, want := w.ContextLines(), "const b = utl.getRT('b');\nconst helper = function(v){return b.fn(v)};\nlet cs_x, cs_x_ep = -1;\n'use strict'"; got != want {
 		t.Errorf("ContextLines =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestWalker_LooseFrameTurnsTypedInputOffInsideEmit(t *testing.T) {
+	w := newTestWalker()
+	w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+	w.looseFrame("u1", func() RTCode {
+		if w.TypedInput() {
+			t.Error("typed input still on inside looseFrame's emit")
+		}
+		return RTCode{}
+	})
+	if !w.TypedInput() {
+		t.Error("typed input not restored after looseFrame")
 	}
 }
