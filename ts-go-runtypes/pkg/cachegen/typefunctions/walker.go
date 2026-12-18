@@ -643,10 +643,10 @@ func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
 		return false
 	}
 	// removeUnknownKeys keeps what holds non-data inside, so it never refuses an all-skipped node.
-	if w.options.keepsNestedNonData || w.Emitter.DiagCodeForLeaf(rt, w.resolveRef) == "" {
+	if w.options.keepsNestedNonData || reflection.ValueNonData(rt, w.resolveRef) != reflection.NonDataAllSkipped {
 		return false
 	}
-	return reflection.ValueNonData(rt, w.resolveRef) == reflection.NonDataAllSkipped
+	return w.Emitter.DiagCodeForLeaf(rt, w.resolveRef) != ""
 }
 
 // resolveRef dereferences KindRef sentinels via the walker's RefTable; a non-ref passes through unchanged.
@@ -684,17 +684,15 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		// A child proven to be the family identity composes as empty code, which also folds circular identity bodies.
 		// An override child skips the gate: its body is the user's contract, not the structural identity.
 		if !overrideChild && !w.disableNoopElision {
-			{
-				emitCtx := w.getEmitContext(w.Vλl)
-				childIsNoop := w.Emitter.IsNoopType(rt, emitCtx)
-				w.putEmitContext(emitCtx)
-				if childIsNoop {
-					// Kept so the collect still renders the child and its findings reach the site.
-					if elidedID := w.InnerPrefix + rt.ID; !slices.Contains(w.elidedDependencies, elidedID) {
-						w.elidedDependencies = append(w.elidedDependencies, elidedID)
-					}
-					return RTCode{Code: "", Type: expectedCType}
+			emitCtx := w.getEmitContext(w.Vλl)
+			childIsNoop := w.Emitter.IsNoopType(rt, emitCtx)
+			w.putEmitContext(emitCtx)
+			if childIsNoop {
+				// Kept so the collect still renders the child and its findings reach the site.
+				if elidedID := w.InnerPrefix + rt.ID; !slices.Contains(w.elidedDependencies, elidedID) {
+					w.elidedDependencies = append(w.elidedDependencies, elidedID)
 				}
+				return RTCode{Code: "", Type: expectedCType}
 			}
 		}
 		// InnerPrefix namespaces childID to match JS cache keys (empty in unit-test walkers).

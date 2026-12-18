@@ -313,13 +313,20 @@ byte-identical gate runs after commits 1, 2 and 3.
 
 As planned, with these differences:
 
-- `EmitCircularGuard` for the 10 unguarded families: one-line methods grouped under `emitCircularGuard` in
+- `EmitCircularGuard` for the 10 unguarded families: one-line methods grouped just above `emitCircularGuard` in
   `tf/walker.go`, all panicking with one shared `noCircularGuard` message, not one copy beside each
   `EmitDependencyCall`.
 - The `""` answers for `DiagCodeFor`, `DiagCodeForLeaf`, `DiagLabelForLeaf` are one-liners at the end of
   `tf/diag_codes.go`.
-- `refusesAllSkipped` asks `keepsNestedNonData`, then `DiagCodeForLeaf(...) == ""`, then `ValueNonData`, so the three
-  families without root codes pay no graph query per object or union node.
+- `refusesAllSkipped` keeps the base order: `keepsNestedNonData`, then `ValueNonData`, then `DiagCodeForLeaf`. Asking
+  `DiagCodeForLeaf` first was tried: for the code-bearing families it runs `ValueNonData` itself, so every object,
+  union and class node paid two graph walks instead of one.
+- The circular skeleton is two flags, `wireSkeleton` and `compactWireSkeleton` (the two bools `buildCircularSkeleton`
+  takes), not a 3-value `skeletonForm`: it is set in one place and read in one, and the enum cost about 10 lines.
+- `module.go` asks `DiagLabelForLeaf` in the same `if` as the code check: it is pure and `""` for every family but
+  removeUnknownKeys.
+- New `TestParsePaths_RestoreDepCallsPrefixThePath` pins `prefixesDepPath` for restoreFromJsonMutate and
+  compactFromJson, which no test pinned (it fails with the option dropped).
 - `lyingNoopEmitter` embeds `FormatTransformEmitter` and overrides only `EmitVisitor`, `IsNoopType`, `Finalize`.
 - `_RootThrowsWithItsOwnCode` runs every family; the `noRootCodes` set skips only the root-code assertions for
   formatTransform, jsonSchema, classSerializerReg (the "falls to the no-code fallback" check now covers them too).
