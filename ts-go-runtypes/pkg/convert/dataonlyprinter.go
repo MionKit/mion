@@ -5,15 +5,15 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-var _ typeprint.Printer = (*dataOnlyGen)(nil)
+var _ typeprint.Printer = (*dataOnlyPrinter)(nil)
 
 // Format: emitted code never carries a format brand; the params live in the run types cache.
-func (g *dataOnlyGen) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
+func (g *dataOnlyPrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
 	return "", false, nil
 }
 
 // PrintVisitor spells n's kind as plain DataOnly<T>: no brand, no metadata.
-func (g *dataOnlyGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *dataOnlyPrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "never", nil
@@ -80,14 +80,14 @@ func (g *dataOnlyGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (st
 }
 
 // printLiteral widens a unique symbol to `symbol`: a module type cannot name the declaring const.
-func (g *dataOnlyGen) printLiteral(n *reflection.RunType) (string, error) {
+func (g *dataOnlyPrinter) printLiteral(n *reflection.RunType) (string, error) {
 	if typeprint.HasFlag(n, "symbol") {
 		return "symbol", nil
 	}
 	return typeprint.LiteralText(n)
 }
 
-func (g *dataOnlyGen) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *dataOnlyPrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
 		return typeprint.ClassDataText(w, n, g.shape)
 	}
@@ -98,7 +98,7 @@ func (g *dataOnlyGen) printClass(w *typeprint.Walk, n *reflection.RunType) (stri
 }
 
 // shape keeps public data members, guarded ones optional; a template-literal key reads as the string code indexes with.
-func (g *dataOnlyGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
+func (g *dataOnlyPrinter) shape(n *reflection.RunType) (typeprint.Shape, error) {
 	drop := func(member *reflection.RunType) bool { return typeprint.IsNonDataMember(g.ctx.walk, member) }
 	shape, err := typeprint.CollectShape(g.ctx.walk, n, drop, true, typeprint.MemberKey)
 	shape.SortMembers()
@@ -107,15 +107,15 @@ func (g *dataOnlyGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
 }
 
 // Reference points a nested module-worthy node at its own `T_<id>` module.
-func (g *dataOnlyGen) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+func (g *dataOnlyPrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
 	return typeprint.ModuleRef(w, n, typeprint.TypeModuleKey)
 }
 
-func (g *dataOnlyGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+func (g *dataOnlyPrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
 	return "", g.ctx.anonymousCycleDiag()
 }
 
 // Meta: emitted code never carries user metadata.
-func (g *dataOnlyGen) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
+func (g *dataOnlyPrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
 	return base, nil
 }

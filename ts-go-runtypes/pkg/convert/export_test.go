@@ -6,7 +6,7 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 func SourceTypeText(node *reflection.RunType) (string, error) {
 	names := &nameTable{RT: "RT", TF: "TF", TFT: "TFT", InferType: "InferType", GetRunType: "getRunType", TypeFormat: "TypeFormat", taken: map[string]bool{}}
 	ctx := (&printContext{names: names, opts: Options{Target: TargetType}, decl: printedDeclLabel}).
-		startWalk(newSourceTypeGen, func(string) *reflection.RunType { return nil }, node.ID)
+		startWalk(newSourceTypePrinter, func(string) *reflection.RunType { return nil }, node.ID)
 	text, diag := ctx.typeExpr(node)
 	if diag != nil {
 		return "", diag

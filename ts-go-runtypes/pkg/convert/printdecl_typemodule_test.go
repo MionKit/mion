@@ -133,7 +133,7 @@ func idOfArray(t *testing.T, modules map[string]string, item string) string {
 }
 
 // The wire type of reflected source: the hand-built nodes of typefunctions/json_wire_type_test.go, from a real program.
-func TestCloneWireTypeGen_ReflectedSource(t *testing.T) {
+func TestCloneWireTypePrinter_ReflectedSource(t *testing.T) {
 	const wireSource = `
 export class Box { #hidden = 1; constructor(public readonly id: number, public opened: Date, private secret: string) {} }
 export interface Payload {
@@ -175,7 +175,7 @@ export type Fn = () => void;
 		return "W_" + id
 	}
 
-	shortPrinter := typefunctions.NewCloneWireTypeGen(session.Cache().NodeByID, typefunctions.RenderOpts{})
+	shortPrinter := typefunctions.NewCloneWireTypePrinter(session.Cache().NodeByID, typefunctions.RenderOpts{})
 	payloadText, err := shortPrinter.Text(nodes["P"])
 	if err != nil {
 		t.Fatalf("print Payload wire: %v", err)
@@ -203,7 +203,7 @@ export type Fn = () => void;
 		t.Errorf("Payload wire must drop readonly modifiers:\n%s", payloadSpelled)
 	}
 
-	fixedPrinter := typefunctions.NewCloneWireTypeGen(session.Cache().NodeByID, typefunctions.RenderOpts{FixedTuples: true})
+	fixedPrinter := typefunctions.NewCloneWireTypePrinter(session.Cache().NodeByID, typefunctions.RenderOpts{FixedTuples: true})
 	fixedTup, err := fixedPrinter.Text(nodes["Tup"])
 	if err != nil {
 		t.Fatalf("print fixed tuple wire: %v", err)

@@ -200,7 +200,7 @@ func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diag
 		}
 		return rt(fmt.Sprintf("union([%s])", strings.Join(sortArms(arms), ", ")))
 	case reflection.KindObjectLiteral:
-		shape, err := ctx.gen.shape(node)
+		shape, err := ctx.printer.shape(node)
 		if err != nil {
 			return "", ctx.diagOf(err)
 		}

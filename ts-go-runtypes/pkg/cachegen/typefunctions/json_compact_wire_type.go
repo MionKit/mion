@@ -8,23 +8,23 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// CompactWireTypeGen prints the `C_<id>` modules from the compact encoder's own slot and union layout calls.
+// CompactWireTypePrinter prints the `C_<id>` modules from the compact encoder's own slot and union layout calls.
 // Only objects and unions differ from the clone wire, so every other kind reads the same shared wire helpers.
-type CompactWireTypeGen struct {
+type CompactWireTypePrinter struct {
 	resolve func(id string) *reflection.RunType
 	emit    *EmitContext
 }
 
-var _ typeprint.Printer = (*CompactWireTypeGen)(nil)
+var _ typeprint.Printer = (*CompactWireTypePrinter)(nil)
 
-// NewCompactWireTypeGen reads the same render options as the compact encoder.
-func NewCompactWireTypeGen(resolve func(id string) *reflection.RunType, opts RenderOpts) *CompactWireTypeGen {
-	clone := NewCloneWireTypeGen(resolve, opts)
-	return &CompactWireTypeGen{resolve: resolve, emit: clone.emit}
+// NewCompactWireTypePrinter reads the same render options as the compact encoder.
+func NewCompactWireTypePrinter(resolve func(id string) *reflection.RunType, opts RenderOpts) *CompactWireTypePrinter {
+	clone := NewCloneWireTypePrinter(resolve, opts)
+	return &CompactWireTypePrinter{resolve: resolve, emit: clone.emit}
 }
 
 // Text prints node's compact wire type, each nested node with its own module a `c:<id>` placeholder.
-func (g *CompactWireTypeGen) Text(node *reflection.RunType) (string, error) {
+func (g *CompactWireTypePrinter) Text(node *reflection.RunType) (string, error) {
 	walk := typeprint.NewWalk(g, g.resolve, "")
 	node = walk.Deref(node)
 	if node == nil {
@@ -34,24 +34,24 @@ func (g *CompactWireTypeGen) Text(node *reflection.RunType) (string, error) {
 	return typeprint.Print(walk, node)
 }
 
-func (g *CompactWireTypeGen) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+func (g *CompactWireTypePrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
 	return typeprint.ModuleRef(w, n, typeprint.CompactModuleKey)
 }
 
-func (g *CompactWireTypeGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+func (g *CompactWireTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
 	return "", typeprint.AnonymousCycle()
 }
 
-func (g *CompactWireTypeGen) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
+func (g *CompactWireTypePrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
 	return "", false, nil
 }
 
-func (g *CompactWireTypeGen) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
+func (g *CompactWireTypePrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
 	return base, nil
 }
 
 // PrintVisitor spells n's kind as the compact encoder writes it.
-func (g *CompactWireTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *CompactWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "never", nil
@@ -103,7 +103,7 @@ func (g *CompactWireTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunTy
 }
 
 // printClass: a user class instance is an object to the compact encoder; a platform class keeps its clone wire.
-func (g *CompactWireTypeGen) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *CompactWireTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
 		if wireCompactKeyed(n, g.emit) {
 			return typeprint.ClassDataText(w, n, wireShapeFunc(w, g.emit))
@@ -114,7 +114,7 @@ func (g *CompactWireTypeGen) printClass(w *typeprint.Walk, n *reflection.RunType
 }
 
 // printObjectLiteral is the encoder's positional array over collectCompactDeclaredSlots, or the keyed form it keeps.
-func (g *CompactWireTypeGen) printObjectLiteral(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *CompactWireTypePrinter) printObjectLiteral(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if wireCompactKeyed(n, g.emit) {
 		return typeprint.ObjectText(w, n, wireShapeFunc(w, g.emit))
 	}
@@ -122,7 +122,7 @@ func (g *CompactWireTypeGen) printObjectLiteral(w *typeprint.Walk, n *reflection
 }
 
 // positionalText: a required slot is an array slot, an optional or guarded one holds its absent marker instead.
-func (g *CompactWireTypeGen) positionalText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *CompactWireTypePrinter) positionalText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	slots := collectCompactDeclaredSlots(n, g.emit)
 	parts := make([]string, 0, len(slots))
 	for _, slot := range slots {
@@ -140,7 +140,7 @@ func (g *CompactWireTypeGen) positionalText(w *typeprint.Walk, n *reflection.Run
 
 // printUnion reads the compact flat layout: a positional merged array, or keyed object arms (wireUnionText).
 // An index signature member keeps every object member keyed, never its own positional module.
-func (g *CompactWireTypeGen) printUnion(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *CompactWireTypePrinter) printUnion(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	layout := wireUnionOf(n, g.emit, wireCompact)
 	var objects []string
 	if layout.PositionalMerged {
@@ -162,7 +162,7 @@ func (g *CompactWireTypeGen) printUnion(w *typeprint.Walk, n *reflection.RunType
 }
 
 // mergedPositionalText: one slot per merged property, its candidates or its placeholder; a missing value is `null`.
-func (g *CompactWireTypeGen) mergedPositionalText(w *typeprint.Walk, layout FlatLayout) (string, error) {
+func (g *CompactWireTypePrinter) mergedPositionalText(w *typeprint.Walk, layout FlatLayout) (string, error) {
 	parts := make([]string, 0, len(layout.MergedProps))
 	for _, prop := range layout.MergedProps {
 		text, err := wireMergedPropText(w, prop)

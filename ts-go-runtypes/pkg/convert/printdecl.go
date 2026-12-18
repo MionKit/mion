@@ -72,19 +72,19 @@ type DeclPrinter struct {
 	failed   map[string]*Diagnostic
 	usedName map[string]int
 	needs    importNeeds
-	// gen builds every context's output generator.
-	gen newGen
+	// newPrinter builds every context's output printer.
+	newPrinter newPrinterFunc
 }
 
 // NewDeclPrinter prints over the graph resolve serves (runtype.Cache.NodeByID).
 func NewDeclPrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	return &DeclPrinter{
-		resolve:  resolve,
-		names:    &nameTable{RT: "RT", TF: "TF", TFT: "TFT", InferType: "InferType", GetRunType: "getRunType", TypeFormat: "TypeFormat", taken: map[string]bool{}},
-		decls:    map[string]*PrintedDecl{},
-		failed:   map[string]*Diagnostic{},
-		usedName: map[string]int{},
-		gen:      newDeclGen,
+		resolve:    resolve,
+		names:      &nameTable{RT: "RT", TF: "TF", TFT: "TFT", InferType: "InferType", GetRunType: "getRunType", TypeFormat: "TypeFormat", taken: map[string]bool{}},
+		decls:      map[string]*PrintedDecl{},
+		failed:     map[string]*Diagnostic{},
+		usedName:   map[string]int{},
+		newPrinter: newDeclTypePrinter,
 	}
 }
 
@@ -143,7 +143,7 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
 	return (&printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		declarations: printer}).startWalk(printer.gen, printer.resolve, rootID)
+		declarations: printer}).startWalk(printer.newPrinter, printer.resolve, rootID)
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -342,7 +342,7 @@ func (ctx *printContext) classBody(node *reflection.RunType) (string, *Diagnosti
 	if typeprint.HasFlag(node, reflection.FlagPrivateFields) {
 		parts = append(parts, "#private")
 	}
-	shape, err := ctx.gen.shape(node)
+	shape, err := ctx.printer.shape(node)
 	if err != nil {
 		return "", ctx.diagOf(err)
 	}
@@ -441,7 +441,7 @@ func MakeUniqueName(base string, taken func(name string) bool) string {
 // NewTypeModulePrinter prints DataOnly<T> with each reference-worthy child a TypeModuleKey placeholder, one module per id.
 func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
-	printer.gen = newDataOnlyGen
+	printer.newPrinter = newDataOnlyPrinter
 	return printer
 }
 

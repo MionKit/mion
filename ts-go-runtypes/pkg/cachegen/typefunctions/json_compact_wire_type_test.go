@@ -12,11 +12,11 @@ import (
 func compactTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts RenderOpts) (string, error) {
 	t.Helper()
 	return printedWireText(t, nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, error) {
-		return NewCompactWireTypeGen(resolve, opts).Text
+		return NewCompactWireTypePrinter(resolve, opts).Text
 	}, typeprint.CompactModuleID, "C_")
 }
 
-func TestCompactWireTypeGen_Shapes(t *testing.T) {
+func TestCompactWireTypePrinter_Shapes(t *testing.T) {
 	prop := func(id, name, child string, optional bool) *reflection.RunType {
 		return &reflection.RunType{ID: id, Kind: reflection.KindProperty, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(child)}
 	}

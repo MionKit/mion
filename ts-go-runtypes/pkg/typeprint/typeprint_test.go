@@ -50,7 +50,7 @@ func TestDispatch_EveryKindReachesPrintVisitor(t *testing.T) {
 	if len(names) != int(reflection.NumKinds) {
 		t.Fatalf("runtype.go declares %d kinds, NumKinds is %d", len(names), reflection.NumKinds)
 	}
-	w := NewWalk(namingGen{}, nil, "")
+	w := NewWalk(namingPrinter{}, nil, "")
 	for kind, name := range names {
 		text, err := dispatch(w, &reflection.RunType{Kind: reflection.ReflectionKind(kind)})
 		var refusal *Refusal
@@ -74,7 +74,7 @@ func TestDispatch_EveryKindReachesPrintVisitor(t *testing.T) {
 func TestPrint_ReferenceBackEdgeFormatMeta(t *testing.T) {
 	node := &reflection.RunType{ID: "a", Kind: reflection.KindArray}
 	node.Child = node
-	w := NewWalk(namingGen{}, nil, "a")
+	w := NewWalk(namingPrinter{}, nil, "a")
 	text, err := Print(w, node)
 	if err != nil || text != "meta(Array)" {
 		t.Fatalf("Print = %q, %v", text, err)
@@ -85,13 +85,13 @@ func TestPrint_ReferenceBackEdgeFormatMeta(t *testing.T) {
 	if text, _ := Print(w, node); text != "backEdge" || !w.InnerCycle {
 		t.Errorf("a node on the path printed %q, innerCycle %v", text, w.InnerCycle)
 	}
-	if text, _ := Print(NewWalk(namingGen{}, nil, ""), &reflection.RunType{ID: "ref", Kind: reflection.KindString}); text != "ref" {
+	if text, _ := Print(NewWalk(namingPrinter{}, nil, ""), &reflection.RunType{ID: "ref", Kind: reflection.KindString}); text != "ref" {
 		t.Errorf("Reference not consulted first: %q", text)
 	}
-	if text, _ := Print(NewWalk(namingGen{}, nil, ""), &reflection.RunType{ID: "fmt", Kind: reflection.KindString}); text != "meta(format)" {
+	if text, _ := Print(NewWalk(namingPrinter{}, nil, ""), &reflection.RunType{ID: "fmt", Kind: reflection.KindString}); text != "meta(format)" {
 		t.Errorf("Format not consulted before the kind: %q", text)
 	}
-	if _, err := Print(NewWalk(namingGen{}, func(string) *reflection.RunType { return nil }, ""), &reflection.RunType{ID: "x", Kind: reflection.KindRef}); err == nil {
+	if _, err := Print(NewWalk(namingPrinter{}, func(string) *reflection.RunType { return nil }, ""), &reflection.RunType{ID: "x", Kind: reflection.KindRef}); err == nil {
 		t.Error("a dangling ref printed")
 	}
 }
@@ -100,7 +100,7 @@ func TestPrintMember_NamesContainerAndIndex(t *testing.T) {
 	outer := &reflection.RunType{ID: "outer", Kind: reflection.KindObjectLiteral}
 	inner := &reflection.RunType{ID: "inner", Kind: reflection.KindObjectLiteral}
 	var seen []string
-	w := NewWalk(namingGen{onProperty: recordMembers(&seen)}, nil, "")
+	w := NewWalk(namingPrinter{onProperty: recordMembers(&seen)}, nil, "")
 	if _, err := PrintMember(w, outer, 2, &reflection.RunType{Kind: reflection.KindProperty, Name: "first"}); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestPrintMember_NamesContainerAndIndex(t *testing.T) {
 
 func TestPrint_TypeIsNoMember(t *testing.T) {
 	var seen []string
-	w := NewWalk(namingGen{onProperty: recordMembers(&seen)}, nil, "")
+	w := NewWalk(namingPrinter{onProperty: recordMembers(&seen)}, nil, "")
 	typed := &reflection.RunType{ID: "typed", Kind: reflection.KindProperty, Name: "typed"}
 	member := &reflection.RunType{Kind: reflection.KindProperty, Name: "member", Child: typed}
 	if _, err := PrintMember(w, &reflection.RunType{ID: "outer"}, 1, member); err != nil {
@@ -184,7 +184,7 @@ func TestTupleMembers(t *testing.T) {
 	slot := func(name string, optional bool, flags ...string) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Name: name, Optional: optional, Flags: flags, Child: &reflection.RunType{Kind: reflection.KindString}}
 	}
-	w := NewWalk(namingGen{}, nil, "")
+	w := NewWalk(namingPrinter{}, nil, "")
 	shape, ok := TupleMembers(w, &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{slot("a", false), slot("b", true), slot("c", false, "rest")}})
 	if !ok || len(shape.Required) != 1 || len(shape.Optional) != 1 || shape.Rest == nil || !shape.Labeled || shape.RestLabel != "c" {
 		t.Errorf("TupleMembers = %+v, %v", shape, ok)
@@ -204,7 +204,7 @@ func TestTupleSpellable_FollowsTheTSGrammar(t *testing.T) {
 	slot := func(name string, optional bool, flags ...string) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Name: name, Optional: optional, Flags: flags, Child: &reflection.RunType{Kind: reflection.KindString}}
 	}
-	w := NewWalk(namingGen{}, nil, "")
+	w := NewWalk(namingPrinter{}, nil, "")
 	for name, tc := range map[string]struct {
 		children []*reflection.RunType
 		want     bool
@@ -224,39 +224,39 @@ func TestTupleSpellable_FollowsTheTSGrammar(t *testing.T) {
 }
 
 func TestCollectShape_DropsStatics(t *testing.T) {
-	w := NewWalk(namingGen{}, nil, "")
+	w := NewWalk(namingPrinter{}, nil, "")
 	shape, err := CollectShape(w, &reflection.RunType{Kind: reflection.KindClass, Children: []*reflection.RunType{
 		{Kind: reflection.KindProperty, Name: "kept", IsSafeName: true, Child: &reflection.RunType{Kind: reflection.KindString}}, {Kind: reflection.KindMethod, Name: "dropped", IsStatic: true}}}, nil, false, MemberKey)
 	if err != nil || len(shape.Members) != 1 || shape.Members[0].Name != "kept" {
 		t.Errorf("CollectShape = %+v, %v", shape.Members, err)
 	}
-	dangling := NewWalk(namingGen{}, func(string) *reflection.RunType { return nil }, "")
+	dangling := NewWalk(namingPrinter{}, func(string) *reflection.RunType { return nil }, "")
 	if _, err := CollectShape(dangling, &reflection.RunType{Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{{Kind: reflection.KindRef, ID: "gone"}}}, nil, false, MemberKey); err == nil {
 		t.Error("a dangling member was kept")
 	}
 }
 
-// namingGen answers every kind with its name, so a test sees which case dispatch reached.
-type namingGen struct {
+// namingPrinter answers every kind with its name, so a test sees which case dispatch reached.
+type namingPrinter struct {
 	// onProperty, when set, answers KindProperty instead of its name: a test-only option, never in a real printer.
 	onProperty func(w *Walk, n *reflection.RunType) (string, error)
 }
 
-func (namingGen) Reference(_ *Walk, n *reflection.RunType) (string, bool, error) {
+func (namingPrinter) Reference(_ *Walk, n *reflection.RunType) (string, bool, error) {
 	return "ref", n.ID == "ref", nil
 }
 
-func (namingGen) BackEdge(_ *Walk, _ *reflection.RunType) (string, error) { return "backEdge", nil }
+func (namingPrinter) BackEdge(_ *Walk, _ *reflection.RunType) (string, error) { return "backEdge", nil }
 
-func (namingGen) Format(_ *Walk, n *reflection.RunType) (string, bool, error) {
+func (namingPrinter) Format(_ *Walk, n *reflection.RunType) (string, bool, error) {
 	return "format", n.ID == "fmt", nil
 }
 
-func (namingGen) Meta(_ *Walk, _ *reflection.RunType, base string) (string, error) {
+func (namingPrinter) Meta(_ *Walk, _ *reflection.RunType, base string) (string, error) {
 	return "meta(" + base + ")", nil
 }
 
-func (g namingGen) PrintVisitor(w *Walk, n *reflection.RunType) (string, error) {
+func (g namingPrinter) PrintVisitor(w *Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "Never", nil
@@ -347,7 +347,7 @@ func recordMembers(seen *[]string) func(w *Walk, n *reflection.RunType) (string,
 }
 
 func TestModuleRef_NestedModuleWorthyNodesOnly(t *testing.T) {
-	w := NewWalk(namingGen{}, nil, "")
+	w := NewWalk(namingPrinter{}, nil, "")
 	object := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral}
 	if _, isRef, _ := ModuleRef(w, object, TypeModuleKey); isRef {
 		t.Error("the root prints in place")
@@ -371,7 +371,7 @@ func TestRecordAliasWouldCycle_IDLessNodesAreNeverGuarded(t *testing.T) {
 	}
 	value := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{
 		record(&reflection.RunType{Kind: reflection.KindNumber}), record(root)}}
-	w := NewWalk(namingGen{}, nil, root.ID)
+	w := NewWalk(namingPrinter{}, nil, root.ID)
 	shapeOf := func(n *reflection.RunType) (Shape, error) { return CollectShape(w, n, nil, false, MemberKey) }
 	if !recordAliasWouldCycle(w, value, shapeOf) {
 		t.Error("the second ID-less arm reaches the root, yet the walk stopped at it")
