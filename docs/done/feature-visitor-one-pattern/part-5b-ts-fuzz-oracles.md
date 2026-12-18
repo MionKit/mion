@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-17
 ---
 
@@ -13,6 +14,8 @@ created: 2026-12-17
 `medium`: one PR in one area (`packages/run-types/test/`: 6 files, 1 new helper file) plus `docs/FUZZING.md`.
 Eleven walks and three one-node helpers move onto the visitor shape, all test code, no shipped code, no new
 abstraction, no output change.
+
+Final: `medium` as planned. Net +465 lines of test code (cap +480), ~440 of it the listed kinds.
 
 ## Problem
 
@@ -136,9 +139,13 @@ nothing here was done earlier. No change to scope, size or decisions.
   children lists every kind when its fallback answers for kinds it never names, and keeps its name; a plain "is
   it one of these few kinds?" yes/no stays). Checked every helper these files keep:
   - List every kind (shared `case` lines, `ref`, TS default with today's fallback), name kept:
-    `slotsOf` (`dataOnlyOracle.ts:214`, fallback `[]`), `restElementType` (`referenceClone.ts:269`, switch on
+    `restElementType` (`referenceClone.ts:269`, switch on
     `member.kind`: `rest` today's line 270, every other kind today's 271-274), `restMemberElement`
     (`unknownKeyPositions.ts:405`, `rest` → `member`, every other kind today's 407-408).
+  - Split instead (shipped, orchestrator-approved to hold the line cap): `slotsOf` (`dataOnlyOracle.ts:214`,
+    fallback `[]`) is only reached from the array / tuple / class cases, so it became `arraySlots`, `tupleSlots`
+    and `entrySlots` (Map / Set arguments, `[]` for any other SubKind), each called from its own case line. No
+    helper keeps a fallback for kinds it never names, with no 37-kind switch.
   - Plain yes/no, stay: `isKeptNative`, `isMapOrSet`, `isObjectish`, `isObjectShape`, `isUnionType`,
     `isRestMember` / `isRestNodeMember`, `isOpaqueValueType` / `isOpaqueCloneValue`, `hasIndexSignature`,
     `isNonData`, `coarseClassMatches` (yes/no per value class), `unionIsCarveOut`.
@@ -202,8 +209,9 @@ Branch from `origin/main` (after 5a). Before the first commit, run the different
    loops; the other 32 kinds and `ref` → return. Delete `isPlainObjectContainer`.
 6. **`unknownKeyPositions.ts`** (`refactor(run-types): unknown-key oracle walks through one switch each`).
    - `unknownKeyPositionVisitor`: `objectLiteral` → object body (named fn `objectKeyPositions`, today's lines
-     218-235); `class` → `(subKind ?? none) === none` ? object body : Map / Set body (today's 276-299);
-     `union` → today's 239-252 (named fn `unionKeyPositions`); `array`, `tuple` → today's loops; the rest → return.
+     218-235); `class` → `(subKind ?? none) === none` ? object body : Map / Set body (named fn
+     `entryKeyPositions`, today's 276-299); `union` → today's 239-252 (named fn `unionKeyPositions`); `array`,
+     `tuple` → today's loops; the rest → return.
    - `declaresEveryKeyVisitor(runType)`: wrappers → `child ? recurse : false`; `any, unknown, object, ref` → true;
      `objectLiteral` → `hasIndexSignature(node)`; `class` → `(subKind ?? none) === none && hasIndexSignature`;
      `union` → `some(declaresEveryKeyVisitor)`; the other 26 kinds → false.
@@ -217,7 +225,7 @@ Branch from `origin/main` (after 5a). Before the first commit, run the different
 7. **`dataOnlyOracle.ts`** (`refactor(run-types): DataOnly oracle walks through one switch each`).
    - `holdsNoDataVisitor`: guards and `notSupported` first, switch inside the `try`: `union` → every arm;
      `objectLiteral` → object body (named fn `objectHoldsNoData`, today's 191-201); `class` → `subKind === none`
-     (strict, as `isObjectShape`) ? object body : slots (`slotsOf(...).some(...)`, today's 204-207); `array`,
+     (strict, as `isObjectShape`) ? object body : slots (`slotHoldsNoData`, today's 204-207); `array`,
      `tuple` → slots; the other 32 kinds → false.
    - `heldNonDataGapVisitor`: `union` → arms; `objectLiteral` → members; `class` → strict `none` ? members : slots;
      `array`, `tuple` → slots; the rest → return.
@@ -225,8 +233,8 @@ Branch from `origin/main` (after 5a). Before the first commit, run the different
      109-135); `class` → strict `none` ? object body : today's kept-native check (138-141) else `[]`; `array` →
      `dataOnlyNode.kind === array` ? recurse : `[]`; `tuple` → same with today's 145-147; the rest → `[]` (keep
      the "Unions, Maps and Sets" comment on that line).
-   - `slotsOf`: one switch on `node.kind` (`array`, `tuple` → today's 215-217; `class` → Map / Set ? today's
-     218-219 : `[]`; the other 33 kinds and `ref` → `[]`; TS default `[]`), name kept.
+   - `slotsOf` split into `arraySlots`, `tupleSlots`, `entrySlots` (Decisions), called from the visitors' `array`,
+     `tuple` and non-`none` `class` cases.
 8. **`jsonSchemaOutput.proto.ts`** (`refactor(run-types): JSON Schema prototype walks through one switch`).
    `jsonSchemaVisitor`: `switch (kind)` with `kind = node.kind as RunTypeKindValue`; split `case K.string` and
    `case K.templateLiteral` (today's 431-440: the template one keeps its warning and `{type: 'string'}`, the string
@@ -316,7 +324,8 @@ oracle.
 - The 11 walks are each one `switch` on `RunTypeKindValue` named `...Visitor`, every kind and `ref` listed,
   `default: { k satisfies never; <today's fallback> }`; no `unwrap` or other kind test before a visitor's switch;
   the renames landed as their own commit.
-- `slotsOf`, `restElementType` and `restMemberElement` each list every kind and `ref`, names kept; every other
+- `restElementType` and `restMemberElement` each list every kind and `ref`, names kept; `slotsOf` split into
+  per-kind slot helpers, no kind fallback left; every other
   helper these files keep is a plain yes/no or not a kind helper (Decisions).
 - `unwrap`, `FUNCTION_LIKE_KINDS`, the shared `isRestMember` / `isOpaqueValueType` and `hasIndexSignature` exist
   once, in `fuzz/core/runTypeNodes.ts`; no two helpers in `test/fuzz/` share a name with different answers.
