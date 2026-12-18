@@ -7,7 +7,7 @@
 //   them: the members check skips those paths, the answers check skips the type.
 
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
 import type {Violation} from '../value/fuzzOracle.ts';
 import {snapshot} from '../value/fuzzOracle.ts';
 import {copyTree, type DiagContext} from './diagOracle.ts';
@@ -104,49 +104,98 @@ export function memberMismatchVisitor(
   const recurse = (typeChild: RunType | undefined, dataOnlyChild: RunType | undefined, childPath: string) =>
     typeChild && dataOnlyChild ? memberMismatchVisitor(typeChild, dataOnlyChild, resolve, childPath, depth + 1, seen) : [];
 
-  if (isObjectShape(typeNode)) {
-    // DataOnly projects a class to a plain object, so only the side's object-ness is compared.
-    if (!isObjectShape(dataOnlyNode)) return [`${path}: an object in T is kind ${kindName(dataOnlyNode)} in DataOnly<T>`];
-    const typeMembers = keptMembers(typeNode, resolve, true);
-    const dataOnlyMembers = keptMembers(dataOnlyNode, resolve, false);
-    const out: string[] = [];
-    for (const name of typeMembers.named.keys())
-      if (!dataOnlyMembers.named.has(name)) out.push(`${path}.${name} is kept in T but dropped by DataOnly<T>`);
-    for (const name of dataOnlyMembers.named.keys())
-      if (!typeMembers.named.has(name)) out.push(`${path}.${name} is kept by DataOnly<T> but dropped in T`);
-    // Validators skip method slots, so the answers check never sees a method DataOnly kept.
-    for (const name of dataOnlyMembers.methods) out.push(`${path}.${name} is a method DataOnly<T> keeps`);
-    if (typeMembers.indexes.length !== dataOnlyMembers.indexes.length)
-      out.push(
-        `${path} keeps ${typeMembers.indexes.length} index signature(s) in T, ${dataOnlyMembers.indexes.length} in DataOnly<T>`
+  const k = typeNode.kind as RunTypeKindValue;
+  switch (k) {
+    case RunTypeKind.objectLiteral:
+      return objectMismatches(typeNode, dataOnlyNode, resolve, path, recurse);
+    case RunTypeKind.class:
+      if (typeNode.subKind === RunTypeSubKind.none) return objectMismatches(typeNode, dataOnlyNode, resolve, path, recurse);
+      // A projected native validates the same instances through prototype getters, so the answers check alone misses it.
+      if (isKeptNative(typeNode) && (dataOnlyNode.kind !== typeNode.kind || dataOnlyNode.subKind !== typeNode.subKind))
+        return [
+          `${path}: the native ${String(typeNode.typeName ?? typeNode.subKind)} in T is kind ${kindName(dataOnlyNode)} in DataOnly<T>`,
+        ];
+      return [];
+    case RunTypeKind.array:
+      return dataOnlyNode.kind === RunTypeKind.array ? recurse(typeNode.child, dataOnlyNode.child, `${path}[]`) : [];
+    case RunTypeKind.tuple:
+      if (dataOnlyNode.kind !== RunTypeKind.tuple) return [];
+      return (typeNode.children ?? []).flatMap((member, position) =>
+        recurse(deref(member, resolve)?.child, deref(dataOnlyNode.children?.[position], resolve)?.child, `${path}[${position}]`)
       );
-    for (const [name, member] of typeMembers.named) {
-      const other = dataOnlyMembers.named.get(name);
-      if (!other) continue;
-      if (Boolean(member.optional) !== Boolean(other.optional))
-        out.push(
-          `${path}.${name} is ${member.optional ? '' : 'not '}optional in T but ${other.optional ? '' : 'not '}in DataOnly<T>`
-        );
-      out.push(...recurse(member.child, other.child, `${path}.${name}`));
+    // Unions, Maps and Sets: TypeScript may reorder or merge members after the projection, so the answers check covers them.
+    case RunTypeKind.never:
+    case RunTypeKind.any:
+    case RunTypeKind.unknown:
+    case RunTypeKind.void:
+    case RunTypeKind.object:
+    case RunTypeKind.string:
+    case RunTypeKind.number:
+    case RunTypeKind.boolean:
+    case RunTypeKind.symbol:
+    case RunTypeKind.bigint:
+    case RunTypeKind.null:
+    case RunTypeKind.undefined:
+    case RunTypeKind.regexp:
+    case RunTypeKind.literal:
+    case RunTypeKind.templateLiteral:
+    case RunTypeKind.property:
+    case RunTypeKind.method:
+    case RunTypeKind.function:
+    case RunTypeKind.parameter:
+    case RunTypeKind.promise:
+    case RunTypeKind.typeParameter:
+    case RunTypeKind.enum:
+    case RunTypeKind.union:
+    case RunTypeKind.intersection:
+    case RunTypeKind.tupleMember:
+    case RunTypeKind.enumMember:
+    case RunTypeKind.rest:
+    case RunTypeKind.indexSignature:
+    case RunTypeKind.propertySignature:
+    case RunTypeKind.methodSignature:
+    case RunTypeKind.infer:
+    case RunTypeKind.callSignature:
+    case RunTypeKind.ref:
+      return [];
+    default: {
+      k satisfies never;
+      return [];
     }
-    typeMembers.indexes.forEach((index, position) =>
-      out.push(...recurse(index.child, dataOnlyMembers.indexes[position]?.child, `${path}[key]`))
-    );
-    return out;
   }
-  // A projected native validates the same instances through prototype getters, so the answers check alone misses it.
-  if (isKeptNative(typeNode) && (dataOnlyNode.kind !== typeNode.kind || dataOnlyNode.subKind !== typeNode.subKind))
-    return [
-      `${path}: the native ${String(typeNode.typeName ?? typeNode.subKind)} in T is kind ${kindName(dataOnlyNode)} in DataOnly<T>`,
-    ];
-  if (typeNode.kind === RunTypeKind.array && dataOnlyNode.kind === RunTypeKind.array)
-    return recurse(typeNode.child, dataOnlyNode.child, `${path}[]`);
-  if (typeNode.kind === RunTypeKind.tuple && dataOnlyNode.kind === RunTypeKind.tuple)
-    return (typeNode.children ?? []).flatMap((member, position) =>
-      recurse(deref(member, resolve)?.child, deref(dataOnlyNode.children?.[position], resolve)?.child, `${path}[${position}]`)
+}
+
+type Recurse = (typeChild: RunType | undefined, dataOnlyChild: RunType | undefined, childPath: string) => string[];
+
+function objectMismatches(typeNode: RunType, dataOnlyNode: RunType, resolve: Resolve, path: string, recurse: Recurse): string[] {
+  // DataOnly projects a class to a plain object, so only the side's object-ness is compared.
+  if (!isObjectShape(dataOnlyNode)) return [`${path}: an object in T is kind ${kindName(dataOnlyNode)} in DataOnly<T>`];
+  const typeMembers = keptMembers(typeNode, resolve, true);
+  const dataOnlyMembers = keptMembers(dataOnlyNode, resolve, false);
+  const out: string[] = [];
+  for (const name of typeMembers.named.keys())
+    if (!dataOnlyMembers.named.has(name)) out.push(`${path}.${name} is kept in T but dropped by DataOnly<T>`);
+  for (const name of dataOnlyMembers.named.keys())
+    if (!typeMembers.named.has(name)) out.push(`${path}.${name} is kept by DataOnly<T> but dropped in T`);
+  // Validators skip method slots, so the answers check never sees a method DataOnly kept.
+  for (const name of dataOnlyMembers.methods) out.push(`${path}.${name} is a method DataOnly<T> keeps`);
+  if (typeMembers.indexes.length !== dataOnlyMembers.indexes.length)
+    out.push(
+      `${path} keeps ${typeMembers.indexes.length} index signature(s) in T, ${dataOnlyMembers.indexes.length} in DataOnly<T>`
     );
-  // Unions, Maps and Sets: TypeScript may reorder or merge members after the projection, so the answers check covers them.
-  return [];
+  for (const [name, member] of typeMembers.named) {
+    const other = dataOnlyMembers.named.get(name);
+    if (!other) continue;
+    if (Boolean(member.optional) !== Boolean(other.optional))
+      out.push(
+        `${path}.${name} is ${member.optional ? '' : 'not '}optional in T but ${other.optional ? '' : 'not '}in DataOnly<T>`
+      );
+    out.push(...recurse(member.child, other.child, `${path}.${name}`));
+  }
+  typeMembers.indexes.forEach((index, position) =>
+    out.push(...recurse(index.child, dataOnlyMembers.indexes[position]?.child, `${path}[key]`))
+  );
+  return out;
 }
 
 /** Every member, index signature or union arm Go drops for non-data held deeper inside, as memberMismatchVisitor paths. **/
@@ -162,20 +211,76 @@ export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
       if (value && !value.notSupported && holdsNoDataVisitor(value, resolve)) gaps.push(childPath);
       else heldNonDataGapVisitor(child, childPath);
     };
-    if (node.kind === RunTypeKind.union) {
-      for (const [position, arm] of (node.children ?? []).entries()) held(arm, `${path}|${position}`);
-      return;
+    const visitSlots = (slots: Slot[]) => {
+      for (const [slot, slotPath] of slots) heldNonDataGapVisitor(slot, slotPath);
+    };
+    const k = node.kind as RunTypeKindValue;
+    switch (k) {
+      case RunTypeKind.union:
+        for (const [position, arm] of (node.children ?? []).entries()) held(arm, `${path}|${position}`);
+        return;
+      case RunTypeKind.objectLiteral:
+        return heldInObject(node, resolve, path, held);
+      case RunTypeKind.class:
+        return node.subKind === RunTypeSubKind.none
+          ? heldInObject(node, resolve, path, held)
+          : visitSlots(entrySlots(node, resolve, path));
+      case RunTypeKind.array:
+        return visitSlots(arraySlots(node, path));
+      case RunTypeKind.tuple:
+        return visitSlots(tupleSlots(node, resolve, path));
+      case RunTypeKind.never:
+      case RunTypeKind.any:
+      case RunTypeKind.unknown:
+      case RunTypeKind.void:
+      case RunTypeKind.object:
+      case RunTypeKind.string:
+      case RunTypeKind.number:
+      case RunTypeKind.boolean:
+      case RunTypeKind.symbol:
+      case RunTypeKind.bigint:
+      case RunTypeKind.null:
+      case RunTypeKind.undefined:
+      case RunTypeKind.regexp:
+      case RunTypeKind.literal:
+      case RunTypeKind.templateLiteral:
+      case RunTypeKind.property:
+      case RunTypeKind.method:
+      case RunTypeKind.function:
+      case RunTypeKind.parameter:
+      case RunTypeKind.promise:
+      case RunTypeKind.typeParameter:
+      case RunTypeKind.enum:
+      case RunTypeKind.intersection:
+      case RunTypeKind.tupleMember:
+      case RunTypeKind.enumMember:
+      case RunTypeKind.rest:
+      case RunTypeKind.indexSignature:
+      case RunTypeKind.propertySignature:
+      case RunTypeKind.methodSignature:
+      case RunTypeKind.infer:
+      case RunTypeKind.callSignature:
+      case RunTypeKind.ref:
+        return;
+      default: {
+        k satisfies never;
+        return;
+      }
     }
-    if (isObjectShape(node)) {
-      const {named, indexes} = keptMembers(node, resolve, false);
-      for (const [name, member] of named) held(member.child, `${path}.${name}`);
-      for (const index of indexes) held(index.child, `${path}[key]`);
-      return;
-    }
-    for (const [slot, slotPath] of slotsOf(node, resolve, path)) heldNonDataGapVisitor(slot, slotPath);
   };
   heldNonDataGapVisitor(type, '$');
   return gaps;
+}
+
+function heldInObject(
+  node: RunType,
+  resolve: Resolve,
+  path: string,
+  held: (child: RunType | undefined, childPath: string) => void
+) {
+  const {named, indexes} = keptMembers(node, resolve, false);
+  for (const [name, member] of named) held(member.child, `${path}.${name}`);
+  for (const index of indexes) held(index.child, `${path}[key]`);
 }
 
 /** The Go side's reflection.ValueNonData != Data: a value every family drops, read from its `notSupported` leaves. **/
@@ -185,39 +290,101 @@ function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack 
   if (node.notSupported) return true;
   onStack.add(node);
   try {
-    if (node.kind === RunTypeKind.union)
-      return (node.children ?? []).length > 0 && (node.children ?? []).every((arm) => holdsNoDataVisitor(arm, resolve, onStack));
-    if (isObjectShape(node)) {
-      if (node.patternProps?.length) return false;
-      // A method is a skipped member like any other non-data value, so `{run(): void}` holds no data.
-      const {named, indexes, methods} = keptMembers(node, resolve, false);
-      let skipped = methods.size;
-      for (const member of [...named.values(), ...indexes]) {
-        // A `never` member drops alone and leaves the object data.
-        if (deref(member.child, resolve)?.kind === RunTypeKind.never) continue;
-        if (!holdsNoDataVisitor(member.child, resolve, onStack)) return false;
-        skipped++;
+    const k = node.kind as RunTypeKindValue;
+    switch (k) {
+      case RunTypeKind.union:
+        return (
+          (node.children ?? []).length > 0 && (node.children ?? []).every((arm) => holdsNoDataVisitor(arm, resolve, onStack))
+        );
+      case RunTypeKind.objectLiteral:
+        return objectHoldsNoData(node, resolve, onStack);
+      case RunTypeKind.class:
+        if (node.subKind === RunTypeSubKind.none) return objectHoldsNoData(node, resolve, onStack);
+        return slotHoldsNoData(entrySlots(node, resolve, ''), resolve, onStack);
+      case RunTypeKind.array:
+        return slotHoldsNoData(arraySlots(node, ''), resolve, onStack);
+      case RunTypeKind.tuple:
+        return slotHoldsNoData(tupleSlots(node, resolve, ''), resolve, onStack);
+      case RunTypeKind.never:
+      case RunTypeKind.any:
+      case RunTypeKind.unknown:
+      case RunTypeKind.void:
+      case RunTypeKind.object:
+      case RunTypeKind.string:
+      case RunTypeKind.number:
+      case RunTypeKind.boolean:
+      case RunTypeKind.symbol:
+      case RunTypeKind.bigint:
+      case RunTypeKind.null:
+      case RunTypeKind.undefined:
+      case RunTypeKind.regexp:
+      case RunTypeKind.literal:
+      case RunTypeKind.templateLiteral:
+      case RunTypeKind.property:
+      case RunTypeKind.method:
+      case RunTypeKind.function:
+      case RunTypeKind.parameter:
+      case RunTypeKind.promise:
+      case RunTypeKind.typeParameter:
+      case RunTypeKind.enum:
+      case RunTypeKind.intersection:
+      case RunTypeKind.tupleMember:
+      case RunTypeKind.enumMember:
+      case RunTypeKind.rest:
+      case RunTypeKind.indexSignature:
+      case RunTypeKind.propertySignature:
+      case RunTypeKind.methodSignature:
+      case RunTypeKind.infer:
+      case RunTypeKind.callSignature:
+      case RunTypeKind.ref:
+        return false;
+      default: {
+        k satisfies never;
+        return false;
       }
-      return skipped > 0;
     }
-    // An array, tuple, Map or Set slot cannot be dropped, so its non-data is the container's; `never` there is empty.
-    return slotsOf(node, resolve, '').some(([slot]) => {
-      const value = deref(slot, resolve);
-      return value?.kind !== RunTypeKind.never && holdsNoDataVisitor(value, resolve, onStack);
-    });
   } finally {
     onStack.delete(node);
   }
 }
 
-/** The value slots of an array, tuple, Map or Set. **/
-function slotsOf(node: RunType, resolve: Resolve, path: string): [RunType | undefined, string][] {
-  if (node.kind === RunTypeKind.array) return [[node.child, `${path}[]`]];
-  if (node.kind === RunTypeKind.tuple)
-    return (node.children ?? []).map((member, position) => [deref(member, resolve)?.child, `${path}[${position}]`]);
-  if (node.kind === RunTypeKind.class && (node.subKind === RunTypeSubKind.map || node.subKind === RunTypeSubKind.set))
-    return (node.arguments ?? []).map((argument, position) => [deref(argument, resolve)?.child, `${path}<${position}>`]);
-  return [];
+function objectHoldsNoData(node: RunType, resolve: Resolve, onStack: Set<RunType>): boolean {
+  if (node.patternProps?.length) return false;
+  // A method is a skipped member like any other non-data value, so `{run(): void}` holds no data.
+  const {named, indexes, methods} = keptMembers(node, resolve, false);
+  let skipped = methods.size;
+  for (const member of [...named.values(), ...indexes]) {
+    // A `never` member drops alone and leaves the object data.
+    if (deref(member.child, resolve)?.kind === RunTypeKind.never) continue;
+    if (!holdsNoDataVisitor(member.child, resolve, onStack)) return false;
+    skipped++;
+  }
+  return skipped > 0;
+}
+
+/** An array, tuple, Map or Set slot cannot be dropped, so its non-data is the container's; `never` there is empty. **/
+function slotHoldsNoData(slots: Slot[], resolve: Resolve, onStack: Set<RunType>): boolean {
+  return slots.some(([slot]) => {
+    const value = deref(slot, resolve);
+    return value?.kind !== RunTypeKind.never && holdsNoDataVisitor(value, resolve, onStack);
+  });
+}
+
+/** A value slot of an array, tuple, Map or Set, with its path. **/
+type Slot = [RunType | undefined, string];
+
+function arraySlots(node: RunType, path: string): Slot[] {
+  return [[node.child, `${path}[]`]];
+}
+
+function tupleSlots(node: RunType, resolve: Resolve, path: string): Slot[] {
+  return (node.children ?? []).map((member, position) => [deref(member, resolve)?.child, `${path}[${position}]`]);
+}
+
+/** A Map's or Set's type arguments; any other native class has no slot. **/
+function entrySlots(node: RunType, resolve: Resolve, path: string): Slot[] {
+  if (node.subKind !== RunTypeSubKind.map && node.subKind !== RunTypeSubKind.set) return [];
+  return (node.arguments ?? []).map((argument, position) => [deref(argument, resolve)?.child, `${path}<${position}>`]);
 }
 
 /** Removes members DataOnly<T> drops, as the serializer does; left in, an index signature checks them as undeclared keys. **/
