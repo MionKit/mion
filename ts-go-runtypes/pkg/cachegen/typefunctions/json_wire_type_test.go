@@ -13,18 +13,18 @@ import (
 func wireTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts RenderOpts) (string, error) {
 	t.Helper()
 	return printedWireText(t, nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, error) {
-		return NewCloneWireTypeGen(resolve, opts).Text
+		return NewCloneWireTypePrinter(resolve, opts).Text
 	}, typeprint.WireModuleID, "W_")
 }
 
-// printedWireText prints rootID over nodes with the generator gen builds, each placeholder moduleID reads spelled prefix<id>.
-func printedWireText(t *testing.T, nodes []*reflection.RunType, rootID string, gen func(func(string) *reflection.RunType) func(*reflection.RunType) (string, error), moduleID func(string) (string, bool), prefix string) (string, error) {
+// printedWireText prints rootID over nodes with the printer newPrinter builds, each placeholder moduleID reads spelled prefix<id>.
+func printedWireText(t *testing.T, nodes []*reflection.RunType, rootID string, newPrinter func(func(string) *reflection.RunType) func(*reflection.RunType) (string, error), moduleID func(string) (string, bool), prefix string) (string, error) {
 	t.Helper()
 	refTable := make(map[string]*reflection.RunType, len(nodes))
 	for _, node := range nodes {
 		refTable[node.ID] = node
 	}
-	text, err := gen(func(id string) *reflection.RunType { return refTable[id] })(refTable[rootID])
+	text, err := newPrinter(func(id string) *reflection.RunType { return refTable[id] })(refTable[rootID])
 	return typeprint.ReplaceDeclRefs(text, func(key string) string {
 		id, ok := moduleID(key)
 		if !ok {
@@ -43,7 +43,7 @@ func wireArgument(id, child string) *reflection.RunType {
 	return &reflection.RunType{ID: id, Kind: reflection.KindParameter, Child: makeRef(child)}
 }
 
-func TestCloneWireTypeGen_EveryKind(t *testing.T) {
+func TestCloneWireTypePrinter_EveryKind(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "num", Kind: reflection.KindNumber},
 		{ID: "str", Kind: reflection.KindString},
@@ -92,7 +92,7 @@ func TestCloneWireTypeGen_EveryKind(t *testing.T) {
 }
 
 // The wire type takes absent markers from absentMarkerOf and union arm indexes from buildFlatLayout, never a copy.
-func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
+func TestCloneWireTypePrinter_ReadsTheEncoderLayout(t *testing.T) {
 	refTable := tupleWireTypes()
 	var tupleNodes []*reflection.RunType
 	for _, node := range refTable {
@@ -144,7 +144,7 @@ func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
 	}
 }
 
-func TestCloneWireTypeGen_OverlappingIndexSignatures(t *testing.T) {
+func TestCloneWireTypePrinter_OverlappingIndexSignatures(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "num", Kind: reflection.KindNumber},
@@ -162,7 +162,7 @@ func TestCloneWireTypeGen_OverlappingIndexSignatures(t *testing.T) {
 }
 
 // A JSON key is any string; keys that widen to string merge into one signature.
-func TestCloneWireTypeGen_TemplateKeysPrintAsString(t *testing.T) {
+func TestCloneWireTypePrinter_TemplateKeysPrintAsString(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "num", Kind: reflection.KindNumber},
@@ -197,7 +197,7 @@ func TestCloneWireTypeGen_TemplateKeysPrintAsString(t *testing.T) {
 }
 
 // TS checks each declared field against the string index: a field whose wire differs joins the index's union.
-func TestWireTypeGens_FieldJoinsTheStringIndex(t *testing.T) {
+func TestWireTypePrinters_FieldJoinsTheStringIndex(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "num", Kind: reflection.KindNumber},
@@ -219,7 +219,7 @@ func TestWireTypeGens_FieldJoinsTheStringIndex(t *testing.T) {
 }
 
 // A readonly array or tuple keeps readonly: an encoder passes one of strings through as is.
-func TestWireTypeGens_ReadonlyArrayAndTupleKeepReadonly(t *testing.T) {
+func TestWireTypePrinters_ReadonlyArrayAndTupleKeepReadonly(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "arr", Kind: reflection.KindArray, Readonly: true, Child: makeRef("str")},
@@ -240,7 +240,7 @@ func TestWireTypeGens_ReadonlyArrayAndTupleKeepReadonly(t *testing.T) {
 }
 
 // Each kind prints its exact clone and compact wire, prints nonDataWire (no JSON form), or never reaches a printer.
-func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
+func TestWireTypePrinters_PrintsOrRefusesEachKind(t *testing.T) {
 	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }
 	object := func(memberKind reflection.ReflectionKind) func() *reflection.RunType {
 		return func() *reflection.RunType {
@@ -332,8 +332,8 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 				name, want string
 				text       func(*reflection.RunType) (string, error)
 			}{
-				{"clone", row.clone, NewCloneWireTypeGen(resolve, opts).Text},
-				{"compact", row.compact, NewCompactWireTypeGen(resolve, opts).Text},
+				{"clone", row.clone, NewCloneWireTypePrinter(resolve, opts).Text},
+				{"compact", row.compact, NewCompactWireTypePrinter(resolve, opts).Text},
 			} {
 				text, err := form.text(build())
 				if form.want == refused {
@@ -351,8 +351,8 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 }
 
 // An embedded generator would answer a kind the wire never chose, so the wire generator spells all of them.
-func TestWireTypeGens_EmbedsNothing(t *testing.T) {
-	for _, typ := range []reflect.Type{reflect.TypeOf(CloneWireTypeGen{}), reflect.TypeOf(CompactWireTypeGen{})} {
+func TestWireTypePrinters_EmbedsNothing(t *testing.T) {
+	for _, typ := range []reflect.Type{reflect.TypeOf(CloneWireTypePrinter{}), reflect.TypeOf(CompactWireTypePrinter{})} {
 		for i := range typ.NumField() {
 			if typ.Field(i).Anonymous {
 				t.Errorf("%s embeds %s", typ.Name(), typ.Field(i).Type)
@@ -362,7 +362,7 @@ func TestWireTypeGens_EmbedsNothing(t *testing.T) {
 }
 
 // Union shapes of the layout tests: a union the encoder wraps prints its envelope, one it writes raw prints its arms.
-func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
+func TestCloneWireTypePrinter_UnionShapesFollowTheLayout(t *testing.T) {
 	prop := func(id, name, child string, optional bool) *reflection.RunType {
 		return &reflection.RunType{ID: id, Kind: reflection.KindProperty, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(child)}
 	}
@@ -422,8 +422,8 @@ func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
 	}
 }
 
-// TestCloneWireTypeGen_DropsIndexSignatureTheEncoderSkips: a symbol value and a function value both drop it.
-func TestCloneWireTypeGen_DropsIndexSignatureTheEncoderSkips(t *testing.T) {
+// TestCloneWireTypePrinter_DropsIndexSignatureTheEncoderSkips: a symbol value and a function value both drop it.
+func TestCloneWireTypePrinter_DropsIndexSignatureTheEncoderSkips(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "sym", Kind: reflection.KindSymbol},
@@ -441,7 +441,7 @@ func TestCloneWireTypeGen_DropsIndexSignatureTheEncoderSkips(t *testing.T) {
 }
 
 // JSON writes `undefined` as `null` in an array slot and drops a key that holds it: the wire type says both.
-func TestCloneWireTypeGen_FollowsJsonUndefined(t *testing.T) {
+func TestCloneWireTypePrinter_FollowsJsonUndefined(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "und", Kind: reflection.KindUndefined},

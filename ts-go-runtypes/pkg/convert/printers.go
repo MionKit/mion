@@ -8,21 +8,21 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// newGen builds a context's output generator: each printer passes its own.
-type newGen func(ctx *printContext) outputGen
+// newPrinterFunc builds a context's output printer: each output passes its own.
+type newPrinterFunc func(ctx *printContext) outputPrinter
 
-func newSourceTypeGen(ctx *printContext) outputGen { return &sourceTypeGen{ctx: ctx} }
-func newDeclGen(ctx *printContext) outputGen       { return &declGen{ctx: ctx} }
-func newDataOnlyGen(ctx *printContext) outputGen   { return &dataOnlyGen{ctx: ctx} }
+func newSourceTypePrinter(ctx *printContext) outputPrinter { return &sourceTypePrinter{ctx: ctx} }
+func newDeclTypePrinter(ctx *printContext) outputPrinter   { return &declTypePrinter{ctx: ctx} }
+func newDataOnlyPrinter(ctx *printContext) outputPrinter   { return &dataOnlyPrinter{ctx: ctx} }
 
-// sourceTypeGen prints the `mion convert` type target and the builders escape text.
-type sourceTypeGen struct{ ctx *printContext }
+// sourceTypePrinter prints the `mion convert` type target and the builders escape text.
+type sourceTypePrinter struct{ ctx *printContext }
 
-// declGen prints api-types declarations.
-type declGen struct{ ctx *printContext }
+// declTypePrinter prints api-types declarations.
+type declTypePrinter struct{ ctx *printContext }
 
-// dataOnlyGen prints the DataOnly<T> projection of the `T_<id>` modules.
-type dataOnlyGen struct{ ctx *printContext }
+// dataOnlyPrinter prints the DataOnly<T> projection of the `T_<id>` modules.
+type dataOnlyPrinter struct{ ctx *printContext }
 
 // diagOf turns a walk error into the context's diagnostic.
 func (ctx *printContext) diagOf(err error) *Diagnostic {

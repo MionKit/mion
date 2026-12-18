@@ -117,7 +117,7 @@ var printerDispositionByField = map[string]string{
 // declarationDispositionByField overrides the base table for the declaration printer, checked against the type id.
 // `notInID:` marks a field it leaves out because the id does (assertDeclIDs, the api-types Check).
 var declarationDispositionByField = map[string]string{
-	"NonEnumerable": "printed: the `/** @nonEnumerable */` tag (declGen)",
+	"NonEnumerable": "printed: the `/** @nonEnumerable */` tag (declTypePrinter)",
 	"Visibility":    "printed: classModifiers spells private / protected; a typeless private member prints `private x`",
 	"IsAbstract":    "printed: classModifiers and the `abstract class` head",
 	"IsStatic":      "notInID: typeprint.CollectShape leaves static members out, as the class id does",

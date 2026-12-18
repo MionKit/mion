@@ -128,7 +128,7 @@ func (ctx *printContext) parameterText(w *typeprint.Walk, n *reflection.RunType)
 
 // typedObjectText is typeprint.ObjectText in the FormattedObject wrapper when the object carries a structural payload.
 func (ctx *printContext) typedObjectText(n *reflection.RunType) (string, error) {
-	text, err := typeprint.ObjectText(ctx.walk, n, ctx.gen.shape)
+	text, err := typeprint.ObjectText(ctx.walk, n, ctx.printer.shape)
 	if err != nil {
 		return "", err
 	}

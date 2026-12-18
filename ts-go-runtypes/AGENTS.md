@@ -31,7 +31,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
   Never a hand-picked `range node.Children`: [walk rule](pkg/reflection/AGENTS.md).
 - Coverage test per walk: loops every kind, fails on a kind with no row (arm, refused, walked through) or a wrong row.
 - Copy one: `TestPrinters_PrintOrRefuseEachKind` + `TestPrintersCoverRunType` (convert),
-  `TestWireTypeGens_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
+  `TestWireTypePrinters_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
   `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestEachRefSlot_CoversEveryChildSlot` (reflection).
 - Break one row on purpose, watch the test fail, then trust it.
 

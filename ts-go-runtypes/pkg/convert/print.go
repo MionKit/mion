@@ -34,8 +34,8 @@ type printContext struct {
 	needs importNeeds
 	// walk holds graph, root id and cycle path; the builders printer shares its path.
 	walk *typeprint.Walk
-	// gen is the walk's generator, which also admits an object's members.
-	gen outputGen
+	// printer is the walk's printer, which also admits an object's members.
+	printer outputPrinter
 	// Set-wide reference state; selfName, the declaration's own name, is set for the type target only.
 	set         *Set
 	bindings    *fileBindings
@@ -50,10 +50,10 @@ type printContext struct {
 	declarations *DeclPrinter
 }
 
-// startWalk opens the context's type walk over resolve, rooted at rootID, printing through gen's output.
-func (ctx *printContext) startWalk(gen newGen, resolve func(id string) *reflection.RunType, rootID string) *printContext {
-	ctx.gen = gen(ctx)
-	ctx.walk = typeprint.NewWalk(ctx.gen, resolve, rootID)
+// startWalk opens the context's type walk over resolve, rooted at rootID, printing through newPrinter's output.
+func (ctx *printContext) startWalk(newPrinter newPrinterFunc, resolve func(id string) *reflection.RunType, rootID string) *printContext {
+	ctx.printer = newPrinter(ctx)
+	ctx.walk = typeprint.NewWalk(ctx.printer, resolve, rootID)
 	return ctx
 }
 
@@ -201,7 +201,7 @@ func printDecl(resolved *resolvedDecl, opts Options, names *nameTable, fileCtx *
 	decl := resolved.Decl
 	ctx := (&printContext{names: names, opts: opts, decl: decl,
 		set: fileCtx.set, bindings: fileCtx.bindings, inScope: fileCtx.inScope,
-		currentFile: fileCtx.path}).startWalk(newSourceTypeGen, resolved.Resolve, resolved.Node.ID)
+		currentFile: fileCtx.path}).startWalk(newSourceTypePrinter, resolved.Resolve, resolved.Node.ID)
 	exportPrefix := ""
 	if decl.Exported {
 		exportPrefix = "export "
@@ -271,7 +271,7 @@ func printLazyPair(resolved *resolvedDecl, opts Options, names *nameTable, fileC
 	decl := resolved.Decl
 	ctx := (&printContext{names: names, opts: opts, decl: decl,
 		set: fileCtx.set, bindings: fileCtx.bindings, inScope: fileCtx.inScope,
-		currentFile: fileCtx.path, selfName: decl.Name}).startWalk(newSourceTypeGen, resolved.Resolve, resolved.Node.ID)
+		currentFile: fileCtx.path, selfName: decl.Name}).startWalk(newSourceTypePrinter, resolved.Resolve, resolved.Node.ID)
 	typeExpr, diag := ctx.typeExpr(resolved.Node)
 	if diag != nil {
 		return nil, diag
@@ -489,7 +489,7 @@ func (ctx *printContext) closedParts(node *reflection.RunType, params map[string
 // back-edge, which would spell the declaration's alias inside its own initializer, into a refusal.
 func (ctx *printContext) escapeTypeText(node *reflection.RunType) (string, *Diagnostic) {
 	sub := (&printContext{names: ctx.names, opts: ctx.opts, decl: ctx.decl,
-		set: ctx.set, bindings: ctx.bindings, inScope: ctx.inScope, currentFile: ctx.currentFile}).startWalk(newSourceTypeGen, ctx.walk.Resolve, ctx.walk.RootID)
+		set: ctx.set, bindings: ctx.bindings, inScope: ctx.inScope, currentFile: ctx.currentFile}).startWalk(newSourceTypePrinter, ctx.walk.Resolve, ctx.walk.RootID)
 	text, diag := sub.typeExpr(node)
 	ctx.needs.merge(sub.needs)
 	ctx.escapeCycle = ctx.escapeCycle || sub.escapeCycle
@@ -663,8 +663,8 @@ type objectMember struct {
 	typeless    bool
 }
 
-// outputGen is an output's generator plus its rule admitting an object's members before any prints.
-type outputGen interface {
+// outputPrinter is an output's printer plus its rule admitting an object's members before any prints.
+type outputPrinter interface {
 	typeprint.Printer
 	shape(n *reflection.RunType) (typeprint.Shape, error)
 }

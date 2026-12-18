@@ -5,14 +5,14 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-var _ typeprint.Printer = (*sourceTypeGen)(nil)
+var _ typeprint.Printer = (*declTypePrinter)(nil)
 
-func (g *sourceTypeGen) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+func (g *declTypePrinter) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
 	return g.ctx.formatBrand(n)
 }
 
 // PrintVisitor spells n's kind: one switch over every kind.
-func (g *sourceTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *declTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "never", nil
@@ -41,13 +41,13 @@ func (g *sourceTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (
 	case reflection.KindRegexp:
 		return "RegExp", nil
 	case reflection.KindLiteral:
-		return typeprint.LiteralText(n)
+		return g.printLiteral(n)
 	case reflection.KindTemplateLiteral:
 		return typeprint.TemplateLiteral(n)
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		return g.ctx.typedPropertyText(w, n, typeprint.MemberKey)
+		return g.ctx.typedPropertyText(w, n, g.ctx.declMemberKey)
 	case reflection.KindMethod, reflection.KindMethodSignature:
-		return g.ctx.methodText(w, n, typeprint.MemberKey)
+		return g.ctx.methodText(w, n, g.ctx.declMemberKey)
 	case reflection.KindFunction:
 		return withErr(g.ctx.functionTypeText(n))
 	case reflection.KindParameter:
@@ -55,9 +55,9 @@ func (g *sourceTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (
 	case reflection.KindPromise:
 		return g.ctx.promiseText(n)
 	case reflection.KindClass:
-		return g.printClass(n)
+		return g.printClass(w, n)
 	case reflection.KindEnum:
-		return withErr(g.ctx.enumSpelling(n))
+		return withErr(g.ctx.declarations.enumRef(n))
 	case reflection.KindUnion:
 		return typeprint.UnionText(w, n, nil)
 	case reflection.KindArray:
@@ -80,27 +80,44 @@ func (g *sourceTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (
 	panic("unreachable")
 }
 
-func (g *sourceTypeGen) printClass(n *reflection.RunType) (string, error) {
+func (g *declTypePrinter) printLiteral(n *reflection.RunType) (string, error) {
+	if typeprint.HasFlag(n, "symbol") {
+		return withErr(g.ctx.uniqueSymbolText(n))
+	}
+	return typeprint.LiteralText(n)
+}
+
+func (g *declTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if typeprint.IsUserClass(n) {
+		// Its body prints in its own context, so a class closes its own cycles by name.
+		return withErr(g.ctx.declarations.classRef(n))
+	}
 	if text, ok, err := g.ctx.nativeClassText(n); ok {
 		return text, err
+	}
+	if n.ClassRef != nil && n.SubKind == reflection.SubKindNonSerializable {
+		return typeprint.TypeArgumentsText(w, g.ctx.declarations.builtinRef(n), n)
 	}
 	return withErr(g.ctx.classSpelling(n))
 }
 
-func (g *sourceTypeGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
-	return typeprint.CollectShape(g.ctx.walk, n, nil, false, typeprint.MemberKey)
+// shape keeps every member, @nonEnumerable and accessor copies tagged, symbol keys spelled.
+func (g *declTypePrinter) shape(n *reflection.RunType) (typeprint.Shape, error) {
+	shape, err := typeprint.CollectShape(g.ctx.walk, n, nil, true, g.ctx.declMemberKey)
+	shape.SortMembers()
+	return shape, err
 }
 
-// Reference names a node the conversion set declares.
-func (g *sourceTypeGen) Reference(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	text, diag, isRef := g.ctx.declRef(n, TargetType)
-	return text, isRef, errOf(diag)
+// Reference names a recursive shape by its declared alias.
+func (g *declTypePrinter) Reference(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	text, diag, isAlias := g.ctx.declarations.aliasRef(g.ctx, n)
+	return text, isAlias, errOf(diag)
 }
 
-func (g *sourceTypeGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+func (g *declTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
 	return "", g.ctx.anonymousCycleDiag()
 }
 
-func (g *sourceTypeGen) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
+func (g *declTypePrinter) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
 	return g.ctx.metaText(n, base)
 }
