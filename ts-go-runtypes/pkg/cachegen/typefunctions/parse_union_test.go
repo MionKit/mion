@@ -943,3 +943,17 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 		}
 	}
 }
+
+// A node whose ID is already on the path is not groupable, even as another pointer: the guard keys by ID, as CheckWalk does.
+func TestBaseShapeKey_PathGuardKeysByID(t *testing.T) {
+	walker := NewWalker(&reflection.RunType{ID: "str", Kind: reflection.KindString}, "prs_str", ParseEmitter{})
+	ctx := &EmitContext{walker: walker, Vλl: "v"}
+	sameID := &reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: &reflection.RunType{ID: "arr", Kind: reflection.KindString}}
+	if key, ok := baseShapeKey(sameID, ctx, false, false); ok {
+		t.Errorf("a child sharing its parent's ID keyed as %q, want not groupable", key)
+	}
+	idLess := &reflection.RunType{Kind: reflection.KindArray, Child: &reflection.RunType{Kind: reflection.KindArray, Child: &reflection.RunType{Kind: reflection.KindString}}}
+	if key, ok := baseShapeKey(idLess, ctx, false, false); !ok || key != "arr(arr(string))" {
+		t.Errorf("ID-less nesting keyed as %q, %v, want arr(arr(string))", key, ok)
+	}
+}
