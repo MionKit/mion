@@ -199,20 +199,19 @@ func TestStrip_LeavesAPackageAliasWithAnUnwrittenCollectionBase(t *testing.T) {
 	}
 }
 
-// {x?} is metadata on the string arm but a property on the object arm: no plain type says both, so the strip fails.
-func TestStrip_FailsOnMetadataThatIsDataOnAnotherArm(t *testing.T) {
-	err := stripError(t, "type V = (string | {a: number}) & {x?: number};\n")
-	if err == nil || !strings.Contains(err.Error(), "main.ts:1:10: scriptc cannot build `(string | {a: number}) & {x?: number}`") {
-		t.Fatalf("got %v", err)
+// {x?} is metadata on the string arm but a property on the object arm: unknown metadata, so the node stays as written.
+func TestStrip_LeavesMixedArmsAsWritten(t *testing.T) {
+	for _, source := range []string{
+		"type V = (string | {a: number}) & {x?: number};\n",
+		// A user tag of the marker's shape is user metadata, not a marker brand.
+		"type Batch<R> = (string | Readonly<Record<string, string>>) & {readonly __batchTag?: R};\ntype B = Batch<1>;\n",
+	} {
+		if got := stripSources(t, map[string]string{"main.ts": source}); got != source {
+			t.Errorf("mixed arms changed:\ngot  %q\nwant %q", got, source)
+		}
 	}
 	// Metadata on every arm still strips.
-	if err := stripError(t, "type V = (string | number) & {x?: number};\n"); err != nil {
-		t.Fatalf("got %v", err)
-	}
-	// A user tag of the marker's shape is user metadata, so it still stops.
-	if err := stripError(t, "type Batch<R> = (string | Readonly<Record<string, string>>) & {readonly __batchTag?: R};\ntype B = Batch<1>;\n"); err == nil {
-		t.Fatal("a user tag on a primitive and an object arm did not stop the strip")
-	}
+	assertStrip(t, "type V = (string | number) & {x?: number};\n", "type V = (string | number);\n")
 }
 
 // Run-types' marker brands are mion's own TS-only tags: lifted on every arm, object arms included.
