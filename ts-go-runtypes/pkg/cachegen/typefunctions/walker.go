@@ -853,7 +853,7 @@ func (w *Walker) useLooseInner() bool {
 			return true
 		}
 	case typedBodyInPlace:
-		// Writing a format member back in place, TS refuses a readonly property, array or tuple.
+		// TS refuses an in-place write to a readonly property, array or tuple.
 		if w.hasReachableNode(func(node *reflection.RunType) bool { return node.Readonly }) {
 			return true
 		}

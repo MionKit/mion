@@ -197,8 +197,7 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 		}
 	}
 
-	// Under scriptc a plain wire-side entry delegates to its typed-input sibling; a noop or throwing sibling
-	// keeps the plain body, which works where the typed one cannot.
+	// Under scriptc a plain wire-side entry delegates to its typed-input sibling, unless that sibling is a noop or throws.
 	renderTypedDelegateEntry := func(runType *reflection.RunType, suffix string, options []string, rejectCircular bool,
 		renderEntry func(*reflection.RunType, string, []string, bool) ([]string, bool), enqueue func([]string, string, []string)) (entryRender, bool) {
 		typedOptions, ok := typedDelegateOptions(runType, refTable, settings, emitter.FamilyOptions(), options, opts)
