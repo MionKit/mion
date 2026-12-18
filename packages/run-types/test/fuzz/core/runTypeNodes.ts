@@ -6,10 +6,9 @@ import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind
 const kind = RunTypeKind;
 const sub = RunTypeSubKind;
 
-/** Member kinds that are function-like (mirrors isFunctionLikeKind). **/
+/** Mirrors isFunctionLikeKind. **/
 export const FUNCTION_LIKE_KINDS = new Set<number>([kind.function, kind.method, kind.methodSignature, kind.callSignature]);
 
-/** Unwrap the property / propertySignature / parameter / tupleMember carriers to the type they carry. **/
 export function unwrap(runType: RunType): RunType {
   let current = runType;
   while (
@@ -24,7 +23,6 @@ export function unwrap(runType: RunType): RunType {
   return current;
 }
 
-/** A rest node, a member wrapping one, or a member flagged `rest`. **/
 export function isRestMember(member: RunType): boolean {
   if (member.kind === kind.rest) return true;
   if (member.child !== undefined && member.child.kind === kind.rest) return true;
@@ -40,9 +38,7 @@ export function isOpaqueValueType(node: RunType): boolean {
   return false;
 }
 
-/** True when the node declares an index signature — every key matching it is
- *  declared, which is the documented carve-out. A callable interface is
- *  function-like rather than a plain object, so it is out too. **/
+/** An index signature declares every matching key (the carve-out); a callable interface is function-like, not plain. **/
 export function hasIndexSignature(node: RunType): boolean {
   for (const child of (node.children ?? []) as RunType[]) {
     const k = child.kind as number;

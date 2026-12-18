@@ -125,9 +125,7 @@ function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknow
     case kind.tupleMember:
       return node.child ? cloneVisitor(node.child, value, table) : value;
 
-    // Immutable kinds (primitives, enums, literals, template literals,
-    // bigint, null/undefined/void/never) and opaque kinds (any/unknown/bare
-    // object, symbol, function kinds, promise, regexp) — shared by reference.
+    // Immutable or opaque kinds: shared by reference.
     case kind.never:
     case kind.any:
     case kind.unknown:
@@ -162,8 +160,7 @@ function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknow
   }
 }
 
-/** True when a declared property's VALUE type cannot be rebuilt — kept on the
- *  clone, shared by reference (mirrors opaqueValueSlot). **/
+/** A property VALUE type the clone cannot rebuild, so it is shared by reference (mirrors opaqueValueSlot). **/
 function isOpaqueCloneValue(node: RunType): boolean {
   if (isOpaqueValueType(node)) return true;
   return (node.kind as number) === kind.literal && Array.isArray(node.flags) && (node.flags as string[]).includes('symbol');

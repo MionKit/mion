@@ -48,8 +48,7 @@ function extrasPositionVisitor(
 ): void {
   const k = node.kind as RunTypeKindValue;
   switch (k) {
-    // Only an ObjectLiteral / Class<None> with NO index signature is a position: there an undeclared key is
-    // provably (a) ignored by validate and (b) dropped by a correct exact-shape clone.
+    // Position only with no index signature: validate provably ignores an undeclared key, an exact clone drops it.
     case kind.objectLiteral:
       if (!hasIndexSignature(node)) extrasInObject(node, value, path, out);
       return;
@@ -75,8 +74,6 @@ function extrasPositionVisitor(
       }
       return;
     }
-    // Everything else — union, Map/Set, index-sig objects, promises, opaque
-    // and immutable leaves — is neither an injection position nor descended.
     case kind.never:
     case kind.any:
     case kind.unknown:

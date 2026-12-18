@@ -201,8 +201,6 @@ function unknownKeyPositionVisitor(
       }
       return;
     }
-    // Everything else — atomics, literals, natives, promises, opaque leaves —
-    // is neither a position nor descended.
     case kind.never:
     case kind.any:
     case kind.unknown:
@@ -277,14 +275,11 @@ function unionKeyPositions(node: RunType, value: unknown, path: RTValidationErro
     out.push({path, kind: 'flagged'});
     return; // the record IS the position; a sibling arm could declare a deeper key
   }
-  // Not record-shaped, so the union node itself is not a position. Descend only when ONE member
-  // could have produced this value: with no sibling arm in play, both readings of the union agree
-  // a deeper key is undeclared.
+  // Descend only when ONE member could produce this value: then both union readings agree a deeper key is undeclared.
   const sole = soleUnionMemberFor(node, value);
   if (sole) unknownKeyPositionVisitor(sole, value, path, out);
 }
 
-/** Map keys and values, Set items; any other native class is no position. **/
 function entryKeyPositions(node: RunType, value: unknown, path: RTValidationErrorPathSegment[], out: UnknownKeyPosition[]): void {
   const subKind = node.subKind as number | undefined;
   const args = (node.arguments ?? []) as RunType[];
@@ -476,7 +471,6 @@ function containersBelowVisitor(node: RunType, segment: RTValidationErrorPathSeg
   }
 }
 
-/** The declared member named `segment` and every index signature's value type. **/
 function membersBelow(node: RunType, segment: string | number): RunType[] {
   const out: RunType[] = [];
   for (const member of (node.children ?? []) as RunType[]) {
