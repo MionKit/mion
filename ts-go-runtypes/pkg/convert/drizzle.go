@@ -1038,6 +1038,7 @@ type drizzleGraph struct {
 	fileInfo *drizzleFileInfo
 	deps     drizzleDeps
 	onPath   map[string]bool // ids on the current literal path
+	entry    bool            // spelling table extras: adds the column-reference spellings
 }
 
 func (g *drizzleGraph) deref(node *reflection.RunType) *reflection.RunType {
@@ -1071,11 +1072,11 @@ func (g *drizzleGraph) member(node *reflection.RunType, suffix string) *reflecti
 	return nil
 }
 
-// literalText spells a literal type as a value. entry adds the table-extras spellings:
+// literalText spells a literal type as a value. Under entry it adds the table-extras spellings:
 // {col} → t.<key>, {table, col} → tableRef(<const>, '<key>').
-func (g *drizzleGraph) literalText(node *reflection.RunType, where string, entry bool) (string, *Diagnostic) {
+func (g *drizzleGraph) literalText(node *reflection.RunType, where string) (string, *Diagnostic) {
 	node = g.deref(node)
-	if node == nil && entry {
+	if node == nil && g.entry {
 		return "", drizzleRefuse(g.decl, "%s: missing entry value", where)
 	}
 	if node == nil {
@@ -1101,11 +1102,11 @@ func (g *drizzleGraph) literalText(node *reflection.RunType, where string, entry
 		}
 		return g.fileInfo.sqlSpelling + "`" + text + "`", nil
 	}
-	return g.literalValueVisitor(node, where, entry)
+	return g.literalValueVisitor(node, where)
 }
 
 // literalValueVisitor spells one resolved node by kind.
-func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where string, entry bool) (string, *Diagnostic) {
+func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where string) (string, *Diagnostic) {
 	switch node.Kind {
 	case reflection.KindLiteral:
 		text, ok := literalValueText(node)
@@ -1122,7 +1123,7 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 			if tupleMember == nil {
 				return "", drizzleRefuse(g.decl, "%s[%d]: missing tuple member", where, i)
 			}
-			item, diag := g.literalText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i), entry)
+			item, diag := g.literalText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i))
 			if diag != nil {
 				return "", diag
 			}
@@ -1130,7 +1131,7 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 		}
 		return "[" + strings.Join(items, ", ") + "]", nil
 	case reflection.KindObjectLiteral:
-		if entry {
+		if g.entry {
 			memberNames := map[string]*reflection.RunType{}
 			for _, property := range g.properties(node) {
 				memberNames[property.Name] = g.deref(property.Child)
@@ -1159,13 +1160,13 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 		var members []string
 		for _, rawMember := range node.Children {
 			objectMember := g.deref(rawMember)
-			if objectMember == nil && entry {
+			if objectMember == nil && g.entry {
 				continue
 			}
 			if objectMember == nil {
 				return "", drizzleRefuse(g.decl, "%s: missing object member", where)
 			}
-			value, diag := g.literalText(objectMember.Child, where+"."+objectMember.Name, entry)
+			value, diag := g.literalText(objectMember.Child, where+"."+objectMember.Name)
 			if diag != nil {
 				return "", diag
 			}
@@ -1237,7 +1238,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 				return nil, drizzleRefuse(decl, "column %q: malformed prop %q", columnMember.Name, propName)
 			}
 			if !isDrizzleModName(propName) {
-				value, diag := graph.literalText(valueNode, columnMember.Name+"."+propName, false)
+				value, diag := graph.literalText(valueNode, columnMember.Name+"."+propName)
 				if diag != nil {
 					return nil, diag
 				}
@@ -1269,7 +1270,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 					if actionsMember == nil {
 						return nil, drizzleRefuse(decl, "column %q: malformed references prop", columnMember.Name)
 					}
-					actionsText, diag := graph.literalText(actionsMember.Child, columnMember.Name+".references.actions", false)
+					actionsText, diag := graph.literalText(actionsMember.Child, columnMember.Name+".references.actions")
 					if diag != nil {
 						return nil, diag
 					}
@@ -1288,7 +1289,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 					if tupleMember == nil {
 						return nil, drizzleRefuse(decl, "column %q: prop %q has a missing arg node", columnMember.Name, propName)
 					}
-					argText, diag := graph.literalText(tupleMember.Child, fmt.Sprintf("%s.%s[%d]", columnMember.Name, propName, i), false)
+					argText, diag := graph.literalText(tupleMember.Child, fmt.Sprintf("%s.%s[%d]", columnMember.Name, propName, i))
 					if diag != nil {
 						return nil, diag
 					}
@@ -1303,6 +1304,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 	}
 
 	if extrasNode := graph.member(meta, "extras"); extrasNode != nil && extrasNode.Kind == reflection.KindTuple {
+		graph.entry = true
 		for index, rawEntry := range extrasNode.Children {
 			entryMember := graph.deref(rawEntry)
 			if entryMember == nil {
@@ -1329,7 +1331,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 					if argMember == nil {
 						return nil, drizzleRefuse(decl, "extras[%d].args[%d] is missing", index, i)
 					}
-					valueText, diag := graph.literalText(argMember.Child, fmt.Sprintf("extras[%d].args[%d]", index, i), true)
+					valueText, diag := graph.literalText(argMember.Child, fmt.Sprintf("extras[%d].args[%d]", index, i))
 					if diag != nil {
 						return nil, diag
 					}
@@ -1350,7 +1352,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 							if argMember == nil {
 								return nil, drizzleRefuse(decl, "extras[%d].%s[%d] is missing", index, chainMember.Name, i)
 							}
-							valueText, diag := graph.literalText(argMember.Child, fmt.Sprintf("extras[%d].%s[%d]", index, chainMember.Name, i), true)
+							valueText, diag := graph.literalText(argMember.Child, fmt.Sprintf("extras[%d].%s[%d]", index, chainMember.Name, i))
 							if diag != nil {
 								return nil, diag
 							}
