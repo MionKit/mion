@@ -561,7 +561,9 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       throw new Error(`Cannot mock runType: kind ${kind} is not yet supported by the mock walker.`);
     default: {
       kind satisfies never;
-      throw new Error(`Cannot mock runType: kind ${String(runType.kind)} is not yet supported by the mock walker.`);
+      throw new Error(
+        `RunTypes: unknown kind ${String(runType.kind)} in mockVisitor. Rebuild with a matching @mionjs/devtools + RunTypes version.`
+      );
     }
   }
 }
