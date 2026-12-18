@@ -297,7 +297,7 @@ func (stripper *Stripper) metadataArms(tsType *checker.Type) ([]metadataArm, boo
 	}
 	for _, arm := range arms {
 		if arm.Flags()&checker.TypeFlagsIntersection != 0 {
-			if kept, metadata, ok := stripper.splitArm(arm.AsUnionOrIntersectionType().Types()); ok {
+			if kept, metadata, ok := typeid.SplitMetadata(stripper.checker, arm.AsUnionOrIntersectionType().Types()); ok {
 				out = append(out, metadataArm{kept: kept, metadata: metadata})
 				found = true
 				continue
@@ -305,7 +305,18 @@ func (stripper *Stripper) metadataArms(tsType *checker.Type) ([]metadataArm, boo
 		}
 		out = append(out, metadataArm{kept: []*checker.Type{arm}})
 	}
-	return out, found
+	if !found {
+		// No metadata arm: a marker brand on an object alone (`InjectRunTypeId`) stays as written.
+		return out, false
+	}
+	for i, arm := range out {
+		if len(arm.metadata) == 0 && arm.kept[0].Flags()&checker.TypeFlagsIntersection != 0 {
+			if kept, brands, ok := stripper.liftMarkerBrands(arm.kept[0].AsUnionOrIntersectionType().Types()); ok {
+				out[i] = metadataArm{kept: kept, metadata: brands}
+			}
+		}
+	}
+	return out, true
 }
 
 func isGenericIntersection(arm *checker.Type) bool {
@@ -320,26 +331,17 @@ func isGenericIntersection(arm *checker.Type) bool {
 	return false
 }
 
-// splitArm is typeid.SplitMetadata plus run-types' marker brands, lifted on any base: mion's own TS-only tags.
-func (stripper *Stripper) splitArm(members []*checker.Type) (kept, metadata []*checker.Type, ok bool) {
-	var rest, brands []*checker.Type
+// liftMarkerBrands lifts run-types' marker brands off an object arm of a union that holds a metadata arm
+// (`InjectBatchId`'s map arm): mion's own TS-only tags.
+func (stripper *Stripper) liftMarkerBrands(members []*checker.Type) (kept, brands []*checker.Type, ok bool) {
 	for _, member := range members {
-		if member.Flags()&checker.TypeFlagsInstantiable != 0 {
-			return nil, nil, false
-		}
 		if stripper.isMarkerBrand(member) {
 			brands = append(brands, member)
 		} else {
-			rest = append(rest, member)
+			kept = append(kept, member)
 		}
 	}
-	if len(brands) == 0 || len(rest) == 0 {
-		return typeid.SplitMetadata(stripper.checker, members)
-	}
-	if kept, metadata, ok = typeid.SplitMetadata(stripper.checker, rest); ok {
-		return kept, append(metadata, brands...), true
-	}
-	return rest, brands, true
+	return kept, brands, len(brands) > 0 && len(kept) > 0
 }
 
 // isMarkerBrand reports an object made only of run-types marker brand properties (`InjectBatchId`'s tag).
