@@ -39,11 +39,11 @@ func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // Wire-shape key without format, contains, or propNames; compact non-root objects keep positional slot order.
 func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool) (string, bool) {
-	return baseShapeKeyVisitor(rt, ctx, compactMode, isRoot, map[*reflection.RunType]bool{})
+	return baseShapeKeyVisitor(rt, ctx, compactMode, isRoot, map[string]bool{})
 }
 
-// baseShapeKeyVisitor keeps its own pointer-keyed path guard, not CheckWalk: it carries isRoot per call.
-func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
+// baseShapeKeyVisitor keeps its own path guard, keyed by ID like CheckWalk's: it carries isRoot per call.
+func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[string]bool) (string, bool) {
 	if rt == nil {
 		return "", false
 	}
@@ -56,11 +56,13 @@ func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, 
 	if rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(ctx)) != "" || len(rt.PatternProps) > 0 {
 		return "", false
 	}
-	if visited[rt] {
-		return "", false
+	if rt.ID != "" {
+		if visited[rt.ID] {
+			return "", false
+		}
+		visited[rt.ID] = true
+		defer delete(visited, rt.ID)
 	}
-	visited[rt] = true
-	defer delete(visited, rt)
 
 	switch rt.Kind {
 	case reflection.KindAny:
@@ -169,7 +171,7 @@ func baseShapeKeyEnum(rt *reflection.RunType) (string, bool) {
 	return "enum(" + strings.Join(parts, ",") + ")", true
 }
 
-func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[string]bool) (string, bool) {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 		return "temporal:" + info.Builtin, true
 	}
@@ -205,7 +207,7 @@ func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, compactMode, is
 	}
 }
 
-func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[string]bool) (string, bool) {
 	if isCallableValue(rt, ctx) || len(rt.PatternProps) > 0 || objectHasIndexSignature(rt, ctx) || (compactMode && wireCompactKeyed(rt, ctx)) {
 		return "", false
 	}
@@ -231,7 +233,7 @@ func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, i
 	return "obj{" + strings.Join(parts, ",") + "}", true
 }
 
-func baseShapeKeyArray(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyArray(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[string]bool) (string, bool) {
 	if rt.Child == nil {
 		return "", false
 	}
@@ -242,7 +244,7 @@ func baseShapeKeyArray(rt *reflection.RunType, ctx *EmitContext, compactMode boo
 	return "arr(" + childKey + ")", true
 }
 
-func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[string]bool) (string, bool) {
 	members := tupleMembers(rt, ctx)
 	parts := make([]string, 0, len(members))
 	for _, member := range members {
