@@ -17,7 +17,6 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    // teardown-only: removes the .mion genDir the runtypes transform writes during the run
     globalSetup: [genDirSweep()],
     // No MION_TEST_SERVER_AUTO_START: the suite starts the node adapter itself.
   },

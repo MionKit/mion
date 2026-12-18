@@ -76,12 +76,8 @@ export default defineConfig({
       // Reference app: slim drizzle tables through routes to a typed client, plus their type cost.
       'packages/private-drizzle-example-app/vitest.config.ts',
     ],
-    // Teardown-only sweep removing every .mion genDir under packages/ after the
-    // run. Belt-and-braces with each project's own teardown, and the only cleanup
-    // that fires on FILTERED runs (`vitest run <pattern>`): initializing a project
-    // boots its runtypes resolver and writes its genDir even when none of its tests
-    // run, and per-project teardowns only fire for projects that ran — while the
-    // root project's globalSetup initializes on every run.
+    // The only cleanup on filtered runs: initializing a project writes its genDir even when none of its tests run,
+    // but per-project teardowns fire only for projects that ran; the root's globalSetup runs every time.
     globalSetup: [genDirSweep()],
     // Coverage is a root-level (cross-project) concern. Vitest 4 removed
     // `coverage.all`; the report now defaults to covered files only, so the

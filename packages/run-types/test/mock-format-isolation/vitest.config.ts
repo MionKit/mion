@@ -36,7 +36,6 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['*.test.ts'],
-    // teardown-only: removes this project's .mion genDir after the run
     globalSetup: [genDirSweep()],
     testTimeout: 30000,
   },

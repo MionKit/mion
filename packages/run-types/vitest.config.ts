@@ -69,11 +69,7 @@ export default defineConfig({
     // Same contention headroom for hooks under full-suite parallel load.
     hookTimeout: 30000,
     setupFiles: ['./test/support/setup.ts'],
-    // Removes the generated <PACKAGE_ROOT>/.mion output tree after the
-    // whole suite (teardown only — the shared file derives the genDir from this
-    // project's root, which is exactly the plugin's `cwd` above). The old local
-    // test/support/global-cleanup.ts resolved one directory short (test/.mion)
-    // and so never actually removed the tree.
+    // Sweeps from this project's root, which is the plugin's `cwd` above, so it finds <PACKAGE_ROOT>/.mion.
     globalSetup: [genDirSweep()],
     coverage: {
       provider: 'v8',

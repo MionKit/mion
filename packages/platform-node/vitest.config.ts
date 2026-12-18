@@ -16,7 +16,6 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/**/*.spec.ts'],
-    // teardown-only: removes the .mion genDir the runtypes transform writes during the run
     globalSetup: [genDirSweep()],
     coverage: {
       provider: 'v8',
