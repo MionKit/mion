@@ -29,8 +29,7 @@ type FamilyOptions struct {
 type typedWireWalk int
 
 const (
-	typedWireNone typedWireWalk = iota
-	typedWireParse
+	typedWireParse typedWireWalk = iota + 1 // zero: the family has no typed walk
 	typedWireRestore
 )
 

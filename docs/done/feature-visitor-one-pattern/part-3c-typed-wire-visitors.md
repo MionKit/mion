@@ -108,7 +108,7 @@ path (`gen.visiting`, path-scoped: each container helper marks its own ID and de
 ### Decisions (each with its reason)
 
 - **The walker picks the typed walk, from a family option.** `FamilyOptions` (part 3b) gains
-  `typedWire typedWireWalk`, an enum: `typedWireNone` (zero), `typedWireParse`, `typedWireRestore`. Set in the
+  `typedWire typedWireWalk`, an enum: zero (no typed walk), `typedWireParse`, `typedWireRestore`. Set in the
   family's `FamilyOptions()` (part 3b groups them in `tf/families.go`): `ParseEmitter` → `typedWireParse` for every
   strategy; `RestoreFromJsonCloneEmitter`,
   `CompactFromJsonEmitter` → `typedWireRestore`; every other family keeps the zero value.
@@ -122,22 +122,21 @@ path (`gen.visiting`, path-scoped: each container helper marks its own ID and de
     one enum value, and part 3b already set the rule: a fixed per-family fact is an option.
   - Rejected: picking by `FamilyTag`: a hand-built test walker has no tag, and a tag test is a type test in
     disguise.
-- **One walker method renders a node: `emitNode`.** `dispatch`'s family call (after part 3a: `EmitVisitor` then
-  `EmitConstraints`) moves into it, behind the typed pick:
+- **`dispatch` picks the walk that renders a node.** Its family call (after part 3a: `EmitVisitor` then
+  `EmitConstraints`) sits behind the typed pick. Planned as its own method `emitNode`; folded into `dispatch`, its
+  one caller, to cut lines:
 
   ```go
-  // emitNode reads the typed option per node: the loose fallback turns it off for the subtree it renders plain.
-  func (w *Walker) emitNode(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
-  	if w.TypedInput() {
-  		switch w.options.typedWire {
-  		case typedWireParse:
-  			return emitTypedWireParse(rt, ctx)
-  		case typedWireRestore:
-  			return typedWireRestoreVisitor(rt, ctx, ctx.Vλl)
-  		}
+  	var result RTCode
+  	// Read per node: the loose fallback turns the typed option off for the subtree it renders plain.
+  	switch typed := w.TypedInput(); {
+  	case typed && w.options.typedWire == typedWireParse:
+  		result = emitTypedWireParse(rt, emitCtx)
+  	case typed && w.options.typedWire == typedWireRestore:
+  		result = typedWireRestoreVisitor(rt, emitCtx, emitCtx.Vλl)
+  	default:
+  		result = w.Emitter.EmitConstraints(rt, emitCtx, w.Emitter.EmitVisitor(rt, emitCtx, expectedCType))
   	}
-  	return w.Emitter.EmitConstraints(rt, ctx, w.Emitter.EmitVisitor(rt, ctx, expectedCType))
-  }
   ```
 
   A typed walk never gets `EmitConstraints`, as today: typed parse applies its own post-checks per node
@@ -239,7 +238,7 @@ the end.
 3. **The walker picks the typed walk** (`refactor(typefunctions): the walker picks the typed-wire walk`).
    - `tf/families.go`: `typedWireWalk` enum next to part 3b's enums, field `typedWire` on `FamilyOptions`, set in
      the three `FamilyOptions()` methods as in Decisions.
-   - `tf/walker.go`: `emitNode` (Decisions); `dispatch` calls it between `getEmitContext` and `putEmitContext`.
+   - `tf/walker.go`: the typed pick in `dispatch`, between `getEmitContext` and `putEmitContext` (Decisions).
    - Delete the typed branch above the switch in `ParseEmitter.EmitVisitor`, `RestoreFromJsonCloneEmitter.EmitVisitor`,
      `CompactFromJsonEmitter.EmitVisitor` (today `tf/parse.go:82-84`, `tf/json_restore_clone.go:60-62`,
      `tf/json_compact_restore.go:60-62`), `ParseEmitter.typedWire`, and the `emitter.typedWire(ctx)` half of
@@ -345,7 +344,7 @@ None: a pure refactor with no new behaviour; the byte-identical gate is the orac
   `atomicWirePreGuard`, `typedWireScalarGuard` and `TypedUniqueItemsCheck` keep their names, list every kind plus
   `KindRef` (shared `case` lines) and end in the panic; the typed renames landed as their own commit.
 - No family picks its typed body: the three `if ctx.TypedInput()` branches above a switch and
-  `ParseEmitter.typedWire` are gone; the walker picks through `FamilyOptions.typedWire` in `emitNode`.
+  `ParseEmitter.typedWire` are gone; the walker picks through `FamilyOptions.typedWire` in `dispatch`.
 - No file in `tf/` but `walker.go` pushes, pops or rewrites a walker frame or the typed option (the step 4 `rg` is
   empty); typed children enter through `inlineFrame`, the fallback through `looseFrame`.
 - `TestTypedWire_KindCoverage`, `TestUniqueKeyGen_KeysOrRefusesEachKind`,
