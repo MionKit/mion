@@ -260,6 +260,11 @@ Commits on `ts-go-runtypes/pkg` since the earlier plan's last edit (`bab1172`, p
 - Two earlier decisions changed (above): `templateSpanText` keeps a line after its switch; `CollectShape`'s member
   switch becomes `admitMember`. One gate run dropped (scriptc). The todos sweep moved to F5.
 
+Re-checked at build start against `origin/main` `6661ec8` (after F4 #839): `git diff 32bc122..6661ec8` over
+`typeprint/`, `convert/`, `tf/`, `reflection/`, `schemadoc/`, `resolver/typemodules.go`, `jsonShape.ts` and
+`ts-go-runtypes/AGENTS.md` is empty, so every pointer above holds. New since: `compiler/metastrip` (a tsgo syntax
+walk, out of scope) and `typeid/metadata_split.go` (no kind switch); neither uses `typeprint`. No change.
+
 ### Proof gathered while planning (re-run any of it)
 
 - **The gate is deterministic and covers all three gen-dir printers.** At `32bc122`, built
