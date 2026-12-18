@@ -10,8 +10,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 
 - Vite plugin tests spawn `mion-bin/mion` → MUST be built before `pnpm test` (root `pretest` does it).
   See [SETUP.md → Build](../SETUP.md#build). After a Go edit: rebuild it before re-running JS plugin tests.
-- Go-only tests need no binary, but DO read built marker dist `packages/run-types/dist`.
-- `pnpm run check:builds` covers both.
+- Go-only tests need no binary, but DO read built marker dist `packages/run-types/dist`; `check:builds` covers both.
 
 ## ⚠️ Every walk over kinds is a visitor (giant switch), and a test proves it reaches every node
 
