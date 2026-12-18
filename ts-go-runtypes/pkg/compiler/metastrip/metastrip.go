@@ -32,8 +32,7 @@ func New(program *compiler.Program, typeChecker *checker.Checker) *Stripper {
 	return &Stripper{program: program, checker: typeChecker, aliasPlain: map[*ast.Symbol]bool{}}
 }
 
-// Replacements lists the edits that strip a file's type nodes, by byte offset, in source order. A kept node stays in
-// place and only the text around it changes, so each edit is short and the source map stays exact.
+// Replacements strips a file's type nodes in source order; a kept node stays in place, so the source map stays exact.
 func (stripper *Stripper) Replacements(sourceFile *ast.SourceFile, file string) []protocol.Replacement {
 	edits := stripper.editsIn(sourceFile, sourceFile.AsNode())
 	for i := range edits {
@@ -72,9 +71,8 @@ func (stripper *Stripper) nodeEdits(sourceFile *ast.SourceFile, node *ast.Node) 
 	return stripper.editsIn(sourceFile, node)
 }
 
-// piecesEdits turns node into its pieces: the gaps around kept nodes become edits, and each kept node is stripped in
-// turn. Kept nodes out of source order fall back to one edit holding the whole text, unless that text spans lines
-// (a rewrite edit is single-line): then the node stays as written, its descendants still stripped.
+// piecesEdits edits the gaps around kept nodes. Out of source order: one whole edit, or, if that spans lines
+// (a rewrite edit is single-line), the node as written with its descendants still stripped.
 func (stripper *Stripper) piecesEdits(sourceFile *ast.SourceFile, node *ast.Node, pieces []piece) []protocol.Replacement {
 	start, end := scanner.GetTokenPosOfNode(node, sourceFile, false), node.End()
 	var edits []protocol.Replacement

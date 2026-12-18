@@ -4,10 +4,8 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// SplitMetadata splits one intersection's members into the members a plain type keeps and the metadata both
-// collapse passes lift off it. Next to a primitive, literal, built-in class or array base every object member
-// is metadata; with no such base only the sentinel members are. ok=false when nothing is metadata, or when a
-// member is a type parameter (a generic definition, whose base is not known yet).
+// SplitMetadata splits an intersection into the members a plain type keeps and the metadata both collapse passes lift.
+// ok=false on a type parameter: a generic definition's base is not known yet.
 func SplitMetadata(typeChecker *checker.Checker, members []*checker.Type) (kept, metadata []*checker.Type, ok bool) {
 	hasBase := false
 	for _, member := range members {
