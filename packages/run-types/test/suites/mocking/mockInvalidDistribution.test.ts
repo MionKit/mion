@@ -324,7 +324,7 @@ describe('injectInvalid — copies the path, never mutates the input', () => {
   });
 });
 
-// A kind this run-types does not list comes from a newer resolver: the walks name the version mismatch.
+// A kind this run-types does not list comes from a newer resolver.
 describe('a kind no case lists', () => {
   const unknownKind = (): RunType => rt({kind: 999 as RunType['kind']});
   const mismatch = /unknown kind 999 .*Rebuild with a matching @mionjs\/devtools \+ RunTypes version/;
