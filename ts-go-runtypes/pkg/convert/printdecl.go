@@ -74,8 +74,6 @@ type DeclPrinter struct {
 	needs    importNeeds
 	// gen builds every context's output generator.
 	gen newGen
-	// bare prints base types: no format brand, no user metadata.
-	bare bool
 }
 
 // NewDeclPrinter prints over the graph resolve serves (runtype.Cache.NodeByID).
@@ -145,7 +143,7 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
 	return (&printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		declarations: printer, bare: printer.bare}).startWalk(printer.gen, printer.resolve, rootID)
+		declarations: printer}).startWalk(printer.gen, printer.resolve, rootID)
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -441,23 +439,21 @@ func MakeUniqueName(base string, taken func(name string) bool) string {
 }
 
 // NewTypeModulePrinter prints DataOnly<T> with each reference-worthy child a TypeModuleKey placeholder, one module per id.
-func NewTypeModulePrinter(resolve func(id string) *reflection.RunType, bare bool) *DeclPrinter {
+func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.gen = newDataOnlyGen
-	printer.bare = bare
 	return printer
 }
 
-// TypeModuleText prints node's type expression plus the format import lines that text alone needs.
-func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (text string, imports []string, err error) {
+// TypeModuleText prints node's type expression; it holds no format brand, so it needs no import.
+func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (string, error) {
 	node = printer.deref(node)
 	if node == nil {
-		return "", nil, fmt.Errorf("no reflected type")
+		return "", fmt.Errorf("no reflected type")
 	}
-	ctx := printer.context(node.ID)
-	text, diag := ctx.typeExpr(node)
+	text, diag := printer.context(node.ID).typeExpr(node)
 	if diag != nil {
-		return "", nil, fmt.Errorf("%s", diag.Message)
+		return "", fmt.Errorf("%s", diag.Message)
 	}
-	return text, ctx.needs.formatImportLines(), nil
+	return text, nil
 }

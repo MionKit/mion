@@ -234,7 +234,7 @@ func jsDocTagLine(name string) string {
 // formattedSet / formattedMap annotation or a contains slot, as the array arm does with
 // FormattedArray. A payload outside the public params bag takes the raw brand.
 func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, wrapper string) (string, *Diagnostic) {
-	if ctx.bare || !hasStructuralPayload(node) {
+	if !hasStructuralPayload(node) {
 		return baseText, nil
 	}
 	if !structuralParamsPubliclySpellable(node.FormatAnnotation) {

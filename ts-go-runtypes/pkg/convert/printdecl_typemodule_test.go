@@ -16,20 +16,13 @@ import (
 )
 
 // typeModules prints the named aliases of main.ts and every module they reach, keyed by type id, placeholders as T_<id>.
-func typeModules(t *testing.T, source string, names ...string) (roots map[string]string, modules map[string]string) {
-	t.Helper()
-	roots, modules, _ = printTypeModules(t, false, source, names...)
-	return roots, modules
-}
-
-// printTypeModules is typeModules with the printer's bare switch, plus every import line the modules need.
-func printTypeModules(t *testing.T, bare bool, source string, names ...string) (roots, modules map[string]string, imports []string) {
+func typeModules(t *testing.T, source string, names ...string) (roots, modules map[string]string) {
 	t.Helper()
 	prog, session, cwd := setupConvert(t, fuzzSources(source))
 	defer session.Close()
 	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))
 	typeChecker := session.Checker()
-	printer := convert.NewTypeModulePrinter(session.Cache().NodeByID, bare)
+	printer := convert.NewTypeModulePrinter(session.Cache().NodeByID)
 	spell := func(key string) string {
 		id, ok := typeprint.TypeModuleID(key)
 		if !ok {
@@ -54,18 +47,17 @@ func printTypeModules(t *testing.T, bare bool, source string, names ...string) (
 		if _, done := modules[node.ID]; done {
 			continue
 		}
-		text, moduleImports, err := printer.TypeModuleText(node)
+		text, err := printer.TypeModuleText(node)
 		if err != nil {
 			t.Fatalf("print %s: %v", node.ID, err)
 		}
 		modules[node.ID] = typeprint.ReplaceDeclRefs(text, spell)
-		imports = append(imports, moduleImports...)
 		for _, key := range typeprint.DeclRefKeys(text) {
 			id, _ := typeprint.TypeModuleID(key)
 			queue = append(queue, session.Cache().NodeByID(id))
 		}
 	}
-	return roots, modules, imports
+	return roots, modules
 }
 
 const typeModuleSource = `

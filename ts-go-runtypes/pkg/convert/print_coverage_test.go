@@ -283,8 +283,7 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 		}
 		printer := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil })
 		text, err := printer.TypeToString(build())
-		moduleText, _, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }, false).TypeModuleText(build())
-		bareText, _, bareErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }, true).TypeModuleText(build())
+		moduleText, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }).TypeModuleText(build())
 		sourceText, sourceErr := convert.SourceTypeText(build())
 		switch {
 		case refused && err == nil:
@@ -295,8 +294,6 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 			t.Errorf("kind %d does not print: %v", kind, err)
 		case refused != (moduleErr != nil):
 			t.Errorf("kind %d: the type-module printer disagrees, printed %q, err %v", kind, moduleText, moduleErr)
-		case refused != (bareErr != nil):
-			t.Errorf("kind %d: the bare type-module printer disagrees, printed %q, err %v", kind, bareText, bareErr)
 		case refused != (sourceErr != nil):
 			t.Errorf("kind %d: the convert type printer disagrees, printed %q, err %v", kind, sourceText, sourceErr)
 		}

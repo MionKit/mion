@@ -1,7 +1,8 @@
 package resolver
 
 import (
-	"strings"
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -156,8 +157,8 @@ func TestAddTypeModules_UnprintableCompactFailsLoudly(t *testing.T) {
 	}
 }
 
-// TestAddTypeModules_BareWhileBug2IsOpen: typed T_ modules stay bare until tuple-branded-string-members is fixed.
-func TestAddTypeModules_BareWhileBug2IsOpen(t *testing.T) {
+// TestAddTypeModules_AlwaysPlain: T_ modules hold no brand or metadata on any target, whatever the scriptc registry says.
+func TestAddTypeModules_AlwaysPlain(t *testing.T) {
 	email := &reflection.RunType{ID: "email", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{
 		Name: "stringFormat", Params: map[string]any{"mockSamples": []any{"a"}}}}
 	meta := &reflection.RunType{ID: "meta", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
@@ -175,17 +176,28 @@ func TestAddTypeModules_BareWhileBug2IsOpen(t *testing.T) {
 		addTypeModules(graph, resolve, typefunctions.RenderOpts{Profile: profile})
 		return graph[entrymodules.TypeDeclKey("user")]
 	}
-	open := target.MustNew(constants.TargetScriptc, constants.EmitTS, true)
-	if bare := typeText(open); bare == nil || bare.TypeText != "{email: string; id: string}" || len(bare.FormatImports) != 0 {
-		t.Errorf("while bug 2 is open T_user is bare, got %+v", bare)
+	var entries []struct {
+		ID string `json:"id"`
 	}
-	// A Node TS emit is a typed build too.
-	node := target.MustNew(constants.TargetJS, constants.EmitTS, true)
-	if bare := typeText(node); bare == nil || bare.TypeText != "{email: string; id: string}" || len(bare.FormatImports) != 0 {
-		t.Errorf("a Node TS emit prints T_user bare too, got %+v", bare)
+	raw, err := os.ReadFile("../../target/scriptc_workarounds.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	branded := typeText(open.WithFixed("tuple-branded-string-members"))
-	if branded == nil || !strings.Contains(branded.TypeText, "TF.String<{mockSamples: ['a']}>") || !strings.Contains(branded.TypeText, "id: string & T_meta") {
-		t.Errorf("once bug 2 is fixed T_user keeps its brands, got %+v", branded)
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		t.Fatal(err)
+	}
+	var every []string
+	for _, entry := range entries {
+		every = append(every, entry.ID)
+	}
+	scriptc := target.MustNew(constants.TargetScriptc, constants.EmitTS, true)
+	for name, profile := range map[string]target.Profile{
+		"scriptc":                 scriptc,
+		"node ts":                 target.MustNew(constants.TargetJS, constants.EmitTS, true),
+		"every scriptc bug fixed": scriptc.WithFixed(every...),
+	} {
+		if plain := typeText(profile); plain == nil || plain.TypeText != "{email: string; id: string}" || len(plain.FormatImports) != 0 {
+			t.Errorf("%s: T_user is not plain, got %+v", name, plain)
+		}
 	}
 }

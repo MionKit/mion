@@ -7,11 +7,9 @@ import (
 
 var _ typeprint.Generator = (*dataOnlyGen)(nil)
 
-func (g *dataOnlyGen) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	if g.ctx.bare {
-		return "", false, nil
-	}
-	return g.ctx.formatBrand(n)
+// Format: emitted code never carries a format brand; the params live in the run types cache.
+func (g *dataOnlyGen) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
+	return "", false, nil
 }
 
 func (g *dataOnlyGen) Never(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
@@ -82,8 +80,8 @@ func (g *dataOnlyGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (string, er
 	return typeprint.EnumValues(n)
 }
 
-func (g *dataOnlyGen) Array(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.typedArrayText(n)
+func (g *dataOnlyGen) Array(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.ArrayText(w, n)
 }
 
 func (g *dataOnlyGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -94,7 +92,7 @@ func (g *dataOnlyGen) Class(w *typeprint.Walk, n *reflection.RunType) (string, e
 	if typeprint.IsUserClass(n) {
 		return typeprint.ClassDataText(w, n, g.shape)
 	}
-	if text, ok, err := g.ctx.nativeClassText(n); ok {
+	if text, _, ok, err := g.ctx.nativeClassBase(n); ok {
 		return text, err
 	}
 	return withErr(g.ctx.classSpelling(n))
@@ -109,8 +107,8 @@ func (g *dataOnlyGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
 	return shape, err
 }
 
-func (g *dataOnlyGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.typedObjectText(n)
+func (g *dataOnlyGen) ObjectLiteral(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.ObjectText(w, n, g.shape)
 }
 
 func (g *dataOnlyGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -167,9 +165,7 @@ func (g *dataOnlyGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string
 	return "", g.ctx.anonymousCycleDiag()
 }
 
-func (g *dataOnlyGen) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
-	if g.ctx.bare {
-		return base, nil
-	}
-	return g.ctx.metaText(n, base)
+// Meta: emitted code never carries user metadata.
+func (g *dataOnlyGen) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
+	return base, nil
 }
