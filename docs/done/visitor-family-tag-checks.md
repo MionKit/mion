@@ -2,7 +2,8 @@
 type: chore
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-17
 
 `complex`: one area (`cachegen/typefunctions`), but it changes how the bare probe walkers are built and grows
 `FamilyOptions`, a shared abstraction, with generated output byte-identical. The owner sees both in the plan.
+
+Final: `complex`, as planned for `FamilyOptions`; the probe walkers did not change (owner's plan review).
 
 ## Intent
 
@@ -103,6 +106,24 @@ tests.
 
 Net product lines target at most +10. Byte-identical gate after each build commit; existing tests reach the code
 through `NewWalker` (the one bare `cloneTypeAnn` table walker gets an emitter column).
+
+## What shipped
+
+As planned, with these differences:
+
+- The ctxFn return type is `tsSignature.ctxFnAnn`, the whole annotation (`": boolean"`, `": any"`), so
+  `createFnInContext` reads it with no empty-string branch.
+- `TestWalker_UseLooseInner` builds a bare walker too: it takes `options` from a tag-to-emitter map in the test.
+  `TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator` gets an emitter column. No expectation changed.
+- What a zero-option probe reads, each equal to today's answer: `wireTypeRefOf` (`typedWire == 0`, as `cj`; the
+  decode probe is typedInput, so the check is off either way); `cloneTypeRef` (`typedBodyNone`, `""`; today the
+  tag answer was wrapped in `tsAnn`, empty on an untyped probe); `keyedWriteReorders` (stops at `!w.Typed`);
+  `useLooseInner` / `typedEncode` (not reached: a probe has no root type and does not dispatch).
+- Break on purpose, one test fails each time: `typedBody` dropped from prepareForJsonClone, compactForJson,
+  removeUnknownKeys or formatTransform; the restore check in `typedDelegateOptions` or `useLooseInner`; the
+  `wireTypeRefOf` check; the compact half of `keyedWriteReorders`; `ctxFnAnn`.
+- Line count: product code +63 / -50, net +13 (target +10): the `typedBodyForm` enum and field (+12), and the
+  formatter keeps the three new option methods at three lines each.
 
 ## Docs
 
