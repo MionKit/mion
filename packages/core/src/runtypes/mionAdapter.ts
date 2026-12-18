@@ -417,10 +417,13 @@ interface RtNodeLike {
 /** The declared header names of a HeadersSubset<Required, Optional> runtype: class node -> 'headers' property ->
  *  one object prop per header name. A union is searched for a HeadersSubset member; undefined when there is none. */
 export function getHeaderNamesFromRunType(runType: RunType<unknown>): string[] | undefined {
-  const root = runType as RtNodeLike;
+  return headerNamesVisitor(runType as RtNodeLike);
+}
+
+function headerNamesVisitor(root: RtNodeLike): string[] | undefined {
   if (root.kind === RunTypeKind.union) {
     for (const member of root.children ?? []) {
-      const names = getHeaderNamesFromRunType(member as RunType<unknown>);
+      const names = headerNamesVisitor(member);
       if (names) return names;
     }
     return undefined;
