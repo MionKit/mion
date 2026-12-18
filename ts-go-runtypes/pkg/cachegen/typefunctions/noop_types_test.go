@@ -571,6 +571,7 @@ func (lyingNoopEmitter) Finalize(raw string) (string, bool) {
 	return code, false
 }
 func (lyingNoopEmitter) IsNoopType(*reflection.RunType, *EmitContext) bool { return true }
+func (lyingNoopEmitter) FamilyOptions() FamilyOptions                      { return FamilyOptions{} }
 
 // TestNoopVerdict_TripwireDemotesLyingPredicate: the verdict comes from the
 // predicate, but a predicate that claims identity over a body that is not

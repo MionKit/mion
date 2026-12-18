@@ -60,7 +60,7 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 				{ID: "p1", Kind: reflection.KindPropertySignature, Name: "a", Child: numRT},
 			},
 		}
-		code := compileParseStrategy(t, obj, nil, ParseStrictEmitter{ParseEmitter{strategy: parseStrategyMutate}}, "prmt_")
+		code := compileParseStrategy(t, obj, nil, ParseEmitter{strategy: parseStrategyMutate, keyCheck: keyCheckAll}, "prmt_")
 		if !strings.Contains(code, "throw utl.invalid('never',") {
 			t.Errorf("want parseMutateStrict to reject unknown keys, got:\n%s", code)
 		}
@@ -165,7 +165,7 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 			Children: []*reflection.RunType{armSub, armSup},
 		}
 		refTable := map[string]*reflection.RunType{"armSub": armSub, "armSup": armSup, "uMutKeys": unionRT}
-		code := compileParseStrategy(t, unionRT, refTable, ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyMutate}}, "prmk_")
+		code := compileParseStrategy(t, unionRT, refTable, ParseEmitter{strategy: parseStrategyMutate, keyCheck: keyCheckUnionMembers}, "prmk_")
 		probeIdx := strings.Index(code, "_armSub?.fn(")
 		// The merged object is written bare, so the key check reports at the union's own path.
 		keyCheckIdx := strings.Index(code, "throw utl.invalid('union','$',")
@@ -272,7 +272,7 @@ func TestParseCompact_PositionalShapes(t *testing.T) {
 			}
 		}
 
-		unionKeysCode := compileParseStrategy(t, unionRT, refTable, ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyCompact}}, "prck_")
+		unionKeysCode := compileParseStrategy(t, unionRT, refTable, ParseEmitter{strategy: parseStrategyCompact, keyCheck: keyCheckUnionMembers}, "prck_")
 		if !strings.Contains(unionKeysCode, "throw utl.invalid('union',") {
 			t.Errorf("want parseCompactUnionKeys to emit member key check, got:\n%s", unionKeysCode)
 		}

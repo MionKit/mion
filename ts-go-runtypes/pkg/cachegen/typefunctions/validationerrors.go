@@ -13,7 +13,9 @@ import (
 // ValidationErrorsEmitter implements the `validationErrors` rt function: it accumulates RTValidationError entries into the
 // third arg `er` instead of returning a boolean, and finalizes by returning `er`.
 // Mirrors ValidateEmitter in validate.go; each arm of the kind switch mirrors the reference's `emitTypeErrors` for that node.
-type ValidationErrorsEmitter struct{}
+type ValidationErrorsEmitter struct {
+	keyCheck keyCheckMode // read only by FamilyOptions, as ValidateEmitter's
+}
 
 // Args returns the three parameters: v (current value), pth (path accumulator, default []), er (error accumulator, default []).
 func (ValidationErrorsEmitter) Args() []ArgSpec {

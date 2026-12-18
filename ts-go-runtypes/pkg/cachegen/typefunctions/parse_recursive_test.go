@@ -204,8 +204,8 @@ func TestParseEmitter_EmitCircularGuard(t *testing.T) {
 		emitter Emitter
 	}{
 		{"plain", ParseEmitter{}},
-		{"strict", ParseStrictEmitter{}},
-		{"unionKeys", ParseUnionKeysEmitter{}},
+		{"strict", ParseEmitter{keyCheck: keyCheckAll}},
+		{"unionKeys", ParseEmitter{keyCheck: keyCheckUnionMembers}},
 	}
 	for _, tc := range emitters {
 		t.Run(tc.name, func(t *testing.T) {

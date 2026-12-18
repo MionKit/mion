@@ -123,7 +123,7 @@ func ownNonDataRule(emitter Emitter, nonData reflection.NonData) bool {
 	case RemoveUnknownKeysEmitter:
 		// Copies an immutable value as is; shares or refuses the rest under its sharedValues rules.
 		return true
-	case ValidateEmitter, ValidationErrorsEmitter, ValidateStrictEmitter, ValidationErrorsStrictEmitter, ValidateUnionKeysEmitter, ValidationErrorsUnionKeysEmitter:
+	case ValidateEmitter, ValidationErrorsEmitter:
 		// `never` compiles to a check that always fails, which is what the type asks for.
 		return nonData == reflection.NonDataNever
 	}

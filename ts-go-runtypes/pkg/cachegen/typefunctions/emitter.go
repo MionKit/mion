@@ -65,6 +65,9 @@ type Emitter interface {
 	//   prepareForJson et al: empty → ("return v", true)
 	Finalize(rawCode string) (code string, isNoop bool)
 
+	// FamilyOptions is what the family's walk reads to pick a variant of its output; the walker copies it once.
+	FamilyOptions() FamilyOptions
+
 	// ReturnName is the identifier the walker appends as `… return <ReturnName>`
 	// after a statement-shaped body: the first arg's Name for most families, and
 	// `er` for validationErrors, whose accumulator is the third arg.
@@ -174,15 +177,11 @@ func (ctx *EmitContext) CrossFamilyVariantHash(opName string) string {
 // ChecksUnknownKeys reports whether the family being rendered folds the unknown-key check into its own walk
 // (the fused validateStrict / validationErrorsStrict families), which the shared object-ish arms splice on.
 //
-// UNLIKE HasVariantOption this is NOT root-scoped: the verdict rides the emitter identity, and every child
-// entry of a family renders with that same emitter, so the root and the whole subtree agree. That is why the
-// fused validators are families rather than variants — see validate_strict.go.
+// UNLIKE HasVariantOption this is NOT root-scoped: the verdict rides the family's options, which every child
+// entry of a family shares, so the root and the whole subtree agree. That is why the fused validators are
+// families rather than variants — see validate_strict.go.
 func (ctx *EmitContext) ChecksUnknownKeys() bool {
-	if ctx.walker == nil {
-		return false
-	}
-	_, ok := ctx.walker.Emitter.(StrictUnknownKeys)
-	return ok
+	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckAll
 }
 
 // keepsNestedNonData: removeUnknownKeys skips a value only when it is itself non-data, and shares one holding
@@ -197,13 +196,9 @@ func (ctx *EmitContext) keepsNestedNonData() bool {
 
 // ChecksUnionMemberKeys reports whether the family being rendered asserts, on each union arm, that the member which
 // matched declares every key on the value (the validateUnionKeys / validationErrorsUnionKeys families).
-// Rides the emitter identity like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.
+// Rides the family's options like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.
 func (ctx *EmitContext) ChecksUnionMemberKeys() bool {
-	if ctx.walker == nil {
-		return false
-	}
-	_, ok := ctx.walker.Emitter.(UnionMemberKeys)
-	return ok
+	return ctx.walker != nil && ctx.walker.options.keyCheck == keyCheckUnionMembers
 }
 
 // NumberMode returns the numberMode the current variant root is rendering: "typeof" / "notNaN" / "isFinite"

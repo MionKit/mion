@@ -267,7 +267,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 
 	t.Run("parseCloneUnionKeys rejects undeclared keys on >=2 key-bearing members", func(t *testing.T) {
 		for _, rt := range []*reflection.RunType{uTwoObj, uDiscTwoObj} {
-			code, unsupported := compileParseWithEmitter(t, rt, types, ParseUnionKeysEmitter{})
+			code, unsupported := compileParseWithEmitter(t, rt, types, ParseEmitter{keyCheck: keyCheckUnionMembers})
 			if unsupported {
 				t.Fatalf("%s: expected supported", rt.ID)
 			}
@@ -281,7 +281,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 	})
 
 	t.Run("parseCloneUnionKeys skips key assertion when fewer than 2 key-bearing members", func(t *testing.T) {
-		code, unsupported := compileParseWithEmitter(t, uOneObj, types, ParseUnionKeysEmitter{})
+		code, unsupported := compileParseWithEmitter(t, uOneObj, types, ParseEmitter{keyCheck: keyCheckUnionMembers})
 		if unsupported {
 			t.Fatal("expected supported")
 		}
@@ -373,7 +373,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 		types["clsItem"] = clsItem
 		types["uClassObj"] = uClassObj
 
-		code, unsupported := compileParseWithEmitter(t, uClassObj, types, ParseUnionKeysEmitter{})
+		code, unsupported := compileParseWithEmitter(t, uClassObj, types, ParseEmitter{keyCheck: keyCheckUnionMembers})
 		if unsupported {
 			t.Fatal("expected class | object union to be supported")
 		}
@@ -621,7 +621,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 	})
 
 	t.Run("checkUnknowns and checkUnionUnknowns emit single key check for grouped objects", func(t *testing.T) {
-		strictCode, unsupported := compileParseWithEmitter(t, uObjAge, types, ParseStrictEmitter{})
+		strictCode, unsupported := compileParseWithEmitter(t, uObjAge, types, ParseEmitter{keyCheck: keyCheckAll})
 		if unsupported {
 			t.Fatal("strict: expected supported")
 		}
@@ -629,7 +629,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 			t.Errorf("strict grouped union want single unknown-key check and no try/catch:\n%s", strictCode)
 		}
 
-		ukCode, unsupported := compileParseWithEmitter(t, uObjAge, types, ParseUnionKeysEmitter{})
+		ukCode, unsupported := compileParseWithEmitter(t, uObjAge, types, ParseEmitter{keyCheck: keyCheckUnionMembers})
 		if unsupported {
 			t.Fatal("unionKeys: expected supported")
 		}

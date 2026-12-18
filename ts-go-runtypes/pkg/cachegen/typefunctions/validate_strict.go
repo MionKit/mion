@@ -3,8 +3,10 @@ package typefunctions
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 
 // The FUSED validator families behind `{checkUnknowns: true}`: one function, one walk, "valid AND no undeclared keys".
-// Each strict emitter embeds its plain twin; the key check is spliced only into emitObjectValidate /
+// Each is a plain emitter with `keyCheck: keyCheckAll` (families.go); the key check is spliced only into emitObjectValidate /
 // emitObjectValidationErrors, gated on ctx.ChecksUnknownKeys(), so there is one switch, not two that can drift.
+// validationErrorsStrict adds one `{expected:'never'}` per undeclared key at its owning node, interleaved in walk order
+// beside that object's type errors (pinned by test).
 // Index signatures, Maps and Sets take no check. A union has no keys of its own: each member arm carries its own check,
 // so `{kind:'cat', meows:true, barks:3}` fails on the `cat` arm (pinned in checkUnknowns.test.ts), and
 // emitUnionValidationErrors must pick the STRICT validator or it reports nothing for a value its validator rejects.
@@ -13,23 +15,6 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 // guard is the only one (TestCheckUnknowns_ValidatorKeyCheckAddsNoGuard). Arrays take no key check, their elements do.
 // An array reaching an OBJECT node (`[1, 2]` satisfies `{length: number}`) is undefined: the two families may disagree
 // (key count vs key names, `length` is not enumerable), and guarding it would cost every object for a shape nobody writes.
-
-// StrictUnknownKeys marks a family whose body folds the unknown-key check into its walk and rejects undeclared keys.
-// EmitContext.ChecksUnknownKeys reads it off the walker's Emitter, so the root and every child get the same verdict.
-type StrictUnknownKeys interface {
-	ChecksUnknownKeys()
-}
-
-// ValidateStrictEmitter is `validate` plus the unknown-key check; everything else is inherited from ValidateEmitter.
-type ValidateStrictEmitter struct{ ValidateEmitter }
-
-func (ValidateStrictEmitter) ChecksUnknownKeys() {}
-
-// ValidationErrorsStrictEmitter is `validationErrors` plus one `{expected:'never'}` per undeclared key at its owning node,
-// interleaved in walk order beside that object's type errors. Pinned by test.
-type ValidationErrorsStrictEmitter struct{ ValidationErrorsEmitter }
-
-func (ValidationErrorsStrictEmitter) ChecksUnknownKeys() {}
 
 // emitsUnknownKeyCheck is the ONE decision both fused families ask of an object node: does it carry a key check at all?
 // The validator and its error twin must answer identically at every node, or a caller gets a rejection and an empty list
