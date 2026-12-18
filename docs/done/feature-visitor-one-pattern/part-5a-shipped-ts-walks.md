@@ -256,10 +256,9 @@ Branch from `origin/main`. Commits in this order, Conventional, each green on
    - `runtype-walk.ts`: import `type RunTypeKindValue`; `const kind = rt.kind as RunTypeKindValue; switch (kind)`;
      the `default` comment becomes the group `typeParameter`, `infer`, `ref`, `enumMember` (keep the comment
      "rare in data shapes") returning today's `` `/* kind ${String(rt.kind)} */` ``; then
-     `default: { kind satisfies never; return ...same...; }`. No comment on the `satisfies` line: the page says it.
-   - `02.reflection.md:41`: one sentence after "This printer renders any node back to a TypeScript-like string.":
-     "Its `default` holds `kind satisfies never`, so TypeScript reports any kind the switch misses." Follow
-     `.agents/docs/website-writing.md`. Do not touch the `code-import-timestamp` comment (the site writes it).
+     `default: { kind satisfies never; return ...same...; }`. Shipped: the fact sits on the `satisfies` line as `// TypeScript reports any kind the switch misses`.
+     The planned page sentence was written, then the simplify-docs pass moved it into that comment (each fact once
+     per page; the page still shows it inside the imported example). Orchestrator accepted the move.
 9. `pnpm run lint` + `pnpm run format`, the gates below, then the simplify-docs commit and the simplify-comments
    commit (`implement-todo` runs both).
 
@@ -311,7 +310,7 @@ One new test, for the bug fix:
 ## Docs
 
 - `container/website/content/02.runtypes/02.guide/02.reflection.md`, existing section "Walking the RunType
-  Graph": one sentence (Plan step 6) and the example it imports. Owner asked for exactly this.
+  Graph": the example it imports, whose `satisfies` line carries the fact as a comment (see Plan step 8).
 - No agent doc: part 1 writes the TS form into root `AGENTS.md`. No other doc names the renamed functions
   (grep of `*.md` outside `node_modules`).
 
@@ -351,6 +350,6 @@ None: no new behavior. The existing mock fuzz lanes and the seeded-mock gate are
   config and table entry args, tuple and object cycles); `[P, P]` still builds. Its test was seen failing first.
 - Seeded mocks equal before and after; the mocking scriptc suites and the `inlineFactoryCalls` strict pin
   unchanged; `pnpm run lint`, `pnpm test` and CI (with `drizzle-e2e` and `website`) green.
-- The guide page has the one sentence, its example compiles under root typecheck.
+- The guide page shows the fact (a comment in its imported example), the example compiles under root typecheck.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
