@@ -13,20 +13,51 @@ import {isColModName} from './columns.ts';
 import {RtColumnRecorder, RtEntryRecorder, sql} from './recorder.ts';
 import type {AnyTableRef, BuildTableFn, ColumnShortcuts, ReflectedNode, TableFromTypeOptions} from './types.ts';
 import {createRtTable} from './table.ts';
+import type {RunTypeKind} from '@mionjs/run-types';
 
-/** The kind discriminators the walker dispatches on. Local on purpose (no runtime @mionjs/run-types
- *  import here); they mirror runTypeKind.generated.ts, wire-stable by contract and pinned against
- *  RunTypeKind by fromType.spec.ts. */
+/** Every kind, local on purpose (no runtime @mionjs/run-types import here); typecheck pins it to RunTypeKind. */
 export const reflectedKinds = {
+  never: 0,
+  any: 1,
+  unknown: 2,
+  void: 3,
+  object: 4,
+  string: 5,
+  number: 6,
+  boolean: 7,
+  symbol: 8,
+  bigint: 9,
+  null: 10,
   undefined: 11,
+  regexp: 12,
   literal: 13,
+  templateLiteral: 14,
+  property: 15,
+  method: 16,
+  function: 17,
+  parameter: 18,
+  promise: 19,
+  class: 20,
+  typeParameter: 21,
+  enum: 22,
+  union: 23,
+  intersection: 24,
+  array: 25,
   tuple: 26,
+  tupleMember: 27,
+  enumMember: 28,
+  rest: 29,
   objectLiteral: 30,
-} as const;
-const KIND_UNDEFINED = reflectedKinds.undefined;
+  indexSignature: 31,
+  propertySignature: 32,
+  methodSignature: 33,
+  infer: 34,
+  callSignature: 35,
+  ref: -1,
+} as const satisfies typeof RunTypeKind;
+type ReflectedKind = (typeof reflectedKinds)[keyof typeof reflectedKinds];
 const KIND_LITERAL = reflectedKinds.literal;
 const KIND_TUPLE = reflectedKinds.tuple;
-const KIND_OBJECT_LITERAL = reflectedKinds.objectLiteral;
 const runtimeModMethods = new Set(['$default', '$defaultFn', '$onUpdate', '$onUpdateFn']);
 
 function membersOf(node: ReflectedNode | undefined): ReflectedNode[] {
@@ -43,27 +74,69 @@ function fail(detail: string): never {
 }
 
 function literalValueVisitor(node: ReflectedNode, where: string): unknown {
-  if (node.kind === KIND_LITERAL) return node.literal;
-  if (node.kind === KIND_UNDEFINED) return undefined;
-  if (node.kind === KIND_TUPLE)
-    return (node.children ?? []).map((member, i) => literalValueVisitor(member.child ?? member, `${where}[${i}]`));
-  if (node.kind === KIND_OBJECT_LITERAL) {
-    const sqlMember = memberNamed(node, '@rtSqlTextKey');
-    if (sqlMember?.child) {
-      const textNode = plainMember(sqlMember.child, 'sql')?.child;
-      if (textNode?.kind !== KIND_LITERAL || typeof textNode.literal !== 'string')
-        fail(`${where}: the Sql carrier has no literal text`);
-      const text = textNode.literal;
-      return sql(Object.assign([text], {raw: [text]}) as unknown as TemplateStringsArray);
+  const kind = node.kind as ReflectedKind;
+  switch (kind) {
+    case reflectedKinds.literal:
+      return node.literal;
+    case reflectedKinds.undefined:
+      return undefined;
+    case reflectedKinds.tuple:
+      return (node.children ?? []).map((member, i) => literalValueVisitor(member.child ?? member, `${where}[${i}]`));
+    case reflectedKinds.objectLiteral: {
+      const sqlMember = memberNamed(node, '@rtSqlTextKey');
+      if (sqlMember?.child) {
+        const textNode = plainMember(sqlMember.child, 'sql')?.child;
+        if (textNode?.kind !== KIND_LITERAL || typeof textNode.literal !== 'string')
+          fail(`${where}: the Sql carrier has no literal text`);
+        const text = textNode.literal;
+        return sql(Object.assign([text], {raw: [text]}) as unknown as TemplateStringsArray);
+      }
+      const value: Record<string, unknown> = {};
+      for (const member of node.children ?? []) {
+        if (typeof member.name !== 'string' || member.child === undefined) fail(`${where} carries a non-literal member`);
+        value[member.name] = literalValueVisitor(member.child, `${where}.${member.name}`);
+      }
+      return value;
     }
-    const value: Record<string, unknown> = {};
-    for (const member of node.children ?? []) {
-      if (typeof member.name !== 'string' || member.child === undefined) fail(`${where} carries a non-literal member`);
-      value[member.name] = literalValueVisitor(member.child, `${where}.${member.name}`);
+    case reflectedKinds.never:
+    case reflectedKinds.any:
+    case reflectedKinds.unknown:
+    case reflectedKinds.void:
+    case reflectedKinds.object:
+    case reflectedKinds.string:
+    case reflectedKinds.number:
+    case reflectedKinds.boolean:
+    case reflectedKinds.symbol:
+    case reflectedKinds.bigint:
+    case reflectedKinds.null:
+    case reflectedKinds.regexp:
+    case reflectedKinds.templateLiteral:
+    case reflectedKinds.property:
+    case reflectedKinds.method:
+    case reflectedKinds.function:
+    case reflectedKinds.parameter:
+    case reflectedKinds.promise:
+    case reflectedKinds.class:
+    case reflectedKinds.typeParameter:
+    case reflectedKinds.enum:
+    case reflectedKinds.union:
+    case reflectedKinds.intersection:
+    case reflectedKinds.array:
+    case reflectedKinds.tupleMember:
+    case reflectedKinds.enumMember:
+    case reflectedKinds.rest:
+    case reflectedKinds.indexSignature:
+    case reflectedKinds.propertySignature:
+    case reflectedKinds.methodSignature:
+    case reflectedKinds.infer:
+    case reflectedKinds.callSignature:
+    case reflectedKinds.ref:
+      return fail(`${where} is not a literal type (kind ${String(node.kind)}), only literal values can ride a column type`);
+    default: {
+      kind satisfies never;
+      fail(`${where} is not a literal type (kind ${String(node.kind)}), only literal values can ride a column type`);
     }
-    return value;
   }
-  fail(`${where} is not a literal type (kind ${String(node.kind)}), only literal values can ride a column type`);
 }
 
 /** Call only when drizzle asks for the column: a thunked table exists only then. */
