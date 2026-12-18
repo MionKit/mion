@@ -322,7 +322,7 @@ func containsIDKey(childID string, minCount, maxCount float64) string {
 	return childID + ":" + strconv.FormatFloat(minCount, 'g', -1, 64) + ":" + strconv.FormatFloat(maxCount, 'g', -1, 64)
 }
 
-// IsBuiltinClassMember is a brandable builtin class, for both collapse passes: a top-level Date/Map/Set/RegExp, the native URL or a namespace-qualified Temporal type.
+// IsBuiltinClassMember reports a brandable builtin class for both collapse passes: Date/Map/Set/RegExp, URL or Temporal.X.
 func IsBuiltinClassMember(member *checker.Type) bool {
 	if _, ok := TemporalInfoForType(member); ok {
 		return true
