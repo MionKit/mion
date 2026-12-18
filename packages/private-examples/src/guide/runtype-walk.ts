@@ -9,7 +9,7 @@ type Order = {
 };
 
 // start-walk
-function describe(rt: RunType): string {
+function describeVisitor(rt: RunType): string {
   switch (rt.kind as number) {
     // leaves: no inner types
     case RunTypeKind.string:
@@ -49,45 +49,45 @@ function describe(rt: RunType): string {
 
     // single child: recurse into `child`
     case RunTypeKind.array:
-      return `${describe(rt.child as RunType)}[]`;
+      return `${describeVisitor(rt.child as RunType)}[]`;
     case RunTypeKind.promise:
-      return `Promise<${describe(rt.child as RunType)}>`;
+      return `Promise<${describeVisitor(rt.child as RunType)}>`;
     case RunTypeKind.rest:
-      return `...${describe(rt.child as RunType)}[]`;
+      return `...${describeVisitor(rt.child as RunType)}[]`;
     case RunTypeKind.tupleMember:
-      return `${describe(rt.child as RunType)}${rt.optional ? '?' : ''}`;
+      return `${describeVisitor(rt.child as RunType)}${rt.optional ? '?' : ''}`;
 
     // containers: recurse over `children`
     case RunTypeKind.tuple:
-      return `[${(rt.children as RunType[]).map(describe).join(', ')}]`;
+      return `[${(rt.children as RunType[]).map(describeVisitor).join(', ')}]`;
     case RunTypeKind.union:
-      return (rt.children as RunType[]).map(describe).join(' | ');
+      return (rt.children as RunType[]).map(describeVisitor).join(' | ');
     case RunTypeKind.intersection:
-      return (rt.children as RunType[]).map(describe).join(' & ');
+      return (rt.children as RunType[]).map(describeVisitor).join(' & ');
     case RunTypeKind.objectLiteral:
-      return `{ ${(rt.children as RunType[]).map(describe).join('; ')} }`;
+      return `{ ${(rt.children as RunType[]).map(describeVisitor).join('; ')} }`;
 
     // members: `name`, `optional` and the member's own `child`
     case RunTypeKind.property:
     case RunTypeKind.propertySignature:
     case RunTypeKind.parameter:
-      return `${rt.name as string}${rt.optional ? '?' : ''}: ${describe(rt.child as RunType)}`;
+      return `${rt.name as string}${rt.optional ? '?' : ''}: ${describeVisitor(rt.child as RunType)}`;
 
     // a key type and a value type
     case RunTypeKind.indexSignature:
-      return `[key: ${describe(rt.index as RunType)}]: ${describe(rt.child as RunType)}`;
+      return `[key: ${describeVisitor(rt.index as RunType)}]: ${describeVisitor(rt.child as RunType)}`;
 
     // callables: recurse over `parameters` and `return`
     case RunTypeKind.function:
     case RunTypeKind.method:
     case RunTypeKind.methodSignature:
     case RunTypeKind.callSignature:
-      return `(${(rt.parameters as RunType[]).map(describe).join(', ')}) => ${describe(rt.return as RunType)}`;
+      return `(${(rt.parameters as RunType[]).map(describeVisitor).join(', ')}) => ${describeVisitor(rt.return as RunType)}`;
 
     // builtins (Date, Map, Set, Temporal) have no children: print the name
     case RunTypeKind.class:
       return rt.children
-        ? `{ ${(rt.children as RunType[]).map(describe).join('; ')} }`
+        ? `{ ${(rt.children as RunType[]).map(describeVisitor).join('; ')} }`
         : String(rt.typeName ?? 'object');
 
     // typeParameter, infer, ref, enumMember: rare in data shapes
@@ -97,6 +97,6 @@ function describe(rt: RunType): string {
 }
 
 const orderRT = getRunType<Order>();
-console.log(describe(orderRT));
+console.log(describeVisitor(orderRT));
 // { id: string; total: number; items: { sku: string; qty: number }[]; status: "open" | "shipped" | "cancelled" }
 // end-walk
