@@ -96,7 +96,8 @@ waits for and after any later part that edits the same files:
   [visitor-check-walks-one-front-door](../../done/visitor-check-walks-one-front-door.md).
 - F3. Fuzz type generator `shape.kind` switches: done (#836),
   [visitor-fuzz-shape-walks](../../done/visitor-fuzz-shape-walks.md).
-- F4. TS visitors throw on an unknown kind at run time: `visitor-ts-default-throw.md`. Waits for 5b.
+- F4. TS visitors throw on an unknown kind at run time: done (#839),
+  [visitor-ts-default-throw](../../done/visitor-ts-default-throw.md).
 - F5. Refresh the todos that name the old printer shape (`typeprint.Generator`, `...Gen` printers, per-kind
   methods, `arms`): `visitor-refresh-types-todos.md`. Waits for 6.
 
