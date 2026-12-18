@@ -71,7 +71,7 @@ export function checkDataOnlyMembers(
 ): Violation | null {
   // An ignored path is a known gap (heldNonDataGaps): nothing at or under it counts.
   const under = (mismatch: string, path: string) => mismatch.startsWith(path) && /^[.[\]: |]/.test(mismatch.slice(path.length));
-  const mismatches = memberMismatches(type, dataOnly, resolve).filter(
+  const mismatches = memberMismatchVisitor(type, dataOnly, resolve).filter(
     (mismatch) => !ignored.some((path) => under(mismatch, path))
   );
   if (mismatches.length === 0) return null;
@@ -87,7 +87,7 @@ export function runVerdict(fn: ((value: unknown) => unknown) | undefined, value:
   }
 }
 
-export function memberMismatches(
+export function memberMismatchVisitor(
   type: RunType,
   dataOnly: RunType,
   resolve: Resolve,
@@ -102,7 +102,7 @@ export function memberMismatches(
   if (seen.has(pairKey)) return [];
   seen.add(pairKey);
   const recurse = (typeChild: RunType | undefined, dataOnlyChild: RunType | undefined, childPath: string) =>
-    typeChild && dataOnlyChild ? memberMismatches(typeChild, dataOnlyChild, resolve, childPath, depth + 1, seen) : [];
+    typeChild && dataOnlyChild ? memberMismatchVisitor(typeChild, dataOnlyChild, resolve, childPath, depth + 1, seen) : [];
 
   if (isObjectShape(typeNode)) {
     // DataOnly projects a class to a plain object, so only the side's object-ness is compared.
@@ -149,18 +149,18 @@ export function memberMismatches(
   return [];
 }
 
-/** Every member, index signature or union arm Go drops for non-data held deeper inside, as memberMismatches paths. **/
+/** Every member, index signature or union arm Go drops for non-data held deeper inside, as memberMismatchVisitor paths. **/
 export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
   const visited = new Set<RunType>();
   const gaps: string[] = [];
-  const visit = (raw: RunType | undefined, path: string): void => {
+  const heldNonDataGapVisitor = (raw: RunType | undefined, path: string): void => {
     const node = deref(raw, resolve);
     if (!node || visited.has(node)) return;
     visited.add(node);
     const held = (child: RunType | undefined, childPath: string) => {
       const value = deref(child, resolve);
-      if (value && !value.notSupported && holdsNoData(value, resolve)) gaps.push(childPath);
-      else visit(child, childPath);
+      if (value && !value.notSupported && holdsNoDataVisitor(value, resolve)) gaps.push(childPath);
+      else heldNonDataGapVisitor(child, childPath);
     };
     if (node.kind === RunTypeKind.union) {
       for (const [position, arm] of (node.children ?? []).entries()) held(arm, `${path}|${position}`);
@@ -172,21 +172,21 @@ export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
       for (const index of indexes) held(index.child, `${path}[key]`);
       return;
     }
-    for (const [slot, slotPath] of slotsOf(node, resolve, path)) visit(slot, slotPath);
+    for (const [slot, slotPath] of slotsOf(node, resolve, path)) heldNonDataGapVisitor(slot, slotPath);
   };
-  visit(type, '$');
+  heldNonDataGapVisitor(type, '$');
   return gaps;
 }
 
 /** The Go side's reflection.ValueNonData != Data: a value every family drops, read from its `notSupported` leaves. **/
-function holdsNoData(raw: RunType | undefined, resolve: Resolve, onStack = new Set<RunType>()): boolean {
+function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack = new Set<RunType>()): boolean {
   const node = deref(raw, resolve);
   if (!node || onStack.has(node)) return false;
   if (node.notSupported) return true;
   onStack.add(node);
   try {
     if (node.kind === RunTypeKind.union)
-      return (node.children ?? []).length > 0 && (node.children ?? []).every((arm) => holdsNoData(arm, resolve, onStack));
+      return (node.children ?? []).length > 0 && (node.children ?? []).every((arm) => holdsNoDataVisitor(arm, resolve, onStack));
     if (isObjectShape(node)) {
       if (node.patternProps?.length) return false;
       // A method is a skipped member like any other non-data value, so `{run(): void}` holds no data.
@@ -195,7 +195,7 @@ function holdsNoData(raw: RunType | undefined, resolve: Resolve, onStack = new S
       for (const member of [...named.values(), ...indexes]) {
         // A `never` member drops alone and leaves the object data.
         if (deref(member.child, resolve)?.kind === RunTypeKind.never) continue;
-        if (!holdsNoData(member.child, resolve, onStack)) return false;
+        if (!holdsNoDataVisitor(member.child, resolve, onStack)) return false;
         skipped++;
       }
       return skipped > 0;
@@ -203,7 +203,7 @@ function holdsNoData(raw: RunType | undefined, resolve: Resolve, onStack = new S
     // An array, tuple, Map or Set slot cannot be dropped, so its non-data is the container's; `never` there is empty.
     return slotsOf(node, resolve, '').some(([slot]) => {
       const value = deref(slot, resolve);
-      return value?.kind !== RunTypeKind.never && holdsNoData(value, resolve, onStack);
+      return value?.kind !== RunTypeKind.never && holdsNoDataVisitor(value, resolve, onStack);
     });
   } finally {
     onStack.delete(node);

@@ -9,7 +9,7 @@ import {
   checkDataOnlyRoot,
   dataOnlyView,
   heldNonDataGaps,
-  memberMismatches,
+  memberMismatchVisitor,
   mutationsOf,
 } from './dataOnlyOracle.ts';
 
@@ -65,28 +65,38 @@ describe('dataOnlyOracle', () => {
     expect(checkDataOnlyMembers(type, dataOnly, noRefs, ctx, ['$.s'])).toBeNull();
     expect(checkDataOnlyMembers(type, dataOnly, noRefs, ctx, ['$.sx'])?.oracle).toBe('D4');
     const keptByGo = object(prop('a', str), prop('f', str));
-    expect(memberMismatches(keptByGo, object(prop('a', str)), noRefs)).toEqual(['$.f is kept in T but dropped by DataOnly<T>']);
+    expect(memberMismatchVisitor(keptByGo, object(prop('a', str)), noRefs)).toEqual([
+      '$.f is kept in T but dropped by DataOnly<T>',
+    ]);
   });
 
   it('members: compares optional flags and walks nested objects, arrays and class shapes', () => {
     const str = node(RunTypeKind.string);
     const optional = object(prop('a', str, {optional: true}));
-    expect(memberMismatches(optional, object(prop('a', str)), noRefs)).toEqual(['$.a is optional in T but not in DataOnly<T>']);
+    expect(memberMismatchVisitor(optional, object(prop('a', str)), noRefs)).toEqual([
+      '$.a is optional in T but not in DataOnly<T>',
+    ]);
     const nestedType = object(prop('list', node(RunTypeKind.array, {child: object(prop('x', str), prop('y', str))})));
     const nestedDataOnly = object(prop('list', node(RunTypeKind.array, {child: object(prop('x', str))})));
-    expect(memberMismatches(nestedType, nestedDataOnly, noRefs)).toEqual(['$.list[].y is kept in T but dropped by DataOnly<T>']);
+    expect(memberMismatchVisitor(nestedType, nestedDataOnly, noRefs)).toEqual([
+      '$.list[].y is kept in T but dropped by DataOnly<T>',
+    ]);
     const userClass = node(RunTypeKind.class, {subKind: RunTypeSubKind.none, children: [prop('x', str)]});
-    expect(memberMismatches(userClass, object(prop('x', str)), noRefs)).toEqual([]);
+    expect(memberMismatchVisitor(userClass, object(prop('x', str)), noRefs)).toEqual([]);
   });
 
   it('members: a kept native stays that native, while a projected one fires', () => {
     const url = () => node(RunTypeKind.class, {subKind: RunTypeSubKind.url, typeName: 'URL'});
-    expect(memberMismatches(object(prop('link', url())), object(prop('link', url())), noRefs)).toEqual([]);
+    expect(memberMismatchVisitor(object(prop('link', url())), object(prop('link', url())), noRefs)).toEqual([]);
     expect(
-      memberMismatches(object(prop('link', url())), object(prop('link', object(prop('href', node(RunTypeKind.string))))), noRefs)
+      memberMismatchVisitor(
+        object(prop('link', url())),
+        object(prop('link', object(prop('href', node(RunTypeKind.string))))),
+        noRefs
+      )
     ).toEqual(['$.link: the native URL in T is kind objectLiteral in DataOnly<T>']);
     const date = node(RunTypeKind.class, {subKind: RunTypeSubKind.date, typeName: 'Date'});
-    expect(memberMismatches(date, url(), noRefs)).toEqual(['$: the native Date in T is kind class in DataOnly<T>']);
+    expect(memberMismatchVisitor(date, url(), noRefs)).toEqual(['$: the native Date in T is kind class in DataOnly<T>']);
   });
 
   it('view: removes the members DataOnly<T> drops, down kept members, index values and arrays', () => {
@@ -147,7 +157,7 @@ describe('dataOnlyOracle', () => {
 
   it('members: fires when DataOnly<T> keeps a method', () => {
     const fn = node(RunTypeKind.methodSignature, {name: 'fn'});
-    expect(memberMismatches(object(fn), object(fn), noRefs)).toEqual(['$.fn is a method DataOnly<T> keeps']);
+    expect(memberMismatchVisitor(object(fn), object(fn), noRefs)).toEqual(['$.fn is a method DataOnly<T> keeps']);
   });
 
   it('view: walks tuple slots and every index signature of a multi-key index', () => {

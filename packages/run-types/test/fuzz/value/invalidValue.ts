@@ -8,12 +8,12 @@
 // walker only ever targets positions where invalidity is PROVABLE.
 //
 // Two pieces:
-//   - `invalidForKind`  : per-kind switch → a value wrong for THAT kind,
-//                         plus a `proven` flag (false for any/unknown/union
-//                         and other kinds whose validator can re-accept).
-//   - `mutateToInvalid` : clones a valid mock and corrupts exactly one
-//                         provably-invalidatable position, so the whole
-//                         value is guaranteed to fail validation.
+//   - `invalidValueVisitor` : per-kind switch → a value wrong for THAT kind,
+//                             plus a `proven` flag (false for any/unknown/union
+//                             and other kinds whose validator can re-accept).
+//   - `mutateToInvalid`     : clones a valid mock and corrupts exactly one
+//                             provably-invalidatable position, so the whole
+//                             value is guaranteed to fail validation.
 //
 // SOUNDNESS CONTRACT (one-directional, like the noop predicate): when
 // `mutateToInvalid` returns a value, `validate<T>` on it MUST be `false`.
@@ -51,7 +51,7 @@ const sub = RunTypeSubKind;
  *  near-miss exercises coercion paths (e.g. `'123'` for `number` probes loose
  *  parsing), and `proven` says whether the validator for this kind can ever
  *  accept it. New kinds land here, never in helper files — mirrors mockSwitch. **/
-export function invalidForKind(runType: RunType): InvalidValue {
+export function invalidValueVisitor(runType: RunType): InvalidValue {
   const k = runType.kind as number;
   switch (k) {
     // No value is invalid for these — the validator is a no-op `() => true`.
@@ -100,7 +100,7 @@ export function invalidForKind(runType: RunType): InvalidValue {
     case kind.propertySignature:
     case kind.parameter:
     case kind.tupleMember:
-      return runType.child ? invalidForKind(runType.child) : {value: FRESH_ALIEN(), proven: false};
+      return runType.child ? invalidValueVisitor(runType.child) : {value: FRESH_ALIEN(), proven: false};
     // Cannot prove a single value fails every union branch from here, so the
     // walker never targets a union; this path is only a best-effort fallback.
     case kind.union:
@@ -175,11 +175,11 @@ function unwrap(runType: RunType): RunType {
  *  target sits under something that could re-accept the corruption. **/
 export function collectMutationTargets(runType: RunType, value: unknown): MutationTarget[] {
   const targets: MutationTarget[] = [];
-  walk(unwrap(runType), value, [], targets);
+  mutationTargetVisitor(unwrap(runType), value, [], targets);
   return targets;
 }
 
-function walk(runType: RunType, value: unknown, path: Array<string | number>, out: MutationTarget[]): void {
+function mutationTargetVisitor(runType: RunType, value: unknown, path: Array<string | number>, out: MutationTarget[]): void {
   const node = unwrap(runType);
   const k = node.kind as number;
 
@@ -194,7 +194,7 @@ function walk(runType: RunType, value: unknown, path: Array<string | number>, ou
       // An explicit `undefined` slot (optional omitted by the mock) carries no
       // value to corrupt into a wrong type — skip it.
       if (memberValue === undefined) continue;
-      walk(child.child ?? child, memberValue, [...path, name], out);
+      mutationTargetVisitor(child.child ?? child, memberValue, [...path, name], out);
     }
     return;
   }
@@ -203,7 +203,7 @@ function walk(runType: RunType, value: unknown, path: Array<string | number>, ou
     if (!Array.isArray(value) || !node.child) return;
     for (let i = 0; i < value.length; i++) {
       if (value[i] === undefined) continue;
-      walk(node.child, value[i], [...path, i], out);
+      mutationTargetVisitor(node.child, value[i], [...path, i], out);
     }
     return;
   }
@@ -215,7 +215,7 @@ function walk(runType: RunType, value: unknown, path: Array<string | number>, ou
       const member = members[i];
       if (isRestMember(member)) continue; // rest length is fluid — skip
       if (i >= value.length || value[i] === undefined) continue;
-      walk(member.child ?? member, value[i], [...path, i], out);
+      mutationTargetVisitor(member.child ?? member, value[i], [...path, i], out);
     }
     return;
   }
@@ -226,7 +226,7 @@ function walk(runType: RunType, value: unknown, path: Array<string | number>, ou
   if (NON_TARGET_KINDS.has(k)) return;
   if (k === kind.class && !isObjectContainer(node) && (node.subKind as number) === sub.nonSerializable) return;
 
-  const invalid = invalidForKind(node);
+  const invalid = invalidValueVisitor(node);
   if (invalid.proven) out.push({path, value: invalid.value, kind: k});
 }
 
@@ -278,7 +278,7 @@ export function mutateToInvalid(
     return {value: applyMutation(value, target.path, target.value), target};
   }
   // No deep target — try replacing the whole value if the root kind is provable.
-  const rootInvalid = invalidForKind(unwrap(runType));
+  const rootInvalid = invalidValueVisitor(unwrap(runType));
   if (rootInvalid.proven && !isMapOrSet(unwrap(runType))) {
     const target: MutationTarget = {path: [], value: rootInvalid.value, kind: unwrap(runType).kind as number};
     return {value: rootInvalid.value, target};

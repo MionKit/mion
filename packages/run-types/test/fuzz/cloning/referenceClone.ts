@@ -26,7 +26,7 @@ const FUNCTION_LIKE_KINDS = new Set<number>([kind.function, kind.method, kind.me
 
 /** Reference clone of `value` for the reflected type `schema`. See module doc. **/
 export function referenceClone(schema: RunType, value: unknown): unknown {
-  return cloneNode(schema, value, refTableFor(schema));
+  return cloneVisitor(schema, value, refTableFor(schema));
 }
 
 // ─────────────────────────── ref resolution ───────────────────────────
@@ -78,7 +78,7 @@ function resolve(node: RunType, table: RefTable): RunType {
 
 // ─────────────────────────── the walk ───────────────────────────
 
-function cloneNode(rawNode: RunType, value: unknown, table: RefTable): unknown {
+function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknown {
   const node = resolve(rawNode, table);
   const k = node.kind as number;
   switch (k) {
@@ -110,7 +110,7 @@ function cloneNode(rawNode: RunType, value: unknown, table: RefTable): unknown {
     case kind.array: {
       if (!node.child) return (value as unknown[]).slice();
       const elemType = node.child;
-      return (value as unknown[]).map((element) => cloneNode(elemType, element, table));
+      return (value as unknown[]).map((element) => cloneVisitor(elemType, element, table));
     }
 
     case kind.tuple:
@@ -128,7 +128,7 @@ function cloneNode(rawNode: RunType, value: unknown, table: RefTable): unknown {
     case kind.propertySignature:
     case kind.parameter:
     case kind.tupleMember:
-      return node.child ? cloneNode(node.child, value, table) : value;
+      return node.child ? cloneVisitor(node.child, value, table) : value;
 
     // Immutable kinds (primitives, enums, literals, template literals,
     // bigint, null/undefined/void/never) and opaque kinds (any/unknown/bare
@@ -214,13 +214,13 @@ function cloneShapedObject(node: RunType, value: unknown, asClass: boolean, tabl
         if (!sig.child) continue;
         const valueType = resolve(sig.child, table);
         if (FUNCTION_LIKE_KINDS.has(valueType.kind as number)) continue; // function-valued sig — skipped arm
-        out[key] = cloneNode(valueType, source[key], table);
+        out[key] = cloneVisitor(valueType, source[key], table);
       }
     }
     for (const prop of props) {
       const raw = source[prop.name];
       if (prop.optional && raw === undefined) continue;
-      out[prop.name] = prop.childType ? cloneNode(prop.childType, raw, table) : raw;
+      out[prop.name] = prop.childType ? cloneVisitor(prop.childType, raw, table) : raw;
     }
     return out;
   }
@@ -236,7 +236,7 @@ function cloneShapedObject(node: RunType, value: unknown, asClass: boolean, tabl
   for (const prop of props) {
     const raw = source[prop.name];
     if (prop.optional && raw === undefined) continue;
-    out[prop.name] = prop.childType ? cloneNode(prop.childType, raw, table) : raw;
+    out[prop.name] = prop.childType ? cloneVisitor(prop.childType, raw, table) : raw;
   }
   return out;
 }
@@ -252,12 +252,12 @@ function cloneTuple(node: RunType, value: unknown[], table: RefTable): unknown[]
     const restType = restElementType(member, table);
     if (restType) {
       const start = typeof member.position === 'number' ? member.position : i;
-      for (let j = start; j < value.length; j++) out.push(cloneNode(restType, value[j], table));
+      for (let j = start; j < value.length; j++) out.push(cloneVisitor(restType, value[j], table));
       return out;
     }
     if (member.optional) hasOptional = true;
     const slotType = member.child ? resolve(member.child, table) : member;
-    out.push(member.optional && value[i] === undefined ? undefined : cloneNode(slotType, value[i], table));
+    out.push(member.optional && value[i] === undefined ? undefined : cloneVisitor(slotType, value[i], table));
   }
   // Absent trailing optional slots must stay absent (mirrors the emitter's trimTuple).
   return hasOptional ? out.slice(0, value.length) : out;
@@ -281,8 +281,8 @@ function cloneMap(node: RunType, value: Map<unknown, unknown>, table: RefTable):
   const out = new Map<unknown, unknown>();
   for (const [entryKey, entryValue] of value) {
     out.set(
-      keyType ? cloneNode(keyType, entryKey, table) : entryKey,
-      valueType ? cloneNode(valueType, entryValue, table) : entryValue
+      keyType ? cloneVisitor(keyType, entryKey, table) : entryKey,
+      valueType ? cloneVisitor(valueType, entryValue, table) : entryValue
     );
   }
   return out;
@@ -291,7 +291,7 @@ function cloneMap(node: RunType, value: Map<unknown, unknown>, table: RefTable):
 function cloneSet(node: RunType, value: Set<unknown>, table: RefTable): Set<unknown> {
   const elementType = (node.arguments ?? [])[0]?.child as RunType | undefined;
   const out = new Set<unknown>();
-  for (const item of value) out.add(elementType ? cloneNode(elementType, item, table) : item);
+  for (const item of value) out.add(elementType ? cloneVisitor(elementType, item, table) : item);
   return out;
 }
 
@@ -307,18 +307,18 @@ function cloneUnion(node: RunType, value: unknown, table: RefTable): unknown {
       );
     }
     if ((memberKind === kind.array || memberKind === kind.tuple) && Array.isArray(value)) {
-      return cloneNode(member, value, table);
+      return cloneVisitor(member, value, table);
     }
-    if (memberKind === kind.regexp && value instanceof RegExp) return cloneNode(member, value, table);
+    if (memberKind === kind.regexp && value instanceof RegExp) return cloneVisitor(member, value, table);
     if (memberKind === kind.class) {
       const subKind = (member.subKind as number | undefined) ?? sub.none;
       if (subKind === sub.none) {
         throw new Error('referenceClone: class-bearing unions are out of scope for the v1 corpus');
       }
-      if (subKind === sub.date && value instanceof Date) return cloneNode(member, value, table);
-      if (subKind === sub.url && value instanceof URL) return cloneNode(member, value, table);
-      if (subKind === sub.map && value instanceof Map) return cloneNode(member, value, table);
-      if (subKind === sub.set && value instanceof Set) return cloneNode(member, value, table);
+      if (subKind === sub.date && value instanceof Date) return cloneVisitor(member, value, table);
+      if (subKind === sub.url && value instanceof URL) return cloneVisitor(member, value, table);
+      if (subKind === sub.map && value instanceof Map) return cloneVisitor(member, value, table);
+      if (subKind === sub.set && value instanceof Set) return cloneVisitor(member, value, table);
     }
   }
   return value;

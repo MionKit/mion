@@ -207,11 +207,16 @@ export function containsKeyedShape(runType: RunType, depth = 0, seen = new Set<R
  *  is itself the position, and an index-signature object is the carve-out. **/
 export function collectUnknownKeyPositions(runType: RunType, value: unknown): UnknownKeyPosition[] {
   const out: UnknownKeyPosition[] = [];
-  walk(unwrap(runType), value, [], out);
+  unknownKeyPositionVisitor(unwrap(runType), value, [], out);
   return out;
 }
 
-function walk(node: RunType, value: unknown, path: RTValidationErrorPathSegment[], out: UnknownKeyPosition[]): void {
+function unknownKeyPositionVisitor(
+  node: RunType,
+  value: unknown,
+  path: RTValidationErrorPathSegment[],
+  out: UnknownKeyPosition[]
+): void {
   const k = node.kind as number;
 
   if (isObjectish(node)) {
@@ -230,7 +235,7 @@ function walk(node: RunType, value: unknown, path: RTValidationErrorPathSegment[
       const memberValue = value[name];
       if (memberValue === undefined) continue; // absent optional — nothing to descend
       if (isOpaqueValueType(member.child)) continue;
-      walk(member.child, memberValue, [...path, name], out);
+      unknownKeyPositionVisitor(member.child, memberValue, [...path, name], out);
     }
     return;
   }
@@ -248,7 +253,7 @@ function walk(node: RunType, value: unknown, path: RTValidationErrorPathSegment[
     // could have produced this value: with no sibling arm in play, both readings of the union agree
     // a deeper key is undeclared.
     const sole = soleUnionMemberFor(node, value);
-    if (sole) walk(sole, value, path, out);
+    if (sole) unknownKeyPositionVisitor(sole, value, path, out);
     return;
   }
 
@@ -256,7 +261,7 @@ function walk(node: RunType, value: unknown, path: RTValidationErrorPathSegment[
     if (!Array.isArray(value) || !node.child) return;
     for (let i = 0; i < value.length; i++) {
       if (value[i] === undefined) continue;
-      walk(unwrap(node.child), value[i], [...path, i], out);
+      unknownKeyPositionVisitor(unwrap(node.child), value[i], [...path, i], out);
     }
     return;
   }
@@ -267,7 +272,7 @@ function walk(node: RunType, value: unknown, path: RTValidationErrorPathSegment[
     for (let i = 0; i < members.length; i++) {
       if (isRestMember(members[i])) continue; // rest positions shift — skip the tail
       if (i >= value.length || value[i] === undefined) continue;
-      walk(unwrap(members[i]), value[i], [...path, i], out);
+      unknownKeyPositionVisitor(unwrap(members[i]), value[i], [...path, i], out);
     }
     return;
   }
@@ -281,8 +286,8 @@ function walk(node: RunType, value: unknown, path: RTValidationErrorPathSegment[
       const valueType = args[1]?.child;
       let index = 0;
       for (const [entryKey, entryValue] of value) {
-        if (keyType) walk(unwrap(keyType), entryKey, [...path, {key: index, failed: 'mapKey'}], out);
-        if (valueType) walk(unwrap(valueType), entryValue, [...path, {key: index, failed: 'mapValue'}], out);
+        if (keyType) unknownKeyPositionVisitor(unwrap(keyType), entryKey, [...path, {key: index, failed: 'mapKey'}], out);
+        if (valueType) unknownKeyPositionVisitor(unwrap(valueType), entryValue, [...path, {key: index, failed: 'mapValue'}], out);
         index++;
       }
       return;
@@ -291,7 +296,7 @@ function walk(node: RunType, value: unknown, path: RTValidationErrorPathSegment[
       const itemType = args[0]?.child;
       let index = 0;
       for (const item of value) {
-        if (itemType) walk(unwrap(itemType), item, [...path, {key: index, failed: 'setKey'}], out);
+        if (itemType) unknownKeyPositionVisitor(unwrap(itemType), item, [...path, {key: index, failed: 'setKey'}], out);
         index++;
       }
       return;
@@ -334,11 +339,11 @@ export function wireKeyAdmitted(runType: RunType, path: readonly RTValidationErr
   let insideUnion = false;
   for (const segment of path.slice(0, -1)) {
     insideUnion ||= candidates.some(isUnionType);
-    candidates = candidates.flatMap((candidate) => containersBelow(candidate, segment));
+    candidates = candidates.flatMap((candidate) => containersBelowVisitor(candidate, segment));
     if (candidates.length === 0) return false;
   }
   if (wireInvalid && (insideUnion || candidates.some(isUnionType))) return true;
-  return candidates.some(declaresEveryKey);
+  return candidates.some(declaresEveryKeyVisitor);
 }
 
 function isUnionType(runType: RunType): boolean {
@@ -351,20 +356,20 @@ function isOpenType(node: RunType): boolean {
 }
 
 /** Whether a key on a value of this type is declared whatever its name. **/
-function declaresEveryKey(runType: RunType): boolean {
+function declaresEveryKeyVisitor(runType: RunType): boolean {
   const node = unwrap(runType);
   if (isOpenType(node)) return true;
   if (isObjectish(node)) return hasIndexSignature(node);
-  if (node.kind === kind.union) return ((node.children ?? []) as RunType[]).some(declaresEveryKey);
+  if (node.kind === kind.union) return ((node.children ?? []) as RunType[]).some(declaresEveryKeyVisitor);
   return false;
 }
 
 /** Every type the value one `segment` below `node` could have. **/
-function containersBelow(runType: RunType, segment: RTValidationErrorPathSegment): RunType[] {
+function containersBelowVisitor(runType: RunType, segment: RTValidationErrorPathSegment): RunType[] {
   const node = unwrap(runType);
   const k = node.kind as number;
   if (isOpenType(node)) return [node]; // nothing below an open type is more declared than the type itself
-  if (k === kind.union) return ((node.children ?? []) as RunType[]).flatMap((member) => containersBelow(member, segment));
+  if (k === kind.union) return ((node.children ?? []) as RunType[]).flatMap((member) => containersBelowVisitor(member, segment));
   if (typeof segment === 'object') {
     if (k !== kind.class) return [];
     const subKind = node.subKind as number | undefined;
