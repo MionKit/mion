@@ -208,7 +208,7 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 // TypeScript resolves union arms and alias type arguments eagerly: `type Idx = Record<string, Idx>` is rejected.
 func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc) bool {
 	walk := &recordCycleWalk{w: w, shapeOf: shapeOf}
-	walk.check = reflection.CheckWalk[bool]{Resolve: w.Deref, Visitor: walk.visit, Known: walk.isRoot, KeepSeen: true}
+	walk.check = reflection.CheckWalk[bool]{Resolve: w.Deref, Visitor: walk.recordAliasCycleVisitor, Known: walk.isRoot, KeepSeen: true}
 	return walk.check.Visit(value)
 }
 
@@ -223,7 +223,7 @@ func (walk *recordCycleWalk) isRoot(node *reflection.RunType) (bool, bool) {
 	return true, node.ID == walk.w.RootID
 }
 
-func (walk *recordCycleWalk) visit(node *reflection.RunType) bool {
+func (walk *recordCycleWalk) recordAliasCycleVisitor(node *reflection.RunType) bool {
 	switch node.Kind {
 	case reflection.KindUnion:
 		for _, armRef := range node.Children {
