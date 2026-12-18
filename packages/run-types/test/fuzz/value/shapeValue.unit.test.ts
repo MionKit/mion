@@ -108,8 +108,7 @@ function refConforms(name: string, value: unknown, decls: Map<string, Decl>): bo
       return decl.members.some((member, i) => value === (member.value !== undefined ? member.value : i));
     case 'type':
       return conforms(decl.shape, value, decls);
-    // A user class is matched structurally, so a plain object of the declared shape conforms. `props` is already
-    // the flattened list, so an inherited member is checked here like any other.
+    // A class matches structurally; `props` is already flattened, so inherited members are checked too.
     case 'interface':
     case 'class':
       return objectConforms(decl.props, value, decls);
