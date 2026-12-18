@@ -15,7 +15,7 @@ created: 2026-12-17
 Eleven walks and three one-node helpers move onto the visitor shape, all test code, no shipped code, no new
 abstraction, no output change.
 
-Final: `medium` as planned. Net +465 lines of test code (cap +480), ~440 of it the listed kinds.
+Final: `medium` as planned. Net +455 lines of test code (cap +480), ~440 of it the listed kinds.
 
 ## Problem
 
@@ -143,8 +143,8 @@ nothing here was done earlier. No change to scope, size or decisions.
     `member.kind`: `rest` today's line 270, every other kind today's 271-274), `restMemberElement`
     (`unknownKeyPositions.ts:405`, `rest` → `member`, every other kind today's 407-408).
   - Split instead (shipped, orchestrator-approved to hold the line cap): `slotsOf` (`dataOnlyOracle.ts:214`,
-    fallback `[]`) is only reached from the array / tuple / class cases, so it became `arraySlots`, `tupleSlots`
-    and `entrySlots` (Map / Set arguments, `[]` for any other SubKind), each called from its own case line. No
+    fallback `[]`) is only reached from the array / tuple / class cases, so it became an inline array slot,
+    `tupleSlots` and `entrySlots` (Map / Set arguments, `[]` for any other SubKind), each from its own case. No
     helper keeps a fallback for kinds it never names, with no 37-kind switch.
   - Plain yes/no, stay: `isKeptNative`, `isMapOrSet`, `isObjectish`, `isObjectShape`, `isUnionType`,
     `isRestMember` / `isRestNodeMember`, `isOpaqueValueType` / `isOpaqueCloneValue`, `hasIndexSignature`,
@@ -188,8 +188,8 @@ Branch from `origin/main` (after 5a). Before the first commit, run the different
    `fuzz/core/runTypeNodes.ts`; delete the copies; import it in `invalidValue.ts`, `extrasValue.ts`,
    `referenceClone.ts`, `unknownKeyPositions.ts`; the two local renames above. Pure move.
 3. **`invalidValue.ts`** (`refactor(run-types): invalid-value oracle walks through one switch each`).
-   - `invalidValueVisitor`: today's 28 cases unchanged, plus the shared formerly-defaulted line, plus the TS
-     default. Header comment (lines 7, 11, 53): "mirrors `mockVisitor`".
+   - `invalidValueVisitor`: today's 28 cases, same-answer groups merged (review), the formerly-defaulted
+     kinds on the `any, unknown, union` line, plus the TS default. Header comment (lines 7, 11, 53): "mirrors `mockVisitor`".
    - `mutationTargetVisitor(node, value, path, out)`, one `switch`, pushes in today's order:
      `objectLiteral, intersection` → member loop (today's lines 187-199, as named fn `mutateObjectMembers`);
      `class` → `(subKind ?? none) === none` ? member loop : `nonSerializable` ? return : leaf target;
@@ -197,12 +197,13 @@ Branch from `origin/main` (after 5a). Before the first commit, run the different
      `union, any, unknown, indexSignature, promise, function, method, methodSignature, callSignature,
      typeParameter, infer` → return; wrappers → recurse on `child` if set, else return;
      `never, void, object, string, number, boolean, symbol, bigint, null, undefined, regexp, literal,
-     templateLiteral, enum, rest, enumMember, ref` → leaf target (`invalidValueVisitor(node)`, push if `proven`).
+     templateLiteral, enum, rest, enumMember, ref` → leaf target (named fn `pushLeafTarget`: `invalidValueVisitor(node)`,
+     push if `proven`).
      Delete `isObjectContainer`, `NON_TARGET_KINDS`.
 4. **`referenceClone.ts`** (`refactor(run-types): reference clone walks through one switch`). `cloneVisitor`:
-   `resolve` first, today's 12 cases, the shared line, default. `restElementType`: one switch on `member.kind`
-   (`rest` → today's line 270; every other kind on one shared line → today's 271-274; TS default with the same
-   answer), name kept.
+   `resolve` first, today's 12 cases (`regexp` joins the shared line, review), the shared line, default.
+   `restElementType`: one switch on `member.kind` (`rest` → today's line 270; every other kind on one shared line
+   and the TS default → today's 271-274 as named fn `restCarrierElementType`), name kept.
 5. **`extrasValue.ts`** (`refactor(run-types): extras positions walk through one switch`).
    `objectLiteral` → `!hasIndexSignature(node)` ? push + member loop (named fn `extrasInObject`) : return;
    `class` → `(subKind ?? none) === none && !hasIndexSignature(node)` ? same : return; `array`, `tuple` → today's
@@ -222,20 +223,21 @@ Branch from `origin/main` (after 5a). Before the first commit, run the different
      segment ? today's 392-395 : `[]`; the other 24 kinds → `[]`. Delete `isOpenType`.
    - `restMemberElement`: one switch on `member.kind` (`rest` → `member`; every other kind on one shared line →
      today's 407-408; TS default with the same answer), name kept.
-7. **`dataOnlyOracle.ts`** (`refactor(run-types): DataOnly oracle walks through one switch each`).
+7. **`dataOnlyOracle.ts`** (`refactor(run-types): data-only oracle walks through one switch each`).
    - `holdsNoDataVisitor`: guards and `notSupported` first, switch inside the `try`: `union` → every arm;
      `objectLiteral` → object body (named fn `objectHoldsNoData`, today's 191-201); `class` → `subKind === none`
      (strict, as `isObjectShape`) ? object body : slots (`slotHoldsNoData`, today's 204-207); `array`,
      `tuple` → slots; the other 32 kinds → false.
-   - `heldNonDataGapVisitor`: `union` → arms; `objectLiteral` → members; `class` → strict `none` ? members : slots;
+   - `heldNonDataGapVisitor`: `union` → arms; `objectLiteral` → members (closure `heldInObject`); `class` → strict
+     `none` ? members : slots;
      `array`, `tuple` → slots; the rest → return.
    - `memberMismatchVisitor`: guards first; `objectLiteral` → object body (named fn `objectMismatches`, today's
-     109-135); `class` → strict `none` ? object body : today's kept-native check (138-141) else `[]`; `array` →
+     109-135, recursing through `type Recurse`); `class` → strict `none` ? object body : today's kept-native check (138-141) else `[]`; `array` →
      `dataOnlyNode.kind === array` ? recurse : `[]`; `tuple` → same with today's 145-147; the rest → `[]` (keep
      the "Unions, Maps and Sets" comment on that line).
-   - `slotsOf` split into `arraySlots`, `tupleSlots`, `entrySlots` (Decisions), called from the visitors' `array`,
-     `tuple` and non-`none` `class` cases.
-8. **`jsonSchemaOutput.proto.ts`** (`refactor(run-types): JSON Schema prototype walks through one switch`).
+   - `slotsOf` split (Decisions) into an inline array slot, `tupleSlots` and `entrySlots`, each a `Slot[]`
+     (`type Slot`), called from the visitors' `array`, `tuple` and non-`none` `class` cases.
+8. **`jsonSchemaOutput.proto.ts`** (`refactor(run-types): json schema prototype walks through one switch`).
    `jsonSchemaVisitor`: `switch (kind)` with `kind = node.kind as RunTypeKindValue`; split `case K.string` and
    `case K.templateLiteral` (today's 431-440: the template one keeps its warning and `{type: 'string'}`, the string
    one `withFormat`); the shared formerly-defaulted line; default as the table. Import `type RunTypeKindValue`.
@@ -244,8 +246,9 @@ Branch from `origin/main` (after 5a). Before the first commit, run the different
 
 ## Tests
 
-No new committed test (umbrella: no new row tests). Every existing test keeps running; two test files only follow
-renames.
+No new row test (umbrella). Every existing test keeps running with the same expected values; two test files
+follow renames. Review added three `dataOnlyOracle.unit` assertions for the tuple and Set slot arms and the tuple
+mismatch arm, each checked to fail with its arm broken.
 
 - **Differential probe** (the TS twin of the umbrella's byte-identical gate; throwaway, never committed, deleted
   before the PR). An untracked `fuzz/visitorProbe.unit.test.ts` writes, with `util.inspect` (`depth: Infinity`),
@@ -266,7 +269,8 @@ renames.
 - **Typecheck proves the switch is whole**: per visitor and per listed one-node helper, drop one kind from its `case` lines, watch
   `pnpm --filter @mionjs/run-types run typecheck:test` fail on its `satisfies never`, restore.
 - Unit lane, unchanged: `pnpm exec vitest run --config packages/run-types/test/fuzz/vitest.fuzz-unit.config.ts`
-  (`invalidValue.unit`, `unknownKeyPositions.unit`, `dataOnlyOracle.unit` pin every walk's arms).
+  (`invalidValue.unit`, `unknownKeyPositions.unit`, `dataOnlyOracle.unit` pin the walks' arms; `referenceClone`
+  and `extrasValue` are reached only from the integration lanes).
 - On a bootstrapped host, unchanged results with default seeds: `features/jsonSchemaOutput.proto.test.ts`,
   `fuzz/value/fuzz.integration.test.ts`, `fuzz/cloning/cloneFuzz.integration.test.ts`,
   `fuzz/type/typeFuzz.integration.test.ts`, `fuzz/type/nonDataTypeFuzz.integration.test.ts`
@@ -310,7 +314,7 @@ oracle.
 - Throwing instead of the old fallback in a TS `default`: its own guidelines todo (umbrella "Owner decisions"),
   not this feature.
 - `//mion:visitor` labels, the visitor contract test, new `..._EveryKindHasARow` tests: the visitor contract test
-  todo the umbrella names, after this feature.
+  todo the umbrella names, after this feature (its part 3 covers these TS visitors).
 - Switches over the fuzz generator's own `shape.kind` (`core/typeGen.ts`, `value/shapeValue.ts`,
   `convert/convertRoundtrip.ts`, `roundtrip/roundtripOracle.ts`, `security/positions.ts`): they walk no `RunType`;
   their own guidelines todo (umbrella "Owner decisions"), not this feature.
@@ -325,10 +329,11 @@ oracle.
   `default: { k satisfies never; <today's fallback> }`; no `unwrap` or other kind test before a visitor's switch;
   the renames landed as their own commit.
 - `restElementType` and `restMemberElement` each list every kind and `ref`, names kept; `slotsOf` split into
-  per-kind slot helpers, no kind fallback left; every other
+  an inline array slot, `tupleSlots` and `entrySlots`, no kind fallback left; every other
   helper these files keep is a plain yes/no or not a kind helper (Decisions).
 - `unwrap`, `FUNCTION_LIKE_KINDS`, the shared `isRestMember` / `isOpaqueValueType` and `hasIndexSignature` exist
-  once, in `fuzz/core/runTypeNodes.ts`; no two helpers in `test/fuzz/` share a name with different answers.
+  once, in `fuzz/core/runTypeNodes.ts`; no two RunType node helpers this part moved or renamed share a name with different answers
+  (`isPlainRecordValue`, `atPath` stay local on purpose).
 - Differential probe diff empty; a dropped case fails typecheck (checked by hand once per visitor); fuzz-unit lane,
   the integration lanes listed, the proto test and its scriptc suite green; `pnpm run lint` and `pnpm test` green
   on a bootstrapped host.

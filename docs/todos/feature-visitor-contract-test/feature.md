@@ -10,8 +10,8 @@ created: 2026-12-16
 
 ## Size
 
-`feature`: a contract test over every Go package with visitors, then the missing row tests, fixing what each
-surfaces. One PR per part.
+`feature`: a contract test over every Go package with visitors, then the missing row tests (Go and TS), fixing
+what each surfaces. One PR per part.
 
 ## Intent
 
@@ -61,6 +61,7 @@ One shared helper, called from a test in each package that has walks, standard l
 
 Row tests stay as they are: one row per kind, run against the real function. TS needs no tool:
 `default: kind satisfies never` fails typecheck on a missing kind (the kind must be typed as the kind union).
+It does not catch a wrong answer, so TS visitors still need row tests (part 3).
 
 ## Parts
 
@@ -71,6 +72,10 @@ Row tests stay as they are: one row per kind, run against the real function. TS 
    `ts-go-runtypes/AGENTS.md`. `complex`, open.
 2. Same for `typefunctions`: label every walk, add the missing row tests, fix what they surface, including the two
    defaults that answered `true` (`formatNoopVisitor`, `removeUnknownKeysNoopVisitor`). `complex`, open.
+3. TS: a Vitest row test (one row per kind and `ref`, run against the real function) for every TS `...Visitor` in
+   `packages/` that has none, including the fuzz oracle visitors (`invalidValueVisitor`, `mutationTargetVisitor`,
+   `cloneVisitor`, `extrasPositionVisitor`, the three unknown-key visitors, the three data-only visitors) and the
+   JSON Schema prototype's `jsonSchemaVisitor`. Fix what they surface. `medium`, open.
 
 Output changes only where a test proves a bug, each fix with its own test.
 
@@ -87,6 +92,7 @@ this change touched, review its report against the code, and commit it as its ow
 - Every `switch` on a kind in Go carries `//mion:visitor` or `//mion:kind-subset`, and the contract test passes
   in every package with visitors.
 - Every visitor has a linked `..._EveryKindHasARow` test, and every such test is named by a visitor.
+- Every TS `...Visitor` has a per-kind row test.
 - Every bug the new tests found is fixed, each with its own test.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
