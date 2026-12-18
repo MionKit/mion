@@ -89,8 +89,8 @@ this change touched, review its report against the code, and commit it as its ow
 - `feature-scriptc-typed-generated-code/feature.md`: "one method per kind (`typeprint.Generator`)" becomes "one
   `PrintVisitor` switch over every kind (`typeprint.Printer`)"; the coverage test example becomes
   `TestWireTypePrinters_PrintsOrRefusesEachKind`.
-- The search regex gains `TypeGens?(\b|_)`, so test names like `TestWireTypeGens_` are found, and the renamed
-  file names (`dataonlygen`, `declgen`, `sourcegen`, `generators.go`), found in review.
+- The search regex gains `TypeGens?(\b|_)`, so test names like `TestWireTypeGens_` are found. Review added the
+  old file names (`dataonlygen`, `declgen`, `sourcegen`, `generators.go`).
 - The type naming part calls the data-only and wire printers "printers", not "generators", and names
   `convert/dataonlyprinter.go`. The scriptc umbrella's `{}` evidence points at `dataonlyprinter.go` +
-  `typeprint.ObjectText`, with a re-check line on where the typed form goes.
+  `typeprint.ObjectText`, and asks to re-check where the typed form goes.

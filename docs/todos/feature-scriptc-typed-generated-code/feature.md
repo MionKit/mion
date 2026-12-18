@@ -173,8 +173,8 @@ typed on its own.
 - Probes: `const o: {} = {}` and `function f(v: {} | Date[])` give SC6107; the same with `Record<string, never>` is
   static.
 - Typed form: print an empty object member as `Record<string, never>` in `T_` and `W_` (re-check where against
-  `Printer` + `PrintVisitor`: `T_` no longer goes through `printtype.go:130`). The
-  run type already means "no keys", so it matches the data; user code passing a value typed `{}` may need a cast.
+  `Printer` + `PrintVisitor`: `T_` no longer goes through `printtype.go:130`). The run type already means "no keys",
+  so it matches the data; user code passing a value typed `{}` may need a cast.
 - Risk: bug 15 record-union-literal-as-unknown: probe `Record<string, never> | Date[]` with a literal argument first.
 
 **4. Class members reaching guard and sub-wrap code** (`{a: Tock[]} | {a: string[]}`, `Bag[] | string[]`,

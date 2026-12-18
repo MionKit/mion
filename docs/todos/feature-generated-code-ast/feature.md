@@ -100,9 +100,9 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
 - `typefunctions` changes almost daily. A long-lived family PR keeps conflicting: keep each PR short and rebase often.
 - The repo's visitor rule ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)) applies to any later pass
   that walks the tree: one switch, one arm per node kind, a coverage test that fails on a kind with no row. The join
-  pass itself is not a per-kind walk while `src` is a function. The type printers
-  (`typeprint.Printer`, one `PrintVisitor` switch each) and the emitter walks follow it: re-check the plan against
-  that shape before the first part.
+  pass itself is not a per-kind walk while `src` is a function. The type printers (`typeprint.Printer`, one
+  `PrintVisitor` switch each) and the emitter walks follow it: re-check the plan against that shape before the first
+  part.
 - The JSON composite families (`json_composite.go`) read and write their own cached tuple text
   (`tryReadCachedCompositeEntry`); a cached composite stays text, so the tree only covers what is freshly rendered.
 
