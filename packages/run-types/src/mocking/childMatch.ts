@@ -7,6 +7,7 @@
 import type {RunType} from '../runtypes/types.ts';
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
+import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {structuralFormatAccepts} from './structuralFormat.ts';
 import {isMultipleOf} from './isMultipleOf.ts';
@@ -21,7 +22,7 @@ export function childSchemaMatches(value: unknown, child: RunType): boolean {
 
 function childMatchVisitor(value: unknown, node: RunType, depth: number): boolean {
   if (depth > MAX_MATCH_DEPTH) throw childMatchError('recursion exceeded MAX_MATCH_DEPTH');
-  const kind = node.kind as number;
+  const kind = node.kind as RunTypeKindValue;
   switch (kind) {
     case RunTypeKind.ref: {
       const resolved = getRTUtils().getRunType(node.id as string);
@@ -106,8 +107,30 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
       }
       return true;
     }
-    default:
+    case RunTypeKind.symbol:
+    case RunTypeKind.regexp:
+    case RunTypeKind.templateLiteral:
+    case RunTypeKind.property:
+    case RunTypeKind.method:
+    case RunTypeKind.function:
+    case RunTypeKind.parameter:
+    case RunTypeKind.promise:
+    case RunTypeKind.class:
+    case RunTypeKind.typeParameter:
+    case RunTypeKind.intersection:
+    case RunTypeKind.tupleMember:
+    case RunTypeKind.enumMember:
+    case RunTypeKind.rest:
+    case RunTypeKind.indexSignature:
+    case RunTypeKind.propertySignature:
+    case RunTypeKind.methodSignature:
+    case RunTypeKind.infer:
+    case RunTypeKind.callSignature:
       throw childMatchError(`cannot test a candidate against child kind ${kind}`);
+    default: {
+      kind satisfies never;
+      throw childMatchError(`cannot test a candidate against child kind ${String(node.kind)}`);
+    }
   }
 }
 
