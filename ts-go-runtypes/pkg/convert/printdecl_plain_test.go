@@ -121,6 +121,7 @@ func TestTypeModulePrinter_UserFacingPrintersKeepBrands(t *testing.T) {
 	}
 	allDecls := strings.Join(declTexts, "\n")
 	for _, want := range []string{"TypeFormat<string, 'email'", "TF.String<{mockSamples", "TFT.PlainDate", "'UserId'",
+		"TF.FormattedArray<", "TF.FormattedObject<", "TF.FormattedSet<", "TF.FormattedMap<",
 		"string & {__brand?: 'UserId'}", "{unit?: ['kg']}"} {
 		if !strings.Contains(allDecls, want) {
 			t.Errorf("declarations lost %q:\n%s", want, allDecls)

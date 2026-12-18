@@ -1,8 +1,6 @@
 package resolver
 
 import (
-	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -176,25 +174,11 @@ func TestAddTypeModules_AlwaysPlain(t *testing.T) {
 		addTypeModules(graph, resolve, typefunctions.RenderOpts{Profile: profile})
 		return graph[entrymodules.TypeDeclKey("user")]
 	}
-	var entries []struct {
-		ID string `json:"id"`
-	}
-	raw, err := os.ReadFile("../../target/scriptc_workarounds.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		t.Fatal(err)
-	}
-	var every []string
-	for _, entry := range entries {
-		every = append(every, entry.ID)
-	}
 	scriptc := target.MustNew(constants.TargetScriptc, constants.EmitTS, true)
 	for name, profile := range map[string]target.Profile{
 		"scriptc":                 scriptc,
 		"node ts":                 target.MustNew(constants.TargetJS, constants.EmitTS, true),
-		"every scriptc bug fixed": scriptc.WithFixed(every...),
+		"every scriptc bug fixed": scriptc.WithEveryFixed(),
 	} {
 		if plain := typeText(profile); plain == nil || plain.TypeText != "{email: string; id: string}" || len(plain.FormatImports) != 0 {
 			t.Errorf("%s: T_user is not plain, got %+v", name, plain)
