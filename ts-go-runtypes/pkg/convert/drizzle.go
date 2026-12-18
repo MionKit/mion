@@ -1031,97 +1031,170 @@ func entryFromChainAST(source string, decl *declaration, expr *ast.Node, spec *d
 
 // ── reflected graph → spec (type form) ───────────────────────────────────────
 
-// specFromGraph reads the table spec off the reflected graph, the Go mirror of fromType.ts; deps collects derived const names.
-func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleSpelling, tableFn string, fileInfo *drizzleFileInfo, deps drizzleDeps) (*drizzleTableSpec, *Diagnostic) {
-	sqlSpelling := fileInfo.sqlSpelling
-	deref := func(node *reflection.RunType) *reflection.RunType {
-		if node != nil && node.Kind == reflection.KindRef {
-			return resolved.Resolve(node.ID)
-		}
-		return node
+// drizzleGraph reads one table declaration's reflected graph.
+type drizzleGraph struct {
+	resolve  func(id string) *reflection.RunType
+	decl     *declaration
+	fileInfo *drizzleFileInfo
+	deps     drizzleDeps
+}
+
+func (g *drizzleGraph) deref(node *reflection.RunType) *reflection.RunType {
+	if node != nil && node.Kind == reflection.KindRef {
+		return g.resolve(node.ID)
 	}
-	// Child slots serialize as `{kind:-1, id}` sentinels; flat, as a table type is one object each dialect extends.
-	var properties func(node *reflection.RunType) []*reflection.RunType
-	properties = func(node *reflection.RunType) []*reflection.RunType {
-		node = deref(node)
-		if node == nil {
-			return nil
-		}
-		var out []*reflection.RunType
-		for _, child := range node.Children {
-			if resolvedChild := deref(child); resolvedChild != nil {
-				out = append(out, resolvedChild)
-			}
-		}
-		return out
-	}
-	member := func(node *reflection.RunType, suffix string) *reflection.RunType {
-		for _, property := range properties(node) {
-			if strings.HasSuffix(stripSentinelId(property.Name), suffix) {
-				return deref(property.Child)
-			}
-		}
+	return node
+}
+
+// Child slots serialize as `{kind:-1, id}` sentinels; flat, as a table type is one object each dialect extends.
+func (g *drizzleGraph) properties(node *reflection.RunType) []*reflection.RunType {
+	node = g.deref(node)
+	if node == nil {
 		return nil
 	}
-	var literalText func(node *reflection.RunType, where string) (string, *Diagnostic)
-	literalText = func(node *reflection.RunType, where string) (string, *Diagnostic) {
-		node = deref(node)
-		if node == nil {
-			return "", drizzleRefuse(decl, "%s: missing literal node", where)
+	var out []*reflection.RunType
+	for _, child := range node.Children {
+		if resolvedChild := g.deref(child); resolvedChild != nil {
+			out = append(out, resolvedChild)
 		}
-		// The Sql<'text'> carrier prints as the slim sql template.
-		if sqlNode := member(node, "@rtSqlTextKey"); sqlNode != nil {
-			textNode := member(sqlNode, "sql")
-			if textNode == nil || textNode.Kind != reflection.KindLiteral {
-				return "", drizzleRefuse(decl, "%s: the Sql carrier has no literal text", where)
-			}
-			text, _ := textNode.Literal.(string)
-			if sqlSpelling == "" {
-				return "", drizzleRefuse(decl, "%s: converting an Sql value needs a `sql` import from @mionjs/drizzle-orm in this file", where)
-			}
-			return sqlSpelling + "`" + text + "`", nil
-		}
-		switch node.Kind {
-		case reflection.KindLiteral:
-			text, ok := literalValueText(node)
-			if !ok {
-				return "", drizzleRefuse(decl, "%s: unprintable literal", where)
-			}
-			return text, nil
-		case reflection.KindUndefined:
-			return "", nil
-		case reflection.KindTuple:
-			var items []string
-			for i, rawMember := range node.Children {
-				tupleMember := deref(rawMember)
-				if tupleMember == nil {
-					return "", drizzleRefuse(decl, "%s[%d]: missing tuple member", where, i)
-				}
-				item, diag := literalText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i))
-				if diag != nil {
-					return "", diag
-				}
-				items = append(items, item)
-			}
-			return "[" + strings.Join(items, ", ") + "]", nil
-		case reflection.KindObjectLiteral:
-			var members []string
-			for _, rawMember := range node.Children {
-				objectMember := deref(rawMember)
-				if objectMember == nil {
-					return "", drizzleRefuse(decl, "%s: missing object member", where)
-				}
-				value, diag := literalText(objectMember.Child, where+"."+objectMember.Name)
-				if diag != nil {
-					return "", diag
-				}
-				members = append(members, objectMember.Name+": "+value)
-			}
-			return "{" + strings.Join(members, ", ") + "}", nil
-		}
-		return "", drizzleRefuse(decl, "%s: not a literal type (kind %d)", where, node.Kind)
 	}
+	return out
+}
 
+func (g *drizzleGraph) member(node *reflection.RunType, suffix string) *reflection.RunType {
+	for _, property := range g.properties(node) {
+		if strings.HasSuffix(stripSentinelId(property.Name), suffix) {
+			return g.deref(property.Child)
+		}
+	}
+	return nil
+}
+
+func (g *drizzleGraph) literalText(node *reflection.RunType, where string) (string, *Diagnostic) {
+	node = g.deref(node)
+	if node == nil {
+		return "", drizzleRefuse(g.decl, "%s: missing literal node", where)
+	}
+	// The Sql<'text'> carrier prints as the slim sql template.
+	if sqlNode := g.member(node, "@rtSqlTextKey"); sqlNode != nil {
+		textNode := g.member(sqlNode, "sql")
+		if textNode == nil || textNode.Kind != reflection.KindLiteral {
+			return "", drizzleRefuse(g.decl, "%s: the Sql carrier has no literal text", where)
+		}
+		text, _ := textNode.Literal.(string)
+		if g.fileInfo.sqlSpelling == "" {
+			return "", drizzleRefuse(g.decl, "%s: converting an Sql value needs a `sql` import from @mionjs/drizzle-orm in this file", where)
+		}
+		return g.fileInfo.sqlSpelling + "`" + text + "`", nil
+	}
+	switch node.Kind {
+	case reflection.KindLiteral:
+		text, ok := literalValueText(node)
+		if !ok {
+			return "", drizzleRefuse(g.decl, "%s: unprintable literal", where)
+		}
+		return text, nil
+	case reflection.KindUndefined:
+		return "", nil
+	case reflection.KindTuple:
+		var items []string
+		for i, rawMember := range node.Children {
+			tupleMember := g.deref(rawMember)
+			if tupleMember == nil {
+				return "", drizzleRefuse(g.decl, "%s[%d]: missing tuple member", where, i)
+			}
+			item, diag := g.literalText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i))
+			if diag != nil {
+				return "", diag
+			}
+			items = append(items, item)
+		}
+		return "[" + strings.Join(items, ", ") + "]", nil
+	case reflection.KindObjectLiteral:
+		var members []string
+		for _, rawMember := range node.Children {
+			objectMember := g.deref(rawMember)
+			if objectMember == nil {
+				return "", drizzleRefuse(g.decl, "%s: missing object member", where)
+			}
+			value, diag := g.literalText(objectMember.Child, where+"."+objectMember.Name)
+			if diag != nil {
+				return "", diag
+			}
+			members = append(members, objectMember.Name+": "+value)
+		}
+		return "{" + strings.Join(members, ", ") + "}", nil
+	}
+	return "", drizzleRefuse(g.decl, "%s: not a literal type (kind %d)", where, node.Kind)
+}
+
+// Table-level extras, rendered in builders mode: {col} → t.<key>, {table, col} → tableRef(<const>, '<key>').
+func (g *drizzleGraph) entryValueText(node *reflection.RunType, where string) (string, *Diagnostic) {
+	node = g.deref(node)
+	if node == nil {
+		return "", drizzleRefuse(g.decl, "%s: missing entry value", where)
+	}
+	if node.Kind == reflection.KindObjectLiteral {
+		// Sql carriers delegate to literalText (the sql`...` spelling).
+		if g.member(node, "@rtSqlTextKey") != nil {
+			return g.literalText(node, where)
+		}
+		memberNames := map[string]*reflection.RunType{}
+		for _, property := range g.properties(node) {
+			memberNames[property.Name] = g.deref(property.Child)
+		}
+		colNode, hasCol := memberNames["col"]
+		tableNode, hasTable := memberNames["table"]
+		if hasCol && len(memberNames) == 1 && colNode != nil && colNode.Kind == reflection.KindLiteral {
+			key, _ := colNode.Literal.(string)
+			return "t." + key, nil
+		}
+		if hasCol && hasTable && len(memberNames) == 2 && colNode != nil && tableNode != nil &&
+			colNode.Kind == reflection.KindLiteral && tableNode.Kind == reflection.KindLiteral {
+			key, _ := colNode.Literal.(string)
+			refTableName, _ := tableNode.Literal.(string)
+			target, known := g.fileInfo.constForTableName(refTableName, g.decl)
+			targetConst := ""
+			if known {
+				targetConst = g.fileInfo.constNameOf(target, g.deps)
+			}
+			if targetConst == "" {
+				return "", drizzleRefuse(g.decl, "%s: references table %q is not declared where this table can see it", where, refTableName)
+			}
+			return g.fileInfo.rootSpelling().spellValue("tableRef") + "(" + targetConst + ", " + quoteSingle(key) + ")", nil
+		}
+		var members []string
+		for _, property := range g.properties(node) {
+			value, diag := g.entryValueText(property.Child, where+"."+property.Name)
+			if diag != nil {
+				return "", diag
+			}
+			members = append(members, property.Name+": "+value)
+		}
+		return "{" + strings.Join(members, ", ") + "}", nil
+	}
+	if node.Kind == reflection.KindTuple {
+		var items []string
+		for i, rawMember := range node.Children {
+			tupleMember := g.deref(rawMember)
+			if tupleMember == nil {
+				return "", drizzleRefuse(g.decl, "%s[%d]: missing tuple member", where, i)
+			}
+			item, diag := g.entryValueText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i))
+			if diag != nil {
+				return "", diag
+			}
+			items = append(items, item)
+		}
+		return "[" + strings.Join(items, ", ") + "]", nil
+	}
+	return g.literalText(node, where)
+}
+
+// specFromGraph reads the table spec off the reflected graph, the Go mirror of fromType.ts; deps collects derived const names.
+func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleSpelling, tableFn string, fileInfo *drizzleFileInfo, deps drizzleDeps) (*drizzleTableSpec, *Diagnostic) {
+	graph := &drizzleGraph{resolve: resolved.Resolve, decl: decl, fileInfo: fileInfo, deps: deps}
+	deref, properties, member := graph.deref, graph.properties, graph.member
 	root := resolved.Node
 	if member(root, sentinelTable) == nil {
 		return nil, drizzleRefuse(decl, "the declared type carries no table metadata")
@@ -1171,7 +1244,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 				return nil, drizzleRefuse(decl, "column %q: malformed prop %q", columnMember.Name, propName)
 			}
 			if !isDrizzleModName(propName) {
-				value, diag := literalText(valueNode, columnMember.Name+"."+propName)
+				value, diag := graph.literalText(valueNode, columnMember.Name+"."+propName)
 				if diag != nil {
 					return nil, diag
 				}
@@ -1200,7 +1273,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 				prop.refColumn, _ = refColumnNode.Literal.(string)
 				if len(valueNode.Children) > 1 {
 					actionsMember := deref(valueNode.Children[1])
-					actionsText, diag := literalText(actionsMember.Child, columnMember.Name+".references.actions")
+					actionsText, diag := graph.literalText(actionsMember.Child, columnMember.Name+".references.actions")
 					if diag != nil {
 						return nil, diag
 					}
@@ -1219,7 +1292,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 					if tupleMember == nil {
 						return nil, drizzleRefuse(decl, "column %q: prop %q has a missing arg node", columnMember.Name, propName)
 					}
-					argText, diag := literalText(tupleMember.Child, fmt.Sprintf("%s.%s[%d]", columnMember.Name, propName, i))
+					argText, diag := graph.literalText(tupleMember.Child, fmt.Sprintf("%s.%s[%d]", columnMember.Name, propName, i))
 					if diag != nil {
 						return nil, diag
 					}
@@ -1232,69 +1305,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 		}
 		spec.columns = append(spec.columns, column)
 	}
-	// Table-level extras, rendered in builders mode: {col} → t.<key>, {table, col} → tableRef(<const>, '<key>').
-	var entryValueText func(node *reflection.RunType, where string) (string, *Diagnostic)
-	entryValueText = func(node *reflection.RunType, where string) (string, *Diagnostic) {
-		node = deref(node)
-		if node == nil {
-			return "", drizzleRefuse(decl, "%s: missing entry value", where)
-		}
-		if node.Kind == reflection.KindObjectLiteral {
-			// Sql carriers delegate to literalText (the sql`...` spelling).
-			if member(node, "@rtSqlTextKey") != nil {
-				return literalText(node, where)
-			}
-			memberNames := map[string]*reflection.RunType{}
-			for _, property := range properties(node) {
-				memberNames[property.Name] = deref(property.Child)
-			}
-			colNode, hasCol := memberNames["col"]
-			tableNode, hasTable := memberNames["table"]
-			if hasCol && len(memberNames) == 1 && colNode != nil && colNode.Kind == reflection.KindLiteral {
-				key, _ := colNode.Literal.(string)
-				return "t." + key, nil
-			}
-			if hasCol && hasTable && len(memberNames) == 2 && colNode != nil && tableNode != nil &&
-				colNode.Kind == reflection.KindLiteral && tableNode.Kind == reflection.KindLiteral {
-				key, _ := colNode.Literal.(string)
-				refTableName, _ := tableNode.Literal.(string)
-				target, known := fileInfo.constForTableName(refTableName, decl)
-				targetConst := ""
-				if known {
-					targetConst = fileInfo.constNameOf(target, deps)
-				}
-				if targetConst == "" {
-					return "", drizzleRefuse(decl, "%s: references table %q is not declared where this table can see it", where, refTableName)
-				}
-				return fileInfo.rootSpelling().spellValue("tableRef") + "(" + targetConst + ", " + quoteSingle(key) + ")", nil
-			}
-			var members []string
-			for _, property := range properties(node) {
-				value, diag := entryValueText(property.Child, where+"."+property.Name)
-				if diag != nil {
-					return "", diag
-				}
-				members = append(members, property.Name+": "+value)
-			}
-			return "{" + strings.Join(members, ", ") + "}", nil
-		}
-		if node.Kind == reflection.KindTuple {
-			var items []string
-			for i, rawMember := range node.Children {
-				tupleMember := deref(rawMember)
-				if tupleMember == nil {
-					return "", drizzleRefuse(decl, "%s[%d]: missing tuple member", where, i)
-				}
-				item, diag := entryValueText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i))
-				if diag != nil {
-					return "", diag
-				}
-				items = append(items, item)
-			}
-			return "[" + strings.Join(items, ", ") + "]", nil
-		}
-		return literalText(node, where)
-	}
+
 	if extrasNode := member(meta, "extras"); extrasNode != nil && extrasNode.Kind == reflection.KindTuple {
 		for index, rawEntry := range extrasNode.Children {
 			entryMember := deref(rawEntry)
@@ -1322,7 +1333,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 					if argMember == nil {
 						return nil, drizzleRefuse(decl, "extras[%d].args[%d] is missing", index, i)
 					}
-					valueText, diag := entryValueText(argMember.Child, fmt.Sprintf("extras[%d].args[%d]", index, i))
+					valueText, diag := graph.entryValueText(argMember.Child, fmt.Sprintf("extras[%d].args[%d]", index, i))
 					if diag != nil {
 						return nil, diag
 					}
@@ -1343,7 +1354,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 							if argMember == nil {
 								return nil, drizzleRefuse(decl, "extras[%d].%s[%d] is missing", index, chainMember.Name, i)
 							}
-							valueText, diag := entryValueText(argMember.Child, fmt.Sprintf("extras[%d].%s[%d]", index, chainMember.Name, i))
+							valueText, diag := graph.entryValueText(argMember.Child, fmt.Sprintf("extras[%d].%s[%d]", index, chainMember.Name, i))
 							if diag != nil {
 								return nil, diag
 							}
