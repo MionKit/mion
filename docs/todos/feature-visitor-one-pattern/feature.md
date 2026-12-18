@@ -153,6 +153,8 @@ Each part's todo holds its plan. Shared by every part:
 - A helper that looks at one node and never visits children: if its fallback gives an answer for kinds it never
   names, it lists every kind (shared `case` lines, `KindRef`, then the panic) and keeps its name. A plain "is it one
   of these few kinds?" yes/no stays as it is.
+- A switch on a number read off a payload (not a `RunType` field) keeps an out-of-enum line after the switch
+  instead of the panic: a bad payload number must not crash (`TemplateSpanSchemaText`, `templateSpanText`).
 - Family short-name checks (`w.FamilyTag == "pjs"`) are not part of 3b: their own guidelines todo.
 - Switches over the fuzz type generator's own `shape.kind` are not part of this feature: their own guidelines todo.
 - Part 6 renames the five `...Gen` printer types to `...Printer` in one rename-only commit.
