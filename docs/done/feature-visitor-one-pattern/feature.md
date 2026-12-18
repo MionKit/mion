@@ -84,7 +84,7 @@ Sizes and any further split are set when each part is planned (`complex` at most
     [part-5a](part-5a-shipped-ts-walks.md)
 5b. TS fuzz and test oracles, copied helpers. `medium`, done (#834), [part-5b](part-5b-ts-fuzz-oracles.md)
 6. `typeprint` printers: the `Generator` becomes one `PrintVisitor` per printer, planned on the printers as they
-   are on main. `complex`, done (#PR), [part-6](part-6-typeprint-printers.md)
+   are on main. `complex`, done (#842), [part-6](part-6-typeprint-printers.md)
 
 ## Follow-ups
 
