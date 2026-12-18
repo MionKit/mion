@@ -72,8 +72,8 @@ Sizes and any further split are set when each part is planned (`complex` at most
     [part-3a](../../done/feature-visitor-one-pattern/part-3a-emit-visitor-switches.md)
 3b. Emitter type tests become family options. `complex`, done (#826),
     [part-3b](../../done/feature-visitor-one-pattern/part-3b-emitter-options.md)
-3c. Typed-wire parse and restore become their own visitors. `complex`, open,
-    [part-3c](part-3c-typed-wire-visitors.md)
+3c. Typed-wire parse and restore become their own visitors. `complex`, done (#827),
+    [part-3c](../../done/feature-visitor-one-pattern/part-3c-typed-wire-visitors.md)
 4. `convert` builders, `schemadoc`, `jsonsize`, drizzle walks, the eager tuple slot walk (none need the type naming
    rework). `complex`, open, [part-4](part-4-converters-and-docs-walks.md)
 5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, open,
