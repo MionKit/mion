@@ -207,41 +207,40 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 // recordAliasWouldCycle reports whether `Record<string, V>` would make the declaration reference itself (TS2456).
 // TypeScript resolves union arms and alias type arguments eagerly: `type Idx = Record<string, Idx>` is rejected.
 func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc) bool {
-	seen := map[string]bool{}
-	var walk func(node *reflection.RunType) bool
-	walk = func(node *reflection.RunType) bool {
-		node = w.Deref(node)
-		if node == nil {
-			return false
-		}
-		if node.ID == w.RootID {
-			return true
-		}
-		if node.ID != "" {
-			if seen[node.ID] {
-				return false
+	walk := &recordCycleWalk{w: w, shapeOf: shapeOf}
+	walk.check = reflection.CheckWalk[bool]{Resolve: w.Deref, Visitor: walk.visit, Known: walk.isRoot, KeepSeen: true}
+	return walk.check.Visit(value)
+}
+
+// recordCycleWalk asks whether a Record value reaches the printed root through eager positions.
+type recordCycleWalk struct {
+	w       *Walk
+	shapeOf ShapeFunc
+	check   reflection.CheckWalk[bool]
+}
+
+func (walk *recordCycleWalk) isRoot(node *reflection.RunType) (bool, bool) {
+	return true, node.ID == walk.w.RootID
+}
+
+func (walk *recordCycleWalk) visit(node *reflection.RunType) bool {
+	if node.Kind == reflection.KindUnion {
+		for _, armRef := range node.Children {
+			if walk.check.Visit(armRef) {
+				return true
 			}
-			seen[node.ID] = true
 		}
-		if node.Kind == reflection.KindUnion {
-			for _, armRef := range node.Children {
-				if arm := w.Deref(armRef); arm != nil && walk(arm) {
-					return true
-				}
-			}
-			return false
-		}
-		if node.Kind != reflection.KindObjectLiteral {
-			return false
-		}
-		// A nested record's value is another `Record<>` type argument and stays eager; every other member defers.
-		shape, err := shapeOf(node)
-		if err != nil || !shape.PlainStringIndex() {
-			return false
-		}
-		return walk(shape.Indexes[0].Value)
+		return false
 	}
-	return walk(value)
+	if node.Kind != reflection.KindObjectLiteral {
+		return false
+	}
+	// A nested record's value is another `Record<>` type argument and stays eager; every other member defers.
+	shape, err := walk.shapeOf(node)
+	if err != nil || !shape.PlainStringIndex() {
+		return false
+	}
+	return walk.check.Visit(shape.Indexes[0].Value)
 }
 
 // objectLiteralText renders a shape as a TypeScript object literal.
