@@ -2,7 +2,8 @@
 type: chore
 spec: guidelines
 size: medium
-status: blocked
+final-size: medium
+status: done
 created: 2026-12-17
 ---
 
@@ -13,6 +14,9 @@ created: 2026-12-17
 `medium`: test-only, one area (`packages/run-types/test/fuzz`), five files, following the TS visitor pattern the
 umbrella sets. No new abstraction.
 
+Final: `medium` as planned. Seven files (two of them unit-test helpers), net +318 lines of test code (cap raised
+from +290 to +330 by the orchestrator; the `default` blocks were under-counted), almost all of it listed kinds.
+
 ## Intent
 
 The random type generator describes each type with its own `TypeShape` (`kind: 'number' | 'array' | 'ref' | ...`),
@@ -21,8 +25,8 @@ A shape kind they do not name silently gets the default answer, so a new shape k
 fuzz tests check. Give each such walk the TS visitor form: one switch listing every shape kind, no hidden answer,
 a missing kind fails typecheck.
 
-Blocked until part 5b of the umbrella "Visitor (the giant switch): one pattern for every type walk" has merged:
-it moves the RunType fuzz oracles in the same folders and sets the TS form these walks copy.
+Waited for part 5b (#834) of the umbrella "Visitor (the giant switch): one pattern for every type walk": it moved
+the RunType fuzz oracles in the same folders and set the TS form these walks copy.
 
 ## Context
 
@@ -112,3 +116,18 @@ Every walk over `TypeShape` / `Decl` kinds in `test/fuzz/` gets one switch over 
   and renaming exported shape helpers churns tests and lanes for no check gained.
 - Proof: a throwaway differential probe (seeded generator output and every walk's answers, plus a per-kind
   corpus) gives the same output before and after every build commit.
+
+## What shipped
+
+As planned, plus one cut the orchestrator approved: in `security/positions.ts` `walk`, kinds with the
+same answer share one `case` (`array` / `set`, and the six scalar leaves push `kind: shape.kind`).
+
+- Inner `switch (decl.kind)` blocks inside a `ref` case carry their own `default: { decl satisfies never; ... }`:
+  this tsconfig has no `noFallthroughCasesInSwitch`, so without it a missing decl case would fall silently into the
+  next outer case.
+- `declShapes` (moved from the convert lane) and `childShapes` are exhaustive without a `default`: a missing case
+  fails with TS2366, like `renderType`.
+- Checked by hand: dropping a case from each switch fails `typecheck:test` (TS1360 on `satisfies never`, TS2366 on
+  the two without a `default`).
+- `anyShape` now also reads interface call signatures; the generator never emits them today, and the probe shows no
+  change.
