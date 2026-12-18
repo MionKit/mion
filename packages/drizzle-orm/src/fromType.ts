@@ -42,11 +42,11 @@ function fail(detail: string): never {
   throw new Error(`@mionjs/drizzle-orm tableFromType: ${detail}`);
 }
 
-function literalValueOf(node: ReflectedNode, where: string): unknown {
+function literalValueVisitor(node: ReflectedNode, where: string): unknown {
   if (node.kind === KIND_LITERAL) return node.literal;
   if (node.kind === KIND_UNDEFINED) return undefined;
   if (node.kind === KIND_TUPLE)
-    return (node.children ?? []).map((member, i) => literalValueOf(member.child ?? member, `${where}[${i}]`));
+    return (node.children ?? []).map((member, i) => literalValueVisitor(member.child ?? member, `${where}[${i}]`));
   if (node.kind === KIND_OBJECT_LITERAL) {
     const sqlMember = memberNamed(node, '@rtSqlTextKey');
     if (sqlMember?.child) {
@@ -59,7 +59,7 @@ function literalValueOf(node: ReflectedNode, where: string): unknown {
     const value: Record<string, unknown> = {};
     for (const member of node.children ?? []) {
       if (typeof member.name !== 'string' || member.child === undefined) fail(`${where} carries a non-literal member`);
-      value[member.name] = literalValueOf(member.child, `${where}.${member.name}`);
+      value[member.name] = literalValueVisitor(member.child, `${where}.${member.name}`);
     }
     return value;
   }
@@ -113,7 +113,7 @@ function buildColumn(
     if (typeof member.name !== 'string' || member.child === undefined) fail(`column "${key}" config has a malformed member`);
     // Modifier keys are skipped BEFORE reading a value: $type carries a type with no literal value.
     if (!isColModName(member.name) && !shortcuts?.[member.name])
-      config[member.name] = literalValueOf(member.child, `${key}.${member.name}`);
+      config[member.name] = literalValueVisitor(member.child, `${key}.${member.name}`);
   }
   const args: unknown[] = [];
   if (dbName !== undefined) args.push(dbName);
@@ -124,7 +124,7 @@ function buildColumn(
     const shortcut = shortcuts?.[method];
     if (shortcut) {
       const [shortcutMethod, shortcutArgs] = shortcut(
-        literalValueOf(member.child as ReflectedNode, `${key}.${method}`),
+        literalValueVisitor(member.child as ReflectedNode, `${key}.${method}`),
         configMembers.map((configMember) => configMember.name as string)
       );
       recorder.record(shortcutMethod, [...shortcutArgs]);
@@ -141,7 +141,7 @@ function buildColumn(
       consumedRuntime.add(`${key}.${method}`);
       continue;
     }
-    const value = literalValueOf(member.child as ReflectedNode, `${key}.${method}`);
+    const value = literalValueVisitor(member.child as ReflectedNode, `${key}.${method}`);
     if (method === 'references') {
       const [ref, actions] = value as [AnyTableRef, object | undefined];
       if (options?.tables?.[ref.table] === undefined)
@@ -174,9 +174,9 @@ function readEntries(meta: ReflectedNode, tableName: string): EntrySpec[] {
     const fn = fnNode?.kind === KIND_LITERAL ? fnNode.literal : undefined;
     if (typeof fn !== 'string') fail(`table "${tableName}" extras[${index}] has no fn literal`);
     const argsNode = plainMember(specMember.child, 'args')?.child;
-    const args = argsNode === undefined ? [] : (literalValueOf(argsNode, `extras[${index}].args`) as unknown[]);
+    const args = argsNode === undefined ? [] : (literalValueVisitor(argsNode, `extras[${index}].args`) as unknown[]);
     const chain: EntrySpec['chain'] = membersOf(plainMember(specMember.child, 'chain')?.child).map((chainMember) => {
-      const value = literalValueOf(chainMember.child as ReflectedNode, `extras[${index}].${String(chainMember.name)}`);
+      const value = literalValueVisitor(chainMember.child as ReflectedNode, `extras[${index}].${String(chainMember.name)}`);
       if (value !== true && !Array.isArray(value))
         fail(`table "${tableName}" extras[${index}].${String(chainMember.name)} is neither a flag nor an args tuple`);
       return {method: chainMember.name as string, args: value as unknown[] | true};
