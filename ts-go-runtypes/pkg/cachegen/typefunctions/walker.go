@@ -709,10 +709,22 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		return RTCode{Code: callCode, Type: CodeE}
 	}
 	emitCtx := w.getEmitContext(w.Vλl)
-	result := w.Emitter.EmitVisitor(rt, emitCtx, expectedCType)
-	result = w.Emitter.EmitConstraints(rt, emitCtx, result)
+	result := w.emitNode(rt, emitCtx, expectedCType)
 	w.putEmitContext(emitCtx)
 	return result
+}
+
+// emitNode reads the typed option per node: the loose fallback turns it off for the subtree it renders plain.
+func (w *Walker) emitNode(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
+	if w.TypedInput() {
+		switch w.options.typedWire {
+		case typedWireParse:
+			return emitTypedWireParse(rt, ctx)
+		case typedWireRestore:
+			return typedWireRestoreVisitor(rt, ctx, ctx.Vλl)
+		}
+	}
+	return w.Emitter.EmitConstraints(rt, ctx, w.Emitter.EmitVisitor(rt, ctx, expectedCType))
 }
 
 // inlineWouldCycle reports whether id already sits on the walk stack BELOW the current frame (compileNode

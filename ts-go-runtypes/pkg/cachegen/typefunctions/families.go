@@ -22,7 +22,17 @@ type FamilyOptions struct {
 	prefixesDepPath bool
 	// The circular guard's skeleton follows the JSON wire shape (parse), compact positional for the compact strategy.
 	wireSkeleton, compactWireSkeleton bool
+	// The walk a typed-input variant (`{typedInput: true}`) renders instead of the family's EmitVisitor.
+	typedWire typedWireWalk
 }
+
+type typedWireWalk int
+
+const (
+	typedWireNone typedWireWalk = iota
+	typedWireParse
+	typedWireRestore
+)
 
 type keyCheckMode int
 
@@ -39,7 +49,7 @@ func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact}
+	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
 }
 func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
@@ -47,11 +57,11 @@ func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
 }
 func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true}
+	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
 }
 func (CompactForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true}
+	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
 }
 
 // removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.
