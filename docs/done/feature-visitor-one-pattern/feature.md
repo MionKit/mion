@@ -102,7 +102,7 @@ waits for and after any later part that edits the same files:
 - F4. TS visitors throw on an unknown kind at run time: done (#839),
   [visitor-ts-default-throw](../visitor-ts-default-throw.md).
 - F5. Refresh the todos that name the old printer shape (`typeprint.Generator`, `...Gen` printers, per-kind
-  methods, `arms`): `visitor-refresh-types-todos.md`. Waits for 6.
+  methods, `arms`): done (#843), [visitor-refresh-types-todos](../visitor-refresh-types-todos.md).
 
 ## Direction
 
