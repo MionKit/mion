@@ -56,12 +56,13 @@ Each part: plan, build, PR, merge, before the next starts. A part ticks its line
    parameter, inlined function parameter and return, local, literal, dependency call, cast, result. For each node
    kind, write down the types it must provide for every family: value `T`, wire `W` / `C`, and any view an emitter
    needs (for example an object union read as one object with every member's field optional, a Map's entries).
-   Follow the existing pattern in `ts-go-runtypes/AGENTS.md`: one printer per output, one method per kind
-   (`typeprint.Generator`, like the wire type printers). Emitters read every type from it, never print `any`
-   themselves. The plan goes to the owner before building.
+   Follow the existing pattern in `ts-go-runtypes/AGENTS.md`: one printer per output, one `PrintVisitor`
+   switch over every kind (`typeprint.Printer`, like the wire type printers). Emitters read every type from it,
+   never print `any` themselves. The plan goes to the owner before building.
 2. **Coverage test first.** A Go test over every node kind × every family that fails when generated code holds
-   `any` or `unknown` (signature, inlined functions, locals, casts), like `TestWireTypeGens_PrintsOrRefusesEachKind`.
-   It starts with a pinned list of today's gaps; each later part shrinks the list.
+   `any` or `unknown` (signature, inlined functions, locals, casts), like
+   `TestWireTypePrinters_PrintsOrRefusesEachKind`. It starts with a pinned list of today's gaps; each later part
+   shrinks the list.
 3. **Per-kind parts**, in the node order the wire types work used (atomic, arrays, objects, recursive, unions,
    others). Each part gives its kinds a typed form through the contract and removes their predicates from the loose
    path. Known gaps per kind are listed in the evidence below.
