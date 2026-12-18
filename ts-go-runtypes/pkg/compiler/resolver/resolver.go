@@ -119,6 +119,8 @@ type Options struct {
 	// RecordGeneratedModules keeps GeneratedModules, which `mion compile` reads to place a scriptc finding at its calls.
 	// Session config, not a fingerprint input.
 	RecordGeneratedModules bool
+	// StripMetadata drops format brands and type metadata from the transformed sources, for scriptc. Batch compile only.
+	StripMetadata bool
 	// Target selects the compile preset (js default | scriptc).
 	Target constants.Target
 	// PureFnReportWire populates Response.PureFnSites / BatchSites (whole program on generate, the rescanned files'

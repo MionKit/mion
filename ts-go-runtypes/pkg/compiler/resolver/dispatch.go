@@ -900,6 +900,13 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 	allReplacements = append(allReplacements, classRegReplacements...)
 	allReplacements = append(allReplacements, sess.routerInitReplacements(request.Files)...)
 	sites = sess.stampSiteModules(sites)
+	if sess.opts.StripMetadata {
+		stripReplacements, stripErr := sess.stripReplacements(request.Files, allReplacements)
+		if stripErr != nil {
+			return protocol.Response{Error: stripErr.Error()}
+		}
+		allReplacements = append(allReplacements, stripReplacements...)
+	}
 	addedRunTypes := len(sess.cache.Added(before)) > 0
 	// Program text is authoritative: Site.Pos offsets index those bytes.
 	transformed := make(map[string]protocol.TransformResult, len(request.Files))

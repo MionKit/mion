@@ -62,6 +62,8 @@ type Options struct {
 	DeclarationsOnly bool
 	// DeclarationDir is where DeclarationsOnly lays the .d.ts out: absolute, required, never written.
 	DeclarationDir string
+	// StripMetadata strips the written sources without the scriptc target (MION_STRIP_METADATA, the suites' Node lane).
+	StripMetadata bool
 }
 
 // Result reports what a compile run produced.
@@ -117,6 +119,7 @@ func Run(opts Options) (*Result, error) {
 		return nil, err
 	}
 	resolverOpts.RecordGeneratedModules = profile.BuildsNative()
+	resolverOpts.StripMetadata = resolverOpts.EmitMode.EmitsTypes() && (profile.BuildsNative() || opts.StripMetadata)
 
 	var overrides *core.CompilerOptions
 	if opts.DeclarationsOnly {
@@ -206,15 +209,26 @@ func Run(opts Options) (*Result, error) {
 		return result, nil
 	}
 
-	markerFiles := uniqueFiles(dump.Sites, dump.Replacements)
-	markerFiles = unionFiles(markerFiles, gen.SiteFiles)
+	transformFiles := uniqueFiles(dump.Sites, dump.Replacements)
+	transformFiles = unionFiles(transformFiles, gen.SiteFiles)
+	if resolverOpts.StripMetadata {
+		listed := make(map[string]bool, len(transformFiles))
+		for _, file := range transformFiles {
+			listed[absOf(cwd, file)] = true
+		}
+		for _, file := range projectSourceFiles(p1, genDir) {
+			if !listed[absOf(cwd, file)] {
+				transformFiles = append(transformFiles, file)
+			}
+		}
+	}
 
-	rewrittenByAbs := make(map[string]string, len(markerFiles))
-	mapAByAbs := make(map[string]*protocol.SourceMap, len(markerFiles))
-	if len(markerFiles) > 0 {
+	rewrittenByAbs := make(map[string]string, len(transformFiles))
+	mapAByAbs := make(map[string]*protocol.SourceMap, len(transformFiles))
+	if len(transformFiles) > 0 {
 		// TransformRelative is off, so the rtmod: specifiers survive; the EMITTED .js is relativized later,
 		// against its output location rather than the source.
-		tr := r1.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: markerFiles})
+		tr := r1.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: transformFiles})
 		if tr.Error != "" {
 			return nil, fmt.Errorf("compile: transform: %s", tr.Error)
 		}

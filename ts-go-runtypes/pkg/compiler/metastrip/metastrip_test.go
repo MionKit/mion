@@ -1,0 +1,188 @@
+package metastrip_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
+)
+
+const header = "import * as TF from '@mionjs/run-types/formats';\nimport * as TFT from '@mionjs/run-types/formats/temporal';\n"
+
+// assertStrip strips `header + source` and compares the body with want.
+func assertStrip(t *testing.T, source, want string) {
+	t.Helper()
+	got := strings.TrimPrefix(strip(t, header+source), header)
+	if got != want {
+		t.Errorf("strip of\n  %s\ngot\n  %s\nwant\n  %s", source, got, want)
+	}
+}
+
+// familyRows spell one use of every format family; a builtin class base prints by its global name.
+var familyRows = map[string][2]string{
+	"stringFormat":           {"TF.String<{maxLength: 9}>", "string"},
+	"numberFormat":           {"TF.Number<{min: 1}>", "number"},
+	"bigintFormat":           {"TF.BigInt<{min: 1n}>", "bigint"},
+	"email":                  {"TF.Email", "string"},
+	"ip":                     {"TF.IP", "string"},
+	"creditCard":             {"TF.CreditCard", "string"},
+	"domain":                 {"TF.Domain", "string"},
+	"url":                    {"TF.StringUrl", "string"},
+	"date":                   {"TF.StringDate", "string"},
+	"time":                   {"TF.StringTime", "string"},
+	"dateTime":               {"TF.StringDateTime", "string"},
+	"nativeDate":             {"TF.Date<{min: '2020-01-01'}>", "Date"},
+	"nativeUrl":              {"TF.Url", "URL"},
+	"temporalInstant":        {"TFT.Instant", "Temporal.Instant"},
+	"temporalZonedDateTime":  {"TFT.ZonedDateTime", "Temporal.ZonedDateTime"},
+	"temporalPlainDate":      {"TFT.PlainDate", "Temporal.PlainDate"},
+	"temporalPlainTime":      {"TFT.PlainTime", "Temporal.PlainTime"},
+	"temporalPlainDateTime":  {"TFT.PlainDateTime", "Temporal.PlainDateTime"},
+	"temporalPlainYearMonth": {"TFT.PlainYearMonth", "Temporal.PlainYearMonth"},
+}
+
+func TestStrip_EveryFormatFamilyHasARow(t *testing.T) {
+	for family := range schemadoc.FormatFamilies {
+		if _, ok := familyRows[family]; !ok {
+			t.Errorf("format family %q has no row in familyRows: say what a use of it strips to", family)
+		}
+	}
+	for family, row := range familyRows {
+		if _, ok := schemadoc.FormatFamilies[family]; !ok {
+			t.Errorf("familyRows lists %q, which is no format family", family)
+			continue
+		}
+		assertStrip(t, "export type A = "+row[0]+";\n", "export type A = "+row[1]+";\n")
+	}
+}
+
+func TestStrip_CollectionAndStructuralFormats(t *testing.T) {
+	rows := [][2]string{
+		{"TF.FormattedArray<string[], {minItems: 1}>", "string[]"},
+		{"TF.FormattedArray<TF.Email[], {uniqueItems: true}>", "string[]"},
+		{"TF.FormattedSet<Set<TF.Lowercase>, {maxItems: 3}>", "Set<string>"},
+		{"TF.FormattedMap<Map<string, TF.Email>, {minItems: 1}>", "Map<string, string>"},
+		{"TF.FormattedArray<number[], {contains: 1}>", "number[]"},
+		{"TF.FormattedObject<{a: TF.Email}, {minProperties: 1}>", "{a: string}"},
+		{"TF.UUID", "string"},
+	}
+	for _, row := range rows {
+		assertStrip(t, "export type A = "+row[0]+";\n", "export type A = "+row[1]+";\n")
+	}
+}
+
+func TestStrip_NominalBrandAndUserMetadata(t *testing.T) {
+	rows := [][2]string{
+		{"TF.String<{maxLength: 9}, 'UserId'>", "string"},
+		{"number & {unit?: ['kg']}", "number"},
+		{"{unit?: ['kg']} & number", "number"},
+		{"('a' | 'b') & {x?: 1}", "('a' | 'b')"},
+		{"(string & {__tag?: 1})[]", "(string)[]"},
+		{"TF.Email & {note?: 'x'}", "string"},
+		{"Date & {unit?: ['kg']}", "Date"},
+		{"string[] & {x?: 1}", "string[]"},
+		{"TF.Email | null", "string | null"},
+	}
+	for _, row := range rows {
+		assertStrip(t, "export type A = "+row[0]+";\n", "export type A = "+row[1]+";\n")
+	}
+}
+
+func TestStrip_ProjectAliasesStayReferences(t *testing.T) {
+	assertStrip(t,
+		"type UserId = TF.String<{maxLength: 9}, 'UserId'>;\nconst id: UserId = 'a';\ntype Ids = UserId[];\n",
+		"type UserId = string;\nconst id: UserId = 'a';\ntype Ids = UserId[];\n")
+	assertStrip(t,
+		"type Bounded<P extends {maxLength: number}> = TF.String<P>;\nconst name: Bounded<{maxLength: 3}> = 'a';\n",
+		"type Bounded<P extends {maxLength: number}> = string;\nconst name: Bounded<{maxLength: 3}> = 'a';\n")
+	assertStrip(t, "type A = B;\ntype B = TF.Email;\nconst a: A = 'x';\n", "type A = B;\ntype B = string;\nconst a: A = 'x';\n")
+}
+
+func TestStrip_LeavesGenericDefinitionsObjectMergesValuesAndImports(t *testing.T) {
+	kept := []string{
+		"type Tagged<T> = T & {__tag?: 1};\n",
+		"type Both = {a: string} & {b: number};\nconst both: Both = {a: '', b: 1};\n",
+		"const email = TF.email();\nconst text = 'TF.Email';\n",
+		"import type {Email} from '@mionjs/run-types/formats';\nexport type {Email};\n",
+		"type F<B extends readonly unknown[], P> = TF.FormattedArray<B, {minItems: 1}>;\n",
+	}
+	for _, source := range kept {
+		assertStrip(t, source, source)
+	}
+	// A use of a generic alias whose base is a type parameter is stripped at the use.
+	assertStrip(t, "type Tagged<T> = T & {__tag?: 1};\nconst a: Tagged<string> = 'a';\n",
+		"type Tagged<T> = T & {__tag?: 1};\nconst a: string = 'a';\n")
+}
+
+func TestStrip_EveryTypePosition(t *testing.T) {
+	source := `interface User { email: TF.Email; tags?: TF.Email[] }
+type Lit = { email: TF.Email };
+class Account {
+  email: TF.Email = '';
+  constructor(public owner: TF.Email, readonly id: TF.UUID) {}
+  read(): TF.Email { return this.email; }
+}
+function send(to: TF.Email, cc: Array<TF.Email>): TF.Email { return to; }
+const arrow = (to: TF.Email): TF.Email[] => [to];
+declare function pick<T extends TF.Email>(value: T): T;
+const cast = 'a' as TF.Email;
+const checked = 'a' satisfies TF.Email;
+const list = new Array<TF.Email>();
+type Fn = (email: TF.Email) => TF.Lowercase;
+type Cond<T> = T extends TF.Email ? 1 : 0;
+type Mapped = { [K in 'a']: TF.Email };
+type Tuple = [TF.Email, TF.Number<{min: 1}>];
+type Ind = User['email'];
+`
+	want := `interface User { email: string; tags?: string[] }
+type Lit = { email: string };
+class Account {
+  email: string = '';
+  constructor(public owner: string, readonly id: string) {}
+  read(): string { return this.email; }
+}
+function send(to: string, cc: Array<string>): string { return to; }
+const arrow = (to: string): string[] => [to];
+declare function pick<T extends string>(value: T): T;
+const cast = 'a' as string;
+const checked = 'a' satisfies string;
+const list = new Array<string>();
+type Fn = (email: string) => string;
+type Cond<T> = T extends string ? 1 : 0;
+type Mapped = { [K in 'a']: string };
+type Tuple = [string, number];
+type Ind = User['email'];
+`
+	assertStrip(t, source, want)
+}
+
+func TestStrip_TypeofReadsAPackageValueOnly(t *testing.T) {
+	assertStrip(t, "const own = 'a' as TF.Email;\ntype Own = typeof own;\n", "const own = 'a' as string;\ntype Own = typeof own;\n")
+	got := stripSources(t, map[string]string{
+		"main.ts":                       "import {shared} from 'pkg';\ntype Shared = typeof shared;\n",
+		"node_modules/pkg/package.json": `{"name": "pkg", "types": "index.d.ts"}`,
+		"node_modules/pkg/index.d.ts":   "import * as TF from '@mionjs/run-types/formats';\nexport declare const shared: TF.Email;\n",
+	})
+	if want := "import {shared} from 'pkg';\ntype Shared = string;\n"; got != want {
+		t.Errorf("typeof a package value:\ngot  %q\nwant %q", got, want)
+	}
+}
+
+func TestStrip_LeavesAPackageAliasWithAnUnwrittenCollectionBase(t *testing.T) {
+	sources := map[string]string{
+		"main.ts":                       "import type {Tags} from 'pkg';\nconst tags: Tags = [];\n",
+		"node_modules/pkg/package.json": `{"name": "pkg", "types": "index.d.ts"}`,
+		"node_modules/pkg/index.d.ts":   "import * as TF from '@mionjs/run-types/formats';\nexport type Tags = TF.FormattedArray<string[], {minItems: 1}>;\n",
+	}
+	if got := stripSources(t, sources); got != sources["main.ts"] {
+		t.Errorf("a package alias whose base is not written here stays:\ngot %q", got)
+	}
+}
+
+// A kept base spanning lines stays in place: the rewrite refuses a multi-line edit.
+func TestStrip_KeepsAMultiLineBaseInPlace(t *testing.T) {
+	assertStrip(t, "export type A = TF.FormattedObject<{\n  a: TF.Email;\n  b: number;\n}, {minProperties: 1}>;\n",
+		"export type A = {\n  a: string;\n  b: number;\n};\n")
+	assertStrip(t, "export type B = {unit?: ['kg']} &\n  number;\n", "export type B = number;\n")
+	assertStrip(t, "export type C = {\n  a: 1;\n} & {\n  b: TF.Email;\n};\n", "export type C = {\n  a: 1;\n} & {\n  b: string;\n};\n")
+}

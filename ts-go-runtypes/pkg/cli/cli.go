@@ -683,6 +683,8 @@ func runCompile(args []string) {
 		GenDir:       cfg.GenDir,
 		ResolverOpts: cfg.Opts,
 		NoEmit:       *noEmit,
+		// Internal: the scriptc suites strip their Node-target lane too; `--target scriptc` strips without it.
+		StripMetadata: os.Getenv("MION_STRIP_METADATA") == "1",
 	})
 	if compileErr != nil {
 		Fatal("compile: %v", compileErr)
