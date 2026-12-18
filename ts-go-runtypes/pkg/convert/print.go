@@ -528,51 +528,42 @@ func (ctx *printContext) eagerTupleCycleDiag(root *reflection.RunType, decl *dec
 // changes identity and will not convert back. The type form carries it fine, `type Pair = [number,
 // Pair]` being an ordinary deferred alias.
 func (ctx *printContext) selfLandsInEagerTupleSlot(root *reflection.RunType) bool {
-	walk := &eagerTupleWalk{ctx: ctx, seen: map[string]bool{}}
-	return walk.visit(root, false)
+	walk := &eagerTupleWalk{ctx: ctx}
+	for _, side := range []*eagerTupleSide{&walk.outside, &walk.inside} {
+		side.walk = walk
+		side.check = reflection.CheckWalk[bool]{Resolve: ctx.walk.Deref, Visitor: side.eagerTupleSlotVisitor, KeepSeen: true}
+	}
+	walk.inside.check.Known = walk.isRoot
+	return walk.outside.check.Visit(root)
 }
 
-// eagerTupleWalk carries selfLandsInEagerTupleSlot's seen set.
+// eagerTupleWalk keeps one seen set per side of a tuple slot: a node first reached outside one stays walkable inside.
 type eagerTupleWalk struct {
-	ctx  *printContext
-	seen map[string]bool
+	ctx             *printContext
+	outside, inside eagerTupleSide
 }
 
-func (walk *eagerTupleWalk) visit(node *reflection.RunType, crossedTuple bool) bool {
-	node = walk.ctx.walk.Deref(node)
-	if node == nil {
-		return false
-	}
-	if node.ID == walk.ctx.walk.RootID && crossedTuple {
-		return true
-	}
-	// The key carries the flag: a node first reached outside a tuple slot must stay walkable inside one.
-	// An ID-less node is never guarded, as in CheckWalk.
-	if node.ID != "" {
-		key := node.ID
-		if crossedTuple {
-			key += "!"
-		}
-		if walk.seen[key] {
-			return false
-		}
-		walk.seen[key] = true
-	}
-	return walk.eagerTupleSlotVisitor(node, crossedTuple)
+type eagerTupleSide struct {
+	walk  *eagerTupleWalk
+	check reflection.CheckWalk[bool]
 }
 
-func (walk *eagerTupleWalk) eagerTupleSlotVisitor(node *reflection.RunType, crossedTuple bool) bool {
+func (walk *eagerTupleWalk) isRoot(node *reflection.RunType) (bool, bool) {
+	return true, node.ID == walk.ctx.walk.RootID
+}
+
+func (side *eagerTupleSide) eagerTupleSlotVisitor(node *reflection.RunType) bool {
 	switch node.Kind {
 	case reflection.KindUnion:
 		// Resolution distributes over a union, so an arm never hides a self-reference.
 		for _, armRef := range node.Children {
-			if walk.visit(armRef, crossedTuple) {
+			if side.check.Visit(armRef) {
 				return true
 			}
 		}
 		return false
 	case reflection.KindTuple:
-		shape, ok := typeprint.TupleMembers(walk.ctx.walk, node)
+		shape, ok := typeprint.TupleMembers(side.walk.ctx.walk, node)
 		if !ok {
 			return false
 		}
@@ -581,7 +572,7 @@ func (walk *eagerTupleWalk) eagerTupleSlotVisitor(node *reflection.RunType, cros
 			slots = append(slots, shape.Rest)
 		}
 		for _, slot := range slots {
-			if walk.visit(slot, true) {
+			if side.walk.inside.check.Visit(slot) {
 				return true
 			}
 		}
