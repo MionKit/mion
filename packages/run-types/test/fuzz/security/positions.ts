@@ -64,17 +64,12 @@ function walk(
   const base = {path, underCatchAll: catchAll, shapeKind: shape.kind};
   switch (shape.kind) {
     case 'string':
-      return push(out, {...base, kind: 'string'});
     case 'number':
-      return push(out, {...base, kind: 'number'});
     case 'bigint':
-      return push(out, {...base, kind: 'bigint'});
     case 'boolean':
-      return push(out, {...base, kind: 'boolean'});
     case 'date':
-      return push(out, {...base, kind: 'date'});
     case 'url':
-      return push(out, {...base, kind: 'url'});
+      return push(out, {...base, kind: shape.kind});
     case 'literal':
       return push(out, {...base, kind: 'literal', literal: shape.value});
     case 'null':
@@ -87,11 +82,8 @@ function walk(
     case 'format':
       return push(out, {...base, kind: FORMAT_LEAVES[shape.name].family === 'number' ? 'format-number' : 'format-string'});
     case 'array':
-      push(out, {...base, kind: 'array'});
-      if (Array.isArray(node)) node.forEach((item, i) => walk(shape.elem, item, [...path, i], catchAll, decls, out, seen));
-      return;
     case 'set':
-      push(out, {...base, kind: 'set'});
+      push(out, {...base, kind: shape.kind});
       if (Array.isArray(node)) node.forEach((item, i) => walk(shape.elem, item, [...path, i], catchAll, decls, out, seen));
       return;
     case 'map':
