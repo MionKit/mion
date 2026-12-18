@@ -1266,6 +1266,9 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 				prop.refColumn, _ = refColumnNode.Literal.(string)
 				if len(valueNode.Children) > 1 {
 					actionsMember := graph.deref(valueNode.Children[1])
+					if actionsMember == nil {
+						return nil, drizzleRefuse(decl, "column %q: malformed references prop", columnMember.Name)
+					}
 					actionsText, diag := graph.literalText(actionsMember.Child, columnMember.Name+".references.actions", false)
 					if diag != nil {
 						return nil, diag
