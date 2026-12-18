@@ -161,17 +161,17 @@ func TestCompile_ScriptcTargetStrips(t *testing.T) {
 	}
 }
 
-func keys(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for key := range m {
+func keys(modules map[string]string) []string {
+	out := make([]string, 0, len(modules))
+	for key := range modules {
 		out = append(out, key)
 	}
 	sort.Strings(out)
 	return out
 }
 
-func sameKeys(a, b map[string]string) bool {
-	return strings.Join(keys(a), "\n") == strings.Join(keys(b), "\n")
+func sameKeys(left, right map[string]string) bool {
+	return strings.Join(keys(left), "\n") == strings.Join(keys(right), "\n")
 }
 
 // A strip that collapses lines keeps the source map exact: a scriptc error after it reports the original line.
