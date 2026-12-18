@@ -73,7 +73,16 @@ function fail(detail: string): never {
   throw new Error(`@mionjs/drizzle-orm tableFromType: ${detail}`);
 }
 
-function literalValueVisitor(node: ReflectedNode, where: string): unknown {
+/** The literal walk's front door: a node already on the path is a recursive type, which has no literal value. */
+function literalValue(node: ReflectedNode, where: string, onPath: Set<ReflectedNode>): unknown {
+  if (onPath.has(node)) fail(`${where}: a recursive type has no literal spelling`);
+  onPath.add(node);
+  const value = literalValueVisitor(node, where, onPath);
+  onPath.delete(node);
+  return value;
+}
+
+function literalValueVisitor(node: ReflectedNode, where: string, onPath: Set<ReflectedNode>): unknown {
   const kind = node.kind as ReflectedKind;
   switch (kind) {
     case reflectedKinds.literal:
@@ -81,7 +90,7 @@ function literalValueVisitor(node: ReflectedNode, where: string): unknown {
     case reflectedKinds.undefined:
       return undefined;
     case reflectedKinds.tuple:
-      return (node.children ?? []).map((member, i) => literalValueVisitor(member.child ?? member, `${where}[${i}]`));
+      return (node.children ?? []).map((member, i) => literalValue(member.child ?? member, `${where}[${i}]`, onPath));
     case reflectedKinds.objectLiteral: {
       const sqlMember = memberNamed(node, '@rtSqlTextKey');
       if (sqlMember?.child) {
@@ -94,7 +103,7 @@ function literalValueVisitor(node: ReflectedNode, where: string): unknown {
       const value: Record<string, unknown> = {};
       for (const member of node.children ?? []) {
         if (typeof member.name !== 'string' || member.child === undefined) fail(`${where} carries a non-literal member`);
-        value[member.name] = literalValueVisitor(member.child, `${where}.${member.name}`);
+        value[member.name] = literalValue(member.child, `${where}.${member.name}`, onPath);
       }
       return value;
     }
@@ -186,7 +195,7 @@ function buildColumn(
     if (typeof member.name !== 'string' || member.child === undefined) fail(`column "${key}" config has a malformed member`);
     // Modifier keys are skipped BEFORE reading a value: $type carries a type with no literal value.
     if (!isColModName(member.name) && !shortcuts?.[member.name])
-      config[member.name] = literalValueVisitor(member.child, `${key}.${member.name}`);
+      config[member.name] = literalValue(member.child, `${key}.${member.name}`, new Set());
   }
   const args: unknown[] = [];
   if (dbName !== undefined) args.push(dbName);
@@ -197,7 +206,7 @@ function buildColumn(
     const shortcut = shortcuts?.[method];
     if (shortcut) {
       const [shortcutMethod, shortcutArgs] = shortcut(
-        literalValueVisitor(member.child as ReflectedNode, `${key}.${method}`),
+        literalValue(member.child as ReflectedNode, `${key}.${method}`, new Set()),
         configMembers.map((configMember) => configMember.name as string)
       );
       recorder.record(shortcutMethod, [...shortcutArgs]);
@@ -214,7 +223,7 @@ function buildColumn(
       consumedRuntime.add(`${key}.${method}`);
       continue;
     }
-    const value = literalValueVisitor(member.child as ReflectedNode, `${key}.${method}`);
+    const value = literalValue(member.child as ReflectedNode, `${key}.${method}`, new Set());
     if (method === 'references') {
       const [ref, actions] = value as [AnyTableRef, object | undefined];
       if (options?.tables?.[ref.table] === undefined)
@@ -247,9 +256,9 @@ function readEntries(meta: ReflectedNode, tableName: string): EntrySpec[] {
     const fn = fnNode?.kind === KIND_LITERAL ? fnNode.literal : undefined;
     if (typeof fn !== 'string') fail(`table "${tableName}" extras[${index}] has no fn literal`);
     const argsNode = plainMember(specMember.child, 'args')?.child;
-    const args = argsNode === undefined ? [] : (literalValueVisitor(argsNode, `extras[${index}].args`) as unknown[]);
+    const args = argsNode === undefined ? [] : (literalValue(argsNode, `extras[${index}].args`, new Set()) as unknown[]);
     const chain: EntrySpec['chain'] = membersOf(plainMember(specMember.child, 'chain')?.child).map((chainMember) => {
-      const value = literalValueVisitor(chainMember.child as ReflectedNode, `extras[${index}].${String(chainMember.name)}`);
+      const value = literalValue(chainMember.child as ReflectedNode, `extras[${index}].${String(chainMember.name)}`, new Set());
       if (value !== true && !Array.isArray(value))
         fail(`table "${tableName}" extras[${index}].${String(chainMember.name)} is neither a flag nor an args tuple`);
       return {method: chainMember.name as string, args: value as unknown[] | true};
