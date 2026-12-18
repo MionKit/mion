@@ -124,7 +124,7 @@ As planned, with these differences:
   `wireTypeRefOf` check; the compact half of `keyedWriteReorders`; `ctxFnAnn`.
 - `cloneTypeAnn` takes the annotation's prefix (`": "` or `" as unknown as "`), so `cloneObjectInitCast` reuses its
   one switch.
-- Line count: product code +61 / -55, net +6: the `typedBodyForm` enum and field (+12), less the folded clone
+- Line count: product code +62 / -57, net +5: the `typedBodyForm` enum and field (+12), less the folded clone
   annotation helpers and the ctxFn switch.
 
 ## Docs
