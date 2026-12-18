@@ -20,7 +20,8 @@ type ArgSpec struct {
 	Default string
 }
 
-// Emitter holds one rt function's logic: a new fn is one file with one `switch rt.Kind` in EmitVisitor, zero Walker edits.
+// Emitter holds one rt function's logic: a new fn is one file with one `switch rt.Kind` in EmitVisitor, one row in
+// Families and its FamilyOptions, zero Walker edits. Every method is required, so a missing hook fails to compile.
 // The Walker runs EmitVisitor, then EmitConstraints, on each inlined node.
 type Emitter interface {
 	// Args returns the inner function's parameter list. The first entry's Name is
