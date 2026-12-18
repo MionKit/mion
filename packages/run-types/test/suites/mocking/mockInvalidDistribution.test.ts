@@ -336,4 +336,9 @@ describe('a kind no case lists', () => {
   it('an invalid value for a union with that member throws instead of a value the member may accept', () => {
     expect(() => negativeFor(unionOf([str(), unknownKind()]), 'a')).toThrow(mismatch);
   });
+
+  it('picking the union arm a value came from throws too', () => {
+    const union = unionOf([unknownKind(), objectOf([prop('x', str())])]);
+    expect(() => collectInvalidTargets({x: 'a'}, union)).toThrow(mismatch);
+  });
 });
