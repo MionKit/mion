@@ -21,8 +21,9 @@ type FamilyOptions struct {
 	keepsNestedNonData bool
 	// prefixesDepPath: a dep call can throw a parse error, so each call prefixes the child's path. The JSON restores
 	// throw on a wrong union index or fixed-tuple length, and the typed clone on any wrong shape.
-	prefixesDepPath  bool
-	circularSkeleton skeletonForm
+	prefixesDepPath bool
+	// The circular guard's skeleton follows the JSON wire shape (parse), compact positional for the compact strategy.
+	wireSkeleton, compactWireSkeleton bool
 }
 
 type keyCheckMode int
@@ -33,24 +34,14 @@ const (
 	keyCheckUnionMembers              // checkUnionUnknowns: a key check on union member arms only
 )
 
-type skeletonForm int
-
-const (
-	skeletonValue       skeletonForm = iota // the value's own shape
-	skeletonWire                            // the JSON wire shape (parse)
-	skeletonWireCompact                     // the compact positional wire (parse, compact strategy)
-)
-
-func (e ValidateEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{keyCheck: e.keyCheck} }
-func (e ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: e.keyCheck}
+func (emitter ValidateEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{keyCheck: emitter.keyCheck}
 }
-func (e ParseEmitter) FamilyOptions() FamilyOptions {
-	skeleton := skeletonWire
-	if e.strategy == parseStrategyCompact {
-		skeleton = skeletonWireCompact
-	}
-	return FamilyOptions{keyCheck: e.keyCheck, prefixesDepPath: true, circularSkeleton: skeleton}
+func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{keyCheck: emitter.keyCheck}
+}
+func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact}
 }
 func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {

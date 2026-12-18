@@ -623,8 +623,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// The skeleton is nil for an acyclic type, where the guard is a no-op.
 	var circularSkeleton *CircularSkeleton
 	if rejectCircular {
-		skeleton := walker.options.circularSkeleton
-		circularSkeleton = buildCircularSkeleton(runType, refTable, skeleton != skeletonValue, skeleton == skeletonWireCompact)
+		circularSkeleton = buildCircularSkeleton(runType, refTable, walker.options.wireSkeleton, walker.options.compactWireSkeleton)
 		walker.RejectCircular = true
 		walker.CircularSkeleton = circularSkeleton
 	}
@@ -654,11 +653,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			diagCode = code
 		}
 		diagArgs := []string{leafKindLabel(diagLeaf, walker.resolveRef)}
-		label := ""
-		if diagCode != diagnostics.CodeUnsupportedLeafNoCode {
-			label = emitter.DiagLabelForLeaf(diagLeaf)
-		}
-		if label != "" {
+		if label := emitter.DiagLabelForLeaf(diagLeaf); label != "" && diagCode != diagnostics.CodeUnsupportedLeafNoCode {
 			diagArgs = []string{label}
 		} else if diagLeaf != nil && reflection.ValueNonData(diagLeaf, walker.resolveRef) == reflection.NonDataAllSkipped {
 			diagArgs = []string{nonDataTypeLabel(diagLeaf, walker.resolveRef), allSkippedPartsLabel(diagLeaf, walker.resolveRef)}
