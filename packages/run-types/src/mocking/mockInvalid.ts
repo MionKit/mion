@@ -8,6 +8,7 @@
 // positions are dropped from the candidate set.
 
 import {RunTypeKind} from '../go-generated/runTypeKind.generated.ts';
+import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {ResolvedMockOptions} from './mockTypes.ts';
 import {nativeMockRandom} from './mockRandom.ts';
@@ -17,7 +18,7 @@ import {negativeForStringFormat} from './mockStringFormat.ts';
 
 const K = RunTypeKind;
 
-const kindOf = (node: RunType): number => node.kind as number;
+const kindOf = (node: RunType): RunTypeKindValue => node.kind as RunTypeKindValue;
 
 // A corruptible position in the mocked value: `path` is the keys from the root, its length the depth (root = 0).
 // `isLeaf` is true for a non-descended position: a primitive, or an opaque native (Date / Map / Set / RegExp / typed array).
@@ -43,7 +44,8 @@ function isContainer(value: unknown): value is Record<string, unknown> | unknown
 
 // Used both to pick the in-play arm of a union (for descent) and to find a type no union member accepts.
 function kindMatchesValue(node: RunType, candidate: unknown): boolean {
-  switch (kindOf(node)) {
+  const kind = kindOf(node);
+  switch (kind) {
     case K.string:
     case K.templateLiteral:
       return typeof candidate === 'string';
@@ -72,8 +74,31 @@ function kindMatchesValue(node: RunType, candidate: unknown): boolean {
       return typeof candidate === 'object' && candidate !== null && !Array.isArray(candidate);
     case K.enum:
       return true;
-    default:
+    case K.never:
+    case K.any:
+    case K.unknown:
+    case K.symbol:
+    case K.property:
+    case K.method:
+    case K.function:
+    case K.parameter:
+    case K.promise:
+    case K.typeParameter:
+    case K.union:
+    case K.tupleMember:
+    case K.enumMember:
+    case K.rest:
+    case K.indexSignature:
+    case K.propertySignature:
+    case K.methodSignature:
+    case K.infer:
+    case K.callSignature:
+    case K.ref:
       return false;
+    default: {
+      kind satisfies never;
+      return false;
+    }
   }
 }
 
@@ -141,8 +166,9 @@ function literalInverse(lit: unknown): unknown {
 export function negativeFor(node: RunType | undefined, value: unknown, random: MockRandom = nativeMockRandom): unknown {
   if (!node) return typeofInverse(value);
   const kind = kindOf(node);
-  if (kind === K.union) return negativeForUnion(node.children ?? [], value);
   switch (kind) {
+    case K.union:
+      return negativeForUnion(node.children ?? [], value);
     case K.string: {
       // A string FORMAT knows a harder wrong value: a credit card failing its checksum tests more than `123`,
       // which only proves a number is rejected. Coin-flipped, not always taken, so a run produces both.
@@ -183,8 +209,27 @@ export function negativeFor(node: RunType | undefined, value: unknown, random: M
     case K.any:
     case K.unknown:
       return value; // nothing fails `any` — leave it; the break lands elsewhere
-    default:
+    case K.never:
+    case K.property:
+    case K.method:
+    case K.function:
+    case K.parameter:
+    case K.promise:
+    case K.typeParameter:
+    case K.tupleMember:
+    case K.enumMember:
+    case K.rest:
+    case K.indexSignature:
+    case K.propertySignature:
+    case K.methodSignature:
+    case K.infer:
+    case K.callSignature:
+    case K.ref:
       return typeofInverse(value);
+    default: {
+      kind satisfies never;
+      return typeofInverse(value);
+    }
   }
 }
 
