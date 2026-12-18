@@ -99,7 +99,7 @@ func TestProfile_FixedWorkaroundLeavesTheRender(t *testing.T) {
 			return strings.Contains(compositeEntryWith(t, "jeCL", opts, obj, rendered).ArgsText(), "as (x: unknown) => string")
 		}},
 		{"typed-decode-delegates", func(opts RenderOpts) bool {
-			_, ok := typedDelegateOptions(obj, nil, constants.CacheModules["restoreFromJsonClone"], nil, opts)
+			_, ok := typedDelegateOptions(obj, nil, constants.CacheModules["restoreFromJsonClone"], RestoreFromJsonCloneEmitter{}.FamilyOptions(), nil, opts)
 			return ok
 		}},
 		{"spread-tuple-parse-unchecked", func(opts RenderOpts) bool {
@@ -127,10 +127,10 @@ func TestProfile_FixedWorkaroundLeavesTheRender(t *testing.T) {
 func TestTypedDelegateOptions_CompactRestore(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	settings := constants.CacheModules["compactFromJson"]
-	if _, ok := typedDelegateOptions(&reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}, nil, settings, nil, opts); !ok {
+	if _, ok := typedDelegateOptions(&reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}, nil, settings, CompactFromJsonEmitter{}.FamilyOptions(), nil, opts); !ok {
 		t.Error("an object root compact restore must take the typed delegate")
 	}
-	if _, ok := typedDelegateOptions(&reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, nil, settings, nil, opts); ok {
+	if _, ok := typedDelegateOptions(&reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, nil, settings, CompactFromJsonEmitter{}.FamilyOptions(), nil, opts); ok {
 		t.Error("an undefined root compact restore must not take the typed delegate")
 	}
 }

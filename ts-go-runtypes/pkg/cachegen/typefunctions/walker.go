@@ -1146,14 +1146,8 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 				renderedParams[i] = param
 			}
 		}
-		switch w.FamilyTag {
-		case "val", "vst", "vuk":
-			retAnn = ": boolean"
-		case "verr", "vest", "veuk":
-			retAnn = ": any"
-		default:
-			retAnn = ""
-		}
+		sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
+		retAnn = sig.ctxFnAnn
 	}
 	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(renderedParams, ",")+")"+w.tsAnn(retAnn)+"{"+prefix+body+"}")
 	return name + "(" + strings.Join(args, ",") + ")"
