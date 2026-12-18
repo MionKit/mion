@@ -16,17 +16,17 @@ import {MockGeneratorExhaustedError} from './generators/index.ts';
 const MAX_MATCH_DEPTH = 16;
 
 export function childSchemaMatches(value: unknown, child: RunType): boolean {
-  return matches(value, child, 0);
+  return childMatchVisitor(value, child, 0);
 }
 
-function matches(value: unknown, node: RunType, depth: number): boolean {
+function childMatchVisitor(value: unknown, node: RunType, depth: number): boolean {
   if (depth > MAX_MATCH_DEPTH) throw childMatchError('recursion exceeded MAX_MATCH_DEPTH');
   const kind = node.kind as number;
   switch (kind) {
     case RunTypeKind.ref: {
       const resolved = getRTUtils().getRunType(node.id as string);
       if (!resolved) throw childMatchError(`unresolvable ref '${String(node.id)}'`);
-      return matches(value, resolved, depth + 1);
+      return childMatchVisitor(value, resolved, depth + 1);
     }
     case RunTypeKind.any:
     case RunTypeKind.unknown:
@@ -62,7 +62,7 @@ function matches(value: unknown, node: RunType, depth: number): boolean {
     case RunTypeKind.array:
       if (!Array.isArray(value) || !structuralFormatAccepts(value, node.formatAnnotation)) return false;
       if (!containsSatisfied(value, node, depth)) return false;
-      return node.child ? value.every((item) => matches(item, node.child as RunType, depth + 1)) : true;
+      return node.child ? value.every((item) => childMatchVisitor(item, node.child as RunType, depth + 1)) : true;
     case RunTypeKind.tuple: {
       if (!Array.isArray(value)) return false;
       if (!structuralFormatAccepts(value, node.formatAnnotation)) return false;
@@ -77,13 +77,13 @@ function matches(value: unknown, node: RunType, depth: number): boolean {
       // Under-matching here would let the sampler keep candidates the real validator rejects.
       if (restMember === undefined && value.length > fixed.length) return false;
       return value.every((item, i) => {
-        if (i < fixed.length) return fixed[i] ? matches(item, memberChild(fixed[i]), depth + 1) : false;
+        if (i < fixed.length) return fixed[i] ? childMatchVisitor(item, memberChild(fixed[i]), depth + 1) : false;
         const element = restElement(restMember as RunType);
-        return element === undefined ? true : matches(item, element, depth + 1);
+        return element === undefined ? true : childMatchVisitor(item, element, depth + 1);
       });
     }
     case RunTypeKind.union:
-      return (node.children ?? []).some((arm) => matches(value, arm, depth + 1));
+      return (node.children ?? []).some((arm) => childMatchVisitor(value, arm, depth + 1));
     case RunTypeKind.objectLiteral: {
       if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
       if (!structuralFormatAccepts(value, node.formatAnnotation)) return false;
@@ -92,7 +92,8 @@ function matches(value: unknown, node: RunType, depth: number): boolean {
       for (const member of node.children ?? []) {
         if ((member.kind as number) === RunTypeKind.indexSignature) {
           const valueChild = member.child;
-          if (valueChild && !Object.values(record).every((entry) => matches(entry, valueChild, depth + 1))) return false;
+          if (valueChild && !Object.values(record).every((entry) => childMatchVisitor(entry, valueChild, depth + 1)))
+            return false;
           continue;
         }
         const name = member.name as string | undefined;
@@ -101,7 +102,7 @@ function matches(value: unknown, node: RunType, depth: number): boolean {
           if (member.optional) continue;
           return false;
         }
-        if (!matches(record[name], memberChild(member), depth + 1)) return false;
+        if (!childMatchVisitor(record[name], memberChild(member), depth + 1)) return false;
       }
       return true;
     }
@@ -114,14 +115,14 @@ function memberChild(member: RunType): RunType {
   return (member.child as RunType | undefined) ?? member;
 }
 
-// Per the loose bias: matches() may over-count items, which can flip a verdict either way here.
+// Per the loose bias: childMatchVisitor() may over-count items, which can flip a verdict either way here.
 // A wrong `true` only costs the sampler a retry, so the caller stays sound.
 function containsSatisfied(items: readonly unknown[], node: RunType, depth: number): boolean {
   const entries = node.contains;
   if (!entries || entries.length === 0) return true;
   for (const entry of entries) {
     let count = 0;
-    for (const item of items) if (matches(item, entry.child, depth + 1)) count++;
+    for (const item of items) if (childMatchVisitor(item, entry.child, depth + 1)) count++;
     if (count < entry.min) return false;
     if (entry.max >= 0 && count > entry.max) return false;
   }
@@ -134,7 +135,7 @@ function patternKeysSatisfied(record: Record<string, unknown>, node: RunType, de
   if (patternProps && patternProps.length > 0) {
     for (const entry of patternProps) {
       for (const [key, entryValue] of Object.entries(record)) {
-        if (new RegExp(entry.source).test(key) && !matches(entryValue, entry.value, depth + 1)) return false;
+        if (new RegExp(entry.source).test(key) && !childMatchVisitor(entryValue, entry.value, depth + 1)) return false;
       }
     }
   }
@@ -142,7 +143,7 @@ function patternKeysSatisfied(record: Record<string, unknown>, node: RunType, de
   if (propNames && propNames.length > 0) {
     for (const entry of propNames) {
       for (const key of Object.keys(record)) {
-        if (!matches(key, entry, depth + 1)) return false;
+        if (!childMatchVisitor(key, entry, depth + 1)) return false;
       }
     }
   }
