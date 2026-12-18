@@ -25,7 +25,7 @@ All under [`packages/run-types/test/fuzz/`](../packages/run-types/test/fuzz/):
 | File | Role |
 | ---- | ---- |
 | `core/seededRng.ts` | Deterministic PRNG (`mulberry32`) + `withSeededRandom(seed, fn)` — scopes a seeded `Math.random` so a whole run replays from one number. |
-| `core/typeGen.ts` | The third generator (after the mock and invalid-value visitors): a seeded generator of random types across the WIDEST space (classes, functions, symbols, index sigs, labeled tuples, native builtins, intersections, circular interfaces, any/unknown/never/void, format leaves) + named decls + a renderer to `.ts`. |
+| `core/typeGen.ts` | The third generator (after the mock and invalid-value visitors): seeded random types across the WIDEST space (classes, functions, symbols, index sigs, labeled tuples, native builtins, intersections, circular interfaces, any/unknown/never/void, format leaves) + named decls + a renderer to `.ts`. |
 | `core/runTypeGen.ts` | Seeded generator of `RunType` graphs directly, for the offline lanes that need a schema without compiling a type. |
 | `core/runTypeNodes.ts` | RunType node helpers the oracles share: `unwrap`, `isRestMember`, `isOpaqueValueType`, `hasIndexSignature`, `FUNCTION_LIKE_KINDS`. |
 | `core/soakBudget.ts` | `laneBudget` (a lane's round count or soak wall clock), the soak clock that never starts an iteration the remaining budget cannot pay for, and each budgeted test's vitest timeout. |
@@ -319,8 +319,8 @@ spec, which is work still owed rather than a parking space.
 ## Phase 2 — random TypeScript type generation (implemented)
 
 Phase 1 fuzzes _values_ against a fixed set of types. Phase 2 fuzzes the _types_
-themselves: it generates random but valid TypeScript source (the third generator,
-after the mock and invalid-value visitors: type declarations + `createX<T>()` call sites), runs the whole pipeline
+themselves: it generates random but valid TypeScript source (type declarations + `createX<T>()` call
+sites) with the third generator, runs the whole pipeline
 (Go resolver → plugin → runtime), and checks both the resolver/emit behaviour
 and the same value oracles, catching resolver/emitter bugs hand-written fixtures
 miss.
