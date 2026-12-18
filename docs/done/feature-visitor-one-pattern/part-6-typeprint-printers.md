@@ -17,7 +17,7 @@ created: 2026-12-17
 five printers that all change the same way, one small walk and two one-node helpers, all in Go, no wire or API
 change.
 
-Final size: `complex`, as planned: one Go PR, the abstraction replaced, net product lines −321.
+Final size: `complex`, as planned: one Go PR, the abstraction replaced, net product lines −323.
 
 ## Goal
 
@@ -712,7 +712,7 @@ Built as planned, step by step; every byte gate empty on both tsconfigs, the rec
   folds say "the clone / compact wire printer".
 - The compact printer's refused case carries one comment ("the last five" collapse in the serializer): it had no
   comment on its method kinds before.
-- Product lines (non-test Go under `ts-go-runtypes/pkg`): +651 / −972, net −321.
+- Product lines (non-test Go under `ts-go-runtypes/pkg`): +649 / −972, net −323.
 - Breaks on purpose seen failing: `KindTemplateLiteral` dropped from `dataOnlyPrinter` and `KindRegexp` from the
   compact printer panic their row tests; `recordAliasCycleVisitor`'s `KindUnion` answering `false` fails
   `TestChain_RecursiveIndexPrintsTheLiteralSpelling`; `admitMember` keeping `KindIndexSignature` fails nothing, as
