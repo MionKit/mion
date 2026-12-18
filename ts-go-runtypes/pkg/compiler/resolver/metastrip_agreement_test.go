@@ -93,3 +93,36 @@ func TestMixedArmsSplitPerArm_Reflect(t *testing.T) {
 	}
 	assertMixedArms(t, reflect(mixedArms), func(typeText string) string { return reflect(typeText).ID })
 }
+
+// typeMetaRows: the cache keeps type metadata only on a primitive or literal base; an object, class or array base
+// merges the object into an object literal with none.
+var typeMetaRows = []struct {
+	typeText, value string
+	hasMeta         bool
+}{
+	{"string & {x?: number}", "'s'", true},
+	{"'a' & {x?: number}", "'a'", true},
+	{"number & {unit?: ['kg']}", "1", true},
+	{"{a: number} & {x?: number}", "{a: 1}", false},
+	{"{a: number} & {b: string}", "{a: 1, b: ''}", false},
+	{"Date & {x?: number}", "new Date()", false},
+	{"string[] & {x?: number}", "['a']", false},
+}
+
+func TestTypeMetaOnlyOnPrimitiveBases_Static(t *testing.T) {
+	for _, row := range typeMetaRows {
+		_, node := resolveInline(t, agreementHeader+"getRunTypeId<"+row.typeText+">();\n")
+		if got := len(node.TypeMeta) > 0; got != row.hasMeta {
+			t.Errorf("%s: type metadata %v, want %v", row.typeText, got, row.hasMeta)
+		}
+	}
+}
+
+func TestTypeMetaOnlyOnPrimitiveBases_Reflect(t *testing.T) {
+	for _, row := range typeMetaRows {
+		_, node := resolveInline(t, agreementHeader+"const value: "+row.typeText+" = "+row.value+";\ngetRunTypeId(value);\n")
+		if got := len(node.TypeMeta) > 0; got != row.hasMeta {
+			t.Errorf("%s: type metadata %v, want %v", row.typeText, got, row.hasMeta)
+		}
+	}
+}
