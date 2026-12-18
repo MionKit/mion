@@ -105,6 +105,8 @@ func TestStrip_LeavesGenericDefinitionsObjectMergesValuesAndImports(t *testing.T
 		"const email = TF.email();\nconst text = 'TF.Email';\n",
 		"import type {Email} from '@mionjs/run-types/formats';\nexport type {Email};\n",
 		"type F<B extends readonly unknown[], P> = TF.FormattedArray<B, {minItems: 1}>;\n",
+		// {x?} is metadata on the string arm but a real merge on the object arm.
+		"type V = (string | {a: number}) & {x?: number};\nconst v: V = {a: 1, x: 2};\n",
 	}
 	for _, source := range kept {
 		assertStrip(t, source, source)
