@@ -246,19 +246,24 @@ func greatestCommonDivisor(left, right int64) int64 {
 	return left
 }
 
-// IsFormatSentinelPropName keeps the brand sentinels out of the merged property walks: once the collapse
-// lifts a structural brand (`unknown[] & {__rtFormatName?: …}`) onto node.FormatAnnotation / the id's
-// format key, they must not surface as real members.
-func IsFormatSentinelPropName(name string) bool {
-	return isSentinelProp(name, formatNameProp) || isSentinelProp(name, formatParamsProp) || isSentinelProp(name, formatBrandProp)
+// sentinelProps lists every run-types metadata key. A symbol key never carries data, so one match marks metadata.
+var sentinelProps = [...]string{
+	// Format: name + params lift onto node.FormatAnnotation / the id's format key; the brand is TS-only.
+	formatNameProp, formatParamsProp, formatBrandProp,
+	// Checks: lifted onto the contains / patternProperties / propertyNames slots.
+	containsChildProp, patternPropsProp, propNamesProp,
+	// Tuple labels: lifted onto the tuple members / the id's per-element fold.
+	tupleLabelsProp,
 }
 
-// IsContainsSentinelPropName is the contains twin for the property walks; the patternProperties /
-// propertyNames sentinels ride the same skip. A merged property walk over a sentinel'd intersection
-// surfaces the sentinel as a prop, and it must never become a real member or an id contribution.
-func IsContainsSentinelPropName(name string) bool {
-	return isSentinelProp(name, containsChildProp) || isSentinelProp(name, patternPropsProp) ||
-		isSentinelProp(name, propNamesProp)
+// IsSentinelPropName reports a run-types metadata key. The collapse lifts it, so it never surfaces as a member.
+func IsSentinelPropName(name string) bool {
+	for _, base := range sentinelProps {
+		if isSentinelProp(name, base) {
+			return true
+		}
+	}
+	return false
 }
 
 // PatternPropSpec is one decoded patternProperties entry (see
@@ -349,12 +354,6 @@ func TupleLabelsFromMember(typeChecker *checker.Checker, tsType *checker.Type) (
 		labels = append(labels, label)
 	}
 	return labels, true
-}
-
-// IsLabelsSentinelPropName is the labeled-tuple twin for the property walks: once the collapse lifts the
-// labels onto the tuple members / the id's per-element fold, the sentinel must not surface as a member.
-func IsLabelsSentinelPropName(name string) bool {
-	return isSentinelProp(name, tupleLabelsProp)
 }
 
 // SplitLabeledTupleIntersection detects the labeled-tuple carrier on a PARAMETER type — an intersection of

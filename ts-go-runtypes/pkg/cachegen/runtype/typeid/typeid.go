@@ -589,8 +589,7 @@ func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string
 	for _, propertySymbol := range properties {
 		// Sentinels fold in as a format key / slot fold, never as members.
 		// Mirrors serialize.go's projectMembersInto skip, which also matches the late-bound `unique symbol` spelling.
-		if IsFormatSentinelPropName(propertySymbol.Name) ||
-			IsContainsSentinelPropName(propertySymbol.Name) || IsLabelsSentinelPropName(propertySymbol.Name) {
+		if IsSentinelPropName(propertySymbol.Name) {
 			continue
 		}
 		// Twin of the projection skip: a `#name` field folds in once, as the class's privateFieldsBit.

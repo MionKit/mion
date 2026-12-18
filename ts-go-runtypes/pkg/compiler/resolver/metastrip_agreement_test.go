@@ -51,6 +51,33 @@ func TestStripAgreesWithTheCollapse_Reflect(t *testing.T) {
 	}
 }
 
+// flattenedBrandRows: a mapped type over a branded object keeps its data and shows no sentinel, so it shares the
+// unbranded twin's id.
+var flattenedBrandRows = [][2]string{
+	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>>", "Readonly<{id: string}>"},
+	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>>", "Partial<{id: string}>"},
+}
+
+func TestFlattenedBrandedObjectKeepsItsData_Static(t *testing.T) {
+	for _, row := range flattenedBrandRows {
+		_, node := resolveInline(t, agreementHeader+"getRunTypeId<"+row[0]+">();\n")
+		_, twin := resolveInline(t, agreementHeader+"getRunTypeId<"+row[1]+">();\n")
+		if node.Kind != reflection.KindObjectLiteral || node.ID != twin.ID {
+			t.Errorf("%s: kind %d id %s, want the object literal of %s (id %s)", row[0], node.Kind, node.ID, row[1], twin.ID)
+		}
+	}
+}
+
+func TestFlattenedBrandedObjectKeepsItsData_Reflect(t *testing.T) {
+	for _, row := range flattenedBrandRows {
+		_, node := resolveInline(t, agreementHeader+"const value: "+row[0]+" = {id: 'a'};\ngetRunTypeId(value);\n")
+		_, twin := resolveInline(t, agreementHeader+"const value: "+row[1]+" = {id: 'a'};\ngetRunTypeId(value);\n")
+		if node.Kind != reflection.KindObjectLiteral || node.ID != twin.ID {
+			t.Errorf("%s: kind %d id %s, want the object literal of %s (id %s)", row[0], node.Kind, node.ID, row[1], twin.ID)
+		}
+	}
+}
+
 // typeMetaRows: the cache keeps type metadata only on a primitive or literal base; an object, class or array base
 // merges the object into an object literal with none.
 var typeMetaRows = []struct {

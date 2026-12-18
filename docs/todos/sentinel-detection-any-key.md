@@ -60,3 +60,16 @@ Docs: none, because this changes no behavior and no public name.
 
 - The metadata split reads "any sentinel, then remove the sentinels", with the tests above passing.
 - The simplify-comments pass ran on every touched source file, committed on its own.
+
+## Plan: any-key detection (approved 2026-12-18)
+
+- Only the scriptc strip calls `typeid.SplitMetadata`. The two collapse passes classify members themselves and
+  share only the per-property sentinel skip (`memberIDs` in typeid.go, `projectMembersInto` in serialize.go).
+- formats.go: one `IsSentinelPropName` over one list of the seven sentinel bases, grouped by family. The three
+  family checks (format, contains, labels) go away; every caller moves to the one check.
+- metadata_split.go: `carriesSentinel` (any key matches) and `sentinelProps` (which ones). A member is metadata
+  when it carries a sentinel and nothing is left once they are removed.
+- Tests: `Readonly<Row>` / `Partial<Row>` rows (Row = `{id: string}` & a brand-only member) in the shared strip
+  rows, plus a resolver test that they keep `id` and show no sentinel member, both `getRunTypeId` call shapes.
+- Byte-identity: `mion compile` over packages/run-types (js and scriptc targets, pattern samples off) on main
+  and on the branch, diffed.
