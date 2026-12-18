@@ -14,8 +14,9 @@ Small: one strict-lane test plus the test fixtures typed with a tuple-param bran
 
 ## Intent
 
-Generated `T_<id>` modules already print plain types under scriptc (no format brand, no user metadata), so
-generated code never holds a brand scriptc 0.5.1 cannot compile. Test code still does. A typed `TF.Email` value in a
+Generated `T_<id>` modules print plain types on every target (no format brand, no user metadata), a mion rule
+with no link to the scriptc registry, so generated code never holds a brand scriptc 0.5.1 cannot compile, and
+marking bug 2 fixed changes no generated type. Test code still holds brands. A typed `TF.Email` value in a
 test's own code fails the strict build: `const email: TF.Email = ...` gives SC2006 on `Email<{}>`,
 `TF.Email[]` gives SC2009, and so does every factory type over it (`JsonEncoderFn<Email<{}>>`,
 `TypedValidateFn<Email<{}>>`, `JsonParseFn<Email<{}>[], ...>`). This is scriptc bug 2

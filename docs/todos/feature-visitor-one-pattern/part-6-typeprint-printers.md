@@ -57,17 +57,16 @@ The five printers, each asserting `var _ typeprint.Generator`:
 | -------------------- | ----------------------------- | ------ | ------------------------------------------ |
 | `sourceTypeGen`      | `convert/sourcegen.go`        | `:8`   | `mion convert` type target, builder escape |
 | `declGen`            | `convert/declgen.go`          | `:8`   | api-types declarations                     |
-| `dataOnlyGen`        | `convert/dataonlygen.go`      | `:8`   | `T_<id>` modules (`DataOnly<T>`), bare too |
+| `dataOnlyGen`        | `convert/dataonlygen.go`      | `:8`   | `T_<id>` modules (`DataOnly<T>`), plain    |
 | `CloneWireTypeGen`   | `tf/json_wire_type.go`        | `:19`  | `W_<id>` modules                           |
 | `CompactWireTypeGen` | `tf/json_compact_wire_type.go`| `:18`  | `C_<id>` modules                           |
 
 - The three `convert` printers are built in `convert/generators.go:14-16` and held as `outputGen`
   (`convert/print.go:663-667`: `typeprint.Generator` plus `shape`).
-- Bare printing is already an option field: `dataOnlyGen` reads `g.ctx.bare` in its `Format` hook
-  (`dataonlygen.go:11`) and `Meta` hook (`:171`), and `collectionSpelling` reads `ctx.bare`
-  (`convert/printtype.go:237`, reached from the array and class cases). Set at `convert/printdecl.go:148` from
-  `NewTypeModulePrinter(resolve, bare)` (`:444`), whose caller passes `Profile.BareTypeModules()`
-  (`compiler/resolver/typemodules.go:75`): on for `--target scriptc` only.
+- `dataOnlyGen` prints plain always, with no option: its `Format` hook spells no brand, its `Meta` hook returns the
+  base, and its array, object and class cases skip the `TF.Formatted*` wrapper (they call `typeprint.ArrayText`,
+  `typeprint.ObjectText` and `nativeClassBase`, not the wrapping `typedArrayText` / `typedObjectText` /
+  `nativeClassText` the other two `convert` printers call).
 - The wire printers build their own `EmitContext{walker: &Walker{FixedTuples, derefFn}}`
   (`tf/json_wire_type.go:22-36`) and read the encoders' layout calls (`wireUnionOf`, `collectCompactDeclaredSlots`,
   `wireTupleSlotOf`, `holdsUndefined`, `keyMayBeMissing`, `wireCompactKeyed`, `wireIndexSkipped`, `wireShapeOf`).
@@ -112,8 +111,8 @@ reads `reflection.ValueNonData` (part 1's visitor, public entry unchanged).
   part 4 (owner: "Split now").
 - Owner decision, umbrella "Owner decisions": "Bare printing is an option field, not its own printer." Asked as:
   the visitor rule says a variant is an option read inside a case, the naming rework says bare should become its
-  own printer, which wins? Answer: option field. The umbrella rule: "A variant of the same output (strict, bare,
-  fixed tuples) is an option field read inside a `case`."
+  own printer, which wins? Answer: option field. The subject went away since: `T_<id>` modules print plain always,
+  one form, so there is no variant and no option.
 - Other owner decisions this part applies: kinds with the same answer share one `case` line; a front-door
   pre-answer may run before the switch; every check walk that can cycle enters through `reflection.CheckWalk`
   (umbrella follow-up F2, plan review 2026-12-18).
@@ -143,8 +142,8 @@ reads `reflection.ValueNonData` (part 1's visitor, public entry unchanged).
 - **Trivial kinds inline, the rest named.** A kind method that returns a constant or makes one call becomes that
   line in its `case`; a body of several statements becomes a named method `print<Kind>`; kinds with the same
   answer share a case. `shape` and the four hooks stay methods.
-- **`ctx.bare` stays where it is**: read in the `Format` / `Meta` hooks and `collectionSpelling`, never a second
-  printer (owner decision). No `case` reads it today, and none needs to.
+- **`dataOnlyGen` stays plain with no option**: its `Format` / `Meta` hooks keep answering no brand and the base,
+  and its array, object and class cases keep calling the unwrapped helpers.
 - **Test fakes become a visitor too.** `namingGen` (`typeprint_test.go:236-327`) answers each kind with its name:
   its `PrintVisitor` is one switch over all 36 kinds, so it follows the rule like the real printers. `memberGen`
   (`:329-344`) goes: `namingGen` gets an option field `onProperty func(*Walk, *RunType) (string, error)` read in
@@ -158,7 +157,7 @@ reads `reflection.ValueNonData` (part 1's visitor, public entry unchanged).
   compile.
 - **Closures become methods**: the contract test that follows labels function declarations, so the record-alias
   walk becomes a small state struct with a front-door method and a visitor method.
-- **Rejected:** a bare printer of its own (owner decision); keeping the compile-time length pin (no table is
+- **Rejected:** keeping the compile-time length pin (no table is
   left; the two printer row tests catch a new kind instead, see Tests); a `default` in any `PrintVisitor`.
 
 No question left open for the owner.
@@ -180,11 +179,9 @@ Preconditions: parts 1 to 5b of this umbrella have merged, and the type naming r
     hooks, so "four hooks" becomes the real count. Hooks stay hooks; nothing per kind moves into them.
   - A wire option to print children with value names (for the `W_ = T_` equality): an option field read in the
     `Reference` hook, never a new printer.
-  - **Bare.** The rework keeps bare printing one option field, set from one place (owner decision, in its spec
-    too). Follow the name it landed under (`ctx.bare` today) in every step below.
-  - `convert/printdecl.go` (`NewTypeModulePrinter` `:444`, `TypeModuleText`, the `bare` field `:77`),
+  - `convert/printdecl.go` (`NewTypeModulePrinter`, `TypeModuleText`),
     `compiler/resolver/typemodules.go:73-80` (the printers' constructors) and
-    `convert/print_coverage_test.go:286-287` (`NewTypeModulePrinter(..., bare)`).
+    `convert/print_coverage_test.go:286` (`NewTypeModulePrinter(...)`).
   - Its review-time proof test (placeholder path kept in a test only) must be gone; if it is not, ask.
   - Every `file:line` in `typeprint/`, `convert/*gen.go`, `convert/print.go`, `tf/json_*wire_type*.go`.
 - **Part 1** rewrote the visitor rule in `ts-go-runtypes/AGENTS.md` and removed its `typeprint.Generator` line:
@@ -264,7 +261,7 @@ deleted method before deleting it.
   (`:78-81`) → `return withErr(g.ctx.declarations.enumRef(n))`. Same shared cases.
 - `dataOnlyGen` (`convert/dataonlygen.go`): `printLiteral` (`:70-75`, a symbol widens to `symbol`), `printClass`
   (`:93-101`). Shared: `Property` + `PropertySignature`; `Method`, `MethodSignature`, `CallSignature` and the
-  five refused kinds → `typeprint.Unsupported(n)` in one case. `Format` / `Meta` keep their `g.ctx.bare` reads.
+  five refused kinds → `typeprint.Unsupported(n)` in one case. `Format` / `Meta` stay plain.
 - `CloneWireTypeGen` (`tf/json_wire_type.go`): `printClass` (`:194-199`), `printUnion` (`:241-250`). Shared:
   `Symbol`, `Regexp`, `Promise`, `Function` → `return nonDataWire, nil` (delete the `nonData` method `:476`);
   `Void`, `Null`, `Undefined` → `"null"`; `String`, `BigInt` → `"string"` (keep "a bigint travels as its digits"
@@ -277,7 +274,7 @@ deleted method before deleting it.
 Sketch of a folded printer:
 
 ```go
-// PrintVisitor spells n's kind as DataOnly<T>; bare is an option the Format and Meta hooks read.
+// PrintVisitor spells n's kind as plain DataOnly<T>: no brand, no metadata.
 func (g *dataOnlyGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindString:
@@ -375,8 +372,8 @@ The umbrella's gate plus one run. Build base (`origin/main` at the branch point)
 
 1. `<bin> compile --tsconfig tsconfig.json --emit-mode ts --pattern-sample-count 0 --gen-dir <dir>`;
 2. the same with `--tsconfig tsconfig.fixedTuples.json` (the wire printers read fixed tuples);
-3. `<bin> compile --tsconfig tsconfig.json --target scriptc --pattern-sample-count 0 --gen-dir <dir>`: the only run
-   that prints the bare `T_` modules (`Profile.BareTypeModules()`). The scriptc preset sets emit mode `ts` and fixed
+3. `<bin> compile --tsconfig tsconfig.json --target scriptc --pattern-sample-count 0 --gen-dir <dir>`: the scriptc
+   workarounds in the code families. The scriptc preset sets emit mode `ts` and fixed
    tuples; with no scriptc entry it builds no native binary (`cli/cli.go:267`). If base fails this run, say so in
    the PR and keep runs 1 and 2.
 
@@ -460,7 +457,7 @@ keeps running in the Go suite).
 - The rule docs and the `reflection` tables (`ValueNonData`, which `IsNonDataArm` reads): part 1. `CheckWalk`, the
   check walks and the classifiers the wire printers call (`wireShapeOf`, ...): part 2. Code families,
   `EmitContext` / `Walker`, emitter options, typed-wire walks: parts 3a-3c. TS walks: parts 5a, 5b.
-- Placeholders, `DeclRef`, `addTypeModules`, how a printer records its children, and the bare spelling itself: the
+- Placeholders, `DeclRef`, `addTypeModules`, how a printer records its children, and the plain spelling itself: the
   type naming rework. This part moves its result, it changes none of it.
 - `//mion:visitor` labels, the contract test, new row tests: the visitor contract test feature.
 - The switches listed in Problem under "Switches that stay as they are": they stay.
@@ -470,7 +467,7 @@ keeps running in the Go suite).
 - `typeprint` has no `Generator`, `arm`, `arms`, length pins or `refuseKind`; `Printer` is the hooks plus
   `PrintVisitor`; `dispatch` keeps its range guard; `Walk.Printer` replaces `Walk.Gen`.
 - Each of the five printers has one `PrintVisitor`: one `switch` naming all 36 kinds, same-answer kinds on one
-  `case` line, no `default`, `panic("unreachable")` after it, no kind methods left; bare stays an option field.
+  `case` line, no `default`, `panic("unreachable")` after it, no kind methods left; `dataOnlyGen` stays plain with no option.
 - `recordAliasCycleVisitor` is one `switch` over every kind plus `KindRef`, entered through `reflection.CheckWalk`; no
   closure walk left in `typeprint`.
 - `TestPrinters_PrintOrRefuseEachKind` and `TestWireTypeGens_PrintsOrRefusesEachKind` loop every kind below
