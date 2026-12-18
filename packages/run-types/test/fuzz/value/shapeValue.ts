@@ -147,7 +147,15 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
     case 'symbol':
     case 'promise':
     case 'never':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
       return undefined;
+    default: {
+      shape satisfies never;
+      return undefined;
+    }
   }
 }
 
@@ -201,12 +209,25 @@ function intersectionValue(members: TypeShape[], ctx: ValueCtx): unknown {
 function refValue(name: string, ctx: ValueCtx): unknown {
   const decl = ctx.decls.get(name);
   if (!decl) return undefined;
-  if (decl.kind === 'enum') {
-    const member = pick(decl.members);
-    const index = decl.members.indexOf(member);
-    return member.value !== undefined ? member.value : index; // auto-numbered === declaration index
+  switch (decl.kind) {
+    case 'enum': {
+      const member = pick(decl.members);
+      const index = decl.members.indexOf(member);
+      return member.value !== undefined ? member.value : index; // auto-numbered === declaration index
+    }
+    case 'type':
+      return valueOf(decl.shape, ctx);
+    case 'interface':
+    case 'class':
+      return objectRefValue(decl.props, ctx);
+    default: {
+      decl satisfies never;
+      return undefined;
+    }
   }
-  if (decl.kind === 'type') return valueOf(decl.shape, ctx);
+}
+
+function objectRefValue(props: PropShape[], ctx: ValueCtx): unknown {
   // interface OR class — the same path. A user class is matched STRUCTURALLY
   // (data properties; methods skipped), so a plain object of the right shape
   // is a conforming value, which is also exactly what the product's own mock
@@ -218,10 +239,10 @@ function refValue(name: string, ctx: ValueCtx): unknown {
   // expansion) and flag the truncation.
   if (ctx.budget <= 0) {
     ctx.floored.hit = true;
-    return minimalObject(decl.props, ctx);
+    return minimalObject(props, ctx);
   }
   // A declared interface carries no index signature, so no index key set.
-  return objectValue(decl.props, undefined, undefined, {...ctx, budget: ctx.budget - 1});
+  return objectValue(props, undefined, undefined, {...ctx, budget: ctx.budget - 1});
 }
 
 // At the recursion floor: required serialisable props get a TERMINAL value
@@ -278,8 +299,21 @@ function floorValue(shape: TypeShape): unknown {
       return shape.elems.slice(0, shape.optionalFrom).map(floorValue);
     case 'union':
       return floorValue(shape.members[0]);
-    default:
-      return undefined; // undefined / void / function / symbol / promise / never
+    case 'undefined':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+      return undefined;
+    default: {
+      shape satisfies never;
+      return undefined;
+    }
   }
 }
 
@@ -295,8 +329,6 @@ function floorValue(shape: TypeShape): unknown {
 // class is NOT ambiguous: it is matched structurally, so it rides the same
 // path as an interface. Object properties that the validator DROPS (methods / function-typed
 // props, a build-time Warning) are fine — value-gen omits them too.
-
-const SAFE_LEAF = new Set(['number', 'string', 'boolean', 'bigint', 'null', 'undefined', 'date', 'url', 'literal']);
 
 /** A query, a fragment, credentials, a non-ASCII host and non-http schemes: the parts an href round trip must keep. **/
 const URL_SAMPLES = [
@@ -320,8 +352,17 @@ export function valueOracleSafe(gen: GeneratedType): boolean {
 }
 
 function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): boolean {
-  if (SAFE_LEAF.has(shape.kind)) return true;
   switch (shape.kind) {
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'literal':
+      return true;
     case 'any':
     case 'unknown':
     case 'symbol':
@@ -329,6 +370,11 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
     case 'promise':
     case 'never':
     case 'void':
+    case 'regexp':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
       return false;
     case 'array':
     case 'set':
@@ -354,15 +400,27 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
       if (seen.has(shape.name)) return false; // recursion is excluded upstream; be conservative
       const decl = decls.get(shape.name);
       if (!decl) return false;
-      if (decl.kind === 'enum') return true;
       const next = new Set(seen).add(shape.name);
-      if (decl.kind === 'type') return safe(decl.shape, decls, next);
-      // interface OR class — a class validates structurally, so its generated
-      // value is as faithful as an interface's (see refValue).
-      return decl.props.every((p) => isDroppableProp(p) || safe(p.shape, decls, next));
+      switch (decl.kind) {
+        case 'enum':
+          return true;
+        case 'type':
+          return safe(decl.shape, decls, next);
+        // a class validates structurally, so its generated value is as faithful as an interface's (see refValue)
+        case 'interface':
+        case 'class':
+          return decl.props.every((p) => isDroppableProp(p) || safe(p.shape, decls, next));
+        default: {
+          decl satisfies never;
+          return false;
+        }
+      }
+    }
+    default: {
+      shape satisfies never;
+      return false;
     }
   }
-  return false; // unreachable — leaf kinds returned above; keeps the switch total
 }
 
 // =============================================================================
@@ -373,9 +431,10 @@ function disjointValue(shape: TypeShape): unknown {
   // Format leaves: corrupt by violating the BASE kind — a same-kind junk
   // value could still satisfy the brand (`'__invalid__'` has length ≥ 3), so
   // only the cross-kind replacement is provably rejected.
-  const formatChild = shape.kind === 'format' ? shape : null;
-  if (formatChild) return FORMAT_LEAVES[formatChild.name].family === 'string' ? 1234567 : '__invalid__';
-  const acceptsString = shape.kind === 'string' || (shape.kind === 'literal' && typeof shape.value === 'string');
+  const acceptsString =
+    shape.kind === 'string' ||
+    (shape.kind === 'literal' && typeof shape.value === 'string') ||
+    (shape.kind === 'format' && FORMAT_LEAVES[shape.name].family === 'string');
   return acceptsString ? 1234567 : '__invalid__';
 }
 
@@ -408,11 +467,20 @@ function collectSites(
       const decl = decls.get(shape.name);
       if (!decl) return;
       out.push({shape, set});
-      if (decl.kind === 'enum') return;
-      if (decl.kind === 'type') return collectSites(decl.shape, value, set, decls, out);
-      if ((decl.kind === 'interface' || decl.kind === 'class') && value && typeof value === 'object')
-        collectObjectProps(decl.props, value as Record<string, unknown>, decls, out);
-      return;
+      switch (decl.kind) {
+        case 'enum':
+          return;
+        case 'type':
+          return collectSites(decl.shape, value, set, decls, out);
+        case 'interface':
+        case 'class':
+          if (value && typeof value === 'object') collectObjectProps(decl.props, value as Record<string, unknown>, decls, out);
+          return;
+        default: {
+          decl satisfies never;
+          return;
+        }
+      }
     }
     case 'object':
       out.push({shape, set});
@@ -431,10 +499,32 @@ function collectSites(
           if (item) collectSites(item, value[i], (r) => ((value as unknown[])[i] = r), decls, out);
         });
       return;
-    default:
-      // scalars, literal, date, regexp, map, set, record, intersection — the
-      // node itself is a corruptible position (replace with a disjoint value).
+    // the node itself is a corruptible position (replace with a disjoint value)
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'record':
+    case 'intersection':
+    case 'map':
+    case 'set':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
       out.push({shape, set});
+      return;
+    default: {
+      shape satisfies never;
+      out.push({shape, set});
+    }
   }
 }
 

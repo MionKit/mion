@@ -62,8 +62,23 @@ function conforms(shape: TypeShape, value: unknown, decls: Map<string, Decl>): b
       return FORMAT_LEAVES[shape.name].test(value); // predicate includes the base-kind check
     case 'ref':
       return refConforms(shape.name, value, decls);
-    default:
-      return true; // any/unknown/symbol/function/… aren't generated in safe types
+    // not generated in safe types
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+      return true;
+    default: {
+      shape satisfies never;
+      return true;
+    }
   }
 }
 
@@ -88,13 +103,21 @@ function objectConforms(
 function refConforms(name: string, value: unknown, decls: Map<string, Decl>): boolean {
   const decl = decls.get(name);
   if (!decl) return false;
-  if (decl.kind === 'enum') return decl.members.some((m, i) => value === (m.value !== undefined ? m.value : i));
-  if (decl.kind === 'type') return conforms(decl.shape, value, decls);
-  // interface OR class: a user class is matched structurally, so a plain object
-  // of the declared shape conforms. `props` is already the flattened list, so
-  // an inherited member is checked here like any other.
-  if (decl.kind === 'interface' || decl.kind === 'class') return objectConforms(decl.props, value, decls);
-  return false;
+  switch (decl.kind) {
+    case 'enum':
+      return decl.members.some((m, i) => value === (m.value !== undefined ? m.value : i));
+    case 'type':
+      return conforms(decl.shape, value, decls);
+    // A user class is matched structurally, so a plain object of the declared shape conforms. `props` is already
+    // the flattened list, so an inherited member is checked here like any other.
+    case 'interface':
+    case 'class':
+      return objectConforms(decl.props, value, decls);
+    default: {
+      decl satisfies never;
+      return false;
+    }
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
