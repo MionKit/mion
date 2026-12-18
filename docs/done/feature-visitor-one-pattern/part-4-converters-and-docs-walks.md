@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -17,6 +18,9 @@ Part 4 of the `feature-visitor-one-pattern` umbrella (`feature.md` in this folde
 visitor shape, three one-node helpers listing every kind, two new helper types (`drizzleGraph`, `eagerTupleWalk`), and one bug fix
 (a recursive literal in a drizzle table type runs the process out of memory) that adds a refusal. Generated output
 stays byte-identical.
+
+Final: `complex`, kept. Shipped with a second fix (a missing `references` actions slot panicked) and product
+code net +104 against a +90 target: `KindLabel` as a switch costs +44.
 
 ## Problem
 

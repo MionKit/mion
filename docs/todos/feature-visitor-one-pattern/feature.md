@@ -75,7 +75,8 @@ Sizes and any further split are set when each part is planned (`complex` at most
 3c. Typed-wire parse and restore become their own visitors. `complex`, done (#827),
     [part-3c](../../done/feature-visitor-one-pattern/part-3c-typed-wire-visitors.md)
 4. `convert` builders, `schemadoc`, `jsonsize`, drizzle walks, the eager tuple slot walk (none need the type naming
-   rework). `complex`, open, [part-4](part-4-converters-and-docs-walks.md)
+   rework). `complex`, done (#830),
+   [part-4](../../done/feature-visitor-one-pattern/part-4-converters-and-docs-walks.md)
 5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, open,
     [part-5a](part-5a-shipped-ts-walks.md)
 5b. TS fuzz and test oracles, copied helpers. `medium`, open, [part-5b](part-5b-ts-fuzz-oracles.md)
