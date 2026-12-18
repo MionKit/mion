@@ -80,15 +80,15 @@ Sizes and any further split are set when each part is planned (`complex` at most
 5a. Shipped TS walks (run-types mocking, core, drizzle-orm) and the guide example. `complex`, done (#832),
     [part-5a](../../done/feature-visitor-one-pattern/part-5a-shipped-ts-walks.md)
 5b. TS fuzz and test oracles, copied helpers. `medium`, done (#834), [part-5b](../../done/feature-visitor-one-pattern/part-5b-ts-fuzz-oracles.md)
-6. `typeprint` printers: the `Generator` becomes one `PrintVisitor` per printer. `complex`, blocked on the type
-   naming rework, [part-6](part-6-typeprint-printers.md)
+6. `typeprint` printers: the `Generator` becomes one `PrintVisitor` per printer, planned on the printers as they
+   are on main. `complex`, ready, [part-6](part-6-typeprint-printers.md)
 
 ## Follow-ups
 
 Own todos the owner asked for while planning, outside this feature. Each is built in the queue, after the part it
 waits for and after any later part that edits the same files:
 
-`1 → 2 → 3a → 3b → 3c → F1 → 4 → F2 → 5a → 5b → F3 → F4 → 6`
+`1 → 2 → 3a → 3b → 3c → F1 → 4 → F2 → 5a → 5b → F3 → F4 → 6 → F5`
 
 - F1. Family short-name checks onto `FamilyOptions`: done (#829),
   [visitor-family-tag-checks](../../done/visitor-family-tag-checks.md).
@@ -97,6 +97,8 @@ waits for and after any later part that edits the same files:
 - F3. Fuzz type generator `shape.kind` switches: done (#836),
   [visitor-fuzz-shape-walks](../../done/visitor-fuzz-shape-walks.md).
 - F4. TS visitors throw on an unknown kind at run time: `visitor-ts-default-throw.md`. Waits for 5b.
+- F5. Refresh the todos that name the old printer shape (`typeprint.Generator`, `...Gen` printers, per-kind
+  methods, `arms`): `visitor-refresh-types-todos.md`. Waits for 6.
 
 ## Direction
 
@@ -154,6 +156,9 @@ Each part's todo holds its plan. Shared by every part:
 - Family short-name checks (`w.FamilyTag == "pjs"`) are not part of 3b: their own guidelines todo.
 - Switches over the fuzz type generator's own `shape.kind` are not part of this feature: their own guidelines todo.
 - Part 6 renames the five `...Gen` printer types to `...Printer` in one rename-only commit.
+- Part 6 plans on the printers as they are on main, no wait for the type naming rework (2026-12-18): "refactor
+  those to the visitor switch pattern in their current state, no need to wait for any more types updates. we will
+  reupdate any types todos after." F5 is that update.
 - Part 5a converts core's `getHeaderNamesFromRunType` (public name kept, calls an internal `headerNamesVisitor`).
 - A part may add an `..._EveryKindHasARow` test for a switch it touches only if it surfaces nothing new; an issue it
   surfaces that the refactor did not cause: drop the test, report it, the visitor contract test todo owns it.
@@ -162,8 +167,8 @@ Each part's todo holds its plan. Shared by every part:
 
 - The planned generated-code node tree rewrites case bodies in place. With a switch, no dispatch change is
   needed for it. Parts 3a-3c and 6 touch the same lines: the orchestrator sets the order.
-- Part 6 changes `typeprint`: start it once the type naming rework in `typeprint` / `resolver/typemodules.go` /
-  `tsmark.go` has merged.
+- Part 6 changes `typeprint` before the type naming rework (owner decision above); the rework then plans on part
+  6's `Printer` + `PrintVisitor` shape.
 
 ### Every part
 

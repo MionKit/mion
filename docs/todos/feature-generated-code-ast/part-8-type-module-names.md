@@ -63,6 +63,8 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
 - **Proof**: while in review, keep the placeholder path in a test only and assert both paths print the same modules
   with the same import lists. Delete it before merge.
 - Work unifying the visitor pattern across `typeprint.Generator` overlaps here: align with it first.
+- Part 6 of the visitor one-pattern feature replaces `typeprint.Generator` with `typeprint.Printer` (the four hooks
+  plus one `PrintVisitor` switch per printer) before this part: plan on that shape.
 
 ## Out of scope
 
