@@ -42,8 +42,7 @@ func isMetadataBase(typeChecker *checker.Checker, member *checker.Type) bool {
 		checker.Checker_isArrayOrTupleType(typeChecker, member)
 }
 
-// isSentinelMember reports an object carrying a run-types sentinel and nothing else once the sentinels are removed.
-// A mapped type over a branded object (`Readonly<Row>`) flattens data and sentinels into one object: it stays kept.
+// isSentinelMember reports an object of run-types sentinels only; a mapped `Readonly<Row>` mixing in data stays kept.
 func isSentinelMember(typeChecker *checker.Checker, member *checker.Type) bool {
 	if member.Flags()&checker.TypeFlagsObject == 0 {
 		return false
@@ -52,18 +51,15 @@ func isSentinelMember(typeChecker *checker.Checker, member *checker.Type) bool {
 	return carriesSentinel(properties) && !hasData(properties)
 }
 
-// HasDataProperties reports an object with a property that is no run-types sentinel. A mapped type over a branded
-// object (`Readonly<Row>`) carries both: the collapse lifts its brand and keeps its data.
+// HasDataProperties reports a non-sentinel property: a mapped `Readonly<Row>` of a branded Row lifts its brand, keeps data.
 func HasDataProperties(typeChecker *checker.Checker, member *checker.Type) bool {
 	return hasData(typeChecker.GetPropertiesOfType(member))
 }
 
-// carriesSentinel reports an object with any run-types sentinel key.
 func carriesSentinel(properties []*ast.Symbol) bool {
 	return slices.ContainsFunc(properties, func(property *ast.Symbol) bool { return IsSentinelPropName(property.Name) })
 }
 
-// hasData reports a property left once the run-types sentinels are removed.
 func hasData(properties []*ast.Symbol) bool {
 	return slices.ContainsFunc(properties, func(property *ast.Symbol) bool { return !IsSentinelPropName(property.Name) })
 }
