@@ -4,8 +4,6 @@
 package metastrip
 
 import (
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -28,7 +26,6 @@ type Stripper struct {
 	program    *compiler.Program
 	checker    *checker.Checker
 	aliasPlain map[*ast.Symbol]bool
-	problems   []error
 }
 
 // New returns a Stripper over the program the scan read.
@@ -37,13 +34,12 @@ func New(program *compiler.Program, typeChecker *checker.Checker) *Stripper {
 }
 
 // Replacements strips a file's type nodes in source order; a kept node stays in place, so the source map stays exact.
-func (stripper *Stripper) Replacements(sourceFile *ast.SourceFile, file string) ([]protocol.Replacement, error) {
-	stripper.problems = nil
+func (stripper *Stripper) Replacements(sourceFile *ast.SourceFile, file string) []protocol.Replacement {
 	edits := stripper.editsIn(sourceFile, sourceFile.AsNode())
 	for i := range edits {
 		edits[i].File = file
 	}
-	return edits, errors.Join(stripper.problems...)
+	return edits
 }
 
 // piece is one part of a rewritten type node: a descendant node kept in place, or single-line text.
@@ -169,7 +165,7 @@ func (stripper *Stripper) stripIntersection(node *ast.Node) ([]piece, bool) {
 			metadata[member] = true
 		}
 	}
-	// `(string | {a}) & {x?}`: x is metadata on the string arm, data on the object arm. No written edit means both.
+	// `(string | {a}) & {x?}`: x is metadata on the string arm, data on the object arm. Stays as written.
 	for _, arm := range arms {
 		for _, kept := range arm.kept {
 			if kept.Flags()&checker.TypeFlagsIntersection == 0 {
@@ -177,7 +173,6 @@ func (stripper *Stripper) stripIntersection(node *ast.Node) ([]piece, bool) {
 			}
 			for _, member := range kept.AsUnionOrIntersectionType().Types() {
 				if metadata[member] {
-					stripper.problems = append(stripper.problems, stripper.mixedArmsError(node))
 					return nil, false
 				}
 			}
@@ -194,17 +189,6 @@ func (stripper *Stripper) stripIntersection(node *ast.Node) ([]piece, bool) {
 		pieces = append(pieces, piece{node: constituent})
 	}
 	return pieces, len(pieces) > 0
-}
-
-// mixedArmsError names a type whose intersected object is metadata on a primitive or class arm and data on an
-// object arm.
-func (stripper *Stripper) mixedArmsError(node *ast.Node) error {
-	sourceFile := ast.GetSourceFileOfNode(node)
-	start := scanner.GetTokenPosOfNode(node, sourceFile, false)
-	line, character := scanner.GetECMALineAndUTF16CharacterOfPosition(sourceFile, start)
-	return fmt.Errorf("%s:%d:%d: scriptc cannot build `%s`: the object it intersects is metadata on one union arm and "+
-		"a property on an object arm; write the arms apart, e.g. `string | {a: number; x?: number}`",
-		sourceFile.FileName(), line+1, int(character)+1, sourceFile.Text()[start:node.End()])
 }
 
 // allMetadata reports a constituent made only of metadata members of the whole intersection.

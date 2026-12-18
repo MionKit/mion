@@ -250,10 +250,11 @@ Approved with changes on 2026-12-18. Differences from the design above, each dec
   strip cannot reach it. `email()` is `RunType<PresetFormat<'email', ...>>`, and its tuple-param brand still meets
   registry bug 2 when user code names that type. The strip does reach an indexed access or `typeof` on a package
   declaration (`LibUser['email']` becomes `string`).
-- **Mixed arms fail:** `(string | {a: number}) & {x?: number}` is metadata on the string arm and a property on the
-  object arm (TypeScript and the cache both split it per arm). No plain text says both without writing new object
-  text, so `mion compile` stops with the type's location and the split form. An object extended with `&` beside a
-  primitive (`string | ({a: number} & {x?: number})`) is its own arm and strips fine.
+- **Mixed arms stay as written:** `(string | {a: number}) & {x?: number}` is metadata on the string arm and a
+  property on the object arm (TypeScript and the cache both split it per arm). Unknown metadata there is left as
+  written; scriptc reports it if it cannot build it. Run-types marker brands (`InjectBatchId`) are known metadata
+  and strip from every arm. An object extended with `&` beside a primitive
+  (`string | ({a: number} & {x?: number})`) is its own arm and strips fine.
 - **Overlap:** a strip edit fully inside another rewrite (an override's pure function) is dropped; a partial overlap
   is an internal error.
 - **`#collection-brand` stays.** A value-first builder's type is inferred from the package, never written in user

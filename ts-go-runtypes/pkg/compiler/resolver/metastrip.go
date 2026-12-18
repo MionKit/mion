@@ -26,11 +26,7 @@ func (sess *Session) stripReplacements(files []string, others []protocol.Replace
 				sameFile = append(sameFile, other)
 			}
 		}
-		strips, err := stripper.Replacements(sourceFile, file)
-		if err != nil {
-			return nil, err
-		}
-		kept, err := uncoveredStrips(file, strips, sameFile)
+		kept, err := uncoveredStrips(file, stripper.Replacements(sourceFile, file), sameFile)
 		if err != nil {
 			return nil, err
 		}

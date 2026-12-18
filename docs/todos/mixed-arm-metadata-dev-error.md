@@ -26,10 +26,9 @@ created: 2026-12-18
   On the `string` arm `{x?}` is metadata (a string holds no `x`). On the object arm it is a real optional property.
 - Today the cache follows TypeScript silently: the arms resolve to the ids of `string & {x?: number}` (a string node
   carrying `x` as type metadata) and `{a: number; x?: number}` (an object literal). That is the behaviour to remove.
-- The scriptc metadata strip (`pkg/compiler/metastrip`, `mixedArmsError`) already stops `mion compile` on this type
-  for the scriptc target, with the location and the split form `string | {a: number; x?: number}`: keeping the
-  type as written fails scriptc's strict build (`SC2009: ... its arm 'string & { x?: number | undefined; }' does
-  not compile`), dropping `{x?}` loses the property.
+- The scriptc metadata strip (`pkg/compiler/metastrip`) leaves this node as written: it cannot say "metadata on
+  one arm, property on the other" in plain text. scriptc's strict build then fails on it (`SC2009: ... its arm
+  'string & { x?: number | undefined; }' does not compile`). Known run-types metadata is stripped from every arm.
 - Clean cases stay as they are, and `TestTypeMetaOnlyOnPrimitiveBases_*` (`pkg/compiler/resolver`) pins them for
   both marker shapes: primitive or literal + metadata keeps `TypeMeta`; object, class (`Date`) or array + object
   merges into one object literal with no `TypeMeta`.
@@ -75,8 +74,8 @@ created: 2026-12-18
    `Headline`/`Summary`/`Fix` naming the split form, `Example` + `NestedExample` (the type one object deeper).
    Emit through the walker so it reaches every site that names the type (`ctx.EmitDiagnosticSlot` /
    `walker.EmitDiagnostic`). The entry renders an always-throw, never a node with silent `TypeMeta`.
-3. **The strip's stop:** once the diagnostic fails `mion compile` on every such type, delete `mixedArmsError` and
-   its test; if the strip can still meet the type (a type no marker site reaches), keep it and say why in one line.
+3. **The strip leaves unknown mixed nodes as written** (`TestStrip_LeavesMixedArmsAsWritten`); the new dev error
+   is what reports them, on every target. No strip change needed.
 4. **Fuzz:** extend the type fuzz that already draws intersections (`pkg/compiler/metastrip/fuzz_test.go` or the
    run-types type fuzz) with the mixed shape, oracle: "this union is the error, every other drawn type is not".
 5. **Docs:** move the scriptc guide line on this type (`06.native-scriptc.md`, the tip under "Generated Typed
@@ -94,8 +93,8 @@ created: 2026-12-18
 ## Open for the owner
 
 - `(Date | {a: number}) & {x?: number}`: class and object arms only, so the rule allows it, and the cache merges
-  both into object literals. The scriptc strip today stops on it (it writes `Date` for `Date & {x?}` and keeps the
-  object arm's `x`). Decide whether the strip should accept it as `Date | {a: number; x?: number}`.
+  both into object literals. The scriptc strip today leaves it as written (it would write `Date` for `Date & {x?}`
+  and keep the object arm's `x`). Decide whether the strip should write it as `Date | {a: number; x?: number}`.
 
 ## Risks
 
