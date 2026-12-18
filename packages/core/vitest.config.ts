@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 export default defineConfig({
   resolve: {conditions: ['source']},
@@ -21,7 +22,7 @@ export default defineConfig({
     environment: 'node',
     include: ['test/**/*.spec.ts'],
     // teardown-only: removes the .mion genDir the runtypes transform writes during the run
-    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

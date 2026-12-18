@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 // The HTTP fuzz suite built with fixedTuples on, in its own program and genDir: its tuple lane sends the full forms.
 export default defineConfig({
@@ -18,6 +19,6 @@ export default defineConfig({
     environment: 'node',
     include: ['test/fuzz/security/httpFuzz.integration.test.ts'],
     provide: {fixedTuples: true},
-    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
   },
 });

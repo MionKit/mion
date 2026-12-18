@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 // vitest.config.ts's params wire suites built with fixedTuples on, in their own program and genDir.
 export default defineConfig({
@@ -24,6 +25,6 @@ export default defineConfig({
       'test/middlewares/syncRoutes.spec.ts',
     ],
     provide: {fixedTuples: true},
-    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
   },
 });

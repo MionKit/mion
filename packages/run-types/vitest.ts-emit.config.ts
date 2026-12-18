@@ -2,6 +2,7 @@ import {configDefaults, defineConfig} from 'vitest/config';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import runtypesPlugin from '@mionjs/devtools/runtypes/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const PACKAGE_ROOT = resolve(HERE);
@@ -75,6 +76,6 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 30000,
     setupFiles: ['./test/support/setup.ts'],
-    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
   },
 });

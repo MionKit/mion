@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 export default defineConfig({
   // Browser-first resolution (client runs in browser by default, but also supports Node/SSR)
@@ -29,7 +30,7 @@ export default defineConfig({
     // the bundled lane runs these under its own project (vitest.bundled.config.ts)
     exclude: ['test/bundled/**'],
     // The first entry runs the in-process test server; the second only removes the .mion genDir on teardown
-    globalSetup: ['./globalSetup.ts', '../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: ['./globalSetup.ts', genDirSweep()],
     // Run tests sequentially to avoid conflicts with shared server
     maxWorkers: 1,
     // First fetched call compiles the metadata lane's run-types on the spot (~5s on a slow host); later calls hit cache.

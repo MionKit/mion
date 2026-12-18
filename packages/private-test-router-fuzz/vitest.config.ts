@@ -1,6 +1,7 @@
 import {defineConfig} from 'vitest/config';
 import {resolve} from 'path';
 import {mionVitePlugin} from '@mionjs/devtools/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 // The plugin is required: the suite's own fixture routes fail with MissingRtFnsError without build-time types.
 export default defineConfig({
@@ -17,7 +18,7 @@ export default defineConfig({
     environment: 'node',
     include: ['test/**/*.test.ts'],
     // teardown-only: removes the .mion genDir the runtypes transform writes during the run
-    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+    globalSetup: [genDirSweep()],
     // No MION_TEST_SERVER_AUTO_START: the suite starts the node adapter itself.
   },
 });
