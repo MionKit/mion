@@ -2,11 +2,16 @@
 type: fix
 spec: guidelines
 size: small
-status: blocked
+status: done
 created: 2026-12-16
 ---
 
 # scriptc: typed `TF.Email` test values build and run on the strict lane
+
+## Outcome
+
+Done without waiting on scriptc: `mion compile` now strips format brands from user code before scriptc reads it.
+The strict-lane case, the dropped pins and the guide rows shipped with that change. Bug 2 stays open upstream.
 
 ## Size
 

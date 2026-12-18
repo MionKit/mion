@@ -61,9 +61,7 @@
     "id": "tuple-branded-string-members",
     "bug": 2,
     "scope": "typed",
-    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020).",
-    "sites": ["packages/run-types/test/features/scriptcStrictFastPath.test.ts"],
-    "guide": "A string format with a tuple parameter (like `mockSamples`) has no string methods, and `.length` on an array property whose items hold one fails with `SC2020`."
+    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020). mion compile strips brands from the sources it writes, so only hand-written scriptc code meets it."
   },
   {
     "id": "recursive-json-union-literal",
@@ -91,7 +89,7 @@
     "id": "branded-collection-intersection",
     "bug": 6,
     "scope": "scriptc",
-    "why": "An array, Set or Map intersected with a brand does not compile (SC2008), so the scriptc import condition drops the brand.",
+    "why": "An array, Set or Map intersected with a brand does not compile (SC2008). mion compile strips the brand from the sources it writes, and the scriptc import condition drops it from the types a value-first builder infers.",
     "sites": [
       "packages/run-types/package.json:#collection-brand",
       "packages/run-types/src/formats/collectionBrand.scriptc.ts"
