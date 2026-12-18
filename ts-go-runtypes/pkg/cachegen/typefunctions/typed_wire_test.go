@@ -362,10 +362,13 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{"prs/typed/spreadTuple", spreadTuple, "prs", true, true, false},
 		{"prs/typed/spreadTuple/fixed", spreadTuple, "prs", true, true, true},
 	}
+	emitters := map[string]Emitter{"pjs": PrepareForJsonCloneEmitter{}, "ruk": RemoveUnknownKeysEmitter{}, "rjs": RestoreFromJsonCloneEmitter{},
+		"prs": ParseEmitter{}, "prst": ParseEmitter{keyCheck: keyCheckAll}}
 	for _, tc := range cases {
 		w := &Walker{
 			RootType:    tc.rt,
 			FamilyTag:   tc.tag,
+			options:     emitters[tc.tag].FamilyOptions(),
 			RefTable:    refs,
 			FixedTuples: tc.fixed,
 			Profile:     typedProfile(false),
