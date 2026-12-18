@@ -128,14 +128,14 @@ func (w *walker) walk(rt *reflection.RunType, path string, depth int) Result {
 		w.inflight[rt.ID] = true
 		defer delete(w.inflight, rt.ID)
 	}
-	result := w.walkKind(rt, path, depth)
+	result := w.jsonSizeVisitor(rt, path, depth)
 	if rt.ID != "" {
 		w.memo[rt.ID] = result
 	}
 	return result
 }
 
-func (w *walker) walkKind(rt *reflection.RunType, path string, depth int) Result {
+func (w *walker) jsonSizeVisitor(rt *reflection.RunType, path string, depth int) Result {
 	switch rt.Kind {
 	case reflection.KindBoolean:
 		return bounded(boolBytes)
