@@ -238,7 +238,7 @@ func TestCollectShape_DropsStatics(t *testing.T) {
 
 // namingPrinter answers every kind with its name, so a test sees which case dispatch reached.
 type namingPrinter struct {
-	// onProperty, when set, answers KindProperty instead of its name: a test-only option, never in a real printer.
+	// onProperty, when set, answers KindProperty instead of its name.
 	onProperty func(w *Walk, n *reflection.RunType) (string, error)
 }
 
@@ -378,7 +378,7 @@ func TestRecordAliasWouldCycle_IDLessNodesAreNeverGuarded(t *testing.T) {
 	}
 }
 
-// Only a union arm or a plain string index value stays eager; every other kind defers and answers false.
+// Only a union arm or a plain string index value stays eager; every other kind defers.
 func TestRecordAliasCycleVisitor_EveryKindHasARow(t *testing.T) {
 	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral}
 	w := NewWalk(namingPrinter{}, nil, root.ID)
@@ -396,7 +396,7 @@ func TestRecordAliasCycleVisitor_EveryKindHasARow(t *testing.T) {
 	}
 }
 
-// A kind outside the enum hits the panic after each one-switch helper, where the old fallback refused it.
+// A kind outside the enum hits the panic after each one-switch helper.
 func TestOutOfEnumKind_Panics(t *testing.T) {
 	outOfEnum := &reflection.RunType{Kind: reflection.NumKinds}
 	w := NewWalk(namingPrinter{}, nil, "root")

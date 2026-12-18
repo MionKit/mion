@@ -17,7 +17,7 @@ func wireTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts
 	}, typeprint.WireModuleID, "W_")
 }
 
-// printedWireText prints rootID over nodes with the printer newPrinter builds, each placeholder moduleID reads spelled prefix<id>.
+// printedWireText prints rootID through newPrinter, spelling each placeholder moduleID reads as prefix<id>.
 func printedWireText(t *testing.T, nodes []*reflection.RunType, rootID string, newPrinter func(func(string) *reflection.RunType) func(*reflection.RunType) (string, error), moduleID func(string) (string, bool), prefix string) (string, error) {
 	t.Helper()
 	refTable := make(map[string]*reflection.RunType, len(nodes))
@@ -422,7 +422,6 @@ func TestCloneWireTypePrinter_UnionShapesFollowTheLayout(t *testing.T) {
 	}
 }
 
-// TestCloneWireTypePrinter_DropsIndexSignatureTheEncoderSkips: a symbol value and a function value both drop it.
 func TestCloneWireTypePrinter_DropsIndexSignatureTheEncoderSkips(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
