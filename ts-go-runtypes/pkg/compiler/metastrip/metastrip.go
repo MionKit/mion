@@ -1,0 +1,345 @@
+// Package metastrip rewrites a project source's type nodes to drop format brands and type metadata, for a
+// compiler that cannot read them (scriptc). Only types written in source change: values, imports and type
+// ids stay, since the scan read the original program before any rewrite.
+package metastrip
+
+import (
+	"strings"
+
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/microsoft/typescript-go/shim/compiler"
+	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// IsProjectSource reports a file the project authored: not a lib file nor an installed package.
+func IsProjectSource(program *compiler.Program, sourceFile *ast.SourceFile) bool {
+	return !program.IsSourceFileDefaultLibrary(sourceFile.Path()) && !program.IsSourceFileFromExternalLibrary(sourceFile)
+}
+
+// Stripper keeps the per-program alias answers, so one instance serves every file of a transform.
+type Stripper struct {
+	program    *compiler.Program
+	checker    *checker.Checker
+	aliasPlain map[*ast.Symbol]bool
+}
+
+// New returns a Stripper over the program the scan read.
+func New(program *compiler.Program, typeChecker *checker.Checker) *Stripper {
+	return &Stripper{program: program, checker: typeChecker, aliasPlain: map[*ast.Symbol]bool{}}
+}
+
+// Replacements lists the edits that strip a file's type nodes, by byte offset, in source order. A kept node stays in
+// place and only the text around it changes, so each edit is short and the source map stays exact.
+func (stripper *Stripper) Replacements(sourceFile *ast.SourceFile, file string) []protocol.Replacement {
+	edits := stripper.editsIn(sourceFile, sourceFile.AsNode())
+	out := make([]protocol.Replacement, 0, len(edits))
+	for _, edit := range edits {
+		out = append(out, protocol.Replacement{File: file, Start: edit.start, End: edit.end, Text: edit.text})
+	}
+	return out
+}
+
+type edit struct {
+	start, end int
+	text       string
+}
+
+// piece is one part of a rewritten type node: a descendant node kept in place, or single-line text.
+type piece struct {
+	node *ast.Node
+	text string
+}
+
+// editsIn walks root's descendants, never root itself, and stops at each node it rewrites.
+func (stripper *Stripper) editsIn(sourceFile *ast.SourceFile, root *ast.Node) []edit {
+	var edits []edit
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if pieces, ok := stripper.replacement(sourceFile, node); ok {
+			edits = append(edits, stripper.piecesEdits(sourceFile, node, pieces)...)
+			return false
+		}
+		node.ForEachChild(visit)
+		return false
+	}
+	root.ForEachChild(visit)
+	return edits
+}
+
+// nodeEdits are the edits inside node, node itself included.
+func (stripper *Stripper) nodeEdits(sourceFile *ast.SourceFile, node *ast.Node) []edit {
+	if pieces, ok := stripper.replacement(sourceFile, node); ok {
+		return stripper.piecesEdits(sourceFile, node, pieces)
+	}
+	return stripper.editsIn(sourceFile, node)
+}
+
+// piecesEdits turns node into its pieces: the gaps around kept nodes become edits, and each kept node is stripped in
+// turn. Kept nodes out of source order fall back to one edit holding the whole text, unless that text spans lines
+// (a rewrite edit is single-line): then the node stays as written, its descendants still stripped.
+func (stripper *Stripper) piecesEdits(sourceFile *ast.SourceFile, node *ast.Node, pieces []piece) []edit {
+	start, end := scanner.GetTokenPosOfNode(node, sourceFile, false), node.End()
+	var edits []edit
+	cursor, pending := start, ""
+	for _, part := range pieces {
+		if part.node == nil {
+			pending += part.text
+			continue
+		}
+		partStart := scanner.GetTokenPosOfNode(part.node, sourceFile, false)
+		if partStart < cursor {
+			return stripper.wholeEdit(sourceFile, node, pieces)
+		}
+		if partStart > cursor || pending != "" {
+			edits = append(edits, edit{start: cursor, end: partStart, text: pending})
+		}
+		edits = append(edits, stripper.nodeEdits(sourceFile, part.node)...)
+		cursor, pending = part.node.End(), ""
+	}
+	if end > cursor || pending != "" {
+		edits = append(edits, edit{start: cursor, end: end, text: pending})
+	}
+	return edits
+}
+
+func (stripper *Stripper) wholeEdit(sourceFile *ast.SourceFile, node *ast.Node, pieces []piece) []edit {
+	var text strings.Builder
+	for _, part := range pieces {
+		if part.node == nil {
+			text.WriteString(part.text)
+		} else {
+			text.WriteString(stripper.sanitized(sourceFile, part.node))
+		}
+	}
+	if strings.ContainsAny(text.String(), "\r\n") {
+		return stripper.editsIn(sourceFile, node)
+	}
+	return []edit{{start: scanner.GetTokenPosOfNode(node, sourceFile, false), end: node.End(), text: text.String()}}
+}
+
+// sanitized is node's own text with its metadata stripped.
+func (stripper *Stripper) sanitized(sourceFile *ast.SourceFile, node *ast.Node) string {
+	start := scanner.GetTokenPosOfNode(node, sourceFile, false)
+	source := sourceFile.Text()
+	var out strings.Builder
+	cursor := start
+	for _, edit := range stripper.nodeEdits(sourceFile, node) {
+		out.WriteString(source[cursor:edit.start])
+		out.WriteString(edit.text)
+		cursor = edit.end
+	}
+	out.WriteString(source[cursor:node.End()])
+	return out.String()
+}
+
+// replacement is the strip rule's one switch: the pieces a type node becomes, ok=false to keep it and walk on.
+// `typeof` a project value and an indexed access read declarations the walk strips already, so they need no arm.
+func (stripper *Stripper) replacement(sourceFile *ast.SourceFile, node *ast.Node) ([]piece, bool) {
+	switch node.Kind {
+	case ast.KindIntersectionType:
+		return stripper.stripIntersection(node)
+	case ast.KindTypeReference:
+		return stripper.stripReference(node, node.AsTypeReferenceNode().TypeArguments, stripper.referencedAlias(node.AsTypeReferenceNode().TypeName))
+	case ast.KindImportType:
+		return stripper.stripReference(node, node.AsImportTypeNode().TypeArguments, nil)
+	case ast.KindTypeQuery:
+		if stripper.queriesProject(node) {
+			return nil, false
+		}
+		return stripper.stripReference(node, node.AsTypeQueryNode().TypeArguments, nil)
+	}
+	return nil, false
+}
+
+// stripIntersection keeps the constituents that are not metadata.
+func (stripper *Stripper) stripIntersection(node *ast.Node) ([]piece, bool) {
+	arms, ok := stripper.metadataArms(stripper.typeOf(node))
+	if !ok {
+		return nil, false
+	}
+	metadata := map[*checker.Type]bool{}
+	for _, arm := range arms {
+		for _, member := range arm.metadata {
+			metadata[member] = true
+		}
+	}
+	var pieces []piece
+	for _, constituent := range node.AsIntersectionTypeNode().Types.Nodes {
+		if stripper.allMetadata(stripper.typeOf(constituent), metadata) {
+			continue
+		}
+		if len(pieces) > 0 {
+			pieces = append(pieces, piece{text: " & "})
+		}
+		pieces = append(pieces, piece{node: constituent})
+	}
+	return pieces, len(pieces) > 0
+}
+
+// allMetadata reports a constituent made only of metadata members of the whole intersection.
+func (stripper *Stripper) allMetadata(tsType *checker.Type, metadata map[*checker.Type]bool) bool {
+	if tsType == nil {
+		return false
+	}
+	if tsType.Flags()&checker.TypeFlagsIntersection == 0 {
+		return metadata[tsType]
+	}
+	for _, member := range tsType.AsUnionOrIntersectionType().Types() {
+		if !metadata[member] {
+			return false
+		}
+	}
+	return true
+}
+
+// stripReference spells a reference to a metadata type as its base, unless the alias it names is stripped itself.
+func (stripper *Stripper) stripReference(node *ast.Node, typeArguments *ast.NodeList, alias *ast.Symbol) ([]piece, bool) {
+	arms, ok := stripper.metadataArms(stripper.typeOf(node))
+	if !ok || (alias != nil && stripper.isPlainAlias(alias)) {
+		return nil, false
+	}
+	var argumentNodes []*ast.Node
+	if typeArguments != nil {
+		argumentNodes = typeArguments.Nodes
+	}
+	var pieces []piece
+	grouped := len(arms) > 1
+	for armIndex, arm := range arms {
+		if armIndex > 0 {
+			pieces = append(pieces, piece{text: " | "})
+		}
+		grouped = grouped || len(arm.kept) > 1
+		for memberIndex, member := range arm.kept {
+			part, spelled := stripper.spell(member, argumentNodes)
+			if !spelled {
+				return nil, false
+			}
+			if memberIndex > 0 {
+				pieces = append(pieces, piece{text: " & "})
+			}
+			pieces = append(pieces, part)
+		}
+	}
+	if grouped {
+		pieces = append(append([]piece{{text: "("}}, pieces...), piece{text: ")"})
+	}
+	return pieces, true
+}
+
+// spell writes a kept member as the type argument that is it, else as a printed primitive, literal or global class.
+func (stripper *Stripper) spell(member *checker.Type, argumentNodes []*ast.Node) (piece, bool) {
+	for _, argument := range argumentNodes {
+		if stripper.typeOf(argument) == member {
+			return piece{node: argument}, true
+		}
+	}
+	flags := member.Flags()
+	if flags&(checker.TypeFlagsPrimitive|checker.TypeFlagsLiteral) != 0 && flags&checker.TypeFlagsEnumLike == 0 {
+		return piece{text: stripper.checker.TypeToString(member)}, true
+	}
+	name, ok := stripper.globalClassName(member)
+	return piece{text: name}, ok
+}
+
+// globalClassName names a builtin class base a use site reaches without an import: Date, URL, RegExp, Temporal.<X>.
+// Map and Set carry element types, which may hold brands, so they stay as written.
+func (stripper *Stripper) globalClassName(member *checker.Type) (string, bool) {
+	if _, ok := typeid.TemporalInfoForType(member); ok {
+		return reflection.TemporalNamespace + "." + member.Symbol().Name, true
+	}
+	if !typeid.IsBuiltinClassMember(member) {
+		return "", false
+	}
+	switch name := member.Symbol().Name; name {
+	case "Map", "Set":
+		return "", false
+	default:
+		return name, true
+	}
+}
+
+// metadataArm is one union arm: the members a plain type keeps, and its metadata members (none for a plain arm).
+type metadataArm struct {
+	kept, metadata []*checker.Type
+}
+
+// metadataArms splits a type into its union arms, ok when at least one arm sheds metadata.
+func (stripper *Stripper) metadataArms(tsType *checker.Type) ([]metadataArm, bool) {
+	if tsType == nil {
+		return nil, false
+	}
+	arms := []*checker.Type{tsType}
+	if tsType.Flags()&checker.TypeFlagsUnion != 0 {
+		arms = tsType.AsUnionOrIntersectionType().Types()
+	}
+	out := make([]metadataArm, 0, len(arms))
+	found := false
+	for _, arm := range arms {
+		if arm.Flags()&checker.TypeFlagsIntersection != 0 {
+			if kept, metadata, ok := typeid.SplitMetadata(stripper.checker, arm.AsUnionOrIntersectionType().Types()); ok {
+				out = append(out, metadataArm{kept: kept, metadata: metadata})
+				found = true
+				continue
+			}
+		}
+		out = append(out, metadataArm{kept: []*checker.Type{arm}})
+	}
+	return out, found
+}
+
+// isPlainAlias reports a project alias whose own declaration sheds its metadata, so references to it stay.
+func (stripper *Stripper) isPlainAlias(alias *ast.Symbol) bool {
+	if plain, seen := stripper.aliasPlain[alias]; seen {
+		return plain
+	}
+	stripper.aliasPlain[alias] = false
+	plain := false
+	for _, declaration := range alias.Declarations {
+		if declaration.Kind != ast.KindTypeAliasDeclaration || !IsProjectSource(stripper.program, ast.GetSourceFileOfNode(declaration)) {
+			continue
+		}
+		_, plain = stripper.metadataArms(checker.Checker_getDeclaredTypeOfSymbol(stripper.checker, alias))
+	}
+	stripper.aliasPlain[alias] = plain
+	return plain
+}
+
+// referencedAlias is the type alias a reference names, through imports; nil for anything else.
+func (stripper *Stripper) referencedAlias(typeName *ast.Node) *ast.Symbol {
+	if typeName.Kind == ast.KindQualifiedName {
+		typeName = typeName.AsQualifiedName().Right
+	}
+	symbol := stripper.checker.GetSymbolAtLocation(typeName)
+	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+		symbol = stripper.checker.GetAliasedSymbol(symbol)
+	}
+	if symbol == nil || symbol.Flags&ast.SymbolFlagsTypeAlias == 0 {
+		return nil
+	}
+	return symbol
+}
+
+// queriesProject reports a `typeof` whose value the project declares: its declaration is stripped already.
+func (stripper *Stripper) queriesProject(node *ast.Node) bool {
+	symbol := stripper.checker.GetSymbolAtLocation(ast.GetFirstIdentifier(node.AsTypeQueryNode().ExprName))
+	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+		symbol = stripper.checker.GetAliasedSymbol(symbol)
+	}
+	if symbol == nil {
+		return true
+	}
+	for _, declaration := range symbol.Declarations {
+		if !IsProjectSource(stripper.program, ast.GetSourceFileOfNode(declaration)) {
+			return false
+		}
+	}
+	return true
+}
+
+func (stripper *Stripper) typeOf(node *ast.Node) *checker.Type {
+	return checker.Checker_getTypeFromTypeNode(stripper.checker, node)
+}

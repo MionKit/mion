@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/compiler"
 	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/metastrip"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -82,8 +83,16 @@ func writeTypeScriptTree(result *Result, p1 *program.Program, cwd, genDir, outDi
 
 // isProjectSource reports a file the project authored: not a lib or installed package, not the generated tree.
 func isProjectSource(tsProgram *compiler.Program, sourceFile *ast.SourceFile, genDir string) bool {
-	if tsProgram.IsSourceFileDefaultLibrary(sourceFile.Path()) || tsProgram.IsSourceFileFromExternalLibrary(sourceFile) {
-		return false
+	return metastrip.IsProjectSource(tsProgram, sourceFile) && !isWithinDir(genDir, sourceFile.FileName())
+}
+
+// projectSourceFiles lists every project source the TypeScript tree may write, for the metadata strip.
+func projectSourceFiles(p1 *program.Program, genDir string) []string {
+	var files []string
+	for _, sourceFile := range p1.TS.SourceFiles() {
+		if sourceFile != nil && isProjectSource(p1.TS, sourceFile, genDir) {
+			files = append(files, sourceFile.FileName())
+		}
 	}
-	return !isWithinDir(genDir, sourceFile.FileName())
+	return files
 }
