@@ -291,34 +291,27 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return buildSafeObjectClone(rt, props, ctx)
 }
 
-// cloneTypeRef names the type a clone's accumulator is built as, "" for an untyped one.
-func cloneTypeRef(rt *reflection.RunType, ctx *EmitContext) string {
+// cloneTypeAnn spells prefix + the type a clone's accumulator is built as, "" for an untyped one.
+func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext, prefix string) string {
 	if rt == nil || rt.ID == "" || ctx.walker == nil {
 		return ""
 	}
 	switch ctx.walker.options.typedBody {
 	case typedBodyWire:
-		return ctx.wireTypeRef(rt.ID)
+		return ctx.walker.tsAnn(prefix + ctx.wireTypeRef(rt.ID))
 	case typedBodyValue:
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
 		if !hasOptionalReadonlyProp(rt, ctx) {
-			return TypeRef(rt.ID)
+			return ctx.walker.tsAnn(prefix + TypeRef(rt.ID))
 		}
 	case typedBodyNone, typedBodyInPlace:
 	}
 	return ""
 }
 
-func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if ref := cloneTypeRef(rt, ctx); ref != "" {
-		return ctx.walker.tsAnn(": " + ref)
-	}
-	return ""
-}
-
 func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
-	if ref := cloneTypeRef(rt, ctx); ref != "" && hasOptionalInheritedProp(rt, ctx) {
-		return ctx.walker.tsAnn(" as unknown as " + ref)
+	if cast := cloneTypeAnn(rt, ctx, " as unknown as "); cast != "" && hasOptionalInheritedProp(rt, ctx) {
+		return cast
 	}
 	return ""
 }
@@ -373,7 +366,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 		arms = append(arms, indexArm{keyGuard: keyGuard, key: indexKey(sig, ctx, keyVar), valueExpr: expr})
 	}
 	var builder strings.Builder
-	ann, initCast := cloneTypeAnn(rt, ctx), cloneObjectInitCast(rt, ctx)
+	ann, initCast := cloneTypeAnn(rt, ctx, ": "), cloneObjectInitCast(rt, ctx)
 	if looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
 		ann, initCast = "", ""
 	}
@@ -500,7 +493,7 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 		writeRequiredPropLiteralEntries(&b, dynamic)
 		b.WriteString("};")
 	} else {
-		b.WriteString("const _r" + cloneTypeAnn(rt, ctx) + "={")
+		b.WriteString("const _r" + cloneTypeAnn(rt, ctx, ": ") + "={")
 		writeRequiredPropLiteralEntries(&b, props)
 		b.WriteString("}" + cloneObjectInitCast(rt, ctx) + ";")
 	}
@@ -1212,7 +1205,7 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entryVar := ctx.NextLocalVar("e")
 	arrVar := ctx.NextLocalVar("a")
-	arrAnn := cloneTypeAnn(rt, ctx)
+	arrAnn := cloneTypeAnn(rt, ctx, ": ")
 	allCompat := true
 	for _, t := range innerTypes {
 		if t == nil {

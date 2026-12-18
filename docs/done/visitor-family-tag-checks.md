@@ -84,7 +84,7 @@ tests.
 
 - `FamilyOptions.typedBody` (`typedBodyNone`, `typedBodyWire` for `pjs`/`cj`, `typedBodyValue` for `ruk*`,
   `typedBodyInPlace` for `fmt`). `useLooseInner` switches on it; `typedEncode` reads it; `cloneTypeAnn` and
-  `cloneObjectInitCast` share one `cloneTypeRef` switch over it; `keyedWriteReorders` reads
+  `cloneObjectInitCast` share one switch over it; `keyedWriteReorders` reads
   `typedBody == typedBodyWire` and the compact wire form.
 - `rjs`/`cjr` checks (`useLooseInner`, `typedDelegateOptions`) read `typedWire == typedWireRestore`.
   `typedDelegateOptions` takes the family's options. `op.SupportsTypedWire` / `familyTypedWireDecode` stay: parse
@@ -116,14 +116,16 @@ As planned, with these differences:
 - `TestWalker_UseLooseInner` builds a bare walker too: it takes `options` from a tag-to-emitter map in the test.
   `TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator` gets an emitter column. No expectation changed.
 - What a zero-option probe reads, each equal to today's answer: `wireTypeRefOf` (`typedWire == 0`, as `cj`; the
-  decode probe is typedInput, so the check is off either way); `cloneTypeRef` (`typedBodyNone`, `""`; today the
+  decode probe is typedInput, so the check is off either way); `cloneTypeAnn` (`typedBodyNone`, `""`; today the
   tag answer was wrapped in `tsAnn`, empty on an untyped probe); `keyedWriteReorders` (stops at `!w.Typed`);
   `useLooseInner` / `typedEncode` (not reached: a probe has no root type and does not dispatch).
 - Break on purpose, one test fails each time: `typedBody` dropped from prepareForJsonClone, compactForJson,
   removeUnknownKeys or formatTransform; the restore check in `typedDelegateOptions` or `useLooseInner`; the
   `wireTypeRefOf` check; the compact half of `keyedWriteReorders`; `ctxFnAnn`.
-- Line count: product code +63 / -50, net +13 (target +10): the `typedBodyForm` enum and field (+12), and the
-  formatter keeps the three new option methods at three lines each.
+- `cloneTypeAnn` takes the annotation's prefix (`": "` or `" as unknown as "`), so `cloneObjectInitCast` reuses its
+  one switch.
+- Line count: product code +61 / -55, net +6: the `typedBodyForm` enum and field (+12), less the folded clone
+  annotation helpers and the ctxFn switch.
 
 ## Docs
 
