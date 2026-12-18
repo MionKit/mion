@@ -243,9 +243,11 @@ var printerKinds = map[reflection.ReflectionKind]struct {
 			{ID: "index", Kind: reflection.KindIndexSignature, Index: kindArmString(), Child: kindArmString()}}}
 	}},
 	// Refused: the serializer never hands these to a printer.
-	reflection.KindIntersection: {"the serializer collapses every intersection", nil},
-	reflection.KindEnumMember:   {"a member reference is an enum node with an enumMember flag", nil},
-	reflection.KindRest:         {"a rest element is a tuple member or parameter flagged rest", nil},
+	reflection.KindIntersection:  {"the serializer collapses every intersection", nil},
+	reflection.KindEnumMember:    {"a member reference is an enum node with an enumMember flag", nil},
+	reflection.KindRest:          {"a rest element is a tuple member or parameter flagged rest", nil},
+	reflection.KindTypeParameter: {"the serializer resolves a type parameter before a printer sees it", nil},
+	reflection.KindInfer:         {"the serializer resolves an `infer` before a printer sees it", nil},
 }
 
 func kindArmString() *reflection.RunType {
@@ -268,9 +270,6 @@ func kindArmTuple() *reflection.RunType {
 // TestPrinters_PrintOrRefuseEachKind: all three printers print each kind, or all refuse it as unsupported.
 func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
-		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
-			continue
-		}
 		row, ok := printerKinds[kind]
 		if !ok {
 			t.Errorf("kind %d has no row in printerKinds: build its smallest node, or say why the printers refuse it", kind)

@@ -44,8 +44,8 @@ var refusedKinds = map[reflection.ReflectionKind]bool{
 	reflection.KindRest: true, reflection.KindInfer: true,
 }
 
-// The compiler pins the table's length; this pins its order: each kind reaches the method named after it.
-func TestDispatch_EveryKindReachesItsNamedMethod(t *testing.T) {
+// Each kind reaches its own case in the printer's visitor; an unresolved ref or an out-of-range kind refuses.
+func TestDispatch_EveryKindReachesPrintVisitor(t *testing.T) {
 	names := kindNames(t)
 	if len(names) != int(reflection.NumKinds) {
 		t.Fatalf("runtype.go declares %d kinds, NumKinds is %d", len(names), reflection.NumKinds)
@@ -61,6 +61,12 @@ func TestDispatch_EveryKindReachesItsNamedMethod(t *testing.T) {
 			}
 		case err != nil || text != name:
 			t.Errorf("kind %s dispatched to %q (err %v)", name, text, err)
+		}
+	}
+	for _, kind := range []reflection.ReflectionKind{reflection.KindRef, reflection.NumKinds} {
+		var refusal *Refusal
+		if text, err := dispatch(w, &reflection.RunType{Kind: kind}); !errors.As(err, &refusal) {
+			t.Errorf("kind %d should refuse, printed %q (err %v)", kind, text, err)
 		}
 	}
 }
@@ -93,10 +99,8 @@ func TestPrint_ReferenceBackEdgeFormatMeta(t *testing.T) {
 func TestPrintMember_NamesContainerAndIndex(t *testing.T) {
 	outer := &reflection.RunType{ID: "outer", Kind: reflection.KindObjectLiteral}
 	inner := &reflection.RunType{ID: "inner", Kind: reflection.KindObjectLiteral}
-	w := NewWalk(namingGen{}, nil, "")
 	var seen []string
-	gen := memberGen{seen: &seen}
-	w.Printer = gen
+	w := NewWalk(namingGen{onProperty: recordMembers(&seen)}, nil, "")
 	if _, err := PrintMember(w, outer, 2, &reflection.RunType{Kind: reflection.KindProperty, Name: "first"}); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +117,7 @@ func TestPrintMember_NamesContainerAndIndex(t *testing.T) {
 
 func TestPrint_TypeIsNoMember(t *testing.T) {
 	var seen []string
-	w := NewWalk(memberGen{seen: &seen}, nil, "")
+	w := NewWalk(namingGen{onProperty: recordMembers(&seen)}, nil, "")
 	typed := &reflection.RunType{ID: "typed", Kind: reflection.KindProperty, Name: "typed"}
 	member := &reflection.RunType{Kind: reflection.KindProperty, Name: "member", Child: typed}
 	if _, err := PrintMember(w, &reflection.RunType{ID: "outer"}, 1, member); err != nil {
@@ -232,8 +236,11 @@ func TestCollectShape_DropsStatics(t *testing.T) {
 	}
 }
 
-// namingGen answers every kind with its method's name, so a test sees which method the table reached.
-type namingGen struct{}
+// namingGen answers every kind with its name, so a test sees which case dispatch reached.
+type namingGen struct {
+	// onProperty, when set, answers KindProperty instead of its name: a test-only option, never in a real printer.
+	onProperty func(w *Walk, n *reflection.RunType) (string, error)
+}
 
 func (namingGen) Reference(_ *Walk, n *reflection.RunType) (string, bool, error) {
 	return "ref", n.ID == "ref", nil
@@ -249,98 +256,94 @@ func (namingGen) Meta(_ *Walk, _ *reflection.RunType, base string) (string, erro
 	return "meta(" + base + ")", nil
 }
 
-func (namingGen) Never(_ *Walk, _ *reflection.RunType) (string, error) { return "Never", nil }
-
-func (namingGen) Any(_ *Walk, _ *reflection.RunType) (string, error) { return "Any", nil }
-
-func (namingGen) Unknown(_ *Walk, _ *reflection.RunType) (string, error) { return "Unknown", nil }
-
-func (namingGen) Void(_ *Walk, _ *reflection.RunType) (string, error) { return "Void", nil }
-
-func (namingGen) Object(_ *Walk, _ *reflection.RunType) (string, error) { return "Object", nil }
-
-func (namingGen) String(_ *Walk, _ *reflection.RunType) (string, error) { return "String", nil }
-
-func (namingGen) Number(_ *Walk, _ *reflection.RunType) (string, error) { return "Number", nil }
-
-func (namingGen) Boolean(_ *Walk, _ *reflection.RunType) (string, error) { return "Boolean", nil }
-
-func (namingGen) Symbol(_ *Walk, _ *reflection.RunType) (string, error) { return "Symbol", nil }
-
-func (namingGen) BigInt(_ *Walk, _ *reflection.RunType) (string, error) { return "BigInt", nil }
-
-func (namingGen) Null(_ *Walk, _ *reflection.RunType) (string, error) { return "Null", nil }
-
-func (namingGen) Undefined(_ *Walk, _ *reflection.RunType) (string, error) { return "Undefined", nil }
-
-func (namingGen) Regexp(_ *Walk, _ *reflection.RunType) (string, error) { return "Regexp", nil }
-
-func (namingGen) Literal(_ *Walk, _ *reflection.RunType) (string, error) { return "Literal", nil }
-
-func (namingGen) TemplateLiteral(_ *Walk, _ *reflection.RunType) (string, error) {
-	return "TemplateLiteral", nil
+func (g namingGen) PrintVisitor(w *Walk, n *reflection.RunType) (string, error) {
+	switch n.Kind {
+	case reflection.KindNever:
+		return "Never", nil
+	case reflection.KindAny:
+		return "Any", nil
+	case reflection.KindUnknown:
+		return "Unknown", nil
+	case reflection.KindVoid:
+		return "Void", nil
+	case reflection.KindObject:
+		return "Object", nil
+	case reflection.KindString:
+		return "String", nil
+	case reflection.KindNumber:
+		return "Number", nil
+	case reflection.KindBoolean:
+		return "Boolean", nil
+	case reflection.KindSymbol:
+		return "Symbol", nil
+	case reflection.KindBigInt:
+		return "BigInt", nil
+	case reflection.KindNull:
+		return "Null", nil
+	case reflection.KindUndefined:
+		return "Undefined", nil
+	case reflection.KindRegexp:
+		return "Regexp", nil
+	case reflection.KindLiteral:
+		return "Literal", nil
+	case reflection.KindTemplateLiteral:
+		return "TemplateLiteral", nil
+	case reflection.KindProperty:
+		if g.onProperty != nil {
+			return g.onProperty(w, n)
+		}
+		return "Property", nil
+	case reflection.KindMethod:
+		return "Method", nil
+	case reflection.KindFunction:
+		return "Function", nil
+	case reflection.KindParameter:
+		return "Parameter", nil
+	case reflection.KindPromise:
+		return "Promise", nil
+	case reflection.KindClass:
+		return "Class", nil
+	case reflection.KindEnum:
+		return "Enum", nil
+	case reflection.KindUnion:
+		return "Union", nil
+	case reflection.KindArray:
+		return "Array", nil
+	case reflection.KindTuple:
+		return "Tuple", nil
+	case reflection.KindTupleMember:
+		return "TupleMember", nil
+	case reflection.KindObjectLiteral:
+		return "ObjectLiteral", nil
+	case reflection.KindIndexSignature:
+		return "IndexSignature", nil
+	case reflection.KindPropertySignature:
+		return "PropertySignature", nil
+	case reflection.KindMethodSignature:
+		return "MethodSignature", nil
+	case reflection.KindCallSignature:
+		return "CallSignature", nil
+	case reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindInfer:
+		// The serializer collapses these before a printer sees them.
+		return "", Unsupported(n)
+	}
+	panic("unreachable")
 }
 
-func (namingGen) Property(_ *Walk, _ *reflection.RunType) (string, error) { return "Property", nil }
-
-func (namingGen) Method(_ *Walk, _ *reflection.RunType) (string, error) { return "Method", nil }
-
-func (namingGen) Function(_ *Walk, _ *reflection.RunType) (string, error) { return "Function", nil }
-
-func (namingGen) Parameter(_ *Walk, _ *reflection.RunType) (string, error) { return "Parameter", nil }
-
-func (namingGen) Promise(_ *Walk, _ *reflection.RunType) (string, error) { return "Promise", nil }
-
-func (namingGen) Class(_ *Walk, _ *reflection.RunType) (string, error) { return "Class", nil }
-
-func (namingGen) Enum(_ *Walk, _ *reflection.RunType) (string, error) { return "Enum", nil }
-
-func (namingGen) Union(_ *Walk, _ *reflection.RunType) (string, error) { return "Union", nil }
-
-func (namingGen) Array(_ *Walk, _ *reflection.RunType) (string, error) { return "Array", nil }
-
-func (namingGen) Tuple(_ *Walk, _ *reflection.RunType) (string, error) { return "Tuple", nil }
-
-func (namingGen) TupleMember(_ *Walk, _ *reflection.RunType) (string, error) {
-	return "TupleMember", nil
-}
-
-func (namingGen) ObjectLiteral(_ *Walk, _ *reflection.RunType) (string, error) {
-	return "ObjectLiteral", nil
-}
-
-func (namingGen) IndexSignature(_ *Walk, _ *reflection.RunType) (string, error) {
-	return "IndexSignature", nil
-}
-
-func (namingGen) PropertySignature(_ *Walk, _ *reflection.RunType) (string, error) {
-	return "PropertySignature", nil
-}
-
-func (namingGen) MethodSignature(_ *Walk, _ *reflection.RunType) (string, error) {
-	return "MethodSignature", nil
-}
-
-func (namingGen) CallSignature(_ *Walk, _ *reflection.RunType) (string, error) {
-	return "CallSignature", nil
-}
-
-// memberGen records the container and index each property sees.
-type memberGen struct {
-	namingGen
-	seen *[]string
-}
-
-func (gen memberGen) Property(w *Walk, n *reflection.RunType) (string, error) {
-	if w.Container() == nil {
-		*gen.seen = append(*gen.seen, "-/"+n.Name)
+// recordMembers answers a property by recording the container and index it sees.
+func recordMembers(seen *[]string) func(w *Walk, n *reflection.RunType) (string, error) {
+	return func(w *Walk, n *reflection.RunType) (string, error) {
+		if w.Container() == nil {
+			*seen = append(*seen, "-/"+n.Name)
+			return "", nil
+		}
+		*seen = append(*seen, w.Container().ID+"/"+string(rune('0'+w.MemberIndex()))+"/"+n.Name)
+		if n.Child != nil {
+			return Print(w, n.Child)
+		}
 		return "", nil
 	}
-	*gen.seen = append(*gen.seen, w.Container().ID+"/"+string(rune('0'+w.MemberIndex()))+"/"+n.Name)
-	if n.Child != nil {
-		return Print(w, n.Child)
-	}
-	return "", nil
 }
 
 func TestModuleRef_NestedModuleWorthyNodesOnly(t *testing.T) {
@@ -357,77 +360,4 @@ func TestModuleRef_NestedModuleWorthyNodesOnly(t *testing.T) {
 	if _, isRef, _ := ModuleRef(w, &reflection.RunType{ID: "str", Kind: reflection.KindString}, TypeModuleKey); isRef {
 		t.Error("an atom prints inline")
 	}
-}
-
-// PrintVisitor spells n's kind: one switch over every kind.
-func (g namingGen) PrintVisitor(w *Walk, n *reflection.RunType) (string, error) {
-	switch n.Kind {
-	case reflection.KindNever:
-		return g.Never(w, n)
-	case reflection.KindAny:
-		return g.Any(w, n)
-	case reflection.KindUnknown:
-		return g.Unknown(w, n)
-	case reflection.KindVoid:
-		return g.Void(w, n)
-	case reflection.KindObject:
-		return g.Object(w, n)
-	case reflection.KindString:
-		return g.String(w, n)
-	case reflection.KindNumber:
-		return g.Number(w, n)
-	case reflection.KindBoolean:
-		return g.Boolean(w, n)
-	case reflection.KindSymbol:
-		return g.Symbol(w, n)
-	case reflection.KindBigInt:
-		return g.BigInt(w, n)
-	case reflection.KindNull:
-		return g.Null(w, n)
-	case reflection.KindUndefined:
-		return g.Undefined(w, n)
-	case reflection.KindRegexp:
-		return g.Regexp(w, n)
-	case reflection.KindLiteral:
-		return g.Literal(w, n)
-	case reflection.KindTemplateLiteral:
-		return g.TemplateLiteral(w, n)
-	case reflection.KindProperty:
-		return g.Property(w, n)
-	case reflection.KindMethod:
-		return g.Method(w, n)
-	case reflection.KindFunction:
-		return g.Function(w, n)
-	case reflection.KindParameter:
-		return g.Parameter(w, n)
-	case reflection.KindPromise:
-		return g.Promise(w, n)
-	case reflection.KindClass:
-		return g.Class(w, n)
-	case reflection.KindEnum:
-		return g.Enum(w, n)
-	case reflection.KindUnion:
-		return g.Union(w, n)
-	case reflection.KindArray:
-		return g.Array(w, n)
-	case reflection.KindTuple:
-		return g.Tuple(w, n)
-	case reflection.KindTupleMember:
-		return g.TupleMember(w, n)
-	case reflection.KindObjectLiteral:
-		return g.ObjectLiteral(w, n)
-	case reflection.KindIndexSignature:
-		return g.IndexSignature(w, n)
-	case reflection.KindPropertySignature:
-		return g.PropertySignature(w, n)
-	case reflection.KindMethodSignature:
-		return g.MethodSignature(w, n)
-	case reflection.KindCallSignature:
-		return g.CallSignature(w, n)
-	case reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindEnumMember,
-		reflection.KindRest, reflection.KindInfer:
-		// The serializer collapses these before a printer sees them.
-		return "", Unsupported(n)
-	}
-	panic("unreachable")
 }
