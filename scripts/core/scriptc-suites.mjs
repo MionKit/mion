@@ -48,7 +48,7 @@ const SUITES = [
   {name: 'validation/CircularGuard', noCompile: 4, noRun: 0},
   {name: 'validation/CircularGuardModes', noCompile: 0, noRun: 0},
   {name: 'parse/Array', noCompile: 0, noRun: 0},
-  {name: 'parse/Atomic', noCompile: 1, noRun: 0},
+  {name: 'parse/Atomic', noCompile: 0, noRun: 0},
   {name: 'parse/CircularGuard', noCompile: 0, noRun: 3},
   {name: 'parse/DateTime', noCompile: 9, noRun: 1},
   {name: 'parse/Iterables', noCompile: 0, noRun: 0},
@@ -83,9 +83,8 @@ const SUITES = [
   {name: 'serialization/RecordUnionEncoding', noCompile: 0, noRun: 3},
   {name: 'format-validation/NumberFormat', noCompile: 0, noRun: 48},
   {name: 'format-validation/BigintFormat', noCompile: 0, noRun: 32},
-  // scriptc 0.5.1 hits SC2009 when one binary lowers >=4 distinct branded Date or tuple-param string formats in return positions.
-  {name: 'format-validation/StringFormat', noCompile: 0, noRun: 276, shardBounds: [11, 14, 24, 28, 54, 61]},
-  {name: 'format-validation/DateTime', noCompile: 312, noRun: 128, shardBounds: [3]},
+  {name: 'format-validation/StringFormat', noCompile: 0, noRun: 276},
+  {name: 'format-validation/DateTime', noCompile: 312, noRun: 128},
   {name: 'format-validation/StructuralFormat', noCompile: 0, noRun: 56},
   {name: 'format-validation/Currency', noCompile: 0, noRun: 12},
   {name: 'format-validation/Realworld', noCompile: 0, noRun: 8},
@@ -99,7 +98,7 @@ const SUITES = [
   {name: 'format-serialization/StringFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/DateTime', noCompile: 36, noRun: 0},
   {name: 'format-serialization/Currency', noCompile: 0, noRun: 0},
-  {name: 'format-serialization/Realworld', noCompile: 18, noRun: 0},
+  {name: 'format-serialization/Realworld', noCompile: 0, noRun: 0},
   {name: 'format-serialization/CircularGuard', noCompile: 0, noRun: 0},
   {name: 'cloning/Atomic', noCompile: 0, noRun: 0},
   {name: 'cloning/Arrays', noCompile: 0, noRun: 0},
@@ -161,7 +160,7 @@ const SUITES = [
   {name: 'mocking/respectCollectionKeywords', noCompile: 0, noRun: 0},
   {name: 'mocking/symbolIndexKeys', noCompile: 0, noRun: 1},
   {name: 'features/boundAliases', noCompile: 0, noRun: 0},
-  {name: 'features/brand', noCompile: 0, noRun: 2},
+  {name: 'features/brand', noCompile: 0, noRun: 0},
   {name: 'features/builderStandIn', noCompile: 0, noRun: 0},
   {name: 'features/builtinPatternSamples', noCompile: 0, noRun: 0},
   {name: 'features/callableBuilder', noCompile: 0, noRun: 0},
@@ -218,7 +217,7 @@ const SUITES = [
   {name: 'features/jsonRestoreNoMutation', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaClosedness', noCompile: 1, noRun: 0},
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0, solo: true},
-  {name: 'features/jsonSchemaDocSuite', noCompile: 297, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
+  {name: 'features/jsonSchemaDocSuite', noCompile: 297, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009), RangeError as a value (SC1090)'},
   {name: 'features/jsonSchemaOutput.proto', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaUnionWire', noCompile: 0, noRun: 0},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
@@ -258,7 +257,7 @@ const SUITES = [
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
-  {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
+  {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009)'},
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
   {name: 'features/symbolLiteralWire', noCompile: 0, noRun: 0},
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0},
@@ -310,7 +309,7 @@ const FIXED_TUPLES_SUITES = [
 // plainBuild: true skips the strict build and its pin.
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
-  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
+  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 7}},
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 159}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
@@ -424,10 +423,6 @@ const NO_RUN_TESTS = {
   'features/tupleWireModes': ["=mutate: encodes the mode's wire and reads it back"],
   'features/jsonDecodeArrayGuard': [
     '=the compact decoder is guarded too',
-  ],
-  'features/brand': [
-    '=value-first brand tag — runtime > brand is id-neutral: branded twin resolves the SAME cached factory as the unbranded leaf',
-    '=value-first brand tag — runtime > branded value-first converges with the type-first form (one structural id)',
   ],
   'features/circular': ['=circular() — sentinel payloads survive the self-substitution > labeled tuple — beside and carrying the cycle — converges'],
   'features/cloneDecodeInsideMapSet': ['=clone drops undeclared keys inside Map values and Set members > mutate keeps the extras, as documented'],
@@ -578,7 +573,6 @@ const NO_RUN_TESTS = {
 };
 
 const NO_COMPILE_TESTS = {
-  'parse/Atomic': ['URL format (static & reflection)'],
   'parse/DateTime': [
     'Temporal.Instant (static & reflection)',
     'Temporal.ZonedDateTime (static & reflection)',
@@ -612,7 +606,6 @@ const NO_COMPILE_TESTS = {
 };
 
 const NO_COMPILE_REASONS = {
-  'parse/Atomic': 'branded URL format (scriptc 0.5.1 SC2008)',
   'parse/DateTime': 'Temporal (scriptc 0.5.1 SC2020)',
   'mocking/mockGeneratorNames': 'reads repo files via node:fs (JS-only test)',
   'mocking/mockSeed': 'Temporal (scriptc 0.5.1 SC2020)',
@@ -883,7 +876,12 @@ function compileCopies(stdout = 'inherit', fixedTuples = false, strictTarget = f
     '--gen-dir',
     path.join(OUT_DIR, '.mion'),
   ];
-  execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {cwd: PACKAGE_ROOT, stdio: ['ignore', stdout, 'pipe']});
+  // Both lanes strip brands and metadata from the written sources: scriptc cannot compile them.
+  execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {
+    cwd: PACKAGE_ROOT,
+    stdio: ['ignore', stdout, 'pipe'],
+    env: {...process.env, MION_STRIP_METADATA: '1'},
+  });
 }
 
 /** Lists flags a newer scriptc no longer needs: a `no-run` test that passes, a `no-compile` case that builds alone. */
