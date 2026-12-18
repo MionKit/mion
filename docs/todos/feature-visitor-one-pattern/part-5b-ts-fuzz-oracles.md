@@ -35,6 +35,12 @@ part 5a has merged (`mockKindSwitch` is `mockVisitor`, which `docs/FUZZING.md` a
 Verified at HEAD `ab2f061`. Paths are relative to `packages/run-types/test/` unless rooted. Part 5a touches only
 `src/`, `core`, `drizzle-orm` and the guide example; nothing here overlaps it.
 
+### Todo check (2026-12-18)
+
+No commits in `6425a2d..219a39e` touch `packages/run-types/test/`, `docs/FUZZING.md` or the kind table. Every
+pointer below still holds on `219a39e`; parts 1 and 5a hand the `docs/FUZZING.md` / `fuzz/README.md` wording here,
+nothing here was done earlier. No change to scope, size or decisions.
+
 ### How the walks work today
 
 | File:line | Walk | Shape today | Fallback for an unnamed kind |
