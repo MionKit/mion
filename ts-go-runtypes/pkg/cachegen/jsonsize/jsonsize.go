@@ -63,11 +63,9 @@ type Result struct {
 // MaxBytes walks rt and returns its Result. refTable resolves KindRef child
 // sentinels (the session cache, or the dump's node index).
 //
-// This is a per-kind descent, not reflection.WalkGraph: a node's JSON size is a function of its
-// kind and of the slots that reach the wire, so each arm reads exactly those and every other slot
-// (Parameters, Return, TypeMeta, the union discriminators, Extends / Implements) is deliberately
-// not sized. TestMaxBytes_VisitsEveryWireSlot guards a forgotten slot, pinning that on a bounded
-// graph the walk reaches every node WalkGraph reaches; a kind with no JSON size rule answers unbounded.
+// A per-kind descent, not reflection.WalkGraph: each arm sizes only the slots that reach the wire, never
+// Parameters, Return, TypeMeta, union discriminators or Extends / Implements.
+// TestMaxBytes_VisitsEveryWireSlot guards a forgotten slot: on a bounded graph the walk reaches every node WalkGraph does.
 // fixedTuples sizes every tuple at full length, the rest as one array in the last slot (the fixed-length tuple wire).
 func MaxBytes(rt *reflection.RunType, refTable map[string]*reflection.RunType, fixedTuples bool) Result {
 	walker := newWalker(refTable)

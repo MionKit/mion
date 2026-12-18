@@ -32,7 +32,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 	return ctx.builderVisitor(node)
 }
 
-// builderVisitor spells one entered node by kind; a format annotation answers first, whatever the kind.
+// builderVisitor spells one node builderExpr already entered; a format annotation answers before the kind.
 func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diagnostic) {
 	rt := func(call string) (string, *Diagnostic) {
 		ctx.needs.useRT = true
