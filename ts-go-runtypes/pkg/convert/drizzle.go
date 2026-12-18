@@ -1037,6 +1037,7 @@ type drizzleGraph struct {
 	decl     *declaration
 	fileInfo *drizzleFileInfo
 	deps     drizzleDeps
+	onPath   map[string]bool // ids on the current literal path
 }
 
 func (g *drizzleGraph) deref(node *reflection.RunType) *reflection.RunType {
@@ -1079,6 +1080,14 @@ func (g *drizzleGraph) literalText(node *reflection.RunType, where string, entry
 	}
 	if node == nil {
 		return "", drizzleRefuse(g.decl, "%s: missing literal node", where)
+	}
+	if node.ID != "" {
+		// Path-scoped, so an alias used twice as siblings still prints.
+		if g.onPath[node.ID] {
+			return "", drizzleRefuse(g.decl, "%s: a recursive type has no literal spelling", where)
+		}
+		g.onPath[node.ID] = true
+		defer delete(g.onPath, node.ID)
 	}
 	// The Sql<'text'> carrier prints as the slim sql template.
 	if sqlNode := g.member(node, "@rtSqlTextKey"); sqlNode != nil {
@@ -1178,7 +1187,7 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 
 // specFromGraph reads the table spec off the reflected graph, the Go mirror of fromType.ts; deps collects derived const names.
 func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleSpelling, tableFn string, fileInfo *drizzleFileInfo, deps drizzleDeps) (*drizzleTableSpec, *Diagnostic) {
-	graph := &drizzleGraph{resolve: resolved.Resolve, decl: decl, fileInfo: fileInfo, deps: deps}
+	graph := &drizzleGraph{resolve: resolved.Resolve, decl: decl, fileInfo: fileInfo, deps: deps, onPath: map[string]bool{}}
 	deref, properties, member := graph.deref, graph.properties, graph.member
 	root := resolved.Node
 	if member(root, sentinelTable) == nil {
