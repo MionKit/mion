@@ -105,7 +105,7 @@ function refConforms(name: string, value: unknown, decls: Map<string, Decl>): bo
   if (!decl) return false;
   switch (decl.kind) {
     case 'enum':
-      return decl.members.some((m, i) => value === (m.value !== undefined ? m.value : i));
+      return decl.members.some((member, i) => value === (member.value !== undefined ? member.value : i));
     case 'type':
       return conforms(decl.shape, value, decls);
     // A user class is matched structurally, so a plain object of the declared shape conforms. `props` is already
