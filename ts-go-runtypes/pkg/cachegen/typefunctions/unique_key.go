@@ -131,11 +131,16 @@ func newUniqueKeyGen(ctx *EmitContext) *uniqueKeyGen {
 	return &uniqueKeyGen{ctx: ctx, visiting: map[string]bool{}}
 }
 
+// key is the walk's front door: it resolves refs and refuses a node already on the path.
 func (gen *uniqueKeyGen) key(rt *reflection.RunType, value string) (uniqueKey, bool) {
 	rt = gen.ctx.ResolveRef(rt)
 	if rt == nil || (rt.ID != "" && gen.visiting[rt.ID]) {
 		return uniqueKey{}, false
 	}
+	return gen.uniqueKeyVisitor(rt, value)
+}
+
+func (gen *uniqueKeyGen) uniqueKeyVisitor(rt *reflection.RunType, value string) (uniqueKey, bool) {
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:
 		return uniqueKey{expr: "JSON.stringify(" + value + ")", atomic: true}, true
@@ -155,8 +160,15 @@ func (gen *uniqueKeyGen) key(rt *reflection.RunType, value string) (uniqueKey, b
 		return composite(gen.keyObject(rt, value))
 	case reflection.KindClass:
 		return composite(gen.keyClass(rt, value))
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindObject, reflection.KindSymbol,
+		reflection.KindRegexp, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature:
+		return uniqueKey{}, false
 	}
-	return uniqueKey{}, false
+	panic("unreachable")
 }
 
 func composite(expr string, ok bool) (uniqueKey, bool) {
