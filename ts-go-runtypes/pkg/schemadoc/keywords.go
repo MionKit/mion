@@ -318,6 +318,17 @@ func TemplateSpanSchemaText(span map[string]any) (string, bool) {
 		case bool:
 			return fmt.Sprintf("{const: %s}", strconv.FormatBool(literal)), true
 		}
+		return "", false
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindBoolean, reflection.KindSymbol, reflection.KindNull, reflection.KindUndefined,
+		reflection.KindRegexp, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindClass,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection,
+		reflection.KindArray, reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindObjectLiteral, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature, reflection.KindRef:
+		return "", false
 	}
-	return "", false
+	return "", false // a payload number outside the enum
 }
