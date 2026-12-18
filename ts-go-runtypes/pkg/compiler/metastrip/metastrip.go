@@ -137,7 +137,7 @@ func (stripper *Stripper) sanitized(sourceFile *ast.SourceFile, node *ast.Node) 
 }
 
 // replacement is the strip rule's one switch: the pieces a type node becomes, ok=false to keep it and walk on.
-// `typeof` a project value and an indexed access read declarations the walk strips already, so they need no arm.
+// `typeof` a project value and an indexed access on a project type read declarations the walk strips already.
 func (stripper *Stripper) replacement(sourceFile *ast.SourceFile, node *ast.Node) ([]piece, bool) {
 	switch node.Kind {
 	case ast.KindIntersectionType:
@@ -151,6 +151,11 @@ func (stripper *Stripper) replacement(sourceFile *ast.SourceFile, node *ast.Node
 			return nil, false
 		}
 		return stripper.stripReference(node, node.AsTypeQueryNode().TypeArguments, nil)
+	case ast.KindIndexedAccessType:
+		if stripper.readsProject(node.AsIndexedAccessTypeNode().ObjectType) {
+			return nil, false
+		}
+		return stripper.stripReference(node, nil, nil)
 	}
 	return nil, false
 }
@@ -342,6 +347,23 @@ func (stripper *Stripper) queriesProject(node *ast.Node) bool {
 	if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
 		symbol = stripper.checker.GetAliasedSymbol(symbol)
 	}
+	return stripper.declaredInProject(symbol)
+}
+
+// readsProject reports an indexed access object type declared in the project, whose declaration the walk strips.
+func (stripper *Stripper) readsProject(objectType *ast.Node) bool {
+	tsType := stripper.typeOf(objectType)
+	if tsType == nil {
+		return true
+	}
+	if alias := tsType.Alias(); alias != nil {
+		return stripper.declaredInProject(alias.Symbol())
+	}
+	return stripper.declaredInProject(tsType.Symbol())
+}
+
+// declaredInProject reports a symbol with no declaration outside the project; nil counts as the project's.
+func (stripper *Stripper) declaredInProject(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return true
 	}
