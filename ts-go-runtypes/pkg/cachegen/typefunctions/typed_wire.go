@@ -255,9 +255,13 @@ func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v string)
 			return emitUnionRestoreFromJsonCloneLayout(rt, ctx, tmp, wireUnionOf(rt, ctx, ctx.wireForm()))
 		})
 
-	default:
+	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return RTCode{Code: "", Type: CodeNS}
 	}
+	panic("unreachable")
 }
 
 func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -626,9 +630,13 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v string) (
 	case reflection.KindUnion:
 		return emitTypedWireUnionParse(rt, ctx, v)
 
-	default:
+	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
+		reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature, reflection.KindRef:
 		return "", "", false
 	}
+	panic("unreachable")
 }
 
 func emitTypedWireTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
