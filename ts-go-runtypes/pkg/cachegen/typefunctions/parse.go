@@ -25,17 +25,8 @@ const (
 type ParseEmitter struct {
 	strategy parseStrategy
 	baseOnly bool
+	keyCheck keyCheckMode // read only by FamilyOptions, as ValidateEmitter's
 }
-
-// ParseStrictEmitter enforces `checkUnknowns: true`.
-type ParseStrictEmitter struct{ ParseEmitter }
-
-func (ParseStrictEmitter) ChecksUnknownKeys() {}
-
-// ParseUnionKeysEmitter enforces `checkUnionUnknowns: true`.
-type ParseUnionKeysEmitter struct{ ParseEmitter }
-
-func (ParseUnionKeysEmitter) ChecksUnionMemberKeys() {}
 
 func (ParseEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}

@@ -142,7 +142,7 @@ func TestParseEmitter_Objects(t *testing.T) {
 	})
 
 	t.Run("checkUnknowns strict emitter rejects undeclared keys", func(t *testing.T) {
-		walker := NewWalker(objMixed, "prst_objMixed", ParseStrictEmitter{})
+		walker := NewWalker(objMixed, "prst_objMixed", ParseEmitter{keyCheck: keyCheckAll})
 		walker.RefTable = types
 		walker.InnerPrefix = "prst_"
 		inner, noop, unsupported := walker.Compile()
@@ -576,8 +576,8 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 		{"paired union key", []string{"pUNul", "pNum"}, true},
 	}
 	emitters := map[string]Emitter{
-		"clone":  ParseStrictEmitter{ParseEmitter{strategy: parseStrategyClone}},
-		"mutate": ParseStrictEmitter{ParseEmitter{strategy: parseStrategyMutate}},
+		"clone":  ParseEmitter{strategy: parseStrategyClone, keyCheck: keyCheckAll},
+		"mutate": ParseEmitter{strategy: parseStrategyMutate, keyCheck: keyCheckAll},
 	}
 	for _, tc := range cases {
 		children := make([]*reflection.RunType, 0, len(tc.children))

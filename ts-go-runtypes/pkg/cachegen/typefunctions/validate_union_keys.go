@@ -12,23 +12,9 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 // the UNION arm and not the object arm because a named member is dep-called into its own entry, where ParentIsUnion is
 // false. Below two key-bearing members nothing is appended: there is nothing to disambiguate, and checking anyway would
 // turn `{a: string} | number` into a strict object check.
-
-// UnionMemberKeys marks a family whose union arms assert that the matched member declares every key on the value.
-// The verdict rides the emitter identity, so every child entry the family renders agrees with its root.
-type UnionMemberKeys interface {
-	ChecksUnionMemberKeys()
-}
-
-// ValidateUnionKeysEmitter is `validate` plus the per-member key assertion on union arms; everything else is inherited.
-type ValidateUnionKeysEmitter struct{ ValidateEmitter }
-
-func (ValidateUnionKeysEmitter) ChecksUnionMemberKeys() {}
-
-// ValidationErrorsUnionKeysEmitter is the error twin: a union failure stays ONE `{expected: 'union'}` error, since the
-// offending key is only undeclared relative to a branch, and the verdict comes from THIS family's validator.
-type ValidationErrorsUnionKeysEmitter struct{ ValidationErrorsEmitter }
-
-func (ValidationErrorsUnionKeysEmitter) ChecksUnionMemberKeys() {}
+// Each family is a plain emitter with `keyCheck: keyCheckUnionMembers` (families.go), read through
+// ctx.ChecksUnionMemberKeys(). In the error twin a union failure stays ONE `{expected: 'union'}` error, since the offending
+// key is only undeclared relative to a branch, and the verdict comes from THIS family's validator.
 
 // unionChecksMemberKeys reports whether this union qualifies: two or more members that can carry per-name properties.
 // Counted over the SAME child list the arms are emitted from (already the DataOnly projection), so the two never disagree.

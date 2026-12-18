@@ -27,7 +27,11 @@ func numberBaseCheck(numberMode, v string) string {
 
 // ValidateEmitter implements the `validate` rt function: a boolean validator per RunType.
 // One file per rt fn owns its args, kind switch, noop detection and Supports predicate; the Walker in walker.go stays untouched.
-type ValidateEmitter struct{}
+type ValidateEmitter struct {
+	// keyCheck is read only by FamilyOptions: an emitter built in place inside another walk has none, so case code
+	// asks ctx.ChecksUnknownKeys / ChecksUnionMemberKeys.
+	keyCheck keyCheckMode
+}
 
 // Args returns the single `v` parameter the inner validate function takes.
 func (ValidateEmitter) Args() []ArgSpec {

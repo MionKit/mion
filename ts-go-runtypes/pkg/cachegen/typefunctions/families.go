@@ -14,6 +14,36 @@ type FamilySpec struct {
 	Emitter  Emitter
 }
 
+// FamilyOptions is what a family's walk reads to pick a variant of its output. The walker copies it once from
+// Emitter.FamilyOptions, so the root and every child entry of one family agree (unlike root-scoped VariantOptions).
+type FamilyOptions struct {
+	keyCheck keyCheckMode
+}
+
+type keyCheckMode int
+
+const (
+	keyCheckNone         keyCheckMode = iota
+	keyCheckAll                       // checkUnknowns: the fused key check at every object-ish node
+	keyCheckUnionMembers              // checkUnionUnknowns: a key check on union member arms only
+)
+
+func (e ValidateEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{keyCheck: e.keyCheck} }
+func (e ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{keyCheck: e.keyCheck}
+}
+func (e ParseEmitter) FamilyOptions() FamilyOptions              { return FamilyOptions{keyCheck: e.keyCheck} }
+func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions       { return FamilyOptions{} }
+func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
+func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions  { return FamilyOptions{} }
+func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (CompactForJsonEmitter) FamilyOptions() FamilyOptions       { return FamilyOptions{} }
+func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
+func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions    { return FamilyOptions{} }
+func (FormatTransformEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
+func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions        { return FamilyOptions{} }
+func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions   { return FamilyOptions{} }
+
 // family builds one registry row, binding Settings to the CacheModules key.
 func family(key string, emitter Emitter) FamilySpec {
 	return FamilySpec{Key: key, Settings: constants.CacheModules[key], Emitter: emitter}
@@ -52,20 +82,20 @@ var Families = []FamilySpec{
 	// The fused validators (`{checkUnknowns: true}`): validate / validationErrors bodies plus the unknown-key
 	// check at every object-ish node, so one walk answers "valid AND free of undeclared keys" (validate_strict.go).
 	// Placed BEFORE validate: the registry's last row must stay `validate`.
-	family("validateStrict", ValidateStrictEmitter{}),
-	family("validationErrorsStrict", ValidationErrorsStrictEmitter{}),
+	family("validateStrict", ValidateEmitter{keyCheck: keyCheckAll}),
+	family("validationErrorsStrict", ValidationErrorsEmitter{keyCheck: keyCheckAll}),
 	// The union-scoped validators (`{checkUnionUnknowns: true}`): plain bodies plus a key check on union member arms only.
-	family("validateUnionKeys", ValidateUnionKeysEmitter{}),
-	family("validationErrorsUnionKeys", ValidationErrorsUnionKeysEmitter{}),
+	family("validateUnionKeys", ValidateEmitter{keyCheck: keyCheckUnionMembers}),
+	family("validationErrorsUnionKeys", ValidationErrorsEmitter{keyCheck: keyCheckUnionMembers}),
 	// Fused wire decode + validate; must stay before validate.
 	family("parseClone", ParseEmitter{}),
-	family("parseCloneStrict", ParseStrictEmitter{}),
-	family("parseCloneUnionKeys", ParseUnionKeysEmitter{}),
+	family("parseCloneStrict", ParseEmitter{keyCheck: keyCheckAll}),
+	family("parseCloneUnionKeys", ParseEmitter{keyCheck: keyCheckUnionMembers}),
 	family("parseMutate", ParseEmitter{strategy: parseStrategyMutate}),
-	family("parseMutateStrict", ParseStrictEmitter{ParseEmitter{strategy: parseStrategyMutate}}),
-	family("parseMutateUnionKeys", ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyMutate}}),
+	family("parseMutateStrict", ParseEmitter{strategy: parseStrategyMutate, keyCheck: keyCheckAll}),
+	family("parseMutateUnionKeys", ParseEmitter{strategy: parseStrategyMutate, keyCheck: keyCheckUnionMembers}),
 	family("parseCompact", ParseEmitter{strategy: parseStrategyCompact}),
-	family("parseCompactUnionKeys", ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyCompact}}),
+	family("parseCompactUnionKeys", ParseEmitter{strategy: parseStrategyCompact, keyCheck: keyCheckUnionMembers}),
 	family("validate", ValidateEmitter{}),
 }
 

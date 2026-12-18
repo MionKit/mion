@@ -179,6 +179,8 @@ type Walker struct {
 	// CircularSkeleton is the baked cycle-capable graph the inline guard walks, and
 	// is nil for an acyclic armed type, where no guard is emitted.
 	CircularSkeleton *CircularSkeleton
+	// options is Emitter.FamilyOptions, copied once by NewWalker; a bare probe walker has none.
+	options FamilyOptions
 	// Vλl is the current value-accessor expression, recomputed on every pushStack
 	// from the live frames: "v" at an atomic root, "v.foo" or "v[i0]" at a member.
 	Vλl string
@@ -425,6 +427,7 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 		FnName:             fnName,
 		RTFnHash:           rtFnHash,
 		Emitter:            emitter,
+		options:            emitter.FamilyOptions(),
 		Vλl:                args[0].Name,
 		ContextItems:       newOrderedItems(),
 		RTDependencies:     []string{},
