@@ -22,7 +22,7 @@ type FamilyOptions struct {
 	prefixesDepPath bool
 	// The circular guard's skeleton follows the JSON wire shape (parse), compact positional for the compact strategy.
 	wireSkeleton, compactWireSkeleton bool
-	// The walk a typed-input variant (`{typedInput: true}`) renders instead of the family's EmitVisitor.
+	// The walk a `{typedInput: true}` variant renders instead of EmitVisitor.
 	typedWire typedWireWalk
 }
 
