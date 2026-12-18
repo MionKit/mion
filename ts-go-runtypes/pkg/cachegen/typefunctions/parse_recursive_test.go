@@ -399,3 +399,22 @@ func TestCircularSkeleton_EveryKindHasARow(t *testing.T) {
 		}
 	}
 }
+
+// An ID-less array under an ID-less union is still walked: the path guard skips ID-less nodes, as CheckWalk does.
+func TestCircularSkeleton_IDLessNodesAreNeverGuarded(t *testing.T) {
+	selfRef := &reflection.RunType{ID: "node", Kind: reflection.KindRef}
+	union := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{
+		selfRef,
+		{Kind: reflection.KindArray, Child: selfRef},
+	}}
+	root := &reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral, IsCircular: true, Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "x", Child: union},
+	}}
+	skeleton := buildCircularSkeleton(root, map[string]*reflection.RunType{"node": root}, false, false)
+	if skeleton == nil || len(skeleton.edges[0]) != 2 {
+		t.Fatalf("want 2 edges from the root (x, x[]), got %+v", skeleton)
+	}
+	if got := skeleton.edges[0][1].path; len(got) != 2 || got[0].keyName != "x" || got[1].kind != "a" {
+		t.Errorf("second edge path = %+v, want x then an array item", got)
+	}
+}
