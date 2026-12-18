@@ -453,11 +453,8 @@ export const FUZZ_FORMAT_PREAMBLE = "import type * as TF from './src/formats/ind
  *  same shipped types, resolved the way a consumer install resolves them. **/
 export const FUZZ_FORMAT_PREAMBLE_PACKAGE = "import type * as TF from '@mionjs/run-types/formats';";
 
-/** Does this shape carry a structural params bag? Read off the `structural`
- *  field itself, so no kind list exists to drift. A kind list drifted once (the elision lane's E3 gate listed only array and
- *  record), which silently let bounded Sets and Maps into an oracle whose value
- *  generator does not model the constraints, so a conforming-by-construction
- *  value could be honestly invalid. Every reader goes through here. **/
+/** Reads the `structural` field, never a kind list: a stale kind list once let bounded Sets and Maps into an
+ *  oracle whose value generator ignores their constraints. Every reader goes through here. **/
 export function hasStructuralParams(shape: TypeShape): boolean {
   return 'structural' in shape && shape.structural !== undefined;
 }
@@ -1761,9 +1758,7 @@ function collectRefs(shape: TypeShape, out: Set<string>): void {
 
 function declRefs(decl: Decl): Set<string> {
   const out = new Set<string>();
-  // A base is a real dependency: without this edge pruneUnreachableDecls
-  // drops a base reached ONLY through `extends`, and the rendered source
-  // names a type that was never declared.
+  // Without this edge pruneUnreachableDecls drops a base reached only through `extends`, leaving it undeclared.
   if (decl.kind === 'interface' || decl.kind === 'class') decl.extends?.forEach((base) => out.add(base));
   declShapes(decl).forEach((shape) => collectRefs(shape, out));
   return out;

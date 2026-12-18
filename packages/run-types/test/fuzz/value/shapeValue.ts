@@ -138,8 +138,7 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       return intersectionValue(shape.members, ctx);
     case 'ref':
       return refValue(shape.name, ctx);
-    // undefined / void; the rest are non-serialisable, only reached when canValue is
-    // false (robustness path): a placeholder so we never throw.
+    // Exact for undefined / void; the rest are reached only when canValue is false: a placeholder so we never throw.
     case 'undefined':
     case 'void':
     case 'function':
