@@ -102,7 +102,7 @@ function describeVisitor(rt: RunType): string {
     case RunTypeKind.enumMember:
       return `/* kind ${String(rt.kind)} */`;
     default: {
-      kind satisfies never;
+      kind satisfies never; // TypeScript reports any kind the switch misses
       return `/* kind ${String(rt.kind)} */`;
     }
   }
