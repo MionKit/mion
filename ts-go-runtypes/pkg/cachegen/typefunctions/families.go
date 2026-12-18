@@ -17,7 +17,12 @@ type FamilySpec struct {
 // FamilyOptions is what a family's walk reads to pick a variant of its output. The walker copies it once from
 // Emitter.FamilyOptions, so the root and every child entry of one family agree (unlike root-scoped VariantOptions).
 type FamilyOptions struct {
-	keyCheck keyCheckMode
+	keyCheck           keyCheckMode
+	keepsNestedNonData bool
+	// prefixesDepPath: a dep call can throw a parse error, so each call prefixes the child's path. The JSON restores
+	// throw on a wrong union index or fixed-tuple length, and the typed clone on any wrong shape.
+	prefixesDepPath  bool
+	circularSkeleton skeletonForm
 }
 
 type keyCheckMode int
@@ -28,21 +33,45 @@ const (
 	keyCheckUnionMembers              // checkUnionUnknowns: a key check on union member arms only
 )
 
+type skeletonForm int
+
+const (
+	skeletonValue       skeletonForm = iota // the value's own shape
+	skeletonWire                            // the JSON wire shape (parse)
+	skeletonWireCompact                     // the compact positional wire (parse, compact strategy)
+)
+
 func (e ValidateEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{keyCheck: e.keyCheck} }
 func (e ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: e.keyCheck}
 }
-func (e ParseEmitter) FamilyOptions() FamilyOptions              { return FamilyOptions{keyCheck: e.keyCheck} }
-func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions       { return FamilyOptions{} }
-func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
-func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions  { return FamilyOptions{} }
-func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
-func (CompactForJsonEmitter) FamilyOptions() FamilyOptions       { return FamilyOptions{} }
-func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
-func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions    { return FamilyOptions{} }
-func (FormatTransformEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
-func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions        { return FamilyOptions{} }
-func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions   { return FamilyOptions{} }
+func (e ParseEmitter) FamilyOptions() FamilyOptions {
+	skeleton := skeletonWire
+	if e.strategy == parseStrategyCompact {
+		skeleton = skeletonWireCompact
+	}
+	return FamilyOptions{keyCheck: e.keyCheck, prefixesDepPath: true, circularSkeleton: skeleton}
+}
+func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{prefixesDepPath: true}
+}
+func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{prefixesDepPath: true}
+}
+func (CompactForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{prefixesDepPath: true}
+}
+
+// removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.
+func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{keepsNestedNonData: true}
+}
+func (FormatTransformEmitter) FamilyOptions() FamilyOptions    { return FamilyOptions{} }
+func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
+func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 
 // family builds one registry row, binding Settings to the CacheModules key.
 func family(key string, emitter Emitter) FamilySpec {

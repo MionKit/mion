@@ -56,10 +56,6 @@ func (ParseEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
 	return "const cyR=" + fcpAlias + "(v," + skeletonConst + ");if(cyR)throw utl.circularError(cyR);"
 }
 
-func (emitter ParseEmitter) usesWireCircularSkeleton() bool {
-	return emitter.strategy == parseStrategyCompact
-}
-
 func (ParseEmitter) Finalize(raw string) (string, bool) {
 	code := normaliseWhitespace(raw)
 	if code == "" || code == "return v" {

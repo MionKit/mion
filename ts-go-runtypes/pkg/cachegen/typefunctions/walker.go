@@ -641,7 +641,8 @@ func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
 	if !ok {
 		return false
 	}
-	if _, keeps := w.Emitter.(RemoveUnknownKeysEmitter); keeps {
+	// removeUnknownKeys keeps what holds non-data inside, so it never refuses an all-skipped node.
+	if w.options.keepsNestedNonData {
 		return false
 	}
 	if reflection.ValueNonData(rt, w.resolveRef) != reflection.NonDataAllSkipped {
@@ -704,7 +705,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		callCode := w.Emitter.EmitDependencyCall(rt, childID, emitCtx)
 		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
 		w.UpdateDependencies(childID, false)
-		if _, ok := w.Emitter.(depCallPather); ok {
+		if w.options.prefixesDepPath {
 			wrapped := wrapDepCallPath(emitCtx, callCode, emitCtx.TypedInput())
 			w.putEmitContext(emitCtx)
 			return wrapped
