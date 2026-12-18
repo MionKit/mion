@@ -48,6 +48,12 @@ Preconditions: part 1 has merged (root `AGENTS.md` carries the TS form, `ts-go-r
 Parts 2 to 4 come first in the umbrella order only: they touch Go files, none of this part's files. In substance
 this part depends on part 1 alone.
 
+## Todo check (2026-12-18, against `9bede7d`)
+
+No commit since `d3e42c6` touches this part's files. Every pointer holds except the two `readEntries` calls (now
+`fromType.ts:177,179`) and the scriptc pin (now `scripts/core/scriptc-suites.mjs:314`, still `SC6107: 159`),
+both fixed below. Part 4 (#830) ships the Go refusal text this part reuses. No change to scope, size or order.
+
 ## Context
 
 Paths below are rooted at the repo. Line numbers from HEAD `ab2f061`: confirm each before editing.
@@ -119,7 +125,7 @@ Same line parts 1 and 2 drew:
   `member.child ?? member`), `objectLiteral` (Sql carrier or a record of recursed members), then
   `` fail(`${where} is not a literal type (kind ${String(node.kind)}), only literal values can ride a column type`) ``
   (`:66`, pinned by `packages/drizzle-orm/test/fromType.spec.ts:211`). Called from `buildColumn` (`:116`, `:127`,
-  `:144`) and `readEntries` (`:178`, `:180`), each call a fresh walk. No cycle guard (see below). The package has no
+  `:144`) and `readEntries` (`:177`, `:179`), each call a fresh walk. No cycle guard (see below). The package has no
   runtime `@mionjs/run-types` import on purpose (`:8-10`, `:17-19`): it keeps a local `reflectedKinds` with 4
   kinds (`:20-25`), pinned against `RunTypeKind` by `fromType.spec.ts:83-86`. `@mionjs/run-types` is its peer and
   dev dependency; `src/refine.ts:10` already imports types from it.
@@ -146,7 +152,7 @@ Same line parts 1 and 2 drew:
   the whole node (owner decision: a front-door pre-answer may run before the switch). `isWrapperKind` there only
   decides whether a hook may answer this node; it picks no arm. Rejected: moving them into a new front-door
   function between `mockSwitch` and the visitor. A new function in mocking can move the exact strict scriptc pin
-  of `features/inlineFactoryCalls` (`SC6107: 159`, counted per dynamic function, `scripts/lib/scriptc.mjs:45`),
+  of `features/inlineFactoryCalls` (`SC6107: 159`, counted per dynamic function, `scripts/core/scriptc-suites.mjs:314`),
   for no change in behavior. Rejected: copying the hook check into each of the ~30 non-wrapper cases.
 - **No new helper functions in mocking** (same pin reason). The fallback throw is written twice, once in the
   shared `case` group and once in `default`.
@@ -203,7 +209,7 @@ Branch from `origin/main`. Commits in this order, Conventional, each green on
    - `refactor(run-types): rename matches to childMatchVisitor`: `childMatch.ts:19,22` and every call listed in
      Context, plus the comment `:117`.
    - `refactor(drizzle-orm): rename literalValueOf to literalValueVisitor`:
-     `fromType.ts:45,49,62,116,127,144,178,180`.
+     `fromType.ts:45,49,62,116,127,144,177,179`.
    - `refactor(examples): rename describe to describeVisitor`: `runtype-walk.ts:12`, every recursive call
      (`:52-91`, `.map(describe)` included), `:100`.
 2. **`mockVisitor` lists every kind** (`refactor(run-types): mockVisitor lists every kind`):
