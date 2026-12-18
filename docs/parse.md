@@ -76,7 +76,7 @@ Why now:
 ### Go Resolver & Emitter Touchpoints (`ts-go-runtypes/`)
 - `ts-go-runtypes/pkg/cachegen/operations/operations.go`: register `parse` operations covering all `(strategy, unknown-key mode)` combinations with `AxisValidateOptions` and `CircularGuarded: true`.
 - `ts-go-runtypes/pkg/constants/constants.go`: add the `parse*` entries in `CacheModules`.
-- `ts-go-runtypes/pkg/cachegen/typefunctions/families.go`: register each `parse*` family backed by `ParseEmitter` / `ParseStrictEmitter` / `ParseUnionKeysEmitter`.
+- `ts-go-runtypes/pkg/cachegen/typefunctions/families.go`: register each `parse*` family backed by `ParseEmitter` (`strategy` and `keyCheck` fields).
 - `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go` + `parse_union.go`: `ParseEmitter` implementing `Emitter`.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/tsmark.go`: map every `parse*` tag to `sigFromJson` (`(v: unknown) => %T`).
 - `ts-go-runtypes/pkg/cachegen/typefunctions/noop_types.go`: `isNoopForParse` (only `any` / `unknown` roots are identity noops).
