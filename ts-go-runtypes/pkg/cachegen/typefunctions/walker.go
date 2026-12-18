@@ -782,9 +782,6 @@ func (w *Walker) inlineFrame(child *reflection.RunType, visit func()) {
 
 // looseFrame runs emit as the plain variant over the any local tmp: walker and frame accessors read tmp, typed input off.
 func (w *Walker) looseFrame(tmp string, emit func() RTCode) RTCode {
-	if w == nil {
-		return emit()
-	}
 	prevVλl, prevFrameVλl, typed := w.Vλl, "", w.TypedInput()
 	w.Vλl = tmp
 	if len(w.Stack) > 0 {
