@@ -16,7 +16,7 @@ return a value today) across three shipped packages (`run-types`, `core`, `drizz
 the test oracles.
 
 Final: `medium`. The owner picked a narrowed "mixed" answer: two shipped packages (`run-types` mocking,
-`drizzle-orm`), three `default` bodies, three tests, one rule line. Shipped code +7 / -3, test code +21.
+`drizzle-orm`), three `default` bodies, four tests, one rule line. Shipped code +7 / -3, test code +26.
 
 ## Intent
 
@@ -140,9 +140,9 @@ correct or harmless for any kind; throw only where the fallback gives a silently
 
 | Walk | Before | Now | Why |
 | --- | --- | --- | --- |
-| `kindMatchesValue` (`run-types/src/mocking/mockInvalid.ts`) | `false` | throws `RunTypes: unknown kind N in kindMatchesValue. Rebuild with a matching @mionjs/devtools + RunTypes version.` | Silently wrong: `negativeForUnion` returned a candidate "no member accepts" that the unknown member may accept, so `createMockDataFn(..., {invalid: true})` could return a valid value. |
+| `kindMatchesValue` (`run-types/src/mocking/mockInvalid.ts`) | `false` | throws `RunTypes: unknown kind N in kindMatchesValue. Rebuild with a matching @mionjs/devtools + RunTypes version.` | Silently wrong: `negativeForUnion` returned a candidate "no member accepts" that the unknown member may accept, so `createMockDataFn(..., {invalid: true})` could return a valid value. Its other use, picking the arm a value came from (`memberForValue` in `collect`), throws too: an invalid mock of a union holding an unknown kind now always fails, where the valid mock already failed whenever it picked that arm. |
 | `mockVisitor` (`mockType.ts`) | throws "not yet supported by the mock walker" | same throw, mismatch text | Already loud; the old text read as a missing feature. Known kinds on the shared line (`typeParameter`, `infer`, `ref`) keep the old text. |
-| `literalValueVisitor` (`drizzle-orm/src/fromType.ts`) | throws "is not a literal type (kind N)" | `<where>: unknown kind N, update @mionjs/drizzle-orm to match @mionjs/run-types` | Already loud; the old text blamed the user's column type. Its local kind list is what lags. Known non-literals keep the old text. |
+| `literalValueVisitor` (`drizzle-orm/src/fromType.ts`) | throws "is not a literal type (kind N)" | `<where>: unknown kind N, align @mionjs/drizzle-orm with @mionjs/run-types and @mionjs/devtools` | Already loud; the old text blamed the user's column type. Its local kind list, or run-types, can lag the resolver. Known non-literals keep the old text. |
 | `childMatchVisitor` (`childMatch.ts`) | throws a sampling error | kept | Loud, or a union falls through to a sibling arm: harmless. |
 | `negativeFor` (`mockInvalid.ts`) | `typeofInverse(value)` | kept | Reached only when a hook or format mock pre-answers the node; a value of another type is a fair invalid guess. |
 | `headerNamesVisitor` (`core/src/runtypes/mionAdapter.ts`) | `undefined` | kept | Correct for any kind that is not a HeadersSubset class or a union. It runs at router start and client load; the rest of core runs on Go-compiled fns, so a throw would break a working app. |
@@ -155,7 +155,9 @@ version-mismatch error.
 
 ### Tests
 
-- `packages/run-types/test/suites/mocking/mockInvalidDistribution.test.ts`, "a kind no case lists": `mockRunType`
-  and `negativeFor` on a union with a kind-999 member throw the mismatch error.
+- `packages/run-types/test/suites/mocking/mockInvalidDistribution.test.ts`, "a kind no case lists": `mockRunType`,
+  `negativeFor` on a union with a kind-999 member and `collectInvalidTargets` through such a union throw the
+  mismatch error.
 - `packages/drizzle-orm/test/fromType.spec.ts`: a kind-999 config member names the drizzle-orm mismatch.
-- Each was seen failing first. No existing expected value changed.
+- Each was seen failing first, except `collectInvalidTargets`, added in review to pin the arm-pick path.
+  No existing expected value changed.
