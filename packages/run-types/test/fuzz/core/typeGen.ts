@@ -1163,8 +1163,46 @@ function genMembers(
 
 /** A ref reads false: unresolved, so its member stays required. **/
 export function admitsUndefined(shape: TypeShape): boolean {
-  if (shape.kind === 'union') return shape.members.some(admitsUndefined);
-  return shape.kind === 'undefined' || shape.kind === 'any' || shape.kind === 'unknown' || shape.kind === 'void';
+  switch (shape.kind) {
+    case 'union':
+      return shape.members.some(admitsUndefined);
+    case 'undefined':
+    case 'any':
+    case 'unknown':
+    case 'void':
+      return true;
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'never':
+    case 'symbol':
+    case 'array':
+    case 'tuple':
+    case 'object':
+    case 'record':
+    case 'intersection':
+    case 'map':
+    case 'set':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
+    case 'ref':
+      return false;
+    default: {
+      shape satisfies never;
+      return false;
+    }
+  }
 }
 
 function genParams(ctx: Ctx, depth: number): TypeShape[] {
@@ -1684,8 +1722,29 @@ export function describeShape(shape: TypeShape, depth = 0): string {
       return `F:${shape.name}`;
     case 'ref':
       return shape.name;
-    default:
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
       return shape.kind;
+    default: {
+      shape satisfies never;
+      return (shape as TypeShape).kind;
+    }
   }
 }
 
