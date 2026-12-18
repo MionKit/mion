@@ -330,10 +330,10 @@ describe('a kind no case lists', () => {
   const mismatch = /unknown kind 999 .*Rebuild with a matching @mionjs\/devtools \+ RunTypes version/;
 
   it('mockRunType throws the mismatch error', () => {
-    expect(() => mockRunType(unknownKind(), stableOptions())).toThrowError(mismatch);
+    expect(() => mockRunType(unknownKind(), stableOptions())).toThrow(mismatch);
   });
 
   it('an invalid value for a union with that member throws instead of a value the member may accept', () => {
-    expect(() => negativeFor(unionOf([str(), unknownKind()]), 'a')).toThrowError(mismatch);
+    expect(() => negativeFor(unionOf([str(), unknownKind()]), 'a')).toThrow(mismatch);
   });
 });
