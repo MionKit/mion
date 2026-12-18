@@ -31,8 +31,13 @@ Known bugs the new tests will hit (more may surface; each gets fixed in the part
   `SafeUnionChildren`, `UnionDiscriminators` (check whether on purpose).
 - `apitypes/ids.go:52` has no cycle guard.
 - No row test today: the noop / compat / extra-proof checks, `acceptsNull`, `jsonStringifyLeaks`, `builderVisitor`,
-  `literalValueVisitor`, `docVisitor`, `uniqueKeyGen`. The 13 code families are covered only by
-  `TestNonDataAgreement_RootThrowsWithItsOwnCode` (every kind at the root, checking only the error thrown).
+  `literalValueVisitor`, `docVisitor`, `uniqueKeyGen`, `recordAliasCycleVisitor` and `admitMember` (`typeprint`).
+  The 13 code families are covered only by `TestNonDataAgreement_RootThrowsWithItsOwnCode` (every kind at the root,
+  checking only the error thrown).
+- Each printer's `PrintVisitor` (`typeprint.Printer`, the test fake `namingPrinter` included) has a row test to name
+  in its label: `TestPrinters_PrintOrRefuseEachKind` (the three `convert` printers),
+  `TestWireTypePrinters_PrintsOrRefusesEachKind` (the two wire printers), `TestDispatch_EveryKindReachesPrintVisitor`
+  (`namingPrinter`).
 
 ## Direction
 

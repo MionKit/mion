@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -16,6 +17,8 @@ created: 2026-12-17
 five printers that all change the same way, one small walk and two one-node helpers, all in Go, no wire or API
 change.
 
+Final size: `complex`, as planned: one Go PR, the abstraction replaced, net product lines −321.
+
 ## Goal
 
 Every printer spells a kind from one `switch` naming every kind (the visitor, giant switch), entered through
@@ -23,7 +26,7 @@ Every printer spells a kind from one `switch` naming every kind (the visitor, gi
 
 ## Problem
 
-Part 6 of the umbrella `docs/todos/feature-visitor-one-pattern/feature.md`, its last part (read it first: the
+Part 6 of the umbrella `docs/done/feature-visitor-one-pattern/feature.md`, its last part (read it first: the
 pattern, the "Every part" rules and the owner decisions live there).
 
 Paths below are relative to `ts-go-runtypes/pkg/`; `tf/` is `cachegen/typefunctions/`. Line numbers checked at
@@ -697,6 +700,21 @@ twin); `CollectShape`'s switch becomes `admitMember` (part 4's `keepObjectMember
 - Refreshing other todos that name the old printer shape: follow-up F5 (umbrella `## Follow-ups`), built next.
 - `//mion:visitor` labels, the contract test, new row tests: the visitor contract test feature.
 - The switches listed in Problem under "Switches that stay as they are".
+
+## What shipped
+
+Built as planned, step by step; every byte gate empty on both tsconfigs, the record-alias answer log the same
+(base 67 Go calls + the new test's one, 214 corpus calls, 16 `true`) after 5A, 5B and 5C. Small differences:
+
+- Commit subjects start lower-case (commitlint `subject-case`): step 1 is `rename Generator to Printer`, the wire
+  folds say "the clone / compact wire printer".
+- The compact printer's refused case carries one comment ("the last five" collapse in the serializer): it had no
+  comment on its method kinds before.
+- Product lines (non-test Go under `ts-go-runtypes/pkg`): +632 / −953, net −321.
+- Breaks on purpose seen failing: `KindTemplateLiteral` dropped from `dataOnlyPrinter` and `KindRegexp` from the
+  compact printer panic their row tests; `recordAliasCycleVisitor`'s `KindUnion` answering `false` fails
+  `TestChain_RecursiveIndexPrintsTheLiteralSpelling`; `admitMember` keeping `KindIndexSignature` fails nothing, as
+  the index branch above takes it.
 
 ## Done when
 
