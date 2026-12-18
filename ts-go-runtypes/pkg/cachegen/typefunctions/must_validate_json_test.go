@@ -175,9 +175,12 @@ func renderTypedWireModule(t *testing.T, dump protocol.Dump, opName string) stri
 
 var typedWireDecodeFamilies = []string{
 	"restoreFromJsonClone",
+	"compactFromJson",
 	"parseClone",
 	"parseCloneStrict",
 	"parseCloneUnionKeys",
+	"parseCompact",
+	"parseCompactUnionKeys",
 }
 
 func TestMustValidateJson_EveryFlaggedArmIsGuarded(t *testing.T) {
