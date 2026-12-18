@@ -291,39 +291,36 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return buildSafeObjectClone(rt, props, ctx)
 }
 
-func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
+// cloneTypeRef names the type a clone's accumulator is built as, "" for an untyped one.
+func cloneTypeRef(rt *reflection.RunType, ctx *EmitContext) string {
 	if rt == nil || rt.ID == "" || ctx.walker == nil {
 		return ""
 	}
-	switch ctx.walker.FamilyTag {
-	case "pjs", "cj":
-		return ctx.walker.tsAnn(": " + ctx.wireTypeRef(rt.ID))
-	case "ruk", "ruks", "rukr":
+	switch ctx.walker.options.typedBody {
+	case typedBodyWire:
+		return ctx.wireTypeRef(rt.ID)
+	case typedBodyValue:
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
-		if hasOptionalReadonlyProp(rt, ctx) {
-			return ""
+		if !hasOptionalReadonlyProp(rt, ctx) {
+			return TypeRef(rt.ID)
 		}
-		return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
-	default:
-		return ""
+	case typedBodyNone, typedBodyInPlace:
 	}
+	return ""
+}
+
+func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
+	if ref := cloneTypeRef(rt, ctx); ref != "" {
+		return ctx.walker.tsAnn(": " + ref)
+	}
+	return ""
 }
 
 func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || ctx.walker == nil || !hasOptionalInheritedProp(rt, ctx) {
-		return ""
+	if ref := cloneTypeRef(rt, ctx); ref != "" && hasOptionalInheritedProp(rt, ctx) {
+		return ctx.walker.tsAnn(" as unknown as " + ref)
 	}
-	switch ctx.walker.FamilyTag {
-	case "pjs", "cj":
-		return ctx.walker.tsAnn(" as unknown as " + ctx.wireTypeRef(rt.ID))
-	case "ruk", "ruks", "rukr":
-		if hasOptionalReadonlyProp(rt, ctx) {
-			return ""
-		}
-		return ctx.walker.tsAnn(" as unknown as " + TypeRef(rt.ID))
-	default:
-		return ""
-	}
+	return ""
 }
 
 // An optional prop named like an Object.prototype member clashes with the member `{}` inherits.
@@ -534,7 +531,7 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 // object and its order: a dynamic one would cost strict builds the static tier, where compact had none to lose.
 func keyedWriteReorders(rt *reflection.RunType, ctx *EmitContext) bool {
 	w := ctx.walker
-	if w == nil || !w.Typed || w.FamilyTag != "cj" ||
+	if w == nil || !w.Typed || w.options.typedBody != typedBodyWire || ctx.wireForm() != wireCompact ||
 		!ctx.Profile().LooseReorderedKeyedWrites() || ctx.Profile().RefusesDynamicRoots() {
 		return false
 	}

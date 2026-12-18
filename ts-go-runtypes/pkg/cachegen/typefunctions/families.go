@@ -24,7 +24,18 @@ type FamilyOptions struct {
 	wireSkeleton, compactWireSkeleton bool
 	// The walk a `{typedInput: true}` variant renders instead of EmitVisitor.
 	typedWire typedWireWalk
+	// The typed body the family writes, so what forces its inner fn loose.
+	typedBody typedBodyForm
 }
+
+type typedBodyForm int
+
+const (
+	typedBodyNone    typedBodyForm = iota
+	typedBodyWire                  // a typed W_ / C_ wire value (prepareForJsonClone, compactForJson)
+	typedBodyValue                 // a typed T_ copy (removeUnknownKeys)
+	typedBodyInPlace               // format members written back in place (formatTransform)
+)
 
 type typedWireWalk int
 
@@ -54,20 +65,26 @@ func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOption
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{prefixesDepPath: true}
 }
-func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{typedBody: typedBodyWire}
+}
 func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
 }
-func (CompactForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (CompactForJsonEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{typedBody: typedBodyWire}
+}
 func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
 }
 
 // removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.
 func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keepsNestedNonData: true}
+	return FamilyOptions{keepsNestedNonData: true, typedBody: typedBodyValue}
 }
-func (FormatTransformEmitter) FamilyOptions() FamilyOptions    { return FamilyOptions{} }
+func (FormatTransformEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{typedBody: typedBodyInPlace}
+}
 func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
 func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 

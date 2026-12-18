@@ -58,7 +58,7 @@ func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 		return TypeRef(resolved.ID)
 	}
 	// A plain compact decode reads an untyped wire, so it has no C_<id> to cast to.
-	if ctx.wireForm() == wireCompact && ctx.walker.FamilyTag != "cj" && !ctx.TypedInput() {
+	if ctx.wireForm() == wireCompact && ctx.walker.options.typedWire != 0 && !ctx.TypedInput() {
 		return ""
 	}
 	return ctx.wireTypeRef(resolved.ID)

@@ -830,14 +830,14 @@ func (w *Walker) useLooseInner() bool {
 	}
 	// Short tuples keep a variadic wire (`[A, ...B[]]`), which scriptc cannot compile as a value.
 	spreadWire := untypedSpreadWire(w.Profile, w.FixedTuples, w.RootType, w.RefTable)
-	if w.FamilyTag == "pjs" || w.FamilyTag == "cj" {
+	switch w.options.typedBody {
+	case typedBodyWire:
 		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node) || w.registrySerializedClass(node)
 		}) {
 			return true
 		}
-	}
-	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
+	case typedBodyValue:
 		if (w.RootType.Kind == reflection.KindUnion && !w.Profile.TypedUnionArms()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			// data-only-values: the typed body drops non-data members.
 			if w.Profile.DataOnlyValues() {
@@ -852,13 +852,15 @@ func (w *Walker) useLooseInner() bool {
 		}) {
 			return true
 		}
-	}
-	// fmt writes each format member back in place, which TS refuses on a readonly property, array or tuple.
-	if w.FamilyTag == "fmt" && w.hasReachableNode(func(node *reflection.RunType) bool { return node.Readonly }) {
-		return true
+	case typedBodyInPlace:
+		// Writing a format member back in place, TS refuses a readonly property, array or tuple.
+		if w.hasReachableNode(func(node *reflection.RunType) bool { return node.Readonly }) {
+			return true
+		}
+	case typedBodyNone:
 	}
 	if w.TypedInput() && familyTypedWireDecode(w.FamilyTag) {
-		restoreRoot := w.FamilyTag == "rjs" || w.FamilyTag == "cjr"
+		restoreRoot := w.options.typedWire == typedWireRestore
 		// optional-rest-tuple-value: no tuple value with an optional or rest item, so a decoder cannot return one typed.
 		if spreadWire || (restoreRoot && w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return looseIndexSig(w.Profile, node, w.resolveRef) || w.compactObjectUnion(node) ||
@@ -878,7 +880,7 @@ func familyTypedWireDecode(tag string) bool {
 
 // typedEncode reports a clone or compact encoder walk whose body is typed, not loose.
 func (w *Walker) typedEncode() bool {
-	return (w.FamilyTag == "pjs" || w.FamilyTag == "cj") && !w.useLooseInner()
+	return w.options.typedBody == typedBodyWire && !w.useLooseInner()
 }
 
 // compactObjectUnion: a compact walk sends a union's object members merged, never member by member, so it stays loose.

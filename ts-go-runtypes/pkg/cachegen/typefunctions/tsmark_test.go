@@ -164,16 +164,17 @@ func TestTypeRefsIn_IgnoresARefInsideACacheKey(t *testing.T) {
 func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 	rt := &reflection.RunType{ID: "abc1234"}
 	for _, tc := range []struct {
-		tag  string
-		want string
+		tag     string
+		emitter Emitter
+		want    string
 	}{
-		{"pjs", ": W_abc1234"},
-		{"ruk", ": T_abc1234"},
-		{"ruks", ": T_abc1234"},
-		{"rukr", ": T_abc1234"},
-		{"val", ""},
+		{"pjs", PrepareForJsonCloneEmitter{}, ": W_abc1234"},
+		{"ruk", RemoveUnknownKeysEmitter{shared: sharedValuesWarn}, ": T_abc1234"},
+		{"ruks", RemoveUnknownKeysEmitter{shared: sharedValuesShare}, ": T_abc1234"},
+		{"rukr", RemoveUnknownKeysEmitter{shared: sharedValuesRefuse}, ": T_abc1234"},
+		{"val", ValidateEmitter{}, ""},
 	} {
-		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag}}
+		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag, options: tc.emitter.FamilyOptions()}}
 		got := TsText(cloneTypeAnn(rt, ctx))
 		if got != tc.want {
 			t.Errorf("cloneTypeAnn(%q) = %q, want %q", tc.tag, got, tc.want)
