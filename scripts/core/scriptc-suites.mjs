@@ -130,7 +130,7 @@ const SUITES = [
   {name: 'id-integrity/distinctness', noCompile: 0, noRun: 0},
   {
     name: 'id-integrity/serializers',
-    noCompile: 28,
+    noCompile: 25,
     noRun: 9,
     idIntegrity: {
       describe: 'id-integrity / serializers — value-first schema encoder output equals type-first',
