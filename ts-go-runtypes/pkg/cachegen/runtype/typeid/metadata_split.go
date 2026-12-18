@@ -49,7 +49,13 @@ func isSentinelMember(typeChecker *checker.Checker, member *checker.Type) bool {
 		return false
 	}
 	properties := typeChecker.GetPropertiesOfType(member)
-	return carriesSentinel(properties) && len(sentinelProperties(properties)) == len(properties)
+	return carriesSentinel(properties) && !hasData(properties)
+}
+
+// HasDataProperties reports an object with a property that is no run-types sentinel. A mapped type over a branded
+// object (`Readonly<Row>`) carries both: the collapse lifts its brand and keeps its data.
+func HasDataProperties(typeChecker *checker.Checker, member *checker.Type) bool {
+	return hasData(typeChecker.GetPropertiesOfType(member))
 }
 
 // carriesSentinel reports an object with any run-types sentinel key.
@@ -57,13 +63,7 @@ func carriesSentinel(properties []*ast.Symbol) bool {
 	return slices.ContainsFunc(properties, func(property *ast.Symbol) bool { return IsSentinelPropName(property.Name) })
 }
 
-// sentinelProperties returns the properties that are run-types sentinels.
-func sentinelProperties(properties []*ast.Symbol) []*ast.Symbol {
-	var sentinels []*ast.Symbol
-	for _, property := range properties {
-		if IsSentinelPropName(property.Name) {
-			sentinels = append(sentinels, property)
-		}
-	}
-	return sentinels
+// hasData reports a property left once the run-types sentinels are removed.
+func hasData(properties []*ast.Symbol) bool {
+	return slices.ContainsFunc(properties, func(property *ast.Symbol) bool { return !IsSentinelPropName(property.Name) })
 }

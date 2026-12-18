@@ -87,7 +87,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			// fold one canonical key.
 			if annotation := FormatAnnotationFromType(computer.typeChecker, objectMember); annotation != nil {
 				annotations = append(annotations, annotation)
-				continue
+				if !HasDataProperties(computer.typeChecker, objectMember) {
+					continue
+				}
 			}
 			// A pure `{__rtFormatBrand}` member is the TS-only nominal brand and must NOT enter the structural id,
 			// else a branded format would stop deduping with its unbranded twin.
@@ -167,7 +169,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 			if annotation := FormatAnnotationFromType(computer.typeChecker, objectMember); annotation != nil {
 				annotations = append(annotations, annotation)
-				continue
+				if !HasDataProperties(computer.typeChecker, objectMember) {
+					continue
+				}
 			}
 			if IsFormatBrandMember(computer.typeChecker, objectMember) {
 				continue

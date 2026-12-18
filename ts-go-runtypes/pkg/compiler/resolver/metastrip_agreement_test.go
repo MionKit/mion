@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -51,30 +52,79 @@ func TestStripAgreesWithTheCollapse_Reflect(t *testing.T) {
 	}
 }
 
-// flattenedBrandRows: a mapped type over a branded object keeps its data and shows no sentinel, so it shares the
-// unbranded twin's id.
-var flattenedBrandRows = [][2]string{
-	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>>", "Readonly<{id: string}>"},
-	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>>", "Partial<{id: string}>"},
+// flattenedBrandRows: a mapped type flattens a branded object into one object of data + sentinels. It resolves like
+// its twin written apart: data kept, no sentinel member, the brand lifted.
+var flattenedBrandRows = []struct{ typeText, twin, value string }{
+	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Readonly<{id: string}> & TF.StructuralBrand<'row', {}>", "{id: 'a'}"},
+	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<{id: string}> & TF.StructuralBrand<'row', {}>", "{id: 'a'}"},
+	// On a primitive base the flattened object is user metadata, its brand lifted.
+	{"string & Readonly<{id: string} & TF.StructuralBrand<'row', {}>>", "string & Readonly<{id: string}> & TF.StructuralBrand<'row', {}>", "'a'"},
+}
+
+// standaloneFlattenedRows keep their data and show no sentinel member; whether they keep the format is not pinned.
+var standaloneFlattenedRows = []string{
+	"Readonly<{id: string} & TF.StructuralBrand<'row', {}>>",
+	"Partial<{id: string} & TF.StructuralBrand<'row', {}>>",
+}
+
+func assertKeepsOnlyID(t *testing.T, typeText, code string) {
+	t.Helper()
+	session, node := resolveInline(t, agreementHeader+code)
+	if members := strings.Join(memberNames(t, node.ID, dump(session)), ","); node.Kind != reflection.KindObjectLiteral || members != "id" {
+		t.Errorf("%s: kind %d members %s, want an object literal with id only", typeText, node.Kind, members)
+	}
+}
+
+func TestStandaloneFlattenedBrandedObjectKeepsItsData_Static(t *testing.T) {
+	for _, typeText := range standaloneFlattenedRows {
+		assertKeepsOnlyID(t, typeText, "getRunTypeId<"+typeText+">();\n")
+	}
+}
+
+func TestStandaloneFlattenedBrandedObjectKeepsItsData_Reflect(t *testing.T) {
+	for _, typeText := range standaloneFlattenedRows {
+		assertKeepsOnlyID(t, typeText, "const value: "+typeText+" = {id: 'a'};\ngetRunTypeId(value);\n")
+	}
+}
+
+// assertResolvesLikeItsTwin compares kind, id, format, type metadata and member names: the id alone skips sentinel
+// names and is computed apart from the projected node.
+func assertResolvesLikeItsTwin(t *testing.T, typeText, code, twinCode string) {
+	t.Helper()
+	session, node := resolveInline(t, code)
+	twinSession, twin := resolveInline(t, twinCode)
+	if node.Kind != twin.Kind || node.ID != twin.ID || (node.FormatAnnotation == nil) != (twin.FormatAnnotation == nil) {
+		t.Errorf("%s: kind %d id %s, want its twin's kind %d id %s", typeText, node.Kind, node.ID, twin.Kind, twin.ID)
+	}
+	if got, want := refIDs(node.TypeMeta), refIDs(twin.TypeMeta); got != want {
+		t.Errorf("%s: type metadata %s, want its twin's %s", typeText, got, want)
+	}
+	got, want := strings.Join(memberNames(t, node.ID, dump(session)), ","), strings.Join(memberNames(t, twin.ID, dump(twinSession)), ",")
+	if got != want {
+		t.Errorf("%s: members %s, want its twin's %s", typeText, got, want)
+	}
+}
+
+func refIDs(refs []*reflection.RunType) string {
+	ids := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		ids = append(ids, ref.ID)
+	}
+	return strings.Join(ids, ",")
 }
 
 func TestFlattenedBrandedObjectKeepsItsData_Static(t *testing.T) {
 	for _, row := range flattenedBrandRows {
-		_, node := resolveInline(t, agreementHeader+"getRunTypeId<"+row[0]+">();\n")
-		_, twin := resolveInline(t, agreementHeader+"getRunTypeId<"+row[1]+">();\n")
-		if node.Kind != reflection.KindObjectLiteral || node.ID != twin.ID {
-			t.Errorf("%s: kind %d id %s, want the object literal of %s (id %s)", row[0], node.Kind, node.ID, row[1], twin.ID)
-		}
+		assertResolvesLikeItsTwin(t, row.typeText,
+			agreementHeader+"getRunTypeId<"+row.typeText+">();\n", agreementHeader+"getRunTypeId<"+row.twin+">();\n")
 	}
 }
 
 func TestFlattenedBrandedObjectKeepsItsData_Reflect(t *testing.T) {
 	for _, row := range flattenedBrandRows {
-		_, node := resolveInline(t, agreementHeader+"const value: "+row[0]+" = {id: 'a'};\ngetRunTypeId(value);\n")
-		_, twin := resolveInline(t, agreementHeader+"const value: "+row[1]+" = {id: 'a'};\ngetRunTypeId(value);\n")
-		if node.Kind != reflection.KindObjectLiteral || node.ID != twin.ID {
-			t.Errorf("%s: kind %d id %s, want the object literal of %s (id %s)", row[0], node.Kind, node.ID, row[1], twin.ID)
-		}
+		assertResolvesLikeItsTwin(t, row.typeText,
+			agreementHeader+"const value: "+row.typeText+" = "+row.value+";\ngetRunTypeId(value);\n",
+			agreementHeader+"const value: "+row.twin+" = "+row.value+";\ngetRunTypeId(value);\n")
 	}
 }
 
