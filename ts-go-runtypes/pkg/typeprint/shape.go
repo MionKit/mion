@@ -217,10 +217,12 @@ func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc
 		if node.ID == w.RootID {
 			return true
 		}
-		if seen[node.ID] {
-			return false
+		if node.ID != "" {
+			if seen[node.ID] {
+				return false
+			}
+			seen[node.ID] = true
 		}
-		seen[node.ID] = true
 		if node.Kind == reflection.KindUnion {
 			for _, armRef := range node.Children {
 				if arm := w.Deref(armRef); arm != nil && walk(arm) {
