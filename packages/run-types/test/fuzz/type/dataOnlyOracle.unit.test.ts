@@ -158,6 +158,10 @@ describe('dataOnlyOracle', () => {
   it('members: fires when DataOnly<T> keeps a method', () => {
     const fn = node(RunTypeKind.methodSignature, {name: 'fn'});
     expect(memberMismatchVisitor(object(fn), object(fn), noRefs)).toEqual(['$.fn is a method DataOnly<T> keeps']);
+    const tuple = (child: RunType) => node(RunTypeKind.tuple, {children: [node(RunTypeKind.tupleMember, {child})]});
+    expect(memberMismatchVisitor(tuple(object(fn)), tuple(object(fn)), noRefs)).toEqual([
+      '$[0].fn is a method DataOnly<T> keeps',
+    ]);
   });
 
   it('view: walks tuple slots and every index signature of a multi-key index', () => {
@@ -186,6 +190,12 @@ describe('dataOnlyOracle', () => {
     expect(heldNonDataGaps(object(prop('a', str), index(array(sym()))), noRefs)).toEqual(['$[key]']);
     expect(heldNonDataGaps(union(str, array(sym())), noRefs)).toEqual(['$|1']);
     expect(heldNonDataGaps(array(object(prop('a', str), prop('m', array(sym())))), noRefs)).toEqual(['$[].m']);
+    const slot = (child: RunType) => node(RunTypeKind.tupleMember, {child});
+    expect(heldNonDataGaps(node(RunTypeKind.tuple, {children: [slot(object(prop('m', array(sym()))))]}), noRefs)).toEqual([
+      '$[0].m',
+    ]);
+    const set = node(RunTypeKind.class, {subKind: RunTypeSubKind.set, arguments: [slot(object(prop('m', array(sym()))))]});
+    expect(heldNonDataGaps(set, noRefs)).toEqual(['$<0>.m']);
     // A methods-only object holds no data, as on the Go side.
     const method = node(RunTypeKind.methodSignature, {name: 'run'});
     expect(heldNonDataGaps(object(prop('a', str), prop('p', object(method))), noRefs)).toEqual(['$.p']);
