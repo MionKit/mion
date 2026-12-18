@@ -537,31 +537,12 @@ func TestNoopType_RemoveUnknownKeys(t *testing.T) {
 	}
 }
 
-// TestNoopType_EveryFamilyHasPredicate: without IsNoopType a family silently never elides its noop children.
-func TestNoopType_EveryFamilyHasPredicate(t *testing.T) {
-	for _, spec := range Families {
-		if _, ok := spec.Emitter.(NoopTypePredicate); !ok {
-			t.Errorf("family %s: emitter %T does not implement NoopTypePredicate", spec.Key, spec.Emitter)
-		}
-	}
-}
-
 // lyingNoopEmitter claims every type is noop while emitting a real body — the
-// exact predicate bug the renderer's tripwire exists to catch.
-type lyingNoopEmitter struct{}
+// exact predicate bug the renderer's tripwire exists to catch. The rest is the fmt family's plumbing.
+type lyingNoopEmitter struct{ FormatTransformEmitter }
 
-func (lyingNoopEmitter) Args() []ArgSpec                   { return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}} }
-func (lyingNoopEmitter) Supports(*reflection.RunType) bool { return true }
-func (lyingNoopEmitter) IsRTInlined(*InlineContext) bool   { return true }
-func (lyingNoopEmitter) ReturnName() string                { return "v" }
-func (lyingNoopEmitter) EmitDependencyCall(*reflection.RunType, string, *EmitContext) string {
-	return ""
-}
 func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
 	return RTCode{Code: "v.x = 1", Type: CodeS}
-}
-func (lyingNoopEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
-	return base
 }
 func (lyingNoopEmitter) Finalize(raw string) (string, bool) {
 	code := normaliseWhitespace(raw)
@@ -571,7 +552,6 @@ func (lyingNoopEmitter) Finalize(raw string) (string, bool) {
 	return code, false
 }
 func (lyingNoopEmitter) IsNoopType(*reflection.RunType, *EmitContext) bool { return true }
-func (lyingNoopEmitter) FamilyOptions() FamilyOptions                      { return FamilyOptions{} }
 
 // TestNoopVerdict_TripwireDemotesLyingPredicate: the verdict comes from the
 // predicate, but a predicate that claims identity over a body that is not
@@ -582,7 +562,7 @@ func TestNoopVerdict_TripwireDemotesLyingPredicate(t *testing.T) {
 	runType := &reflection.RunType{ID: "lie1", Kind: reflection.KindString}
 	refTable := map[string]*reflection.RunType{"lie1": runType}
 	// A registered tag is required for key derivation; the emitter under test
-	// is still the lying fake — the real fmt emitter is never consulted.
+	// is still the lying fake — the real fmt emitter only supplies its plumbing.
 	settings := constants.CacheModuleSettings{Name: "lying", VarPrefix: "fmt", Tag: "fmt"}
 	rendered := renderEntryWithDeps(runType, settings, lyingNoopEmitter{}, "fmt_", refTable, RenderOpts{EmitMode: constants.EmitBoth}, "", nil, false)
 	if rendered.isNoop {

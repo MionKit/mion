@@ -151,11 +151,9 @@ func TestNonDataAgreement_RootThrowsWithItsOwnCode(t *testing.T) {
 	for name, build := range shapeRoots {
 		roots[name] = build
 	}
+	// Their DiagCodeForLeaf answers "": they have no root code to throw with.
+	noRootCodes := map[string]bool{"formatTransform": true, "jsonSchema": true, "classSerializerReg": true}
 	for _, spec := range Families {
-		provider, ok := spec.Emitter.(LeafDiagCodeProvider)
-		if !ok {
-			continue
-		}
 		for name, build := range roots {
 			nodes := build()
 			root := nodes[len(nodes)-1]
@@ -170,10 +168,10 @@ func TestNonDataAgreement_RootThrowsWithItsOwnCode(t *testing.T) {
 			if throwsInternal {
 				t.Errorf("[%s] %s falls to %s: the family has no code for it", spec.Key, name, diagnostics.CodeUnsupportedLeafNoCode)
 			}
-			if nonData == reflection.Data || ownNonDataRule(spec.Emitter, nonData) {
+			if noRootCodes[spec.Key] || nonData == reflection.Data || ownNonDataRule(spec.Emitter, nonData) {
 				continue
 			}
-			code := provider.DiagCodeForLeaf(root, resolve)
+			code := spec.Emitter.DiagCodeForLeaf(root, resolve)
 			if code == "" {
 				t.Errorf("[%s] %s is non-data (class %d) and the family has no root code for it", spec.Key, name, nonData)
 				continue

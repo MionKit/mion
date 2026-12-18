@@ -227,7 +227,7 @@ func (emitter RemoveUnknownKeysEmitter) DiagCodeForLeaf(leaf *reflection.RunType
 	return ""
 }
 
-// DiagLabelForLeaf is the always-throw message argument: the member or class the refusal is about.
+// DiagLabelForLeaf is the always-throw message argument: the member or class the refusal is about ("" for no leaf).
 func (RemoveUnknownKeysEmitter) DiagLabelForLeaf(leaf *reflection.RunType) string {
 	if leaf == nil {
 		return ""
@@ -243,3 +243,23 @@ func (RemoveUnknownKeysEmitter) DiagLabelForLeaf(leaf *reflection.RunType) strin
 	}
 	return "`" + strippedMemberLabel(leaf, nil) + "`"
 }
+
+// The families below have no per-family root code, slot code or label: "" keeps the silent skip / shared label.
+func (FormatTransformEmitter) DiagCodeFor(DiagSlot) string                                { return "" }
+func (JsonSchemaDocEmitter) DiagCodeFor(DiagSlot) string                                  { return "" }
+func (ClassSerializerRegEmitter) DiagCodeFor(DiagSlot) string                             { return "" }
+func (FormatTransformEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string    { return "" }
+func (JsonSchemaDocEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string      { return "" }
+func (ClassSerializerRegEmitter) DiagCodeForLeaf(*reflection.RunType, RefResolver) string { return "" }
+func (PrepareForJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                 { return "" }
+func (PrepareForJsonCloneEmitter) DiagLabelForLeaf(*reflection.RunType) string            { return "" }
+func (RestoreFromJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                { return "" }
+func (RestoreFromJsonCloneEmitter) DiagLabelForLeaf(*reflection.RunType) string           { return "" }
+func (CompactForJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                 { return "" }
+func (CompactFromJsonEmitter) DiagLabelForLeaf(*reflection.RunType) string                { return "" }
+func (ParseEmitter) DiagLabelForLeaf(*reflection.RunType) string                          { return "" }
+func (ValidateEmitter) DiagLabelForLeaf(*reflection.RunType) string                       { return "" }
+func (ValidationErrorsEmitter) DiagLabelForLeaf(*reflection.RunType) string               { return "" }
+func (FormatTransformEmitter) DiagLabelForLeaf(*reflection.RunType) string                { return "" }
+func (JsonSchemaDocEmitter) DiagLabelForLeaf(*reflection.RunType) string                  { return "" }
+func (ClassSerializerRegEmitter) DiagLabelForLeaf(*reflection.RunType) string             { return "" }

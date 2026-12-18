@@ -22,10 +22,10 @@ import (
 // stores only COMPLETED top-level verdicts, since an intermediate node's in-walk value can depend on the
 // cycle-back assumption for an ancestor still on the stack.
 
-// NoopTypePredicate is the Emitter capability deciding "is this family's entry for T the family identity?"
-// over the TYPE GRAPH. EVERY family implements it: the noop VERDICT is the predicate's, never the emitted
-// text's. Finalize's shape result survives only as the renderer's tripwire, a predicate claiming noop while
-// the compiled body disagrees ships the live body and logs (renderEntryWithDeps).
+// Emitter.IsNoopType decides "is this family's entry for T the family identity?" over the TYPE GRAPH: the
+// noop VERDICT is the predicate's, never the emitted text's. Finalize's shape result survives only as the
+// renderer's tripwire, a predicate claiming noop while the compiled body disagrees ships the live body and
+// logs (renderEntryWithDeps).
 //
 // Each predicate mirrors ITS OWN emitter arm by arm, and where an emitter arm delegates to another family's
 // helpers the predicate arm delegates to that family's predicate the same way (compactForJson reuses
@@ -34,9 +34,6 @@ import (
 // round-trip does NOT hold for the positional rebuild). Where an emitter decides a slot through a helper
 // (isStrippedUnionMember, objectHasIndexSignature, iterableInnerTypes, literalFlavour, …), the predicate
 // calls the SAME helper so that arm cannot drift.
-type NoopTypePredicate interface {
-	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
-}
 
 // jsonNoopMode selects the encode (prepareForJson) or decode (restoreFromJsonMutate) arm table of the shared
 // JSON-transform predicate. The two diverge exactly where the emitters do: Date / Temporal are noop on encode
@@ -902,12 +899,11 @@ func unionMemberHidesKey(resolved *reflection.RunType, ctx *EmitContext) bool {
 // NoopPredicateAgreement is the corpus-test surface, not part of the render pipeline: it returns the emitter
 // predicate's verdict for rt beside the GROUND TRUTH from compiling rt with the dispatch gate disabled and
 // allInternal inlining, so nothing externalizes but true cycles and Finalize's shape check sees the whole
-// body. comparable is false when the emitter has no predicate or does not support rt, and an unsupported
+// body. comparable is false when the emitter does not support rt, and an unsupported
 // compile reports groundTruth=false, an alwaysThrow entry not being the identity. Callers assert the
 // soundness direction: verdict ⇒ groundTruth.
 func NoopPredicateAgreement(emitter Emitter, rt *reflection.RunType, refTable map[string]*reflection.RunType, facts *FactsTable, fixedTuples bool) (verdict bool, groundTruth bool, comparable bool) {
-	predicate, hasPredicate := emitter.(NoopTypePredicate)
-	if !hasPredicate || rt == nil || !emitter.Supports(rt) {
+	if rt == nil || !emitter.Supports(rt) {
 		return false, false, false
 	}
 	predicateWalker := NewWalker(rt, "agreement", emitter)
@@ -915,7 +911,7 @@ func NoopPredicateAgreement(emitter Emitter, rt *reflection.RunType, refTable ma
 	predicateWalker.facts = facts
 	predicateWalker.FixedTuples = fixedTuples
 	predicateCtx := predicateWalker.getEmitContext(predicateWalker.Vλl)
-	verdict = predicate.IsNoopType(rt, predicateCtx)
+	verdict = emitter.IsNoopType(rt, predicateCtx)
 	predicateWalker.putEmitContext(predicateCtx)
 
 	groundTruthWalker := NewWalker(rt, "agreement", emitter)

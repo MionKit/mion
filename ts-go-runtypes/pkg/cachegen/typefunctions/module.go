@@ -650,14 +650,16 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		// Report the alwaysThrow's code at build time too, so the user sees the cause before runtime.
 		diagLeaf := walker.UnsupportedLeaf
 		diagCode := diagnostics.CodeUnsupportedLeafNoCode
-		if leafProvider, ok := emitter.(LeafDiagCodeProvider); ok {
-			if code := leafProvider.DiagCodeForLeaf(diagLeaf, walker.resolveRef); code != "" {
-				diagCode = code
-			}
+		if code := emitter.DiagCodeForLeaf(diagLeaf, walker.resolveRef); code != "" {
+			diagCode = code
 		}
 		diagArgs := []string{leafKindLabel(diagLeaf, walker.resolveRef)}
-		if removeUnknownKeys, ok := emitter.(RemoveUnknownKeysEmitter); ok && diagCode != diagnostics.CodeUnsupportedLeafNoCode {
-			diagArgs = []string{removeUnknownKeys.DiagLabelForLeaf(diagLeaf)}
+		label := ""
+		if diagCode != diagnostics.CodeUnsupportedLeafNoCode {
+			label = emitter.DiagLabelForLeaf(diagLeaf)
+		}
+		if label != "" {
+			diagArgs = []string{label}
 		} else if diagLeaf != nil && reflection.ValueNonData(diagLeaf, walker.resolveRef) == reflection.NonDataAllSkipped {
 			diagArgs = []string{nonDataTypeLabel(diagLeaf, walker.resolveRef), allSkippedPartsLabel(diagLeaf, walker.resolveRef)}
 		}
@@ -677,9 +679,9 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	if circularSkeleton != nil {
 		// The guard prologue must run, so an armed entry never collapses to the noop.
 		isNoop = false
-	} else if predicate, ok := emitter.(NoopTypePredicate); ok {
+	} else {
 		predicateCtx := walker.getEmitContext(walker.Vλl)
-		isNoop = predicate.IsNoopType(runType, predicateCtx)
+		isNoop = emitter.IsNoopType(runType, predicateCtx)
 		walker.putEmitContext(predicateCtx)
 		if isNoop && !shapeNoop {
 			fmt.Fprintf(os.Stderr,
