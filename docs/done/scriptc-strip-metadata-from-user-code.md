@@ -243,8 +243,13 @@ Approved with changes on 2026-12-18. Differences from the design above, each dec
   `typeid.IsBuiltinClassMember`). User metadata on a class or array base (`Date & {unit?: ['kg']}`,
   `string[] & {x?: 1}`) is stripped to the base, while the collapse merges it into an object literal. Pinned by a
   test: the stripped type is what scriptc can build, the validator still checks the original.
-- **Edits, not one text per node:** the strip writes small edits around each kept node, never a node's whole text.
+- **Edits, not one text per node:** the strip writes small edits around each kept node. Only kept nodes spelled out
+  of source order (a package alias's union) take one edit for the whole node.
   The rewrite refuses a multi-line edit, and this keeps the source map exact inside kept types.
+- **Inferred brands stay:** a type inferred from a value-first builder is never written in user code, so the
+  strip cannot reach it. `email()` is `RunType<PresetFormat<'email', ...>>`, and its tuple-param brand still meets
+  registry bug 2 when user code names that type. The strip does reach an indexed access or `typeof` on a package
+  declaration (`LibUser['email']` becomes `string`).
 - **Overlap:** a strip edit fully inside another rewrite (an override's pure function) is dropped; a partial overlap
   is an internal error.
 - **`#collection-brand` stays.** A value-first builder's type is inferred from the package, never written in user

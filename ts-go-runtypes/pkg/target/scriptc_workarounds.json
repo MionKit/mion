@@ -61,7 +61,7 @@
     "id": "tuple-branded-string-members",
     "bug": 2,
     "scope": "typed",
-    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020). mion compile strips brands from the sources it writes, so only hand-written scriptc code meets it."
+    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020). mion compile strips brands from the sources it writes, so only hand-written scriptc code or a type inferred from a value-first builder meets it."
   },
   {
     "id": "recursive-json-union-literal",
