@@ -67,6 +67,14 @@ func (profile Profile) WithFixed(ids ...string) Profile {
 	return profile
 }
 
+// WithEveryFixed treats every registry entry as fixed upstream, so a test can show nothing depends on one.
+func (profile Profile) WithEveryFixed() Profile {
+	for _, entry := range registry {
+		profile = profile.WithFixed(entry.ID)
+	}
+	return profile
+}
+
 // Key spells the profile for the disk-cache fingerprint.
 func (profile Profile) Key() string {
 	var active []string
