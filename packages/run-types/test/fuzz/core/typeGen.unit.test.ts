@@ -12,6 +12,7 @@ import {
   renderGenerated,
   renderType,
   describeType,
+  declShapes,
   tupleChildren,
   countNodes,
   isRecursive,
@@ -55,10 +56,7 @@ function eachShape(shape: TypeShape, visit: (s: TypeShape) => void): void {
 }
 
 function eachShapeIn(gen: GeneratedType, visit: (s: TypeShape) => void): void {
-  for (const decl of gen.decls) {
-    if (decl.kind === 'interface' || decl.kind === 'class') decl.props.forEach((p) => eachShape(p.shape, visit));
-    else if (decl.kind === 'type') eachShape(decl.shape, visit);
-  }
+  for (const decl of gen.decls) declShapes(decl).forEach((shape) => eachShape(shape, visit));
   eachShape(gen.root, visit);
 }
 
@@ -347,11 +345,6 @@ describe('typeGen — coherence', () => {
     const out: string[] = [];
     for (const shape of shapes) eachShape(shape, (s) => s.kind === 'ref' && out.push(s.name));
     return out;
-  }
-  function declShapes(decl: Decl): TypeShape[] {
-    if (decl.kind === 'interface' || decl.kind === 'class') return decl.props.map((p) => p.shape);
-    if (decl.kind === 'type') return [decl.shape];
-    return [];
   }
   /** A base is reached through `extends`, not through any property shape —
    *  the same edge declRefs adds, mirrored here. **/
