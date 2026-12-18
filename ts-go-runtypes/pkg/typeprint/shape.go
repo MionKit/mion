@@ -71,18 +71,8 @@ func CollectShape(w *Walk, n *reflection.RunType, drop func(member *reflection.R
 		if _, err := key(member); err != nil && member.Kind != reflection.KindCallSignature {
 			return Shape{}, err
 		}
-		switch member.Kind {
-		case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
-		case reflection.KindPropertySignature, reflection.KindProperty:
-			if HasFlag(member, reflection.FlagAccessor) && !inClass && !guardsSpelled {
-				// Same reason as @nonEnumerable: a copy of a class accessor folds into the id with no builder spelling.
-				return Shape{}, refuse("member %q is a class getter or setter, which has no conversion spelling yet", member.Name)
-			}
-			if w.Deref(member.Child) == nil {
-				return Shape{}, Unsupported(n)
-			}
-		default:
-			return Shape{}, refuse("object member %q (%s) is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", member.Name, schemadoc.KindLabel(member.Kind))
+		if err := admitMember(w, n, member, inClass, guardsSpelled); err != nil {
+			return Shape{}, err
 		}
 		shape.Members = append(shape.Members, member)
 	}
@@ -202,6 +192,34 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 		return fmt.Sprintf("Record<string, %s>", valueText), nil
 	}
 	return objectLiteralText(w, n, shape)
+}
+
+// admitMember answers nil for a member the shape keeps, else the refusal for its kind.
+func admitMember(w *Walk, n, member *reflection.RunType, inClass, guardsSpelled bool) error {
+	switch member.Kind {
+	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
+		return nil
+	case reflection.KindPropertySignature, reflection.KindProperty:
+		if HasFlag(member, reflection.FlagAccessor) && !inClass && !guardsSpelled {
+			// Same reason as @nonEnumerable: a copy of a class accessor folds into the id with no builder spelling.
+			return refuse("member %q is a class getter or setter, which has no conversion spelling yet", member.Name)
+		}
+		if w.Deref(member.Child) == nil {
+			return Unsupported(n)
+		}
+		return nil
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindInfer, reflection.KindRef:
+		// CollectShape takes an index signature before it asks here.
+		return refuse("object member %q (%s) is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", member.Name, schemadoc.KindLabel(member.Kind))
+	}
+	panic("unreachable")
 }
 
 // recordAliasWouldCycle reports whether `Record<string, V>` would make the declaration reference itself (TS2456).
