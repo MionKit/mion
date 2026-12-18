@@ -233,7 +233,7 @@ func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, 
 		entryParts = append(entryParts, expr)
 	}
 	arrVar := ctx.NextLocalVar("a")
-	arrAnn := cloneTypeAnn(rt, ctx)
+	arrAnn := cloneTypeAnn(rt, ctx, ": ")
 	if allIdentity {
 		return RTCode{Code: "const " + arrVar + arrAnn + " = [];for (const " + entryVar + " of " + v + ") " + arrVar + ".push(" + entryVar + ");return " + arrVar, Type: CodeRB}
 	}

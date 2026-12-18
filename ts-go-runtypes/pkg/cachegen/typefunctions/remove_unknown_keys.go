@@ -409,7 +409,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	requiredFirst := typeRT != nil && ctx.Profile().DataOnlyValues()
 	switch {
 	case requiredFirst:
-		ann, initCast := cloneTypeAnn(typeRT, ctx), cloneObjectInitCast(typeRT, ctx)
+		ann, initCast := cloneTypeAnn(typeRT, ctx, ": "), cloneObjectInitCast(typeRT, ctx)
 		// A loose index signature node keeps an untyped copy: its T has no signature to write keys into (see looseIndexSig).
 		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
 			ann, initCast = "", ""
