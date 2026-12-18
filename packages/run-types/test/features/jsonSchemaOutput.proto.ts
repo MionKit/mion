@@ -23,7 +23,7 @@
 //   - Recursion: nodes flagged `isCircular` are hoisted into `$defs` and
 //     referenced with `$ref` (JSON Schema's only recursion mechanism).
 
-import {RunTypeKind, RunTypeSubKind, type RunType, type FormatAnnotation} from '@mionjs/run-types';
+import {RunTypeKind, RunTypeSubKind, type RunType, type RunTypeKindValue, type FormatAnnotation} from '@mionjs/run-types';
 
 const K = RunTypeKind;
 const SK = RunTypeSubKind;
@@ -424,20 +424,18 @@ function walk(node: RunType, ctx: WalkContext, atProperty: boolean): JsonSchemaO
 function jsonSchemaVisitor(node: RunType, ctx: WalkContext, atProperty: boolean): JsonSchemaOut | typeof DROP {
   const annotation = node.formatAnnotation;
   const withFormat = (base: MutableSchema): MutableSchema => (annotation ? applyFormat(base, annotation, ctx) : base);
-  switch (kindOf(node)) {
+  const kind = node.kind as RunTypeKindValue;
+  switch (kind) {
     case K.any:
     case K.unknown:
       return true;
     case K.string:
-    case K.templateLiteral: {
-      if (kindOf(node) === K.templateLiteral) {
-        ctx.warnings.push(
-          'template literal: derived regex not composed in the prototype (the Go validate emitter already builds it) — emitted plain string'
-        );
-        return {type: 'string'};
-      }
       return withFormat({type: 'string'});
-    }
+    case K.templateLiteral:
+      ctx.warnings.push(
+        'template literal: derived regex not composed in the prototype (the Go validate emitter already builds it) — emitted plain string'
+      );
+      return {type: 'string'};
     case K.number:
       return withFormat({type: 'number'});
     case K.boolean:
@@ -491,8 +489,21 @@ function jsonSchemaVisitor(node: RunType, ctx: WalkContext, atProperty: boolean)
     case K.regexp:
       if (atProperty) return DROP;
       fail(`kind ${kindOf(node)} is not data — no JSON representation at a propagating position`);
-    default:
+    case K.property:
+    case K.parameter:
+    case K.typeParameter:
+    case K.tupleMember:
+    case K.enumMember:
+    case K.rest:
+    case K.indexSignature:
+    case K.propertySignature:
+    case K.infer:
+    case K.ref:
       fail(`unhandled RunTypeKind ${kindOf(node)} (prototype scope)`);
+    default: {
+      kind satisfies never;
+      fail(`unhandled RunTypeKind ${kindOf(node)} (prototype scope)`);
+    }
   }
 }
 
