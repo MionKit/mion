@@ -25,7 +25,7 @@
 // catch-all could re-accept the corrupted value.
 
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {unwrap} from '../core/runTypeNodes.ts';
 
 /** A wrong value for one node, plus whether it is PROVABLY invalid for that
@@ -51,9 +51,9 @@ const sub = RunTypeSubKind;
 /** Per-kind invalid-value switch. Returns a value of a DISJOINT type so the
  *  near-miss exercises coercion paths (e.g. `'123'` for `number` probes loose
  *  parsing), and `proven` says whether the validator for this kind can ever
- *  accept it. New kinds land here, never in helper files — mirrors mockSwitch. **/
+ *  accept it. New kinds land here, never in helper files — mirrors `mockVisitor`. **/
 export function invalidValueVisitor(runType: RunType): InvalidValue {
-  const k = runType.kind as number;
+  const k = runType.kind as RunTypeKindValue;
   switch (k) {
     // No value is invalid for these — the validator is a no-op `() => true`.
     case kind.any:
@@ -106,8 +106,20 @@ export function invalidValueVisitor(runType: RunType): InvalidValue {
     // walker never targets a union; this path is only a best-effort fallback.
     case kind.union:
       return {value: FRESH_ALIEN(), proven: false};
-    default:
+    case kind.method:
+    case kind.function:
+    case kind.promise:
+    case kind.typeParameter:
+    case kind.enumMember:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+    case kind.ref:
       return {value: FRESH_ALIEN(), proven: false};
+    default: {
+      k satisfies never;
+      return {value: FRESH_ALIEN(), proven: false};
+    }
   }
 }
 
@@ -146,15 +158,6 @@ function FRESH_ALIEN(): symbol {
   return Symbol('fuzz-invalid');
 }
 
-/** Object-container kinds the walker descends into property-by-property. **/
-function isObjectContainer(runType: RunType): boolean {
-  const k = runType.kind as number;
-  if (k === kind.objectLiteral || k === kind.intersection) return true;
-  // A user class (subKind none) is structural; builtin classes are leaves.
-  if (k === kind.class && ((runType.subKind as number | undefined) ?? sub.none) === sub.none) return true;
-  return false;
-}
-
 /** Walk a runtype tree alongside a concrete (valid) value, collecting every
  *  position where a kind-wrong value is PROVABLY invalid for the whole root.
  *  Descent stops at union/any/unknown/index-signature/Map/Set so no collected
@@ -165,71 +168,98 @@ export function collectMutationTargets(runType: RunType, value: unknown): Mutati
   return targets;
 }
 
-function mutationTargetVisitor(runType: RunType, value: unknown, path: Array<string | number>, out: MutationTarget[]): void {
-  const node = unwrap(runType);
-  const k = node.kind as number;
-
-  if (isObjectContainer(node)) {
-    if (!isPlainRecord(value)) return;
-    for (const child of (node.children ?? []) as RunType[]) {
-      const ck = child.kind as number;
-      if (ck !== kind.property && ck !== kind.propertySignature) continue;
-      const name = child.name as string | number | undefined;
-      if (name === undefined || !Object.prototype.hasOwnProperty.call(value, name)) continue;
-      const memberValue = (value as Record<string | number, unknown>)[name];
-      // An explicit `undefined` slot (optional omitted by the mock) carries no
-      // value to corrupt into a wrong type — skip it.
-      if (memberValue === undefined) continue;
-      mutationTargetVisitor(child.child ?? child, memberValue, [...path, name], out);
+function mutationTargetVisitor(node: RunType, value: unknown, path: Array<string | number>, out: MutationTarget[]): void {
+  const k = node.kind as RunTypeKindValue;
+  switch (k) {
+    case kind.objectLiteral:
+    case kind.intersection:
+      return mutateObjectMembers(node, value, path, out);
+    case kind.class:
+      // A user class (subKind none) is structural; builtin classes are leaves, a non-serializable one is no target.
+      if (((node.subKind as number | undefined) ?? sub.none) === sub.none) return mutateObjectMembers(node, value, path, out);
+      if ((node.subKind as number) === sub.nonSerializable) return;
+      return pushLeafTarget(node, path, out);
+    case kind.array:
+      if (!Array.isArray(value) || !node.child) return;
+      for (let i = 0; i < value.length; i++) {
+        if (value[i] === undefined) continue;
+        mutationTargetVisitor(node.child, value[i], [...path, i], out);
+      }
+      return;
+    case kind.tuple: {
+      if (!Array.isArray(value)) return;
+      const members = (node.children ?? []) as RunType[];
+      for (let i = 0; i < members.length; i++) {
+        const member = members[i];
+        if (isRestNodeMember(member)) continue; // rest length is fluid — skip
+        if (i >= value.length || value[i] === undefined) continue;
+        mutationTargetVisitor(member.child ?? member, value[i], [...path, i], out);
+      }
+      return;
     }
-    return;
-  }
-
-  if (k === kind.array) {
-    if (!Array.isArray(value) || !node.child) return;
-    for (let i = 0; i < value.length; i++) {
-      if (value[i] === undefined) continue;
-      mutationTargetVisitor(node.child, value[i], [...path, i], out);
+    case kind.property:
+    case kind.propertySignature:
+    case kind.parameter:
+    case kind.tupleMember:
+      if (node.child) mutationTargetVisitor(node.child, value, path, out);
+      return;
+    // Leaves we can't prove or catch-alls we must not descend: neither descended nor targeted.
+    case kind.union:
+    case kind.any:
+    case kind.unknown:
+    case kind.indexSignature:
+    case kind.promise:
+    case kind.function:
+    case kind.method:
+    case kind.methodSignature:
+    case kind.callSignature:
+    case kind.typeParameter:
+    case kind.infer:
+      return;
+    case kind.never:
+    case kind.void:
+    case kind.object:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.regexp:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.enum:
+    case kind.rest:
+    case kind.enumMember:
+    case kind.ref:
+      return pushLeafTarget(node, path, out);
+    default: {
+      k satisfies never;
+      return pushLeafTarget(node, path, out);
     }
-    return;
   }
-
-  if (k === kind.tuple) {
-    if (!Array.isArray(value)) return;
-    const members = (node.children ?? []) as RunType[];
-    for (let i = 0; i < members.length; i++) {
-      const member = members[i];
-      if (isRestNodeMember(member)) continue; // rest length is fluid — skip
-      if (i >= value.length || value[i] === undefined) continue;
-      mutationTargetVisitor(member.child ?? member, value[i], [...path, i], out);
-    }
-    return;
-  }
-
-  // Non-descended kinds (union, any, unknown, indexSignature, promise,
-  // function, Map/Set, non-serializable class, …) are either leaves we can't
-  // prove or catch-alls we must not descend. Treat eligible leaves as targets.
-  if (NON_TARGET_KINDS.has(k)) return;
-  if (k === kind.class && !isObjectContainer(node) && (node.subKind as number) === sub.nonSerializable) return;
-
-  const invalid = invalidValueVisitor(node);
-  if (invalid.proven) out.push({path, value: invalid.value, kind: k});
 }
 
-/** Kinds the walker neither descends nor targets. **/
-const NON_TARGET_KINDS = new Set<number>([
-  kind.union,
-  kind.any,
-  kind.unknown,
-  kind.indexSignature,
-  kind.promise,
-  kind.function,
-  kind.method,
-  kind.methodSignature,
-  kind.callSignature,
-  kind.typeParameter,
-  kind.infer,
-]);
+function mutateObjectMembers(node: RunType, value: unknown, path: Array<string | number>, out: MutationTarget[]): void {
+  if (!isPlainRecord(value)) return;
+  for (const child of (node.children ?? []) as RunType[]) {
+    const ck = child.kind as number;
+    if (ck !== kind.property && ck !== kind.propertySignature) continue;
+    const name = child.name as string | number | undefined;
+    if (name === undefined || !Object.prototype.hasOwnProperty.call(value, name)) continue;
+    const memberValue = (value as Record<string | number, unknown>)[name];
+    // An explicit `undefined` slot (optional omitted by the mock) carries no
+    // value to corrupt into a wrong type — skip it.
+    if (memberValue === undefined) continue;
+    mutationTargetVisitor(child.child ?? child, memberValue, [...path, name], out);
+  }
+}
+
+function pushLeafTarget(node: RunType, path: Array<string | number>, out: MutationTarget[]): void {
+  const invalid = invalidValueVisitor(node);
+  if (invalid.proven) out.push({path, value: invalid.value, kind: node.kind as number});
+}
 
 /** Map/Set builtin classes — leaves, but we replace the whole instance rather
  *  than descend into entries. **/
