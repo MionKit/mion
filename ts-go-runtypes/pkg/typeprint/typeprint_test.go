@@ -377,3 +377,43 @@ func TestRecordAliasWouldCycle_IDLessNodesAreNeverGuarded(t *testing.T) {
 		t.Error("the second ID-less arm reaches the root, yet the walk stopped at it")
 	}
 }
+
+// Only a union arm or a plain string index value stays eager; every other kind defers and answers false.
+func TestRecordAliasCycleVisitor_EveryKindHasARow(t *testing.T) {
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral}
+	w := NewWalk(namingPrinter{}, nil, root.ID)
+	shapeOf := func(n *reflection.RunType) (Shape, error) { return CollectShape(w, n, nil, false, MemberKey) }
+	eager := map[reflection.ReflectionKind]bool{reflection.KindUnion: true, reflection.KindObjectLiteral: true}
+	for kind := reflection.KindRef; kind < reflection.NumKinds; kind++ {
+		node := &reflection.RunType{Kind: kind, Child: root, Children: []*reflection.RunType{root}}
+		if kind == reflection.KindObjectLiteral {
+			node.Children = []*reflection.RunType{
+				{Kind: reflection.KindIndexSignature, Index: &reflection.RunType{Kind: reflection.KindString}, Child: root}}
+		}
+		if got := recordAliasWouldCycle(w, node, shapeOf); got != eager[kind] {
+			t.Errorf("kind %d reaches the root = %v, want %v", kind, got, eager[kind])
+		}
+	}
+}
+
+// A kind outside the enum hits the panic after each one-switch helper, where the old fallback refused it.
+func TestOutOfEnumKind_Panics(t *testing.T) {
+	outOfEnum := &reflection.RunType{Kind: reflection.NumKinds}
+	w := NewWalk(namingPrinter{}, nil, "root")
+	cases := map[string]func(){
+		"recordAliasCycleVisitor": func() { recordAliasWouldCycle(w, outOfEnum, nil) },
+		"admitMember": func() {
+			_, _ = CollectShape(w, &reflection.RunType{Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{outOfEnum}}, nil, false, MemberKey)
+		},
+	}
+	for name, run := range cases {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s answered a kind outside the enum instead of panicking", name)
+				}
+			}()
+			run()
+		}()
+	}
+}

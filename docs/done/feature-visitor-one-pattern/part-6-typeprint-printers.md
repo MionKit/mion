@@ -205,10 +205,12 @@ visitor, public entry unchanged).
   error`, nil = keep, else today's refusal; every kind and `KindRef` listed, `IndexSignature` in the refusing case
   with a comment that the index branch above takes it; `panic("unreachable")` after. The loop: `if err :=
   admitMember(...); err != nil { return Shape{}, err }`. The checks before it keep their order (index branch,
-  `@nonEnumerable`, key check), so every answer for a kind in the enum is the same. **One behaviour change, accepted:**
+  `@nonEnumerable`, key check), so every answer for a kind in the enum is the same. **Two behaviour changes, accepted:**
   a member kind outside the enum (not `KindRef`, not `0..NumKinds-1`) is refused today by the `default`
   (`typeprint/shape.go:85`); after, it hits the panic. Part 4's `keepObjectMember` made the same trade (a member
-  switch, `panic("unreachable")` after). No serializer writes such a kind; the PR body says so.
+  switch, `panic("unreachable")` after). Same for `recordAliasCycleVisitor`: a record value of a kind outside the
+  enum answered `false` and the printer refused it later; now it hits the panic. No serializer writes such a kind;
+  the PR body says so, and a test pins each panic.
 - **Gate: two tsconfigs, as parts 2-4 ran it.** Changed from the earlier plan's third `--target scriptc` run: the
   printers read only `RenderOpts.FixedTuples` (`tf/json_wire_type.go:34`); scriptc's other difference, the target
   profile, never reaches a printer (`TestWireTypeGens_PrintsOrRefusesEachKind` runs every row under both profiles
@@ -683,8 +685,8 @@ twin); `CollectShape`'s switch becomes `admitMember` (part 4's `keepObjectMember
   `admitMember` and `templateSpanText` about +35 to +50 (plan review counted −280 to −290 net). **Cap: −200.** A
   net above −200 (fewer than 200 lines removed) means trivial kinds were not inlined or same-answer kinds not
   shared: stop and explain in the PR before asking for review.
-- PR body states the one behaviour change: `admitMember` panics on a member kind outside the enum, where the
-  `default` refused it (Decisions, part 4's `keepObjectMember` precedent).
+- PR body states the two behaviour changes: `admitMember` and `recordAliasCycleVisitor` panic on a kind outside
+  the enum, where the old code refused it (Decisions, part 4's `keepObjectMember` precedent).
 - `final-size:` in the header, one line under `## Size`, `git mv` this todo into
   `docs/done/feature-visitor-one-pattern/`.
 
