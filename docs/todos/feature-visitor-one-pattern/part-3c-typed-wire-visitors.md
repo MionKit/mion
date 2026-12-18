@@ -49,6 +49,16 @@ returned by the required `Emitter.FamilyOptions()`, copied once into `Walker.opt
 - 36 kinds: `reflection.KindNever` .. `KindCallSignature` (`reflection/runtype.go:16-51`); `KindRef` (-1) is the
   ref sentinel.
 
+### Todo check (against `fab34b9`, parts 2, 3a, 3b merged)
+
+- Moved lines: the typed parse branch is now in `ParseEmitter.EmitVisitor` (`tf/parse.go:241-243`), `typedWire`
+  at `:70-73`, `EmitConstraints` at `:84-89`; restoreFromJsonClone's branch `tf/json_restore_clone.go:58-60`, its
+  `EmitVisitor` doc `:53`; `atomicWirePreGuard` `tf/parse_union.go:476`, `directWireMatchGuard` `:446`. Every other
+  cited line matches.
+- Assumptions hold: `FamilyOptions` (`tf/families.go`) has no typed field yet; `baseOnly` is built only in
+  `emitParseBase`, which calls `EmitVisitor` directly; restore families' `EmitConstraints` return `base`; `dispatch`
+  never gets a nil node. Kind counts in the table and the 14 hits of the step 4 `rg` match. No change in scope.
+
 ### How the typed walks run today
 
 - Walker: `compileNode` (`tf/walker.go:585`) resolves a ref, pushes the frame, calls `dispatch` (`:666`), which
