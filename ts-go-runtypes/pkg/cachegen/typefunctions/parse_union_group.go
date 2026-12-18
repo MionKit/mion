@@ -685,9 +685,8 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v string) (gu
 		reflection.KindRef,
 		reflection.KindCallSignature:
 		return "", false, false
-	default:
-		return "", false, false
 	}
+	panic("unreachable")
 }
 
 func emitGroupedTryBlock(

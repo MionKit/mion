@@ -490,6 +490,14 @@ func atomicWirePreGuard(rt *reflection.RunType, v string) string {
 		return "Array.isArray(" + v + ")"
 	case reflection.KindObjectLiteral, reflection.KindClass, reflection.KindIndexSignature:
 		return unknownKeysObjectGuard(v)
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature, reflection.KindRef:
+		return ""
 	}
-	return ""
+	panic("unreachable")
 }

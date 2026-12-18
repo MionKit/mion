@@ -17,16 +17,30 @@ func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) string {
 		return ""
 	}
 	rt := ctx.formatNode
-	switch {
-	case rt.Kind == reflection.KindArray:
+	switch rt.Kind {
+	case reflection.KindArray:
 		return typedUniqueArray(ctx, vλl, ctx.ResolveRef(rt.Child))
-	case rt.Kind == reflection.KindClass && rt.SubKind == reflection.SubKindSet:
-		return typedUniqueSet(ctx, vλl, setItemType(rt, ctx))
-	case rt.Kind == reflection.KindClass && rt.SubKind == reflection.SubKindMap:
-		keyType, valueType := mapKeyValueTypes(rt, ctx)
-		return typedUniqueMap(ctx, vλl, ctx.ResolveRef(keyType), ctx.ResolveRef(valueType))
+	case reflection.KindClass:
+		switch rt.SubKind {
+		case reflection.SubKindSet:
+			return typedUniqueSet(ctx, vλl, setItemType(rt, ctx))
+		case reflection.SubKindMap:
+			keyType, valueType := mapKeyValueTypes(rt, ctx)
+			return typedUniqueMap(ctx, vλl, ctx.ResolveRef(keyType), ctx.ResolveRef(valueType))
+		}
+		return ""
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return ""
 	}
-	return ""
+	panic("unreachable")
 }
 
 // UniqueItemsHelperArg passes a typed Set or Map as an `unknown` copy of the same members (typed-set-as-unknown).

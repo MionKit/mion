@@ -816,8 +816,18 @@ func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
 			}
 			return v + " === false", true
 		}
+		return "", false
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
+		reflection.KindParameter, reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTuple, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindObjectLiteral, reflection.KindIndexSignature, reflection.KindPropertySignature,
+		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return "", false
 	}
-	return "", false
+	panic("unreachable")
 }
 
 func emitTypedWireUnionParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
