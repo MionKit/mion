@@ -379,12 +379,47 @@ function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>,
       const decl = decls.get(shape.name);
       if (!decl) return false;
       const next = new Set(seen).add(shape.name);
-      if (decl.kind === 'type') return walk(decl.shape, next);
-      if (decl.kind === 'interface' || decl.kind === 'class') return propsRisk(decl.props, decls, next, mode);
-      return false; // enum
+      switch (decl.kind) {
+        case 'type':
+          return walk(decl.shape, next);
+        case 'interface':
+        case 'class':
+          return propsRisk(decl.props, decls, next, mode);
+        case 'enum':
+          return false;
+        default: {
+          decl satisfies never;
+          return false;
+        }
+      }
     }
-    default:
-      return false; // scalars / literal / date / regexp / null / non-serialisable leaves
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
+      return false;
+    default: {
+      shape satisfies never;
+      return false;
+    }
   }
 }
 
@@ -416,15 +451,62 @@ function mergedSlotsRisk(members: TypeShape[], decls: Map<string, Decl>, seen: S
 
 // TS flattens a nested union and the resolver an intersection, so their object members share the slots too.
 function objectProps(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): PropShape[] {
-  if (shape.kind === 'object') return shape.props;
-  if (shape.kind === 'union' || shape.kind === 'intersection')
-    return shape.members.flatMap((member) => objectProps(member, decls, seen));
-  if (shape.kind !== 'ref' || seen.has(shape.name)) return [];
-  const decl = decls.get(shape.name);
-  if (!decl) return [];
-  if (decl.kind === 'interface' || decl.kind === 'class') return decl.props;
-  if (decl.kind === 'type') return objectProps(decl.shape, decls, new Set(seen).add(shape.name));
-  return [];
+  switch (shape.kind) {
+    case 'object':
+      return shape.props;
+    case 'union':
+    case 'intersection':
+      return shape.members.flatMap((member) => objectProps(member, decls, seen));
+    case 'ref': {
+      const decl = seen.has(shape.name) ? undefined : decls.get(shape.name);
+      if (!decl) return [];
+      switch (decl.kind) {
+        case 'interface':
+        case 'class':
+          return decl.props;
+        case 'type':
+          return objectProps(decl.shape, decls, new Set(seen).add(shape.name));
+        case 'enum':
+          return [];
+        default: {
+          decl satisfies never;
+          return [];
+        }
+      }
+    }
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'array':
+    case 'tuple':
+    case 'record':
+    case 'map':
+    case 'set':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
+      return [];
+    default: {
+      shape satisfies never;
+      return [];
+    }
+  }
 }
 
 // Which of number / null / boolean a compact slot's wire value can be; unsure answers all three.
@@ -453,13 +535,44 @@ function wireClasses(shape: TypeShape, decls: Map<string, Decl>, seen: Set<strin
       if (seen.has(shape.name)) return 0;
       const decl = decls.get(shape.name);
       if (!decl) return WIRE_ALL;
-      if (decl.kind === 'type') return wireClasses(decl.shape, decls, new Set(seen).add(shape.name));
-      if (decl.kind === 'class') return WIRE_ALL; // a registered class serializer may write anything
-      if (decl.kind === 'enum') return WIRE_NUMBER;
-      return dataless(decl.props) ? WIRE_ALL : 0; // interface: a positional array
+      switch (decl.kind) {
+        case 'type':
+          return wireClasses(decl.shape, decls, new Set(seen).add(shape.name));
+        case 'class':
+          return WIRE_ALL; // a registered class serializer may write anything
+        case 'enum':
+          return WIRE_NUMBER;
+        case 'interface':
+          return dataless(decl.props) ? WIRE_ALL : 0; // a positional array
+        default: {
+          decl satisfies never;
+          return 0;
+        }
+      }
     }
-    default:
-      return 0; // strings, bigint, Date / URL, arrays, tuples, records, Map / Set, non-data leaves
+    case 'string':
+    case 'bigint':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'never':
+    case 'symbol':
+    case 'array':
+    case 'tuple':
+    case 'record':
+    case 'map':
+    case 'set':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+      return 0;
+    default: {
+      shape satisfies never;
+      return 0;
+    }
   }
 }
 
@@ -475,19 +588,58 @@ function shapeCanBeNull(shape: TypeShape, decls: Map<string, Decl>, seen: Set<st
     case 'any':
     case 'unknown':
       return true;
-    // a `literal` is a string/number/boolean literal, never bare null (that is
-    // its own `null` kind), so it can never be exactly null.
     case 'union':
       return shape.members.some((s) => shapeCanBeNull(s, decls, seen));
     case 'ref': {
       if (seen.has(shape.name)) return false;
       const decl = decls.get(shape.name);
       if (!decl) return false;
-      if (decl.kind === 'type') return shapeCanBeNull(decl.shape, decls, new Set(seen).add(shape.name));
-      return false; // interface / class / enum produce objects or scalar enum members, not bare null
+      switch (decl.kind) {
+        case 'type':
+          return shapeCanBeNull(decl.shape, decls, new Set(seen).add(shape.name));
+        // objects or scalar enum members, not bare null
+        case 'interface':
+        case 'class':
+        case 'enum':
+          return false;
+        default: {
+          decl satisfies never;
+          return false;
+        }
+      }
     }
-    default:
+    // a `literal` is never bare null: that is its own `null` kind
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'array':
+    case 'tuple':
+    case 'object':
+    case 'record':
+    case 'intersection':
+    case 'map':
+    case 'set':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
       return false;
+    default: {
+      shape satisfies never;
+      return false;
+    }
   }
 }
 
