@@ -1188,41 +1188,40 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 // specFromGraph reads the table spec off the reflected graph, the Go mirror of fromType.ts; deps collects derived const names.
 func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleSpelling, tableFn string, fileInfo *drizzleFileInfo, deps drizzleDeps) (*drizzleTableSpec, *Diagnostic) {
 	graph := &drizzleGraph{resolve: resolved.Resolve, decl: decl, fileInfo: fileInfo, deps: deps, onPath: map[string]bool{}}
-	deref, properties, member := graph.deref, graph.properties, graph.member
 	root := resolved.Node
-	if member(root, sentinelTable) == nil {
+	if graph.member(root, sentinelTable) == nil {
 		return nil, drizzleRefuse(decl, "the declared type carries no table metadata")
 	}
 	meta := root
-	nameNode := member(meta, "name")
+	nameNode := graph.member(meta, "name")
 	if nameNode == nil || nameNode.Kind != reflection.KindLiteral {
 		return nil, drizzleRefuse(decl, "the table name is not a string literal")
 	}
 	tableName, _ := nameNode.Literal.(string)
-	columnsNode := member(meta, "columns")
+	columnsNode := graph.member(meta, "columns")
 	if columnsNode == nil {
 		return nil, drizzleRefuse(decl, "the table type has no columns record")
 	}
 	dbNames := map[string]string{}
-	for _, nameMember := range properties(member(meta, "names")) {
-		if valueNode := deref(nameMember.Child); valueNode != nil && valueNode.Kind == reflection.KindLiteral {
+	for _, nameMember := range graph.properties(graph.member(meta, "names")) {
+		if valueNode := graph.deref(nameMember.Child); valueNode != nil && valueNode.Kind == reflection.KindLiteral {
 			if dbName, isString := valueNode.Literal.(string); isString && dbName != nameMember.Name {
 				dbNames[nameMember.Name] = dbName
 			}
 		}
 	}
 	spec := &drizzleTableSpec{spelling: spelling, tableFn: tableFn, tableName: tableName}
-	for _, columnMember := range properties(columnsNode) {
-		columnNode := deref(columnMember.Child)
+	for _, columnMember := range graph.properties(columnsNode) {
+		columnNode := graph.deref(columnMember.Child)
 		if columnNode == nil || strings.HasPrefix(columnMember.Name, "\xFE") {
 			continue
 		}
-		specNode := member(columnNode, sentinelColSpec)
+		specNode := graph.member(columnNode, sentinelColSpec)
 		if specNode == nil {
 			return nil, drizzleRefuse(decl, "column %q carries no column spec (use the dialect column types)", columnMember.Name)
 		}
 		column := drizzleColumn{key: columnMember.Name, name: dbNames[columnMember.Name]}
-		fnNode := member(specNode, "fn")
+		fnNode := graph.member(specNode, "fn")
 		if fnNode == nil || fnNode.Kind != reflection.KindLiteral {
 			return nil, drizzleRefuse(decl, "column %q has no builder fn literal", columnMember.Name)
 		}
@@ -1231,9 +1230,9 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 			return nil, drizzleRefuse(decl, "column %q is a %s column, which has no type twin: its builder needs a runtime handle, keep this table on the builders road", columnMember.Name, column.fn)
 		}
 		// A modifier key is recognized BEFORE its value is read: $type carries a type with no literal value.
-		for _, propMember := range properties(member(specNode, "config")) {
+		for _, propMember := range graph.properties(graph.member(specNode, "config")) {
 			propName := propMember.Name
-			valueNode := deref(propMember.Child)
+			valueNode := graph.deref(propMember.Child)
 			if valueNode == nil {
 				return nil, drizzleRefuse(decl, "column %q: malformed prop %q", columnMember.Name, propName)
 			}
@@ -1253,12 +1252,12 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 				if valueNode.Kind != reflection.KindTuple || len(valueNode.Children) == 0 {
 					return nil, drizzleRefuse(decl, "column %q: malformed references prop", columnMember.Name)
 				}
-				refNode := deref(valueNode.Children[0])
+				refNode := graph.deref(valueNode.Children[0])
 				if refNode != nil {
-					refNode = deref(refNode.Child)
+					refNode = graph.deref(refNode.Child)
 				}
-				refTableNode := member(refNode, "table")
-				refColumnNode := member(refNode, "column")
+				refTableNode := graph.member(refNode, "table")
+				refColumnNode := graph.member(refNode, "column")
 				if refTableNode == nil || refTableNode.Kind != reflection.KindLiteral || refColumnNode == nil || refColumnNode.Kind != reflection.KindLiteral {
 					return nil, drizzleRefuse(decl, "column %q: references target is not literal", columnMember.Name)
 				}
@@ -1266,7 +1265,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 				prop.refTable, _ = refTableNode.Literal.(string)
 				prop.refColumn, _ = refColumnNode.Literal.(string)
 				if len(valueNode.Children) > 1 {
-					actionsMember := deref(valueNode.Children[1])
+					actionsMember := graph.deref(valueNode.Children[1])
 					actionsText, diag := graph.literalText(actionsMember.Child, columnMember.Name+".references.actions", false)
 					if diag != nil {
 						return nil, diag
@@ -1282,7 +1281,7 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 			case valueNode.Kind == reflection.KindLiteral:
 			case valueNode.Kind == reflection.KindTuple:
 				for i, rawTupleMember := range valueNode.Children {
-					tupleMember := deref(rawTupleMember)
+					tupleMember := graph.deref(rawTupleMember)
 					if tupleMember == nil {
 						return nil, drizzleRefuse(decl, "column %q: prop %q has a missing arg node", columnMember.Name, propName)
 					}
@@ -1300,30 +1299,30 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 		spec.columns = append(spec.columns, column)
 	}
 
-	if extrasNode := member(meta, "extras"); extrasNode != nil && extrasNode.Kind == reflection.KindTuple {
+	if extrasNode := graph.member(meta, "extras"); extrasNode != nil && extrasNode.Kind == reflection.KindTuple {
 		for index, rawEntry := range extrasNode.Children {
-			entryMember := deref(rawEntry)
+			entryMember := graph.deref(rawEntry)
 			if entryMember == nil {
 				continue
 			}
-			entryNode := deref(entryMember.Child)
+			entryNode := graph.deref(entryMember.Child)
 			if entryNode == nil {
 				entryNode = entryMember
 			}
-			entrySpec := member(entryNode, "@rtEntrySpecKey")
+			entrySpec := graph.member(entryNode, "@rtEntrySpecKey")
 			if entrySpec == nil {
 				return nil, drizzleRefuse(decl, "extras[%d] carries no entry spec (use the TableEntry types)", index)
 			}
-			fnNode := member(entrySpec, "fn")
+			fnNode := graph.member(entrySpec, "fn")
 			if fnNode == nil || fnNode.Kind != reflection.KindLiteral {
 				return nil, drizzleRefuse(decl, "extras[%d] has no fn literal", index)
 			}
 			entry := drizzleEntry{}
 			entry.fn, _ = fnNode.Literal.(string)
 			base := drizzleEntryChain{method: ""}
-			if argsNode := member(entrySpec, "args"); argsNode != nil && argsNode.Kind == reflection.KindTuple {
+			if argsNode := graph.member(entrySpec, "args"); argsNode != nil && argsNode.Kind == reflection.KindTuple {
 				for i, rawArg := range argsNode.Children {
-					argMember := deref(rawArg)
+					argMember := graph.deref(rawArg)
 					if argMember == nil {
 						return nil, drizzleRefuse(decl, "extras[%d].args[%d] is missing", index, i)
 					}
@@ -1335,16 +1334,16 @@ func specFromGraph(resolved *resolvedDecl, decl *declaration, spelling *drizzleS
 				}
 			}
 			entry.chain = append(entry.chain, base)
-			if chainNode := member(entrySpec, "chain"); chainNode != nil {
-				for _, chainMember := range properties(chainNode) {
-					valueNode := deref(chainMember.Child)
+			if chainNode := graph.member(entrySpec, "chain"); chainNode != nil {
+				for _, chainMember := range graph.properties(chainNode) {
+					valueNode := graph.deref(chainMember.Child)
 					if valueNode == nil {
 						return nil, drizzleRefuse(decl, "extras[%d]: malformed chain %q", index, chainMember.Name)
 					}
 					link := drizzleEntryChain{method: chainMember.Name}
 					if valueNode.Kind == reflection.KindTuple {
 						for i, rawArg := range valueNode.Children {
-							argMember := deref(rawArg)
+							argMember := graph.deref(rawArg)
 							if argMember == nil {
 								return nil, drizzleRefuse(decl, "extras[%d].%s[%d] is missing", index, chainMember.Name, i)
 							}
