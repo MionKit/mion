@@ -50,22 +50,19 @@ func joinModules(modules map[string]string) string {
 	return strings.Join(texts, "\n")
 }
 
-func TestTypeModulePrinter_BareDropsEveryBrandAndMetadata(t *testing.T) {
-	_, modules, imports := printTypeModules(t, true, brandedSource, "Formats", "Meta")
+func TestTypeModulePrinter_DropsEveryBrandAndMetadata(t *testing.T) {
+	_, modules := typeModules(t, brandedSource, "Formats", "Meta")
 	all := joinModules(modules)
-	for _, brand := range []string{"TF.", "TFT.", "TypeFormat", "&", "__brand", "UserId", "unit?", "__role", "__tag"} {
+	for _, brand := range []string{"TF.", "TFT.", "TypeFormat", "Formatted", "&", "__brand", "UserId", "unit?", "__role", "__tag"} {
 		if strings.Contains(all, brand) {
-			t.Errorf("a bare type module holds %q:\n%s", brand, all)
+			t.Errorf("a type module holds %q:\n%s", brand, all)
 		}
-	}
-	if len(imports) != 0 {
-		t.Errorf("a bare type module imports nothing, got %v", imports)
 	}
 	for _, want := range []string{"email: string", "bigintFormat: bigint", "numberFormat: number", "nativeDate: Date",
 		"plainDate: Temporal.PlainDate", "tupleParam: string", "nominal: string", "id: string", "weight: number",
 		"'admin' | 'member'", "Set<string>", "Map<string, number>", "a: string"} {
 		if !strings.Contains(all, want) {
-			t.Errorf("bare type modules miss %q:\n%s", want, all)
+			t.Errorf("type modules miss %q:\n%s", want, all)
 		}
 	}
 	stringArrays := 0
@@ -75,24 +72,12 @@ func TestTypeModulePrinter_BareDropsEveryBrandAndMetadata(t *testing.T) {
 		}
 	}
 	if stringArrays != 3 {
-		t.Errorf("emails, list and tags each print a bare string[] module, got %d:\n%s", stringArrays, all)
+		t.Errorf("emails, list and tags each print a plain string[] module, got %d:\n%s", stringArrays, all)
 	}
 }
 
 // Also fails when a new format family has no member in brandedSource.
 func TestTypeModulePrinter_UserFacingPrintersKeepBrands(t *testing.T) {
-	_, modules, imports := printTypeModules(t, false, brandedSource, "Formats", "Meta")
-	all := joinModules(modules)
-	for _, want := range []string{"TypeFormat<string, 'email'", "TF.String<{mockSamples", "TFT.PlainDate", "TF.FormattedObject<",
-		"string & ", "{unit?:"} {
-		if !strings.Contains(all, want) {
-			t.Errorf("a branded type module lost %q:\n%s", want, all)
-		}
-	}
-	if len(imports) == 0 {
-		t.Errorf("a branded type module imports its format namespaces")
-	}
-
 	prog, session, cwd := setupConvert(t, fuzzSources(brandedSource))
 	defer session.Close()
 	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))

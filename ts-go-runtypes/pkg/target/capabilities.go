@@ -33,11 +33,6 @@ func (profile Profile) UntypedErrorCollectors() bool {
 	return profile.active("typed-array-copied-into-untyped-call")
 }
 
-// BareTypeModules: `T_<id>` modules print base types, with no format brand or user metadata.
-func (profile Profile) BareTypeModules() bool {
-	return profile.active("tuple-branded-string-members")
-}
-
 // LooseJsonSchemaBuilder: the JSON schema fn returns any, cast to its doc type by the factory.
 func (profile Profile) LooseJsonSchemaBuilder() bool {
 	return profile.active("recursive-json-union-literal")

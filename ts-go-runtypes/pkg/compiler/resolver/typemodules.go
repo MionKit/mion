@@ -71,8 +71,7 @@ func (printer *wirePrinter) printable(typeID string) bool {
 
 // addTypeModules adds t/<id>, w/<id> and c/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
 func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
-	// tuple-branded-string-members: typed T_<id> modules print plain types, with no brand or metadata.
-	printer := convert.NewTypeModulePrinter(resolve, opts.Profile.BareTypeModules())
+	printer := convert.NewTypeModulePrinter(resolve)
 	wires := &wirePrinter{resolve: resolve, text: typefunctions.NewCloneWireTypeGen(resolve, opts).Text,
 		moduleID: typeprint.WireModuleID, cache: map[string]wireResult{}}
 	compacts := &wirePrinter{resolve: resolve, text: typefunctions.NewCompactWireTypeGen(resolve, opts).Text,
@@ -174,8 +173,8 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				return false
 			}
 			node := resolve(typeID)
-			valText, valFormats, valErr := printer.TypeModuleText(node)
-			if valErr != nil || len(valFormats) > 0 {
+			valText, valErr := printer.TypeModuleText(node)
+			if valErr != nil {
 				return false
 			}
 			wireAsValue := typeprint.ReplaceDeclRefs(wire.text, func(key string) string {
@@ -284,7 +283,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			continue
 		}
 		entry.TypeDoc = node.TypeName
-		text, formatImports, err := printer.TypeModuleText(node)
+		text, err := printer.TypeModuleText(node)
 		if err != nil {
 			continue
 		}
@@ -295,7 +294,6 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			}
 		}
 		entry.TypeText = typeprint.ReplaceDeclRefs(text, spellValue)
-		entry.FormatImports = formatImports
 	}
 
 	for len(typeQueue) > 0 {
@@ -317,7 +315,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			graph.Add(entry)
 			continue
 		}
-		text, formatImports, err := printer.TypeModuleText(node)
+		text, err := printer.TypeModuleText(node)
 		if err != nil {
 			// A mion bug: no `t/` module, so `T_<id>` stays unresolved and the type check fails.
 			report(diagnostics.CodeValueTypeUnprintable, typeID, node)
@@ -331,7 +329,6 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			}
 		}
 		entry.TypeText = typeprint.ReplaceDeclRefs(text, spellValue)
-		entry.FormatImports = formatImports
 	}
 
 }
