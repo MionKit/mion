@@ -197,7 +197,7 @@ const SUITES = [
   {name: 'features/errorSubclassWire', noCompile: 6, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
   {name: 'features/external-module', noCompile: 0, noRun: 2},
   {name: 'features/familyMetaCoverage', noCompile: 0, noRun: 0},
-  {name: 'features/formatErrorType', noCompile: 0, noRun: 0},
+  {name: 'features/formatErrorType', noCompile: 1, noRun: 0},
   {name: 'features/formatLengthOverrides', noCompile: 0, noRun: 0},
   {name: 'features/formatTransformCallable', noCompile: 2, noRun: 0, noCompileReason: 'callable-to-record layout conversion (scriptc 0.5.1 SC2002)'},
   {name: 'features/generatedPatternSamples', noCompile: 0, noRun: 0},
@@ -269,7 +269,7 @@ const SUITES = [
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsKinds', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsFallback', noCompile: 3, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090, typed-set-as-unknown); --target scriptc hands it a copy'},
-  {name: 'features/transformSpellings', noCompile: 0, noRun: 0},
+  {name: 'features/transformSpellings', noCompile: 2, noRun: 0},
   {name: 'features/tupleLabels', noCompile: 0, noRun: 0},
   {name: 'features/tupleRestNotLastShortWire', noCompile: 0, noRun: 0},
   {name: 'features/tupleStructuralId', noCompile: 0, noRun: 0},
@@ -594,10 +594,15 @@ const NO_COMPILE_TESTS = {
     'a bigint after the rest round-trips',
     'writes both keys on clone and compact',
   ],
+  'features/formatErrorType': ['narrows on format.name'],
   'features/jsonSchemaClosedness': ["the 'compact' wire refuses — positional arrays are not what this document describes"],
   'features/mockCustomGenerators': ['throw on a value that is not a string'],
   'features/prototypeKeys': ['a JSON body cannot swap the prototype of a rebuilt instance'],
   'features/rtUtils': ['derives the body from the live factory when code is absent (functions mode)'],
+  'features/transformSpellings': [
+    'the wrapper keeps a nominal brand and still transforms',
+    'a format with no transform bag rejects the wrapper at compile time',
+  ],
   'features/unknownKeys': [
     'compiles an all-required named child to the key-count compare',
     'keeps the key scan for a shape with an optional key',
@@ -612,10 +617,12 @@ const NO_COMPILE_REASONS = {
   'features/circular': 'URL/Temporal inside circular type (scriptc 0.5.1 SC2020)',
   'features/encoderWireAgreement':
     'middle-rest tuple values (scriptc 0.5.1 SC2001), Object.defineProperty (SC2020), union value with a sibling key (SC2003)',
+  'features/formatErrorType': 'asserts the per-format errorType a brand types; mion compile strips brands for scriptc',
   'features/jsonSchemaClosedness': 'tuple rest wire type conversion (scriptc 0.5.1 SC2009)',
   'features/mockCustomGenerators': 'non-string argument to typed generator (scriptc 0.5.1 SC1090)',
   'features/prototypeKeys': 'class-to-record layout conversion (scriptc 0.5.1 SC2002)',
   'features/rtUtils': 'Function.prototype.toString body derivation (scriptc 0.5.1 SC1090)',
+  'features/transformSpellings': 'asserts brand typing with @ts-expect-error; mion compile strips brands for scriptc',
   'features/unknownKeys': 'generated function .toString() inspection (scriptc 0.5.1 SC1090)',
 };
 
