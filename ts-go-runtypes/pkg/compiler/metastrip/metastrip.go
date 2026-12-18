@@ -36,16 +36,10 @@ func New(program *compiler.Program, typeChecker *checker.Checker) *Stripper {
 // place and only the text around it changes, so each edit is short and the source map stays exact.
 func (stripper *Stripper) Replacements(sourceFile *ast.SourceFile, file string) []protocol.Replacement {
 	edits := stripper.editsIn(sourceFile, sourceFile.AsNode())
-	out := make([]protocol.Replacement, 0, len(edits))
-	for _, edit := range edits {
-		out = append(out, protocol.Replacement{File: file, Start: edit.start, End: edit.end, Text: edit.text})
+	for i := range edits {
+		edits[i].File = file
 	}
-	return out
-}
-
-type edit struct {
-	start, end int
-	text       string
+	return edits
 }
 
 // piece is one part of a rewritten type node: a descendant node kept in place, or single-line text.
@@ -55,8 +49,8 @@ type piece struct {
 }
 
 // editsIn walks root's descendants, never root itself, and stops at each node it rewrites.
-func (stripper *Stripper) editsIn(sourceFile *ast.SourceFile, root *ast.Node) []edit {
-	var edits []edit
+func (stripper *Stripper) editsIn(sourceFile *ast.SourceFile, root *ast.Node) []protocol.Replacement {
+	var edits []protocol.Replacement
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		if pieces, ok := stripper.replacement(sourceFile, node); ok {
@@ -71,7 +65,7 @@ func (stripper *Stripper) editsIn(sourceFile *ast.SourceFile, root *ast.Node) []
 }
 
 // nodeEdits are the edits inside node, node itself included.
-func (stripper *Stripper) nodeEdits(sourceFile *ast.SourceFile, node *ast.Node) []edit {
+func (stripper *Stripper) nodeEdits(sourceFile *ast.SourceFile, node *ast.Node) []protocol.Replacement {
 	if pieces, ok := stripper.replacement(sourceFile, node); ok {
 		return stripper.piecesEdits(sourceFile, node, pieces)
 	}
@@ -81,9 +75,9 @@ func (stripper *Stripper) nodeEdits(sourceFile *ast.SourceFile, node *ast.Node) 
 // piecesEdits turns node into its pieces: the gaps around kept nodes become edits, and each kept node is stripped in
 // turn. Kept nodes out of source order fall back to one edit holding the whole text, unless that text spans lines
 // (a rewrite edit is single-line): then the node stays as written, its descendants still stripped.
-func (stripper *Stripper) piecesEdits(sourceFile *ast.SourceFile, node *ast.Node, pieces []piece) []edit {
+func (stripper *Stripper) piecesEdits(sourceFile *ast.SourceFile, node *ast.Node, pieces []piece) []protocol.Replacement {
 	start, end := scanner.GetTokenPosOfNode(node, sourceFile, false), node.End()
-	var edits []edit
+	var edits []protocol.Replacement
 	cursor, pending := start, ""
 	for _, part := range pieces {
 		if part.node == nil {
@@ -95,18 +89,18 @@ func (stripper *Stripper) piecesEdits(sourceFile *ast.SourceFile, node *ast.Node
 			return stripper.wholeEdit(sourceFile, node, pieces)
 		}
 		if partStart > cursor || pending != "" {
-			edits = append(edits, edit{start: cursor, end: partStart, text: pending})
+			edits = append(edits, protocol.Replacement{Start: cursor, End: partStart, Text: pending})
 		}
 		edits = append(edits, stripper.nodeEdits(sourceFile, part.node)...)
 		cursor, pending = part.node.End(), ""
 	}
 	if end > cursor || pending != "" {
-		edits = append(edits, edit{start: cursor, end: end, text: pending})
+		edits = append(edits, protocol.Replacement{Start: cursor, End: end, Text: pending})
 	}
 	return edits
 }
 
-func (stripper *Stripper) wholeEdit(sourceFile *ast.SourceFile, node *ast.Node, pieces []piece) []edit {
+func (stripper *Stripper) wholeEdit(sourceFile *ast.SourceFile, node *ast.Node, pieces []piece) []protocol.Replacement {
 	var text strings.Builder
 	for _, part := range pieces {
 		if part.node == nil {
@@ -118,7 +112,7 @@ func (stripper *Stripper) wholeEdit(sourceFile *ast.SourceFile, node *ast.Node, 
 	if strings.ContainsAny(text.String(), "\r\n") {
 		return stripper.editsIn(sourceFile, node)
 	}
-	return []edit{{start: scanner.GetTokenPosOfNode(node, sourceFile, false), end: node.End(), text: text.String()}}
+	return []protocol.Replacement{{Start: scanner.GetTokenPosOfNode(node, sourceFile, false), End: node.End(), Text: text.String()}}
 }
 
 // sanitized is node's own text with its metadata stripped.
@@ -128,9 +122,9 @@ func (stripper *Stripper) sanitized(sourceFile *ast.SourceFile, node *ast.Node) 
 	var out strings.Builder
 	cursor := start
 	for _, edit := range stripper.nodeEdits(sourceFile, node) {
-		out.WriteString(source[cursor:edit.start])
-		out.WriteString(edit.text)
-		cursor = edit.end
+		out.WriteString(source[cursor:edit.Start])
+		out.WriteString(edit.Text)
+		cursor = edit.End
 	}
 	out.WriteString(source[cursor:node.End()])
 	return out.String()

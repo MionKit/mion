@@ -14,7 +14,7 @@ func SplitMetadata(typeChecker *checker.Checker, members []*checker.Type) (kept,
 		if member.Flags()&checker.TypeFlagsInstantiable != 0 {
 			return nil, nil, false
 		}
-		if IsMetadataBase(typeChecker, member) {
+		if isMetadataBase(typeChecker, member) {
 			hasBase = true
 		}
 	}
@@ -22,7 +22,7 @@ func SplitMetadata(typeChecker *checker.Checker, members []*checker.Type) (kept,
 		flags := member.Flags()
 		switch {
 		case flags&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0:
-		case IsMetadataBase(typeChecker, member):
+		case isMetadataBase(typeChecker, member):
 			kept = append(kept, member)
 		case isSentinelMember(typeChecker, member),
 			hasBase && flags&(checker.TypeFlagsObject|checker.TypeFlagsNonPrimitive) != 0:
@@ -34,8 +34,8 @@ func SplitMetadata(typeChecker *checker.Checker, members []*checker.Type) (kept,
 	return kept, metadata, len(metadata) > 0 && len(kept) > 0
 }
 
-// IsMetadataBase reports a member every other object member of its intersection is metadata of.
-func IsMetadataBase(typeChecker *checker.Checker, member *checker.Type) bool {
+// isMetadataBase reports a member every other object member of its intersection is metadata of.
+func isMetadataBase(typeChecker *checker.Checker, member *checker.Type) bool {
 	flags := member.Flags()
 	return isLiteralFlags(flags) || isPrimitiveBaseFlags(flags) || IsBuiltinClassMember(member) ||
 		checker.Checker_isArrayOrTupleType(typeChecker, member)

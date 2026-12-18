@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
 const header = "import * as TF from '@mionjs/run-types/formats';\nimport * as TFT from '@mionjs/run-types/formats/temporal';\n"
@@ -68,6 +69,13 @@ func TestStrip_CollectionAndStructuralFormats(t *testing.T) {
 	}
 	for _, row := range rows {
 		assertStrip(t, "export type A = "+row[0]+";\n", "export type A = "+row[1]+";\n")
+	}
+}
+
+// The resolver agreement test reads the same rows, so the text it checks is what the strip writes.
+func TestStrip_SharedMetadataRows(t *testing.T) {
+	for _, row := range testfixtures.MetadataStripRows {
+		assertStrip(t, "export type A = "+row.Type+";\n", "export type A = "+row.Stripped+";\n")
 	}
 }
 
@@ -190,6 +198,31 @@ func TestStrip_LeavesAPackageAliasWithAnUnwrittenCollectionBase(t *testing.T) {
 	}
 	if got := stripSources(t, sources); got != sources["main.ts"] {
 		t.Errorf("a package alias whose base is not written here stays:\ngot %q", got)
+	}
+}
+
+// Argument nodes spelled out of source order are written as one edit; a multi-line one leaves the node as written.
+func TestStrip_ArgumentsOutOfOrder(t *testing.T) {
+	pkg := map[string]string{
+		"node_modules/pkg/package.json": `{"name": "pkg", "types": "index.d.ts"}`,
+		"node_modules/pkg/index.d.ts":   "export type Either<A, B> = (A & {x?: 1}) | (B & {y?: 1});\n",
+	}
+	rows := [][2]string{
+		{"import type {Either} from 'pkg';\nconst e: Either<number, string> = 1;\n", "import type {Either} from 'pkg';\nconst e: (string | number) = 1;\n"},
+		{"import type {Either} from 'pkg';\nconst e: Either<number, {\n  a: 1;\n}> = 1;\n", ""},
+	}
+	for _, row := range rows {
+		sources := map[string]string{"main.ts": row[0]}
+		for name, text := range pkg {
+			sources[name] = text
+		}
+		want := row[1]
+		if want == "" {
+			want = row[0]
+		}
+		if got := stripSources(t, sources); got != want {
+			t.Errorf("got  %q\nwant %q", got, want)
+		}
 	}
 }
 

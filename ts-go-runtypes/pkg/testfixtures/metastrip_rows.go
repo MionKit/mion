@@ -1,0 +1,22 @@
+package testfixtures
+
+// MetadataStripRow is a type the metadata strip reduces, the text it writes instead, and a value of that type.
+type MetadataStripRow struct {
+	Type, Stripped, Value string
+}
+
+// MetadataStripRows feed both the strip test (it writes Stripped) and the resolver agreement test (both collapse
+// passes reduce Type to a node of Stripped's kind, or scriptc would type a value the validator reads as another shape).
+var MetadataStripRows = []MetadataStripRow{
+	{"number & {unit?: ['kg']}", "number", "1"},
+	{"{unit?: ['kg']} & number", "number", "1"},
+	{"'a' & {x?: 1}", "'a'", "'a'"},
+	{"bigint & {x?: 1}", "bigint", "1n"},
+	{"TF.Email", "string", "'a@b.co'"},
+	{"TF.String<{maxLength: 9}, 'UserId'>", "string", "'id'"},
+	{"TF.Date<{min: '2020-01-01T00:00:00Z'}>", "Date", "new Date()"},
+	{"TF.Url", "URL", "new URL('https://a.co')"},
+	{"TF.FormattedArray<string[], {minItems: 1}>", "string[]", "['a']"},
+	{"TF.FormattedSet<Set<string>, {maxItems: 3}>", "Set<string>", "new Set(['a'])"},
+	{"TF.FormattedMap<Map<string, number>, {minItems: 1}>", "Map<string, number>", "new Map([['a', 1]])"},
+}
