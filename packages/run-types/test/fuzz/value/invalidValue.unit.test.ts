@@ -1,7 +1,7 @@
 import {describe, it, expect} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {invalidForKind, collectMutationTargets, mutateToInvalid, applyMutation} from './invalidValue.ts';
+import {invalidValueVisitor, collectMutationTargets, mutateToInvalid, applyMutation} from './invalidValue.ts';
 
 // --- tiny RunType builders (hand-built graphs; no Go binary needed) ---
 let counter = 0;
@@ -19,33 +19,33 @@ const tuple = (...members: RunType[]): RunType =>
   node(RunTypeKind.tuple, {children: members.map((m) => node(RunTypeKind.tupleMember, {child: m}))});
 const union = (...children: RunType[]): RunType => node(RunTypeKind.union, {children});
 
-describe('fuzz / invalidForKind', () => {
+describe('fuzz / invalidValueVisitor', () => {
   it('produces a disjoint-typed, provably-invalid value per atomic kind', () => {
-    expect(typeof invalidForKind(str()).value).not.toBe('string');
-    expect(typeof invalidForKind(num()).value).not.toBe('number');
-    expect(typeof invalidForKind(bool()).value).not.toBe('boolean');
-    expect(typeof invalidForKind(node(RunTypeKind.bigint)).value).not.toBe('bigint');
-    expect(typeof invalidForKind(node(RunTypeKind.symbol)).value).not.toBe('symbol');
+    expect(typeof invalidValueVisitor(str()).value).not.toBe('string');
+    expect(typeof invalidValueVisitor(num()).value).not.toBe('number');
+    expect(typeof invalidValueVisitor(bool()).value).not.toBe('boolean');
+    expect(typeof invalidValueVisitor(node(RunTypeKind.bigint)).value).not.toBe('bigint');
+    expect(typeof invalidValueVisitor(node(RunTypeKind.symbol)).value).not.toBe('symbol');
     for (const k of [RunTypeKind.string, RunTypeKind.number, RunTypeKind.boolean, RunTypeKind.bigint]) {
-      expect(invalidForKind(node(k)).proven).toBe(true);
+      expect(invalidValueVisitor(node(k)).proven).toBe(true);
     }
   });
 
   it('cannot prove an invalid value for any / unknown', () => {
-    expect(invalidForKind(anyN()).proven).toBe(false);
-    expect(invalidForKind(node(RunTypeKind.unknown)).proven).toBe(false);
+    expect(invalidValueVisitor(anyN()).proven).toBe(false);
+    expect(invalidValueVisitor(node(RunTypeKind.unknown)).proven).toBe(false);
   });
 
   it('mutates a literal to a different value of changed type/value', () => {
-    expect(invalidForKind(literal('x')).value).not.toBe('x');
-    expect(invalidForKind(literal(5)).value).not.toBe(5);
-    expect(invalidForKind(literal(true)).value).toBe(false);
-    expect(invalidForKind(literal('x')).proven).toBe(true);
+    expect(invalidValueVisitor(literal('x')).value).not.toBe('x');
+    expect(invalidValueVisitor(literal(5)).value).not.toBe(5);
+    expect(invalidValueVisitor(literal(true)).value).toBe(false);
+    expect(invalidValueVisitor(literal('x')).proven).toBe(true);
   });
 
   it('produces a value outside the enum set', () => {
     const enumNode = node(RunTypeKind.enum, {values: ['RED', 'GREEN', 'BLUE']});
-    const {value, proven} = invalidForKind(enumNode);
+    const {value, proven} = invalidValueVisitor(enumNode);
     expect(proven).toBe(true);
     expect(['RED', 'GREEN', 'BLUE']).not.toContain(value);
   });

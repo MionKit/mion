@@ -408,20 +408,20 @@ function walk(node: RunType, ctx: WalkContext, atProperty: boolean): JsonSchemaO
   if (node.isCircular === true) {
     if (!ctx.defs.has(nodeId)) {
       ctx.defs.set(nodeId, null); // reserve before walking the body
-      ctx.defs.set(nodeId, walkBody(node, ctx, atProperty) as JsonSchemaOut);
+      ctx.defs.set(nodeId, jsonSchemaVisitor(node, ctx, atProperty) as JsonSchemaOut);
     }
     return {$ref: `#/$defs/${nodeId}`};
   }
   if (ctx.stack.includes(node)) fail(`unexpected cycle at '${nodeId}' without isCircular flag`);
   ctx.stack.push(node);
   try {
-    return walkBody(node, ctx, atProperty);
+    return jsonSchemaVisitor(node, ctx, atProperty);
   } finally {
     ctx.stack.pop();
   }
 }
 
-function walkBody(node: RunType, ctx: WalkContext, atProperty: boolean): JsonSchemaOut | typeof DROP {
+function jsonSchemaVisitor(node: RunType, ctx: WalkContext, atProperty: boolean): JsonSchemaOut | typeof DROP {
   const annotation = node.formatAnnotation;
   const withFormat = (base: MutableSchema): MutableSchema => (annotation ? applyFormat(base, annotation, ctx) : base);
   switch (kindOf(node)) {

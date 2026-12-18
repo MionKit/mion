@@ -83,11 +83,16 @@ function isRestMember(member: RunType): boolean {
  *  index-signature / opaque positions (see the soundness contract above). **/
 export function collectExtrasPositions(runType: RunType, value: unknown): Array<Array<string | number>> {
   const positions: Array<Array<string | number>> = [];
-  walk(unwrap(runType), value, [], positions);
+  extrasPositionVisitor(unwrap(runType), value, [], positions);
   return positions;
 }
 
-function walk(node: RunType, value: unknown, path: Array<string | number>, out: Array<Array<string | number>>): void {
+function extrasPositionVisitor(
+  node: RunType,
+  value: unknown,
+  path: Array<string | number>,
+  out: Array<Array<string | number>>
+): void {
   const k = node.kind as number;
 
   if (isPlainObjectContainer(node)) {
@@ -103,7 +108,7 @@ function walk(node: RunType, value: unknown, path: Array<string | number>, out: 
       if (memberValue === undefined) continue; // absent optional — nothing to descend
       const childType = member.child;
       if (isOpaqueValueType(childType)) continue;
-      walk(childType, memberValue, [...path, name], out);
+      extrasPositionVisitor(childType, memberValue, [...path, name], out);
     }
     return;
   }
@@ -112,7 +117,7 @@ function walk(node: RunType, value: unknown, path: Array<string | number>, out: 
     if (!Array.isArray(value) || !node.child) return;
     for (let i = 0; i < value.length; i++) {
       if (value[i] === undefined) continue;
-      walk(node.child, value[i], [...path, i], out);
+      extrasPositionVisitor(node.child, value[i], [...path, i], out);
     }
     return;
   }
@@ -124,7 +129,7 @@ function walk(node: RunType, value: unknown, path: Array<string | number>, out: 
       const member = members[i];
       if (isRestMember(member)) continue; // rest positions shift — skip the tail
       if (i >= value.length || value[i] === undefined) continue;
-      walk(unwrap(member), value[i], [...path, i], out);
+      extrasPositionVisitor(unwrap(member), value[i], [...path, i], out);
     }
     return;
   }
