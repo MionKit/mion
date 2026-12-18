@@ -14,7 +14,7 @@ created: 2026-12-17
 `medium`: test-only, one area (`packages/run-types/test/fuzz`), five files, following the TS visitor pattern the
 umbrella sets. No new abstraction.
 
-Final: `medium` as planned. Seven files (two of them unit-test helpers), net +318 lines of test code (cap raised
+Final: `medium` as planned. Seven files (two of them unit-test helpers), net +321 lines of test code (cap raised
 from +290 to +330 by the orchestrator; the `default` blocks were under-counted), almost all of it listed kinds.
 
 ## Intent
