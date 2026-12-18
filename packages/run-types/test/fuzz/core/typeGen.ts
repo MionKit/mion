@@ -483,10 +483,7 @@ function anyShape(gen: GeneratedType, predicate: (shape: TypeShape) => boolean):
     }
     childShapes(shape).forEach(walk);
   };
-  for (const decl of gen.decls) {
-    if (decl.kind === 'interface' || decl.kind === 'class') decl.props.forEach((p) => walk(p.shape));
-    else if (decl.kind === 'type') walk(decl.shape);
-  }
+  for (const decl of gen.decls) declShapes(decl).forEach(walk);
   walk(gen.root);
   return found;
 }
@@ -528,6 +525,20 @@ export function childShapes(shape: TypeShape): TypeShape[] {
       return [...shape.props.map((p) => p.shape), ...(shape.index ? [shape.index] : [])];
     default:
       return [];
+  }
+}
+
+/** Every shape a declaration holds: member and call-signature shapes, or an alias's target. **/
+export function declShapes(decl: Decl): TypeShape[] {
+  switch (decl.kind) {
+    case 'interface':
+      return [...decl.props.map((prop) => prop.shape), ...(decl.calls ?? []).flatMap((sig) => [...sig.params, sig.ret])];
+    case 'class':
+      return decl.props.map((prop) => prop.shape);
+    case 'enum':
+      return [];
+    case 'type':
+      return [decl.shape];
   }
 }
 
@@ -1700,19 +1711,11 @@ function collectRefs(shape: TypeShape, out: Set<string>): void {
 
 function declRefs(decl: Decl): Set<string> {
   const out = new Set<string>();
-  if (decl.kind === 'interface' || decl.kind === 'class') {
-    // A base is a real dependency: without this edge pruneUnreachableDecls
-    // drops a base reached ONLY through `extends`, and the rendered source
-    // names a type that was never declared.
-    decl.extends?.forEach((base) => out.add(base));
-    decl.props.forEach((p) => collectRefs(p.shape, out));
-    if (decl.kind === 'interface' && decl.calls) {
-      for (const sig of decl.calls) {
-        sig.params.forEach((p) => collectRefs(p, out));
-        collectRefs(sig.ret, out);
-      }
-    }
-  } else if (decl.kind === 'type') collectRefs(decl.shape, out);
+  // A base is a real dependency: without this edge pruneUnreachableDecls
+  // drops a base reached ONLY through `extends`, and the rendered source
+  // names a type that was never declared.
+  if (decl.kind === 'interface' || decl.kind === 'class') decl.extends?.forEach((base) => out.add(base));
+  declShapes(decl).forEach((shape) => collectRefs(shape, out));
   return out;
 }
 
@@ -1773,15 +1776,8 @@ export function countNodes(gen: GeneratedType): number {
     }
   };
   for (const decl of gen.decls) {
-    if (decl.kind === 'interface' || decl.kind === 'class') {
-      decl.props.forEach((p) => walk(p.shape));
-      if (decl.kind === 'interface' && decl.calls)
-        for (const sig of decl.calls) {
-          sig.params.forEach(walk);
-          walk(sig.ret);
-        }
-    } else if (decl.kind === 'type') walk(decl.shape);
-    else total++;
+    if (decl.kind === 'enum') total++;
+    declShapes(decl).forEach(walk);
   }
   walk(gen.root);
   return total;

@@ -33,9 +33,9 @@ import {
   renderGenerated,
   describeType,
   childShapes,
+  declShapes,
   FUZZ_FORMAT_PREAMBLE_PACKAGE,
   WILD_GEN_OPTIONS,
-  type Decl,
   type GenOptions,
   type GeneratedType,
   type TypeShape,
@@ -83,21 +83,6 @@ function isConvertibleShape(shape: TypeShape): boolean {
  *  pre-filters its generated shapes with the same designed-refusal list). **/
 export function isConvertibleGen(gen: GeneratedType): boolean {
   return isConvertibleShape(gen.root) && gen.decls.every((decl) => declShapes(decl).every(isConvertibleShape));
-}
-
-/** Exported alongside isConvertibleGen for sibling lanes walking a generated
- *  type's full shape set (root + declarations). **/
-export function declShapes(decl: Decl): TypeShape[] {
-  switch (decl.kind) {
-    case 'interface':
-      return [...decl.props.map((prop) => prop.shape), ...(decl.calls ?? []).flatMap((sig) => [...sig.params, sig.ret])];
-    case 'class':
-      return decl.props.map((prop) => prop.shape);
-    case 'enum':
-      return [];
-    case 'type':
-      return [decl.shape];
-  }
 }
 
 export interface ConvertFixture {
