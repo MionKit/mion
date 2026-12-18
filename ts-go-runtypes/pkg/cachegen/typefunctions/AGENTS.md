@@ -10,8 +10,7 @@ Read before adding a JSON decoder arm, a format, a format param or a scriptc wor
 - Guard = `typeof`, `Array.isArray` or bigint-regex check on the SAME variable it converts.
 - Kinds that convert: `MustValidateJson` in [reflection/must_validate_json.go](../../reflection/must_validate_json.go).
 - New kind whose decoder calls a constructor on a wire value → add it there AND guard its arm on every JSON road:
-  `json_restore.go`, `json_compact_restore.go`, `json_restore_clone.go`, `parse.go`, and the typed-input
-  visitors in `typed_wire.go`.
+  `json_restore.go`, `json_compact_restore.go`, `json_restore_clone.go`, `parse.go` and the `typed_wire.go` visitors.
 - Else `must_validate_json_test.go` fails (per kind, and the inverse: a transform under an unflagged kind).
 - Else the JS `GC-GUARD` generated-code oracle fails: `packages/run-types/test/fuzz/security/generatedCodeOracle.ts`.
   Runs over the nasty corpus in `pnpm test` and in the `secgen` fuzz lane.
