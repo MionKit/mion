@@ -124,3 +124,22 @@ this change touched, review its report against the code, and commit it as its ow
   `pnpm run lint` green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: Option A (approved 2026-12-18)
+
+- `CheckWalk` unchanged; its 13 callers untouched.
+- `baseShapeKey` → `CheckWalk[string]` ("" = not groupable; every groupable key is non-empty). Refusals are
+  `Known`. `walk.root` is set only when `isRoot`, after resolving, and a slot order sorts when `rt == walk.root`:
+  no descendant can equal the root, since reaching it again is a cycle and a cycle's `IsCircular` node is refused.
+  The ID key lands first in its own commit (`TestBaseShapeKey_PathGuardKeysByID`).
+- Eager tuple walk → two `CheckWalk[bool]`, `outside` and `inside` a tuple slot (today's `ID + "!"` key is two seen
+  sets). `Resolve` = `ctx.walk.Deref`, both `KeepSeen`, the root check is `Known` on the inside walk only. "An
+  ID-less node is never guarded" lands first in its own commit
+  (`TestSelfLandsInEagerTupleSlot_IDLessNodesAreNeverGuarded`).
+- Circular skeleton `computeEdges` → `CheckWalk[struct{}]`: `Known` records the edge at a circular node and prunes
+  a node that reaches none; the path is a field saved and restored around each `Visit`; the start node goes through
+  the visitor directly, so it is never on the guarded path (as before). `childPositionVisitor` keeps its callback.
+- `jsonKindsVisitor` stays: no guard; recursion ends in `unionKindsInProgress`.
+- Gates per build commit: generated output byte-identical on both tsconfigs; every answer of the four walks logged
+  over all Go tests plus both corpus compiles, base vs branch, the same; the new guards (`OnReentry`, ID-less
+  visits) counted for the three moved walks.
