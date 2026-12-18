@@ -442,6 +442,35 @@ func TestDrizzle_ForeignKeyEntryTableRef(t *testing.T) {
 	})
 }
 
+// TestDrizzle_RecursiveLiteralRefuses: a recursive type in a column option or table entry has no literal spelling.
+func TestDrizzle_RecursiveLiteralRefuses(t *testing.T) {
+	cases := []struct{ name, defaultValue, extras string }{
+		{"recursive tuple default", "[R]", "[]"},
+		{"recursive object default", "[O]", "[]"},
+		{"recursive tuple entry", "[21]", "[DZ.TableEntry<'check', ['chk', R]>]"},
+		{"recursive object entry", "[21]", "[DZ.TableEntry<'check', ['chk', O]>]"},
+	}
+	for _, tc := range cases {
+		eachDialect(t, tc.name, func(t *testing.T, dialect drizzleDialect) {
+			table := dialect.src("export type UsersTable = DZ.{{Table}}<'users', {id: DZ.{{Int}}<{primaryKey: true; default: " +
+				tc.defaultValue + "}>}, " + tc.extras + ", {}>;\nexport const users = DZ.tableFromType<UsersTable>();\n")
+			source := dialect.src("import * as DZ from '{{mod}}';\ntype R = readonly [1, R];\ntype O = {a: O};\n") + table
+			output, diags := convertDrizzleOne(t, source, convert.Options{Target: convert.TargetBuilders})
+			expectRefusal(t, diags, output, "a recursive type has no literal spelling")
+			expectContains(t, "refused table kept as written", output, table)
+		})
+	}
+	// The guard is path-scoped: one alias used twice as siblings still prints.
+	eachDialect(t, "repeated sibling alias", func(t *testing.T, dialect drizzleDialect) {
+		source := dialect.src("import * as DZ from '{{mod}}';\ntype P = readonly [1, 2];\n" +
+			"export type UsersTable = DZ.{{Table}}<'users', {id: DZ.{{Int}}<{primaryKey: true; default: [[P, P]]}>}, [], {}>;\n" +
+			"export const users = DZ.tableFromType<UsersTable>();\n")
+		output, diags := convertDrizzleOne(t, source, convert.Options{Target: convert.TargetBuilders})
+		expectNoDiags(t, diags)
+		expectContains(t, "type→builders", output, "default: [[[1, 2], [1, 2]]]")
+	})
+}
+
 // ── refused heads ────────────────────────────────────────────────────────────
 
 // TestDrizzle_UnspellableHeadsSayWhy: the declaration IS a table, so "not recognized" would send the reader bug hunting.
