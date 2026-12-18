@@ -5,7 +5,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-var _ typeprint.Generator = (*dataOnlyGen)(nil)
+var _ typeprint.Printer = (*dataOnlyGen)(nil)
 
 // Format: emitted code never carries a format brand; the params live in the run types cache.
 func (g *dataOnlyGen) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {

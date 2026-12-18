@@ -5,7 +5,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-var _ typeprint.Generator = (*sourceTypeGen)(nil)
+var _ typeprint.Printer = (*sourceTypeGen)(nil)
 
 func (g *sourceTypeGen) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
 	return g.ctx.formatBrand(n)

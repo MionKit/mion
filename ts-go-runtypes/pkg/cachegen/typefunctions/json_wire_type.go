@@ -16,7 +16,7 @@ type CloneWireTypeGen struct {
 	emit    *EmitContext
 }
 
-var _ typeprint.Generator = (*CloneWireTypeGen)(nil)
+var _ typeprint.Printer = (*CloneWireTypeGen)(nil)
 
 // NewCloneWireTypeGen reads the same render options as the clone encoder.
 func NewCloneWireTypeGen(resolve func(id string) *reflection.RunType, opts RenderOpts) *CloneWireTypeGen {

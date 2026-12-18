@@ -665,7 +665,7 @@ type objectMember struct {
 
 // outputGen is an output's generator plus its rule admitting an object's members before any prints.
 type outputGen interface {
-	typeprint.Generator
+	typeprint.Printer
 	shape(n *reflection.RunType) (typeprint.Shape, error)
 }
 
