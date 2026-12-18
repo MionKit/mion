@@ -1,6 +1,9 @@
 package typeid
 
 import (
+	"slices"
+
+	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
@@ -39,19 +42,28 @@ func isMetadataBase(typeChecker *checker.Checker, member *checker.Type) bool {
 		checker.Checker_isArrayOrTupleType(typeChecker, member)
 }
 
-// isSentinelMember reports an object whose every property is a brand or check sentinel the collapse lifts.
+// isSentinelMember reports an object carrying a run-types sentinel and nothing else once the sentinels are removed.
+// A mapped type over a branded object (`Readonly<Row>`) flattens data and sentinels into one object: it stays kept.
 func isSentinelMember(typeChecker *checker.Checker, member *checker.Type) bool {
 	if member.Flags()&checker.TypeFlagsObject == 0 {
 		return false
 	}
 	properties := typeChecker.GetPropertiesOfType(member)
-	if len(properties) == 0 {
-		return false
-	}
+	return carriesSentinel(properties) && len(sentinelProperties(properties)) == len(properties)
+}
+
+// carriesSentinel reports an object with any run-types sentinel key.
+func carriesSentinel(properties []*ast.Symbol) bool {
+	return slices.ContainsFunc(properties, func(property *ast.Symbol) bool { return IsSentinelPropName(property.Name) })
+}
+
+// sentinelProperties returns the properties that are run-types sentinels.
+func sentinelProperties(properties []*ast.Symbol) []*ast.Symbol {
+	var sentinels []*ast.Symbol
 	for _, property := range properties {
-		if !IsFormatSentinelPropName(property.Name) && !IsContainsSentinelPropName(property.Name) && !IsLabelsSentinelPropName(property.Name) {
-			return false
+		if IsSentinelPropName(property.Name) {
+			sentinels = append(sentinels, property)
 		}
 	}
-	return true
+	return sentinels
 }

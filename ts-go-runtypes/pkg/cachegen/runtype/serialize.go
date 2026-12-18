@@ -1089,7 +1089,7 @@ func (cache *Cache) newNativeParameter(parentID string, index int, name string, 
 func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) []*ast.Symbol {
 	statics := make([]*ast.Symbol, 0, len(classSymbol.Exports))
 	for name, exportSymbol := range classSymbol.Exports {
-		if exportSymbol == nil || skipsClassMember(exportSymbol) || isSentinelMember(exportSymbol) {
+		if exportSymbol == nil || skipsClassMember(exportSymbol) || typeid.IsSentinelPropName(exportSymbol.Name) {
 			continue
 		}
 		if len(name) > 0 && name[0] == 0xFE {
@@ -1106,11 +1106,6 @@ func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) [
 		return cmp.Or(cmp.Compare(declarationPos(left), declarationPos(right)), cmp.Compare(left.Name, right.Name))
 	})
 	return append(instanceProps, statics...)
-}
-
-func isSentinelMember(symbol *ast.Symbol) bool {
-	return typeid.IsFormatSentinelPropName(symbol.Name) || typeid.IsContainsSentinelPropName(symbol.Name) ||
-		typeid.IsLabelsSentinelPropName(symbol.Name)
 }
 
 // skipsClassMember drops `prototype`: via the constructor symbol it yields self-recursive children.
@@ -1132,7 +1127,7 @@ func (cache *Cache) projectMembersInto(
 		}
 		// Sentinels already live in node.FormatAnnotation / the check slots; projecting them would leak onto the wire.
 		// Twin of the typeid.memberIDs skip.
-		if propertySymbol != nil && isSentinelMember(propertySymbol) {
+		if propertySymbol != nil && typeid.IsSentinelPropName(propertySymbol.Name) {
 			continue
 		}
 		// Default-lib members (Error's name/message/stack) stay: emitters write them only if enumerable, so no stack leaks.

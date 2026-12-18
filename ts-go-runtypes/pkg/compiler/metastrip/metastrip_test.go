@@ -79,6 +79,17 @@ func TestStrip_SharedMetadataRows(t *testing.T) {
 	}
 }
 
+// A mapped type flattens a branded object into one object of data + sentinels: it stays, the brand-only member drops.
+func TestStrip_KeepsAFlattenedBrandedObject(t *testing.T) {
+	rows := [][2]string{
+		{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Readonly<{id: string}>"},
+		{"Partial<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<{id: string}>"},
+	}
+	for _, row := range rows {
+		assertStrip(t, "export type A = "+row[0]+";\n", "export type A = "+row[1]+";\n")
+	}
+}
+
 func TestStrip_NominalBrandAndUserMetadata(t *testing.T) {
 	rows := [][2]string{
 		{"TF.String<{maxLength: 9}, 'UserId'>", "string"},
