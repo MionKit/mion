@@ -175,3 +175,21 @@ func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
 		})
 	}
 }
+
+// TestParsePaths_RestoreDepCallsPrefixThePath: the JSON restores throw too (wrong union index, fixed-tuple length), so
+// a dep call into a named child prefixes where the parent read it, as parse's do.
+func TestParsePaths_RestoreDepCallsPrefixThePath(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},
+		{ID: "pWhen", Kind: reflection.KindPropertySignature, Name: "when", IsSafeName: true, Child: makeRef("date")},
+		{ID: "inner", Kind: reflection.KindObjectLiteral, TypeName: "Inner", Children: []*reflection.RunType{makeRef("pWhen")}},
+		{ID: "pObj", Kind: reflection.KindPropertySignature, Name: "obj", IsSafeName: true, Child: makeRef("inner")},
+		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pObj")}},
+	}
+	for _, family := range []string{"restoreFromJsonMutate", "compactFromJson"} {
+		rendered := joinEntries(t, FamilyByKey(family).Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitBoth}, []ExtraRoot{{ID: "root"}}))
+		if !strings.Contains(rendered, "utl.atPath(de0,") {
+			t.Errorf("[%s] the dep call into Inner must prefix its path:\n%s", family, rendered)
+		}
+	}
+}
