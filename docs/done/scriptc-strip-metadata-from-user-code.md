@@ -81,10 +81,11 @@ brand. An object×object intersection is a plain merge, not metadata.
   email is rejected). The only finding left is SC6107 on the untyped validator input, a separate known gap.
 - Sanitized user code plus the library's real collection brand (the scriptc-only plain copy swapped out): it
   builds. A `TF.FormattedArray` left in user code fails. So the scriptc-only `#collection-brand` import exists only
-  because user code spells collection formats.
+  because user code spells collection formats. Wrong: value-first builders infer one too (What shipped).
 - An unused `import type * as TF` left in sanitized code: fine. The transform never touches imports.
-- No run-types public function returns a branded type, so no inferred value carries a brand the transform cannot
-  reach.
+- Value-first builders return branded types (`RT.array(TF.number(), {uniqueItems: true})` is
+  `RunType<FormattedArrayFrom<...>>`), so an inferred value can carry a brand the transform cannot reach. For
+  collections the `#collection-brand` import condition still covers it.
 
 **Rejected options:**
 

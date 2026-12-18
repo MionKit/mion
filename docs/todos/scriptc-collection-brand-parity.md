@@ -43,9 +43,9 @@ Next session, once a scriptc release fixes upstream bug list entry 6: bump the `
   `src/formats/collectionBrand.ts` and `collectionBrand.scriptc.ts`). Its `scriptc` condition resolves the brand to
   `unknown`, so scriptc's checker sees a bare collection. The Go resolver does not use that condition, so the
   generated checks are the same on every target. Run time and wire are the same too.
-- `mion compile` strips collection formats written in user code before scriptc reads it, so the import condition
-  now matters only for a type inferred from the package (a value-first builder such as
-  `RT.array(TF.number(), {uniqueItems: true})`, typed `RunType<FormattedArrayFrom<...>>`).
+- What `#collection-brand` still covers: only types inferred from the package, such as a value-first builder
+  (`RT.array(TF.number(), {uniqueItems: true})` is `RunType<FormattedArrayFrom<...>>`). `mion compile` strips
+  collection formats written in user code before scriptc reads them.
 - What differs: under scriptc `FormattedArray<number[], A>` and `FormattedArray<number[], B>` are the same type, and
   two files must stay in step. Only collections have this switch; `TypeFormat` brands on primitives use one encoding.
 
