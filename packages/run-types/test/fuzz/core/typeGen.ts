@@ -453,22 +453,13 @@ export const FUZZ_FORMAT_PREAMBLE = "import type * as TF from './src/formats/ind
  *  same shipped types, resolved the way a consumer install resolves them. **/
 export const FUZZ_FORMAT_PREAMBLE_PACKAGE = "import type * as TF from '@mionjs/run-types/formats';";
 
-/** Does this shape carry a structural params bag? The kinds that CAN are the
- *  four the generator decorates, and this is the ONE place that list lives.
- *  A copy of it drifted once (the elision lane's E3 gate listed only array and
+/** Does this shape carry a structural params bag? Read off the `structural`
+ *  field itself, so no kind list exists to drift. A kind list drifted once (the elision lane's E3 gate listed only array and
  *  record), which silently let bounded Sets and Maps into an oracle whose value
  *  generator does not model the constraints, so a conforming-by-construction
  *  value could be honestly invalid. Every reader goes through here. **/
 export function hasStructuralParams(shape: TypeShape): boolean {
-  switch (shape.kind) {
-    case 'array':
-    case 'record':
-    case 'set':
-    case 'map':
-      return shape.structural !== undefined;
-    default:
-      return false;
-  }
+  return 'structural' in shape && shape.structural !== undefined;
 }
 
 // Walk every shape a generated type reaches (declaration members and the root),
@@ -523,8 +514,32 @@ export function childShapes(shape: TypeShape): TypeShape[] {
       return [...shape.params, shape.ret];
     case 'object':
       return [...shape.props.map((p) => p.shape), ...(shape.index ? [shape.index] : [])];
-    default:
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
+    case 'ref':
       return [];
+    default: {
+      shape satisfies never;
+      return [];
+    }
   }
 }
 
@@ -1677,36 +1692,8 @@ export function describeShape(shape: TypeShape, depth = 0): string {
 // --- ref-graph analysis (recursion detection) ---
 
 function collectRefs(shape: TypeShape, out: Set<string>): void {
-  switch (shape.kind) {
-    case 'ref':
-      out.add(shape.name);
-      return;
-    case 'array':
-    case 'set':
-      return collectRefs(shape.elem, out);
-    case 'record':
-    case 'promise':
-      return collectRefs(shape.value, out);
-    case 'map':
-      collectRefs(shape.key, out);
-      collectRefs(shape.value, out);
-      return;
-    case 'tuple':
-      tupleChildren(shape).forEach((s) => collectRefs(s, out));
-      return;
-    case 'union':
-    case 'intersection':
-      shape.members.forEach((s) => collectRefs(s, out));
-      return;
-    case 'function':
-      shape.params.forEach((s) => collectRefs(s, out));
-      collectRefs(shape.ret, out);
-      return;
-    case 'object':
-      shape.props.forEach((p) => collectRefs(p.shape, out));
-      if (shape.index) collectRefs(shape.index, out);
-      return;
-  }
+  if (shape.kind === 'ref') out.add(shape.name);
+  else childShapes(shape).forEach((child) => collectRefs(child, out));
 }
 
 function declRefs(decl: Decl): Set<string> {
@@ -1745,36 +1732,9 @@ export function countNodes(gen: GeneratedType): number {
   let total = 0;
   const walk = (shape: TypeShape): void => {
     total++;
-    switch (shape.kind) {
-      case 'array':
-      case 'set':
-        walk(shape.kind === 'array' ? shape.elem : shape.elem);
-        break;
-      case 'record':
-      case 'promise':
-        walk(shape.value);
-        break;
-      case 'map':
-        walk(shape.key);
-        walk(shape.value);
-        break;
-      case 'tuple':
-        tupleChildren(shape).forEach(walk);
-        break;
-      case 'union':
-      case 'intersection':
-        shape.members.forEach(walk);
-        break;
-      case 'function':
-        shape.params.forEach(walk);
-        walk(shape.ret);
-        break;
-      case 'object':
-        shape.props.forEach((p) => walk(p.shape));
-        if (shape.index) walk(shape.index);
-        break;
-    }
+    childShapes(shape).forEach(walk);
   };
+
   for (const decl of gen.decls) {
     if (decl.kind === 'enum') total++;
     declShapes(decl).forEach(walk);

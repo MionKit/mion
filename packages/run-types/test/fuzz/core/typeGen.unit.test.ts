@@ -12,6 +12,7 @@ import {
   renderGenerated,
   renderType,
   describeType,
+  childShapes,
   declShapes,
   tupleChildren,
   countNodes,
@@ -29,30 +30,7 @@ import {
 
 function eachShape(shape: TypeShape, visit: (s: TypeShape) => void): void {
   visit(shape);
-  switch (shape.kind) {
-    case 'array':
-    case 'set':
-      return eachShape(shape.elem, visit);
-    case 'record':
-    case 'promise':
-      return eachShape(shape.value, visit);
-    case 'map':
-      eachShape(shape.key, visit);
-      eachShape(shape.value, visit);
-      return;
-    case 'tuple':
-      return tupleChildren(shape).forEach((s) => eachShape(s, visit));
-    case 'union':
-    case 'intersection':
-      return shape.members.forEach((s) => eachShape(s, visit));
-    case 'function':
-      shape.params.forEach((s) => eachShape(s, visit));
-      return eachShape(shape.ret, visit);
-    case 'object':
-      shape.props.forEach((p) => eachShape(p.shape, visit));
-      if (shape.index) eachShape(shape.index, visit);
-      return;
-  }
+  childShapes(shape).forEach((s) => eachShape(s, visit));
 }
 
 function eachShapeIn(gen: GeneratedType, visit: (s: TypeShape) => void): void {
