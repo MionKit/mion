@@ -2,6 +2,7 @@
 type: chore
 spec: guidelines
 size: feature
+final-size: feature
 status: done
 created: 2026-12-16
 ---
@@ -12,6 +13,8 @@ created: 2026-12-16
 
 `feature`: every `RunType` walk in Go and TS moved onto one pattern, area by area. An umbrella: each part is its
 own full-plan todo and PR.
+
+Final size: `feature`, as sized: six parts and F1-F4, each its own PR.
 
 ## Problem
 
