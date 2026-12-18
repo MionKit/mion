@@ -144,7 +144,7 @@ const (
 
 // jsonKindsVisitor maps rt's wire shape to the JSON kinds it can write in the given form.
 // A named user class can be any kind but null: a registration the build can't see writes what its serialize returns.
-// Own guard, not CheckWalk: it switches on the wire shape and carries form; a union met again reads its assumption.
+// No guard; recursion ends in unionKindsInProgress.
 func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
