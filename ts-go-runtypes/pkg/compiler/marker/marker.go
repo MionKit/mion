@@ -141,6 +141,19 @@ const (
 	BrandPureFnId            = "__rtPureFnIdBrand"
 )
 
+// IsBrandProperty reports a phantom brand property of the canonical marker set: a TS-only tag, never data.
+func IsBrandProperty(name string) bool {
+	if name == BrandInjectTypeFnArgsFns {
+		return true
+	}
+	for _, spec := range DefaultSpecs() {
+		if spec.BrandProperty != "" && spec.BrandProperty == name {
+			return true
+		}
+	}
+	return false
+}
+
 // DefaultSpecs returns the canonical marker set: one spec per supported
 // Kind, all sourced from DefaultModule.
 func DefaultSpecs() []Spec {

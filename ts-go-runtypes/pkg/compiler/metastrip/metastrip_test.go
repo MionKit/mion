@@ -209,6 +209,28 @@ func TestStrip_FailsOnMetadataThatIsDataOnAnotherArm(t *testing.T) {
 	if err := stripError(t, "type V = (string | number) & {x?: number};\n"); err != nil {
 		t.Fatalf("got %v", err)
 	}
+	// A user tag of the marker's shape is user metadata, so it still stops.
+	if err := stripError(t, "type Batch<R> = (string | Readonly<Record<string, string>>) & {readonly __batchTag?: R};\ntype B = Batch<1>;\n"); err == nil {
+		t.Fatal("a user tag on a primitive and an object arm did not stop the strip")
+	}
+}
+
+// Run-types' marker brands are mion's own TS-only tags: lifted on every arm, object arms included.
+func TestStrip_LiftsMarkerBrandsOnEveryArm(t *testing.T) {
+	assertStrip(t,
+		"type InjectBatchId<Routes> = (string | Readonly<Record<string, string>>) & {\n  readonly __rtInjectBatchIdBrand?: Routes;\n};\ntype B = InjectBatchId<1>;\n",
+		"type InjectBatchId<Routes> = (string | Readonly<Record<string, string>>);\ntype B = InjectBatchId<1>;\n")
+}
+
+// A union arm over a type parameter is a generic definition: it stays as written, its uses strip.
+func TestStrip_LeavesAGenericUnionArmAsWritten(t *testing.T) {
+	kept := []string{
+		"type PureFunction<F> = (F | {id: string}) & {readonly __rtPureFunctionBrand?: never};\n",
+		"type Tagged<T> = (T | {a: number}) & {x?: number};\n",
+	}
+	for _, source := range kept {
+		assertStrip(t, source, source)
+	}
 }
 
 // A primitive beside an object extended with `&` is not metadata: the object is its own union arm.

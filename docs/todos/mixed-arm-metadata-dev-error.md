@@ -39,8 +39,22 @@ created: 2026-12-18
   type V = (string | number) & {x?: number};                   // primitives only
   ```
 
-  Run-types' own brands and check sentinels are lifted on every arm (`typeid.SplitMetadata`, `isSentinelMember`),
-  so `TF.Email | {a: number}` and a format over a union never hit this.
+  Run-types' format brands and check sentinels are lifted on every arm (`typeid.SplitMetadata`,
+  `isSentinelMember`), so `TF.Email | {a: number}` and a format over a union never hit this.
+- Run-types' marker brands DO form a mixed shape, on purpose: the batch-id marker in
+  `packages/run-types/src/markers.ts` is
+
+  ```ts
+  export type InjectBatchId<Routes> = (string | Readonly<Record<string, string>>) & {
+    readonly __rtInjectBatchIdBrand?: Routes;
+  };
+  ```
+
+  These are mion-owned TS-only tags, not user metadata. The scriptc strip lifts them on every arm through
+  `marker.IsBrandProperty` (`pkg/compiler/marker`, built from the marker specs the scanner matches by), so the
+  type strips to `(string | Readonly<Record<string, string>>)`. The owner reviews this exception.
+- A union arm over a type parameter (`(F | PureFnEntry) & {readonly __rtPureFunctionBrand?: never}`) is a generic
+  definition: the strip leaves it as written and strips its uses.
 
 ## Plan
 
@@ -48,7 +62,7 @@ created: 2026-12-18
    intersection is gone. The cache sees a union whose arms are intersections. Flag the union when one object member
    (same `*checker.Type`) is metadata on a primitive or literal arm and also sits in an object, class or array arm.
    One pass over the arms: collect the members `SplitMetadata` lifts off primitive/literal arms, then check the other
-   arms' members against that set.
+   arms' members against that set. Ignore marker brands through the same `marker.IsBrandProperty` the strip uses.
    - A hand-written `(string & T) | ({a: number} & T)` with a shared `T` is the same type graph and trips it too.
      That is intended: the owner's rule is about the meaning, not the spelling.
 2. **Register the code** with the add-diagnostic skill: area of the type pages (e.g. `type-metadata-mixed-arms`),
@@ -68,8 +82,9 @@ created: 2026-12-18
 
 - The error fires for `(string | {a: number}) & {x?: number}`, `('a' | {a: number}) & {x?: 1}`,
   `(number | string[]) & {x?: 1}`, the same one object deeper, both marker shapes.
-- It does not fire for the four "not mixed" shapes in Context, `TF.Email | {a: number}`, nor any
-  `TestTypeMetaOnlyOnPrimitiveBases_*` row.
+- It does not fire for the four "not mixed" shapes in Context, `TF.Email | {a: number}`, any
+  `TestTypeMetaOnlyOnPrimitiveBases_*` row, nor `InjectBatchId<R>` (must-not-fire: a marker brand).
+- A user tag of the marker's shape (`(string | Record<string, string>) & {readonly __batchTag?: R}`) does fire.
 
 ## Open for the owner
 
