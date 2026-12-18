@@ -24,7 +24,7 @@ type FamilyOptions struct {
 	wireSkeleton, compactWireSkeleton bool
 	// The walk a `{typedInput: true}` variant renders instead of EmitVisitor.
 	typedWire typedWireWalk
-	// The typed body the family writes, so what forces its inner fn loose.
+	// The typed body the family writes, which its TS annotations and loose-body checks follow.
 	typedBody typedBodyForm
 }
 
