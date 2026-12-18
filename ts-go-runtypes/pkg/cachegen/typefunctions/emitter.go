@@ -187,11 +187,7 @@ func (ctx *EmitContext) ChecksUnknownKeys() bool {
 // keepsNestedNonData: removeUnknownKeys skips a value only when it is itself non-data, and shares one holding
 // non-data deeper inside by reference.
 func (ctx *EmitContext) keepsNestedNonData() bool {
-	if ctx == nil || ctx.walker == nil {
-		return false
-	}
-	_, ok := ctx.walker.Emitter.(RemoveUnknownKeysEmitter)
-	return ok
+	return ctx != nil && ctx.walker != nil && ctx.walker.options.keepsNestedNonData
 }
 
 // ChecksUnionMemberKeys reports whether the family being rendered asserts, on each union arm, that the member which

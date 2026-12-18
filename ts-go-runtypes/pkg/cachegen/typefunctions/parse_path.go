@@ -622,15 +622,3 @@ func statementEnd(code string, from int) int {
 	}
 	return len(code)
 }
-
-// depCallPather is an emitter whose dep calls can throw a parse error, so each call prefixes the child's path.
-type depCallPather interface {
-	prefixesDepPath()
-}
-
-func (ParseEmitter) prefixesDepPath() {}
-
-// The JSON restores throw on a wrong union index or fixed-tuple length, and the typed clone on any wrong shape.
-func (RestoreFromJsonEmitter) prefixesDepPath()      {}
-func (RestoreFromJsonCloneEmitter) prefixesDepPath() {}
-func (CompactFromJsonEmitter) prefixesDepPath()      {}
