@@ -220,8 +220,18 @@ func templateSpanText(span map[string]any) (string, bool) {
 			}
 			return "false", true
 		}
+		return "", false
+	case reflection.KindNever, reflection.KindVoid, reflection.KindObject, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindTemplateLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return "", false
 	}
-	return "", false
+	return "", false // a payload number outside the enum
 }
 
 // escapeTemplateText escapes a raw CR too: the TS scanner normalizes CR / CRLF to LF in cooked template text.
