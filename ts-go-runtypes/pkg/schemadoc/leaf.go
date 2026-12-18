@@ -278,20 +278,64 @@ func QuoteSingle(value string) string { return jsquote.Single(value) }
 
 // KindLabel names a reflection kind for messages.
 func KindLabel(kind reflection.ReflectionKind) string {
-	labels := map[reflection.ReflectionKind]string{
-		reflection.KindNever: "never", reflection.KindAny: "any", reflection.KindUnknown: "unknown",
-		reflection.KindVoid: "void", reflection.KindObject: "object", reflection.KindString: "string",
-		reflection.KindNumber: "number", reflection.KindBoolean: "boolean", reflection.KindSymbol: "symbol",
-		reflection.KindBigInt: "bigint", reflection.KindNull: "null", reflection.KindUndefined: "undefined",
-		reflection.KindRegexp: "regexp", reflection.KindLiteral: "a literal", reflection.KindTemplateLiteral: "a template literal",
-		reflection.KindPromise: "Promise", reflection.KindClass: "a class", reflection.KindEnum: "an enum",
-		reflection.KindUnion: "a union", reflection.KindIntersection: "an intersection", reflection.KindArray: "an array",
-		reflection.KindTuple: "a tuple", reflection.KindObjectLiteral: "an object shape", reflection.KindFunction: "a function",
-		reflection.KindRef: "a reference",
+	switch kind {
+	case reflection.KindNever:
+		return "never"
+	case reflection.KindAny:
+		return "any"
+	case reflection.KindUnknown:
+		return "unknown"
+	case reflection.KindVoid:
+		return "void"
+	case reflection.KindObject:
+		return "object"
+	case reflection.KindString:
+		return "string"
+	case reflection.KindNumber:
+		return "number"
+	case reflection.KindBoolean:
+		return "boolean"
+	case reflection.KindSymbol:
+		return "symbol"
+	case reflection.KindBigInt:
+		return "bigint"
+	case reflection.KindNull:
+		return "null"
+	case reflection.KindUndefined:
+		return "undefined"
+	case reflection.KindRegexp:
+		return "regexp"
+	case reflection.KindLiteral:
+		return "a literal"
+	case reflection.KindTemplateLiteral:
+		return "a template literal"
+	case reflection.KindPromise:
+		return "Promise"
+	case reflection.KindClass:
+		return "a class"
+	case reflection.KindEnum:
+		return "an enum"
+	case reflection.KindUnion:
+		return "a union"
+	case reflection.KindIntersection:
+		return "an intersection"
+	case reflection.KindArray:
+		return "an array"
+	case reflection.KindTuple:
+		return "a tuple"
+	case reflection.KindObjectLiteral:
+		return "an object shape"
+	case reflection.KindFunction:
+		return "a function"
+	case reflection.KindRef:
+		return "a reference"
+	case reflection.KindProperty, reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
+		reflection.KindCallSignature:
+		return fmt.Sprintf("kind %d", kind)
 	}
-	if label, ok := labels[kind]; ok {
-		return label
-	}
+	// An int outside the enum: typeprint's range guard refuses one through Unsupported, which calls here.
 	return fmt.Sprintf("kind %d", kind)
 }
 

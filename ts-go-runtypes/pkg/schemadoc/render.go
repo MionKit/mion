@@ -491,6 +491,27 @@ func (r *docRenderer) unionNaturalText(node *reflection.RunType) string {
 	return fmt.Sprintf("{anyOf: [%s]}", strings.Join(SortArms(arms), ", "))
 }
 
+// keepObjectMember says whether an object member is spelled, warning when a member is dropped as unspellable.
+func (r *docRenderer) keepObjectMember(member *reflection.RunType) bool {
+	switch member.Kind {
+	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
+		return false // not data — never on the wire
+	case reflection.KindPropertySignature, reflection.KindProperty:
+		return true
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindFunction, reflection.KindParameter,
+		reflection.KindPromise, reflection.KindClass, reflection.KindTypeParameter, reflection.KindEnum,
+		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTuple,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindInfer, reflection.KindRef:
+		r.warn("object member %q (%s) has no document spelling and was dropped", member.Name, KindLabel(member.Kind))
+		return false
+	}
+	panic("unreachable")
+}
+
 // objectText renders an object shape (or a user class's structural wire). Method / call-signature and
 // symbol-keyed members drop, never reaching the wire; non-string index signatures ride tsIndexes.
 func (r *docRenderer) objectText(node *reflection.RunType) string {
@@ -512,12 +533,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 			indexes = append(indexes, indexPair{key: indexKey, value: indexValue})
 			continue
 		}
-		switch member.Kind {
-		case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
-			continue // not data — never on the wire
-		case reflection.KindPropertySignature, reflection.KindProperty:
-		default:
-			r.warn("object member %q (%s) has no document spelling and was dropped", member.Name, KindLabel(member.Kind))
+		if !r.keepObjectMember(member) {
 			continue
 		}
 		if reflection.IsSymbolKeyedName(member.Name) {
