@@ -167,6 +167,19 @@ func (stripper *Stripper) stripIntersection(node *ast.Node) ([]piece, bool) {
 			metadata[member] = true
 		}
 	}
+	// A member that is metadata in one arm but a real merge in another (`(string | {a}) & {x?}`) must stay.
+	for _, arm := range arms {
+		for _, kept := range arm.kept {
+			if kept.Flags()&checker.TypeFlagsIntersection == 0 {
+				continue
+			}
+			for _, member := range kept.AsUnionOrIntersectionType().Types() {
+				if metadata[member] {
+					return nil, false
+				}
+			}
+		}
+	}
 	var pieces []piece
 	for _, constituent := range node.AsIntersectionTypeNode().Types.Nodes {
 		if stripper.allMetadata(stripper.typeOf(constituent), metadata) {
