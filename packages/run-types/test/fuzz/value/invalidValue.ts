@@ -8,12 +8,8 @@
 // walker only ever targets positions where invalidity is PROVABLE.
 //
 // Two pieces:
-//   - `invalidValueVisitor` : per-kind switch → a value wrong for THAT kind,
-//                             plus a `proven` flag (false for any/unknown/union
-//                             and other kinds whose validator can re-accept).
-//   - `mutateToInvalid`     : clones a valid mock and corrupts exactly one
-//                             provably-invalidatable position, so the whole
-//                             value is guaranteed to fail validation.
+//   - `invalidValueVisitor`: a value wrong for THAT kind; `proven` is false where the validator can re-accept.
+//   - `mutateToInvalid`: corrupts exactly one provable position of a valid mock, so the whole value fails.
 //
 // SOUNDNESS CONTRACT (one-directional, like the noop predicate): when
 // `mutateToInvalid` returns a value, `validate<T>` on it MUST be `false`.
@@ -48,10 +44,8 @@ export interface MutationTarget {
 const kind = RunTypeKind;
 const sub = RunTypeSubKind;
 
-/** Per-kind invalid-value switch. Returns a value of a DISJOINT type so the
- *  near-miss exercises coercion paths (e.g. `'123'` for `number` probes loose
- *  parsing), and `proven` says whether the validator for this kind can ever
- *  accept it. New kinds land here, never in helper files — mirrors `mockVisitor`. **/
+/** A DISJOINT-typed value, so the near-miss probes coercion paths; `proven` = this kind's validator never accepts it.
+ *  New kinds land here, never in helper files (mirrors `mockVisitor`). **/
 export function invalidValueVisitor(runType: RunType): InvalidValue {
   const k = runType.kind as RunTypeKindValue;
   switch (k) {
@@ -87,15 +81,13 @@ export function invalidValueVisitor(runType: RunType): InvalidValue {
       return invalidForEnum(runType.values as unknown[] | undefined);
     case kind.class:
       return invalidForClass(runType.subKind as number | undefined);
-    // Single-child wrappers: invalid means an invalid child.
     case kind.property:
     case kind.propertySignature:
     case kind.parameter:
     case kind.tupleMember:
       return runType.child ? invalidValueVisitor(runType.child) : {value: FRESH_ALIEN(), proven: false};
     // No value is invalid for any/unknown: the validator is a no-op `() => true`.
-    // Cannot prove a single value fails every union branch from here, so the
-    // walker never targets a union; this path is only a best-effort fallback.
+    // No one value provably fails every union branch, so the walker never targets a union: best-effort fallback.
     case kind.any:
     case kind.unknown:
     case kind.union:
@@ -168,7 +160,7 @@ function mutationTargetVisitor(node: RunType, value: unknown, path: Array<string
     case kind.intersection:
       return mutateObjectMembers(node, value, path, out);
     case kind.class:
-      // A user class (subKind none) is structural; builtin classes are leaves, a non-serializable one is no target.
+      // A user class (subKind none) is structural; builtin classes are leaves.
       if (((node.subKind as number | undefined) ?? sub.none) === sub.none) return mutateObjectMembers(node, value, path, out);
       if ((node.subKind as number) === sub.nonSerializable) return;
       return pushLeafTarget(node, path, out);
@@ -196,7 +188,7 @@ function mutationTargetVisitor(node: RunType, value: unknown, path: Array<string
     case kind.tupleMember:
       if (node.child) mutationTargetVisitor(node.child, value, path, out);
       return;
-    // Leaves we can't prove or catch-alls we must not descend: neither descended nor targeted.
+    // Leaves we can't prove, or catch-alls we must not descend.
     case kind.union:
     case kind.any:
     case kind.unknown:
@@ -242,8 +234,7 @@ function mutateObjectMembers(node: RunType, value: unknown, path: Array<string |
     const name = child.name as string | number | undefined;
     if (name === undefined || !Object.prototype.hasOwnProperty.call(value, name)) continue;
     const memberValue = (value as Record<string | number, unknown>)[name];
-    // An explicit `undefined` slot (optional omitted by the mock) carries no
-    // value to corrupt into a wrong type — skip it.
+    // An explicit `undefined` (optional the mock omitted) has no value to corrupt.
     if (memberValue === undefined) continue;
     mutationTargetVisitor(child.child ?? child, memberValue, [...path, name], out);
   }

@@ -369,7 +369,6 @@ function tupleSlots(node: RunType, resolve: Resolve, path: string): Slot[] {
   return (node.children ?? []).map((member, position) => [deref(member, resolve)?.child, `${path}[${position}]`]);
 }
 
-/** A Map's or Set's type arguments; any other native class has no slot. **/
 function entrySlots(node: RunType, resolve: Resolve, path: string): Slot[] {
   if (node.subKind !== RunTypeSubKind.map && node.subKind !== RunTypeSubKind.set) return [];
   return (node.arguments ?? []).map((argument, position) => [deref(argument, resolve)?.child, `${path}<${position}>`]);
