@@ -246,7 +246,7 @@ func greatestCommonDivisor(left, right int64) int64 {
 	return left
 }
 
-// sentinelProps lists every run-types metadata key. A symbol key never carries data, so one match marks metadata.
+// sentinelProps lists every run-types metadata key. None carries user data, so one match marks metadata.
 var sentinelProps = [...]string{
 	// Format: name + params lift onto node.FormatAnnotation / the id's format key; the brand is TS-only.
 	formatNameProp, formatParamsProp, formatBrandProp,

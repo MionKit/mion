@@ -194,8 +194,7 @@ getRunTypeId<[string?, ...unknown[]] & number[]>();
 	}
 }
 
-// TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin: a slot object holding data beside its brand sentinels (a
-// mapped type over a branded object) resolves like the data and the brand written apart: the data is never dropped.
+// TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin: a mapped slot object mixing data and brand never drops the data.
 func TestTupleMerge_FlattenedBrandWithDataFoldsLikeItsTwin(t *testing.T) {
 	const twins = foldBrands + `type Flat = number & Readonly<{id: string; __rtFormatName?: 'number'; __rtFormatParams?: {min: 3}}>;
 type Apart = number & Readonly<{id: string}> & {__rtFormatName?: 'number'; __rtFormatParams?: {min: 3}};

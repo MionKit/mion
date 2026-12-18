@@ -52,8 +52,7 @@ func TestStripAgreesWithTheCollapse_Reflect(t *testing.T) {
 	}
 }
 
-// flattenedBrandRows: a mapped type flattens a branded object into one object of data + sentinels. It resolves like
-// its twin written apart: data kept, no sentinel member, the brand lifted.
+// flattenedBrandRows: a mapped type mixes data and sentinels in one object; it must resolve like its twin written apart.
 var flattenedBrandRows = []struct{ typeText, twin, value string }{
 	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Readonly<{id: string}> & TF.StructuralBrand<'row', {}>", "{id: 'a'}"},
 	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<{id: string}> & TF.StructuralBrand<'row', {}>", "{id: 'a'}"},
@@ -87,8 +86,7 @@ func TestStandaloneFlattenedBrandedObjectKeepsItsData_Reflect(t *testing.T) {
 	}
 }
 
-// assertResolvesLikeItsTwin compares kind, id, format, type metadata and member names: the id alone skips sentinel
-// names and is computed apart from the projected node.
+// assertResolvesLikeItsTwin checks past the id: the id skips sentinel names and is computed apart from the node.
 func assertResolvesLikeItsTwin(t *testing.T, typeText, code, twinCode string) {
 	t.Helper()
 	session, node := resolveInline(t, code)

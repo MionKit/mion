@@ -80,19 +80,15 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		var annotations []*reflection.FormatAnnotation
 		var formatKey string
 		for _, objectMember := range objectMembers {
-			// Format brands are lifted out of TypeMeta on the serialize side; mirroring the lift in the ID is what
-			// keeps two intersections that differ only in their format brand hashing distinctly. Canonical params
-			// (sorted keys, recursed) make key order in `{maxLength: 10}` irrelevant to the cache key. Multiple
-			// same-family brands MERGE (sibling conjunction: `$ref`-target ∧ local keyword), so `A & B` and `B & A`
-			// fold one canonical key.
+			// Mirrors the serialize-side brand lift, so intersections differing only in their format brand hash apart.
+			// Same-family brands MERGE into canonical params: `A & B`, `B & A` and any param key order fold one key.
 			if annotation := FormatAnnotationFromType(computer.typeChecker, objectMember); annotation != nil {
 				annotations = append(annotations, annotation)
 				if !HasDataProperties(computer.typeChecker, objectMember) {
 					continue
 				}
 			}
-			// A pure `{__rtFormatBrand}` member is the TS-only nominal brand and must NOT enter the structural id,
-			// else a branded format would stop deduping with its unbranded twin.
+			// A pure `{__rtFormatBrand}` member is TS-only: in the id, a branded format would stop deduping with its twin.
 			if IsFormatBrandMember(computer.typeChecker, objectMember) {
 				continue
 			}
@@ -132,10 +128,8 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 	}
 
 	if len(objectMembers) > 0 {
-		// Structural format brands and slot sentinels among object-only intersections
-		// (`unknown[] & {__rtFormatName?: …}`): lift them before the merged hash. memberIDs skips the sentinel
-		// props, so the remaining hash equals the sentinel-free object's and the brand contributes only the
-		// format key, mirroring the serialize side.
+		// Brands and slot sentinels lift out before the merged hash; memberIDs skips their props, so a brand adds only
+		// the format key, as on the serialize side.
 		var containsIDs []string
 		var patternIDs []string
 		var propNamesIDs []string
@@ -144,9 +138,8 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		var annotations []*reflection.FormatAnnotation
 		var restMembers []*checker.Type
 		for _, objectMember := range objectMembers {
-			// Labeled-tuple sentinel (`[A, B] & {__rtLabels?: ['x', 'y']}`): lift the labels and fold them INTO the
-			// tuple id below — the per-element fold the type-first labeled tuple gets — so the value-first object
-			// form and `[x: A, y: B]` share one id. Twin of the serialize side's label-aware projectTuple.
+			// Labels fold per element INTO the tuple id below: `[A, B] & {__rtLabels?: ['x', 'y']}` shares `[x: A, y: B]`'s id.
+			// Twin of the serialize side's label-aware projectTuple.
 			if labels, isLabels := TupleLabelsFromMember(computer.typeChecker, objectMember); isLabels && !haveTupleLabels {
 				tupleLabels, haveTupleLabels = labels, true
 				continue
@@ -156,8 +149,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				continue
 			}
 			if specs, ok := PatternPropsFromMember(computer.typeChecker, objectMember); ok {
-				// Source + value pin the semantics; the key brand exists only for mock pools and stays out of the id
-				// (its pattern equals the source by construction).
+				// The key brand only feeds mock pools and its pattern equals the source: source + value pin the id.
 				for _, spec := range specs {
 					patternIDs = append(patternIDs, strconv.Quote(spec.Source)+":"+computer.Compute(spec.Value))
 				}

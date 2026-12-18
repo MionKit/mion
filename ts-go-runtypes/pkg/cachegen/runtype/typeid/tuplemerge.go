@@ -253,9 +253,8 @@ func containsFold(folds []*SlotFold, candidate *SlotFold, equalTypes func(a, b *
 	return false
 }
 
-// slotParts splits a slot type into its primitive/literal base and whatever format annotations ride on it.
-// Anything else in the intersection (a real object member, another sentinel) makes the slot unfoldable:
-// those carry semantics no annotation merge can express.
+// slotParts splits a slot type into its primitive/literal base and the format annotations on it.
+// Any other member (a real object, another sentinel) makes the slot unfoldable: no annotation merge expresses it.
 func slotParts(typeChecker *checker.Checker, tsType *checker.Type) (*checker.Type, []*reflection.FormatAnnotation, bool) {
 	if tsType == nil {
 		return nil, nil, false

@@ -1125,8 +1125,7 @@ func (cache *Cache) projectMembersInto(
 		if asClass && propertySymbol != nil && skipsClassMember(propertySymbol) {
 			continue
 		}
-		// Sentinels already live in node.FormatAnnotation / the check slots; projecting them would leak onto the wire.
-		// Twin of the typeid.memberIDs skip.
+		// Sentinels live in FormatAnnotation / the check slots: projecting them leaks onto the wire. Twin of typeid.memberIDs.
 		if propertySymbol != nil && typeid.IsSentinelPropName(propertySymbol.Name) {
 			continue
 		}

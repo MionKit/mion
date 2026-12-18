@@ -93,8 +93,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 					continue
 				}
 			}
-			// A pure `{__rtFormatBrand}` nominal-brand member is TS-only: skipping it keeps the wire output and
-			// the id identical to the unbranded twin. See IsFormatBrandMember.
+			// A pure `{__rtFormatBrand}` member is TS-only: skipping it keeps wire output and id equal to the unbranded twin.
 			if typeid.IsFormatBrandMember(cache.typeChecker, objectMember) {
 				continue
 			}
@@ -147,8 +146,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 		var tupleLabels []string
 		var haveTupleLabels bool
 		for _, objectMember := range objectMembers {
-			// Labeled-tuple sentinel (`[A, B] & {__rtLabels?: ['x', 'y']}`): the labels are written onto the
-			// projected tuple members below, never as a property. Twin of the typeid-side label fold.
+			// `{__rtLabels?: ['x', 'y']}` labels go onto the projected tuple members below. Twin of the typeid label fold.
 			if labels, isLabels := typeid.TupleLabelsFromMember(cache.typeChecker, objectMember); isLabels && !haveTupleLabels {
 				tupleLabels, haveTupleLabels = labels, true
 				continue
@@ -167,8 +165,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 				}
 				continue
 			}
-			// APPEND, never assign: allOf-stacked propertyNames arrive one sentinel member each and the id fold
-			// appends them all, so an assignment would enforce only the LAST while the id folded every arm.
+			// APPEND, never assign: allOf-stacked propertyNames come one member each, and the id folds every arm.
 			if childType := typeid.PropNamesChildFromMember(cache.typeChecker, objectMember); childType != nil {
 				node.PropNames = append(node.PropNames, cache.Serialize(childType))
 				continue

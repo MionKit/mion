@@ -587,8 +587,7 @@ func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string
 	properties := computer.typeChecker.GetPropertiesOfType(tsType)
 	out := make([]string, 0, len(properties))
 	for _, propertySymbol := range properties {
-		// Sentinels fold in as a format key / slot fold, never as members.
-		// Mirrors serialize.go's projectMembersInto skip, which also matches the late-bound `unique symbol` spelling.
+		// Sentinels fold in as a format key / slot fold, never as members. Twin of serialize.go's projectMembersInto skip.
 		if IsSentinelPropName(propertySymbol.Name) {
 			continue
 		}
