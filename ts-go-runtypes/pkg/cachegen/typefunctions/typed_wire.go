@@ -183,8 +183,8 @@ func emitTypedWireRestoreFallback(v string, ctx *EmitContext, emit func(tmp stri
 	return RTCode{Code: prologue + "return " + expr + ";", Type: CodeRB}
 }
 
-// emitTypedWireRestore emits non-mutating W_<id> -> T_<id> restoreFromJsonClone bodies so v stays statically typed.
-func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+// typedWireRestoreVisitor emits non-mutating W_<id> -> T_<id> restoreFromJsonClone bodies so v stays statically typed.
+func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -484,7 +484,7 @@ func compileTypedWireParseChild(ctx *EmitContext, child *reflection.RunType, acc
 }
 
 func emitTypedWireParseExpr(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
-	prologue, expr, ok := emitTypedWireParseKind(rt, ctx, v)
+	prologue, expr, ok := typedWireParseVisitor(rt, ctx, v)
 	if !ok {
 		return "", "", false
 	}
@@ -547,7 +547,7 @@ func isSimpleIdentifier(expr string) bool {
 	return true
 }
 
-func emitTypedWireParseKind(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
+func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
 		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {

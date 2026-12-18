@@ -56,7 +56,7 @@ func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *Emit
 		return RTCode{Code: "", Type: CodeS}
 	}
 	if ctx.TypedInput() {
-		return emitTypedWireRestore(rt, ctx, ctx.Vλl)
+		return typedWireRestoreVisitor(rt, ctx, ctx.Vλl)
 	}
 	v := ctx.Vλl
 	switch rt.Kind {
