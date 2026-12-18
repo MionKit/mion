@@ -1,4 +1,8 @@
-import {RunTypeKind, type RunType} from '@mionjs/run-types';
+import {
+  RunTypeKind,
+  type RunType,
+  type RunTypeKindValue,
+} from '@mionjs/run-types';
 import {getRunType} from '@mionjs/run-types';
 
 type Order = {
@@ -10,7 +14,8 @@ type Order = {
 
 // start-walk
 function describeVisitor(rt: RunType): string {
-  switch (rt.kind as number) {
+  const kind = rt.kind as RunTypeKindValue;
+  switch (kind) {
     // leaves: no inner types
     case RunTypeKind.string:
       return 'string';
@@ -90,9 +95,16 @@ function describeVisitor(rt: RunType): string {
         ? `{ ${(rt.children as RunType[]).map(describeVisitor).join('; ')} }`
         : String(rt.typeName ?? 'object');
 
-    // typeParameter, infer, ref, enumMember: rare in data shapes
-    default:
-      return `/* kind ${rt.kind} */`;
+    // rare in data shapes
+    case RunTypeKind.typeParameter:
+    case RunTypeKind.infer:
+    case RunTypeKind.ref:
+    case RunTypeKind.enumMember:
+      return `/* kind ${String(rt.kind)} */`;
+    default: {
+      kind satisfies never;
+      return `/* kind ${String(rt.kind)} */`;
+    }
   }
 }
 
