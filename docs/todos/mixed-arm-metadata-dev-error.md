@@ -10,9 +10,12 @@ created: 2026-12-18
 
 ## Context
 
-- Owner's rule: metadata belongs on a primitive (or literal) OR on an object/class, never on both. No legitimate
-  mixed shape exists. A type that intersects metadata with a union mixing primitive and object arms is a compile
-  error (a registered diagnostic), never a silent metadata object in the cache.
+- Owner's rule: when the intersected side is KNOWN run-types metadata (marker brands, format brands, check
+  sentinels), it is stripped from every arm and is never this error. The error is only for an unknown user member
+  that would be metadata on one arm and a real property on another, a union mixing primitive and object arms:
+  a registered diagnostic, never a silent metadata object in the cache.
+- A follow-up todo will let users declare metadata on both a primitive and an object arm; this todo must not close
+  that door (keep the detection in one helper that answers "is this member known metadata").
 
   ```ts
   type V = (string | {a: number}) & {x?: number};
@@ -52,7 +55,7 @@ created: 2026-12-18
 
   These are mion-owned TS-only tags, not user metadata. The scriptc strip lifts them on every arm through
   `marker.IsBrandProperty` (`pkg/compiler/marker`, built from the marker specs the scanner matches by), so the
-  type strips to `(string | Readonly<Record<string, string>>)`. The owner reviews this exception.
+  type strips to `(string | Readonly<Record<string, string>>)`. Known metadata, never the error.
 - A union arm over a type parameter (`(F | PureFnEntry) & {readonly __rtPureFunctionBrand?: never}`) is a generic
   definition: the strip leaves it as written and strips its uses.
 
@@ -62,7 +65,9 @@ created: 2026-12-18
    intersection is gone. The cache sees a union whose arms are intersections. Flag the union when one object member
    (same `*checker.Type`) is metadata on a primitive or literal arm and also sits in an object, class or array arm.
    One pass over the arms: collect the members `SplitMetadata` lifts off primitive/literal arms, then check the other
-   arms' members against that set. Ignore marker brands through the same `marker.IsBrandProperty` the strip uses.
+   arms' members against that set. Skip known metadata through one shared helper ("is this member known
+   metadata": marker brands via `marker.IsBrandProperty`, format brands and check sentinels via the
+   `SplitMetadata` checks), used by both the strip and this check.
    - A hand-written `(string & T) | ({a: number} & T)` with a shared `T` is the same type graph and trips it too.
      That is intended: the owner's rule is about the meaning, not the spelling.
 2. **Register the code** with the add-diagnostic skill: area of the type pages (e.g. `type-metadata-mixed-arms`),
