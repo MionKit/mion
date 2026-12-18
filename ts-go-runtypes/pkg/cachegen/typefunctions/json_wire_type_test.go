@@ -312,12 +312,10 @@ func TestWireTypeGens_PrintsOrRefusesEachKind(t *testing.T) {
 				Parameters: []*reflection.RunType{{ID: "param", Kind: reflection.KindParameter, Name: "value", Child: str()}}}
 		}),
 		reflection.KindIntersection: same(refused, nil), reflection.KindEnumMember: same(refused, nil),
-		reflection.KindRest: same(refused, nil),
+		reflection.KindRest: same(refused, nil), reflection.KindTypeParameter: same(refused, nil),
+		reflection.KindInfer: same(refused, nil),
 	}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
-		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
-			continue
-		}
 		row, ok := rows[kind]
 		if !ok {
 			t.Errorf("kind %d has no row: say what the wire type prints for it, or that it never reaches a printer", kind)

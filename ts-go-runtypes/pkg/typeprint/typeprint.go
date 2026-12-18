@@ -1,5 +1,5 @@
-// Package typeprint prints a RunType graph as TypeScript type text: each output form is one Generator with a method
-// per kind, and Print is the one walk they all share.
+// Package typeprint prints a RunType graph as TypeScript type text: each output form is one Printer whose
+// PrintVisitor is one switch over every kind, and Print is the front door they all share.
 package typeprint
 
 import (
@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// Printer spells one output form. A printer missing a kind method does not compile.
+// Printer spells one output form: the hooks Print consults, then its PrintVisitor for the kind.
 type Printer interface {
 	// Reference answers a node that prints as a name, placeholder or self reference instead of its structure.
 	Reference(w *Walk, n *reflection.RunType) (text string, isRef bool, err error)
@@ -20,90 +20,8 @@ type Printer interface {
 	// Meta wraps a node's printed text with its user-metadata intersection.
 	Meta(w *Walk, n *reflection.RunType, base string) (string, error)
 
-	Never(w *Walk, n *reflection.RunType) (string, error)
-	Any(w *Walk, n *reflection.RunType) (string, error)
-	Unknown(w *Walk, n *reflection.RunType) (string, error)
-	Void(w *Walk, n *reflection.RunType) (string, error)
-	Object(w *Walk, n *reflection.RunType) (string, error)
-	String(w *Walk, n *reflection.RunType) (string, error)
-	Number(w *Walk, n *reflection.RunType) (string, error)
-	Boolean(w *Walk, n *reflection.RunType) (string, error)
-	Symbol(w *Walk, n *reflection.RunType) (string, error)
-	BigInt(w *Walk, n *reflection.RunType) (string, error)
-	Null(w *Walk, n *reflection.RunType) (string, error)
-	Undefined(w *Walk, n *reflection.RunType) (string, error)
-	Regexp(w *Walk, n *reflection.RunType) (string, error)
-	Literal(w *Walk, n *reflection.RunType) (string, error)
-	TemplateLiteral(w *Walk, n *reflection.RunType) (string, error)
-	Property(w *Walk, n *reflection.RunType) (string, error)
-	Method(w *Walk, n *reflection.RunType) (string, error)
-	Function(w *Walk, n *reflection.RunType) (string, error)
-	Parameter(w *Walk, n *reflection.RunType) (string, error)
-	Promise(w *Walk, n *reflection.RunType) (string, error)
-	Class(w *Walk, n *reflection.RunType) (string, error)
-	Enum(w *Walk, n *reflection.RunType) (string, error)
-	Union(w *Walk, n *reflection.RunType) (string, error)
-	Array(w *Walk, n *reflection.RunType) (string, error)
-	Tuple(w *Walk, n *reflection.RunType) (string, error)
-	TupleMember(w *Walk, n *reflection.RunType) (string, error)
-	ObjectLiteral(w *Walk, n *reflection.RunType) (string, error)
-	IndexSignature(w *Walk, n *reflection.RunType) (string, error)
-	PropertySignature(w *Walk, n *reflection.RunType) (string, error)
-	MethodSignature(w *Walk, n *reflection.RunType) (string, error)
-	CallSignature(w *Walk, n *reflection.RunType) (string, error)
-}
-
-type arm func(Printer, *Walk, *reflection.RunType) (string, error)
-
-// arms is positional in kind order, so a missing entry shortens it and fails the length pins below.
-var arms = [...]arm{
-	Printer.Never,             // KindNever
-	Printer.Any,               // KindAny
-	Printer.Unknown,           // KindUnknown
-	Printer.Void,              // KindVoid
-	Printer.Object,            // KindObject
-	Printer.String,            // KindString
-	Printer.Number,            // KindNumber
-	Printer.Boolean,           // KindBoolean
-	Printer.Symbol,            // KindSymbol
-	Printer.BigInt,            // KindBigInt
-	Printer.Null,              // KindNull
-	Printer.Undefined,         // KindUndefined
-	Printer.Regexp,            // KindRegexp
-	Printer.Literal,           // KindLiteral
-	Printer.TemplateLiteral,   // KindTemplateLiteral
-	Printer.Property,          // KindProperty
-	Printer.Method,            // KindMethod
-	Printer.Function,          // KindFunction
-	Printer.Parameter,         // KindParameter
-	Printer.Promise,           // KindPromise
-	Printer.Class,             // KindClass
-	refuseKind,                // KindTypeParameter
-	Printer.Enum,              // KindEnum
-	Printer.Union,             // KindUnion
-	refuseKind,                // KindIntersection
-	Printer.Array,             // KindArray
-	Printer.Tuple,             // KindTuple
-	Printer.TupleMember,       // KindTupleMember
-	refuseKind,                // KindEnumMember
-	refuseKind,                // KindRest
-	Printer.ObjectLiteral,     // KindObjectLiteral
-	Printer.IndexSignature,    // KindIndexSignature
-	Printer.PropertySignature, // KindPropertySignature
-	Printer.MethodSignature,   // KindMethodSignature
-	refuseKind,                // KindInfer
-	Printer.CallSignature,     // KindCallSignature
-}
-
-// A kind added to reflection without a table entry, a dropped entry, or an extra one fails to build.
-var (
-	_ [len(arms) - int(reflection.NumKinds)]struct{}
-	_ [int(reflection.NumKinds) - len(arms)]struct{}
-)
-
-// refuseKind answers the kinds the serializer collapses before a printer sees them.
-func refuseKind(_ Printer, _ *Walk, n *reflection.RunType) (string, error) {
-	return "", Unsupported(n)
+	// PrintVisitor spells n's kind: one switch over every kind.
+	PrintVisitor(w *Walk, n *reflection.RunType) (string, error)
 }
 
 // Refusal is a node the output has no spelling for.
@@ -201,12 +119,12 @@ func printCore(w *Walk, n *reflection.RunType) (string, error) {
 	return dispatch(w, n)
 }
 
-// dispatch calls the generator's method for n's kind.
+// dispatch hands n to the printer's visitor; an unresolved ref has no kind to print.
 func dispatch(w *Walk, n *reflection.RunType) (string, error) {
-	if n.Kind < 0 || int(n.Kind) >= len(arms) {
+	if n.Kind < 0 || n.Kind >= reflection.NumKinds {
 		return "", Unsupported(n)
 	}
-	return arms[n.Kind](w.Printer, w, n)
+	return w.Printer.PrintVisitor(w, n)
 }
 
 // PrintMember dispatches member, the index-th member of container, with Container and MemberIndex naming them.
