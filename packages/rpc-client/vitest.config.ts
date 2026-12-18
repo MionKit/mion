@@ -29,7 +29,7 @@ export default defineConfig({
     include: ['test/**/*.spec.ts'],
     // the bundled lane runs these under its own project (vitest.bundled.config.ts)
     exclude: ['test/bundled/**'],
-    // The first entry runs the in-process test server; the second only removes the .mion genDir on teardown
+    // The first entry runs the in-process test server
     globalSetup: ['./globalSetup.ts', genDirSweep()],
     // Run tests sequentially to avoid conflicts with shared server
     maxWorkers: 1,

@@ -1,22 +1,7 @@
-// Shared vitest globalSetup — TEARDOWN only. The runtypes transform writes a
-// generated-modules tree under each project's `.mion` genDir during a test
-// run; this removes those trees once the run finishes so tests never leave
-// generated artifacts behind on disk (the .gitignore entries stay only as a
-// safety net for an interrupted run).
-//
-// It sweeps for dirs named `.mion` / `.mion-*` under the project root
-// rather than removing one fixed path, because genDirs also land in nested spots
-// (mion devtools test-fixtures, test-server's per-target `.mion-edge` /
-// `.mion-cloudflare`, the mock-format-isolation project). The sweep never
-// enters build outputs: `.dist/**/.mion` is SHIPPED bundled output, not a
-// leftover. Referenced from the ROOT vitest config too — the root project's
-// globalSetup initializes on every run, filtered ones included, which covers the
-// genDirs that project INITIALIZATION creates for projects that never run a test
-// (their own teardowns don't fire).
-//
-// Vitest runs every project's teardown after the whole run, but a SECOND vitest
-// process in the same checkout (a filtered run beside a full one) still reads its
-// genDirs then: each process holds a lease, and only the last one alive sweeps.
+// Shared vitest globalSetup: sweeps `.mion` / `.mion-*` genDirs by name after a run, since they also land nested
+// (devtools test-fixtures, test-server per-target dirs, mock-format-isolation); .gitignore only covers interrupted runs.
+// The root config uses it too: its globalSetup runs on filtered runs, covering genDirs of projects that ran no test.
+// Another vitest process in this checkout may still read genDirs at teardown: each holds a lease, the last alive sweeps.
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {readdir, rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -111,7 +96,7 @@ export function genDirCleanup(leases: string): (project: TestProject) => Promise
   };
 }
 
-// The globalSetup entry for a vitest config: takes this process's lease now and returns this file's path.
+// Goes in a config's globalSetup list, so the lease is taken while the config loads.
 export function genDirSweep(): string {
   holdRunLease(RUN_LEASES);
   return SELF;
