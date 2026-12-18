@@ -69,13 +69,7 @@ export const CONVERT_GEN_OPTIONS: GenOptions = {
  *  the spelling). Symbol-keyed members are the only shape left, and they
  *  refuse because the escape cannot write a symbol's source name down. **/
 function isConvertibleShape(shape: TypeShape): boolean {
-  switch (shape.kind) {
-    case 'object':
-      if (shape.indexKey?.includes('symbol')) return false;
-      break;
-    default:
-      break;
-  }
+  if (shape.kind === 'object' && shape.indexKey?.includes('symbol')) return false;
   return childShapes(shape).every(isConvertibleShape);
 }
 
