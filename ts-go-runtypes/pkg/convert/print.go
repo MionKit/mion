@@ -504,18 +504,6 @@ func unsupportedFormatDiag(name string, decl *declaration) *Diagnostic {
 		Message: fmt.Sprintf("format family %q is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", name)}
 }
 
-// unionArms visits a union's arms only: resolution distributes over a union, so an arm never hides a self-reference.
-func (ctx *printContext) unionArms(node *reflection.RunType, visit func(arm *reflection.RunType)) {
-	if node.Kind != reflection.KindUnion {
-		return
-	}
-	for _, armRef := range node.Children {
-		if arm := ctx.walk.Deref(armRef); arm != nil {
-			visit(arm)
-		}
-	}
-}
-
 // eagerTupleCycleDiag refuses a declaration whose cycle closes on a tuple slot, naming the
 // back-reference the target would have used, and is nil when the shape is convertible.
 func (ctx *printContext) eagerTupleCycleDiag(root *reflection.RunType, decl *declaration, backReference string) *Diagnostic {
@@ -567,29 +555,46 @@ func (walk *eagerTupleWalk) visit(node *reflection.RunType, crossedTuple bool) b
 		return false
 	}
 	walk.seen[key] = true
-	found := false
-	walk.ctx.unionArms(node, func(arm *reflection.RunType) {
-		if !found {
-			found = walk.visit(arm, crossedTuple)
+	return walk.eagerTupleSlotVisitor(node, crossedTuple)
+}
+
+func (walk *eagerTupleWalk) eagerTupleSlotVisitor(node *reflection.RunType, crossedTuple bool) bool {
+	switch node.Kind {
+	case reflection.KindUnion:
+		// Resolution distributes over a union, so an arm never hides a self-reference.
+		for _, armRef := range node.Children {
+			if walk.visit(armRef, crossedTuple) {
+				return true
+			}
 		}
-	})
-	if found || node.Kind != reflection.KindTuple {
-		return found
-	}
-	shape, ok := typeprint.TupleMembers(walk.ctx.walk, node)
-	if !ok {
+		return false
+	case reflection.KindTuple:
+		shape, ok := typeprint.TupleMembers(walk.ctx.walk, node)
+		if !ok {
+			return false
+		}
+		slots := append(append([]*reflection.RunType{}, shape.Required...), shape.Optional...)
+		if shape.Rest != nil {
+			slots = append(slots, shape.Rest)
+		}
+		for _, slot := range slots {
+			if walk.visit(slot, true) {
+				return true
+			}
+		}
+		return false
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
+		reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol,
+		reflection.KindBigInt, reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp,
+		reflection.KindLiteral, reflection.KindTemplateLiteral, reflection.KindProperty, reflection.KindMethod,
+		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindClass,
+		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection, reflection.KindArray,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindObjectLiteral,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
 		return false
 	}
-	slots := append(append([]*reflection.RunType{}, shape.Required...), shape.Optional...)
-	if shape.Rest != nil {
-		slots = append(slots, shape.Rest)
-	}
-	for _, slot := range slots {
-		if walk.visit(slot, true) {
-			return true
-		}
-	}
-	return false
+	panic("unreachable")
 }
 
 // liveSymbolName resolves the source-level name a node's live symbol is spelled with and checks it
