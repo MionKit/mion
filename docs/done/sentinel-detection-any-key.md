@@ -2,7 +2,8 @@
 type: chore
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-18
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-18
 
 small: one shared check restated, no behavior change, guarded by tests that the cache output, the ids and the
 scriptc strip output stay byte-identical.
+
+Final: small. Grew by one related bug fix (a flattened branded object lost its data in the cache), still small.
 
 ## Intent
 
@@ -23,8 +26,8 @@ done by matching any of the existing runtypes symbols". Then "remove all props t
 - Run-types tags its own metadata with `unique symbol` keys: format name and params, the nominal format brand, and
   the check sentinels (contains, patternProperties, propertyNames, tuple labels). A symbol key never carries data,
   so one matching key is enough to know a type carries run-types metadata.
-- The shared metadata split, used by both collapse passes (the run type cache and the type id) and by the scriptc
-  strip, today asks "is every property of this intersected object a sentinel?" to decide whether to drop the whole
+- The shared metadata split, used by the scriptc strip (the two collapse passes classify members themselves and
+  share only the per-property sentinel skip), today asks "is every property of this intersected object a sentinel?" to decide whether to drop the whole
   object. The property walks elsewhere already skip sentinel properties one at a time.
 - The two readings give the same result. "Every property is a sentinel" means "removing the sentinels leaves
   nothing". The owner's reading is clearer: find any sentinel, remove the sentinel properties, drop the member only
@@ -73,3 +76,17 @@ Docs: none, because this changes no behavior and no public name.
   rows, plus a resolver test that they keep `id` and show no sentinel member, both `getRunTypeId` call shapes.
 - Byte-identity: `mion compile` over packages/run-types (js and scriptc targets, pattern samples off) on main
   and on the branch, diffed.
+
+## What shipped
+
+- Refactor, no behavior change: `typeid.IsSentinelPropName` over one list of the seven sentinel keys replaced the
+  three family checks; `SplitMetadata` reads "carries a sentinel, nothing left once they are removed".
+  `mion compile` over packages/run-types (js and scriptc targets, pattern samples off): zero diff against main.
+- One bug fix, found while testing: `Readonly<{id: string} & Brand> & Brand` resolved to `unknown` with the format
+  and lost `id`, because `FormatAnnotationFromType` accepts an object holding data beside the sentinels and both
+  collapse passes then dropped the member. Now the brand is lifted and the data kept (`typeid.HasDataProperties`):
+  an object with `id` plus the format, the same as the data and brand written apart. Same fix on the primitive
+  branch (the data stays type metadata) and in the tuple slot fold (an object with data does not fold).
+  The builtin-class split was left as is: it already ignores data members written apart, so it matches its twin.
+- Found, not fixed: a standalone `Readonly<…>` or `Partial<…>` of a formatted object keeps its data but loses its
+  format check (only an intersection lifts a format). Filed as its own fix todo, since fixing it changes output.
