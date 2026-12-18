@@ -2,7 +2,8 @@
 type: chore
 spec: guidelines
 size: complex
-status: blocked
+final-size: medium
+status: done
 created: 2026-12-17
 ---
 
@@ -14,13 +15,16 @@ created: 2026-12-17
 return a value today) across three shipped packages (`run-types`, `core`, `drizzle-orm`), the guide example and
 the test oracles.
 
+Final: `medium`. The owner picked a narrowed "mixed" answer: two shipped packages (`run-types` mocking,
+`drizzle-orm`), three `default` bodies, three tests, one rule line. Shipped code +7 / -3, test code +21.
+
 ## Intent
 
 Decide, with evidence, what a TS visitor does when a node's `kind` is not one it knows at run time: keep each
 walk's own fallback (throw, `false`, `typeofInverse(value)`, return the value, an empty string, ...) or throw one
 clear error everywhere, as Go does with `panic("unreachable")`. Recommend; the owner decides; then apply it.
 
-Blocked until part 5b of the umbrella "Visitor (the giant switch): one pattern for every type walk" has merged:
+Was blocked until part 5b of the umbrella "Visitor (the giant switch): one pattern for every type walk" has merged:
 by then every TS walk is a `...Visitor` with `default: { kind satisfies never; <today's fallback> }`.
 
 ## Context
@@ -112,3 +116,46 @@ this change touched, review its report against the code, and commit it as its ow
 - `pnpm run lint` and the touched packages' tests green on a bootstrapped host.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan and decision (approved 2026-12-18)
+
+### Investigation (against `32bc122`)
+
+- **How an unknown kind arrives.** Nothing pins `@mionjs/run-types` and `@mionjs/devtools` to one version:
+  devtools never depends on run-types (one-way rule, `packages/AGENTS.md`) and run-types has no dependency on
+  devtools. `@mionjs/drizzle-orm` rides its own line with a range peer on run-types, and keeps a local kind list.
+  Inside the repo `satisfies never` catches every walk; test oracles run only against the in-repo resolver.
+- **No existing check covers kinds.** The compiled-fn payload checks in `core/src/runtypes/mionAdapter.ts`
+  ("Rebuild with a matching @mionjs/devtools + RunTypes version.") check which fn families are present; the entry
+  tuple shape check (`entryTuple.ts`) catches only a layout change; the binary version folded into type ids is
+  never compared with run-types' own; `x-build-version` is the user's app version.
+- **Options weighed.** Keep; throw everywhere (20 sites); mixed; a version stamp in every entry tuple checked by
+  run-types (a wire change, past this todo; rejects harmless patch skew; misses drizzle-orm's lagging list).
+  Throw everywhere would add +52 B gzip to the client (core's header walk ships there) and crash a working app.
+
+### Owner decision
+
+"Unless there is a clear benefit for always throwing, correct behaviour is ok": keep any `default` whose answer is
+correct or harmless for any kind; throw only where the fallback gives a silently wrong result. Per walk:
+
+| Walk | Before | Now | Why |
+| --- | --- | --- | --- |
+| `kindMatchesValue` (`run-types/src/mocking/mockInvalid.ts`) | `false` | throws `RunTypes: unknown kind N in kindMatchesValue. Rebuild with a matching @mionjs/devtools + RunTypes version.` | Silently wrong: `negativeForUnion` returned a candidate "no member accepts" that the unknown member may accept, so `createMockDataFn(..., {invalid: true})` could return a valid value. |
+| `mockVisitor` (`mockType.ts`) | throws "not yet supported by the mock walker" | same throw, mismatch text | Already loud; the old text read as a missing feature. Known kinds on the shared line (`typeParameter`, `infer`, `ref`) keep the old text. |
+| `literalValueVisitor` (`drizzle-orm/src/fromType.ts`) | throws "is not a literal type (kind N)" | `<where>: unknown kind N, update @mionjs/drizzle-orm to match @mionjs/run-types` | Already loud; the old text blamed the user's column type. Its local kind list is what lags. Known non-literals keep the old text. |
+| `childMatchVisitor` (`childMatch.ts`) | throws a sampling error | kept | Loud, or a union falls through to a sibling arm: harmless. |
+| `negativeFor` (`mockInvalid.ts`) | `typeofInverse(value)` | kept | Reached only when a hook or format mock pre-answers the node; a value of another type is a fair invalid guess. |
+| `headerNamesVisitor` (`core/src/runtypes/mionAdapter.ts`) | `undefined` | kept | Correct for any kind that is not a HeadersSubset class or a union. It runs at router start and client load; the rest of core runs on Go-compiled fns, so a throw would break a working app. |
+| `describeVisitor` (guide example) | `/* kind N */` | kept | A printer: a placeholder is a fair answer. |
+| 13 test oracles (`packages/run-types/test/fuzz/`, `jsonSchemaOutput.proto.ts`) | per walk | kept | No unknown kind reaches them at run time. |
+
+The fuzz generator's own `TypeShape` walks are not RunType kinds (built in the same process): out of scope.
+The rule line in root `AGENTS.md` now says the `default` keeps a fallback right for any kind, else throws the
+version-mismatch error.
+
+### Tests
+
+- `packages/run-types/test/suites/mocking/mockInvalidDistribution.test.ts`, "a kind no case lists": `mockRunType`
+  and `negativeFor` on a union with a kind-999 member throw the mismatch error.
+- `packages/drizzle-orm/test/fromType.spec.ts`: a kind-999 config member names the drizzle-orm mismatch.
+- Each was seen failing first. No existing expected value changed.
