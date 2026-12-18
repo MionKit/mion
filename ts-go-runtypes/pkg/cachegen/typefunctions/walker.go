@@ -564,26 +564,31 @@ func (w *Walker) resolveParsePaths() {
 	w.Code = passPathReads(w.Code, w.ContextItems.values, w.ContextItems.keys, reads, sources)
 }
 
-// CircularGuardReactor emits the walker cycle guard; JSON composites inline theirs in json_composite.go.
-type CircularGuardReactor interface {
-	EmitCircularGuard(fcpAlias, skeletonConst string) string
-}
-
 // circularGuardContextKey names the closure-hoisted skeleton const the guard prologue shares.
 const circularGuardContextKey = "cyP"
 
+// noCircularGuard: rejectCircularRefs arms only CircularGuarded operations (validate, validationErrors, parse).
+const noCircularGuard = "typefns: this family has no circular guard: rejectCircularRefs arms only CircularGuarded operations"
+
+func (PrepareForJsonEmitter) EmitCircularGuard(string, string) string       { panic(noCircularGuard) }
+func (RestoreFromJsonEmitter) EmitCircularGuard(string, string) string      { panic(noCircularGuard) }
+func (PrepareForJsonCloneEmitter) EmitCircularGuard(string, string) string  { panic(noCircularGuard) }
+func (RestoreFromJsonCloneEmitter) EmitCircularGuard(string, string) string { panic(noCircularGuard) }
+func (CompactForJsonEmitter) EmitCircularGuard(string, string) string       { panic(noCircularGuard) }
+func (CompactFromJsonEmitter) EmitCircularGuard(string, string) string      { panic(noCircularGuard) }
+func (RemoveUnknownKeysEmitter) EmitCircularGuard(string, string) string    { panic(noCircularGuard) }
+func (FormatTransformEmitter) EmitCircularGuard(string, string) string      { panic(noCircularGuard) }
+func (JsonSchemaDocEmitter) EmitCircularGuard(string, string) string        { panic(noCircularGuard) }
+func (ClassSerializerRegEmitter) EmitCircularGuard(string, string) string   { panic(noCircularGuard) }
+
 // emitCircularGuard hoists the findCycle alias and the baked skeleton const into the factory closure and
-// prepends the family's guard statement. No-op unless the emitter is a CircularGuardReactor.
+// prepends the family's guard statement.
 func (w *Walker) emitCircularGuard() {
-	reactor, ok := w.Emitter.(CircularGuardReactor)
-	if !ok {
-		return
-	}
 	ctx := w.getEmitContext(w.Vλl)
 	defer w.putEmitContext(ctx)
 	fcpAlias := ctx.UsePureFn(purefnids.FindCycle)
 	ctx.SetContextItem(circularGuardContextKey, "const "+circularGuardContextKey+" = "+w.CircularSkeleton.JSLiteral())
-	w.Code = reactor.EmitCircularGuard(fcpAlias, circularGuardContextKey) + w.Code
+	w.Code = w.Emitter.EmitCircularGuard(fcpAlias, circularGuardContextKey) + w.Code
 }
 
 // ContextLines joins the `const xyz = …` declarations in insertion order with `;\n`, so WrapClosure's
@@ -637,18 +642,11 @@ func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
 	default:
 		return false
 	}
-	provider, ok := w.Emitter.(LeafDiagCodeProvider)
-	if !ok {
-		return false
-	}
 	// removeUnknownKeys keeps what holds non-data inside, so it never refuses an all-skipped node.
-	if w.options.keepsNestedNonData {
+	if w.options.keepsNestedNonData || w.Emitter.DiagCodeForLeaf(rt, w.resolveRef) == "" {
 		return false
 	}
-	if reflection.ValueNonData(rt, w.resolveRef) != reflection.NonDataAllSkipped {
-		return false
-	}
-	return provider.DiagCodeForLeaf(rt, w.resolveRef) != ""
+	return reflection.ValueNonData(rt, w.resolveRef) == reflection.NonDataAllSkipped
 }
 
 // resolveRef dereferences KindRef sentinels via the walker's RefTable; a non-ref passes through unchanged.
@@ -686,9 +684,9 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		// A child proven to be the family identity composes as empty code, which also folds circular identity bodies.
 		// An override child skips the gate: its body is the user's contract, not the structural identity.
 		if !overrideChild && !w.disableNoopElision {
-			if predicate, ok := w.Emitter.(NoopTypePredicate); ok {
+			{
 				emitCtx := w.getEmitContext(w.Vλl)
-				childIsNoop := predicate.IsNoopType(rt, emitCtx)
+				childIsNoop := w.Emitter.IsNoopType(rt, emitCtx)
 				w.putEmitContext(emitCtx)
 				if childIsNoop {
 					// Kept so the collect still renders the child and its findings reach the site.

@@ -65,6 +65,24 @@ type Emitter interface {
 	//   prepareForJson et al: empty → ("return v", true)
 	Finalize(rawCode string) (code string, isNoop bool)
 
+	// IsNoopType decides "is this family's entry for rt the family identity?" over the TYPE GRAPH: the noop
+	// VERDICT is the predicate's, never the emitted text's (noop_types.go says how each predicate mirrors its emitter).
+	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
+
+	// DiagCodeFor is the family's diagnostic code at a child-position silent-skip slot; "" disables emission there.
+	DiagCodeFor(slot DiagSlot) string
+
+	// DiagCodeForLeaf names the code of an alwaysThrow factory's unsupported root leaf.
+	// "" keeps the silent skip, the safety net for a future kind with no registered code.
+	DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string
+
+	// DiagLabelForLeaf is the alwaysThrow message argument when the family has its own; "" uses the shared label.
+	DiagLabelForLeaf(leaf *reflection.RunType) string
+
+	// EmitCircularGuard is the guard statement an armed `rejectCircularRefs` entry runs before its body.
+	// JSON composites inline theirs in json_composite.go.
+	EmitCircularGuard(fcpAlias, skeletonConst string) string
+
 	// FamilyOptions is what the family's walk reads to pick a variant of its output; the walker copies it once.
 	FamilyOptions() FamilyOptions
 
@@ -423,27 +441,16 @@ const (
 	SlotRootAnyUnknown DiagSlot = "root-any-unknown"
 )
 
-// DiagCodeProvider is the optional capability for per-family diagnostic codes at child-position
-// silent-skip sites; returning "" for a slot disables emission there.
-type DiagCodeProvider interface {
-	DiagCodeFor(slot DiagSlot) string
-}
-
-// LeafDiagCodeProvider names the code of an alwaysThrow factory's unsupported root leaf.
-// "" keeps the silent skip, the safety net for a future kind with no registered code.
-type LeafDiagCodeProvider interface {
-	DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string
-}
-
 // RefResolver follows a ref to its node, so a callable interface behind a ref still reads as a function.
 type RefResolver = func(*reflection.RunType) *reflection.RunType
 
 // DiagCodeFor returns the per-family diag code the current emitter registered for slot, or "" when it provides none.
 func (ctx *EmitContext) DiagCodeFor(slot DiagSlot) string {
-	if provider, ok := ctx.walker.Emitter.(DiagCodeProvider); ok {
-		return provider.DiagCodeFor(slot)
+	// A bare probe walker belongs to no family and reports nothing.
+	if ctx.walker.Emitter == nil {
+		return ""
 	}
-	return ""
+	return ctx.walker.Emitter.DiagCodeFor(slot)
 }
 
 // EmitDiagnosticSlot is the slot-keyed sibling of EmitDiagnostic for silent-skip sites.
