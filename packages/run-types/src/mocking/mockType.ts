@@ -203,7 +203,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
   // The generation's shared random source, threaded on the options bag; it falls back to the shared native
   // instance for a mock path that bypassed createMockDataFn (e.g. a test calling mockRunType directly).
   const random = mOps.random ?? nativeMockRandom;
-  const kind = runType.kind as number;
+  const kind = runType.kind as RunTypeKindValue;
   // A caller hook's value comes before the format and kind defaults.
   const hookNode = isWrapperKind(kind) ? undefined : hookNodeContext(runType, options, random);
   if (hookNode && options.hook!.value) {
@@ -214,7 +214,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
   // TypeFormat brand: the kind's registered mock fn produces a value satisfying the format, drawing from
   // mockSamples for pattern formats since a regex can't be reversed. Undefined falls through to the kind-default.
   if (runType.formatAnnotation) {
-    const mockFn = getMockingFunction(kind as RunTypeKindValue);
+    const mockFn = getMockingFunction(kind);
     if (mockFn) {
       const mocked = mockFn(runType.formatAnnotation, random, mOps);
       if (mocked !== undefined) return mocked;
@@ -568,8 +568,14 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       // The mock isn't expected to satisfy `validate<Function>`: those cases are `mockTypeExpect: 'skip'` in the
       // test adapter. With nonDataTypes on, a real function makes the mock carry the non-data value.
       return mOps.nonDataTypes ? mockNonDataFunction() : undefined;
-    default:
+    case RunTypeKind.typeParameter:
+    case RunTypeKind.infer:
+    case RunTypeKind.ref:
       throw new Error(`Cannot mock runType: kind ${kind} is not yet supported by the mock walker.`);
+    default: {
+      kind satisfies never;
+      throw new Error(`Cannot mock runType: kind ${String(runType.kind)} is not yet supported by the mock walker.`);
+    }
   }
 }
 
