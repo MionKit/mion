@@ -944,7 +944,7 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 	}
 }
 
-// A node whose ID is already on the path is not groupable, even as another pointer: the guard keys by ID, as CheckWalk does.
+// A node whose ID is on the path is not groupable even as another pointer: the guard keys by ID, as CheckWalk does.
 func TestBaseShapeKey_PathGuardKeysByID(t *testing.T) {
 	walker := NewWalker(&reflection.RunType{ID: "str", Kind: reflection.KindString}, "prs_str", ParseEmitter{})
 	ctx := &EmitContext{walker: walker, Vλl: "v"}
