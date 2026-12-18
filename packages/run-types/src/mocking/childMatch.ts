@@ -138,8 +138,7 @@ function memberChild(member: RunType): RunType {
   return (member.child as RunType | undefined) ?? member;
 }
 
-// Per the loose bias: childMatchVisitor() may over-count items, which can flip a verdict either way here.
-// A wrong `true` only costs the sampler a retry, so the caller stays sound.
+// Per the loose bias, over-counted items can flip a verdict either way; a wrong `true` only costs the sampler a retry.
 function containsSatisfied(items: readonly unknown[], node: RunType, depth: number): boolean {
   const entries = node.contains;
   if (!entries || entries.length === 0) return true;

@@ -173,13 +173,11 @@ type ContainsEntry = {child: RunType; min: number; max: number};
 /** Structural-format nodes reject-sample from the base generator, hook values included, and keep the first
  *  candidate satisfying the constraints; a pool that never satisfies them throws rather than ship unsound mocks. **/
 function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunType[]): unknown {
-  // The array case pre-shapes its draws (length clamp, unique-aware fill), so this guard mostly polices tuple /
-  // record / bare-object bases where the annotation landed on a non-array node.
+  // Arrays pre-shape their draws, so this loop mostly polices tuple / record / bare-object bases.
   const structural = isStructuralFormat(runType.formatAnnotation) ? runType.formatAnnotation : undefined;
   if (!structural) return mockVisitor(runType, options, stack);
   for (let attempt = 0; attempt < STRUCTURAL_MOCK_ATTEMPTS; attempt++) {
-    // Back half of the attempts shrinks collection draws: short and empty arrays dodge contains / minItems
-    // constraints long random arrays keep failing, turning a ~1e-4 exhaustion flake into never.
+    // Short and empty arrays dodge contains / minItems constraints long random ones keep failing (a ~1e-4 flake).
     const attemptOptions: ResolvedMockOptions =
       attempt < STRUCTURAL_MOCK_ATTEMPTS / 2 ? options : {...options, mock: shortArrays(options.mock, attempt % 3)};
     const candidate = mockVisitor(runType, attemptOptions, stack);
@@ -200,8 +198,7 @@ function shortArrays(mock: MockOptions, length: number): MockOptions {
 /** Per-kind dispatch; new kinds land here, NOT in helper files, so the whole switch lives in one place. **/
 function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunType[]): unknown {
   const mOps = options.mock;
-  // The generation's shared random source, threaded on the options bag; it falls back to the shared native
-  // instance for a mock path that bypassed createMockDataFn (e.g. a test calling mockRunType directly).
+  // Native fallback for a path that bypassed createMockDataFn, e.g. a test calling mockRunType directly.
   const random = mOps.random ?? nativeMockRandom;
   const kind = runType.kind as RunTypeKindValue;
   // A caller hook's value comes before the format and kind defaults.
@@ -211,8 +208,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     if (supplied) return supplied.value;
   }
 
-  // TypeFormat brand: the kind's registered mock fn produces a value satisfying the format, drawing from
-  // mockSamples for pattern formats since a regex can't be reversed. Undefined falls through to the kind-default.
+  // Pattern formats draw from mockSamples (a regex can't be reversed); undefined falls through to the kind default.
   if (runType.formatAnnotation) {
     const mockFn = getMockingFunction(kind);
     if (mockFn) {
@@ -268,8 +264,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       // User-defined classes fall through to the objectLiteral builder, since validate matches structurally.
       const subKind = runType.subKind as number | undefined;
       if (subKind === RunTypeSubKind.date) {
-        // Date<{min,max}> bounds must be honored so the mock re-passes validate; without a nativeDate annotation
-        // the global mock-option range applies.
+        // Date<{min,max}> bounds must be honored so the mock re-passes validate.
         const dateParams = runType.formatAnnotation?.name === 'nativeDate' ? runType.formatAnnotation.params : undefined;
         if (
           dateParams &&
@@ -347,8 +342,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         }
         if (arrayParams?.uniqueItems === true) {
           const unique = items.filter(uniqueTracker());
-          // Count survivors by REFERENCE against that entry's own constructed items: they validate their child by
-          // construction, so the count is exact, never the loose matcher's over-estimate.
+          // Count by REFERENCE over the entry's own built items: they match by construction, no loose over-estimate.
           containsChecks.forEach((entry, index) => {
             const surviving = matchedByEntry[index].filter((item) => unique.includes(item)).length;
             if (surviving < entry.min) {
@@ -388,22 +382,19 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     }
     case RunTypeKind.tuple: {
       const children = (runType.children ?? []) as RunType[];
-      // Per-element options indexed to each slot: `tupleOptions` for a plain tuple, `paramsOptions` for a
-      // function's parameter tuple, which is what `Parameters<typeof fn>` reflects as, so params are mocked here.
+      // `paramsOptions` applies here too: `Parameters<typeof fn>` reflects as a tuple.
       const perElemOptions = mOps.tupleOptions ?? mOps.paramsOptions;
       const params = children.map((member, index) => {
         const baseOpts = withHookStep(options, {kind: 'slot', index});
         const childOpts = perElemOptions?.[index] ? mergeChildOptions(baseOpts, perElemOptions[index]) : baseOpts;
         return mockRunType(member, childOpts, stack);
       });
-      // Flatten a trailing rest member into the tuple.
       const lastMember = children[children.length - 1];
       const flattened =
         lastMember && isRestTupleMember(lastMember) && Array.isArray(params[params.length - 1])
           ? [...params.slice(0, -1), ...(params[params.length - 1] as unknown[])]
           : params;
-      // A formattedArray annotation on a tuple base (prefixItems with uniqueItems / maxItems) shapes the draw,
-      // dedupe first then cap, so the mockSwitch rejection loop converges.
+      // Dedupe, then cap, so the mockSwitch rejection loop converges.
       // A dedupe that starves a REQUIRED slot just fails validate and re-rolls up there.
       let shaped = flattened;
       const arrayParams = structuralParamsOf(runType, 'formattedArray');
@@ -415,8 +406,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
           shaped = shaped.slice(0, arrayParams.maxItems);
         }
       }
-      // contains over a TUPLE base has no sound generation story, since fixed slots cannot be spliced: pass only
-      // when the bounds are provably met (min 0 with the loose over-count inside max), else give up loudly.
+      // Fixed tuple slots cannot be spliced: contains passes only if provably met (min 0, loose over-count in max).
       const tupleContains = (runType.contains ?? []) as ContainsEntry[];
       for (const entry of tupleContains) {
         const overCount = shaped.filter((item) => childSchemaMatches(item, entry.child)).length;
@@ -494,7 +484,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
             propName = Symbol.for(`key${i}`);
             break;
           case RunTypeKind.templateLiteral: {
-            // Retry on collision — narrow patterns like `id-${number}` can repeat.
+            // Narrow patterns like `id-${number}` can repeat a key.
             const buildKey = (): string => buildTemplateLiteralString(keyType, mOps, random);
             let candidate = buildKey();
             for (let attempt = 0; attempt < 5 && Object.prototype.hasOwnProperty.call(parent, candidate); attempt++) {
@@ -515,9 +505,8 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     }
     case RunTypeKind.union: {
       const allChildren = (runType.children ?? []) as RunType[];
-      // Pick only among the DataOnly-surviving members (flagged by `notSupported`), or the value would fail
-      // validate<T>: the validator drops stripped members like symbol / function.
-      // Falls back to the full list when none survive, an all-stripped union, which throws anyway.
+      // Skip `notSupported` arms: validate<T> drops members DataOnly strips (symbol / function), so their value fails.
+      // An all-stripped union keeps the full list: it throws anyway.
       const survivors = allChildren.filter((member) => !member.notSupported);
       const children = survivors.length > 0 ? survivors : allChildren;
       if (children.length === 0) throw new Error('Cannot mock union with no branches.');
@@ -527,8 +516,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const index = mOps.unionIndex ?? random.int(0, children.length - 1);
       // An explicit unionIndex is the author's pick — no silent fallback.
       if (mOps.unionIndex !== undefined) return mockRunType(children[index], options, stack);
-      // A constrained arm can exhaust its rejection sampling while its siblings are fine, so fall through to the
-      // remaining arms; only an all-arms failure surfaces.
+      // A constrained arm can exhaust its sampling while its siblings are fine; only an all-arms failure surfaces.
       let samplingFailure: unknown;
       for (let offset = 0; offset < children.length; offset++) {
         const arm = children[(index + offset) % children.length];
@@ -565,8 +553,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     case RunTypeKind.callSignature:
     case RunTypeKind.method:
     case RunTypeKind.methodSignature:
-      // The mock isn't expected to satisfy `validate<Function>`: those cases are `mockTypeExpect: 'skip'` in the
-      // test adapter. With nonDataTypes on, a real function makes the mock carry the non-data value.
+      // Need not satisfy `validate<Function>`: the test adapter marks those cases `mockTypeExpect: 'skip'`.
       return mOps.nonDataTypes ? mockNonDataFunction() : undefined;
     case RunTypeKind.typeParameter:
     case RunTypeKind.infer:

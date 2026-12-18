@@ -414,8 +414,7 @@ interface RtNodeLike {
   children?: RtNodeLike[];
 }
 
-/** The declared header names of a HeadersSubset<Required, Optional> runtype: class node -> 'headers' property ->
- *  one object prop per header name. A union is searched for a HeadersSubset member; undefined when there is none. */
+/** Header names of a HeadersSubset runtype, or of a union's first HeadersSubset member; undefined when none. */
 export function getHeaderNamesFromRunType(runType: RunType<unknown>): string[] | undefined {
   return headerNamesVisitor(runType as RtNodeLike);
 }

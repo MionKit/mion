@@ -15,7 +15,7 @@ import type {AnyTableRef, BuildTableFn, ColumnShortcuts, ReflectedNode, TableFro
 import {createRtTable} from './table.ts';
 import type {RunTypeKind, RunTypeKindValue} from '@mionjs/run-types';
 
-/** Every kind, local on purpose (no runtime @mionjs/run-types import here); typecheck pins it to RunTypeKind. */
+/** Local copy on purpose: no runtime @mionjs/run-types import here. */
 export const reflectedKinds = {
   never: 0,
   any: 1,
@@ -72,7 +72,7 @@ function fail(detail: string): never {
   throw new Error(`@mionjs/drizzle-orm tableFromType: ${detail}`);
 }
 
-/** The literal walk's front door: a node already on the path is a recursive type, which has no literal value. */
+/** A node already on the path is a recursive type, which has no literal value. */
 function literalValue(node: ReflectedNode, where: string, onPath: Set<ReflectedNode>): unknown {
   if (onPath.has(node)) fail(`${where}: a recursive type has no literal spelling`);
   onPath.add(node);
