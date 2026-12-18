@@ -502,3 +502,32 @@ getRunTypeId<SC>();
     }
   );
 });
+
+// The metadata strip belongs to `mion compile` alone: the bundler plugin keeps brands, even with target scriptc.
+describe('@mionjs/devtools / transform modes / no metadata strip', () => {
+  register('a branded source keeps its brands on both marker shapes, under target scriptc too', async () => {
+    const source = `import {getRunTypeId} from '@mionjs/run-types';
+import * as TF from '@mionjs/run-types/formats';
+type Account = {email: TF.Email; weight: number & {unit?: ['kg']}};
+const account: Account = {email: 'a@b.co', weight: 1};
+export const staticId = getRunTypeId<Account>();
+export const reflectId = getRunTypeId(account);
+`;
+    const client = new ResolverClient(BIN, BARE_CWD, '', {
+      serverMode: true,
+      emitMode: 'ts',
+      fixedTuples: true,
+      target: 'scriptc',
+    });
+    try {
+      await client.setSources({...MARKER_PACKAGE_OVERLAY, 'brand.ts': source});
+      const code = (await client.transform(['brand.ts'])).transformed['brand.ts'].code ?? '';
+      expect(code).toContain("type Account = {email: TF.Email; weight: number & {unit?: ['kg']}};");
+      const ids = [...code.matchAll(/getRunTypeId(?:<Account>)?\((?:undefined|account), (__rt_\w+)\)/g)].map((match) => match[1]);
+      expect(ids).toHaveLength(2);
+      expect(ids[0]).toBe(ids[1]);
+    } finally {
+      client.close();
+    }
+  });
+});

@@ -18,11 +18,6 @@ export const REALWORLD = {
     description:
       'A DTO whose id is a `TF.UUIDv4` and email a `TF.Email`, both serialising as their plain underlying string so the round-trip is symmetric on every strategy.',
     serializeNotes: 'Format brands are a validation-time constraint only — on the wire they are plain strings.',
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'scriptc cannot compile TypeFormat brand on record member in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
-    },
     mutateEncoder: () => {
       interface User {
         id: TF.UUIDv4;
@@ -89,11 +84,6 @@ export const REALWORLD = {
       '`placedAt` serialises to an ISO string and restores to a real `Date`.',
       'The uuid / email brands round-trip as plain strings through JSON.',
     ],
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'scriptc cannot compile TypeFormat brand on record member in JsonEncoderFn<T> (SC2009)',
-      version: '0.5.1',
-    },
     mutateEncoder: () => {
       interface Order {
         id: TF.UUIDv4;
@@ -197,11 +187,6 @@ export const REALWORLD = {
   // Value-first schema is 'not-supported' (a class is not an `RT.*` model), so id-integrity skips it.
   invoice_currency_and_date: {
     title: 'Class with a currency-format field + Date',
-    scriptc: {
-      skip: 'no-compile',
-      reason: 'scriptc rejects branded primitive on class parameter property (SC2008) and registered class instances',
-      version: '0.5.1',
-    },
     description:
       'A registered `Invoice` class carrying a `TF.Currency<{integer,min:0,max:65535}>` field and a Date. Reconstruction composes with the format families: the currency field is a plain number on the wire, the Date rides its ISO-string arm, and decode rebuilds a real Invoice.',
     serializeNotes: ['Class serializer keyed by type id. Value-first schema is not-supported (a class is not an `RT.*` model).'],

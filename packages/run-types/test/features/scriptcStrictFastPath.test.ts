@@ -74,10 +74,8 @@ const samplePlainUser: PlainUser = {
   nested: {role: 'admin', level: 3},
 };
 
-// Not TF.Lowercase, nor a format sharing its id: its mockSamples tuple breaks `.length` on Member[] in scriptc 0.5.1
-// (tuple-branded-string-members).
 interface Member {
-  handle: TF.String<{transform: {lowercase: true; trim: true}}>;
+  handle: TF.Lowercase;
   score: number;
 }
 
@@ -281,6 +279,48 @@ describe('scriptc strict typed fast path', () => {
     for (const bad of [badId, badDay]) {
       expect(validateStatic(bad)).toBe(false);
       expect(validateReflect(bad)).toBe(false);
+    }
+  });
+
+  // oxfmt-ignore
+  it('code typed with format brands, collection formats and user metadata encodes, decodes, parses and validates on static <T>() and reflection (val) forms', () => { // scriptc-allow SC6107
+    interface Account {
+      email: TF.Email;
+      backups: TF.Email[];
+      tags: TF.FormattedArray<TF.Lowercase[], {maxItems: 3}>;
+      roles: TF.FormattedSet<Set<string>, {minItems: 1}>;
+      limits: TF.FormattedMap<Map<string, number>, {maxItems: 2}>;
+      weight: number & {unit?: ['kg']};
+      joined: TF.Date<{min: '2020-01-01T00:00:00Z'}>;
+    }
+    const account: Account = {
+      email: 'ada@example.com',
+      backups: ['grace@example.com'],
+      tags: ['admin'],
+      roles: new Set(['owner']),
+      limits: new Map([['api', 10]]),
+      weight: 60,
+      joined: new Date('2026-05-01T12:00:00.000Z'),
+    };
+    const forms = [
+      [createValidateFn<Account>(undefined, {typedInput: true}), createJsonEncoderFn<Account>(), createJsonDecoderFn<Account>(), createJsonParseFn<Account>()],
+      [createValidateFn(account, {typedInput: true}), createJsonEncoderFn(account), createJsonDecoderFn(account), createJsonParseFn(account)],
+    ] as const;
+    expect(getRunTypeId<Account>()).toBe(getRunTypeId(account));
+    for (const [validate, encode, decode, parse] of forms) {
+      expect(validate(account)).toBe(true);
+      expect(validate({...account, email: 'not-an-email'})).toBe(false);
+      expect(validate({...account, tags: ['a', 'b', 'c', 'd']})).toBe(false);
+      expect(validate({...account, roles: new Set()})).toBe(false);
+      expect(validate({...account, joined: new Date('2019-01-01T00:00:00.000Z')})).toBe(false);
+      const json = encode(account)!;
+      const decoded = decode(json);
+      expect(decoded.email).toBe(account.email);
+      expect([...decoded.roles]).toEqual(['owner']);
+      expect(decoded.limits.get('api')).toBe(10);
+      expect(decoded.joined.getTime()).toBe(account.joined.getTime());
+      expect(parse(json).weight).toBe(60);
+      expect(() => parse(json.replace('ada@example.com', 'not-an-email'))).toThrow(PARSE_VALIDATION_ERROR_PREFIX);
     }
   });
 
