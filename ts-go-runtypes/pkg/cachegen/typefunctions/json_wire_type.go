@@ -65,60 +65,62 @@ func (g *CloneWireTypeGen) Meta(_ *typeprint.Walk, _ *reflection.RunType, base s
 	return base, nil
 }
 
-func (g *CloneWireTypeGen) Never(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "never", nil
-}
-
-func (g *CloneWireTypeGen) Any(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "any", nil
-}
-
-func (g *CloneWireTypeGen) Unknown(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "unknown", nil
-}
-
-func (g *CloneWireTypeGen) Void(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "null", nil
-}
-
-func (g *CloneWireTypeGen) Object(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "object", nil
-}
-
-func (g *CloneWireTypeGen) String(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "string", nil
-}
-
-func (g *CloneWireTypeGen) Number(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "number", nil
-}
-
-func (g *CloneWireTypeGen) Boolean(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "boolean", nil
-}
-
-func (g *CloneWireTypeGen) Symbol(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.nonData(n)
-}
-
-func (g *CloneWireTypeGen) BigInt(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "string", nil
-}
-
-func (g *CloneWireTypeGen) Null(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "null", nil
-}
-
-func (g *CloneWireTypeGen) Undefined(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "null", nil
-}
-
-func (g *CloneWireTypeGen) Regexp(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.nonData(n)
-}
-
-func (g *CloneWireTypeGen) Literal(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return wireLiteralText(n)
+// PrintVisitor spells n's kind as the clone encoder writes it.
+func (g *CloneWireTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	switch n.Kind {
+	case reflection.KindNever:
+		return "never", nil
+	case reflection.KindAny:
+		return "any", nil
+	case reflection.KindUnknown:
+		return "unknown", nil
+	case reflection.KindObject:
+		return "object", nil
+	case reflection.KindNumber:
+		return "number", nil
+	case reflection.KindBoolean:
+		return "boolean", nil
+	case reflection.KindString, reflection.KindBigInt:
+		return "string", nil
+	case reflection.KindVoid, reflection.KindNull, reflection.KindUndefined:
+		return "null", nil
+	case reflection.KindSymbol, reflection.KindRegexp, reflection.KindPromise, reflection.KindFunction:
+		return nonDataWire, nil
+	case reflection.KindLiteral:
+		return wireLiteralText(n)
+	case reflection.KindTemplateLiteral:
+		return typeprint.TemplateLiteral(n)
+	case reflection.KindProperty, reflection.KindPropertySignature:
+		return wirePropertyText(w, g.emit, n)
+	case reflection.KindClass:
+		return g.printClass(w, n)
+	case reflection.KindEnum:
+		return typeprint.EnumValues(n)
+	case reflection.KindUnion:
+		return g.printUnion(w, n)
+	case reflection.KindArray:
+		return wireArrayText(w, n)
+	case reflection.KindTuple:
+		// Keeps readonly: an encoder passes a tuple needing no change through as is.
+		return typeprint.TupleText(w, n, n.Readonly)
+	case reflection.KindTupleMember:
+		// Mirrors the encoder's fixed-length tuples: an optional slot may hold the absent marker.
+		// A tuple slot holding `undefined` is `null` on the wire, like an array item.
+		return wireTupleMemberText(w, g.emit, n)
+	case reflection.KindObjectLiteral:
+		// A lone string index is `Record<string, V>`; no structural brand, the encoder writes the base.
+		return typeprint.ObjectText(w, n, wireShapeFunc(w, g.emit))
+	case reflection.KindIndexSignature:
+		return typeprint.IndexSignatureText(w, n, false)
+	case reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
+		reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindInfer:
+		// A data shape drops its methods, and a method printed as a type refuses.
+		// The wire prints no function, so a parameter refuses.
+		// The serializer collapses the others before a printer sees them.
+		return "", typeprint.Unsupported(n)
+	}
+	panic("unreachable")
 }
 
 // wireLiteralText: a bigint literal travels as its digits in a string.
@@ -134,18 +136,6 @@ func wireLiteralText(n *reflection.RunType) (string, error) {
 		return schemadoc.QuoteSingle(strings.TrimSuffix(digits, "n")), nil
 	}
 	return typeprint.LiteralText(n)
-}
-
-func (g *CloneWireTypeGen) TemplateLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return typeprint.TemplateLiteral(n)
-}
-
-func (g *CloneWireTypeGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return typeprint.EnumValues(n)
-}
-
-func (g *CloneWireTypeGen) Array(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return wireArrayText(w, n)
 }
 
 func wireArrayText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -186,12 +176,8 @@ func keyMayBeMissing(child *reflection.RunType, ctx *EmitContext) bool {
 	return holdsUndefined(child, ctx)
 }
 
-func (g *CloneWireTypeGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.nonData(n)
-}
-
-// Class prints what the clone encoder writes: ISO strings for dates, URLs and temporals.
-func (g *CloneWireTypeGen) Class(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+// printClass prints what the clone encoder writes: ISO strings for dates, URLs and temporals.
+func (g *CloneWireTypeGen) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
 		return typeprint.ClassDataText(w, n, wireShapeFunc(w, g.emit))
 	}
@@ -237,8 +223,8 @@ func wireNativeClassText(w *typeprint.Walk, emit *EmitContext, n *reflection.Run
 	return typeprint.ClassText(w, n)
 }
 
-// Union prints each arm as the keyed flat layout writes it (wireUnionText).
-func (g *CloneWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+// printUnion prints each arm as the keyed flat layout writes it (wireUnionText).
+func (g *CloneWireTypeGen) printUnion(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	layout := wireUnionOf(n, g.emit, wireKeyed)
 	objects, err := wireObjectArmsText(w, g.emit, layout, func(member FlatObject) (string, error) {
 		return typeprint.Print(w, member.Resolved)
@@ -357,11 +343,6 @@ func wireMergedKeyMayBeMissing(emit *EmitContext, prop FlatMergedProp) bool {
 	return false
 }
 
-// ObjectLiteral: a lone string index is `Record<string, V>`; no structural brand, the encoder writes the base.
-func (g *CloneWireTypeGen) ObjectLiteral(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return typeprint.ObjectText(w, n, wireShapeFunc(w, g.emit))
-}
-
 // wireShapeFunc keeps what a keyed encoder writes: no readonly, every key a string that reads every index's value.
 func wireShapeFunc(w *typeprint.Walk, emit *EmitContext) typeprint.ShapeFunc {
 	drop := func(member *reflection.RunType) bool { return isNonWireMember(w, emit, member) }
@@ -392,14 +373,6 @@ func valueAbsent(member *reflection.RunType, emit *EmitContext) bool {
 	return value != nil && wireShapeOf(value, emit) == wireAbsent
 }
 
-func (g *CloneWireTypeGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return wirePropertyText(w, g.emit, n)
-}
-
-func (g *CloneWireTypeGen) PropertySignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return wirePropertyText(w, g.emit, n)
-}
-
 // wirePropertyText: a required key that can hold `undefined` is optional on the wire, as JSON drops it.
 func wirePropertyText(w *typeprint.Walk, emit *EmitContext, n *reflection.RunType) (string, error) {
 	if n.Optional || !keyMayBeMissing(n.Child, emit) {
@@ -408,34 +381,6 @@ func wirePropertyText(w *typeprint.Walk, emit *EmitContext, n *reflection.RunTyp
 	optional := *n
 	optional.Optional = true
 	return typeprint.DataPropertyText(w, &optional, false)
-}
-
-// Method: a data shape drops its methods, and a method printed as a type refuses.
-func (g *CloneWireTypeGen) Method(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return "", typeprint.Unsupported(n)
-}
-
-func (g *CloneWireTypeGen) MethodSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return "", typeprint.Unsupported(n)
-}
-
-func (g *CloneWireTypeGen) CallSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return "", typeprint.Unsupported(n)
-}
-
-func (g *CloneWireTypeGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return typeprint.IndexSignatureText(w, n, false)
-}
-
-// Tuple keeps readonly: an encoder passes a tuple needing no change through as is.
-func (g *CloneWireTypeGen) Tuple(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return typeprint.TupleText(w, n, n.Readonly)
-}
-
-// TupleMember mirrors the encoder's fixed-length tuples: an optional slot may hold the absent marker.
-// A tuple slot holding `undefined` is `null` on the wire, like an array item.
-func (g *CloneWireTypeGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return wireTupleMemberText(w, g.emit, n)
 }
 
 func wireTupleMemberText(w *typeprint.Walk, emit *EmitContext, n *reflection.RunType) (string, error) {
@@ -460,92 +405,6 @@ func wireTupleMemberText(w *typeprint.Walk, emit *EmitContext, n *reflection.Run
 	return inner.bare, nil
 }
 
-func (g *CloneWireTypeGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.nonData(n)
-}
-
-// Parameter: the wire prints no function, so a parameter refuses.
-func (g *CloneWireTypeGen) Parameter(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return "", typeprint.Unsupported(n)
-}
-
 // nonDataWire is the wire of a non-data node no encoder writes (a non-data member is left out of its object): its
 // function always throws. `null`, the same on every target, until scriptc compiles `never[]` (SC2009); then `never`.
 const nonDataWire = "null"
-
-func (g *CloneWireTypeGen) nonData(*reflection.RunType) (string, error) {
-	return nonDataWire, nil
-}
-
-// PrintVisitor spells n's kind: one switch over every kind.
-func (g *CloneWireTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	switch n.Kind {
-	case reflection.KindNever:
-		return g.Never(w, n)
-	case reflection.KindAny:
-		return g.Any(w, n)
-	case reflection.KindUnknown:
-		return g.Unknown(w, n)
-	case reflection.KindVoid:
-		return g.Void(w, n)
-	case reflection.KindObject:
-		return g.Object(w, n)
-	case reflection.KindString:
-		return g.String(w, n)
-	case reflection.KindNumber:
-		return g.Number(w, n)
-	case reflection.KindBoolean:
-		return g.Boolean(w, n)
-	case reflection.KindSymbol:
-		return g.Symbol(w, n)
-	case reflection.KindBigInt:
-		return g.BigInt(w, n)
-	case reflection.KindNull:
-		return g.Null(w, n)
-	case reflection.KindUndefined:
-		return g.Undefined(w, n)
-	case reflection.KindRegexp:
-		return g.Regexp(w, n)
-	case reflection.KindLiteral:
-		return g.Literal(w, n)
-	case reflection.KindTemplateLiteral:
-		return g.TemplateLiteral(w, n)
-	case reflection.KindProperty:
-		return g.Property(w, n)
-	case reflection.KindMethod:
-		return g.Method(w, n)
-	case reflection.KindFunction:
-		return g.Function(w, n)
-	case reflection.KindParameter:
-		return g.Parameter(w, n)
-	case reflection.KindPromise:
-		return g.Promise(w, n)
-	case reflection.KindClass:
-		return g.Class(w, n)
-	case reflection.KindEnum:
-		return g.Enum(w, n)
-	case reflection.KindUnion:
-		return g.Union(w, n)
-	case reflection.KindArray:
-		return g.Array(w, n)
-	case reflection.KindTuple:
-		return g.Tuple(w, n)
-	case reflection.KindTupleMember:
-		return g.TupleMember(w, n)
-	case reflection.KindObjectLiteral:
-		return g.ObjectLiteral(w, n)
-	case reflection.KindIndexSignature:
-		return g.IndexSignature(w, n)
-	case reflection.KindPropertySignature:
-		return g.PropertySignature(w, n)
-	case reflection.KindMethodSignature:
-		return g.MethodSignature(w, n)
-	case reflection.KindCallSignature:
-		return g.CallSignature(w, n)
-	case reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindEnumMember,
-		reflection.KindRest, reflection.KindInfer:
-		// The serializer collapses these before a printer sees them.
-		return "", typeprint.Unsupported(n)
-	}
-	panic("unreachable")
-}
