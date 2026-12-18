@@ -1072,8 +1072,7 @@ func (graph *drizzleGraph) member(node *reflection.RunType, suffix string) *refl
 	return nil
 }
 
-// literalText spells a literal type as a value. Under entry it adds the table-extras spellings:
-// {col} → t.<key>, {table, col} → tableRef(<const>, '<key>').
+// literalText spells a literal type as a value; under entry also {col} → t.<key>, {table, col} → tableRef(<const>, '<key>').
 func (graph *drizzleGraph) literalText(node *reflection.RunType, where string) (string, *Diagnostic) {
 	node = graph.deref(node)
 	if node == nil && graph.entry {
