@@ -4,7 +4,7 @@
 // factory is an unknown-keys-object-union alwaysThrow). It only sees values that passed `validate<T>`, so a crash is a signal.
 
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {FUNCTION_LIKE_KINDS, isOpaqueValueType} from '../core/runTypeNodes.ts';
 
 const kind = RunTypeKind;
@@ -78,7 +78,7 @@ function resolve(node: RunType, table: RefTable): RunType {
 
 function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknown {
   const node = resolve(rawNode, table);
-  const k = node.kind as number;
+  const k = node.kind as RunTypeKindValue;
   switch (k) {
     case kind.objectLiteral:
     case kind.intersection:
@@ -131,8 +131,36 @@ function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknow
     // Immutable kinds (primitives, enums, literals, template literals,
     // bigint, null/undefined/void/never) and opaque kinds (any/unknown/bare
     // object, symbol, function kinds, promise) — shared by reference.
-    default:
+    case kind.never:
+    case kind.any:
+    case kind.unknown:
+    case kind.void:
+    case kind.object:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.method:
+    case kind.function:
+    case kind.promise:
+    case kind.typeParameter:
+    case kind.enum:
+    case kind.enumMember:
+    case kind.rest:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+    case kind.ref:
       return value;
+    default: {
+      k satisfies never;
+      return value;
+    }
   }
 }
 
@@ -261,7 +289,55 @@ function cloneTuple(node: RunType, value: unknown[], table: RefTable): unknown[]
  *  marks rest via `flags: ['rest']` with `child` = the element type; a
  *  rest-node wrapper (`child.kind === rest`) is handled defensively. **/
 function restElementType(member: RunType, table: RefTable): RunType | null {
-  if ((member.kind as number) === kind.rest) return member.child ? resolve(member.child, table) : null;
+  const k = member.kind as RunTypeKindValue;
+  switch (k) {
+    case kind.rest:
+      return member.child ? resolve(member.child, table) : null;
+    case kind.never:
+    case kind.any:
+    case kind.unknown:
+    case kind.void:
+    case kind.object:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.regexp:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.property:
+    case kind.method:
+    case kind.function:
+    case kind.parameter:
+    case kind.promise:
+    case kind.class:
+    case kind.typeParameter:
+    case kind.enum:
+    case kind.union:
+    case kind.intersection:
+    case kind.array:
+    case kind.tuple:
+    case kind.tupleMember:
+    case kind.enumMember:
+    case kind.objectLiteral:
+    case kind.indexSignature:
+    case kind.propertySignature:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+    case kind.ref:
+      return restCarrierElementType(member, table);
+    default: {
+      k satisfies never;
+      return restCarrierElementType(member, table);
+    }
+  }
+}
+
+function restCarrierElementType(member: RunType, table: RefTable): RunType | null {
   const child = member.child ? resolve(member.child, table) : undefined;
   if (child && (child.kind as number) === kind.rest) return child.child ? resolve(child.child, table) : null;
   if (Array.isArray(member.flags) && (member.flags as string[]).includes('rest')) return child ?? null;
