@@ -71,6 +71,29 @@ exists.
   - Another way: for example, treat `childPositionVisitor` as a child enumerator (not a walk) and put
     `computeEdges` behind the front door; or show `jsonKindsVisitor` needs no guard and only a shared resolve step.
 
+## Todo check (against `3d1b064`)
+
+- Since the todo: part 4 lifted the eager walk (`763fa73`, `ee83fdc`), part 2 listed every kind in the one-node
+  helpers (`c4a1ac4`). `CheckWalk` and its 13 callers match the Context above.
+- Lines now: `jsonKindsVisitor` `tf/wire_model.go:148`, fixpoint `tf/union_flat_layout.go:135-160`,
+  `leadsToCircular` `tf/circular_skeleton.go:256`, `selfLandsInEagerTupleSlot` `convert/print.go:530` (front door
+  `eagerTupleWalk.visit` `:541`).
+- Part 6's todo hands a fifth own-guard walk here, `recordAliasWouldCycle` (`typeprint/shape.go:209`).
+- Probe (throwaway counters, every Go test plus both corpus compiles): no old guard of the four walks ever fires,
+  no ID-less node reaches them, `jsonKindsVisitor` never unwraps a member twice. Every cycle holds an `IsCircular`
+  node, which `baseShapeKey` refuses and `computeEdges` stops at before their guards.
+
+## Owner decisions (plan review, 2026-12-18)
+
+- Option A: `CheckWalk` unchanged. `baseShapeKey`, the eager tuple walk (one `CheckWalk` per side of a tuple slot)
+  and the circular skeleton edges move onto it. `jsonKindsVisitor` is the named exception: no guard; recursion ends
+  in `unionKindsInProgress`.
+- The ID key for `baseShapeKey` and "an ID-less node is never guarded" for the eager walk each land in their own
+  commit with a hand-built-graph test.
+- `recordAliasWouldCycle`: part 6 builds it straight onto `CheckWalk[bool]`.
+- `valueWalk.value` and `nonDataWalk.visitChildren` stay off `CheckWalk`: `value` decides from its cycle hits
+  whether a verdict may be memoized, `visitChildren` memoizes by `(id, level)` and builds paths.
+
 ## Direction
 
 - Re-read the four walks and `CheckWalk` as merged. For each, list what its own door does that `CheckWalk` does
