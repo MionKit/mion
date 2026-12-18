@@ -188,7 +188,7 @@ func (r *docRenderer) expr(node *reflection.RunType) string {
 	if len(node.TypeMeta) > 0 {
 		return r.metaText(node)
 	}
-	return r.exprCore(node)
+	return r.docVisitor(node)
 }
 
 // metaText renders a metadata intersection as the tsMeta keyword: the printer's spelling, no portable gate.
@@ -196,7 +196,7 @@ func (r *docRenderer) metaText(node *reflection.RunType) string {
 	baseNode := *node
 	baseNode.TypeMeta = nil
 	baseNode.ID = ""
-	baseText := r.exprCore(&baseNode)
+	baseText := r.docVisitor(&baseNode)
 	metaTexts := make([]string, 0, len(node.TypeMeta))
 	for _, metaRef := range node.TypeMeta {
 		meta := r.resolve(metaRef)
@@ -208,7 +208,7 @@ func (r *docRenderer) metaText(node *reflection.RunType) string {
 	return fmt.Sprintf("{tsMeta: {base: %s, meta: [%s]}}", baseText, strings.Join(metaTexts, ", "))
 }
 
-func (r *docRenderer) exprCore(node *reflection.RunType) string {
+func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	if annotation := node.FormatAnnotation; annotation != nil && !IsStructuralAnnotation(annotation) {
 		family, _, known := LeafFormat(annotation)
 		if !known {
