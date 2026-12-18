@@ -13,7 +13,7 @@ import {isColModName} from './columns.ts';
 import {RtColumnRecorder, RtEntryRecorder, sql} from './recorder.ts';
 import type {AnyTableRef, BuildTableFn, ColumnShortcuts, ReflectedNode, TableFromTypeOptions} from './types.ts';
 import {createRtTable} from './table.ts';
-import type {RunTypeKind} from '@mionjs/run-types';
+import type {RunTypeKind, RunTypeKindValue} from '@mionjs/run-types';
 
 /** Every kind, local on purpose (no runtime @mionjs/run-types import here); typecheck pins it to RunTypeKind. */
 export const reflectedKinds = {
@@ -55,7 +55,6 @@ export const reflectedKinds = {
   callSignature: 35,
   ref: -1,
 } as const satisfies typeof RunTypeKind;
-type ReflectedKind = (typeof reflectedKinds)[keyof typeof reflectedKinds];
 const KIND_LITERAL = reflectedKinds.literal;
 const KIND_TUPLE = reflectedKinds.tuple;
 const runtimeModMethods = new Set(['$default', '$defaultFn', '$onUpdate', '$onUpdateFn']);
@@ -83,7 +82,7 @@ function literalValue(node: ReflectedNode, where: string, onPath: Set<ReflectedN
 }
 
 function literalValueVisitor(node: ReflectedNode, where: string, onPath: Set<ReflectedNode>): unknown {
-  const kind = node.kind as ReflectedKind;
+  const kind = node.kind as RunTypeKindValue;
   switch (kind) {
     case reflectedKinds.literal:
       return node.literal;

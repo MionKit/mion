@@ -207,14 +207,14 @@ describe('buildRtTableFromGraph', () => {
 
   // The runtime graph shares one node per type, so a recursive type is a reference cycle.
   const recursiveTuple = () => {
-    const r = tuple(lit(1), lit(0));
-    r.children![1].child = r; // R = readonly [1, R]
-    return r;
+    const selfTuple = tuple(lit(1), lit(0));
+    selfTuple.children![1].child = selfTuple; // R = readonly [1, R]
+    return selfTuple;
   };
   const recursiveObject = () => {
-    const o = obj({a: lit(0)});
-    o.children![0].child = o; // O = {a: O}
-    return o;
+    const selfObject = obj({a: lit(0)});
+    selfObject.children![0].child = selfObject; // O = {a: O}
+    return selfObject;
   };
   const withEntryArgs = (args: ReflectedNode) => {
     const graph = tableNode('t', {c: colNode('integer')});
@@ -236,9 +236,9 @@ describe('buildRtTableFromGraph', () => {
 
   it('builds a non-recursive literal used twice as siblings', () => {
     const fake = makeFake();
-    const p = tuple(lit(1), lit(2)); // one shared P node: [P, P]
+    const shared = tuple(lit(1), lit(2)); // one shared P node: [P, P]
     materializeRtTable(
-      buildRtTableFromGraph(tableNode('t', {c: colNode('uuid', {default: tuple(tuple(p, p))})}), fake.buildTable),
+      buildRtTableFromGraph(tableNode('t', {c: colNode('uuid', {default: tuple(tuple(shared, shared))})}), fake.buildTable),
       fake.context
     );
     expect(fake.calls[1]).toEqual([
