@@ -176,13 +176,13 @@ function mockSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunTy
   // The array case pre-shapes its draws (length clamp, unique-aware fill), so this guard mostly polices tuple /
   // record / bare-object bases where the annotation landed on a non-array node.
   const structural = isStructuralFormat(runType.formatAnnotation) ? runType.formatAnnotation : undefined;
-  if (!structural) return mockKindSwitch(runType, options, stack);
+  if (!structural) return mockVisitor(runType, options, stack);
   for (let attempt = 0; attempt < STRUCTURAL_MOCK_ATTEMPTS; attempt++) {
     // Back half of the attempts shrinks collection draws: short and empty arrays dodge contains / minItems
     // constraints long random arrays keep failing, turning a ~1e-4 exhaustion flake into never.
     const attemptOptions: ResolvedMockOptions =
       attempt < STRUCTURAL_MOCK_ATTEMPTS / 2 ? options : {...options, mock: shortArrays(options.mock, attempt % 3)};
-    const candidate = mockKindSwitch(runType, attemptOptions, stack);
+    const candidate = mockVisitor(runType, attemptOptions, stack);
     if (!structuralFormatAccepts(candidate, structural)) continue;
     return candidate;
   }
@@ -198,7 +198,7 @@ function shortArrays(mock: MockOptions, length: number): MockOptions {
 }
 
 /** Per-kind dispatch; new kinds land here, NOT in helper files, so the whole switch lives in one place. **/
-function mockKindSwitch(runType: RunType, options: ResolvedMockOptions, stack: RunType[]): unknown {
+function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunType[]): unknown {
   const mOps = options.mock;
   // The generation's shared random source, threaded on the options bag; it falls back to the shared native
   // instance for a mock path that bypassed createMockDataFn (e.g. a test calling mockRunType directly).
