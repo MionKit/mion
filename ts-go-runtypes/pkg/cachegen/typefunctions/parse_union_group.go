@@ -39,58 +39,55 @@ func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // Wire-shape key without format, contains, or propNames; compact non-root objects keep positional slot order.
 func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool) (string, bool) {
-	return baseShapeKeyVisitor(rt, ctx, compactMode, isRoot, map[string]bool{})
+	walk := &baseShapeWalk{ctx: ctx, compactMode: compactMode}
+	if isRoot {
+		walk.root = ctx.ResolveRef(rt)
+	}
+	walk.check = reflection.CheckWalk[string]{Resolve: ctx.ResolveRef, Visitor: walk.baseShapeKeyVisitor, Known: walk.refused}
+	key := walk.check.Visit(rt)
+	return key, key != ""
 }
 
-// baseShapeKeyVisitor keeps its own path guard, keyed by ID like CheckWalk's: it carries isRoot per call.
-func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[string]bool) (string, bool) {
-	if rt == nil {
-		return "", false
-	}
-	if rt.Kind == reflection.KindRef {
-		rt = ctx.ResolveRef(rt)
-		if rt == nil {
-			return "", false
-		}
-	}
-	if rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(ctx)) != "" || len(rt.PatternProps) > 0 {
-		return "", false
-	}
-	if rt.ID != "" {
-		if visited[rt.ID] {
-			return "", false
-		}
-		visited[rt.ID] = true
-		defer delete(visited, rt.ID)
-	}
+// baseShapeWalk answers "" for a shape that cannot be grouped: every groupable key is non-empty.
+type baseShapeWalk struct {
+	ctx         *EmitContext
+	compactMode bool
+	root        *reflection.RunType // set only for a root key; no descendant equals it, a cycle being refused
+	check       reflection.CheckWalk[string]
+}
 
+func (walk *baseShapeWalk) refused(rt *reflection.RunType) (string, bool) {
+	return "", rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(walk.ctx)) != "" || len(rt.PatternProps) > 0
+}
+
+func (walk *baseShapeWalk) baseShapeKeyVisitor(rt *reflection.RunType) string {
 	switch rt.Kind {
 	case reflection.KindAny:
 		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-			return "", false
+			return ""
 		}
-		return "any", true
+		return "any"
 	case reflection.KindUnknown:
 		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
-			return "", false
+			return ""
 		}
-		return "unknown", true
+		return "unknown"
 	case reflection.KindVoid:
-		return "void", true
+		return "void"
 	case reflection.KindObject:
-		return "object", true
+		return "object"
 	case reflection.KindString:
-		return "string", true
+		return "string"
 	case reflection.KindNumber:
-		return "number", true
+		return "number"
 	case reflection.KindBoolean:
-		return "boolean", true
+		return "boolean"
 	case reflection.KindBigInt:
-		return "bigint", true
+		return "bigint"
 	case reflection.KindNull:
-		return "null", true
+		return "null"
 	case reflection.KindUndefined:
-		return "undefined", true
+		return "undefined"
 	case reflection.KindLiteral:
 		return baseShapeKeyLiteral(rt)
 	case reflection.KindTemplateLiteral:
@@ -98,15 +95,15 @@ func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, 
 	case reflection.KindEnum:
 		return baseShapeKeyEnum(rt)
 	case reflection.KindClass:
-		return baseShapeKeyClass(rt, ctx, compactMode, isRoot, visited)
+		return walk.baseShapeKeyClass(rt)
 	case reflection.KindObjectLiteral:
-		return baseShapeKeyObject(rt, ctx, compactMode, isRoot, visited)
+		return walk.baseShapeKeyObject(rt)
 	case reflection.KindArray:
-		return baseShapeKeyArray(rt, ctx, compactMode, visited)
+		return walk.baseShapeKeyArray(rt)
 	case reflection.KindTuple:
-		return baseShapeKeyTuple(rt, ctx, compactMode, visited)
+		return walk.baseShapeKeyTuple(rt)
 	case reflection.KindUnion:
-		return baseShapeKeyUnion(rt, ctx)
+		return baseShapeKeyUnion(rt, walk.ctx)
 	case reflection.KindNever,
 		reflection.KindSymbol,
 		reflection.KindRegexp,
@@ -125,98 +122,99 @@ func baseShapeKeyVisitor(rt *reflection.RunType, ctx *EmitContext, compactMode, 
 		reflection.KindMethodSignature,
 		reflection.KindInfer,
 		reflection.KindCallSignature:
-		return "", false
+		return ""
 	}
 	panic("unreachable")
 }
 
-func baseShapeKeyLiteral(rt *reflection.RunType) (string, bool) {
+func baseShapeKeyLiteral(rt *reflection.RunType) string {
 	switch literalFlavour(rt) {
 	case litSymbol:
-		return "", false
+		return ""
 	case litBigInt:
 		decimal, ok := rt.Literal.(string)
 		if !ok || !IsDecimalInteger(decimal) {
-			return "", false
+			return ""
 		}
-		return "litBig:" + decimal, true
+		return "litBig:" + decimal
 	default:
 		lit, err := jsLiteralFromAny(rt.Literal)
 		if err != nil {
-			return "", false
+			return ""
 		}
-		return "lit:" + lit, true
+		return "lit:" + lit
 	}
 }
 
-func baseShapeKeyTemplateLiteral(rt *reflection.RunType) (string, bool) {
+func baseShapeKeyTemplateLiteral(rt *reflection.RunType) string {
 	if regex, ok := buildTemplateLiteralRegex(rt); ok {
-		return "tl:" + regex, true
+		return "tl:" + regex
 	}
-	return "tl:*", true
+	return "tl:*"
 }
 
-func baseShapeKeyEnum(rt *reflection.RunType) (string, bool) {
+func baseShapeKeyEnum(rt *reflection.RunType) string {
 	if len(rt.Values) == 0 {
-		return "", false
+		return ""
 	}
 	parts := make([]string, 0, len(rt.Values))
 	for _, item := range rt.Values {
 		lit, err := jsLiteralFromAny(item)
 		if err != nil {
-			return "", false
+			return ""
 		}
 		parts = append(parts, lit)
 	}
-	return "enum(" + strings.Join(parts, ",") + ")", true
+	return "enum(" + strings.Join(parts, ",") + ")"
 }
 
-func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[string]bool) (string, bool) {
+func (walk *baseShapeWalk) baseShapeKeyClass(rt *reflection.RunType) string {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-		return "temporal:" + info.Builtin, true
+		return "temporal:" + info.Builtin
 	}
 	switch rt.SubKind {
 	case reflection.SubKindDate:
-		return "date", true
+		return "date"
 	case reflection.SubKindUrl:
-		return "url", true
+		return "url"
 	case reflection.SubKindSet:
-		itemKey, ok := baseShapeKeyVisitor(setItemType(rt, ctx), ctx, compactMode, false, visited)
-		if !ok {
-			return "", false
+		itemKey := walk.check.Visit(setItemType(rt, walk.ctx))
+		if itemKey == "" {
+			return ""
 		}
-		return "set(" + itemKey + ")", true
+		return "set(" + itemKey + ")"
 	case reflection.SubKindMap:
-		keyType, valType := mapKeyValueTypes(rt, ctx)
-		keyKey, ok := baseShapeKeyVisitor(keyType, ctx, compactMode, false, visited)
-		if !ok {
-			return "", false
+		keyType, valType := mapKeyValueTypes(rt, walk.ctx)
+		keyKey := walk.check.Visit(keyType)
+		if keyKey == "" {
+			return ""
 		}
-		valKey, ok := baseShapeKeyVisitor(valType, ctx, compactMode, false, visited)
-		if !ok {
-			return "", false
+		valKey := walk.check.Visit(valType)
+		if valKey == "" {
+			return ""
 		}
-		return "map(" + keyKey + "," + valKey + ")", true
+		return "map(" + keyKey + "," + valKey + ")"
 	case reflection.SubKindNone:
 		if userClassName(rt) != "" {
-			return "", false
+			return ""
 		}
-		return baseShapeKeyObject(rt, ctx, compactMode, isRoot, visited)
+		return walk.baseShapeKeyObject(rt)
 	default:
-		return "", false
+		return ""
 	}
 }
 
-func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[string]bool) (string, bool) {
-	if isCallableValue(rt, ctx) || len(rt.PatternProps) > 0 || objectHasIndexSignature(rt, ctx) || (compactMode && wireCompactKeyed(rt, ctx)) {
-		return "", false
+func (walk *baseShapeWalk) baseShapeKeyObject(rt *reflection.RunType) string {
+	ctx := walk.ctx
+	if isCallableValue(rt, ctx) || len(rt.PatternProps) > 0 || objectHasIndexSignature(rt, ctx) || (walk.compactMode && wireCompactKeyed(rt, ctx)) {
+		return ""
 	}
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	parts := make([]string, 0, len(slots))
 	for _, slot := range slots {
-		childKey, ok := baseShapeKeyVisitor(slot.childRef, ctx, compactMode, false, visited)
-		if !ok {
-			return "", false
+		childKey := walk.check.Visit(slot.childRef)
+		if childKey == "" {
+			return ""
 		}
 		opt := "r"
 		if slot.optional {
@@ -227,24 +225,25 @@ func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, i
 		}
 		parts = append(parts, strconv.Quote(slot.name)+":"+opt+":"+childKey)
 	}
-	if !compactMode || isRoot {
+	if !walk.compactMode || rt == walk.root {
 		sort.Strings(parts)
 	}
-	return "obj{" + strings.Join(parts, ",") + "}", true
+	return "obj{" + strings.Join(parts, ",") + "}"
 }
 
-func baseShapeKeyArray(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[string]bool) (string, bool) {
+func (walk *baseShapeWalk) baseShapeKeyArray(rt *reflection.RunType) string {
 	if rt.Child == nil {
-		return "", false
+		return ""
 	}
-	childKey, ok := baseShapeKeyVisitor(rt.Child, ctx, compactMode, false, visited)
-	if !ok {
-		return "", false
+	childKey := walk.check.Visit(rt.Child)
+	if childKey == "" {
+		return ""
 	}
-	return "arr(" + childKey + ")", true
+	return "arr(" + childKey + ")"
 }
 
-func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[string]bool) (string, bool) {
+func (walk *baseShapeWalk) baseShapeKeyTuple(rt *reflection.RunType) string {
+	ctx := walk.ctx
 	members := tupleMembers(rt, ctx)
 	parts := make([]string, 0, len(members))
 	for _, member := range members {
@@ -260,21 +259,20 @@ func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, compactMode boo
 			if ctx.ResolveRef(member.Child) == nil {
 				childKey = "undef"
 			} else {
-				var ok bool
-				childKey, ok = baseShapeKeyVisitor(member.Child, ctx, compactMode, false, visited)
-				if !ok {
-					return "", false
+				childKey = walk.check.Visit(member.Child)
+				if childKey == "" {
+					return ""
 				}
 			}
 		}
 		parts = append(parts, positionStr(member)+":"+flags+":"+childKey)
 	}
-	return "tup(" + strings.Join(parts, ",") + ")", true
+	return "tup(" + strings.Join(parts, ",") + ")"
 }
 
-func baseShapeKeyUnion(rt *reflection.RunType, ctx *EmitContext) (string, bool) {
+func baseShapeKeyUnion(rt *reflection.RunType, ctx *EmitContext) string {
 	if rt.ID == "" {
-		return "", false
+		return ""
 	}
 	var refTable map[string]*reflection.RunType
 	if ctx != nil && ctx.walker != nil {
@@ -291,9 +289,9 @@ func baseShapeKeyUnion(rt *reflection.RunType, ctx *EmitContext) (string, bool) 
 		return reflection.WalkContinue
 	})
 	if blocked {
-		return "", false
+		return ""
 	}
-	return "union:" + rt.ID, true
+	return "union:" + rt.ID
 }
 
 func compileParseBaseChild(strategy parseStrategy) parseChildCompiler {
