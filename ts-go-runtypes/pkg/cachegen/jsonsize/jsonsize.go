@@ -67,7 +67,7 @@ type Result struct {
 // kind and of the slots that reach the wire, so each arm reads exactly those and every other slot
 // (Parameters, Return, TypeMeta, the union discriminators, Extends / Implements) is deliberately
 // not sized. TestMaxBytes_VisitsEveryWireSlot guards a forgotten slot, pinning that on a bounded
-// graph the walk reaches every node WalkGraph reaches; a kind with no arm is never claimed bounded.
+// graph the walk reaches every node WalkGraph reaches; a kind with no JSON size rule answers unbounded.
 // fixedTuples sizes every tuple at full length, the rest as one array in the last slot (the fixed-length tuple wire).
 func MaxBytes(rt *reflection.RunType, refTable map[string]*reflection.RunType, fixedTuples bool) Result {
 	walker := newWalker(refTable)
@@ -172,9 +172,11 @@ func (w *walker) jsonSizeVisitor(rt *reflection.RunType, path string, depth int)
 		return unbounded(path, "any / unknown / object has no shape")
 	case reflection.KindRegexp:
 		return unbounded(path, "a RegExp source has no length bound")
-	default:
+	case reflection.KindTypeParameter, reflection.KindRest, reflection.KindIndexSignature, reflection.KindInfer,
+		reflection.KindCallSignature:
 		return unbounded(path, "kind "+strconv.Itoa(int(rt.Kind))+" has no JSON size rule")
 	}
+	panic("unreachable")
 }
 
 // stringBytes: quotes + the escaped worst case per unit, bounded only by a
