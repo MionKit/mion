@@ -50,7 +50,7 @@ the **seed** that produced it, so it replays byte-for-byte (see
 ```
 test/fuzz/
 ├── vitest.fuzz-unit.config.ts   # standalone config for *.unit.test.ts (no Go binary)
-├── core/                        # shared: deterministic RNG + random-type generator + crash guard
+├── core/                        # shared: deterministic RNG + random-type generator + crash guard + RunType node helpers
 ├── value/                       # fix the type, fuzz the VALUE           (O1–O7, O18–O25)
 ├── roundtrip/                   # one type, every codec strategy must agree (RT-*)
 ├── type/                        # fuzz the TYPE itself                    (TR1–TR4 + O*)

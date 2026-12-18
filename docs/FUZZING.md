@@ -2,7 +2,7 @@
 
 Autonomous, reproducible fuzzing of the runtime validation and JSON round trip
 functions. The harness reuses the reflection graph the library already builds:
-because every `RunType` is walkable at runtime, the same giant-switch design as
+because every `RunType` is walkable at runtime, the same visitor (giant switch) design as
 the mock walker drives both _valid_ and _invalid_ data generation, and a small
 oracle layer decides when a function misbehaves.
 
@@ -25,10 +25,11 @@ All under [`packages/run-types/test/fuzz/`](../packages/run-types/test/fuzz/):
 | File | Role |
 | ---- | ---- |
 | `core/seededRng.ts` | Deterministic PRNG (`mulberry32`) + `withSeededRandom(seed, fn)` — scopes a seeded `Math.random` so a whole run replays from one number. |
-| `core/typeGen.ts` | The THIRD giant switch — a seeded generator of random types across the WIDEST space (classes, functions, symbols, index sigs, labeled tuples, native builtins, intersections, circular interfaces, any/unknown/never/void, format leaves) + named decls + a renderer to `.ts`. |
+| `core/typeGen.ts` | The third generator (after the mock and invalid-value visitors): a seeded generator of random types across the WIDEST space (classes, functions, symbols, index sigs, labeled tuples, native builtins, intersections, circular interfaces, any/unknown/never/void, format leaves) + named decls + a renderer to `.ts`. |
 | `core/runTypeGen.ts` | Seeded generator of `RunType` graphs directly, for the offline lanes that need a schema without compiling a type. |
+| `core/runTypeNodes.ts` | RunType node helpers the oracles share: `unwrap`, `isRestMember`, `isOpaqueValueType`, `hasIndexSignature`, `FUNCTION_LIKE_KINDS`. |
 | `core/soakBudget.ts` | `laneBudget` (a lane's round count or soak wall clock), the soak clock that never starts an iteration the remaining budget cannot pay for, and each budgeted test's vitest timeout. |
-| `value/invalidValue.ts` | The metamorphic **giant switch** — the inverse of `mockType.ts`. Per-kind wrong-value generation + the tandem tree walk that corrupts one provably-invalid position. |
+| `value/invalidValue.ts` | The metamorphic visitor, `invalidValueVisitor`: the inverse of `mockType.ts`. Per-kind wrong-value generation + the tandem tree walk that corrupts one provably-invalid position. |
 | `value/shapeValue.ts` | Type→value: a conforming value for the serialisable subset, a strict `valueOracleSafe` gate, and a sound one-position corruption (mirrors invalidValue.ts's contract). |
 | `value/fuzzOracle.ts` | The value oracle layer: the `FuzzTarget` shape and the O1–O7 / O12 checks. (The TR1–TR4 resolver/emit checks live in `type/typeFuzzRunner.ts`; this file only declares their ids.) |
 | `value/fuzzRunner.ts` | The Phase-1 driver: `runFuzz` (fixed iterations) and `runFuzzForDuration` (autonomous soak). Type-blind junk generator. |
@@ -61,9 +62,9 @@ from its `seed`.
 3. **Junk** — `randomJunk()`. Type-blind random values (bounded depth, acyclic).
    Validity is unknown, so only the robustness/consistency oracles apply.
 
-### The giant switch (`invalidForKind`)
+### The invalid-value visitor (`invalidValueVisitor`)
 
-Mirrors `mockSwitch` in `mockType.ts`: one `case` per `RunTypeKind`. What counts
+Mirrors `mockVisitor` in `mockType.ts`: one `case` per `RunTypeKind`. What counts
 as "wrong" depends entirely on the node, so each case returns a value of a
 **disjoint** type (a `'123'` string for `number` probes loose coercion) plus a
 `proven` flag.
@@ -318,13 +319,13 @@ spec, which is work still owed rather than a parking space.
 ## Phase 2 — random TypeScript type generation (implemented)
 
 Phase 1 fuzzes _values_ against a fixed set of types. Phase 2 fuzzes the _types_
-themselves: it generates random but valid TypeScript source (the THIRD giant
-switch — type declarations + `createX<T>()` call sites), runs the whole pipeline
+themselves: it generates random but valid TypeScript source (the third generator,
+after the mock and invalid-value visitors: type declarations + `createX<T>()` call sites), runs the whole pipeline
 (Go resolver → plugin → runtime), and checks both the resolver/emit behaviour
 and the same value oracles, catching resolver/emitter bugs hand-written fixtures
 miss.
 
-### The third giant switch — the widest space we can throw
+### The third generator: the widest space we can throw
 
 [`typeGen.ts`](../packages/run-types/test/fuzz/core/typeGen.ts) generates a
 `GeneratedType` = `{decls, root}` (named declarations + a root type) seeded from
