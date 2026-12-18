@@ -40,6 +40,7 @@ Short: the concept, the issue, what to do. The implementer investigates and plan
 - `## Intent`: what and why, in the user's terms.
 - `## Context`: below.
 - `## Direction`: rough approach + constraints found. Say plainly the implementer plans the details.
+- `## Limits`: what the approach will not cover, if already known (same rule as the full plan).
 - `## Docs`: below. `## Done when`: the acceptance bar, ending with both simplification passes.
 
 ## Full plan body
@@ -62,6 +63,8 @@ to code. Reader test: someone who knows the project but not this code gets the p
   `getRunTypeId` call shapes.
 - `## Docs` (below), `## Fuzzing` (a feature: the cheap oracle, or why none).
 - `## Out of scope`: what this todo leaves out, and who takes it (a later part by number, or nobody).
+- `## Limits`: what the finished work still will not cover (inputs it cannot reach, targets or packages it skips,
+  workarounds it keeps), each with its effect on the user. A partial fix says so here, never only in the PR.
 - `## Done when`: concrete, checkable.
 
 Skip or merge a section with nothing to say; say why in one line.

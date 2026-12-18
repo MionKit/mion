@@ -33,11 +33,13 @@ Each check that fails is a finding: what is wrong, what the plan must say or do 
 5. **Overlap**: files or behaviour shared with other running work or open todos. Conflicting decisions or order.
 6. **Risks**: each named risk has a check, each blocker the todo lists has its solution in the plan. Unnamed ones:
    wire / API output, breaking change, perf path, known scriptc bug, generated output, target-specific behaviour.
-7. **Tests**: placement per the package's `test/AGENTS.md`. They check behaviour, not implementation.
+7. **Limits**: the plan names what the finished work will not cover (inputs it cannot reach, skipped targets or
+   packages, kept workarounds) and where users read it. A partial fix that calls itself complete → finding.
+8. **Tests**: placement per the package's `test/AGENTS.md`. They check behaviour, not implementation.
    No case moved out of a lane, skipped, or hidden to keep a pin or a count.
-8. **Docs and release**: user-facing change has its page. Breaking → `!` commit, release note.
-9. **Order**: steps in node order where the work follows node kinds, each step left green.
-10. **Questions**: answer from the code what the code answers. Only owner decisions stay, each with a recommendation.
+9. **Docs and release**: user-facing change has its page. Breaking → `!` commit, release note.
+10. **Order**: steps in node order where the work follows node kinds, each step left green.
+11. **Questions**: answer from the code what the code answers. Only owner decisions stay, each with a recommendation.
 
 ## Second look
 
