@@ -30,7 +30,7 @@ import {
 
 function eachShape(shape: TypeShape, visit: (s: TypeShape) => void): void {
   visit(shape);
-  childShapes(shape).forEach((s) => eachShape(s, visit));
+  childShapes(shape).forEach((child) => eachShape(child, visit));
 }
 
 function eachShapeIn(gen: GeneratedType, visit: (s: TypeShape) => void): void {
@@ -442,5 +442,14 @@ describe('typeGen — structural params detection', () => {
       root: {kind: 'ref', name: 'Scores'},
     };
     expect(genHasStructuralParams(viaDecl)).toBe(true);
+  });
+
+  it('finds a format leaf reached only through an interface call signature', () => {
+    const email: TypeShape = {kind: 'format', name: 'email'};
+    const callable: GeneratedType = {
+      decls: [{kind: 'interface', name: 'Send', props: [], calls: [{params: [email], ret: {kind: 'void'}}]}],
+      root: {kind: 'ref', name: 'Send'},
+    };
+    expect(usesFormatLeaves(callable)).toBe(true);
   });
 });
