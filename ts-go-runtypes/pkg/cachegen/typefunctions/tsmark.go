@@ -138,11 +138,13 @@ type tsSignature struct {
 	// loose marks a transform family: its any-typed body cannot meet a precise result (a `never` one rejects even
 	// `any`), so the inner declaration returns `any` and the factory casts it to the outer fn type.
 	loose bool
+	// ctxFnAnn is a hoisted ctxFn's return annotation, "" for none.
+	ctxFnAnn string
 }
 
 var (
 	sigValidate      = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "v is %T"}
-	sigValidateTyped = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "boolean"}
+	sigValidateTyped = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "boolean", ctxFnAnn: ": boolean"}
 	sigErrors        = tsSignature{
 		params:    "(v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[])",
 		innerArgs: []string{"any", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
@@ -152,6 +154,7 @@ var (
 		params:    "(v: %T, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[])",
 		innerArgs: []string{"%T", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
 		result:    "RTValidationError[]",
+		ctxFnAnn:  ": any",
 	}
 	sigSameType      = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
 	sigToJson        = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "unknown"}

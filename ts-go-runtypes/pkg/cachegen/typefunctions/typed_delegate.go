@@ -10,7 +10,7 @@ import (
 
 // typedDelegateOptions returns the typed-input sibling's options; false keeps the entry's own body.
 // A spread tuple keeps it too: `v as W_<id>` would not check it (spread-tuple-parse-unchecked).
-func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*reflection.RunType, settings constants.CacheModuleSettings, options []string, opts RenderOpts) ([]string, bool) {
+func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*reflection.RunType, settings constants.CacheModuleSettings, family FamilyOptions, options []string, opts RenderOpts) ([]string, bool) {
 	if !opts.Profile.TypedDecodeDelegates() || slices.Contains(options, constants.TypedInputOption) {
 		return nil, false
 	}
@@ -22,7 +22,7 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 		return nil, false
 	}
 	// A root undefined restore ignores its input, and the decoder hands it the `[null]` envelope, not its wire type.
-	if (settings.Tag == "rjs" || settings.Tag == "cjr") && wireRootWrapped(runType) {
+	if family.typedWire == typedWireRestore && wireRootWrapped(runType) {
 		return nil, false
 	}
 	return typedWireOptions(options), true
