@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -1265,5 +1266,16 @@ func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A typed parse child with the root's ID decodes through a call to the root, never inline.
+func TestTypedWire_ParseRecursiveChildCallsTheRoot(t *testing.T) {
+	node := &reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "next", IsSafeName: true, Optional: true, Child: makeRef("node")},
+	}}
+	body := renderTypedWireModule(t, protocol.Dump{RunTypes: []*reflection.RunType{node}}, "parseClone")
+	if !strings.Contains(body, "_node(el0)") {
+		t.Errorf("next must decode through a call to the root parse:\n%s", body)
 	}
 }
