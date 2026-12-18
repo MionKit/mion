@@ -2,7 +2,8 @@
 type: chore
 spec: guidelines
 size: complex
-status: blocked
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -13,6 +14,8 @@ created: 2026-12-17
 `complex`: changes a shared abstraction (`reflection.CheckWalk`) or adds a second way to enter a check walk, in
 `cachegen/typefunctions`, `convert` + `reflection`, with generated output byte-identical. The owner picks the
 approach first.
+
+Final: as sized. The shared helper did not change; three walks moved onto it, with three behaviour commits.
 
 ## Intent
 
@@ -88,8 +91,8 @@ exists.
 - Option A: `CheckWalk` unchanged. `baseShapeKey`, the eager tuple walk (one `CheckWalk` per side of a tuple slot)
   and the circular skeleton edges move onto it. `jsonKindsVisitor` is the named exception: no guard; recursion ends
   in `unionKindsInProgress`.
-- The ID key for `baseShapeKey` and "an ID-less node is never guarded" for the eager walk each land in their own
-  commit with a hand-built-graph test.
+- The ID key for `baseShapeKey`, and "an ID-less node is never guarded" for the eager walk and the circular
+  skeleton path guard, each land in their own commit with a hand-built-graph test.
 - `recordAliasWouldCycle`: part 6 builds it straight onto `CheckWalk[bool]`.
 - `valueWalk.value` and `nonDataWalk.visitChildren` stay off `CheckWalk`: `value` decides from its cycle hits
   whether a verdict may be memoized, `visitChildren` memoizes by `(id, level)` and builds paths.
@@ -139,6 +142,8 @@ this change touched, review its report against the code, and commit it as its ow
 - Circular skeleton `computeEdges` → `CheckWalk[struct{}]`: `Known` records the edge at a circular node and prunes
   a node that reaches none; the path is a field saved and restored around each `Visit`; the start node goes through
   the visitor directly, so it is never on the guarded path (as before). `childPositionVisitor` keeps its callback.
+  "An ID-less node is never guarded" lands first in its own commit (`TestCircularSkeleton_IDLessNodesAreNeverGuarded`;
+  before, an ID-less child under an ID-less ancestor was skipped, found in review).
 - `jsonKindsVisitor` stays: no guard; recursion ends in `unionKindsInProgress`.
 - Gates per build commit: generated output byte-identical on both tsconfigs; every answer of the four walks logged
   over all Go tests plus both corpus compiles, base vs branch, the same; the new guards (`OnReentry`, ID-less
