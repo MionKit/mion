@@ -358,11 +358,6 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 	}
 }
 
-// builtinClassNames are the lib.d.ts interfaces treated as classes (mirrors the projectClass /
-// projectObjectType switch): a member named by one is the base of a `Builtin & {brand}` intersection.
-// The set matches the class projector so a future builtin format slots in.
-var builtinClassNames = map[string]bool{"Date": true, "Map": true, "Set": true, "RegExp": true}
-
 // containsSpec is one `__rtContains` sentinel member read off a builtin-class intersection, before its child is serialized.
 type containsSpec struct {
 	child              *checker.Type
@@ -389,7 +384,7 @@ func splitBuiltinClassBrand(typeChecker *checker.Checker, objectMembers []*check
 			containsSpecs = append(containsSpecs, containsSpec{child: childType, minCount: minCount, maxCount: maxCount})
 			continue
 		}
-		if isBuiltinClassMember(member) {
+		if typeid.IsBuiltinClassMember(member) {
 			if classMember != nil {
 				return nil, nil, nil // two builtin classes — ambiguous
 			}
@@ -397,20 +392,6 @@ func splitBuiltinClassBrand(typeChecker *checker.Checker, objectMembers []*check
 		}
 	}
 	return classMember, annotation, containsSpecs
-}
-
-// isBuiltinClassMember reports whether member is a brandable builtin class: a top-level Date/Map/Set/RegExp, the native URL or
-// a namespace-qualified Temporal type (`FormatTemporalX<P>` lowers to `Temporal.X & {brand}`), both of which
-// projectClass and the id computer already special-case.
-func isBuiltinClassMember(member *checker.Type) bool {
-	if _, ok := typeid.TemporalInfoForType(member); ok {
-		return true
-	}
-	if typeid.IsNativeUrl(member) {
-		return true
-	}
-	symbol := member.Symbol()
-	return symbol != nil && builtinClassNames[symbol.Name]
 }
 
 func isLiteralFlags(flags checker.TypeFlags) bool {

@@ -273,9 +273,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 	return strconv.Itoa(int(reflection.KindUnknown))
 }
 
-// builtinClassNamesID is the id-side mirror of the serialize-side builtinClassNames
-// (pkg/cachegen/runtype/intersection_collapse.go). The two MUST list the same names or the
-// structural id and the projected node disagree on which members are builtin-class bases.
+// builtinClassNamesID are the lib.d.ts interfaces both collapse passes treat as builtin-class bases.
 var builtinClassNamesID = map[string]bool{"Date": true, "Map": true, "Set": true, "RegExp": true}
 
 // splitBuiltinClassBrandID detects the `Builtin & {brand}` shape among an intersection's object members:
@@ -301,7 +299,7 @@ func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type
 			containsIDs = append(containsIDs, containsIDKey(computer.Compute(childType), minCount, maxCount))
 			continue
 		}
-		if computer.isBuiltinClassMemberID(member) {
+		if IsBuiltinClassMember(member) {
 			if classMember != nil {
 				return nil, "", false // two builtin classes — ambiguous
 			}
@@ -324,9 +322,8 @@ func containsIDKey(childID string, minCount, maxCount float64) string {
 	return childID + ":" + strconv.FormatFloat(minCount, 'g', -1, 64) + ":" + strconv.FormatFloat(maxCount, 'g', -1, 64)
 }
 
-// isBuiltinClassMemberID is the id-side mirror of isBuiltinClassMember: a brandable builtin class is a
-// top-level Date/Map/Set/RegExp, the native URL OR a namespace-qualified Temporal type.
-func (computer *Computer) isBuiltinClassMemberID(member *checker.Type) bool {
+// IsBuiltinClassMember is a brandable builtin class, for both collapse passes: a top-level Date/Map/Set/RegExp, the native URL or a namespace-qualified Temporal type.
+func IsBuiltinClassMember(member *checker.Type) bool {
 	if _, ok := TemporalInfoForType(member); ok {
 		return true
 	}
