@@ -1041,32 +1041,32 @@ type drizzleGraph struct {
 	entry    bool            // spelling table extras: adds the column-reference spellings
 }
 
-func (g *drizzleGraph) deref(node *reflection.RunType) *reflection.RunType {
+func (graph *drizzleGraph) deref(node *reflection.RunType) *reflection.RunType {
 	if node != nil && node.Kind == reflection.KindRef {
-		return g.resolve(node.ID)
+		return graph.resolve(node.ID)
 	}
 	return node
 }
 
 // Child slots serialize as `{kind:-1, id}` sentinels; flat, as a table type is one object each dialect extends.
-func (g *drizzleGraph) properties(node *reflection.RunType) []*reflection.RunType {
-	node = g.deref(node)
+func (graph *drizzleGraph) properties(node *reflection.RunType) []*reflection.RunType {
+	node = graph.deref(node)
 	if node == nil {
 		return nil
 	}
 	var out []*reflection.RunType
 	for _, child := range node.Children {
-		if resolvedChild := g.deref(child); resolvedChild != nil {
+		if resolvedChild := graph.deref(child); resolvedChild != nil {
 			out = append(out, resolvedChild)
 		}
 	}
 	return out
 }
 
-func (g *drizzleGraph) member(node *reflection.RunType, suffix string) *reflection.RunType {
-	for _, property := range g.properties(node) {
+func (graph *drizzleGraph) member(node *reflection.RunType, suffix string) *reflection.RunType {
+	for _, property := range graph.properties(node) {
 		if strings.HasSuffix(stripSentinelId(property.Name), suffix) {
-			return g.deref(property.Child)
+			return graph.deref(property.Child)
 		}
 	}
 	return nil
@@ -1074,44 +1074,44 @@ func (g *drizzleGraph) member(node *reflection.RunType, suffix string) *reflecti
 
 // literalText spells a literal type as a value. Under entry it adds the table-extras spellings:
 // {col} → t.<key>, {table, col} → tableRef(<const>, '<key>').
-func (g *drizzleGraph) literalText(node *reflection.RunType, where string) (string, *Diagnostic) {
-	node = g.deref(node)
-	if node == nil && g.entry {
-		return "", drizzleRefuse(g.decl, "%s: missing entry value", where)
+func (graph *drizzleGraph) literalText(node *reflection.RunType, where string) (string, *Diagnostic) {
+	node = graph.deref(node)
+	if node == nil && graph.entry {
+		return "", drizzleRefuse(graph.decl, "%s: missing entry value", where)
 	}
 	if node == nil {
-		return "", drizzleRefuse(g.decl, "%s: missing literal node", where)
+		return "", drizzleRefuse(graph.decl, "%s: missing literal node", where)
 	}
 	if node.ID != "" {
 		// Path-scoped, so an alias used twice as siblings still prints.
-		if g.onPath[node.ID] {
-			return "", drizzleRefuse(g.decl, "%s: a recursive type has no literal spelling", where)
+		if graph.onPath[node.ID] {
+			return "", drizzleRefuse(graph.decl, "%s: a recursive type has no literal spelling", where)
 		}
-		g.onPath[node.ID] = true
-		defer delete(g.onPath, node.ID)
+		graph.onPath[node.ID] = true
+		defer delete(graph.onPath, node.ID)
 	}
 	// The Sql<'text'> carrier prints as the slim sql template.
-	if sqlNode := g.member(node, "@rtSqlTextKey"); sqlNode != nil {
-		textNode := g.member(sqlNode, "sql")
+	if sqlNode := graph.member(node, "@rtSqlTextKey"); sqlNode != nil {
+		textNode := graph.member(sqlNode, "sql")
 		if textNode == nil || textNode.Kind != reflection.KindLiteral {
-			return "", drizzleRefuse(g.decl, "%s: the Sql carrier has no literal text", where)
+			return "", drizzleRefuse(graph.decl, "%s: the Sql carrier has no literal text", where)
 		}
 		text, _ := textNode.Literal.(string)
-		if g.fileInfo.sqlSpelling == "" {
-			return "", drizzleRefuse(g.decl, "%s: converting an Sql value needs a `sql` import from @mionjs/drizzle-orm in this file", where)
+		if graph.fileInfo.sqlSpelling == "" {
+			return "", drizzleRefuse(graph.decl, "%s: converting an Sql value needs a `sql` import from @mionjs/drizzle-orm in this file", where)
 		}
-		return g.fileInfo.sqlSpelling + "`" + text + "`", nil
+		return graph.fileInfo.sqlSpelling + "`" + text + "`", nil
 	}
-	return g.literalValueVisitor(node, where)
+	return graph.literalValueVisitor(node, where)
 }
 
 // literalValueVisitor spells one resolved node by kind.
-func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where string) (string, *Diagnostic) {
+func (graph *drizzleGraph) literalValueVisitor(node *reflection.RunType, where string) (string, *Diagnostic) {
 	switch node.Kind {
 	case reflection.KindLiteral:
 		text, ok := literalValueText(node)
 		if !ok {
-			return "", drizzleRefuse(g.decl, "%s: unprintable literal", where)
+			return "", drizzleRefuse(graph.decl, "%s: unprintable literal", where)
 		}
 		return text, nil
 	case reflection.KindUndefined:
@@ -1119,11 +1119,11 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 	case reflection.KindTuple:
 		var items []string
 		for i, rawMember := range node.Children {
-			tupleMember := g.deref(rawMember)
+			tupleMember := graph.deref(rawMember)
 			if tupleMember == nil {
-				return "", drizzleRefuse(g.decl, "%s[%d]: missing tuple member", where, i)
+				return "", drizzleRefuse(graph.decl, "%s[%d]: missing tuple member", where, i)
 			}
-			item, diag := g.literalText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i))
+			item, diag := graph.literalText(tupleMember.Child, fmt.Sprintf("%s[%d]", where, i))
 			if diag != nil {
 				return "", diag
 			}
@@ -1131,10 +1131,10 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 		}
 		return "[" + strings.Join(items, ", ") + "]", nil
 	case reflection.KindObjectLiteral:
-		if g.entry {
+		if graph.entry {
 			memberNames := map[string]*reflection.RunType{}
-			for _, property := range g.properties(node) {
-				memberNames[property.Name] = g.deref(property.Child)
+			for _, property := range graph.properties(node) {
+				memberNames[property.Name] = graph.deref(property.Child)
 			}
 			colNode, hasCol := memberNames["col"]
 			tableNode, hasTable := memberNames["table"]
@@ -1146,27 +1146,27 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 				colNode.Kind == reflection.KindLiteral && tableNode.Kind == reflection.KindLiteral {
 				key, _ := colNode.Literal.(string)
 				refTableName, _ := tableNode.Literal.(string)
-				target, known := g.fileInfo.constForTableName(refTableName, g.decl)
+				target, known := graph.fileInfo.constForTableName(refTableName, graph.decl)
 				targetConst := ""
 				if known {
-					targetConst = g.fileInfo.constNameOf(target, g.deps)
+					targetConst = graph.fileInfo.constNameOf(target, graph.deps)
 				}
 				if targetConst == "" {
-					return "", drizzleRefuse(g.decl, "%s: references table %q is not declared where this table can see it", where, refTableName)
+					return "", drizzleRefuse(graph.decl, "%s: references table %q is not declared where this table can see it", where, refTableName)
 				}
-				return g.fileInfo.rootSpelling().spellValue("tableRef") + "(" + targetConst + ", " + quoteSingle(key) + ")", nil
+				return graph.fileInfo.rootSpelling().spellValue("tableRef") + "(" + targetConst + ", " + quoteSingle(key) + ")", nil
 			}
 		}
 		var members []string
 		for _, rawMember := range node.Children {
-			objectMember := g.deref(rawMember)
-			if objectMember == nil && g.entry {
+			objectMember := graph.deref(rawMember)
+			if objectMember == nil && graph.entry {
 				continue
 			}
 			if objectMember == nil {
-				return "", drizzleRefuse(g.decl, "%s: missing object member", where)
+				return "", drizzleRefuse(graph.decl, "%s: missing object member", where)
 			}
-			value, diag := g.literalText(objectMember.Child, where+"."+objectMember.Name)
+			value, diag := graph.literalText(objectMember.Child, where+"."+objectMember.Name)
 			if diag != nil {
 				return "", diag
 			}
@@ -1181,7 +1181,7 @@ func (g *drizzleGraph) literalValueVisitor(node *reflection.RunType, where strin
 		reflection.KindUnion, reflection.KindIntersection, reflection.KindArray, reflection.KindTupleMember,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature, reflection.KindPropertySignature,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature:
-		return "", drizzleRefuse(g.decl, "%s: not a literal type (kind %d)", where, node.Kind)
+		return "", drizzleRefuse(graph.decl, "%s: not a literal type (kind %d)", where, node.Kind)
 	}
 	panic("unreachable")
 }
