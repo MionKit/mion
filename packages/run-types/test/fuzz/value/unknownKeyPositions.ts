@@ -44,7 +44,7 @@
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import type {RTValidationErrorPathSegment} from '../../../src/createRTFunctions.ts';
-import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {hasIndexSignature, isOpaqueValueType, isRestMember, unwrap} from '../core/runTypeNodes.ts';
 import {deepCopyValue} from '../cloning/extrasValue.ts';
 
@@ -175,95 +175,139 @@ function unknownKeyPositionVisitor(
   path: RTValidationErrorPathSegment[],
   out: UnknownKeyPosition[]
 ): void {
-  const k = node.kind as number;
-
-  if (isObjectish(node)) {
-    if (!isPlainRecordValue(value)) return;
-    if (hasIndexSignature(node)) {
-      out.push({path, kind: 'carveOut'});
-      return; // an index signature declares every key; nothing below is decidable here
+  const k = node.kind as RunTypeKindValue;
+  switch (k) {
+    case kind.objectLiteral:
+      return objectKeyPositions(node, value, path, out);
+    case kind.class:
+      if (((node.subKind as number | undefined) ?? sub.none) === sub.none) return objectKeyPositions(node, value, path, out);
+      return entryKeyPositions(node, value, path, out);
+    case kind.union:
+      return unionKeyPositions(node, value, path, out);
+    case kind.array:
+      if (!Array.isArray(value) || !node.child) return;
+      for (let i = 0; i < value.length; i++) {
+        if (value[i] === undefined) continue;
+        unknownKeyPositionVisitor(unwrap(node.child), value[i], [...path, i], out);
+      }
+      return;
+    case kind.tuple: {
+      if (!Array.isArray(value)) return;
+      const members = (node.children ?? []) as RunType[];
+      for (let i = 0; i < members.length; i++) {
+        if (isRestMember(members[i])) continue; // rest positions shift — skip the tail
+        if (i >= value.length || value[i] === undefined) continue;
+        unknownKeyPositionVisitor(unwrap(members[i]), value[i], [...path, i], out);
+      }
+      return;
     }
+    // Everything else — atomics, literals, natives, promises, opaque leaves —
+    // is neither a position nor descended.
+    case kind.never:
+    case kind.any:
+    case kind.unknown:
+    case kind.void:
+    case kind.object:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.regexp:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.property:
+    case kind.method:
+    case kind.function:
+    case kind.parameter:
+    case kind.promise:
+    case kind.typeParameter:
+    case kind.enum:
+    case kind.intersection:
+    case kind.tupleMember:
+    case kind.enumMember:
+    case kind.rest:
+    case kind.indexSignature:
+    case kind.propertySignature:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+    case kind.ref:
+      return;
+    default: {
+      k satisfies never;
+      return;
+    }
+  }
+}
+
+function objectKeyPositions(
+  node: RunType,
+  value: unknown,
+  path: RTValidationErrorPathSegment[],
+  out: UnknownKeyPosition[]
+): void {
+  if (!isPlainRecordValue(value)) return;
+  if (hasIndexSignature(node)) {
+    out.push({path, kind: 'carveOut'});
+    return; // an index signature declares every key; nothing below is decidable here
+  }
+  out.push({path, kind: 'flagged'});
+  for (const member of (node.children ?? []) as RunType[]) {
+    const memberKind = member.kind as number;
+    if (member.isStatic) continue;
+    if (memberKind !== kind.property && memberKind !== kind.propertySignature) continue;
+    const name = member.name as string | undefined;
+    if (name === undefined || !member.child) continue;
+    const memberValue = value[name];
+    if (memberValue === undefined) continue; // absent optional — nothing to descend
+    if (isOpaqueValueType(member.child)) continue;
+    unknownKeyPositionVisitor(member.child, memberValue, [...path, name], out);
+  }
+}
+
+function unionKeyPositions(node: RunType, value: unknown, path: RTValidationErrorPathSegment[], out: UnknownKeyPosition[]): void {
+  if (unionIsCarveOut(node)) {
+    if (isPlainRecordValue(value)) out.push({path, kind: 'carveOut'});
+    return; // a member declares every key, so the whole union answers clean
+  }
+  if (isPlainRecordValue(value)) {
     out.push({path, kind: 'flagged'});
-    for (const member of (node.children ?? []) as RunType[]) {
-      const memberKind = member.kind as number;
-      if (member.isStatic) continue;
-      if (memberKind !== kind.property && memberKind !== kind.propertySignature) continue;
-      const name = member.name as string | undefined;
-      if (name === undefined || !member.child) continue;
-      const memberValue = value[name];
-      if (memberValue === undefined) continue; // absent optional — nothing to descend
-      if (isOpaqueValueType(member.child)) continue;
-      unknownKeyPositionVisitor(member.child, memberValue, [...path, name], out);
+    return; // the record IS the position; a sibling arm could declare a deeper key
+  }
+  // Not record-shaped, so the union node itself is not a position. Descend only when ONE member
+  // could have produced this value: with no sibling arm in play, both readings of the union agree
+  // a deeper key is undeclared.
+  const sole = soleUnionMemberFor(node, value);
+  if (sole) unknownKeyPositionVisitor(sole, value, path, out);
+}
+
+/** Map keys and values, Set items; any other native class is no position. **/
+function entryKeyPositions(node: RunType, value: unknown, path: RTValidationErrorPathSegment[], out: UnknownKeyPosition[]): void {
+  const subKind = node.subKind as number | undefined;
+  const args = (node.arguments ?? []) as RunType[];
+  if (subKind === sub.map && value instanceof Map) {
+    // `key` is the iteration index and `failed` the side, as the unknown-key report pushes for a Map entry.
+    const keyType = args[0]?.child;
+    const valueType = args[1]?.child;
+    let index = 0;
+    for (const [entryKey, entryValue] of value) {
+      if (keyType) unknownKeyPositionVisitor(unwrap(keyType), entryKey, [...path, {key: index, failed: 'mapKey'}], out);
+      if (valueType) unknownKeyPositionVisitor(unwrap(valueType), entryValue, [...path, {key: index, failed: 'mapValue'}], out);
+      index++;
     }
     return;
   }
-
-  if (k === kind.union) {
-    if (unionIsCarveOut(node)) {
-      if (isPlainRecordValue(value)) out.push({path, kind: 'carveOut'});
-      return; // a member declares every key, so the whole union answers clean
+  if (subKind === sub.set && value instanceof Set) {
+    const itemType = args[0]?.child;
+    let index = 0;
+    for (const item of value) {
+      if (itemType) unknownKeyPositionVisitor(unwrap(itemType), item, [...path, {key: index, failed: 'setKey'}], out);
+      index++;
     }
-    if (isPlainRecordValue(value)) {
-      out.push({path, kind: 'flagged'});
-      return; // the record IS the position; a sibling arm could declare a deeper key
-    }
-    // Not record-shaped, so the union node itself is not a position. Descend only when ONE member
-    // could have produced this value: with no sibling arm in play, both readings of the union agree
-    // a deeper key is undeclared.
-    const sole = soleUnionMemberFor(node, value);
-    if (sole) unknownKeyPositionVisitor(sole, value, path, out);
-    return;
   }
-
-  if (k === kind.array) {
-    if (!Array.isArray(value) || !node.child) return;
-    for (let i = 0; i < value.length; i++) {
-      if (value[i] === undefined) continue;
-      unknownKeyPositionVisitor(unwrap(node.child), value[i], [...path, i], out);
-    }
-    return;
-  }
-
-  if (k === kind.tuple) {
-    if (!Array.isArray(value)) return;
-    const members = (node.children ?? []) as RunType[];
-    for (let i = 0; i < members.length; i++) {
-      if (isRestMember(members[i])) continue; // rest positions shift — skip the tail
-      if (i >= value.length || value[i] === undefined) continue;
-      unknownKeyPositionVisitor(unwrap(members[i]), value[i], [...path, i], out);
-    }
-    return;
-  }
-
-  if (k === kind.class) {
-    const subKind = node.subKind as number | undefined;
-    const args = (node.arguments ?? []) as RunType[];
-    if (subKind === sub.map && value instanceof Map) {
-      // `key` is the iteration index and `failed` the side, as the unknown-key report pushes for a Map entry.
-      const keyType = args[0]?.child;
-      const valueType = args[1]?.child;
-      let index = 0;
-      for (const [entryKey, entryValue] of value) {
-        if (keyType) unknownKeyPositionVisitor(unwrap(keyType), entryKey, [...path, {key: index, failed: 'mapKey'}], out);
-        if (valueType) unknownKeyPositionVisitor(unwrap(valueType), entryValue, [...path, {key: index, failed: 'mapValue'}], out);
-        index++;
-      }
-      return;
-    }
-    if (subKind === sub.set && value instanceof Set) {
-      const itemType = args[0]?.child;
-      let index = 0;
-      for (const item of value) {
-        if (itemType) unknownKeyPositionVisitor(unwrap(itemType), item, [...path, {key: index, failed: 'setKey'}], out);
-        index++;
-      }
-      return;
-    }
-    return;
-  }
-
-  // Everything else — atomics, literals, natives, promises, opaque leaves —
-  // is neither a position nor descended.
 }
 
 /** Plant ONE undeclared key at a randomly chosen position of a deep copy.
@@ -308,56 +352,142 @@ function isUnionType(runType: RunType): boolean {
   return unwrap(runType).kind === kind.union;
 }
 
-function isOpenType(node: RunType): boolean {
-  const k = node.kind as number;
-  return k === kind.any || k === kind.unknown || k === kind.object || k === kind.ref;
-}
-
 /** Whether a key on a value of this type is declared whatever its name. **/
-function declaresEveryKeyVisitor(runType: RunType): boolean {
-  const node = unwrap(runType);
-  if (isOpenType(node)) return true;
-  if (isObjectish(node)) return hasIndexSignature(node);
-  if (node.kind === kind.union) return ((node.children ?? []) as RunType[]).some(declaresEveryKeyVisitor);
-  return false;
+function declaresEveryKeyVisitor(node: RunType): boolean {
+  const k = node.kind as RunTypeKindValue;
+  switch (k) {
+    case kind.property:
+    case kind.propertySignature:
+    case kind.parameter:
+    case kind.tupleMember:
+      return node.child ? declaresEveryKeyVisitor(node.child) : false;
+    case kind.any:
+    case kind.unknown:
+    case kind.object:
+    case kind.ref:
+      return true;
+    case kind.objectLiteral:
+      return hasIndexSignature(node);
+    case kind.class:
+      return ((node.subKind as number | undefined) ?? sub.none) === sub.none && hasIndexSignature(node);
+    case kind.union:
+      return ((node.children ?? []) as RunType[]).some(declaresEveryKeyVisitor);
+    case kind.never:
+    case kind.void:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.regexp:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.method:
+    case kind.function:
+    case kind.promise:
+    case kind.typeParameter:
+    case kind.enum:
+    case kind.intersection:
+    case kind.array:
+    case kind.tuple:
+    case kind.enumMember:
+    case kind.rest:
+    case kind.indexSignature:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+      return false;
+    default: {
+      k satisfies never;
+      return false;
+    }
+  }
 }
 
 /** Every type the value one `segment` below `node` could have. **/
-function containersBelowVisitor(runType: RunType, segment: RTValidationErrorPathSegment): RunType[] {
-  const node = unwrap(runType);
-  const k = node.kind as number;
-  if (isOpenType(node)) return [node]; // nothing below an open type is more declared than the type itself
-  if (k === kind.union) return ((node.children ?? []) as RunType[]).flatMap((member) => containersBelowVisitor(member, segment));
-  if (typeof segment === 'object') {
-    if (k !== kind.class) return [];
-    const subKind = node.subKind as number | undefined;
-    const args = (node.arguments ?? []) as RunType[];
-    if (subKind === sub.map && segment.failed === 'mapKey') return childOf(args[0]);
-    if (subKind === sub.map && segment.failed === 'mapValue') return childOf(args[1]);
-    if (subKind === sub.set && segment.failed === 'setKey') return childOf(args[0]);
-    return [];
-  }
-  if (isObjectish(node)) {
-    const out: RunType[] = [];
-    for (const member of (node.children ?? []) as RunType[]) {
-      const memberKind = member.kind as number;
-      if (member.isStatic || !member.child) continue;
-      if (memberKind === kind.indexSignature) out.push(member.child);
-      else if ((memberKind === kind.property || memberKind === kind.propertySignature) && member.name === String(segment)) {
-        out.push(member.child);
-      }
+function containersBelowVisitor(node: RunType, segment: RTValidationErrorPathSegment): RunType[] {
+  const k = node.kind as RunTypeKindValue;
+  switch (k) {
+    case kind.property:
+    case kind.propertySignature:
+    case kind.parameter:
+    case kind.tupleMember:
+      return node.child ? containersBelowVisitor(node.child, segment) : [];
+    // Nothing below an open type is more declared than the type itself.
+    case kind.any:
+    case kind.unknown:
+    case kind.object:
+    case kind.ref:
+      return [node];
+    case kind.union:
+      return ((node.children ?? []) as RunType[]).flatMap((member) => containersBelowVisitor(member, segment));
+    case kind.objectLiteral:
+      return typeof segment === 'object' ? [] : membersBelow(node, segment);
+    case kind.class: {
+      if (typeof segment !== 'object')
+        return ((node.subKind as number | undefined) ?? sub.none) === sub.none ? membersBelow(node, segment) : [];
+      const subKind = node.subKind as number | undefined;
+      const args = (node.arguments ?? []) as RunType[];
+      if (subKind === sub.map && segment.failed === 'mapKey') return childOf(args[0]);
+      if (subKind === sub.map && segment.failed === 'mapValue') return childOf(args[1]);
+      if (subKind === sub.set && segment.failed === 'setKey') return childOf(args[0]);
+      return [];
     }
-    return out;
+    case kind.array:
+      return typeof segment === 'number' ? childOf(node) : [];
+    case kind.tuple: {
+      if (typeof segment !== 'number') return [];
+      const members = (node.children ?? []) as RunType[];
+      const restAt = members.findIndex(isRestMember);
+      if (restAt !== -1 && segment >= restAt) return childOf(restMemberElement(members[restAt]));
+      return segment < members.length ? [members[segment]] : [];
+    }
+    case kind.never:
+    case kind.void:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.regexp:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.method:
+    case kind.function:
+    case kind.promise:
+    case kind.typeParameter:
+    case kind.enum:
+    case kind.intersection:
+    case kind.enumMember:
+    case kind.rest:
+    case kind.indexSignature:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+      return [];
+    default: {
+      k satisfies never;
+      return [];
+    }
   }
-  if (typeof segment !== 'number') return [];
-  if (k === kind.array) return childOf(node);
-  if (k === kind.tuple) {
-    const members = (node.children ?? []) as RunType[];
-    const restAt = members.findIndex(isRestMember);
-    if (restAt !== -1 && segment >= restAt) return childOf(restMemberElement(members[restAt]));
-    return segment < members.length ? [members[segment]] : [];
+}
+
+/** The declared member named `segment` and every index signature's value type. **/
+function membersBelow(node: RunType, segment: string | number): RunType[] {
+  const out: RunType[] = [];
+  for (const member of (node.children ?? []) as RunType[]) {
+    const memberKind = member.kind as number;
+    if (member.isStatic || !member.child) continue;
+    if (memberKind === kind.indexSignature) out.push(member.child);
+    else if ((memberKind === kind.property || memberKind === kind.propertySignature) && member.name === String(segment)) {
+      out.push(member.child);
+    }
   }
-  return [];
+  return out;
 }
 
 function childOf(node: RunType | undefined): RunType[] {
@@ -366,9 +496,52 @@ function childOf(node: RunType | undefined): RunType[] {
 
 /** The rest node itself, whose child is the element type, whichever carrier wraps it. **/
 function restMemberElement(member: RunType): RunType {
-  if (member.kind === kind.rest) return member;
-  if (member.child?.kind === kind.rest) return member.child;
-  return member;
+  const k = member.kind as RunTypeKindValue;
+  switch (k) {
+    case kind.rest:
+      return member;
+    case kind.never:
+    case kind.any:
+    case kind.unknown:
+    case kind.void:
+    case kind.object:
+    case kind.string:
+    case kind.number:
+    case kind.boolean:
+    case kind.symbol:
+    case kind.bigint:
+    case kind.null:
+    case kind.undefined:
+    case kind.regexp:
+    case kind.literal:
+    case kind.templateLiteral:
+    case kind.property:
+    case kind.method:
+    case kind.function:
+    case kind.parameter:
+    case kind.promise:
+    case kind.class:
+    case kind.typeParameter:
+    case kind.enum:
+    case kind.union:
+    case kind.intersection:
+    case kind.array:
+    case kind.tuple:
+    case kind.tupleMember:
+    case kind.enumMember:
+    case kind.objectLiteral:
+    case kind.indexSignature:
+    case kind.propertySignature:
+    case kind.methodSignature:
+    case kind.infer:
+    case kind.callSignature:
+    case kind.ref:
+      return member.child?.kind === kind.rest ? member.child : member;
+    default: {
+      k satisfies never;
+      return member.child?.kind === kind.rest ? member.child : member;
+    }
+  }
 }
 
 /** Follow a reported path through a value. Mirrors how a consumer reads an
