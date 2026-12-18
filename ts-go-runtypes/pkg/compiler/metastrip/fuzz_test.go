@@ -51,7 +51,7 @@ func (file *fuzzFile) draw(depth int) typePair {
 		return leafPairs[file.rng.Intn(len(leafPairs))]
 	}
 	child := func() typePair { return file.draw(depth - 1) }
-	switch file.rng.Intn(11) {
+	switch file.rng.Intn(13) {
 	case 0:
 		inner := child()
 		return typePair{"(" + inner.branded + ")[]", "(" + inner.plain + ")[]"}
@@ -82,6 +82,14 @@ func (file *fuzzFile) draw(depth int) typePair {
 	case 9:
 		first, second := child(), child()
 		return typePair{"((x: " + first.branded + ") => " + second.branded + ")", "((x: " + first.plain + ") => " + second.plain + ")"}
+	case 10:
+		// User metadata over a union of primitives: metadata on every arm, so it goes.
+		first, second := file.primitive(), file.primitive()
+		return typePair{"(" + first.branded + " | " + second.branded + ") & {m?: 1}", "(" + first.plain + " | " + second.plain + ")"}
+	case 11:
+		// The same member merges into an object arm, so it stays.
+		first, inner := file.primitive(), child()
+		return typePair{"(" + first.branded + " | {a: " + inner.branded + "}) & {m?: 1}", "(" + first.plain + " | {a: " + inner.plain + "}) & {m?: 1}"}
 	default:
 		// A project alias: both sides name it, and the strip rewrites its declaration.
 		inner := child()
@@ -91,6 +99,13 @@ func (file *fuzzFile) draw(depth int) typePair {
 		return typePair{name, name}
 	}
 }
+
+// primitive draws a leaf whose plain type is a primitive or a literal.
+func (file *fuzzFile) primitive() typePair {
+	return primitiveLeaves[file.rng.Intn(len(primitiveLeaves))]
+}
+
+var primitiveLeaves = leafPairs[:9]
 
 func randomStripFile(rng *rand.Rand) (string, string) {
 	file := &fuzzFile{rng: rng}
