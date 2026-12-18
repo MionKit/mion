@@ -29,6 +29,11 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		// A user-metadata intersection has no value-first spelling; the type-argument escape carries it exactly.
 		return ctx.builderEscape(node)
 	}
+	return ctx.builderVisitor(node)
+}
+
+// builderVisitor spells one entered node by kind; a format annotation answers first, whatever the kind.
+func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diagnostic) {
 	rt := func(call string) (string, *Diagnostic) {
 		ctx.needs.useRT = true
 		return ctx.names.RT + "." + call, nil
