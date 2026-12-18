@@ -192,17 +192,38 @@ function walk(
       const decl = decls.get(shape.name);
       if (!decl || seen.has(shape.name)) return;
       const next = new Set(seen).add(shape.name);
-      if (decl.kind === 'enum') return push(out, {...base, kind: 'enum', enumValues: enumValues(decl)});
-      if (decl.kind === 'type') return walk(decl.shape, node, path, catchAll, decls, out, next);
-      // interface / class: an object with declared props (an empty one admits
-      // anything, see the object arm).
-      push(out, {...base, kind: 'object', underCatchAll: catchAll || dataProps(decl.props) === 0});
-      if (isRecord(node)) walkProps(decl.props, node, path, catchAll, decls, out, next);
+      switch (decl.kind) {
+        case 'enum':
+          return push(out, {...base, kind: 'enum', enumValues: enumValues(decl)});
+        case 'type':
+          return walk(decl.shape, node, path, catchAll, decls, out, next);
+        // an object with declared props (an empty one admits anything, see the object arm)
+        case 'interface':
+        case 'class':
+          push(out, {...base, kind: 'object', underCatchAll: catchAll || dataProps(decl.props) === 0});
+          if (isRecord(node)) walkProps(decl.props, node, path, catchAll, decls, out, next);
+          return;
+        default: {
+          decl satisfies never;
+          return;
+        }
+      }
+    }
+    // not on the wire
+    case 'regexp':
+    case 'never':
+    case 'symbol':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+      return;
+    default: {
+      shape satisfies never;
       return;
     }
-    default:
-      // symbol / function / promise / never / typed arrays: not on the wire.
-      return;
   }
 }
 
@@ -232,13 +253,61 @@ function dataProps(props: PropShape[]): number {
 }
 
 function resolveObject(shape: TypeShape, decls: Map<string, Decl>): PropShape[] | null {
-  if (shape.kind === 'object') return shape.props;
-  if (shape.kind === 'ref') {
-    const decl = decls.get(shape.name);
-    if (decl && (decl.kind === 'interface' || decl.kind === 'class')) return decl.props;
-    if (decl && decl.kind === 'type') return resolveObject(decl.shape, decls);
+  switch (shape.kind) {
+    case 'object':
+      return shape.props;
+    case 'ref': {
+      const decl = decls.get(shape.name);
+      if (!decl) return null;
+      switch (decl.kind) {
+        case 'interface':
+        case 'class':
+          return decl.props;
+        case 'type':
+          return resolveObject(decl.shape, decls);
+        case 'enum':
+          return null;
+        default: {
+          decl satisfies never;
+          return null;
+        }
+      }
+    }
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'array':
+    case 'tuple':
+    case 'record':
+    case 'union':
+    case 'intersection':
+    case 'map':
+    case 'set':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
+      return null;
+    default: {
+      shape satisfies never;
+      return null;
+    }
   }
-  return null;
 }
 
 function enumValues(decl: Decl & {kind: 'enum'}): unknown[] {
@@ -283,11 +352,38 @@ function matches(shape: TypeShape, node: unknown, decls: Map<string, Decl>): boo
     case 'ref': {
       const decl = decls.get(shape.name);
       if (!decl) return false;
-      if (decl.kind === 'enum') return typeof node === 'string' || typeof node === 'number';
-      if (decl.kind === 'type') return matches(decl.shape, node, decls);
-      return isRecord(node);
+      switch (decl.kind) {
+        case 'enum':
+          return typeof node === 'string' || typeof node === 'number';
+        case 'type':
+          return matches(decl.shape, node, decls);
+        case 'interface':
+        case 'class':
+          return isRecord(node);
+        default: {
+          decl satisfies never;
+          return false;
+        }
+      }
     }
-    default:
+    case 'undefined':
+    case 'regexp':
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'union':
+    case 'promise':
+    case 'function':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
       return false;
+    default: {
+      shape satisfies never;
+      return false;
+    }
   }
 }
