@@ -340,8 +340,13 @@ func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diag
 	case reflection.KindTemplateLiteral, reflection.KindObject:
 		// No value-first spelling carries these exactly: RT.templateLiteral defaults its part grouping.
 		return ctx.builderEscape(node)
+	case reflection.KindProperty, reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
+		reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return "", unsupportedDiag(node, ctx.decl)
 	}
-	return "", unsupportedDiag(node, ctx.decl)
+	panic("unreachable")
 }
 
 // funcSlotForm renders a function node as `RT.func({params: [RT.slot(…)…], ret: …})` when every
