@@ -230,9 +230,7 @@ func jsDocTagLine(name string) string {
 	return "\n/** @" + name + " */\n"
 }
 
-// collectionSpelling wraps a Map / Set spelling in its structural wrapper when the node carries the
-// formattedSet / formattedMap annotation or a contains slot, as the array arm does with
-// FormattedArray. A payload outside the public params bag takes the raw brand.
+// collectionSpelling wraps an array, object, Map or Set with a structural payload in its TF.Formatted* wrapper.
 func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, wrapper string) (string, *Diagnostic) {
 	if !hasStructuralPayload(node) {
 		return baseText, nil
