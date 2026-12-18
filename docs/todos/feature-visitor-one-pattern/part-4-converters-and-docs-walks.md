@@ -171,6 +171,22 @@ subshell with `ulimit -v 8000000`.
 No owner conversation behind this part beyond the umbrella's direction and its "Owner decisions" (the split of the
 old part 4 into this part and part 6 included).
 
+### Todo check (against `origin/main` `87e0ce1`, plan approved 2026-12-18)
+
+- No commit touched `convert/`, `schemadoc/`, `cachegen/jsonsize/`, `typeprint/` or the drizzle pages since this
+  todo; every cited line still matches.
+- Part 1 handed "convert builders (`DeclPrinter`, `expandClassDecl`)" here. Neither walks kinds itself:
+  `expandClassDecl` → `classBody` prints through typeprint's declaration printer (part 6), and `printdecl.go`'s
+  switches are over `DeclKind`. Nothing added.
+- `TemplateSpanSchemaText`'s kind is read off the template-literal JSON payload (`SpanKind`), not a `RunType`. A
+  panic after its switch would crash on a bad payload number, so it keeps `return "", false` after the switch, like
+  `KindLabel`'s out-of-enum line.
+- Approval changes (orchestrator review): one drizzle walk, not two (the entry walk is the literal walk plus the
+  `{col}` / `{table, col}` spellings, an `entry` flag read inside the `ObjectLiteral` / `Tuple` cases), so one
+  path-scoped guard in its one front door and no `literalNode`; `exprCore` is renamed `docVisitor` (format step kept
+  at its top as a pre-answer) instead of extracted; the object member switch becomes
+  `(*docRenderer).keepObjectMember(member) bool` (no new type); net product target ≤ +90 lines.
+
 ## Plan
 
 Branch from `origin/main`. Each step its own commit, Conventional, builds, and keeps
