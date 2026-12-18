@@ -547,14 +547,17 @@ func (walk *eagerTupleWalk) visit(node *reflection.RunType, crossedTuple bool) b
 		return true
 	}
 	// The key carries the flag: a node first reached outside a tuple slot must stay walkable inside one.
-	key := node.ID
-	if crossedTuple {
-		key += "!"
+	// An ID-less node is never guarded, as in CheckWalk.
+	if node.ID != "" {
+		key := node.ID
+		if crossedTuple {
+			key += "!"
+		}
+		if walk.seen[key] {
+			return false
+		}
+		walk.seen[key] = true
 	}
-	if walk.seen[key] {
-		return false
-	}
-	walk.seen[key] = true
 	return walk.eagerTupleSlotVisitor(node, crossedTuple)
 }
 
