@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/compiler"
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -305,8 +306,14 @@ func (stripper *Stripper) metadataArms(tsType *checker.Type) ([]metadataArm, boo
 	out := make([]metadataArm, 0, len(arms))
 	found := false
 	for _, arm := range arms {
+		if arm.Flags()&checker.TypeFlagsInstantiable != 0 || isGenericIntersection(arm) {
+			// A generic definition's base is not known yet; its uses are stripped instead.
+			return nil, false
+		}
+	}
+	for _, arm := range arms {
 		if arm.Flags()&checker.TypeFlagsIntersection != 0 {
-			if kept, metadata, ok := typeid.SplitMetadata(stripper.checker, arm.AsUnionOrIntersectionType().Types()); ok {
+			if kept, metadata, ok := stripper.splitArm(arm.AsUnionOrIntersectionType().Types()); ok {
 				out = append(out, metadataArm{kept: kept, metadata: metadata})
 				found = true
 				continue
@@ -315,6 +322,54 @@ func (stripper *Stripper) metadataArms(tsType *checker.Type) ([]metadataArm, boo
 		out = append(out, metadataArm{kept: []*checker.Type{arm}})
 	}
 	return out, found
+}
+
+func isGenericIntersection(arm *checker.Type) bool {
+	if arm.Flags()&checker.TypeFlagsIntersection == 0 {
+		return false
+	}
+	for _, member := range arm.AsUnionOrIntersectionType().Types() {
+		if member.Flags()&checker.TypeFlagsInstantiable != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// splitArm is typeid.SplitMetadata plus run-types' marker brands, lifted on any base: mion's own TS-only tags.
+func (stripper *Stripper) splitArm(members []*checker.Type) (kept, metadata []*checker.Type, ok bool) {
+	var rest, brands []*checker.Type
+	for _, member := range members {
+		if member.Flags()&checker.TypeFlagsInstantiable != 0 {
+			return nil, nil, false
+		}
+		if stripper.isMarkerBrand(member) {
+			brands = append(brands, member)
+		} else {
+			rest = append(rest, member)
+		}
+	}
+	if len(brands) == 0 || len(rest) == 0 {
+		return typeid.SplitMetadata(stripper.checker, members)
+	}
+	if kept, metadata, ok = typeid.SplitMetadata(stripper.checker, rest); ok {
+		return kept, append(metadata, brands...), true
+	}
+	return rest, brands, true
+}
+
+// isMarkerBrand reports an object made only of run-types marker brand properties (`InjectBatchId`'s tag).
+func (stripper *Stripper) isMarkerBrand(member *checker.Type) bool {
+	if member.Flags()&checker.TypeFlagsObject == 0 {
+		return false
+	}
+	properties := stripper.checker.GetPropertiesOfType(member)
+	for _, property := range properties {
+		if !marker.IsBrandProperty(property.Name) {
+			return false
+		}
+	}
+	return len(properties) > 0
 }
 
 // isPlainAlias reports a project alias whose own declaration sheds its metadata, so references to it stay.
