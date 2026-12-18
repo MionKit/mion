@@ -20,7 +20,7 @@ var typeNodeRows = map[ast.Kind]typeNodeRow{
 	ast.KindTypeQuery:                   {"arm: a package value only; a project value's declaration is stripped", "const own = '' as TF.Email; type A = typeof own;"},
 	ast.KindIntersectionType:            {"arm: stripIntersection", "type A = number & {unit?: 1};"},
 	ast.KindExpressionWithTypeArguments: {"walked: its type arguments", "class B<T> {} class A extends B<TF.Email> {}"},
-	ast.KindIndexedAccessType:           {"walked: the declaration it reads is stripped", "type U = {a: TF.Email}; type A = U['a'];"},
+	ast.KindIndexedAccessType:           {"arm: a package type only; a project type's declaration is stripped", "type U = {a: TF.Email}; type A = U['a'];"},
 	ast.KindParenthesizedType:           {"walked", "type A = (TF.Email)[];"},
 	ast.KindTypePredicate:               {"walked", "declare function isA(x: unknown): x is TF.Email;"},
 	ast.KindFunctionType:                {"walked", "type A = (x: TF.Email) => void;"},

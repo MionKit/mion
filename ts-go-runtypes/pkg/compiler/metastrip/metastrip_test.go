@@ -170,6 +170,18 @@ func TestStrip_TypeofReadsAPackageValueOnly(t *testing.T) {
 	}
 }
 
+func TestStrip_IndexedAccessReadsAPackageTypeOnly(t *testing.T) {
+	assertStrip(t, "type U = {a: TF.Email};\ntype A = U['a'];\n", "type U = {a: string};\ntype A = U['a'];\n")
+	got := stripSources(t, map[string]string{
+		"main.ts":                       "import type {LibUser} from 'pkg';\nconst email: LibUser['email'] = 'a';\n",
+		"node_modules/pkg/package.json": `{"name": "pkg", "types": "index.d.ts"}`,
+		"node_modules/pkg/index.d.ts":   "import * as TF from '@mionjs/run-types/formats';\nexport interface LibUser {email: TF.Email}\n",
+	})
+	if want := "import type {LibUser} from 'pkg';\nconst email: string = 'a';\n"; got != want {
+		t.Errorf("an indexed access on a package type:\ngot  %q\nwant %q", got, want)
+	}
+}
+
 func TestStrip_LeavesAPackageAliasWithAnUnwrittenCollectionBase(t *testing.T) {
 	sources := map[string]string{
 		"main.ts":                       "import type {Tags} from 'pkg';\nconst tags: Tags = [];\n",
