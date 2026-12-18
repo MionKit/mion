@@ -5,6 +5,7 @@
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {FUNCTION_LIKE_KINDS, isOpaqueValueType} from '../core/runTypeNodes.ts';
 
 const kind = RunTypeKind;
 const sub = RunTypeSubKind;
@@ -20,9 +21,6 @@ const TEMPORAL_BUILTIN: Record<number, string> = {
   [sub.temporalPlainMonthDay]: 'PlainMonthDay',
   [sub.temporalDuration]: 'Duration',
 };
-
-/** Member kinds that are function-like (mirrors isFunctionLikeKind). **/
-const FUNCTION_LIKE_KINDS = new Set<number>([kind.function, kind.method, kind.methodSignature, kind.callSignature]);
 
 /** Reference clone of `value` for the reflected type `schema`. See module doc. **/
 export function referenceClone(schema: RunType, value: unknown): unknown {
@@ -140,13 +138,9 @@ function cloneVisitor(rawNode: RunType, value: unknown, table: RefTable): unknow
 
 /** True when a declared property's VALUE type cannot be rebuilt — kept on the
  *  clone, shared by reference (mirrors opaqueValueSlot). **/
-function isOpaqueValueType(node: RunType): boolean {
-  const k = node.kind as number;
-  if (FUNCTION_LIKE_KINDS.has(k)) return true;
-  if (k === kind.symbol || k === kind.promise) return true;
-  if (k === kind.class && (node.subKind as number | undefined) === sub.nonSerializable) return true;
-  if (k === kind.literal && Array.isArray(node.flags) && (node.flags as string[]).includes('symbol')) return true;
-  return false;
+function isOpaqueCloneValue(node: RunType): boolean {
+  if (isOpaqueValueType(node)) return true;
+  return (node.kind as number) === kind.literal && Array.isArray(node.flags) && (node.flags as string[]).includes('symbol');
 }
 
 /** Mirrors emitObjectRemoveUnknownKeys. **/
@@ -190,7 +184,7 @@ function cloneShapedObject(node: RunType, value: unknown, asClass: boolean, tabl
     props.push({
       name: member.name as string | number,
       optional: Boolean(member.optional),
-      childType: isOpaqueValueType(childType) ? undefined : childType,
+      childType: isOpaqueCloneValue(childType) ? undefined : childType,
     });
   }
 

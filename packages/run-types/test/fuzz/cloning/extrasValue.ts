@@ -5,6 +5,7 @@
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {isOpaqueValueType, isRestMember, unwrap} from '../core/runTypeNodes.ts';
 
 const kind = RunTypeKind;
 const sub = RunTypeSubKind;
@@ -13,18 +14,6 @@ const sub = RunTypeSubKind;
 export interface ExtrasValue {
   value: unknown;
   injectedCount: number;
-}
-
-const FUNCTION_LIKE_KINDS = new Set<number>([kind.function, kind.method, kind.methodSignature, kind.callSignature]);
-
-/** Kinds whose member VALUE the walker never descends into (opaque —
- *  shared by reference, nothing inside is a keyed clone position). **/
-function isOpaqueValueType(node: RunType): boolean {
-  const k = node.kind as number;
-  if (FUNCTION_LIKE_KINDS.has(k)) return true;
-  if (k === kind.symbol || k === kind.promise) return true;
-  if (k === kind.class && (node.subKind as number | undefined) === sub.nonSerializable) return true;
-  return false;
 }
 
 /** True for an ObjectLiteral / Class<None> node with NO index signatures —
@@ -54,27 +43,6 @@ function isPlainRecordValue(value: unknown): value is Record<string | number, un
     !(value instanceof URL) &&
     !(value instanceof RegExp)
   );
-}
-
-/** Unwrap property/parameter/tupleMember wrappers (mirrors invalidValue.ts). **/
-function unwrap(runType: RunType): RunType {
-  let current = runType;
-  while (
-    current.child &&
-    (current.kind === kind.property ||
-      current.kind === kind.propertySignature ||
-      current.kind === kind.parameter ||
-      current.kind === kind.tupleMember)
-  ) {
-    current = current.child;
-  }
-  return current;
-}
-
-function isRestMember(member: RunType): boolean {
-  if (member.kind === kind.rest) return true;
-  if (member.child !== undefined && member.child.kind === kind.rest) return true;
-  return Array.isArray(member.flags) && (member.flags as string[]).includes('rest');
 }
 
 /** Walk the runtype tree alongside a concrete valid value, collecting the
