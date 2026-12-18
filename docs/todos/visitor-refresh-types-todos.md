@@ -2,7 +2,7 @@
 type: docs
 spec: guidelines
 size: small
-status: blocked
+status: ready
 created: 2026-12-18
 ---
 
@@ -26,7 +26,7 @@ Other todos still describe the old shape. A later session that reads them would 
 no longer exists, or copy the "one method per kind" pattern the repo now forbids. Update each one to the new shape,
 so the next plan starts from the code as it is.
 
-Blocked until part 6 has merged: the names to write are the ones part 6 shipped.
+Part 6 has merged (#842): the names to write are the ones it shipped.
 
 ## Context
 
@@ -39,6 +39,9 @@ Blocked until part 6 has merged: the names to write are the ones part 6 shipped.
   tree feature umbrella, one in its type naming part (which also gained a Context line pointing at part 6's shape),
   and three lines in the scriptc typed generated code feature umbrella ("one printer per output, one method per kind
   (`typeprint.Generator`, ...)" and a test name). Re-run it: part 6 or later work may have changed the list.
+- Re-run after part 6 merged (2026-12-18, `origin/main`): the same five lines, plus a third line in the type
+  naming part (the Context line part 6 added). The regex misses `TestWireTypeGens_` (`_` is a word character):
+  `TypeGens?(\b|_)` catches it.
 - No prior discussion beyond the owner's words above.
 
 ## Direction
@@ -46,7 +49,7 @@ Blocked until part 6 has merged: the names to write are the ones part 6 shipped.
 - Find every hit, excluding `docs/done/`:
 
   ```sh
-  rg -n "typeprint\.Generator|Generator interface|one method per kind|\barms\b|refuseKind|TypeGens?\b|TypeGen_|CloneWireTypeGen|CompactWireTypeGen|sourceTypeGen|declGen|dataOnlyGen|outputGen|namingGen|TestGenerators" docs/todos
+  rg -n "typeprint\.Generator|Generator interface|one method per kind|\barms\b|refuseKind|TypeGens?(\b|_)|TypeGen_|CloneWireTypeGen|CompactWireTypeGen|sourceTypeGen|declGen|dataOnlyGen|outputGen|namingGen|TestGenerators" docs/todos
   ```
 
   Read each hit in context: `arms` also means union arms, which stay.
