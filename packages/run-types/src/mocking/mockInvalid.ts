@@ -161,8 +161,7 @@ function literalInverse(lit: unknown): unknown {
   return 'not-the-literal';
 }
 
-// negativeFor produces a value that should FAIL validation for `node`, falling back to a runtime-type inverse
-// for a missing node or a kind with no specific rule.
+// negativeFor returns a value that should FAIL validation for `node`.
 export function negativeFor(node: RunType | undefined, value: unknown, random: MockRandom = nativeMockRandom): unknown {
   if (!node) return typeofInverse(value);
   const kind = kindOf(node);
@@ -170,10 +169,8 @@ export function negativeFor(node: RunType | undefined, value: unknown, random: M
     case K.union:
       return negativeForUnion(node.children ?? [], value);
     case K.string: {
-      // A string FORMAT knows a harder wrong value: a credit card failing its checksum tests more than `123`,
-      // which only proves a number is rejected. Coin-flipped, not always taken, so a run produces both.
-      // Only the string kind: the three cases below share the RETURN VALUE, not the reasoning, and carry no
-      // string-format annotation.
+      // A format's negative (a card failing its checksum) tests more than `123`; coin-flipped so a run produces both.
+      // Not merged with the cases below: they share only the return value and carry no string-format annotation.
       if (random.float() < 0.5) {
         const formatNegative = negativeForStringFormat(node.formatAnnotation, value);
         if (formatNegative !== undefined) return formatNegative;
