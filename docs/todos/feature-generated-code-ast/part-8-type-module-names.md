@@ -62,8 +62,8 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
   reuses the `W_`); a registered class gets a `d/<id>` data type and an `h/<id>` handler module.
 - **Proof**: while in review, keep the placeholder path in a test only and assert both paths print the same modules
   with the same import lists. Delete it before merge.
-- The type printers are `typeprint.Printer`s (the four hooks plus one `PrintVisitor` switch per printer): re-check
-  this plan against `Printer` + `PrintVisitor`.
+- Each type printer is a `typeprint.Printer` (four hooks plus one `PrintVisitor` switch): re-check this plan
+  against `Printer` + `PrintVisitor`.
 
 ## Out of scope
 
