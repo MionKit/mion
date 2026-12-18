@@ -43,6 +43,26 @@ Preconditions: parts 1, 2 and 3a have merged. Part 1 put the rule line in `ts-go
   (no code change since `481433e`). Part 3a edits the same files first: confirm every line before editing.
 - No owner conversation behind this part beyond the umbrella's direction and its "Owner decisions" section.
 
+### Todo check (against `cbad5f8`, after parts 2 and 3a)
+
+Commits `7485aa2..cbad5f8` on `cachegen/`, `compiler/`, `docs/parse.md` are parts 2 and 3a. Every site below still
+exists with the same shape; only lines moved. Current lines: `emitter.go` accessors `:180,190,201` (type tests
+`:184,194,205`), `ctx.DiagCodeFor` `:451`; `walker.go` `CircularGuardReactor` `:565`, `emitCircularGuard` `:575`,
+`refusesAllSkipped` `:637,641`, `dispatch` `:685,704`, `NewWalker` `:411`; `noop_types.go` `NoopTypePredicate` `:37`,
+`NoopPredicateAgreement` `:909`; `parse.go` wrappers `:30-38`, `usesWireCircularSkeleton` `:68`; the 13 accessor
+reads `parse.go:404`, `parse_union.go:27,335,337`, `typed_wire.go:921`, `typed_wire_union.go:12`,
+`union_strip.go:36,73`, `validate.go:698`, `validate_strict.go:39`, `validationerrors.go:896,898`,
+`wire_model.go:790`. `module.go` lines unchanged.
+
+- Part 3a added in-place emitters `ParseEmitter{strategy: strategy, baseOnly: true}` (`parse_union_group.go:318`)
+  and `RestoreFromJsonEmitter{}` (`json_restore_clone.go:74,93`): zero options, as today; case code reads modes
+  through `ctx`, so nothing changes. `ParseEmitter.baseOnly` is a per-call field, not a family option.
+- Nothing this part plans was done by an earlier part; parts 2 and 3a hand exactly this work here.
+- Supervisor review added: one shared panic message for `EmitCircularGuard`; `lyingNoopEmitter` embeds a real
+  emitter and overrides only what it lies about; `refusesAllSkipped` keeps the cheap `DiagCodeForLeaf` check before
+  `ValueNonData`; `_RootThrowsWithItsOwnCode` skips only the `code == ""` assertion for the 3 families without
+  root codes.
+
 ### The 27 sites today
 
 Mode markers (13 reads through 3 accessors, plus the accessors' own type tests):

@@ -150,6 +150,8 @@ Each part's todo holds its plan. Shared by every part:
 - Switches over the fuzz type generator's own `shape.kind` are not part of this feature: their own guidelines todo.
 - Part 6 renames the five `...Gen` printer types to `...Printer` in one rename-only commit.
 - Part 5a converts core's `getHeaderNamesFromRunType` (public name kept, calls an internal `headerNamesVisitor`).
+- A part may add an `..._EveryKindHasARow` test for a switch it touches only if it surfaces nothing new; an issue it
+  surfaces that the refactor did not cause: drop the test, report it, the visitor contract test todo owns it.
 
 ### Order with other work
 
