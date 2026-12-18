@@ -97,7 +97,9 @@ function kindMatchesValue(node: RunType, candidate: unknown): boolean {
       return false;
     default: {
       kind satisfies never;
-      return false;
+      throw new Error(
+        `RunTypes: unknown kind ${String(node.kind)} in kindMatchesValue. Rebuild with a matching @mionjs/devtools + RunTypes version.`
+      );
     }
   }
 }
