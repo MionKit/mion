@@ -361,3 +361,19 @@ func TestModuleRef_NestedModuleWorthyNodesOnly(t *testing.T) {
 		t.Error("an atom prints inline")
 	}
 }
+
+// An ID-less node is never guarded: a second ID-less arm still reaches the root through its index value.
+func TestRecordAliasWouldCycle_IDLessNodesAreNeverGuarded(t *testing.T) {
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral}
+	record := func(value *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Index: &reflection.RunType{Kind: reflection.KindString}, Child: value}}}
+	}
+	value := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{
+		record(&reflection.RunType{Kind: reflection.KindNumber}), record(root)}}
+	w := NewWalk(namingGen{}, nil, root.ID)
+	shapeOf := func(n *reflection.RunType) (Shape, error) { return CollectShape(w, n, nil, false, MemberKey) }
+	if !recordAliasWouldCycle(w, value, shapeOf) {
+		t.Error("the second ID-less arm reaches the root, yet the walk stopped at it")
+	}
+}
