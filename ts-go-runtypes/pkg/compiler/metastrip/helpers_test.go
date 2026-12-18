@@ -29,7 +29,10 @@ func stripSourcesWithKinds(t testing.TB, sources map[string]string) (string, map
 	var text string
 	kinds := map[ast.Kind]bool{}
 	withProgram(t, sources, func(prog *program.Program, typeChecker *checker.Checker, sourceFile *ast.SourceFile) {
-		replacements := metastrip.New(prog.TS, typeChecker).Replacements(sourceFile, "main.ts")
+		replacements, err := metastrip.New(prog.TS, typeChecker).Replacements(sourceFile, "main.ts")
+		if err != nil {
+			t.Fatalf("strip: %v", err)
+		}
 		text, _ = sourcerewrite.Apply("main.ts", sourceFile.Text(), 0, nil, replacements)
 		var walk func(node *ast.Node) bool
 		walk = func(node *ast.Node) bool {
@@ -40,6 +43,16 @@ func stripSourcesWithKinds(t testing.TB, sources map[string]string) (string, map
 		walk(sourceFile.AsNode())
 	})
 	return text, kinds
+}
+
+// stripError is the error the strip reports for main.ts, nil when it has none.
+func stripError(t testing.TB, source string) error {
+	t.Helper()
+	var err error
+	withProgram(t, map[string]string{"main.ts": source}, func(prog *program.Program, typeChecker *checker.Checker, sourceFile *ast.SourceFile) {
+		_, err = metastrip.New(prog.TS, typeChecker).Replacements(sourceFile, "main.ts")
+	})
+	return err
 }
 
 // withProgram runs fn over main.ts of a program holding the real run-types package.

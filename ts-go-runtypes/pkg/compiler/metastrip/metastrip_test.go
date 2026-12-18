@@ -113,8 +113,6 @@ func TestStrip_LeavesGenericDefinitionsObjectMergesValuesAndImports(t *testing.T
 		"const email = TF.email();\nconst text = 'TF.Email';\n",
 		"import type {Email} from '@mionjs/run-types/formats';\nexport type {Email};\n",
 		"type F<B extends readonly unknown[], P> = TF.FormattedArray<B, {minItems: 1}>;\n",
-		// {x?} is metadata on the string arm but a real merge on the object arm.
-		"type V = (string | {a: number}) & {x?: number};\nconst v: V = {a: 1, x: 2};\n",
 	}
 	for _, source := range kept {
 		assertStrip(t, source, source)
@@ -199,6 +197,31 @@ func TestStrip_LeavesAPackageAliasWithAnUnwrittenCollectionBase(t *testing.T) {
 	if got := stripSources(t, sources); got != sources["main.ts"] {
 		t.Errorf("a package alias whose base is not written here stays:\ngot %q", got)
 	}
+}
+
+// {x?} is metadata on the string arm but a property on the object arm: no plain type says both, so the strip fails.
+func TestStrip_FailsOnMetadataThatIsDataOnAnotherArm(t *testing.T) {
+	err := stripError(t, "type V = (string | {a: number}) & {x?: number};\n")
+	if err == nil || !strings.Contains(err.Error(), "main.ts:1:10: scriptc cannot build `(string | {a: number}) & {x?: number}`") {
+		t.Fatalf("got %v", err)
+	}
+	// Metadata on every arm still strips.
+	if err := stripError(t, "type V = (string | number) & {x?: number};\n"); err != nil {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// A primitive beside an object extended with `&` is not metadata: the object is its own union arm.
+func TestStrip_LeavesAnObjectExtensionBesideAPrimitive(t *testing.T) {
+	kept := []string{
+		"type V = string | ({a: number} & {x?: number});\nconst v: V = {a: 1, x: 2};\n",
+		"type Ext = {a: number} & {x?: number};\ntype V = string | Ext;\nconst v: V = {a: 1, x: 2};\n",
+		"type V = ({a: number} | {b: string}) & {x?: number};\nconst v: V = {a: 1, x: 2};\n",
+	}
+	for _, source := range kept {
+		assertStrip(t, source, source)
+	}
+	assertStrip(t, "type V = TF.Email | ({a: number} & {x?: number});\n", "type V = string | ({a: number} & {x?: number});\n")
 }
 
 // Argument nodes spelled out of source order are written as one edit; a multi-line one leaves the node as written.

@@ -51,7 +51,7 @@ func (file *fuzzFile) draw(depth int) typePair {
 		return leafPairs[file.rng.Intn(len(leafPairs))]
 	}
 	child := func() typePair { return file.draw(depth - 1) }
-	switch file.rng.Intn(13) {
+	switch file.rng.Intn(12) {
 	case 0:
 		inner := child()
 		return typePair{"(" + inner.branded + ")[]", "(" + inner.plain + ")[]"}
@@ -86,10 +86,6 @@ func (file *fuzzFile) draw(depth int) typePair {
 		// User metadata over a union of primitives: metadata on every arm, so it goes.
 		first, second := file.primitive(), file.primitive()
 		return typePair{"(" + first.branded + " | " + second.branded + ") & {m?: 1}", "(" + first.plain + " | " + second.plain + ")"}
-	case 11:
-		// The same member merges into an object arm, so it stays.
-		first, inner := file.primitive(), child()
-		return typePair{"(" + first.branded + " | {a: " + inner.branded + "}) & {m?: 1}", "(" + first.plain + " | {a: " + inner.plain + "}) & {m?: 1}"}
 	default:
 		// A project alias: both sides name it, and the strip rewrites its declaration.
 		inner := child()
