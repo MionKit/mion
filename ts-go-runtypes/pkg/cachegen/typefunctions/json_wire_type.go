@@ -36,8 +36,8 @@ func NewCloneWireTypePrinter(resolve func(id string) *reflection.RunType, opts R
 }
 
 // Text prints node's wire type, each nested node with its own module a `w:<id>` placeholder.
-func (g *CloneWireTypePrinter) Text(node *reflection.RunType) (string, error) {
-	walk := typeprint.NewWalk(g, g.resolve, "")
+func (printer *CloneWireTypePrinter) Text(node *reflection.RunType) (string, error) {
+	walk := typeprint.NewWalk(printer, printer.resolve, "")
 	node = walk.Deref(node)
 	if node == nil {
 		return "", fmt.Errorf("no reflected type")
@@ -47,26 +47,26 @@ func (g *CloneWireTypePrinter) Text(node *reflection.RunType) (string, error) {
 }
 
 // Reference points a nested module-worthy node at its own `W_<id>` module.
-func (g *CloneWireTypePrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+func (printer *CloneWireTypePrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
 	return typeprint.ModuleRef(w, n, typeprint.WireModuleKey)
 }
 
-func (g *CloneWireTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+func (printer *CloneWireTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
 	return "", typeprint.AnonymousCycle()
 }
 
 // Format: a format brand is type-level, and the encoder writes the base value.
-func (g *CloneWireTypePrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
+func (printer *CloneWireTypePrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
 	return "", false, nil
 }
 
 // Meta: user metadata is a type-level brand, and the encoder writes the base alone.
-func (g *CloneWireTypePrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
+func (printer *CloneWireTypePrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
 	return base, nil
 }
 
 // PrintVisitor spells n's kind as the clone encoder writes it.
-func (g *CloneWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (printer *CloneWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "never", nil
@@ -91,13 +91,13 @@ func (g *CloneWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.Run
 	case reflection.KindTemplateLiteral:
 		return typeprint.TemplateLiteral(n)
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		return wirePropertyText(w, g.emit, n)
+		return wirePropertyText(w, printer.emit, n)
 	case reflection.KindClass:
-		return g.printClass(w, n)
+		return printer.printClass(w, n)
 	case reflection.KindEnum:
 		return typeprint.EnumValues(n)
 	case reflection.KindUnion:
-		return g.printUnion(w, n)
+		return printer.printUnion(w, n)
 	case reflection.KindArray:
 		return wireArrayText(w, n)
 	case reflection.KindTuple:
@@ -106,10 +106,10 @@ func (g *CloneWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.Run
 	case reflection.KindTupleMember:
 		// Mirrors the encoder's fixed-length tuples: an optional slot may hold the absent marker.
 		// A tuple slot holding `undefined` is `null` on the wire, like an array item.
-		return wireTupleMemberText(w, g.emit, n)
+		return wireTupleMemberText(w, printer.emit, n)
 	case reflection.KindObjectLiteral:
 		// A lone string index is `Record<string, V>`; no structural brand, the encoder writes the base.
-		return typeprint.ObjectText(w, n, wireShapeFunc(w, g.emit))
+		return typeprint.ObjectText(w, n, wireShapeFunc(w, printer.emit))
 	case reflection.KindIndexSignature:
 		return typeprint.IndexSignatureText(w, n, false)
 	case reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
@@ -177,11 +177,11 @@ func keyMayBeMissing(child *reflection.RunType, ctx *EmitContext) bool {
 }
 
 // printClass prints what the clone encoder writes: ISO strings for dates, URLs and temporals.
-func (g *CloneWireTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (printer *CloneWireTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
-		return typeprint.ClassDataText(w, n, wireShapeFunc(w, g.emit))
+		return typeprint.ClassDataText(w, n, wireShapeFunc(w, printer.emit))
 	}
-	return wireNativeClassText(w, g.emit, n)
+	return wireNativeClassText(w, printer.emit, n)
 }
 
 // wireNativeClassText prints a platform class's wire, the same in every JSON strategy.
@@ -224,9 +224,9 @@ func wireNativeClassText(w *typeprint.Walk, emit *EmitContext, n *reflection.Run
 }
 
 // printUnion prints each arm as the keyed flat layout writes it (wireUnionText).
-func (g *CloneWireTypePrinter) printUnion(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	layout := wireUnionOf(n, g.emit, wireKeyed)
-	objects, err := wireObjectArmsText(w, g.emit, layout, func(member FlatObject) (string, error) {
+func (printer *CloneWireTypePrinter) printUnion(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	layout := wireUnionOf(n, printer.emit, wireKeyed)
+	objects, err := wireObjectArmsText(w, printer.emit, layout, func(member FlatObject) (string, error) {
 		return typeprint.Print(w, member.Resolved)
 	})
 	if err != nil {

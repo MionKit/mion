@@ -225,20 +225,20 @@ func admitMember(w *Walk, n, member *reflection.RunType, inClass, guardsSpelled 
 // recordAliasWouldCycle reports whether `Record<string, V>` would make the declaration reference itself (TS2456).
 // TypeScript resolves union arms and alias type arguments eagerly: `type Idx = Record<string, Idx>` is rejected.
 func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc) bool {
-	walk := &recordCycleWalk{w: w, shapeOf: shapeOf}
+	walk := &recordCycleWalk{printWalk: w, shapeOf: shapeOf}
 	walk.check = reflection.CheckWalk[bool]{Resolve: w.Deref, Visitor: walk.recordAliasCycleVisitor, Known: walk.isRoot, KeepSeen: true}
 	return walk.check.Visit(value)
 }
 
 // recordCycleWalk asks whether a Record value reaches the printed root through eager positions.
 type recordCycleWalk struct {
-	w       *Walk
-	shapeOf ShapeFunc
-	check   reflection.CheckWalk[bool]
+	printWalk *Walk
+	shapeOf   ShapeFunc
+	check     reflection.CheckWalk[bool]
 }
 
 func (walk *recordCycleWalk) isRoot(node *reflection.RunType) (bool, bool) {
-	return true, node.ID == walk.w.RootID
+	return true, node.ID == walk.printWalk.RootID
 }
 
 func (walk *recordCycleWalk) recordAliasCycleVisitor(node *reflection.RunType) bool {

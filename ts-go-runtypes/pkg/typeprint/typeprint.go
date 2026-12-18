@@ -40,7 +40,7 @@ func Unsupported(n *reflection.RunType) error {
 
 // Walk is one print's state: the graph, the printer and the path guarding cycles.
 type Walk struct {
-	Printer Printer
+	printer Printer
 	Resolve func(id string) *reflection.RunType
 	// RootID is the printed root's id, where self references close.
 	RootID string
@@ -53,7 +53,7 @@ type Walk struct {
 
 // NewWalk starts a walk over resolve for printer.
 func NewWalk(printer Printer, resolve func(id string) *reflection.RunType, rootID string) *Walk {
-	return &Walk{Printer: printer, Resolve: resolve, RootID: rootID}
+	return &Walk{printer: printer, Resolve: resolve, RootID: rootID}
 }
 
 // Deref follows a `{kind:-1, id}` ref sentinel to its canonical node.
@@ -96,24 +96,24 @@ func Print(w *Walk, n *reflection.RunType) (string, error) {
 	}
 	// A type is never its container's member, so a member kind reached here refuses.
 	defer w.inMember(nil, 0)()
-	if text, isRef, err := w.Printer.Reference(w, n); isRef || err != nil {
+	if text, isRef, err := w.printer.Reference(w, n); isRef || err != nil {
 		return text, err
 	}
 	leave, entered := w.Enter(n)
 	if !entered {
-		return w.Printer.BackEdge(w, n)
+		return w.printer.BackEdge(w, n)
 	}
 	defer leave()
 	text, err := printCore(w, n)
 	if err != nil {
 		return "", err
 	}
-	return w.Printer.Meta(w, n, text)
+	return w.printer.Meta(w, n, text)
 }
 
 // printCore renders n's format or kind spelling, without reference, cycle guard or metadata.
 func printCore(w *Walk, n *reflection.RunType) (string, error) {
-	if text, isFormat, err := w.Printer.Format(w, n); isFormat || err != nil {
+	if text, isFormat, err := w.printer.Format(w, n); isFormat || err != nil {
 		return text, err
 	}
 	return dispatch(w, n)
@@ -124,7 +124,7 @@ func dispatch(w *Walk, n *reflection.RunType) (string, error) {
 	if n.Kind < 0 || n.Kind >= reflection.NumKinds {
 		return "", Unsupported(n)
 	}
-	return w.Printer.PrintVisitor(w, n)
+	return w.printer.PrintVisitor(w, n)
 }
 
 // PrintMember dispatches member, the index-th member of container, with Container and MemberIndex naming them.

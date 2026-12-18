@@ -597,7 +597,7 @@ step 6 renames them.
 
 - `typeprint/typeprint_test.go`:
   - `TestDispatch_EveryKindReachesItsNamedMethod` (`:48`) pins the `arms` order, which is gone. Rename
-    `TestDispatch_EveryKindReachesPrintVisitor` (step 3). Same assertions: every kind `0..NumKinds-1` prints its
+    `TestDispatch_EveryKindReachesThePrinter` (step 3). Same assertions: every kind `0..NumKinds-1` prints its
     name through `namingGen.PrintVisitor`, `refusedKinds` (`:42`, kept) refuse. Added: `KindRef` and `NumKinds`
     answer a `*Refusal` (the range guard). Keep `kindNames` (`:17`) and its count check.
   - `namingGen`: hooks unchanged; one `PrintVisitor` switch over all 36 kinds, 31 answering their name, the five
@@ -646,7 +646,7 @@ No website page, no CHANGELOG entry (internal refactor, no output change).
   "No row test today" list (no row test loops every kind through them), and note that
   each printer's `PrintVisitor` (fake `namingPrinter` included) gets a label naming its row test
   (`TestPrinters_PrintOrRefuseEachKind`, `TestWireTypePrinters_PrintsOrRefusesEachKind`,
-  `TestDispatch_EveryKindReachesPrintVisitor`).
+  `TestDispatch_EveryKindReachesThePrinter`).
 - Umbrella: tick part 6 `done (#PR)`, record what shipped, move `feature.md` and this todo to
   `docs/done/feature-visitor-one-pattern/` (the last part moves the umbrella, `implement-feature`). F5's line stays
   open there; F5's PR ticks it.

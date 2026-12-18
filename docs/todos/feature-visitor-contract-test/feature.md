@@ -36,7 +36,7 @@ Known bugs the new tests will hit (more may surface; each gets fixed in the part
   checking only the error thrown).
 - Each printer's `PrintVisitor` (`typeprint.Printer`, the test fake `namingPrinter` included) has a row test to name
   in its label: `TestPrinters_PrintOrRefuseEachKind` (the three `convert` printers),
-  `TestWireTypePrinters_PrintsOrRefusesEachKind` (the two wire printers), `TestDispatch_EveryKindReachesPrintVisitor`
+  `TestWireTypePrinters_PrintsOrRefusesEachKind` (the two wire printers), `TestDispatch_EveryKindReachesThePrinter`
   (`namingPrinter`).
 
 ## Direction

@@ -8,12 +8,12 @@ import (
 var _ typeprint.Printer = (*dataOnlyPrinter)(nil)
 
 // Format: emitted code never carries a format brand; the params live in the run types cache.
-func (g *dataOnlyPrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
+func (printer *dataOnlyPrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
 	return "", false, nil
 }
 
 // PrintVisitor spells n's kind as plain DataOnly<T>: no brand, no metadata.
-func (g *dataOnlyPrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (printer *dataOnlyPrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "never", nil
@@ -42,19 +42,19 @@ func (g *dataOnlyPrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType)
 	case reflection.KindRegexp:
 		return "RegExp", nil
 	case reflection.KindLiteral:
-		return g.printLiteral(n)
+		return printer.printLiteral(n)
 	case reflection.KindTemplateLiteral:
 		return typeprint.TemplateLiteral(n)
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		return typeprint.DataPropertyText(w, n, n.Readonly)
 	case reflection.KindFunction:
-		return withErr(g.ctx.functionTypeText(n))
+		return withErr(printer.ctx.functionTypeText(n))
 	case reflection.KindParameter:
-		return g.ctx.parameterText(w, n)
+		return printer.ctx.parameterText(w, n)
 	case reflection.KindPromise:
-		return g.ctx.promiseText(n)
+		return printer.ctx.promiseText(n)
 	case reflection.KindClass:
-		return g.printClass(w, n)
+		return printer.printClass(w, n)
 	case reflection.KindEnum:
 		return typeprint.EnumValues(n)
 	case reflection.KindUnion:
@@ -66,7 +66,7 @@ func (g *dataOnlyPrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType)
 	case reflection.KindTupleMember:
 		return typeprint.TupleMemberText(w, n)
 	case reflection.KindObjectLiteral:
-		return typeprint.ObjectText(w, n, g.shape)
+		return typeprint.ObjectText(w, n, printer.shape)
 	case reflection.KindIndexSignature:
 		return typeprint.IndexSignatureText(w, n, n.Readonly)
 	case reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature,
@@ -80,42 +80,42 @@ func (g *dataOnlyPrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType)
 }
 
 // printLiteral widens a unique symbol to `symbol`: a module type cannot name the declaring const.
-func (g *dataOnlyPrinter) printLiteral(n *reflection.RunType) (string, error) {
+func (printer *dataOnlyPrinter) printLiteral(n *reflection.RunType) (string, error) {
 	if typeprint.HasFlag(n, "symbol") {
 		return "symbol", nil
 	}
 	return typeprint.LiteralText(n)
 }
 
-func (g *dataOnlyPrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (printer *dataOnlyPrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
-		return typeprint.ClassDataText(w, n, g.shape)
+		return typeprint.ClassDataText(w, n, printer.shape)
 	}
-	if text, _, ok, err := g.ctx.nativeClassBase(n); ok {
+	if text, _, ok, err := printer.ctx.nativeClassBase(n); ok {
 		return text, err
 	}
-	return withErr(g.ctx.classSpelling(n))
+	return withErr(printer.ctx.classSpelling(n))
 }
 
 // shape keeps public data members, guarded ones optional; a template-literal key reads as the string code indexes with.
-func (g *dataOnlyPrinter) shape(n *reflection.RunType) (typeprint.Shape, error) {
-	drop := func(member *reflection.RunType) bool { return typeprint.IsNonDataMember(g.ctx.walk, member) }
-	shape, err := typeprint.CollectShape(g.ctx.walk, n, drop, true, typeprint.MemberKey)
+func (printer *dataOnlyPrinter) shape(n *reflection.RunType) (typeprint.Shape, error) {
+	drop := func(member *reflection.RunType) bool { return typeprint.IsNonDataMember(printer.ctx.walk, member) }
+	shape, err := typeprint.CollectShape(printer.ctx.walk, n, drop, true, typeprint.MemberKey)
 	shape.SortMembers()
 	shape.WidenTemplateKeys()
 	return shape, err
 }
 
 // Reference points a nested module-worthy node at its own `T_<id>` module.
-func (g *dataOnlyPrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+func (printer *dataOnlyPrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
 	return typeprint.ModuleRef(w, n, typeprint.TypeModuleKey)
 }
 
-func (g *dataOnlyPrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "", g.ctx.anonymousCycleDiag()
+func (printer *dataOnlyPrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+	return "", printer.ctx.anonymousCycleDiag()
 }
 
 // Meta: emitted code never carries user metadata.
-func (g *dataOnlyPrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
+func (printer *dataOnlyPrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
 	return base, nil
 }

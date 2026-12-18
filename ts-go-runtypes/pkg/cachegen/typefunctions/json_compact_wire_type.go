@@ -24,8 +24,8 @@ func NewCompactWireTypePrinter(resolve func(id string) *reflection.RunType, opts
 }
 
 // Text prints node's compact wire type, each nested node with its own module a `c:<id>` placeholder.
-func (g *CompactWireTypePrinter) Text(node *reflection.RunType) (string, error) {
-	walk := typeprint.NewWalk(g, g.resolve, "")
+func (printer *CompactWireTypePrinter) Text(node *reflection.RunType) (string, error) {
+	walk := typeprint.NewWalk(printer, printer.resolve, "")
 	node = walk.Deref(node)
 	if node == nil {
 		return "", fmt.Errorf("no reflected type")
@@ -34,24 +34,24 @@ func (g *CompactWireTypePrinter) Text(node *reflection.RunType) (string, error) 
 	return typeprint.Print(walk, node)
 }
 
-func (g *CompactWireTypePrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+func (printer *CompactWireTypePrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
 	return typeprint.ModuleRef(w, n, typeprint.CompactModuleKey)
 }
 
-func (g *CompactWireTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+func (printer *CompactWireTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
 	return "", typeprint.AnonymousCycle()
 }
 
-func (g *CompactWireTypePrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
+func (printer *CompactWireTypePrinter) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
 	return "", false, nil
 }
 
-func (g *CompactWireTypePrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
+func (printer *CompactWireTypePrinter) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
 	return base, nil
 }
 
 // PrintVisitor spells n's kind as the compact encoder writes it.
-func (g *CompactWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (printer *CompactWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "never", nil
@@ -76,21 +76,21 @@ func (g *CompactWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.R
 	case reflection.KindTemplateLiteral:
 		return typeprint.TemplateLiteral(n)
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		return wirePropertyText(w, g.emit, n)
+		return wirePropertyText(w, printer.emit, n)
 	case reflection.KindClass:
-		return g.printClass(w, n)
+		return printer.printClass(w, n)
 	case reflection.KindEnum:
 		return typeprint.EnumValues(n)
 	case reflection.KindUnion:
-		return g.printUnion(w, n)
+		return printer.printUnion(w, n)
 	case reflection.KindArray:
 		return wireArrayText(w, n)
 	case reflection.KindTuple:
 		return typeprint.TupleText(w, n, n.Readonly)
 	case reflection.KindTupleMember:
-		return wireTupleMemberText(w, g.emit, n)
+		return wireTupleMemberText(w, printer.emit, n)
 	case reflection.KindObjectLiteral:
-		return g.printObjectLiteral(w, n)
+		return printer.printObjectLiteral(w, n)
 	case reflection.KindIndexSignature:
 		return typeprint.IndexSignatureText(w, n, false)
 	case reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
@@ -103,27 +103,27 @@ func (g *CompactWireTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.R
 }
 
 // printClass: a user class instance is an object to the compact encoder; a platform class keeps its clone wire.
-func (g *CompactWireTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (printer *CompactWireTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
-		if wireCompactKeyed(n, g.emit) {
-			return typeprint.ClassDataText(w, n, wireShapeFunc(w, g.emit))
+		if wireCompactKeyed(n, printer.emit) {
+			return typeprint.ClassDataText(w, n, wireShapeFunc(w, printer.emit))
 		}
-		return g.positionalText(w, n)
+		return printer.positionalText(w, n)
 	}
-	return wireNativeClassText(w, g.emit, n)
+	return wireNativeClassText(w, printer.emit, n)
 }
 
 // printObjectLiteral is the encoder's positional array over collectCompactDeclaredSlots, or the keyed form it keeps.
-func (g *CompactWireTypePrinter) printObjectLiteral(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	if wireCompactKeyed(n, g.emit) {
-		return typeprint.ObjectText(w, n, wireShapeFunc(w, g.emit))
+func (printer *CompactWireTypePrinter) printObjectLiteral(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if wireCompactKeyed(n, printer.emit) {
+		return typeprint.ObjectText(w, n, wireShapeFunc(w, printer.emit))
 	}
-	return g.positionalText(w, n)
+	return printer.positionalText(w, n)
 }
 
 // positionalText: a required slot is an array slot, an optional or guarded one holds its absent marker instead.
-func (g *CompactWireTypePrinter) positionalText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	slots := collectCompactDeclaredSlots(n, g.emit)
+func (printer *CompactWireTypePrinter) positionalText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	slots := collectCompactDeclaredSlots(n, printer.emit)
 	parts := make([]string, 0, len(slots))
 	for _, slot := range slots {
 		text, err := wireSlotText(w, slot.childRef, false)
@@ -140,19 +140,19 @@ func (g *CompactWireTypePrinter) positionalText(w *typeprint.Walk, n *reflection
 
 // printUnion reads the compact flat layout: a positional merged array, or keyed object arms (wireUnionText).
 // An index signature member keeps every object member keyed, never its own positional module.
-func (g *CompactWireTypePrinter) printUnion(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	layout := wireUnionOf(n, g.emit, wireCompact)
+func (printer *CompactWireTypePrinter) printUnion(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	layout := wireUnionOf(n, printer.emit, wireCompact)
 	var objects []string
 	if layout.PositionalMerged {
-		merged, err := g.mergedPositionalText(w, layout)
+		merged, err := printer.mergedPositionalText(w, layout)
 		if err != nil {
 			return "", err
 		}
 		objects = []string{merged}
 	} else {
 		var err error
-		objects, err = wireObjectArmsText(w, g.emit, layout, func(member FlatObject) (string, error) {
-			return typeprint.ObjectText(w, member.Resolved, wireShapeFunc(w, g.emit))
+		objects, err = wireObjectArmsText(w, printer.emit, layout, func(member FlatObject) (string, error) {
+			return typeprint.ObjectText(w, member.Resolved, wireShapeFunc(w, printer.emit))
 		})
 		if err != nil {
 			return "", err
@@ -162,7 +162,7 @@ func (g *CompactWireTypePrinter) printUnion(w *typeprint.Walk, n *reflection.Run
 }
 
 // mergedPositionalText: one slot per merged property, its candidates or its placeholder; a missing value is `null`.
-func (g *CompactWireTypePrinter) mergedPositionalText(w *typeprint.Walk, layout FlatLayout) (string, error) {
+func (printer *CompactWireTypePrinter) mergedPositionalText(w *typeprint.Walk, layout FlatLayout) (string, error) {
 	parts := make([]string, 0, len(layout.MergedProps))
 	for _, prop := range layout.MergedProps {
 		text, err := wireMergedPropText(w, prop)
@@ -172,7 +172,7 @@ func (g *CompactWireTypePrinter) mergedPositionalText(w *typeprint.Walk, layout 
 		switch {
 		case prop.Placeholder != "":
 			text += " | " + prop.Placeholder
-		case wireMergedKeyMayBeMissing(g.emit, prop):
+		case wireMergedKeyMayBeMissing(printer.emit, prop):
 			text += " | null"
 		}
 		parts = append(parts, text)
