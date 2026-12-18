@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -13,8 +14,10 @@ Part 3c of the `feature-visitor-one-pattern` umbrella (`feature.md` in this fold
 ## Size
 
 `complex`: one PR in one area (`cachegen/typefunctions`), but it adds a way into the walker (the walker picks the
-typed-wire walk itself, and three frame methods replace direct stack pokes) and moves two typed-wire walks and the
+typed-wire walk itself, and two frame methods replace direct stack pokes) and moves two typed-wire walks and the
 unique-key walk onto the visitor shape (plus four one-node guard helpers listing every kind), output byte-identical.
+
+Final: `complex`, kept. Shipped with two frame methods, not three (see Decisions).
 
 ## Problem
 
@@ -106,9 +109,11 @@ path (`gen.visiting`, path-scoped: each container helper marks its own ID and de
 
 - **The walker picks the typed walk, from a family option.** `FamilyOptions` (part 3b) gains
   `typedWire typedWireWalk`, an enum: `typedWireNone` (zero), `typedWireParse`, `typedWireRestore`. Set in the
-  family's `FamilyOptions()` (part 3b groups them in `tf/families.go`): `ParseEmitter` → `typedWireParse` unless
-  `strategy == parseStrategyMutate` (today's test at `tf/parse.go:82`); `RestoreFromJsonCloneEmitter`,
+  family's `FamilyOptions()` (part 3b groups them in `tf/families.go`): `ParseEmitter` → `typedWireParse` for every
+  strategy; `RestoreFromJsonCloneEmitter`,
   `CompactFromJsonEmitter` → `typedWireRestore`; every other family keeps the zero value.
+  - The old `strategy != parseStrategyMutate` test is dropped: a mutate parse never renders a typed variant
+    (`prm*` is not in `Operation.SupportsTypedWire`), and the byte-identical gate showed no change.
   - Read per dispatch, with the live `w.TypedInput()`: the loose fallback switches the typed option off mid-walk,
     and its children must then render plain. A pick stored once at build would need a second flag kept in sync.
   - Rejected: a function value in `FamilyOptions` (a func field makes `FamilyOptions` and the emitters that hold
@@ -121,8 +126,7 @@ path (`gen.visiting`, path-scoped: each container helper marks its own ID and de
   `EmitConstraints`) moves into it, behind the typed pick:
 
   ```go
-  // emitNode renders rt with its family's walk: the typed-wire visitor while the typed-input variant is on and the
-  // family has one, else EmitVisitor then the EmitConstraints step.
+  // emitNode reads the typed option per node: the loose fallback turns it off for the subtree it renders plain.
   func (w *Walker) emitNode(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
   	if w.TypedInput() {
   		switch w.options.typedWire {
@@ -130,11 +134,9 @@ path (`gen.visiting`, path-scoped: each container helper marks its own ID and de
   			return emitTypedWireParse(rt, ctx)
   		case typedWireRestore:
   			return typedWireRestoreVisitor(rt, ctx, ctx.Vλl)
-  		case typedWireNone:
   		}
   	}
-  	result := w.Emitter.EmitVisitor(rt, ctx, expectedCType)
-  	return w.Emitter.EmitConstraints(rt, ctx, result)
+  	return w.Emitter.EmitConstraints(rt, ctx, w.Emitter.EmitVisitor(rt, ctx, expectedCType))
   }
   ```
 
@@ -143,29 +145,29 @@ path (`gen.visiting`, path-scoped: each container helper marks its own ID and de
   helper and the typed early return in `ParseEmitter.EmitConstraints` lose their reason: both go, and with them
   the `!emitter.baseOnly` part (part 3a: "Part 3c also drops `!emitter.baseOnly` from `typedWire`").
   `EmitConstraints` keeps its `rt == nil` early return.
-- **Three walker frame methods replace every stack poke** (`tf/walker.go`, next to `pushStack`):
+- **Two walker frame methods replace every stack poke** (`tf/walker.go`, next to `pushStack`):
 
   ```go
   // inlineFrame runs visit with child pushed as the current frame, for a visitor that composes a member's code
   // itself (typed union object arms).
   func (w *Walker) inlineFrame(child *reflection.RunType, visit func())
 
-  // inlineChild is inlineFrame unless the walker would dependency-call child (shouldDependOnChild, or the root):
-  // then it pops without visiting and returns false, so the caller emits the call.
-  func (w *Walker) inlineChild(child *reflection.RunType, visit func()) bool
-
   // looseFrame runs emit as the plain variant over tmp, an `any` local: the walker's and the current frame's
   // accessor read tmp and the typed-input option is off while emit runs; all three are restored after.
   func (w *Walker) looseFrame(tmp string, emit func() RTCode) RTCode
   ```
 
-  `inlineChild` keeps today's order exactly: push, `shouldDependOnChild(child)`, the root-ID test, pop before the
-  caller's `safeChildExpr` (which pushes its own frame through `compileNode`). `looseFrame` re-indexes the top
+  The typed parse child keeps today's order: it runs `shouldDependOnChild` inside `inlineFrame`'s `visit` and
+  records the answer; after the pop it emits `safeChildExpr` (which pushes its own frame through `compileNode`).
+  Its old root-ID test was dead (the root stays at `Stack[0]`, so `inlineWouldCycle` already depends on a child
+  with the root's ID): removed in its own commit, pinned by `TestTypedWire_ParseRecursiveChildCallsTheRoot`.
+  `looseFrame` re-indexes the top
   frame after `emit` (a push inside `emit` may grow `Stack` into a new array; never hold a `*StackItem` across
   it), and switches the option off only when it was on (a nil `VariantOptions` map is never written), as
   `:148-163` do. `ctx.Vλl` is the `EmitContext`'s own: its swap stays in `emitTypedWireLooseFallback`.
-  - Rejected: one method with a `checkDepend bool`. The union arms must never take the depend check (a named
-    object member would turn into a dependency call: an output change).
+  - Rejected: a third method `inlineChild` (`inlineFrame` plus the depend check), or one method with a
+    `checkDepend bool`: the check is not a stack poke, so it stays with its one caller. The union arms must never
+    take it (a named object member would turn into a dependency call: an output change).
   - Rejected: closures allocate per inline child: fine, this runs at build time per inline child only, not per
     dispatch-gate decision. The PR states both `tsconfig.json` compile wall times (median of 5) anyway.
 - **Formerly-defaulted kinds** (umbrella "Every part"), one shared `case` line per answer (owner decision),
@@ -246,14 +248,14 @@ the end.
    - Check: `rg -n "TypedInput\(\)" tf/parse.go tf/json_restore_clone.go tf/json_compact_restore.go` shows only the
      three `EmitDependencyCall` reads.
 4. **Frame methods** (`refactor(typefunctions): typed-wire walks enter children through the walker`).
-   - `tf/walker.go`: `inlineFrame`, `inlineChild`, `looseFrame` (Decisions).
+   - `tf/walker.go`: `inlineFrame`, `looseFrame` (Decisions).
    - `compileTypedWireParseChild` (`tf/typed_wire.go:463`): nil and resolve as today; `ctx.walker == nil` →
-     `emitTypedWireParseExpr` as today; else
-     `if !ctx.walker.inlineChild(resolved, func() { prologue, expr, ok = emitTypedWireParseExpr(resolved, ctx, accessor) })`
-     → `expr, ok := safeChildExpr(child, accessor, ctx); return "", expr, ok`.
+     `emitTypedWireParseExpr` as today; else `inlineFrame` with a `visit` that runs `shouldDependOnChild` and,
+     when it says inline, `emitTypedWireParseExpr`; a dependency child then gets `safeChildExpr` after the pop.
    - Typed union arms: `tf/typed_wire_union.go:134-136` and `:270-272` become one `ctx.walker.inlineFrame(...)` each.
    - `emitTypedWireLooseFallback` (`tf/typed_wire.go:135`): `uVar`, then the `ctx.Vλl` swap around
-     `ctx.walker.looseFrame(uVar, func() RTCode { return emit(uVar) })` (or `emit(uVar)` with no walker); the tail
+     `ctx.walker.looseFrame(uVar, func() RTCode { return emit(uVar) })` (the walker is never nil there:
+     `NextLocalVar` reads it first); the tail
      from `:164` unchanged. Drop the `constants` import if it goes unused.
    - Check: `rg -n "pushStack\(|popStack\(|Stack\[len\(ctx\.walker\.Stack\)-1\]|VariantOptions\[constants\.TypedInputOption\] =|ctx\.walker\.Vλl ="
      ts-go-runtypes/pkg/cachegen/typefunctions -g '!walker.go' -g '!*_test.go'` is empty (14 hits at HEAD, all in
@@ -282,10 +284,11 @@ No new row tests (umbrella). Every existing row keeps running; only names change
   `key`).
 - `tf/parse_union_test.go:870` `TestBaseShapeKeyAndPostConstraint_EveryKindHasARow` unchanged (it reads
   `directBaseWireGuard` for all 36 kinds).
-- New unit test, not a row test, in `tf/walker_test.go`: `inlineChild` on a
-  child the walker dependency-calls (the root ID) does not visit, returns false and leaves `Stack` as before; on an
-  inline child, `visit` sees the child as the top frame; `looseFrame` shows `TypedInput()` false and the top frame's
-  `Vλl` equal to `tmp` inside `emit`, and restores both after an `emit` that pushes enough frames to grow `Stack`.
+- New unit test, not a row test, in `tf/walker_test.go`: `looseFrame` turns the typed option off inside `emit` and
+  back on after (orchestrator's call: the accessor swap is today's code moved, already covered by `:167` and the
+  byte-identical gate).
+- New `TestTypedWire_ParseRecursiveChildCallsTheRoot` (`tf/typed_wire_test.go`): a typed parse child with the
+  root's ID decodes through a call to the root, the case the removed root-ID test used to answer.
 - `tf/must_validate_json_test.go:183` `TestMustValidateJson_EveryFlaggedArmIsGuarded`, over 7 typed families now.
 - The one-node helpers keep their callers' tests: `tf/parse_union_test.go:870` (`directBaseWireGuard`), the typed
   union and parse-union tests (`atomicWirePreGuard`, `typedWireScalarGuard`), `tf/unique_key_test.go:44-124`
@@ -344,7 +347,7 @@ None: a pure refactor with no new behaviour; the byte-identical gate is the orac
 - No family picks its typed body: the three `if ctx.TypedInput()` branches above a switch and
   `ParseEmitter.typedWire` are gone; the walker picks through `FamilyOptions.typedWire` in `emitNode`.
 - No file in `tf/` but `walker.go` pushes, pops or rewrites a walker frame or the typed option (the step 4 `rg` is
-  empty); typed children enter through `inlineChild` / `inlineFrame`, the fallback through `looseFrame`.
+  empty); typed children enter through `inlineFrame`, the fallback through `looseFrame`.
 - `TestTypedWire_KindCoverage`, `TestUniqueKeyGen_KeysOrRefusesEachKind`,
   `TestBaseShapeKeyAndPostConstraint_EveryKindHasARow` keep every row; the frame unit test and the 7-family
   MustValidateJson guard test pass.
