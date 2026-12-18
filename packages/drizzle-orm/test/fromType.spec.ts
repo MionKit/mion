@@ -205,6 +205,52 @@ describe('buildRtTableFromGraph', () => {
     expect(() => buildRtTableFromGraph(graph, makeFake().buildTable)).toThrowError(/neither a flag nor an args tuple/);
   });
 
+  // The runtime graph shares one node per type, so a recursive type is a reference cycle.
+  const recursiveTuple = () => {
+    const r = tuple(lit(1), lit(0));
+    r.children![1].child = r; // R = readonly [1, R]
+    return r;
+  };
+  const recursiveObject = () => {
+    const o = obj({a: lit(0)});
+    o.children![0].child = o; // O = {a: O}
+    return o;
+  };
+  const withEntryArgs = (args: ReflectedNode) => {
+    const graph = tableNode('t', {c: colNode('integer')});
+    const entry = obj({'þ@rtEntrySpecKey': obj({fn: lit('check'), args})});
+    graph.children!.push({id: id(), kind: 32, name: 'extras', child: tuple(entry)});
+    return graph;
+  };
+  it.each([
+    ['a column config tuple', () => tableNode('t', {c: colNode('uuid', {default: tuple(recursiveTuple())})}), 'c.default[0][1]'],
+    ['a column config object', () => tableNode('t', {c: colNode('uuid', {default: tuple(recursiveObject())})}), 'c.default[0].a'],
+    ['an entry args tuple', () => withEntryArgs(recursiveTuple()), 'extras[0].args[1]'],
+    ['an entry args object', () => withEntryArgs(tuple(recursiveObject())), 'extras[0].args[0].a'],
+  ])('refuses a recursive literal type in %s', (_name, graph, where) => {
+    const fake = makeFake();
+    expect(() => materializeRtTable(buildRtTableFromGraph(graph(), fake.buildTable), fake.context)).toThrowError(
+      `${where}: a recursive type has no literal spelling`
+    );
+  });
+
+  it('builds a non-recursive literal used twice as siblings', () => {
+    const fake = makeFake();
+    const p = tuple(lit(1), lit(2)); // one shared P node: [P, P]
+    materializeRtTable(
+      buildRtTableFromGraph(tableNode('t', {c: colNode('uuid', {default: tuple(tuple(p, p))})}), fake.buildTable),
+      fake.context
+    );
+    expect(fake.calls[1]).toEqual([
+      'ns.uuid',
+      'default',
+      [
+        [1, 2],
+        [1, 2],
+      ],
+    ]);
+  });
+
   it('rejects a non-literal config member', () => {
     const fnTyped: ReflectedNode = {id: id(), kind: 17};
     const graph = tableNode('t', {c: colNode('varchar', {length: fnTyped})});
