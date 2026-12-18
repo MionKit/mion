@@ -2,7 +2,7 @@
 type: chore
 spec: guidelines
 size: complex
-status: blocked
+status: ready
 created: 2026-12-17
 ---
 
@@ -19,9 +19,6 @@ Some code picks behaviour by comparing the family's short name (`w.FamilyTag == 
 option. Move those choices onto `FamilyOptions`, so a family's behaviour is read from its options in one place, as
 part 3b of the umbrella "Visitor (the giant switch): one pattern for every type walk" does for the emitter type
 tests.
-
-Blocked until that part 3b has merged: it adds `FamilyOptions` (`tf/families.go`), `Emitter.FamilyOptions()` and
-the `Walker.options` copy made in `NewWalker`.
 
 ## Context
 
@@ -63,6 +60,49 @@ the `Walker.options` copy made in `NewWalker`.
   a probe reads today; the owner sees that choice in the plan review.
 - Byte-identical gate from the umbrella on both tsconfigs.
 - The implementer plans the details.
+
+## Plan (approved 2026-12-18)
+
+### Todo check (`846d198..c87ad40`, `tf/` and `compiler/`)
+
+- Commits since the todo: parts 3b (#826) and 3c (#827) only. Every listed site still exists; lines moved:
+  `useLooseInner` `walker.go:833` (`pjs`, `cj`), `:840` (`ruk*`), `:857` (`fmt`), `:861` (`rjs`, `cjr`); `typedEncode`
+  `:881`; `keyedWriteReorders` `json_prepare_clone.go:537`; `typed_wire.go:61`; `typed_delegate.go:25`; probes
+  `walker.go:884-911`.
+- The "nine" count is short. Three more checks of the same kind: the `cloneTypeAnn` and `cloneObjectInitCast`
+  switches (`json_prepare_clone.go:298,316`: `pjs`/`cj`, `ruk*`) and `createFnInContext`'s return type
+  (`walker.go:1147`: `val`/`vst`/`vuk` → `boolean`, `verr`/`vest`/`veuk` → `any`). In scope; size unchanged.
+- Part 3c added `FamilyOptions.typedWire`: `typedWireRestore` is set exactly for `rjs` and `cjr`, `typedWireParse`
+  for every parse family.
+- Production pairs a tag with its emitter in one place only (`module.go:604-606`, fed by `families.go:149`), so a
+  walker's tag and options always agree.
+
+### Changes
+
+- `FamilyOptions.typedBody` (`typedBodyNone`, `typedBodyWire` for `pjs`/`cj`, `typedBodyValue` for `ruk*`,
+  `typedBodyInPlace` for `fmt`). `useLooseInner` switches on it; `typedEncode` reads it; `cloneTypeAnn` and
+  `cloneObjectInitCast` share one `cloneTypeRef` switch over it; `keyedWriteReorders` reads
+  `typedBody == typedBodyWire` and the compact wire form.
+- `rjs`/`cjr` checks (`useLooseInner`, `typedDelegateOptions`) read `typedWire == typedWireRestore`.
+  `typedDelegateOptions` takes the family's options. `op.SupportsTypedWire` / `familyTypedWireDecode` stay: parse
+  mutate has `typedWireParse` but no typed variant.
+- `wireTypeRefOf` (`typed_wire.go:61`): among compact walkers (`cj`, `cjr`, `prc`, `prck`), "not `cj`" is
+  `typedWire != 0`.
+- The ctxFn return type is a `ctxFnResult` field on `tsSignature`, set on `sigValidateTyped` and `sigErrorsTyped`.
+- Probes stay bare (no options): each predicate above is picked so a zero-option probe answers as today.
+
+### Stays a tag (table or key)
+
+- Tables keyed by tag, also read from cache keys or settings with no walker: `familySignatures` and
+  `signatureForVariant` (`tsmark.go:174-210`), `looseLookupTags`, `errorCollectorTags`, `compactWireTags` /
+  `familyWireForm` / `familyWireTypeRef`; `familyTypedWireDecode` (the operations registry's per-op answer).
+- Keys: `parseFamilyTag` and its `"prs"` default, `overrideHashForTag(rt, "fmt")` (`noop_types.go:494`), the
+  entry-to-entry tag matching in `module.go` (`adoptsFindingsOf`), JSON composite entry tags.
+
+### Gate
+
+Net product lines target at most +10. Byte-identical gate after each build commit; existing tests reach the code
+through `NewWalker` (the one bare `cloneTypeAnn` table walker gets an emitter column).
 
 ## Docs
 
