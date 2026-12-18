@@ -103,43 +103,48 @@ type circSkeletonBuilder struct {
 	compactWireMode bool
 }
 
-// computeEdges stops at each circular node (it owns its own edges); onPath is a belt-and-braces DAG guard.
+// computeEdges lists the start node's children itself, so the start node is never on the guarded path.
 func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []circEdge {
-	var edges []circEdge
-	var visit func(current *reflection.RunType, path []circSeg, onPath map[string]bool)
-	visit = func(current *reflection.RunType, path []circSeg, onPath map[string]bool) {
-		current = builder.resolve(current)
-		if current == nil {
-			return
-		}
-		builder.childPositionVisitor(current, func(segs []circSeg, childType *reflection.RunType) {
-			child := builder.resolve(childType)
-			if child == nil {
-				return
-			}
-			childPath := path
-			if len(segs) > 0 {
-				childPath = append(append([]circSeg(nil), path...), segs...)
-			}
-			if builder.circular[child.ID] {
-				edges = append(edges, circEdge{path: childPath, to: builder.index[child.ID]})
-				return
-			}
-			// An ID-less node is never guarded, as in CheckWalk.
-			if !builder.leadsToCircular(child) || (child.ID != "" && onPath[child.ID]) {
-				return
-			}
-			onPath[child.ID] = true
-			visit(child, childPath, onPath)
-			delete(onPath, child.ID)
-		})
+	walk := &edgeWalk{builder: builder}
+	walk.check = reflection.CheckWalk[struct{}]{Resolve: builder.resolve, Visitor: walk.expand, Known: walk.stops}
+	if node = builder.resolve(node); node != nil {
+		walk.expand(node)
 	}
-	visit(node, nil, map[string]bool{})
-	return edges
+	return walk.edges
+}
+
+// edgeWalk collects one skeleton node's edges; path leads from it to the node being visited.
+type edgeWalk struct {
+	builder *circSkeletonBuilder
+	edges   []circEdge
+	path    []circSeg
+	check   reflection.CheckWalk[struct{}]
+}
+
+func (walk *edgeWalk) expand(node *reflection.RunType) struct{} {
+	walk.builder.childPositionVisitor(node, walk.child)
+	return struct{}{}
+}
+
+// stops at a circular node (it owns its own edges) and at a node that reaches none.
+func (walk *edgeWalk) stops(node *reflection.RunType) (struct{}, bool) {
+	if walk.builder.circular[node.ID] {
+		walk.edges = append(walk.edges, circEdge{path: walk.path, to: walk.builder.index[node.ID]})
+		return struct{}{}, true
+	}
+	return struct{}{}, !walk.builder.leadsToCircular(node)
+}
+
+func (walk *edgeWalk) child(segs []circSeg, childType *reflection.RunType) {
+	outer := walk.path
+	if len(segs) > 0 {
+		walk.path = append(append([]circSeg(nil), outer...), segs...)
+	}
+	walk.check.Visit(childType)
+	walk.path = outer
 }
 
 // childPositionVisitor yields navigable children; empty segs mean a transparent step on the same value.
-// Not CheckWalk: it answers nothing, and computeEdges guards the path.
 func (builder *circSkeletonBuilder) childPositionVisitor(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	switch node.Kind {
 	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindIntersection:
