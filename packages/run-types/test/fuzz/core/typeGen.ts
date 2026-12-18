@@ -554,6 +554,10 @@ export function declShapes(decl: Decl): TypeShape[] {
       return [];
     case 'type':
       return [decl.shape];
+    default: {
+      decl satisfies never;
+      return [];
+    }
   }
 }
 

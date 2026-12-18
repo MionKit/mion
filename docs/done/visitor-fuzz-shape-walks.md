@@ -125,9 +125,13 @@ same answer share one `case` (`array` / `set`, and the six scalar leaves push `k
 - Inner `switch (decl.kind)` blocks inside a `ref` case carry their own `default: { decl satisfies never; ... }`:
   this tsconfig has no `noFallthroughCasesInSwitch`, so without it a missing decl case would fall silently into the
   next outer case.
-- `declShapes` (moved from the convert lane) and `childShapes` are exhaustive without a `default`: a missing case
-  fails with TS2366, like `renderType`.
-- Checked by hand: dropping a case from each switch fails `typecheck:test` (TS1360 on `satisfies never`, TS2366 on
-  the two without a `default`).
-- `anyShape` now also reads interface call signatures; the generator never emits them today, and the probe shows no
-  change.
+- Only `renderType` and `renderDecl` keep no `default`: unchanged, a missing case already fails with TS2366.
+- Checked by hand: dropping a case from each switch fails `typecheck:test` (TS1360 on `satisfies never`).
+- `anyShape` and the unit tests' `eachShapeIn` and coherence reachability walk now also read interface call
+  signatures (through `declShapes`). The generator never emits them today, so the probe shows no change; a unit test
+  pins that a format leaf only in a call signature still gets the preamble.
+- The coherence test now reaches decls through the shared `childShapes` / `declShapes`, the same helpers the prune
+  uses: kept as approved (plan rows 25-27); only its stack walk and `extends` mirror stay independent.
+- Review findings left as they are: no every-kind row tests (umbrella: they come with the visitor contract test
+  todo; the probe's per-kind corpus covered every row once); `objectRefValue` stays a named function (a non-trivial
+  arm, per the visitor rule).

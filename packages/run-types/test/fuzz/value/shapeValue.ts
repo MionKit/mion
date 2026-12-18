@@ -89,9 +89,6 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       return BigInt(int(1_000_000)) * BigInt(int(2) ? 1 : -1);
     case 'null':
       return null;
-    case 'undefined':
-    case 'void':
-      return undefined;
     case 'date':
       return new Date(Date.UTC(2000 + int(40), int(12), 1 + int(28), int(24), int(60), int(60)));
     case 'url':
@@ -141,8 +138,10 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       return intersectionValue(shape.members, ctx);
     case 'ref':
       return refValue(shape.name, ctx);
-    // Non-serialisable at a value position — only reached when canValue is
-    // false (robustness path); return a placeholder so we never throw.
+    // undefined / void; the rest are non-serialisable, only reached when canValue is
+    // false (robustness path): a placeholder so we never throw.
+    case 'undefined':
+    case 'void':
     case 'function':
     case 'symbol':
     case 'promise':
@@ -269,8 +268,6 @@ function floorValue(shape: TypeShape): unknown {
       return false;
     case 'bigint':
       return 0n;
-    case 'null':
-      return null;
     case 'date':
       return new Date(0);
     case 'url':
@@ -279,6 +276,7 @@ function floorValue(shape: TypeShape): unknown {
       return /x/;
     case 'literal':
       return shape.value;
+    case 'null':
     case 'any':
     case 'unknown':
       return null;
@@ -362,6 +360,7 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
     case 'date':
     case 'url':
     case 'literal':
+    case 'format': // exact valid/counter pools — strong oracles hold
       return true;
     case 'any':
     case 'unknown':
@@ -387,8 +386,6 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
       return tupleChildren(shape).every((s) => safe(s, decls, seen));
     case 'union':
       return shape.members.every((s) => safe(s, decls, seen));
-    case 'format':
-      return true; // exact valid/counter pools — strong oracles hold
     case 'intersection':
       // ONLY pure-object intersections (a clean structural merge). A primitive
       // member would make the whole thing a branded primitive — out of scope.
@@ -409,7 +406,7 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
         // a class validates structurally, so its generated value is as faithful as an interface's (see refValue)
         case 'interface':
         case 'class':
-          return decl.props.every((p) => isDroppableProp(p) || safe(p.shape, decls, next));
+          return decl.props.every((prop) => isDroppableProp(prop) || safe(prop.shape, decls, next));
         default: {
           decl satisfies never;
           return false;
