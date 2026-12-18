@@ -296,8 +296,12 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 		return r.functionText(node)
 	case reflection.KindObject:
 		return "{type: ['object', 'array'], jsType: 'object'}"
+	case reflection.KindProperty, reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
+		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
+		reflection.KindPropertySignature, reflection.KindInfer, reflection.KindRef:
+		return r.degrade("%s has no document spelling; rendered as {}", KindLabel(node.Kind))
 	}
-	return r.degrade("%s has no document spelling; rendered as {}", KindLabel(node.Kind))
+	panic("unreachable")
 }
 
 // classText renders class kinds: natives keep their dialect spellings (printer parity), a user class structural.
