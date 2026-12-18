@@ -7,12 +7,12 @@ import (
 
 var _ typeprint.Printer = (*sourceTypePrinter)(nil)
 
-func (g *sourceTypePrinter) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	return g.ctx.formatBrand(n)
+func (printer *sourceTypePrinter) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	return printer.ctx.formatBrand(n)
 }
 
 // PrintVisitor spells n's kind: one switch over every kind.
-func (g *sourceTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (printer *sourceTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "never", nil
@@ -45,33 +45,33 @@ func (g *sourceTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunTyp
 	case reflection.KindTemplateLiteral:
 		return typeprint.TemplateLiteral(n)
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		return g.ctx.typedPropertyText(w, n, typeprint.MemberKey)
+		return printer.ctx.typedPropertyText(w, n, typeprint.MemberKey)
 	case reflection.KindMethod, reflection.KindMethodSignature:
-		return g.ctx.methodText(w, n, typeprint.MemberKey)
+		return printer.ctx.methodText(w, n, typeprint.MemberKey)
 	case reflection.KindFunction:
-		return withErr(g.ctx.functionTypeText(n))
+		return withErr(printer.ctx.functionTypeText(n))
 	case reflection.KindParameter:
-		return g.ctx.parameterText(w, n)
+		return printer.ctx.parameterText(w, n)
 	case reflection.KindPromise:
-		return g.ctx.promiseText(n)
+		return printer.ctx.promiseText(n)
 	case reflection.KindClass:
-		return g.printClass(n)
+		return printer.printClass(n)
 	case reflection.KindEnum:
-		return withErr(g.ctx.enumSpelling(n))
+		return withErr(printer.ctx.enumSpelling(n))
 	case reflection.KindUnion:
 		return typeprint.UnionText(w, n, nil)
 	case reflection.KindArray:
-		return g.ctx.typedArrayText(n)
+		return printer.ctx.typedArrayText(n)
 	case reflection.KindTuple:
 		return typeprint.TupleText(w, n, n.Readonly)
 	case reflection.KindTupleMember:
 		return typeprint.TupleMemberText(w, n)
 	case reflection.KindObjectLiteral:
-		return g.ctx.typedObjectText(n)
+		return printer.ctx.typedObjectText(n)
 	case reflection.KindIndexSignature:
 		return typeprint.IndexSignatureText(w, n, n.Readonly)
 	case reflection.KindCallSignature:
-		return g.ctx.callSignatureText(w, n)
+		return printer.ctx.callSignatureText(w, n)
 	case reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindEnumMember,
 		reflection.KindRest, reflection.KindInfer:
 		// The serializer collapses these before a printer sees them.
@@ -80,27 +80,27 @@ func (g *sourceTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.RunTyp
 	panic("unreachable")
 }
 
-func (g *sourceTypePrinter) printClass(n *reflection.RunType) (string, error) {
-	if text, ok, err := g.ctx.nativeClassText(n); ok {
+func (printer *sourceTypePrinter) printClass(n *reflection.RunType) (string, error) {
+	if text, ok, err := printer.ctx.nativeClassText(n); ok {
 		return text, err
 	}
-	return withErr(g.ctx.classSpelling(n))
+	return withErr(printer.ctx.classSpelling(n))
 }
 
-func (g *sourceTypePrinter) shape(n *reflection.RunType) (typeprint.Shape, error) {
-	return typeprint.CollectShape(g.ctx.walk, n, nil, false, typeprint.MemberKey)
+func (printer *sourceTypePrinter) shape(n *reflection.RunType) (typeprint.Shape, error) {
+	return typeprint.CollectShape(printer.ctx.walk, n, nil, false, typeprint.MemberKey)
 }
 
 // Reference names a node the conversion set declares.
-func (g *sourceTypePrinter) Reference(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	text, diag, isRef := g.ctx.declRef(n, TargetType)
+func (printer *sourceTypePrinter) Reference(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	text, diag, isRef := printer.ctx.declRef(n, TargetType)
 	return text, isRef, errOf(diag)
 }
 
-func (g *sourceTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "", g.ctx.anonymousCycleDiag()
+func (printer *sourceTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+	return "", printer.ctx.anonymousCycleDiag()
 }
 
-func (g *sourceTypePrinter) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
-	return g.ctx.metaText(n, base)
+func (printer *sourceTypePrinter) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
+	return printer.ctx.metaText(n, base)
 }

@@ -45,7 +45,7 @@ var refusedKinds = map[reflection.ReflectionKind]bool{
 }
 
 // Each kind reaches its own case in the printer's visitor; an unresolved ref or an out-of-range kind refuses.
-func TestDispatch_EveryKindReachesPrintVisitor(t *testing.T) {
+func TestDispatch_EveryKindReachesThePrinter(t *testing.T) {
 	names := kindNames(t)
 	if len(names) != int(reflection.NumKinds) {
 		t.Fatalf("runtype.go declares %d kinds, NumKinds is %d", len(names), reflection.NumKinds)
@@ -256,7 +256,7 @@ func (namingPrinter) Meta(_ *Walk, _ *reflection.RunType, base string) (string, 
 	return "meta(" + base + ")", nil
 }
 
-func (g namingPrinter) PrintVisitor(w *Walk, n *reflection.RunType) (string, error) {
+func (printer namingPrinter) PrintVisitor(w *Walk, n *reflection.RunType) (string, error) {
 	switch n.Kind {
 	case reflection.KindNever:
 		return "Never", nil
@@ -289,8 +289,8 @@ func (g namingPrinter) PrintVisitor(w *Walk, n *reflection.RunType) (string, err
 	case reflection.KindTemplateLiteral:
 		return "TemplateLiteral", nil
 	case reflection.KindProperty:
-		if g.onProperty != nil {
-			return g.onProperty(w, n)
+		if printer.onProperty != nil {
+			return printer.onProperty(w, n)
 		}
 		return "Property", nil
 	case reflection.KindMethod:
