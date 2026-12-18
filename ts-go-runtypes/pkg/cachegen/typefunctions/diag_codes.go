@@ -227,7 +227,7 @@ func (emitter RemoveUnknownKeysEmitter) DiagCodeForLeaf(leaf *reflection.RunType
 	return ""
 }
 
-// DiagLabelForLeaf is the always-throw message argument: the member or class the refusal is about ("" for no leaf).
+// DiagLabelForLeaf is the always-throw message argument: the member or class the refusal is about.
 func (RemoveUnknownKeysEmitter) DiagLabelForLeaf(leaf *reflection.RunType) string {
 	if leaf == nil {
 		return ""

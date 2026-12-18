@@ -537,8 +537,7 @@ func TestNoopType_RemoveUnknownKeys(t *testing.T) {
 	}
 }
 
-// lyingNoopEmitter claims every type is noop while emitting a real body — the
-// exact predicate bug the renderer's tripwire exists to catch. The rest is the fmt family's plumbing.
+// lyingNoopEmitter claims every type is noop while emitting a real body: the bug the renderer's tripwire catches.
 type lyingNoopEmitter struct{ FormatTransformEmitter }
 
 func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
@@ -561,8 +560,7 @@ func (lyingNoopEmitter) IsNoopType(*reflection.RunType, *EmitContext) bool { ret
 func TestNoopVerdict_TripwireDemotesLyingPredicate(t *testing.T) {
 	runType := &reflection.RunType{ID: "lie1", Kind: reflection.KindString}
 	refTable := map[string]*reflection.RunType{"lie1": runType}
-	// A registered tag is required for key derivation; the emitter under test
-	// is still the lying fake — the real fmt emitter only supplies its plumbing.
+	// Key derivation needs a registered tag; the emitter under test is still the lying fake.
 	settings := constants.CacheModuleSettings{Name: "lying", VarPrefix: "fmt", Tag: "fmt"}
 	rendered := renderEntryWithDeps(runType, settings, lyingNoopEmitter{}, "fmt_", refTable, RenderOpts{EmitMode: constants.EmitBoth}, "", nil, false)
 	if rendered.isNoop {

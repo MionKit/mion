@@ -14,13 +14,11 @@ type FamilySpec struct {
 	Emitter  Emitter
 }
 
-// FamilyOptions is what a family's walk reads to pick a variant of its output. The walker copies it once from
-// Emitter.FamilyOptions, so the root and every child entry of one family agree (unlike root-scoped VariantOptions).
+// FamilyOptions is copied once per walker, so the root and every child entry agree (unlike root-scoped VariantOptions).
 type FamilyOptions struct {
 	keyCheck           keyCheckMode
 	keepsNestedNonData bool
-	// prefixesDepPath: a dep call can throw a parse error, so each call prefixes the child's path. The JSON restores
-	// throw on a wrong union index or fixed-tuple length, and the typed clone on any wrong shape.
+	// Dep calls that throw: parse, JSON restores (wrong union index, fixed-tuple length), typed clone (any wrong shape).
 	prefixesDepPath bool
 	// The circular guard's skeleton follows the JSON wire shape (parse), compact positional for the compact strategy.
 	wireSkeleton, compactWireSkeleton bool
@@ -99,8 +97,7 @@ var Families = []FamilySpec{
 	family("jsonSchema", JsonSchemaDocEmitter{}),
 	// registerClassSerializer's build-time class-name card (class_serializer_reg.go): inline at the root, no deps.
 	family("classSerializerReg", ClassSerializerRegEmitter{}),
-	// The fused validators (`{checkUnknowns: true}`): validate / validationErrors bodies plus the unknown-key
-	// check at every object-ish node, so one walk answers "valid AND free of undeclared keys" (validate_strict.go).
+	// The fused validators (`{checkUnknowns: true}`): one walk answers "valid, no undeclared keys" (validate_strict.go).
 	// Placed BEFORE validate: the registry's last row must stay `validate`.
 	family("validateStrict", ValidateEmitter{keyCheck: keyCheckAll}),
 	family("validationErrorsStrict", ValidationErrorsEmitter{keyCheck: keyCheckAll}),
