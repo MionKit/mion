@@ -476,3 +476,76 @@ const nonDataWire = "null"
 func (g *CloneWireTypeGen) nonData(*reflection.RunType) (string, error) {
 	return nonDataWire, nil
 }
+
+// PrintVisitor spells n's kind: one switch over every kind.
+func (g *CloneWireTypeGen) PrintVisitor(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	switch n.Kind {
+	case reflection.KindNever:
+		return g.Never(w, n)
+	case reflection.KindAny:
+		return g.Any(w, n)
+	case reflection.KindUnknown:
+		return g.Unknown(w, n)
+	case reflection.KindVoid:
+		return g.Void(w, n)
+	case reflection.KindObject:
+		return g.Object(w, n)
+	case reflection.KindString:
+		return g.String(w, n)
+	case reflection.KindNumber:
+		return g.Number(w, n)
+	case reflection.KindBoolean:
+		return g.Boolean(w, n)
+	case reflection.KindSymbol:
+		return g.Symbol(w, n)
+	case reflection.KindBigInt:
+		return g.BigInt(w, n)
+	case reflection.KindNull:
+		return g.Null(w, n)
+	case reflection.KindUndefined:
+		return g.Undefined(w, n)
+	case reflection.KindRegexp:
+		return g.Regexp(w, n)
+	case reflection.KindLiteral:
+		return g.Literal(w, n)
+	case reflection.KindTemplateLiteral:
+		return g.TemplateLiteral(w, n)
+	case reflection.KindProperty:
+		return g.Property(w, n)
+	case reflection.KindMethod:
+		return g.Method(w, n)
+	case reflection.KindFunction:
+		return g.Function(w, n)
+	case reflection.KindParameter:
+		return g.Parameter(w, n)
+	case reflection.KindPromise:
+		return g.Promise(w, n)
+	case reflection.KindClass:
+		return g.Class(w, n)
+	case reflection.KindEnum:
+		return g.Enum(w, n)
+	case reflection.KindUnion:
+		return g.Union(w, n)
+	case reflection.KindArray:
+		return g.Array(w, n)
+	case reflection.KindTuple:
+		return g.Tuple(w, n)
+	case reflection.KindTupleMember:
+		return g.TupleMember(w, n)
+	case reflection.KindObjectLiteral:
+		return g.ObjectLiteral(w, n)
+	case reflection.KindIndexSignature:
+		return g.IndexSignature(w, n)
+	case reflection.KindPropertySignature:
+		return g.PropertySignature(w, n)
+	case reflection.KindMethodSignature:
+		return g.MethodSignature(w, n)
+	case reflection.KindCallSignature:
+		return g.CallSignature(w, n)
+	case reflection.KindTypeParameter, reflection.KindIntersection, reflection.KindEnumMember,
+		reflection.KindRest, reflection.KindInfer:
+		// The serializer collapses these before a printer sees them.
+		return "", typeprint.Unsupported(n)
+	}
+	panic("unreachable")
+}
