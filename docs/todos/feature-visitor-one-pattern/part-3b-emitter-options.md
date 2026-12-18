@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-17
 ---
 
@@ -15,6 +16,8 @@ rules and the order live there).
 
 `complex`: one PR in one area (`cachegen/typefunctions`, about 20 files), but it changes the shared `Emitter`
 interface (six new required methods) and adds one abstraction, `FamilyOptions`, with generated output byte-identical.
+
+Final: `complex`, as planned: 22 files, the interface change and `FamilyOptions` as described.
 
 ## Problem
 
@@ -301,10 +304,34 @@ byte-identical gate runs after commits 1, 2 and 3.
   the accessors `ChecksUnknownKeys` / `ChecksUnionMemberKeys` out of it: they stay.
 
   ```sh
-  rg -n '\b(StrictUnknownKeys|UnionMemberKeys|ValidateStrictEmitter|ValidationErrorsStrictEmitter|ValidateUnionKeysEmitter|ValidationErrorsUnionKeysEmitter|ParseStrictEmitter|ParseUnionKeysEmitter|NoopTypePredicate|DiagCodeProvider|LeafDiagCodeProvider|CircularGuardReactor|depCallPather|usesWireCircularSkeleton|prefixesDepPath)\b' \
+  rg -n '\b(StrictUnknownKeys|UnionMemberKeys|ValidateStrictEmitter|ValidationErrorsStrictEmitter|ValidateUnionKeysEmitter|ValidationErrorsUnionKeysEmitter|ParseStrictEmitter|ParseUnionKeysEmitter|NoopTypePredicate|DiagCodeProvider|LeafDiagCodeProvider|CircularGuardReactor|depCallPather|usesWireCircularSkeleton)\b' \
     ts-go-runtypes docs .agents --glob '!docs/done/**' --glob '!**/third_party/**'
   ```
 - Then the simplify-docs commit and the simplify-comments commit (`implement-todo` runs both).
+
+## What shipped
+
+As planned, with these differences:
+
+- `EmitCircularGuard` for the 10 unguarded families: one-line methods grouped under `emitCircularGuard` in
+  `tf/walker.go`, all panicking with one shared `noCircularGuard` message, not one copy beside each
+  `EmitDependencyCall`.
+- The `""` answers for `DiagCodeFor`, `DiagCodeForLeaf`, `DiagLabelForLeaf` are one-liners at the end of
+  `tf/diag_codes.go`.
+- `refusesAllSkipped` asks `keepsNestedNonData`, then `DiagCodeForLeaf(...) == ""`, then `ValueNonData`, so the three
+  families without root codes pay no graph query per object or union node.
+- `lyingNoopEmitter` embeds `FormatTransformEmitter` and overrides only `EmitVisitor`, `IsNoopType`, `Finalize`.
+- `_RootThrowsWithItsOwnCode` runs every family; the `noRootCodes` set skips only the root-code assertions for
+  formatTransform, jsonSchema, classSerializerReg (the "falls to the no-code fallback" check now covers them too).
+- The deleted wrapper types' doc facts (validationErrorsStrict's per-key `never` errors, union-keys' single `union`
+  error) moved into the `validate_strict.go` / `validate_union_keys.go` headers in commit 1.
+- `prefixesDepPath` is now the option field's name, so the sweep drops it.
+- The bare-walker guard in `ctx.DiagCodeFor` is pinned by `TestWireTypeGens_PrintsOrRefusesEachKind` and
+  `resolver.TestNestedDiagCorpus/symbol` (both panic without it).
+- Break-on-purpose results: `validateStrict` at `keyCheckNone` fails `TestCheckUnknowns_*`; removeUnknownKeys without
+  `keepsNestedNonData` fails `TestNestedThrow_RemoveUnknownKeysUnionThroughValidate_*`; parse without
+  `prefixesDepPath` fails `TestParsePaths_TypedThrowSitesCarryPathAndGot` and
+  `TestParseEmitter_DirectDependencyCall_SelfRecursive`.
 
 ## Tests
 
