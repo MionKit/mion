@@ -2,7 +2,8 @@
 type: feature
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-18
 ---
 
@@ -12,6 +13,9 @@ created: 2026-12-18
 
 complex: a new rewrite stage in the Go resolver and batch compile, plus the run-types package (the scriptc-only
 collection brand goes), the scriptc suites script and the scriptc guide.
+
+Final: complex. A new Go package (the strip rule), wired into batch compile and the transform, an internal env var,
+a fuzz test, suite pins and the guide. The scriptc-only collection brand stayed (see What shipped).
 
 ## Problem
 
@@ -223,3 +227,33 @@ this change touched, review its report against the code, and commit it as its ow
 - Registry entries for the two bugs keep their repros, with no guide row or stale site. The guide matches.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## What shipped
+
+Approved with changes on 2026-12-18. Differences from the design above, each decided during the build:
+
+- **Where it runs:** `--target scriptc`, plus the internal env var `MION_STRIP_METADATA=1` for a Node `emitMode: 'ts'`
+  build. The suites script sets it in both lanes. With the env var unset, Node output is byte-identical.
+- **Bases printed by name:** a primitive or literal base prints as itself, a builtin class base by its global name
+  (`TF.Date` → `Date`, `TF.Url` → `URL`, `TFT.PlainDate` → `Temporal.PlainDate`, `RegExp`). A base that would need an
+  import stays as written: a package's own alias of a format used by name, a `Map` or `Set` base not written at the
+  use site. The guide says so.
+- **What is metadata** comes from `typeid.SplitMetadata`, which reuses the collapse passes' base checks (one shared
+  `typeid.IsBuiltinClassMember`). User metadata on a class or array base (`Date & {unit?: ['kg']}`,
+  `string[] & {x?: 1}`) is stripped to the base, while the collapse merges it into an object literal. Pinned by a
+  test: the stripped type is what scriptc can build, the validator still checks the original.
+- **Edits, not one text per node:** the strip writes small edits around each kept node, never a node's whole text.
+  The rewrite refuses a multi-line edit, and this keeps the source map exact inside kept types.
+- **Overlap:** a strip edit fully inside another rewrite (an override's pure function) is dropped; a partial overlap
+  is an internal error.
+- **`#collection-brand` stays.** A value-first builder's type is inferred from the package, never written in user
+  code: `createValidateFn(RT.array(TF.number(), {uniqueItems: true}))` is `RunType<FormattedArrayFrom<...>>`, which
+  scriptc still refuses (SC2009). The import condition is the only fix for it, so registry bug 6 keeps its sites and
+  guide row. Bug 2 loses both: user code no longer reaches it through `mion compile`.
+- **Suites:** the strict lane builds `TF.Email`, `TF.Email[]`, the three collection formats, `TF.Date` and user
+  metadata on both forms (`TF.Url` stays out: `globalThis.URL` is a separate scriptc limit). Dropped: the
+  format-serialization/Realworld skips, the parse/Atomic URL pin, the features/brand no-run pins, the StringFormat and
+  DateTime shard splits, and the guide's branded formats rows. jsonSchemaDocSuite and standardSchemaSuite now build
+  past the brands and keep their counts with the true reason (`Object.values` over the case groups, `RangeError`).
+- **Fuzzing:** `TestFuzz_StripMeansThePlainType` draws branded types with their plain twins; the stripped file must
+  type-check and each declaration be identical to its twin (checker identity, not the data-only printer).
