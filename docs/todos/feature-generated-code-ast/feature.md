@@ -187,9 +187,9 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | `compiler/resolver/relimports.go`: five regexes swap placeholder paths (`rtmod:`, `rtrpc:`, `rtapi:`, `rtsrc:`) for real ones | imports kept as data, the path spelled when the file is written |
 
 Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `withRefs` and `tsannotate.EmittedFunction`.
-Part 9 removes the `typeprint.DeclRef` placeholder. Code mion did not write still has to be read, with the TypeScript
-parser: `tsannotate.Function`, `TypedFunction` and `purefunctions/typedtext.go` stay, except the two text searches
-below.
+Part 9 takes the `typeprint.DeclRef` placeholder out of type modules; source conversion and API types still use
+it. Code mion did not write still has to be read, with the TypeScript parser: `tsannotate.Function`, `TypedFunction`
+and `purefunctions/typedtext.go` stay, except the two text searches below.
 
 More on three of them:
 
