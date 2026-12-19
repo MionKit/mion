@@ -2,7 +2,7 @@
 type: chore
 spec: guidelines
 size: complex
-status: blocked
+status: open
 created: 2026-12-16
 ---
 
@@ -15,8 +15,8 @@ reports its dependencies.
 
 ## Status
 
-Part 9 of the `feature-generated-code-ast` umbrella, independent of the other parts. Waits for the owner's
-go-ahead. Before any build, the implementer investigates in depth and settles every open question with the owner.
+Part 9 of the `feature-generated-code-ast` umbrella, independent of the other parts. The owner gave the
+go-ahead on 2026-12-19. Before any build, the implementer investigates in depth and settles every open question with the owner.
 
 ## Intent
 
