@@ -47,7 +47,7 @@ overrides:
   # @ai-sdk/gateway and ai pin vulnerable @ai-sdk/provider-utils 4.0.21/4.0.27
   '@ai-sdk/provider-utils@<4.0.33': '4.0.33'
   # engine.io-client pins vulnerable ws ~8.18.3
-  'ws@>=8.0.0 <8.21.0': '8.21.0'
+  'ws@>=8.0.0 <8.23.0': '8.23.0'
 
 # ── Lifecycle scripts ────────────────────────────────────
 # Allowlist-based: only packages set to `true` in `allowBuilds` run scripts.
