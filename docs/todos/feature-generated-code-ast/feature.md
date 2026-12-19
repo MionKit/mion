@@ -2,7 +2,7 @@
 type: chore
 spec: guidelines
 size: feature
-status: blocked
+status: open
 created: 2026-12-16
 ---
 
@@ -18,9 +18,10 @@ go. Type modules naming their children directly is one more, independent part.
 
 ## Status
 
-Waits for the owner's go-ahead. Before any build, each part is planned in depth as its own todo
-(`implement-feature`), and every open question below is settled with the owner; no step list is fixed here on
-purpose. Part 0 comes first. Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
+The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
+(`implement-feature`) before it is built, and every open question is settled with the owner; no step list is fixed
+here on purpose. Planning runs in two waves, the owner's call: parts 0 to 2 are planned and built first, and the rest
+is planned only after the owner's go on the part 2 speed numbers, so a no-go wastes no plan. Part 0 comes first. Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
 
 ## Intent
 
@@ -280,16 +281,18 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 
 0. The squeeze in `Finalize` goes: user strings and property names with doubled spaces, tabs or `;` stay as written,
    in every family and emit mode, and emitters stop writing `;;`. Tests cover a literal and a property name, per
-   family. Lands before part 1, so the reference output is right. `medium`. open
+   family. Lands before part 1, so the reference output is right. `medium`. open: `part-0-keep-user-strings.md`.
 
 ### Phase A: clean migration
 
 1. Output comparison tool: renders everything the Go fixtures and the run-types suites generate, in every emit mode
    (`code`, `functions`, `both`, `ts`) and target, and diffs it against a base ref. It covers whole modules and
-   rewritten developer files, import lines included (parts 5e to 5g change those). `medium`. open
+   rewritten developer files, import lines included (parts 5e to 5g change those). Local only, no CI lane (the
+   owner's call): each PR of parts 2 to 8 runs it after its final rebase. `medium`. open:
+   `part-1-output-comparison-tool.md`.
 2. Speed trial: the walker and the validate family return `src`-only nodes; measure against main with the
    benchmarks above and the suite build; the owner decides go or no-go on the numbers (a speed loss that is not
-   terrible is a go). `complex`. open
+   terrible is a go). `complex`. open: `part-2-speed-trial.md`.
 3. The remaining families return `src`-only nodes, one part each, every one proven byte-identical by the tool. Each
    is `complex` at most (split further if not); the order is set when they are planned:
    - 3a. validation errors. open
@@ -310,7 +313,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 5. Each text read in the phase B findings table moves to node fields, output byte for byte the same. Each
    `complex` at most; the order is set when they are planned:
    - 5a. Fields a parent reads: noop, ends with a statement, guard apart from body, plain path, trailing `!`. The
-     checks on a child's text, `plainPath` and `TsText(v)` go. open
+     checks on a child's text, part 0's statement join helper, `plainPath` and `TsText(v)` go. open
    - 5b. Binding and accessor nodes carry their path; ctx fn nodes take their parameters from it. `parse_path.go`,
      `passPathReads`, `addParam`, `addCallArg`, `ctxFnParamsFor` and `identifiersIn` go. open
    - 5c. Uses of context items and type modules are reference nodes. `liveIn`, the `*RefsIn` scanners and the scan
@@ -346,7 +349,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 ### Independent
 
 9. Type modules print their children's names directly, with no placeholder scan. Independent of parts 1–8: may run
-   any time. `complex`, blocked on the owner's go-ahead: `part-9-type-module-names.md`.
+   any time. `complex`. open: `part-9-type-module-names.md`.
 
 ## Out of scope
 

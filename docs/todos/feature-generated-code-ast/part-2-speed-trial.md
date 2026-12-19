@@ -1,0 +1,389 @@
+---
+type: chore
+spec: full-plan
+size: complex
+status: open
+created: 2026-12-19
+---
+
+# Generated code as nodes, part 2: speed trial with the walker and the validate family
+
+## Size
+
+`complex`: one PR in one area (`cachegen/typefunctions`, plus one benchmark in `compiler/resolver`), but it adds a
+new abstraction (the code node every later family builds on), a walker mode switch read from the family options,
+and a stop for the owner's go or no-go on measured numbers.
+
+## Status
+
+Part 2 of the `feature-generated-code-ast` umbrella (`feature.md` in this folder). Waits for part 0 (the space and
+`;` squeeze in `Finalize` is gone, user strings are kept as written) and part 1 (the output comparison tool). Parts
+3a to 3j and part 4 build on the node type and walker mode this part adds, and are planned only after the owner's go.
+
+## Problem
+
+Every emitter returns its code as a finished string (`RTCode{Code, Type}`), and each parent pastes its children's
+strings into its own. The umbrella replaces that with a tree of nodes: a node is its own text pieces plus its child
+nodes, and one print at the end turns the root into the final string. Before 3a to 3j convert the other ten
+families, the owner wants to know what the tree costs. The bar is "a speed loss that is not terrible is a go":
+phase A can only add work (a node and a closure per step, with the same string joins done at print time), the
+gain comes in phases B and C.
+
+This part converts the walker and the validate family only, proves the output byte for byte the same with the part
+1 tool, measures against main, and stops for the owner's decision.
+
+## Context
+
+### How code is built today
+
+- One `Walker` per emitted function and per family. It pushes a frame per type node, asks the family's
+  `EmitVisitor` (one switch on the kind) for the node's code, then `EmitConstraints` (format, contains,
+  patternProperties, propertyNames).
+- A collection emitter gets a child's code with `CompileChild`, which returns an `RTCode`: the text and its code type
+  (expression `E`, statements `S`, return block `RB`, not supported `NS`). Empty text means "this child adds
+  nothing", and the parent drops the slot.
+- The walker reconciles the child's code type with what the parent expects (`handleCodeInterpolation`): the root
+  gets `return …`, a statement or block that must become an expression is hoisted into a factory-level context
+  function (`wrapAsCtxFn`, `createFnInContext`) and replaced by its call `ctxFn0(v,i0)`.
+- A child that is not inlined becomes a dependency call (`dispatch`): the family writes the call text
+  (`EmitDependencyCall`, a string) and registers a `const <hash> = utl.getRT(…)` context item.
+- Context items (`orderedItems`) are strings: hoisted functions, regexes, dependency lookups, pure fn aliases. All
+  families write them through `SetContextItem(key, text)`.
+- Every frame pop stores its non-empty result on the walker, so the last one stored (the root's, unless the root
+  returned nothing) becomes the body (`popStack`, `Walker.Code`). `Compile` then runs the family's `Finalize`
+  (noop detection; the squeeze goes in part 0), the parse path pass, the circular guard prefix, and wraps the body
+  in `function <name>(<args>){…}`. `ContextLines` keeps the context items the body names (`liveIn`).
+- The renderer (`module.go`) wraps the inner function in its factory (`WrapClosure`) and splits the JS `code` string
+  from the typed `createRTFn` (`fnSlots`). The disk cache stores the rendered tuple text only.
+
+### The validate family
+
+- One emitter, three families: `validate`, `validateStrict` (`keyCheck` all) and `validateUnionKeys` (`keyCheck`
+  union members) are all `ValidateEmitter`. Converting it converts all three, every variant (numberMode,
+  typedInput, rejectCircularRefs) included.
+- About 70 `RTCode{…}` literals and about 40 reads of a child's `.Code` in its main file. Its helpers for the strict
+  and union-key checks, the format checks (`formats` package), guards and accessors return plain strings: they
+  stay leaf text inside a node.
+- Places where validate reads a child's text back today, which phase A keeps by printing the child:
+  - the constraint splices test the base for `""` or `"true"` before AND-chaining;
+  - a tuple strips the trailing `return true` from a rest member's block;
+  - hoisting a block into a context function trims it and pastes it into the context item;
+  - the walker's `addFullStop` looks at the last character of a statement child.
+- Three places outside validate call validate's emit functions and read the result as text:
+  - validation errors wraps `emitLiteral` and `emitTemplateLiteralValidate` in `if (!(…))`;
+  - the JSON union dispatch inlines a leaf member's check by calling `ValidateEmitter{}.EmitVisitor` on a throwaway
+    context (`tryInlineLeafValidateCheck`) and compares the text with `""`, `"true"`, `"false"`.
+  - Re-check: search the package for callers of validate's `emit…Validate` / `emitLiteral` functions and
+    `ValidateEmitter{}` outside `validate*.go`.
+- Validate never uses the walker's typed-wire frames (`inlineFrame`, `looseFrame`) or the dependency path wrapper
+  (`wrapDepCallPath`, families with `prefixesDepPath`): parse and the JSON restores do.
+
+### Measured on main (b812f88, 4 vCPU Intel Xeon 2.30 GHz container, go1.26.8; rough only)
+
+Rough numbers, to size the trial only: single runs, taken while another planning session had an uncommitted probe
+in `typefunctions` (one env lookup per `Finalize`) compiled in. The build session re-measures base and head itself,
+interleaved, and quotes only its own numbers.
+
+- Go benchmarks, one run each (`go -C ts-go-runtypes test ./pkg/compiler/resolver -run='^$'
+  -bench='BenchmarkRender$|BenchmarkScanWithCaches|BenchmarkScan_ColdCache' -benchmem -count=1`):
+
+  Fixtures a / o / u / l = atomic / object / union / large.
+
+  | Benchmark | time/op | B/op | allocs/op |
+  | --- | --- | --- | --- |
+  | Scan_ColdCache a / o / u / l | 0.97 / 1.47 / 1.21 / 2.17 ms | 154 / 239 / 229 / 630 KB | 799 / 1,572 / 1,290 / 3,426 |
+  | Render/all | 22 to 24 ms | 3.73 MB | 18,640 |
+  | ScanWithCaches a / o / u / l | 1.15 / 5.89 / 2.04 / 21.5 ms | 199 / 724 / 495 / 3,743 KB | 1,412 / 5,766 / 3,814 / 17,135 |
+
+- **`BenchmarkScan_ColdCache` and `_WarmCache` render no family.** They scan without entry modules, and the
+  dispatcher renders families only when a scan asks for entry modules or runtype diagnostics. They are controls:
+  any move there is noise. Re-check: the `renderEntries` condition in the scan op of `compiler/resolver`.
+- **Validate is a sliver of a render.** CPU profile of `BenchmarkRender/all` (`-benchtime=3s -cpuprofile`, then
+  `go tool pprof -top -cum`): about 55% is the parse path pass (`resolveParsePaths`, regex backtracking in
+  `collectBindings`), about 15% is `compileNode` (all families' emitting), about 2.6% is under `ValidateEmitter`
+  (`-focus='ValidateEmitter'`). So the end-to-end benchmarks cannot show the trial above their noise: the decision
+  needs a validate-only number.
+- **Per-family time is already reported.** A dump request with `IncludeMetrics` returns `RenderMs` per family key
+  (each family's collect, wall clock; clean in the serial render the bench sessions use). With the `BenchmarkRender`
+  sources, a throwaway benchmark summing it gave validate about 1.1 ms and validation errors about 0.6 ms of about
+  19 ms of family collect time per op.
+- **The suite build barely feels render.** A cold `mion compile` of the run-types check program (src and tests,
+  624 files; its tsconfig sets `incremental: false`, so the disk cache is off and every build is cold), emitting
+  to a temp outDir through a temp tsconfig that extends the package's with `noEmit: false`:
+  - emit mode `code`: 27.6 s wall, 7,582 cache modules; family render (`CollectFamilyEntries`) about 3.8% of CPU,
+    `compileNode` about 1.7%, parse path pass about 0.8% (`--pprof-cpu`);
+  - emit mode `ts`: 65.8 s wall, 10,422 cache modules; family render about 3.4%, `compileNode` about 1.2%;
+  - `--no-emit` (the package tsconfig as is): 14 to 17 s, family render about 3.3%.
+  - Main already exits 1 there (539 `data-only-types-non-data` errors from the suites' deliberate cases): compare
+    wall time and module count, not exit status. Same on both sides.
+- **The benchmark doc names a sub-benchmark that does not exist.** `BenchmarkRender`'s comment says "`validate`
+  exposes the CrossFamilyValRoots collection passes"; only `all` exists. This part adds it (below), which makes
+  the comment true.
+
+### Decisions from the umbrella that bind this part
+
+- A node is its own text pieces plus its child nodes, never a child's text pasted in.
+- `src` is a string or a function that returns the string; the function resolves children by calling their `Src`
+  inside its own. The join is `root.Src()`.
+- Logic stays in the emitters: local names, context items, dependency registration and every branch are decided
+  when the node is built, in today's order. The function only glues finished pieces and children.
+- A node lists its children next to the function, so a later pass can walk the tree without printing it.
+- A node keeps its first printed result, so an emitter that reads a child's text while building does not print the
+  subtree again.
+- Phase A nodes hold `src` only (its function, the children it prints, the kept print). No phase B field (path,
+  references, noop, guard). Nothing is optimised and no text scanner is removed: the only questions are "is the
+  output the same" and "is the speed loss acceptable".
+- The code type stays a property beside the node.
+- Spacing is the emitter's: the join adds no space or parenthesis.
+
+### Settled with the owner (2026-12-19)
+
+- **No fixed go/no-go threshold.** The owner judges "not terrible" on the numbers the PR shows; the PR gives its
+  reading of them but sets no limit.
+- **Context items stay plain text in phase A.** A hoisted body is printed when it is hoisted; parts 5b and 5c
+  turn context functions and references into nodes.
+- **The part 1 comparison tool is local only:** no CI lane, no PR label. This PR runs it after its final rebase
+  and pastes its summary in the PR description.
+
+### Options rejected
+
+- **Wrap today's finished string in a box.** Gains nothing: later passes need to walk children (owner's call).
+- **A pieces list (`[]any` of string or node) instead of a function.** The owner chose string or function. If the
+  numbers come back bad, the PR names this as an option for the owner, it does not switch to it.
+- **Printing into one shared builder (`WriteTo`).** Changes the decided `Src() string` shape; same answer as above.
+- **The walker always builds nodes and flattens them for unconverted families.** Every family would pay a node
+  plus a print per step, so the measurement would mix in a cost no end state has, and ten families' output would
+  ride on walker code this part does not convert them for.
+- **"Form follows the input" with no switch** (the walker builds a node only when the child it wraps is a node).
+  The dependency call and the empty and not-supported results have no input to follow; a family option says it
+  once and leaves no case to guess.
+- **Context items as nodes in this part.** Every family writes them through one string API; changing it is not a
+  validate-only change. Phase A keeps them text (settled with the owner), the hoisted body is printed when it is hoisted; part 5b (ctx fn
+  nodes) and 5c (reference nodes) change them.
+- **Timing `pnpm --filter @mionjs/run-types test` for the suite build.** Test runtime and vitest start-up dominate
+  and the plugin renders lazily per import. **`pnpm miondevx bench compiletime`**: a container benchmark of
+  competitor libraries, not mion's own suites.
+
+## Blockers
+
+- **Parts 0 and 1 first.** Without part 0, `Finalize` rewrites the finished text and "byte for byte" would keep the
+  squeeze bug. Without part 1, nothing proves the output is the same. Solution: the umbrella order; the PR's base
+  has both merged.
+- **Unconverted families must keep working untouched.** Ten families still build strings and read `.Code`.
+  Solution: `RTCode` keeps `Code` for them and gains the node beside it; a family option tells the walker which
+  form to build (Design). Rejected: converting the `.Code` reads in all families now (about 240 sites, no reason in
+  a trial).
+- **The empty convention.** Today `Code == ""` means "adds nothing". A node must not hide that. Solution: a plain
+  text node for `""` is no node (nil), every glued node has at least one literal piece, and "empty" means "no node
+  and no text", decided without printing. The tree check (Tests) asserts no node prints `""`.
+- **"The last non-empty pop wins" must hold exactly.** The body is the last non-empty result any frame popped, not
+  always the root's. Solution: the walker keeps that last non-empty result as an `RTCode` instead of its text and
+  prints it once in `Compile`; same rule, one print.
+- **Text reads that stay in phase A.** The constraint splices, the tuple rest strip, the context function hoist and
+  `addFullStop` read a child's text. Solution: they print the child at build time (kept, so each subtree prints
+  once) and make their decision there, never inside a print function. They are phase B's work (5a, 5b). The trial
+  adds no new text read; the code-style rule "code mion generates: never read it back" is met by phase B, as the
+  umbrella orders it.
+- **Cross-family readers.** Validation errors and the JSON union dispatch read validate results as text (3
+  sites). Solution: they read through the new `RTCode` reader methods; nothing else in those families changes.
+- **A test pins `RTCode`'s fields.** `TestRTCode_HasNoThrowMessageChannel` (codetype tests) requires exactly
+  `Code` and `Type`, so no per-site throw message can sneak in. Solution: it lists `Code`, `Type` and the node
+  field; its reason still holds. Part 4 drops `Code` from it.
+- **Tests read validate results as `.Code`.** The walker tests (`wrapAsCtxFn` on a validate walker) and the kind
+  and data-only tests that compile validate. Solution: they read `Src()`; walker tests that set `Walker.Code`
+  directly keep working, it stays the printed body.
+- **Captured state in a print function.** A function that captures a slice still being appended to, or a builder,
+  or walker state, can print something other than what was decided. Solution: the rule "a print function captures
+  only finished values" (copy a slice before gluing), plus the tree check re-runs every function after `Compile`
+  and compares with the kept print.
+- **Parallel render.** The resolver renders families in goroutines. A tree lives inside one walker, and a walker
+  inside one goroutine; no node is shared, so the unsynchronised kept print is safe. Nothing to change; the PR
+  states it in the node type's comment.
+- **`typefunctions` changes almost daily.** Keep the PR short, rebase often, run the comparison tool (local) and the
+  measurement on the final rebased tip.
+- **The measurement shares a machine.** Other sessions on the same host skew wall time. Solution: interleave base
+  and head runs, record the machine and load, and rely on allocation counts (deterministic) beside time.
+
+No other blocker found. Checked: the disk cache stores rendered text (no format change); the alwaysThrow path
+carries no code; the visitor rule is untouched (the node has no kind; `EmitVisitor` stays one switch); no marker
+API change (no paired `getRunTypeId` tests needed); no docs page.
+
+## Design
+
+### End state of this part
+
+- **The node.** A new type in `typefunctions`, holding a print function or plain text, its children, and the kept
+  first print. Constructors: plain text (nil for `""`), and glue (a function plus the children it prints). `Src()`
+  prints once and returns the kept text after; nil prints `""`. A read-only children accessor serves the tree
+  check now and phase B later. No other field.
+- **`RTCode` in transition:** `{Code, Type, Node}`. A family returns either `Code` (unconverted) or `Node`
+  (converted), never both. Three reader methods serve every caller in both forms:
+  - `Src()`: the node's print, or `Code`;
+  - `IsEmpty()`: no node and no `Code`, without printing;
+  - `AsNode()`: the node, or a plain text node of `Code`, for a converted parent listing a child that came back as
+    text (a dependency call in a text-mode walker, say).
+  Part 4 deletes `Code` and these fallbacks.
+- **The family option.** `FamilyOptions` gains a "returns nodes" switch, set for `ValidateEmitter` only. 3a to 3j
+  set it one family at a time; part 4 deletes it with the text mode.
+- **The walker in node mode** builds a node wherever it builds text today, and reads every child through the
+  reader methods (so it accepts either form in both modes):
+  - the root wrap (`return …`, statement plus `return <name>`) and the code type reconciliation;
+  - the context function hoist: the body is printed and stored as today's context item text, the call is a text
+    node;
+  - the dependency call: a text node of the family's call string (`EmitDependencyCall` stays a string for all);
+  - empty and not-supported results: no node.
+  - Text mode is exactly today's code path. The typed-wire frames and the dependency path wrapper stay text: no
+    validate walk reaches them; the first family that does (3b, 3e) converts them with its own proof.
+- **`Compile`** keeps the last non-empty popped `RTCode`, prints it once into `Walker.Code` (the join), then runs
+  `Finalize`, the parse path pass, the circular guard and the wrap on text as today. Context lines stay text.
+- **The validate emitter** returns nodes from every arm and helper that embeds a child: array, tuple, tuple member,
+  union, object, property, index signatures, Map, Set, the constraint splices and the contains, patternProperties
+  and propertyNames checks. Each decision (local names, context items, diagnostics, which parts survive, guard
+  insertion, the text reads above) happens when the node is built; the print function only joins. Leaf arms
+  return plain text nodes.
+
+```go
+// array arm, after: names and the child decided now, the function only joins
+item := ctx.CompileChild(rt.Child, CodeE)
+if item.IsEmpty() { return RTCode{Node: textNode("Array.isArray(" + v + ")"), Type: CodeE} }
+child := item.AsNode()
+return RTCode{Type: CodeRB, Node: glue(func() string {
+    return "if (!Array.isArray(" + v + ")) return false;\nfor (let " + iVar + /* … */ child.Src() + /* … */
+}, child)}
+```
+
+### The measurement harness
+
+- `BenchmarkRender` gains the `validate` sub-benchmark its comment already names: the same session and dump as
+  `all`, the dump request with `IncludeMetrics`, and custom metrics per op: `validate-ms/op` (sum of `RenderMs`
+  for `validate`, `validateStrict`, `validateUnionKeys`) and `families-ms/op` (sum over the registry's family keys,
+  not the `entryModules` and `reachedFindings` timers in the same map). Its
+  allocs/op is the whole render's, which is exact enough: allocation counts are deterministic, so the head minus
+  base allocation delta is validate's own.
+- The comment is reworded to what the sub-benchmark measures now.
+- This lands as the PR's first commit, alone, so "main plus the harness" is the measurement base.
+
+### The measurement protocol (written into the PR description with the results)
+
+- **Sides.** Base = the PR's first commit (main plus the harness, nothing else). Head = the PR tip after the last
+  rebase. Build each side once into a scratch dir: the resolver test binary (`go test -c` of
+  `./pkg/compiler/resolver`) and a `mion` binary (`go build ./cmd/mion`). Never overwrite `mion-bin/mion`.
+- **Go benchmarks.** `BenchmarkRender` (`all`, `validate`), `BenchmarkRenderParallel`, `BenchmarkScanWithCaches`
+  (4 fixtures) and the two controls `BenchmarkScan_ColdCache` / `_WarmCache`. 10 rounds, each round runs base
+  then head once (`-test.run='^$' -test.bench=… -test.benchmem -test.count=1`, from the package dir), appending to
+  `base.txt` / `head.txt`. Compare with `go run golang.org/x/perf/cmd/benchstat@latest base.txt head.txt` (no
+  `go.mod` change). Report time/op, B/op, allocs/op and both custom metrics, with benchstat's ± and p-values.
+- **Suite build.** The cold `mion compile` above (temp tsconfig extending `packages/run-types/tsconfig.json` with
+  `noEmit: false` and a scratch `outDir`; `--cwd packages/run-types`), emit modes `code` and `ts`. 5 rounds per mode,
+  each round base then head, outDir wiped before each run. Report each side's median and min wall time and the
+  module count. One extra run per side and mode with `--pprof-cpu` gives the family render share and the
+  `compileNode` share. The two outDirs must be identical (`diff -r`): a free second byte check.
+- **Machine.** Record CPU model, `nproc`, Go version, and the load average before and after. No other heavy work on
+  the host during the runs.
+- **What the owner gets**, in the PR description and in the umbrella's findings:
+  1. Validate render time: `validate-ms/op` base vs head, as a percentage.
+  2. Validate allocations: the allocs/op and B/op delta of `BenchmarkRender/all` (validate is the only change).
+  3. Full-migration estimate: the head minus base time per op of validate, scaled by how much more emitting the
+     other families do. The scale is the ratio of `compileNode` CPU over all families to that under the validate
+     emitter, from the base profile of `BenchmarkRender/all` (about 15% / 2.6%, so about 6 on main). Given as a
+     percentage of `BenchmarkRender/all` and of the suite build's CPU. An upper-side estimate: `compileNode`
+     includes type graph walks the node does not touch.
+  4. The suite build wall time, base vs head, both modes: what a user would feel today (render is about 4% of it).
+  5. The end-to-end Go benchmarks as a sanity check (expected flat within noise), the controls (flat by
+     construction).
+  6. Where any loss lands, from a head CPU profile (node allocation, closures, garbage collection).
+
+### Stages (commits; each leaves the tree green and the output unchanged)
+
+1. The harness: `BenchmarkRender/validate` and the corrected comment. The measurement base.
+2. The node type and the `RTCode` readers; the field pin test updated; node unit tests. The walker and the three
+   cross-family readers read through the methods. All families still text.
+3. The walker's node mode behind the family option, off everywhere; the tree check wired into the package tests.
+4. The validate emitter returns nodes; the option turned on for it; tests that read validate's `.Code` read
+   `Src()`. The comparison tool shows no change in every emit mode and target.
+5. Measure (protocol above), write the results in the PR description, ask the owner (question tool) with the
+   numbers and a reading of them. Record the answer.
+
+### On go
+
+- Add a "Findings: the speed trial (part 2)" section to the umbrella `feature.md` with the six results above, the
+  machine, the date, the commands, and the owner's go with its date; tick part 2 `done (#PR)`; this todo moves to
+  `docs/done/feature-generated-code-ast/` with `final-size`. Merge. The coordinator then plans 3a to 3j and 4.
+
+### On no-go
+
+- The trial PR is closed unmerged; its branch stays pushed for reference.
+- The harness commit is cherry-picked into its own small PR, together with the umbrella update: the same findings
+  section with the owner's no-go and reason, and part 2 marked `no-go (#PR)`. That PR merges, so the benchmark and
+  the corrected comment are not lost.
+- Parts 3a to 3j and 4 are not planned. The umbrella's phase A goes back to the owner with the profile of where the
+  loss lands and the options named in this todo (pieces list, shared builder print, phase B on text first).
+  Choosing among them is the owner's call, not this part's.
+
+## Tests
+
+- Node unit tests (Go): a plain text `""` is no node; `Src()` runs the function once and returns the kept text
+  after (count the calls); nil prints `""`; `IsEmpty` and `AsNode` on both forms; children listed in order.
+- **Tree check** (Go, test-only): a package hook, nil in production (one nil check per `Compile`), set in a
+  `TestMain` of the `typefunctions` tests. After each `Compile` in node mode it walks the root's tree and asserts:
+  1. each print function prints exactly the children it lists (re-run it with a recorder; a child printed but not
+     listed, or listed but never printed, fails);
+  2. the re-run text equals the kept print (a function that read moved state fails);
+  3. no node prints `""`.
+  The recorder is package state: safe there because the package's tests run serially (no `t.Parallel`, no
+  goroutines; re-check with a search for `t.Parallel` in the package's tests). Break one child list on purpose,
+  watch it fail, then trust it.
+- Every existing `typefunctions` and resolver Go test passes; the JS suites pass (`pnpm test` on a bootstrapped
+  host): output is unchanged, so no assertion moves.
+- The part 1 comparison tool: zero bytes changed vs the base, every emit mode (`code`, `functions`, `both`, `ts`)
+  and target, run locally after the final rebase (the tool has no CI lane). This is the proof of byte identity;
+  the PR description pastes its summary.
+- No marker API change, so no paired `getRunTypeId` tests.
+- Run the add-diagnostic checklist before editing `typefunctions/` (the emit arms change shape, not behavior).
+
+## Docs
+
+None: generated output and every user-facing behavior stay the same; only a benchmark comment changes.
+
+## Fuzzing
+
+None new: output is byte-identical, and the comparison tool is the oracle. The existing generated-code oracle
+(`GC-GUARD`) and fuzz lanes run unchanged.
+
+## Out of scope
+
+- The other ten families: parts 3a to 3j, one each, each turning on the family option.
+- The typed-wire frames and the dependency path wrapper in node mode: with the first family that reaches them (3b
+  JSON keyed restore, 3e parse).
+- Deleting `RTCode.Code`, the reader fallbacks, the family option and the walker's text mode: part 4.
+- Context items, ctx fn calls and `liveIn` as nodes: parts 5b and 5c.
+- Every text read kept here (constraint splices, rest strip, `addFullStop`, the hoist trim, the leaf inline
+  compare): part 5a.
+- Making anything faster: phase B (the parse path pass alone is about 55% of `BenchmarkRender/all`).
+- Types on nodes: phase C.
+
+## Limits
+
+- The trial measures one family of eleven. The full-migration number is an estimate (validate's added cost scaled
+  by the emitting ratio); families with heavier glue (parse, JSON clone) may cost more or less per node.
+- The suite build is the closest stand-in for "a cold build of the suites" this repo has without a bench
+  container; it is one tsgo program, not the vitest plugin path.
+- Context functions stay text, so the tree under a hoisted call has no children until part 5b: a walk over the
+  tree in this part does not reach hoisted bodies.
+
+## Done when
+
+- The node type exists with exactly the phase A shape (print function or text, children, kept print), and
+  `RTCode` carries it beside `Code` and `Type`.
+- The walker builds nodes for families with the option on and runs today's text path for the rest; the validate
+  emitter (all three validate families) returns nodes and its option is on.
+- The comparison tool, run locally after the final rebase, shows no byte changed vs the base, every emit mode
+  and target, and its summary is in the PR description; all Go and JS tests pass; the
+  tree check runs on every node-mode `Compile` in the package tests and was seen failing on a broken child list.
+- `BenchmarkRender/validate` exists and its comment says what it measures.
+- The PR description holds the full measurement (protocol, machine, benchstat tables, suite build table, the
+  full-migration estimate, where the loss lands), and the owner answered go or no-go on those numbers.
+- On go: the umbrella holds the findings and the go, part 2 is ticked, this todo is in `docs/done/`, merged.
+  On no-go: the harness and the umbrella update merged in their own PR, the trial PR closed.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
+  each committed on its own.
