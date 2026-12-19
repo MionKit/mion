@@ -177,7 +177,7 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | `parse_path.go` (about 620 lines): `\x00path:` placeholder, `resolveParsePaths`, `collectBindings`, seven regexes (`forInKey`, `loopBinding`, `objectCopy`, `memberAssignment`, `subWrapValue`, `inPlaceUnwrap`, `indexedSlot`) | binding and accessor nodes with a path |
 | `passPathReads`, `addParam`, `addCallArg`, `ctxFnDef`, `ctxFnScope` (`parse_path.go`); `ctxFnParamsFor`, `identifiersIn` (`walker.go`) | ctx fn node, parameters from its accessor's path |
 | `orderedItems.liveIn` (`walker.go`) | reference nodes |
-| `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`), the scan in `addTypeModules` (`compiler/resolver/typemodules.go`) | reference nodes; the collected names stored in the disk cache |
+| `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`) | reference nodes; the collected names stored in the disk cache |
 | about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` | node fields |
 | `plainPath` regex (`typed_wire.go`) | accessor node |
 | `formats.ScanErrorKeys` (`formats/errorkeys.go`) | each format declares its error keys; a test checks they match what it emits |
