@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-15
 ---
 
@@ -41,3 +42,13 @@ after a scriptc lane run; `check:builds` then found the dist present. Possibly t
 
 - The repro's combined command passes, and full `pnpm test` is green on a bootstrapped host.
 - A test or check fails if the cross-project leak comes back.
+
+## Outcome
+
+Same failure as the bundled-parity-beside-client-lanes spec, fixed there in one change: a resolver child respawned
+after its idle shutdown now replays the whole-program generate first, so it names a two-spelling type the same
+way. The leak guard is the paired respawn test in `packages/devtools/test/resolver-lifecycle.test.ts`.
+
+## Size
+
+As sized.
