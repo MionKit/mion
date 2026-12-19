@@ -2,7 +2,8 @@
 type: chore
 spec: guidelines
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-16
 ---
 
@@ -13,10 +14,11 @@ created: 2026-12-16
 complex: crosses the type printer, the data-only and wire printers and the resolver, and changes how a printer
 reports its dependencies.
 
+Final: complex, as planned: four packages, one new resolver test file, and a before/after dump to prove the output.
+
 ## Status
 
-Part 9 of the `feature-generated-code-ast` umbrella, independent of the other parts. The owner gave the
-go-ahead on 2026-12-19. Before any build, the implementer investigates in depth and settles every open question with the owner.
+Done. Part 9 of the `feature-generated-code-ast` umbrella, independent of the other parts.
 
 ## Intent
 
@@ -107,8 +109,24 @@ entrymodules or apitypes; no part merged yet. The facts hold; line numbers moved
 4. `addTypeModules`: four cached printers (`W_`, `W_` printed with `T_` names, `C_`, `C_` printed with `W_` names).
    The alias checks compare printed texts, no rewrite. Import lists are the recorded modules, sorted by id.
 5. Every place that adds parens before `[]` or `?` and can run in a type module gets a pin: `ArrayText`,
-   `TupleMemberText` (optional, rest), and the wire slot (array, Set, short tuple optional, long tuple rest).
-   Two cannot run: `SetItemText`'s wrap (its only caller passes `false`) and `UnionText`'s function-arm wrap (the
-   data-only printer drops function arms first, the wire printers do not use `UnionText`).
+   `TupleMemberText` (optional, rest), and the wire slot (array, Set, long tuple rest; a short tuple rest shows as
+   `W_<id> = T_<id>`). Three cannot run: `SetItemText`'s wrap (its only caller passes `false`), `UnionText`'s
+   function-arm wrap (the data-only printer drops function arms first, the wire printers do not use `UnionText`),
+   and a wire optional member (short tuples print `(x | null)?`, fixed tuples `x | Absent`, neither through the
+   wire slot).
 6. No printer drops printed text that names a module, so nothing unused is imported. A lasting test parses every
    type module with the TypeScript parser and checks its `import type` names equal the module names its type uses.
+
+## Shipped
+
+The plan above, as written. Proof: the before/after dump, each difference read back with the TypeScript parser and
+sorted into the three accepted kinds. Nothing left over in any run; no function's import list and no `d/` module
+changed.
+
+| Run (emit mode `ts`)                                     | Distinct records | Changed | Arm order | Parens (t / w / c) | Imports sorted (t / w / c) |
+| -------------------------------------------------------- | ---------------- | ------- | --------- | ------------------ | -------------------------- |
+| Go suite (`./pkg/... ./cmd/...`)                         | 895              | 35      | 5         | 9 / 7 / 2          | 6 / 5 / 5                  |
+| run-types vitest, `vitest.ts-emit.config.ts`             | 11122            | 150     | 12        | 28 / 16 / 4        | 32 / 35 / 23               |
+| scriptc suites (short, fixed tuples, `--target scriptc`) | 11897            | 179     | 13        | 33 / 16 / 4        | 49 / 43 / 21               |
+
+A record can change in more than one way, so the kind columns can add up to more than the changed count.
