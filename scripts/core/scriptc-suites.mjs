@@ -32,7 +32,7 @@ const ts = createRequire(import.meta.url)('typescript');
 
 // Pinned flag counts per suite: a new, stale, or wrong-kind flag fails the run.
 const SUITES = [
-  {name: 'validation/Atomic', noCompile: 0, noRun: 90},
+  {name: 'validation/Atomic', noCompile: 0, noRun: 86},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
   {name: 'validation/Object', noCompile: 0, noRun: 166},
   {name: 'validation/Tuple', noCompile: 0, noRun: 48},
@@ -164,7 +164,7 @@ const SUITES = [
   {name: 'features/builderStandIn', noCompile: 0, noRun: 0},
   {name: 'features/builtinPatternSamples', noCompile: 0, noRun: 0},
   {name: 'features/callableBuilder', noCompile: 0, noRun: 0},
-  {name: 'features/checkUnknowns', noCompile: 82, noRun: 0, noCompileReason: 'Object.defineProperty/Object.create in samples (scriptc 0.5.1 SC2020)'},
+  {name: 'features/checkUnknowns', noCompile: 81, noRun: 0, noCompileReason: 'Object.defineProperty/Object.create in samples (scriptc 0.5.1 SC2020)'},
   {name: 'features/circular', noCompile: 1, noRun: 1},
   {name: 'features/classAccessors', noCompile: 100, noRun: 0, noCompileReason: 'auto-accessor fields and class layout conversion (scriptc 0.5.1 SC1090/SC2002)'},
   {name: 'features/classSerializer', noCompile: 18, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.5.1 SC2002)'},

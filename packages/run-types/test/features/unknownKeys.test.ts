@@ -26,6 +26,19 @@ describe('checkUnknowns — basics', () => {
     expect(errors.every((error) => error.expected === 'never')).toBe(true);
   });
 
+  it('matches keys with two spaces or semicolons in a row as written', () => {
+    type Spaced = {'first  name': string; 'a;;b': number};
+    const isSpaced = createValidateFn<Spaced>(undefined, {checkUnknowns: true});
+    const errors = createGetValidationErrorsFn<Spaced>(undefined, {checkUnknowns: true});
+    expect(isSpaced({'first  name': 'Ada', 'a;;b': 1})).toBe(true);
+    expect(errors({'first  name': 'Ada', 'a;;b': 1})).toEqual([]);
+    expect(isSpaced({'first name': 'Ada', 'a;;b': 1})).toBe(false);
+    expect(errors({'first  name': 'Ada', 'a;b': 1})).toEqual([
+      {path: ['a;;b'], expected: 'number'},
+      {path: ['a;b'], expected: 'never'},
+    ]);
+  });
+
   it('rejects an extra key on a tuple inside an array', () => {
     const isStrict = createValidateFn<Array<[string, {a: number}]>>(undefined, {checkUnknowns: true});
     expect(
