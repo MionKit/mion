@@ -27,6 +27,8 @@ Each check that fails is a finding: what is wrong, what the plan must say or do 
 3. **New code**: every new file, type, abstraction, layer, intermediate model, flag, diagnostic or public API has
    a reason the existing code cannot do it. Look for ones the plan builds without listing them.
    An architectural one (a new layer, model or pipeline stage, a public API, a breaking change) → escalate.
+   A regex or text search that reads or changes source code → finding: use the AST
+   ([code-style.md](../../docs/code-style.md) has the rule and its one exception).
 4. **History**: run `git log --since=30.days --oneline -- <the plan's paths>` and search `docs/done/` yourself
    (specs from older releases: `git log --diff-filter=D -- docs/done`).
    The same area was fixed before → the plan says why that did not hold. No answer → finding.

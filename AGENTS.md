@@ -80,6 +80,8 @@ Removed/renamed option, setting key, config key, lint rule, export, alias, CLI f
 - Pipeline invariants: [.agents/docs/architecture.md](.agents/docs/architecture.md).
   Read before touching markers, rewrites, caches, validators / decoders or the request pipeline.
 - Code style + comments: [.agents/docs/code-style.md](.agents/docs/code-style.md). Read before editing source code.
+- Never a regex or text search to read or change source code, generated or handwritten: use the AST.
+  Rule + the one exception: [code-style.md](.agents/docs/code-style.md).
 - Walk over RunType kinds, Go or TS = a visitor (giant switch): one `...Visitor` fn, one `switch` on the kind, every
   kind listed, same-answer kinds on one `case` line. Never one method per kind. Go: no `default`,
   `panic("unreachable")` after. TS: `default: { kind satisfies never; <fallback> }`: a missing kind fails typecheck;

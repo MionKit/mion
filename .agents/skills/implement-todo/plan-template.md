@@ -13,6 +13,7 @@ Every plan, every section, in this order. One line where one line says it. The p
    `docs/done/`). The area was fixed before → why that fix did not hold and why this one will.
 6. **Risks**: wire or API output change, breaking change, perf-sensitive path, known scriptc bug, generated output
    change, target-specific behaviour. Each with how it is checked. None → "none".
+   Source code read or changed through text → redo the step on the AST ([code-style.md](../../docs/code-style.md)).
 7. **Tests**: layer, placement (the package's `test/AGENTS.md`), what they pin. Both marker shapes if applicable.
    No case moved out of a lane, skipped or hidden to keep a pin.
 8. **Docs**: page + existing or new section, or "none, because …". Breaking → `!` commit and release note.

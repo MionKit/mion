@@ -27,6 +27,8 @@ then write what you learned as ideas ([write.md](write.md)) rather than pointers
   Each one gets a solution and the options rejected. One only the owner can settle → ask, with a recommendation.
 - **Design the end state**: the pieces, what each owns, what is reused, what is new and why. Weigh alternatives,
   keep the rejected ones with why. Order the stages so each one leaves the tree working.
+- **Source code read or written** by the design → the AST, never a regex or text search
+  ([code-style.md](../../docs/code-style.md)).
 - **Tests**: the behaviors to pin, the layer, both `getRunTypeId` shapes if the marker API is involved
   ([AGENTS.md](../../../AGENTS.md)).
 - **Docs** impact. Feature → fuzzing candidate? Cheap oracle: round-trip, determinism, or compare-to-a-trusted-source.
