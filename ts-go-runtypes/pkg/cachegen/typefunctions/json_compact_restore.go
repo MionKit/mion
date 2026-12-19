@@ -36,8 +36,7 @@ func (CompactFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
-func (CompactFromJsonEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (CompactFromJsonEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}

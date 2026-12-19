@@ -470,8 +470,7 @@ func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childI
 }
 
 // Finalize marks an empty body as the noop `return er`; otherwise the walker has already appended `return er`.
-func (ValidationErrorsEmitter) Finalize(rawCode string) (string, bool) {
-	code := normaliseWhitespace(rawCode)
+func (ValidationErrorsEmitter) Finalize(code string) (string, bool) {
 	trimmed := strings.TrimSpace(code)
 	if trimmed == "" {
 		return "return er", true

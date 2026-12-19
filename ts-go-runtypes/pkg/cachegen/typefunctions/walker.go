@@ -191,7 +191,7 @@ type Walker struct {
 	localVarCounters map[string]int
 	localVarTypes    map[string]string
 	// Code is the assembled function body, the most recent root-level emitted code;
-	// Finalize normalises it on exit.
+	// Finalize decides on exit whether it is a noop.
 	Code string
 	// ContextItems is the ordered set of `const xyz = …;` declarations WrapClosure
 	// emits before the inner function returns.
@@ -1065,36 +1065,6 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 // prepareForJson, format and mock return their first arg, validationErrors its accumulator.
 func (w *Walker) returnName() string {
 	return w.Emitter.ReturnName()
-}
-
-// normaliseWhitespace collapses runs of spaces/tabs and repeated `;`. Newlines are preserved, since a
-// template literal may rely on them.
-func normaliseWhitespace(code string) string {
-	var builder strings.Builder
-	builder.Grow(len(code))
-	prevSpace := false
-	prevSemicolon := false
-	for _, r := range code {
-		switch {
-		case r == ' ' || r == '\t':
-			if !prevSpace {
-				builder.WriteRune(' ')
-			}
-			prevSpace = true
-			prevSemicolon = false
-		case r == ';':
-			if !prevSemicolon {
-				builder.WriteRune(';')
-			}
-			prevSpace = false
-			prevSemicolon = true
-		default:
-			builder.WriteRune(r)
-			prevSpace = false
-			prevSemicolon = false
-		}
-	}
-	return builder.String()
 }
 
 // addFullStop ensures a snippet ends with a `;` so the next statement can concatenate without ambiguity.

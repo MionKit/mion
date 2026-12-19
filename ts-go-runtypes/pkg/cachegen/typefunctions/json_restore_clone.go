@@ -34,8 +34,7 @@ func (RestoreFromJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, ch
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
-func (RestoreFromJsonCloneEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (RestoreFromJsonCloneEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}

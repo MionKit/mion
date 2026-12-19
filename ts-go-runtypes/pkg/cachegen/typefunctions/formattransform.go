@@ -245,8 +245,7 @@ func indexedElement(v, iVar string, ctx *EmitContext) string {
 
 // Finalize collapses an identity body to `return v` + isNoop, so the renderer emits the short-form noop init
 // line whose JS-side identity fn is `(v) => v`.
-func (FormatTransformEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (FormatTransformEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}

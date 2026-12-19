@@ -38,8 +38,7 @@ func (CompactForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID 
 // Finalize collapses an identity body to `return v` + isNoop=true, like prepareForJsonClone.
 // A primitive root has nothing to positionalize, so the walk produces no code and the composite elides to
 // `JSON.stringify(v)`.
-func (CompactForJsonEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (CompactForJsonEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}

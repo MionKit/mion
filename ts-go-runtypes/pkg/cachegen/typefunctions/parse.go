@@ -57,8 +57,7 @@ func (ParseEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
 	return "const cyR=" + fcpAlias + "(v," + skeletonConst + ");if(cyR)throw utl.circularError(cyR);"
 }
 
-func (ParseEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (ParseEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}

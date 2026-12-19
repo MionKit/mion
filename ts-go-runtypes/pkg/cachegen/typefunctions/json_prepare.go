@@ -654,8 +654,7 @@ func (PrepareForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID 
 // STILL emitted: a parent's `<childHash>.fn(v[i])` must hit a real fn even when that fn is the
 // identity, at ~30 bytes per noop factory. The flag reaches consumers on the RTCompiledFn entry so
 // they can short-circuit dispatch when round-tripping a noop value.
-func (PrepareForJsonEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (PrepareForJsonEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}
