@@ -84,7 +84,7 @@ function filterNativeHoverInfo(info: string): string {
   return processed
 }
 
-const isDev = process.env.NODE_ENV !== 'production'
+const isDev = import.meta.dev
 
 // Cache the highlighter instance
 let highlighterPromise: ReturnType<typeof createHighlighter> | null = null
@@ -257,7 +257,8 @@ function readCodeFromPath(tool: ExampleToolContext, path: string): string {
   }
 
   const content = readFileSync(filePath, 'utf-8').trimEnd()
-  return `// ${path}\n${content}`
+  // Dev only: names the file to edit. Never on the built site.
+  return isDev ? `// ${path}\n${content}` : content
 }
 
 export default defineEventHandler(async (event) => {
