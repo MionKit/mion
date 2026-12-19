@@ -20,7 +20,7 @@ set -uo pipefail
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 
 REPO="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)}"
-NODE_MAJOR_MIN=26
+NODE_MIN="$(sed -n 's/.*"node": *">=\([0-9.]*\).*/\1/p' "$REPO/package.json" 2>/dev/null | head -1)"
 GO_MIN=1.26
 
 fails=0
@@ -33,7 +33,7 @@ version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ];
 # --- host tools --------------------------------------------------------------
 if command -v node >/dev/null 2>&1; then
   nv="$(node -p 'process.versions.node' 2>/dev/null)"
-  [ "${nv%%.*}" -ge "$NODE_MAJOR_MIN" ] 2>/dev/null && pass "node $nv (>= $NODE_MAJOR_MIN)" || miss "node $nv (need >= $NODE_MAJOR_MIN; PATH may point at the image's Node)"
+  [ -n "$NODE_MIN" ] && version_ge "${nv:-0}" "$NODE_MIN" && pass "node $nv (>= $NODE_MIN)" || miss "node $nv (need >= ${NODE_MIN:-package.json engines.node}; PATH may point at the image's Node)"
 else miss "node (not on PATH)"; fi
 
 command -v pnpm >/dev/null 2>&1 && pass "pnpm $(pnpm --version 2>/dev/null)" || miss "pnpm"

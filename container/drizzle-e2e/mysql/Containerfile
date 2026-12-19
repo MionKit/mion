@@ -38,7 +38,7 @@ ENV NODE_EXTRA_CA_CERTS=/etc/pki/tls/certs/ca-bundle.crt
 
 # Node, from the official tarball. Pinned: an unpinned runtime could move the
 # result with no code change.
-ARG NODE_VERSION=26.7.0
+ARG NODE_VERSION=26.15.1
 # The official mysql image is Oracle Linux, so this leg uses microdnf and uname
 # rather than apt and dpkg.
 RUN set -eux; \

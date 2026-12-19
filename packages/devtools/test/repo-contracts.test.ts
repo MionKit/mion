@@ -1749,6 +1749,51 @@ describe('every published package declares the Node >= 24 floor', () => {
   });
 });
 
+// An early Node 26 has known security holes, so the floor is a full version and nothing may quietly run an older one.
+describe('one Node floor, package.json engines.node', () => {
+  const read = (file: string) => readFileSync(join(REPO_ROOT, file), 'utf8');
+  const range: string = JSON.parse(read('package.json')).engines.node;
+  const floor = /^>=(\d+\.\d+\.\d+) <\d+$/.exec(range)?.[1];
+
+  it('is a full version inside one major', () => {
+    expect(floor, range).toBeDefined();
+  });
+
+  it('every setup-node step reads it or spells the same range', () => {
+    const offenders = globSync('.github/{workflows,actions/*}/*.yml', {cwd: REPO_ROOT}).flatMap((file) =>
+      read(file)
+        .split(/uses: actions\/setup-node@/)
+        .slice(1)
+        .map((step) => /node-version(?:-file)?: *(.+)/.exec(step)?.[1].replace(/'/g, ''))
+        .filter((version) => version !== 'package.json' && version !== range)
+        .map((version) => `${file}: ${version}`)
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('every container image is built on it', () => {
+    const files = globSync(['container/*/Containerfile', 'container/drizzle-e2e/*/Containerfile'], {cwd: REPO_ROOT});
+    const pins = files.map((file) => [file, /^ARG (?:BASE_IMAGE=node:|NODE_VERSION=)([\d.]+)/m.exec(read(file))?.[1]]);
+    expect(pins.length).toBeGreaterThan(0);
+    expect(pins.filter(([, version]) => version !== floor)).toEqual([]);
+  });
+
+  it('every setup script and session hook takes it from package.json', () => {
+    for (const file of [
+      'scripts/setup-claude-web.sh',
+      '.agents/setup-antigravity.sh',
+      '.agents/skills/ts-runtypes-setup/setup.sh',
+      '.claude/hooks/session-start.sh',
+    ]) {
+      const line = read(file)
+        .split('\n')
+        .find((text) => text.startsWith('NODE_MIN='));
+      const dirs = `REPO_DIR='${REPO_ROOT}'; REPO='${REPO_ROOT}'`;
+      expect(spawnSync('bash', ['-c', `${dirs}; ${line}; printf %s "$NODE_MIN"`], {encoding: 'utf8'}).stdout, file).toBe(floor);
+    }
+  });
+});
+
 describe('no manifest declares vite-node', () => {
   it('neither the root nor the devtools package pulls it in', () => {
     for (const manifest of ['package.json', 'packages/devtools/package.json']) {

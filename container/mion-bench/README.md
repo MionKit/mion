@@ -24,7 +24,7 @@ reasons, the same ones that split `tsrt-e2e` out:
   never run.
 
 It also gets to pick its own base image, which matters here: the uWebSockets.js addon
-links against `GLIBC_2.38`, so this image is **`node:26-trixie`** (glibc 2.41) while
+links against `GLIBC_2.38`, so this image is **`node:26.15.1-trixie`** (glibc 2.41) while
 the website image is bookworm (2.36, too old — the uws lane dies at `dlopen`).
 
 ## What runs where

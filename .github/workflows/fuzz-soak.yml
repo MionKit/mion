@@ -77,7 +77,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
           # Deliberately pnpm-free, so the default pnpm cache probe would fail
           # with "Unable to locate executable file: pnpm".
           package-manager-cache: false

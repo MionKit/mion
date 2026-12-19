@@ -13,12 +13,15 @@ function report() {
   const root = checkout.stdout.trim();
   const lines = [];
   const check = (ok, label) => lines.push(`${ok ? 'OK' : 'MISSING'} ${label}`);
-  const versionAtLeast = (actual, major, minor = 0) => {
-    const match = /(\d+)\.(\d+)/.exec(actual || '');
-    return !!match && (Number(match[1]) > major || (Number(match[1]) === major && Number(match[2]) >= minor));
+  const versionAtLeast = (actual, ...minimum) => {
+    const found = /\d+\.\d+(?:\.\d+)?/.exec(actual || '')?.[0].split('.').map(Number);
+    if (!found) return false;
+    const differs = minimum.findIndex((part, i) => (found[i] ?? 0) !== part);
+    return differs === -1 || (found[differs] ?? 0) > minimum[differs];
   };
+  const nodeMin = /^>=([\d.]+)/.exec(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).engines.node)[1];
 
-  check(versionAtLeast(process.versions.node, 26), 'Node >= 26');
+  check(versionAtLeast(process.versions.node, ...nodeMin.split('.').map(Number)), `Node >= ${nodeMin}`);
   check(versionAtLeast(capture('pnpm', ['--version'], root).stdout, 11), 'pnpm >= 11');
   check(versionAtLeast(capture('go', ['version'], root).stdout, 1, 26), 'Go >= 1.26');
   check(versionAtLeast(capture('podman', ['--version'], root).stdout, 4), 'podman >= 4');

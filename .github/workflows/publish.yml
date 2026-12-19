@@ -111,7 +111,7 @@ jobs:
           fetch-depth: 0 # tags too, so the idempotent tag step sees an existing tag
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
           # This job is deliberately pnpm-free (it runs `node scripts/miondevx.mjs`, a
           # zero-dep dispatcher). setup-node@v5 defaults package-manager-cache to
           # true, auto-detects the `packageManager` field (pnpm), and fails with

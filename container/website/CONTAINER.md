@@ -199,7 +199,7 @@ extra framework to install.
 
 ## Notes
 
-- The image's Node base is `node:26-bookworm`, which unflags the global
+- The image's Node base is `node:26.15.1-bookworm`, which unflags the global
   `Temporal` API (the runtime the published library targets). Node 26 dropped the
   bundled corepack shim, so the image installs the repo-pinned pnpm globally (the
   `PNPM_VERSION` build-arg). Override the base with `MION_WEBSITE_BASE_IMAGE`.

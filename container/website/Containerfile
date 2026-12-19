@@ -29,7 +29,7 @@
 # suites run against the same runtime the published library targets, with no
 # temporal-polyfill shim. Pinned to the official Node 26 image; override
 # BASE_IMAGE to build from a mirror / air-gapped registry.
-ARG BASE_IMAGE=node:26-bookworm
+ARG BASE_IMAGE=node:26.15.1-bookworm
 FROM ${BASE_IMAGE}
 
 LABEL org.opencontainers.image.source=https://github.com/MionKit/mion

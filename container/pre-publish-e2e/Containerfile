@@ -20,7 +20,7 @@
 # -----------------------------------------------------------------------------
 # Node 26 matches the runtime the published library + the website/benchmark image
 # target. Pinned to the official image; override BASE_IMAGE to build from a mirror.
-ARG BASE_IMAGE=node:26-bookworm
+ARG BASE_IMAGE=node:26.15.1-bookworm
 FROM ${BASE_IMAGE}
 
 LABEL org.opencontainers.image.source=https://github.com/MionKit/mion

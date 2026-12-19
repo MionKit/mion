@@ -74,7 +74,7 @@ exists in the two translated trees.
 | `durable` | the SAME sqlite tables through `drizzle-orm/durable-sqlite`, inside a real Durable Object | `mion-drizzle-cloudflare` |
 
 The DATABASE image is the base — `postgres:17-trixie`, `mysql:8.4`, and plain
-`node:26-trixie` for sqlite and cloudflare — with Node added from the official
+`node:26.15.1-trixie` for sqlite and cloudflare — with Node added from the official
 tarball. Drizzle's suites are written against real postgres and real MySQL, and
 Debian ships MariaDB, so starting from the database's own image is what makes them
 real. The sqlite and cloudflare images are far lighter than the other two, which
