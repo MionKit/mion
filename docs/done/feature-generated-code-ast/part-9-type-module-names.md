@@ -31,9 +31,9 @@ export type T_EQsnFdC = {items: T_q0KSFHF; name: string; when: Date};
 ```
 
 Those modules stay: they print each type once, many functions share them, and a type can name itself across
-modules. What goes is how the name gets there. Today the printers write a hidden placeholder, and the resolver scans
-the text for placeholders and replaces them. The name is known when the child is printed, so the printer should
-write it and record the dependency at that moment.
+modules. What changes is how the name gets there. Today the printers write a hidden placeholder, and the resolver
+finds and replaces each one in the text. The name is known when the child is printed, so the printer should write it
+and record the dependency then.
 
 ## Findings (context for the implementer)
 
@@ -53,7 +53,7 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
   its `Meta` hook returns the base, and its array, object and class cases skip the `TF.Formatted*` wrapper
   (`convert/dataonlyprinter.go`). Keep it that way.
 - **Placeholders that stay**: `convert` source conversion and `compiler/apitypes/outside.go` choose the final name
-  per output file (import aliases, `MakeUniqueName`), so the name really is not known at print time there.
+  per output file (import aliases, `MakeUniqueName`), so the name is not known at print time.
   `DeclRef`, `ReplaceDeclRefs` and `DeclRefKeys` keep serving them.
 - **Recursion** needs nothing new: a module-worthy child is always its own module, so a cycle crosses modules by
   name, and type-only imports may cycle.
@@ -63,15 +63,15 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
   with `serialize` owns its wire (`ClassWires`: the stated `W`, or `any` when that cannot be printed, and its `C_`
   reuses the `W_`); a registered class gets a `d/<id>` data type and an `h/<id>` handler module.
 - **Two text decisions see the placeholder, not the name** (checked 2026-12-19 on main's Go suite): union arms are
-  sorted on their text, and a placeholder starts with `\x00`, so module names always sort first; `WrapForSuffix`
+  sorted by text, and a placeholder starts with `\x00`, so module names always sort first; `WrapForSuffix`
   skips parens only for a plain name, so an array of a union prints `(T_x)[]`. Printing the name moves both:
   `T_BZl8cq8 | T_KTWRGx0 | Date | string` becomes `Date | T_BZl8cq8 | T_KTWRGx0 | string`, `(T_tjWyHMW)[]` becomes
   `T_tjWyHMW[]`. A type module's imports follow its text order today, so they move too; they get sorted by id.
   The owner accepted these three kinds of byte change on 2026-12-19: same types, typed output only.
 - **Proof**: a before/after dump of every `t/`, `w/`, `c/`, `d/` module (text and import lists) and every function's
   import lists, over the Go suite and the run-types suites in emit mode `ts`. Each difference falls into one of the
-  three accepted kinds, with none left over. A test-only placeholder path cannot run: the data-only printer has no
-  option, so nothing prints placeholders any more.
+  three accepted kinds. A test-only placeholder path cannot run: the data-only printer has no
+  option, so no type module printer writes a placeholder any more.
 - Each type printer is a `typeprint.Printer` (four hooks plus one `PrintVisitor` switch): re-check this plan
   against `Printer` + `PrintVisitor`.
 
@@ -131,5 +131,5 @@ changed.
 
 A record can change in more than one way, so the kind columns can add up to more than the changed count.
 
-The scriptc strict lane ran on both sides: every "strict build fails within its pin" line is the same before and
-after, and no pin is raised.
+The scriptc strict lane ran before and after: every "strict build fails within its pin" line is the same, and no
+pin is raised.
