@@ -600,11 +600,8 @@ func looseCheckGate(member *reflection.RunType, ctx *EmitContext, v string) stri
 	return "(" + strings.Join(parts, " || ") + ")"
 }
 
-// emitNativeIterablePrepareForJson stages transformed Map / Set entries into a fresh array and
-// rebinds v to it, so JSON.stringify sees an array form. Accessors: a Set's loop binding IS the
-// element, a Map's is the [key, value] tuple, so its wrapped children read e0[0] and e0[1].
-// When every wrapped child compiles to empty (Set<string>, Map<string, number>) the whole body
-// collapses to `v = Array.from(v)`, keeping the no-loop fast path.
+// emitNativeIterablePrepareForJson rebinds v to a fresh array so JSON.stringify sees the Map / Set as an array.
+// A Set's loop binding is the element, a Map's the [key, value] tuple, so its children read e0[0] and e0[1].
 func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
@@ -650,10 +647,8 @@ func (PrepareForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID 
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
-// Finalize rewrites an empty / identity body to `return v` with isNoop true, but the factory is
-// STILL emitted: a parent's `<childHash>.fn(v[i])` must hit a real fn even when that fn is the
-// identity, at ~30 bytes per noop factory. The flag reaches consumers on the RTCompiledFn entry so
-// they can short-circuit dispatch when round-tripping a noop value.
+// Finalize still emits a noop factory (~30 bytes): a parent's `<childHash>.fn(v[i])` must hit a real fn.
+// isNoop reaches consumers on the RTCompiledFn entry, so they short-circuit dispatch on a noop value.
 func (PrepareForJsonEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true

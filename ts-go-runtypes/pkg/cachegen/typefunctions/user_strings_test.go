@@ -81,7 +81,6 @@ func userStringDumps() []protocol.Dump {
 	}
 }
 
-// stringLiteralValues reads every entry argument with the TypeScript parser and returns the value of every string literal.
 func stringLiteralValues(t *testing.T, graph entrymodules.Graph) []string {
 	t.Helper()
 	const path = "/user_strings.ts"
@@ -109,8 +108,7 @@ func stringLiteralValues(t *testing.T, graph entrymodules.Graph) []string {
 	return values
 }
 
-// TestUserStrings_KeptAsWrittenEveryFamily: a literal and property names holding two spaces or `;;` in a row come out
-// exactly as written, in every family, plain and typed, default and scriptc profile.
+// TestUserStrings_KeptAsWrittenEveryFamily: `  ` and `;;` in a literal or property name survive every family and mode.
 func TestUserStrings_KeptAsWrittenEveryFamily(t *testing.T) {
 	for _, spec := range Families {
 		if _, ok := userStringRows[spec.Key]; !ok {

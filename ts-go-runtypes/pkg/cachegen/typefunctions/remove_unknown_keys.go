@@ -54,8 +54,7 @@ func (RemoveUnknownKeysEmitter) EmitDependencyCall(rt *reflection.RunType, child
 	return ctx.emitDepCall(childID, ctx.Vλl, "")
 }
 
-// Finalize collapses an empty or identity body to `return v` plus isNoop, so the JS-side noop fastpath
-// short-circuits dispatch.
+// Finalize's isNoop lets the JS-side noop fastpath short-circuit dispatch.
 func (RemoveUnknownKeysEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true

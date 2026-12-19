@@ -1327,8 +1327,7 @@ func jsLiteralFromAny(value any) (string, error) {
 	return "", fmt.Errorf("jsLiteralFromAny: unsupported value type %T", value)
 }
 
-// Finalize marks a body that is empty, bare `true`, or `return true` as a noop, so the renderer can skip the factory.
-// Consumers then default to `() => true` for free.
+// Finalize's isNoop lets the renderer skip the factory; consumers then default to `() => true`.
 func (ValidateEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "true" || code == "return true" {
 		return "return true", true

@@ -55,9 +55,8 @@ func (ValidationErrorsEmitter) ReturnName() string {
 
 // EmitConstraints appends the node's format, contains, patternProperties and propertyNames checks to base.
 func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
-	// A format check is appended after the base-kind check and runs only behind the base's POSITIVE predicate, so format errors
-	// surface only for values of the right underlying kind.
-	// `pth` is the runtime path argument this validator receives; format errors push relative to it.
+	// A format check runs only behind the base-kind guard, so its errors surface only for values of the right kind.
+	// `pth` is this validator's runtime path argument; format errors push relative to it.
 	if base.Type == CodeS && rt != nil && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
 			check := ctx.emitFormat(rt, func() string {
@@ -176,9 +175,8 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	return base
 }
 
-// wrapFormatCheckPath pushes this node's static access-path segments onto the runtime `pth` around the check, then pops
-// them off. Format errors snapshot the path as `pth.slice()` (formats.FormatErrCall), so without this a failure at a property,
-// array element or map entry would report `path: []`. An empty access path (a root-position format) is left unchanged.
+// wrapFormatCheckPath: format errors snapshot `pth.slice()` (formats.FormatErrCall), so without the node's segments
+// pushed a failure at a property, array element or map entry reports `path: []`.
 func wrapFormatCheckPath(ctx *EmitContext, check string) string {
 	pathLen := ctx.AccessPathLength("")
 	if pathLen == 0 {
@@ -592,7 +590,6 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 	bodyCode := joinStatements(unknownKeyPrologue, childrenCode, unknownKeyErrors)
 
 	if bodyCode == "" {
-		// No contributing children — emit only the shape guard.
 		return RTCode{
 			Code: "if (!(" + objectCheck + ")) " + callRTErr(ctx, expected, ""),
 			Type: CodeS,
@@ -760,7 +757,6 @@ func rtTypeNameForKind(kind reflection.ReflectionKind) string {
 // emit loops the elements with the loop counter as the path.
 func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
-		// Empty tuple — only the empty array passes.
 		return RTCode{
 			Code: "if (!(Array.isArray(" + v + ") && " + v + ".length === 0)) " + callRTErr(ctx, "tuple", ""),
 			Type: CodeS,

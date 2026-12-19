@@ -236,8 +236,7 @@ func TestWalker_LooseFrameTurnsTypedInputOffInsideEmit(t *testing.T) {
 	}
 }
 
-// TestJoinStatements_NoSecondSemicolon: the join writes one `;` between statements, none after one that already ends
-// with `;`, and skips empty parts, so mion's own output never holds `;;`.
+// TestJoinStatements_NoSecondSemicolon: mion's own output never holds `;;`.
 func TestJoinStatements_NoSecondSemicolon(t *testing.T) {
 	cases := []struct {
 		parts []string
