@@ -831,12 +831,8 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 			inner.WriteString("const " + keyVar + " = " + entryVar + "[0];")
 		}
 		if keyRT.Code != "" {
-			inner.WriteString(keyRT.Code)
-			// A dep-call envelope ends in `(pth.push(...), <call>, pth.pop())`, a parenthesised comma expression with no trailing
-			// semicolon, so the next `const val0 = …` would lex as `(expr)const`. Append `;` for any non-terminator-ending key code.
-			if last := keyRT.Code[len(keyRT.Code)-1]; last != ';' && last != '}' {
-				inner.WriteString(";")
-			}
+			// A dep-call envelope `(pth.push(...), <call>, pth.pop())` has no `;`: without one the next `const` lexes as a call.
+			inner.WriteString(addFullStop(keyRT.Code))
 		}
 	}
 	if valueType != nil {
@@ -853,11 +849,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 			inner.WriteString("const " + valVar + " = " + entryVar + "[1];")
 		}
 		if valRT.Code != "" {
-			inner.WriteString(valRT.Code)
-			// Same statement-separator concern as the key half, this time before the loop's `i0++`.
-			if last := valRT.Code[len(valRT.Code)-1]; last != ';' && last != '}' {
-				inner.WriteString(";")
-			}
+			inner.WriteString(addFullStop(valRT.Code))
 		}
 	}
 	inner.WriteString(idxVar)
@@ -934,12 +926,7 @@ func emitSetValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if itemRT.Code != "" {
-			inner.WriteString(itemRT.Code)
-			// Same statement-separator concern as the Map emitter: a dep-call envelope has no trailing `;`, so the following `i0++`
-			// would lex as `(expr)i0++`.
-			if last := itemRT.Code[len(itemRT.Code)-1]; last != ';' && last != '}' {
-				inner.WriteString(";")
-			}
+			inner.WriteString(addFullStop(itemRT.Code))
 		}
 	}
 	inner.WriteString(idxVar)

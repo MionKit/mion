@@ -310,7 +310,7 @@ func restoreArmReturn(code RTCode, v string) string {
 	case CodeE:
 		return "return " + code.Code + ";"
 	default:
-		return terminated(code.Code) + "return " + v + ";"
+		return addFullStop(code.Code) + "return " + v + ";"
 	}
 }
 

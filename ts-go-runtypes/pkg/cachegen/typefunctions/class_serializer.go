@@ -243,7 +243,7 @@ func scriptcClassRebuild(rt *reflection.RunType, registration ClassRegistration,
 	if registration.HasSerialize || structural == "" {
 		return rebuild
 	}
-	return terminated(structural) + rebuild
+	return addFullStop(structural) + rebuild
 }
 
 // scriptcClassRestore returns the handler's instance directly at a typed-result root, never through the untyped `v`.
