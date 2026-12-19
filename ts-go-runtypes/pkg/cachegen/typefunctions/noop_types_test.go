@@ -543,8 +543,7 @@ type lyingNoopEmitter struct{ FormatTransformEmitter }
 func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
 	return RTCode{Code: "v.x = 1", Type: CodeS}
 }
-func (lyingNoopEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (lyingNoopEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}

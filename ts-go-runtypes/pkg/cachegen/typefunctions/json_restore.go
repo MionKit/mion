@@ -377,8 +377,7 @@ func (RestoreFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID
 
 // Finalize gives a noop the identity body but still emits the factory, so dep-call chains resolve.
 // isNoop on an identity body lets the consumer short-circuit while the cache entry still exists.
-func (RestoreFromJsonEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (RestoreFromJsonEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}

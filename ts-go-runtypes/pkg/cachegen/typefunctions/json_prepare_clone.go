@@ -51,8 +51,7 @@ func (PrepareForJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, chi
 
 // Finalize mirrors PrepareForJsonEmitter's: an empty / identity body becomes `return v` with
 // isNoop true, so the JS-side noop fastpath short-circuits dispatch.
-func (PrepareForJsonCloneEmitter) Finalize(raw string) (string, bool) {
-	code := normaliseWhitespace(raw)
+func (PrepareForJsonCloneEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
 	}
