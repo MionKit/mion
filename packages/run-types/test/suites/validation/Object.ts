@@ -475,6 +475,55 @@ export const OBJECT = {
     ],
   },
 
+  keys_as_written: {
+    title: 'Property names with two spaces or semicolons in a row',
+    description: 'Interface whose property names hold `  ` and `;;`, read and reported exactly as written.',
+    validateNotes: 'A property name is matched exactly as written; nothing in it is squeezed.',
+    validate: () => createValidateFn<{'first  name': Date; 'a;;b': string}>(),
+    standardSchema: () => createStandardSchema<{'first  name': Date; 'a;;b': string}>(),
+    validateDataOnly: () => createValidateFn<DataOnly<{'first  name': Date; 'a;;b': string}>>(),
+    validateSchema: () => createValidateFn(RT.object({'first  name': TF.date(), 'a;;b': TF.string()})),
+    deserializeValidate: () => deserializeValidate<{'first  name': Date; 'a;;b': string}>(),
+    validateReflect: () => {
+      const v: {'first  name': Date; 'a;;b': string} = {'first  name': new Date(), 'a;;b': 'x'};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: {'first  name': Date; 'a;;b': string} = {'first  name': new Date(), 'a;;b': 'x'};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<{'first  name': Date; 'a;;b': string}>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<{'first  name': Date; 'a;;b': string}>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.object({'first  name': TF.date(), 'a;;b': TF.string()})),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<{'first  name': Date; 'a;;b': string}>(),
+    getValidationErrorsReflect: () => {
+      const v: {'first  name': Date; 'a;;b': string} = {'first  name': new Date(), 'a;;b': 'x'};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: {'first  name': Date; 'a;;b': string} = {'first  name': new Date(), 'a;;b': 'x'};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<{'first  name': Date; 'a;;b': string}>(),
+    mockTypeReflect: () => {
+      const v: {'first  name': Date; 'a;;b': string} = {'first  name': new Date(), 'a;;b': 'x'};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{'first  name': new Date(), 'a;;b': 'x'}],
+      invalid: [
+        {'first name': new Date(), 'a;;b': 'x'},
+        {'first  name': new Date(), 'a;b': 'x'},
+        {'first  name': 'not date', 'a;;b': 'x'},
+      ],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['first  name'], expected: 'date'}],
+      [{path: ['a;;b'], expected: 'string'}],
+      [{path: ['first  name'], expected: 'date'}],
+    ],
+  },
+
   interface_with_method: {
     title: 'Method property',
     description:

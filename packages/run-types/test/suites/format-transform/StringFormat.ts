@@ -48,6 +48,20 @@ export const STRING_FORMAT = {
       {input: 'aaa', expected: 'XXX'},
     ],
   },
+  replaceAll_runs: {
+    title: 'TF.String transform replaceAll — search and replace values with two spaces or semicolons in a row stay as written',
+    formatTransform: () =>
+      createFormatTransformFn<TF.String<{transform: {replaceAll: {searchValue: '  '; replaceValue: ';;'}}}>>(),
+    getCases: () => [
+      {input: 'a  b c', expected: 'a;;b c'},
+      {input: 'a b', expected: 'a b'},
+    ],
+  },
+  keys_as_written: {
+    title: 'Object keys with two spaces or semicolons in a row — each value transformed under its key as written',
+    formatTransform: () => createFormatTransformFn<{'first  name': TF.Lowercase; 'a;;b': TF.Uppercase}>(),
+    getCases: () => [{input: {'first  name': 'ADA', 'a;;b': 'x'}, expected: {'first  name': 'ada', 'a;;b': 'X'}}],
+  },
   wrapper_email: {
     title: 'TF.Transform<TF.Email, {trim, lowercase}> — the wrapper spelling of the same key',
     formatTransform: () => createFormatTransformFn<TF.Transform<TF.Email, {trim: true; lowercase: true}>>(),

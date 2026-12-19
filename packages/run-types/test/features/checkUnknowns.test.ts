@@ -52,6 +52,19 @@ describe('checkUnknowns — createValidateFn', () => {
     expect(isRecord({a: 1, b: 2, anythingElse: 3})).toBe(true);
   });
 
+  it('matches keys with two spaces or semicolons in a row as written', () => {
+    type Spaced = {'first  name': string; 'a;;b': number};
+    const isSpaced = createValidateFn<Spaced>(undefined, {checkUnknowns: true});
+    const errors = createGetValidationErrorsFn<Spaced>(undefined, {checkUnknowns: true});
+    expect(isSpaced({'first  name': 'Ada', 'a;;b': 1})).toBe(true);
+    expect(errors({'first  name': 'Ada', 'a;;b': 1})).toEqual([]);
+    expect(isSpaced({'first name': 'Ada', 'a;;b': 1})).toBe(false);
+    expect(errors({'first  name': 'Ada', 'a;b': 1})).toEqual([
+      {path: ['a;;b'], expected: 'number'},
+      {path: ['a;b'], expected: 'never'},
+    ]);
+  });
+
   it('handles a shape with optional properties', () => {
     const isUser = createValidateFn<{a: string; b?: number}>(undefined, {checkUnknowns: true});
     expect(isUser({a: 'x'})).toBe(true);
