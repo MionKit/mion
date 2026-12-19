@@ -1,14 +1,9 @@
 <script setup lang="ts">
 // Local override of docus/app/pages/[[lang]]/[...slug].vue, copied from docus 5.15.0
-// (packages/devtools/test/website-theme-contracts.test.ts pins that version to
-// _deps/package.json, so a docus bump forces a re-diff against upstream). The
-// deliberate changes, each marked where it sits:
-//   - the docs title template ends with the subsite's name, not always "- mion";
-//   - the page carries its subsite (data-site) in its own markup;
-//   - a subsite home (its about page) renders without the page header;
-//   - no "edit this page / report an issue" footer;
-//   - no prev/next cards (and no surround query): the sidebar is the navigation.
-// `kebabCase` from scule is replaced by a local key (scule is not a direct dep here).
+// (packages/devtools/test/website-theme-contracts.test.ts pins it to _deps/package.json: a bump forces a re-diff).
+// Changes, each marked where it sits: title ends with the subsite's name, not "- mion"; data-site on the page;
+// no header on a subsite home; no edit/report footer; no prev/next cards.
+// scule's `kebabCase` became a local key: scule is not a direct dep here.
 import type { ContentNavigationItem, Collections, DocsCollectionItem } from '@nuxt/content'
 import { findPageHeadline } from '@nuxt/content/utils'
 import { getLocaleKey } from 'docus/utils/locale'
@@ -24,15 +19,13 @@ const navigation = inject<Ref<ContentNavigationItem[]>>('navigation')
 const { theme: subsite, subsite: current } = useSubsite()
 // A page outside every section ends its title with the site's name.
 const titleSuffix = current.value?.title ?? useSiteConfig().name
-// A subsite home (its about page, served at the subsite root) is a docs page so it sits
-// inside the sidebar, but it brings its own hero: no page header above it (the third deliberate change).
+// A subsite home (its about page) is a docs page to sit in the sidebar, but brings its own hero: no page header.
 const isSubsiteHome = computed(() => page.value?.path === subsite.value.path)
 
 const collectionName = computed(() => isEnabled.value ? `docs_${getLocaleKey(locale.value)}` : 'docs')
 const pageKey = route.path.replace(/[^a-z0-9]+/gi, '-')
 
-// No prev/next cards (the fifth deliberate change): the sidebar is the navigation, so
-// the surround query is gone with the component that showed it.
+// No prev/next cards, so no surround query: the sidebar is the navigation.
 const { data: page } = await useAsyncData(pageKey, () => queryCollection(collectionName.value as keyof Collections).path(route.path).first() as Promise<DocsCollectionItem>)
 
 if (!page.value) {
@@ -63,13 +56,11 @@ defineOgImage('Docs', {
   description: formatOgDescription(title, description),
 })
 
-// No "edit this page / report an issue" footer (the fourth deliberate change): the
-// site's pages end with their content.
+// No "edit this page / report an issue" footer: the site's pages end with their content.
 </script>
 
 <template>
-  <!-- data-site on the page markup itself (the second deliberate change): the page
-       paints in its subsite's colours from its own DOM, not only from <html>. -->
+  <!-- data-site here: the page paints in its subsite's colours from its own DOM, not only from <html>. -->
   <div
     v-if="page"
     :data-site="subsite.id"
