@@ -187,7 +187,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
       - run: pnpm install --frozen-lockfile
       # The tarballs the build job packed. drizzle-e2e.mjs skips its own pack
       # when tarballs/ is already populated, exactly like the e2e lane.

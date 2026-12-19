@@ -90,7 +90,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
       # CI never builds the images; the ubuntu matrix lane pulls the prebuilt e2e
       # image (baked builder toolchains). e2e.mjs's ensureImage then sees the digest
       # already matches and skips a second pull.
@@ -127,7 +127,8 @@ jobs:
     steps:
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          # No checkout in this job, so the range is spelled out; repo-contracts keeps it equal to package.json.
+          node-version: '>=26.15.1 <27'
       - uses: docker/setup-qemu-action@v4
       # Fetch the PUBLISHED per-arch binary package from npm (no tarballs exist
       # post-publish) and exec it under QEMU — the post-publish analog of the

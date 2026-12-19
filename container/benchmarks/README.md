@@ -141,7 +141,7 @@ pnpm miondevx container pull            # pull the published image and tag it lo
 ```
 
 The benchmarks run in the **single shared image** built from
-[`container/website/Containerfile`](../website/Containerfile) (`FROM node:26-bookworm`): the
+[`container/website/Containerfile`](../website/Containerfile) (`FROM node:26.15.1-bookworm`): the
 website deps live at `/app`, the benchmark deps at `/bench` (`/bench/competitors/<name>`
 + `/bench/typecost`), each its own isolated pnpm project. `scripts/container/image.mjs` owns
 the image (build/push/pull) and `scripts/website/bench-data/bench.mjs` delegates to it, then runs

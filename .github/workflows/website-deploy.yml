@@ -58,7 +58,7 @@ jobs:
           dissociate: true
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
           package-manager-cache: false
       - name: Verify the deploy target is the live npm release (abort otherwise)
         if: ${{ !inputs.dry_run }}
@@ -123,7 +123,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
           package-manager-cache: false
       # A dry run rehearses BEFORE a release, when nothing is live yet; it never deploys.
       - name: Verify the deploy target is the live npm release (abort otherwise)

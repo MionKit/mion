@@ -33,7 +33,7 @@
 # lane dies at dlopen with "version `GLIBC_2.38' not found". Trixie (Debian 13) ships
 # 2.41. Being a separate image is what makes this base choice free.
 # Override BASE_IMAGE to build from a mirror / air-gapped registry.
-ARG BASE_IMAGE=node:26-trixie
+ARG BASE_IMAGE=node:26.15.1-trixie
 FROM ${BASE_IMAGE}
 
 LABEL org.opencontainers.image.source=https://github.com/MionKit/mion

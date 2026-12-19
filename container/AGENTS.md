@@ -30,9 +30,9 @@ Claude cloud sessions, CI, any host with podman. NEVER conclude "containers can'
   (`podman login` with `GHCR_PAT`). Run path pulls but never logs in: skip it → `unauthorized` + needless local build.
 - Running = logging in + pulling. Building + pushing = the knobs below, made for a sandboxed or proxied host.
   Both are shared by every image target, `MION_WEBSITE_`-prefixed name included.
-- Docker Hub blocked (`podman pull node:26-trixie` → `403 Forbidden` from `production.cloudfront.docker.com`)?
+- Docker Hub blocked (`podman pull node:26.15.1-trixie` → `403 Forbidden` from `production.cloudfront.docker.com`)?
   That is the base image, NOT GHCR. Use a pull-through mirror:
-  `MION_WEBSITE_BASE_IMAGE=mirror.gcr.io/library/node:26-trixie`. Same config digest, same image; build AND push.
+  `MION_WEBSITE_BASE_IMAGE=mirror.gcr.io/library/node:26.15.1-trixie`. Same config digest, same image; build AND push.
 - Downloads inside the build fail (`curl` exit 7, `apt-get` cannot connect)? Egress proxy listens on `127.0.0.1`,
   unreachable from a build netns → `MION_WEBSITE_BUILD_NETWORK=host`.
 - Running behind it too: add `MION_WEBSITE_RUN_NETWORK=host` + `MION_WEBSITE_CA_CERT=<proxy CA bundle>`.
@@ -42,7 +42,7 @@ Claude cloud sessions, CI, any host with podman. NEVER conclude "containers can'
   ```bash
   mount | grep -q binfmt_misc || mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
   podman run --rm --privileged mirror.gcr.io/tonistiigi/binfmt --install arm64
-  podman run --rm --platform linux/arm64 mirror.gcr.io/library/node:26-trixie uname -m   # must print aarch64
+  podman run --rm --platform linux/arm64 mirror.gcr.io/library/node:26.15.1-trixie uname -m   # must print aarch64
   ```
 - ⚠️ The mount line is load-bearing, the installer will NOT tell you: on a microVM `/proc/sys/fs/binfmt_misc` exists
   but nothing is mounted. `--install` writes a plain dir, prints a healthy `"emulators": ["qemu-aarch64"]`, changes
@@ -54,7 +54,7 @@ Whole line from a cold sandbox:
 ```bash
 pnpm miondevx container login
 podman run --rm --privileged mirror.gcr.io/tonistiigi/binfmt --install arm64
-MION_WEBSITE_BASE_IMAGE=mirror.gcr.io/library/node:26-trixie MION_WEBSITE_BUILD_NETWORK=host \
+MION_WEBSITE_BASE_IMAGE=mirror.gcr.io/library/node:26.15.1-trixie MION_WEBSITE_BUILD_NETWORK=host \
   pnpm miondevx container push mion-bench
 ```
 
@@ -83,8 +83,8 @@ MION_WEBSITE_BASE_IMAGE=mirror.gcr.io/library/node:26-trixie MION_WEBSITE_BUILD_
   Run all three trees (control, builders, types) against three databases, typecheck them,
   cross both reports against the manifests.
 - Type-road tree runs through the devtools build transform: only place a `tableFromType<T>()` marker resolves.
-- Base = the DATABASE image (`postgres:17-trixie`, `mysql:8.4`, `node:26-trixie` for sqlite), Node from the official
-  tarball: drizzle's suites want real postgres + real MySQL, Debian ships MariaDB.
+- Base = the DATABASE image (`postgres:17-trixie`, `mysql:8.4`, `node:26.15.1-trixie` for sqlite), Node from the
+  official tarball: drizzle's suites want real postgres + real MySQL, Debian ships MariaDB.
 - NO docker-in-docker: drizzle's runners prefer `PG_CONNECTION_STRING` / `MYSQL_CONNECTION_STRING` /
   `SQLITE_DB_PATH` over their own docker helper.
 - Host half, no container, no database: `pnpm miondevx core drizzle-translate [--to-types]`.
@@ -94,7 +94,7 @@ MION_WEBSITE_BASE_IMAGE=mirror.gcr.io/library/node:26-trixie MION_WEBSITE_BUILD_
 - Run: `pnpm miondevx bench servers`. One isolated pnpm project per app under `_deps/`.
 - mion HTTP **server** benchmarks: mion on platform-node / platform-uws / platform-bun vs express, fastify, hapi,
   hono, elysia, a bare node server.
-- `node:26-trixie` base, not bookworm: the uWebSockets.js addon links against `GLIBC_2.38`.
+- `node:26.15.1-trixie` base, not bookworm: the uWebSockets.js addon links against `GLIBC_2.38`.
 - Lanes built in-container by vite + `@mionjs/devtools` against the bind-mounted workspace → numbers describe the
   current tree.
 - Every lane must answer correctly AND reject an invalid payload before it is measured!

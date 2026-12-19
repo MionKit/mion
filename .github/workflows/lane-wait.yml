@@ -46,7 +46,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
           # No install here, so no pnpm store to locate.
           package-manager-cache: false
       - name: Wait for the older run

@@ -4,11 +4,15 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-NODE_MAJOR_MIN=26
 PODMAN_MIN=4.0
 
 PNPM_PIN="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9.]*\)".*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
 PNPM_PIN="${PNPM_PIN:-11.8.0}"
+
+# Oldest Node the repo accepts. The full version, not the major: an early 26 has known security holes.
+NODE_MIN="$(sed -n 's/.*"node": *">=\([0-9.]*\).*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
+[ -n "$NODE_MIN" ] || { echo "ERR: package.json engines.node missing or unreadable" >&2; exit 1; }
+NODE_MAJOR="${NODE_MIN%%.*}"
 
 GO_INSTALL_VERSION="$(tr -d '[:space:]' < "$REPO_DIR/ts-go-runtypes/.go-version" 2>/dev/null)"
 [ -n "$GO_INSTALL_VERSION" ] || { echo "ERR: ts-go-runtypes/.go-version missing or empty" >&2; exit 1; }
@@ -24,7 +28,7 @@ warn() { printf '  \033[33m!\033[0m   %s\n' "$*"; }
 err()  { printf '  \033[31mERR\033[0m %s\n' "$*" >&2; }
 
 version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]; }
-node_major() { command -v node >/dev/null 2>&1 && node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
+node_version() { node -p 'process.versions.node' 2>/dev/null || echo 0; }
 
 # Persist user-local tool paths in ~/.bashrc (sourced by Antigravity's non-interactive bash shells).
 wire_shell_path() {
@@ -37,8 +41,8 @@ wire_shell_path() {
 }
 
 provision_node() {
-  bold "Node $NODE_MAJOR_MIN + pnpm@$PNPM_PIN"
-  if [ "$(node_major)" -lt "$NODE_MAJOR_MIN" ]; then
+  bold "Node >= $NODE_MIN + pnpm@$PNPM_PIN"
+  if ! version_ge "$(node_version)" "$NODE_MIN"; then
     local nodearch
     case "$(uname -m)" in
       x86_64) nodearch=x64 ;;
@@ -47,8 +51,8 @@ provision_node() {
     esac
     local ver
     ver="$(curl -fsSL "https://nodejs.org/dist/index.json" \
-      | sed -n 's/.*"version":"v\('"$NODE_MAJOR_MIN"'\.[0-9.]*\)".*/\1/p' | head -1)"
-    [ -n "$ver" ] || { err "could not resolve Node $NODE_MAJOR_MIN release"; exit 1; }
+      | sed -n 's/.*"version":"v\('"$NODE_MAJOR"'\.[0-9.]*\)".*/\1/p' | head -1)"
+    [ -n "$ver" ] || { err "could not resolve Node $NODE_MAJOR release"; exit 1; }
     local tarball="node-v${ver}-linux-${nodearch}.tar.xz"
     curl -fsSL "https://nodejs.org/dist/v${ver}/${tarball}" -o "/tmp/${tarball}"
     rm -rf "$HOME/.local/node26" && mkdir -p "$HOME/.local/node26"
@@ -56,7 +60,7 @@ provision_node() {
     rm -f "/tmp/${tarball}"
   fi
   hash -r 2>/dev/null || true
-  [ "$(node_major)" -ge "$NODE_MAJOR_MIN" ] || { err "Node still < $NODE_MAJOR_MIN on PATH"; exit 1; }
+  version_ge "$(node_version)" "$NODE_MIN" || { err "Node still < $NODE_MIN on PATH"; exit 1; }
 
   local cur_pnpm=""
   cur_pnpm="$(pnpm --version 2>/dev/null || true)"

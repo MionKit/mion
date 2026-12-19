@@ -35,7 +35,7 @@ jobs:
           echo "OK: ${version} is not on npm yet — safe to promote."
       - uses: actions/setup-node@v5
         with:
-          node-version: 26
+          node-version-file: package.json
           package-manager-cache: false # no pnpm here: miondevx is zero-dep
       - name: CHANGELOG.md has a section for this version
         shell: bash

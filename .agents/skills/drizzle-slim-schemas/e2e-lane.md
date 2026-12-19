@@ -21,7 +21,7 @@
 
 1. **The image.** `container/drizzle-e2e/<lane>/Containerfile` + `_deps/package.json`.
    - **Base image rule:** the DATABASE's own image when the suite needs a real server
-     (`postgres:17-trixie`, `mysql:8.4`), plain `node:26-trixie` when not. Add Node from the official tarball.
+     (`postgres:17-trixie`, `mysql:8.4`), plain `node:26.15.1-trixie` when not. Add Node from the official tarball.
    - Deps-only, like every image here: only `_deps/`, the shared workspace policy and the registry assets are baked.
    - Everything in `shared/` is bind-mounted at run time, so editing a runner never invalidates an install layer.
    - Container deps = the one place a heavy dependency is fine: never enter the workspace lockfile.

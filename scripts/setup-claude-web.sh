@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # --- BUMP THIS DATE to force a fresh setup run (YYYY-MM-DD) -------------------
-SETUP_DATE="2026-10-11"
+SETUP_DATE="2026-12-19"
 # ----------------------------------------------------------------------------
 set -uo pipefail
 
-NODE_MAJOR_MIN=26
 PODMAN_MIN=4.0
-# GO_MIN (ts-go-runtypes/go.mod) and GO_INSTALL_VERSION (ts-go-runtypes/.go-version,
+# NODE_MIN (package.json engines.node), GO_MIN (ts-go-runtypes/go.mod) and GO_INSTALL_VERSION (ts-go-runtypes/.go-version,
 # the CI pin) are read after REPO_DIR is resolved (below), so a bump never drifts here.
 
 CHECK_ONLY=0
@@ -28,8 +27,8 @@ warn() { printf '  \033[33m!\033[0m   %s\n' "$*"; }
 err()  { printf '  \033[31mERR\033[0m %s\n' "$*" >&2; }
 # true if $1 >= $2 (dotted versions)
 version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]; }
-# node major version currently resolvable on PATH (0 if node absent)
-node_major() { command -v node >/dev/null 2>&1 && node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
+# version of the given node binary, default the one on PATH (0 if absent)
+node_version() { "${1:-node}" -p 'process.versions.node' 2>/dev/null || echo 0; }
 
 # --- repo root ---------------------------------------------------------------
 # As the web environment's SETUP SCRIPT this runs BEFORE Claude Code launches:
@@ -84,6 +83,11 @@ fi
 PNPM_PIN="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9.]*\)".*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
 [ -n "$PNPM_PIN" ] || PNPM_PIN="11.8.0"
 
+# Oldest Node the repo accepts. The full version, not the major: an early 26 has known security holes.
+NODE_MIN="$(sed -n 's/.*"node": *">=\([0-9.]*\).*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
+[ -n "$NODE_MIN" ] || { err "package.json engines.node missing or unreadable"; exit 1; }
+NODE_MAJOR="${NODE_MIN%%.*}"
+
 # The Go CI builds with: installed when Go is absent OR older than it, so the
 # resolver binary built here matches CI's.
 GO_INSTALL_VERSION="$(tr -d '[:space:]' < "$REPO_DIR/ts-go-runtypes/.go-version" 2>/dev/null)"
@@ -100,13 +104,13 @@ GO_MIN="$(sed -n 's/^go \([0-9][0-9.]*\).*/\1/p' "$REPO_DIR/ts-go-runtypes/go.mo
 #    on PATH for the harness's NON-login shells via $HOME/.local/bin symlinks.
 # -----------------------------------------------------------------------------
 provision_node26() {
-  bold "Node $NODE_MAJOR_MIN (repo requires >= $NODE_MAJOR_MIN; CI pins $NODE_MAJOR_MIN)"
+  bold "Node $NODE_MAJOR (repo requires >= $NODE_MIN)"
 
   local n26root=""
-  if [ "$(node_major)" -ge "$NODE_MAJOR_MIN" ] && [ -x "/opt/node26/bin/node" ]; then
+  if version_ge "$(node_version)" "$NODE_MIN" && version_ge "$(node_version /opt/node26/bin/node)" "$NODE_MIN"; then
     ok "Node $(node --version) already active"
   elif [ "$CHECK_ONLY" = 1 ]; then
-    warn "Node $NODE_MAJOR_MIN not active (found major $(node_major)) - re-run without --check to install"
+    warn "Node >= $NODE_MIN not active (found $(node_version)) - re-run without --check to install"
     return 0
   else
     # (a) prefer the image's nvm
@@ -115,23 +119,23 @@ provision_node26() {
       [ -n "$cand" ] && [ -s "$cand/nvm.sh" ] && { nvm_dir="$cand"; break; }
     done
     if [ -n "$nvm_dir" ] && [ -s "$nvm_dir/nvm.sh" ]; then
-      bold "Installing Node $NODE_MAJOR_MIN via nvm ($nvm_dir)"
+      bold "Installing Node $NODE_MAJOR via nvm ($nvm_dir)"
       # shellcheck disable=SC1091
       export NVM_DIR="$nvm_dir"; . "$nvm_dir/nvm.sh"
-      if nvm install "$NODE_MAJOR_MIN" >/dev/null 2>&1; then
-        n26root="$(dirname "$(dirname "$(nvm which "$NODE_MAJOR_MIN" 2>/dev/null)")")"
+      if nvm install "$NODE_MAJOR" >/dev/null 2>&1; then
+        n26root="$(dirname "$(dirname "$(nvm which "$NODE_MAJOR" 2>/dev/null)")")"
       fi
     fi
     # (b) fallback: nodejs.org tarball
-    if [ -z "$n26root" ] || [ ! -x "$n26root/bin/node" ]; then
-      warn "nvm unavailable or failed - falling back to a nodejs.org tarball"
+    if [ -z "$n26root" ] || ! version_ge "$(node_version "$n26root/bin/node")" "$NODE_MIN"; then
+      warn "nvm unavailable, failed or too old - falling back to a nodejs.org tarball"
       local nodearch; case "$(uname -m)" in
         x86_64) nodearch=x64 ;; aarch64|arm64) nodearch=arm64 ;;
         *) err "unsupported arch $(uname -m) for Node auto-install"; FAILED=1; return 1 ;;
       esac
       local ver; ver="$(curl -fsSL "https://nodejs.org/dist/index.json" 2>/dev/null \
-        | sed -n 's/.*"version":"v\('"$NODE_MAJOR_MIN"'\.[0-9.]*\)".*/\1/p' | head -1)"
-      [ -n "$ver" ] || { err "could not resolve a Node $NODE_MAJOR_MIN release from nodejs.org"; FAILED=1; return 1; }
+        | sed -n 's/.*"version":"v\('"$NODE_MAJOR"'\.[0-9.]*\)".*/\1/p' | head -1)"
+      [ -n "$ver" ] || { err "could not resolve a Node $NODE_MAJOR release from nodejs.org"; FAILED=1; return 1; }
       local tarball="node-v${ver}-linux-${nodearch}.tar.xz"
       curl -fsSL "https://nodejs.org/dist/v${ver}/${tarball}" -o "/tmp/${tarball}" \
         || { err "Node tarball download failed"; FAILED=1; return 1; }
@@ -166,7 +170,7 @@ provision_node26() {
   # Belt-and-suspenders for LOGIN shells (e.g. an interactive terminal).
   if [ -w /etc/profile.d ] || [ "$(id -u)" = 0 ]; then
     cat > /etc/profile.d/zz-node26.sh <<EOF
-# mion claude-web setup: prefer Node $NODE_MAJOR_MIN (repo requires >= $NODE_MAJOR_MIN; CI pins $NODE_MAJOR_MIN)
+# mion claude-web setup: prefer Node $NODE_MAJOR (repo requires >= $NODE_MIN)
 export NVM_DIR="${NVM_DIR:-/opt/nvm}"
 export PATH="\$HOME/.local/bin:/opt/node26/bin:\$PATH"
 EOF
@@ -174,10 +178,10 @@ EOF
   fi
 
   hash -r 2>/dev/null || true
-  if [ "$(node_major)" -ge "$NODE_MAJOR_MIN" ]; then
+  if version_ge "$(node_version)" "$NODE_MIN"; then
     ok "Node $(node --version) active; pnpm $(cd "$REPO_DIR" && pnpm --version 2>/dev/null)"
   else
-    err "Node still resolves to major $(node_major) after wiring - check \$HOME/.local/bin PATH precedence"
+    err "Node still resolves to $(node_version) after wiring, need >= $NODE_MIN - check \$HOME/.local/bin PATH precedence"
     FAILED=1
   fi
 }
@@ -626,8 +630,8 @@ main "$@"
 # +-------------------------------------------------------------------------+
 #
 # What it does, in one go, no prompts, Linux/apt only:
-#   1. Node 26  - repo requires >= 26 & CI pins 26, but the web image ships
-#      an older Node. Install via the image's nvm (nodejs.org tarball fallback) and
+#   1. Node 26  - at least the version in package.json engines.node; the web image
+#      ships an older Node. Install via the image's nvm (nodejs.org tarball fallback) and
 #      make it win on the harness's NON-login PATH (which does not source
 #      /etc/profile.d) by symlinking node26 bins into $HOME/.local/bin. pnpm
 #      comes from corepack, pinned to the repo's packageManager.

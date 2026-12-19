@@ -23,7 +23,7 @@
 # container/drizzle-e2e/shared as /drizzle-src), so editing them never
 # invalidates the install layer.
 # -----------------------------------------------------------------------------
-ARG BASE_IMAGE=node:26-trixie
+ARG BASE_IMAGE=node:26.15.1-trixie
 FROM ${BASE_IMAGE}
 
 LABEL org.opencontainers.image.source=https://github.com/MionKit/mion
