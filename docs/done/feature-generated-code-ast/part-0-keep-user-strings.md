@@ -192,9 +192,11 @@ End state:
   `addFullStop` (the owner's choice above). A join of a list and a join of two pieces both go through it. A fixed
   piece that starts with `;` today (for example `";if (" + guard`) passes without its `;`, and the helper adds it.
   Built as two helpers in `walker.go`: `endStatement` (adds `;` unless the text ends with one) and
-  `joinStatements` (a join that uses it). The formats sub-packages needed none: each of their statements is written
-  whole on one line and ends with `)` or `}`.
-- One place reads "ends with `;` or `}`": `terminated` (a copy of `addFullStop`) and six inline copies in
+  `joinStatements` (a join that uses it and skips empty parts, so it also replaced the unknown-key code's
+  empty-dropping join). The formats sub-packages needed none: each of their statements is written whole on one line
+  and ends with `)` or `}`. Joins whose left piece is fixed text ending in `}` or `)` (class serializer lookup and
+  rebuild, the unknown-key report) keep their written `;`: they cannot double it.
+- One place reads "ends with `;` or `}`": `terminated` (a copy of `addFullStop`) and five inline copies in
   `validationerrors.go` and `union_flat.go` became `addFullStop` calls, so part 5a has three helpers to replace.
 - Comments that say `Finalize` "normalises" the body (the emitter interface, the walker's body field) say it decides
   the noop only.
@@ -219,13 +221,15 @@ Stages, each leaving the tree green:
   values every family acts on (a `Date`, a `bigint` for the mutate encoder, a format-branded string for
   formatTransform). Compile each family plain and typed, and with the default and the scriptc profile. Read the
   result with the TypeScript parser (as `tsannotate` does), never with a text search: collect the values of every
-  string literal and assert the names and the literal appear exactly as written and no squeezed form appears. A
-  family that shows no user string (class serializer registration) says why in its row.
+  string literal and assert that the strings the family outputs (its row lists them) appear exactly as written and
+  no squeezed form of any appears. The family that shows no user string (class serializer registration) has an
+  empty row that says why. A table test pins the join helpers: one `;` between statements, empty parts skipped.
 - JS, in the existing run-types suites, as new cases in the group they fit (validation, serialization, cloning,
-  parse, format-transform). The strict case went to `features/checkUnknowns.test.ts`: `strict-validation/Strict.ts`
-  mirrors the benchmark's strict cases one for one. format-transform also got a `replaceAll` whose search and
-  replace values hold `  ` and `;;`: format params are written inline, so the squeeze changed them too:
-  - a literal `'a  b'` and `'x;;y'`: the value is accepted, the squeezed form (`'a b'`, `'x;y'`) refused, with the
+  parse, format-transform). The strict case went to `features/unknownKeys.test.ts`, which the scriptc lane
+  compiles: `strict-validation/Strict.ts` mirrors the benchmark's strict cases one for one. format-transform also
+  got a `replaceAll` whose search and replace values hold `  ` and `;;`: format params are written inline, so the
+  squeeze changed them too:
+  - a literal `'a  b;;c'`: the value is accepted, each squeezed form (`'a b;;c'`, `'a  b;c'`) refused, with the
     right error path;
   - an object with `'first  name'` and `'a;;b'` properties: round-trips through every JSON strategy, keeps the key
     in removeUnknownKeys, parses with the right key and error path, transforms the value under that key.
@@ -273,7 +277,7 @@ None: the bug is deterministic and the suite cases pin it in every family and mo
 
 ## Result
 
-- Go A/B over the full Go suite (`go -C ts-go-runtypes test ./pkg/... ./cmd/...`): 9,866 distinct rendered factory
+- Go A/B over the full Go suite (`go -C ts-go-runtypes test ./pkg/... ./cmd/...`): 9,876 distinct rendered factory
   texts on main and on the branch, the same set. On main the squeeze changed 406 bodies, all `;;`, none a doubled
   space; on the branch no body holds anything it would change.
 - JS detector, cold cache (`MION_CACHE_DIR=""`), run-types suites in the default, ts-emit and fixed-tuples configs:

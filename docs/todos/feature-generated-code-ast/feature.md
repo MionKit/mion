@@ -116,8 +116,8 @@ Landed in part 0: the squeeze is gone, user strings come out as written.
 
 Measured on main at c3ed76e.
 
-- Almost every family's `Finalize` passes the finished body through `normaliseWhitespace` (`walker.go`). It squeezes
-  runs of spaces or tabs into one space and runs of `;` into one, and does not know what a string is.
+- Almost every family's `Finalize` passed the finished body through a whitespace squeeze (`walker.go`). It squeezed
+  runs of spaces or tabs into one space and runs of `;` into one, and did not know what a string is.
 - Wrong output: `createValidateFn<'a  b'>()` (two spaces) generates `v === 'a b'`, so it refuses `'a  b'` and accepts
   `'a b'`. `'x;;y'` breaks the same way. Property names too: for `{'first  name': Date}` the JSON
   encoder generates `v['first name'].toISOString()`, which crashes, and parse reads and writes `first name`.
