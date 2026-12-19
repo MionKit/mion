@@ -72,7 +72,8 @@ export function contextDirs(examples) {
 }
 
 // The bind-mount + named-volume `-v …` args for `run`.
-export function mountArgs(cfg) {
+// `build: true` leaves out the .data volume: Nuxt Content reuses a page parsed by `nuxt dev` (example paths in its code).
+export function mountArgs(cfg, {build = false} = {}) {
   const {site} = cfg;
   const siteDir = site.siteDir;
   const args = [];
@@ -107,7 +108,7 @@ export function mountArgs(cfg) {
   }
   if (site.benchData) args.push('-v', `${site.benchData}:${BENCH_DATA_MOUNT}:ro${cfg.mountOpts}`);
   args.push('-v', `${cfg.volNuxt}:/app/.nuxt`);
-  args.push('-v', `${cfg.volData}:/app/.data`);
+  if (!build) args.push('-v', `${cfg.volData}:/app/.data`);
   args.push('-v', `${cfg.volCache}:/app/node_modules/.cache`);
   return args;
 }
@@ -269,7 +270,7 @@ const GENERATE_SCRIPT = `${PREPARE} \\
 // and maps ownership to the host user. The container is NAMED + non-`--rm` so cp can
 // read it afterwards; the mem bump keeps the client build off the ~2GB default heap.
 function buildAndCopyOut(cfg, cname, script) {
-  const margs = mountArgs(cfg);
+  const margs = mountArgs(cfg, {build: true});
   const nargs = netArgs(cfg);
   const eargs = envArgs(cfg);
   const hostOut = outputDir();

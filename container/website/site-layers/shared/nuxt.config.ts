@@ -7,8 +7,6 @@ import { processFunctionCatalog } from './server/utils/function-catalog'
 import { layerOrderProblem } from './layer-order'
 import { keepServerPrefetch } from './client-tree-shake'
 
-const isDev = process.env.NODE_ENV !== 'production'
-
 // Bind mounts on macOS/VM hosts deliver no fs events into the container: scripts/website/site.mjs sets this to poll.
 const usePolling = process.env.CHOKIDAR_USEPOLLING === 'true'
 
@@ -47,6 +45,8 @@ export default defineNuxtConfig({
 
       // The example tool's values come from the consuming site's website.config.json.
       const tool = loadExampleTool(nuxt.options.rootDir)
+      // The running instance's own flag: NODE_ENV is whatever the shell that started it had.
+      const isDev = nuxt.options.dev
       nuxt.options.runtimeConfig.exampleTool = tool
       nuxt.hook('content:file:beforeParse' as never, ((ctx: { file: { id: string, body: string } }) => {
         const { file } = ctx
@@ -77,11 +77,6 @@ export default defineNuxtConfig({
       }
     },
   ],
-  content: {
-    watch: {
-      enabled: isDev,
-    },
-  },
   vite: {
     server: usePolling ? { watch: { usePolling: true, interval: 300 } } : {},
   },
