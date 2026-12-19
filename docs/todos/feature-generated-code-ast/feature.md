@@ -10,15 +10,16 @@ created: 2026-12-16
 
 ## Size
 
-feature: every emitter family moves from strings to nodes (one family per PR, after a speed trial decides go or
-no-go), then every family gives its nodes a type, then the text tools that patch types in afterward go. Type
-modules naming their children directly is one more, independent part.
+feature, in three phases. A: every emitter family moves from strings to `src`-only nodes (one family per PR,
+after a speed trial decides go or no-go), output byte for byte the same. B: every step that reads generated text
+back moves to node fields. C: every family gives its nodes a type, then the text tools that patch types in afterward
+go. Type modules naming their children directly is one more, independent part.
 
 ## Status
 
 Waits for the owner's go-ahead. Before any build, each part is planned in depth as its own todo
 (`implement-feature`), and every open question below is settled with the owner; no step list is fixed here on
-purpose. Parts 5–7 also wait for parts 1–4.
+purpose. Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
 
 ## Intent
 
@@ -26,10 +27,24 @@ Emitters return a node object instead of a string. At first a node carries only 
 emitters build today. One join pass turns the root node into the final string. Output stays byte for byte the same
 by construction.
 
-Then each node gets an optional type. Each node gets an optional type. The same function that builds a node's code builds its type, so code and type cannot drift. One render prints JS (types skipped) or TypeScript (types written). Nothing scans, rewrites or re-parses the text afterward to find or add types.
+The migration comes first and stays a plain migration: nodes hold only `src`, nothing is optimised or removed, and
+the only questions are "is the output the same" and "is the speed loss acceptable". Everything that reads text back
+today keeps working by printing the node.
+
+Then nothing reads generated text back. Today several steps write a placeholder or finished text, then scan it with
+regexes or `strings` calls to learn what the emitter already knew (parse error paths, ctx fn parameters, live
+context items, type imports, noop checks). Each of those facts becomes a node field or a walk over the nodes, set
+when the node is built.
+
+Then each node gets an optional type. The same function that builds a node's code builds its type, so code and type
+cannot drift. One render prints JS (types skipped) or TypeScript (types written). Nothing scans, rewrites or
+re-parses the text afterward to find or add types.
+
+End state: no placeholder, no regex, no `strings.Contains` / `Index` on emitted code and no re-parse with the
+TypeScript parser, anywhere mion reads its own generated output.
 
 Type modules (`t/`, `w/`, `c/`) name their children by writing the name at print time, instead of a placeholder the
-resolver scans for and replaces (part 8, independent of the node tree).
+resolver scans for and replaces (part 9, independent of the node tree).
 
 ## Context
 
@@ -63,9 +78,24 @@ resolver scans for and replaces (part 8, independent of the node tree).
 - **A node also lists its children** next to the function, so a later pass can walk the tree without printing it.
 - **A node keeps its first printed result.** Emitters that read a child's text while building call its function;
   without the kept result, deep types print the same subtree again and again.
-- **Speed test before committing.** Convert the walker plus one family first and measure.
+- **Speed test before committing.** Convert the walker plus one family first and measure. The bar is a speed loss
+  that is not terrible, not a gain: the gain comes later, from phases B and C.
+- **Migration first, clean.** Phase A nodes hold `src` only. No node field, no optimisation and no removal of a text
+  scanner lands in phase A, so each family PR is a pure conversion the comparison tool proves.
+- **`src` plus children is not enough for phase B.** In a text-plus-children node, `const el0 = v.arr[i0]` is still
+  a string: nothing says `el0` holds `v.arr[i0]`. The emitter that writes the local is the only one that knows, so
+  phase B records it on the node:
+  - **A local is a binding node that knows what it holds**: its value is an accessor node with its path from the
+    root (`.arr`, `[i0]`). The parse throw builds `'$.arr['+i0+']'` from that path; the generated JS does not change.
+  - **A ctx fn is a node** whose parameters are the loop variables on its accessor's path, decided when it is built.
+    Its calls name the same node, so nothing patches `ctxFn1(` afterwards.
+  - **A use of a context item or a type module is a reference node.** Live context items and imports come from the
+    references in the printed tree. Code built and then dropped drops its references with it, which a record kept
+    on the walker could not do.
+  - **Facts a parent reads are node fields**: noop, ends with a statement, guard kept apart from the body, plain
+    path, trailing `!`.
 
-### Findings: the node tree (parts 1–4)
+### Findings: the node tree (phase A, parts 1–4)
 
 Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
 
@@ -74,8 +104,8 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
   type (expression, statements, return block, not supported) stays a node property.
 - Spacing is nearly uniform today (`if (` 266 times, `if(` 2; `) {` 1,067, `){` 13), so a node that keeps the
   emitter's own text needs no spacing rule. Do not let the join pass add parentheses or spaces: emitters write them.
-- Places that read code back as text, which the first step keeps working by printing the child (and later parts can
-  replace with node fields):
+- Places that read code back as text. Phase A keeps them working by printing the child; phase B (part 5) replaces
+  each with node fields (full list in the phase B findings):
   - `parse_path.go` (about 640 lines): emit sites write a `\x00path:` placeholder; `resolveParsePaths` (`:47`) then
     rebuilds local bindings from the finished text with regexes (`collectBindings` `:474`) and adds parameters and
     call arguments to hoisted functions by string surgery (`addParam` `:187`, `addCallArg` `:208`), driven from
@@ -106,7 +136,34 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
 - The JSON composite families (`json_composite.go`) read and write their own cached tuple text
   (`tryReadCachedCompositeEntry`); a cached composite stays text, so the tree only covers what is freshly rendered.
 
-### Findings: types on nodes (parts 5–7)
+### Findings: reading generated text back (phase B, part 5)
+
+Every place mion reads its own generated text back, and what replaces it. Paths under
+`ts-go-runtypes/pkg/cachegen/typefunctions/` unless named; measured on main at c3ed76e.
+
+| Site | Replaced by |
+| --- | --- |
+| `parse_path.go` (about 620 lines): `\x00path:` placeholder, `resolveParsePaths`, `collectBindings`, six regexes (`forInKey`, `loopBinding`, `objectCopy`, `memberAssignment`, `subWrapValue`, `inPlaceUnwrap`, `indexedSlot`) | binding and accessor nodes with a path |
+| `passPathReads`, `addParam`, `addCallArg`, `ctxFnDef`, `ctxFnScope` (`parse_path.go`); `ctxFnParamsFor`, `identifiersIn` (`walker.go`) | ctx fn node, parameters from its accessor's path |
+| `orderedItems.liveIn` (`walker.go`) | reference nodes |
+| `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`), the scan in `addTypeModules` (`compiler/resolver/typemodules.go`) | reference nodes; the collected names stored in the disk cache |
+| about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` | node fields |
+| `plainPath` regex (`typed_wire.go`) | accessor node |
+| `formats.ScanErrorKeys` (`formats/errorkeys.go`) | each format declares its error keys; a test checks they match what it emits |
+
+Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `withRefs` and `tsannotate.EmittedFunction`.
+Part 9 removes the `typeprint.DeclRef` placeholder. Part 1 audits the regexes in `compiler/entrymodules` and
+`compiler/resolver/relimports.go` and adds any that read mion's own generated output. Code mion did not write stays
+out of scope: the user's pure functions (`purefunctions/typedtext.go`, `tsannotate.Function`, `TypedFunction`).
+
+Rules from this conversation with the owner (2026-12-19):
+
+- Passing the facts down by hand (an accessor struct on the walker, `Uses` / `TypeRefs` merged on `RTCode` at every
+  glue line) was weighed and rejected: as much work as the tree, and a missed merge fails silently. Phase B puts the
+  facts on nodes.
+- Phase B is not part of the speed trial and not part of any family migration PR.
+
+### Findings: types on nodes (phase C, parts 6–8)
 
 Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
 
@@ -162,22 +219,27 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 - **scriptc workarounds** read a `Profile` capability, never the target or the emit mode
   ([typefunctions/AGENTS.md](../../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md)). Node types follow the same
   rule.
-- **Proof the new import record is complete**: while each part is in review, keep the old scanner in a test only,
-  run it over every emitted entry and assert it finds exactly the names the render collected. Delete it before merge.
+- **Proof the new import record is complete** (part 5c, where reference nodes replace the scan): while it is in
+  review, keep the old scanner in a test only, run it over every emitted entry and assert it finds exactly the
+  names the render collected. Delete it before merge.
 
 ## Parts
 
+### Phase A: clean migration
+
 1. Output comparison tool: renders everything the Go fixtures and the run-types suites generate, in every emit mode
-   (`code`, `functions`, `both`, `ts`) and target, and diffs it against a base ref. `medium`. open
-2. Speed trial: the walker and the validate family return nodes; measure against main with the benchmarks above and
-   the suite build; the owner decides go or no-go on the numbers. `complex`. open
-3. The remaining families return nodes, one part each, every one proven byte-identical by the tool. Each is
-   `complex` at most (split further if not); the order is set when they are planned:
+   (`code`, `functions`, `both`, `ts`) and target, and diffs it against a base ref. Also audits the regexes listed
+   in the phase B findings for any site that reads mion's own output and is not on the list yet. `medium`. open
+2. Speed trial: the walker and the validate family return `src`-only nodes; measure against main with the
+   benchmarks above and the suite build; the owner decides go or no-go on the numbers (a speed loss that is not
+   terrible is a go). `complex`. open
+3. The remaining families return `src`-only nodes, one part each, every one proven byte-identical by the tool. Each
+   is `complex` at most (split further if not); the order is set when they are planned:
    - 3a. validation errors. open
    - 3b. JSON keyed prepare and restore. open
    - 3c. JSON clone. open
    - 3d. JSON compact. open
-   - 3e. parse, the largest, with `parse_path.go`. open
+   - 3e. parse, the largest. `parse_path.go` keeps working by printing nodes. open
    - 3f. unknown keys. open
    - 3g. format transform. open
    - 3h. unique key. open
@@ -185,25 +247,43 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
    - 3j. JSON composite. open
 4. Strings gone from the walker: no emitter returns raw text; `RTCode.Code` and the text-gluing helpers it needed
    go. `complex`. open
-5. A typed node surface and the two-mode render, with the visitor coverage test the repo requires
+
+### Phase B: nothing reads generated text back
+
+5. Each text read in the phase B findings table moves to node fields, output byte for byte the same. Each
+   `complex` at most; the order is set when they are planned:
+   - 5a. Fields a parent reads: noop, ends with a statement, guard apart from body, plain path, trailing `!`. The
+     checks on a child's text, `plainPath` and `TsText(v)` go. open
+   - 5b. Binding and accessor nodes carry their path; ctx fn nodes take their parameters from it. `parse_path.go`,
+     `passPathReads`, `addParam`, `addCallArg`, `ctxFnParamsFor` and `identifiersIn` go. open
+   - 5c. Uses of context items and type modules are reference nodes. `liveIn`, the `*RefsIn` scanners and the scan
+     in `addTypeModules` go; the collected names are stored in the disk cache (`FormatVersion` up once). A warm
+     build imports what a cold one does. open
+   - 5d. Formats declare their error keys; `formats.ScanErrorKeys` goes. open
+
+### Phase C: types on nodes
+
+6. A typed node surface and the two-mode render, with the visitor coverage test the repo requires
    ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)). `complex`. open
-6. Families move their `tsAnn` spans and signature templates to node types, one part each, typed output
+7. Families move their `tsAnn` spans and signature templates to node types, one part each, typed output
    byte-identical, plain JS byte-identical. Each `complex` at most; the order is set when they are planned:
-   - 6a. validate. open
-   - 6b. validation errors. open
-   - 6c. JSON keyed prepare and restore. open
-   - 6d. JSON clone. open
-   - 6e. JSON compact. open
-   - 6f. parse. open
-   - 6g. unknown keys. open
-   - 6h. format transform. open
-   - 6i. unique key. open
-   - 6j. class handler and serializer. open
-   - 6k. JSON composite. open
-7. Text tools gone: `tsMark`, `JsText`, `TsText`, `tsAnn`, the `*RefsIn` scanners and `withRefs`,
-   `tsannotate.EmittedFunction`; collected type names stored in the disk cache. `complex`. open
-8. Type modules print their children's names directly, with no placeholder scan. Independent of parts 1–7: may run
-   any time. `complex`, blocked on the owner's go-ahead: `part-8-type-module-names.md`.
+   - 7a. validate. open
+   - 7b. validation errors. open
+   - 7c. JSON keyed prepare and restore. open
+   - 7d. JSON clone. open
+   - 7e. JSON compact. open
+   - 7f. parse. open
+   - 7g. unknown keys. open
+   - 7h. format transform. open
+   - 7i. unique key. open
+   - 7j. class handler and serializer. open
+   - 7k. JSON composite. open
+8. Text tools gone: `tsMark`, `JsText`, `TsText`, `tsAnn`, `withRefs`, `tsannotate.EmittedFunction`. `complex`. open
+
+### Independent
+
+9. Type modules print their children's names directly, with no placeholder scan. Independent of parts 1–8: may run
+   any time. `complex`, blocked on the owner's go-ahead: `part-9-type-module-names.md`.
 
 ## Out of scope
 
@@ -220,12 +300,15 @@ None, because generated output and every user-facing behavior stay the same.
 ## Done when
 
 - Every emitter returns nodes and the join pass is a plain `root.Src()`.
+- Nothing reads generated text back: no placeholder, no regex, no `strings` search on emitted code, no re-parse. A
+  contract test fails when `typefunctions` imports `regexp` or when a helper from the phase B findings table, or
+  from part 8, comes back.
 - No emitter writes TypeScript text by hand; types are node fields.
 - No scan, rewrite or re-parse of emitted text decides a type or an import.
 - The comparison tool shows no byte changed, in every emit mode and target, at every PR, and a warm build imports
   what a cold one does.
 - The speed trial numbers are recorded in this spec with the owner's go.
 - The scriptc strict lane passes with no pin raised.
-- Part 8's own Done when.
+- Part 9's own Done when.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
