@@ -191,6 +191,12 @@ export const OBJECTS = {
     clone: () => createRemoveUnknownKeysFn<{a: string; b: number; c: undefined}>(),
     getTestData: () => ({values: [{a: 'hello', b: 42, c: undefined}]}),
   },
+  keys_as_written: {
+    title: 'Keys with two spaces or semicolons in a row',
+    description: 'Object whose keys hold `  ` and `;;`: each value is copied under its key exactly as written, the Date fresh.',
+    clone: () => createRemoveUnknownKeysFn<{'first  name': Date; 'a;;b': bigint}>(),
+    getTestData: () => ({values: [{'first  name': new Date('2000-08-06T02:13:00.000Z'), 'a;;b': 12n}]}),
+  },
   optional_properties_order: {
     title: 'Optional props order',
     description:

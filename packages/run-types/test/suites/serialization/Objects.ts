@@ -699,6 +699,19 @@ export const OBJECTS = {
     schemaDecoder: () => createJsonDecoderFn(RT.object({a: RT.literal(1n), b: RT.literal(2n)})),
     getTestData: () => ({values: [{a: 1n, b: 2n}]}),
   },
+  keys_as_written: {
+    title: 'Keys with two spaces or semicolons in a row',
+    description: 'Object whose keys hold `  ` and `;;`, read and written under the key exactly as written.',
+    mutateEncoder: () => createJsonEncoderFn<{'first  name': Date; 'a;;b': bigint}>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () => createJsonEncoderFn<{'first  name': Date; 'a;;b': bigint}>(undefined, {strategy: 'clone'}),
+    compactEncoder: () => createJsonEncoderFn<{'first  name': Date; 'a;;b': bigint}>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<{'first  name': Date; 'a;;b': bigint}>(),
+    mutateDecoder: () => createJsonDecoderFn<{'first  name': Date; 'a;;b': bigint}>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () => createJsonDecoderFn<{'first  name': Date; 'a;;b': bigint}>(undefined, {strategy: 'compact'}),
+    schemaEncoder: () => createJsonEncoderFn(RT.object({'first  name': TF.date(), 'a;;b': TF.bigInt()})),
+    schemaDecoder: () => createJsonDecoderFn(RT.object({'first  name': TF.date(), 'a;;b': TF.bigInt()})),
+    getTestData: () => ({values: [{'first  name': new Date('2000-08-06T02:13:00.000Z'), 'a;;b': 12n}]}),
+  },
   optional_properties_order: {
     title: 'Optional props order',
     description:

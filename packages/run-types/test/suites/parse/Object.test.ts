@@ -73,6 +73,28 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     expect(createParseFn<User>()).toBe(createParseFn(sample));
   });
 
+  it('keys and literals with two spaces or semicolons in a row are read, written and reported as written', () => {
+    type Spaced = {'first  name': Date; 'a;;b': 'x  y;;z'};
+    const parse = createParseFn<Spaced>();
+    const oracle = createReferenceParse<Spaced>(createRestoreFromJsonFn<Spaced>(), createValidateFn<Spaced>());
+    const iso = '2026-03-10T12:00:00.000Z';
+    const valid = {'first  name': iso, 'a;;b': 'x  y;;z'};
+    const inputs: unknown[] = [
+      valid,
+      {'first name': iso, 'a;;b': 'x  y;;z'},
+      {'first  name': iso, 'a;b': 'x  y;;z'},
+      {'first  name': iso, 'a;;b': 'x y;z'},
+      {'first  name': 'not-a-date', 'a;;b': 'x  y;;z'},
+    ];
+    for (const input of inputs) {
+      assertParseMatchesOracle(parse, oracle, input);
+    }
+    expect(parse(valid)).toEqual({'first  name': new Date(iso), 'a;;b': 'x  y;;z'});
+    expectValidationError(parse, {'first  name': 'not-a-date', 'a;;b': 'x  y;;z'}, 'date');
+    expect(() => parse({'first  name': 'not-a-date', 'a;;b': 'x  y;;z'})).toThrow(/ at \$\.first {2}name, got /);
+    expectValidationError(parse, {'first  name': iso, 'a;;b': 'x y;z'}, 'literal');
+  });
+
   it('nested interface with required, optional, Date, bigint, and unknown-key stripping (static)', () => {
     const parse = createParseFn<User>();
     const oracle = createReferenceParse<User>(createRestoreFromJsonFn<User>(), createValidateFn<User>());
