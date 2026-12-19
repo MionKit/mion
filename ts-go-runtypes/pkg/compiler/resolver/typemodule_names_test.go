@@ -10,7 +10,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/core"
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -25,7 +25,7 @@ export type Arms = Date | Obj | string;
 export type MapArms = Map<string, 1> | Map<string, Obj>;
 export type Kinds = {kind: 'a'; obj: Obj} | {kind: 'b'; n: 1};
 export type List = Num[];
-export type ObjList = Obj[];
+export type ObjList = Arms[];
 export type Opt = [string, Num?];
 export type Rest = [string, ...Num[]];
 export type RoList = (readonly [string, Date])[];
@@ -39,24 +39,18 @@ export const compact = createJsonEncoderFn<Holder>(undefined, {strategy: 'compac
 export const isHolder = createValidateFn<Holder>();
 declare const holder: Holder;
 export const ids = [getRunTypeId<Obj>(), getRunTypeId<Num>(), getRunTypeId<Arms>(), getRunTypeId<MapArms>(), getRunTypeId<Kinds>(),
-  getRunTypeId<List>(), getRunTypeId<ObjList>(), getRunTypeId<Opt>(), getRunTypeId<Rest>(), getRunTypeId<RoList>(), getRunTypeId(holder)];
+  getRunTypeId<List>(), getRunTypeId<ObjList>(), getRunTypeId<Opt>(), getRunTypeId<Rest>(), getRunTypeId<RoList>(), getRunTypeId<Holder>(), getRunTypeId(holder)];
 `
 
 // typeModuleNamesIDs names the getRunTypeId sites of typeModuleNamesSource, in source order.
-var typeModuleNamesIDs = []string{"obj", "num", "arms", "mapArms", "kinds", "list", "objList", "opt", "rest", "roList", "holder"}
+var typeModuleNamesIDs = []string{"obj", "num", "arms", "mapArms", "kinds", "list", "objList", "opt", "rest", "roList", "holderStatic", "holder"}
 
 func typeModuleNamesScan(t *testing.T, fixedTuples bool) (protocol.Response, map[string]string) {
 	t.Helper()
-	session := setupInlineWith(t, map[string]string{"a.ts": typeModuleNamesSource}, func(programOpts *program.Options, opts *resolver.Options) {
-		programOpts.SingleThreaded = true
-		opts.SingleThreaded = true
+	resp := scanFilesWith(t, map[string]string{"entry.ts": typeModuleNamesSource}, constants.TargetJS, func(opts *resolver.Options) {
 		opts.EmitMode = constants.EmitTS
 		opts.FixedTuples = fixedTuples
 	})
-	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
-	if resp.Error != "" {
-		t.Fatal(resp.Error)
-	}
 	var idSites []protocol.Site
 	for _, site := range resp.Sites {
 		if site.FnId == "" && len(site.Demand) == 0 && site.ClassReg == nil {
@@ -71,6 +65,9 @@ func typeModuleNamesScan(t *testing.T, fixedTuples bool) (protocol.Response, map
 	for i, name := range typeModuleNamesIDs {
 		ids[name] = idSites[i].ID
 	}
+	if ids["holderStatic"] != ids["holder"] {
+		t.Fatalf("getRunTypeId<Holder>() gave %q, getRunTypeId(holder) gave %q", ids["holderStatic"], ids["holder"])
+	}
 	return resp, ids
 }
 
@@ -79,24 +76,25 @@ func typeModuleNamesScan(t *testing.T, fixedTuples bool) (protocol.Response, map
 func TestTypeModuleNames_PrintedNames(t *testing.T) {
 	for _, fixedTuples := range []bool{false, true} {
 		resp, ids := typeModuleNamesScan(t, fixedTuples)
-		T := func(name string) string { return constants.TypeRefPrefix + ids[name] }
-		W := func(name string) string { return constants.WireTypeRefPrefix + ids[name] }
-		C := func(name string) string { return constants.CompactTypeRefPrefix + ids[name] }
+		valueName := func(name string) string { return typefunctions.TypeRef(ids[name]) }
+		wireName := func(name string) string { return typefunctions.WireTypeRef(ids[name]) }
+		compactName := func(name string) string { return typefunctions.CompactTypeRef(ids[name]) }
 		module := func(dir, name string) string { return resp.EntryModules[dir+"/"+ids[name]] }
-		assertContains(t, module("t", "arms"), "export type "+T("arms")+" = Date | "+T("obj")+" | string;\n")
-		assertContains(t, module("t", "mapArms"), "export type "+T("mapArms")+" = Map<string, 1> | Map<string, "+T("obj")+">;\n")
-		assertContains(t, module("t", "list"), "export type "+T("list")+" = "+T("num")+"[];\n")
-		assertContains(t, module("t", "opt"), "export type "+T("opt")+" = [string, "+T("num")+"?];\n")
-		assertContains(t, module("t", "rest"), "export type "+T("rest")+" = [string, ..."+T("num")+"[]];\n")
-		assertContains(t, module("w", "num"), "export type "+W("num")+" = "+T("num")+";\n")
-		assertContains(t, module("w", "objList"), "export type "+W("objList")+" = "+W("obj")+"[];\n")
-		assertContains(t, module("w", "holder"), "; set: "+W("num")+"[]; ")
-		assertContains(t, module("c", "holder"), ", "+C("rest")+", "+C("num")+"[], ")
+		assertContains(t, module("t", "arms"), "export type "+valueName("arms")+" = Date | "+valueName("obj")+" | string;\n")
+		assertContains(t, module("t", "mapArms"), "export type "+valueName("mapArms")+" = Map<string, 1> | Map<string, "+valueName("obj")+">;\n")
+		assertContains(t, module("t", "list"), "export type "+valueName("list")+" = "+valueName("num")+"[];\n")
+		assertContains(t, module("t", "opt"), "export type "+valueName("opt")+" = [string, "+valueName("num")+"?];\n")
+		assertContains(t, module("t", "rest"), "export type "+valueName("rest")+" = [string, ..."+valueName("num")+"[]];\n")
+		assertContains(t, module("w", "num"), "export type "+wireName("num")+" = "+valueName("num")+";\n")
+		assertContains(t, module("w", "objList"), "export type "+wireName("objList")+" = "+wireName("arms")+"[];\n")
+		assertContains(t, module("c", "num"), "export type "+compactName("num")+" = "+wireName("num")+";\n")
+		assertContains(t, module("w", "holder"), "; set: "+wireName("num")+"[]; ")
+		assertContains(t, module("c", "holder"), ", "+compactName("rest")+", "+compactName("num")+"[], ")
 		if fixedTuples {
-			assertContains(t, module("w", "rest"), "export type "+W("rest")+" = [string, "+W("num")+"[]];\n")
+			assertContains(t, module("w", "rest"), "export type "+wireName("rest")+" = [string, "+wireName("num")+"[]];\n")
 		} else {
-			assertContains(t, module("w", "rest"), "export type "+W("rest")+" = "+T("rest")+";\n")
-			assertContains(t, module("c", "rest"), "export type "+C("rest")+" = "+W("rest")+";\n")
+			assertContains(t, module("w", "rest"), "export type "+wireName("rest")+" = "+valueName("rest")+";\n")
+			assertContains(t, module("c", "rest"), "export type "+compactName("rest")+" = "+wireName("rest")+";\n")
 		}
 	}
 }
