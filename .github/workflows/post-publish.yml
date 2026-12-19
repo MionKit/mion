@@ -127,7 +127,7 @@ jobs:
     steps:
       - uses: actions/setup-node@v5
         with:
-          # No checkout in this job, so the range is spelled out; repo-contracts keeps it equal to package.json.
+          # No checkout here, so no package.json to read; repo-contracts keeps the range equal to it.
           node-version: '>=26.15.1 <27'
       - uses: docker/setup-qemu-action@v4
       # Fetch the PUBLISHED per-arch binary package from npm (no tarballs exist

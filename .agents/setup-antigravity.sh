@@ -9,7 +9,7 @@ PODMAN_MIN=4.0
 PNPM_PIN="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9.]*\)".*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
 PNPM_PIN="${PNPM_PIN:-11.8.0}"
 
-# Oldest Node the repo accepts. The full version, not the major: an early 26 has known security holes.
+# The full version, not the major: early Node 26 releases have known security holes.
 NODE_MIN="$(sed -n 's/.*"node": *">=\([0-9.]*\).*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
 [ -n "$NODE_MIN" ] || { echo "ERR: package.json engines.node missing or unreadable" >&2; exit 1; }
 NODE_MAJOR="${NODE_MIN%%.*}"
