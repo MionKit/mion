@@ -2,8 +2,9 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+status: done
 created: 2026-12-19
+final-size: small
 ---
 
 # Built docs site shows each code sample's source path as a first line
@@ -11,6 +12,7 @@ created: 2026-12-19
 ## Size
 
 small: one wrong switch in the site's content pipeline, plus a check that pins it.
+Final: small. One mount dropped, two dev switches moved, one post-build check, two unit tests.
 
 ## Intent
 
@@ -51,3 +53,29 @@ The live site deployed from a build on 2026-11-14 does not show it. A static bui
 - A fresh static build has no example path comment in any code sample; dev mode still shows it.
 - A check fails the build if the comment comes back.
 - Both simplification passes (simplify-comments, simplify-docs on any touched page) are done.
+
+## Plan: cause found, fix (approved 2026-12-19, delegated session, automatic)
+
+Cause: Nuxt Content's parse cache. It lives in the `.data` named volume and keys each page on its raw
+markdown only, so `nuxt generate` reused every page a `nuxt dev` run had parsed, path line included
+(build log: `97 cached, 0 parsed`). Reproduced: dev run, then generate on the same volume = 57 pages
+with the line. CI builds on fresh volumes, which is why the live code-import pages were clean.
+
+Second leak found: the type-hover endpoint (`twoslash.post.ts`) added `// <path>` to every file it
+reads, in production too. The live `/` and `/rpc` home cards show it.
+
+Built:
+
+- `scripts/website/site.mjs`: `mountArgs(cfg, {build: true})` leaves out the `.data` volume, so a
+  build always parses every page fresh. Dev keeps its cache, and a build never writes into it.
+- Shared `nuxt.config.ts`: the content hook reads `nuxt.options.dev`, not `NODE_ENV`. The redundant
+  `content.watch.enabled` (Nuxt Content only watches in dev) is gone.
+- `twoslash.post.ts`: `import.meta.dev` gates the path line and the logs.
+- `check-static.mjs`: `devPathLines` fails any page whose HTML has a `// <exampleDir>/...` line.
+- Tests: `devPathLines` in `repo-contracts.test.ts`, the build mount in `website-layer-contracts.test.ts`.
+- No direct test for the `nuxt.options.dev` switch: it needs a real Nuxt run, and every scripted build
+  already sets `NODE_ENV=production`. It guards a build started without that env (`website shell`);
+  the post-build check catches any leak whatever its cause.
+
+Verified: dev shows 8 lines on `/rpc/server/routes` and the home cards; a generate after it on the same
+volume parses 97, ships 0 lines; check-static flagged all 57 pages on the old build.
