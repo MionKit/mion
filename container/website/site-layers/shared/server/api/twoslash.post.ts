@@ -257,7 +257,7 @@ function readCodeFromPath(tool: ExampleToolContext, path: string): string {
   }
 
   const content = readFileSync(filePath, 'utf-8').trimEnd()
-  // Dev only: names the file to edit. Never on the built site.
+  // Names the file to edit; never on the built site.
   return isDev ? `// ${path}\n${content}` : content
 }
 

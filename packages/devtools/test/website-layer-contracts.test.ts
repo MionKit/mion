@@ -527,7 +527,7 @@ describe('website-site-config', () => {
     const layerMounts = (mountArgs(cfg) as string[]).filter((arg) => arg.includes(':/app/site-layers'));
     expect(layerMounts).toEqual([`${site.layersDir}:/app/site-layers`]);
     expect(envArgs(cfg)).toContain('MION_WEBSITE_LAYERS=/app/site-layers');
-    // A build never mounts the parse cache: Nuxt Content would reuse pages `nuxt dev` parsed, dev-only lines included.
+    // A build skips the parse cache, else Nuxt Content reuses pages `nuxt dev` parsed, dev-only lines included.
     expect(mountArgs(cfg) as string[]).toContain('d:/app/.data');
     expect(mountArgs(cfg, {build: true}) as string[]).not.toContain('d:/app/.data');
   });
