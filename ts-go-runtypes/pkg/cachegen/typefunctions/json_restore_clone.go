@@ -96,14 +96,6 @@ func (RestoreFromJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *Emi
 	return base
 }
 
-// terminated appends the `;` a statement needs before the next one.
-func terminated(code string) string {
-	if code == "" || strings.HasSuffix(code, "}") || strings.HasSuffix(code, ";") {
-		return code
-	}
-	return code + ";"
-}
-
 // restoreChildToLocal compiles non-noop restores into a fresh local so accessor is never mutated.
 func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *EmitContext) (prologue string, expr string, ok bool) {
 	tmpVar := ctx.NextLocalVar("p")
@@ -117,7 +109,7 @@ func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *Emi
 	if code == "" {
 		return "", accessor, true
 	}
-	return "let " + tmpVar + " = " + accessor + ";" + terminated(code), tmpVar, true
+	return "let " + tmpVar + " = " + accessor + ";" + addFullStop(code), tmpVar, true
 }
 
 // canTypeRestoreObject reports whether r can be typed as T_<id> in a single-pass object literal plus optional writes.
@@ -264,7 +256,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 	body := "if (Array.isArray(" + v + ")) {" +
 		"const " + arrVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);" +
 		"for (let " + idxVar + " = 0; " + idxVar + " < " + v + ".length; " + idxVar + "++) {" +
-		"let " + elemVar + " = " + v + "[" + idxVar + "];" + terminated(code) + arrVar + "[" + idxVar + "] = " + elemVar + ";}" +
+		"let " + elemVar + " = " + v + "[" + idxVar + "];" + addFullStop(code) + arrVar + "[" + idxVar + "] = " + elemVar + ";}" +
 		v + " = " + arrVar + ";}"
 	return RTCode{Code: body, Type: CodeS}
 }
@@ -394,7 +386,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			if plan.childCode == "" {
 				body.WriteString(outVar + ".push(" + src + "[" + iVar + "]);}")
 			} else {
-				body.WriteString("let " + plan.localVar + " = " + src + "[" + iVar + "];" + terminated(plan.childCode) + outVar + ".push(" + plan.localVar + ");}")
+				body.WriteString("let " + plan.localVar + " = " + src + "[" + iVar + "];" + addFullStop(plan.childCode) + outVar + ".push(" + plan.localVar + ");}")
 			}
 			continue
 		}
@@ -406,7 +398,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			if plan.childCode == "" {
 				body.WriteString(outVar + ".push(" + accessor + " === " + plan.marker + " ? undefined : " + accessor + ");")
 			} else {
-				body.WriteString("if (" + accessor + " === " + plan.marker + ") {" + outVar + ".push(undefined);} else {let " + plan.localVar + " = " + accessor + ";if (" + plan.localVar + " !== undefined) {" + terminated(plan.childCode) + "}" + outVar + ".push(" + plan.localVar + ");}")
+				body.WriteString("if (" + accessor + " === " + plan.marker + ") {" + outVar + ".push(undefined);} else {let " + plan.localVar + " = " + accessor + ";if (" + plan.localVar + " !== undefined) {" + addFullStop(plan.childCode) + "}" + outVar + ".push(" + plan.localVar + ");}")
 			}
 			if !tuple.Fixed {
 				body.WriteString("}")
@@ -420,7 +412,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		if plan.childCode == "" {
 			body.WriteString(outVar + ".push(" + accessor + ");")
 		} else {
-			body.WriteString("let " + plan.localVar + " = " + accessor + ";" + terminated(plan.childCode) + outVar + ".push(" + plan.localVar + ");")
+			body.WriteString("let " + plan.localVar + " = " + accessor + ";" + addFullStop(plan.childCode) + outVar + ".push(" + plan.localVar + ");")
 		}
 		if !reshaped {
 			body.WriteString("}")
@@ -571,7 +563,7 @@ func writeMergedPropsRestoreInto(restore *strings.Builder, ctx *EmitContext, v, 
 		if propCode == "" {
 			write = propertyAccessor(rVar, mp.Name, mp.IsSafeName) + " = " + accessor + ";"
 		} else {
-			write = "let " + tmpVar + " = " + accessor + ";" + terminated(propCode) + propertyAccessor(rVar, mp.Name, mp.IsSafeName) + " = " + tmpVar + ";"
+			write = "let " + tmpVar + " = " + accessor + ";" + addFullStop(propCode) + propertyAccessor(rVar, mp.Name, mp.IsSafeName) + " = " + tmpVar + ";"
 		}
 		if !mp.Required {
 			write = "if (" + present + ") {" + write + "}"

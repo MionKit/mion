@@ -124,26 +124,26 @@ func resolveParsePropNamesChild(ctx *EmitContext, propNames *reflection.RunType)
 func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
 	if base.Type == CodeS && rt.FormatAnnotation != nil {
 		if valCheck := emitFormatValidateCheck(rt, ctx, ctx.Vλl); valCheck != "" {
-			base.Code = terminated(base.Code) + "if (!(" + valCheck + ")) " + throwInvalidAt(rt.FormatAnnotation.Name, ctx.Vλl)
+			base.Code = addFullStop(base.Code) + "if (!(" + valCheck + ")) " + throwInvalidAt(rt.FormatAnnotation.Name, ctx.Vλl)
 		}
 	}
 	if base.Type == CodeS && len(rt.Contains) > 0 {
 		emitContainsContradictions(rt, ctx)
 		for _, containsCheck := range rt.Contains {
-			base.Code = terminated(base.Code) + emitParseContainsCheck(ctx, rt, containsCheck)
+			base.Code = addFullStop(base.Code) + emitParseContainsCheck(ctx, rt, containsCheck)
 		}
 	}
 	if base.Type == CodeS && len(rt.PatternProps) > 0 {
 		for _, patternProp := range rt.PatternProps {
 			if check := emitParsePatternPropCheck(ctx, patternProp); check != "" {
-				base.Code = terminated(base.Code) + check
+				base.Code = addFullStop(base.Code) + check
 			}
 		}
 	}
 	if base.Type == CodeS && len(rt.PropNames) > 0 {
 		for _, propNames := range rt.PropNames {
 			if check := emitParsePropNamesCheck(ctx, propNames); check != "" {
-				base.Code = terminated(base.Code) + check
+				base.Code = addFullStop(base.Code) + check
 			}
 		}
 	}
@@ -442,7 +442,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 			if childRT.Code == "" {
 				optDst.WriteString("const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";}")
 			} else {
-				optDst.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + terminated(childRT.Code) + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";}")
+				optDst.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + addFullStop(childRT.Code) + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";}")
 			}
 			continue
 		}
@@ -450,14 +450,14 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 			if childRT.Code == "" {
 				body.WriteString(dst + " = " + accessor + ";")
 			} else {
-				body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+				body.WriteString("let " + elVar + " = " + accessor + ";" + addFullStop(childRT.Code) + dst + " = " + elVar + ";")
 			}
 			continue
 		}
 		if childRT.Code == "" {
 			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, accessor, ctx))
 		} else {
-			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code))
+			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + addFullStop(childRT.Code))
 			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, elVar, ctx))
 		}
 	}
@@ -551,7 +551,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			if childRT.Code == "" {
 				inner = dst + " = " + brandValue(slot.childRef, accessor, ctx) + ";"
 			} else {
-				inner = "let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";"
+				inner = "let " + elVar + " = " + accessor + ";" + addFullStop(childRT.Code) + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";"
 			}
 			optDst.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + inner + "}")
 			continue
@@ -569,10 +569,10 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			continue
 		}
 		if singlePass {
-			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code))
+			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + addFullStop(childRT.Code))
 			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, elVar, ctx))
 		} else {
-			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+			body.WriteString("let " + elVar + " = " + accessor + ";" + addFullStop(childRT.Code) + dst + " = " + elVar + ";")
 		}
 	}
 
@@ -630,7 +630,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 			}
 			return dst + " = " + accessor + ";"
 		}
-		return "let " + item.elVar + " = " + accessor + ";" + terminated(item.childRT.Code) + dst + " = " + item.elVar + ";"
+		return "let " + item.elVar + " = " + accessor + ";" + addFullStop(item.childRT.Code) + dst + " = " + item.elVar + ";"
 	}
 	emitGuardedArm := func(item compiledSig) string {
 		return "if (" + item.keyGuard + ") {" + emitAssign(item) + " continue;}"
@@ -697,7 +697,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		if childRT.Code != "" {
 			body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
 			body.WriteString("let " + elVar + " = " + v + "[" + iVar + "];")
-			body.WriteString(terminated(childRT.Code))
+			body.WriteString(addFullStop(childRT.Code))
 			body.WriteString(v + "[" + iVar + "] = " + elVar + ";}")
 		}
 		return RTCode{Code: body.String(), Type: CodeS}
@@ -709,7 +709,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		body.WriteString(rVar + "[" + iVar + "] = " + v + "[" + iVar + "];")
 	} else {
 		body.WriteString("let " + elVar + " = " + v + "[" + iVar + "];")
-		body.WriteString(terminated(childRT.Code))
+		body.WriteString(addFullStop(childRT.Code))
 		body.WriteString(rVar + "[" + iVar + "] = " + elVar + ";")
 	}
 	body.WriteString("}" + v + " = " + rVar + ";")
@@ -831,7 +831,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 			loop.WriteString(dst + "[" + dstIdx + "] = " + src + "[" + iVar + "];")
 		} else {
 			loop.WriteString("let " + elVar + " = " + src + "[" + iVar + "];")
-			loop.WriteString(terminated(childRT.Code))
+			loop.WriteString(addFullStop(childRT.Code))
 			loop.WriteString(dst + "[" + dstIdx + "] = " + elVar + ";")
 		}
 		loop.WriteString("}")
@@ -854,7 +854,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		} else {
 			inner = "let " + elVar + " = " + v + "[" + idxLit + "];" +
 				"if (" + elVar + " === " + marker + " || " + elVar + " === undefined) {" + rVar + "[" + idxLit + "] = undefined;} else {" +
-				terminated(childRT.Code) + rVar + "[" + idxLit + "] = " + elVar + ";}"
+				addFullStop(childRT.Code) + rVar + "[" + idxLit + "] = " + elVar + ";}"
 		}
 		if reshaped {
 			return inner, true
@@ -870,7 +870,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		}
 		return "if (" + idxLit + " < " + v + ".length) {" + rVar + "[" + idxLit + "] = " + v + "[" + idxLit + "];}", true
 	}
-	return "let " + elVar + " = " + v + "[" + idxLit + "];" + terminated(childRT.Code) + rVar + "[" + idxLit + "] = " + elVar + ";", true
+	return "let " + elVar + " = " + v + "[" + idxLit + "];" + addFullStop(childRT.Code) + rVar + "[" + idxLit + "] = " + elVar + ";", true
 }
 
 func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
@@ -889,7 +889,7 @@ func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChi
 		body.WriteString(sVar + ".add(" + v + "[" + iVar + "]);")
 	} else {
 		body.WriteString("let " + elVar + " = " + v + "[" + iVar + "];")
-		body.WriteString(terminated(childRT.Code))
+		body.WriteString(addFullStop(childRT.Code))
 		body.WriteString(sVar + ".add(" + elVar + ");")
 	}
 	body.WriteString("}" + v + " = " + sVar + ";")
@@ -919,13 +919,13 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChi
 	keyExpr := entryVar + "[0]"
 	if keyRT.Code != "" {
 		body.WriteString("let " + kVar + " = " + entryVar + "[0];")
-		body.WriteString(terminated(keyRT.Code))
+		body.WriteString(addFullStop(keyRT.Code))
 		keyExpr = kVar
 	}
 	valExpr := entryVar + "[1]"
 	if valRT.Code != "" {
 		body.WriteString("let " + valVar + " = " + entryVar + "[1];")
-		body.WriteString(terminated(valRT.Code))
+		body.WriteString(addFullStop(valRT.Code))
 		valExpr = valVar
 	}
 	body.WriteString(mVar + ".set(" + keyExpr + ", " + valExpr + ");")

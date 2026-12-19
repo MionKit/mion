@@ -102,10 +102,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		if prepareRT.Type == CodeNS {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		body := strings.TrimSpace(prepareRT.Code)
-		if body != "" && !strings.HasSuffix(body, ";") && !strings.HasSuffix(body, "}") {
-			body += ";"
-		}
+		body := addFullStop(strings.TrimSpace(prepareRT.Code))
 		if layout.NeedsDiscriminator {
 			body += v + " = [" + strconv.Itoa(m.OriginalIndex) + ", " + v + "]"
 		}
@@ -239,13 +236,11 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		body := strings.TrimSpace(jc.Code)
 		if mp.NeedsDiscriminator {
-			if body != "" && !strings.HasSuffix(body, ";") && !strings.HasSuffix(body, "}") {
-				body += ";"
-			}
+			body = addFullStop(body)
 			body += accessor + " = [" + strconv.Itoa(i) + ", " + accessor + "]"
 		}
 		if name := mp.nullableClassCandidate(i); body != "" && name != "" {
-			body = terminated(body) + classNullThrow(name, accessor)
+			body = addFullStop(body) + classNullThrow(name, accessor)
 		}
 		transforms = transforms || body != ""
 		// An empty arm still ships: it shadows the later candidates' guards for this candidate's value.
@@ -353,7 +348,7 @@ func emitUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 			// An empty one beside a raw member of its kind keeps the encoder's order (`unknown[]` before `{x}[]`).
 			sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
 			if code != "" || sharesObjectKind || layout.rawAtomicKindShared(m) {
-				shadows = append(shadows, "if ("+atomicStructuralGuard(m.Resolved, ctx, v)+") {"+terminated(code)+"}")
+				shadows = append(shadows, "if ("+atomicStructuralGuard(m.Resolved, ctx, v)+") {"+addFullStop(code)+"}")
 			}
 			continue
 		}
@@ -365,7 +360,7 @@ func emitUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 			// The member's restore already opens on its kind's guard (an array rebuild): no second copy.
 			bare = append(bare, code)
 		} else {
-			bare = append(bare, "if ("+untypedKindsGuard(ctx, m.Arm.kinds, v)+") {"+terminated(code)+"}")
+			bare = append(bare, "if ("+untypedKindsGuard(ctx, m.Arm.kinds, v)+") {"+addFullStop(code)+"}")
 		}
 	}
 	clauses := append(shadows, bare...)
@@ -401,7 +396,7 @@ func emitPairedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objec
 		if restoreRT.Type == CodeNS {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		tagged = append(tagged, "if (%s === "+strconv.Itoa(m.OriginalIndex)+") {"+terminated(strings.TrimSpace(restoreRT.Code))+"}")
+		tagged = append(tagged, "if (%s === "+strconv.Itoa(m.OriginalIndex)+") {"+addFullStop(strings.TrimSpace(restoreRT.Code))+"}")
 	}
 	decVar := ctx.NextLocalVar("dec")
 	for i, arm := range tagged {
@@ -455,7 +450,7 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 			if subDecVar == "" {
 				subDecVar = ctx.NextLocalVar("sub")
 			}
-			tagged = append(tagged, "if ("+subDecVar+" === "+strconv.Itoa(i)+") {"+terminated(strings.TrimSpace(jc.Code))+"}")
+			tagged = append(tagged, "if ("+subDecVar+" === "+strconv.Itoa(i)+") {"+addFullStop(strings.TrimSpace(jc.Code))+"}")
 		}
 		return "if (Array.isArray(" + accessor + ") && " + accessor + ".length === 2 && typeof " + accessor + "[0] === 'number') {" +
 			"const " + subDecVar + " = " + accessor + "[0]; " + accessor + " = " + accessor + "[1];" +
@@ -473,7 +468,7 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		if jc.Type == CodeNS {
 			return "", false
 		}
-		body := terminated(strings.TrimSpace(jc.Code))
+		body := addFullStop(strings.TrimSpace(jc.Code))
 		switch {
 		case cand.Resolved == nil:
 		case !useDisc && cand.Arm.class == decodeRaw && mp.rawKindShared(i):

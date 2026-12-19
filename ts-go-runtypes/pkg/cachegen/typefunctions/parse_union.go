@@ -157,7 +157,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, chec
 				inVar = rawVar
 			}
 			body.WriteString("let " + elVar + " = " + inVar + ";")
-			body.WriteString(terminated(childRT.Code))
+			body.WriteString(addFullStop(childRT.Code))
 			if checkMemberKeys {
 				body.WriteString(emitParseUnionMemberKeyCheck(member.Resolved, member.ClassName, ctx, inVar, elVar))
 			}
@@ -198,7 +198,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 			return "", false
 		}
 		body.WriteString("let " + elVar + " = " + srcVar + ";")
-		body.WriteString(terminated(childRT.Code))
+		body.WriteString(addFullStop(childRT.Code))
 		if checkMemberKeys {
 			body.WriteString(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
 		}
@@ -283,7 +283,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 			body.WriteString("if (!(" + subCheck + ")) " + throwInvalidAt("union", v))
 		}
 		body.WriteString("let " + elVar + " = " + srcVar + ";")
-		body.WriteString(terminated(childRT.Code))
+		body.WriteString(addFullStop(childRT.Code))
 		if checkMemberKeys {
 			body.WriteString(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
 		}
@@ -355,7 +355,7 @@ func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, 
 		}
 	}
 	// `any`: a member that rebuilds its value (a Date from its string) reassigns a local the guard narrowed.
-	block.WriteString("let " + elVar + ctx.walker.tsAnn(": any") + " = " + srcVar + ";" + terminated(childCode))
+	block.WriteString("let " + elVar + ctx.walker.tsAnn(": any") + " = " + srcVar + ";" + addFullStop(childCode))
 	if checkMemberKeys && !preCheckedMemberKeys {
 		block.WriteString(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, elVar))
 	}

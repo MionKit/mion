@@ -144,7 +144,7 @@ func emitTypedWireLooseFallback(v string, ctx *EmitContext, emit func(tmp string
 	if code == "" {
 		return "", v, true
 	}
-	return "let " + uVar + ctx.walker.tsAnn(": any") + " = " + v + ";" + terminated(code), uVar, true
+	return "let " + uVar + ctx.walker.tsAnn(": any") + " = " + v + ";" + addFullStop(code), uVar, true
 }
 
 func emitTypedWireRestoreFallback(v string, ctx *EmitContext, emit func(tmp string) RTCode) RTCode {

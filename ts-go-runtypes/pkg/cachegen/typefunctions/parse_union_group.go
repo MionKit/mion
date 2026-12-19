@@ -726,7 +726,7 @@ func emitGroupedTryBlock(
 		}
 		var inner strings.Builder
 		inner.WriteString("let " + probeVar + " = " + srcVar + ";")
-		inner.WriteString(terminated(probeRT.Code))
+		inner.WriteString(addFullStop(probeRT.Code))
 		if checkMemberKeys {
 			inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, probeVar))
 		}
@@ -734,7 +734,7 @@ func emitGroupedTryBlock(
 			inner.WriteString("if (!(" + pred + ")) " + throwInvalidAt("union", v))
 		}
 		inner.WriteString("let " + elVar + " = " + srcVar + ";")
-		inner.WriteString(terminated(mutateRT.Code))
+		inner.WriteString(addFullStop(mutateRT.Code))
 		inner.WriteString(v + " = " + elVar + "; break " + label + ";")
 
 		errVar := ctx.NextLocalVar("e")
@@ -757,7 +757,7 @@ func emitGroupedTryBlock(
 
 	var inner strings.Builder
 	inner.WriteString("let " + elVar + " = " + srcVar + ";")
-	inner.WriteString(terminated(baseRT.Code))
+	inner.WriteString(addFullStop(baseRT.Code))
 	if checkMemberKeys {
 		inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, elVar))
 	}
