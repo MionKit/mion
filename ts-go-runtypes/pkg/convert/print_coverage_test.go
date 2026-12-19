@@ -282,7 +282,7 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 		}
 		printer := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil })
 		text, err := printer.TypeToString(build())
-		moduleText, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }).TypeModuleText(build())
+		moduleText, _, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }).TypeModuleText(build())
 		sourceText, sourceErr := convert.SourceTypeText(build())
 		switch {
 		case refused && err == nil:

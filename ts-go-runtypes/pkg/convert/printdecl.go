@@ -438,22 +438,23 @@ func MakeUniqueName(base string, taken func(name string) bool) string {
 	return name
 }
 
-// NewTypeModulePrinter prints DataOnly<T> with each reference-worthy child a TypeModuleKey placeholder, one module per id.
+// NewTypeModulePrinter prints DataOnly<T> with each module-worthy child named `T_<id>`, one module per id.
 func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.newPrinter = newDataOnlyPrinter
 	return printer
 }
 
-// TypeModuleText prints node's type expression; it holds no format brand, so it needs no import.
-func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (string, error) {
+// TypeModuleText prints node's type expression and the ids of the type modules it names; it holds no format brand.
+func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (string, []string, error) {
 	node = printer.deref(node)
 	if node == nil {
-		return "", fmt.Errorf("no reflected type")
+		return "", nil, fmt.Errorf("no reflected type")
 	}
-	text, diag := printer.context(node.ID).typeExpr(node)
+	ctx := printer.context(node.ID)
+	text, diag := ctx.typeExpr(node)
 	if diag != nil {
-		return "", fmt.Errorf("%s", diag.Message)
+		return "", nil, fmt.Errorf("%s", diag.Message)
 	}
-	return text, nil
+	return text, ctx.walk.Modules(), nil
 }

@@ -12,10 +12,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// typeModules prints the named aliases of main.ts and every module they reach, keyed by type id, placeholders as T_<id>.
+// typeModules prints the named aliases of main.ts and every module they reach, keyed by type id.
 func typeModules(t *testing.T, source string, names ...string) (roots, modules map[string]string) {
 	t.Helper()
 	prog, session, cwd := setupConvert(t, fuzzSources(source))
@@ -23,13 +22,6 @@ func typeModules(t *testing.T, source string, names ...string) (roots, modules m
 	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))
 	typeChecker := session.Checker()
 	printer := convert.NewTypeModulePrinter(session.Cache().NodeByID)
-	spell := func(key string) string {
-		id, ok := typeprint.TypeModuleID(key)
-		if !ok {
-			t.Fatalf("unexpected placeholder %q", key)
-		}
-		return "T_" + id
-	}
 	roots, modules = map[string]string{}, map[string]string{}
 	var queue []*reflection.RunType
 	for _, statement := range sourceFile.Statements.Nodes {
@@ -47,13 +39,12 @@ func typeModules(t *testing.T, source string, names ...string) (roots, modules m
 		if _, done := modules[node.ID]; done {
 			continue
 		}
-		text, err := printer.TypeModuleText(node)
+		text, named, err := printer.TypeModuleText(node)
 		if err != nil {
 			t.Fatalf("print %s: %v", node.ID, err)
 		}
-		modules[node.ID] = typeprint.ReplaceDeclRefs(text, spell)
-		for _, key := range typeprint.DeclRefKeys(text) {
-			id, _ := typeprint.TypeModuleID(key)
+		modules[node.ID] = text
+		for _, id := range named {
 			queue = append(queue, session.Cache().NodeByID(id))
 		}
 	}
@@ -167,20 +158,11 @@ export type Fn = () => void;
 		nodes[statement.Name().Text()] = session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol))
 	}
 
-	spellWire := func(key string) string {
-		id, ok := typeprint.WireModuleID(key)
-		if !ok {
-			t.Fatalf("unexpected wire placeholder %q", key)
-		}
-		return "W_" + id
-	}
-
-	shortPrinter := typefunctions.NewCloneWireTypePrinter(session.Cache().NodeByID, typefunctions.RenderOpts{})
-	payloadText, err := shortPrinter.Text(nodes["P"])
+	shortPrinter := typefunctions.NewCloneWireTypePrinter(session.Cache().NodeByID, typefunctions.RenderOpts{}, "W_")
+	payloadSpelled, _, err := shortPrinter.Text(nodes["P"])
 	if err != nil {
 		t.Fatalf("print Payload wire: %v", err)
 	}
-	payloadSpelled := typeprint.ReplaceDeclRefs(payloadText, spellWire)
 	for _, want := range []string{
 		"big: string",
 		"litBig: '42'",
@@ -195,7 +177,7 @@ export type Fn = () => void;
 			t.Errorf("Payload wire missing %q:\n%s", want, payloadSpelled)
 		}
 	}
-	boxText, err := shortPrinter.Text(nodes["B"])
+	boxText, _, err := shortPrinter.Text(nodes["B"])
 	if err != nil || boxText != "{id: number; opened: string; secret: string}" {
 		t.Errorf("Box wire = %q, %v; want its private field, never #hidden (JSON.stringify writes the one, not the other)", boxText, err)
 	}
@@ -203,8 +185,8 @@ export type Fn = () => void;
 		t.Errorf("Payload wire must drop readonly modifiers:\n%s", payloadSpelled)
 	}
 
-	fixedPrinter := typefunctions.NewCloneWireTypePrinter(session.Cache().NodeByID, typefunctions.RenderOpts{FixedTuples: true})
-	fixedTup, err := fixedPrinter.Text(nodes["Tup"])
+	fixedPrinter := typefunctions.NewCloneWireTypePrinter(session.Cache().NodeByID, typefunctions.RenderOpts{FixedTuples: true}, "W_")
+	fixedTup, _, err := fixedPrinter.Text(nodes["Tup"])
 	if err != nil {
 		t.Fatalf("print fixed tuple wire: %v", err)
 	}
@@ -214,7 +196,7 @@ export type Fn = () => void;
 
 	// No encoder writes a non-JSON kind: its wire is null in every target.
 	for _, nonData := range []string{"Sym", "Fn"} {
-		if text, err := shortPrinter.Text(nodes[nonData]); err != nil || text != "null" {
+		if text, _, err := shortPrinter.Text(nodes[nonData]); err != nil || text != "null" {
 			t.Errorf("%s wire = %q, %v; want null", nonData, text, err)
 		}
 	}

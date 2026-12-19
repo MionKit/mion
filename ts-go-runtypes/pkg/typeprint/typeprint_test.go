@@ -132,18 +132,12 @@ func TestPrint_TypeIsNoMember(t *testing.T) {
 }
 
 func TestDeclRefs_RoundTrip(t *testing.T) {
-	text := "{a: " + DeclRef(TypeModuleKey("x1")) + "; b: " + DeclRef(WireModuleKey("y2")) + "; c: " + DeclRef(TypeModuleKey("x1")) + "}"
-	if keys := strings.Join(DeclRefKeys(text), ","); keys != "t:x1,w:y2" {
+	text := "{a: " + DeclRef("x1") + "; b: " + DeclRef("y2") + "; c: " + DeclRef("x1") + "}"
+	if keys := strings.Join(DeclRefKeys(text), ","); keys != "x1,y2" {
 		t.Errorf("keys = %s", keys)
 	}
-	spelled := ReplaceDeclRefs(text, func(key string) string {
-		if id, ok := TypeModuleID(key); ok {
-			return "T_" + id
-		}
-		id, _ := WireModuleID(key)
-		return "W_" + id
-	})
-	if spelled != "{a: T_x1; b: W_y2; c: T_x1}" {
+	spelled := ReplaceDeclRefs(text, func(key string) string { return "N_" + key })
+	if spelled != "{a: N_x1; b: N_y2; c: N_x1}" {
 		t.Errorf("spelled = %s", spelled)
 	}
 }
@@ -346,19 +340,28 @@ func recordMembers(seen *[]string) func(w *Walk, n *reflection.RunType) (string,
 	}
 }
 
-func TestModuleRef_NestedModuleWorthyNodesOnly(t *testing.T) {
+func TestModuleRef_NamesAndRecordsNestedModuleWorthyNodesOnly(t *testing.T) {
 	w := NewWalk(namingPrinter{}, nil, "")
 	object := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral}
-	if _, isRef, _ := ModuleRef(w, object, TypeModuleKey); isRef {
+	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion}
+	if _, isRef, _ := ModuleRef(w, object, "T_"); isRef {
 		t.Error("the root prints in place")
 	}
 	leave, _ := w.Enter(&reflection.RunType{ID: "outer", Kind: reflection.KindArray})
 	defer leave()
-	if text, isRef, err := ModuleRef(w, object, WireModuleKey); !isRef || err != nil || text != DeclRef("w:obj") {
-		t.Errorf("a nested object = %q, %v, %v; want its own module", text, isRef, err)
+	for _, want := range []struct {
+		node *reflection.RunType
+		text string
+	}{{union, "W_uni"}, {object, "W_obj"}, {union, "W_uni"}} {
+		if text, isRef, err := ModuleRef(w, want.node, "W_"); !isRef || err != nil || text != want.text {
+			t.Errorf("a nested %s = %q, %v, %v; want %s", want.node.ID, text, isRef, err, want.text)
+		}
 	}
-	if _, isRef, _ := ModuleRef(w, &reflection.RunType{ID: "str", Kind: reflection.KindString}, TypeModuleKey); isRef {
+	if _, isRef, _ := ModuleRef(w, &reflection.RunType{ID: "str", Kind: reflection.KindString}, "T_"); isRef {
 		t.Error("an atom prints inline")
+	}
+	if got := strings.Join(w.Modules(), ","); got != "uni,obj" {
+		t.Errorf("recorded modules = %s; want each named module once, in first-use order", got)
 	}
 }
 

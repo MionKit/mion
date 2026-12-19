@@ -6,32 +6,24 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// wireTypeText prints rootID's wire type over nodes, each `w:<id>` placeholder spelled W_<id>.
+// wireTypeText prints rootID's wire type over nodes, each nested module named W_<id>.
 func wireTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts RenderOpts) (string, error) {
 	t.Helper()
-	return printedWireText(t, nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, error) {
-		return NewCloneWireTypePrinter(resolve, opts).Text
-	}, typeprint.WireModuleID, "W_")
+	return printedWireText(nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, []string, error) {
+		return NewCloneWireTypePrinter(resolve, opts, "W_").Text
+	})
 }
 
-// printedWireText prints rootID through newPrinter, spelling each placeholder moduleID reads as prefix<id>.
-func printedWireText(t *testing.T, nodes []*reflection.RunType, rootID string, newPrinter func(func(string) *reflection.RunType) func(*reflection.RunType) (string, error), moduleID func(string) (string, bool), prefix string) (string, error) {
-	t.Helper()
+// printedWireText prints rootID through newPrinter over nodes.
+func printedWireText(nodes []*reflection.RunType, rootID string, newPrinter func(func(string) *reflection.RunType) func(*reflection.RunType) (string, []string, error)) (string, error) {
 	refTable := make(map[string]*reflection.RunType, len(nodes))
 	for _, node := range nodes {
 		refTable[node.ID] = node
 	}
-	text, err := newPrinter(func(id string) *reflection.RunType { return refTable[id] })(refTable[rootID])
-	return typeprint.ReplaceDeclRefs(text, func(key string) string {
-		id, ok := moduleID(key)
-		if !ok {
-			t.Fatalf("unexpected wire placeholder %q", key)
-		}
-		return prefix + id
-	}), err
+	text, _, err := newPrinter(func(id string) *reflection.RunType { return refTable[id] })(refTable[rootID])
+	return text, err
 }
 
 func wireProp(id, name string, child string, readonly, optional bool) *reflection.RunType {
@@ -330,12 +322,12 @@ func TestWireTypePrinters_PrintsOrRefusesEachKind(t *testing.T) {
 		for _, opts := range []RenderOpts{{}, {Profile: scriptcProfile()}} {
 			for _, form := range []struct {
 				name, want string
-				text       func(*reflection.RunType) (string, error)
+				text       func(*reflection.RunType) (string, []string, error)
 			}{
-				{"clone", row.clone, NewCloneWireTypePrinter(resolve, opts).Text},
-				{"compact", row.compact, NewCompactWireTypePrinter(resolve, opts).Text},
+				{"clone", row.clone, NewCloneWireTypePrinter(resolve, opts, "W_").Text},
+				{"compact", row.compact, NewCompactWireTypePrinter(resolve, opts, "C_").Text},
 			} {
-				text, err := form.text(build())
+				text, _, err := form.text(build())
 				if form.want == refused {
 					if err == nil {
 						t.Errorf("%s: kind %d never reaches a printer, yet printed %q", form.name, kind, text)

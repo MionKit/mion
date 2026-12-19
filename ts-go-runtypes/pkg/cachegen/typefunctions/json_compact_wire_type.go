@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -13,29 +12,24 @@ import (
 type CompactWireTypePrinter struct {
 	resolve func(id string) *reflection.RunType
 	emit    *EmitContext
+	// childPrefix names a nested module: `C_`, or `W_` to compare the compact wire with the clone wire.
+	childPrefix string
 }
 
 var _ typeprint.Printer = (*CompactWireTypePrinter)(nil)
 
-// NewCompactWireTypePrinter reads the same render options as the compact encoder.
-func NewCompactWireTypePrinter(resolve func(id string) *reflection.RunType, opts RenderOpts) *CompactWireTypePrinter {
-	clone := NewCloneWireTypePrinter(resolve, opts)
-	return &CompactWireTypePrinter{resolve: resolve, emit: clone.emit}
+// NewCompactWireTypePrinter reads the same render options as the compact encoder, naming nested modules childPrefix + id.
+func NewCompactWireTypePrinter(resolve func(id string) *reflection.RunType, opts RenderOpts, childPrefix string) *CompactWireTypePrinter {
+	return &CompactWireTypePrinter{resolve: resolve, emit: newWireEmit(resolve, opts), childPrefix: childPrefix}
 }
 
-// Text prints node's compact wire type, each nested node with its own module a `c:<id>` placeholder.
-func (printer *CompactWireTypePrinter) Text(node *reflection.RunType) (string, error) {
-	walk := typeprint.NewWalk(printer, printer.resolve, "")
-	node = walk.Deref(node)
-	if node == nil {
-		return "", fmt.Errorf("no reflected type")
-	}
-	walk.RootID = node.ID
-	return typeprint.Print(walk, node)
+// Text prints node's compact wire type and the ids of the nested modules it names.
+func (printer *CompactWireTypePrinter) Text(node *reflection.RunType) (string, []string, error) {
+	return printWireModule(printer, printer.resolve, node)
 }
 
 func (printer *CompactWireTypePrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	return typeprint.ModuleRef(w, n, typeprint.CompactModuleKey)
+	return typeprint.ModuleRef(w, n, printer.childPrefix)
 }
 
 func (printer *CompactWireTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {

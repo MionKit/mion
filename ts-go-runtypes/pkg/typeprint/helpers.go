@@ -46,24 +46,6 @@ func DeclRefKeys(text string) []string {
 	return keys
 }
 
-// TypeModuleKey is the placeholder key a data type module gives a referenced child node.
-func TypeModuleKey(typeID string) string { return "t:" + typeID }
-
-// TypeModuleID reads a placeholder key back to its node id, false for any other key.
-func TypeModuleID(key string) (string, bool) { return strings.CutPrefix(key, "t:") }
-
-// WireModuleKey is the placeholder key a wire type module gives a referenced child node.
-func WireModuleKey(typeID string) string { return "w:" + typeID }
-
-// WireModuleID reads a wire placeholder key back to its node id, false for any other key.
-func WireModuleID(key string) (string, bool) { return strings.CutPrefix(key, "w:") }
-
-// CompactModuleKey is the placeholder key a compact wire type module gives a referenced child node.
-func CompactModuleKey(typeID string) string { return "c:" + typeID }
-
-// CompactModuleID reads a compact wire placeholder key back to its node id, false for any other key.
-func CompactModuleID(key string) (string, bool) { return strings.CutPrefix(key, "c:") }
-
 // ReferenceWorthy: atoms inline, or an aliased `string` would make every structurally-equal string a name reference.
 func ReferenceWorthy(n *reflection.RunType) bool {
 	switch n.Kind {
@@ -80,10 +62,12 @@ func IsUserClass(n *reflection.RunType) bool {
 	return n.Kind == reflection.KindClass && n.ClassRef != nil && n.ClassRef.Builtin == "" && n.ClassRef.Name != ""
 }
 
-// ModuleRef points a nested module-worthy node at its own module through key; the root prints in place.
-func ModuleRef(w *Walk, n *reflection.RunType, key func(id string) string) (string, bool, error) {
+// ModuleRef names a nested module-worthy node by its own module, prefix + id, and records it; the root prints in place.
+// No printer drops printed text that names a module, so every recorded module is one the text names.
+func ModuleRef(w *Walk, n *reflection.RunType, prefix string) (string, bool, error) {
 	if w.Depth() > 0 && ModuleWorthy(n) {
-		return DeclRef(key(n.ID)), true, nil
+		w.nameModule(n.ID)
+		return prefix + n.ID, true, nil
 	}
 	return "", false, nil
 }

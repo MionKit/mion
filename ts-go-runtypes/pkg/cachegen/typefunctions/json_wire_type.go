@@ -14,12 +14,19 @@ import (
 type CloneWireTypePrinter struct {
 	resolve func(id string) *reflection.RunType
 	emit    *EmitContext
+	// childPrefix names a nested module: `W_`, or `T_` to compare the wire with the value type.
+	childPrefix string
 }
 
 var _ typeprint.Printer = (*CloneWireTypePrinter)(nil)
 
-// NewCloneWireTypePrinter reads the same render options as the clone encoder.
-func NewCloneWireTypePrinter(resolve func(id string) *reflection.RunType, opts RenderOpts) *CloneWireTypePrinter {
+// NewCloneWireTypePrinter reads the same render options as the clone encoder, naming nested modules childPrefix + id.
+func NewCloneWireTypePrinter(resolve func(id string) *reflection.RunType, opts RenderOpts, childPrefix string) *CloneWireTypePrinter {
+	return &CloneWireTypePrinter{resolve: resolve, emit: newWireEmit(resolve, opts), childPrefix: childPrefix}
+}
+
+// newWireEmit is the encoder context both wire printers read their layout decisions from.
+func newWireEmit(resolve func(id string) *reflection.RunType, opts RenderOpts) *EmitContext {
 	deref := func(rt *reflection.RunType) *reflection.RunType {
 		if rt == nil || rt.Kind != reflection.KindRef {
 			return rt
@@ -29,26 +36,29 @@ func NewCloneWireTypePrinter(resolve func(id string) *reflection.RunType, opts R
 		}
 		return resolve(rt.ID)
 	}
-	return &CloneWireTypePrinter{
-		resolve: resolve,
-		emit:    &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, derefFn: deref}},
-	}
+	return &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, derefFn: deref}}
 }
 
-// Text prints node's wire type, each nested node with its own module a `w:<id>` placeholder.
-func (printer *CloneWireTypePrinter) Text(node *reflection.RunType) (string, error) {
-	walk := typeprint.NewWalk(printer, printer.resolve, "")
+// Text prints node's wire type and the ids of the nested modules it names.
+func (printer *CloneWireTypePrinter) Text(node *reflection.RunType) (string, []string, error) {
+	return printWireModule(printer, printer.resolve, node)
+}
+
+// printWireModule prints node through printer from its root, returning the modules the text names.
+func printWireModule(printer typeprint.Printer, resolve func(id string) *reflection.RunType, node *reflection.RunType) (string, []string, error) {
+	walk := typeprint.NewWalk(printer, resolve, "")
 	node = walk.Deref(node)
 	if node == nil {
-		return "", fmt.Errorf("no reflected type")
+		return "", nil, fmt.Errorf("no reflected type")
 	}
 	walk.RootID = node.ID
-	return typeprint.Print(walk, node)
+	text, err := typeprint.Print(walk, node)
+	return text, walk.Modules(), err
 }
 
-// Reference points a nested module-worthy node at its own `W_<id>` module.
+// Reference names a nested module-worthy node by its own module.
 func (printer *CloneWireTypePrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	return typeprint.ModuleRef(w, n, typeprint.WireModuleKey)
+	return typeprint.ModuleRef(w, n, printer.childPrefix)
 }
 
 func (printer *CloneWireTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
