@@ -49,6 +49,8 @@ type Walk struct {
 	path       map[string]bool
 	container  *reflection.RunType
 	memberAt   int
+	modules    []string
+	named      map[string]bool
 }
 
 // NewWalk starts a walk over resolve for printer.
@@ -81,6 +83,19 @@ func (w *Walk) Enter(n *reflection.RunType) (func(), bool) {
 	}
 	w.path[n.ID] = true
 	return func() { delete(w.path, n.ID) }, true
+}
+
+// Modules lists the ids of the modules the printed text names, in order of first use.
+func (w *Walk) Modules() []string { return w.modules }
+
+func (w *Walk) nameModule(id string) {
+	if w.named == nil {
+		w.named = map[string]bool{}
+	}
+	if !w.named[id] {
+		w.named[id] = true
+		w.modules = append(w.modules, id)
+	}
 }
 
 // Container is the node whose member the walk is printing, and MemberIndex that member's position in it.

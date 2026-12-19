@@ -5,15 +5,14 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// compactTypeText prints rootID's compact wire type over nodes, each `c:<id>` placeholder spelled C_<id>.
+// compactTypeText prints rootID's compact wire type over nodes, each nested module named C_<id>.
 func compactTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts RenderOpts) (string, error) {
 	t.Helper()
-	return printedWireText(t, nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, error) {
-		return NewCompactWireTypePrinter(resolve, opts).Text
-	}, typeprint.CompactModuleID, "C_")
+	return printedWireText(nodes, rootID, func(resolve func(string) *reflection.RunType) func(*reflection.RunType) (string, []string, error) {
+		return NewCompactWireTypePrinter(resolve, opts, "C_").Text
+	})
 }
 
 func TestCompactWireTypePrinter_Shapes(t *testing.T) {

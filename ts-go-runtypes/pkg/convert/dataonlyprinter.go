@@ -1,6 +1,7 @@
 package convert
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
@@ -108,7 +109,7 @@ func (printer *dataOnlyPrinter) shape(n *reflection.RunType) (typeprint.Shape, e
 
 // Reference points a nested module-worthy node at its own `T_<id>` module.
 func (printer *dataOnlyPrinter) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	return typeprint.ModuleRef(w, n, typeprint.TypeModuleKey)
+	return typeprint.ModuleRef(w, n, constants.TypeRefPrefix)
 }
 
 func (printer *dataOnlyPrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
