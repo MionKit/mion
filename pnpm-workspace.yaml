@@ -57,6 +57,12 @@ minimumReleaseAgeExclude:
 overrides:
   # oxfmt pins vulnerable tinypool 2.1.0
   'tinypool@<2.1.2': '2.1.2'
+  # miniflare 4 pins vulnerable undici 7.28.0, sharp 0.35.2, ws 8.21.0
+  'undici@>=7.0.0 <7.30.2': '7.30.2'
+  'sharp@>=0.35.0 <0.35.5': '0.35.5'
+  'ws@>=8.0.0 <8.23.0': '8.23.0'
+  # cloudevents (via @google-cloud/functions-framework) pins vulnerable uuid ^8
+  'uuid@<11.1.1': '11.1.1'
 
 # ── Block lifecycle scripts ──────────────────────────────
 # Hard-block ALL build scripts. Specific packages are re-enabled
