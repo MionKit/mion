@@ -206,17 +206,6 @@ func emitPlainObject(v string) string {
 	return v + ".constructor === Object"
 }
 
-// joinSemicolons joins non-empty strings with `;`, dropping the empty ones.
-func joinSemicolons(parts ...string) string {
-	var nonEmpty []string
-	for _, part := range parts {
-		if part != "" {
-			nonEmpty = append(nonEmpty, part)
-		}
-	}
-	return joinStatements(nonEmpty...)
-}
-
 // unknownKeysObjectGuard is the precondition of every OBJECT-node unknown-keys emit: elsewhere a key scan throws
 // (`v.address` on null) or invents keys (`for in` over a string or array). Guarded out, the node does nothing: the
 // shape is validationErrors' job.

@@ -80,12 +80,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 		appendCheck := func(check string) {
 			check = wrapFormatCheckPath(ctx, check)
 			guard := baseKindGuard(rt, ctx.Vλl, ctx.NumberMode())
-			switch {
-			case base.Code == "":
-				base.Code = check
-			case guard == "":
+			if guard == "" {
 				base.Code = joinStatements(base.Code, check)
-			default:
+			} else {
 				base.Code = joinStatements(base.Code, "if ("+guard+") {"+check+"}")
 			}
 		}
@@ -169,12 +166,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 			check = wrapFormatCheckPath(ctx, check)
 			guard := baseKindGuard(rt, ctx.Vλl, ctx.NumberMode())
-			switch {
-			case base.Code == "":
-				base.Code = check
-			case guard == "":
+			if guard == "" {
 				base.Code = joinStatements(base.Code, check)
-			default:
+			} else {
 				base.Code = joinStatements(base.Code, "if ("+guard+") {"+check+"}")
 			}
 		}
@@ -595,7 +589,7 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 		// so skipping it here would leave a rejected value with no errors.
 		unknownKeyPrologue, unknownKeyErrors = emitParentUnknownKeyErrors(rt, ctx, expected)
 	}
-	bodyCode := joinSemicolons(unknownKeyPrologue, childrenCode, unknownKeyErrors)
+	bodyCode := joinStatements(unknownKeyPrologue, childrenCode, unknownKeyErrors)
 
 	if bodyCode == "" {
 		// No contributing children — emit only the shape guard.
