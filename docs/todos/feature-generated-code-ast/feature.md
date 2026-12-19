@@ -283,7 +283,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 
 0. The squeeze in `Finalize` goes: user strings and property names with doubled spaces, tabs or `;` stay as written,
    in every family and emit mode, and emitters stop writing `;;`. Tests cover a literal and a property name, per
-   family. Lands before part 1, so the reference output is right. `medium`. open: `part-0-keep-user-strings.md`.
+   family. Lands before part 1, so the reference output is right. `medium`. done (#853).
 
 ### Phase A: clean migration
 
