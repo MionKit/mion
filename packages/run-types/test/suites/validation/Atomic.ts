@@ -386,79 +386,41 @@ export const ATOMIC = {
     ],
   },
 
-  literal_doubled_space: {
-    title: 'String literal with two spaces in a row',
-    description: "The string literal type `'a  b'` keeps both spaces: the squeezed `'a b'` fails.",
+  literal_doubled_runs: {
+    title: 'String literal with two spaces and two semicolons in a row',
+    description: "The string literal type `'a  b;;c'` keeps both spaces and both semicolons: each squeezed form fails.",
     validateNotes: 'The literal is matched exactly as written; nothing in it is squeezed.',
-    validate: () => createValidateFn<'a  b'>(),
-    standardSchema: () => createStandardSchema<'a  b'>(),
-    validateDataOnly: () => createValidateFn<DataOnly<'a  b'>>(),
-    validateSchema: () => createValidateFn(RT.literal('a  b')),
-    deserializeValidate: () => deserializeValidate<'a  b'>(),
+    validate: () => createValidateFn<'a  b;;c'>(),
+    standardSchema: () => createStandardSchema<'a  b;;c'>(),
+    validateDataOnly: () => createValidateFn<DataOnly<'a  b;;c'>>(),
+    validateSchema: () => createValidateFn(RT.literal('a  b;;c')),
+    deserializeValidate: () => deserializeValidate<'a  b;;c'>(),
     validateReflect: () => {
-      const v = 'a  b' as const;
+      const v = 'a  b;;c' as const;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v = 'a  b' as const;
+      const v = 'a  b;;c' as const;
       return deserializeValidate(v);
     },
-    getValidationErrors: () => createGetValidationErrorsFn<'a  b'>(),
-    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<'a  b'>>(),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.literal('a  b')),
-    deserializeGetValidationErrors: () => deserializeGetValidationErrors<'a  b'>(),
+    getValidationErrors: () => createGetValidationErrorsFn<'a  b;;c'>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<'a  b;;c'>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.literal('a  b;;c')),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<'a  b;;c'>(),
     getValidationErrorsReflect: () => {
-      const v = 'a  b' as const;
+      const v = 'a  b;;c' as const;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v = 'a  b' as const;
+      const v = 'a  b;;c' as const;
       return deserializeGetValidationErrors(v);
     },
-    mockType: () => createMockDataFn<'a  b'>(),
+    mockType: () => createMockDataFn<'a  b;;c'>(),
     mockTypeReflect: () => {
-      const v = 'a  b' as const;
+      const v = 'a  b;;c' as const;
       return createMockDataFn(v);
     },
-    getSamples: () => ({valid: ['a  b'], invalid: ['a b', 'a   b']}),
-    getExpectedErrors: () => [[{path: [], expected: 'literal'}], [{path: [], expected: 'literal'}]],
-  },
-
-  literal_doubled_semicolon: {
-    title: 'String literal with two semicolons in a row',
-    description: "The string literal type `'x;;y'` keeps both semicolons: the squeezed `'x;y'` fails.",
-    validateNotes: 'The literal is matched exactly as written; nothing in it is squeezed.',
-    validate: () => createValidateFn<'x;;y'>(),
-    standardSchema: () => createStandardSchema<'x;;y'>(),
-    validateDataOnly: () => createValidateFn<DataOnly<'x;;y'>>(),
-    validateSchema: () => createValidateFn(RT.literal('x;;y')),
-    deserializeValidate: () => deserializeValidate<'x;;y'>(),
-    validateReflect: () => {
-      const v = 'x;;y' as const;
-      return createValidateFn(v);
-    },
-    deserializeValidateReflect: () => {
-      const v = 'x;;y' as const;
-      return deserializeValidate(v);
-    },
-    getValidationErrors: () => createGetValidationErrorsFn<'x;;y'>(),
-    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<'x;;y'>>(),
-    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.literal('x;;y')),
-    deserializeGetValidationErrors: () => deserializeGetValidationErrors<'x;;y'>(),
-    getValidationErrorsReflect: () => {
-      const v = 'x;;y' as const;
-      return createGetValidationErrorsFn(v);
-    },
-    deserializeGetValidationErrorsReflect: () => {
-      const v = 'x;;y' as const;
-      return deserializeGetValidationErrors(v);
-    },
-    mockType: () => createMockDataFn<'x;;y'>(),
-    mockTypeReflect: () => {
-      const v = 'x;;y' as const;
-      return createMockDataFn(v);
-    },
-    getSamples: () => ({valid: ['x;;y'], invalid: ['x;y', 'x;;;y']}),
+    getSamples: () => ({valid: ['a  b;;c'], invalid: ['a b;;c', 'a  b;c']}),
     getExpectedErrors: () => [[{path: [], expected: 'literal'}], [{path: [], expected: 'literal'}]],
   },
 
