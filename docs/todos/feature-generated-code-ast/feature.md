@@ -10,7 +10,8 @@ created: 2026-12-16
 
 ## Size
 
-feature, in three phases. A: every emitter family moves from strings to `src`-only nodes (one family per PR,
+feature: one small fix (part 0), then three phases.
+A: every emitter family moves from strings to `src`-only nodes (one family per PR,
 after a speed trial decides go or no-go), output byte for byte the same. B: every step that reads generated text
 back moves to node fields. C: every family gives its nodes a type, then the text tools that patch types in afterward
 go. Type modules naming their children directly is one more, independent part.
@@ -19,13 +20,16 @@ go. Type modules naming their children directly is one more, independent part.
 
 Waits for the owner's go-ahead. Before any build, each part is planned in depth as its own todo
 (`implement-feature`), and every open question below is settled with the owner; no step list is fixed here on
-purpose. Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
+purpose. Part 0 comes first. Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
 
 ## Intent
 
 Emitters return a node object instead of a string. At first a node carries only its source text: the same text the
 emitters build today. One join pass turns the root node into the final string. Output stays byte for byte the same
 by construction.
+
+One fix lands before the migration (part 0): the cleanup that squeezes spaces and `;` in finished code also changes
+the user's own strings, so today's output is wrong there and must not become the reference.
 
 The migration comes first and stays a plain migration: nodes hold only `src`, nothing is optimised or removed, and
 the only questions are "is the output the same" and "is the speed loss acceptable". Everything that reads text back
@@ -41,7 +45,8 @@ cannot drift. One render prints JS (types skipped) or TypeScript (types written)
 re-parses the text afterward to find or add types.
 
 End state: no placeholder, no regex, no `strings.Contains` / `Index` on emitted code and no re-parse with the
-TypeScript parser, anywhere mion reads its own generated output.
+TypeScript parser, anywhere mion reads its own generated output. Where typed output reads a developer's source, it
+reads the AST, never the text (parts 5f and 5g).
 
 Type modules (`t/`, `w/`, `c/`) name their children by writing the name at print time, instead of a placeholder the
 resolver scans for and replaces (part 9, independent of the node tree).
@@ -57,6 +62,15 @@ resolver scans for and replaces (part 9, independent of the node tree).
 - A tree allows passes before printing (debug output, optimisations).
 - The large emitter files (`validate.go`, `module.go`, `typed_wire.go`, `walker.go`, `json_prepare_clone.go`, about
   1,100 to 1,400 lines each) mix control flow, string building and type text.
+
+### The owner's rule (2026-12-19)
+
+Never use a regex or a text search to read or change source code, generated or handwritten: use the AST. The only
+exception is a quick check that decides whether to look at a file and never changes it.
+
+The constraint behind typed output: mion always needs a version without types (the `code` string, sent to the client
+and rebuilt with `new Function`, which accepts plain JavaScript only) and, in `emitMode: 'ts'`, one with types. One
+tree prints both. Nothing else forces text to be searched or patched.
 
 ### Design decided with the owner
 
@@ -94,6 +108,22 @@ resolver scans for and replaces (part 9, independent of the node tree).
     on the walker could not do.
   - **Facts a parent reads are node fields**: noop, ends with a statement, guard kept apart from the body, plain
     path, trailing `!`.
+
+### Findings: the cleanup that changes user strings (part 0)
+
+Measured on main at c3ed76e.
+
+- Almost every family's `Finalize` passes the finished body through `normaliseWhitespace` (`walker.go`). It squeezes
+  runs of spaces or tabs into one space and runs of `;` into one, and does not know what a string is.
+- Wrong output: `createValidateFn<'a  b'>()` (two spaces) generates `v === 'a b'`, so it refuses `'a  b'` and accepts
+  `'a b'`. `'x;;y'` breaks the same way. Property names too: for `{'first  name': Date}` the JSON
+  encoder generates `v['first name'].toISOString()`, which crashes, and parse reads and writes `first name`.
+- What it does for mion's own code: over about 370 distinct bodies the Go tests build, it never removed a doubled
+  space. It only removed doubled `;`, nearly all in validation errors code. To re-check: log its input when it
+  differs from its output.
+- So the space half goes with no change to mion's own code. The `;` half goes once the emitters stop writing `;;`.
+- It blocks the migration if left: it rewrites the finished text, so the join could not be a plain `root.Src()`, and
+  "byte for byte the same" would keep the bug.
 
 ### Findings: the node tree (phase A, parts 1–4)
 
@@ -143,18 +173,39 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 
 | Site | Replaced by |
 | --- | --- |
-| `parse_path.go` (about 620 lines): `\x00path:` placeholder, `resolveParsePaths`, `collectBindings`, six regexes (`forInKey`, `loopBinding`, `objectCopy`, `memberAssignment`, `subWrapValue`, `inPlaceUnwrap`, `indexedSlot`) | binding and accessor nodes with a path |
+| `parse_path.go` (about 620 lines): `\x00path:` placeholder, `resolveParsePaths`, `collectBindings`, seven regexes (`forInKey`, `loopBinding`, `objectCopy`, `memberAssignment`, `subWrapValue`, `inPlaceUnwrap`, `indexedSlot`) | binding and accessor nodes with a path |
 | `passPathReads`, `addParam`, `addCallArg`, `ctxFnDef`, `ctxFnScope` (`parse_path.go`); `ctxFnParamsFor`, `identifiersIn` (`walker.go`) | ctx fn node, parameters from its accessor's path |
 | `orderedItems.liveIn` (`walker.go`) | reference nodes |
 | `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`), the scan in `addTypeModules` (`compiler/resolver/typemodules.go`) | reference nodes; the collected names stored in the disk cache |
 | about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` | node fields |
 | `plainPath` regex (`typed_wire.go`) | accessor node |
 | `formats.ScanErrorKeys` (`formats/errorkeys.go`) | each format declares its error keys; a test checks they match what it emits |
+| `withTypedHeader`, `identifierRE` (`compiler/entrymodules/entrymodules.go`): collects every word of the finished module to pick the run-types imports (`RTUtils`, `FnTypeEntry`, …) | reference nodes, as for type modules; the module renderer adds the names it writes itself |
+| `compiler/resolver/relimports.go`: five regexes swap placeholder paths (`rtmod:`, `rtrpc:`, `rtapi:`, `rtsrc:`) for real ones | imports kept as data, the path spelled when the file is written |
 
 Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `withRefs` and `tsannotate.EmittedFunction`.
-Part 9 removes the `typeprint.DeclRef` placeholder. Part 1 audits the regexes in `compiler/entrymodules` and
-`compiler/resolver/relimports.go` and adds any that read mion's own generated output. Code mion did not write stays
-out of scope: the user's pure functions (`purefunctions/typedtext.go`, `tsannotate.Function`, `TypedFunction`).
+Part 9 removes the `typeprint.DeclRef` placeholder. Code mion did not write still has to be read, with the TypeScript
+parser: `tsannotate.Function`, `TypedFunction` and `purefunctions/typedtext.go` stay, except the two text searches
+below.
+
+More on three of them:
+
+- **The word scan for imports is loose.** A property or string that spells one of those names adds an import nothing
+  uses, which fails `noUnusedLocals`.
+- **Import paths have two kinds of target.**
+  - Files mion generates (type, function, rpc, api and pure fn modules). The same module is also served with its
+    placeholder paths, so its imports must stay data until the place it is written to is known.
+  - A developer's file. With `transformMode: 'edits'` only the import line mion adds is searched; with `'go'`, and in
+    `mion compile`, the whole file is, so a developer's own text holding a placeholder would be changed too. The line
+    should get its final path before it goes into the file. It stays one physical line: the source map relies on it.
+  - Open for the implementer: `mion compile` writes relative to the output file, known only after tsgo's emit in the
+    JS lane. Find the output path first, or keep the import as data across the emit.
+- **Types copied from a developer's pure function** (`purefunctions/typedtext.go`) use text twice:
+  - For a `typeof x` it prints the type to text, then searches the words to see if it names anything
+    (`namesNothing`). Replaced by a visitor over the type itself. Today a property name counts as a name, so a
+    `{a: 1}` type falls back to `any`. Keep that answer here; lifting it is its own decision.
+  - To learn if an arrow parameter has parentheses it looks for `(` in the text between two nodes
+    (`isBareArrowParameter`), which a comment can fool. Replaced by the arrow's own tokens.
 
 Rules from this conversation with the owner (2026-12-19):
 
@@ -225,11 +276,17 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 
 ## Parts
 
+### First: correct output
+
+0. The squeeze in `Finalize` goes: user strings and property names with doubled spaces, tabs or `;` stay as written,
+   in every family and emit mode, and emitters stop writing `;;`. Tests cover a literal and a property name, per
+   family. Lands before part 1, so the reference output is right. `medium`. open
+
 ### Phase A: clean migration
 
 1. Output comparison tool: renders everything the Go fixtures and the run-types suites generate, in every emit mode
-   (`code`, `functions`, `both`, `ts`) and target, and diffs it against a base ref. Also audits the regexes listed
-   in the phase B findings for any site that reads mion's own output and is not on the list yet. `medium`. open
+   (`code`, `functions`, `both`, `ts`) and target, and diffs it against a base ref. It covers whole modules and
+   rewritten developer files, import lines included (parts 5e to 5g change those). `medium`. open
 2. Speed trial: the walker and the validate family return `src`-only nodes; measure against main with the
    benchmarks above and the suite build; the owner decides go or no-go on the numbers (a speed loss that is not
    terrible is a go). `complex`. open
@@ -260,6 +317,12 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      in `addTypeModules` go; the collected names are stored in the disk cache (`FormatVersion` up once). A warm
      build imports what a cold one does. open
    - 5d. Formats declare their error keys; `formats.ScanErrorKeys` goes. open
+   - 5e. The run-types imports of a typed module come from reference nodes; the word scan in `withTypedHeader` goes.
+     After 5c. open
+   - 5f. Import paths are spelled when a file is written, for generated modules and for the line added to a
+     developer's file; the regexes in `relimports.go` go. Independent of 5a to 5e. open
+   - 5g. Types copied from a developer's pure function are judged on the AST; the text searches in `typedtext.go` go.
+     Independent of 5a to 5f. open
 
 ### Phase C: types on nodes
 
@@ -292,21 +355,30 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 - Type modules (`t/`, `w/`, `c/`, `d/`, `h/`) stay separate files: many functions share them and a type can name
   itself across modules.
 - Deriving `W_` modules from encoder nodes: it would change output and needs its own decision (findings above).
+- How a pure function's id is made (`purefunctions/hash.go`): it stays for now, the owner's call. It is a hash of the
+  body, but spaces are squeezed with a regex first, strings included. Known effect: `s + 'a b'` and `s + 'a  b'` get
+  the same id and only one body is kept, with no error. A later fix only has to leave strings alone, so just the ids
+  of bodies with doubled spaces inside a string would move.
+- The quick checks in `@mionjs/devtools` that decide whether a file needs a look (import and `route(` searches): the
+  exception in the owner's rule.
 
 ## Docs
 
-None, because generated output and every user-facing behavior stay the same.
+None: part 0 makes output match the written type, and the rest keeps output and user-facing behavior the same.
 
 ## Done when
 
 - Every emitter returns nodes and the join pass is a plain `root.Src()`.
+- A user string or property name is generated exactly as written, in every family and emit mode.
 - Nothing reads generated text back: no placeholder, no regex, no `strings` search on emitted code, no re-parse. A
-  contract test fails when `typefunctions` imports `regexp` or when a helper from the phase B findings table, or
-  from part 8, comes back.
+  contract test fails when non-test code in `typefunctions` (its `formats` included), `compiler/entrymodules` or
+  `compiler/resolver` imports `regexp`, or when a helper from the phase B findings table, or from part 8, comes back. In
+  `purefunctions` only the id hash may import it.
+- A developer's file is only changed at the places mion edits: no search and replace over its text.
 - No emitter writes TypeScript text by hand; types are node fields.
 - No scan, rewrite or re-parse of emitted text decides a type or an import.
-- The comparison tool shows no byte changed, in every emit mode and target, at every PR, and a warm build imports
-  what a cold one does.
+- After part 0, the comparison tool shows no byte changed, in every emit mode and target, at every PR, and a warm
+  build imports what a cold one does.
 - The speed trial numbers are recorded in this spec with the owner's go.
 - The scriptc strict lane passes with no pin raised.
 - Part 9's own Done when.
