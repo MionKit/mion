@@ -214,7 +214,7 @@ func joinSemicolons(parts ...string) string {
 			nonEmpty = append(nonEmpty, part)
 		}
 	}
-	return strings.Join(nonEmpty, ";")
+	return joinStatements(nonEmpty...)
 }
 
 // unknownKeysObjectGuard is the precondition of every OBJECT-node unknown-keys emit: elsewhere a key scan throws

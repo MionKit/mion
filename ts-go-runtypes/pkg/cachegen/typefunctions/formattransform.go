@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -141,7 +139,7 @@ func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 	if len(parts) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
+	return RTCode{Code: joinStatements(parts...), Type: CodeS}
 }
 
 // skipsFormat reports a member of a class no format may write. Shared with the noop predicate.
@@ -199,7 +197,7 @@ func emitTupleFormat(rt *reflection.RunType, ctx *EmitContext, _ string) RTCode 
 	if len(parts) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
+	return RTCode{Code: joinStatements(parts...), Type: CodeS}
 }
 
 // emitTupleMemberFormat sets the positional accessor `v[i]`, or a rest loop, and applies the transform.

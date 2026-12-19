@@ -180,7 +180,7 @@ func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v string) R
 	if children.Type == CodeNS || len(members) == 0 {
 		return children
 	}
-	return RTCode{Code: emitAccessorCopy(members, v) + ";" + children.Code, Type: CodeS}
+	return RTCode{Code: joinStatements(emitAccessorCopy(members, v), children.Code), Type: CodeS}
 }
 
 // emitObjectJsonChildren is shared by prepare and restore; per-property differences live in child emits.
@@ -227,7 +227,7 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bo
 	if len(parts) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
+	return RTCode{Code: joinStatements(parts...), Type: CodeS}
 }
 
 // indexSigValueID returns the structural id of an index signature's VALUE type, the key the object
@@ -432,7 +432,7 @@ func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string)
 	if len(parts) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
+	return RTCode{Code: joinStatements(parts...), Type: CodeS}
 }
 
 // foldTupleRest moves the rest items of the flat value into one array at restIndex. A trailing rest past a short
@@ -636,7 +636,7 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 
 	resVar := ctx.NextLocalVar("ml")
 	body := "const " + resVar + " = []; for (let " + entryVar + " of " + v + ") {" +
-		strings.Join(childCodes, ";") + ";" + resVar + ".push(" + entryVar + ")} " +
+		endStatement(joinStatements(childCodes...)) + resVar + ".push(" + entryVar + ")} " +
 		v + " = " + resVar
 	return RTCode{Code: body, Type: CodeS}
 }

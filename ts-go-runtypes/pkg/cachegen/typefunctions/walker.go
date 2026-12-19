@@ -1109,6 +1109,28 @@ func addFullStop(code string) string {
 	return code + ";"
 }
 
+// endStatement ends a statement with `;` unless it already ends with one; unlike addFullStop it adds one after `}`.
+// Reads the last byte mion wrote, never a user string; part 5a's "ends with a statement" node field replaces it.
+func endStatement(code string) string {
+	if strings.HasSuffix(code, ";") {
+		return code
+	}
+	return code + ";"
+}
+
+// joinStatements joins statements with `;`, adding none after a statement that already ends with one.
+func joinStatements(parts ...string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	var builder strings.Builder
+	for _, part := range parts[:len(parts)-1] {
+		builder.WriteString(endStatement(part))
+	}
+	builder.WriteString(parts[len(parts)-1])
+	return builder.String()
+}
+
 // Hoists a block to a closure created once per factory instead of a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body string, codeType CodeType, params, args []string) string {

@@ -67,9 +67,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				check = wrapFormatCheckPath(ctx, check)
 				guard := baseKindGuard(rt, ctx.Vλl, ctx.NumberMode())
 				if guard == "" {
-					base.Code = base.Code + ";" + check
+					base.Code = joinStatements(base.Code, check)
 				} else {
-					base.Code = base.Code + ";if (" + guard + ") {" + check + "}"
+					base.Code = joinStatements(base.Code, "if ("+guard+") {"+check+"}")
 				}
 			}
 		}
@@ -84,9 +84,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			case base.Code == "":
 				base.Code = check
 			case guard == "":
-				base.Code = base.Code + ";" + check
+				base.Code = joinStatements(base.Code, check)
 			default:
-				base.Code = base.Code + ";if (" + guard + ") {" + check + "}"
+				base.Code = joinStatements(base.Code, "if ("+guard+") {"+check+"}")
 			}
 		}
 		for _, patternProp := range rt.PatternProps {
@@ -173,9 +173,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			case base.Code == "":
 				base.Code = check
 			case guard == "":
-				base.Code = base.Code + ";" + check
+				base.Code = joinStatements(base.Code, check)
 			default:
-				base.Code = base.Code + ";if (" + guard + ") {" + check + "}"
+				base.Code = joinStatements(base.Code, "if ("+guard+") {"+check+"}")
 			}
 		}
 	}
@@ -193,7 +193,7 @@ func wrapFormatCheckPath(ctx *EmitContext, check string) string {
 	pathLit := ctx.AccessPathLiteral("")
 	pthArg := ctx.ArgName("pλth")
 	pushArgs := pathLit[1 : len(pathLit)-1] // strip the surrounding `[` … `]`
-	return pthArg + ".push(" + pushArgs + ");" + check + ";" + popPath(pthArg, pathLen, ";")
+	return pthArg + ".push(" + pushArgs + ");" + joinStatements(check, popPath(pthArg, pathLen, ";"))
 }
 
 // baseKindGuard returns an expression that is true when vλl matches the base kind, gating format-specific error checks so
@@ -573,7 +573,7 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 			childrenParts = append(childrenParts, idxRT.Code)
 		}
 	}
-	childrenCode := strings.Join(childrenParts, ";")
+	childrenCode := joinStatements(childrenParts...)
 
 	objectCheck := "typeof " + v + " === 'object' && " + v + " !== null"
 	// Same guard, same condition as emitObjectValidate: without it a `{}` validator accepts `[]`, `new Date()` or `new Map()`,
@@ -783,7 +783,7 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 			bodyParts = append(bodyParts, childRT.Code)
 		}
 	}
-	body := strings.Join(bodyParts, ";")
+	body := joinStatements(bodyParts...)
 
 	lengthCheck := ""
 	if lengthFails := wireTupleOf(rt, ctx).LengthFails(v); lengthFails != "" {
