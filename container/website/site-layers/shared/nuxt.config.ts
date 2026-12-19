@@ -45,7 +45,7 @@ export default defineNuxtConfig({
 
       // The example tool's values come from the consuming site's website.config.json.
       const tool = loadExampleTool(nuxt.options.rootDir)
-      // The running instance's own flag: NODE_ENV is whatever the shell that started it had.
+      // Not NODE_ENV: that is whatever the shell that started Nuxt had.
       const isDev = nuxt.options.dev
       nuxt.options.runtimeConfig.exampleTool = tool
       nuxt.hook('content:file:beforeParse' as never, ((ctx: { file: { id: string, body: string } }) => {

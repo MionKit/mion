@@ -72,7 +72,7 @@ export function contextDirs(examples) {
 }
 
 // The bind-mount + named-volume `-v …` args for `run`.
-// `build: true` leaves out the .data volume: Nuxt Content reuses a page parsed by `nuxt dev` (example paths in its code).
+// `build` skips the .data volume, else Nuxt Content reuses pages `nuxt dev` parsed, example paths included.
 export function mountArgs(cfg, {build = false} = {}) {
   const {site} = cfg;
   const siteDir = site.siteDir;

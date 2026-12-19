@@ -29,8 +29,7 @@
 // stays green. That happened: the site pinned an @nuxt/image whose sharp had no usable
 // binary in the container.
 //
-// No code sample may carry the `// <example file>` line `nuxt dev` adds for writers: one in the build means a
-// sample was parsed in dev mode (a dev-filled parse cache, once).
+// No code sample may carry the `// <example file>` line `nuxt dev` adds: one got in once via a dev-filled parse cache.
 //
 // Usage:  node scripts/website/check-static.mjs [publicDir]
 //         pnpm miondevx website check --static
@@ -204,8 +203,7 @@ export function imageSources(html) {
   return [...sources];
 }
 
-/** The dev-only lines naming an example file (`// <exampleDir>/x.ts`) left in a page's code samples.
- *  Only `nuxt dev` adds them, so one in the build means a sample was parsed in dev mode. */
+/** Dev-only `// <exampleDir>/x.ts` lines left in a page's code samples. */
 export function devPathLines(html, exampleDirs) {
   const lines = new Set();
   for (const match of html.matchAll(/>\/\/ ([^<\s]+)\s*</g)) {
