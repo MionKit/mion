@@ -112,6 +112,8 @@ tree prints both. Nothing else forces text to be searched or patched.
 
 ### Findings: the cleanup that changes user strings (part 0)
 
+Landed in part 0: the squeeze is gone, user strings come out as written.
+
 Measured on main at c3ed76e.
 
 - Almost every family's `Finalize` passes the finished body through `normaliseWhitespace` (`walker.go`). It squeezes
@@ -313,7 +315,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 5. Each text read in the phase B findings table moves to node fields, output byte for byte the same. Each
    `complex` at most; the order is set when they are planned:
    - 5a. Fields a parent reads: noop, ends with a statement, guard apart from body, plain path, trailing `!`. The
-     checks on a child's text, part 0's statement join helper, `plainPath` and `TsText(v)` go. open
+     checks on a child's text, part 0's statement join helpers (`endStatement`, `joinStatements`, and `addFullStop`,
+     which now covers every "ends with `;` or `}`" copy), `plainPath` and `TsText(v)` go. open
    - 5b. Binding and accessor nodes carry their path; ctx fn nodes take their parameters from it. `parse_path.go`,
      `passPathReads`, `addParam`, `addCallArg`, `ctxFnParamsFor` and `identifiersIn` go. open
    - 5c. Uses of context items and type modules are reference nodes. `liveIn`, the `*RefsIn` scanners and the scan
