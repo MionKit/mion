@@ -12,7 +12,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// wireResult is one node's printed wire text and the modules it names, cached so the alias checks and emission share one print.
+// wireResult is cached so the alias checks and emission share one print.
 type wireResult struct {
 	text    string
 	modules []string

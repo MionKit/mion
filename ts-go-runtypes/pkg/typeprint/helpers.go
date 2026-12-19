@@ -63,7 +63,7 @@ func IsUserClass(n *reflection.RunType) bool {
 	return n.Kind == reflection.KindClass && n.ClassRef != nil && n.ClassRef.Builtin == "" && n.ClassRef.Name != ""
 }
 
-// ModuleRef names a nested module-worthy node by its own module, prefix + id, and records it; the root prints in place.
+// ModuleRef names a nested module-worthy node prefix + id and records it; the root prints in place.
 // No printer drops printed text that names a module, so every recorded module is one the text names.
 func ModuleRef(w *Walk, n *reflection.RunType, prefix string) (string, bool, error) {
 	if w.Depth() > 0 && ModuleWorthy(n) {

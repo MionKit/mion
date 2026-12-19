@@ -20,7 +20,7 @@ type CloneWireTypePrinter struct {
 
 var _ typeprint.Printer = (*CloneWireTypePrinter)(nil)
 
-// NewCloneWireTypePrinter reads the same render options as the clone encoder, naming nested modules childPrefix + id.
+// NewCloneWireTypePrinter reads the same render options as the clone encoder.
 func NewCloneWireTypePrinter(resolve func(id string) *reflection.RunType, opts RenderOpts, childPrefix string) *CloneWireTypePrinter {
 	return &CloneWireTypePrinter{resolve: resolve, emit: newWireEmit(resolve, opts), childPrefix: childPrefix}
 }
@@ -44,7 +44,7 @@ func (printer *CloneWireTypePrinter) Text(node *reflection.RunType) (string, []s
 	return printWireModule(printer, printer.resolve, node)
 }
 
-// printWireModule prints node through printer from its root, returning the modules the text names.
+// printWireModule is the Text both wire printers share.
 func printWireModule(printer typeprint.Printer, resolve func(id string) *reflection.RunType, node *reflection.RunType) (string, []string, error) {
 	walk := typeprint.NewWalk(printer, resolve, "")
 	node = walk.Deref(node)

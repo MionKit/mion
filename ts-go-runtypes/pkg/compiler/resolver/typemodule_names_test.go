@@ -16,8 +16,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// typeModuleNamesSource reaches every spot a nested module name lands in a type module: union arms, array items,
-// optional and rest tuple members, a Set, plus wire and compact twins that alias the value or wire type.
+// typeModuleNamesSource covers each module name spot: union arm, array item, optional and rest member, Set, alias twin.
 const typeModuleNamesSource = `import {createJsonEncoderFn, createJsonDecoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 export type Obj = {a: string; when: Date};
 export type Num = string | number;
@@ -71,8 +70,7 @@ func typeModuleNamesScan(t *testing.T, fixedTuples bool) (protocol.Response, map
 	return resp, ids
 }
 
-// TestTypeModuleNames_PrintedNames pins how a nested module name prints: arms sort on the name, no parens around a bare
-// name before `[]` or `?`, and a wire or compact twin still aliases the type it equals.
+// TestTypeModuleNames_PrintedNames: arms sort on name, no parens before `[]` or `?`, a twin still aliases its equal.
 func TestTypeModuleNames_PrintedNames(t *testing.T) {
 	for _, fixedTuples := range []bool{false, true} {
 		resp, ids := typeModuleNamesScan(t, fixedTuples)
@@ -99,8 +97,7 @@ func TestTypeModuleNames_PrintedNames(t *testing.T) {
 	}
 }
 
-// TestTypeModuleNames_ImportsAreTheNamesUsed: each type module imports exactly the module names its text uses, each
-// kind's imports sorted by id, read back with the TypeScript parser.
+// TestTypeModuleNames_ImportsAreTheNamesUsed: each module imports exactly the names it uses, sorted by id per kind.
 func TestTypeModuleNames_ImportsAreTheNamesUsed(t *testing.T) {
 	short, _ := typeModuleNamesScan(t, false)
 	fixed, _ := typeModuleNamesScan(t, true)
