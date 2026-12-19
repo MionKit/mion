@@ -211,3 +211,5 @@ extra framework to install.
 - Nuxt's generated caches (`.nuxt`, `.data`, `node_modules/.cache`) live in
   named podman volumes, so the host source tree is never written to and restarts
   stay fast. `pnpm miondevx container clean` drops all of them.
+  A build skips the `.data` one (parsed pages) and parses every page fresh: a page parsed by the dev
+  server carries dev-only lines.
