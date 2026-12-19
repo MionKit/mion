@@ -1749,7 +1749,7 @@ describe('every published package declares the Node >= 24 floor', () => {
   });
 });
 
-// An early Node 26 has known security holes, so the floor is a full version and nothing may quietly run an older one.
+// Early Node 26 releases have known security holes, so a major-only floor is not enough.
 describe('one Node floor, package.json engines.node', () => {
   const read = (file: string) => readFileSync(join(REPO_ROOT, file), 'utf8');
   const range: string = JSON.parse(read('package.json')).engines.node;

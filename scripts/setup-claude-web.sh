@@ -5,8 +5,7 @@ SETUP_DATE="2026-12-19"
 set -uo pipefail
 
 PODMAN_MIN=4.0
-# NODE_MIN (package.json engines.node), GO_MIN (ts-go-runtypes/go.mod) and GO_INSTALL_VERSION (ts-go-runtypes/.go-version,
-# the CI pin) are read after REPO_DIR is resolved (below), so a bump never drifts here.
+# NODE_MIN, GO_MIN and GO_INSTALL_VERSION need REPO_DIR: read from repo files below, so a bump never drifts here.
 
 CHECK_ONLY=0
 for arg in "$@"; do
@@ -27,7 +26,6 @@ warn() { printf '  \033[33m!\033[0m   %s\n' "$*"; }
 err()  { printf '  \033[31mERR\033[0m %s\n' "$*" >&2; }
 # true if $1 >= $2 (dotted versions)
 version_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]; }
-# version of the given node binary, default the one on PATH (0 if absent)
 node_version() { "${1:-node}" -p 'process.versions.node' 2>/dev/null || echo 0; }
 
 # --- repo root ---------------------------------------------------------------
@@ -83,7 +81,7 @@ fi
 PNPM_PIN="$(sed -n 's/.*"packageManager": *"pnpm@\([0-9.]*\)".*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
 [ -n "$PNPM_PIN" ] || PNPM_PIN="11.8.0"
 
-# Oldest Node the repo accepts. The full version, not the major: an early 26 has known security holes.
+# The full version, not the major: early Node 26 releases have known security holes.
 NODE_MIN="$(sed -n 's/.*"node": *">=\([0-9.]*\).*/\1/p' "$REPO_DIR/package.json" 2>/dev/null | head -1)"
 [ -n "$NODE_MIN" ] || { err "package.json engines.node missing or unreadable"; exit 1; }
 NODE_MAJOR="${NODE_MIN%%.*}"
