@@ -51,6 +51,10 @@ minimumReleaseAge: 43200
 minimumReleaseAgeExclude:
   - 'scriptc'
   - '@scriptc/*'
+  # Security fixes younger than 30 days, each pinned to the one fixed version.
+  # A scheduled check removes them once they pass the age window (2027-01-02).
+  - 'cross-spawn@7.1.1'
+  - 'minimatch@11.0.10'
 
 # ── Overrides ────────────────────────────────────────────
 # Force a patched copy where the parent pins the vulnerable version exactly.

@@ -37,9 +37,18 @@ resolutionMode: highest
 # policy temporarily off because the Nuxt+Docus stack brings hundreds of
 # UnJS-ecosystem transitives that release weekly. Going forward, any new
 # resolution (pnpm add, pnpm update, fresh resolve) is age-gated.
-# Keep the exclude list empty; add per-package only if a future bump is blocked
-# by a transitive we trust (e.g. `pkg-types`, `ufo` — both UnJS-maintained).
+# Exclude list: only security fixes (below) or a transitive we trust that blocks a
+# bump (e.g. `pkg-types`, `ufo`, both UnJS-maintained).
 minimumReleaseAge: 43200
+# Security fixes younger than 30 days, each pinned to the one fixed version.
+# A scheduled check removes them once they pass the age window (2027-01-02).
+minimumReleaseAgeExclude:
+  - 'cross-spawn@7.1.1'
+  - 'dompurify@3.5.0'
+  - 'minimatch@11.0.10'
+  - 'node-forge@1.4.4'
+  - 'tar@7.5.24'
+  - 'terser@5.51.3'
 
 # ── Overrides ────────────────────────────────────────────
 # Force a patched copy where a parent pins the vulnerable version.
