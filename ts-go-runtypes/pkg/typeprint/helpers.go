@@ -1,6 +1,7 @@
 package typeprint
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -66,7 +67,9 @@ func IsUserClass(n *reflection.RunType) bool {
 // No printer drops printed text that names a module, so every recorded module is one the text names.
 func ModuleRef(w *Walk, n *reflection.RunType, prefix string) (string, bool, error) {
 	if w.Depth() > 0 && ModuleWorthy(n) {
-		w.nameModule(n.ID)
+		if !slices.Contains(w.modules, n.ID) {
+			w.modules = append(w.modules, n.ID)
+		}
 		return prefix + n.ID, true, nil
 	}
 	return "", false, nil
