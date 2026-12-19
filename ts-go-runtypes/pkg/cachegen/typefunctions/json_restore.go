@@ -225,9 +225,9 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		}
 		guard := "if (" + tupleDecodable(tuple, v) + ") {"
 		if allGuarded(parts, guard) {
-			return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
+			return RTCode{Code: joinStatements(parts...), Type: CodeS}
 		}
-		return RTCode{Code: guard + strings.Join(parts, ";") + "}", Type: CodeS}
+		return RTCode{Code: guard + joinStatements(parts...) + "}", Type: CodeS}
 	}
 	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
 	refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
@@ -236,7 +236,7 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		parts = append(parts, unfoldTupleRest(v, ctx))
 	}
 	check := "if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");"
-	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + check + strings.Join(parts, ";") + "}", Type: CodeS}
+	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + check + joinStatements(parts...) + "}", Type: CodeS}
 }
 
 // allGuarded reports parts that each open with guard already, a rest loop's own array check, so wrapping them again
@@ -353,7 +353,7 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	// Leave non-arrays for validate (`new Set(null)` makes an empty Set); mirrors emitElementLoop (json_shared.go).
 	if isMap {
 		okVar := ctx.NextLocalVar("ok")
-		loopBody := strings.Join(childCodes, ";")
+		loopBody := joinStatements(childCodes...)
 		body := "if (Array.isArray(" + v + ")) {let " + okVar + " = true;for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
 			"if (!Array.isArray(" + v + "[" + indexVar + "]) || " + v + "[" + indexVar + "].length !== 2) {" + okVar + " = false; break;}" +
 			loopBody + "} if (" + okVar + ") {" +
@@ -364,7 +364,7 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 		return RTCode{Code: v + " = Array.isArray(" + v + ") ? new " + ctorName + "(" + v + ") : " + v, Type: CodeS}
 	}
 	body := "if (Array.isArray(" + v + ")) {for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
-		strings.Join(childCodes, ";") + "} " +
+		joinStatements(childCodes...) + "} " +
 		v + " = new " + ctorName + "(" + v + ")}"
 	return RTCode{Code: body, Type: CodeS}
 }

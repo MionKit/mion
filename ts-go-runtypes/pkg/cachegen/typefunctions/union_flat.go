@@ -146,7 +146,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		}
 		body := joinSemicolons(append([]string{emitUnionAccessorCopy(layout, v, ctx)}, propParts...)...)
 		if body != "" {
-			body += ";"
+			body = endStatement(body)
 		}
 		if layout.NeedsDiscriminator {
 			body += v + " = [-1, " + v + "]"
@@ -304,7 +304,7 @@ func emitMergedPropsInPlace(ctx *EmitContext, v string, layout FlatLayout) (stri
 			propParts = append(propParts, "if ("+namedPropertyPresenceTest(mp.Name, v, accessor)+") {"+propCode+"}")
 		}
 	}
-	return strings.Join(propParts, ";"), true
+	return joinStatements(propParts...), true
 }
 
 // emitUnionRestore decodes the union wire: every member's `[index, value]` pair by its index, or each bare member by

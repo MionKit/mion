@@ -399,7 +399,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 		arms = append(arms, atomicDispatchArm{Member: m, Guard: atomicStructuralGuard(m.Resolved, ctx, v)})
 	}
 	if len(decls) > 0 {
-		prologue = strings.Join(decls, ";") + ";"
+		prologue = endStatement(joinStatements(decls...))
 	}
 	return prologue, arms
 }
