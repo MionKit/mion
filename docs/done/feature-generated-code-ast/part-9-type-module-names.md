@@ -82,7 +82,7 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/` unless named.
 
 ## Docs
 
-None, because generated output and every user-facing behavior stay the same.
+None: typed output changes only in the three accepted byte kinds, and no user-facing behavior changes.
 
 ## Done when
 
@@ -130,3 +130,6 @@ changed.
 | scriptc suites (short, fixed tuples, `--target scriptc`) | 11897            | 179     | 13        | 33 / 16 / 4        | 49 / 43 / 21               |
 
 A record can change in more than one way, so the kind columns can add up to more than the changed count.
+
+The scriptc strict lane ran on both sides: every "strict build fails within its pin" line is the same before and
+after, and no pin is raised.
