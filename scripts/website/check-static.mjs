@@ -29,6 +29,9 @@
 // stays green. That happened: the site pinned an @nuxt/image whose sharp had no usable
 // binary in the container.
 //
+// No code sample may carry the `// <example file>` line `nuxt dev` adds for writers: one in the build means a
+// sample was parsed in dev mode (a dev-filled parse cache, once).
+//
 // Usage:  node scripts/website/check-static.mjs [publicDir]
 //         pnpm miondevx website check --static
 // Runs automatically as the last stage of `pnpm miondevx website build` (generate).
@@ -199,6 +202,16 @@ export function imageSources(html) {
     if (srcset) for (const candidate of srcset.split(',')) add(candidate.trim().split(/\s+/)[0] ?? '');
   }
   return [...sources];
+}
+
+/** The dev-only lines naming an example file (`// <exampleDir>/x.ts`) left in a page's code samples.
+ *  Only `nuxt dev` adds them, so one in the build means a sample was parsed in dev mode. */
+export function devPathLines(html, exampleDirs) {
+  const lines = new Set();
+  for (const match of html.matchAll(/>\/\/ ([^<\s]+)\s*</g)) {
+    if (exampleDirs.some((dir) => match[1].startsWith(`${dir}/`))) lines.add(`// ${match[1]}`);
+  }
+  return [...lines];
 }
 
 /** Every picture on the page answers from the artifact. A `/_ipx/` source that 404s
@@ -484,6 +497,8 @@ async function checkSite(base, contentRoot, site) {
     if (page.tables.length) parts.push(`${page.tables.length} bench-table${page.tables.length === 1 ? '' : 's'}`);
     pass(`${page.route}: prerendered${parts.length ? ` with ${parts.join(' + ')}` : ''}`);
     failures += await checkImages(base, page, res.body);
+    const pathLines = devPathLines(res.body, site.examples.exampleDirs);
+    if (pathLines.length > 0) failures += fail(`${page.route}: code samples carry dev-only example paths: ${pathLines.join(', ')}`);
     for (const props of page.tables) {
       if (!props.bench) {
         failures += fail(`${page.route}: a ::bench-table in ${page.source} has no bench="…" prop`);

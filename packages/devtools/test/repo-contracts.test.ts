@@ -1614,6 +1614,31 @@ describe('mion server benchmarks stay wired end to end', () => {
   });
 });
 
+describe('website dev path lines: the static check rejects a sample parsed in dev mode', () => {
+  it('check-static finds the dev-only example path lines in a page, and nothing else', async () => {
+    // @ts-expect-error — a plain .mjs script, no types
+    const {devPathLines} = (await import('../../../scripts/website/check-static.mjs')) as {
+      devPathLines: (html: string, exampleDirs: string[]) => string[];
+    };
+    const dirs = ['packages/private-examples/src'];
+    const html = [
+      // a code-import fence: Shiki keeps the line's newline inside the span
+      '<span class="line"><span class="sHwdD">// packages/private-examples/src/router/a.routes.ts\n</span></span>',
+      // a twoslash card
+      '<span style="color:#6A737D">// packages/private-examples/src/_homepage/home-server.ts</span>',
+      '<span>// packages/private-examples/src/router/a.routes.ts</span>',
+      '<span>// packages/core/src/index.ts</span>',
+      '<span>// a normal comment</span>',
+      '<p>packages/private-examples/src/router/b.ts</p>',
+    ].join('');
+    expect(devPathLines(html, dirs)).toEqual([
+      '// packages/private-examples/src/router/a.routes.ts',
+      '// packages/private-examples/src/_homepage/home-server.ts',
+    ]);
+    expect(devPathLines('<span>// packages/private-examples-x/a.ts</span>', dirs)).toEqual([]);
+  });
+});
+
 // Nuxt Image (/_ipx) needs sharp >= 0.33 (prebuilt optional deps); an older pin fails with HTTP 500 under allowBuilds.
 describe('website pictures: Nuxt Image resolves to a sharp that loads under the allowlist', () => {
   const depsDir = join(REPO_ROOT, 'container/website/_deps');
