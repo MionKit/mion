@@ -190,8 +190,7 @@ type Walker struct {
 	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
 	localVarCounters map[string]int
 	localVarTypes    map[string]string
-	// Code is the assembled function body, the most recent root-level emitted code;
-	// Finalize decides on exit whether it is a noop.
+	// Code is the assembled function body, the latest root-level emit; Finalize decides on exit whether it is a noop.
 	Code string
 	// ContextItems is the ordered set of `const xyz = …;` declarations WrapClosure
 	// emits before the inner function returns.
@@ -1079,8 +1078,7 @@ func addFullStop(code string) string {
 	return code + ";"
 }
 
-// endStatement ends a statement with `;` unless it already ends with one; unlike addFullStop it adds one after `}`.
-// Reads the last byte mion wrote, never a user string; part 5a's "ends with a statement" node field replaces it.
+// endStatement, unlike addFullStop, also adds `;` after `}`; it reads the last byte mion wrote, never a user string.
 func endStatement(code string) string {
 	if strings.HasSuffix(code, ";") {
 		return code
@@ -1088,7 +1086,7 @@ func endStatement(code string) string {
 	return code + ";"
 }
 
-// joinStatements joins the non-empty statements with `;`, adding none after a statement that already ends with one.
+// joinStatements skips empty parts and never writes `;;`.
 func joinStatements(parts ...string) string {
 	var builder strings.Builder
 	pending := ""

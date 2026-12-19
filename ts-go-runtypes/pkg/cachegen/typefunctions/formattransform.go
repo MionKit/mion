@@ -118,7 +118,6 @@ func nodeFormatTransform(rt *reflection.RunType, v string) string {
 	return transformer.EmitFormatTransform(rt.FormatAnnotation, v, nil)
 }
 
-// emitObjectFormat joins the transform statements of each non-function, non-static child property.
 func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	var parts []string
 	for _, child := range objectMembers(rt) {
@@ -185,7 +184,6 @@ func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTupleFormat recurses each tuple member, joining the transforms.
 func emitTupleFormat(rt *reflection.RunType, ctx *EmitContext, _ string) RTCode {
 	var parts []string
 	for _, child := range rt.Children {
@@ -243,8 +241,7 @@ func indexedElement(v, iVar string, ctx *EmitContext) string {
 	return v + "[" + iVar + "]" + ctx.walker.tsAnn("!")
 }
 
-// Finalize collapses an identity body to `return v` + isNoop, so the renderer emits the short-form noop init
-// line whose JS-side identity fn is `(v) => v`.
+// Finalize's isNoop makes the renderer emit the short-form noop init line, whose JS-side identity fn is `(v) => v`.
 func (FormatTransformEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {
 		return "return v", true
