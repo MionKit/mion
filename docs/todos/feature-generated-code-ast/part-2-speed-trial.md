@@ -144,6 +144,10 @@ interleaved, and quotes only its own numbers.
   turn context functions and references into nodes.
 - **The part 1 comparison tool is local only:** no CI lane, no PR label. This PR runs it after its final rebase
   and pastes its summary in the PR description.
+- **The report shows two numbers side by side, and the owner judges the net** (owner's decision, 2026-12-19):
+  what the tree costs now, and what the text passes the tree removes later cost today. Phase A cannot be faster
+  than concatenation; the tree pays for itself by deleting cleanup and read-back passes in parts 0 to 8. Section
+  "What the tree removes later" below says what is measured and how.
 
 ### Options rejected
 
@@ -293,6 +297,51 @@ return RTCode{Type: CodeRB, Node: glue(func() string {
      construction).
   6. Where any loss lands, from a head CPU profile (node allocation, closures, garbage collection).
 
+  These six are side 1, "what the tree costs now". Side 2 follows; the report puts them in one table and the
+  owner judges the net. No threshold is set (settled above).
+
+### What the tree removes later (side 2 of the report)
+
+Each pass below reads or patches mion's own generated text and goes once the tree carries the fact (umbrella
+phases B and C). Its cost is measured on the base side only (the PR's first commit, which is main plus the harness),
+from the same runs as side 1, so the two sides share machine and inputs:
+
+| Pass | Goes in | Where it runs |
+| --- | --- | --- |
+| Parse path pass: `resolveParsePaths`, `collectBindings` and its regexes, `passPathReads` | 5b | every render |
+| Live context items: `orderedItems.liveIn` | 5c | every render |
+| Type import scans: `TypeRefsIn`, `WireTypeRefsIn`, `ClassHandlerRefsIn`, `ClassDataRefsIn`, the scan in `addTypeModules` | 5c | emit mode `ts` |
+| Run-types import word scan: `withTypedHeader` | 5e | emit mode `ts` |
+| Import path regexes (`relimports.go`: `relativizeTypeSources`, `relativizeModuleImports`, `relativizeUserImports`) | 5f | written modules |
+| Part 0's statement join helper (the `;` check on the left statement) | 5a | joins in the squeezed families |
+| `tsannotate.EmittedFunction` (re-parses mion's own factory) | 8 | emit mode `ts` |
+
+How each is measured:
+
+- **Profile share.** From the base CPU profiles already taken for side 1: `BenchmarkRender/all` (`-cpuprofile`
+  on the base test binary, `-benchtime=3s`) and the suite build's `--pprof-cpu` runs in emit modes `code` and `ts`.
+  Per pass: `go tool pprof -top -focus='<function regexp>' <binary> <profile>`; the "Showing nodes accounting for
+  X, Y% of total" line is its share. Report seconds and percent per pass and per profile, and the sum.
+- **Per-pass timing**, for the two passes big enough to time apart: the parse path pass and
+  `tsannotate.EmittedFunction`. Converted to ms per `BenchmarkRender/all` op and ms per suite build from the
+  profile share times the measured wall time of the same run (no timer code added to the passes).
+- **Part 0's join helper** is too small and too inlined to show in a profile. Report its call count per suite build
+  (a one-off counter in a scratch build, not committed) and say it is below profile resolution if so.
+- The type import scans, `withTypedHeader` and `tsannotate.EmittedFunction` run only in emit mode `ts`; the
+  import path regexes run when modules are written. So `BenchmarkRender/all` (default emit mode, dump only) shows
+  the parse path pass and `liveIn`; the suite builds show all of them.
+
+Rough shares on main (b812f88, same caveats as the numbers above; the build session re-measures):
+
+- `BenchmarkRender/all`: parse path pass about 55%, `liveIn` about 0.7%.
+- Suite build, emit mode `code` (27.6 s): parse path pass about 0.75% (plus `passPathReads` 0.08%), `liveIn`
+  about 0.1%, import path regexes about 0.3%.
+- Suite build, emit mode `ts` (65.8 s): `tsannotate.EmittedFunction` about 1.2%, `withTypedHeader` about 1.1%,
+  parse path pass about 0.4%, `addTypeModules` about 0.2%, import path regexes about 0.15%. The `*RefsIn`
+  scanners did not show alone at the profile's resolution.
+- Against that, all families' emitting (`compileNode`) is about 1.2% to 1.7% of a suite build: the passes the tree
+  removes cost about as much as, or more than, the emitting the tree wraps.
+
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. The harness: `BenchmarkRender/validate` and the corrected comment. The measurement base.
@@ -306,8 +355,8 @@ return RTCode{Type: CodeRB, Node: glue(func() string {
 
 ### On go
 
-- Add a "Findings: the speed trial (part 2)" section to the umbrella `feature.md` with the six results above, the
-  machine, the date, the commands, and the owner's go with its date; tick part 2 `done (#PR)`; this todo moves to
+- Add a "Findings: the speed trial (part 2)" section to the umbrella `feature.md` with both sides of the report (the six
+  side 1 results and the side 2 table), the machine, the date, the commands, and the owner's go with its date; tick part 2 `done (#PR)`; this todo moves to
   `docs/done/feature-generated-code-ast/` with `final-size`. Merge. The coordinator then plans 3a to 3j and 4.
 
 ### On no-go
@@ -382,7 +431,7 @@ None new: output is byte-identical, and the comparison tool is the oracle. The e
   tree check runs on every node-mode `Compile` in the package tests and was seen failing on a broken child list.
 - `BenchmarkRender/validate` exists and its comment says what it measures.
 - The PR description holds the full measurement (protocol, machine, benchstat tables, suite build table, the
-  full-migration estimate, where the loss lands), and the owner answered go or no-go on those numbers.
+  full-migration estimate, where the loss lands, and the side 2 table of what the text passes cost today), and the owner answered go or no-go on those numbers.
 - On go: the umbrella holds the findings and the go, part 2 is ticked, this todo is in `docs/done/`, merged.
   On no-go: the harness and the umbrella update merged in their own PR, the trial PR closed.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
