@@ -556,11 +556,9 @@ export class ResolverClient extends ResolverClientBase {
   private respawnsLeft = 3;
   // Set by the child's own fatal(): deterministic, so reported, never respawned.
   private fatalExit: string | undefined;
-  // A generate ran on this session. A type spelled both named and anonymous keeps the spelling its session met
-  // first, so a respawned child replays the generate before anything else or it names (and emits) differently.
+  // A respawned child replays the generate first: a two-spelling type takes the name its session met first.
   private generated = false;
-  // A dev-server child respawned by setSources replays only once that overlay is in, or the generate prunes
-  // the modules only overlay files (a Vue SFC script) need.
+  // Replay after the setSources overlay lands, or the generate prunes modules only overlay files (a Vue SFC) need.
   private replayAfterSources = false;
 
   constructor(
@@ -618,8 +616,7 @@ export class ResolverClient extends ResolverClientBase {
     super.close();
   }
 
-  // One-shot lanes rebuild the same Program from tsconfig or the replayed handshake, plus the replayed generate,
-  // so a fresh child is identical.
+  // One-shot lanes respawn identical: same Program from tsconfig or the replayed handshake, plus the replayed generate.
   private spawnChild(nextOp?: string): void {
     this.clearIdleTimer();
     const args = buildResolverArgs(this.cwd, this.tsconfigPath, this.opts);
@@ -653,7 +650,7 @@ export class ResolverClient extends ResolverClientBase {
       // Go blocks on this handshake before building its Program, so queued requests land after it on the wire.
       transport.writeUnframed(JSON.stringify({sources: this.opts.inlineSources}) + '\n');
     }
-    // Queued first, so the request that triggered the respawn (nextOp) lands after it; its answer was already reported.
+    // Queued first, so the request that woke the child (nextOp) lands after it; the original generate's answer was reported.
     this.replayAfterSources = this.generated && nextOp === 'setSources';
     if (this.generated && nextOp !== 'generate' && nextOp !== 'setSources') this.queueReplay();
     // 'close', not 'exit': it fires after stdio drains, so the tail already holds the last line.
@@ -707,7 +704,7 @@ export class ResolverClient extends ResolverClientBase {
     }
     try {
       const resp = await this.requestWithRespawn(req);
-      // A generate that fails (a Go panic on every run) must not be replayed ahead of every later request.
+      // A failing generate (a Go panic every run) must not be replayed ahead of every later request.
       if (req.op === 'generate') this.generated = !resp.error;
       else if (req.op === 'reset') this.generated = false;
       else if (req.op === 'setSources' && this.replayAfterSources) {

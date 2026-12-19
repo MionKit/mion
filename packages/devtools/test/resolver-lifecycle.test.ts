@@ -246,9 +246,8 @@ async function waitForPidExit(pid: number, timeoutMs = 3000): Promise<boolean> {
   return !isProcessAlive(pid);
 }
 
-// One structure, two spellings: the resolver names it after the spelling its session met first. The whole-program
-// generate meets the anonymous one in anon.ts first; a fresh child asked about named.ts alone meets `Record` first.
-// So a respawned child must replay the generate before the next request, or its answers (and code) differ.
+// A two-spelling type is named after the spelling its session met first: the generate meets anon.ts first,
+// a fresh child asked about named.ts alone meets `Record` first.
 const ANON_STATIC_SRC = `import {getRunTypeId} from '@mionjs/run-types';
 export const anonId = getRunTypeId<{[key: string]: string}>();
 `;
@@ -264,7 +263,6 @@ const tags: Record<string, string> = {};
 export const namedId = getRunTypeId(tags);
 `;
 
-// A disk project holding both spellings, with a client that already ran its generate.
 async function withGeneratedProject(
   anonSrc: string,
   namedSrc: string,
@@ -289,7 +287,6 @@ async function namedSite(client: ResolverClient) {
   return {id: site!.id, typeName: result.runTypes?.find((runType) => runType.id === site!.id)?.typeName};
 }
 
-// The named.ts site before and after an idle eviction of a client that generated.
 async function namesAcrossEviction(anonSrc: string, namedSrc: string) {
   process.env.MION_MAX_DAEMONS = '0';
   process.env.MION_DAEMON_IDLE_MS = '150';
