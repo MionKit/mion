@@ -352,7 +352,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 ### Independent
 
 9. Type modules print their children's names directly, with no placeholder scan. Independent of parts 1–8: may run
-   any time. `complex`. open: `part-9-type-module-names.md`.
+   any time. `complex`, done (#855),
+   [part-9](../../done/feature-generated-code-ast/part-9-type-module-names.md)
 
 ## Out of scope
 
