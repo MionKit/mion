@@ -15,7 +15,16 @@ import os from 'node:os';
 import fs from 'node:fs';
 import {ResolverClient} from '../src/core/resolver-client.ts';
 import runtypesRollup from '../src/runtypes/rollup.ts';
-import {BARE_CWD, BIN, callHook, hasBinary, MARKER_PACKAGE_OVERLAY, writeMarkerPackage} from './helpers/inline.ts';
+import {
+  BARE_CWD,
+  BIN,
+  callHook,
+  createMarkerProject,
+  hasBinary,
+  MARKER_PACKAGE_OVERLAY,
+  waitFor,
+  writeMarkerPackage,
+} from './helpers/inline.ts';
 
 const register = hasBinary() ? it : it.skip;
 
@@ -237,6 +246,65 @@ async function waitForPidExit(pid: number, timeoutMs = 3000): Promise<boolean> {
   return !isProcessAlive(pid);
 }
 
+// One structure, two spellings: the resolver names it after the spelling its session met first. The whole-program
+// generate meets the anonymous one in anon.ts first; a fresh child asked about named.ts alone meets `Record` first.
+// So a respawned child must replay the generate before the next request, or its answers (and code) differ.
+const ANON_STATIC_SRC = `import {getRunTypeId} from '@mionjs/run-types';
+export const anonId = getRunTypeId<{[key: string]: string}>();
+`;
+const NAMED_STATIC_SRC = `import {getRunTypeId} from '@mionjs/run-types';
+export const namedId = getRunTypeId<Record<string, string>>();
+`;
+const ANON_VALUE_SRC = `import {getRunTypeId} from '@mionjs/run-types';
+const tags: {[key: string]: string} = {};
+export const anonId = getRunTypeId(tags);
+`;
+const NAMED_VALUE_SRC = `import {getRunTypeId} from '@mionjs/run-types';
+const tags: Record<string, string> = {};
+export const namedId = getRunTypeId(tags);
+`;
+
+// A disk project holding both spellings, with a client that already ran its generate.
+async function withGeneratedProject(
+  anonSrc: string,
+  namedSrc: string,
+  fn: (client: ResolverClient, dir: string) => Promise<void>
+): Promise<void> {
+  const dir = createMarkerProject('rt-respawn-');
+  fs.writeFileSync(path.join(dir, 'anon.ts'), anonSrc);
+  fs.writeFileSync(path.join(dir, 'named.ts'), namedSrc);
+  const client = new ResolverClient(BIN, dir, path.join(dir, 'tsconfig.json'));
+  try {
+    await client.generate();
+    await fn(client, dir);
+  } finally {
+    client.close();
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+}
+
+async function namedSite(client: ResolverClient) {
+  const result = await client.scanFiles(['named.ts'], {includeRunTypes: true});
+  const [site] = result.sites.filter((entry) => entry.file === 'named.ts');
+  return {id: site!.id, typeName: result.runTypes?.find((runType) => runType.id === site!.id)?.typeName};
+}
+
+// The named.ts site before and after an idle eviction of a client that generated.
+async function namesAcrossEviction(anonSrc: string, namedSrc: string) {
+  process.env.MION_MAX_DAEMONS = '0';
+  process.env.MION_DAEMON_IDLE_MS = '150';
+  let names: {before: Awaited<ReturnType<typeof namedSite>>; after: Awaited<ReturnType<typeof namedSite>>} | undefined;
+  await withGeneratedProject(anonSrc, namedSrc, async (client) => {
+    const before = await namedSite(client);
+    const evictedPid = client.pid!;
+    expect(await waitForPidExit(evictedPid)).toBe(true);
+    const after = await namedSite(client);
+    expect(client.pid).not.toBe(evictedPid);
+    names = {before, after};
+  });
+  return names!;
+}
+
 describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
   let savedMaxDaemons: string | undefined;
   let savedIdleMs: string | undefined;
@@ -385,4 +453,96 @@ describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
       }
     }
   });
+  register(
+    'static getRunTypeId<T>(): an evicted child replays the generate, so a two-spelling type keeps its name',
+    async () => {
+      const {before, after} = await namesAcrossEviction(ANON_STATIC_SRC, NAMED_STATIC_SRC);
+      expect(before.typeName).toBeUndefined();
+      expect(after).toEqual(before);
+    },
+    60_000
+  );
+
+  register(
+    'value-first getRunTypeId(value): an evicted child replays the generate, so a two-spelling type keeps its name',
+    async () => {
+      const {before, after} = await namesAcrossEviction(ANON_VALUE_SRC, NAMED_VALUE_SRC);
+      expect(before.typeName).toBeUndefined();
+      expect(after).toEqual(before);
+      // Both call shapes resolve to the one entry.
+      expect(after.id).toBe((await namesAcrossEviction(ANON_STATIC_SRC, NAMED_STATIC_SRC)).after.id);
+    },
+    60_000
+  );
+
+  register(
+    'a child respawned after a crash replays the generate too',
+    async () => {
+      process.env.MION_DAEMON_IDLE_MS = '0';
+      const originalError = console.error;
+      console.error = () => {};
+      try {
+        await withGeneratedProject(ANON_STATIC_SRC, NAMED_STATIC_SRC, async (client) => {
+          const before = await namedSite(client);
+          const crashedPid = client.pid!;
+          process.kill(crashedPid, 'SIGKILL');
+          expect(await waitForPidExit(crashedPid)).toBe(true);
+          expect(await namedSite(client)).toEqual(before);
+        });
+      } finally {
+        console.error = originalError;
+      }
+    },
+    60_000
+  );
+
+  register(
+    'a respawn woken by a generate, or after a reset, sends no extra generate',
+    async () => {
+      process.env.MION_MAX_DAEMONS = '0';
+      process.env.MION_DAEMON_IDLE_MS = '150';
+      await withGeneratedProject(ANON_STATIC_SRC, NAMED_STATIC_SRC, async (client) => {
+        let pid = client.pid!;
+        expect(await waitForPidExit(pid)).toBe(true);
+        await client.generate();
+        expect(client.wireStats().requests).toBe(1);
+
+        await client.reset();
+        pid = client.pid!;
+        expect(await waitForPidExit(pid)).toBe(true);
+        await client.scanFiles(['named.ts']);
+        expect(client.wireStats().requests).toBe(1);
+      });
+    },
+    60_000
+  );
+
+  register(
+    'a respawn woken by setSources replays the generate over that overlay, not before it',
+    async () => {
+      process.env.MION_MAX_DAEMONS = '0';
+      process.env.MION_DAEMON_IDLE_MS = '150';
+      await withGeneratedProject(ANON_STATIC_SRC, NAMED_STATIC_SRC, async (client, dir) => {
+        const pid = client.pid!;
+        expect(await waitForPidExit(pid)).toBe(true);
+        // Only in the overlay, like a Vue SFC script: a replay run before it would render no module for its type.
+        await client.setSources({
+          'overlay.ts': `import {getRunTypeId} from '@mionjs/run-types';\nexport const id = getRunTypeId<{onlyInOverlay: boolean}>();\n`,
+        });
+        const genDir = path.join(dir, '.mion');
+        const rendersOverlayType = (): boolean =>
+          fs.existsSync(genDir) &&
+          fs
+            .readdirSync(genDir, {recursive: true, withFileTypes: true})
+            .some(
+              (entry) =>
+                entry.isFile() && fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8').includes('onlyInOverlay')
+            );
+        await waitFor(rendersOverlayType, 'the replayed generate to render the overlay type', 20_000);
+        // Queued behind the replay, so the child is done writing before the project is removed.
+        await client.scanFiles(['overlay.ts']);
+      });
+    },
+    60_000
+  );
 });

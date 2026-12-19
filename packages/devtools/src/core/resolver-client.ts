@@ -556,6 +556,12 @@ export class ResolverClient extends ResolverClientBase {
   private respawnsLeft = 3;
   // Set by the child's own fatal(): deterministic, so reported, never respawned.
   private fatalExit: string | undefined;
+  // A generate ran on this session. A type spelled both named and anonymous keeps the spelling its session met
+  // first, so a respawned child replays the generate before anything else or it names (and emits) differently.
+  private generated = false;
+  // A dev-server child respawned by setSources replays only once that overlay is in, or the generate prunes
+  // the modules only overlay files (a Vue SFC script) need.
+  private replayAfterSources = false;
 
   constructor(
     private readonly binary: string,
@@ -612,8 +618,9 @@ export class ResolverClient extends ResolverClientBase {
     super.close();
   }
 
-  // One-shot lanes rebuild the same Program from tsconfig or the replayed handshake, so a fresh child is identical.
-  private spawnChild(): void {
+  // One-shot lanes rebuild the same Program from tsconfig or the replayed handshake, plus the replayed generate,
+  // so a fresh child is identical.
+  private spawnChild(nextOp?: string): void {
     this.clearIdleTimer();
     const args = buildResolverArgs(this.cwd, this.tsconfigPath, this.opts);
     // Env var (not CLI arg) isolates concurrent spawns; path forces on, '' forces off, undefined leaves env untouched.
@@ -646,6 +653,9 @@ export class ResolverClient extends ResolverClientBase {
       // Go blocks on this handshake before building its Program, so queued requests land after it on the wire.
       transport.writeUnframed(JSON.stringify({sources: this.opts.inlineSources}) + '\n');
     }
+    // Queued first, so the request that triggered the respawn (nextOp) lands after it; its answer was already reported.
+    this.replayAfterSources = this.generated && nextOp === 'setSources';
+    if (this.generated && nextOp !== 'generate' && nextOp !== 'setSources') this.queueReplay();
     // 'close', not 'exit': it fires after stdio drains, so the tail already holds the last line.
     child.on('close', (code) => {
       const isCurrent = this.child === child;
@@ -690,33 +700,55 @@ export class ResolverClient extends ResolverClientBase {
     if (this.intentionalClose) throw new Error('resolver is closed');
     if (this.fatalExit) throw new Error(this.fatalExit);
     this.clearIdleTimer();
-    if (this.evicted) this.spawnChild();
+    if (this.evicted) this.spawnChild(req.op);
     else if (activeDaemons.has(this)) {
       activeDaemons.delete(this);
       activeDaemons.add(this);
     }
-    const attempt = this.transport;
     try {
-      let resp: Response;
-      try {
-        resp = await attempt.request(req);
-      } catch (error) {
-        // Transport already closed before this write (child died between requests).
-        if (this.fatalExit) throw new Error(this.fatalExit);
-        if (!this.canRespawn()) throw error;
-        this.respawnFor(attempt);
-        return await this.transport.request(req);
-      }
-      if (typeof resp.error === 'string' && isTransportLoss(resp.error) && this.canRespawn()) {
-        this.respawnFor(attempt);
-        return await this.transport.request(req);
+      const resp = await this.requestWithRespawn(req);
+      // A generate that fails (a Go panic on every run) must not be replayed ahead of every later request.
+      if (req.op === 'generate') this.generated = !resp.error;
+      else if (req.op === 'reset') this.generated = false;
+      else if (req.op === 'setSources' && this.replayAfterSources) {
+        this.replayAfterSources = false;
+        this.queueReplay();
       }
       return resp;
     } finally {
-      if (!this.intentionalClose && !this.evicted && this.transport.isIdle()) {
-        this.scheduleIdleTimer();
-      }
+      this.scheduleIdleTimerIfIdle();
     }
+  }
+
+  private async requestWithRespawn(req: Request): Promise<Response> {
+    const attempt = this.transport;
+    let resp: Response;
+    try {
+      resp = await attempt.request(req);
+    } catch (error) {
+      // Transport already closed before this write (child died between requests).
+      if (this.fatalExit) throw new Error(this.fatalExit);
+      if (!this.canRespawn()) throw error;
+      this.respawnFor(attempt, req.op);
+      return await this.transport.request(req);
+    }
+    if (typeof resp.error === 'string' && isTransportLoss(resp.error) && this.canRespawn()) {
+      this.respawnFor(attempt, req.op);
+      return await this.transport.request(req);
+    }
+    return resp;
+  }
+
+  // The replayed generate's answer is dropped: a lost connection surfaces on the request queued behind it.
+  private queueReplay(): void {
+    void this.transport
+      .request({op: 'generate'})
+      .catch(() => undefined)
+      .then(() => this.scheduleIdleTimerIfIdle());
+  }
+
+  private scheduleIdleTimerIfIdle(): void {
+    if (!this.intentionalClose && !this.evicted && this.transport.isIdle()) this.scheduleIdleTimer();
   }
 
   private canRespawn(): boolean {
@@ -726,7 +758,7 @@ export class ResolverClient extends ResolverClientBase {
   // respawnFor replaces the dead child exactly once per loss: concurrent requests that died together all funnel
   // here, and the transport identity check makes every caller after the first reuse the fresh child.
   // Synchronous on purpose: no await between the check and the spawn, so no window for a duplicate respawn.
-  private respawnFor(dead: MessageTransport): void {
+  private respawnFor(dead: MessageTransport, nextOp: string): void {
     if (this.transport !== dead) return;
     this.respawnsLeft -= 1;
     console.error('[@mionjs/devtools] resolver process died unexpectedly — respawned it and retrying the interrupted request.');
@@ -735,7 +767,7 @@ export class ResolverClient extends ResolverClientBase {
     } catch {
       // The child is already gone in the common path.
     }
-    this.spawnChild();
+    this.spawnChild(nextOp);
   }
 }
 
