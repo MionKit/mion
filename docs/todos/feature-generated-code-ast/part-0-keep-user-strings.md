@@ -21,6 +21,12 @@ generated code byte for byte as it is today: only bodies holding a user string w
 No open question: the owner allowed the statement-join helper on 2026-12-19 (Blockers, "Who decides where a `;`
 goes").
 
+## Todo check (2026-12-19)
+
+No change. Range a0d09fb..origin/main (2b61bea): one commit, docs only. The measurements above (b812f88) still
+hold: `git diff b812f88 origin/main` touches only `docs/todos/`. The 11 squeezing `Finalize`s, the test copy and
+`addFullStop` are where this spec says. No earlier part has merged.
+
 ## Problem
 
 Every walker family runs its finished function body through one cleanup before shipping it. The cleanup squeezes
