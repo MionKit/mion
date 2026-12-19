@@ -235,3 +235,29 @@ func TestWalker_LooseFrameTurnsTypedInputOffInsideEmit(t *testing.T) {
 		t.Error("typed input not restored after looseFrame")
 	}
 }
+
+// TestJoinStatements_NoSecondSemicolon: the join writes one `;` between statements, none after one that already ends
+// with `;`, and skips empty parts, so mion's own output never holds `;;`.
+func TestJoinStatements_NoSecondSemicolon(t *testing.T) {
+	cases := []struct {
+		parts []string
+		want  string
+	}{
+		{nil, ""},
+		{[]string{"a", "b"}, "a;b"},
+		{[]string{"a;", "b"}, "a;b"},
+		{[]string{"a}", "b"}, "a};b"},
+		{[]string{"", "a", "", "b", ""}, "a;b"},
+		{[]string{"a;", "b;"}, "a;b;"},
+	}
+	for _, row := range cases {
+		if got := joinStatements(row.parts...); got != row.want {
+			t.Errorf("joinStatements(%q) = %q, want %q", row.parts, got, row.want)
+		}
+	}
+	for code, want := range map[string]string{"": ";", "a": "a;", "a;": "a;", "a}": "a};"} {
+		if got := endStatement(code); got != want {
+			t.Errorf("endStatement(%q) = %q, want %q", code, got, want)
+		}
+	}
+}

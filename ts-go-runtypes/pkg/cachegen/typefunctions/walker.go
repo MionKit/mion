@@ -1088,16 +1088,20 @@ func endStatement(code string) string {
 	return code + ";"
 }
 
-// joinStatements joins statements with `;`, adding none after a statement that already ends with one.
+// joinStatements joins the non-empty statements with `;`, adding none after a statement that already ends with one.
 func joinStatements(parts ...string) string {
-	if len(parts) == 0 {
-		return ""
-	}
 	var builder strings.Builder
-	for _, part := range parts[:len(parts)-1] {
-		builder.WriteString(endStatement(part))
+	pending := ""
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		if pending != "" {
+			builder.WriteString(endStatement(pending))
+		}
+		pending = part
 	}
-	builder.WriteString(parts[len(parts)-1])
+	builder.WriteString(pending)
 	return builder.String()
 }
 
