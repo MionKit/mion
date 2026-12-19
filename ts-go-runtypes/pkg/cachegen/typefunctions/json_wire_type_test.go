@@ -342,6 +342,27 @@ func TestWireTypePrinters_PrintsOrRefusesEachKind(t *testing.T) {
 	}
 }
 
+// A print that fails after naming a module names none: the resolver imports nothing for it.
+func TestWireTypePrinters_FailedPrintNamesNoModule(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	named := &reflection.RunType{ID: "named", Kind: reflection.KindArray, Child: str}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		wireProp("first", "first", "named", false, false),
+		{ID: "second", Kind: reflection.KindPropertySignature, Name: "second", IsSafeName: true,
+			Child: &reflection.RunType{ID: "refused", Kind: reflection.KindIntersection}},
+	}}
+	refTable := map[string]*reflection.RunType{"str": str, "named": named, "root": root}
+	resolve := func(id string) *reflection.RunType { return refTable[id] }
+	for name, text := range map[string]func(*reflection.RunType) (string, []string, error){
+		"clone":   NewCloneWireTypePrinter(resolve, RenderOpts{}, "W_").Text,
+		"compact": NewCompactWireTypePrinter(resolve, RenderOpts{}, "C_").Text,
+	} {
+		if printed, modules, err := text(root); err == nil || printed != "" || modules != nil {
+			t.Errorf("%s: printed %q naming %v, err %v; want an error naming no module", name, printed, modules, err)
+		}
+	}
+}
+
 // An embedded printer would answer a kind the wire never chose, so the wire printer spells all of them.
 func TestWireTypePrinters_EmbedsNothing(t *testing.T) {
 	for _, typ := range []reflect.Type{reflect.TypeOf(CloneWireTypePrinter{}), reflect.TypeOf(CompactWireTypePrinter{})} {
