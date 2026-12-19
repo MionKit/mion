@@ -16,7 +16,6 @@ func wireTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts
 	})
 }
 
-// printedWireText prints rootID through newPrinter over nodes.
 func printedWireText(nodes []*reflection.RunType, rootID string, newPrinter func(func(string) *reflection.RunType) func(*reflection.RunType) (string, []string, error)) (string, error) {
 	refTable := make(map[string]*reflection.RunType, len(nodes))
 	for _, node := range nodes {

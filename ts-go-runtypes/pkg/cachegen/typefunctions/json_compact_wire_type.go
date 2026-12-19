@@ -18,7 +18,7 @@ type CompactWireTypePrinter struct {
 
 var _ typeprint.Printer = (*CompactWireTypePrinter)(nil)
 
-// NewCompactWireTypePrinter reads the same render options as the compact encoder, naming nested modules childPrefix + id.
+// NewCompactWireTypePrinter reads the same render options as the compact encoder.
 func NewCompactWireTypePrinter(resolve func(id string) *reflection.RunType, opts RenderOpts, childPrefix string) *CompactWireTypePrinter {
 	return &CompactWireTypePrinter{resolve: resolve, emit: newWireEmit(resolve, opts), childPrefix: childPrefix}
 }
