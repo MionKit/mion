@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,46 +16,50 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// userStringRow says which root's strings a family's output carries.
-type userStringRow struct {
-	literal, object bool
-	why             string // set when the family shows neither root's strings
+const (
+	userLiteral = "a  b;;c"
+	dateName    = "first  name;;x"
+	bigName     = "big  n;;y"
+	fmtName     = "fmt  s;;z"
+)
+
+var (
+	userPropNames   = []string{dateName, bigName, fmtName}
+	everyUserString = []string{userLiteral, dateName, bigName, fmtName}
+)
+
+// userStringRows lists the user strings each family's output must hold as written.
+var userStringRows = map[string][]string{
+	"validate":                  everyUserString,
+	"validateStrict":            everyUserString,
+	"validateUnionKeys":         everyUserString,
+	"validationErrors":          everyUserString,
+	"validationErrorsStrict":    everyUserString,
+	"validationErrorsUnionKeys": everyUserString,
+	"parseClone":                everyUserString,
+	"parseCloneStrict":          everyUserString,
+	"parseCloneUnionKeys":       everyUserString,
+	"parseMutate":               everyUserString,
+	"parseMutateStrict":         everyUserString,
+	"parseMutateUnionKeys":      everyUserString,
+	"parseCompact":              everyUserString,
+	"parseCompactUnionKeys":     everyUserString,
+	"jsonSchema":                everyUserString,
+	"prepareForJsonMutate":      {bigName},
+	"restoreFromJsonMutate":     {dateName, bigName},
+	"prepareForJsonClone":       userPropNames,
+	"restoreFromJsonClone":      userPropNames,
+	"compactForJson":            userPropNames,
+	"compactFromJson":           userPropNames,
+	"removeUnknownKeys":         userPropNames,
+	"removeUnknownKeysShared":   userPropNames,
+	"removeUnknownKeysRefuse":   userPropNames,
+	"formatTransform":           {fmtName},
+	"classSerializerReg":        nil, // names a registered class only, never a type's strings
 }
 
-var userStringRows = map[string]userStringRow{
-	"validate":                  {literal: true, object: true},
-	"validateStrict":            {literal: true, object: true},
-	"validateUnionKeys":         {literal: true, object: true},
-	"validationErrors":          {literal: true, object: true},
-	"validationErrorsStrict":    {literal: true, object: true},
-	"validationErrorsUnionKeys": {literal: true, object: true},
-	"parseClone":                {literal: true, object: true},
-	"parseCloneStrict":          {literal: true, object: true},
-	"parseCloneUnionKeys":       {literal: true, object: true},
-	"parseMutate":               {literal: true, object: true},
-	"parseMutateStrict":         {literal: true, object: true},
-	"parseMutateUnionKeys":      {literal: true, object: true},
-	"parseCompact":              {literal: true, object: true},
-	"parseCompactUnionKeys":     {literal: true, object: true},
-	"prepareForJsonMutate":      {object: true},
-	"prepareForJsonClone":       {object: true},
-	"restoreFromJsonMutate":     {object: true},
-	"restoreFromJsonClone":      {object: true},
-	"compactForJson":            {object: true},
-	"compactFromJson":           {object: true},
-	"removeUnknownKeys":         {object: true},
-	"removeUnknownKeysShared":   {object: true},
-	"removeUnknownKeysRefuse":   {object: true},
-	"formatTransform":           {object: true},
-	"jsonSchema":                {literal: true, object: true},
-	"classSerializerReg":        {why: "names a registered class only, never a type's strings"},
-}
-
-const userLiteral = "a  b;;c"
-
-var userPropNames = []string{"first  name;;x", "big  n;;y", "fmt  s;;z"}
-
-func userStringDumps() map[string]protocol.Dump {
+// userStringDumps is a literal root and an object root whose props hold a Date, a bigint and a lowercased string.
+func userStringDumps() []protocol.Dump {
 	fmtString := &reflection.RunType{ID: "us_fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{
 		Name: "stringFormat", Params: map[string]any{"transform": map[string]any{"lowercase": true}}}}
 	children := []*reflection.RunType{
@@ -70,38 +75,16 @@ func userStringDumps() map[string]protocol.Dump {
 		props = append(props, makeRef(id))
 	}
 	nodes = append(nodes, &reflection.RunType{ID: "us_obj", Kind: reflection.KindObjectLiteral, Children: props})
-	return map[string]protocol.Dump{
-		"literal": {RunTypes: []*reflection.RunType{{ID: "us_lit", Kind: reflection.KindLiteral, Literal: userLiteral}}},
-		"object":  {RunTypes: nodes},
+	return []protocol.Dump{
+		{RunTypes: []*reflection.RunType{{ID: "us_lit", Kind: reflection.KindLiteral, Literal: userLiteral}}},
+		{RunTypes: nodes},
 	}
-}
-
-// squeezed is a user string as the removed cleanup left it: space and `;` runs cut to one.
-func squeezed(value string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(value, "  ", " "), ";;", ";")
 }
 
 // stringLiteralValues reads every entry argument with the TypeScript parser and returns the value of every string literal.
 func stringLiteralValues(t *testing.T, graph entrymodules.Graph) []string {
 	t.Helper()
-	var values []string
-	for _, entry := range graph {
-		for _, arg := range entry.Args {
-			if arg != "" {
-				values = append(values, argStringLiterals(t, arg)...)
-			}
-		}
-	}
-	return values
-}
-
-func argStringLiterals(t *testing.T, arg string) []string {
-	t.Helper()
 	const path = "/user_strings.ts"
-	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: path, Path: tspath.Path(path)}, "("+arg+")", core.ScriptKindTS)
-	if sourceFile == nil || len(sourceFile.Diagnostics()) > 0 {
-		t.Fatalf("entry argument does not parse:\n%s", arg)
-	}
 	var values []string
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
@@ -111,7 +94,18 @@ func argStringLiterals(t *testing.T, arg string) []string {
 		node.ForEachChild(visit)
 		return false
 	}
-	sourceFile.AsNode().ForEachChild(visit)
+	for _, entry := range graph {
+		for _, arg := range entry.Args {
+			if arg == "" {
+				continue
+			}
+			sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: path, Path: tspath.Path(path)}, "("+arg+")", core.ScriptKindTS)
+			if sourceFile == nil || len(sourceFile.Diagnostics()) > 0 {
+				t.Fatalf("entry argument does not parse:\n%s", arg)
+			}
+			sourceFile.AsNode().ForEachChild(visit)
+		}
+	}
 	return values
 }
 
@@ -136,35 +130,26 @@ func TestUserStrings_KeptAsWrittenEveryFamily(t *testing.T) {
 		{"typed", RenderOpts{EmitMode: constants.EmitTS, Profile: target.TypedOutput()}},
 		{"scriptc", RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile(), FixedTuples: true}},
 	}
-	expected := map[string][]string{"literal": {userLiteral}, "object": userPropNames}
+	dumps := userStringDumps()
 	for _, spec := range Families {
-		row := userStringRows[spec.Key]
-		shows := map[string]bool{"literal": row.literal, "object": row.object}
-		for rootName, dump := range userStringDumps() {
-			for _, mode := range modes {
-				values := stringLiteralValues(t, spec.Collect(dump, mode.opts, nil))
-				for _, want := range expected[rootName] {
-					for _, value := range values {
-						if strings.Contains(value, squeezed(want)) {
-							t.Errorf("[%s %s %s] a string literal holds the squeezed %q: %q", spec.Key, rootName, mode.name, squeezed(want), value)
-						}
+		for _, mode := range modes {
+			var values []string
+			for _, dump := range dumps {
+				values = append(values, stringLiteralValues(t, spec.Collect(dump, mode.opts, nil))...)
+			}
+			for _, want := range everyUserString {
+				squeezed := strings.ReplaceAll(strings.ReplaceAll(want, "  ", " "), ";;", ";")
+				found := false
+				for _, value := range values {
+					found = found || strings.Contains(value, want)
+					if strings.Contains(value, squeezed) {
+						t.Errorf("[%s %s] a string literal holds the squeezed %q: %q", spec.Key, mode.name, squeezed, value)
 					}
 				}
-				if shows[rootName] && !holdsAny(values, expected[rootName]) {
-					t.Errorf("[%s %s %s] no string literal holds a %s string as written; literals: %q", spec.Key, rootName, mode.name, rootName, values)
+				if !found && slices.Contains(userStringRows[spec.Key], want) {
+					t.Errorf("[%s %s] no string literal holds %q as written; literals: %q", spec.Key, mode.name, want, values)
 				}
 			}
 		}
 	}
-}
-
-func holdsAny(values, wanted []string) bool {
-	for _, value := range values {
-		for _, want := range wanted {
-			if strings.Contains(value, want) {
-				return true
-			}
-		}
-	}
-	return false
 }
