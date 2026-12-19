@@ -12,6 +12,7 @@ const sections = computed(() => sidebar(navigation?.value))
 <template>
   <UContentNavigation
     highlight
+    variant="link"
     :navigation="sections"
   />
 </template>
