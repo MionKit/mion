@@ -53,7 +53,10 @@ func printWireModule(printer typeprint.Printer, resolve func(id string) *reflect
 	}
 	walk.RootID = node.ID
 	text, err := typeprint.Print(walk, node)
-	return text, walk.Modules(), err
+	if err != nil {
+		return "", nil, err
+	}
+	return text, walk.Modules(), nil
 }
 
 // Reference names a nested module-worthy node by its own module.
