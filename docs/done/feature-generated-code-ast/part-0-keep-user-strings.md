@@ -283,3 +283,6 @@ None: the bug is deterministic and the suite cases pin it in every family and mo
 - JS detector, cold cache (`MION_CACHE_DIR=""`), run-types suites in the default, ts-emit and fixed-tuples configs:
   32,914 distinct rendered texts; 32 bodies the old squeeze would change (28 with a doubled space, 29 with `;;`), all
   from the new test types; none from mion's own code.
+- JS A/B, full `pnpm test`, cold cache, main vs branch: every one of main's 38,711 distinct rendered texts comes out
+  of the branch byte for byte (random mock samples aside). The branch's 56 extra texts all come from the new test
+  types.
