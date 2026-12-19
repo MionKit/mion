@@ -180,7 +180,7 @@ func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v string) R
 	if children.Type == CodeNS || len(members) == 0 {
 		return children
 	}
-	return RTCode{Code: joinStatements(emitAccessorCopy(members, v), children.Code), Type: CodeS}
+	return RTCode{Code: joinStatements(endStatement(emitAccessorCopy(members, v)), children.Code), Type: CodeS}
 }
 
 // emitObjectJsonChildren is shared by prepare and restore; per-property differences live in child emits.
