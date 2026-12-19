@@ -52,3 +52,11 @@ with the bundled lane alone (`cd packages/rpc-client && pnpm exec vitest run -c 
 ## Done when
 
 - `pnpm exec vitest run --project 'client*'` and `pnpm test` pass, the bundled lane alone still passes.
+
+## More evidence (2026-12-19)
+
+- Still fails at b812f88, also inside `test:ci` (its mion-rest batch), so CI can turn red too.
+- Fails beside `client` and beside `type-budget`, passes beside `client-fixed-tuples` or `drizzle-example-app`
+  (each pair run as `pnpm exec vitest run --project client-bundled --project <other>`).
+- Same failure with the old lockfile and Go 1.26.8, and with the newer ones.
+- A second spec for this same failure exists (it saw it beside the devtools core lane): fold both into one fix.
