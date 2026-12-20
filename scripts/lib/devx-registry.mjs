@@ -122,6 +122,21 @@ export const AREAS = {
         ],
       },
       {
+        name: 'output-compare',
+        summary: 'render everything mion generates with the base and the head binary, compare every byte',
+        flags: [
+          ['--base <ref>', 'build the base binary from its merge-base with HEAD (default origin/main)'],
+          ['--quick', 'only run-types code and ts, no warm pass'],
+          ['--variant <program/variant>', 'only this run (repeatable; see --list)'],
+          ['--no-warm', 'skip the warm pass on the disk cache the head run filled'],
+          ['--jobs <n>', 'run at most n compiles at once (default: what memory and cores allow)'],
+          ['--self-check', 'head against head: proves the runs are deterministic'],
+          ['--keep', 'keep the results after SAME (always kept after DIFFERENT)'],
+          ['--list', 'print the runs and stop'],
+        ],
+        build: (args) => !hasFlag(args, '--list'),
+      },
+      {
         name: 'go-shard',
         args: '<i>/<n>',
         summary: 'shard i of n of the Go suite: the slow packages split by test, the rest whole (what CI runs)',
