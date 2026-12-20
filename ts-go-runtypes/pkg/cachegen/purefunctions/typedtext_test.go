@@ -1,6 +1,7 @@
 package purefunctions
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -109,6 +110,210 @@ export const push = registerPureFnFactory(function () {
 		"path: RTValidationErrorPathSegment[], errs: RTValidationError[], box: any",
 		`size: (readonly ["s", "m"])[number], cfg: any`,
 	)
+}
+
+// typeNodeKinds: what the "names nothing" walk does with each kind the node builder can put in a printed type's tree.
+// `walks on` rows hold nothing themselves, `names something` rows ship `any`, `depends` rows read the node.
+var typeNodeKinds = map[ast.Kind]string{
+	ast.KindStringKeyword: "walks on", ast.KindNumberKeyword: "walks on", ast.KindBooleanKeyword: "walks on",
+	ast.KindBigIntKeyword: "walks on", ast.KindSymbolKeyword: "walks on", ast.KindNullKeyword: "walks on",
+	ast.KindUndefinedKeyword: "walks on", ast.KindUnknownKeyword: "walks on", ast.KindNeverKeyword: "walks on",
+	ast.KindObjectKeyword: "walks on", ast.KindVoidKeyword: "walks on", ast.KindTrueKeyword: "walks on",
+	ast.KindFalseKeyword: "walks on", ast.KindReadonlyKeyword: "walks on", ast.KindQuestionToken: "walks on",
+	ast.KindStringLiteral: "walks on", ast.KindLiteralType: "walks on", ast.KindArrayType: "walks on",
+	ast.KindTupleType: "walks on", ast.KindOptionalType: "walks on", ast.KindNamedTupleMember: "walks on",
+	ast.KindUnionType: "walks on", ast.KindIntersectionType: "walks on",
+	ast.KindIndexedAccessType: "walks on", ast.KindTypeLiteral: "walks on", ast.KindPropertySignature: "walks on",
+	ast.KindMethodSignature: "walks on", ast.KindCallSignature: "walks on", ast.KindIndexSignature: "walks on",
+	ast.KindFunctionType: "walks on", ast.KindParameter: "walks on", ast.KindTypeReference: "walks on",
+
+	ast.KindIdentifier:            "depends: a name passes only when it spells a type keyword",
+	ast.KindNumericLiteral:        "depends: passes unless its text holds a letter (an exponent)",
+	ast.KindTypeOperator:          "depends: readonly passes, keyof and unique name something",
+	ast.KindPrefixUnaryExpression: "depends: a minus passes",
+
+	ast.KindAnyKeyword: "names something", ast.KindBigIntLiteral: "names something",
+	ast.KindDotDotDotToken: "names something", ast.KindTypePredicate: "names something",
+	ast.KindConstructorType: "names something", ast.KindTypeQuery: "names something",
+	ast.KindRestType: "names something", ast.KindConditionalType: "names something",
+	ast.KindInferType: "names something", ast.KindMappedType: "names something",
+	ast.KindTemplateLiteralType:     "names something",
+	ast.KindTemplateLiteralTypeSpan: "names something", ast.KindTemplateHead: "names something",
+	ast.KindTemplateTail: "names something", ast.KindImportType: "names something",
+	ast.KindTypeParameter: "names something", ast.KindConstructSignature: "names something",
+	ast.KindGetAccessor: "names something", ast.KindSetAccessor: "names something",
+	ast.KindComputedPropertyName: "names something", ast.KindAssertsKeyword: "names something",
+
+	ast.KindIntrinsicKeyword:              "never built: only an `intrinsic` alias declaration writes it; names something",
+	ast.KindNotEmittedTypeElement:         "never built: elision past the builder's 1,000,000-char cut; names something",
+	ast.KindNoSubstitutionTemplateLiteral: "never built: a string literal type prints as a string literal; names something",
+	ast.KindTemplateMiddle:                "never built here: the sample's template has one span; names something",
+	ast.KindParenthesizedType:             "never built: the printer adds the parentheses itself; walks on",
+	ast.KindQualifiedName:                 "never built: a dotted name comes as one identifier; walks on",
+	ast.KindThisType:                      "never built: with no enclosing declaration `this` prints its type; names something",
+}
+
+// typeNodeKindsSample declares a value of every shape whose tree reaches each row above.
+const typeNodeKindsSample = `
+declare const unique: unique symbol;
+declare class Box { size: number }
+declare namespace Space { interface Inner { a: 1 } }
+declare function generic<T extends string>(value: T): [keyof T, T['length'], T extends (infer U)[] ? U : never, {[K in T]: 1}, ` + "`a${T}b`" + `];
+declare const values: {
+  keywords: [string, number, boolean, bigint, symbol, null, undefined, unknown, never, object, void, any];
+  literals: [true, false, 'str', 1, -1, 1e21, 10n, readonly [1?], [named: 1, ...rest: string[]], string[]];
+  members: { readonly a?: 1; m(): void; (): void; new (): Box; [k: string]: unknown; get g(): number; set s(v: number); [unique]: 1 };
+  types: [Box, typeof Box, new () => Box, (x: unknown) => x is string, (x: unknown) => asserts x, (1 | 2) & {}, ` + "`x${number}`" + `];
+  imported: typeof import('./other.ts');
+  generic: typeof generic;
+  ns: Space.Inner;
+  more: [{a: 1} & Box, (1 | 2)[], [1, ...string[]], { get g(): number; set g(v: string) }];
+};
+`
+
+// TestTypedCode_EveryTypeNodeKindHasARow: the walk answers each kind as its row says; every kind has a row.
+func TestTypedCode_EveryTypeNodeKindHasARow(t *testing.T) {
+	required := []ast.Kind{
+		ast.KindAnyKeyword, ast.KindBigIntKeyword, ast.KindBooleanKeyword, ast.KindIntrinsicKeyword, ast.KindNeverKeyword,
+		ast.KindNumberKeyword, ast.KindObjectKeyword, ast.KindStringKeyword, ast.KindSymbolKeyword, ast.KindUndefinedKeyword,
+		ast.KindUnknownKeyword, ast.KindVoidKeyword, ast.KindNullKeyword, ast.KindTrueKeyword, ast.KindFalseKeyword,
+		ast.KindStringLiteral, ast.KindNumericLiteral, ast.KindBigIntLiteral, ast.KindNoSubstitutionTemplateLiteral,
+		ast.KindPrefixUnaryExpression, ast.KindPropertySignature, ast.KindMethodSignature, ast.KindCallSignature,
+		ast.KindConstructSignature, ast.KindIndexSignature, ast.KindGetAccessor, ast.KindSetAccessor, ast.KindParameter,
+		ast.KindTypeParameter, ast.KindIdentifier, ast.KindQualifiedName, ast.KindComputedPropertyName,
+		ast.KindNotEmittedTypeElement,
+	}
+	for kind := ast.KindFirstTypeNode; kind <= ast.KindLastTypeNode; kind++ {
+		required = append(required, kind)
+	}
+	for _, kind := range required {
+		if _, ok := typeNodeKinds[kind]; !ok {
+			t.Errorf("kind %v has no row in typeNodeKinds: say what the walk does with it", kind)
+		}
+	}
+	prog, typeChecker, _ := overlayProgram(t, map[string]string{"sample.ts": typeNodeKindsSample + "export {};\n", "other.ts": "export const x = 1;\n"})
+	sourceFile := prog.SourceFile(tspath.CombinePaths(prog.Cwd, "sample.ts"))
+	seen := map[ast.Kind]bool{}
+	var walk func(node *ast.Node) bool
+	walk = func(node *ast.Node) bool {
+		seen[node.Kind] = true
+		row, ok := typeNodeKinds[node.Kind]
+		switch {
+		case !ok:
+			t.Errorf("the node builder writes kind %v, which has no row in typeNodeKinds", node.Kind)
+		case strings.HasPrefix(row, "depends"):
+		case typeNodeNamesSomething(node) != strings.HasSuffix(row, "names something"):
+			t.Errorf("kind %v: the walk says names something = %v, its row says %q", node.Kind, typeNodeNamesSomething(node), row)
+		}
+		node.ForEachChild(walk)
+		return false
+	}
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind != ast.KindVariableStatement {
+			continue
+		}
+		for _, declaration := range statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList().Declarations.Nodes {
+			typeNode := typeChecker.TypeToTypeNode(typeChecker.GetTypeAtLocation(declaration.Name()), nil, typeNodeFlags, nil)
+			walk(typeNode)
+		}
+	}
+	for kind, row := range typeNodeKinds {
+		if !seen[kind] && !strings.HasPrefix(row, "never built") {
+			t.Errorf("kind %v has a row but typeNodeKindsSample never reaches it", kind)
+		}
+	}
+}
+
+func TestUnderPrinterCut(t *testing.T) {
+	if !underPrinterCut(strings.Repeat("a", printerCut-1)) || underPrinterCut(strings.Repeat("a", printerCut)) {
+		t.Fatal("a printed type at the printer's cut must answer `any`")
+	}
+}
+
+// typeofRows: what `typeof` of a module-level value ships, the printed type or `any`. Oddities kept on purpose
+// (a later decision may lift them): a keyword-named property or parameter passes, bigint, exponent and template
+// literal types do not, and any identifier property or parameter name counts as a name.
+var typeofRows = []struct{ name, value, want string }{
+	{"readonly tuple of strings", "['a', 'b'] as const", `(readonly ["a", "b"])`},
+	{"empty readonly tuple", "[] as const", "(readonly [])"},
+	{"nested readonly tuple", "[[1]] as const", "(readonly [readonly [1]])"},
+	{"integer literal", "5", "(5)"},
+	{"fraction literal", "0.5", "(0.5)"},
+	{"negative literal", "-3", "(-3)"},
+	{"oddity: exponent literal", "1e21", "any"},
+	{"oddity: small exponent literal", "1e-7", "any"},
+	{"oddity: bigint literal", "10n", "any"},
+	{"identifier property", "{a: 1} as const", "any"},
+	{"method", "{f(): number { return 1; }}", "any"},
+	{"quoted property", "{'a-b': 1} as const", "({ readonly 'a-b': 1; })"},
+	{"numeric property", "{1: 'x'} as const", `({ readonly 1: "x"; })`},
+	{"optional quoted property", "{} as {readonly 'x y'?: 1}", "({ readonly 'x y'?: 1 | undefined; })"},
+	{"oddity: keyword-named property", "{string: 1} as const", "({ readonly string: 1; })"},
+	{"function type, no parameter", "(): void => {}", "(() => void)"},
+	{"named parameter", "(x: number) => x", "any"},
+	{"oddity: keyword-named parameter", "(string: number) => string", "((string: number) => number)"},
+	{"index signature", "{} as {[k: string]: number}", "any"},
+	{"named tuple member", "['a'] as [first: string]", "any"},
+	{"rest element", "[1] as [number, ...string[]]", "any"},
+	{"oddity: template literal type", "'ab' as `a${string}`", "any"},
+	{"oddity: template literal type of a keyword", "'string1' as `string${number}`", "any"},
+	{"enum member", "Color.Red", "any"},
+	{"type alias", "'x' as unknown as Alias", "any"},
+	{"global class", "new Date()", "any"},
+	{"symbol", "Symbol() as symbol", "(symbol)"},
+	{"unique symbol", "Symbol()", "any"},
+	{"string", "'' as string", "(string)"},
+	{"boolean", "true as boolean", "(boolean)"},
+	{"bigint keyword", "0n as bigint", "(bigint)"},
+	{"undefined", "undefined", "(undefined)"},
+	{"null", "null as null", "(null)"},
+	{"object keyword", "{} as object", "(object)"},
+	{"empty type literal", "{} as {}", "({})"},
+	{"unknown", "1 as unknown", "(unknown)"},
+	{"any", "1 as any", "any"},
+	{"quoted string literal", `"it's \"q\""`, `("it's \"q\"")`},
+	{"union and intersection", "1 as 1 | 'a' | (string & {})", `("a" | 1 | (string & {}))`},
+	{"array of keyword", "[] as string[]", "(string[])"},
+	{"keyof", "'a' as unknown as keyof {a: 1}", `("a")`},
+	{"string literal holding three dots", "'a...b' as const", `("a...b")`},
+	{"property name with no ASCII letter", "{é: 1} as const", "any"},
+}
+
+// One row per answer: the walk over the type's tree gives what the printed text used to.
+func TestTypedCode_TypeofOfAModuleValue(t *testing.T) {
+	var values, params strings.Builder
+	values.WriteString("export enum Color { Red }\nexport type Alias = {a: Date};\n")
+	for i, row := range typeofRows {
+		fmt.Fprintf(&values, "export const v%d = %s;\n", i, row.value)
+		fmt.Fprintf(&params, "a%d: typeof v%d, ", i, i)
+	}
+	entry := typedEntry(t, map[string]string{
+		"values.ts": values.String(),
+		"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+import {` + valueNames(len(typeofRows)) + `} from './values.ts';
+export const rows = registerPureFnFactory(function () {
+  return function _rows(` + params.String() + `): number {
+    return 0;
+  };
+});`,
+	}, "rows")
+	for i, row := range typeofRows {
+		if want := fmt.Sprintf("a%d: %s,", i, row.want); !strings.Contains(entry.TypedCode, want) {
+			t.Errorf("%s: typed code lacks %q", row.name, want)
+		}
+	}
+	if t.Failed() {
+		t.Log(entry.TypedCode)
+	}
+}
+
+func valueNames(count int) string {
+	names := make([]string, count)
+	for i := range names {
+		names[i] = "v" + strconv.Itoa(i)
+	}
+	return strings.Join(names, ", ")
 }
 
 // An untyped parameter is `any` unless its context types it, as the author's checker sees it; a required one stays required.
