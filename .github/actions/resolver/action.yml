@@ -47,8 +47,7 @@ runs:
         key: ${{ steps.key.outputs.digest-key }}
 
     # Never `submodules: recursive`: it also pulls typescript-go's TypeScript corpus (~620 MB), which no build reads.
-    # The resolver builds only with the patches applied, tsgolint's then mion's; `git apply`, not `git am`, needs no
-    # committer identity on CI.
+    # The resolver builds only with the patches applied; `git apply`, not `git am`, needs no committer identity on CI.
     # `cd`, not `git -C`: bash expands the patch glob in its own directory, before git ever moves.
     - name: Fetch the tsgolint submodule without the TypeScript corpus, and apply its patches
       id: tsgo

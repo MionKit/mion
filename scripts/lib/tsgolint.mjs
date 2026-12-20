@@ -78,8 +78,7 @@ export function latestReleaseTag() {
 }
 
 // ── shim patches ─────────────────────────────────────────────────────────────
-// The patches CURRENTLY in the tree: tsgolint's sorted 0001..000N, then mion's. tsgolint's ride inside its
-// repo, so a new revision brings its own matched set: always re-read.
+// Always re-read: a new tsgolint revision brings its own matched patch set.
 export function patchFiles() {
   return [...patchesIn(PATCHES), ...patchesIn(MION_PATCHES)];
 }
@@ -96,10 +95,8 @@ function patchesIn(dir) {
 // Applied ⇔ it reverse-applies cleanly (mirrors setup.sh's idempotent probe).
 const isApplied = (patch) => capture('git', ['-C', TSGO, 'apply', '--reverse', '--check', patch]).status === 0;
 
-// One line per patch, `<name>=applied|pending`: the part of the submodule's
-// state the build-id stamp (scripts/core/build.mjs) must see, since the pinned
-// commit alone says nothing about whether the shim is applied to the working
-// tree the binary compiles against. ~30ms for the six patches.
+// The build-id stamp (scripts/core/build.mjs) needs it: the pinned commit says nothing on applied patches.
+// ~30ms for the six patches.
 export function patchState() {
   return patchFiles().map((patch) => `${basename(patch)}=${isApplied(patch) ? 'applied' : 'pending'}`);
 }
