@@ -21,7 +21,8 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built, and every open question is settled with the owner; no step list is fixed
 here on purpose. Planning runs in two waves, the owner's call: parts 0 to 2 are planned and built first, and the rest
-is planned only after the owner's go on the part 2 speed numbers, so a no-go wastes no plan. Part 0 comes first. Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
+is planned only after the owner's go on the part 2 speed numbers, so a no-go wastes no plan. The owner said go on
+2026-12-20, so the second wave can be planned now. Part 0 comes first. Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
 
 ## Intent
 
@@ -169,6 +170,59 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
 - The JSON composite families (`json_composite.go`) read and write their own cached tuple text
   (`tryReadCachedCompositeEntry`); a cached composite stays text, so the tree only covers what is freshly rendered.
 
+### Findings: the speed trial (part 2)
+
+The owner said go on 2026-12-20 (#859). Measured 2026-12-20 on an Intel Xeon @ 2.10 GHz, 4 vCPU, 15 GB, no swap,
+go1.26.8, nothing else running. Sides: base = main plus the harness (`3144b2f`), middle = node type and readers in
+place, node mode off (`f5068db`), head = the PR tip. Middle minus base = transition cost (part 4 removes it); head
+minus middle = node cost.
+
+Commands: each side built once to a scratch dir (`go build ./cmd/mion`, `go test -c ./pkg/compiler/resolver`).
+Go benchmarks: 10 rounds of base, middle, head (`-test.run='^$' -test.bench='^(BenchmarkRender|BenchmarkRenderParallel|BenchmarkScanWithCaches|BenchmarkScan_ColdCache|BenchmarkScan_WarmCache)$' -test.benchmem -test.count=1`),
+compared with `go run golang.org/x/perf/cmd/benchstat@latest base.txt middle.txt head.txt`. Suite builds: cold
+`mion compile --cwd packages/run-types` through a temp tsconfig (`noEmit: false`, scratch outDir, `--gen-dir` in
+scratch), `--emit-mode code` and `ts`, 5 rounds each, under `GODEBUG=gctrace=1` with peak RSS from `getrusage`.
+Profiles: `--pprof-cpu` per side and mode, `-test.cpuprofile` of `BenchmarkRender/all` (`-benchtime=3s`), read with
+`go tool pprof -top -focus=…`.
+
+Side 1, what the tree costs now:
+
+1. Validate render time (`validate-ms/op`): base 0.883, middle 0.926, head 0.989 ms. Head vs base +12.0%
+   (p=0.002). Node cost +6.9% (p=0.007, +0.064 ms); transition +4.8%, not significant (p=0.143).
+2. `BenchmarkRender/all` allocations: +7.1% (+1.32k per op), +1.7% bytes (+62 KB per op). Middle is flat.
+3. Full-migration estimate, node cost only, upper side: `compileNode` is 12.6% of the base render profile, 2.1%
+   under the validate emitter (ratio 6.1), so about +0.39 ms per op, +2.0% of `BenchmarkRender/all`, and about
+   +0.11% (`code`) / +0.07% (`ts`) of a suite build's CPU.
+4. Suite build wall time, medians base / middle / head: `code` 13.97 / 13.94 / 13.87 s, `ts` 39.97 / 39.64 / 39.71 s.
+5. The other Go benchmarks: time per op flat within noise; the scan controls flat.
+6. Where the loss lands (extra objects per render, head vs middle): builder text writes 38%, child list appends 31%,
+   text nodes 16%, the builder's join closure and slices 13%, `glue` 8%. Node code is 0.23% of the head render
+   profile; garbage collection share flat (27.9% base, 27.3% head).
+7. Peak live heap (`peak-live-B/op`): no significant change (p ≥ 0.089, spread ±21 to 43%). It cannot resolve below
+   about one GC cycle (about 0.3 MB), so flat does not mean memory is fine; item 9 is the tree's own memory.
+8. Suite build peak RSS and max live heap: flat, both modes (`code` about 2.17 GB, `ts` about 6.47 GB peak RSS).
+9. Kept prints per suite build: 2,162 node-mode renders, 0.88 MB kept against 0.33 MB of final bodies (2.6×); text
+   mode made the same copies, the tree keeps them until `Compile` ends. Largest single tree: 13.5 KB (147 nodes,
+   depth 5); with 26 families at once, about 0.35 MB. Optimising kept prints would save little memory, but could cut
+   allocations.
+
+Side 2, what the tree lets later parts remove (base profiles, share of all CPU samples):
+
+| Pass | Goes in | `BenchmarkRender/all` | Suite `code` | Suite `ts` |
+| --- | --- | --- | --- | --- |
+| Parse path pass | 5b | 44.7% (≈ 8.7 ms per op) | 0.88% (≈ 0.13 s) | 0.46% (≈ 0.19 s) |
+| `orderedItems.liveIn` | 5c | 1.38% | 0.03% | 0.03% |
+| Type import scans | 5c | n/a | n/a | 0.16% |
+| `withTypedHeader` | 5e | n/a | n/a | 0.90% |
+| Import path regexes | 5f | n/a | 0.13% | 0.16% |
+| `tsannotate.EmittedFunction` | 8 | n/a | n/a | 0.82% (≈ 0.34 s) |
+| Part 0's join helper | 5a | below resolution | 2,306 calls per build | 2,306 calls per build |
+| Sum | | 45.9% | 1.04% | 2.53% |
+
+Net: the tree costs about +7% on validate's own render and allocations and nothing a suite build shows; a full
+migration is estimated at about +2% of the render benchmark and +0.1% of a build. The passes it unlocks cost about
+46% of the render benchmark and 1% to 2.5% of a build.
+
 ### Findings: reading generated text back (phase B, part 5)
 
 Every place mion reads its own generated text back, and what replaces it. Paths under
@@ -293,7 +347,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
    owner's call): each PR of parts 2 to 8 runs it after its final rebase. `medium`. done (#858).
 2. Speed trial: the walker and the validate family return `src`-only nodes; measure against main with the
    benchmarks above and the suite build; the owner decides go or no-go on the numbers (a speed loss that is not
-   terrible is a go). `complex`. open: `part-2-speed-trial.md`.
+   terrible is a go). `complex`. done (#859), owner's go 2026-12-20,
+   [part-2](../../done/feature-generated-code-ast/part-2-speed-trial.md). Numbers: the speed trial findings above.
 3. The remaining families return `src`-only nodes, one part each, every one proven byte-identical by the tool. Each
    is `complex` at most (split further if not); the order is set when they are planned:
    - 3a. validation errors. open
