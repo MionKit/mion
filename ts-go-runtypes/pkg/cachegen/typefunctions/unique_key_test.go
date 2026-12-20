@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -286,4 +287,43 @@ func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
 	if key, ok := newUniqueKeyGen(&EmitContext{walker: walker}).key(tuple, "x"); ok {
 		t.Errorf("a rest tuple must keep the pure fn, got key %q", key.expr.Src())
 	}
+}
+
+// TestTypedUniqueItems_KeyNodesInTheValidateTree: the typed check and the object key below it are nodes of validate's
+// tree, reached through listed children only. The tree check cannot see this: a child printed while building and
+// glued as text passes it.
+func TestTypedUniqueItems_KeyNodesInTheValidateTree(t *testing.T) {
+	var roots []*codenode.Node
+	treeCheck := compiledTreeHook
+	compiledTreeHook = func(walker *Walker, root *codenode.Node) {
+		roots = append(roots, root)
+		treeCheck(walker, root)
+	}
+	t.Cleanup(func() { compiledTreeHook = treeCheck })
+	renderUnique(t, "validate", true, uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"),
+		FormatAnnotation: uniqueAnnotation}, itemObjectNodes()...))
+	check := findTreeNode(roots, "new Set(v.map(")
+	if check == nil {
+		t.Fatal("no node of validate's tree prints the typed unique check")
+	}
+	objectKey := findTreeNode([]*codenode.Node{check}, "'{' + ")
+	if objectKey == nil {
+		t.Fatalf("the object key is not a node below the check %q", check.Kept())
+	}
+	fields := objectKey.Children()
+	if len(fields) != 2 || fields[0].Kept() != "String(uk0.id)" || !strings.HasPrefix(fields[1].Kept(), "(uk0.note === undefined") {
+		t.Fatalf("the object key %q must list the id and note keys, got %d children", objectKey.Kept(), len(fields))
+	}
+}
+
+func findTreeNode(roots []*codenode.Node, prefix string) *codenode.Node {
+	for _, root := range roots {
+		nodes, _ := walkTree(root)
+		for _, node := range nodes {
+			if strings.HasPrefix(node.Kept(), prefix) {
+				return node
+			}
+		}
+	}
+	return nil
 }

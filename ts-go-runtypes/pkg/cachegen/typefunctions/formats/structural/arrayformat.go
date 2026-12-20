@@ -9,6 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -39,19 +40,18 @@ func (emitter formattedArrayEmitter) Kind() reflection.ReflectionKind {
 // uniqueItemsCheck is 2020-12 uniqueItems: JSON equality, so 0 and -0 collide, object key order is ignored, array order counts.
 // A per-family pure fn builds the canonicalisation closure ONCE per module; entries unique by construction skip it.
 // A nil ctx (direct emitter tests) gets one IIFE: `for…of` walks an array, Set and Map alike, so no copy per family.
-func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
-	arg := vλl
+func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) *codenode.Node {
+	arg := codenode.Text(vλl)
 	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
 		if check := typed.TypedUniqueItemsCheck(vλl); check != nil {
-			return check.Src()
+			return check
 		}
-		arg = typed.UniqueItemsHelperArg(vλl).Src()
+		arg = typed.UniqueItemsHelperArg(vλl)
 	}
 	if ctx != nil {
-		alias := ctx.UsePureFn(pureFnID)
-		return alias + "(" + arg + ")"
+		return codenode.Wrap(ctx.UsePureFn(pureFnID)+"(", arg, ")")
 	}
-	return "((a) => {const seen = new Set();const refs = new Map();" +
+	return codenode.Text("((a) => {const seen = new Set();const refs = new Map();" +
 		"const nonData = (x) => typeof x === 'function' || typeof x === 'symbol' || x instanceof RegExp || x instanceof Promise || " +
 		"x instanceof ArrayBuffer || ArrayBuffer.isView(x) || Object.prototype.toString.call(x) === '[object SharedArrayBuffer]';" +
 		"const canon = (x) => {" +
@@ -61,7 +61,7 @@ func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
 		"if (x instanceof Date) return canon(x.toJSON());" +
 		"if (x instanceof Map || x instanceof Set) return canon(Array.from(x));" +
 		"return '{' + Object.keys(x).sort().filter((k) => x[k] !== undefined && !nonData(x[k])).map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';};" +
-		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(" + vλl + ")"
+		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(" + vλl + ")")
 }
 
 // lengthConditions is the validate half of the count bounds shared by the three collection families; lenExpr is
@@ -102,32 +102,61 @@ func boundsContradiction(params map[string]any, publicName string) []string {
 	return nil
 }
 
-func arrayConditions(params map[string]any, vλl string, ctx formats.EmitContext) []string {
-	conditions := lengthConditions(params, vλl+".length")
-	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
-		conditions = append(conditions, uniqueItemsCheck(ctx, vλl, purefnids.UniqueArrayItems))
-	}
-	return conditions
-}
-
-func (formattedArrayEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+// collectionValidateCheck is the count bounds, then the uniqueItems check, joined with ` && `.
+func collectionValidateCheck(annotation *reflection.FormatAnnotation, vλl, lenExpr, pureFnID string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
-		return ""
-	}
-	return strings.Join(arrayConditions(annotation.Params, vλl, ctx), " && ")
-}
-
-func (formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
-	if annotation == nil || len(annotation.Params) == 0 {
-		return ""
+		return nil
 	}
 	params := annotation.Params
-	statements := lengthErrorStatements(params, vλl+".length", pathExpr, errorsArr, "array", formattedArrayName)
+	conditions := lengthConditions(params, lenExpr)
+	var check codenode.Builder
+	check.Text(strings.Join(conditions, " && "))
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
-		statements = append(statements,
-			"if (!("+uniqueItemsCheck(ctx, vλl, purefnids.UniqueArrayItems)+")) "+formats.FormatErrCall(pathExpr, errorsArr, "array", formattedArrayName, "uniqueItems", "true"))
+		if len(conditions) > 0 {
+			check.Text(" && ")
+		}
+		check.Node(uniqueItemsCheck(ctx, vλl, pureFnID))
 	}
-	return strings.Join(statements, ";")
+	return check.Done()
+}
+
+// collectionErrorsCheck is the errors twin of collectionValidateCheck, statements joined with `;`.
+func collectionErrorsCheck(annotation *reflection.FormatAnnotation, vλl, lenExpr, pathExpr, errorsArr, expected, fmtName,
+	pureFnID string, ctx formats.EmitContext) *codenode.Node {
+	if annotation == nil || len(annotation.Params) == 0 {
+		return nil
+	}
+	params := annotation.Params
+	statements := lengthErrorStatements(params, lenExpr, pathExpr, errorsArr, expected, fmtName)
+	var check codenode.Builder
+	check.Text(strings.Join(statements, ";"))
+	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
+		if len(statements) > 0 {
+			check.Text(";")
+		}
+		check.Text("if (!(")
+		check.Node(uniqueItemsCheck(ctx, vλl, pureFnID))
+		check.Text(")) ", formats.FormatErrCall(pathExpr, errorsArr, expected, fmtName, "uniqueItems", "true"))
+	}
+	return check.Done()
+}
+
+func (emitter formattedArrayEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+	return emitter.EmitValidateCheckNode(annotation, vλl, ctx).Src()
+}
+
+func (emitter formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+	return emitter.EmitValidationErrorsCheckNode(annotation, vλl, pathExpr, errorsArr, ctx).Src()
+}
+
+func (formattedArrayEmitter) EmitValidateCheckNode(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+	return collectionValidateCheck(annotation, vλl, vλl+".length", purefnids.UniqueArrayItems, ctx)
+}
+
+func (formattedArrayEmitter) EmitValidationErrorsCheckNode(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string,
+	ctx formats.EmitContext) *codenode.Node {
+	return collectionErrorsCheck(annotation, vλl, vλl+".length", pathExpr, errorsArr, "array", formattedArrayName,
+		purefnids.UniqueArrayItems, ctx)
 }
 
 // ValidateParams reports bound contradictions at build time, the AOT twin of the JS-side validateParams.
