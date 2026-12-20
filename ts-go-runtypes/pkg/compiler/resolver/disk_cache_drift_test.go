@@ -1,0 +1,207 @@
+package resolver_test
+
+import (
+	"encoding/json"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+)
+
+const driftImports = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn,
+  createRemoveUnknownKeysFn, getRunTypeId} from '@mionjs/run-types';
+`
+
+// driftUses reaches C inline (array item, union arm, tuple slot, optional) and as a dep (Map value) in every family shape.
+const driftUses = `type C = {k45: string};
+export interface P {c: C[]; d: C | number; e: [C, number]; f: Map<string, C>; g?: C}
+export const isP = createValidateFn<P>();
+export const errP = createGetValidationErrorsFn<P>();
+export const encP = createJsonEncoderFn<P>();
+export const decP = createJsonDecoderFn<P>();
+export const compactP = createJsonEncoderFn<P>(undefined, {strategy: 'compact'});
+export const compactDecP = createJsonDecoderFn<P>(undefined, {strategy: 'compact'});
+export const stripP = createRemoveUnknownKeysFn<P>();
+export const encC = createJsonEncoderFn<C>();
+`
+
+// driftScan builds src and returns its entry modules and diagnostics; an empty cacheDir builds cold.
+func driftScan(t *testing.T, src, cacheDir string, mode constants.EmitMode, hashLength int) (map[string]string, []diagnostics.Diagnostic) {
+	t.Helper()
+	session := setupInlineWith(t, map[string]string{"a.ts": src}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.EmitMode = mode
+		resolverOpts.CacheDir = cacheDir
+		resolverOpts.HashLength = hashLength
+	})
+	response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+	if response.Error != "" {
+		t.Fatalf("scan: %s", response.Error)
+	}
+	return response.EntryModules, response.Diagnostics
+}
+
+// expectWarmEqualsCold builds first into a fresh cache, then second warm and cold: the two must match byte for byte.
+func expectWarmEqualsCold(t *testing.T, first, second string, mode constants.EmitMode, hashLength int) {
+	t.Helper()
+	cacheDir := t.TempDir()
+	driftScan(t, first, cacheDir, mode, hashLength)
+	if cachedEntryCount(t, cacheDir) == 0 {
+		t.Fatalf("the first build persisted no entry, so the second could not read a stale one")
+	}
+	warm, _ := driftScan(t, second, cacheDir, mode, hashLength)
+	cold, _ := driftScan(t, second, "", mode, hashLength)
+	keys := map[string]bool{}
+	for key := range cold {
+		keys[key] = true
+	}
+	for key := range warm {
+		keys[key] = true
+	}
+	for _, key := range slices.Sorted(maps.Keys(keys)) {
+		if warm[key] != cold[key] {
+			t.Errorf("%s: module %s differs between a warm and a cold build\ncold:\n%s\nwarm:\n%s", mode, key, cold[key], warm[key])
+		}
+	}
+}
+
+// The type C is first seen anonymous, so it has no TypeName and inlines; once that site goes, C is named and gets its own entry.
+func expectFirstSightNameDrift(t *testing.T, anonymousSite string) {
+	t.Helper()
+	for _, mode := range []constants.EmitMode{constants.EmitTS, constants.EmitCode} {
+		expectWarmEqualsCold(t, driftImports+anonymousSite+driftUses, driftImports+driftUses, mode, 0)
+	}
+}
+
+func TestDiskCacheDrift_FirstSightTypeName_Static(t *testing.T) {
+	expectFirstSightNameDrift(t, "export const anonymous = getRunTypeId<{k45: string}>();\n")
+}
+
+func TestDiskCacheDrift_FirstSightTypeName_Value(t *testing.T) {
+	expectFirstSightNameDrift(t, "const sample = {k45: 'a'};\nexport const anonymous = getRunTypeId(sample);\n")
+}
+
+// collisionKey finds two `{k<i>: string}` shapes sharing one 2-char id, so the test survives a version bump moving the salt.
+func collisionKey(t *testing.T, site func(i int) string) (owner, victim string) {
+	t.Helper()
+	var src strings.Builder
+	src.WriteString(driftImports)
+	for i := 0; i < 300; i++ {
+		src.WriteString(site(i))
+	}
+	_, diags := driftScan(t, src.String(), "", constants.EmitTS, 2)
+	key := regexp.MustCompile(`^30\{32:"(k\d+)":5\}$`)
+	for _, diag := range diags {
+		if diag.Code != diagnostics.CodeTypeIdCollision || len(diag.Args) < 4 {
+			continue
+		}
+		ownerMatch, victimMatch := key.FindStringSubmatch(diag.Args[1]), key.FindStringSubmatch(diag.Args[3])
+		if ownerMatch != nil && victimMatch != nil {
+			return ownerMatch[1], victimMatch[1]
+		}
+	}
+	t.Fatalf("no two `{k<i>: string}` shapes collided at hash length 2: %v", diags)
+	return "", ""
+}
+
+// A build failing on a hash collision must persist nothing that names the placeholder id, and the next build matches a cold one.
+func expectCollisionLeavesNoTrace(t *testing.T, site func(i int) string) {
+	t.Helper()
+	owner, victim := collisionKey(t, site)
+	ownerIndex, _ := strconv.Atoi(strings.TrimPrefix(owner, "k"))
+	victimIndex, _ := strconv.Atoi(strings.TrimPrefix(victim, "k"))
+	uses := strings.ReplaceAll(driftUses, "k45", victim)
+	colliding := driftImports + site(ownerIndex) + site(victimIndex) + uses
+	clean := driftImports + uses
+
+	cacheDir := t.TempDir()
+	_, diags := driftScan(t, colliding, cacheDir, constants.EmitTS, 2)
+	if !slices.ContainsFunc(diags, func(diag diagnostics.Diagnostic) bool { return diag.Code == diagnostics.CodeTypeIdCollision }) {
+		t.Fatalf("the first build did not collide: %v", diags)
+	}
+	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
+		raw, _ := json.Marshal(entry)
+		if strings.Contains(string(raw), "x_c") {
+			t.Errorf("%s persists a collision placeholder id:\n%s", path, raw)
+		}
+	})
+	expectWarmEqualsCold(t, colliding, clean, constants.EmitTS, 2)
+}
+
+func TestDiskCacheDrift_CollisionPlaceholder_Static(t *testing.T) {
+	expectCollisionLeavesNoTrace(t, func(i int) string {
+		return "export const s" + strconv.Itoa(i) + " = getRunTypeId<{k" + strconv.Itoa(i) + ": string}>();\n"
+	})
+}
+
+func TestDiskCacheDrift_CollisionPlaceholder_Value(t *testing.T) {
+	expectCollisionLeavesNoTrace(t, func(i int) string {
+		index := strconv.Itoa(i)
+		return "const v" + index + " = {k" + index + ": 'a'};\nexport const s" + index + " = getRunTypeId(v" + index + ");\n"
+	})
+}
+
+// Every type name a cached entry spells must be a NodeRef, or a hit could replay a name whose type moved.
+func TestDiskCacheDrift_EveryNamedTypeIsANodeRef(t *testing.T) {
+	cacheDir := t.TempDir()
+	driftScan(t, typedEmitSource, cacheDir, constants.EmitTS, 0)
+	driftScan(t, driftImports+driftUses, cacheDir, constants.EmitTS, 0)
+	checked := 0
+	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
+		hashes := map[string]bool{}
+		for _, ref := range entry.NodeRefs {
+			hashes[ref.Hash] = true
+		}
+		text := typefunctions.TsText(strings.Join(entry.Args, ","))
+		named := append(append(append(append(typefunctions.TypeRefsIn("", nil, text),
+			typefunctions.WireTypeRefsIn(text)...),
+			typefunctions.CompactTypeRefsIn(text)...),
+			typefunctions.ClassHandlerRefsIn(text)...),
+			typefunctions.ClassDataRefsIn(text)...)
+		for _, id := range named {
+			checked++
+			if !hashes[id] {
+				t.Errorf("%s names type %s, which is not among its NodeRefs %v", path, id, entry.NodeRefs)
+			}
+		}
+	})
+	if checked == 0 {
+		t.Fatalf("no cached entry named a type: the check proved nothing")
+	}
+}
+
+func walkCacheEntries(t *testing.T, root string, visit func(path string, entry diskcache.RTEntry)) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, dirEntry fs.DirEntry, err error) error {
+		if err != nil || dirEntry.IsDir() || !strings.HasSuffix(path, ".json") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		var entry diskcache.RTEntry
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		visit(path, entry)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking %s: %v", root, err)
+	}
+}

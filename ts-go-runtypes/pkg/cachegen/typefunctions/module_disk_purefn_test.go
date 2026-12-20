@@ -29,6 +29,7 @@ func TestRenderFnModule_DiskCache_PureFnRefsRoundTrip(t *testing.T) {
 	store := diskcache.New(root, "fp1")
 	lookup := newFakeLookup()
 	lookup.set("obj1", "o:obj")
+	lookup.setEach("pA", "str")
 
 	runTypes, rootID := buildStringPropObjectFixture()
 	refTable := buildRefTable(runTypes)
@@ -84,6 +85,7 @@ func TestRenderFnModule_DiskCache_PureFnRefsSurfaceOnSoftDeps(t *testing.T) {
 	store := diskcache.New(root, "fp1")
 	lookup := newFakeLookup()
 	lookup.set("obj1", "o:obj")
+	lookup.setEach("pA", "str")
 
 	runTypes, rootID := buildStringPropObjectFixture()
 	refTable := buildRefTable(runTypes)
@@ -124,6 +126,7 @@ func TestRenderFnModule_DiskCache_PureFnRefsDriftMisses(t *testing.T) {
 	store := diskcache.New(root, "fp1")
 	lookup := newFakeLookup()
 	lookup.set("obj1", "o:obj")
+	lookup.setEach("pA", "str")
 
 	runTypes, rootID := buildStringPropObjectFixture()
 	refTable := buildRefTable(runTypes)

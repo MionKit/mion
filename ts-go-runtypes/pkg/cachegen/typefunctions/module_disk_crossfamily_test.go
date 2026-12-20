@@ -37,6 +37,7 @@ func seedConflictPropUnionLookup(lookup *fakeLookup) {
 	lookup.set("ob2", "o2:obj")
 	lookup.set("pab", "pa:prop")
 	lookup.set("pad", "pd:prop")
+	lookup.setEach("ipn", "ips", "bin", "str")
 }
 
 // TestRenderFnModule_DiskCache_CrossFamilyRoundTrip: a disk hit keeps the walk's crossFamilyDeps for the conflict-prop union.

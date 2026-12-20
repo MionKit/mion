@@ -96,6 +96,8 @@ type Cache struct {
 	hashCollision *HashCollision
 	// Numbers the placeholder ids minted after a collision so the doomed walk cannot merge the colliding types into one entry.
 	collisionSeq int
+	// placeholders holds every id uniqueDict minted after a collision, so the disk cache never persists one.
+	placeholders map[string]bool
 
 	// `overrideX<T>(pureFn)` table: BASE structural key → family op key → cfn body hash. Threaded into every
 	// id computer so structural ids fold the override suffix; SetOverrides MUST run before any AssignID.
@@ -174,6 +176,7 @@ func (cache *Cache) Clear() {
 	// A fresh dict cannot be holding the old one's collision.
 	cache.hashCollision = nil
 	cache.collisionSeq = 0
+	cache.placeholders = nil
 	cache.foreignComputers = nil
 	cache.inProgress = make(map[string]bool)
 	cache.circularIDs = make(map[string]bool)
@@ -448,6 +451,11 @@ func (cache *Cache) HashForStructural(structural string) string {
 	return cache.byStructural[structural]
 }
 
+// IsPlaceholder reports an id minted after a hash collision instead of a real hash.
+func (cache *Cache) IsPlaceholder(hash string) bool {
+	return cache.placeholders[hash]
+}
+
 // intern records the (structural ↔ id) pair both ways; every site minting a wire id MUST use it, or byID
 // falls out of lockstep with byStructural and an interned wire id stops being recoverable.
 func (cache *Cache) intern(structural, id string) {
@@ -484,7 +492,12 @@ func (cache *Cache) uniqueDict(structural string, length int) string {
 		}
 	}
 	cache.collisionSeq++
-	return "x_c" + strconv.Itoa(cache.collisionSeq) + "_" + hashid.QuickHash(structural, length)
+	placeholder := "x_c" + strconv.Itoa(cache.collisionSeq) + "_" + hashid.QuickHash(structural, length)
+	if cache.placeholders == nil {
+		cache.placeholders = map[string]bool{}
+	}
+	cache.placeholders[placeholder] = true
+	return placeholder
 }
 
 // NodesForIDs returns the canonical entries for ids, in the order supplied, skipping ids missing from the table.
