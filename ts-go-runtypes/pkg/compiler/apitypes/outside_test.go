@@ -160,19 +160,26 @@ export declare class Wallet extends Money { owner: string }
 	assertContains(t, commented.Files["index.d.ts"], "import {Money} from './_outside/geo.js';", "extends Money {")
 }
 
-// TestOutside_AnExtendsImportGoesAfterTheReferenceDirectives: before the next comment, so a directive stays one.
+// TestOutside_AnExtendsImportGoesAfterTheReferenceDirectives: before the next comment or statement doc, so a
+// directive stays one and a doc stays on its declaration.
 func TestOutside_AnExtendsImportGoesAfterTheReferenceDirectives(t *testing.T) {
-	output, input := trimWithGeo(t, `// Server header.
-/// <reference types="node" />
-// Wallet notes.
-import type { Money } from 'geo';
-/** Wallet doc. */
-export declare class Wallet extends Money { owner: string }
-`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Wallet>>;`), nil)
-	assertSelfContained(t, output, input)
-	want := "// Server header.\n/// <reference types=\"node\" />\nimport {Money} from './_outside/geo.js';\n// Wallet notes.\n\n/** Wallet doc. */\nexport declare class Wallet extends Money"
-	if index := output.Files["index.d.ts"]; !strings.HasPrefix(index, want) {
-		t.Errorf("want the import right after the directive:\n%s\ngot:\n%s", want, index)
+	const wallet = "/** Wallet doc. */\nexport declare class Wallet extends Money { owner: string }\n"
+	const imported = "import {Money} from './_outside/geo.js';\n"
+	for name, test := range map[string]struct{ source, want string }{
+		"header comments around": {
+			"// Server header.\n/// <reference types=\"node\" />\n// Wallet notes.\nimport type { Money } from 'geo';\n" + wallet,
+			"// Server header.\n/// <reference types=\"node\" />\n" + imported + "// Wallet notes.\n\n" + wallet,
+		},
+		"JSDoc header above": {
+			"/** API */\n/// <reference types=\"node\" />\n" + wallet + "import type { Money } from 'geo';\n",
+			"/** API */\n/// <reference types=\"node\" />\n" + imported + wallet,
+		},
+	} {
+		output, input := trimWithGeo(t, test.source+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Wallet>>;`), nil)
+		assertSelfContained(t, output, input)
+		if index := output.Files["index.d.ts"]; !strings.HasPrefix(index, test.want) {
+			t.Errorf("%s: want the import right after the directive:\n%s\ngot:\n%s", name, test.want, index)
+		}
 	}
 }
 
