@@ -261,6 +261,8 @@ The Go tests below are the main proof either way.
 - Coordinator C34 (2026-12-20): three `typeof` answers the walk gives differently from the old word scan are
   accepted, each pinned by a row: a string literal type holding `...`, a property name with no ASCII letter, a
   type past the node builder's elision.
+- Coordinator C35 (2026-12-20), after review, overrides the design's parse below: mion never reads its own
+  signature text back. The reader writes the published text itself when it reads the signature.
 
 ## Blockers
 
@@ -475,11 +477,12 @@ Built as designed, stage by stage. Differences and details the design left open:
   `typefunctions/AGENTS.md`, which named the scan, now names the declarations and the match test.
 - Area B, arrow: `tsannotate.IsBareArrowParameter(param)` compares the parameter's start with the arrow's head start.
   Only the `/*(*/ async x => x` shape changed (copier only; `tsannotate` was right on every shape).
-- Area B, C24: `artifactSignature` parses the signature as `type S = <sig>;` and splices the public alias at the
-  left-most identifier of each qualified name. Changed: a string literal type, a template literal's text or a
-  quoted key spelling a private alias and a dot keeps its text. A signature with no import is not parsed and ships
-  as written; one that does not parse ships untyped (never produced: mion writes it from parsed TypeScript). Both
-  have a test.
+- Area B, C24 + C35: the design's parse was built, then replaced after review (C35): it read mion's own text back.
+  `signatureReader` reads each signature a second time with `public` set, writing every type through
+  `TypeAlias(public)` (a type with no public entry keeps its private alias: such a row never ships), and stores it
+  as `TypedPureFn.PublicSig`. `artifactSignature` ships `PublicSig`; a row read back from an artifact has
+  `PublicSig` = `Sig`. Changed: a string literal type, a template literal's text or a quoted key spelling a private
+  alias and a dot keeps its text (`TestSignatureOf_WritesThePublicSignature`).
 - Area B, typeof: the walk (`namesNothing` over `typeNodeNamesSomething`) uses `Checker.TypeToTypeNode` with
   `typeNodeFlags`; the printed text is kept only under `printerCut`. The coverage test lists every kind with its
   answer; the node builder never builds `ParenthesizedType`, `QualifiedName` (a dotted name comes as one
@@ -503,8 +506,8 @@ Built as designed, stage by stage. Differences and details the design left open:
 - No regex, `strings.Contains` or text slice decides "names nothing" or "bare arrow parameter"; the old word scan
   and both text versions of the arrow check are gone, the test-only comparison copy too.
 - `/*(*/ async x => x` in a typed pure fn ships `async (x: any) => x`.
-- `artifactSignature` renames aliases on the parsed type, no `strings.ReplaceAll`; a string literal spelling an alias
-  stays as written (C24).
+- `artifactSignature` ships the public text the reader wrote, no `strings.ReplaceAll` and no parse (C35); a string
+  literal spelling an alias stays as written (C24).
 - The row table and the coverage test pass and were seen failing once on purpose.
 - `go -C ts-go-runtypes test ./pkg/... ./cmd/...` passes; `pnpm run lint` passes; `pnpm test` passes on a
   bootstrapped host.
