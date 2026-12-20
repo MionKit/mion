@@ -8,6 +8,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -59,11 +60,11 @@ type EmitContext interface {
 	NextLocalVar(prefix string) string
 }
 
-// TypedUniqueItems is an OPTIONAL EmitContext capability: the scriptc typed uniqueItems check, or "" to keep the pure fn,
+// TypedUniqueItems is an OPTIONAL EmitContext capability: the scriptc typed uniqueItems check, or nil to keep the pure fn,
 // and the argument that pure fn then takes.
 type TypedUniqueItems interface {
-	TypedUniqueItemsCheck(vλl string) string
-	UniqueItemsHelperArg(vλl string) string
+	TypedUniqueItemsCheck(vλl string) *codenode.Node
+	UniqueItemsHelperArg(vλl string) *codenode.Node
 }
 
 // Emitter is the per-format hook surface; `""` from any emit method means "fall back to the base-kind emit".

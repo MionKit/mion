@@ -42,10 +42,10 @@ func (emitter formattedArrayEmitter) Kind() reflection.ReflectionKind {
 func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
 	arg := vλl
 	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
-		if check := typed.TypedUniqueItemsCheck(vλl); check != "" {
-			return check
+		if check := typed.TypedUniqueItemsCheck(vλl); check != nil {
+			return check.Src()
 		}
-		arg = typed.UniqueItemsHelperArg(vλl)
+		arg = typed.UniqueItemsHelperArg(vλl).Src()
 	}
 	if ctx != nil {
 		alias := ctx.UsePureFn(pureFnID)
