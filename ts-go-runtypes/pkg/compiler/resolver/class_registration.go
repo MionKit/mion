@@ -11,6 +11,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -394,7 +395,7 @@ func (sess *Session) classRegReplacements(sites []protocol.Site) ([]protocol.Rep
 			Start:      registration.CalleeStart,
 			End:        registration.CalleeEnd,
 			Text:       typefunctions.ClassRegisterRef(site.ID),
-			ImportFrom: entrymodules.ImportSpecifier(entrymodules.ClassHandlerDeclKey(site.ID)),
+			ImportFrom: importpath.Module(entrymodules.ClassHandlerDeclKey(site.ID)),
 		})
 	}
 	return replacements, diags

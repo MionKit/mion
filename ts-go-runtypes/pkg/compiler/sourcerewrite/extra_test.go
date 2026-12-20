@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 )
 
 // TestApply_ExtraDiff runs the harder differential cases (testdata/extra/cases.json,
@@ -23,7 +25,7 @@ func TestApply_ExtraDiff(t *testing.T) {
 	for i, tc := range cases {
 		tc := tc
 		t.Run(tc.File+"#"+itoa(i), func(t *testing.T) {
-			gotCode, gotMap := Apply(tc.File, tc.Code, 0, tc.Sites, tc.Replacements)
+			gotCode, gotMap := Apply(tc.File, tc.Code, 0, tc.Sites, tc.Replacements, importpath.Virtual)
 			if gotCode != tc.ExpectedCode {
 				t.Errorf("code mismatch\n got: %q\nwant: %q", gotCode, tc.ExpectedCode)
 			}

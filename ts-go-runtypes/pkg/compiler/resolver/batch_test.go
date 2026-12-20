@@ -45,7 +45,7 @@ export const b = batch([routes.orders.list(1)]);
 // is a quoted `b_<hash>` id (no ImportFrom).
 func batchIdReplacement(reps []protocol.Replacement) (protocol.Replacement, bool) {
 	for _, rep := range reps {
-		if rep.ImportFrom == "" && rep.Start == rep.End && strings.Contains(rep.Text, "'b_") {
+		if rep.ImportFrom.IsZero() && rep.Start == rep.End && strings.Contains(rep.Text, "'b_") {
 			return rep, true
 		}
 	}

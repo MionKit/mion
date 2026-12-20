@@ -46,7 +46,7 @@ func (sess *Session) DeclarationReplacements() []protocol.Replacement {
 	out := sess.apiVersionReplacements(files)
 	_, _, pureFns, _ := sess.extractPureFnsForScan(files)
 	for _, replacement := range pureFns {
-		if replacement.Start == replacement.End && replacement.ImportFrom == "" {
+		if replacement.Start == replacement.End && replacement.ImportFrom.IsZero() {
 			out = append(out, replacement)
 		}
 	}

@@ -17,17 +17,19 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
 // Apply rewrites `source` per sites + replacements, with one deduped import block after prologueEnd (0 = none).
 // It also returns a v3 source map; (source, nil) with no sites AND no replacements. `file` is sources[0].
-func Apply(file, source string, prologueEnd int, sites []protocol.Site, replacements []protocol.Replacement) (string, *protocol.SourceMap) {
+func Apply(file, source string, prologueEnd int, sites []protocol.Site, replacements []protocol.Replacement, spell importpath.Speller) (string, *protocol.SourceMap) {
 	if len(sites) == 0 && len(replacements) == 0 {
 		return source, nil
 	}
-	importByte, importBlock := placeImportBlock(source, prologueEnd, buildImportBlock(sites, replacements))
+	importByte, importBlock := placeImportBlock(source, prologueEnd, buildImportBlock(sites, replacements, spell))
 
 	// Source is edited in UTF-16 units, matching the JS string the EditBuffer indexes.
 	units := utf16.Encode([]rune(source))
@@ -187,14 +189,15 @@ func SiteImports(site protocol.Site) []SiteImport {
 // buildImportBlock renders every entry-module import the rewritten file needs, deduped, as a SINGLE
 // physical line. One clause shape everywhere: a module exports each
 // entry under its binding name, so clauses import it directly (`{__rt_X}`, never renamed), and only
-// the specifier differs. Sorting by specifier, and clauses within, keeps rewrites byte-stable.
-func buildImportBlock(sites []protocol.Site, replacements []protocol.Replacement) string {
-	bySpecifier := make(map[string]map[string]bool)
-	addClause := func(specifier, clause string) {
-		clauses := bySpecifier[specifier]
+// the specifier differs. Sorting by the virtual spelling, and clauses within, keeps rewrites byte-stable
+// whatever spell writes.
+func buildImportBlock(sites []protocol.Site, replacements []protocol.Replacement, spell importpath.Speller) string {
+	byTarget := make(map[importpath.Target]map[string]bool)
+	addClause := func(target importpath.Target, clause string) {
+		clauses := byTarget[target]
 		if clauses == nil {
 			clauses = make(map[string]bool)
-			bySpecifier[specifier] = clauses
+			byTarget[target] = clauses
 		}
 		clauses[clause] = true
 	}
@@ -203,13 +206,11 @@ func buildImportBlock(sites []protocol.Site, replacements []protocol.Replacement
 			continue
 		}
 		for index, fnId := range siteFnIds(site) {
-			basename := siteModuleFor(site, index, fnId)
-			specifier := constants.EntryModulePrefix + basename + constants.EntryModuleSuffix
-			addClause(specifier, entryBinding(site.ID, fnId))
+			addClause(importpath.Module(siteModuleFor(site, index, fnId)), entryBinding(site.ID, fnId))
 		}
 	}
 	for _, rep := range replacements {
-		if rep.ImportFrom == "" {
+		if rep.ImportFrom.IsZero() {
 			continue
 		}
 		if rep.ImportBinding != "" {
@@ -218,22 +219,22 @@ func buildImportBlock(sites []protocol.Site, replacements []protocol.Replacement
 		}
 		addClause(rep.ImportFrom, rep.Text)
 	}
-	if len(bySpecifier) == 0 {
+	if len(byTarget) == 0 {
 		return ""
 	}
-	specifiers := make([]string, 0, len(bySpecifier))
-	for specifier := range bySpecifier {
-		specifiers = append(specifiers, specifier)
+	targets := make([]importpath.Target, 0, len(byTarget))
+	for target := range byTarget {
+		targets = append(targets, target)
 	}
-	sort.Strings(specifiers)
-	statements := make([]string, 0, len(specifiers))
-	for _, specifier := range specifiers {
-		clauses := make([]string, 0, len(bySpecifier[specifier]))
-		for clause := range bySpecifier[specifier] {
+	sort.Slice(targets, func(i, j int) bool { return targets[i].Virtual() < targets[j].Virtual() })
+	statements := make([]string, 0, len(targets))
+	for _, target := range targets {
+		clauses := make([]string, 0, len(byTarget[target]))
+		for clause := range byTarget[target] {
 			clauses = append(clauses, clause)
 		}
 		sort.Strings(clauses)
-		statements = append(statements, "import {"+strings.Join(clauses, ", ")+"} from '"+specifier+"';")
+		statements = append(statements, "import {"+strings.Join(clauses, ", ")+"} from "+jsquote.Single(spell(target))+";")
 	}
 	return strings.Join(statements, " ") + "\n"
 }

@@ -1,11 +1,11 @@
 package purefunctions
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -116,8 +116,8 @@ func TestReplacements_SwapsFactoryArgForBinding(t *testing.T) {
 	if got[0].Text != "__rt_pf$2F$40acme$2Fapp$2Fsrc$2Fpure$2Ffoo" {
 		t.Errorf("Text should be the entry-module binding, got %q", got[0].Text)
 	}
-	if got[0].ImportFrom != "rtmod:/pf/@acme/app/src/pure/foo.js" {
-		t.Errorf("ImportFrom should be the virtual specifier, got %q", got[0].ImportFrom)
+	if got[0].ImportFrom != importpath.Module("pf/@acme/app/src/pure/foo") {
+		t.Errorf("ImportFrom should be the entry module, got %+v", got[0].ImportFrom)
 	}
 }
 

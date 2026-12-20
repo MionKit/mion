@@ -333,7 +333,7 @@ export const double = registerPureFn((n: number): number => n * 2);`,
 	// is a point insertion splicing the id literal (no ImportFrom).
 	factoryRep, idRep := -1, -1
 	for i, rep := range reps {
-		if rep.ImportFrom != "" {
+		if !rep.ImportFrom.IsZero() {
 			factoryRep = i
 		} else if rep.Start == rep.End {
 			idRep = i

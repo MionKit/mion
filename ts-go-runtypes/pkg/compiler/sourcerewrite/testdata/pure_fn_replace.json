@@ -8,7 +8,10 @@
       "start": 41,
       "end": 48,
       "text": "__rt_pf$2F$40acme$2Fapp$2Fa$2Ffoo",
-      "importFrom": "rtmod:/pf/@acme/app/a/foo.js"
+      "importFrom": {
+        "root": "types",
+        "path": "pf/@acme/app/a/foo"
+      }
     }
   ],
   "expectedCode": "import {__rt_pf$2F$40acme$2Fapp$2Fa$2Ffoo} from 'rtmod:/pf/@acme/app/a/foo.js';\nexport const foo = registerPureFnFactory(__rt_pf$2F$40acme$2Fapp$2Fa$2Ffoo);\n",

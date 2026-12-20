@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/metastrip"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
@@ -30,7 +31,7 @@ func stripSourcesWithKinds(t testing.TB, sources map[string]string) (string, map
 	kinds := map[ast.Kind]bool{}
 	withProgram(t, sources, func(prog *program.Program, typeChecker *checker.Checker, sourceFile *ast.SourceFile) {
 		replacements := metastrip.New(prog.TS, typeChecker).Replacements(sourceFile, "main.ts")
-		text, _ = sourcerewrite.Apply("main.ts", sourceFile.Text(), 0, nil, replacements)
+		text, _ = sourcerewrite.Apply("main.ts", sourceFile.Text(), 0, nil, replacements, importpath.Virtual)
 		var walk func(node *ast.Node) bool
 		walk = func(node *ast.Node) bool {
 			kinds[node.Kind] = true

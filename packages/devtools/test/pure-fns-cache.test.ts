@@ -42,7 +42,7 @@ interface Replacement {
   start: number;
   end: number;
   text: string;
-  importFrom?: string;
+  importFrom?: {root: string; path: string};
 }
 
 // evalPureFnEntries evaluates every entry module, picks the pure-fn-kind
@@ -150,7 +150,8 @@ export const foo = registerPureFnFactory(function () {
       expect(fn, 'fn-arg rewrite').toBeTruthy();
       // The module is named after the id, which is a hash.
       expect(fn!.text).toMatch(/^__rt_pf\$2F[A-Za-z0-9_$]+$/);
-      expect(fn!.importFrom).toMatch(/^rtmod:\/pf\/[A-Za-z0-9_$-]+\.js$/);
+      expect(fn!.importFrom?.root).toBe('types');
+      expect(fn!.importFrom?.path).toMatch(/^pf\/[A-Za-z0-9_$-]+$/);
       expect(fn!.end).toBeGreaterThan(fn!.start);
       expect(id, 'id splice').toBeTruthy();
       // The injected id is EXACTLY the id the entry registers under.

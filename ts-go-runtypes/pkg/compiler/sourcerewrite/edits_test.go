@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -54,8 +55,8 @@ func TestComputeEdits_MatchesApply(t *testing.T) {
 				t.Fatalf("unmarshal %s: %v", path, err)
 			}
 
-			wantCode, wantMap := Apply(tc.File, tc.Code, 0, tc.Sites, tc.Replacements)
-			importBlock, importAt, edits := ComputeEdits(tc.Code, 0, tc.Sites, tc.Replacements)
+			wantCode, wantMap := Apply(tc.File, tc.Code, 0, tc.Sites, tc.Replacements, importpath.Virtual)
+			importBlock, importAt, edits := ComputeEdits(tc.Code, 0, tc.Sites, tc.Replacements, importpath.Virtual)
 			gotCode, gotMap := applyComputed(tc.File, tc.Code, importBlock, importAt, edits)
 
 			if gotCode != wantCode {
@@ -87,7 +88,7 @@ func TestComputeEdits_Offsets_UTF16(t *testing.T) {
 	source := "🦄x"
 	byteOfX := len("🦄") // 4
 	sites := []protocol.Site{{File: "u.ts", Pos: byteOfX, ID: "abc"}}
-	_, _, edits := ComputeEdits(source, 0, sites, nil)
+	_, _, edits := ComputeEdits(source, 0, sites, nil, importpath.Virtual)
 	if len(edits) != 1 {
 		t.Fatalf("expected 1 edit, got %d", len(edits))
 	}

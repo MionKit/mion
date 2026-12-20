@@ -155,12 +155,18 @@ export interface Replacement {
   start: number;
   end: number;
   text: string;
-  // The virtual-module specifier the substituted expression needs (`rtmod:/pf/rt/foo.js`);
-  // `text` IS its export name, so the rewrite imports `{<text>}` directly.
-  importFrom?: string;
+  // The module the substituted expression needs; `text` IS its export name, so the rewrite imports `{<text>}` directly.
+  importFrom?: ImportTarget;
   // The export name to import when `text` is not it (a trailing-slot splice padded with `undefined`,
   // the bundled-API lane). Absent means `text` is the binding.
   importBinding?: string;
+}
+
+// ImportTarget mirrors Go importpath.Target: a module by its root under the gen dir (`types`, `rpc`, `api`) and its
+// path below it (`{root: 'types', path: 'pf/rt/foo'}`), spelled for the file it goes into.
+export interface ImportTarget {
+  root: 'types' | 'rpc' | 'api' | 'source' | 'package';
+  path: string;
 }
 
 // PureFnSite mirrors Go protocol.PureFnSite: one generated pure-fn entry, delivered through the

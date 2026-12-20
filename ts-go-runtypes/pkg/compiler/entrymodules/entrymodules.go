@@ -298,11 +298,6 @@ func BindingName(basename string) string {
 	return builder.String()
 }
 
-// ImportSpecifier builds the full virtual-module specifier, `rtmod:/<basename>.js`.
-func ImportSpecifier(basename string) string {
-	return constants.EntryModulePrefix + basename + constants.EntryModuleSuffix
-}
-
 // ClassDataDeclKey is the key, and module basename, of a registered class's data type module (target scriptc).
 func ClassDataDeclKey(typeID string) string {
 	return constants.ClassDataModuleDir + "/" + typeID
