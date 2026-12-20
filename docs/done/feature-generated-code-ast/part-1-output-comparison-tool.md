@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: medium
-status: open
+final-size: medium
+status: done
 created: 2026-12-19
 ---
 
@@ -13,6 +14,8 @@ created: 2026-12-19
 medium: one dev command in the scripts area, a pure-logic helper with unit tests, one testing doc section. No Go
 change, no new binary flag, no CI lane (the owner's call, see Context). Re-judged after the plan review: no base
 result cache, the pool is a plain memory semaphore, so it stays one area with no new abstraction.
+
+Final: medium. As planned: one command, one helper library, one doc section, no Go change.
 
 ## Todo check (2026-12-20, a0d09fb..fdd3530)
 
@@ -281,13 +284,15 @@ PR quotes.
 - `--variant <program/variant>` (repeatable), `--no-warm`: narrow.
 - `--jobs <n>`: cap the pool.
 - `--self-check`: head against head (two head runs), proves determinism.
-- `--keep`: keep head and warm results after SAME (always kept after DIFFERENT).
+- `--keep`: keep the results after SAME (always kept after DIFFERENT).
 - `--list`: print the matrix and stop (no build).
 
 **Cache layout**, all under the repo root's `node_modules/.cache/mion-compare/`: `base-src/` (the extracted base
 Go tree, stable path), `bin/<key>/mion` (base binaries, last three kept), `bin/head/mion` (the head copy),
-`results/base/`, `results/head/`, `results/warm/`, `report.diff`, `lock`. A full run holds about 1.5 GB while it
-runs; after SAME, the results go unless `--keep`.
+`results/base/`, `results/head/`, `results/warm/`, `results/again/` (the second head run of `--self-check`),
+`report.diff`, `lock`. Each run renders in its program's own `node_modules/.cache/mion-compare/` (so `types`
+resolve) and a finished row removes that scratch. A full run holds about 1.5 GB while it runs; after SAME, the
+results go unless `--keep`.
 
 **Timings.** Each run's wall time is printed per side. Under the pool this is not a benchmark; part 2 measures the
 suite build its own way (it may use `--jobs 1` and repeats).
@@ -322,8 +327,8 @@ spawned:
 - The warm pass runs exactly run-types `code` and `ts` and rpc-client `ts`.
 
 One wiring test runs the real command on a Go fixture (`--self-check --variant <fixture>/code --keep`): SAME with a
-file count above zero; then one byte flipped in a kept result is reported DIFFERENT at the right line and column.
-A few seconds.
+file count above zero; then one byte flipped in a kept result is found by the tree compare at the right line and
+column (the test calls the compare directly, not a second command run). A few seconds.
 
 The full run is the integration test: the stage 2 proofs go into the PR body. Not a vitest file: it spawns minutes
 of compiles.
@@ -361,6 +366,11 @@ None: the tool is itself the oracle (base vs head, cold vs warm, `--self-check` 
 - Inputs come from the working tree for both sides: a PR that changes the marker package or test sources is
   compared only on its new inputs.
 - A base that pins another tsgolint commit is refused.
+- The rpc-client compile log is not always the same between two runs of one binary. typescript-go's file loader
+  (`internal/compiler/filesparser.go`, `start()`) does not restart a file's imports when it reaches the file again at
+  a lower depth, so whether `packages/private-test-server/src/csrf.middleware.ts` counts as a library file depends
+  on which import path wins the race. The `config-output-outside-out-dir` warning then lists 2 or 3 refused files.
+  The written files never differ, only the log line. Seen in 3 of 12 plain runs of rpc-client `ts`.
 
 ## Done when
 
@@ -368,7 +378,9 @@ None: the tool is itself the oracle (base vs head, cold vs warm, `--self-check` 
   builds the engine first (never for `--list`).
 - On this part's PR: a full run against `origin/main` prints SAME (no Go change), `--self-check` prints SAME, and a
   planted emitter change was reported in the expected variants with its first-change window. All three outputs are
-  quoted in the PR body.
+  quoted in the PR body. Shipped: `--self-check` and the planted change as planned; the full run found 30 of 32 runs
+  the same and 2 rpc-client logs different, from the typescript-go race in Limits (the written files were the
+  same). The owner decides how that race is handled.
 - The unit tests above pass.
 - The testing doc describes the tool and when a PR runs it.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
