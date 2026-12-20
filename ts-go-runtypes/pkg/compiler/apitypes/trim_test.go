@@ -194,6 +194,14 @@ export declare const routes: { raw: () => void };
 	if kept.Files["kept.d.ts"] != "/** Kept first doc. */\nexport type Kept = { n: number };\n" {
 		t.Errorf("a kept first statement keeps its JSDoc, got %q", kept.Files["kept.d.ts"])
 	}
+	headed, input := trimProject(t, map[string]string{
+		"index.d.ts": "/** API types. */\n/// <reference types=\"node\" />\nexport declare const routes: { raw: () => void };\n" +
+			apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<string>>;`),
+	}, "")
+	if index := headed.Files["index.d.ts"]; !strings.HasPrefix(index, "/** API types. */\n/// <reference types=\"node\" />\n") || strings.Contains(index, "routes") {
+		t.Errorf("a JSDoc header above the directives stays with them, got:\n%s", index)
+	}
+	assertChecks(t, input, headed)
 }
 
 // TestTrim_KeepsATypeSharedThroughAnImport: of one import statement only the binding the API uses stays, and its file.

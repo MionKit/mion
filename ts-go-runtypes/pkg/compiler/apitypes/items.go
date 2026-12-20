@@ -456,8 +456,11 @@ func (file *fileInfo) render() (string, bool) {
 		if text == "" {
 			continue
 		}
-		if file.importsAt < 0 {
-			start := file.statementStart(statement, index == 0)
+		if file.importsAt < 0 && index == 0 {
+			// The header is written as is, so a source position before the first statement is an output one.
+			file.importsAt = file.lineStart(headerEnd(file.source), 0)
+		} else if file.importsAt < 0 {
+			start := statement.Pos()
 			file.importsAt = builder.Len() + file.lineStart(file.contentStart(statement, start), start) - start
 		}
 		if statement.Kind == ast.KindImportDeclaration || statement.Kind == ast.KindExportDeclaration || statement.Kind == ast.KindExportAssignment ||
@@ -480,13 +483,28 @@ func (file *fileInfo) render() (string, bool) {
 	return out, true
 }
 
-// headerEnd is where the file's leading trivia stops: at the first statement's JSDoc, else its first token.
+// headerEnd is where the file's leading trivia stops: at the first statement's JSDoc below the reference
+// directives (a `/**` header above them stays), else its first token.
 func headerEnd(source *ast.SourceFile) int {
 	first := source.Statements.Nodes[0]
-	if docs := parser.GetJSDocCommentRanges(&ast.NodeFactory{}, nil, first, source.Text()); len(docs) > 0 {
-		return docs[0].Pos()
+	after := referencesEnd(source)
+	for _, doc := range parser.GetJSDocCommentRanges(&ast.NodeFactory{}, nil, first, source.Text()) {
+		if doc.Pos() >= after {
+			return doc.Pos()
+		}
 	}
 	return scanner.GetTokenPosOfNode(first, source, false)
+}
+
+// referencesEnd is where the file's last `/// <reference>` directive ends, 0 when it has none.
+func referencesEnd(source *ast.SourceFile) int {
+	end := 0
+	for _, pragma := range source.Pragmas {
+		if pragma.Name == "reference" {
+			end = max(end, pragma.End())
+		}
+	}
+	return end
 }
 
 // statementStart is where a statement's rendered text starts: its leading trivia, which the first one leaves to the header.
@@ -499,12 +517,7 @@ func (file *fileInfo) statementStart(statement *ast.Node, first bool) int {
 
 // commentAfterReferences is the first header comment after the `/// <reference>` directives, -1 when none.
 func (file *fileInfo) commentAfterReferences() int {
-	after := 0
-	for _, pragma := range file.source.Pragmas {
-		if pragma.Name == "reference" {
-			after = max(after, pragma.End())
-		}
-	}
+	after := referencesEnd(file.source)
 	for comment := range scanner.GetLeadingCommentRanges(&ast.NodeFactory{}, file.text, 0) {
 		if comment.Pos() >= after {
 			return comment.Pos()

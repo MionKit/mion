@@ -672,8 +672,7 @@ func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string
 	bindings := map[string]string{}
 	var imports []string
 	var taken map[string]bool
-	keys := typeprint.DeclRefKeys(text)
-	for _, key := range keys {
+	for _, key := range typeprint.DeclRefKeys(text) {
 		if !strings.HasPrefix(key, heritageMark) {
 			continue
 		}
@@ -690,7 +689,7 @@ func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string
 			continue
 		}
 		if taken == nil {
-			taken = trimmer.takenNames(path, keys)
+			taken = trimmer.files[filepath.Join(trimmer.declarationDir, filepath.FromSlash(path))].renderedNames()
 		}
 		head, rest, qualified := strings.Cut(spelling, ".")
 		local := convert.MakeUniqueName(head, func(name string) bool { return taken[name] })
@@ -702,18 +701,6 @@ func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string
 		bindings[specifier+"#"+spelling] = local
 	}
 	return bindings, imports
-}
-
-// takenNames are the names a file binds or reads: its kept identifiers and each bare name a placeholder spells.
-func (trimmer *trimmer) takenNames(path string, keys []string) map[string]bool {
-	taken := trimmer.files[filepath.Join(trimmer.declarationDir, filepath.FromSlash(path))].renderedNames()
-	for _, key := range keys {
-		decl := trimmer.outside.decl(key)
-		if decl != nil && (decl.Kind == convert.DeclUniqueSymbol || decl.Kind == convert.DeclBuiltin && trimmer.builtinSpelling(decl) == decl.Name) {
-			taken[decl.Name] = true
-		}
-	}
-	return taken
 }
 
 // builtinSpelling names a platform class where it is declared: a global by name, an ambient module's through it.
