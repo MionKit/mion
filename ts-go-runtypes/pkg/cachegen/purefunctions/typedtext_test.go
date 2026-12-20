@@ -124,6 +124,20 @@ export const loose = registerPureFnFactory(function () {
 	wantTyped(t, entry, "_loose(value: any, list: string[])", "map((item) => item + value)", "some(item => item.length")
 }
 
+// A bare arrow parameter is parenthesised before its `any`; a `(` in a comment before `async` once hid it.
+func TestTypedCode_BareArrowParameters(t *testing.T) {
+	entry := typedEntry(t, map[string]string{"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+export const arrows = registerPureFnFactory(function () {
+  // @ts-ignore: implicit anys on purpose
+  const all = [x => x, async x => x, (x) => x, async (x) => x, ( /*c*/ x /*)*/ ) => x, /*c*/ x => x, async/*c*/x=>x, /*(*/ async x => x];
+  return function _arrows(i: number) {
+    return all[i];
+  };
+});`}, "arrows")
+	wantTyped(t, entry, "const all = [(x: any) => x, async (x: any) => x, (x: any) => x, async (x: any) => x, (  x: any  ) => x,  (x: any) => x, async (x: any)=>x,  async (x: any) => x];")
+}
+
 // The factory's first parameter is RTUtils by contract; lowered dep ids are branded for getPureFn.
 func TestCreatePureFnTS_TypedFactory(t *testing.T) {
 	entry := typedEntry(t, map[string]string{"a.ts": `

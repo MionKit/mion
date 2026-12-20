@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 	vfspkg "github.com/microsoft/typescript-go/shim/vfs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/tsannotate"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -206,7 +207,7 @@ func (copier *typeCopier) transformParameter(root, param *ast.Node, ranges *[]te
 	if decl.QuestionToken != nil {
 		at = decl.QuestionToken.End()
 	}
-	if isBareArrowParameter(param) {
+	if tsannotate.IsBareArrowParameter(param) {
 		start := scanner.SkipTrivia(ast.GetSourceFileOfNode(param).Text(), param.Pos())
 		*ranges = append(*ranges, textRange{Start: start, End: start, Text: "("}, textRange{Start: at, End: at, Text: ": any)"})
 		return
@@ -237,16 +238,6 @@ func returnedBy(root, fn *ast.Node) bool {
 	}
 	owner := ast.GetContainingFunction(node.Parent)
 	return owner != nil && owner.Body() == root
-}
-
-// isBareArrowParameter is `x => …`, which takes an annotation only once parenthesised.
-func isBareArrowParameter(param *ast.Node) bool {
-	arrow := param.Parent
-	if arrow.Kind != ast.KindArrowFunction {
-		return false
-	}
-	text := ast.GetSourceFileOfNode(param).Text()
-	return !strings.Contains(text[arrow.Pos():param.Pos()], "(") && !strings.Contains(text[param.End():arrow.AsArrowFunction().EqualsGreaterThanToken.Pos()], ")")
 }
 
 // transformTypeQuery keeps `typeof x` for an x the span or the platform declares, else prints x's type when it names
