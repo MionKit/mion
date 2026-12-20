@@ -186,10 +186,15 @@ func TestArtifactSignature_RenamesAliasesOnTheType(t *testing.T) {
 		{"(a: T$a.Opts[], b: T$a.A | T$a.B) => T$a.Ns.Deep", "(a: " + opts + ".Opts[], b: " + opts + ".A | " + opts + ".B) => " + opts + ".Ns.Deep"},
 		{"(a: Map<T$a.Key, `T$a.${T$a.Key}`>) => void", "(a: Map<" + opts + ".Key, `T$a.${" + opts + ".Key}`>) => void"},
 		{"(a: { 'T$a.Opts': T$a.Opts }) => void", "(a: { 'T$a.Opts': " + opts + ".Opts }) => void"},
+		{"(a: T$a.Opts => void", ""},
 	}
-	for _, c := range cases {
-		if sig, _ := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: c.sig, Imports: imports}); sig != c.want {
-			t.Errorf("%s:\n got %s\nwant %s", c.sig, sig, c.want)
+	for _, testCase := range cases {
+		if sig, _ := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: testCase.sig, Imports: imports}); sig != testCase.want {
+			t.Errorf("%s:\n got %s\nwant %s", testCase.sig, sig, testCase.want)
 		}
+	}
+	// With no import there is nothing to rename: the signature ships as written, unparsed.
+	if sig, _ := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: "(a: string => void"}); sig != "(a: string => void" {
+		t.Errorf("no imports: got %q", sig)
 	}
 }
