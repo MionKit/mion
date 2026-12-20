@@ -24,8 +24,8 @@ of parts 1–8: it shares no file with phases A–C (they live in `typefunctions
 `compiler/entrymodules` and `purefunctions`; this part touches `convert`'s declaration printer, `compiler/apitypes` and
 three helpers in `typeprint/helpers.go` none of them use). It runs beside them (coordinator's decision, 2026-12-20:
 part 10 beside the one-at-a-time phase A order, no shared files). Planned in the second wave (the owner's call,
-2026-12-20). Measured on main at 439e8e9; checked again on main at c9f40eb (no commit since touches `convert`, `typeprint`
-or `compiler/apitypes`; every fact below holds).
+2026-12-20). Measured on main at 439e8e9; checked again on main at c9f40eb (no commit since touches `convert`,
+`typeprint` or `compiler/apitypes`; every fact below holds).
 
 Owner's decision (2026-12-20): accept the three api-types output changes of blocker 4 (union arm order by final
 name, no parens around a bare recursive alias, declaration order by first reach) and drop the namespace re-indent of
@@ -87,8 +87,9 @@ name was known at print time; here it is not, which is why these two users were 
   (holes and bodies when walking reached keys, bodies for unique symbols, a project file's text for `extends` keys),
   2 replace passes (project files, home statements). Tests: the typeprint round-trip test, and the convert test helper
   that prints standalone declarations (it spells with `ReplaceDeclRefs`).
-- `api-types` output is not in the output comparison tool's corpus (`pnpm miondevx core output-compare --list`: run-types,
-  rpc-router, rpc-client, Go fixtures). The proof here is the Go suite, the apitypes fuzz lane and a before/after dump.
+- `api-types` output is not in the output comparison tool's corpus (`pnpm miondevx core output-compare --list`:
+  run-types, rpc-router, rpc-client, Go fixtures). The proof here is the Go suite, the apitypes fuzz lane and a
+  before/after dump.
 - Text decisions that see the placeholder today, not the name (the same two part 9 found):
   - union arms sort by text (`schemadoc.SortArms`); a placeholder starts with `\x00`, so a declaration name always
     sorts first, ordered by key.
@@ -218,9 +219,13 @@ The plan above, with these differences:
 - Stages 2 and 3 landed as one commit: the namespace wrapper had no reason to re-indent once statements print on
   demand.
 - The API: `DeclPrinter.Print(node, spell)` returns a `Printed` (text, `Refs`, `Exact`); `Printed.Alias` makes the
-  use alias; `Spell` is the spelling function; `Statement(placed, spell)` prints a home statement; `PlacedDecl` holds
-  only the spelling, name and namespace. A spelled print that reaches a key the first print did not collect returns
-  an internal error.
+  use alias; `Spell` is the spelling function; `Statement(placed, spell)` prints a home statement; `PlacedDecl` drops
+  its statement and keeps the declaration, its spelling, name and namespace; `PlacedDecl.Binding` gives what another
+  file imports, so an `extends` of a namespaced class binds the namespace without reading the spelling back. A
+  spelled print that reaches a key the first print did not collect, a unique symbol included, returns an internal
+  error.
+- No holes list: the layout runs before the project files render, each hole is spelled as it is written, and the
+  `extends` imports are collected as those spellings are made.
 - Finding, fixed with its own test: a class refused while printing its body (a bad format on a member) left the
   declarations collected inside that body naming its key; they shipped as `unknown`, a changed id. A refusal now
   also refuses, recursively, every collected declaration whose `Refs` name the refused key.
@@ -232,7 +237,7 @@ The plan above, with these differences:
   package.
 - No api-types test pins declaration order: the TypeScript union lists an interface or alias before the class, the
   same order placeholder keys sorted in, so no input made the two orders differ. The order is pinned at the convert
-  level (`Refs` in first print use).
+  level: a union of five classes names them in first use, which their keys do not sort into.
 
 Proof: every `Output.Files` of the apitypes Go suite plus the fuzz lane at `MION_FUZZ_SEED=12345`,
 `MION_FUZZ_ITER=60`, dumped on main and on the branch, in the same checkout.
@@ -242,8 +247,9 @@ Proof: every `Output.Files` of the apitypes Go suite plus the fuzz lane at `MION
 | 191    | 130             | 1       | 1         | 0      | 0                         | 0                |
 
 The one change: `typeof brand | typeof Symbol.iterator` became `typeof Symbol.iterator | typeof brand` (29 bytes, one
-line). The branch has one input more, the new `extends` test. The other kinds are pinned by the convert tests only.
-The e2e fixture (`container/pre-publish-e2e/mion-api-types`) needs a registry and containers, so it was not dumped.
+line). The two new `extends` tests are inputs main lacks, left out of the count. The other kinds are pinned by the
+convert tests only. The e2e fixture (`container/pre-publish-e2e/mion-api-types`) needs a registry and containers,
+so it was not dumped.
 
 Time of `go test ./pkg/compiler/apitypes/ -count=1`, alternating, same checkout: main 30.4 / 30.2 / 31.4 s, branch
 29.1 / 30.3 / 31.5 s. The second print costs nothing measurable.
