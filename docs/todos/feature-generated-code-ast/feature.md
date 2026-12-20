@@ -187,8 +187,8 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | `compiler/resolver/relimports.go`: five regexes swap placeholder paths (`rtmod:`, `rtrpc:`, `rtapi:`, `rtsrc:`) for real ones | imports kept as data, the path spelled when the file is written |
 
 Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `withRefs` and `tsannotate.EmittedFunction`.
-Part 9 removes the `typeprint.DeclRef` placeholder from type modules; source conversion and API types still use
-it. Code mion did not write still has to be read, with the TypeScript parser: `tsannotate.Function`, `TypedFunction`
+Part 9 removes the `typeprint.DeclRef` placeholder from type modules; part 10 removes it from source conversion and
+API types. Code mion did not write still has to be read, with the TypeScript parser: `tsannotate.Function`, `TypedFunction`
 and `purefunctions/typedtext.go` stay, except the two text searches below.
 
 More on three of them:
@@ -354,6 +354,11 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 9. Type modules print their children's names directly, with no placeholder scan. Independent of parts 1–8: may run
    any time. `complex`, done (#855),
    [part-9](../../done/feature-generated-code-ast/part-9-type-module-names.md)
+10. Source conversion (`convert`) and API types (`compiler/apitypes/outside.go`) keep each type name as data until
+    the output file is written, then spell it; `typeprint.DeclRef`, `DeclRefKeys` and `ReplaceDeclRefs` go. The final
+    name is picked per output file (import aliases, `MakeUniqueName`), so it is not known at print time: the reason
+    they still use the placeholder after part 9. Independent of parts 1–8; planned in the second wave (the owner's
+    call, 2026-12-20). `complex` at most. open
 
 ## Out of scope
 
