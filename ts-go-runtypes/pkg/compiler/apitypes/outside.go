@@ -746,19 +746,26 @@ func (trimmer *trimmer) builtinSpelling(decl *convert.PrintedDecl) string {
 	return decl.Name
 }
 
-// referenceLines make a client load the same platform types: each reached package's tsconfig `types` entry as written,
+// reference is one `/// <reference kind="value" />` directive.
+type reference struct{ kind, value string }
+
+func (ref reference) line() string {
+	return fmt.Sprintf("/// <reference %s=%q />", ref.kind, ref.value)
+}
+
+// references make a client load the same platform types: each reached package's tsconfig `types` entry as written,
 // and each reached non-ES lib (`dom`); ES libs follow the client's own target.
-func (state *outsideState) referenceLines(typesEntries []string) []string {
-	var lines []string
+func (state *outsideState) references(typesEntries []string) []reference {
+	var refs []reference
 	for _, pkg := range slices.Sorted(maps.Keys(state.environment)) {
-		lines = append(lines, fmt.Sprintf("/// <reference types=%q />", typesEntryFor(pkg, typesEntries)))
+		refs = append(refs, reference{"types", typesEntryFor(pkg, typesEntries)})
 	}
 	for _, lib := range slices.Sorted(maps.Keys(state.libs)) {
 		if !strings.HasPrefix(lib, "es") && !strings.HasPrefix(lib, "decorators") {
-			lines = append(lines, fmt.Sprintf("/// <reference lib=%q />", lib))
+			refs = append(refs, reference{"lib", lib})
 		}
 	}
-	return lines
+	return refs
 }
 
 // typesEntryFor is the tsconfig `types` entry that loads pkg (`vite/client` for vite), else the name pkg loads by.

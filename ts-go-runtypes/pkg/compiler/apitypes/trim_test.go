@@ -621,6 +621,24 @@ func TestTrim_AnAugmentationFileNothingImportsLoadsFromTheEntry(t *testing.T) {
 	assertIDParity(t, input, output)
 }
 
+// TestTrim_ReferencesComeFromTheEntrysDirectives: a directive the entry writes, however spelled, is not repeated;
+// the same text in a comment is no directive, so the reference is still added.
+func TestTrim_ReferencesComeFromTheEntrysDirectives(t *testing.T) {
+	output, input := trimProject(t, map[string]string{
+		"index.d.ts": "/// <reference types='node'/>\nimport type { Box } from './box.ts';\n" +
+			"/** Clients load it with /// <reference path=\"./augment.d.ts\" /> */\n" +
+			apiOf(`get: import("@mionjs/router").PublicRoute<(b: Box, m: import("node:http").IncomingMessage) => Promise<void>>;`),
+		"box.d.ts":     "export interface Box { a: string }\n",
+		"augment.d.ts": "declare module './box.ts' {\n    interface Box { extra: number }\n}\nexport {};\n",
+	}, "")
+	index := output.Files["index.d.ts"]
+	if !strings.HasPrefix(index, "/// <reference path=\"./augment.d.ts\" />\n/// <reference types='node'/>\n") {
+		t.Errorf("want the augmentation referenced once at the top and node not repeated, got:\n%s", index)
+	}
+	assertLacks(t, index, `/// <reference types="node" />`)
+	assertChecks(t, input, output)
+}
+
 // TestTrim_KeepsAGlobalFromAScriptFile: a file with no import or export declares globals, so a client must load it.
 func TestTrim_KeepsAGlobalFromAScriptFile(t *testing.T) {
 	output, input := trimFilesWithGeo(t, map[string]string{

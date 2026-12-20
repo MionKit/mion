@@ -112,17 +112,19 @@ func Trim(input Input) (*Output, error) {
 	if err := trimmer.renderOutside(output.Files); err != nil {
 		return nil, err
 	}
-	lines := trimmer.outside.referenceLines(trimmer.program.TS.Options().Types)
+	refs := trimmer.outside.references(trimmer.program.TS.Options().Types)
 	// A kept augmentation or global only applies once its file loads, and a client loads what the entry reaches.
 	for _, file := range trimmer.sortedFiles() {
 		if file != entry && output.Files[trimmer.relative(file.path)] != "" && (file.keptAugmentation() || !ast.IsExternalModule(file.source)) {
-			lines = append(lines, fmt.Sprintf("/// <reference path=%q />", relativePath(output.Entry, trimmer.relative(file.path))))
+			refs = append(refs, reference{"path", relativePath(output.Entry, trimmer.relative(file.path))})
 		}
 	}
+	present := entry.references()
 	var missing []string
-	for _, line := range lines {
-		if !strings.Contains(output.Files[output.Entry], line) && !slices.Contains(missing, line) {
-			missing = append(missing, line)
+	for _, ref := range refs {
+		if !slices.Contains(present, ref) {
+			present = append(present, ref)
+			missing = append(missing, ref.line())
 		}
 	}
 	if len(missing) > 0 {
@@ -171,6 +173,22 @@ func Check(input Input, output *Output) ([]string, string, error) {
 		return nil, version, err
 	}
 	return movedIDs(output.apiIDs, trimmer.apiMemberIDs(entry, output.ApiExports)), version, nil
+}
+
+// references lists the file's own `/// <reference>` directives.
+func (file *fileInfo) references() []reference {
+	var refs []reference
+	for _, pragma := range file.source.Pragmas {
+		if pragma.Name != "reference" {
+			continue
+		}
+		for _, kind := range []string{"types", "lib", "path"} {
+			if argument, ok := pragma.Args[kind]; ok {
+				refs = append(refs, reference{kind, argument.Value})
+			}
+		}
+	}
+	return refs
 }
 
 // newTrimmer builds a program over the declarations alone, with a tsconfig that extends the project's.
