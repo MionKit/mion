@@ -37,9 +37,9 @@ func TestOnDiskSiblings(t *testing.T) {
 		{"fns/val", "fns/verr", ".js", "./verr.js"},
 		{"fns/val", "t/x", ".ts", "../t/x.ts"},
 	}
-	for _, c := range cases {
-		if got := OnDisk("/app/.mion/types", c.ext)(c.from)(Module(c.dep)); got != c.want {
-			t.Errorf("OnDisk(%q)(%q) = %q, want %q", c.from, c.dep, got, c.want)
+	for _, testCase := range cases {
+		if got := OnDisk("/app/.mion/types", testCase.ext)(testCase.from)(Module(testCase.dep)); got != testCase.want {
+			t.Errorf("OnDisk(%q)(%q) = %q, want %q", testCase.from, testCase.dep, got, testCase.want)
 		}
 	}
 }
@@ -51,13 +51,16 @@ func TestOnDiskTypeSources(t *testing.T) {
 		// A root filepath.Rel cannot relate to an absolute source keeps the absolute path, which TypeScript resolves too.
 		{"", "x", "/app/src/types.ts", "/app/src/types.ts"},
 	}
-	for _, c := range cases {
-		if got := OnDisk(c.rootDir, ".ts")(c.module)(SourceFile(c.source)); got != c.want {
-			t.Errorf("OnDisk(%q)(%q)(%q) = %q, want %q", c.rootDir, c.module, c.source, got, c.want)
+	for _, testCase := range cases {
+		if got := OnDisk(testCase.rootDir, ".ts")(testCase.module)(SourceFile(testCase.source)); got != testCase.want {
+			t.Errorf("OnDisk(%q)(%q)(%q) = %q, want %q", testCase.rootDir, testCase.module, testCase.source, got, testCase.want)
 		}
 	}
-	if got := OnDisk("/app/.mion/types", ".ts")("x")(PackageSpec("@acme/types")); got != "@acme/types" {
-		t.Errorf("package spec = %q", got)
+	// Package, Rpc and Api targets, which no generated module spells as a path, stay as read.
+	for _, target := range []Target{PackageSpec("@acme/types"), RpcFile("b.js"), ApiModule("lane")} {
+		if got := OnDisk("/app/.mion/types", ".ts")("x")(target); got != target.Virtual() {
+			t.Errorf("OnDisk(%+v) = %q, want %q", target, got, target.Virtual())
+		}
 	}
 }
 
@@ -82,9 +85,9 @@ func TestAtFile(t *testing.T) {
 		{"src/user.ts", "/app/.mion", ".js", RpcFile("b.js"), constants.RpcModulePrefix + "b.js"},
 		{"src/user.ts", "/app/.mion", ".js", ApiModule("lane"), constants.ApiModulePrefix + "lane" + constants.EntryModuleSuffix},
 	}
-	for _, c := range cases {
-		if got := AtFile(c.file, c.genDir, c.ext)(c.target); got != c.want {
-			t.Errorf("AtFile(%q, %q)(%+v) = %q, want %q", c.file, c.genDir, c.target, got, c.want)
+	for _, testCase := range cases {
+		if got := AtFile(testCase.file, testCase.genDir, testCase.ext)(testCase.target); got != testCase.want {
+			t.Errorf("AtFile(%q, %q)(%+v) = %q, want %q", testCase.file, testCase.genDir, testCase.target, got, testCase.want)
 		}
 	}
 }
@@ -113,9 +116,9 @@ func TestEnsureDotPrefix(t *testing.T) {
 		{".mion/types/x.js", "./.mion/types/x.js"},
 		{".", "."},
 	}
-	for _, c := range cases {
-		if got := EnsureDotPrefix(c.rel); got != c.want {
-			t.Errorf("EnsureDotPrefix(%q) = %q, want %q", c.rel, got, c.want)
+	for _, testCase := range cases {
+		if got := EnsureDotPrefix(testCase.rel); got != testCase.want {
+			t.Errorf("EnsureDotPrefix(%q) = %q, want %q", testCase.rel, got, testCase.want)
 		}
 	}
 }
