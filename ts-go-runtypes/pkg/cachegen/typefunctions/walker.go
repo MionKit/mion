@@ -567,7 +567,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 // compiledTreeHook: the tree check's view of each node-mode root before the drop; unprinted after an unsupported walk.
 var compiledTreeHook func(w *Walker, root *codenode.Node)
 
-// framePopHook: the frame check's view of each non-empty node-mode frame result; nil in production.
+// framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
 
 // printResult drops the tree once printed, so only the text outlives Compile.
