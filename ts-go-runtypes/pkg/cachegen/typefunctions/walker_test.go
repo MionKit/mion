@@ -272,8 +272,7 @@ func TestJoinStatements_NoSecondSemicolon(t *testing.T) {
 	}
 }
 
-// quotedKeyNodes is the type table the quoted-key test picks its two properties from: shapes that open loops
-// (arrays, Map, Set, Record, tuple, union) and shapes that hoist into a ctx fn.
+// quotedKeyNodes holds shapes that open loops or hoist into a ctx fn, for the quoted-key test's two properties.
 func quotedKeyNodes() []*reflection.RunType {
 	position0, position1 := 0, 1
 	return []*reflection.RunType{
@@ -300,7 +299,7 @@ func quotedKeyNodes() []*reflection.RunType {
 	}
 }
 
-// compileQuotedKeyObject compiles `{a: <first>, '<key>': <second>}` and returns its context items plus its body.
+// compileQuotedKeyObject compiles `{a: <first>, '<key>': <second>}` plus its context lines.
 func compileQuotedKeyObject(spec FamilySpec, first, second, key string, typed bool) string {
 	nodes := quotedKeyNodes()
 	propA := &reflection.RunType{ID: "pa", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef(first)}
@@ -315,7 +314,7 @@ func compileQuotedKeyObject(spec FamilySpec, first, second, key string, typed bo
 	return walker.ContextLines() + "\n" + decl
 }
 
-// sameCodeButKey compares two outputs token by token: only string literals may differ, and only by the key.
+// sameCodeButKey reports whether only string literals differ, and only by the key.
 func sameCodeButKey(got, want, key, neutral string) bool {
 	gotTokens, wantTokens := scanner.NewScanner(), scanner.NewScanner()
 	gotTokens.SetText(got)
@@ -338,9 +337,7 @@ func sameCodeButKey(got, want, key, neutral string) bool {
 	}
 }
 
-// A quoted key that spells a loop variable (`'q-i0'`) was read as a free name of the hoisted ctx fn, so the root
-// passed `i0` where no `i0` exists: `ctxFn1(v,i0)` threw a ReferenceError. Renaming the key must change nothing
-// but the key text, in every family.
+// A quoted key spelling a loop variable (`'q-i0'`) must change only the key text, never add a ctx fn param.
 func TestCtxFnParams_QuotedKeyIsNeverALocal(t *testing.T) {
 	firsts := []string{"arrS", "arrO", "map", "rec", "tup"}
 	seconds := []string{"map", "set", "rec", "o", "arrO", "un", "tup"}
