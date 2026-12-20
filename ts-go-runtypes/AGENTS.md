@@ -51,7 +51,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
   - Bumping the pinned revision = separate intentional commit on the submodule pointer.
   - Change seems required → STOP, surface it. [Patching tsgolint](../SETUP.md#patching-tsgolints-typescript-go).
 - [compiler/](pkg/compiler/): source transformers (program, marker, builders, comptimeargs, resolver,
-  sourcerewrite, entrymodules, batchcompile).
+  sourcerewrite, entrymodules, importpath, batchcompile).
 - [cachegen/](pkg/cachegen/): cache generation (runtype, typefunctions, purefunctions, purefnindex, purefnids,
   operations, diskcache, hashid).
 - [cli/](pkg/cli/): the `mion` command line (verbs, flags, the tsconfig plugin reader), `cli.Main`.
