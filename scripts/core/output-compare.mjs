@@ -1,7 +1,7 @@
 // `core output-compare`: render the corpus with the base `mion` (built from the merge-base) and the head `mion`
 // (mion-bin/mion), same inputs, and compare every output byte. Pure logic in scripts/lib/output-compare.mjs.
 import {spawn, spawnSync} from 'node:child_process';
-import {appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
+import {appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {availableParallelism, totalmem} from 'node:os';
 import {dirname, join, relative} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -34,9 +34,10 @@ const KEPT_BINARIES = 3;
 const SHOWN = 10;
 
 export const resultDir = (side, id) => join(CACHE, 'results', side, id);
-const renderDir = (entry) => join(REPO_ROOT, programPaths(entry.program).configRoot, 'node_modules/.cache/mion-compare/run', entry.id);
+const scratchRoot = (entry) => join(REPO_ROOT, programPaths(entry.program).configRoot, 'node_modules/.cache/mion-compare');
+const renderDir = (entry) => join(scratchRoot(entry), 'run', entry.id);
 // One path for every side, so a cache path the resolver might print cannot differ; emptied before each cold run.
-const diskCacheDir = (entry) => join(REPO_ROOT, programPaths(entry.program).configRoot, 'node_modules/.cache/mion-compare/disk-cache', entry.id);
+const diskCacheDir = (entry) => join(scratchRoot(entry), 'disk-cache', entry.id);
 // Killed with the tool, so no orphan compile keeps writing into a render folder the next run empties.
 const children = new Set();
 
@@ -178,7 +179,22 @@ async function runRow(entry, {sides, baseBin, headBin, warm}) {
   times[sides[0]] = await render(entry, sides[0], baseBin);
   times[sides[1]] = await render(entry, sides[1], headBin);
   if (warm && entry.warm) times.warm = await render(entry, 'warm', headBin, {warm: true});
+  dropScratch(entry);
   return times;
+}
+
+// A failed row keeps its scratch for the log path it printed; a finished one leaves no folder in the program.
+function dropScratch(entry) {
+  rmSync(diskCacheDir(entry), {recursive: true, force: true});
+  const root = scratchRoot(entry);
+  for (const dir of [dirname(renderDir(entry)), dirname(diskCacheDir(entry)), join(root, 'run'), join(root, 'disk-cache'), root]) {
+    if (dir === CACHE) continue;
+    try {
+      rmdirSync(dir);
+    } catch {
+      // not empty: another row of this program is still running
+    }
+  }
 }
 
 // ── report ──────────────────────────────────────────────────────────────────
@@ -196,12 +212,12 @@ function writeDiff(pairs) {
 function printDifferences(differences) {
   for (const difference of differences.slice(0, SHOWN)) {
     if (difference.kind !== 'changed') {
-      console.log(`  ${difference.run}  ${difference.path}  ${difference.kind === 'only-base' ? 'only in base' : 'only in head'}`);
+      console.log(`  ${difference.run}  ${difference.path}  only in ${difference.kind === 'only-base' ? difference.left : difference.right}`);
       continue;
     }
     console.log(`  ${difference.run}  ${difference.path}  line ${difference.line}, col ${difference.column}`);
-    console.log(`    base: …${difference.base}…`);
-    console.log(`    head: …${difference.head}…`);
+    console.log(`    ${difference.left}: …${difference.base}…`);
+    console.log(`    ${difference.right}: …${difference.head}…`);
   }
   if (differences.length > SHOWN) console.log(`  … ${differences.length - SHOWN} more`);
 }
@@ -262,11 +278,13 @@ async function main(argv) {
   const differences = [];
   const changedPairs = [];
   let ran = 0;
-  const compare = (label, from, to) => {
+  const compare = (label, [left, right], id) => {
+    const from = resultDir(left, id);
+    const to = resultDir(right, id);
     ran++;
     let found;
     try {
-      found = compareTrees(from, to).map((difference) => ({...difference, run: label}));
+      found = compareTrees(from, to).map((difference) => ({...difference, run: label, left, right}));
     } catch (err) {
       throw new ToolError(err.message);
     }
@@ -276,14 +294,14 @@ async function main(argv) {
   };
   for (const entry of rows) {
     const files = listFiles(resultDir(sides[1], entry.id)).length;
-    const changed = compare(entry.id, resultDir(sides[0], entry.id), resultDir(sides[1], entry.id));
+    const changed = compare(entry.id, sides, entry.id);
     const took = times.get(entry.id);
     const timing = Object.entries(took)
       .map(([side, seconds]) => `${side} ${seconds}s`)
       .join(', ');
     console.log(`  ${entry.id.padEnd(40)} ${String(files).padStart(6)} files  ${changed ? `${changed} differ` : 'same'}  (${timing})`);
     if (warm && entry.warm) {
-      const warmChanged = compare(`warm ${entry.id}`, resultDir(sides[1], entry.id), resultDir('warm', entry.id));
+      const warmChanged = compare(`warm ${entry.id}`, [sides[1], 'warm'], entry.id);
       console.log(`  ${`warm ${entry.id}`.padEnd(40)} ${warmChanged ? `${warmChanged} differ from cold` : 'same as cold'}`);
     }
   }
