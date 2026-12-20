@@ -132,8 +132,8 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
 				}
 			}
-			check := ctx.emitFormat(rt, func() string { return emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx) })
-			if check != "" {
+			check := ctx.formatValidateCheck(rt, emitter)
+			if check != nil {
 				if base.Type != CodeE {
 					base = ctx.AsExpression(base)
 				}
@@ -141,7 +141,7 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 					panic("validate: format check on a base that did not reduce to a boolean expression (kind " +
 						strconv.Itoa(int(rt.Kind)) + ") — dropping it would silently weaken validation")
 				}
-				base = wrapped("(", base, " && ("+check+"))", CodeE)
+				base = andChain([]RTCode{base, wrapped("(", RTCode{Node: check}, ")", CodeE)})
 			}
 		}
 	}

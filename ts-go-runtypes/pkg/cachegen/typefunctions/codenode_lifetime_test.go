@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -13,6 +14,9 @@ type lifetimeVariant struct {
 	name           string
 	options        []string
 	rejectCircular bool
+	// scriptc renders under the scriptc profile; wants are texts the compiled `root` must hold, proving the path ran.
+	scriptc bool
+	wants   []string
 }
 
 // lifetimeRow is one node family: the keys it renders under, the variants its walk reads while it builds nodes, and
@@ -34,6 +38,8 @@ var lifetimeRows = []lifetimeRow{
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
+			// The typed unique check glues the unique key's nodes into the format check.
+			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}},
 		},
 		dump:        deepValidateDump,
 		walkerDepth: 6,
@@ -77,6 +83,12 @@ func deepValidateDump() protocol.Dump {
 				PatternProps: []*reflection.PatternPropCheck{{Source: "^x_", Key: makeRef("str"), Value: makeRef("inner")}},
 				PropNames:    []*reflection.RunType{makeRef("short")},
 			}},
+		{ID: "uniqueArr", Kind: reflection.KindArray, Child: makeRef("inner"),
+			FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"uniqueItems": true}}},
+		{ID: "umk", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Name: "key", Position: &position0, Child: makeRef("inner")},
+		{ID: "umv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("inner")},
+		{ID: "uniqueMap", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map", Arguments: []*reflection.RunType{makeRef("umk"),
+			makeRef("umv")}, FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedMap", Params: map[string]any{"uniqueItems": true}}},
 		{ID: "treeArr", Kind: reflection.KindArray, Child: makeRef("tree")},
 		property("pKids", "kids", "treeArr", true),
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pName"),
@@ -89,8 +101,10 @@ func deepValidateDump() protocol.Dump {
 		property("pUni", "uni", "uni", true),
 		property("pRec", "rec", "rec", false),
 		property("pTree", "tree", "tree", false),
+		property("pUniqueArr", "uniqueArr", "uniqueArr", false),
+		property("pUniqueMap", "uniqueMap", "uniqueMap", false),
 		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pObj"), makeRef("pArr"), makeRef("pMap"),
-			makeRef("pSet"), makeRef("pTup"), makeRef("pUni"), makeRef("pRec"), makeRef("pTree")}},
+			makeRef("pSet"), makeRef("pTup"), makeRef("pUni"), makeRef("pRec"), makeRef("pTree"), makeRef("pUniqueArr"), makeRef("pUniqueMap")}},
 		// An intersection left unresolved is a kind validate refuses: the walk latches unsupported there.
 		{ID: "odd", Kind: reflection.KindIntersection},
 		property("pOdd", "odd", "odd", false),
@@ -116,6 +130,9 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						walker.RefTable = refTable
 						walker.inlineCtx.InlineAllInternal = true
 						walker.Typed = true
+						if variant.scriptc {
+							walker.Profile = scriptcProfile()
+						}
 						walker.VariantOptions = map[string]bool{}
 						for _, option := range variant.options {
 							walker.VariantOptions[option] = true
@@ -125,9 +142,14 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 							walker.CircularSkeleton = buildCircularSkeleton(refTable[id], refTable, walker.options.wireSkeleton,
 								walker.options.compactWireSkeleton)
 						}
-						_, _, unsupported := walker.Compile()
+						code, _, unsupported := walker.Compile()
 						if unsupported != (id == "partial") {
 							t.Fatalf("%s: unsupported = %v", walker.FnName, unsupported)
+						}
+						for _, want := range variant.wants {
+							if id == "root" && !strings.Contains(code, want) {
+								t.Fatalf("%s: want %q in:\n%s", walker.FnName, want, code)
+							}
 						}
 						walkers = append(walkers, walker)
 					}
@@ -147,13 +169,24 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 			var graphs []any
 			for _, familyKey := range row.familyKeys {
 				spec := FamilyByKey(familyKey)
-				var demand []protocol.SiteDemand
-				for _, variant := range row.variants {
-					demand = append(demand, protocol.SiteDemand{FamilyTag: spec.Settings.Tag, VariantSuffix: constants.ValidateVariantSuffix(variant.options),
-						Options: variant.options, RejectCircular: variant.rejectCircular})
+				for _, scriptc := range []bool{false, true} {
+					var demand []protocol.SiteDemand
+					for _, variant := range row.variants {
+						if variant.scriptc == scriptc {
+							demand = append(demand, protocol.SiteDemand{FamilyTag: spec.Settings.Tag, VariantSuffix: constants.ValidateVariantSuffix(variant.options),
+								Options: variant.options, RejectCircular: variant.rejectCircular})
+						}
+					}
+					if len(demand) == 0 {
+						continue
+					}
+					opts := RenderOpts{EmitMode: constants.EmitBoth}
+					if scriptc {
+						opts = RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
+					}
+					dump.Sites = []protocol.Site{{File: "call.ts", Pos: 10, ID: "root", Demand: demand}, {File: "call.ts", Pos: 20, ID: "partial", Demand: demand}}
+					graphs = append(graphs, spec.Collect(dump, opts, nil))
 				}
-				dump.Sites = []protocol.Site{{File: "call.ts", Pos: 10, ID: "root", Demand: demand}, {File: "call.ts", Pos: 20, ID: "partial", Demand: demand}}
-				graphs = append(graphs, spec.Collect(dump, RenderOpts{EmitMode: constants.EmitBoth}, nil))
 			}
 			watch.expectFreed(t, row.graphDepth)
 			runtime.KeepAlive(graphs)

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -108,6 +109,16 @@ func (ctx *EmitContext) emitFormat(rt *reflection.RunType, emit func() string) s
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
 	return emit()
+}
+
+// formatValidateCheck is the format's validate check as a node: its node form when it has one, else one text node.
+func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter) *codenode.Node {
+	ctx.formatNode = rt
+	defer func() { ctx.formatNode = nil }()
+	if nodeChecks, ok := emitter.(formats.NodeChecks); ok {
+		return nodeChecks.EmitValidateCheckNode(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx)
+	}
+	return textNode(emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx))
 }
 
 // CompileChild recurses into rt as a child of the current frame, for collection emitters (object literal,

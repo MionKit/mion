@@ -11,8 +11,8 @@ package structural
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -49,26 +49,21 @@ func (collectionEmitter) Kind() reflection.ReflectionKind {
 }
 
 func (emitter collectionEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
-	if annotation == nil || len(annotation.Params) == 0 {
-		return ""
-	}
-	conditions := lengthConditions(annotation.Params, vλl+".size")
-	if unique, _ := formats.ReadBoolParam(annotation.Params, "uniqueItems"); unique {
-		conditions = append(conditions, uniqueItemsCheck(ctx, vλl, emitter.uniquePureFn))
-	}
-	return strings.Join(conditions, " && ")
+	return emitter.EmitValidateCheckNode(annotation, vλl, ctx).Src()
 }
 
 func (emitter collectionEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
-	if annotation == nil || len(annotation.Params) == 0 {
-		return ""
-	}
-	statements := lengthErrorStatements(annotation.Params, vλl+".size", pathExpr, errorsArr, emitter.expected, emitter.name)
-	if unique, _ := formats.ReadBoolParam(annotation.Params, "uniqueItems"); unique {
-		statements = append(statements,
-			"if (!("+uniqueItemsCheck(ctx, vλl, emitter.uniquePureFn)+")) "+formats.FormatErrCall(pathExpr, errorsArr, emitter.expected, emitter.name, "uniqueItems", "true"))
-	}
-	return strings.Join(statements, ";")
+	return emitter.EmitValidationErrorsCheckNode(annotation, vλl, pathExpr, errorsArr, ctx).Src()
+}
+
+func (emitter collectionEmitter) EmitValidateCheckNode(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+	return collectionValidateCheck(annotation, vλl, vλl+".size", emitter.uniquePureFn, ctx)
+}
+
+func (emitter collectionEmitter) EmitValidationErrorsCheckNode(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string,
+	ctx formats.EmitContext) *codenode.Node {
+	return collectionErrorsCheck(annotation, vλl, vλl+".size", pathExpr, errorsArr, emitter.expected, emitter.name,
+		emitter.uniquePureFn, ctx)
 }
 
 // ValidateParams reports bound contradictions at build time, like the array family does for its item bounds.

@@ -85,6 +85,13 @@ type Emitter interface {
 	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx EmitContext) string
 }
 
+// NodeChecks is an OPTIONAL Emitter capability: the checks as nodes, for a format that embeds nodes built elsewhere.
+// nil means "" from the string method, which prints the node form.
+type NodeChecks interface {
+	EmitValidateCheckNode(annotation *reflection.FormatAnnotation, vλl string, ctx EmitContext) *codenode.Node
+	EmitValidationErrorsCheckNode(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx EmitContext) *codenode.Node
+}
+
 // ParamValidator is an OPTIONAL Emitter capability for formats with build-time param invariants.
 // It runs AOT in place of the JS-side `validateParams` throw; the host emits one CodeFMTInvalidParams
 // diagnostic per returned message.
