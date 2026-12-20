@@ -144,8 +144,8 @@ From the umbrella, part 2 and the coordinator (2026-12-20):
   sweep.
 - **Typed walks (C6):** 3e3 converts the shared typed builders with the prologue-plus-expression value (named
   `wireRead` in its plan); this part and 3d reuse it.
-- **Statement joins (C3):** the node forms of `addFullStop` / `joinStatements` / `endStatement` and the trim step
-  come from 3a (in `codenode.go`); reuse them.
+- **Statement joins (C3):** the node forms of `addFullStop` / `joinStatements` / `endStatement` come from 3a, the
+  trim step from 3b (both in `codenode.go`); reuse them.
 - **Lifetime test (C4):** 3h made it a table; this part adds rjs rows.
 - **C7:** the factory level (closure wrap, typed delegate, `EmitDependencyCall`'s string) stays text.
 - **C10:** run the comparison tool after the final rebase.
@@ -209,7 +209,7 @@ Throwaway probe (deleted) on main at eff0b4c: an rjs walker over `{d: Date}`, al
   cjr's typed paths call them only through the visitor, which this part converts, so none is left.
 - **Text reads kept in phase A** (5a / 5b remove them). Each prints at build time and decides there:
   - the trim of a child's statements (`strings.TrimSpace`) in the restore-into-a-local helper, the array restore and
-    each tuple slot: 3a's trim step (child kept when nothing trims, a text node of the trimmed print otherwise);
+    each tuple slot: 3b's trim step (child kept when nothing trims, a text node of the trimmed print otherwise);
   - the full stop after a child (`addFullStop`): the node twin;
   - "child adds nothing" (`code == ""` after the trim): `IsEmpty()` is not enough, a child of only spaces trims to
     empty; decide on the trimmed print, as today;
@@ -286,7 +286,7 @@ return shapes change; the kind coverage test still fails on a missing kind); no 
 elemVar := ctx.NextLocalVar("el")
 child := compileChildAt(ctx, rt.Child, elemVar) // CompileChild with the accessor set
 if child.Type == CodeNS { return RTCode{Type: CodeNS} }
-stmts := trimmed(child)                         // 3a's trim step: text read at build time
+stmts := trimmed(child)                         // 3b's trim step: text read at build time
 if stmts.IsEmpty() { return RTCode{Type: CodeS} }
 arrVar, idxVar := ctx.NextLocalVar("a"), ctx.NextLocalVar("i")
 var b codeBuilder

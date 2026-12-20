@@ -103,7 +103,7 @@ Re-checked on main at 439e8e9, paths under `ts-go-runtypes/pkg/cachegen/typefunc
   converted; part 4 deletes every wrapper. Never edit a sibling family's call sites ahead of its own part. Each part
   moves the `.Code` reads it can reach (no package-wide sweep). No mode-following builder (2026-12-20).
 - **Who owns which shared piece** (coordinator's decisions, 2026-12-20): 3a owns the node forms of `joinStatements`,
-  `endStatement`, `addFullStop` and the trim step; 3h the structural formats' node forms and the node-or-text format
+  `endStatement`, `addFullStop`; 3b the trim step; 3h the structural formats' node forms and the node-or-text format
   check helper; 3f `safeChildExpr`'s node form; this piece owns `safeChildExpr`'s reads and the `{a: Rec}` pin test;
   3e3 converts the shared typed-wire builders, which 3c2 and 3d reuse.
 

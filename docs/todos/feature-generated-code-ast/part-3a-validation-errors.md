@@ -288,7 +288,7 @@ arms the children compile while the body is written, so the body is its own node
 
 ### As built
 
-- The node forms are functions in `codenode.go`, not builder steps: `joinStatementCodes(codeType, parts...)`,
+- The node forms are functions in `codenode.go`, not builder steps: `joinStatementCodes(parts...)` (always type `S`),
   `endStatementCode(child)` and `fullStopCode(child)`. The two steps return the child itself when they add no `;`,
   else the child wrapped with the `;` (like the walker's `wrapCode`). The string `joinStatements`, `endStatement` and
   `addFullStop` print them.
@@ -296,8 +296,8 @@ arms the children compile while the body is written, so the body is its own node
 - `EmitConstraints` shares one `appendCheck` (path push and pop, base kind guard, node join) across the format,
   patternProperties, propertyNames and contains splices.
 - Map and Set build the loop body as its own node, then wrap it in the guard, so the guard's error call still runs
-  after the children compile. Array, object, tuple and index signatures compile their children before writing the
-  guard, so one builder holds both.
+  after the children compile. Array and index signatures write the guard and the body in one builder; object and
+  tuple wrap the node join of their parts in the guard (`wrapped`).
 - The frame check: `framePopHook` in `popStack` (nil in production), records keyed by walker in the test and deleted
   by that walker's tree check. It skips an unsupported walk by `IsUnsupported`: such a walk keeps its last
   non-empty frame as the root, which the tree check may see printed, so the root's siblings are not lost frames.
@@ -309,8 +309,8 @@ arms the children compile while the body is written, so the body is its own node
 
 - **Node statement join** (Go unit): same text as the old `joinStatements` over a table: empty parts anywhere, a
   part ending in `;`, in `}` (gets `;`), one part (returned as is, no new node), all empty (empty result); children
-  listed in order; type kept. The existing `joinStatements` tests in `walker_test.go` keep passing through the
-  wrapper. Same for the `endStatement` and full stop steps (parts ending in `;`, `}`, an expression, empty).
+  listed in order. The text is pinned once, by the existing `joinStatements` tests in `walker_test.go`, which run
+  through the wrapper; the node test checks the listed children. Same for the `endStatement` and full stop steps (parts ending in `;`, `}`, an expression, empty).
 - **Tree check** (existing, Go): runs on every validation errors `Compile` in the package tests once the option is
   on; no change needed.
 - **No frame result is lost** (new, Go, test-only): wired in `TestMain` beside the tree check. A hand-built case

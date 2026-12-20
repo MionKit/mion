@@ -130,7 +130,7 @@ From the umbrella and part 2 (`codenode.go`, the walker's "returns nodes" option
 - Typed walks (coordinator's decision, 2026-12-20): this part converts the shared typed-wire builders (pair =
   prologue node + expression text, `wireRead`); 3c2 (with the typed restore walk) and 3d reuse them.
 - Statement join helpers (coordinator's decision, 2026-12-20): 3a owns the node forms of `joinStatements`,
-  `endStatement`, `addFullStop` and the trim step; this part reuses them.
+  `endStatement`, `addFullStop`, and 3b the trim step; this part reuses them.
 
 ### Options rejected
 
@@ -182,8 +182,9 @@ From the umbrella and part 2 (`codenode.go`, the walker's "returns nodes" option
   pasted once. Checked: the index loop writes each arm once per branch (the branches are exclusive), each union arm
   is written once. Solution: keep it so; the tree check's re-run and the new depth test catch a slip.
 - **The loose fallback's trim and full stop.** It trims the plain code and adds a `;` unless it ends in `;` or `}`.
-  Solution: 3a's trim step, then 3a's full stop form (coordinator's decision, 2026-12-20: those node forms are 3a's,
-  reused here). Trimmed empty → the pair is `(nil, v)` as today; trimming changes nothing → the plain node stays
+  Solution: 3b's trim step, then 3a's full stop form (coordinator's decisions, 2026-12-20: the full stop form is
+  3a's, the trim step 3b's, both reused here). Trimmed empty → the pair is `(nil, v)` as today; trimming changes
+  nothing → the plain node stays
   listed, the missing `;` as text after it; trimming changes the text → a text node of the trimmed text (keeps
   today's bytes; expected never to happen, since emitters write no edge spaces; the build may count it with a
   throwaway probe, and say so in the PR, but keeps the branch). Rejected: dropping the trim in phase A.

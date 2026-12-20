@@ -29,8 +29,8 @@ Waits for, in the coordinator's build order (3h, 3a, 3g, 3b, 3f, 3c1, 3e1, 3e2, 
   constructors and `RTCode` builder on top) and turns the lifetime test into a table, one row per family. This part
   adds rows to that table;
 - **3a** (validation errors): adds, in `codenode.go`, the node forms of the statement join helpers
-  (`joinStatements`, `endStatement`, `addFullStop`) and the trim step, with the string forms kept as one-line
-  printing wrappers. This part reuses them and adds none.
+  (`joinStatements`, `endStatement`, `addFullStop`), with the string forms kept as one-line printing wrappers.
+  This part reuses them and adds none. The trim step is 3b's.
 
 Must not run beside 3a or 3h (same files: `codenode.go`, the tree check, the lifetime table). Part 10 can run beside
 it (no shared files). Every part 3 piece edits the family options list (one line each): a trivial rebase.
