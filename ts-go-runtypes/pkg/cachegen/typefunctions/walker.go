@@ -1098,8 +1098,7 @@ func (w *Walker) wrapCode(codeType CodeType, before string, child RTCode, after 
 	if !w.options.returnsNodes {
 		return RTCode{Code: before + child.Src() + after, Type: codeType}
 	}
-	node := child.AsNode()
-	return RTCode{Node: glue(func() string { return before + node.Src() + after }, node), Type: codeType}
+	return wrapped(before, child, after, codeType)
 }
 
 // textCode is finished text in the walker's form.
