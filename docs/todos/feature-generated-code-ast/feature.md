@@ -21,9 +21,11 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phases B and C are planned next, in a second docs PR. From 2026-12-20 the owner is away and the coordinator
+folder); phase B (5a1 to 5f) and part 6 are planned in a second docs PR; parts 7a to 7k and 8 are not planned yet
+(they follow part 6's recipe). From 2026-12-20 the owner is away and the coordinator
 supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
-Phase B (part 5) waits for phase A (parts 1–4); phase C (parts 6–8) waits for phase B.
+Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
+for phase B.
 
 ## Intent
 
@@ -49,7 +51,7 @@ re-parses the text afterward to find or add types.
 
 End state: no placeholder, no regex, no `strings.Contains` / `Index` on emitted code and no re-parse with the
 TypeScript parser, anywhere mion reads its own generated output. Where typed output reads a developer's source, it
-reads the AST, never the text (parts 5f and 5g).
+reads the AST, never the text (parts 5f and 5d).
 
 Type modules (`t/`, `w/`, `c/`) name their children by writing the name at print time, instead of a placeholder the
 resolver scans for and replaces (part 9, independent of the node tree).
@@ -137,12 +139,24 @@ Coordinator decisions:
 - C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and missingFullStop read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded, scriptc CutSuffix go), after part 4. 5a2 accessor facts (plainPath, trailing `!`, binding-use checks replacing strings.Contains(…, elVar), spellsIdentifier, depValExpr `]` check, isSimpleIdentifier), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim belongs to 5b.
 - C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (liveIn, declaredNames go; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
-- C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files).
-- C15. Part 5b splits: 5b1 accessors become values in every family (helpers for argument / member / index / local / unwrap; each value knows its text and the locals it reads; ctx fn params from the value; ctxFnParamsFor and identifiersIn go; hoisted functions use 5c1's declaration/reference nodes; the wrapAsCtxFn trim goes here). 5b2 error paths on accessor values (path steps; throws and the dep-call path wrapper print paths at build; loop emitters declare loop variables with their kind; hoisted functions get extra params by walking their body; parse_path.go goes except the throw builders; addParam, addCallArg, ctxFnDef, ctxFnScope, collectBindings and its regexes, passPathReads, resolveParsePaths go). Phase B order: 5a1 -> 5c1 -> 5b1 -> 5b2 -> 5a2 -> 5c2 -> 5e. 5a2 builds on 5b1's values. If the corpus ever prints an unknown path today, the corrected path is accepted and named in the PR (coordinator, owner delegated). 5b2 measures the gain with part 2's protocol.
+- C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C25's.
+- C15. Part 5b splits: 5b1 accessors become values in every family (helpers for argument / member / index / local / unwrap; each value knows its text and the locals it reads; ctx fn params from the value; ctxFnParamsFor and identifiersIn go; hoisted functions use 5c1's declaration/reference nodes; the wrapAsCtxFn trim goes here). 5b2 error paths on accessor values (path steps; throws and the dep-call path wrapper print paths at build; loop emitters declare loop variables with their kind; hoisted functions get extra params by walking their body; parse_path.go goes except the throw builders; addParam, addCallArg, ctxFnDef, ctxFnScope, collectBindings and its regexes, passPathReads, resolveParsePaths go). Phase B order: 5a1 -> 5c1 -> 5b1 -> 5b2 -> 5a2 -> 5c2 -> 5e. 5a2 builds on 5b1's values. If the corpus ever prints an unknown path today, the corrected path is accepted and named in the PR (coordinator, owner delegated). 5b2 measures the gain with part 2's protocol. The split and the order are now C25's; who deletes `identifiersIn` and `ctxFnParamsFor` is now C31's.
 - C16. C2's exit-print exception covers any shared entry point that returns RTCode and is called directly by a text-mode family (3b's EmitVisitor arms, 3c1's seven compact-shared arms, 3c2's restore helpers), always with the leak guard. A printing wrapper or string leftover is deleted by the part that removes its last caller; part 4 deletes whatever is left.
 - C17. 5e (medium) stays separate, after 5c2. Pure fn rows get a run-types-names field written on every typed row, even empty, with no artifact format bump; a row without the field (older compiler) takes its typed body from the package's shipped sources (existing fallback), else ships untyped. 5e may drop unused import names the word scan adds today (each listed in the PR); nothing else may change.
 - C18. 5d (format error keys, medium) and 5g (pure fn types on the AST, medium) merge into one part and PR, named 5d ("format error keys and pure fn types on the AST"). Independent of every other part; it runs beside the part 3 builds once 3h is merged (5d's format files overlap 3h). Its output change: only the broken `/*(*/ async` arrow becomes valid.
 - C19. C2's "part 4 deletes every wrapper" means shared-helper wrappers only. The structural formats' Emitter string methods are the format interface, not wrappers: they stay through part 4; the format interface returning nodes goes to 5c1. Factory level (C7) after phase A: 5c1 converts WrapClosure's hoisted lines and body assembly, EmitDependencyCall's leaf (a reference node), the cfn override redirect, the typed delegate and the always-throw factory to nodes; 5c2 converts the signatures. safeChildExpr: 3f gives the node form and moves its reads; 3e1 confirms them and adds the `{a: Rec}` pin test. Typed compact restore: 3c2; typed compact build: 3e3.
+- C20. Part 5c1 splits in three: 5c1a (declaration and reference node kinds, hoisted lines as declarations, format methods return nodes), 5c1b (every use of a hoisted name becomes a reference node, liveness walks the tree), 5c1c (factory level to nodes). If tree liveness drops a dead hoisted line that a user string happened to spell, accept it and name it in the PR.
+- C21. 5a2: if a pin or the twin check ever disagrees, take the exact answer and name it in the PR.
+- C22. 5c2: unused imports the old scan found only in user text may be dropped, each named in the PR (as C17).
+- C23. Part 6 moves the signature templates whole (part 7's line no longer says "and signature templates", part 8's list no longer names withRefs). Body-level `any`s go in each 7x; function and factory level in part 8. The glue print function stays and takes the render mode.
+- C24. 5f stays one complex PR. Its three input changes are accepted: a fake path in a developer's own text is no longer rewritten, a path with a `'` is spelled right, the CommonJS compile gets the real path. The `strings.ReplaceAll` in `artifactSignature` (`purefnindex/artifact.go`) joins 5d.
+- C25. Part 5b1 splits in five, each complex: 5b1a (value type and helpers, walker, emit context, ctx fns from values, validate families), 5b1b (JSON keyed, compact, format transform, flat unions, formats and unique key), 5b1c (JSON clone and unknown keys), 5b1d (parse: throw builders take values), 5b1e (typed wire walks; the temporary raw value goes). The value design is written once in 5b1a's todo and binds every 5b1 piece, 5b2 and 5a2.
+- C26. The ctx fn param bug (a quoted key that spells a loop local, such as `'q-i0'`, passes `i0` where it does not exist: ReferenceError) is live on main, so it is fixed now in its own PR, not left for 5b1. The 5b1 pieces keep its tests passing.
+- C27. 5a1's plan is accepted as written: the trims go with no production fallback (an edge-whitespace shape never seen keeps one harmless space, no panic).
+- C28. 5b2: corrected known and unknown paths are accepted, each named in the PR. The merged-prop restore that prints `'$.a[1]'` for `'$.a'` (a missing before-unwrap marker) is live on main, so it is fixed now in its own PR; 5b2 keeps that test green. The loop counter `number` / `any` quirk stays for 7f.
+- C29. 5c1c owns the hoisted lines outside the walker registry (JSON composite, typed delegate, redirect), not 5c1b. C19's always-throw factory item closes as "nothing to convert" (the runtime builds it), said in the PR. 5c1c stays its own medium PR unless 5c1b comes out medium. The text-leaf fallback 5c1c keeps for pieces the parse path pass rewrote goes with that pass, in 5b2.
+- C30. 5c1b may export a temporary resolver hook for its oracle while in review; it is deleted before merge. 5c1b and 5c1c stay separate PRs. 5c1b runs the before/after benchmark of the liveness switch (part 2's protocol).
+- C31. The 5b1 pieces are accepted as written. `identifiersIn`: 5b1e moves it next to the parse path pass, 5b2 deletes it. `CtxFnParams` goes in 5b1c (its last caller); `ctxFnParamsFor` folds into the raw value kind in 5b1a and goes in 5b1e. Formats and the unique key take values in 5b1b (moved whole to 5b1e if 5b1b's review sizes it over complex). The ctx fn param type prefix rule (`ctxFnLocalParamType`) stays through 5b1; 5b2 gives param types from the local kinds. 5b1a records allocations with part 2's protocol; the coordinator decides before merge only if validate allocations grow more than 7%. 5b1a waits for the C26 fix to merge. The setter that hands raw values to validate helpers running inside unconverted families is a named exception to C2.
 
 ### Findings: the cleanup that changes user strings (part 0)
 
@@ -243,13 +257,13 @@ Side 2, what the tree lets later parts remove (base profiles, share of all CPU s
 
 | Pass | Goes in | `BenchmarkRender/all` | Suite `code` | Suite `ts` |
 | --- | --- | --- | --- | --- |
-| Parse path pass | 5b | 44.7% (≈ 8.7 ms per op) | 0.88% (≈ 0.13 s) | 0.46% (≈ 0.19 s) |
-| `orderedItems.liveIn` | 5c | 1.38% | 0.03% | 0.03% |
-| Type import scans | 5c | n/a | n/a | 0.16% |
+| Parse path pass | 5b2 | 44.7% (≈ 8.7 ms per op) | 0.88% (≈ 0.13 s) | 0.46% (≈ 0.19 s) |
+| `orderedItems.liveIn` | 5c1b | 1.38% | 0.03% | 0.03% |
+| Type import scans | 5c2 | n/a | n/a | 0.16% |
 | `withTypedHeader` | 5e | n/a | n/a | 0.90% |
 | Import path regexes | 5f | n/a | 0.13% | 0.16% |
 | `tsannotate.EmittedFunction` | 8 | n/a | n/a | 0.82% (≈ 0.34 s) |
-| Part 0's join helper | 5a | below resolution | 2,306 calls per build | 2,306 calls per build |
+| Part 0's join helper | 5a1 | below resolution | 2,306 calls per build | 2,306 calls per build |
 | Sum | | 45.9% | 1.04% | 2.53% |
 
 Net: the tree costs about +7% on validate's own render and allocations and nothing a suite build shows; a full
@@ -360,7 +374,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 - **scriptc workarounds** read a `Profile` capability, never the target or the emit mode
   ([typefunctions/AGENTS.md](../../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md)). Node types follow the same
   rule.
-- **Proof the new import record is complete** (part 5c, where reference nodes replace the scan): while it is in
+- **Proof the new import record is complete** (part 5c2, where reference nodes replace the scan): while it is in
   review, keep the old scanner in a test only, run it over every emitted entry and assert it finds exactly the
   names the render collected. Delete it before merge.
 
@@ -376,7 +390,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 
 1. Output comparison tool: renders everything the Go fixtures and the run-types suites generate, in every emit mode
    (`code`, `functions`, `both`, `ts`) and target, and diffs it against a base ref. It covers whole modules and
-   rewritten developer files, import lines included (parts 5e to 5g change those). Local only, no CI lane (the
+   rewritten developer files, import lines included (parts 5d, 5e and 5f change those). Local only, no CI lane (the
    owner's call): each PR of parts 2 to 8 runs it after its final rebase. `medium`. done (#858).
 2. Speed trial: the walker and the validate family return `src`-only nodes; measure against main with the
    benchmarks above and the suite build; the owner decides go or no-go on the numbers (a speed loss that is not
@@ -404,30 +418,53 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 
 ### Phase B: nothing reads generated text back
 
-5. Each text read in the phase B findings table moves to node fields, output byte for byte the same. Each
-   `complex` at most; the order is set when they are planned:
-   - 5a. Fields a parent reads: noop, ends with a statement, guard apart from body, plain path, trailing `!`. The
-     checks on a child's text, part 0's statement join helpers (`endStatement`, `joinStatements`, and `addFullStop`,
-     which now covers every "ends with `;` or `}`" copy), `plainPath` and `TsText(v)` go. open
-   - 5b. Binding and accessor nodes carry their path; ctx fn nodes take their parameters from it. `parse_path.go`,
-     `passPathReads`, `addParam`, `addCallArg`, `ctxFnParamsFor` and `identifiersIn` go. open
-   - 5c. Uses of context items and type modules are reference nodes. `liveIn`, the `*RefsIn` scanners and the scan
-     in `addTypeModules` go; the collected names are stored in the disk cache (`FormatVersion` up once). A warm
-     build imports what a cold one does. open
-   - 5d. Formats declare their error keys; `formats.ScanErrorKeys` goes. Joined by 5g (decision C18); independent of
-     every part, built beside part 3 once 3h is merged. `complex`. open: `part-5d-error-keys-and-pure-fn-types.md`
-   - 5e. The run-types imports of a typed module come from reference nodes; the word scan in `withTypedHeader` goes.
-     After 5c. open
+5. Each text read in the phase B findings table moves to node fields, output byte for byte the same apart from the
+   accepted changes named in each part. Each `complex` at most. Built one at a time in this order (decisions C20,
+   C25): 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b → 5b1c → 5b1d → 5b1e → 5b2 → 5a2 → 5c2 → 5e, after part 4. 5d and 5f
+   run beside part 3 instead (5d once 3h is merged), not in this order.
+   - 5a1. Statement-shape fields on the node: end kind, identity, constant, guard apart from body; the child-text
+     checks, the trims, the noop text checks and the scriptc cut go. First in phase B. `complex`. open:
+     `part-5a1-statement-shape-fields.md`
+   - 5c1a. Hoisted declarations and reference node kinds; hoisted lines are declarations; the format interface
+     returns nodes; `declaredNames` goes. After 5a1. `complex`. open: `part-5c1a-hoisted-declarations.md`
+   - 5c1b. Every use of a hoisted name is a reference node; liveness walks the tree; `liveIn` goes. After 5c1a.
+     `complex`. open: `part-5c1b-hoisted-name-references.md`
+   - 5c1c. The factory level is one node tree (`WrapClosure`, the override redirect, the typed delegate, the JSON
+     composite's hoisted lines). After 5c1b. `medium`. open: `part-5c1c-factory-level-nodes.md`
+   - 5b1a. Accessor values: the value type and helpers, walker frames, the emit context, ctx fns from values, the
+     validate families. After 5c1c and the C26 fix. `complex`. open: `part-5b1a-accessor-values-validate.md`
+   - 5b1b. Accessor values in JSON keyed, compact, format transform, flat unions, formats and unique key. After
+     5b1a. `complex`. open: `part-5b1b-accessor-values-json-keyed.md`
+   - 5b1c. Accessor values in JSON clone and unknown keys; `CtxFnParams` goes. After 5b1b. `complex`. open:
+     `part-5b1c-accessor-values-clone-unknown-keys.md`
+   - 5b1d. Accessor values in parse; the throw builders take values. After 5b1c. `complex`. open:
+     `part-5b1d-accessor-values-parse.md`
+   - 5b1e. Accessor values in the typed wire walks; the raw value kind and `ctxFnParamsFor` go. After 5b1d.
+     `complex`. open: `part-5b1e-accessor-values-typed-wire.md`
+   - 5b2. Error paths built from accessor values; `parse_path.go` except the throw builders, `passPathReads`,
+     `addParam`, `addCallArg`, `identifiersIn` and the param type prefix rule go. After 5b1e and the C28 fix.
+     `complex`. open: `part-5b2-error-paths.md`
+   - 5a2. Accessor facts: plain path, trailing `!`, binding use, `depValExpr`'s `]`, bare name; `plainPath` and
+     `isSimpleIdentifier` go. After 5b2. `medium`. open: `part-5a2-accessor-facts.md`
+   - 5c2. Type module names are reference nodes collected at render and stored in both disk caches
+     (`FormatVersion` up once); the `*RefsIn` scanners go; the signatures become nodes. After 5a2. `complex`. open:
+     `part-5c2-type-name-references.md`
+   - 5e. The run-types imports of a typed module come from a record; the word scan in `withTypedHeader` goes. After
+     5c2, last in phase B. `medium`. open: `part-5e-typed-module-imports.md`
+   - 5d. Formats declare their error keys; `formats.ScanErrorKeys` goes; types copied from a developer's pure
+     function are judged on the AST (the former 5g, decision C18); the published signature's alias rename leaves
+     text (C24). Independent of every part; built beside part 3 once 3h is merged. `complex`. open:
+     `part-5d-error-keys-and-pure-fn-types.md`
    - 5f. Import paths are spelled when a file is written, for generated modules and for the line added to a
-     developer's file; the regexes in `relimports.go` go. Independent of 5a to 5e. open
-   - 5g. Types copied from a developer's pure function are judged on the AST; the text searches in `typedtext.go` go.
-     Built inside 5d (decision C18). open
+     developer's file; the regexes in `relimports.go` go. Needs only part 1; built beside part 3. `complex`. open:
+     `part-5f-import-paths.md`
 
 ### Phase C: types on nodes
 
 6. A typed node surface and the two-mode render, with the visitor coverage test the repo requires
-   ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)). `complex`. open
-7. Families move their `tsAnn` spans and signature templates to node types, one part each, typed output
+   ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)); the signature templates move whole here (C23).
+   After all of phase B. `complex`. open: `part-6-typed-node-surface.md`
+7. Families move their `tsAnn` spans to node types, one part each, typed output
    byte-identical, plain JS byte-identical. Each `complex` at most; the order is set when they are planned:
    - 7a. validate. open
    - 7b. validation errors. open
@@ -440,7 +477,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
    - 7i. unique key. open
    - 7j. class handler and serializer. open
    - 7k. JSON composite. open
-8. Text tools gone: `tsMark`, `JsText`, `TsText`, `tsAnn`, `withRefs`, `tsannotate.EmittedFunction`. `complex`. open
+8. Text tools gone: `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsannotate.EmittedFunction`. `complex`. open
 
 ### Independent
 

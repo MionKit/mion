@@ -22,7 +22,7 @@ Part 4 of the `feature-generated-code-ast` umbrella, the last part of phase A. C
 format transform, class handler and serializer, JSON composite -> 3b JSON keyed prepare and restore -> 3f unknown
 keys -> 3c1 prepare clone -> 3e1 parse core -> 3e2 parse unions -> 3e3 typed parse walk -> 3c2 restore clone, plain
 and typed walks -> 3d JSON compact -> 4). Waits for all of them to be merged. Part 10 runs beside phase A (no shared
-files). Phase B (5a to 5g) and phase C (6 onward) come after this part.
+files). Phase B (5a1 to 5f, order in the umbrella) and phase C (6 onward) come after this part.
 
 ## Problem
 

@@ -11,34 +11,37 @@ created: 2026-12-20
 ## Size
 
 `complex`: two Go areas in one PR, each `medium` alone. Area A, the `formats` package and its error-keys generator
-command: one new method on the format interface, implemented by 18 emitter types, a test-only hook, the scan
-deleted. Area B, the pure fn typed copier and the `tsannotate` helper it already uses: one small walk over a type's
-syntax tree with its coverage test, one shared helper. No new abstraction, no flag, no diagnostic. Two unrelated
-areas in one PR (owner's "merge small, split big", 2026-12-20) → the larger size; still nothing bigger than
-`complex`.
+command: one new method on the format interface, implemented by 18 emitter types, a test-only hook, the scan deleted.
+Area B, the pure fn typed copier and the `tsannotate` helper it already uses: one small walk over a type's syntax tree
+with its coverage test, one shared helper, and the published pure fn signature's alias rename moved off a text replace
+(C24, a few lines in `purefnindex/artifact.go`). No new abstraction, no flag, no diagnostic. Two unrelated areas in
+one PR (owner's "merge small, split big", 2026-12-20) → the larger size; still nothing bigger than `complex`.
 
 ## Status
 
-Part 5d of the `feature-generated-code-ast` umbrella (phase B: nothing reads generated text back to make a
-decision). It is the merge of the former 5d (formats declare their error keys) and 5g (types copied from a
-developer's pure function judged on the AST), one part and one PR (coordinator decision C18, 2026-12-20). The
-umbrella's 5g line points here.
+Part 5d of the `feature-generated-code-ast` umbrella (phase B: nothing reads generated text back to make a decision).
+It is the merge of the former 5d (formats declare their error keys) and 5g (types copied from a developer's pure
+function judged on the AST), one part and one PR (coordinator decision C18, 2026-12-20). The umbrella's 5d line names
+5g as folded in; 5g has no line of its own. Coordinator C24 adds one small item to area B: the alias rename in
+`purefnindex/artifact.go`'s `artifactSignature` (`strings.ReplaceAll`), below.
 
-- **Independent of every other part.** Planned against the state after part 4, but it depends on no phase A or
-  phase B part. Area A: leaf format checks stay single text pieces through phase A, and the old scan reads the
-  errors check through the format's string method, which every phase A part keeps (3h's Blockers: the format string
-  methods are interface methods, kept by part 4); 5a to 5c do not touch the error-key path. Area B: touches only
-  `purefunctions/typedtext.go` and its test and `tsannotate/tsannotate.go` and its test; no part 3 draft (3a, 3b,
-  3c1, 3c2, 3d, 3e1 to 3e3, 3f, 3g, 3h), part 4 or part 10 names either file or package (re-check: search for
-  `tsannotate`, `purefunctions` and `typedtext` over the part todos; part 10 says the same from its side).
+- **Independent of every other part.** Planned against the state after part 4, but it depends on no phase A or phase B
+  part. Area A: leaf format checks stay single text pieces through phase A, and the old scan reads the errors check
+  through the format's string method, which every phase A part keeps (3h's Blockers: the format string methods are
+  interface methods, kept by part 4); 5a1 to 5c2 do not touch the error-key path. Area B: touches only
+  `purefunctions/typedtext.go` and its test, `tsannotate/tsannotate.go` and its test, and `purefnindex/artifact.go`
+  and its test (C24); no part 3 draft (3a, 3b, 3c1, 3c2, 3d, 3e1 to 3e3, 3f, 3g, 3h), part 4 or part 10 names either
+  file or package (re-check: search for `tsannotate`, `purefunctions`, `purefnindex` and `typedtext` over the part
+  todos; part 10 says the same from its side).
 - **Starts after 3h is merged.** Area A's format files are the files where 3h gives the structural formats their
   node forms (a text conflict only, no shared logic). Never beside 3h.
 - **May run beside** the other part 3 builds (3a, 3g, 3b, 3f, 3c1, 3e1 to 3e3, 3c2, 3d), part 4 and part 10: no
   shared files.
 - **Later neighbour:** part 8 deletes `tsannotate.EmittedFunction` in the same `tsannotate.go`: a plain rebase,
   whichever lands first.
-- Its only output change: the broken `/*(*/ async x => x` arrow in a typed pure fn becomes valid. Every input that
-  works today writes the same bytes.
+- Its only output change: the broken `/*(*/ async x => x` arrow in a typed pure fn becomes valid. Its only published
+  artifact change (C24): a string literal type spelling an alias and a dot keeps its text. Every input that works
+  today writes the same bytes.
 
 ## Problem
 
@@ -91,6 +94,14 @@ When mion writes typed modules (emitMode `ts`), a developer's pure function ship
    The arrow's start includes the comment before `async`, so the `(` in the comment counts. The broken text reaches
    the typed module (no parse check runs on it outside tests: `TypedStripsToCode` is test-only) and the developer's
    build fails to type-check.
+
+3. **Renaming a type alias in a published signature** (C24). A typed pure fn's signature is stored as text that
+   reads each named type through an import alias (`(a: T$a.Opts) => string`). When a package is published,
+   `artifactSignature` (`ts-go-runtypes/pkg/cachegen/purefnindex/artifact.go`) swaps each private alias for the
+   public one with `strings.ReplaceAll(sig, alias+".", publicAlias+".")`: a text search over a type the developer
+   wrote. It cannot tell an alias from the same characters inside a string literal type (`'T$a.x'`). Aliases are
+   fixed-length hashes, so one alias never prefixes another; the literal case is the only wrong answer, and no
+   fixture holds it.
 
 `tsannotate` (which types the JS body of an untyped pure fn, and mion's own factories) has its own text version of
 question 2: it skips trivia, then checks whether the text at the arrow's start begins with `async`. Its answers
@@ -155,7 +166,8 @@ are right today, but it is the same question answered from text, on code mion di
   bare arrow parameter gets `(` before and `: any)` after.
 - The typed text is not part of the pure fn id (`TestTypedCode_TypesDoNotReachTheID`) and is not in the disk cache
   (`diskcache` stores no typed pure fn code): no id moves, no `FormatVersion` bump. It does ship in the
-  `mion-pure-fns/` artifact of a published package (`purefnindex`), whose text this part keeps byte for byte.
+  `mion-pure-fns/` artifact of a published package (`purefnindex`), whose text this part keeps byte for byte (apart
+  from C24's literal case).
 
 ### B. Facts gathered (main, 2026-12-20)
 
@@ -234,6 +246,9 @@ The Go tests below are the main proof either way.
   the TypeScript parser); only the text searches go.
 - Coordinator C18 (2026-12-20): one part and PR; output change limited to the broken `/*(*/ async` arrow becoming
   valid.
+- Coordinator C24 (2026-12-20): the `artifactSignature` `strings.ReplaceAll` in `purefnindex/artifact.go` joins this
+  part (area B). Its only behavior change: a string literal type that spells an alias and a dot is no longer
+  rewritten in the published artifact.
 
 ## Blockers
 
@@ -267,9 +282,9 @@ The Go tests below are the main proof either way.
   pushed" direction keeps the samples honest. The samples stay as data in non-test code: they still feed
   `FormatSampledParams` and the coverage tests.
 - **3h's node forms.** After 3h the structural formats' errors check is a node form, and the string method prints
-  it. The hook sits in the push writer, which both forms reach, so nothing changes for this part. If part 5c (now
-  5c1 / 5c2) turns the push writer into a node builder, the hook stays at the writer (or becomes a field on the push
-  node); that is 5c's call, named in Out of scope.
+  it. The hook sits in the push writer, which both forms reach, so nothing changes for this part. If part 5c1a
+  turns the push writer into a node builder, the hook stays at the writer (or becomes a field on the push node); that
+  is 5c1a's call, named in Out of scope.
 
 Checked, no blocker: no emitted run-type output changes (the scan never ran during a compile, and no push changes);
 no marker API (no paired `getRunTypeId` tests); no walk over run type kinds (the visitor rule does not apply); no
@@ -334,6 +349,14 @@ disk cache, the pure fn id, the published artifact, the part 3 / 4 / 10 drafts f
   annotation and by the copier: the parent is an arrow and the parameter starts exactly where the arrow's head
   starts (the end of its modifier list when it has one, else the arrow's start). No text slice, no `async` prefix
   check, no search for `(` or `)`.
+- **Published signature aliases renamed on the tree** (C24). `artifactSignature` parses the stored signature as a
+  type with the TypeScript parser the package already uses, visits it, and renames only the left identifier of a
+  qualified type name (`T$a` in `T$a.Opts`, also inside `typeof` and `import` type queries if the reader writes
+  them) whose text is a private alias, by splicing the public alias at that identifier's position (the copier's
+  own "text edits at tree positions" pattern). String literal types and every other token are left alone. Same
+  bytes for every signature that has no literal spelling an alias. Recommended over recording alias positions on
+  `TypedPureFn` when the signature is read: that changes the artifact's stored row and the entry module type for
+  one rename. Re-check: the shapes `signatureReader` writes an alias into (search its writes of `alias + "."`).
 - Nothing else in the copier changes: `typeof` kept for local or global values, parentheses added around a
   printed type unless the parent is one, `(` and `: any)` around a bare parameter.
 
@@ -348,10 +371,12 @@ Each stage is a green tree with its own commits; area A first, then area B.
    header comment changes. Its Go sync test reads the declarations.
 3. (A) Delete the scan, its wrappers, the dead helpers, its tests and the `regexp` import.
 4. (B) The shared bare-arrow helper; both callers switch to it; the comment-before-`async` test (it fails on main).
-5. (B) The type-node walk replaces the word scan, with the row table and coverage test. While in review, a
+5. (B) The published signature's alias rename on the tree (C24), with its tests; `strings` leaves
+   `artifactSignature`.
+6. (B) The type-node walk replaces the word scan, with the row table and coverage test. While in review, a
    test-only copy of the old word scan runs beside the walk over every row and over every `typeof` the package's
-   tests reach, asserting equal answers; deleted before merge (the same proof pattern part 5c uses for its scan).
-6. Output comparison after the final rebase.
+   tests reach, asserting equal answers; deleted before merge (the same proof pattern part 5c2 uses for its scan).
+7. Output comparison after the final rebase.
 
 ## Tests
 
@@ -378,6 +403,9 @@ Go, `purefunctions` and `tsannotate` (area B):
 - Bare arrow: `x => x`, `async x => x`, `(x) => x`, `async (x) => x`, `( /*c*/ x /*)*/ ) => x`, `/*c*/ x => x`,
   `async/*c*/x=>x`, and `/*(*/ async x => x` (wrong on main) through the copier; the same shapes through
   `tsannotate.Function`, output unchanged.
+- Published signature (C24), in `purefnindex`: `TestArtifactSignature_ShipsOnlyPublicImports` passes unchanged;
+  new rows: a string literal type spelling a private alias and a dot (`(a: T$a.Opts, b: 'T$a.x') => string`) keeps
+  the literal; an alias inside a type query, an array, a union and a generic argument is renamed.
 
 Both areas:
 
@@ -402,7 +430,7 @@ deleted; the space of printable types is small and enumerated by the coverage te
 ## Out of scope
 
 - The push writer building a node, a key field on the push node, and the format interface returning nodes for every
-  format: part 5c (5c1 / 5c2; 3h hands the format interface to part 5c).
+  format: 5c1a (3h hands the format interface to part 5c, now 5c1a).
 - Attributing a key to the pushed `name` rather than to the emitting format (would move the domain keys off
   `email`): nobody; it changes a public type and needs the owner's decision.
 - The `errorType` modes, which are mirrored by hand in the TypeScript `*ErrorType` unions (a comment on the push
@@ -411,8 +439,8 @@ deleted; the space of printable types is small and enumerated by the coverage te
   template literal types and bigint literals failing): the owner's separate decision, no part owns it.
 - `tsannotate.EmittedFunction` and every other text tool on mion's own output: part 8.
 - The pure fn id's space squeeze (`purefunctions/hash.go`): stays, the owner's call (umbrella).
-- Every other phase B text read: 5a1, 5a2, 5b1, 5b2, 5c1, 5c2, 5e, 5f. The contract test that fails on a `regexp`
-  import: the umbrella's `Done when`, after the last phase B part.
+- Every other phase B text read: 5a1, 5a2, 5b1a to 5b1e, 5b2, 5c1a to 5c1c, 5c2, 5e, 5f. The contract test that fails
+  on a `regexp` import: the umbrella's `Done when`, after the last phase B part.
 
 ## Limits
 
@@ -435,6 +463,8 @@ deleted; the space of printable types is small and enumerated by the coverage te
 - No regex, `strings.Contains` or text slice decides "names nothing" or "bare arrow parameter"; the old word scan
   and both text versions of the arrow check are gone, the test-only comparison copy too.
 - `/*(*/ async x => x` in a typed pure fn ships `async (x: any) => x`.
+- `artifactSignature` renames aliases on the parsed type, no `strings.ReplaceAll`; a string literal spelling an alias
+  stays as written (C24).
 - The row table and the coverage test pass and were seen failing once on purpose.
 - `go -C ts-go-runtypes test ./pkg/... ./cmd/...` passes; `pnpm run lint` passes; `pnpm test` passes on a
   bootstrapped host.
