@@ -2,6 +2,9 @@ package formats
 
 import "strconv"
 
+// errorKeyHook sees every error key the push writer writes; only tests set it, so production pays one nil check.
+var errorKeyHook func(key string)
+
 // FormatErrCall pushes the canonical nested RTValidationError `{expected, path, format: {name, formatPath, val}}`.
 // A bare `{name, formatPath, val}` push is invisible to consumers reading `.path` / `.format`.
 // Inlined rather than routed through a pure fn: a handful of bytes with no shared logic to factor out.
@@ -13,6 +16,9 @@ func FormatErrCall(pathExpr, errorsArr, expected, fmtName, paramName, paramValLi
 // FormatErrCallWith is FormatErrCall plus properties spliced verbatim into the format object literal (e.g. ",isCurrency:true").
 // extraFormatProps must be "" or start with a comma.
 func FormatErrCallWith(pathExpr, errorsArr, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) string {
+	if errorKeyHook != nil {
+		errorKeyHook(paramName)
+	}
 	path := pathExpr
 	if path == "" {
 		path = "pth"

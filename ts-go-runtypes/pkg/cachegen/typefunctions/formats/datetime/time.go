@@ -19,6 +19,8 @@ func init() {
 func (timeEmitter) Name() string                    { return "time" }
 func (timeEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (timeEmitter) ErrorKeys() []string { return boundErrorKeys("format") }
+
 // timeFormatPureFn maps a `format` param value to the id of the pure fn that validates it.
 func timeFormatPureFn(format string) (string, bool) {
 	switch format {

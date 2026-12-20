@@ -18,6 +18,8 @@ func init() {
 func (ipEmitter) Name() string                    { return "ip" }
 func (ipEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (ipEmitter) ErrorKeys() []string { return formats.ErrorKeyList("version") }
+
 // ipVersion reads the `version` param, defaulting to "any" as DEFAULT_IP_PARAMS does.
 func ipVersion(params map[string]any) string {
 	raw, ok := params["version"]

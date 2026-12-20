@@ -48,6 +48,10 @@ func (collectionEmitter) Kind() reflection.ReflectionKind {
 	return reflection.KindClass
 }
 
+func (collectionEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("maxItems", "minItems", "uniqueItems")
+}
+
 func (emitter collectionEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
 	return emitter.EmitValidateCheckNode(annotation, vλl, ctx).Src()
 }

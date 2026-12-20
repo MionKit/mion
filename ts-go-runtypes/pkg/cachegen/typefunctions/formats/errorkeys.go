@@ -71,6 +71,15 @@ func (ctx *ScratchEmitContext) NextLocalVar(prefix string) string {
 	return prefix + strconv.Itoa(ctx.counters[prefix])
 }
 
+// ErrorKeyList is keys sorted with duplicates dropped: the shape Emitter.ErrorKeys returns.
+func ErrorKeyList(keys ...string) []string {
+	seen := map[string]bool{}
+	for _, key := range keys {
+		seen[key] = true
+	}
+	return sortedKeys(seen)
+}
+
 func sortedKeys(set map[string]bool) []string {
 	keys := make([]string, 0, len(set))
 	for key := range set {

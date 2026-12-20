@@ -33,6 +33,10 @@ func (stringFormatEmitter) Kind() reflection.ReflectionKind {
 	return reflection.KindString
 }
 
+func (stringFormatEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("allowedChars", "allowedValues", "contentMediaType", "disallowedChars", "disallowedValues", "isRegex", "length", "maxLength", "minLength", "pattern")
+}
+
 // EmitValidateCheck returns the AND of every active format predicate, "" leaving the host its base-kind check.
 func (stringFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
 	if annotation == nil {

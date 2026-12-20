@@ -37,6 +37,10 @@ func (emitter formattedArrayEmitter) Kind() reflection.ReflectionKind {
 	return emitter.kind
 }
 
+func (formattedArrayEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("maxItems", "minItems", "uniqueItems")
+}
+
 // uniqueItemsCheck is 2020-12 uniqueItems: JSON equality, so 0 and -0 collide, object key order is ignored, array order counts.
 // A per-family pure fn builds the canonicalisation closure ONCE per module; entries unique by construction skip it.
 // A nil ctx (direct emitter tests) gets one IIFE: `for…of` walks an array, Set and Map alike, so no copy per family.

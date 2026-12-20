@@ -20,6 +20,8 @@ func init() {
 func (uuidEmitter) Name() string                    { return "uuid" }
 func (uuidEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (uuidEmitter) ErrorKeys() []string { return formats.ErrorKeyList("version") }
+
 // EmitValidateCheck returns `isUUID(v, {version: '<v>'})`.
 func (uuidEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
 	if annotation == nil {

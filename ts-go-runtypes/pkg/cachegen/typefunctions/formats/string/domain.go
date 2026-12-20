@@ -20,6 +20,10 @@ func init() {
 func (domainEmitter) Name() string                    { return "domain" }
 func (domainEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (domainEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("allowedValues", "hyphen", "idna", "maxLength", "maxParts", "minLength", "minParts", "pattern")
+}
+
 func (domainEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
 	if annotation != nil && domainHasNames(annotation.Params) {
 		return domainValidateExprFor(ctx, annotation.Params, vλl)

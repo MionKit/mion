@@ -30,6 +30,8 @@ func init() {
 func (creditCardEmitter) Name() string                    { return "creditCard" }
 func (creditCardEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (creditCardEmitter) ErrorKeys() []string { return formats.ErrorKeyList("creditCard", "networks") }
+
 // cardNetworks is the roster the `networks` param may name, mirroring the CardNetwork union and the
 // NETWORK_RULES table in credit-card-pure-fns.ts: a name here with no rule there would validate nothing.
 var cardNetworks = map[string]bool{

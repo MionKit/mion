@@ -26,6 +26,8 @@ func init() {
 func (e temporalFormatEmitter) Name() string                    { return e.info.FormatName }
 func (e temporalFormatEmitter) Kind() reflection.ReflectionKind { return reflection.KindClass }
 
+func (temporalFormatEmitter) ErrorKeys() []string { return temporalErrorKeys() }
+
 // relBoundKind maps RelComponentKind to the shared boundKind, so relative bounds reuse the string-date
 // component restriction.
 func (e temporalFormatEmitter) relBoundKind() boundKind {
@@ -82,6 +84,15 @@ var temporalBoundOps = []struct {
 	{"max", "<="},
 	{"gt", ">"},
 	{"lt", "<"},
+}
+
+// temporalErrorKeys is every key the temporal errors check pushes: one per bound in temporalBoundOps.
+func temporalErrorKeys() []string {
+	keys := make([]string, 0, len(temporalBoundOps))
+	for _, bound := range temporalBoundOps {
+		keys = append(keys, bound.key)
+	}
+	return formats.ErrorKeyList(keys...)
 }
 
 // temporalTitle renders the user-facing format name for diagnostics, e.g. "TemporalPlainDate".
