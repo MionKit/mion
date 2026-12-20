@@ -84,9 +84,8 @@ type ChildRef struct {
 // NodeRef is one node the cached walk read: its hash is spelled in the typed text (T_<hash>), and its TypeName, which the
 // structural id leaves out, picks inline vs dependency call and fills the typeName slot.
 type NodeRef struct {
-	StructuralID StructuralText `json:"sid"`
-	Hash         string         `json:"hash"`
-	TypeName     string         `json:"name,omitempty"`
+	ChildRef
+	TypeName string `json:"name,omitempty"`
 }
 
 // CrossFamilyRef is a cached body's dep with a FOREIGN family prefix, such as `val_<memberHash>` in a `pj` union.

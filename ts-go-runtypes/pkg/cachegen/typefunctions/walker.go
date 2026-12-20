@@ -774,9 +774,10 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 	w.Stack = append(w.Stack, StackItem{Vλl: w.Vλl, RT: newChild, PathLiteral: pathLit})
 }
 
-// noteRead records a node whose id or TypeName the emitted text may depend on; id-less synthetic nodes have neither.
+// noteRead records a node whose id or TypeName the emitted text may depend on; a synthetic node outside RefTable (a
+// pattern key slot) has neither, its parent and value are recorded.
 func (w *Walker) noteRead(node *reflection.RunType) {
-	if node == nil || node.ID == "" || w.readNodeIDs[node.ID] {
+	if node == nil || w.RefTable[node.ID] == nil || w.readNodeIDs[node.ID] {
 		return
 	}
 	if w.readNodeIDs == nil {

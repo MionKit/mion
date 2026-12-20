@@ -905,7 +905,7 @@ func cachedNodeRefs(nodes []*reflection.RunType, opts RenderOpts) ([]diskcache.N
 		if structural == "" || opts.Lookup.IsPlaceholder(node.ID) {
 			return nil, false
 		}
-		refs = append(refs, diskcache.NodeRef{StructuralID: diskcache.StructuralText(structural), Hash: node.ID, TypeName: node.TypeName})
+		refs = append(refs, diskcache.NodeRef{ChildRef: diskcache.ChildRef{StructuralID: diskcache.StructuralText(structural), Hash: node.ID}, TypeName: node.TypeName})
 	}
 	return refs, true
 }

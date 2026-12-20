@@ -134,9 +134,17 @@ func expectCollisionLeavesNoTrace(t *testing.T, site func(i int) string) {
 		t.Fatalf("the first build did not collide: %v", diags)
 	}
 	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
-		raw, _ := json.Marshal(entry)
-		if strings.Contains(string(raw), "x_c") {
-			t.Errorf("%s persists a collision placeholder id:\n%s", path, raw)
+		ids := slices.Concat(entry.ChildRefs, entry.ElidedRefs)
+		for _, ref := range entry.NodeRefs {
+			ids = append(ids, ref.ChildRef)
+		}
+		for _, ref := range entry.CrossFamilyRefs {
+			ids = append(ids, diskcache.ChildRef{StructuralID: ref.StructuralID, Hash: ref.Hash})
+		}
+		for _, ref := range ids {
+			if strings.HasPrefix(ref.Hash, "x_c") {
+				t.Errorf("%s persists the collision placeholder id %s", path, ref.Hash)
+			}
 		}
 	})
 	expectWarmEqualsCold(t, colliding, clean, constants.EmitTS, 2)
@@ -204,4 +212,31 @@ func walkCacheEntries(t *testing.T, root string, visit func(path string, entry d
 	if err != nil {
 		t.Fatalf("walking %s: %v", root, err)
 	}
+}
+
+// A pattern key slot is a synthetic node outside the type table: the object's walk must still persist its entries.
+func TestDiskCacheDrift_PatternPropertiesStillCached(t *testing.T) {
+	src := `import {createValidateFn, createJsonEncoderFn} from '@mionjs/run-types';
+import * as TF from '@mionjs/run-types/formats';
+export type Pat = TF.FormattedObject<Record<string, number>, {patternProperties: {'^x-': TF.number()}}>;
+export const isPat = createValidateFn<Pat>();
+export const encPat = createJsonEncoderFn<Pat>();
+`
+	cacheDir := t.TempDir()
+	driftScan(t, src, cacheDir, constants.EmitTS, 0)
+	tagsByType := map[string][]string{}
+	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
+		if len(entry.NodeRefs) > 0 && entry.NodeRefs[0].TypeName == "Pat" {
+			tagsByType[filepath.Base(filepath.Dir(path))] = append(tagsByType[filepath.Base(filepath.Dir(path))], filepath.Base(path))
+		}
+	})
+	if len(tagsByType) != 1 {
+		t.Fatalf("expected the entries of one root type named Pat, got %v", tagsByType)
+	}
+	for id, tags := range tagsByType {
+		if !slices.Contains(tags, "pjs.json") {
+			t.Errorf("type %s persisted only %v: the prepareForJsonClone walk reads the pattern key slot and wrote nothing", id, tags)
+		}
+	}
+	expectWarmEqualsCold(t, src, src, constants.EmitTS, 0)
 }
