@@ -89,6 +89,9 @@ func artifactSignature(packageName string, signature *entrymodules.TypedPureFn) 
 // renameAliases swaps each alias in publicAliases where the parsed type names it, the left-most identifier of a
 // qualified name; a string literal type spelling one stays as written. A signature that does not parse ships untyped.
 func renameAliases(sig string, publicAliases map[string]string) (string, bool) {
+	if len(publicAliases) == 0 {
+		return sig, true
+	}
 	const prefix, path = "type S = ", "/sig.ts"
 	text := prefix + sig + ";"
 	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: path, Path: tspath.Path(path)}, text, core.ScriptKindTS)
