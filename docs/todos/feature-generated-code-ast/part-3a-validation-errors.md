@@ -11,7 +11,7 @@ created: 2026-12-20
 ## Size
 
 `complex`: one PR in one area (`cachegen/typefunctions`), output byte for byte the same, but it adds the shared node
-helpers later families reuse (the statement join helpers and the trim step), a test hook in the walker and a new tree
+helpers later families reuse (the statement join helpers), a test hook in the walker and a new tree
 check that closes a blind spot of part 2's check, and about 66 result literals plus about 48 child text reads to convert
 by hand.
 
@@ -123,11 +123,28 @@ Measured on main at 439e8e9, file `validationerrors.go` (about 990 lines) unless
   sibling family's call sites ahead of its own part. Each part moves the `.Code` reads it can reach to the reader
   methods (a missed one is silent wrong output), no package-wide sweep.
 - Statement join helpers (coordinator's decision, 2026-12-20): 3a, the first part to reach `joinStatements`, adds the
-  node forms of `joinStatements`, `endStatement` and `addFullStop` and the trim step (`strings.TrimSpace` on a child)
-  in `codenode.go`. 3g, 3b and every later part reuse them; none adds a second copy.
+  node forms of `joinStatements`, `endStatement` and `addFullStop` in `codenode.go`. 3g, 3b and every later part reuse
+  them; none adds a second copy. The trim step (`strings.TrimSpace` on a child) goes to 3b, its first caller
+  (coordinator, 2026-12-20, at 3a's plan review: 3a has no caller for it).
 - Format checks (owner's decision on 3h, 2026-12-20): the structural formats have a node form of the validation
   errors check, so the unique key's nodes stay in the tree. 3h added the node-or-text helper validate reads through;
-  this family reads its format check through the same helper.
+  this family reads its format check through that helper's validation errors twin.
+
+## Todo check (against main at 85c01c0, range c9f40eb..85c01c0)
+
+Only 3h's commits touch the area. What they change here:
+
+- 3h added the node-or-text format helper for validate only (`formatValidateCheck` in `emitter.go`). This part adds
+  its validation errors twin beside it (`formatValidationErrorsCheck`: `formats.NodeChecks`' errors check node when
+  the format has one, else a text node of the string method). No edit in the `formats` package.
+- The node type is in its own package (`typefunctions/codenode`); `codeBuilder`, `wrapped` and the new statement join
+  node forms stay in `typefunctions/codenode.go`.
+- Counts on main: 66 `RTCode{` literals and 41 `.Code` reads in `validationerrors.go` (the "about 48" counted the
+  index signature arms' `code` field too); none in `unknownkeys_errors.go`.
+- The lifetime test is a table since 3h (one row per family): this part adds one row for its three families.
+- The trim step moves to 3b, its first caller (coordinator, 2026-12-20).
+- Records of the new check are kept per walker and deleted by that walker's tree check, so a walker that never
+  prints cannot leak records into another tree or keep nodes alive for the lifetime test.
 
 ## Blockers
 
@@ -140,8 +157,8 @@ Measured on main at 439e8e9, file `validationerrors.go` (about 990 lines) unless
   comparison tool and the exact-output Go tests are the proof; the tree check catches nothing here, since a dropped
   slot leaves a valid tree.
 - **The format check holds the unique key's nodes.** For a structural format the validation errors check is a node
-  (3h). Pasting its print would drop the unique key from the tree. Solution: read the check through 3h's node-or-text
-  helper (node form when the format has one, else a text node of the string method) and pass it through
+  (3h). Pasting its print would drop the unique key from the tree. Solution: read the check through the validation errors
+  twin of 3h's node-or-text helper (node form when the format has one, else a text node of the string method) and pass it through
   `wrapFormatCheckPath` and the guard as a child. Leaf formats stay one text node.
 - **Side effects must keep today's order.** `callRTErr` registers a context item the first time and reads the frame's
   path; `NextLocalVar` names locals; children register dependency lookups. Context items print in the order they
@@ -155,8 +172,8 @@ Measured on main at 439e8e9, file `validationerrors.go` (about 990 lines) unless
   Rejected: computing `callRTErr` early "because `nRT` is usually already registered by a leaf": not always (the
   example above), and the comparison tool would be the only guard.
 - **The statement join reads text, and it is shared.** `joinStatements` decides `;` from each part's last byte. This is
-  the first part whose walk reaches it, so it converts here (coordinator's decision, 2026-12-20, with `endStatement`,
-  `addFullStop` and the trim step). Solution: a node form in `codenode.go` beside the builder. It skips empty parts
+  the first part whose walk reaches it, so it converts here (coordinator's decision, 2026-12-20, with `endStatement`
+  and `addFullStop`). Solution: a node form in `codenode.go` beside the builder. It skips empty parts
   without printing (`IsEmpty`), lists each kept part as a child, prints each part but the last at build time to read its
   last byte (kept, so no second walk), and writes `;` as builder text. One kept part comes back as is (no wrapper node,
   like the walker's `wrapCode` with nothing around). The result's type is the caller's: in `EmitConstraints` the base
@@ -164,13 +181,12 @@ Measured on main at 439e8e9, file `validationerrors.go` (about 990 lines) unless
   over the node form for the families not yet converted (3b, 3c2, 3g and the walker's own uses); their call sites are
   not touched. Part 4 deletes the wrapper; part 5a replaces the last byte read with a node field. Rejected: keeping two
   separate implementations (two rules to keep in step, against the convention).
-- **`endStatement`, `addFullStop` and the trim step are shared too.** Same solution, in `codenode.go` beside the
-  join: a builder step "end the last statement" (`endStatement` on a child), a builder step "child plus full stop"
-  (`addFullStop`: prints the child at build time, lists it, writes `;` from `missingFullStop` as text) and a trim
-  step (`strings.TrimSpace` on a child: keeps the child node when trimming changes nothing, else a text node of the
-  trimmed print). The string `endStatement` and `addFullStop` stay as one-line printing wrappers for unconverted
-  families. This family uses the full stop step (Map key / value, Set item); the trim step has no caller here, its
-  first caller is 3b. Part 5a replaces the decisions with node fields.
+- **`endStatement` and `addFullStop` are shared too.** Same solution, in `codenode.go` beside the join: a builder
+  step "end the last statement" (`endStatement` on a child) and a builder step "child plus full stop" (`addFullStop`:
+  prints the child at build time, lists it, writes `;` from `missingFullStop` as text). The string `endStatement` and
+  `addFullStop` stay as one-line printing wrappers for unconverted families. This family uses the full stop step
+  (Map key / value, Set item). The trim step has no caller here: 3b, its first caller, adds it. Part 5a replaces the
+  decisions with node fields.
 - **`spellsIdentifier` reads text.** It takes a string and glues no child. Solution, as validate does: print the
   child at build time (`Src()`), decide there, list the child with `code(...)`. Part 5a replaces it.
 - **Validate results inside this family.** Literal and template literal wrap a validate node. Solution: list it as a
@@ -180,7 +196,7 @@ Measured on main at 439e8e9, file `validationerrors.go` (about 990 lines) unless
   a compiled child, then wrap it in the path push and pop and the base kind guard, then join it onto the base.
   Solution: each check is a node (builder); `wrapFormatCheckPath` (this family's own) takes and returns a code
   result (push text, node join of the check and the pops); the guard is a `wrapped`; the join onto the base is the
-  node join. The format check comes through 3h's node-or-text helper: a node for the structural formats, a text
+  node join. The format check comes through the node-or-text helper's twin: a node for the structural formats, a text
   node for every leaf format, through the same path.
 - **Part 2's tree check is blind here.** It cannot see a child first printed at build time and then pasted as text:
   the output stays the same, the check passes, and the tree silently loses that child (phase B would then walk a
@@ -231,10 +247,10 @@ input variant only changes an accessor's text (`castTS` in the rest member), whi
 - Helpers that build only text stay strings inside a node: `callRTErr`, `baseKindGuard`, `emitParentUnknownKeyErrors`
   and `callUnknownKeyErr`, the index signature key guards and sibling skips, `containsLoop`, the format emitters'
   leaf checks (text nodes). The strict key report's prologue and code join as text nodes.
-- `codenode.go` gains the node forms of `joinStatements`, `endStatement` and `addFullStop` and the trim step; the
+- `codenode.go` gains the node forms of `joinStatements`, `endStatement` and `addFullStop`; the
   string `joinStatements`, `endStatement` and `addFullStop` become their printing wrappers. The walker gains the
   frame pop test hook.
-- The format check splice reads 3h's node-or-text helper, so a structural format's unique key stays in the tree.
+- The format check splice reads the twin of 3h's node-or-text helper, so a structural format's unique key stays in the tree.
 - The tree check gains "no frame result is lost" for the families in its set (the three validation errors families).
 
 Example, the array arm after (names decided now, children compiled before the guard's error call, the print only
@@ -261,7 +277,7 @@ arms the children compile while the body is written, so the body is its own node
 
 1. Check this spec against main (paths, counts, the blind spot, which siblings already landed). Correct the spec
    in its own commit if it drifted.
-2. The node statement join helpers and the trim step in `codenode.go`, the string `joinStatements`, `endStatement`
+2. The node statement join helpers in `codenode.go`, the string `joinStatements`, `endStatement`
    and `addFullStop` turned into printing wrappers, unit tests against the old behavior. Every family still text;
    output unchanged.
 3. The frame pop hook in the walker and the "no frame result is lost" check, with an empty family set; its unit
@@ -275,8 +291,7 @@ arms the children compile while the body is written, so the body is its own node
 - **Node statement join** (Go unit): same text as the old `joinStatements` over a table: empty parts anywhere, a
   part ending in `;`, in `}` (gets `;`), one part (returned as is, no new node), all empty (empty result); children
   listed in order; type kept. The existing `joinStatements` tests in `walker_test.go` keep passing through the
-  wrapper. Same for the `endStatement` and full stop steps (parts ending in `;`, `}`, an expression, empty) and the
-  trim step (keeps the node when nothing trims, a text node of the trimmed print otherwise).
+  wrapper. Same for the `endStatement` and full stop steps (parts ending in `;`, `}`, an expression, empty).
 - **Tree check** (existing, Go): runs on every validation errors `Compile` in the package tests once the option is
   on; no change needed.
 - **No frame result is lost** (new, Go, test-only): wired in `TestMain` beside the tree check. A hand-built case
@@ -310,7 +325,7 @@ validate and validation errors (fuzz oracle O4) and the `GC-GUARD` generated-cod
   printing wrappers until their own part.
 - Deleting `RTCode.Code`, the `joinStatements`, `endStatement` and `addFullStop` wrappers, the reader fallbacks, the
   family option and the walker's text mode: part 4.
-- The text reads kept here (the statement join's last byte, the full stop and trim decisions, `spellsIdentifier`,
+- The text reads kept here (the statement join's last byte, the full stop decision, `spellsIdentifier`,
   the walker's statement end): part 5a.
 - Context items and the cross-family union lookup as nodes: parts 5b and 5c.
 - Validate joining the "no frame result is lost" set: after 5a and 5b remove its pastes. Each other part 3 piece
@@ -336,11 +351,12 @@ validate and validation errors (fuzz oracle O4) and the `GC-GUARD` generated-cod
 
 - `ValidationErrorsEmitter` returns nodes from every arm and helper; its option is on; no `.Code` read or `Code:`
   literal is left in `validationerrors.go` and `unknownkeys_errors.go`.
-- The node forms of `joinStatements`, `endStatement`, `addFullStop` and the trim step exist with their tests, and the
+- The node forms of `joinStatements`, `endStatement` and `addFullStop` exist with their tests, and the
   three string helpers are one-line printing wrappers; the "no frame result is lost" check runs for the three validation
   errors families and was seen failing on a pasted child.
 - The lifetime test table has rows for the three validation errors families in both shapes and passes.
-- The format check splice reads 3h's node-or-text helper: no structural format check is pasted as text.
+- The format check splice reads the node-or-text helper (the validation errors twin of 3h's): no structural format
+  check is pasted as text.
 - All Go and JS tests pass; the comparison tool, run after the final rebase, shows `SAME` and its summary is in the
   PR description.
 - The umbrella ticks 3a `done (#PR)`; this todo moves to `docs/done/feature-generated-code-ast/` with `final-size`.
