@@ -1,9 +1,13 @@
 package program
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/microsoft/typescript-go/shim/vfs"
 	"github.com/microsoft/typescript-go/shim/vfs/osvfs"
 )
@@ -49,4 +53,47 @@ func TestHiddenFS_AnswersAsAbsent(t *testing.T) {
 		t.Errorf("a hidden dir with no visible file should not exist")
 	}
 	var _ vfs.FS = hidden
+}
+
+// TestHiddenFS_StatWalkAndConfigFiles: Stat and WalkDir skip what is hidden, and a non-code file stays readable,
+// so a gen dir holding the whole project keeps its package.json files.
+func TestHiddenFS_StatWalkAndConfigFiles(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"gen/types/kept.js": "kept", "gen/types/new.js": "new", "gen/rpc/batches.js": "batches", "gen/package.json": "{}",
+	} {
+		file := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := tspath.NormalizePath(filepath.Join(root, "gen"))
+	hidden := newHiddenFS(osvfs.FS(), dir, []string{dir + "/types/kept.js"})
+
+	if hidden.Stat(dir+"/types") == nil || hidden.Stat(dir+"/types/kept.js") == nil {
+		t.Errorf("Stat should see the visible dir and file")
+	}
+	if hidden.Stat(dir+"/types/new.js") != nil || hidden.Stat(dir+"/rpc") != nil {
+		t.Errorf("Stat should not see a hidden file or a dir holding none visible")
+	}
+	if _, ok := hidden.ReadFile(dir + "/package.json"); !ok {
+		t.Errorf("package.json under the hidden dir should stay readable")
+	}
+	var walked []string
+	err := hidden.WalkDir(dir, func(path string, entry vfs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			walked = append(walked, strings.TrimPrefix(path, dir+"/"))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(walked)
+	if want := []string{"package.json", "types/kept.js"}; !slices.Equal(walked, want) {
+		t.Errorf("walked %v, want %v", walked, want)
+	}
 }

@@ -7,7 +7,7 @@ import (
 	vfspkg "github.com/microsoft/typescript-go/shim/vfs"
 )
 
-// Hidden makes the files under Dir absent from a program, except the Visible ones and the config's own root files.
+// Hidden makes the code files under Dir absent from a program, except the Visible ones and the config's own root files.
 type Hidden struct {
 	Dir     string
 	Visible []string
@@ -53,8 +53,11 @@ func (hidden *hiddenFS) under(path string) bool {
 	return tspath.ContainsPath(hidden.dir, tspath.NormalizePath(path), hidden.compareOpts)
 }
 
+// hidesFile hides only code a program could load: a `package.json` or other config stays readable, even with the
+// whole project under the hidden dir.
 func (hidden *hiddenFS) hidesFile(path string) bool {
-	return hidden.under(path) && !hidden.visible[hidden.key(path)]
+	return hidden.under(path) && !hidden.visible[hidden.key(path)] &&
+		(tspath.HasTSFileExtension(path) || tspath.HasJSFileExtension(path))
 }
 
 func (hidden *hiddenFS) hidesDir(path string) bool {
@@ -113,10 +116,11 @@ func (hidden *hiddenFS) GetAccessibleEntries(path string) vfspkg.Entries {
 }
 
 func (hidden *hiddenFS) Stat(path string) vfspkg.FileInfo {
-	if hidden.hidesFile(path) && hidden.hidesDir(path) {
+	info := hidden.base.Stat(path)
+	if info == nil || (info.IsDir() && hidden.hidesDir(path)) || (!info.IsDir() && hidden.hidesFile(path)) {
 		return nil
 	}
-	return hidden.base.Stat(path)
+	return info
 }
 
 func (hidden *hiddenFS) WalkDir(root string, walkFn vfspkg.WalkDirFunc) error {
