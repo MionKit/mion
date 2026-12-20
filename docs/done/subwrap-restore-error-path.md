@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2026-12-20
 ---
 
@@ -11,6 +12,7 @@ created: 2026-12-20
 ## Size
 
 One throw site in the union restore emitter, the same fix an existing sibling site already has, plus tests.
+As sized.
 
 ## Intent
 
