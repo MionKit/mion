@@ -14,13 +14,13 @@ type lifetimeVariant struct {
 	name           string
 	options        []string
 	rejectCircular bool
-	// scriptc renders under the scriptc profile; wants are texts the compiled `root` must hold, proving the path ran.
+	// wants are texts the compiled `root` must hold, proving the path ran.
 	scriptc bool
 	wants   []string
 }
 
-// lifetimeRow is one node family: the keys it renders under, the variants its walk reads while it builds nodes, and
-// a dump holding `root`, which compiles, and `partial`, which stops unsupported after its siblings built their nodes.
+// lifetimeRow is one node family: the variants its walk reads while it builds nodes, and a dump holding `root`, which
+// compiles, and `partial`, which stops unsupported after its siblings built their nodes.
 type lifetimeRow struct {
 	familyKeys []string
 	variants   []lifetimeVariant

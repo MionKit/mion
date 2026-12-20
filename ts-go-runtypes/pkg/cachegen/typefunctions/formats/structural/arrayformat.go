@@ -102,7 +102,6 @@ func boundsContradiction(params map[string]any, publicName string) []string {
 	return nil
 }
 
-// collectionValidateCheck is the count bounds, then the uniqueItems check, joined with ` && `.
 func collectionValidateCheck(annotation *reflection.FormatAnnotation, vλl, lenExpr, pureFnID string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
@@ -120,7 +119,7 @@ func collectionValidateCheck(annotation *reflection.FormatAnnotation, vλl, lenE
 	return check.Done()
 }
 
-// collectionErrorsCheck is the errors twin of collectionValidateCheck, statements joined with `;`.
+// collectionErrorsCheck is the errors twin of collectionValidateCheck.
 func collectionErrorsCheck(annotation *reflection.FormatAnnotation, vλl, lenExpr, pathExpr, errorsArr, expected, fmtName,
 	pureFnID string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
