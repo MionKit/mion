@@ -261,12 +261,11 @@ func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, q
 	return true
 }
 
-// typeNodeFlags are the node builder flags TypeToStringEx passes with TypeFormatFlagsNoTruncation, so the tree walked
-// is the one printed: NoTruncation (1<<0) and IgnoreErrors, the seven Allow… bits (15 to 19, 21, 26). Untyped: the
-// flag type sits in an internal package the shim does not re-export.
+// typeNodeFlags match what TypeToStringEx passes with NoTruncation, so the walked tree is the printed one:
+// NoTruncation (1<<0) plus IgnoreErrors, the Allow… bits 15-19, 21, 26. Untyped: the shim does not export the type.
 const typeNodeFlags = 1<<0 | 1<<15 | 1<<16 | 1<<17 | 1<<18 | 1<<19 | 1<<21 | 1<<26
 
-// printerCut is the length at which TypeToStringEx, even with NoTruncation, cuts the text and ends it with `...`.
+// printerCut: TypeToStringEx cuts text this long and ends it with `...`, even with NoTruncation.
 const printerCut = 2_000_000
 
 // underPrinterCut: a printed type at the cut is half a type, which the walked tree cannot tell.
@@ -274,13 +273,13 @@ func underPrinterCut(printed string) bool {
 	return len(printed) < printerCut
 }
 
-// typeKeywords are the words a type that names nothing may spell: keyword types, literals and `readonly`.
+// typeKeywords are the identifiers a type may spell and still name nothing.
 var typeKeywords = map[string]bool{
 	"readonly": true, "string": true, "number": true, "boolean": true, "bigint": true, "symbol": true, "true": true,
 	"false": true, "null": true, "undefined": true, "unknown": true, "never": true, "object": true, "void": true,
 }
 
-// namesNothing: the type's tree holds keywords, literals and structure only, so its text is valid in any module.
+// namesNothing: a tree of keywords, literals and structure only prints text valid in any module.
 func namesNothing(node *ast.Node) bool {
 	if typeNodeNamesSomething(node) {
 		return false
@@ -288,9 +287,8 @@ func namesNothing(node *ast.Node) bool {
 	return !node.ForEachChild(func(child *ast.Node) bool { return !namesNothing(child) })
 }
 
-// typeNodeNamesSomething is the walk's one switch: true stops the walk, false walks on into the node's children.
-// An identifier anywhere (property, parameter, tuple member, type name) counts unless it spells a type keyword; a
-// kind not listed names something, so a new one ships `any` until it gets a row.
+// typeNodeNamesSomething: true stops the walk. Any identifier, even a property or parameter name, counts unless a
+// type keyword; an unlisted kind names something, so a new one ships `any` until it gets a row.
 func typeNodeNamesSomething(node *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindStringKeyword, ast.KindNumberKeyword, ast.KindBooleanKeyword, ast.KindBigIntKeyword, ast.KindSymbolKeyword,

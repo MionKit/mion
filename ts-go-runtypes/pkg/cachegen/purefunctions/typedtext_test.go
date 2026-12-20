@@ -114,8 +114,7 @@ export const push = registerPureFnFactory(function () {
 	)
 }
 
-// typeNodeKinds: what the "names nothing" walk does with each kind the node builder can put in a printed type's tree.
-// `walks on` rows hold nothing themselves, `names something` rows ship `any`, `depends` rows read the node.
+// typeNodeKinds: the walk's answer per kind the node builder can write; a `depends` row's answer reads the node.
 var typeNodeKinds = map[ast.Kind]string{
 	ast.KindStringKeyword: "walks on", ast.KindNumberKeyword: "walks on", ast.KindBooleanKeyword: "walks on",
 	ast.KindBigIntKeyword: "walks on", ast.KindSymbolKeyword: "walks on", ast.KindNullKeyword: "walks on",
@@ -224,7 +223,7 @@ func TestTypedCode_EveryTypeNodeKindHasARow(t *testing.T) {
 			t.Errorf("kind %v has a row but typeNodeKindsSample never reaches it", kind)
 		}
 	}
-	// A never built row is still checked: the walk answers as its row says on a parsed node of that kind.
+	// Never built rows are checked on a parsed node of their kind.
 	neverBuilt := map[ast.Kind]*ast.Node{ast.KindNotEmittedTypeElement: ast.NewNodeFactory(ast.NodeFactoryHooks{}).NewNotEmittedTypeElement()}
 	parsed := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/never.ts", Path: tspath.Path("/never.ts")},
 		"type I = intrinsic;\ntype P = (string) | Space.Inner | this | `a${1}b${2}c` | `plain`;\n", core.ScriptKindTS)
@@ -257,9 +256,8 @@ func TestUnderPrinterCut(t *testing.T) {
 	}
 }
 
-// typeofRows: what `typeof` of a module-level value ships, the printed type or `any`. Oddities kept on purpose
-// (a later decision may lift them): a keyword-named property or parameter passes, bigint, exponent and template
-// literal types do not, and any identifier property or parameter name counts as a name.
+// typeofRows: what `typeof` of a module value ships. Kept on purpose until a later decision lifts them: the `oddity:`
+// rows, and any identifier property or parameter name counting as a name.
 var typeofRows = []struct{ name, value, want string }{
 	{"readonly tuple of strings", "['a', 'b'] as const", `(readonly ["a", "b"])`},
 	{"empty readonly tuple", "[] as const", "(readonly [])"},
@@ -306,7 +304,7 @@ var typeofRows = []struct{ name, value, want string }{
 	{"property name with no ASCII letter", "{é: 1} as const", "any"},
 }
 
-// One row per answer: the walk over the type's tree gives what the printed text used to.
+// One row per answer the walk over the type's tree gives.
 func TestTypedCode_TypeofOfAModuleValue(t *testing.T) {
 	var values, params strings.Builder
 	values.WriteString("export enum Color { Red }\nexport type Alias = {a: Date};\n")

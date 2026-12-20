@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// pushedKeys runs the format's errors check once and returns the keys its pushes write, sorted. Not parallel: one global hook.
+// pushedKeys returns the keys one errors check pushes. Not parallel: one global hook.
 func pushedKeys(t *testing.T, emitter formats.Emitter, params map[string]any) []string {
 	t.Helper()
 	seen := map[string]bool{}
@@ -21,7 +21,7 @@ func pushedKeys(t *testing.T, emitter formats.Emitter, params map[string]any) []
 	return formats.ErrorKeyList(slices.Collect(maps.Keys(seen))...)
 }
 
-// TestErrorKeys_MatchPushes: every key a sample pushes is declared, and every declared key is pushed by some sample.
+// TestErrorKeys_MatchPushes: every pushed key is declared, every declared key is pushed by some sample.
 func TestErrorKeys_MatchPushes(t *testing.T) {
 	for _, emitter := range formats.Registered() {
 		declared := emitter.ErrorKeys()
