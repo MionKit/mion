@@ -39,13 +39,14 @@ apply_tsgolint_patches() {
   [ -d "$tsgo_dir" ] || { warn "typescript-go submodule missing - skipping patches"; return 0; }
   [ -d "$patches_dir" ] || { warn "patches/ missing - skipping"; return 0; }
 
-  local patches=("$patches_dir"/*.patch)
-  [ -e "${patches[0]}" ] || { ok "no tsgolint patches to apply"; return 0; }
+  # tsgolint's patches, then mion's own (ts-go-runtypes/patches, which tsgolint's repo cannot hold).
+  local patches=("$patches_dir"/*.patch "$REPO_DIR"/ts-go-runtypes/patches/*.patch)
 
   local needs_apply=()
   local already=0
   local broken=0
   for p in "${patches[@]}"; do
+    [ -e "$p" ] || continue
     if ( cd "$tsgo_dir" && git apply --reverse --check "$p" >/dev/null 2>&1 ); then
       already=$((already+1))
     elif ( cd "$tsgo_dir" && git apply --check "$p" >/dev/null 2>&1 ); then

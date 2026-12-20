@@ -9,13 +9,15 @@
 // built-ins + proc.mjs).
 
 import {readdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
-import {basename, join} from 'node:path';
+import {basename, join, relative} from 'node:path';
 import {GO_ROOT, REPO_ROOT} from './env.mjs';
 import {capture, die, red, run, yellow} from './proc.mjs';
 
 export const TSGOLINT = join(GO_ROOT, 'third_party/tsgolint');
 export const TSGO = join(TSGOLINT, 'typescript-go');
 export const PATCHES = join(TSGOLINT, 'patches');
+// mion's own fixes to typescript-go. tsgolint's folder above lives in its repo, where mion cannot commit.
+export const MION_PATCHES = join(GO_ROOT, 'patches');
 export const PIN_FILE = join(GO_ROOT, 'tsgolint.pin.json');
 
 // Repo-relative path for human-facing hints (absolute paths are noise).
@@ -76,14 +78,17 @@ export function latestReleaseTag() {
 }
 
 // ── shim patches ─────────────────────────────────────────────────────────────
-// The patches CURRENTLY in the tree, sorted 0001..000N. They ride inside the
-// tsgolint repo, so a new revision brings its own matched set — always re-read.
+// The patches CURRENTLY in the tree: tsgolint's sorted 0001..000N, then mion's. tsgolint's ride inside its
+// repo, so a new revision brings its own matched set: always re-read.
 export function patchFiles() {
+  return [...patchesIn(PATCHES), ...patchesIn(MION_PATCHES)];
+}
+function patchesIn(dir) {
   try {
-    return readdirSync(PATCHES)
+    return readdirSync(dir)
       .filter((name) => name.endsWith('.patch'))
       .sort()
-      .map((name) => join(PATCHES, name));
+      .map((name) => join(dir, name));
   } catch {
     return [];
   }
@@ -94,7 +99,7 @@ const isApplied = (patch) => capture('git', ['-C', TSGO, 'apply', '--reverse', '
 // One line per patch, `<name>=applied|pending`: the part of the submodule's
 // state the build-id stamp (scripts/core/build.mjs) must see, since the pinned
 // commit alone says nothing about whether the shim is applied to the working
-// tree the binary compiles against. ~30ms for the five patches.
+// tree the binary compiles against. ~30ms for the six patches.
 export function patchState() {
   return patchFiles().map((patch) => `${basename(patch)}=${isApplied(patch) ? 'applied' : 'pending'}`);
 }
@@ -102,8 +107,8 @@ export function patchState() {
 // Apply any not-yet-applied shim patches (idempotent). Returns {applied, already}.
 // Dies with the manual-recovery flow if a patch neither applies nor is applied.
 export function ensurePatches() {
+  if (patchesIn(PATCHES).length === 0) die(`tsgolint: no *.patch files under ${rel(PATCHES)}.`, 1);
   const files = patchFiles();
-  if (files.length === 0) die(`tsgolint: no *.patch files under ${rel(PATCHES)}.`, 1);
   const pending = files.filter((patch) => !isApplied(patch));
   if (pending.length === 0) return {applied: 0, already: files.length};
   if (run('git', ['-C', TSGO, 'apply', '--3way', ...pending]) === 0) return {applied: pending.length, already: files.length - pending.length};
@@ -113,9 +118,10 @@ function reportPatchFailure() {
   console.error(red('\ntsgolint: patch application FAILED - typescript-go moved under the shim patches.'));
   console.error(yellow("Resolve manually (SETUP.md -> Patching tsgolint's typescript-go):"));
   console.error(`  cd ${rel(TSGO)}`);
-  console.error(`  git apply --3way --reject ${rel(PATCHES)}/*.patch`);
-  console.error('  # fix each .rej, commit in the nested repo, then refresh the patch:');
-  console.error('  git add -A && git commit -m "mion: <desc>"');
-  console.error(`  git format-patch -1 -o ${rel(PATCHES)}`);
+  // After the cd, so relative to typescript-go.
+  console.error(`  git apply --3way --reject ${relative(TSGO, PATCHES)}/*.patch ${relative(TSGO, MION_PATCHES)}/*.patch`);
+  console.error("  # a mion patch that no longer applies: fix its .rej, commit in the nested repo, then refresh it:");
+  console.error('  git add -A && git commit -m "fix(<area>): <desc>"');
+  console.error(`  git format-patch -1 --zero-commit -o ${relative(TSGO, MION_PATCHES)}`);
   die('', 1);
 }

@@ -17,9 +17,22 @@ import {hasParserApi} from '../../../container/benchmarks/_lib/extract-cases.mjs
 import {referenceCycles, referenceGraph, tsconfigReferenceCycles} from '../../../scripts/ci/check-tree.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {workspaceDependencyCycles, workspaceDependencyGraph} from '../../../scripts/ci/check-tree.mjs';
-import {readFileSync, existsSync, readdirSync, statSync, mkdirSync, mkdtempSync, writeFileSync, globSync, rmSync} from 'node:fs';
+import {
+  readFileSync,
+  existsSync,
+  readdirSync,
+  statSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  globSync,
+  rmSync,
+  realpathSync,
+} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {resolve, dirname, join, posix} from 'node:path';
+import {resolve, dirname, join, posix, relative} from 'node:path';
+// @ts-expect-error — a plain .mjs repo script, no types.
+import {patchFiles} from '../../../scripts/lib/tsgolint.mjs';
 import {tmpdir} from 'node:os';
 // @ts-expect-error — a plain .mjs script, no types
 import {sampleKeys, sampleMirrorDrift} from '../../../scripts/env/check.mjs';
@@ -1815,6 +1828,66 @@ describe('one Node floor, package.json engines.node', () => {
         .find((text) => text.startsWith('NODE_MIN='));
       const dirs = `REPO_DIR='${REPO_ROOT}'; REPO='${REPO_ROOT}'`;
       expect(spawnSync('bash', ['-c', `${dirs}; ${line}; printf %s "$NODE_MIN"`], {encoding: 'utf8'}).stdout, file).toBe(floor);
+    }
+  });
+});
+
+// The build's patchFiles() is the patch set: every other site that applies, checks or caches on it must match.
+describe('typescript-go patch sites', () => {
+  const read = (file: string) => readFileSync(join(REPO_ROOT, file), 'utf8');
+  const line = (file: string, start: string) =>
+    read(file)
+      .split('\n')
+      .map((text) => text.trim())
+      .find((text) => text.startsWith(start)) ?? '';
+  const expected = () => (patchFiles() as string[]).map((file) => relative(REPO_ROOT, file));
+
+  it('every setup script, the session hook and CI list them all, tsgolint first', () => {
+    // A scratch tree, as the contracts lane runs without the tsgolint submodule.
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'patch-sites-')));
+    const want = [
+      'ts-go-runtypes/third_party/tsgolint/patches/0001-a.patch',
+      'ts-go-runtypes/third_party/tsgolint/patches/0002-b.patch',
+      'ts-go-runtypes/patches/mion-0001-c.patch',
+    ];
+    mkdirSync(join(root, 'ts-go-runtypes/third_party/tsgolint/typescript-go'), {recursive: true});
+    mkdirSync(join(root, 'ts-go-runtypes/third_party/tsgolint/patches'));
+    mkdirSync(join(root, 'ts-go-runtypes/patches'));
+    for (const file of want) writeFileSync(join(root, file), '');
+    const listed = (script: string) =>
+      spawnSync('bash', ['-c', `REPO_DIR='${root}'; REPO='${root}'; ${script}`], {cwd: root, encoding: 'utf8'})
+        .stdout.trim()
+        .split('\n')
+        .map((file) => relative(root, file));
+    try {
+      for (const file of ['.agents/skills/ts-runtypes-setup/lib/tsgolint.sh', 'scripts/setup-claude-web.sh']) {
+        const dir = line(file, 'local patches_dir=').slice('local '.length);
+        const patches = line(file, 'local patches=(').slice('local '.length);
+        expect(listed(`${dir}; ${patches}; printf '%s\\n' "\${patches[@]}"`), file).toEqual(want);
+      }
+      const hook = '.claude/hooks/session-start.sh';
+      expect(listed(`${line(hook, 'patches_dir=')}; ${line(hook, 'for p in ')} printf '%s\\n' "$p"; done`), hook).toEqual(want);
+      const ci = line(
+        '.github/actions/resolver/action.yml',
+        '(cd ts-go-runtypes/third_party/tsgolint/typescript-go && git apply'
+      );
+      expect(listed(ci.replace('git apply --3way', 'realpath')), 'resolver action').toEqual(want);
+    } finally {
+      rmSync(root, {recursive: true, force: true});
+    }
+  });
+
+  it('both CI cache keys hash every mion patch', () => {
+    const mion = expected().filter((file) => file.startsWith('ts-go-runtypes/patches/'));
+    expect(mion.length).toBeGreaterThan(0);
+    for (const file of ['.github/actions/resolver/action.yml', '.github/actions/cache-playground-wasm/action.yml']) {
+      const globs = [...read(file).matchAll(/hashFiles\(([^)]*)\)/g)].flatMap((match) =>
+        match[1].split(',').map((glob) => glob.trim().slice(1, -1))
+      );
+      expect(
+        mion.filter((patch) => !globs.some((glob) => posix.matchesGlob(patch, glob))),
+        file
+      ).toEqual([]);
     }
   });
 });

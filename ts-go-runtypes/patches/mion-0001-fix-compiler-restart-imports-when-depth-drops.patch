@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mion <mion@invalid>
+Date: Sun, 20 Dec 2026 16:17:10 +0000
+Subject: [PATCH] fix(compiler): restart a file's imports when its depth drops
+
+The parallel loader gives each file the lowest depth it is reached at
+(0 = project source, above 0 = found through a package). A file first
+reached through a package started its imports at that package depth.
+When the same file was reached later at depth 0, lowestDepth dropped,
+but the startedSubTasks guard kept its imports from restarting, so they
+kept the package depth. Which path won was a race: a file imported both
+ways counted as a project source in some runs and as an external
+library in others.
+
+Restart a file's subtasks whenever its depth drops, so the lower depth
+reaches every import (tsc re-walks a file's imports the same way).
+
+Race guard: start() wrote task.path on every call. A restart queues the
+same subtasks again while their first run may still read path in
+load(), so the path is now written only when empty. The value is the
+same either way; the guard removes the unsynchronized write.
+---
+ internal/compiler/filesparser.go | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/internal/compiler/filesparser.go b/internal/compiler/filesparser.go
+index 74b0583bc..0f016c8ae 100644
+--- a/internal/compiler/filesparser.go
++++ b/internal/compiler/filesparser.go
+@@ -244,7 +244,10 @@ func (w *filesParser) parse(loader *fileLoader, tasks []*parseTask) {
+ 
+ func (w *filesParser) start(loader *fileLoader, tasks []*parseTask, depth int) {
+ 	for i, task := range tasks {
+-		task.path = loader.toPath(task.normalizedFilePath)
++		// A restart below queues the same tasks again while their first run may still read path: write it once.
++		if task.path == "" {
++			task.path = loader.toPath(task.normalizedFilePath)
++		}
+ 		candidate := getParseTaskData(task)
+ 		data, loaded := w.taskDataByPath.LoadOrStore(task.path, candidate)
+ 		if loaded {
+@@ -272,7 +275,8 @@ func (w *filesParser) start(loader *fileLoader, tasks []*parseTask, depth int) {
+ 			}
+ 
+ 			currentDepth := core.IfElse(task.increaseDepth, depth+1, depth)
+-			if currentDepth < data.lowestDepth {
++			depthLowered := currentDepth < data.lowestDepth
++			if depthLowered {
+ 				// If we're seeing this task at a lower depth than before,
+ 				// reprocess its subtasks to ensure they are loaded.
+ 				data.lowestDepth = currentDepth
+@@ -294,7 +298,9 @@ func (w *filesParser) start(loader *fileLoader, tasks []*parseTask, depth int) {
+ 						data.startedSubTasks = true
+ 					}
+ 				}
+-				if !taskByFileName.startedSubTasks && loadSubTasks {
++				// Restart even started subtasks when the depth dropped: else a file first reached through a package
++				// keeps the package's depth, and whether it counts as a project source depends on which path won.
++				if loadSubTasks && (!taskByFileName.startedSubTasks || depthLowered) {
+ 					taskByFileName.startedSubTasks = true
+ 					w.start(loader, taskByFileName.subTasks, data.lowestDepth)
+ 				}

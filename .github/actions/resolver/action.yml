@@ -47,7 +47,8 @@ runs:
         key: ${{ steps.key.outputs.digest-key }}
 
     # Never `submodules: recursive`: it also pulls typescript-go's TypeScript corpus (~620 MB), which no build reads.
-    # The resolver builds only with the patches applied; `git apply`, not `git am`, needs no committer identity on CI.
+    # The resolver builds only with the patches applied, tsgolint's then mion's; `git apply`, not `git am`, needs no
+    # committer identity on CI.
     # `cd`, not `git -C`: bash expands the patch glob in its own directory, before git ever moves.
     - name: Fetch the tsgolint submodule without the TypeScript corpus, and apply its patches
       id: tsgo
@@ -56,7 +57,7 @@ runs:
       run: |
         git submodule update --init --depth 1 ts-go-runtypes/third_party/tsgolint
         git -C ts-go-runtypes/third_party/tsgolint submodule update --init --depth 1 typescript-go
-        (cd ts-go-runtypes/third_party/tsgolint/typescript-go && git apply --3way ../patches/*.patch)
+        (cd ts-go-runtypes/third_party/tsgolint/typescript-go && git apply --3way ../patches/*.patch ../../../patches/*.patch)
         echo "sha=$(git -C ts-go-runtypes/third_party/tsgolint rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
     # Before the cache restore so the installed Go version can join its key; cache: false leaves GOCACHE to us.
@@ -68,7 +69,7 @@ runs:
         cache: false
 
     # setup-go keys only on go.sum, which a tsgolint bump never moves (tsgo deps come via local `replace`).
-    # So the key is the tsgolint pin, which also pins typescript-go and its patches.
+    # So the key is the tsgolint pin, which also pins typescript-go and tsgolint's patches, plus mion's patches.
     # GOCACHE is content-addressed: our pkg/ + cmd/ edits recompile cheaply on the cached tsgo objects.
     # Each entry embeds its Go version, and website-deploy's arm64 objects must never restore on x64: both are keyed.
     # An exact-key hit never re-saves, so a stale cache never heals; restore-keys stay within one Go version for that.
@@ -80,7 +81,7 @@ runs:
         path: |
           ~/.cache/go-build
           ~/go/pkg/mod
-        key: ${{ runner.os }}-${{ runner.arch }}-gocache-v3-go${{ steps.go.outputs.go-version }}-${{ hashFiles('ts-go-runtypes/go.mod', 'ts-go-runtypes/go.sum') }}-${{ steps.tsgo.outputs.sha }}
+        key: ${{ runner.os }}-${{ runner.arch }}-gocache-v3-go${{ steps.go.outputs.go-version }}-${{ hashFiles('ts-go-runtypes/go.mod', 'ts-go-runtypes/go.sum', 'ts-go-runtypes/patches/*.patch') }}-${{ steps.tsgo.outputs.sha }}
         restore-keys: |
           ${{ runner.os }}-${{ runner.arch }}-gocache-v3-go${{ steps.go.outputs.go-version }}-
 

@@ -46,7 +46,7 @@ Side-channel type resolver behind `RunTypes/*`. Read before touching anything un
 - `go build` outputs ignored ([.gitignore](.gitignore)): extensionless file at module root or in `cmd/<x>/` = binary.
   Run every command from source (`go run ./cmd/<x>`). A committed binary fails the `check:tree` sweep.
 - ⚠️ [third_party/](third_party/): `oxc-project/tsgolint` submodule (nests `microsoft/typescript-go`). OFF-LIMITS.
-  - Never edit anything under it, patches at `third_party/tsgolint/patches/` included.
+  - Never edit anything under it, tsgolint's `patches/` included. An approved change = a file in [patches/](patches/).
   - `git submodule update` discards local edits. `.gitmodules` `ignore = dirty` hides them from `git status`.
   - Bumping the pinned revision = separate intentional commit on the submodule pointer.
   - Change seems required → STOP, surface it. [Patching tsgolint](../SETUP.md#patching-tsgolints-typescript-go).

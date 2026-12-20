@@ -54,16 +54,16 @@ else miss "submodules (ts-go-runtypes/third_party/tsgolint[/typescript-go] not i
 patches_dir="$REPO/ts-go-runtypes/third_party/tsgolint/patches"
 if [ -d "$tsgo" ] && [ -d "$patches_dir" ]; then
   total=0; applied=0
-  for p in "$patches_dir"/*.patch; do
+  for p in "$patches_dir"/*.patch "$REPO"/ts-go-runtypes/patches/*.patch; do
     [ -e "$p" ] || continue
     total=$((total + 1))
     ( cd "$tsgo" && git apply --reverse --check "$p" >/dev/null 2>&1 ) && applied=$((applied + 1))
   done
-  if [ "$total" -eq 0 ]; then pass "tsgolint patches (none to apply)"
-  elif [ "$applied" -eq "$total" ]; then pass "tsgolint patches ($applied/$total applied)"
-  else miss "tsgolint patches ($applied/$total applied)"; fi
+  if [ "$total" -eq 0 ]; then pass "typescript-go patches (none to apply)"
+  elif [ "$applied" -eq "$total" ]; then pass "typescript-go patches ($applied/$total applied)"
+  else miss "typescript-go patches ($applied/$total applied)"; fi
 else
-  miss "tsgolint patches (typescript-go or patches/ missing)"
+  miss "typescript-go patches (typescript-go or patches/ missing)"
 fi
 
 # --- build artifacts the setup produces --------------------------------------
