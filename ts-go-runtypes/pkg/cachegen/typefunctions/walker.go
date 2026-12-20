@@ -625,7 +625,7 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 		w.popStack(jc)
 		return jc
 	}
-	if jc.Code != "" {
+	if !jc.IsEmpty() {
 		jc = w.handleCodeInterpolation(jc, expectedCType)
 	}
 	w.popStack(jc)
@@ -754,8 +754,8 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 // popStack stores the emitted code on the Walker, so the root frame's code survives as w.Code, and restores
 // Vλl to the parent frame's snapshot.
 func (w *Walker) popStack(result RTCode) {
-	if result.Code != "" {
-		w.Code = result.Code
+	if !result.IsEmpty() {
+		w.Code = result.Src()
 	}
 	if len(w.Stack) == 0 {
 		return
@@ -1025,7 +1025,7 @@ func (w *Walker) sigRefs() typeRefs {
 // as the CodeE call expression it now is. Keeping the child's stale type is what the old IIFE double-wrap
 // guard absorbed: a wrapped `ctxFn0(v)` re-entering as "CodeRB" would re-wrap and drop the value.
 func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode {
-	code := child.Code
+	code := child.Src()
 	childCT := child.Type
 	isRoot := len(w.Stack) == 1
 	if isRoot {
@@ -1167,7 +1167,7 @@ func ctxFnLocalParamType(name string) string {
 // expression, tier 3 of the dispatch ladder. Params are the emitter's own Args plus any walker-allocated
 // loop counters free in the current accessor; over-passing a name the body never reads is harmless.
 func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
-	body := strings.TrimSpace(child.Code)
+	body := strings.TrimSpace(child.Src())
 	if body == "" {
 		return RTCode{Code: "", Type: CodeE}
 	}

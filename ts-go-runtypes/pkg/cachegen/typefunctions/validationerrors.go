@@ -493,11 +493,11 @@ func emitLiteralValidationErrors(rt *reflection.RunType, ctx *EmitContext) RTCod
 	if validateExpr.Type == CodeNS {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	if validateExpr.Code == "" {
+	if validateExpr.IsEmpty() {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	return RTCode{
-		Code: "if (!(" + validateExpr.Code + ")) " + callRTErr(ctx, "literal", ""),
+		Code: "if (!(" + validateExpr.Src() + ")) " + callRTErr(ctx, "literal", ""),
 		Type: CodeS,
 	}
 }
@@ -853,11 +853,11 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 // emitTemplateLiteralValidationErrors wraps emitTemplateLiteralValidate's boolean expression in an error push.
 func emitTemplateLiteralValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	validateExpr := emitTemplateLiteralValidate(rt, ctx, v)
-	if validateExpr.Code == "" {
+	if validateExpr.IsEmpty() {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	return RTCode{
-		Code: "if (!(" + validateExpr.Code + ")) " + callRTErr(ctx, "templateLiteral", ""),
+		Code: "if (!(" + validateExpr.Src() + ")) " + callRTErr(ctx, "templateLiteral", ""),
 		Type: CodeS,
 	}
 }
