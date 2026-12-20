@@ -175,6 +175,28 @@ func TestReachedArtifact_ShipsOnlyWhatAClientCanDemand(t *testing.T) {
 	}
 }
 
+// TestReachedArtifact_AnIdIsAStringLiteral: an id in a comment or inside a longer string reaches nothing.
+func TestReachedArtifact_AnIdIsAStringLiteral(t *testing.T) {
+	const namedID, otherID = "@acme/api:named000000000", "@acme/api:other000000000"
+	artifact := artifactOf(t, nil,
+		purefunctions.Entry{ID: namedID, BindingName: "shout", ParamNames: []string{"utl"}, Code: "return (s) => s;"},
+		purefunctions.Entry{ID: otherID, BindingName: "other", ParamNames: []string{"utl"}, Code: "return (s) => s;"})
+	kept, _, err := reachedArtifact(artifact, map[string]string{
+		"index.d.ts":         "/** Wraps '" + otherID + "'. */\nexport declare const shout: PureFnId<\"" + namedID + "\">;\n",
+		"_outside/geo.d.ts":  "export type Note = `" + namedID + "`;\nexport type Tag = 'x" + otherID + "';\nexport {};\n",
+		"script/global.d.ts": "declare const tag: '" + otherID + "-v2';\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, shipped := kept[purefnindex.ModulePath(otherID)]; shipped {
+		t.Errorf("an id only in a comment or a longer string must not ship: %v", kept)
+	}
+	if _, shipped := kept[purefnindex.ModulePath(namedID)]; !shipped {
+		t.Errorf("an id written as a literal type must ship: %v", kept)
+	}
+}
+
 // TestRangeOf_WorkspaceOnlyRanges: a range only the workspace understands never ships.
 func TestRangeOf_WorkspaceOnlyRanges(t *testing.T) {
 	root := t.TempDir()
