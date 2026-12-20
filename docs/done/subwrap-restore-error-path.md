@@ -12,7 +12,7 @@ created: 2026-12-20
 ## Size
 
 One throw site in the union restore emitter, the same fix an existing sibling site already has, plus tests.
-As sized.
+Grew to two fixes (the positional whole-object path joined after review), still small: one recorded fact more.
 
 ## Intent
 
@@ -46,7 +46,7 @@ createJsonDecoderFn<T>(undefined, {strategy: 'compact'})('[5]');
   and the compact positional restore. The scriptc profile renders the same code.
 - Found by a planner in rendered build output (no prior discussion). A self-check render of the run-types corpus
   shows the wrong path 22 times as `'$.a[1]'` and 6 times as `'$.v[1]'` across the code, ts and scriptc variants,
-  all from this throw (fuzz types with a property named `a` or `v`). Re-count after the fix.
+  all from this throw (fuzz types with a property named `a` or `v`). After the fix: 0 of either.
 - Checked at runtime on current main: restore, clone and mutate decoders print `$.data[1]`, compact prints
   `$[0][1]`. Parse is not affected: it throws `expected union at $` for the same input, from its own sites.
 - Audited the other union throw sites (typed union arms, keyed and positional parse unwraps, the whole-union pair
@@ -57,8 +57,10 @@ createJsonDecoderFn<T>(undefined, {strategy: 'compact'})('[5]');
   array the object came from, so the whole object resolves to `$[1][0]` instead of `$[1]` (seen by resolving real
   generated text). No runtime throw prints that path today: a sub-wrap only exists without a discriminant, and
   then every member is tried in a block that swallows its parse errors and throws `expected union at $` instead.
-  Latent only. Fixing it means telling a sub-wrap read apart from a slot read by text shape, which the two do not
-  differ in. Coordinator decision: not fixed here (see Limits).
+  Latent only. A sub-wrap read and a slot read look the same in the text, so the resolver cannot tell them apart
+  by shape. Fixed here after review (repo rule: a related finding lands in the same PR): the emitter that builds the
+  object records, as data on the walker, the array its slots come from, and the resolver takes that instead of
+  guessing. Not a marker in the code text: mion never reads its generated code back.
 
 ## Direction
 
@@ -67,9 +69,9 @@ the whole-union pair restore does. The implementer plans the details and re-chec
 
 ## Limits
 
-- The positional whole-object path above stays wrong in the resolver. It is unreachable at runtime, and the
-  generated code tree feature replaces this text-based path resolver with paths built from accessor values, which
-  removes it at the root (pinned there as a case).
+- Other objects built empty from slots (the compact object parse) still get their source array by text shape:
+  none of them reads a slot through a sub-wrap local. The generated code tree feature replaces this text-based
+  path resolver with paths built from accessor values, which removes the guess at the root.
 
 ## Tests
 
@@ -77,6 +79,8 @@ the whole-union pair restore does. The implementer plans the details and re-chec
   `$.data`; the compact decoder on `[5]` prints `$[0]`; a property named `v` (same name as the generated
   function's argument) prints `$.v`.
 - A Go test that the merged-prop restore's cold throw resolves to the property path.
+- A Go test that runs the positional unpack emitter on a union whose first slot is sub-wrapped and resolves the
+  whole object to `$[1]`, its plain slot to `$[1][1]` and its sub-wrapped slot to `$[1][0][1]`.
 
 ## Docs
 
@@ -96,3 +100,5 @@ None, because the error format is unchanged; only a wrong path is corrected.
 2. Fix: the merged-prop restore's cold throw passes the before-unwrap marker keyed on its sub-index local.
 3. Audit result: no other union throw site has the gap.
 4. `pnpm miondevx core output-compare` vs main: only those resolved paths change, each listed in the PR.
+5. Added after review: the positional unpack records on the walker the array its slots come from; the resolver
+   seeds that before any guess from the text. Own commit, own Go test.
