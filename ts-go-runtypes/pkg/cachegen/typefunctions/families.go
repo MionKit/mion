@@ -58,7 +58,7 @@ func (emitter ValidateEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck, returnsNodes: true}
 }
 func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck}
+	return FamilyOptions{keyCheck: emitter.keyCheck, returnsNodes: true}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
