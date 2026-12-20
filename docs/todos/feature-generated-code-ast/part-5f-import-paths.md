@@ -25,6 +25,14 @@ beside those two; run beside part 3, it lands long before them. Independent of 5
 5c1c and 5d (5d, which holds the former 5g, touches `purefunctions/typedtext.go` and `purefnindex/artifact.go`; this
 part touches `purefunctions/signature.go` and `module.go`). Stays one `complex` PR (coordinator C24).
 
+## Todo check (2026-12-20)
+
+No change: no commit on `main` since this plan (77389cb). Re-checked on `main`: the five regexes and their callers
+(generate, batch transport, bundled API, pure fn artifact, the plugin's two modes, both compile lanes);
+`Program.CommonSourceDirectory()` is public (the shim's `Program` is a type alias); the `tspath` shim has
+`ResolvePath` and `GetRelativePathFromDirectory`. The new package is `pkg/compiler/importpath`; the hide option is
+`program.Options.Hidden`, a file system view beside the overlay one.
+
 ## Problem
 
 mion writes an import with a fake path first, then searches the finished text with regexes to swap in the real path.
