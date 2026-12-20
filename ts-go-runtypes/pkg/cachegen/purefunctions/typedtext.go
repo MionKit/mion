@@ -1,7 +1,6 @@
 package purefunctions
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -249,36 +248,80 @@ func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, q
 		return false
 	}
 	text := "any"
-	if printed := copier.typeChecker.TypeToStringEx(copier.typeChecker.GetTypeAtLocation(query), nil, checker.TypeFormatFlagsNoTruncation, nil); namesNothing(printed) {
-		text = printed
-		if query.Parent.Kind != ast.KindParenthesizedType {
-			text = "(" + printed + ")"
+	queried := copier.typeChecker.GetTypeAtLocation(query)
+	if typeNode := copier.typeChecker.TypeToTypeNode(queried, nil, typeNodeFlags, nil); typeNode != nil && namesNothing(typeNode) {
+		if printed := copier.typeChecker.TypeToStringEx(queried, nil, checker.TypeFormatFlagsNoTruncation, nil); underPrinterCut(printed) {
+			text = printed
+			if query.Parent.Kind != ast.KindParenthesizedType {
+				text = "(" + printed + ")"
+			}
 		}
 	}
 	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), query.Pos()), End: query.End(), Text: text})
 	return true
 }
 
-var (
-	quotedRE     = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`)
-	identifierRE = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
-	typeKeywords = map[string]bool{
-		"readonly": true, "string": true, "number": true, "boolean": true, "bigint": true, "symbol": true, "true": true,
-		"false": true, "null": true, "undefined": true, "unknown": true, "never": true, "object": true, "void": true,
-	}
-)
+// typeNodeFlags are the node builder flags TypeToStringEx passes with TypeFormatFlagsNoTruncation, so the tree walked
+// is the one printed: NoTruncation (1<<0) and IgnoreErrors, the seven Allow… bits (15 to 19, 21, 26). Untyped: the
+// flag type sits in an internal package the shim does not re-export.
+const typeNodeFlags = 1<<0 | 1<<15 | 1<<16 | 1<<17 | 1<<18 | 1<<19 | 1<<21 | 1<<26
 
-// namesNothing: a printed type built from keywords and literals only, valid in any module.
-func namesNothing(printed string) bool {
-	if printed == "" || printed == "any" || strings.Contains(printed, "...") {
+// printerCut is the length at which TypeToStringEx, even with NoTruncation, cuts the text and ends it with `...`.
+const printerCut = 2_000_000
+
+// underPrinterCut: a printed type at the cut is half a type, which the walked tree cannot tell.
+func underPrinterCut(printed string) bool {
+	return len(printed) < printerCut
+}
+
+// typeKeywords are the words a type that names nothing may spell: keyword types, literals and `readonly`.
+var typeKeywords = map[string]bool{
+	"readonly": true, "string": true, "number": true, "boolean": true, "bigint": true, "symbol": true, "true": true,
+	"false": true, "null": true, "undefined": true, "unknown": true, "never": true, "object": true, "void": true,
+}
+
+// namesNothing: the type's tree holds keywords, literals and structure only, so its text is valid in any module.
+func namesNothing(node *ast.Node) bool {
+	if typeNodeNamesSomething(node) {
 		return false
 	}
-	for _, word := range identifierRE.FindAllString(quotedRE.ReplaceAllString(printed, `""`), -1) {
-		if !typeKeywords[word] {
-			return false
-		}
+	return !node.ForEachChild(func(child *ast.Node) bool { return !namesNothing(child) })
+}
+
+// typeNodeNamesSomething is the walk's one switch: true stops the walk, false walks on into the node's children.
+// An identifier anywhere (property, parameter, tuple member, type name) counts unless it spells a type keyword; a
+// kind not listed names something, so a new one ships `any` until it gets a row.
+func typeNodeNamesSomething(node *ast.Node) bool {
+	switch node.Kind {
+	case ast.KindStringKeyword, ast.KindNumberKeyword, ast.KindBooleanKeyword, ast.KindBigIntKeyword, ast.KindSymbolKeyword,
+		ast.KindNullKeyword, ast.KindUndefinedKeyword, ast.KindUnknownKeyword, ast.KindNeverKeyword, ast.KindObjectKeyword,
+		ast.KindVoidKeyword, ast.KindTrueKeyword, ast.KindFalseKeyword, ast.KindReadonlyKeyword, ast.KindQuestionToken,
+		ast.KindStringLiteral, ast.KindLiteralType, ast.KindArrayType, ast.KindTupleType, ast.KindOptionalType,
+		ast.KindNamedTupleMember, ast.KindUnionType, ast.KindIntersectionType, ast.KindParenthesizedType,
+		ast.KindIndexedAccessType, ast.KindTypeLiteral, ast.KindPropertySignature, ast.KindMethodSignature,
+		ast.KindCallSignature, ast.KindIndexSignature, ast.KindFunctionType, ast.KindParameter, ast.KindTypeReference,
+		ast.KindQualifiedName:
+		return false
+	case ast.KindIdentifier:
+		return !typeKeywords[node.Text()]
+	case ast.KindNumericLiteral:
+		// An exponent, `Infinity` or `NaN` spells a word: kept as today's answer.
+		return holdsLetter(node.Text())
+	case ast.KindTypeOperator:
+		return node.AsTypeOperatorNode().Operator != ast.KindReadonlyKeyword
+	case ast.KindPrefixUnaryExpression:
+		return node.AsPrefixUnaryExpression().Operator != ast.KindMinusToken
 	}
 	return true
+}
+
+func holdsLetter(text string) bool {
+	for _, char := range text {
+		if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' {
+			return true
+		}
+	}
+	return false
 }
 
 // localName answers keep for a name valid as written; else the name of its body-local copy, empty when none can exist.
