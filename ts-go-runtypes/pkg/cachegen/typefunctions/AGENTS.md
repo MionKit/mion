@@ -15,13 +15,14 @@ Read before adding a JSON decoder arm, a format, a format param or a scriptc wor
 - Else the JS `GC-GUARD` generated-code oracle fails: `packages/run-types/test/fuzz/security/generatedCodeOracle.ts`.
   Runs over the nasty corpus in `pnpm test` and in the `secgen` fuzz lane.
 
-## ⚠️ A new format or param needs error-key samples, or CI fails
+## ⚠️ A new format or param needs declared error keys and samples, or CI fails
 
-- `FormatErrorKeys` come from each format's own validation-errors code. Never a hand list.
-  Reader: `formats.ErrorKeysFor` ([formats/errorkeys.go](formats/errorkeys.go)).
-- Editor's per-format key list = union over sample params in
-  [formats/errorkeys_samples.go](formats/errorkeys_samples.go).
-- New format → samples reaching every branch of its error code (else `TestErrorKeySamples_EveryFormat` fails).
+- Each format declares its `FormatErrorKeys` in `ErrorKeys()` on the `formats.Emitter` interface.
+- `TestErrorKeys_MatchPushes` ([formats/errorkeys_test.go](formats/errorkeys_test.go)) runs each format's
+  validation-errors check over its samples in [formats/errorkeys_samples.go](formats/errorkeys_samples.go):
+  every pushed key must be declared, every declared key pushed by some sample.
+- New format → `ErrorKeys()` + samples reaching every branch of its error code
+  (else `TestErrorKeySamples_EveryFormat` or the match test fails).
 - New format → also a row in `ParamsByFormat` in `packages/run-types/test/types/formatErrorKeysCoverage.test.ts`
   (else typecheck fails).
 - New param → a sample, or an `excludedParams` entry with a written reason.
