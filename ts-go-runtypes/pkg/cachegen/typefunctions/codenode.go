@@ -1,5 +1,7 @@
 package typefunctions
 
+import "strings"
+
 // codeNode is one piece of generated code: a plain text, or a print function that glues its own text pieces and the
 // children it lists. Every decision is taken when the node is built; the print function only joins.
 // It keeps its first print, so a text read at build time and the final print share one walk of the subtree.
@@ -51,4 +53,60 @@ func (node *codeNode) Children() []*codeNode {
 		return nil
 	}
 	return node.children
+}
+
+// codeBuilder writes a node's text and child codes in order. Done glues them, or makes plain text when no child came.
+// A builder is spent once Done runs.
+type codeBuilder struct {
+	pending  strings.Builder
+	texts    []string
+	children []*codeNode
+}
+
+// text appends finished text.
+func (b *codeBuilder) text(parts ...string) {
+	for _, part := range parts {
+		b.pending.WriteString(part)
+	}
+}
+
+// code appends a child; an empty one adds nothing.
+func (b *codeBuilder) code(child RTCode) {
+	node := child.AsNode()
+	if node == nil {
+		return
+	}
+	b.texts = append(b.texts, b.pending.String())
+	b.pending.Reset()
+	b.children = append(b.children, node)
+}
+
+// done returns what was written as one code of codeType.
+func (b *codeBuilder) done(codeType CodeType) RTCode {
+	last := b.pending.String()
+	if len(b.children) == 0 {
+		return RTCode{Node: textNode(last), Type: codeType}
+	}
+	texts, children := append(b.texts, last), b.children
+	return RTCode{Node: glue(func() string { return printPieces(texts, children) }, children...), Type: codeType}
+}
+
+// wrapped puts text around one child.
+func wrapped(before string, child RTCode, after string, codeType CodeType) RTCode {
+	var b codeBuilder
+	b.text(before)
+	b.code(child)
+	b.text(after)
+	return b.done(codeType)
+}
+
+// printPieces prints texts[0], children[0], texts[1], …, the last text.
+func printPieces(texts []string, children []*codeNode) string {
+	var out strings.Builder
+	for i, child := range children {
+		out.WriteString(texts[i])
+		out.WriteString(child.Src())
+	}
+	out.WriteString(texts[len(children)])
+	return out.String()
 }

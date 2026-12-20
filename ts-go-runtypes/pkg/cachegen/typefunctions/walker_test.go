@@ -170,10 +170,10 @@ func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	if out.Type != CodeE {
 		t.Fatalf("wrapAsCtxFn must return a CodeE call, got %q", out.Type)
 	}
-	if out.Code != "ctxFn0(v,i0)" {
-		t.Fatalf("call must pass the family arg + the allocated counter: %q", out.Code)
+	if out.Src() != "ctxFn0(v,i0)" {
+		t.Fatalf("call must pass the family arg + the allocated counter: %q", out.Src())
 	}
-	w.Code = "return " + out.Code
+	w.Code = "return " + out.Src()
 	if !strings.Contains(w.ContextLines(), "const ctxFn0 = function(v,i0){for (const k0 in v[i0])") {
 		t.Fatalf("ctxFn params must mirror the call args by name:\n%s", w.ContextLines())
 	}
@@ -185,21 +185,21 @@ func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 	// bracket-quoted) must not become a parameter.
 	w.Vλl = "v.i0"
 	out := w.wrapAsCtxFn(RTCode{Code: "return !!v.i0;", Type: CodeRB})
-	if out.Code != "ctxFn0(v)" {
-		t.Fatalf("dot-property i0 must not be a param: %q", out.Code)
+	if out.Src() != "ctxFn0(v)" {
+		t.Fatalf("dot-property i0 must not be a param: %q", out.Src())
 	}
 	w2 := newTestWalker()
 	w2.Vλl = "v['i0']"
 	out2 := w2.wrapAsCtxFn(RTCode{Code: "return !!v['i0'];", Type: CodeRB})
-	if out2.Code != "ctxFn0(v)" {
-		t.Fatalf("unallocated bracket-key i0 must not be a param: %q", out2.Code)
+	if out2.Src() != "ctxFn0(v)" {
+		t.Fatalf("unallocated bracket-key i0 must not be a param: %q", out2.Src())
 	}
 }
 
 func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {
 	w := newTestWalker()
 	out := w.wrapAsCtxFn(RTCode{Code: "  ", Type: CodeS})
-	if out.Code != "" || out.Type != CodeE {
+	if !out.IsEmpty() || out.Type != CodeE {
 		t.Fatalf("empty block must produce no call and no context line: %+v", out)
 	}
 	if strings.Contains(w.ContextLines(), "ctxFn") {
