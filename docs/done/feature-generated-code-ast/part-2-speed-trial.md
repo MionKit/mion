@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-19
 ---
 
@@ -16,9 +17,13 @@ a tree lifetime rule with its test, and a stop for the owner's go or no-go on me
 
 ## Status
 
-Part 2 of the `feature-generated-code-ast` umbrella (`feature.md` in this folder). Waits for part 0 (the space and
+Part 2 of the `feature-generated-code-ast` umbrella. Waits for part 0 (the space and
 `;` squeeze in `Finalize` is gone, user strings are kept as written) and part 1 (the output comparison tool). Parts
 3a to 3j and part 4 build on the node type and walker mode this part adds, and are planned only after the owner's go.
+
+Done in #859. The owner said go on 2026-12-20, on the numbers recorded in the umbrella's findings for part 2.
+The full `pnpm test` had one failure, the bundled-client parity test, which fails the same way on main when the
+client lanes run together (an open todo of its own); the bundled lane alone passes.
 
 ## Problem
 
