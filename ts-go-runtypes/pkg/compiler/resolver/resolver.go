@@ -52,11 +52,12 @@ type Options struct {
 	// Empty imports the source. Session config, never a wire field.
 	SourceTreeOut string
 	SourceTreeSrc string
-	// TransformRelative rewrites the injected `rtmod:` specifiers to paths relative to the resolved output root
-	// (the files-mode lane); false leaves them virtual for a host that resolves them itself.
-	// A SESSION knob: it cannot be inferred from GenDir (resolveOutDir always resolves) nor from "ran OpGenerate",
-	// since batchcompile generates AND virtual-transforms in the same session.
+	// TransformRelative spells the imports a transform adds relative to the source file, which the bundler loads
+	// the rewrite in place of (the files-mode lane); false keeps the virtual spelling for a host that resolves it.
 	TransformRelative bool
+	// WrittenAt maps a source file to where its rewrite is written ("" keeps the virtual spelling); the imports a
+	// transform adds are spelled relative to it. Set in-process by `mion compile`, never a wire field.
+	WrittenAt func(absPath string) string
 	// OmitSourcesContent drops the original source from each 'go'-mode TransformResult.Map.sourcesContent,
 	// the heaviest wire item.
 	// Spawn config (it mirrors the immutable plugin option) and a pure wire trim: no artifact changes, not a fingerprint input.

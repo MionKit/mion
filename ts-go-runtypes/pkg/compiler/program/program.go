@@ -34,6 +34,8 @@ type Options struct {
 	Config *InferredConfig
 	// Overrides are compiler options laid over the tsconfig's, the way tsc's command-line flags are. New only.
 	Overrides *core.CompilerOptions
+	// Hidden makes the files under a directory absent, except the listed ones and the config's root files. New only.
+	Hidden *Hidden
 	// FS replaces the on-disk VFS plus Overlay: a side program built next to an existing one must see the
 	// same overlay, so it borrows that program's FS. NewInferred only.
 	FS vfs.FS
@@ -98,6 +100,12 @@ func New(opts Options) (*Program, error) {
 	// scan would find nothing and say nothing. Client and server code must sit in this one program.
 	if len(parsedConfig.FileNames()) == 0 {
 		return nil, fmt.Errorf("tsconfig %s includes no source files (only project references?): mion reads your client and server code as one program, so point it at the tsconfig that includes both", configPath)
+	}
+
+	if opts.Hidden != nil {
+		// Parsed above with the full view, so a root file the config lists under the hidden dir stays visible.
+		fileSystem = newHiddenFS(fileSystem, opts.Hidden.Dir, append(slices.Clone(opts.Hidden.Visible), parsedConfig.FileNames()...))
+		host = compiler.NewCompilerHost(cwd, fileSystem, bundled.LibPath(), nil, nil)
 	}
 
 	programOpts := compiler.ProgramOptions{

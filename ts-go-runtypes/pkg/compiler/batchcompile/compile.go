@@ -1,10 +1,10 @@
 // Package batchcompile is the tsc-style compile CLI, no bundler and no IPC: it applies the mion call-site
 // rewrite, runs tsgo's Emit for real JavaScript, and composes the two source maps so breakpoints land on the
 // ORIGINAL TypeScript. Emit has no custom-transformer hook, hence two passes: pass 1 scans the tsconfig
-// program, transforms it keeping the `rtmod:/…` specifiers (map A: rewritten → original) and generates the
+// program, transforms it (map A: rewritten → original) and generates the
 // cache modules; pass 2 builds a second program with those sources OVERLAID at the same paths (so the real
-// tsconfig options still apply), emits it, relativizes the specifiers and composes map B (js → rewritten)
-// with map A.
+// tsconfig options still apply), emits it and composes map B (js → rewritten) with map A. The imports the
+// rewrite adds are spelled for the emitted file, whose path pass 1 predicts by tsgo's own rule.
 package batchcompile
 
 import (
@@ -111,7 +111,7 @@ func Run(opts Options) (*Result, error) {
 
 	// ── Pass 1: original program, scan, rewrite, generate caches ──────────────
 	// The output root is session config, so set it BEFORE resolver.New: OpGenerate's resolveOutDir must land on
-	// the dir the emit step uses. TransformRelative stays false so pass 1 keeps the virtual rtmod: specifiers.
+	// the dir the emit step uses.
 	resolverOpts := opts.ResolverOpts
 	resolverOpts.GenDir = genDir
 	profile, err := target.New(resolverOpts.Target, resolverOpts.EmitMode, resolverOpts.FixedTuples)
@@ -136,10 +136,14 @@ func Run(opts Options) (*Result, error) {
 		return nil, fmt.Errorf("compile: program: %w", err)
 	}
 	// A generated module naming a user class imports the emitted copy; a missing outDir is refused below, after the scan.
+	jsOut := newJsOutputs(p1.TS, cwd)
 	if resolverOpts.EmitMode.EmitsTypes() {
 		if outDir, srcDir, dirsErr := typeScriptTreeDirs(p1, cwd); dirsErr == nil {
 			resolverOpts.SourceTreeOut, resolverOpts.SourceTreeSrc = outDir, srcDir
+			resolverOpts.WrittenAt = func(abs string) string { return typeScriptTreePath(outDir, srcDir, abs) }
 		}
+	} else {
+		resolverOpts.WrittenAt = jsOut.at
 	}
 	r1, err := resolver.New(p1, resolverOpts)
 	if err != nil {
@@ -226,8 +230,6 @@ func Run(opts Options) (*Result, error) {
 	rewrittenByAbs := make(map[string]string, len(transformFiles))
 	mapAByAbs := make(map[string]*protocol.SourceMap, len(transformFiles))
 	if len(transformFiles) > 0 {
-		// TransformRelative is off, so the rtmod: specifiers survive; the EMITTED .js is relativized later,
-		// against its output location rather than the source.
 		tr := r1.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: transformFiles})
 		if tr.Error != "" {
 			return nil, fmt.Errorf("compile: transform: %s", tr.Error)
@@ -244,11 +246,17 @@ func Run(opts Options) (*Result, error) {
 	}
 
 	if resolverOpts.EmitMode.EmitsTypes() {
-		return writeTypeScriptTree(result, p1, cwd, genDir, tsOutDir, tsSrcDir, rewrittenByAbs, mapAByAbs, resolverOpts.EmitMode, gen.PureFnArtifact)
+		return writeTypeScriptTree(result, p1, cwd, genDir, tsOutDir, tsSrcDir, rewrittenByAbs, mapAByAbs, gen.PureFnArtifact)
 	}
 
-	// ── Pass 2: overlaid program, emit, relativize + compose ──────────────────
-	p2, err := program.New(program.Options{Cwd: cwd, TsconfigPath: opts.TsconfigPath, Overlay: rewrittenByAbs})
+	// ── Pass 2: overlaid program, emit, compose ──────────────────
+	// A spelled import resolves from the source's dir, often onto a real gen module that allowJs would pull in.
+	// Hiding the gen dir files pass 1 did not load keeps pass 2's files those of pass 1.
+	hidden := &program.Hidden{Dir: genDir}
+	for _, sourceFile := range p1.TS.SourceFiles() {
+		hidden.Visible = append(hidden.Visible, sourceFile.FileName())
+	}
+	p2, err := program.New(program.Options{Cwd: cwd, TsconfigPath: opts.TsconfigPath, Overlay: rewrittenByAbs, Hidden: hidden})
 	if err != nil {
 		return nil, fmt.Errorf("compile: overlay program: %w", err)
 	}
@@ -268,6 +276,11 @@ func Run(opts Options) (*Result, error) {
 	if err := emitSkipped("emit", emitResult, cwd); err != nil {
 		return nil, err
 	}
+	if !p2.TS.Options().EmitDeclarationOnly.IsTrue() {
+		if err := checkPredictedOutputs(jsOut, rewrittenByAbs, capture.files); err != nil {
+			return nil, err
+		}
+	}
 	declarationMapByAbs := map[string]*protocol.SourceMap{}
 	if emitDeclarations {
 		if declarationMapByAbs, err = emitDeclarationFiles(cwd, opts.TsconfigPath, p1, nil, r1.DeclarationReplacements(), writeFile); err != nil {
@@ -283,10 +296,6 @@ func Run(opts Options) (*Result, error) {
 			final[outPath] = composeEmittedMap(text, outPath, mapAByAbs)
 		case strings.HasSuffix(outPath, ".d.ts.map"):
 			final[outPath] = composeEmittedMap(text, outPath, declarationMapByAbs)
-		case strings.HasSuffix(outPath, ".js"):
-			// The rtmod: specifiers survived emit unresolved. Same-line string edits on the import block,
-			// which maps to nothing, so the composed map stays valid.
-			final[outPath] = resolver.RelativizeUserImports(outPath, genDir, text, resolverOpts.EmitMode)
 		default:
 			final[outPath] = text
 		}
@@ -499,4 +508,58 @@ func absOf(cwd, file string) string {
 		return filepath.Clean(file)
 	}
 	return filepath.Clean(filepath.Join(cwd, file))
+}
+
+// jsOutputs predicts where tsgo emits a source, by its own rule (outputpaths.GetSourceFilePathInNewDir, not
+// shimmed): outDir plus the path below the common source dir, the full path outside it, and beside the source with
+// no outDir. With a tsconfig the common source dir is rootDir or the config's dir, whatever files load.
+// The extension is left as is: only the directory spells an import.
+type jsOutputs struct {
+	cwd, outDir, commonDir string
+	compare                tspath.ComparePathsOptions
+}
+
+func newJsOutputs(tsProgram *compiler.Program, cwd string) *jsOutputs {
+	outputs := &jsOutputs{cwd: cwd, commonDir: tsProgram.CommonSourceDirectory(),
+		compare: tspath.ComparePathsOptions{UseCaseSensitiveFileNames: tsProgram.UseCaseSensitiveFileNames(), CurrentDirectory: cwd}}
+	if outDir := tsProgram.Options().OutDir; outDir != "" {
+		outputs.outDir = tspath.ResolvePath(cwd, outDir)
+	}
+	return outputs
+}
+
+func (outputs *jsOutputs) at(abs string) string {
+	source := tspath.GetNormalizedAbsolutePath(abs, outputs.cwd)
+	if outputs.outDir == "" {
+		return source
+	}
+	common := tspath.EnsureTrailingDirectorySeparator(outputs.commonDir)
+	if tspath.ContainsPath(common, source, outputs.compare) {
+		source = source[len(common):]
+	}
+	return tspath.CombinePaths(outputs.outDir, source)
+}
+
+// checkPredictedOutputs fails when a rewritten source's predicted output is not among the emitted files: its
+// added imports were spelled for a path tsgo did not write.
+func checkPredictedOutputs(outputs *jsOutputs, rewrittenByAbs map[string]string, emitted map[string]string) error {
+	emittedStems := make(map[string]bool, len(emitted))
+	for outPath := range emitted {
+		if tspath.HasJSFileExtension(outPath) {
+			emittedStems[tspath.RemoveFileExtension(tspath.NormalizePath(outPath))] = true
+		}
+	}
+	sources := make([]string, 0, len(rewrittenByAbs))
+	for abs := range rewrittenByAbs {
+		sources = append(sources, abs)
+	}
+	sort.Strings(sources)
+	for _, abs := range sources {
+		predicted := outputs.at(abs)
+		if !emittedStems[tspath.RemoveFileExtension(predicted)] {
+			return fmt.Errorf("compile: internal error: %s was expected to emit to %s, which tsgo did not write, "+
+				"so the imports added to it would point the wrong way", abs, predicted)
+		}
+	}
+	return nil
 }
