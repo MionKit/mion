@@ -193,8 +193,7 @@ func TestParsePaths_RestoreDepCallsPrefixThePath(t *testing.T) {
 	}
 }
 
-// TestParsePaths_SubWrapNotAPairNamesTheProperty: the merged-prop restore's throw for a value that is no
-// `[subIdx, value]` pair runs before any unwrap, so its path is the prop, not the pair's value slot.
+// TestParsePaths_SubWrapNotAPairNamesTheProperty: the not-a-pair throw runs before the unwrap, so it names no value slot.
 func TestParsePaths_SubWrapNotAPairNamesTheProperty(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},
@@ -218,8 +217,8 @@ func TestParsePaths_SubWrapNotAPairNamesTheProperty(t *testing.T) {
 	}
 }
 
-// TestParsePaths_PositionalObjectWithSubWrappedFirstSlot: the object built from positional slots stands where the slots
-// came from, even when its first slot is a `[subIdx, value]` pair read through its own local.
+// TestParsePaths_PositionalObjectWithSubWrappedFirstSlot: the object's path is its slots' array,
+// even when the first slot is a `[subIdx, value]` pair read through its own local.
 func TestParsePaths_PositionalObjectWithSubWrappedFirstSlot(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},
