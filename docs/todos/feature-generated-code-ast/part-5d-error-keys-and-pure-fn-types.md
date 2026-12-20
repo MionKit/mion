@@ -43,6 +43,12 @@ function judged on the AST), one part and one PR (coordinator decision C18, 2026
   artifact change (C24): a string literal type spelling an alias and a dot keeps its text. Every input that works
   today writes the same bytes.
 
+## Todo check (2026-12-20, 77389cb..85c01c0)
+
+No change. Only 3h's commits touch these areas (6a8ee45, f8df483, 3ea67ba). The push writer is still the one place
+that writes `formatPath`; 3h's structural node forms embed its text, so the hook at the writer sees both forms. Every
+fact below still holds on main.
+
 ## Problem
 
 The repo rule for code mion generates: never read it back; keep the fact when writing it. The same rule reads code
