@@ -72,7 +72,8 @@ This part converts the walker and the validate family only, proves the output by
   - the constraint splices test the base for `""` or `"true"` before AND-chaining;
   - a tuple strips the trailing `return true` from a rest member's block;
   - hoisting a block into a context function trims it and pastes it into the context item;
-  - the walker's `addFullStop` looks at the last character of a statement child.
+  - the walker's `addFullStop` looks at the last character of a statement child;
+  - the Map arm skips the key / value local when the child's text never names it (`spellsIdentifier`).
 - Three places outside validate call validate's emit functions and read the result as text:
   - validation errors wraps `emitLiteral` and `emitTemplateLiteralValidate` in `if (!(…))`;
   - the JSON union dispatch inlines a leaf member's check by calling `ValidateEmitter{}.EmitVisitor` on a throwaway
@@ -131,6 +132,9 @@ is copied into the kept print of every ancestor, so the kept prints of one funct
 its nesting depth. Today the same copies are made, but a child's string is garbage once its parent has glued it.
 
 ### Measured on main (b812f88, 4 vCPU Intel Xeon 2.30 GHz container, go1.26.8; rough only)
+
+Checked against main at ab91d81: the build host is a 4 vCPU Intel Xeon 2.10 GHz with 15 GB and no swap, so the
+numbers below only size the trial.
 
 Rough numbers, to size the trial only: single runs, taken while another planning session had an uncommitted probe
 in `typefunctions` (one env lookup per `Finalize`) compiled in. The build session re-measures base and head itself,
@@ -271,8 +275,8 @@ go/no-go report must carry the memory numbers. So part 2 adds three things, each
 - **"The last non-empty pop wins" must hold exactly.** The body is the last non-empty result any frame popped, not
   always the root's. Solution: the walker keeps that last non-empty result as an `RTCode` instead of its text and
   prints it once in `Compile`; same rule, one print.
-- **Text reads that stay in phase A.** The constraint splices, the tuple rest strip, the context function hoist and
-  `addFullStop` read a child's text. Solution: they print the child at build time (kept, so each subtree prints
+- **Text reads that stay in phase A.** The constraint splices, the tuple rest strip, the context function hoist,
+  `addFullStop` and the Map dead-binding check read a child's text. Solution: they print the child at build time (kept, so each subtree prints
   once) and make their decision there, never inside a print function. They are phase B's work (5a, 5b). The trial
   adds no new text read; the code-style rule "code mion generates: never read it back" is met by phase B, as the
   umbrella orders it.
@@ -573,8 +577,8 @@ None new: output is byte-identical, and the comparison tool is the oracle. The e
   JSON keyed restore, 3e parse).
 - Deleting `RTCode.Code`, the reader fallbacks, the family option and the walker's text mode: part 4.
 - Context items, ctx fn calls and `liveIn` as nodes: parts 5b and 5c.
-- Every text read kept here (constraint splices, rest strip, `addFullStop`, the hoist trim, the leaf inline
-  compare): part 5a.
+- Every text read kept here (constraint splices, rest strip, `addFullStop`, the hoist trim, the Map dead-binding
+  check, the leaf inline compare): part 5a.
 - Making anything faster: phase B (the parse path pass alone is about 55% of `BenchmarkRender/all`).
 - Making the kept prints smaller. Two later options, judged on the kept print table this part reports; neither is
   planned to a part yet, the owner picks after the numbers:
