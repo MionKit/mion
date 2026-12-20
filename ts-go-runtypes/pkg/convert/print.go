@@ -731,8 +731,8 @@ func (ctx *printContext) returnText(signature *reflection.RunType) (string, *Dia
 // declMemberKey is typeprint.MemberKey, a symbol key spelled as its declared unique symbol.
 func (ctx *printContext) declMemberKey(member *reflection.RunType) (string, error) {
 	if reflection.IsSymbolKeyedName(member.Name) {
-		if spelled, ok := ctx.declarations.uniqueSymbolKey(ctx, member.Name); ok {
-			return "[" + spelled + "]", nil
+		if spelled, ok, diag := ctx.declarations.uniqueSymbolKey(ctx, member.Name); ok {
+			return "[" + spelled + "]", errOf(diag)
 		}
 	}
 	return typeprint.MemberKey(member)
