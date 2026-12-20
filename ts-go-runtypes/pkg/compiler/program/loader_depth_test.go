@@ -12,9 +12,8 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 )
 
-// A workspace package reached both through its name (a symlink in node_modules) and through a direct path: the
-// files it shares must be project sources in every build. Before mion's loader patch, a file first reached
-// through the package kept the package depth in ~86% of builds with this shape, so 64 builds all pass only fixed.
+// Files of a workspace package reached by name (node_modules symlink) and by path must be project sources every build.
+// Unpatched, ~86% of builds with this shape kept the package depth, so 64 passing builds mean the loader patch holds.
 func TestNew_SharedPackageFilesAreProjectSourcesEveryBuild(t *testing.T) {
 	const pairs = 8
 	const builds = 64

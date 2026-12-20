@@ -218,8 +218,7 @@ describe('go-inputs — the CI cache key for the prebuilt binaries', () => {
   });
 });
 
-// The tsgolint commit cannot see mion's own typescript-go patches: every build key must, or a cached binary
-// built without a patch is reused.
+// The tsgolint commit cannot see mion's patches, so every build key must, or a stale cached binary is reused.
 describe("go-inputs — mion's typescript-go patches", () => {
   it('applies tsgolint patches first, then mion patches', () => {
     const files = patchFiles() as string[];
