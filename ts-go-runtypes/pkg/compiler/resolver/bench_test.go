@@ -2,9 +2,14 @@ package resolver_test
 
 import (
 	"fmt"
+	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -146,34 +151,116 @@ func BenchmarkScan_WarmCache(b *testing.B) {
 	}
 }
 
-// BenchmarkRender measures the dump-driven cache renders over a session
-// holding all bench fixtures. `validate` exposes the CrossFamilyValRoots
-// collection passes; `all` renders every family (the cache-module
-// transform shape). Stationary: the session is scanned once, renders are
-// pure reads.
+// BenchmarkRender measures the dump-driven cache renders over a session holding all bench fixtures, every family
+// per op. `all` times the plain dump. `validate` runs the same op with metrics on and adds the validate families'
+// collect time (validate-ms/op) beside every family's (families-ms/op). Both report peak-live-B/op (peakLiveDelta).
+// Stationary: the session is scanned once, renders are pure reads.
 func BenchmarkRender(b *testing.B) {
 	sources := map[string]string{
 		"object.ts": benchObjectTS,
 		"union.ts":  benchUnionTS,
 		"large.ts":  benchLargeTS,
 	}
-	b.Run("all", func(b *testing.B) {
+	setup := func(b *testing.B, req protocol.Request) *resolver.Session {
 		r := setupInline(b, sources)
 		if resp := r.Dispatch(benchScanRequest([]string{"object.ts", "union.ts", "large.ts"}, false)); resp.Error != "" {
 			b.Fatalf("warmup scan: %s", resp.Error)
 		}
-		req := protocol.Request{Op: protocol.OpDump}
 		if resp := r.Dispatch(req); resp.Error != "" {
 			b.Fatalf("warmup dump: %s", resp.Error)
 		}
+		return r
+	}
+	dump := func(b *testing.B, r *resolver.Session, req protocol.Request) protocol.Response {
+		resp := r.Dispatch(req)
+		if resp.Error != "" {
+			b.Fatalf("dump: %s", resp.Error)
+		}
+		return resp
+	}
+	b.Run("all", func(b *testing.B) {
+		req := protocol.Request{Op: protocol.OpDump}
+		r := setup(b, req)
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			if resp := r.Dispatch(req); resp.Error != "" {
-				b.Fatalf("dump: %s", resp.Error)
+			dump(b, r, req)
+		}
+		b.StopTimer()
+		b.ReportMetric(float64(peakLiveDelta(func() { dump(b, r, req) })), "peak-live-B/op")
+	})
+	b.Run("validate", func(b *testing.B) {
+		req := protocol.Request{Op: protocol.OpDump, IncludeMetrics: true}
+		r := setup(b, req)
+		var validateMs, familiesMs float64
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			renderMs := dump(b, r, req).Metrics.RenderMs
+			for _, spec := range typefunctions.Families {
+				familiesMs += renderMs[spec.Key]
+			}
+			validateMs += renderMs["validate"] + renderMs["validateStrict"] + renderMs["validateUnionKeys"]
+		}
+		b.StopTimer()
+		b.ReportMetric(validateMs/float64(b.N), "validate-ms/op")
+		b.ReportMetric(familiesMs/float64(b.N), "families-ms/op")
+		b.ReportMetric(float64(peakLiveDelta(func() { dump(b, r, req) })), "peak-live-B/op")
+	})
+}
+
+// peakLiveOps is how many ops peakLiveDelta takes the max over.
+const peakLiveOps = 5
+
+// peakLiveDelta is the largest live heap a GC cycle marked during op, minus the live heap before it, over peakLiveOps
+// runs. GC percent 1 puts many cycles inside one op; a cleanup on a sentinel, re-armed each cycle, reads the live
+// heap per cycle. Resolution is one cycle, about 1% of the live heap: a smaller peak can read as 0.
+func peakLiveDelta(op func()) uint64 {
+	defer debug.SetGCPercent(debug.SetGCPercent(1))
+	var peak uint64
+	for range peakLiveOps {
+		runtime.GC()
+		before := readLiveHeap()
+		var opPeak atomic.Uint64
+		var running atomic.Bool
+		running.Store(true)
+		armLiveHeapProbe(&running, &opPeak)
+		op()
+		running.Store(false)
+		if live := opPeak.Load(); live > before && live-before > peak {
+			peak = live - before
+		}
+	}
+	return peak
+}
+
+// liveHeapSentinel holds a pointer so the tiny allocator never batches it, which could delay its cleanup.
+type liveHeapSentinel struct {
+	next *liveHeapSentinel
+	_    [16]byte
+}
+
+// armLiveHeapProbe reads the live heap once the next GC cycle frees a fresh sentinel, then re-arms while running.
+func armLiveHeapProbe(running *atomic.Bool, peak *atomic.Uint64) {
+	runtime.AddCleanup(new(liveHeapSentinel), func(struct{}) {
+		if !running.Load() {
+			return
+		}
+		live := readLiveHeap()
+		for {
+			seen := peak.Load()
+			if live <= seen || peak.CompareAndSwap(seen, live) {
+				break
 			}
 		}
-	})
+		armLiveHeapProbe(running, peak)
+	}, struct{}{})
+}
+
+func readLiveHeap() uint64 {
+	sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	metrics.Read(sample)
+	return sample[0].Value.Uint64()
 }
 
 // BenchmarkScanWithCaches measures the scanFiles-with-cache-sources shape
