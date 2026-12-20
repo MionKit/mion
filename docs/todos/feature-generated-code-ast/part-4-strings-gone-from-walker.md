@@ -53,7 +53,7 @@ prints the same output and passes every test. After this part it does not compil
 
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 
-- **`RTCode`** (`codetype.go`) is `{Code string, Type CodeType, Node *codeNode}`. A family returns `Code` or `Node`,
+- **`RTCode`** (`codetype.go`) is `{Code string, Type CodeType, Node *codenode.Node}`. A family returns `Code` or `Node`,
   never both. The code type (expression, statements, return block, not supported) stays beside the node: a
   not-supported result and an empty slot have a type but no code.
 - **The readers.** `Src()` prints the node or returns `Code`; `IsEmpty()` is "no node and no `Code`", decided
@@ -94,7 +94,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
     validation errors wrapping validate's leaf checks, the JSON union dispatch's inlined leaf check. Some paste the
     printed text into a parent's text piece rather than list the child. Part 5a (and 5b for the hoist) removes them.
     On main there are 13 such calls outside `codenode.go` / `codetype.go` (re-check: find references of
-    `RTCode.Src` and `codeNode.Src` with gopls); the part 3 PRs add their own.
+    `RTCode.Src` and `codenode.Node.Src` with gopls); the part 3 PRs add their own.
 - **`RTCode` never leaves the package.** No Go file outside `typefunctions` names it (re-check: search the Go tree
   for the type name outside the package). Deleting its field changes no other package.
 - **Test fixtures that use the text form** on main: the field pin test (`TestRTCode_HasNoThrowMessageChannel` lists

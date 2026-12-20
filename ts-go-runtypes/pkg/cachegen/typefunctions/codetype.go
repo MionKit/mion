@@ -4,6 +4,8 @@
 // answers the CodeNS sentinel so the renderer can skip that entry's factory.
 package typefunctions
 
+import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+
 // CodeType is the shape of a snippet's source text, which tells the parent frame whether it can
 // interpolate it as-is, wrap it in a self-invoking function, terminate it, or skip the entry.
 type CodeType string
@@ -27,7 +29,7 @@ const (
 type RTCode struct {
 	Code string
 	Type CodeType
-	Node *codeNode
+	Node *codenode.Node
 }
 
 func (code RTCode) Src() string {
@@ -43,7 +45,7 @@ func (code RTCode) IsEmpty() bool {
 }
 
 // AsNode lets a node parent list a child that came back as text.
-func (code RTCode) AsNode() *codeNode {
+func (code RTCode) AsNode() *codenode.Node {
 	if code.Node != nil {
 		return code.Node
 	}
