@@ -286,6 +286,25 @@ arms the children compile while the body is written, so the body is its own node
    gains their rows. All package tests pass (the tree check now runs on every validation errors `Compile`).
 5. After the final rebase: the full comparison tool run, `SAME`, summary in the PR description.
 
+### As built
+
+- The node forms are functions in `codenode.go`, not builder steps: `joinStatementCodes(codeType, parts...)`,
+  `endStatementCode(child)` and `fullStopCode(child)`. The two steps return the child itself when they add no `;`,
+  else the child wrapped with the `;` (like the walker's `wrapCode`). The string `joinStatements`, `endStatement` and
+  `addFullStop` print them.
+- The format check reads `formatValidationErrorsCheck` in `emitter.go`, the twin of 3h's `formatValidateCheck`.
+- `EmitConstraints` shares one `appendCheck` (path push and pop, base kind guard, node join) across the format,
+  patternProperties, propertyNames and contains splices.
+- Map and Set build the loop body as its own node, then wrap it in the guard, so the guard's error call still runs
+  after the children compile. Array, object, tuple and index signatures compile their children before writing the
+  guard, so one builder holds both.
+- The frame check: `framePopHook` in `popStack` (nil in production), records keyed by walker in the test and deleted
+  by that walker's tree check. It skips an unsupported walk by `IsUnsupported`: such a walk keeps its last
+  non-empty frame as the root, which the tree check may see printed, so the root's siblings are not lost frames.
+- No package test reaches the property arm's override on an `any` / `unknown` child: no skip was needed.
+- Seen failing: pasting the array arm's child as text failed the check with
+  `tree check: verr_shorts: a frame result is lost: the printed tree does not reach it, at node "if (typeof v.cc[i0] …"`.
+
 ## Tests
 
 - **Node statement join** (Go unit): same text as the old `joinStatements` over a table: empty parts anywhere, a
