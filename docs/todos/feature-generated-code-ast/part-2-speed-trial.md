@@ -12,7 +12,7 @@ created: 2026-12-19
 
 `complex`: one PR in one area (`cachegen/typefunctions`, plus one benchmark in `compiler/resolver`), but it adds a
 new abstraction (the code node every later family builds on), a walker mode switch read from the family options,
-and a stop for the owner's go or no-go on measured numbers.
+a tree lifetime rule with its test, and a stop for the owner's go or no-go on measured speed and memory numbers.
 
 ## Status
 
@@ -29,8 +29,12 @@ families, the owner wants to know what the tree costs. The bar is "a speed loss 
 phase A can only add work (a node and a closure per step, with the same string joins done at print time), the
 gain comes in phases B and C.
 
+Memory is the other worry: a tree has to be held while it is built, and every node keeps its first print, so a deep
+type holds its text once per nesting level. If anything keeps a tree after its function is printed, memory grows
+with every function a build renders.
+
 This part converts the walker and the validate family only, proves the output byte for byte the same with the part
-1 tool, measures against main, and stops for the owner's decision.
+1 tool, measures speed and memory against main, and stops for the owner's decision.
 
 ## Context
 
@@ -78,6 +82,54 @@ This part converts the walker and the validate family only, proves the output by
 - Validate never uses the walker's typed-wire frames (`inlineFrame`, `looseFrame`) or the dependency path wrapper
   (`wrapDepCallPath`, families with `prefixesDepPath`): parse and the JSON restores do.
 
+### How long a code result lives today
+
+Checked on main at b4f6279, paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named. Today every
+result is a string, so nothing below holds more than text; the list says where a node would be held once `RTCode`
+carries one.
+
+- **`RTCode` never leaves the package.** No code outside `typefunctions` names it. Re-check: search the Go tree for
+  `typefunctions.RTCode`. So resolver caches, the entry graph, the disk cache and the JSON composite cache cannot
+  hold a node unless the package hands one out.
+- **One walker per rendered function, dead when the render returns.** The only production `NewWalker` call is in
+  `renderEntryWithDeps` (`module.go:587`, walker at `:603`). What it returns (`entryRender`, `module.go:566`) holds
+  strings and string slices (tuple args, dependency keys, findings, elided keys), never the walker. The collect loop
+  copies those into an `entrymodules.Entry` and adds it to the family graph (`module.go:258`). The noop agreement
+  walkers (`noop_types.go:907`, `:915`) are a test corpus surface, not the render path.
+- **After `Compile`, the walker keeps working while it is still alive.** `renderEntryWithDeps` runs the noop
+  predicate, `WrapClosure`, `fnSlots` (in emit mode `ts` that runs `tsannotate.EmittedFunction`, a TypeScript parse
+  of the factory) and the disk cache write after `Compile` returns (`module.go:646` onward). A tree the walker still
+  points to stays alive through all of that.
+- **The body today is a walker field.** `popStack` stores every non-empty result's text on `Walker.Code`
+  (`walker.go:756`). The design keeps the last non-empty `RTCode` instead of its text: that field would hold the
+  root node for the walker's whole life unless it is cleared once printed.
+- **Popped frames stay in the slice's backing array.** `popStack` truncates `Stack` (`w.Stack[:len-1]`), and
+  `getEmitContext` / `putEmitContext` (`walker.go:358`, `:368`) recycle `EmitContext`s from `ctxPool` without clearing
+  them. Neither `StackItem` (`walker.go:30`) nor `EmitContext` (`emitter.go:95`) holds a code result today; a node
+  field added to either would stay reachable after its frame is gone.
+- **Walker memo maps hold no code.** `wireObjects`, `wireTuples`, `unionKinds`, `reachesCircular`, `localVarTypes`,
+  `mergedViews` and the per-dispatch `FactsTable` (`walker.go:298`, booleans keyed by node) hold models, strings and
+  booleans. Re-check: the field list of `Walker` and of the memo value types.
+- **Context items are strings.** `orderedItems` (`walker.go:40`) maps keys to text, and phase A keeps it so (settled
+  below). The hoist trims the child's text (`wrapAsCtxFn`, `walker.go:1169`): a Go substring shares its parent's
+  bytes, so a context item can keep a child's kept print alive, but never the node.
+- **No `RTCode` field anywhere in the package's structs**, except a local struct in parse's index signature loop
+  (`emitIndexSigParseLoop`, `parse.go:594`), which dies with the call and belongs to a family part 2 does not
+  convert. Re-check: search for struct fields, slices and maps of `RTCode`.
+- **Cross-family readers keep text.** Validation errors and the JSON union dispatch call validate's emit functions
+  on a throwaway context (`tryInlineLeafValidateCheck`, `json_prepare.go:519`) and keep only the string.
+- **The JSON composite families** read and write their cached tuple text and walk no types
+  (`json_composite.go`): no node is built there.
+- **All families render at once.** The resolver starts one goroutine per family (`compiler/resolver/dispatch.go:184`),
+  and each family renders its functions one after another through a worklist, so at most one walker per family is
+  alive at a time. A typed delegate renders its typed sibling first, and that sibling's walker is gone before the
+  plain one starts (`module.go:200` onward).
+
+So once a function's text is printed, nothing has to keep its tree: the only holder the design adds is the walker's
+last result field. Per function, the tree's memory is the nodes, their closures and the kept prints. A leaf's text
+is copied into the kept print of every ancestor, so the kept prints of one function sum to about its body size times
+its nesting depth. Today the same copies are made, but a child's string is garbage once its parent has glued it.
+
 ### Measured on main (b812f88, 4 vCPU Intel Xeon 2.30 GHz container, go1.26.8; rough only)
 
 Rough numbers, to size the trial only: single runs, taken while another planning session had an uncommitted probe
@@ -120,6 +172,29 @@ interleaved, and quotes only its own numbers.
   exposes the CrossFamilyValRoots collection passes"; only `all` exists. This part adds it (below), which makes
   the comment true.
 
+### Memory on main (b4f6279, same machine, no other session's work running; rough only)
+
+One or two runs each, to size the measurement and pick its method. The build session re-measures base and head.
+
+- **`BenchmarkRender/all` peak live heap: about 1.2 to 1.8 MB above the live heap before the op** (about 28 MB of
+  session, program and caches). Method: a throwaway benchmark doing the `all` op, with a forced GC before each op
+  and a callback on every GC cycle (a re-armed finalizer on a sentinel object) that reads the runtime metric
+  `/gc/heap/live:bytes`; max over 20 ops (`GOGC=1 go -C ts-go-runtypes test ./pkg/compiler/resolver -run='^$'
+  -bench=<probe> -benchtime=20x`). GOGC 1, 2, 5 and 10 gave 1.2 to 1.8 MB. At GOGC 25 or more no GC cycle falls
+  inside an op (the op allocates about 3.7 MB) and the probe reads 0: the method needs a low GOGC. A second run in
+  the same process starts from about 55 MB live (the first run's session is still reachable); only the delta counts.
+- **Suite build peak RSS**, the cold `mion compile` above, gen dir and outDir in a scratch dir (`--gen-dir`), RSS
+  from the child's resource usage (`getrusage` of children; this host has no `/usr/bin/time`):
+  - emit mode `code`: 2.18 and 2.26 GB, 12.1 and 12.6 s wall, 7,614 cache modules;
+  - emit mode `ts`: 6.55 and 6.28 GB, 32.0 and 33.6 s wall, 10,463 cache modules.
+  - Wall time is about half the 27.6 s and 65.8 s above: those ran beside another session's work. Compare base and
+    head from the same rounds only.
+- **Suite build max live heap**, from `GODEBUG=gctrace=1` (the third number of each `A->B->C MB` line is the heap
+  marked live by that cycle; max over the run): `code` about 1,450 MB over 16 GC cycles, `ts` about 3,780 MB over 15.
+  The live heap is mostly the TypeScript program and checker. With about 15 cycles per build the resolution is
+  hundreds of MB, so a render-local change of a few MB cannot show there: these two numbers only say nothing blew
+  up. The tree's own memory is read from the benchmark probe and the kept print count (Design).
+
 ### Decisions from the umbrella that bind this part
 
 - A node is its own text pieces plus its child nodes, never a child's text pasted in.
@@ -148,6 +223,19 @@ interleaved, and quotes only its own numbers.
   what the tree costs now, and what the text passes the tree removes later cost today. Phase A cannot be faster
   than concatenation; the tree pays for itself by deleting cleanup and read-back passes in parts 0 to 8. Section
   "What the tree removes later" below says what is measured and how.
+
+### Settled with the owner (2026-12-20): memory is measured too
+
+The owner worries that the tree has to be held in memory and memory explodes. Optimisations may come later, but the
+go/no-go report must carry the memory numbers. So part 2 adds three things, each shown beside main's number:
+
+- **Retained memory, not only B/op.** B/op counts what was allocated, not what was held at once. The report gives
+  the peak live heap during a render of `BenchmarkRender/all` and `BenchmarkRender/validate`, base vs head, and the
+  peak RSS of the cold suite builds in emit modes `code` and `ts`, from the same rounds as the timing runs.
+- **The tree lifetime rule, with a test.** Once a function's root text is printed, nothing keeps its node tree
+  reachable; only the text moves on.
+- **What the kept first prints hold**, on the deepest types the suites compile, so a later optimisation can be
+  judged on numbers. That optimisation is not part of part 2 (Out of scope).
 
 ### Options rejected
 
@@ -207,10 +295,32 @@ interleaved, and quotes only its own numbers.
   measurement on the final rebased tip.
 - **The measurement shares a machine.** Other sessions on the same host skew wall time. Solution: interleave base
   and head runs, record the machine and load, and rely on allocation counts (deterministic) beside time.
+- **A tree kept after its print.** The walker keeps the last non-empty result (above); left there, the tree lives
+  until the walker dies, through the noop predicate, the factory wrap, the `ts` mode re-parse and the disk cache
+  write, all of which allocate. Solution: `Compile` clears that field right after printing it, so the tree dies
+  inside `Compile`; no node goes into `StackItem` or `EmitContext` (their slots outlive their frames, Context); the
+  lifetime test (Tests) fails if anything still reaches a node. Rejected: relying on the walker dying when the
+  render returns (holds the tree through the post-`Compile` work, and any later long-lived walker reference would
+  leak every tree); clearing each node's kept print after the root prints (a walk over the tree for no gain once the
+  root is dropped; it matters only once phase B walks the tree after printing).
+- **Peak live heap is hard to read.** A heap's size at a moment mixes garbage not yet collected with what is held.
+  Solution (method in Design): a callback on every GC cycle reads the heap the cycle marked live, with the GC set to
+  run very often, in an extra measured pass after the timed loop. Rejected:
+  - sampling `runtime.ReadMemStats` from a goroutine: it stops the world, a sampler misses short peaks, and
+    `HeapAlloc` includes unswept garbage, so it measures the GC's pacing, not retention;
+  - a heap profile (`inuse_space`): a sampled snapshot (one sample per 512 KB) as of the last GC, at one chosen
+    moment, not a peak;
+  - a forced GC at the end of every `Compile`: thousands of full collections per build, and it reads one moment per
+    function, the moment the tree is largest on head but not on base;
+  - `GODEBUG=gctrace=1` on the benchmark: it mixes in the session setup; kept for the suite builds, where nothing
+    else is available without a code change (Context).
+- **Open, for the owner: a memory threshold.** Recommendation: none, as for speed; the PR gives its reading of the
+  numbers and the owner judges.
 
-No other blocker found. Checked: the disk cache stores rendered text (no format change); the alwaysThrow path
-carries no code; the visitor rule is untouched (the node has no kind; `EmitVisitor` stays one switch); no marker
-API change (no paired `getRunTypeId` tests needed); no docs page.
+No other blocker found. Checked: the disk cache, the JSON composite cache and the entry graph store rendered text
+(no format change, no node can reach them); the alwaysThrow path carries no code; the visitor rule is untouched
+(the node has no kind; `EmitVisitor` stays one switch); no marker API change (no paired `getRunTypeId` tests
+needed); no docs page.
 
 ## Design
 
@@ -238,8 +348,11 @@ API change (no paired `getRunTypeId` tests needed); no docs page.
   - empty and not-supported results: no node.
   - Text mode is exactly today's code path. The typed-wire frames and the dependency path wrapper stay text: no
     validate walk reaches them; the first family that does (3b, 3e) converts them with its own proof.
-- **`Compile`** keeps the last non-empty popped `RTCode`, prints it once into `Walker.Code` (the join), then runs
-  `Finalize`, the parse path pass, the circular guard and the wrap on text as today. Context lines stay text.
+- **`Compile`** keeps the last non-empty popped `RTCode`, prints it once into `Walker.Code` (the join), clears the
+  kept result at once (the tree lifetime rule: from here only the text moves on), then runs `Finalize`, the parse
+  path pass, the circular guard and the wrap on text as today. Context lines stay text.
+- **The tree lifetime rule**, written in the node type's comment: a node lives inside one `Compile`; nothing stores
+  a node outside the tree and the walker's last result field; frame slots and pooled contexts never hold one.
 - **The validate emitter** returns nodes from every arm and helper that embeds a child: array, tuple, tuple member,
   union, object, property, index signatures, Map, Set, the constraint splices and the contains, patternProperties
   and propertyNames checks. Each decision (local names, context items, diagnostics, which parts survive, guard
@@ -264,7 +377,16 @@ return RTCode{Type: CodeRB, Node: glue(func() string {
   not the `entryModules` and `reachedFindings` timers in the same map). Its
   allocs/op is the whole render's, which is exact enough: allocation counts are deterministic, so the head minus
   base allocation delta is validate's own.
-- The comment is reworded to what the sub-benchmark measures now.
+- **Peak live heap**, a third custom metric on both sub-benchmarks, `peak-live-B/op`. After the timed loop, with the
+  timer stopped (so time and allocs/op stay the timed loop's), the benchmark sets the GC to run very often (GC
+  percent 1, restored after), then runs the same op 5 times. Before each op it forces a GC and reads the live heap;
+  during the op a callback on every GC cycle (a finalizer on a sentinel object, re-armed in the callback) reads the
+  runtime metric `/gc/heap/live:bytes`, the heap that cycle marked live. The metric is the largest "cycle's live
+  heap minus the live heap before the op" over the 5 ops. Its resolution is one GC cycle, about 1% of the live heap
+  (about 0.3 MB on main's 28 MB); base and head share it. On main it reads about 1.2 to 1.8 MB (Context). The
+  `validate` sub-benchmark runs the same op, so its peak matches `all`'s; it is reported for both because the owner
+  asked for both.
+- The comment is reworded to what the sub-benchmarks measure now.
 - This lands as the PR's first commit, alone, so "main plus the harness" is the measurement base.
 
 ### The measurement protocol (written into the PR description with the results)
@@ -276,12 +398,25 @@ return RTCode{Type: CodeRB, Node: glue(func() string {
   (4 fixtures) and the two controls `BenchmarkScan_ColdCache` / `_WarmCache`. 10 rounds, each round runs base
   then head once (`-test.run='^$' -test.bench=… -test.benchmem -test.count=1`, from the package dir), appending to
   `base.txt` / `head.txt`. Compare with `go run golang.org/x/perf/cmd/benchstat@latest base.txt head.txt` (no
-  `go.mod` change). Report time/op, B/op, allocs/op and both custom metrics, with benchstat's ± and p-values.
+  `go.mod` change). Report time/op, B/op, allocs/op and the three custom metrics, with benchstat's ± and p-values.
 - **Suite build.** The cold `mion compile` above (temp tsconfig extending `packages/run-types/tsconfig.json` with
   `noEmit: false` and a scratch `outDir`; `--cwd packages/run-types`), emit modes `code` and `ts`. 5 rounds per mode,
   each round base then head, outDir wiped before each run. Report each side's median and min wall time and the
   module count. One extra run per side and mode with `--pprof-cpu` gives the family render share and the
   `compileNode` share. The two outDirs must be identical (`diff -r`): a free second byte check.
+- **Suite build memory**, from the same rounds (no extra runs): every run is started under `GODEBUG=gctrace=1`
+  through a wrapper that reports the child's peak RSS (`/usr/bin/time -v` "Maximum resident set size" where
+  installed, else `getrusage` of children, as on main above). Report each side's median and max peak RSS and the
+  max live heap from the GC trace, per mode. Gen dir and outDir both in the scratch dir (`--gen-dir`).
+- **Kept prints**, head only (base has no nodes): a scratch build of the head `mion` with one uncommitted file
+  in `typefunctions` that sets the test hook (the one the tree check uses) to a recorder. At each node-mode print
+  it walks the tree and records, per function: the function key and type name, node count, nesting depth, the final
+  body's bytes and the sum of every node's kept print bytes. Run once per mode on the suite build and once on the
+  `BenchmarkRender` sources. Report: functions recorded; sum of kept print bytes vs sum of final body bytes; the
+  largest kept total for one function, with its type, depth and body size; the deepest function, the same way; the
+  largest kept-to-body ratio; the ten largest functions by kept bytes. The largest single function bounds what one render holds at once; in the full
+  migration about one walker per family renders at a time (Context), so that bound times the number of families
+  is the worst case.
 - **Machine.** Record CPU model, `nproc`, Go version, and the load average before and after. No other heavy work on
   the host during the runs.
 - **What the owner gets**, in the PR description and in the umbrella's findings:
@@ -296,8 +431,12 @@ return RTCode{Type: CodeRB, Node: glue(func() string {
   5. The end-to-end Go benchmarks as a sanity check (expected flat within noise), the controls (flat by
      construction).
   6. Where any loss lands, from a head CPU profile (node allocation, closures, garbage collection).
+  7. Peak live heap of `BenchmarkRender/all` and `/validate`, base vs head (`peak-live-B/op`), next to B/op.
+  8. Peak RSS and max live heap of the suite builds, base vs head, both modes. Expected flat: the GC trace cannot
+     resolve a few MB in a GB-sized heap; this says nothing blew up.
+  9. The kept print table above, with a reading: how much a later optimisation of kept prints could save.
 
-  These six are side 1, "what the tree costs now". Side 2 follows; the report puts them in one table and the
+  These nine are side 1, "what the tree costs now". Side 2 follows; the report puts them in one table and the
   owner judges the net. No threshold is set (settled above).
 
 ### What the tree removes later (side 2 of the report)
@@ -344,10 +483,12 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
 
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
-1. The harness: `BenchmarkRender/validate` and the corrected comment. The measurement base.
+1. The harness: `BenchmarkRender/validate`, the peak live heap metric on both sub-benchmarks, and the corrected
+   comment. The measurement base.
 2. The node type and the `RTCode` readers; the field pin test updated; node unit tests. The walker and the three
    cross-family readers read through the methods. All families still text.
-3. The walker's node mode behind the family option, off everywhere; the tree check wired into the package tests.
+3. The walker's node mode behind the family option, off everywhere, with the kept result cleared after its print;
+   the tree check and the lifetime test wired into the package tests.
 4. The validate emitter returns nodes; the option turned on for it; tests that read validate's `.Code` read
    `Src()`. The comparison tool shows no change in every emit mode and target.
 5. Measure (protocol above), write the results in the PR description, ask the owner (question tool) with the
@@ -355,8 +496,9 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
 
 ### On go
 
-- Add a "Findings: the speed trial (part 2)" section to the umbrella `feature.md` with both sides of the report (the six
-  side 1 results and the side 2 table), the machine, the date, the commands, and the owner's go with its date; tick part 2 `done (#PR)`; this todo moves to
+- Add a "Findings: the speed trial (part 2)" section to the umbrella `feature.md` with both sides of the report
+  (the nine side 1 results, memory included, and the side 2 table), the machine, the date, the commands, and the
+  owner's go with its date; tick part 2 `done (#PR)`; this todo moves to
   `docs/done/feature-generated-code-ast/` with `final-size`. Merge. The coordinator then plans 3a to 3j and 4.
 
 ### On no-go
@@ -381,7 +523,32 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
   3. no node prints `""`.
   The recorder is package state: safe there because the package's tests run serially (no `t.Parallel`, no
   goroutines; re-check with a search for `t.Parallel` in the package's tests). Break one child list on purpose,
-  watch it fail, then trust it.
+  watch it fail, then trust it. The hook gets the root right after the print, before `Compile` clears the kept
+  result; the lifetime test and the kept print recorder use the same hook.
+- **Tree lifetime test** (Go, `typefunctions`): once the root text is printed, no node of the tree is reachable.
+  - At the print hook it walks the whole tree through the children accessor and stores a weak pointer (Go's
+    `weak` package) to every node, plus the node count. It stores nothing strong.
+  - Two shapes: (a) a walker built directly, `Compile` called, the walker kept alive past the check
+    (`runtime.KeepAlive`), which proves the walker itself, its frame slice and its pooled contexts hold no node;
+    (b) the real render path (`CollectFamilyEntries` for the three validate families over a dump), the returned
+    graph kept alive past the check, which proves nothing on the way out holds one.
+  - Types: deep enough to have every converted arm and every text read (nested object, array, tuple with a rest,
+    union, Map, Set, index signatures, a format and the contains / patternProperties / propertyNames checks, a
+    hoisted context function), in every variant (numberMode, typedInput, rejectCircularRefs).
+  - Check: two `runtime.GC()` calls, then every weak pointer must read nil. Fails with "N of M nodes of <function
+    key> still reachable after print", and the first 80 characters of the kept print of the shallowest live node,
+    so the reader sees which subtree is held. Finding the holder is then a read of the fields listed in Context.
+  - Seen failing on purpose: skip the clear of the kept result in `Compile`, watch shape (a) fail and shape (b)
+    pass (the walker is gone by then), then restore it.
+  - Why weak pointers: a node's print function captures the emit context, which points to the walker, which points
+    back to the root: a cycle. A finalizer on an object in a cycle is not guaranteed to run, so `SetFinalizer` could
+    fail a correct tree; finalizers also resurrect their object and need extra GC cycles. A weak pointer reads nil
+    as soon as its object is unreachable, cycles included. Nodes hold pointers, so the tiny allocator (which batches
+    pointer-free objects and can keep a weak target alive) never places them. Rejected: comparing heap size before
+    and after (noisy, other allocations, names no holder).
+- **Memory metric smoke** (Go): the `peak-live-B/op` probe runs in the benchmark only; a one-iteration run of
+  `BenchmarkRender` (`-benchtime=1x`), run locally before the measurement, proves it does not fail. No assertion on
+  its value.
 - Every existing `typefunctions` and resolver Go test passes; the JS suites pass (`pnpm test` on a bootstrapped
   host): output is unchanged, so no assertion moves.
 - The part 1 comparison tool: zero bytes changed vs the base, every emit mode (`code`, `functions`, `both`, `ts`)
@@ -409,6 +576,12 @@ None new: output is byte-identical, and the comparison tool is the oracle. The e
 - Every text read kept here (constraint splices, rest strip, `addFullStop`, the hoist trim, the leaf inline
   compare): part 5a.
 - Making anything faster: phase B (the parse path pass alone is about 55% of `BenchmarkRender/all`).
+- Making the kept prints smaller. Two later options, judged on the kept print table this part reports; neither is
+  planned to a part yet, the owner picks after the numbers:
+  - keep the text only on nodes printed more than once (the children a text read prints at build time), and let
+    every other node print without keeping;
+  - drop the kept prints once the root has printed. With the lifetime rule the whole tree already goes at that
+    moment, so this only pays once phase B walks the tree after printing.
 - Types on nodes: phase C.
 
 ## Limits
@@ -419,6 +592,13 @@ None new: output is byte-identical, and the comparison tool is the oracle. The e
   container; it is one tsgo program, not the vitest plugin path.
 - Context functions stay text, so the tree under a hoisted call has no children until part 5b: a walk over the
   tree in this part does not reach hoisted bodies.
+- The lifetime test tracks the trees of node-mode walkers. The validate nodes the cross-family readers build on a
+  throwaway context are printed at once and only their text is kept (Context), but no weak pointer watches them.
+- Peak live heap is read once per GC cycle: a peak shorter than one cycle (about 1% of the live heap with the GC
+  percent at 1) can be missed, on both sides alike. The suite builds' GC trace cannot resolve the tree at all; there
+  the tree's memory is the kept print table, not a measured peak.
+- Memory is measured for one family. With all families converted, about one walker per family renders at a time,
+  so the per-function peak can be held by every family at once; the report gives that bound as an estimate.
 
 ## Done when
 
@@ -429,9 +609,14 @@ None new: output is byte-identical, and the comparison tool is the oracle. The e
 - The comparison tool, run locally after the final rebase, shows no byte changed vs the base, every emit mode
   and target, and its summary is in the PR description; all Go and JS tests pass; the
   tree check runs on every node-mode `Compile` in the package tests and was seen failing on a broken child list.
-- `BenchmarkRender/validate` exists and its comment says what it measures.
+- `Compile` clears its kept result after the print; the tree lifetime test passes in both shapes and was seen
+  failing with the clear skipped.
+- `BenchmarkRender/validate` exists, both sub-benchmarks report `peak-live-B/op`, and the comment says what they
+  measure.
 - The PR description holds the full measurement (protocol, machine, benchstat tables, suite build table, the
-  full-migration estimate, where the loss lands, and the side 2 table of what the text passes cost today), and the owner answered go or no-go on those numbers.
+  full-migration estimate, where the loss lands, the memory numbers: peak live heap, suite build peak RSS and max
+  live heap, each beside base, and the kept print table; and the side 2 table of what the text passes cost
+  today), and the owner answered go or no-go on those numbers.
 - On go: the umbrella holds the findings and the go, part 2 is ticked, this todo is in `docs/done/`, merged.
   On no-go: the harness and the umbrella update merged in their own PR, the trial PR closed.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
