@@ -1,30 +1,31 @@
 // `core output-compare`: render the corpus with the base `mion` (built from the merge-base) and the head `mion`
 // (mion-bin/mion), same inputs, and compare every output byte. Pure logic in scripts/lib/output-compare.mjs.
 import {spawn, spawnSync} from 'node:child_process';
-import {chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync} from 'node:fs';
+import {appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {availableParallelism, totalmem} from 'node:os';
 import {dirname, join, relative} from 'node:path';
 import {parseArgs} from 'node:util';
 import {REPO_ROOT} from '../lib/env.mjs';
 import {
   MATRIX,
-  PROGRAMS,
-  WEIGHTS,
   acquireLock,
   baseBinaryKey,
-  canStart,
+  binariesToPrune,
   compareTrees,
   compileArgs,
   floorProblem,
   generatedTsconfig,
   listFiles,
   memoryBudget,
+  programPaths,
+  runPool,
   selectRows,
+  tsgolintProblem,
   verdict,
 } from '../lib/output-compare.mjs';
 import {CliError, capture} from '../lib/proc.mjs';
 import {TSGOLINT, tsgolintCommit} from '../lib/tsgolint.mjs';
-import {RESOLVER_INPUTS, goIdentity, goVersionLdflags} from './build.mjs';
+import {GO_BUILD_FLAGS, RESOLVER_INPUTS, goIdentity, goVersionLdflags} from './build.mjs';
 
 const DEFAULT_BASE = 'origin/main';
 export const CACHE = join(REPO_ROOT, 'node_modules/.cache/mion-compare');
@@ -33,9 +34,11 @@ const KEPT_BINARIES = 3;
 const SHOWN = 10;
 
 export const resultDir = (side, id) => join(CACHE, 'results', side, id);
-const renderDir = (entry) => join(REPO_ROOT, PROGRAMS[entry.program].configRoot, 'node_modules/.cache/mion-compare/run', entry.id);
+const renderDir = (entry) => join(REPO_ROOT, programPaths(entry.program).configRoot, 'node_modules/.cache/mion-compare/run', entry.id);
 // One path for every side, so a cache path the resolver might print cannot differ; emptied before each cold run.
-const diskCacheDir = (entry) => join(REPO_ROOT, PROGRAMS[entry.program].configRoot, 'node_modules/.cache/mion-compare/disk-cache', entry.id);
+const diskCacheDir = (entry) => join(REPO_ROOT, programPaths(entry.program).configRoot, 'node_modules/.cache/mion-compare/disk-cache', entry.id);
+// Killed with the tool, so no orphan compile keeps writing into a render folder the next run empties.
+const children = new Set();
 
 // Exit 2: nothing compared can be trusted. Exit 1 stays DIFFERENT.
 class ToolError extends CliError {
@@ -67,11 +70,9 @@ function copyHead() {
   return target;
 }
 
-// The base links this checkout's patched tsgolint, so it must pin the same commit.
 function checkTsgolint(base) {
-  const pinned = git(['rev-parse', `${base}:ts-go-runtypes/third_party/tsgolint`]);
-  const here = tsgolintCommit();
-  if (pinned !== here) throw new ToolError(`base pins tsgolint ${pinned.slice(0, 7)}, this checkout ${here.slice(0, 7)}: pick a base after the bump`);
+  const problem = tsgolintProblem(git(['rev-parse', `${base}:ts-go-runtypes/third_party/tsgolint`]), tsgolintCommit());
+  if (problem) throw new ToolError(problem);
 }
 
 function treeId(base, path) {
@@ -106,7 +107,7 @@ function buildBase(base) {
   const started = Date.now();
   const tmp = `${bin}.tmp`;
   mkdirSync(dirname(bin), {recursive: true});
-  const build = spawnSync('go', ['build', '-buildvcs=false', '-ldflags', ldflags, '-o', tmp, './cmd/mion'], {cwd: goRoot, stdio: 'inherit'});
+  const build = spawnSync('go', ['build', ...GO_BUILD_FLAGS, '-ldflags', ldflags, '-o', tmp, './cmd/mion'], {cwd: goRoot, stdio: 'inherit'});
   if (build.status !== 0) throw new ToolError('building the base binary failed');
   renameSync(tmp, bin);
   console.log(`   built in ${Math.round((Date.now() - started) / 1000)} s`);
@@ -114,13 +115,12 @@ function buildBase(base) {
   return bin;
 }
 
-function pruneBinaries(keep) {
+function pruneBinaries(current) {
   const dir = join(CACHE, 'bin');
-  const keys = readdirSync(dir)
-    .filter((name) => name !== 'head' && name !== keep)
-    .map((name) => ({name, time: statSync(join(dir, name)).mtimeMs}))
-    .sort((a, b) => b.time - a.time);
-  for (const {name} of keys.slice(KEPT_BINARIES - 1)) rmSync(join(dir, name), {recursive: true, force: true});
+  const binaries = readdirSync(dir)
+    .filter((name) => name !== 'head')
+    .map((name) => ({name, time: statSync(join(dir, name)).mtimeMs}));
+  for (const name of binariesToPrune(binaries, current, KEPT_BINARIES)) rmSync(join(dir, name), {recursive: true, force: true});
 }
 
 // ── runs ────────────────────────────────────────────────────────────────────
@@ -128,18 +128,22 @@ function pruneBinaries(keep) {
 function spawnCompile(bin, args, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {cwd: REPO_ROOT, env: {...process.env, ...env}, stdio: ['ignore', 'pipe', 'pipe']});
+    children.add(child);
     const stdout = [];
     const stderr = [];
     child.stdout.on('data', (chunk) => stdout.push(chunk));
     child.stderr.on('data', (chunk) => stderr.push(chunk));
     child.on('error', reject);
-    child.on('close', (code, signal) => resolve({code, signal, log: Buffer.concat([...stdout, ...stderr])}));
+    child.on('close', (code, signal) => {
+      children.delete(child);
+      resolve({code, signal, log: Buffer.concat([...stdout, ...stderr])});
+    });
   });
 }
 
 // One compile at the program's fixed location, then moved to results/<side>/<id>.
 async function render(entry, side, bin, {warm = false} = {}) {
-  const program = PROGRAMS[entry.program];
+  const program = programPaths(entry.program);
   const dir = renderDir(entry);
   const diskCache = diskCacheDir(entry);
   rmSync(dir, {recursive: true, force: true});
@@ -176,35 +180,6 @@ async function runRow(entry, {sides, baseBin, headBin, warm}) {
   times[sides[1]] = await render(entry, sides[1], headBin);
   if (warm && entry.warm) times.warm = await render(entry, 'warm', headBin, {warm: true});
   return times;
-}
-
-// A memory semaphore over the rows: heavy rows first so they never wait behind a stream of light ones.
-async function runPool(rows, jobs, runOne) {
-  const budget = memoryBudget(totalmem());
-  const cap = Math.max(1, Math.min(availableParallelism(), jobs ?? Infinity));
-  const pending = [...rows].sort((a, b) => WEIGHTS[b.weight] - WEIGHTS[a.weight]);
-  const running = new Map();
-  const results = new Map();
-  let failure = null;
-  while ((pending.length || running.size) && !failure) {
-    const weights = [...running.values()].map((entry) => WEIGHTS[entry.weight]);
-    const at = pending.findIndex((entry) => canStart({running: weights, weight: WEIGHTS[entry.weight], budget, cap}));
-    if (at !== -1) {
-      const entry = pending.splice(at, 1)[0];
-      const task = runOne(entry)
-        .then(
-          (times) => results.set(entry.id, times),
-          (err) => (failure ??= err),
-        )
-        .finally(() => running.delete(task));
-      running.set(task, entry);
-      continue;
-    }
-    await Promise.race(running.keys());
-  }
-  await Promise.all(running.keys());
-  if (failure) throw failure;
-  return results;
 }
 
 // ── report ──────────────────────────────────────────────────────────────────
@@ -264,7 +239,11 @@ async function main(argv) {
   if (!lock.acquired) throw new ToolError(`output-compare already running (pid ${lock.holder}) on this checkout`);
   const release = () => rmSync(lockPath, {force: true});
   process.on('exit', release);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
+  for (const signal of ['SIGINT', 'SIGTERM'])
+    process.on(signal, () => {
+      for (const child of children) child.kill('SIGKILL');
+      process.exit(130);
+    });
 
   const headBin = copyHead();
   let baseBin = headBin;
@@ -278,19 +257,25 @@ async function main(argv) {
   }
   rmSync(join(CACHE, 'results'), {recursive: true, force: true});
 
-  const times = await runPool(rows, jobs, (entry) => runRow(entry, {sides, baseBin, headBin, warm}));
+  const cap = Math.max(1, Math.min(availableParallelism(), jobs ?? Infinity));
+  const times = await runPool(rows, {budget: memoryBudget(totalmem()), cap}, (entry) => runRow(entry, {sides, baseBin, headBin, warm}));
 
   const differences = [];
   const changedPairs = [];
   let ran = 0;
   const compare = (label, from, to) => {
     ran++;
-    const found = compareTrees(from, to).map((difference) => ({...difference, run: label}));
+    let found;
+    try {
+      found = compareTrees(from, to).map((difference) => ({...difference, run: label}));
+    } catch (err) {
+      throw new ToolError(err.message);
+    }
     if (found.length) changedPairs.push([from, to]);
     differences.push(...found);
     return found.length;
   };
-  for (const entry of MATRIX.filter((candidate) => rows.includes(candidate))) {
+  for (const entry of rows) {
     const files = listFiles(resultDir(sides[1], entry.id)).length;
     const changed = compare(entry.id, resultDir(sides[0], entry.id), resultDir(sides[1], entry.id));
     const took = times.get(entry.id);

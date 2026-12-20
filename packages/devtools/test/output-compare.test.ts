@@ -11,12 +11,17 @@ import {
   WINDOW,
   acquireLock,
   baseBinaryKey,
+  binariesToPrune,
   canStart,
   compareTrees,
+  compileArgs,
   floorProblem,
   generatedTsconfig,
   memoryBudget,
+  programPaths,
+  runPool,
   selectRows,
+  tsgolintProblem,
   verdict,
   // @ts-expect-error untyped .mjs
 } from '../../../scripts/lib/output-compare.mjs';
@@ -84,6 +89,11 @@ describe('output-compare: tree compare', () => {
     expect(difference.head.indexOf('y')).toBe(WINDOW);
   });
 
+  it('refuses a missing side, which would compare as an empty tree', () => {
+    const [base, head] = trees({}, {});
+    expect(() => compareTrees(base, join(head, 'gone'))).toThrow('missing result folder');
+  });
+
   it('compares the exit code and the log like any other file', () => {
     const [difference, log] = compareTrees(
       ...trees({'exit-code': '1\n', 'compile.log': 'ok\n'}, {'exit-code': '0\n', 'compile.log': 'error\n'})
@@ -127,6 +137,39 @@ describe('output-compare: corpus', () => {
   });
 });
 
+describe('output-compare: compile arguments', () => {
+  it('turns pattern sample generation off and names the JS runtime: the two random inputs', () => {
+    const args = compileArgs(
+      {program: 'run-types', variant: 'ts-fixed-tuples'},
+      {cwd: 'c', tsconfig: 't', genDir: 'g', jsRuntime: '/node'}
+    );
+    expect(args.slice(0, 11)).toEqual([
+      'compile',
+      '--cwd',
+      'c',
+      '--tsconfig',
+      't',
+      '--gen-dir',
+      'g',
+      '--pattern-sample-count',
+      '0',
+      '--js-runtime',
+      '/node',
+    ]);
+    expect(args.slice(11)).toEqual(['--only-data-types=false', '--emit-mode', 'ts', '--fixed-tuples']);
+  });
+
+  it('renders a package beside its own node_modules, a Go fixture at the repo root with its own rootDir', () => {
+    expect(programPaths('rpc-client')).toEqual({
+      dir: 'packages/rpc-client',
+      tsconfig: 'packages/rpc-client/tsconfig.json',
+      configRoot: 'packages/rpc-client',
+      setRootDir: false,
+    });
+    expect(programPaths('go-atomic')).toMatchObject({configRoot: '.', setRootDir: true});
+  });
+});
+
 describe('output-compare: generated tsconfig', () => {
   it('extends the original and only adds emit settings, with no plugins block', () => {
     expect(generatedTsconfig({extendsPath: '../../tsconfig.json', outDir: './out'})).toEqual({
@@ -163,6 +206,26 @@ describe('output-compare: base binary key', () => {
   });
 });
 
+describe('output-compare: base binaries', () => {
+  it('refuses a base that pins another tsgolint commit', () => {
+    expect(tsgolintProblem('abc1234aaa', 'abc1234aaa')).toBeNull();
+    expect(tsgolintProblem('1111111aaa', '2222222bbb')).toBe(
+      'base pins tsgolint 1111111, this checkout 2222222: pick a base after the bump'
+    );
+  });
+
+  it('keeps the binary in use and the newest others, three in all', () => {
+    const binaries = [
+      {name: 'old', time: 1},
+      {name: 'current', time: 2},
+      {name: 'newest', time: 5},
+      {name: 'newer', time: 4},
+      {name: 'older', time: 3},
+    ];
+    expect(binariesToPrune(binaries, 'current', 3).sort()).toEqual(['old', 'older']);
+  });
+});
+
 describe('output-compare: memory semaphore', () => {
   const GB = 1024 ** 3;
 
@@ -177,6 +240,59 @@ describe('output-compare: memory semaphore', () => {
   it('still runs a heavy run alone on a host smaller than its weight', () => {
     expect(canStart({running: [], weight: WEIGHTS.heavy, budget: memoryBudget(4 * GB), cap: 1})).toBe(true);
     expect(canStart({running: [WEIGHTS.heavy], weight: WEIGHTS.light, budget: memoryBudget(4 * GB), cap: 4})).toBe(false);
+  });
+});
+
+describe('output-compare: pool', () => {
+  const GB = 1024 ** 3;
+  const rows = [
+    {id: 'light-1', weight: 'light'},
+    {id: 'heavy-1', weight: 'heavy'},
+    {id: 'light-2', weight: 'light'},
+    {id: 'heavy-2', weight: 'heavy'},
+    {id: 'light-3', weight: 'light'},
+  ];
+
+  // Fake rows that record how much memory and how many rows run at once.
+  function recorder() {
+    const started: string[] = [];
+    let running: number[] = [];
+    let peakWeight = 0;
+    let peakCount = 0;
+    const runOne = async (entry: {id: string; weight: 'heavy' | 'light'}) => {
+      started.push(entry.id);
+      running = [...running, WEIGHTS[entry.weight]];
+      peakWeight = Math.max(
+        peakWeight,
+        running.reduce((sum, next) => sum + next, 0)
+      );
+      peakCount = Math.max(peakCount, running.length);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running.splice(running.indexOf(WEIGHTS[entry.weight]), 1);
+      return entry.id;
+    };
+    return {runOne, started, peaks: () => ({peakWeight, peakCount})};
+  }
+
+  it('runs every row, heavy ones first, within the budget and the cap', async () => {
+    const {runOne, started, peaks} = recorder();
+    const budget = memoryBudget(15 * GB);
+    const results = await runPool(rows, {budget, cap: 2}, runOne);
+    expect([...results.keys()].sort()).toEqual(rows.map((entry) => entry.id).sort());
+    expect(started.slice(0, 1)).toEqual(['heavy-1']);
+    expect(peaks().peakWeight).toBeLessThanOrEqual(budget);
+    expect(peaks().peakCount).toBeLessThanOrEqual(2);
+  });
+
+  it('starts nothing new after a failure, lets running rows finish, then throws it', async () => {
+    const started: string[] = [];
+    const runOne = async (entry: {id: string}) => {
+      started.push(entry.id);
+      if (entry.id === 'heavy-1') throw new Error('killed');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+    await expect(runPool(rows, {budget: memoryBudget(15 * GB), cap: 1}, runOne)).rejects.toThrow('killed');
+    expect(started).toEqual(['heavy-1']);
   });
 });
 

@@ -134,7 +134,7 @@ export const pinnedGoVersion = () => `go${readFileSync(GO_VERSION_FILE, 'utf8').
 export const pendingPatches = (states) => states.filter((state) => !state.endsWith('=applied'));
 
 // Go finds a worktree's git state in the main checkout, so that checkout's commits would change the build ID.
-const GO_BUILD_FLAGS = ['-buildvcs=false'];
+export const GO_BUILD_FLAGS = ['-buildvcs=false'];
 
 // Needs no Go and no checkout: the gitlink pins the commit and its patches, so only UNapplied patches count.
 export function goIdentity() {
