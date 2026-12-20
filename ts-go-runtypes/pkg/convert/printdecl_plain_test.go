@@ -90,11 +90,11 @@ func TestTypeModulePrinter_UserFacingPrintersKeepBrands(t *testing.T) {
 			continue
 		}
 		root := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, typeChecker.GetSymbolAtLocation(statement.Name())))
-		declText, err := convert.NewDeclPrinter(resolve).TypeToString(root)
+		declPrinted, err := convert.NewDeclPrinter(resolve).Print(root)
 		if err != nil {
 			t.Fatalf("decl print: %v", err)
 		}
-		declTexts = append(declTexts, declText)
+		declTexts = append(declTexts, declPrinted.Text)
 		reflection.WalkGraphResolved(root, func(ref *reflection.RunType) *reflection.RunType { return resolve(ref.ID) },
 			func(node *reflection.RunType) reflection.WalkAction {
 				if node.FormatAnnotation == nil {

@@ -54,12 +54,22 @@ func (kind DeclKind) HasHome() bool {
 
 // PrintedDecl is one declaration printed text refers to. Body holds placeholders (DeclRef) for the others.
 type PrintedDecl struct {
-	Key      string
-	Kind     DeclKind
-	Name     string
-	NodeID   string
-	Body     string
+	Key    string
+	Kind   DeclKind
+	Name   string
+	NodeID string
+	Body   string
+	// Refs are the keys its body names directly, in first print use.
+	Refs     []string
 	abstract bool
+}
+
+// Printed is one print of a type: its text, the keys it names directly in first use, and the one it is exactly.
+type Printed struct {
+	Text string
+	Refs []string
+	// Exact is the key of the declaration the whole text is, "" when anything is written around it.
+	Exact string
 }
 
 // DeclPrinter prints reflected nodes, collecting the declarations their text refers to.
@@ -122,13 +132,14 @@ func (needs importNeeds) formatImportLines() []string {
 	return lines
 }
 
-// TypeToString prints node as a type expression, declaring what it refers to.
-func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, error) {
+// Print prints node as a type expression, declaring what it refers to.
+func (printer *DeclPrinter) Print(node *reflection.RunType) (Printed, error) {
 	node = printer.deref(node)
 	if node == nil {
-		return "", fmt.Errorf("no reflected type")
+		return Printed{}, fmt.Errorf("no reflected type")
 	}
 	ctx := printer.context(node.ID)
+	ctx.printRoot = node.ID
 	if isRecursiveShape(node) {
 		// A recursive shape is its alias, so every use of it shares one declaration.
 		ctx.walk.RootID = ""
@@ -136,9 +147,25 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 	text, diag := ctx.typeExpr(node)
 	printer.needs.merge(ctx.needs)
 	if diag != nil {
-		return "", fmt.Errorf("%s", diag.Message)
+		return Printed{}, fmt.Errorf("%s", diag.Message)
 	}
-	return text, nil
+	printed := Printed{Text: text, Refs: ctx.named}
+	if ctx.exact != "" && text == ctx.exactText {
+		printed.Exact = ctx.exact
+	}
+	return printed, nil
+}
+
+// nameDecl records that the print names key and spells it; node is what the hook answers for, nil for a symbol.
+func (ctx *printContext) nameDecl(node *reflection.RunType, key string) string {
+	if !slices.Contains(ctx.named, key) {
+		ctx.named = append(ctx.named, key)
+	}
+	text := typeprint.DeclRef(key)
+	if ctx.exact == "" && node != nil && ctx.printRoot != "" && node.ID == ctx.printRoot {
+		ctx.exact, ctx.exactText = key, text
+	}
+	return text
 }
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
@@ -198,7 +225,7 @@ func (printer *DeclPrinter) aliasRef(ctx *printContext, node *reflection.RunType
 			return "", diag, true
 		}
 	}
-	return typeprint.DeclRef(key), nil, true
+	return ctx.nameDecl(node, key), nil, true
 }
 
 // serializeTypeAlias declares a recursive shape as a named alias.
@@ -215,12 +242,12 @@ func (printer *DeclPrinter) serializeTypeAlias(key string, node *reflection.RunT
 	if diag != nil {
 		return printer.fail(key, diag)
 	}
-	decl.Body = text
+	decl.Body, decl.Refs = text, body.named
 	return nil
 }
 
 // classRef spells a user class, declaring it with its members on first use: its name and members make its id.
-func (printer *DeclPrinter) classRef(node *reflection.RunType) (string, *Diagnostic) {
+func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType) (string, *Diagnostic) {
 	key := "c:" + node.ID
 	if diag := printer.failed[key]; diag != nil {
 		return "", diag
@@ -230,7 +257,7 @@ func (printer *DeclPrinter) classRef(node *reflection.RunType) (string, *Diagnos
 			return "", diag
 		}
 	}
-	return typeprint.DeclRef(key), nil
+	return ctx.nameDecl(node, key), nil
 }
 
 // expandClassDecl declares a user class with its instance members.
@@ -246,7 +273,7 @@ func (printer *DeclPrinter) expandClassDecl(key string, node *reflection.RunType
 	if diag != nil {
 		return printer.fail(key, diag)
 	}
-	decl.Body = text
+	decl.Body, decl.Refs = text, body.named
 	return nil
 }
 
@@ -262,16 +289,16 @@ func (printer *DeclPrinter) isAbstract(node *reflection.RunType) bool {
 }
 
 // builtinRef spells a platform class through the caller, which knows where it is declared.
-func (printer *DeclPrinter) builtinRef(node *reflection.RunType) string {
+func (printer *DeclPrinter) builtinRef(ctx *printContext, node *reflection.RunType) string {
 	key := "b:" + node.ID
 	if _, done := printer.decls[key]; !done {
 		printer.add(&PrintedDecl{Key: key, Kind: DeclBuiltin, Name: node.ClassRef.Builtin, NodeID: node.ID})
 	}
-	return typeprint.DeclRef(key)
+	return ctx.nameDecl(node, key)
 }
 
 // enumRef spells an enum, declaring it on first use: its name and members make its id.
-func (printer *DeclPrinter) enumRef(node *reflection.RunType) (string, *Diagnostic) {
+func (printer *DeclPrinter) enumRef(ctx *printContext, node *reflection.RunType) (string, *Diagnostic) {
 	if node.TypeName == "" {
 		return "", unsupportedDiag(node, printedDeclLabel)
 	}
@@ -281,7 +308,7 @@ func (printer *DeclPrinter) enumRef(node *reflection.RunType) (string, *Diagnost
 			return "", diag
 		}
 	}
-	return typeprint.DeclRef(key), nil
+	return ctx.nameDecl(node, key), nil
 }
 
 // expandEnumDecl declares an enum with its members, sorted by name.
@@ -308,7 +335,7 @@ func (printer *DeclPrinter) expandEnumDecl(key string, node *reflection.RunType)
 }
 
 // uniqueSymbolKey spells a symbol member key: the platform's own reads `Symbol.<name>` (typeid.StableMemberName).
-func (printer *DeclPrinter) uniqueSymbolKey(memberName string) (string, bool) {
+func (printer *DeclPrinter) uniqueSymbolKey(ctx *printContext, memberName string) (string, bool) {
 	name := strings.TrimPrefix(memberName, "@@")
 	if len(memberName) >= 2 && memberName[0] == 0xFE && memberName[1] == '@' {
 		name = memberName[2:]
@@ -323,14 +350,14 @@ func (printer *DeclPrinter) uniqueSymbolKey(memberName string) (string, bool) {
 	if _, done := printer.decls[key]; !done {
 		printer.add(&PrintedDecl{Key: key, Kind: DeclUniqueSymbol, Name: name})
 	}
-	return typeprint.DeclRef(key), true
+	return ctx.nameDecl(nil, key), true
 }
 
 // uniqueSymbolText spells a unique symbol type as `typeof` its key; a .d.ts symbol's description is its declared name.
 func (ctx *printContext) uniqueSymbolText(node *reflection.RunType) (string, *Diagnostic) {
 	literal, _ := node.Literal.(map[string]any)
 	name, _ := literal["symbol"].(string)
-	if spelled, ok := ctx.declarations.uniqueSymbolKey(name); ok {
+	if spelled, ok := ctx.declarations.uniqueSymbolKey(ctx, name); ok {
 		return "typeof " + spelled, nil
 	}
 	return "", unsupportedDiag(node, ctx.decl)

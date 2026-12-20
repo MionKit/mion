@@ -48,6 +48,10 @@ type printContext struct {
 	escapeCycle bool
 	// declarations collects the declarations the api-types generator prints, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
+	// named are the declaration keys this print names directly, in first use; exact is the key the print root is.
+	named            []string
+	printRoot        string
+	exact, exactText string
 }
 
 // startWalk opens the context's type walk over resolve, rooted at rootID, printing through newPrinter's output.
@@ -726,7 +730,7 @@ func (ctx *printContext) returnText(signature *reflection.RunType) (string, *Dia
 // declMemberKey is typeprint.MemberKey, a symbol key spelled as its declared unique symbol.
 func (ctx *printContext) declMemberKey(member *reflection.RunType) (string, error) {
 	if reflection.IsSymbolKeyedName(member.Name) {
-		if spelled, ok := ctx.declarations.uniqueSymbolKey(member.Name); ok {
+		if spelled, ok := ctx.declarations.uniqueSymbolKey(ctx, member.Name); ok {
 			return "[" + spelled + "]", nil
 		}
 	}
