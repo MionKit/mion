@@ -225,6 +225,9 @@ func TestApiGen_GenerateWritesUsedRoutesWithTheirChains(t *testing.T) {
 				continue
 			}
 			specifier := line[strings.Index(line, "from '")+6 : len(line)-2]
+			if strings.Contains(specifier, ":/") {
+				t.Errorf("%s imports the virtual %s, not a path on disk", file, specifier)
+			}
 			// a bare package specifier is the bundler's to resolve (lane.js imports the client
 			// package, as the batch module imports the router's); only a relative one must land
 			// on a file this tree generated
@@ -272,6 +275,19 @@ func TestApiGen_TransformInjectsLaneImportAndSiteBindings(t *testing.T) {
 	}
 	if strings.Contains(code, "rtapi:/") {
 		t.Errorf("virtual specifier written to disk:\n%s", code)
+	}
+}
+
+// TestApiGen_LaneImportQuotesItsPath: a gen dir holding a `'` stays inside the quoted lane import.
+func TestApiGen_LaneImportQuotesItsPath(t *testing.T) {
+	genDir := filepath.Join(t.TempDir(), "it's")
+	session := setupApi(t, apiSources(apiClientTS), genDir, constants.ClientRoutesBundle)
+	transformed := session.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"client.ts"}})
+	if transformed.Error != "" {
+		t.Fatalf("transform: %s", transformed.Error)
+	}
+	if code := transformed.Transformed["client.ts"].Code; !strings.Contains(code, `/it\'s/api/lane.js';`) {
+		t.Errorf("the lane import does not quote the gen dir:\n%s", code)
 	}
 }
 
