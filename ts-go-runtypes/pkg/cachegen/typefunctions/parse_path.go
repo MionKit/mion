@@ -44,11 +44,15 @@ func wrapDepCallPath(ctx *EmitContext, call string, expression bool) RTCode {
 }
 
 // resolveParsePaths also returns the identifiers its path expressions read: a hoisted ctx fn may lack them in scope.
-func resolveParsePaths(code string, rootArg string, sources []string) (string, []string) {
+// origins maps an object built empty from positional slots to the array they came from, as its emitter recorded it.
+func resolveParsePaths(code string, rootArg string, sources []string, origins map[string]string) (string, []string) {
 	if !strings.Contains(code, pathOpen) {
 		return code, nil
 	}
 	bindings := map[string]string{}
+	for obj, source := range origins {
+		bindings[obj+originSuffix] = source
+	}
 	keyVars := map[string]bool{}
 	for _, source := range sources {
 		collectBindings(source, bindings)

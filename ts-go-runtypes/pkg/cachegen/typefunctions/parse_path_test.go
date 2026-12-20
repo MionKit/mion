@@ -168,7 +168,7 @@ func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _ := resolveParsePaths(tc.code, "v", []string{tc.code})
+			got, _ := resolveParsePaths(tc.code, "v", []string{tc.code}, nil)
 			if !strings.HasSuffix(got, tc.want) {
 				t.Errorf("want the path %s at the end of:\n%s", tc.want, got)
 			}
@@ -215,5 +215,33 @@ func TestParsePaths_SubWrapNotAPairNamesTheProperty(t *testing.T) {
 		if !strings.Contains(rendered, tc.want) || strings.Contains(rendered, tc.wrong) {
 			t.Errorf("[%s] the not-a-pair throw must read %s, never %s:\n%s", tc.family, tc.want, tc.wrong, rendered)
 		}
+	}
+}
+
+// TestParsePaths_PositionalObjectWithSubWrappedFirstSlot: the object built from positional slots stands where the slots
+// came from, even when its first slot is a `[subIdx, value]` pair read through its own local.
+func TestParsePaths_PositionalObjectWithSubWrappedFirstSlot(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},
+		{ID: "big", Kind: reflection.KindBigInt},
+		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "pDate", Kind: reflection.KindPropertySignature, Name: "data", IsSafeName: true, Child: makeRef("date")},
+		{ID: "pBig", Kind: reflection.KindPropertySignature, Name: "data", IsSafeName: true, Child: makeRef("big")},
+		{ID: "pNum", Kind: reflection.KindPropertySignature, Name: "n", IsSafeName: true, Child: makeRef("num")},
+		{ID: "withDate", Kind: reflection.KindObjectLiteral, TypeName: "WithDate", Children: []*reflection.RunType{makeRef("pDate"), makeRef("pNum")}},
+		{ID: "withBig", Kind: reflection.KindObjectLiteral, TypeName: "WithBig", Children: []*reflection.RunType{makeRef("pBig"), makeRef("pNum")}},
+		{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("withDate"), makeRef("withBig")}},
+	}
+	ctx := layoutCtx(t, nodes)
+	ctx.walker.localVarCounters = map[string]int{}
+	layout := wireUnionOf(ctx.walker.RefTable["uni"], ctx, wireCompact)
+	if !layout.PositionalMerged || len(layout.MergedProps) == 0 || layout.MergedProps[0].Name != "data" || !layout.MergedProps[0].NeedsDiscriminator {
+		t.Fatalf("want a positional layout whose first slot is sub-wrapped, got %+v", layout)
+	}
+	unpack, srcVar, _ := emitUnpackPositionalMerged(ctx, "obj0", layout)
+	code := "const obj0 = v[1];" + unpack + pathPlaceholder(srcVar) + pathPlaceholder(srcVar+".n") + pathPlaceholder(srcVar+".data")
+	got, _ := resolveParsePaths(code, "v", []string{code}, ctx.walker.parseOrigins)
+	if want := "'$[1]''$[1][1]''$[1][0][1]'"; !strings.HasSuffix(got, want) {
+		t.Errorf("want the paths %s at the end of:\n%s", want, got)
 	}
 }

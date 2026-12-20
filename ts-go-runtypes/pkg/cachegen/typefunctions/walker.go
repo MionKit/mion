@@ -223,6 +223,8 @@ type Walker struct {
 	Profile target.Profile
 	// mergedViews: merged wire record locals; the record marks a member's required prop optional, so reads add `!`.
 	mergedViews map[string]bool
+	// parseOrigins: objects built empty from positional slots, to the array they came from (resolveParsePaths).
+	parseOrigins map[string]string
 	// CrossFamilyDeps records the cross-family RT lookups this function reaches via
 	// registerRTLookup: childIDs whose family-tag prefix differs from this walker's
 	// own InnerPrefix, as when a serializer body references a validator entry to
@@ -580,10 +582,10 @@ func (w *Walker) printResult() {
 func (w *Walker) resolveParsePaths() {
 	sources := append([]string{w.Code}, w.ContextItems.ordered()...)
 	rootArg := w.Emitter.Args()[0].Name
-	w.Code, _ = resolveParsePaths(w.Code, rootArg, sources)
+	w.Code, _ = resolveParsePaths(w.Code, rootArg, sources, w.parseOrigins)
 	reads := map[string][]string{}
 	for _, key := range w.ContextItems.keys {
-		w.ContextItems.values[key], reads[key] = resolveParsePaths(w.ContextItems.values[key], rootArg, sources)
+		w.ContextItems.values[key], reads[key] = resolveParsePaths(w.ContextItems.values[key], rootArg, sources, w.parseOrigins)
 	}
 	w.Code = passPathReads(w.Code, w.ContextItems.values, w.ContextItems.keys, reads, sources)
 }

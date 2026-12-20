@@ -87,6 +87,11 @@ func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayo
 		subByName[slot.mp.Name] = slot
 	}
 	var body strings.Builder
+	// A sub-wrapped slot is read through its own local, which the path resolver would take for the slots' array.
+	if ctx.walker.parseOrigins == nil {
+		ctx.walker.parseOrigins = map[string]string{}
+	}
+	ctx.walker.parseOrigins[srcVar] = objVar
 	body.WriteString("const " + srcVar + " = {};")
 	for i, mp := range layout.MergedProps {
 		slotExpr := objVar + "[" + strconv.Itoa(i) + "]"
