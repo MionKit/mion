@@ -1,5 +1,4 @@
-// `miondevx core output-compare` end to end on the smallest Go fixture: the real command renders twice and finds no
-// difference, and one flipped byte in a kept result is found at its line and column.
+// `miondevx core output-compare` end to end, on the smallest Go fixture.
 import {afterAll, describe, expect, it} from 'vitest';
 import {spawnSync} from 'node:child_process';
 import {readFileSync, rmSync, writeFileSync} from 'node:fs';
