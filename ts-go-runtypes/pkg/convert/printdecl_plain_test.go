@@ -90,7 +90,7 @@ func TestTypeModulePrinter_UserFacingPrintersKeepBrands(t *testing.T) {
 			continue
 		}
 		root := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, typeChecker.GetSymbolAtLocation(statement.Name())))
-		declPrinted, err := convert.NewDeclPrinter(resolve).Print(root)
+		declPrinted, err := convert.NewDeclPrinter(resolve).Print(root, nil)
 		if err != nil {
 			t.Fatalf("decl print: %v", err)
 		}

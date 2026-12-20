@@ -12,7 +12,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // printDecls prints each named declaration of main.ts through the declaration printer into one standalone file.
@@ -29,7 +28,7 @@ func printDeclsIn(t *testing.T, sources map[string]string, names ...string) stri
 	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))
 	typeChecker := session.Checker()
 	printer := convert.NewDeclPrinter(session.Cache().NodeByID)
-	exprs := map[string]string{}
+	nodes := map[string]*reflection.RunType{}
 	for _, statement := range sourceFile.Statements.Nodes {
 		if statement.Kind != ast.KindTypeAliasDeclaration {
 			continue
@@ -40,11 +39,10 @@ func printDeclsIn(t *testing.T, sources map[string]string, names ...string) stri
 		}
 		symbol := typeChecker.GetSymbolAtLocation(statement.Name())
 		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol))
-		printed, err := printer.Print(node)
-		if err != nil {
+		if _, err := printer.Print(node, nil); err != nil {
 			t.Fatalf("print %s: %v", name, err)
 		}
-		exprs[name] = printed.Text
+		nodes[name] = node
 	}
 	taken := map[string]bool{}
 	for _, name := range names {
@@ -61,12 +59,24 @@ func printDeclsIn(t *testing.T, sources map[string]string, names ...string) stri
 		}
 		return printer.Decl(key).Name
 	}
+	count := len(printer.Decls())
 	lines := printer.FormatImports()
 	for _, entry := range placed {
-		lines = append(lines, typeprint.ReplaceDeclRefs(entry.Statement, spell))
+		statement, err := printer.Statement(entry, spell)
+		if err != nil {
+			t.Fatalf("statement %s: %v", entry.Decl.Key, err)
+		}
+		lines = append(lines, statement)
 	}
 	for _, name := range names {
-		lines = append(lines, "export type "+name+" = "+typeprint.ReplaceDeclRefs(exprs[name], spell)+";")
+		printed, err := printer.Print(nodes[name], spell)
+		if err != nil {
+			t.Fatalf("spelled print %s: %v", name, err)
+		}
+		lines = append(lines, "export type "+name+" = "+printed.Text+";")
+	}
+	if len(printer.Decls()) != count {
+		t.Fatalf("a spelled print added a declaration")
 	}
 	return strings.Join(lines, "\n") + "\n"
 }
@@ -350,7 +360,7 @@ export type Second = {again: Odd};
 		}
 		symbol := session.Checker().GetSymbolAtLocation(statement.Name())
 		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(session.Checker(), symbol))
-		if printed, err := printer.Print(node); err == nil {
+		if printed, err := printer.Print(node, nil); err == nil {
 			t.Errorf("%s must refuse like the first use, printed %q", statement.Name().Text(), printed.Text)
 		}
 	}
@@ -376,7 +386,7 @@ export type Second = {fine: Fine};
 		}
 		symbol := session.Checker().GetSymbolAtLocation(statement.Name())
 		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(session.Checker(), symbol))
-		if printed, err := printer.Print(node); err == nil {
+		if printed, err := printer.Print(node, nil); err == nil {
 			t.Errorf("%s names a class that names a refused one, printed %q", statement.Name().Text(), printed.Text)
 		}
 	}
@@ -431,8 +441,8 @@ func assertContainsAll(t *testing.T, text string, wanted ...string) {
 
 // TestDeclPrinter_LayoutKeepsTheNamesTheFileAlreadyBinds: a printed class named like a format import moves into a namespace.
 func TestDeclPrinter_LayoutKeepsTheNamesTheFileAlreadyBinds(t *testing.T) {
-	placed := convert.LayoutDecls([]*convert.PrintedDecl{{Key: "c:1", Kind: convert.DeclClass, Name: "TF", Body: "{}"}}, map[string]bool{"TF": true})
-	if len(placed) != 1 || placed[0].Spelling != "TF$2.TF" || !strings.Contains(placed[0].Statement, "namespace TF$2") {
+	placed := convert.LayoutDecls([]*convert.PrintedDecl{{Key: "c:1", Kind: convert.DeclClass, Name: "TF"}}, map[string]bool{"TF": true})
+	if len(placed) != 1 || placed[0].Spelling != "TF$2.TF" {
 		t.Errorf("got %+v", placed)
 	}
 }

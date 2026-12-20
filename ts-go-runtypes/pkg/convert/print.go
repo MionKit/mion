@@ -48,7 +48,8 @@ type printContext struct {
 	escapeCycle bool
 	// declarations collects the declarations the api-types generator prints, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
-	// named are the declaration keys this print names directly, in first use; exact is the key the print root is.
+	// spell names declarations in a spelled print; named are the keys it names directly, in first use.
+	spell            Spell
 	named            []string
 	printRoot        string
 	exact, exactText string

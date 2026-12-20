@@ -90,8 +90,9 @@ func Trim(input Input) (*Output, error) {
 
 	output := &Output{Files: map[string]string{}, ApiExports: apiExports, BuildVersion: version, uses: map[string]int{}, apiIDs: trimmer.apiMemberIDs(entry, apiExports)}
 	output.Entry = trimmer.relative(entry.path)
+	layout := trimmer.layoutOutside()
 	for _, file := range trimmer.sortedFiles() {
-		if text, kept := file.render(); kept {
+		if text, kept := trimmer.renderProjectFile(file, layout); kept {
 			output.Files[trimmer.relative(file.path)] = text
 		}
 		for _, declaration := range file.items {
@@ -109,7 +110,7 @@ func Trim(input Input) (*Output, error) {
 			output.cutMembers = append(output.cutMembers, trimmer.relative(file.path)+"#"+cut)
 		}
 	}
-	if err := trimmer.renderOutside(output.Files); err != nil {
+	if err := trimmer.renderOutside(output.Files, layout); err != nil {
 		return nil, err
 	}
 	refs := trimmer.outside.references(trimmer.program.TS.Options().Types)
