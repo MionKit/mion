@@ -458,7 +458,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      (C24, C35). Independent of every part; built beside part 3 once 3h is merged. `complex`.
      done (#872), [part-5d](../../done/feature-generated-code-ast/part-5d-error-keys-and-pure-fn-types.md)
    - 5f. Import paths are spelled when a file is written, for generated modules and for the line added to a
-     developer's file; the regexes in `relimports.go` go. Needs only part 1; built beside part 3. `complex`, done,
+     developer's file; the regexes in `relimports.go` go. Needs only part 1; built beside part 3. `complex`, done (#870),
      [part-5f](../../done/feature-generated-code-ast/part-5f-import-paths.md)
 
 ### Phase C: types on nodes
