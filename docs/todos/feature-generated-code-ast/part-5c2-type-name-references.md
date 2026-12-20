@@ -109,20 +109,19 @@ Paths under `ts-go-runtypes/pkg/` unless named.
   property names and string literals inside the `code` string and `createRTFn`, an always-throw message). It finds a
   name there only if that text spells a prefix plus a live type id as a standalone word. Type ids are short hashes, so
   no fixture is known to do it; the proof test (Tests) shows it on the whole corpus.
-- **Caches.** `diskcache.RTEntry` (`cachegen/diskcache/format.go`, `FormatVersion` 30 on main) stores `Args` and the
+- **Caches.** `diskcache.RTEntry` (`cachegen/diskcache/format.go`, `FormatVersion` 31 on main) stores `Args` and the
   refs that let a hit rebuild the entry: `ChildRefs` (same-family deps as structural id + hash), `ElidedRefs`,
-  `CrossFamilyRefs` (prefix + structural id + hash), `PureFnRefs`, diagnostics. A hit is a miss when any stored hash no
-  longer matches the live one. The JSON composite cache (`tryReadCachedCompositeEntry`) uses the same record type with
-  `Args` only; every name a composite writes is about its own type id.
+  `CrossFamilyRefs` (prefix + structural id + hash), `PureFnRefs`, `NodeRefs`, diagnostics. A hit is a miss when any
+  stored hash no longer matches the live one. The JSON composite cache (`tryReadCachedCompositeEntry`) uses the same
+  record type with `Args` and its root's NodeRef; every name a composite writes is about its own type id.
 - **What is never cached:** entries of a program with class registrations or class wires (both caches are off then,
   so `D_` and `__rtcs_` names are never stored, only collected), option variants, the armed circular variant,
   always-throw entries, typed delegates, override redirects, composites with a cast stringify. The fingerprint
   includes the emit mode, so a `code` build never serves a `ts` build's entry.
-- **The cache bug being fixed now (separate PR).** `ChildRefs` covers only same-family children; a type id named in
-  the TypeScript text is never drift-checked, so after its hash changes a warm hit keeps the old `T_<id>`, the scan
-  finds an id that no longer resolves, and the import is dropped. The fix stores the named type ids as (structural
-  id, hash) pairs like `ChildRefs`, makes drift a miss, does the same for the composite cache, and bumps
-  `FormatVersion`. It may take its list from the scanners at store time. This part builds on that shape.
+- **NodeRefs (shipped).** Every node the walk pushed or an emitter resolved is stored as (structural id, hash, type
+  name); a hit misses when a live hash or `TypeName` differs, and a build that minted a collision placeholder writes
+  no entry. Every type name a cached body spells is one of its NodeRefs (a resolver test checks it), so this part
+  can take a stored name's (structural id, hash) from them instead of adding its own drift check.
 
 ### The state this part starts from (after part 4, 5a1, 5c1a to 5c1c, 5b1a to 5b1e, 5b2, 5a2)
 
