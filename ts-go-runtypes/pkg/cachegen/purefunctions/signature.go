@@ -43,7 +43,12 @@ func (ctx *resolveCtx) signatureOf(fnNode *ast.Node, wrap bool) (*entrymodules.T
 		}
 		sig = fnSig
 	}
-	return &entrymodules.TypedPureFn{Sig: sig, Imports: reader.imports}, nil
+	reader.public = true
+	publicSig, failure := reader.fnSignature(fns[0])
+	if failure != nil {
+		return nil, failure
+	}
+	return &entrymodules.TypedPureFn{Sig: sig, PublicSig: publicSig, Imports: reader.imports}, nil
 }
 
 func registeredFns(fnNode *ast.Node, wrap bool) ([]*ast.Node, *signatureFailure) {
@@ -168,6 +173,8 @@ type signatureReader struct {
 	factory *ast.Node
 	imports []entrymodules.TypeImport
 	aliases map[string]bool
+	// public writes each type through its public entry's alias, the published artifact's text.
+	public bool
 }
 
 // fnSignature writes fn's type from its annotations; a parameter with a default value is optional in it.
@@ -366,6 +373,9 @@ func (reader *signatureReader) aliasSpec(spec, public string) string {
 	if !reader.aliases[alias] {
 		reader.aliases[alias] = true
 		reader.imports = append(reader.imports, entrymodules.TypeImport{Alias: alias, Spec: spec, Public: public})
+	}
+	if reader.public && public != "" {
+		return TypeAlias(public)
 	}
 	return alias
 }
