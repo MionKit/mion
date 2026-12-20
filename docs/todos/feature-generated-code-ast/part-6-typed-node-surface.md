@@ -272,6 +272,9 @@ the plain child or no node):
   with its module list.
 - The kinds cover the whole inventory in Context, so 7x never add one; a shape the re-check finds uncovered gets a
   kind here, with its rows.
+- Three more kinds the part 7 plans need (C32): number literal (`-1` in `Extract<W_u, [-1, unknown]>[1]`), constructor
+  type (`abstract new (...args: never[]) => T`), object type with named, optionally optional members
+  (`{serialize?: F; deserialize: F}`).
 - One printer visitor (TypeScript text, byte for byte today's spelling: the printer adds no space or parenthesis the
   emitters did not write; parentheses are an explicit kind). One `eachTypeModule` walk (a visitor too) yielding every
   type module and run-types name a type names; the printer reports each one it prints, so the tree check can

@@ -157,6 +157,7 @@ Coordinator decisions:
 - C29. 5c1c owns the hoisted lines outside the walker registry (JSON composite, typed delegate, redirect), not 5c1b. C19's always-throw factory item closes as "nothing to convert" (the runtime builds it), said in the PR. 5c1c stays its own medium PR unless 5c1b comes out medium. The text-leaf fallback 5c1c keeps for pieces the parse path pass rewrote goes with that pass, in 5b2.
 - C30. 5c1b may export a temporary resolver hook for its oracle while in review; it is deleted before merge. 5c1b and 5c1c stay separate PRs. 5c1b runs the before/after benchmark of the liveness switch (part 2's protocol).
 - C31. The 5b1 pieces are accepted as written. `identifiersIn`: 5b1e moves it next to the parse path pass, 5b2 deletes it. `CtxFnParams` goes in 5b1c (its last caller); `ctxFnParamsFor` folds into the raw value kind in 5b1a and goes in 5b1e. Formats and the unique key take values in 5b1b (moved whole to 5b1e if 5b1b's review sizes it over complex). The ctx fn param type prefix rule (`ctxFnLocalParamType`) stays through 5b1; 5b2 gives param types from the local kinds. 5b1a records allocations with part 2's protocol; the coordinator decides before merge only if validate allocations grow more than 7%. 5b1a waits for the C26 fix to merge. The setter that hands raw values to validate helpers running inside unconverted families is a named exception to C2.
+- C32. Part 7 is 5 PRs (7a, 7h, 7d1, 7d2, 7f) and part 8 is two (8a, 8b), by the balance rule. Part 6 adds three type kinds in its stage 1: number literal, constructor type, object type with named optional members. The `h/` class handler module takes its types from the type model and keeps its code lines as a text template, as type modules are printed. 8b picks, by benchmark, between rendering both modes without kept text and keeping only the TS render; a large regression goes to the owner before merge, no fixed threshold.
 
 ### Findings: the cleanup that changes user strings (part 0)
 
@@ -464,20 +465,19 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 6. A typed node surface and the two-mode render, with the visitor coverage test the repo requires
    ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)); the signature templates move whole here (C23).
    After all of phase B. `complex`. open: `part-6-typed-node-surface.md`
-7. Families move their `tsAnn` spans to node types, one part each, typed output
-   byte-identical, plain JS byte-identical. Each `complex` at most; the order is set when they are planned:
-   - 7a. validate. open
-   - 7b. validation errors. open
-   - 7c. JSON keyed prepare and restore. open
-   - 7d. JSON clone. open
-   - 7e. JSON compact. open
-   - 7f. parse. open
-   - 7g. unknown keys. open
-   - 7h. format transform. open
-   - 7i. unique key. open
-   - 7j. class handler and serializer. open
-   - 7k. JSON composite. open
-8. Text tools gone: `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsannotate.EmittedFunction`. `complex`. open
+7. Families move their `tsAnn` spans to node types, typed output and plain JS byte-identical. 5 PRs, built one at a
+   time in this order (7h may run beside 7d1, 7d2 or 7f); each `complex`:
+   - 7a. validate, validation errors, unique key, JSON keyed, unknown keys. open: `part-7a-validate-keyed-unknown-keys.md`
+   - 7h. format transform, class handler module and serializer card, JSON composite. open:
+     `part-7h-format-class-composite.md`
+   - 7d1. JSON clone, prepare side. open: `part-7d1-prepare-clone.md`
+   - 7d2. JSON clone, restore side, with the typed-wire builders. open: `part-7d2-restore-clone.md`
+   - 7f. parse and JSON compact. open: `part-7f-parse-and-compact.md`
+8. Text tools gone, two PRs in order:
+   - 8a. typed factories and function headers; `tsannotate.EmittedFunction` gone. After 7f. `complex`. open:
+     `part-8a-function-and-factory-types.md`
+   - 8b. one tree rendered as JS and TS; `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsAnnIf` gone. After 8a. `complex`.
+     open: `part-8b-two-renders-marks-gone.md`
 
 ### Independent
 

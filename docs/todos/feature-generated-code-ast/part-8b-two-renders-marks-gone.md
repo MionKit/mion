@@ -1,0 +1,153 @@
+---
+type: chore
+spec: full-plan
+size: complex
+status: open
+created: 2026-12-20
+---
+
+# Generated code as nodes, part 8b: one tree rendered as JS and as TypeScript; the marks and text tools gone
+
+## Size
+
+`complex`: one PR in `cachegen/typefunctions`: production stops printing one marked string and splitting it, and
+renders each factory tree twice (JS for the `code` slot, TypeScript for `createRTFn`); the marked render mode, the
+mark byte and every tool built on it are deleted, with the tests that read them (about 77 test reads of `JsText` /
+`TsText` in 10 test files) moved to mode renders. It changes the production print path, so it carries a benchmark
+and a memory decision. The umbrella's part 8 is split in two by size: 8a made every typed factory explicit; this part
+is the switch and the deletions.
+
+## Status
+
+Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part.
+
+- Waits for part 8a (and so for part 6 and every part 7).
+- Last part of the umbrella: the umbrella moves to `docs/done/` with it.
+- Must not run beside 8a or any part 7. Independent of part 10 (if part 10 is still open, no shared file).
+
+## Problem
+
+After 8a every type is a node field and no parser patches the output, but production still renders the tree once in
+the marked mode (TypeScript-only text inside the `\x02` mark byte) and splits that string in `fnSlots`: `JsText` for
+the `code` slot (and the factory in emitMode `functions` / `both`), `TsText` for `createRTFn` in emitMode `ts`. The
+mark byte, `tsAnn` / `tsAnnIf`, `JsText` / `TsText`, the marked mode, the transitional raw type kind and any string
+wrapper left exist only to carry that one-string trick. The umbrella's end state: one tree, rendered once per mode,
+nothing scans emitted text.
+
+## Context
+
+### What the earlier parts leave (plan against it; stage 1 re-checks)
+
+- Part 6: the render visitor with three modes (marked, kept; js and ts, unkept, run only in tests); the tree check's
+  equivalence (`JsText(marked) == js`, `TsText(marked) == ts`) on every compiled tree.
+- 5c1c: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
+  `fnSlots` takes the printed body and declaration.
+- 8a: no parser in `fnSlots`; every typed header explicit.
+- Parts 7a to 7f: every family and the composites on the "types on nodes" list (no mark in their js or ts renders).
+- Readers of marked text on main at 191f505 (non-test): `fnSlots` (three), the prepare clone discriminant check
+  (`TsText(v)`, gone in 5a2), the parse path pass (`JsText`, a `tsMark` insert: gone with `parse_path.go` in 5b2
+  except the throw builders). Stage 1 confirms only `fnSlots` is left.
+- Comments that explain the marks (the walker's `Typed` field, `ClosureTypes`, `quoteJS`'s C0 escape reason) need
+  restating.
+
+### Kept prints
+
+Today a node keeps its first print, so a build-time read and the final print share one walk. Phase B removed the
+build-time reads (part 4's contract test lists any left). Rendering twice with kept text would keep two strings per
+node; rendering unkept walks the tree twice. Part 6 left the choice to this part "on measured numbers".
+
+## Blockers
+
+- **Two renders cost time; kept text costs memory.** Solution: measure, with part 2's harness (`BenchmarkRender`
+  `all` and `validate`, `BenchmarkRenderParallel`), 10 interleaved rounds, benchstat, allocations included: (a) render
+  js and ts unkept, (b) keep the ts render only. Pick the faster one that does not grow allocations beyond the part 2
+  baseline's spread; report both in the PR. No threshold is set by the owner's standing rule for these numbers; a
+  large regression is reported to the owner before merge. Emit modes that write no types render js only (no extra
+  walk for `code`, `functions`, `both`).
+- **Tree lifetime.** The tree now lives until `fnSlots` instead of until the print point's single print. Solution: the
+  print point renders both modes and drops the tree in the same place; the lifetime test (weak pointers) keeps proving
+  the tree is freed after each entry render.
+- **Tests read marked text.** About 77 reads of `JsText` / `TsText` in 10 test files, plus `TestTsMarks_*`. Solution:
+  a test helper that compiles and renders a factory in js or ts mode; each test keeps its expected strings. The
+  quoted-literal test (`quoteJS` never lets a user literal hold the mark byte) is restated as what it still protects
+  (C0 escaping), or deleted if nothing depends on it: decide in stage 1, named in the PR.
+- **The equivalence check loses its reference.** With no marked mode, `JsText(marked) == js` has nothing to compare.
+  Solution: before deleting the marked mode, run the full comparison tool with production on the two renders (the
+  switch commit), then delete the marked mode and its check. Afterward the node and type coverage tests, the "types
+  on nodes" check (now: no mark byte in any render, by construction a constant check, deleted) and the comparison tool
+  remain the oracles.
+- **Leftover wrappers and the raw type kind.** Each 7x deleted the wrappers with no caller left (C16). Solution: stage
+  1 lists what is left; this part deletes it all, the raw type kind included (its coverage row with it).
+- **Nothing may come back.** The umbrella's contract test (non-test code in `typefunctions`, `compiler/entrymodules`,
+  `compiler/resolver` must not import `regexp`, nor bring back a helper from the phase B table) is added by the last
+  phase B part. Solution: this part adds part 8's helpers to its list: the mark byte, `tsAnn`, `tsAnnIf`, `JsText`,
+  `TsText`, `withRefs`, `tsannotate.EmittedFunction`, the marked render mode.
+
+None other found. Checked: the disk cache stores rendered args text, unchanged (no `FormatVersion` bump); the
+composite, the delegate and the redirect use the same print point (5c1c); the always-throw entry has no factory.
+
+## Design
+
+### End state
+
+- The print point renders each factory tree in js mode (the `code` slot; the factory in emitMode `functions` / `both`)
+  and, when the emit mode writes types, in ts mode (`createRTFn`), then drops the tree. `fnSlots` takes the two texts.
+- The render visitor has two modes, js and ts; keeping is per the measured choice.
+- Gone, with no alias: the mark byte, `tsAnn`, `tsAnnIf`, `JsText`, `TsText`, the marked mode, the raw type kind, every
+  string wrapper of a typed helper, the tree check's equivalence check and the "types on nodes" list (every family is
+  typed; nothing left to list), the comments that describe the marks.
+- The contract test names part 8's helpers.
+
+### Stages
+
+1. **Spec check.** Readers of marked text (expect `fnSlots` only), leftover wrappers and raw types, test reads,
+   comments. Fold differences in.
+2. **Benchmark both keeping options** on the switch done behind a test-only toggle; pick one.
+3. **Switch production** to the two renders (marked mode still present, equivalence still checked); the comparison
+   tool full run here.
+4. **Tests** move to mode renders.
+5. **Delete** the marked mode, the mark byte and the text tools, the raw kind, wrappers, the equivalence check and the
+   list; restate comments; extend the contract test.
+6. **Proof.** The comparison tool full run after the final rebase; the benchmark table in the PR.
+
+## Tests
+
+- Every existing Go test passes with its expected strings, reading mode renders instead of split marked text.
+- The node and type coverage tests lose the marked mode and the raw type rows; seen failing with a row removed.
+- The lifetime test: the tree is freed after each entry render, with both renders done.
+- The contract test fails when one of part 8's helpers comes back (seen failing once with a stub reintroduced).
+- Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
+- The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
+- The scriptc suites (full run and `--fixed-tuples`) pass with no skip count or pin raised.
+- Benchmarks: part 2's protocol, table in the PR.
+
+## Docs
+
+None, because output and user-facing behaviour stay the same and no page describes the generated code form.
+
+## Fuzzing
+
+None new: byte-identical output, the comparison tool is the oracle.
+
+## Out of scope
+
+- `tsannotate.Function`, `TypedFunction` and `purefunctions/typedtext.go` on developer code: they stay (umbrella).
+- The pure fn id hash's space squeeze: stays (umbrella, the owner's call).
+- Deriving `W_` modules from encoder nodes: nobody (umbrella).
+
+## Limits
+
+- None beyond the umbrella's: generated output is unchanged by design.
+
+## Done when
+
+- Production renders each factory tree as JS and as TypeScript; no marked string exists.
+- The mark byte, `tsAnn`, `tsAnnIf`, `JsText`, `TsText`, the marked mode, the raw type kind and every typed-helper
+  string wrapper are gone; the contract test names them.
+- The benchmark table and the keeping choice are in the PR.
+- The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
+  cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.
+- The umbrella's part 8 line is ticked; the umbrella's own Done when is checked; `feature.md` and this todo move to
+  `docs/done/feature-generated-code-ast/` with `final-size`.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.
