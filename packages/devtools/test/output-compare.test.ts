@@ -17,6 +17,7 @@ import {
   floorProblem,
   generatedTsconfig,
   memoryBudget,
+  mionPatchesProblem,
   programPaths,
   runPool,
   selectRows,
@@ -209,6 +210,13 @@ describe('output-compare: base binaries', () => {
     expect(tsgolintProblem('abc1234aaa', 'abc1234aaa')).toBeNull();
     expect(tsgolintProblem('1111111aaa', '2222222bbb')).toBe(
       'base pins tsgolint 1111111, this checkout 2222222: pick a base after the bump'
+    );
+  });
+
+  it('refuses a base with other mion typescript-go patches, or none', () => {
+    expect(mionPatchesProblem('abc1234aaa', 'abc1234aaa')).toBeNull();
+    expect(mionPatchesProblem('missing', '2222222bbb')).toBe(
+      'base has other ts-go-runtypes/patches (missing, this checkout 2222222): pick a base that has these patches'
     );
   });
 

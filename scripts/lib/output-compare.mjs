@@ -189,6 +189,12 @@ export function tsgolintProblem(pinned, here) {
   return `base pins tsgolint ${pinned.slice(0, 7)}, this checkout ${here.slice(0, 7)}: pick a base after the bump`;
 }
 
+// Same for mion's own typescript-go patches, compared by git tree id: the base links this checkout's applied set.
+export function mionPatchesProblem(pinned, here) {
+  if (pinned === here) return null;
+  return `base has other ts-go-runtypes/patches (${pinned.slice(0, 7)}, this checkout ${here.slice(0, 7)}): pick a base that has these patches`;
+}
+
 // Keeps the one in use plus the newest others, `kept` in all.
 export function binariesToPrune(binaries, current, kept) {
   return binaries

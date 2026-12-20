@@ -17,12 +17,14 @@ import {
   generatedTsconfig,
   listFiles,
   memoryBudget,
+  mionPatchesProblem,
   programPaths,
   runPool,
   selectRows,
   tsgolintProblem,
   verdict,
 } from '../lib/output-compare.mjs';
+import {goInputsDigest} from '../lib/go-inputs.mjs';
 import {CliError, capture} from '../lib/proc.mjs';
 import {TSGOLINT, tsgolintCommit} from '../lib/tsgolint.mjs';
 import {GO_BUILD_FLAGS, RESOLVER_INPUTS, goIdentity, goVersionLdflags} from './build.mjs';
@@ -71,9 +73,13 @@ function copyHead() {
   return target;
 }
 
+const MION_PATCHES_DIR = 'ts-go-runtypes/patches';
+
 function checkTsgolint(base) {
   const problem = tsgolintProblem(git(['rev-parse', `${base}:ts-go-runtypes/third_party/tsgolint`]), tsgolintCommit());
   if (problem) throw new ToolError(problem);
+  const patches = mionPatchesProblem(treeId(base, MION_PATCHES_DIR), treeId('HEAD', MION_PATCHES_DIR));
+  if (patches) throw new ToolError(patches);
 }
 
 function treeId(base, path) {
@@ -86,7 +92,8 @@ function buildBase(base) {
   checkTsgolint(base);
   const ldflags = goVersionLdflags();
   const treeIds = RESOLVER_INPUTS.map((path) => [path, treeId(base, path)]);
-  const key = baseBinaryKey({treeIds, identity: [ldflags, ...goIdentity()]});
+  // The base links this checkout's applied mion patches, so their bytes join the key.
+  const key = baseBinaryKey({treeIds, identity: [ldflags, ...goIdentity(), goInputsDigest(REPO_ROOT, [MION_PATCHES_DIR])]});
   const bin = join(CACHE, 'bin', key, 'mion');
   if (existsSync(bin)) {
     console.log(`   base binary ${key} (cached)`);

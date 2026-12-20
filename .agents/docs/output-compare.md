@@ -5,6 +5,8 @@ When and how to compare what the base and head generator write. Read before runn
 - `pnpm miondevx core output-compare` ([output-compare.mjs](../../scripts/core/output-compare.mjs)): same inputs
   (the working tree), two generators: `mion` built from the merge-base with `origin/main` (`--base <ref>`) vs
   `mion-bin/mion`. Compares every generated module, rewritten file, log and exit code, byte for byte.
+- The base links this checkout's tsgolint tree, patches applied: a base with another tsgolint pin or other
+  `ts-go-runtypes/patches` is refused. A PR that changes either passes `--base` its own first commit that has them.
 - Corpus: run-types in every emit mode, `scriptc` and the option variants, rpc-router, rpc-client, the Go fixtures.
   `--list` prints it. Inline TypeScript inside Go tests is not covered.
 - A warm pass re-runs run-types `code` + `ts` and rpc-client `ts` on the disk cache the head run filled: warm must
