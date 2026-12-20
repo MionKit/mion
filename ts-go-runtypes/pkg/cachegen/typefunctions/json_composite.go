@@ -379,8 +379,8 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	return strings.Join(ctx, ";\n"), innerFn
 }
 
-// tryReadCachedCompositeEntry loads a previously written composite tuple tail from the disk store. The composite
-// references only entries sharing runType.ID, so the root's NodeRef alone proves the baked names and typeName still valid.
+// tryReadCachedCompositeEntry: the composite references only entries sharing runType.ID, so the root's NodeRef alone
+// proves the baked names and typeName still valid.
 func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, refTable map[string]*reflection.RunType, opts RenderOpts) ([]string, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return nil, false
