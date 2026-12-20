@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -14,6 +15,8 @@ created: 2026-12-20
 helpers later families reuse (the statement join helpers), a test hook in the walker and a new tree
 check that closes a blind spot of part 2's check, and about 66 result literals plus about 48 child text reads to convert
 by hand.
+
+Final size `complex`, as planned: 18 files, one PR, the shared node helpers, the frame check and the emitter conversion.
 
 ## Status
 
@@ -301,6 +304,10 @@ arms the children compile while the body is written, so the body is its own node
 - The frame check: `framePopHook` in `popStack` (nil in production), records keyed by walker in the test and deleted
   by that walker's tree check. It skips an unsupported walk by `IsUnsupported`: such a walk keeps its last
   non-empty frame as the root, which the tree check may see printed, so the root's siblings are not lost frames.
+- Review added a whole-body test: `TestValidationErrors_WholeBody` compares one `verr` body reaching Map, Set, a tuple
+  with optional and rest members, index signatures with and without a catch-all, patternProperties, propertyNames,
+  contains and a nested format check to `testdata/validation_errors_body.golden`, recorded from main before the
+  conversion. No earlier Go test pinned those arms' full bytes.
 - No package test reaches the property arm's override on an `any` / `unknown` child: no skip was needed.
 - Seen failing: pasting the array arm's child as text failed the check with
   `tree check: verr_shorts: a frame result is lost: the printed tree does not reach it, at node "if (typeof v.cc[i0] …"`.
@@ -321,6 +328,8 @@ arms the children compile while the body is written, so the body is its own node
   gains a literal property and a template literal property, so the wrapped validate nodes are watched; the strict family
   reaches the unknown key report through the existing `inner` object. A `FormattedArray` of objects with `uniqueItems`
   under the scriptc profile and typed input watches the unique key's nodes under this family.
+- **Whole body** (new, Go, golden file): the `verr` body of one value reaching every arm that glues a child, recorded
+  before the conversion; same bytes after it.
 - Every existing Go test passes unchanged, in particular the tests that assert this family's exact output (Context).
 - The JS suites pass (`pnpm test`, bootstrapped host): output is unchanged.
 - The part 1 comparison tool, full run after the final rebase: `SAME`, every emit mode and target.
