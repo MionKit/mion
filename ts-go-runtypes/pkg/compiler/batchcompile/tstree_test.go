@@ -17,7 +17,9 @@ func TestCompile_TsModeWritesATypeScriptTree(t *testing.T) {
 	writeFile(t, filepath.Join(tmp, "tsconfig.json"), tsconfigJSON)
 	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
 	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS)
-	writeFile(t, filepath.Join(tmp, "src", "nested", "plain.ts"), "export const answer: number = 42;\n")
+	// developerNote spells a virtual path in the developer's own text: an unrewritten file still copies verbatim.
+	plainTS := "export const answer: number = 42;\n" + developerNote
+	writeFile(t, filepath.Join(tmp, "src", "nested", "plain.ts"), plainTS)
 
 	result, err := Run(Options{
 		Cwd:          tmp,
@@ -42,7 +44,7 @@ func TestCompile_TsModeWritesATypeScriptTree(t *testing.T) {
 	if !strings.Contains(string(foo), "type User = {id: number; name: string};") {
 		t.Errorf("foo.ts lost its types:\n%s", foo)
 	}
-	if plain, _ := os.ReadFile(filepath.Join(tmp, "dist", "nested", "plain.ts")); string(plain) != "export const answer: number = 42;\n" {
+	if plain, _ := os.ReadFile(filepath.Join(tmp, "dist", "nested", "plain.ts")); string(plain) != plainTS {
 		t.Errorf("an unrewritten source should copy verbatim, got %q", plain)
 	}
 	filepath.WalkDir(filepath.Join(tmp, "dist"), func(path string, entry os.DirEntry, _ error) error {

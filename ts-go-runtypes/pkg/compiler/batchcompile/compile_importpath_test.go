@@ -5,9 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
 // importLines returns the emitted import statements naming the gen dir, in order.
@@ -35,39 +32,40 @@ func assertNoDiagnostics(t *testing.T, result *Result) {
 	}
 }
 
-func compileCode(t *testing.T, tmp string) *Result {
-	t.Helper()
-	result, err := Run(Options{
-		Cwd: tmp, TsconfigPath: "tsconfig.json", GenDir: filepath.Join(tmp, ".mion"),
-		ResolverOpts: resolver.Options{Cwd: tmp, EmitMode: constants.EmitCode, ModuleMode: constants.ModuleModeDefault,
-			InlineMode: constants.InlineModeDefault, CacheDir: filepath.Join(tmp, ".cache")},
-	})
-	if err != nil {
-		t.Fatalf("compile: %v", err)
-	}
-	return result
-}
+// developerNote is a developer's own string spelling a virtual path, which no lane rewrites.
+const developerNote = "export const note = \"import {x} from 'rtmod:/x.js'\";\n"
 
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(content)
-}
-
-// TestCompile_JsLaneImportPaths pins the emitted import lines of a flat and a nested source.
+// TestCompile_JsLaneImportPaths pins the emitted import lines of a flat and a nested source, and keeps a
+// developer's own text as written.
 func TestCompile_JsLaneImportPaths(t *testing.T) {
 	tmp := t.TempDir()
 	writeFile(t, filepath.Join(tmp, "tsconfig.json"), tsconfigJSON)
 	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
 	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS)
 	writeFile(t, filepath.Join(tmp, "src", "nested", "bar.ts"), fooTS)
-	compileCode(t, tmp)
-	assertLines(t, "foo.js", importLines(readFile(t, filepath.Join(tmp, "dist", "foo.js"))),
+	writeFile(t, filepath.Join(tmp, "src", "note.ts"), developerNote)
+	compileProject(t, tmp, nil)
+	assertLines(t, "foo.js", importLines(readEmitted(t, tmp, "foo.js")),
 		"import { __rt_s8c5Emr } from '../.mion/types/rt/V4R7Ulw7ne.js';")
-	assertLines(t, "nested/bar.js", importLines(readFile(t, filepath.Join(tmp, "dist", "nested", "bar.js"))),
+	assertLines(t, "nested/bar.js", importLines(readEmitted(t, tmp, "nested/bar.js")),
+		"import { __rt_s8c5Emr } from '../../.mion/types/rt/WtXKCOny9X.js';")
+	if js := readEmitted(t, tmp, "note.js"); !strings.Contains(js, "import {x} from 'rtmod:/x.js'") {
+		t.Errorf("the developer's string was rewritten:\n%s", js)
+	}
+}
+
+// TestCompile_JsLaneImportPathsReflection: the reflection call shape gets the same relative import lines.
+func TestCompile_JsLaneImportPathsReflection(t *testing.T) {
+	tmp := t.TempDir()
+	reflected := strings.Replace(fooTS, "getRunTypeId<User>()", "getRunTypeId(user)", 1) + "const user: User = {id: 1, name: 'a'};\n"
+	writeFile(t, filepath.Join(tmp, "tsconfig.json"), tsconfigJSON)
+	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
+	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), reflected)
+	writeFile(t, filepath.Join(tmp, "src", "nested", "bar.ts"), reflected)
+	compileProject(t, tmp, nil)
+	assertLines(t, "foo.js", importLines(readEmitted(t, tmp, "foo.js")),
+		"import { __rt_s8c5Emr } from '../.mion/types/rt/V4R7Ulw7ne.js';")
+	assertLines(t, "nested/bar.js", importLines(readEmitted(t, tmp, "nested/bar.js")),
 		"import { __rt_s8c5Emr } from '../../.mion/types/rt/WtXKCOny9X.js';")
 }
 
@@ -77,8 +75,8 @@ func TestCompile_CommonJsRequiresTheRealPath(t *testing.T) {
 	writeFile(t, filepath.Join(tmp, "tsconfig.json"), strings.Replace(tsconfigJSON, `"module": "ESNext"`, `"module": "CommonJS"`, 1))
 	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
 	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS)
-	compileCode(t, tmp)
-	assertLines(t, "foo.js", importLines(readFile(t, filepath.Join(tmp, "dist", "foo.js"))),
+	compileProject(t, tmp, nil)
+	assertLines(t, "foo.js", importLines(readEmitted(t, tmp, "foo.js")),
 		`const V4R7Ulw7ne_js_1 = require("../.mion/types/rt/V4R7Ulw7ne.js");`)
 }
 
@@ -113,11 +111,11 @@ func TestCompile_AllowJsKeepsTheGenDirOut(t *testing.T) {
 	writeFile(t, filepath.Join(tmp, "tsconfig.json"), allowJsTsconfig)
 	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
 	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS)
-	assertNoDiagnostics(t, compileCode(t, tmp))
+	assertNoDiagnostics(t, compileProject(t, tmp, nil))
 	if got := strings.Join(distFiles(t, tmp), ","); got != "foo.js" {
 		t.Fatalf("dist holds %s, want foo.js alone", got)
 	}
-	assertLines(t, "foo.js", importLines(readFile(t, filepath.Join(tmp, "dist", "foo.js"))),
+	assertLines(t, "foo.js", importLines(readEmitted(t, tmp, "foo.js")),
 		"import { __rt_s8c5Emr } from '../.mion/types/rt/V4R7Ulw7ne.js';")
 }
 
@@ -128,41 +126,13 @@ func TestCompile_IncludedGenDirStaysVisible(t *testing.T) {
 	writeFile(t, filepath.Join(tmp, "tsconfig.json"), strings.NewReplacer(`"rootDir": "src", `, "", `["src"]`, `["src", "gen"]`).Replace(allowJsTsconfig))
 	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
 	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS)
-	_, err := Run(Options{
-		Cwd: tmp, TsconfigPath: "tsconfig.json", GenDir: filepath.Join(tmp, "gen"),
-		ResolverOpts: resolver.Options{Cwd: tmp, EmitMode: constants.EmitCode, ModuleMode: constants.ModuleModeDefault,
-			InlineMode: constants.InlineModeDefault, CacheDir: filepath.Join(tmp, ".cache")},
-	})
-	if err != nil {
-		t.Fatalf("compile: %v", err)
-	}
-	js := readFile(t, filepath.Join(tmp, "dist", "src", "foo.js"))
+	compileProject(t, tmp, func(opts *Options) { opts.GenDir = filepath.Join(tmp, "gen") })
+	js := readEmitted(t, tmp, "src/foo.js")
 	if !strings.Contains(js, "from '../../gen/types/rt/") {
 		t.Errorf("dist/src/foo.js should import the gen module from two levels up:\n%s", js)
 	}
 	if emitted, _ := filepath.Glob(filepath.Join(tmp, "dist", "gen", "types", "rt", "*.js")); len(emitted) == 0 {
 		t.Errorf("the included gen modules were not emitted, dist holds %v", distFiles(t, tmp))
-	}
-}
-
-// TestCompile_TsModeKeepsAnUntouchedFileAsRead: the TypeScript tree writes a file mion did not rewrite byte for
-// byte, a fake path in the developer's own text included.
-func TestCompile_TsModeKeepsAnUntouchedFileAsRead(t *testing.T) {
-	tmp := t.TempDir()
-	const note = "export const note = \"import {x} from 'rtmod:/x.js'\";\n"
-	writeFile(t, filepath.Join(tmp, "tsconfig.json"), tsconfigJSON)
-	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
-	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS)
-	writeFile(t, filepath.Join(tmp, "src", "note.ts"), note)
-	if _, err := Run(Options{
-		Cwd: tmp, TsconfigPath: "tsconfig.json", GenDir: filepath.Join(tmp, ".mion"),
-		ResolverOpts: resolver.Options{Cwd: tmp, EmitMode: constants.EmitTS, ModuleMode: constants.ModuleModeDefault,
-			InlineMode: constants.InlineModeDefault, CacheDir: filepath.Join(tmp, ".cache")},
-	}); err != nil {
-		t.Fatalf("compile: %v", err)
-	}
-	if got := readFile(t, filepath.Join(tmp, "dist", "note.ts")); got != note {
-		t.Errorf("note.ts changed:\n got %q\nwant %q", got, note)
 	}
 }
 
@@ -188,7 +158,7 @@ func TestCompile_RewrittenPackageFileIsNotEmitted(t *testing.T) {
 	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS+"export {libId} from 'lib';\n")
 	writeFile(t, filepath.Join(tmp, "node_modules", "lib", "package.json"), `{"name": "lib", "types": "./index.ts"}`)
 	writeFile(t, filepath.Join(tmp, "node_modules", "lib", "index.ts"), strings.Replace(fooTS, "userId", "libId", 1))
-	assertNoDiagnostics(t, compileCode(t, tmp))
+	assertNoDiagnostics(t, compileProject(t, tmp, nil))
 	if got := strings.Join(distFiles(t, tmp), ","); got != "foo.js,foo.js.map" {
 		t.Errorf("dist holds %s, want foo.js and its map", got)
 	}
