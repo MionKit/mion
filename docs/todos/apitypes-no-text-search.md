@@ -37,3 +37,17 @@ The feature `generated-code-ast` part 10 also edits `compiler/apitypes` (`outsid
 keeps type names as data instead of a placeholder. After part 10 the text `containsWord` reads holds no placeholder
 keys, so part 10 changes nothing in these four places. Do not run beside part 10 (same files); rebase on whichever
 merges first.
+
+## Plan (approved 2026-12-20)
+
+- Reference lines become data (`kind`, `value`); the entry's existing ones come from its `reference` pragmas.
+- `render` records where imports go: the line of the first comment or statement after the last reference
+  directive, from pragma comment ranges, scanner comment ranges and the line map. `insertImports` splices there.
+- Free import names: identifiers of the kept statements outside holes, plus locals already picked.
+- Pure fn ids: each shipped declaration parsed, an id reached when it is one of its string literals. Project files
+  get the id from tsc's declaration emit; `_outside` files from `typeprint.LiteralText` (`decltypeprinter.go`)
+  inside a per-declaration print context. Recording ids per declaration would thread a set through every context,
+  which part 10 of `generated-code-ast` rewrites.
+- Related fix, own commit: a dropped first statement's JSDoc no longer ships in the file header.
+- Proof: env-gated scratch dump (never committed) of `Trim`, `BuildPackage` and `reachedArtifact` output, on
+  `origin/main` and on the branch, over the apitypes, cli and resolver Go tests plus the fuzz lane at a fixed seed.
