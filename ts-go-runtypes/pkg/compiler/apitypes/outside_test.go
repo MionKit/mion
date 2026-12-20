@@ -262,7 +262,11 @@ import type { RequestOptions } from 'node:http';
 func TestOutside_ReferenceLinesNameTheTypesEntry(t *testing.T) {
 	state := &outsideState{environment: map[string]bool{"vite": true, "@types/node": true, "@types/scope__pkg": true}, libs: map[string]bool{
 		"es2022": true, "es2022.full": true, "es5": true, "esnext": true, "decorators.legacy": true, "dom": true, "es2021.weakref": true}}
-	got := strings.Join(state.referenceLines([]string{"vite/client", "node"}), "\n")
+	var lines []string
+	for _, ref := range state.references([]string{"vite/client", "node"}) {
+		lines = append(lines, ref.line())
+	}
+	got := strings.Join(lines, "\n")
 	want := strings.Join([]string{`/// <reference types="node" />`, `/// <reference types="@scope/pkg" />`, `/// <reference types="vite/client" />`,
 		`/// <reference lib="dom" />`}, "\n")
 	if got != want {
