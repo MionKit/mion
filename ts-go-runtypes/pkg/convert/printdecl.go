@@ -177,7 +177,7 @@ func (printer *DeclPrinter) printUse(node *reflection.RunType, spell Spell) (Pri
 	return printed, nil
 }
 
-// nameDecl records that the print names key and spells it; node is what the hook answers for, nil for a symbol.
+// nameDecl records and spells key; node is the type key names, nil for a symbol.
 func (ctx *printContext) nameDecl(node *reflection.RunType, key string) string {
 	if !slices.Contains(ctx.named, key) {
 		ctx.named = append(ctx.named, key)

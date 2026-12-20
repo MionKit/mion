@@ -644,7 +644,7 @@ func (trimmer *trimmer) spellRef(layout *outsideLayout, from string, ref outside
 // renderProjectFile writes a kept project file, each hole spelled for it, its `extends` imports after its directives.
 func (trimmer *trimmer) renderProjectFile(file *fileInfo, layout *outsideLayout) (string, bool) {
 	from := trimmer.relative(file.path)
-	// bindings are the locals imported so far, by specifier and name, each under a name the file leaves free.
+	// bindings are the locals imported so far, one per specifier and name.
 	bindings := map[string]string{}
 	var taken map[string]bool
 	var imports []string
