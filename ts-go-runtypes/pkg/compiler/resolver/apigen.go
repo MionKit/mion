@@ -801,7 +801,7 @@ func renderApiSiteModule(basename string, ids []string) string {
 		methodBasename := apimeta.MethodModuleBasename(id)
 		binding := apimeta.MethodBinding(id)
 		bindings = append(bindings, binding)
-		out.WriteString("import {" + binding + "} from '" + ensureDotPrefix(relPosix(path.Dir(basename), methodBasename)) + jsModuleExt + "';\n")
+		out.WriteString("import {" + binding + "} from '" + importpath.EnsureDotPrefix(importpath.RelPosix(path.Dir(basename), methodBasename)) + jsModuleExt + "';\n")
 	}
 	out.WriteString("export const " + apiSiteBinding(basename) + " = {methods: [" + strings.Join(bindings, ", ") + "]};\n")
 	return out.String()
@@ -814,7 +814,7 @@ func apiSiteBinding(basename string) string {
 
 // relApiToTypes is the specifier from an `api/<basename>` module to the mirror entry `api/types/<dep>`.
 func relApiToTypes(fromBasename, depBasename string) string {
-	return ensureDotPrefix(relPosix(path.Dir(fromBasename), typesSubdir+"/"+depBasename)) + jsModuleExt
+	return importpath.EnsureDotPrefix(importpath.RelPosix(path.Dir(fromBasename), typesSubdir+"/"+depBasename)) + jsModuleExt
 }
 
 func encodeJSON(value any) string {

@@ -298,17 +298,20 @@ func (sess *Session) absPath(p string) string {
 	return filepath.Join(sess.workingDir(), p)
 }
 
-// fileSpeller spells the imports mion adds to a developer's file: relative to the file under TransformRelative,
-// whose rewrite the bundler loads in its place, else virtual.
+// fileSpeller spells the imports mion adds to a developer's file, relative to where that file's rewrite is written.
 func (sess *Session) fileSpeller(file string) importpath.Speller {
-	if !sess.opts.TransformRelative {
-		return importpath.Virtual
+	written := ""
+	switch {
+	case sess.opts.WrittenAt != nil:
+		written = sess.opts.WrittenAt(sess.absPath(file))
+	case sess.opts.TransformRelative:
+		written = sess.absPath(file)
 	}
 	genDir := sess.resolveOutDir()
-	if genDir == "" {
+	if written == "" || genDir == "" {
 		return importpath.Virtual
 	}
-	return importpath.AtFile(sess.absPath(file), genDir, moduleExt(sess.opts.EmitMode))
+	return importpath.AtFile(written, genDir, moduleExt(sess.opts.EmitMode))
 }
 
 // outputDirName is the default <srcDir>/.mion/: `include` globs skip dot-dirs, so the cache stays out of the program.

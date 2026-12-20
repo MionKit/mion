@@ -195,7 +195,7 @@ func renderBatchesModule(sites []requestbatch.Site, entries []purefunctions.Entr
 		}
 		mapperKeys = append(mapperKeys, key)
 		basename := entrymodules.ModuleName(key, entrymodules.KindPureFn)
-		out.WriteString("import {" + entrymodules.BindingName(basename) + "} from '" + ensureDotPrefix(basename) + ext + "';\n")
+		out.WriteString("import {" + entrymodules.BindingName(basename) + "} from '" + importpath.EnsureDotPrefix(basename) + ext + "';\n")
 	}
 	for _, key := range mapperKeys {
 		basename := entrymodules.ModuleName(key, entrymodules.KindPureFn)

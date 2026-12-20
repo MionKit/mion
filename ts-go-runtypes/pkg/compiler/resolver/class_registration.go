@@ -360,7 +360,7 @@ func (sess *Session) classTypeImport(typeID string, registration *protocol.Class
 			}
 		}
 		if rel, err := filepath.Rel(moduleDir, target); err == nil {
-			from = ensureDotPrefix(filepath.ToSlash(rel))
+			from = importpath.EnsureDotPrefix(filepath.ToSlash(rel))
 		}
 	}
 	local := typefunctions.ClassRef(typeID)

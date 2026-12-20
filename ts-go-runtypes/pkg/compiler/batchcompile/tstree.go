@@ -37,9 +37,18 @@ func typeScriptTreeDirs(p1 *program.Program, cwd string) (outDir, srcDir string,
 	return outDir, srcDir, nil
 }
 
+// typeScriptTreePath is where the TypeScript tree writes a source: its path below srcDir, under outDir. "" outside.
+func typeScriptTreePath(outDir, srcDir, abs string) string {
+	rel, err := filepath.Rel(srcDir, abs)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return ""
+	}
+	return filepath.Join(outDir, rel)
+}
+
 // writeTypeScriptTree lands the rewritten sources on disk as TypeScript: a TS-to-native compiler has no plugin hook.
 func writeTypeScriptTree(result *Result, p1 *program.Program, cwd, genDir, outDir, srcDir string, rewrittenByAbs map[string]string,
-	mapAByAbs map[string]*protocol.SourceMap, mode constants.EmitMode, pureFnArtifact map[string]string) (*Result, error) {
+	mapAByAbs map[string]*protocol.SourceMap, pureFnArtifact map[string]string) (*Result, error) {
 	written := make([]string, 0)
 	result.EmittedSources = make(map[string]EmittedSource)
 	for _, sourceFile := range p1.TS.SourceFiles() {
@@ -47,8 +56,8 @@ func writeTypeScriptTree(result *Result, p1 *program.Program, cwd, genDir, outDi
 			continue
 		}
 		abs := absOf(cwd, sourceFile.FileName())
-		rel, err := filepath.Rel(srcDir, abs)
-		outside := err != nil || strings.HasPrefix(rel, "..")
+		outPath := typeScriptTreePath(outDir, srcDir, abs)
+		outside := outPath == ""
 		if outside && sourceFile.IsDeclarationFile {
 			// A declaration the program reads from elsewhere (a sibling package's types) emits nothing in the JS lane either.
 			continue
@@ -58,12 +67,10 @@ func writeTypeScriptTree(result *Result, p1 *program.Program, cwd, genDir, outDi
 				diagnostics.Site{FilePath: abs}, filepath.Join(outDir, filepath.Base(abs)), outDir))
 			continue
 		}
-		outPath := filepath.Join(outDir, rel)
 		text, rewritten := rewrittenByAbs[abs]
 		if !rewritten {
 			text = sourceFile.Text()
 		}
-		text = resolver.RelativizeUserImports(outPath, genDir, text, mode)
 		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 			return nil, fmt.Errorf("compile: mkdir %s: %w", outPath, err)
 		}
