@@ -442,7 +442,7 @@ func (trimmer *trimmer) placeOutside() bool {
 		}
 		symbol := state.declSymbol(decl)
 		found := trimmer.originOf(symbol)
-		keepsName := decl.Kind.KeepsItsName() && trimmer.namesBare(state.cache.TypeByID(decl.NodeID), symbol)
+		keepsName := decl.Kind.KeepsItsName() && trimmer.namesBare(state.cache.TypeByID(decl.Node.ID), symbol)
 		switch {
 		case keepsName && found.kind == originProject:
 			if project, ok := trimmer.exportedProjectDecl(symbol, decl.Name); ok {
@@ -519,7 +519,7 @@ func (state *outsideState) reachedKeys(trimmer *trimmer, visit func(key string))
 
 // declSymbol is the symbol a printed declaration came from: a class, an enum, or the alias a recursive shape names.
 func (state *outsideState) declSymbol(decl *convert.PrintedDecl) *ast.Symbol {
-	tsType := state.cache.TypeByID(decl.NodeID)
+	tsType := state.cache.TypeByID(decl.Node.ID)
 	if tsType == nil {
 		return nil
 	}
@@ -566,12 +566,11 @@ func relativePath(from, to string) string {
 	return rel
 }
 
-// outsideLayout is where each printed declaration ships and how its home file names it.
+// outsideLayout is what each home file declares, and how a declaration with a home is placed in it.
 type outsideLayout struct {
-	homes     []string
-	placed    map[string][]convert.PlacedDecl
-	spellings map[string]map[string]string
-	homeOf    map[string]string
+	homes    []string
+	placed   map[string][]convert.PlacedDecl
+	placedOf map[string]convert.PlacedDecl
 }
 
 // layoutOutside places every reached declaration in its home file and names it there.
@@ -583,7 +582,7 @@ func (trimmer *trimmer) layoutOutside() *outsideLayout {
 			byHome[home] = append(byHome[home], state.decl(key))
 		}
 	})
-	layout := &outsideLayout{placed: map[string][]convert.PlacedDecl{}, spellings: map[string]map[string]string{}, homeOf: map[string]string{}}
+	layout := &outsideLayout{placed: map[string][]convert.PlacedDecl{}, placedOf: map[string]convert.PlacedDecl{}}
 	// The format imports every printed file may hold bind these names.
 	formatBindings := map[string]bool{"TypeFormat": true, "TF": true, "TFT": true}
 	layout.homes = slices.Sorted(maps.Keys(byHome))
@@ -599,11 +598,9 @@ func (trimmer *trimmer) layoutOutside() *outsideLayout {
 		}
 		placed := convert.LayoutDecls(decls, formatBindings)
 		layout.placed[home] = placed
-		layout.spellings[home] = map[string]string{}
 		for _, entry := range placed {
-			layout.spellings[home][entry.Decl.Key] = entry.Spelling
 			if entry.Decl.Kind.HasHome() {
-				layout.homeOf[entry.Decl.Key] = home
+				layout.placedOf[entry.Decl.Key] = entry
 			}
 		}
 	}
@@ -620,66 +617,53 @@ func (trimmer *trimmer) spellRef(layout *outsideLayout, from string, ref outside
 	case convert.DeclBuiltin:
 		return trimmer.builtinSpelling(decl)
 	}
-	specifier, name := "", ""
+	var specifier, imported, member string
 	if project, ok := state.projectDecls[ref.key]; ok {
-		specifier, name = project.pkg, project.name
+		specifier, imported = project.pkg, project.name
 		if project.file != nil {
 			specifier = moduleSpecifier(from, trimmer.relative(project.file.path))
 		}
 	} else {
-		home := layout.homeOf[ref.key]
-		name = layout.spellings[home][ref.key]
+		home := state.homes[ref.key]
 		if outsideFile(home) == from {
-			return name
+			return layout.placedOf[ref.key].Spelling
 		}
 		specifier = moduleSpecifier(from, outsideFile(home))
+		imported, member = layout.placedOf[ref.key].Binding()
 	}
+	spelling := fmt.Sprintf("import(%q).%s", specifier, imported)
 	if ref.heritage {
-		return bind(specifier, name)
+		spelling = bind(specifier, imported)
 	}
-	return fmt.Sprintf("import(%q).%s", specifier, name)
-}
-
-// fileRefs spells the holes one project file writes, importing what its `extends` clauses name.
-type fileRefs struct {
-	trimmer *trimmer
-	layout  *outsideLayout
-	file    *fileInfo
-	from    string
-	// bindings are the locals imported so far, by specifier and name, each under a name the file leaves free.
-	bindings map[string]string
-	taken    map[string]bool
-	imports  []string
-}
-
-func (refs *fileRefs) spell(ref outsideRef) string {
-	return refs.trimmer.spellRef(refs.layout, refs.from, ref, refs.bind)
-}
-
-func (refs *fileRefs) bind(specifier, name string) string {
-	if local, done := refs.bindings[specifier+"#"+name]; done {
-		return local
+	if member != "" {
+		spelling += "." + member
 	}
-	if refs.taken == nil {
-		refs.taken = refs.file.renderedNames()
-	}
-	head, rest, qualified := strings.Cut(name, ".")
-	local := convert.MakeUniqueName(head, func(candidate string) bool { return refs.taken[candidate] })
-	refs.taken[local] = true
-	refs.imports = append(refs.imports, tsimports.Render(specifier, "", []tsimports.Binding{{Imported: head, Local: local}}))
-	if qualified {
-		local += "." + rest
-	}
-	refs.bindings[specifier+"#"+name] = local
-	return local
+	return spelling
 }
 
 // renderProjectFile writes a kept project file, each hole spelled for it, its `extends` imports after its directives.
 func (trimmer *trimmer) renderProjectFile(file *fileInfo, layout *outsideLayout) (string, bool) {
-	refs := &fileRefs{trimmer: trimmer, layout: layout, file: file, from: trimmer.relative(file.path), bindings: map[string]string{}}
-	text, kept := file.render(refs.spell)
-	if len(refs.imports) > 0 {
-		text = text[:file.importsAt] + strings.Join(refs.imports, "\n") + "\n" + text[file.importsAt:]
+	from := trimmer.relative(file.path)
+	// bindings are the locals imported so far, by specifier and name, each under a name the file leaves free.
+	bindings := map[string]string{}
+	var taken map[string]bool
+	var imports []string
+	bind := func(specifier, imported string) string {
+		if local, done := bindings[specifier+"#"+imported]; done {
+			return local
+		}
+		if taken == nil {
+			taken = file.renderedNames()
+		}
+		local := convert.MakeUniqueName(imported, func(candidate string) bool { return taken[candidate] })
+		taken[local] = true
+		imports = append(imports, tsimports.Render(specifier, "", []tsimports.Binding{{Imported: imported, Local: local}}))
+		bindings[specifier+"#"+imported] = local
+		return local
+	}
+	text, kept := file.render(func(ref outsideRef) string { return trimmer.spellRef(layout, from, ref, bind) })
+	if len(imports) > 0 {
+		text = text[:file.importsAt] + strings.Join(imports, "\n") + "\n" + text[file.importsAt:]
 	}
 	return text, kept
 }
