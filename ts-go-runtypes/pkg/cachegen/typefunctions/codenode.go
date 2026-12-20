@@ -64,49 +64,48 @@ type codeBuilder struct {
 }
 
 // text appends finished text.
-func (b *codeBuilder) text(parts ...string) {
+func (builder *codeBuilder) text(parts ...string) {
 	for _, part := range parts {
-		b.pending.WriteString(part)
+		builder.pending.WriteString(part)
 	}
 }
 
 // code appends a child; an empty one adds nothing.
-func (b *codeBuilder) code(child RTCode) {
+func (builder *codeBuilder) code(child RTCode) {
 	node := child.AsNode()
 	if node == nil {
 		return
 	}
-	b.texts = append(b.texts, b.pending.String())
-	b.pending.Reset()
-	b.children = append(b.children, node)
+	builder.texts = append(builder.texts, builder.pending.String())
+	builder.pending.Reset()
+	builder.children = append(builder.children, node)
 }
 
 // done returns what was written as one code of codeType.
-func (b *codeBuilder) done(codeType CodeType) RTCode {
-	last := b.pending.String()
-	if len(b.children) == 0 {
+// The print joins texts[0], children[0], texts[1], …, the last text.
+func (builder *codeBuilder) done(codeType CodeType) RTCode {
+	last := builder.pending.String()
+	if len(builder.children) == 0 {
 		return RTCode{Node: textNode(last), Type: codeType}
 	}
-	texts, children := append(b.texts, last), b.children
-	return RTCode{Node: glue(func() string { return printPieces(texts, children) }, children...), Type: codeType}
+	texts, children := append(builder.texts, last), builder.children
+	join := func() string {
+		var out strings.Builder
+		for i, child := range children {
+			out.WriteString(texts[i])
+			out.WriteString(child.Src())
+		}
+		out.WriteString(texts[len(children)])
+		return out.String()
+	}
+	return RTCode{Node: glue(join, children...), Type: codeType}
 }
 
 // wrapped puts text around one child.
 func wrapped(before string, child RTCode, after string, codeType CodeType) RTCode {
-	var b codeBuilder
-	b.text(before)
-	b.code(child)
-	b.text(after)
-	return b.done(codeType)
-}
-
-// printPieces prints texts[0], children[0], texts[1], …, the last text.
-func printPieces(texts []string, children []*codeNode) string {
-	var out strings.Builder
-	for i, child := range children {
-		out.WriteString(texts[i])
-		out.WriteString(child.Src())
-	}
-	out.WriteString(texts[len(children)])
-	return out.String()
+	var builder codeBuilder
+	builder.text(before)
+	builder.code(child)
+	builder.text(after)
+	return builder.done(codeType)
 }

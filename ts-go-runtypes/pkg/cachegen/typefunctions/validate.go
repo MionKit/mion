@@ -201,13 +201,7 @@ func andSplice(base, check RTCode) RTCode {
 	if src := base.Src(); src == "" || src == "true" {
 		return check
 	}
-	var b codeBuilder
-	b.text("(")
-	b.code(base)
-	b.text(" && ")
-	b.code(check)
-	b.text(")")
-	return b.done(CodeE)
+	return andChain([]RTCode{base, check})
 }
 
 // emitContainsCount counts the items matching one ContainsCheck's child and asserts Min ≤ count (≤ Max when bounded).
