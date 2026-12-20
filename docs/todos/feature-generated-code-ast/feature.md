@@ -290,8 +290,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 1. Output comparison tool: renders everything the Go fixtures and the run-types suites generate, in every emit mode
    (`code`, `functions`, `both`, `ts`) and target, and diffs it against a base ref. It covers whole modules and
    rewritten developer files, import lines included (parts 5e to 5g change those). Local only, no CI lane (the
-   owner's call): each PR of parts 2 to 8 runs it after its final rebase. `medium`. open:
-   `part-1-output-comparison-tool.md`.
+   owner's call): each PR of parts 2 to 8 runs it after its final rebase. `medium`. done (#858).
 2. Speed trial: the walker and the validate family return `src`-only nodes; measure against main with the
    benchmarks above and the suite build; the owner decides go or no-go on the numbers (a speed loss that is not
    terrible is a go). `complex`. open: `part-2-speed-trial.md`.
