@@ -277,7 +277,7 @@ func Run(opts Options) (*Result, error) {
 		return nil, err
 	}
 	if !p2.TS.Options().EmitDeclarationOnly.IsTrue() {
-		if err := checkPredictedOutputs(jsOut, rewrittenByAbs, capture.files); err != nil {
+		if err := checkPredictedOutputs(jsOut, emittedSources(p2.TS, rewrittenByAbs), capture.files); err != nil {
 			return nil, err
 		}
 	}
@@ -540,20 +540,32 @@ func (outputs *jsOutputs) at(abs string) string {
 	return tspath.CombinePaths(outputs.outDir, source)
 }
 
-// checkPredictedOutputs fails when a rewritten source's predicted output is not among the emitted files: its
+// emittedSources lists, sorted, the rewritten sources tsgo emits JavaScript for: not a declaration, not an installed
+// package's file (a sibling workspace package reached through node_modules), not JS under noEmitForJsFiles.
+func emittedSources(tsProgram *compiler.Program, rewrittenByAbs map[string]string) []string {
+	noEmitForJs := tsProgram.Options().NoEmitForJsFiles.IsTrue()
+	sources := make([]string, 0, len(rewrittenByAbs))
+	for abs := range rewrittenByAbs {
+		sourceFile := tsProgram.GetSourceFile(abs)
+		if sourceFile == nil || sourceFile.IsDeclarationFile || tsProgram.IsSourceFileFromExternalLibrary(sourceFile) ||
+			(noEmitForJs && ast.IsSourceFileJS(sourceFile)) {
+			continue
+		}
+		sources = append(sources, abs)
+	}
+	sort.Strings(sources)
+	return sources
+}
+
+// checkPredictedOutputs fails when an emitted source's predicted output is not among the emitted files: its
 // added imports were spelled for a path tsgo did not write.
-func checkPredictedOutputs(outputs *jsOutputs, rewrittenByAbs map[string]string, emitted map[string]string) error {
+func checkPredictedOutputs(outputs *jsOutputs, sources []string, emitted map[string]string) error {
 	emittedStems := make(map[string]bool, len(emitted))
 	for outPath := range emitted {
 		if tspath.HasJSFileExtension(outPath) {
 			emittedStems[tspath.RemoveFileExtension(tspath.NormalizePath(outPath))] = true
 		}
 	}
-	sources := make([]string, 0, len(rewrittenByAbs))
-	for abs := range rewrittenByAbs {
-		sources = append(sources, abs)
-	}
-	sort.Strings(sources)
 	for _, abs := range sources {
 		predicted := outputs.at(abs)
 		if !emittedStems[tspath.RemoveFileExtension(predicted)] {
