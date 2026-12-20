@@ -109,13 +109,11 @@ func buildVitePluginConstants() string {
 	return out.String()
 }
 
-// writeEntryModuleConstants emits the internal render-format names. In
-// files-mode they key the entry modules the resolver writes to disk and the
-// rewrite's import injection consumes; rtmod:/ survives only as the
-// render specifier, relativized to on-disk paths at the resolver boundary.
+// writeEntryModuleConstants emits the entry module names: rtmod:/ is the
+// virtual spelling for a host serving modules by id.
 func writeEntryModuleConstants(out *strings.Builder) {
-	out.WriteString("// Internal render-format names (rtmod:/<basename>.js) the resolver\n")
-	out.WriteString("// writes to disk and relativizes to on-disk paths — see pkg/compiler/entrymodules.\n")
+	out.WriteString("// Entry module names: rtmod:/<basename>.js is the virtual spelling for a host\n")
+	out.WriteString("// serving modules by id; files on disk spell a relative path (pkg/compiler/importpath).\n")
 	fmt.Fprintf(out, "export const ENTRY_MODULE_PREFIX = %q;\n", constants.EntryModulePrefix)
 	fmt.Fprintf(out, "export const ENTRY_MODULE_SUFFIX = %q;\n", constants.EntryModuleSuffix)
 	fmt.Fprintf(out, "export const ENTRY_BINDING_PREFIX = %q;\n", constants.EntryBindingPrefix)

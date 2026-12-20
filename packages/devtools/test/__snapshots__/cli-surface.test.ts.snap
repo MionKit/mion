@@ -175,7 +175,7 @@ Flags:
   --target string
     	compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
   --transform-relative
-    	transform rewrites injected rtmod: specifiers to paths relative to the output root (files mode); off keeps the virtual specifiers
+    	transform spells the imports it adds as paths relative to the source file (files mode); off keeps the virtual spelling
   --tsconfig string
     	tsconfig.json path (default: discover upward from --cwd, tsc-style)
 "

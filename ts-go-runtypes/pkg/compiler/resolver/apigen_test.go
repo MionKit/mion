@@ -271,7 +271,7 @@ func TestApiGen_TransformInjectsLaneImportAndSiteBindings(t *testing.T) {
 		t.Errorf("site module imports must be relative paths under <genDir>/api:\n%s", code)
 	}
 	if strings.Contains(code, "rtapi:/") {
-		t.Errorf("virtual specifier survived relativization:\n%s", code)
+		t.Errorf("virtual specifier written to disk:\n%s", code)
 	}
 }
 

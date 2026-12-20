@@ -124,8 +124,8 @@ export const VALIDATIONERRORSUNIONKEYS_VAR_PREFIX = 'g_veuk_';
 export const VALIDATIONERRORSUNIONKEYS_MODULE_NAME = 'validationErrorsUnionKeysModule';
 export const VALIDATIONERRORSUNIONKEYS_TAG = 'veuk';
 
-// Internal render-format names (rtmod:/<basename>.js) the resolver
-// writes to disk and relativizes to on-disk paths — see pkg/compiler/entrymodules.
+// Entry module names: rtmod:/<basename>.js is the virtual spelling for a host
+// serving modules by id; files on disk spell a relative path (pkg/compiler/importpath).
 export const ENTRY_MODULE_PREFIX = 'rtmod:/';
 export const ENTRY_MODULE_SUFFIX = '.js';
 export const ENTRY_BINDING_PREFIX = '__rt_';

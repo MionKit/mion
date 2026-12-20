@@ -234,7 +234,7 @@ export interface BatchSite {
 export interface TransformResult {
   code?: string;
   map?: SourceMap;
-  // 'edits' mode: deduped import block for `importAt`, one physical line, relativized to <outDir>/types in files mode.
+  // 'edits' mode: deduped import block for `importAt`, one physical line, spelled as the 'go' mode block is.
   importBlock?: string;
   // 'edits' mode: UTF-16 offset of `importBlock`, past `#!` and the directive prologue (both stay first). Absent = 0.
   importAt?: number;

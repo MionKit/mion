@@ -88,9 +88,9 @@ export interface ResolverClientOptions {
   genDir?: string;
   // Forwarded as --client-routes; unset leaves the binary's default, 'bundle'.
   clientRoutes?: ClientRoutes;
-  // Forwarded as --transform-relative: rewrite the injected import block's `rtmod:` specifiers to paths relative to
-  // the resolved output root (files mode). The bundler plugin always sets it; the virtual-module lanes (batchcompile
-  // pass 1, the transform-wire bench, the inline test lane) leave it off. Session config: every consumer is homogeneous.
+  // Forwarded as --transform-relative: spell the imports a transform adds as paths relative to the source file
+  // (files mode). The bundler plugin always sets it; the virtual-module lanes (the transform-wire bench, the inline
+  // test lane) leave it off. Session config: every consumer is homogeneous.
   transformRelative?: boolean;
   // Forwarded as --omit-sources-content: drop the embedded original source from each 'go'-mode transform source map,
   // the heaviest single wire item. A spawn flag because it mirrors the immutable plugin option `sourcesContent: false`.
@@ -407,7 +407,7 @@ abstract class ResolverClientBase implements ResolverConnection {
   }
 
   // generate runs OpGenerate: the resolver renders the full entry-module set and WRITES it under <outDir>/types/
-  // (write-only-on-change, relativized inter-module imports, stale-file GC). The files-mode replacement for the
+  // (write-only-on-change, relative inter-module imports, stale-file GC). The files-mode replacement for the
   // virtual-module load path. The root is SESSION config (`genDir` spawn option, else tsconfig genDir, else the
   // <srcDir>/.mion inference) and always comes back absolute in `outDir`, so a dependency-free host can adopt it.
   async generate(): Promise<GenerateResult> {

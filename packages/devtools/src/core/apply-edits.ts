@@ -4,7 +4,7 @@
 import {EditBuffer, type SourceMap} from './edit-buffer.ts';
 import type {Edit} from './protocol.ts';
 
-// `importBlock` comes relativized; it goes in first so it precedes any other insertion at `importAt`.
+// `importBlock` comes spelled for the file; it goes in first so it precedes any other insertion at `importAt`.
 // Edits use ORIGINAL coordinates, so their order is irrelevant. `file` names sources[0].
 export function applyEdits(
   file: string,

@@ -92,7 +92,7 @@ function diagnosticRule(ruleName: RuleName, description: string): RuleModule {
       // The pre-filter follows imports: it needs the marker settings and the file path.
       const options = sessionOptions(context.settings);
       const file = context.physicalFilename ?? context.filename ?? '';
-      // Skip unnamed/virtual buffers: the resolver needs a real path to relativize and to read imports from disk.
+      // Skip unnamed/virtual buffers: the resolver needs a real path to spell imports and to read them from disk.
       if (!file || file.startsWith('<')) return {};
       const session = sharedSession();
       // A probe can admit a skipped file; probes cost a resolver spawn, so fetch them only when extensions can run.

@@ -80,7 +80,7 @@ func TestPureFnArtifact_GenerateReturnsOwnModulesAndIndex(t *testing.T) {
 			t.Errorf("%s: the artifact module must be the types/pf/ file byte for byte (err %v):\nartifact: %q\ndisk:     %q", row.ID, err, module, onDisk)
 		}
 		if strings.Contains(module, constants.EntryModulePrefix) {
-			t.Errorf("%s: imports must be relativized as on disk: %s", row.ID, module)
+			t.Errorf("%s: imports must be spelled as on disk: %s", row.ID, module)
 		}
 	}
 	title, err := purefnindex.ReadModule(ids["title"], gen.PureFnArtifact[purefnindex.ModulePath(ids["title"])])

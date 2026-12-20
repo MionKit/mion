@@ -470,7 +470,7 @@ func runGoDaemon(args []string) {
 	// Session config, never a request field: the host plugin's genDir option.
 	genDirFlag := fs.String("gen-dir", "", "RunTypes output root override (precedence: this flag > tsconfig genDir > inferred <srcDir>/.mion)")
 	transformRelative := fs.Bool("transform-relative", false,
-		"transform rewrites injected rtmod: specifiers to paths relative to the output root (files mode); off keeps the virtual specifiers")
+		"transform spells the imports it adds as paths relative to the source file (files mode); off keeps the virtual spelling")
 	omitSourcesContent := fs.Bool("omit-sources-content", false,
 		"drop the original source from each 'go'-mode transform source map (the host fills it from its own copy)")
 	fs.Usage = func() { PrintUsage(fs, goDaemonUsage) }
