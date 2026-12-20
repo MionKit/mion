@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/scanner"
 )
 
@@ -438,8 +439,8 @@ func (file *fileInfo) render() (string, bool) {
 	statements := file.source.Statements.Nodes
 	var builder strings.Builder
 	if len(statements) > 0 {
-		// The file's leading trivia (a header, `/// <reference>` lines) stays with the file.
-		builder.WriteString(file.text[:scanner.GetTokenPosOfNode(statements[0], file.source, false)])
+		// The file's leading trivia (a header, `/// <reference>` lines) stays with the file; the first statement's JSDoc goes with it.
+		builder.WriteString(file.text[:headerEnd(file.source)])
 	}
 	isModule := false
 	for index, statement := range statements {
@@ -461,6 +462,15 @@ func (file *fileInfo) render() (string, bool) {
 	return out, true
 }
 
+// headerEnd is where the file's leading trivia stops: at the first statement's JSDoc, else its first token.
+func headerEnd(source *ast.SourceFile) int {
+	first := source.Statements.Nodes[0]
+	if docs := parser.GetJSDocCommentRanges(&ast.NodeFactory{}, nil, first, source.Text()); len(docs) > 0 {
+		return docs[0].Pos()
+	}
+	return scanner.GetTokenPosOfNode(first, source, false)
+}
+
 // renderStatement returns a statement's text when any of its items is kept, rebuilding a partly kept import or export list.
 func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
 	var all, kept []*item
@@ -474,7 +484,7 @@ func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
 	}
 	start := statement.Pos()
 	if first {
-		start = scanner.GetTokenPosOfNode(statement, file.source, false)
+		start = headerEnd(file.source)
 	}
 	switch {
 	case len(all) > 0 && all[0].kind == itemExportEmpty:

@@ -173,6 +173,29 @@ export declare const routes: { raw: (s: Shared, o: OnlyDropped) => void };
 	assertChecks(t, input, output)
 }
 
+// TestTrim_DropsTheDocOfADroppedFirstStatement: the file header keeps its reference lines, not the first statement's JSDoc.
+func TestTrim_DropsTheDocOfADroppedFirstStatement(t *testing.T) {
+	output, input := trimProject(t, map[string]string{
+		"index.d.ts": `/// <reference types="node" />
+/** Server secret: the admin password rotates daily. */
+export declare const routes: { raw: () => void };
+/** Kept doc. */
+` + apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<string>>;`),
+		"kept.d.ts": "/** Kept first doc. */\nexport type Kept = { n: number };\n",
+	}, "")
+	index := output.Files["index.d.ts"]
+	assertContains(t, index, `/// <reference types="node" />`, "/** Kept doc. */\nexport declare const api")
+	assertLacks(t, index, "Server secret", "routes")
+	assertChecks(t, input, output)
+	kept, _ := trimProject(t, map[string]string{
+		"index.d.ts": "import type { Kept } from './kept.ts';\n" + apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Kept>>;`),
+		"kept.d.ts":  "/** Kept first doc. */\nexport type Kept = { n: number };\n",
+	}, "index.d.ts")
+	if kept.Files["kept.d.ts"] != "/** Kept first doc. */\nexport type Kept = { n: number };\n" {
+		t.Errorf("a kept first statement keeps its JSDoc, got %q", kept.Files["kept.d.ts"])
+	}
+}
+
 // TestTrim_KeepsATypeSharedThroughAnImport: of one import statement only the binding the API uses stays, and its file.
 func TestTrim_KeepsATypeSharedThroughAnImport(t *testing.T) {
 	output, input := trimProject(t, map[string]string{
