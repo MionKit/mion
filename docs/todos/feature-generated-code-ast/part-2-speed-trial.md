@@ -133,8 +133,7 @@ its nesting depth. Today the same copies are made, but a child's string is garba
 
 ### Measured on main (b812f88, 4 vCPU Intel Xeon 2.30 GHz container, go1.26.8; rough only)
 
-Checked against main at ab91d81: the build host is a 4 vCPU Intel Xeon 2.10 GHz with 15 GB and no swap, so the
-numbers below only size the trial.
+Checked against main at ab91d81. Build host: 4 vCPU Intel Xeon 2.10 GHz, 15 GB, no swap.
 
 Rough numbers, to size the trial only: single runs, taken while another planning session had an uncommitted probe
 in `typefunctions` (one env lookup per `Finalize`) compiled in. The build session re-measures base and head itself,
@@ -366,7 +365,7 @@ needed); no docs page.
   Map dead-binding check.
 - **One builder for every arm** (`codeBuilder` in `codenode.go`): finished text and child codes are written in
   order; `done` glues them into one node listing exactly the children written, or returns a plain text node when
-  no child came. `wrapped` puts text around one child.
+  none was written. `wrapped` puts text around one child.
 
 ```go
 // array arm, after: names and the child decided now, the print only joins
@@ -397,22 +396,23 @@ return body.done(CodeRB)
   `validate` sub-benchmark runs the same op, so its peak matches `all`'s; it is reported for both because the owner
   asked for both.
 - The comment is reworded to what the sub-benchmarks measure now.
-- This lands as its own commit, right after the commit that checks this spec against main, so "main plus the
+- This is its own commit, right after the commit that checks this spec against main, so "main plus the
   harness" is the measurement base.
 
 ### The measurement protocol (written into the PR description with the results)
 
 - **Sides.** Base = the harness commit (main plus the harness, nothing else). Middle = the walker-mode commit
   (node type and readers in place, the option off everywhere). Head = the PR tip after the last rebase. Middle
-  minus base is the transition cost (the bigger `RTCode` and method reads in every family; part 4 removes it),
-  head minus middle the node cost; the full-migration estimate scales the node cost only. Build each side once
+  minus base = the transition cost (the bigger `RTCode` and method reads in every family; part 4 removes it).
+  Head minus middle = the node cost. The full-migration estimate scales the node cost only. Build each side once
   into a scratch dir: the resolver test binary (`go test -c` of `./pkg/compiler/resolver`) and a `mion` binary
   (`go build ./cmd/mion`). Never overwrite `mion-bin/mion`.
 - **Go benchmarks.** `BenchmarkRender` (`all`, `validate`), `BenchmarkRenderParallel`, `BenchmarkScanWithCaches`
   (4 fixtures) and the two controls `BenchmarkScan_ColdCache` / `_WarmCache`. 10 rounds, each round runs base
   then middle then head once (`-test.run='^$' -test.bench=… -test.benchmem -test.count=1`, from the package dir),
-  appending to `base.txt` / `middle.txt` / `head.txt`. Compare with `go run golang.org/x/perf/cmd/benchstat@latest base.txt head.txt` (no
-  `go.mod` change). Report time/op, B/op, allocs/op and the three custom metrics, with benchstat's ± and p-values.
+  appending to `base.txt` / `middle.txt` / `head.txt`. Compare all three in one table with
+  `go run golang.org/x/perf/cmd/benchstat@latest base.txt middle.txt head.txt` (no `go.mod` change). Report
+  time/op, B/op, allocs/op and the three custom metrics, with benchstat's ± and p-values.
 - **Suite build.** The cold `mion compile` above (temp tsconfig extending `packages/run-types/tsconfig.json` with
   `noEmit: false` and a scratch `outDir`; `--cwd packages/run-types`), emit modes `code` and `ts`. 5 rounds per mode,
   each round base, middle, head, outDir wiped before each run. Report each side's median and min wall time and the
@@ -446,8 +446,8 @@ return body.done(CodeRB)
      construction).
   6. Where any loss lands, from a head CPU profile (node allocation, closures, garbage collection).
   7. Peak live heap of `BenchmarkRender/all` and `/validate`, base vs head (`peak-live-B/op`), next to B/op. Said
-     plainly: it cannot resolve below about one GC cycle (0.3 MB), so a flat number is not "memory fine"; the
-     tree's own memory is the kept print table.
+     plainly: it cannot resolve below about one GC cycle (0.3 MB), so a flat number does not mean memory is fine.
+     The kept print table shows the tree's own memory.
   8. Peak RSS and max live heap of the suite builds, base vs head, both modes. Expected flat: the GC trace cannot
      resolve a few MB in a GB-sized heap; this says nothing blew up.
   9. The kept print table above, with a reading: how much a later optimisation of kept prints could save.
@@ -506,7 +506,8 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
 3. The walker's node mode behind the family option, off everywhere, with the kept result cleared after its print;
    the tree check wired into the package tests.
 4. The validate emitter returns nodes; the option turned on for it; tests that read validate's `.Code` read
-   `Src()`; the lifetime test (with the option off everywhere, no tree exists to watch before this stage). The comparison tool shows no change in every emit mode and target.
+   `Src()`; the lifetime test (no tree to watch before this stage: the option is off everywhere). The comparison
+   tool shows no change in every emit mode and target.
 5. Measure (protocol above), write the results in the PR description, ask the owner (question tool) with the
    numbers and a reading of them. Record the answer.
 
@@ -532,22 +533,20 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
 - Node unit tests (Go): a plain text `""` is no node; `Src()` runs the function once and returns the kept text
   after (count the calls); nil prints `""`; `IsEmpty` and `AsNode` on both forms; children listed in order.
 - **Tree check** (Go, test-only): two package hooks, nil in production, set in a `TestMain` of the `typefunctions`
-  tests. The first-print hook stands in for a node's first print only (never a kept-text read) and records which
+  tests. The first-print hook replaces a node's first print only (never a kept-text read) and records which
   node was mid-print. The compiled-tree hook gets each node-mode root right after its print, before `Compile` clears
   the kept result (on the unsupported path too, unprinted), walks the tree and asserts:
-  1. each print function prints exactly the children it lists: a child first printed inside a parent's print that
-     the parent does not list fails; a re-run, with each listed child made to print afresh through the same trace,
-     must print every listed child inside it. A child first printed at build time and then glued unlisted is not
-     caught;
+  1. each print function prints exactly the children it lists. A child first printed inside a parent's print, but
+     not listed by it, fails. A re-run, with each listed child made to print afresh through the same trace, must
+     print every listed child inside it. Not caught: a child first printed at build time, then glued unlisted;
   2. the re-run text equals the kept print (a function that read moved state fails);
   3. no node prints `""`.
   Unit tests on hand-built trees fail each assertion on purpose.
   The recorder is package state: safe there because the package's tests run serially (no `t.Parallel`, no
   goroutines; re-check with a search for `t.Parallel` in the package's tests). Break one child list on purpose,
-  watch it fail, then trust it. The hook gets the root right after the print, before `Compile` clears the kept
-  result; the lifetime test and the kept print recorder use the same hook.
+  watch it fail, then trust it. The lifetime test and the kept print recorder use the compiled-tree hook too.
 - **Tree lifetime test** (Go, `typefunctions`): once the root text is printed, no node of the tree is reachable.
-  - At the print hook it walks the whole tree through the children accessor and stores a weak pointer (Go's
+  - At the compiled-tree hook it walks the whole tree through the children accessor and stores a weak pointer (Go's
     `weak` package) to every node, plus the node count. It stores nothing strong.
   - Two shapes: (a) a walker built directly, `Compile` called, the walker kept alive past the check
     (`runtime.KeepAlive`), which proves the walker itself, its frame slice and its pooled contexts hold no node;
@@ -560,8 +559,8 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
     key> still reachable after print", and the first 80 characters of the kept print of the shallowest live node,
     so the reader sees which subtree is held. Finding the holder is then a read of the fields listed in Context.
   - An unsupported case: `partial`, an object whose last member is a kind validate refuses (an unresolved
-    intersection), so its siblings build nodes before the walk latches unsupported and `Compile` returns early.
-  - Each shape asserts a floor on the deepest watched node, so an empty watch cannot pass.
+    intersection), so its siblings build nodes before the walk is marked unsupported and `Compile` returns early.
+  - Each shape asserts a minimum depth for the deepest watched node, so an empty watch cannot pass.
   - Seen failing on purpose: skip the clear of the kept result in `Compile`, watch shape (a) fail and shape (b)
     pass (the walker is gone by then), then restore it.
   - Why weak pointers: a node's print function captures the emit context, which points to the walker, which points
