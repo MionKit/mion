@@ -488,7 +488,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
     the output file is written, then spell it; `typeprint.DeclRef`, `DeclRefKeys` and `ReplaceDeclRefs` go. The final
     name is picked per output file (import aliases, `MakeUniqueName`), so it is not known at print time: the reason
     they still use the placeholder after part 9. Independent of parts 1–8; planned in the second wave (the owner's
-    call, 2026-12-20). `complex` at most. open: `part-10-type-names-as-data.md`. Runs beside phases A to C.
+    call, 2026-12-20). `complex`, done,
+    [part-10](../../done/feature-generated-code-ast/part-10-type-names-as-data.md)
 
 ## Out of scope
 

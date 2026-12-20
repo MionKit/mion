@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -13,6 +14,8 @@ created: 2026-12-20
 complex: crosses the declaration printer (`convert`), the api-types trimmer (`compiler/apitypes`) and `typeprint`,
 changes how the declaration printer reports what it names, and changes some bytes of `mion api-types` output (kinds
 the owner accepted, 2026-12-20).
+
+Final: complex, as planned: the same three packages, plus two bugs found and fixed on the way (see Shipped).
 
 ## Status
 
@@ -207,6 +210,43 @@ Proof (in the PR, not committed): dump every `Output.Files` of the apitypes Go s
 seed, before and after; each difference falls into one accepted kind (arm order, parens, declaration order or its
 `$n`, namespace indent), counted per kind as part 9 did. If `mion api-types` runs locally on the e2e fixture
 (`container/pre-publish-e2e/mion-api-types`), add it to the dump.
+
+## Shipped
+
+The plan above, with these differences:
+
+- Stages 2 and 3 landed as one commit: the namespace wrapper had no reason to re-indent once statements print on
+  demand.
+- The API: `DeclPrinter.Print(node, spell)` returns a `Printed` (text, `Refs`, `Exact`); `Printed.Alias` makes the
+  use alias; `Spell` is the spelling function; `Statement(placed, spell)` prints a home statement; `PlacedDecl` holds
+  only the spelling, name and namespace. A spelled print that reaches a key the first print did not collect returns
+  an internal error.
+- Finding, fixed with its own test: a class refused while printing its body (a bad format on a member) left the
+  declarations collected inside that body naming its key; they shipped as `unknown`, a changed id. A refusal now
+  also refuses, recursively, every collected declaration whose `Refs` name the refused key.
+- With that, the `unknown` answer for a key with no declaration is unreachable (a refused key takes every
+  declaration naming it along, and a spelled print reaching an uncollected key is the internal error above), so it
+  went.
+- Finding, fixed with its own test (wrong on main too): an `extends` of an outside alias of a mion class wrote
+  `import {} from './_outside/.js'` and `extends import("@mionjs/core").RpcError`. It now imports the class from its
+  package.
+- No api-types test pins declaration order: the TypeScript union lists an interface or alias before the class, the
+  same order placeholder keys sorted in, so no input made the two orders differ. The order is pinned at the convert
+  level (`Refs` in first print use).
+
+Proof: every `Output.Files` of the apitypes Go suite plus the fuzz lane at `MION_FUZZ_SEED=12345`,
+`MION_FUZZ_ITER=60`, dumped on main and on the branch, in the same checkout.
+
+| Inputs | With `_outside` | Changed | Arm order | Parens | Declaration order or `$n` | Namespace indent |
+| ------ | --------------- | ------- | --------- | ------ | ------------------------- | ---------------- |
+| 191    | 130             | 1       | 1         | 0      | 0                         | 0                |
+
+The one change: `typeof brand | typeof Symbol.iterator` became `typeof Symbol.iterator | typeof brand` (29 bytes, one
+line). The branch has one input more, the new `extends` test. The other kinds are pinned by the convert tests only.
+The e2e fixture (`container/pre-publish-e2e/mion-api-types`) needs a registry and containers, so it was not dumped.
+
+Time of `go test ./pkg/compiler/apitypes/ -count=1`, alternating, same checkout: main 30.4 / 30.2 / 31.4 s, branch
+29.1 / 30.3 / 31.5 s. The second print costs nothing measurable.
 
 ## Docs
 
