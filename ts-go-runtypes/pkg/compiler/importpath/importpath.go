@@ -99,13 +99,11 @@ func AtFile(filePath, genDir, ext string) Speller {
 		rel, ok := "", false
 		switch target.Root {
 		case Types:
-			rel, ok = relFromDir(fileDir, inGenDir(genDir, target))
-			rel += ext
+			rel, ok = relFromDir(fileDir, inGenDir(genDir, target)+ext)
 		case Rpc:
 			rel, ok = relFromDir(fileDir, inGenDir(genDir, target))
 		case Api:
-			rel, ok = relFromDir(fileDir, inGenDir(genDir, target))
-			rel += constants.EntryModuleSuffix
+			rel, ok = relFromDir(fileDir, inGenDir(genDir, target)+constants.EntryModuleSuffix)
 		case Source:
 			rel, ok = relFromDir(fileDir, target.Path)
 		case Package:
