@@ -11,10 +11,8 @@
 // request carries only file paths and the resolver computes sites/replacements
 // itself from a real type-check scan, so it cannot accept the SYNTHETIC sites the
 // fixtures pin (fabricated typeIds, multi-fn binding arrays, hand-authored pure-fn
-// replacements). Those synthetic inputs feed the lower-level entry point
-// sourcerewrite.Apply(file, source, prologueEnd, sites, replacements, spell) directly — the same
-// function the tests exercise — so this generator calls Apply directly. No binary,
-// no JS, no type-checking.
+// replacements). So this generator calls sourcerewrite.Apply directly, the function
+// the tests exercise. No binary, no JS, no type-checking.
 //
 // With the independent JS oracle gone, TestApply_Fixtures is a SNAPSHOT/regression
 // test: the committed JSON is the reviewed baseline, and any change to Apply /

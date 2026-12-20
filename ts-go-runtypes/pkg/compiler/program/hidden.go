@@ -53,8 +53,7 @@ func (hidden *hiddenFS) under(path string) bool {
 	return tspath.ContainsPath(hidden.dir, tspath.NormalizePath(path), hidden.compareOpts)
 }
 
-// hidesFile hides only code a program could load: a `package.json` or other config stays readable, even with the
-// whole project under the hidden dir.
+// hidesFile hides only loadable code: a `package.json` stays readable, even with the whole project under the dir.
 func (hidden *hiddenFS) hidesFile(path string) bool {
 	return hidden.under(path) && !hidden.visible[hidden.key(path)] &&
 		(tspath.HasTSFileExtension(path) || tspath.HasJSFileExtension(path))

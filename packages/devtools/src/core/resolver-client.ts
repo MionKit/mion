@@ -88,9 +88,8 @@ export interface ResolverClientOptions {
   genDir?: string;
   // Forwarded as --client-routes; unset leaves the binary's default, 'bundle'.
   clientRoutes?: ClientRoutes;
-  // Forwarded as --transform-relative: spell the imports a transform adds as paths relative to the source file
-  // (files mode). The bundler plugin always sets it; the virtual-module lanes (the transform-wire bench, the inline
-  // test lane) leave it off. Session config: every consumer is homogeneous.
+  // Forwarded as --transform-relative: added imports become paths relative to the source file (files mode).
+  // Session config, every consumer homogeneous: set by the bundler plugin, never by the transform-wire bench or inline tests.
   transformRelative?: boolean;
   // Forwarded as --omit-sources-content: drop the embedded original source from each 'go'-mode transform source map,
   // the heaviest single wire item. A spawn flag because it mirrors the immutable plugin option `sourcesContent: false`.

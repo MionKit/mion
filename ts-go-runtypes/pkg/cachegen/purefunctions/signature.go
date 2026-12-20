@@ -367,8 +367,8 @@ func (reader *signatureReader) alias(root *ast.Node, name, file, exportName stri
 	return reader.aliasTarget(importpath.PackageSpec(public), public), nil
 }
 
-// aliasTarget is the alias of target, one per target and public pair: one file's types can reach different public
-// entries. The key is the virtual spelling, so an alias is the same wherever the module is written.
+// aliasTarget is one alias per target and public pair: one file's types can reach different public entries.
+// Keyed on the virtual spelling, so an alias is the same wherever the module is written.
 func (reader *signatureReader) aliasTarget(target importpath.Target, public string) string {
 	alias := TypeAlias(target.Virtual() + "#" + public)
 	if !reader.aliases[alias] {

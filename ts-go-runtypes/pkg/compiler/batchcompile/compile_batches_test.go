@@ -127,8 +127,7 @@ func TestCompile_FullstackGeneratesBatchTransport(t *testing.T) {
 		t.Errorf("expected one mapper module under rpc/pf, got %v", mappers)
 	}
 
-	// The emitted server module ends with the import, relative from
-	// dist/server.js to .mion/rpc/; the virtual specifier never reaches the output.
+	// The emitted server ends with the batch import, relative from dist/server.js to .mion/rpc/.
 	server := readEmitted(t, serverDir, "server.js")
 	if strings.Contains(server, "rtrpc:") {
 		t.Errorf("emitted server still has the virtual specifier:\n%s", server)
