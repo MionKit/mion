@@ -1,0 +1,96 @@
+---
+type: fix
+spec: guidelines
+size: small
+status: ready
+created: 2026-12-20
+---
+
+# Restore names a sub-wrapped union property, not its pair slot
+
+## Size
+
+One throw site in the union restore emitter, the same fix an existing sibling site already has, plus tests.
+
+## Intent
+
+When restore (and the clone, mutate and compact JSON decoders built on it) meets a merged union property whose
+candidates are written as `[subIdx, value]` pairs, but the wire holds something that is not a pair, it throws
+`expected union`. The path in that error points one level too deep:
+
+```ts
+type T = {data: Date} | {data: bigint}; // Date and bigint both write a string: each value goes out as a pair
+createRestoreFromJsonFn<T>()({data: 5});
+// today:  rt-parse-validation-error: expected union at $.data[1], got number
+// wanted: rt-parse-validation-error: expected union at $.data, got number
+createJsonDecoderFn<T>(undefined, {strategy: 'compact'})('[5]');
+// today:  ... expected union at $[0][1], got number
+// wanted: ... expected union at $[0], got number
+```
+
+`$.data[1]` names a slot that does not exist in the input: the value was never a pair.
+
+## Context
+
+- Parse error paths are written as placeholders and resolved after the whole function is emitted. The resolver
+  reads the finished text: when a value is unwrapped in place (`const sub0 = p0[0]; p0 = p0[1];`), every later read
+  of `p0` gets a `[1]` added. A throw that runs where that unwrap did NOT run passes the before-unwrap marker
+  (`#before:` plus the local that read the index), so the resolver counts only the unwraps before it.
+- The merged-prop restore emits: `if (<is a pair>) {const sub0 = p0[0]; p0 = p0[1]; <pick by sub0> else <throw at
+  sub0>} else <throw at p0>`. The last throw is the cold one: it runs only when no unwrap happened, but it passes
+  no marker, so it prints `[1]`. The whole-union pair restore right beside it already passes the marker on its own
+  cold throw; this site was missed.
+- Every restore flavour reaches this one emitter: in-place restore, the rebuilding restore behind the clone decoder,
+  and the compact positional restore. The scriptc profile renders the same code.
+- Found by a planner in rendered build output (no prior discussion). A self-check render of the run-types corpus
+  shows the wrong path 22 times as `'$.a[1]'` and 6 times as `'$.v[1]'` across the code, ts and scriptc variants,
+  all from this throw (fuzz types with a property named `a` or `v`). Re-count after the fix.
+- Checked at runtime on current main: restore, clone and mutate decoders print `$.data[1]`, compact prints
+  `$[0][1]`. Parse is not affected: it throws `expected union at $` for the same input, from its own sites.
+- Audited the other union throw sites (typed union arms, keyed and positional parse unwraps, the whole-union pair
+  restore): none reads a local after an in-place unwrap on a path where that unwrap did not run. The inner
+  `throw at sub0` is right (`$.data[0]`, the index slot).
+- Second suspect, checked: in the compact parse of an undiscriminated object union, the positional members are
+  copied into an object built empty. If the first slot is sub-wrapped, the resolver takes the sub-wrap local as the
+  array the object came from, so the whole object resolves to `$[1][0]` instead of `$[1]` (seen by resolving real
+  generated text). No runtime throw prints that path today: a sub-wrap only exists without a discriminant, and
+  then every member is tried in a block that swallows its parse errors and throws `expected union at $` instead.
+  Latent only. Fixing it means telling a sub-wrap read apart from a slot read by text shape, which the two do not
+  differ in. Coordinator decision: not fixed here (see Limits).
+
+## Direction
+
+Pass the before-unwrap marker, keyed on the sub-index local, on the cold throw of the merged-prop restore, the way
+the whole-union pair restore does. The implementer plans the details and re-checks every union throw site.
+
+## Limits
+
+- The positional whole-object path above stays wrong in the resolver. It is unreachable at runtime, and the
+  generated code tree feature replaces this text-based path resolver with paths built from accessor values, which
+  removes it at the root (pinned there as a case).
+
+## Tests
+
+- A failing runtime test first (JS, run-types parse suite): restore, clone and mutate decoders on `{data: 5}` print
+  `$.data`; the compact decoder on `[5]` prints `$[0]`; a property named `v` (same name as the generated
+  function's argument) prints `$.v`.
+- A Go test that the merged-prop restore's cold throw resolves to the property path.
+
+## Docs
+
+None, because the error format is unchanged; only a wrong path is corrected.
+
+## Done when
+
+- The tests above fail on main and pass on the branch.
+- `pnpm miondevx core output-compare` against main changes only those resolved paths, each listed in the PR.
+- The simplify-comments pass ran on every touched source file, committed on its own.
+
+## Plan (approved 2026-12-20)
+
+1. Tests first, proven failing on main: JS runtime cases in the parse suite's union tests (restore, clone, mutate
+   decoders on `{data: 5}` print `$.data`; compact on `[5]` prints `$[0]`; a property named `v` prints `$.v`), and a
+   Go test that the merged-prop restore's cold throw resolves to the property path.
+2. Fix: the merged-prop restore's cold throw passes the before-unwrap marker keyed on its sub-index local.
+3. Audit result: no other union throw site has the gap.
+4. `pnpm miondevx core output-compare` vs main: only those resolved paths change, each listed in the PR.
