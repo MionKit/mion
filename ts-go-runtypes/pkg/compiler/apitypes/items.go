@@ -71,6 +71,9 @@ type fileInfo struct {
 	publicApiArgs []textRange
 	// imported: a kept side-effect import names this file, so it ships even with nothing else kept.
 	imported bool
+	// importsAt is where render's output takes import lines: the line of the first comment or statement after the
+	// `/// <reference>` directives.
+	importsAt int
 }
 
 // textRange is a cut range; text, when set, is written in its place.
@@ -438,15 +441,24 @@ func (file *fileInfo) render() (string, bool) {
 	}
 	statements := file.source.Statements.Nodes
 	var builder strings.Builder
+	file.importsAt = -1
 	if len(statements) > 0 {
 		// The file's leading trivia (a header, `/// <reference>` lines) stays with the file; the first statement's JSDoc goes with it.
-		builder.WriteString(file.text[:headerEnd(file.source)])
+		header := headerEnd(file.source)
+		builder.WriteString(file.text[:header])
+		if comment := file.commentAfterReferences(); comment >= 0 && comment < header {
+			file.importsAt = file.lineStart(comment, 0)
+		}
 	}
 	isModule := false
 	for index, statement := range statements {
 		text := file.renderStatement(statement, index == 0)
 		if text == "" {
 			continue
+		}
+		if file.importsAt < 0 {
+			start := file.statementStart(statement, index == 0)
+			file.importsAt = builder.Len() + file.lineStart(file.contentStart(statement, start), start) - start
 		}
 		if statement.Kind == ast.KindImportDeclaration || statement.Kind == ast.KindExportDeclaration || statement.Kind == ast.KindExportAssignment ||
 			ast.GetCombinedModifierFlags(statement)&ast.ModifierFlagsExport != 0 {
@@ -455,7 +467,13 @@ func (file *fileInfo) render() (string, bool) {
 		builder.WriteString(text)
 	}
 	// A dropped first statement leaves the next one's leading newline at the top.
-	out := strings.TrimLeft(strings.TrimRight(builder.String(), " \t\r\n"), "\r\n") + "\n"
+	rendered := strings.TrimRight(builder.String(), " \t\r\n")
+	out := strings.TrimLeft(rendered, "\r\n") + "\n"
+	if file.importsAt < 0 {
+		file.importsAt = len(out)
+	} else {
+		file.importsAt = max(file.importsAt-(len(rendered)-len(out)+1), 0)
+	}
 	if !isModule && ast.IsExternalModule(file.source) {
 		out += "export {};\n"
 	}
@@ -471,6 +489,45 @@ func headerEnd(source *ast.SourceFile) int {
 	return scanner.GetTokenPosOfNode(first, source, false)
 }
 
+// statementStart is where a statement's rendered text starts: its leading trivia, which the first one leaves to the header.
+func (file *fileInfo) statementStart(statement *ast.Node, first bool) int {
+	if first {
+		return headerEnd(file.source)
+	}
+	return statement.Pos()
+}
+
+// commentAfterReferences is the first header comment after the `/// <reference>` directives, -1 when none.
+func (file *fileInfo) commentAfterReferences() int {
+	after := 0
+	for _, pragma := range file.source.Pragmas {
+		if pragma.Name == "reference" {
+			after = max(after, pragma.End())
+		}
+	}
+	for comment := range scanner.GetLeadingCommentRanges(&ast.NodeFactory{}, file.text, 0) {
+		if comment.Pos() >= after {
+			return comment.Pos()
+		}
+	}
+	return -1
+}
+
+// contentStart is the first comment or token of a statement's text from start.
+func (file *fileInfo) contentStart(statement *ast.Node, start int) int {
+	token := scanner.GetTokenPosOfNode(statement, file.source, false)
+	for comment := range scanner.GetLeadingCommentRanges(&ast.NodeFactory{}, file.text, start) {
+		return min(comment.Pos(), token)
+	}
+	return token
+}
+
+// lineStart is the start of the source line holding pos, never before floor.
+func (file *fileInfo) lineStart(pos, floor int) int {
+	lineStarts := scanner.GetECMALineStarts(file.source)
+	return max(int(lineStarts[scanner.ComputeLineOfPosition(lineStarts, pos)]), floor)
+}
+
 // renderStatement returns a statement's text when any of its items is kept, rebuilding a partly kept import or export list.
 func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
 	var all, kept []*item
@@ -482,10 +539,7 @@ func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
 			}
 		}
 	}
-	start := statement.Pos()
-	if first {
-		start = headerEnd(file.source)
-	}
+	start := file.statementStart(statement, first)
 	switch {
 	case len(all) > 0 && all[0].kind == itemExportEmpty:
 		if !file.anyKept() && !file.imported {

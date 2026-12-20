@@ -143,6 +143,22 @@ export declare class Wallet extends Money { owner: string }
 	assertContains(t, output.Files["index.d.ts"], "from './_outside/geo.js';", "extends Address", "extends Money")
 }
 
+// TestOutside_AnExtendsImportGoesAfterTheReferenceDirectives: before the next comment, so a directive stays one.
+func TestOutside_AnExtendsImportGoesAfterTheReferenceDirectives(t *testing.T) {
+	output, input := trimWithGeo(t, `// Server header.
+/// <reference types="node" />
+// Wallet notes.
+import type { Money } from 'geo';
+/** Wallet doc. */
+export declare class Wallet extends Money { owner: string }
+`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Wallet>>;`), nil)
+	assertSelfContained(t, output, input)
+	want := "// Server header.\n/// <reference types=\"node\" />\nimport {Money} from './_outside/geo.js';\n// Wallet notes.\n\n/** Wallet doc. */\nexport declare class Wallet extends Money"
+	if index := output.Files["index.d.ts"]; !strings.HasPrefix(index, want) {
+		t.Errorf("want the import right after the directive:\n%s\ngot:\n%s", want, index)
+	}
+}
+
 func TestOutside_AnOutsideTypeOverAProjectTypeKeepsTheProjectOne(t *testing.T) {
 	output, input := trimWithGeo(t, `import type { Page } from 'geo';
 export declare class Owner { name: string }
