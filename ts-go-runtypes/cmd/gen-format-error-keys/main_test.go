@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
@@ -21,7 +19,7 @@ func TestFormatErrorKeysFileInSync(t *testing.T) {
 	}
 	src := compact(string(committed))
 	for _, name := range formatNames() {
-		row := compact(name + ": [" + strings.Join(quoted(formats.AllErrorKeys(name)), ", ") + "],")
+		row := compact(name + ": [" + strings.Join(quoted(errorKeys(name)), ", ") + "],")
 		if !strings.Contains(src, row) {
 			t.Errorf("%s row %q is stale: run `pnpm miondevx core codegen errorkeys`", outputPath(), row)
 		}
