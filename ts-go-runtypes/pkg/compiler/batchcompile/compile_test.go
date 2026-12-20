@@ -99,12 +99,12 @@ func TestCompile_EmitsJsWithComposedMap(t *testing.T) {
 	if !strings.Contains(js, "__rt_") {
 		t.Errorf("emitted js missing the injected binding:\n%s", js)
 	}
-	// rtmod: specifiers must be relativized to the cache dir in the OUTPUT.
+	// The added import is spelled relative to the OUTPUT file.
 	if strings.Contains(js, "rtmod:") {
-		t.Errorf("emitted js still has a rtmod: specifier (not relativized):\n%s", js)
+		t.Errorf("emitted js still has a rtmod: specifier (not spelled for disk):\n%s", js)
 	}
 	if !strings.Contains(js, ".mion/types/") {
-		t.Errorf("emitted js import not relativized to the cache dir:\n%s", js)
+		t.Errorf("emitted js import does not reach the cache dir:\n%s", js)
 	}
 
 	// The composed map must resolve to the ORIGINAL foo.ts (3 lines, 0..2), NOT

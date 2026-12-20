@@ -127,14 +127,14 @@ func TestCompile_FullstackGeneratesBatchTransport(t *testing.T) {
 		t.Errorf("expected one mapper module under rpc/pf, got %v", mappers)
 	}
 
-	// The emitted server module ends with the import, relativized from
-	// dist/server.js to .mion/rpc/; the virtual specifier never survives emit.
+	// The emitted server module ends with the import, relative from
+	// dist/server.js to .mion/rpc/; the virtual specifier never reaches the output.
 	server := readEmitted(t, serverDir, "server.js")
 	if strings.Contains(server, "rtrpc:") {
 		t.Errorf("emitted server still has the virtual specifier:\n%s", server)
 	}
 	if !strings.Contains(server, "import '../.mion/rpc/batches.generated.js';") {
-		t.Errorf("emitted server lacks the relativized table import:\n%s", server)
+		t.Errorf("emitted server lacks the relative table import:\n%s", server)
 	}
 	if !strings.Contains(server, "createMionRouter(") {
 		t.Errorf("emitted server lost its body:\n%s", server)

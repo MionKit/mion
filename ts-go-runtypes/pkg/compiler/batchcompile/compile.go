@@ -165,7 +165,7 @@ func Run(opts Options) (*Result, error) {
 		}
 	}
 
-	// The ORIGINAL program, never the overlaid one: its rewritten imports point at rtmod: modules TypeScript cannot resolve.
+	// The ORIGINAL program, never the overlaid one: its added imports point at modules it does not load.
 	result.TypeDiagnostics, result.TypeEntries, result.TypeErrorCount = typeDiagnostics(p1.TS, cwd)
 
 	// The OpDump above already ran the full scan and its diagnostics in memory, so nothing more is needed.

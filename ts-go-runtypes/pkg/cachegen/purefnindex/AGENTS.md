@@ -23,7 +23,7 @@ Serves the pure fns an INSTALLED package ships, marker package's built-ins inclu
 - Reading it costs its size and misses what the bundler dropped.
 - Artifact is rendered by the library's own generate step from the whole program.
   Renderer: `renderPureFnArtifact` (`resolver/render.go`).
-- It is the pure-fn slice of the final graph, per entry whatever the module mode, imports relativized as on disk.
+- It is the pure-fn slice of the final graph, per entry whatever the module mode, imports spelled as on disk.
   → a registration the bundle lost is still there.
 - `ReadModule` reads one tuple off one module, in whatever emit mode the library used.
 - A `functions`-mode module carries the body as a live function literal; its block text is the code string.

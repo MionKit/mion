@@ -214,7 +214,7 @@ export function clientOnlyHelper(value: string) { return value.trim(); }
 }
 
 // TestRpc_TransformAppendsImportToRouterInit: the router-init module gets the
-// table import appended, relativized in files mode and virtual otherwise, in
+// table import appended, relative in files mode and virtual otherwise, in
 // both wire modes; a program without batches gets nothing.
 func TestRpc_TransformAppendsImportToRouterInit(t *testing.T) {
 	outDir := t.TempDir()
@@ -258,7 +258,7 @@ func TestRpc_TransformAppendsImportToRouterInit(t *testing.T) {
 		t.Errorf("edits mode lacks the end-of-file import edit %q: %+v", wantImport, result.Edits)
 	}
 
-	// virtual form when the session does not relativize (the compile lane)
+	// virtual form when the session spells no file location
 	virtual := setupInlineWith(t, rpcSources(), func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
 		resolverOpts.SingleThreaded = true

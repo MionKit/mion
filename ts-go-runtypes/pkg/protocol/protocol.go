@@ -40,7 +40,7 @@ const (
 	// OpGenerate writes each entry module to <outDir>/types/<basename>.js instead of returning it on the wire,
 	// write-on-change and pruning stale files. The root is session config (Options.GenDir > tsconfig genDir >
 	// inferred <srcDir>/.mion) and echoes on Response.OutDir; Response.Generated lists the live basenames.
-	// OpTransform injects relative imports to these real files when the session sets Options.TransformRelative.
+	// OpTransform spells its added imports as relative paths to these files when the session sets TransformRelative.
 	OpGenerate = "generate"
 	// OpCapabilities lists what the binary's extensions add (Response.Capabilities); the public binary answers empty.
 	OpCapabilities = "capabilities"
@@ -387,7 +387,7 @@ type Replacement struct {
 type TransformResult struct {
 	Code string     `json:"code,omitempty"`
 	Map  *SourceMap `json:"map,omitempty"`
-	// ImportBlock is the deduped import block for ImportAt, one physical line, relativized to <outDir>/types in files-mode.
+	// ImportBlock is the deduped import block for ImportAt, one physical line, spelled as the 'go' mode block is.
 	// Empty when no imports are injected. 'edits' mode only; the host inserts it verbatim.
 	ImportBlock string `json:"importBlock,omitempty"`
 	// ImportAt is ImportBlock's offset in UTF-16 CODE UNITS, past `#!` and the directive prologue (both stay first).

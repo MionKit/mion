@@ -25,7 +25,7 @@ func setupGen(t testing.TB, sources map[string]string, genDir string) *resolver.
 
 // TestGenerate_WritesModulesToDisk verifies OpGenerate writes every entry
 // module the session knows to <genDir>/types/<basename>.js (with inter-module
-// imports relativized so no rtmod: specifier survives on disk) and returns
+// imports spelled as relative paths, no rtmod: specifier on disk) and returns
 // the live manifest.
 func TestGenerate_WritesModulesToDisk(t *testing.T) {
 	const src = `import {getRunTypeId} from '@mionjs/run-types';

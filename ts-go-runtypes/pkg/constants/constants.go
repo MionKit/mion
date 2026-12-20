@@ -392,10 +392,9 @@ var JsonStrategyFamilies = map[string][]string{
 // everywhere: the export, every import clause, and the call-site binding the rewrite injects.
 // See pkg/compiler/entrymodules.
 const (
-	// EntryModulePrefix is the INTERNAL render-time specifier scheme every entry module is named under
-	// (`rtmod:/<basename>.js`). It never reaches a bundler or disk: the resolver relativizes every occurrence to
-	// a real relative path (post-render for inter-module imports, post-Apply for imports injected into user
-	// files). A scheme rather than a path keeps rendered module text location-independent and the corpus stable.
+	// EntryModulePrefix is the virtual spelling of an entry module (`rtmod:/<basename>.js`), for a host that serves
+	// modules by id (the wire, tests). A file written to disk spells the real relative path instead.
+	// See pkg/compiler/importpath.
 	EntryModulePrefix = "rtmod:/"
 	// EntryModuleSuffix terminates every entry-module specifier; the .js extension keeps downstream tooling (and
 	// import-analysis fast paths) treating the virtual id as plain JS.
@@ -467,16 +466,13 @@ const (
 	// ApiLaneFile is the BASENAME of the module a CLIENT build writes under ApiModuleDir to call `setApiBundled`.
 	// Bundling is a build option, so every `initClient` file side-effect imports it, the way batches reach a server.
 	ApiLaneFile = "lane"
-	// ApiModulePrefix is the render-time specifier scheme for a bundled API module (`rtapi:/s/<id>.js`), the
-	// sibling of EntryModulePrefix: the transform imports it at a dispatch site, and the relativizers that turn
-	// `rtmod:/` into a path under <outDir>/types turn this one into a path under <outDir>/api.
+	// ApiModulePrefix is the virtual spelling of a bundled API module (`rtapi:/s/<id>.js`), the sibling of
+	// EntryModulePrefix for a module under <outDir>/api.
 	ApiModulePrefix = "rtapi:/"
 	// BatchesModuleFile is the batch table module's name under RpcModuleDir.
 	BatchesModuleFile = "batches.generated.js"
-	// RpcModulePrefix is the render-time specifier scheme for the batch transport module
-	// (`rtrpc:/batches.generated.js`): the transform appends `import 'rtrpc:/…'` to every module that creates the
-	// router, and the relativizers that turn `rtmod:/` into a path under <outDir>/types turn this one into a path
-	// under <outDir>/rpc.
+	// RpcModulePrefix is the virtual spelling of the batch transport module (`rtrpc:/batches.generated.js`), which
+	// the transform imports from every module that creates the router. The sibling of EntryModulePrefix for <outDir>/rpc.
 	RpcModulePrefix = "rtrpc:/"
 	// RunTypesBundleBasename names the data module of allSingle and of file-less sites (bundled client routes, tests).
 	// It cannot collide with hash-keyed basenames (hash ids are short) or pure-fn ones (always under PureFnModuleDir).
