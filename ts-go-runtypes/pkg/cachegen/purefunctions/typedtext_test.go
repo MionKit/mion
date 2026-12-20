@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -220,6 +222,31 @@ func TestTypedCode_EveryTypeNodeKindHasARow(t *testing.T) {
 	for kind, row := range typeNodeKinds {
 		if !seen[kind] && !strings.HasPrefix(row, "never built") {
 			t.Errorf("kind %v has a row but typeNodeKindsSample never reaches it", kind)
+		}
+	}
+	// A never built row is still checked: the walk answers as its row says on a parsed node of that kind.
+	neverBuilt := map[ast.Kind]*ast.Node{ast.KindNotEmittedTypeElement: ast.NewNodeFactory(ast.NodeFactoryHooks{}).NewNotEmittedTypeElement()}
+	parsed := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/never.ts", Path: tspath.Path("/never.ts")},
+		"type I = intrinsic;\ntype P = (string) | Space.Inner | this | `a${1}b${2}c` | `plain`;\n", core.ScriptKindTS)
+	var collect ast.Visitor
+	collect = func(node *ast.Node) bool {
+		if _, ok := neverBuilt[node.Kind]; !ok {
+			neverBuilt[node.Kind] = node
+		}
+		node.ForEachChild(collect)
+		return false
+	}
+	parsed.AsNode().ForEachChild(collect)
+	for kind, row := range typeNodeKinds {
+		if !strings.HasPrefix(row, "never built") {
+			continue
+		}
+		node, ok := neverBuilt[kind]
+		switch {
+		case !ok:
+			t.Errorf("never built kind %v: the parsed snippet holds no node of it", kind)
+		case typeNodeNamesSomething(node) != strings.HasSuffix(row, "names something"):
+			t.Errorf("never built kind %v: the walk says names something = %v, its row says %q", kind, typeNodeNamesSomething(node), row)
 		}
 	}
 }
