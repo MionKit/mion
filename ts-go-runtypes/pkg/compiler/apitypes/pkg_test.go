@@ -14,6 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apitypes/apitypesmeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -125,7 +126,7 @@ func packageArtifactOf(t *testing.T, packageName string, overrides []purefnindex
 	files := map[string]string{constants.PureFnArtifactIndexFile: string(purefnindex.RenderArtifactIndex(packageName, "/srv", entries, overrides))}
 	graph := purefunctions.CollectEntries(entries, constants.EmitCode)
 	graph.AddMissingStubs(nil)
-	modules, err := entrymodules.RenderGrouped(graph, nil, false)
+	modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}

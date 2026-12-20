@@ -1,6 +1,7 @@
 package purefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"strings"
 	"testing"
 
@@ -82,7 +83,7 @@ func TestCollectEntries_RenderedModuleShape(t *testing.T) {
 		{ID: "@acme/app/src/pure:y", Code: "return utl.usePureFn('@acme/app/src/pure:x')();",
 			ParamNames: []string{}, PureFnDependencies: []string{"@acme/app/src/pure:x"}},
 	}, constants.EmitBoth)
-	modules, err := entrymodules.RenderGrouped(graph, nil, false)
+	modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apimeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -353,7 +354,7 @@ func (sess *Session) generateApiBundle(outDir string, sites []apimeta.Site) ([]d
 	files := map[string]string{}
 	var clientManifest *apimeta.Manifest
 	if !bundle.empty() {
-		renderDiags, renderErr := sess.renderApiBundle(bundle, files)
+		renderDiags, renderErr := sess.renderApiBundle(bundle, apiDir, files)
 		diags = append(diags, renderDiags...)
 		if renderErr != nil {
 			return diags, renderErr
@@ -408,7 +409,7 @@ func renderApiLaneModule() string {
 
 // renderApiBundle renders the bundle's module tree into files, in the materializeModules shape: the
 // demanded families as a SELF-CONTAINED client mirror under types/, one module per method, one per site.
-func (sess *Session) renderApiBundle(bundle *apiBundle, files map[string]string) ([]diagnostics.Diagnostic, error) {
+func (sess *Session) renderApiBundle(bundle *apiBundle, apiDir string, files map[string]string) ([]diagnostics.Diagnostic, error) {
 	// Stamped one site at a time: two methods can demand different families for the same type id, so a
 	// site is only ever its own, never looked up by id.
 	stamp := func(site *protocol.Site) {
@@ -435,12 +436,12 @@ func (sess *Session) renderApiBundle(bundle *apiBundle, files map[string]string)
 	pureFnEntries, _, _ := sess.extractProgramPureFns(nil)
 	pureFnGraph := purefunctions.CollectEntries(sess.userPureFnEntries(pureFnEntries), constants.EmitFunctions)
 	apiDump := protocol.Dump{RunTypes: sess.cache.Dump(), Sites: stamped}
-	typeModules, _, err := sess.collectEntryModules(apiDump, nil, renderOpts, pureFnGraph, nil)
+	typeModules, _, err := sess.collectEntryModules(apiDump, nil, renderOpts, pureFnGraph, importpath.OnDisk(filepath.Join(apiDir, typesSubdir), jsModuleExt), nil)
 	if err != nil {
 		return renderDiags, fmt.Errorf("bundled routes: %w", err)
 	}
 	for basename, source := range typeModules {
-		files[typesSubdir+"/"+basename] = relativizeModuleImports(basename, source, jsModuleExt)
+		files[typesSubdir+"/"+basename] = source
 	}
 	for _, id := range bundle.order {
 		basename := apimeta.MethodModuleBasename(id)

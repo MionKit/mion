@@ -1,7 +1,6 @@
 package resolver
 
 import (
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -31,31 +30,6 @@ var apiImportRE = regexp.MustCompile(
 var apiSideEffectImportRE = regexp.MustCompile(
 	`import '` + regexp.QuoteMeta(constants.ApiModulePrefix) + `([^']+)` + regexp.QuoteMeta(constants.EntryModuleSuffix) + `'`,
 )
-
-// typeSourceRE captures the absolute path in a pure fn signature's `from 'rtsrc:/<path>'`.
-var typeSourceRE = regexp.MustCompile(`from '` + regexp.QuoteMeta(constants.TypeSourcePrefix) + `([^']+)'`)
-
-// relativizeTypeSources makes rtsrc: imports module-relative; one it cannot relate stays absolute, which TS resolves too.
-func relativizeTypeSources(modulePath, source string) string {
-	return typeSourceRE.ReplaceAllStringFunc(source, func(match string) string {
-		target := typeSourceRE.FindStringSubmatch(match)[1]
-		rel, err := filepath.Rel(filepath.Dir(modulePath), filepath.FromSlash(target))
-		if err != nil {
-			return "from '" + target + "'"
-		}
-		return "from '" + ensureDotPrefix(filepath.ToSlash(rel)) + "'"
-	})
-}
-
-// relativizeModuleImports rewrites a generated module's rtmod: imports relative to that module, applied when
-// modules are materialized to disk so they resolve natively in any bundler. Both modules live under
-// <outDir>/types, so this is pure basename arithmetic, no outDir or filesystem access needed.
-func relativizeModuleImports(moduleBasename, source, ext string) string {
-	return virtualImportRE.ReplaceAllStringFunc(source, func(match string) string {
-		dep := virtualImportRE.FindStringSubmatch(match)[1]
-		return "from '" + relWithinTypes(moduleBasename, dep, ext) + "'"
-	})
-}
 
 // RelativizeUserImports is exported for the compile CLI ([pkg/compiler/batchcompile]), which relativizes
 // the EMITTED .js against its OUTPUT location, not the source location the plugin uses; rtmod: specifiers
@@ -120,11 +94,6 @@ func relUserToRpc(filePath, outDir, file string) string {
 		return ""
 	}
 	return ensureDotPrefix(filepath.ToSlash(rel))
-}
-
-// relWithinTypes is the specifier from one module to a sibling dep under the same types/ root.
-func relWithinTypes(fromBasename, depBasename, ext string) string {
-	return ensureDotPrefix(relPosix(path.Dir(fromBasename), depBasename)) + ext
 }
 
 // relUserToType is the specifier from a user file to <outDir>/types/<dep>.js, empty when filepath.Rel can't

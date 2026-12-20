@@ -1,6 +1,7 @@
 package purefunctions
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -67,10 +69,11 @@ export const f = registerPureFn((p: Params, q: ns.Q, l: Local, n: typeof limits)
 	}
 	aliasOf := map[string]string{}
 	for _, typeImport := range signature.Imports {
-		if !strings.HasPrefix(typeImport.Spec, constants.TypeSourcePrefix+"/") || typeImport.Alias != TypeAlias(typeImport.Spec+"#"+typeImport.Public) {
+		// The alias key is the virtual spelling, so the alias is the same wherever the module is written.
+		if typeImport.Target.Root != importpath.Source || typeImport.Alias != TypeAlias(constants.TypeSourcePrefix+typeImport.Target.Path+"#"+typeImport.Public) {
 			t.Errorf("import %+v", typeImport)
 		}
-		aliasOf[tspath.GetBaseFileName(typeImport.Spec)] = typeImport.Alias
+		aliasOf[tspath.GetBaseFileName(typeImport.Target.Path)] = typeImport.Alias
 	}
 	a, types := aliasOf["a.ts"], aliasOf["types.ts"]
 	want := "(p: " + a + ".Params, q: " + types + ".Q, l: " + a + ".Shared, n: typeof " + a + ".limits) => " + types + ".Q"
@@ -176,16 +179,27 @@ export const f = registerPureFnFactory(function () {
 	if typed.Key != both.Key || typed.Args[2] != jsquote.Single(entry.Code) || both.Args[2] != typed.Args[2] {
 		t.Errorf("key or code slot moved: %q / %q", typed.Args[2], both.Args[2])
 	}
-	modules, err := entrymodules.RenderGrouped(entrymodules.Graph{typed.Key: typed}, nil, true)
+	modules, err := entrymodules.RenderGrouped(entrymodules.Graph{typed.Key: typed}, nil, true, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}
 	module := modules[entrymodules.ModuleName(typed.Key, entrymodules.KindPureFn)]
 	typeImport := entry.Signature.Imports[0]
 	binding := entrymodules.PureFnBinding(entry.ID)
-	if !strings.Contains(module, "import type * as "+typeImport.Alias+" from '"+typeImport.Spec+"';\n") ||
+	if !strings.Contains(module, "import type * as "+typeImport.Alias+" from '"+constants.TypeSourcePrefix+typeImport.Target.Path+"';\n") ||
 		!strings.Contains(module, "export type "+binding+" = (value: string, params: "+typeImport.Alias+".Params) => boolean;\nexport const "+binding+": PureFnEntry={") {
 		t.Errorf("module:\n%s", module)
+	}
+	// On disk the same alias imports the source relative to the module's own directory.
+	rootDir := filepath.Join(filepath.Dir(typeImport.Target.Path), ".mion", "types")
+	onDisk, err := entrymodules.RenderGrouped(entrymodules.Graph{typed.Key: typed}, nil, true, importpath.OnDisk(rootDir, ".ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moduleName := entrymodules.ModuleName(typed.Key, entrymodules.KindPureFn)
+	rel, _ := filepath.Rel(filepath.Dir(filepath.Join(rootDir, moduleName)), typeImport.Target.Path)
+	if onDisk[moduleName] != strings.Replace(module, "'"+constants.TypeSourcePrefix+typeImport.Target.Path+"'", "'"+filepath.ToSlash(rel)+"'", 1) {
+		t.Errorf("on disk:\n%s\nvirtual:\n%s", onDisk[moduleName], module)
 	}
 }
 
@@ -242,7 +256,7 @@ func TestSignatureAlias_SharedSourceByPath(t *testing.T) {
 	reader := &signatureReader{ctx: newResolveCtx(nil, marker.Options{FS: prog.FS, Cwd: tspath.CombinePaths(prog.Cwd, "app")}, false), aliases: map[string]bool{}}
 	shared := tspath.CombinePaths(prog.Cwd, "shared/t.ts")
 	if alias, failure := reader.alias(nil, "T", shared, "T"); failure != nil || len(reader.imports) != 1 ||
-		reader.imports[0].Spec != constants.TypeSourcePrefix+shared || reader.imports[0].Alias != alias {
+		reader.imports[0].Target != importpath.SourceFile(shared) || reader.imports[0].Alias != alias {
 		t.Errorf("shared file: %q %+v %+v", alias, failure, reader.imports)
 	}
 	if _, failure := reader.alias(nil, "H", tspath.CombinePaths(prog.Cwd, "node_modules/@acme/x/hidden.ts"), "H"); failure == nil {

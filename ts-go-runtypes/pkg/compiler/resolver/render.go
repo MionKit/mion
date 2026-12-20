@@ -12,6 +12,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/requestbatch"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -344,14 +345,14 @@ func (sess *Session) renderPureFnArtifact(graph entrymodules.Graph, metrics *pro
 			}
 		}
 	}
-	modules, err := entrymodules.RenderGrouped(slice, nil, false)
+	// No artifact module holds a type source import (it renders untyped), so no root directory is needed.
+	modules, err := entrymodules.RenderGrouped(slice, nil, false, importpath.OnDisk("", jsModuleExt))
 	if err != nil {
 		return nil, err
 	}
 	files := map[string]string{constants.PureFnArtifactIndexFile: string(purefnindex.RenderArtifactIndex(ownPackage, ownRoot, own, overrides))}
 	for _, entry := range own {
-		basename := entrymodules.ModuleName(entry.Key(), entrymodules.KindPureFn)
-		files[purefnindex.ModulePath(entry.Key())] = relativizeModuleImports(basename, modules[basename], jsModuleExt)
+		files[purefnindex.ModulePath(entry.Key())] = modules[entrymodules.ModuleName(entry.Key(), entrymodules.KindPureFn)]
 	}
 	return files, nil
 }

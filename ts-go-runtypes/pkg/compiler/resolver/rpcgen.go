@@ -15,6 +15,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/requestbatch"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/routerinit"
@@ -141,13 +142,9 @@ func generateRpc(outDir string, collection rpcCollection, emitMode constants.Emi
 		}
 	}
 	graph.AddMissingStubs(missing)
-	rendered, err := entrymodules.RenderGrouped(graph, nil, emitMode.EmitsTypes())
+	files, err := entrymodules.RenderGrouped(graph, nil, emitMode.EmitsTypes(), importpath.OnDisk(rpcDir, moduleExt(emitMode)))
 	if err != nil {
 		return "", fmt.Errorf("batch transport: %w", err)
-	}
-	files := make(map[string]string, len(rendered)+1)
-	for basename, source := range rendered {
-		files[basename] = relativizeTypeSources(filepath.Join(rpcDir, filepath.FromSlash(basename)), relativizeModuleImports(basename, source, moduleExt(emitMode)))
 	}
 	files[batchesModuleBasename] = renderBatchesModule(collection.sites, collection.entries, moduleExt(emitMode))
 	if err := os.MkdirAll(rpcDir, 0o755); err != nil {

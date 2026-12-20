@@ -16,6 +16,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -65,7 +66,7 @@ func indexJSON(packageName string, rows ...ArtifactIndexRow) string {
 func moduleFor(entry purefunctions.Entry, mode constants.EmitMode) string {
 	graph := purefunctions.CollectEntries([]purefunctions.Entry{entry}, mode)
 	graph.AddMissingStubs(nil)
-	modules, err := entrymodules.RenderGrouped(graph, nil, false)
+	modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		panic(err)
 	}
@@ -612,7 +613,7 @@ func TestArtifact_EqualsSourceExtraction(t *testing.T) {
 	for _, mode := range []constants.EmitMode{constants.EmitCode, constants.EmitFunctions} {
 		graph := purefunctions.CollectEntries(raw, mode)
 		graph.AddMissingStubs(nil)
-		modules, err := entrymodules.RenderGrouped(graph, nil, false)
+		modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 		if err != nil {
 			t.Fatal(err)
 		}

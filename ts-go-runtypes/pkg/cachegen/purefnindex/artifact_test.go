@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -143,9 +144,9 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 	opts, root := purefunctions.TypeAlias("@acme/x/opts"), purefunctions.TypeAlias("@acme/x")
 	publicSig := "(a: " + opts + ".Opts, b: " + root + ".Mode, c: " + opts + ".Id) => string"
 	public := &entrymodules.TypedPureFn{Sig: "(a: T$a.Opts, b: T$b.Mode, c: T$c.Id) => string", PublicSig: publicSig, Imports: []entrymodules.TypeImport{
-		{Alias: "T$a", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x/opts"},
-		{Alias: "T$b", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x"},
-		{Alias: "T$c", Spec: "rtsrc:/abs/pkg/src/id.ts", Public: "@acme/x/opts"},
+		{Alias: "T$a", Target: importpath.SourceFile("/abs/pkg/src/opts.ts"), Public: "@acme/x/opts"},
+		{Alias: "T$b", Target: importpath.SourceFile("/abs/pkg/src/opts.ts"), Public: "@acme/x"},
+		{Alias: "T$c", Target: importpath.SourceFile("/abs/pkg/src/id.ts"), Public: "@acme/x/opts"},
 	}}
 	sig, imports := artifactSignature("@acme/x", public)
 	wantImports := []ArtifactTypeImport{{Alias: opts, Spec: "@acme/x/opts"}, {Alias: root, Spec: "@acme/x"}}
@@ -156,7 +157,7 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 		t.Fatal("a shipped row names a path")
 	}
 	row := ArtifactIndexRow{Sig: sig, TypeImports: imports}
-	if back := row.signature(); back == nil || back.Sig != sig || back.PublicSig != sig || back.Imports[0].Spec != "@acme/x/opts" || back.Imports[0].Public != "@acme/x/opts" {
+	if back := row.signature(); back == nil || back.Sig != sig || back.PublicSig != sig || back.Imports[0].Target != importpath.PackageSpec("@acme/x/opts") || back.Imports[0].Public != "@acme/x/opts" {
 		t.Fatalf("read back: %+v", back)
 	}
 	runTypes := &entrymodules.TypedPureFn{Sig: "(a: T$r.RunType) => string", PublicSig: "(a: T$r.RunType) => string", Imports: []entrymodules.TypeImport{{Alias: "T$r", Public: "@mionjs/run-types"}}}
@@ -164,9 +165,9 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 		t.Fatal("a run-types type must ship")
 	}
 	for name, imports := range map[string][]entrymodules.TypeImport{
-		"no public entry":    {{Alias: "T$y", Spec: "rtsrc:/abs/pkg/src/y.ts"}},
-		"another package":    {{Alias: "T$y", Spec: "@other/y", Public: "@other/y"}},
-		"a prefix lookalike": {{Alias: "T$y", Spec: "@acme/xy", Public: "@acme/xy"}},
+		"no public entry":    {{Alias: "T$y", Target: importpath.SourceFile("/abs/pkg/src/y.ts")}},
+		"another package":    {{Alias: "T$y", Target: importpath.PackageSpec("@other/y"), Public: "@other/y"}},
+		"a prefix lookalike": {{Alias: "T$y", Target: importpath.PackageSpec("@acme/xy"), Public: "@acme/xy"}},
 	} {
 		if sig, imports := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: "(a: T$y.Y) => string", Imports: imports}); sig != "" || imports != nil {
 			t.Errorf("%s must ship untyped: sig=%q imports=%+v", name, sig, imports)

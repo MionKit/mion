@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 )
 
 func renderOne(t *testing.T, graph Graph, key string) string {
 	t.Helper()
-	out, err := RenderGrouped(graph, nil, false)
+	out, err := RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -153,7 +154,7 @@ func TestRender_PureFnModuleNameEncoding(t *testing.T) {
 	graph := Graph{}
 	graph.Add(&Entry{Key: core, Kind: KindPureFn, Args: []string{"'" + core + "'", "'h1'"}})
 	graph.Add(&Entry{Key: weirdKey, Kind: KindPureFn, Args: []string{"'" + weirdKey + "'", "'h2'"}, Deps: []string{core}})
-	out, err := RenderGrouped(graph, nil, false)
+	out, err := RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
@@ -199,7 +200,7 @@ func TestAddMissingStubs_CoversUnresolvedDeps(t *testing.T) {
 	if entry := graph["rt::elsewhere"]; entry == nil || entry.Kind != KindMissing {
 		t.Fatalf("unresolved pure-fn dep should be stubbed")
 	}
-	if _, err := RenderGrouped(graph, nil, false); err != nil {
+	if _, err := RenderGrouped(graph, nil, false, importpath.VirtualModules); err != nil {
 		t.Fatalf("Render after stub pass: %v", err)
 	}
 }
@@ -212,12 +213,12 @@ func TestRender_Deterministic(t *testing.T) {
 		graph.Add(&Entry{Key: "r3", Kind: KindRunType, Args: []string{"'r3'", "5"}})
 		return graph
 	}
-	first, err := RenderGrouped(build(), nil, false)
+	first, err := RenderGrouped(build(), nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
 	for i := 0; i < 5; i++ {
-		again, err := RenderGrouped(build(), nil, false)
+		again, err := RenderGrouped(build(), nil, false, importpath.VirtualModules)
 		if err != nil {
 			t.Fatalf("Render: %v", err)
 		}
