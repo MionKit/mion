@@ -77,6 +77,34 @@ export const f = registerPureFn((p: Params, q: ns.Q, l: Local, n: typeof limits)
 	if signature.Sig != want {
 		t.Errorf("sig\n got %s\nwant %s", signature.Sig, want)
 	}
+	if signature.PublicSig != want {
+		t.Errorf("a type with no public entry keeps its alias in the public sig: got %s", signature.PublicSig)
+	}
+}
+
+// The published text is written with the signature: each type read through its public entry's alias, literal
+// text spelling an alias left as written.
+func TestSignatureOf_WritesThePublicSignature(t *testing.T) {
+	entry := signatureEntry(t, map[string]string{
+		"package.json": `{"name": "@acme/x", "exports": {".": "./types.ts"}}`,
+		"types.ts":     "export interface Opts { a: number }\nexport type A = 1;\nexport type B = 2;\nexport type Key = string;\nexport namespace Ns { export type Deep = 1 }\nexport const value = 1;",
+		"a.ts": "import type {Opts, A, B, Key, Ns} from './types.ts';\nimport {value} from './types.ts';\n" +
+			"export const f = registerPureFn((a: Opts, b: 'T$a.x', c: typeof value, d: Opts[], e: A | B, m: Map<Key, `T$a.${Key}`>, q: {'T$a.Opts': Opts}): Ns.Deep => 1);",
+	})
+	signature := entry.Signature
+	if signature == nil || len(signature.Imports) != 1 || signature.Imports[0].Public != "@acme/x" {
+		t.Fatalf("signature %+v", signature)
+	}
+	written := func(alias string) string {
+		return "(a: " + alias + ".Opts, b: 'T$a.x', c: typeof " + alias + ".value, d: " + alias + ".Opts[], e: " + alias + ".A | " + alias + ".B, m: Map<" +
+			alias + ".Key, `T$a.${" + alias + ".Key}`>, q: {'T$a.Opts': " + alias + ".Opts}) => " + alias + ".Ns.Deep"
+	}
+	if want := written(signature.Imports[0].Alias); signature.Sig != want {
+		t.Errorf("sig\n got %s\nwant %s", signature.Sig, want)
+	}
+	if want := written(TypeAlias("@acme/x")); signature.PublicSig != want {
+		t.Errorf("public sig\n got %s\nwant %s", signature.PublicSig, want)
+	}
 }
 
 // What the rule refuses, on registerPureFn and registerPureFnFactory alike.

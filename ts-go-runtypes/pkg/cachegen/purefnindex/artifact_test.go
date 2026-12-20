@@ -140,25 +140,26 @@ func TestRelativeToRoot_KeepsAPathOutsideTheRootAbsolute(t *testing.T) {
 
 func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 	// Two types of one source file reach two public entries; a third reaches the same entry as the first.
-	public := &entrymodules.TypedPureFn{Sig: "(a: T$a.Opts, b: T$b.Mode, c: T$c.Id) => string", Imports: []entrymodules.TypeImport{
+	opts, root := purefunctions.TypeAlias("@acme/x/opts"), purefunctions.TypeAlias("@acme/x")
+	publicSig := "(a: " + opts + ".Opts, b: " + root + ".Mode, c: " + opts + ".Id) => string"
+	public := &entrymodules.TypedPureFn{Sig: "(a: T$a.Opts, b: T$b.Mode, c: T$c.Id) => string", PublicSig: publicSig, Imports: []entrymodules.TypeImport{
 		{Alias: "T$a", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x/opts"},
 		{Alias: "T$b", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x"},
 		{Alias: "T$c", Spec: "rtsrc:/abs/pkg/src/id.ts", Public: "@acme/x/opts"},
 	}}
-	opts, root := purefunctions.TypeAlias("@acme/x/opts"), purefunctions.TypeAlias("@acme/x")
 	sig, imports := artifactSignature("@acme/x", public)
 	wantImports := []ArtifactTypeImport{{Alias: opts, Spec: "@acme/x/opts"}, {Alias: root, Spec: "@acme/x"}}
-	if want := "(a: " + opts + ".Opts, b: " + root + ".Mode, c: " + opts + ".Id) => string"; sig != want || !reflect.DeepEqual(imports, wantImports) {
+	if sig != publicSig || !reflect.DeepEqual(imports, wantImports) {
 		t.Fatalf("public signature: sig=%q imports=%+v", sig, imports)
 	}
 	if strings.Contains(sig, "/abs/") || strings.Contains(fmt.Sprint(imports), "/abs/") {
 		t.Fatal("a shipped row names a path")
 	}
 	row := ArtifactIndexRow{Sig: sig, TypeImports: imports}
-	if back := row.signature(); back == nil || back.Sig != sig || back.Imports[0].Spec != "@acme/x/opts" || back.Imports[0].Public != "@acme/x/opts" {
+	if back := row.signature(); back == nil || back.Sig != sig || back.PublicSig != sig || back.Imports[0].Spec != "@acme/x/opts" || back.Imports[0].Public != "@acme/x/opts" {
 		t.Fatalf("read back: %+v", back)
 	}
-	runTypes := &entrymodules.TypedPureFn{Sig: "(a: T$r.RunType) => string", Imports: []entrymodules.TypeImport{{Alias: "T$r", Public: "@mionjs/run-types"}}}
+	runTypes := &entrymodules.TypedPureFn{Sig: "(a: T$r.RunType) => string", PublicSig: "(a: T$r.RunType) => string", Imports: []entrymodules.TypeImport{{Alias: "T$r", Public: "@mionjs/run-types"}}}
 	if sig, _ := artifactSignature("@acme/x", runTypes); sig == "" {
 		t.Fatal("a run-types type must ship")
 	}
@@ -173,28 +174,5 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 	}
 	if (ArtifactIndexRow{}).signature() != nil {
 		t.Fatal("a row with no sig has no signature")
-	}
-}
-
-// The rename reads the parsed type: an alias is renamed wherever a type names it, a string literal spelling one is not.
-func TestArtifactSignature_RenamesAliasesOnTheType(t *testing.T) {
-	imports := []entrymodules.TypeImport{{Alias: "T$a", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x/opts"}}
-	opts := purefunctions.TypeAlias("@acme/x/opts")
-	cases := []struct{ sig, want string }{
-		{"(a: T$a.Opts, b: 'T$a.x') => string", "(a: " + opts + ".Opts, b: 'T$a.x') => string"},
-		{"(a: typeof T$a.value) => void", "(a: typeof " + opts + ".value) => void"},
-		{"(a: T$a.Opts[], b: T$a.A | T$a.B) => T$a.Ns.Deep", "(a: " + opts + ".Opts[], b: " + opts + ".A | " + opts + ".B) => " + opts + ".Ns.Deep"},
-		{"(a: Map<T$a.Key, `T$a.${T$a.Key}`>) => void", "(a: Map<" + opts + ".Key, `T$a.${" + opts + ".Key}`>) => void"},
-		{"(a: { 'T$a.Opts': T$a.Opts }) => void", "(a: { 'T$a.Opts': " + opts + ".Opts }) => void"},
-		{"(a: T$a.Opts => void", ""},
-	}
-	for _, testCase := range cases {
-		if sig, _ := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: testCase.sig, Imports: imports}); sig != testCase.want {
-			t.Errorf("%s:\n got %s\nwant %s", testCase.sig, sig, testCase.want)
-		}
-	}
-	// With no import there is nothing to rename: the signature ships as written, unparsed.
-	if sig, _ := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: "(a: string => void"}); sig != "(a: string => void" {
-		t.Errorf("no imports: got %q", sig)
 	}
 }

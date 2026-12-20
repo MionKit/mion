@@ -118,8 +118,10 @@ type Entry struct {
 // TypedPureFn becomes `export type <binding> = Sig` beside the entry, the type a typed caller fetches it with.
 type TypedPureFn struct {
 	// Sig is the type of the fn the factory returns, as written, each named type read through its Imports alias.
-	Sig     string
-	Imports []TypeImport
+	Sig string
+	// PublicSig is Sig with each type read through its Public entry's alias, the text a published artifact ships.
+	PublicSig string
+	Imports   []TypeImport
 }
 
 // TypeImport is `import type * as <Alias> from '<Spec>'`: the module declaring a type Sig names.
