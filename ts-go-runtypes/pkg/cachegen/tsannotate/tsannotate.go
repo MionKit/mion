@@ -150,7 +150,7 @@ func parameterInsertions(text string, node *ast.Node, typed bool) []insertion {
 	if param.Initializer != nil || param.DotDotDotToken != nil || ast.IsBindingPattern(name) || node.Parent.Kind == ast.KindSetAccessor {
 		annotation = ": any"
 	}
-	if isBareArrowParameter(text, node) {
+	if IsBareArrowParameter(node) {
 		return append([]insertion{{at: scanner.SkipTrivia(text, node.Pos()), text: "("}}, append(out, insertion{at: name.End(), text: annotation + ")"})...)
 	}
 	return append(out, insertion{at: name.End(), text: annotation})
@@ -209,18 +209,18 @@ func reads(body *ast.Node, name string) bool {
 	return used
 }
 
-// isBareArrowParameter reports `x => …`, an arrow whose one parameter opens it, after an optional `async`.
-func isBareArrowParameter(text string, node *ast.Node) bool {
-	arrow := node.Parent
+// IsBareArrowParameter reports `x => …`: the parameter starts where the arrow's head does, after its `async` if any.
+// A parenthesised one starts after its `(`; the printer's own simple arrow head test reads the same positions.
+func IsBareArrowParameter(param *ast.Node) bool {
+	arrow := param.Parent
 	if arrow == nil || arrow.Kind != ast.KindArrowFunction {
 		return false
 	}
-	start := scanner.SkipTrivia(text, node.Pos())
-	arrowStart := scanner.SkipTrivia(text, arrow.Pos())
-	if strings.HasPrefix(text[arrowStart:], "async") && arrowStart+len("async") < start {
-		arrowStart = scanner.SkipTrivia(text, arrowStart+len("async"))
+	headStart := arrow.Pos()
+	if modifiers := arrow.Modifiers(); modifiers != nil && len(modifiers.Nodes) > 0 {
+		headStart = modifiers.End()
 	}
-	return arrowStart == start
+	return param.Pos() == headStart
 }
 
 // variableAnnotation returns "" or the annotation for a declaration TypeScript types too narrowly or as implicit any.

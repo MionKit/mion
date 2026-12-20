@@ -51,6 +51,25 @@ func TestFunction(t *testing.T) {
 	}
 }
 
+// A bare parameter is told by its position, never by text: a `(` in a comment does not count.
+func TestFunction_BareArrowParameter(t *testing.T) {
+	cases := []struct{ code, want string }{
+		{"x => x", "(x?: any) => x"},
+		{"async x => x", "async (x?: any) => x"},
+		{"(x) => x", "(x?: any) => x"},
+		{"async (x) => x", "async (x?: any) => x"},
+		{"( /*c*/ x /*)*/ ) => x", "( /*c*/ x?: any /*)*/ ) => x"},
+		{"/*c*/ x => x", "/*c*/ (x?: any) => x"},
+		{"async/*c*/x=>x", "async/*c*/(x?: any)=>x"},
+		{"/*(*/ async x => x", "/*(*/ async (x?: any) => x"},
+	}
+	for _, c := range cases {
+		if got, want := Function("function(){return "+c.code+"}"), "function(){return "+c.want+"}"; got != want {
+			t.Errorf("%s:\n got %s\nwant %s", c.code, got, want)
+		}
+	}
+}
+
 // An emitted catch body narrows its binding (`e instanceof TypeError`), so scriptc keeps it on the static tier.
 func TestEmittedFunction_CatchBindingStaysUnknown(t *testing.T) {
 	code := "function g(utl){let x; try {} catch (e) {if (!(e instanceof TypeError)) throw e;} return [x, utl]}"
