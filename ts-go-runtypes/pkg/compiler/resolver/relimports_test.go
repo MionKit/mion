@@ -3,7 +3,6 @@ package resolver
 import (
 	"strings"
 	"testing"
-
 )
 
 // TestEnsureDotPrefix pins that a dot-FOLDER target is still a bare specifier

@@ -2,6 +2,7 @@ package purefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"strings"
 	"testing"
 )
@@ -38,8 +39,8 @@ export const foo = registerPureFnFactory(function (utl) {
 	if want := entrymodules.BindingName(moduleName); reps[0].Text != want {
 		t.Errorf("expected the entry-module binding %q, got %q", want, reps[0].Text)
 	}
-	if want := "rtmod:/" + moduleName + ".js"; reps[0].ImportFrom != want {
-		t.Errorf("expected the virtual specifier %q, got %q", want, reps[0].ImportFrom)
+	if want := importpath.Module(moduleName); reps[0].ImportFrom != want {
+		t.Errorf("expected the entry module %+v, got %+v", want, reps[0].ImportFrom)
 	}
 	if reps[0].Start != entry.FactoryArgStart || reps[0].End != entry.FactoryArgEnd {
 		t.Errorf("replacement bounds %d..%d don't match entry %d..%d",

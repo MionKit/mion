@@ -293,28 +293,17 @@ func (sess *Session) routerInitFiles() []string {
 }
 
 // routerInitReplacements appends the batch import to each router-init module when the program holds
-// a batch: one point insertion at end of file, so no existing line moves. Under TransformRelative the
-// specifier is already relative to the file; otherwise the virtual `rtrpc:/` form goes out for the
-// compile lane's emit-time relativizer.
+// a batch: one point insertion at end of file, so no existing line moves.
 func (sess *Session) routerInitReplacements(files []string) []protocol.Replacement {
 	sites := sess.routerInitSites(files)
 	if len(sites) == 0 || !sess.hasBatches() {
 		return nil
 	}
-	outDir := ""
-	if sess.opts.TransformRelative {
-		outDir = sess.resolveOutDir()
-	}
+	batches := importpath.RpcFile(batchesModuleBasename + moduleExt(sess.opts.EmitMode))
 	out := make([]protocol.Replacement, 0, len(sites))
 	for _, site := range sites {
-		batchesFile := batchesModuleBasename + moduleExt(sess.opts.EmitMode)
-		specifier := constants.RpcModulePrefix + batchesFile
-		if outDir != "" {
-			if rel := relUserToRpc(site.FilePath, outDir, batchesFile); rel != "" {
-				specifier = rel
-			}
-		}
-		out = append(out, protocol.Replacement{File: site.FilePath, Start: site.End, End: site.End, Text: "\nimport '" + specifier + "';\n"})
+		specifier := jsquote.Single(sess.fileSpeller(site.FilePath)(batches))
+		out = append(out, protocol.Replacement{File: site.FilePath, Start: site.End, End: site.End, Text: "\nimport " + specifier + ";\n"})
 	}
 	return out
 }

@@ -64,7 +64,7 @@ var idSpliceRE = regexp.MustCompile(`'[^']*:[^']+'`)
 // whose text is a quoted id (no ImportFrom, unlike the factory-arg rewrite).
 func idInsertionReplacement(reps []protocol.Replacement) (protocol.Replacement, bool) {
 	for _, rep := range reps {
-		if rep.ImportFrom == "" && rep.Start == rep.End && idSpliceRE.MatchString(rep.Text) {
+		if rep.ImportFrom.IsZero() && rep.Start == rep.End && idSpliceRE.MatchString(rep.Text) {
 			return rep, true
 		}
 	}
@@ -162,7 +162,7 @@ export const double = registerPureFn((n: number): number => n * 2);
 	}
 	idReps, factoryReps := 0, 0
 	for _, rep := range resp.Replacements {
-		if rep.ImportFrom != "" {
+		if !rep.ImportFrom.IsZero() {
 			factoryReps++
 		} else if rep.Start == rep.End && idSpliceRE.MatchString(rep.Text) {
 			idReps++

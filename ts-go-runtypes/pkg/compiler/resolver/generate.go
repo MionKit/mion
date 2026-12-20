@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
@@ -295,6 +296,19 @@ func (sess *Session) absPath(p string) string {
 		return p
 	}
 	return filepath.Join(sess.workingDir(), p)
+}
+
+// fileSpeller spells the imports mion adds to a developer's file: relative to the file under TransformRelative,
+// whose rewrite the bundler loads in its place, else virtual.
+func (sess *Session) fileSpeller(file string) importpath.Speller {
+	if !sess.opts.TransformRelative {
+		return importpath.Virtual
+	}
+	genDir := sess.resolveOutDir()
+	if genDir == "" {
+		return importpath.Virtual
+	}
+	return importpath.AtFile(sess.absPath(file), genDir, moduleExt(sess.opts.EmitMode))
 }
 
 // outputDirName is the default <srcDir>/.mion/: `include` globs skip dot-dirs, so the cache stays out of the program.

@@ -12,7 +12,7 @@
 // itself from a real type-check scan, so it cannot accept the SYNTHETIC sites the
 // fixtures pin (fabricated typeIds, multi-fn binding arrays, hand-authored pure-fn
 // replacements). Those synthetic inputs feed the lower-level entry point
-// sourcerewrite.Apply(file, source, prologueEnd, sites, replacements) directly — the same
+// sourcerewrite.Apply(file, source, prologueEnd, sites, replacements, spell) directly — the same
 // function the tests exercise — so this generator calls Apply directly. No binary,
 // no JS, no type-checking.
 //
@@ -42,6 +42,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
@@ -121,7 +122,7 @@ var primaryCases = []fixtureCase{
 	// 5. pure-fn Replacement — start<end span edit with importFrom.
 	{"pure_fn_replace", "a.ts", "export const foo = registerPureFnFactory(() => 1);\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
 		start := byteIndexOf(code, "() => 1", 0)
-		return nil, []protocol.Replacement{{File: "a.ts", Start: start, End: start + len("() => 1"), Text: "__rt_pf$2F$40acme$2Fapp$2Fa$2Ffoo", ImportFrom: "rtmod:/pf/@acme/app/a/foo.js"}}
+		return nil, []protocol.Replacement{{File: "a.ts", Start: start, End: start + len("() => 1"), Text: "__rt_pf$2F$40acme$2Fapp$2Fa$2Ffoo", ImportFrom: importpath.Module("pf/@acme/app/a/foo")}}
 	}},
 	// 6. zero-width Replacement — start==end (appendLeft of text, no importFrom).
 	{"zero_width_replace", "a.ts", "const x = marker(1, 2);\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
@@ -155,7 +156,7 @@ var primaryCases = []fixtureCase{
 		start := byteIndexOf(code, "() => 1", 0)
 		s := site(byteIndexOf(code, ")", strings.Index(code, "createValidateFn<Baz>")), "Baz6666")
 		s.FnId = "val"
-		reps := []protocol.Replacement{{File: "a.ts", Start: start, End: start + len("() => 1"), Text: "__rt_pf$2F$40acme$2Fapp$2Fa$2Ffoo", ImportFrom: "rtmod:/pf/@acme/app/a/foo.js"}}
+		reps := []protocol.Replacement{{File: "a.ts", Start: start, End: start + len("() => 1"), Text: "__rt_pf$2F$40acme$2Fapp$2Fa$2Ffoo", ImportFrom: importpath.Module("pf/@acme/app/a/foo")}}
 		return []protocol.Site{s}, reps
 	}},
 	// 12. padding — paramIndex 2 with argsCount 0 → one `undefined` placeholder.
@@ -198,7 +199,7 @@ var extraCases = []fixtureCase{
 	{"replace_over_multibyte", "a.ts", "export const f = registerPureFnFactory((x) => x /* — */);\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
 		const inner = "(x) => x /* — */"
 		start := byteIndexOf(code, inner, 0)
-		return nil, []protocol.Replacement{{File: "a.ts", Start: start, End: start + len(inner), Text: "__rt_pf$2F$40acme$2Fapp$2Fa$2Ff", ImportFrom: "rtmod:/pf/@acme/app/a/f.js"}}
+		return nil, []protocol.Replacement{{File: "a.ts", Start: start, End: start + len(inner), Text: "__rt_pf$2F$40acme$2Fapp$2Fa$2Ff", ImportFrom: importpath.Module("pf/@acme/app/a/f")}}
 	}},
 	// paramIndex 3, argsCount 1 → two `undefined` pads + leading comma.
 	{"big_padding", "a.ts", "const v = createGetValidationErrorsFn<T>(opts);\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
@@ -233,8 +234,8 @@ var extraCases = []fixtureCase{
 		s1 := byteIndexOf(code, "AAA", 0)
 		s2 := byteIndexOf(code, "BBB", 0)
 		return nil, []protocol.Replacement{
-			{File: "a.ts", Start: s1, End: s1 + 3, Text: "__rt_shared_a", ImportFrom: "rtmod:/shared.js"},
-			{File: "a.ts", Start: s2, End: s2 + 3, Text: "__rt_shared_b", ImportFrom: "rtmod:/shared.js"},
+			{File: "a.ts", Start: s1, End: s1 + 3, Text: "__rt_shared_a", ImportFrom: importpath.Module("shared")},
+			{File: "a.ts", Start: s2, End: s2 + 3, Text: "__rt_shared_b", ImportFrom: importpath.Module("shared")},
 		}
 	}},
 	// Site at end-of-file with NO trailing newline.
@@ -257,7 +258,7 @@ func buildFixture(name string, gc fixtureCase) fixture {
 	if replacements == nil {
 		replacements = []protocol.Replacement{}
 	}
-	code, sourceMap := sourcerewrite.Apply(gc.file, gc.code, 0, sites, replacements)
+	code, sourceMap := sourcerewrite.Apply(gc.file, gc.code, 0, sites, replacements, importpath.Virtual)
 	return fixture{
 		Name:         name,
 		File:         gc.file,

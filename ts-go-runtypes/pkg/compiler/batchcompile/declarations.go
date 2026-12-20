@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/compiler"
 	"github.com/microsoft/typescript-go/shim/core"
 	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -35,7 +36,7 @@ func emitDeclarationFiles(cwd, tsconfigPath string, original *program.Program, o
 		if sourceFile == nil {
 			continue
 		}
-		text, sourceMap := sourcerewrite.Apply(abs, sourceFile.Text(), sourcerewrite.PrologueEnd(sourceFile), nil, fileSplices)
+		text, sourceMap := sourcerewrite.Apply(abs, sourceFile.Text(), sourcerewrite.PrologueEnd(sourceFile), nil, fileSplices, importpath.Virtual)
 		overlay[abs] = text
 		if sourceMap != nil {
 			mapByAbs[abs] = sourceMap

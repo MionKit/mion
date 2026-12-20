@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -127,10 +128,10 @@ func Replacements(entries []Entry, bundled bool) []protocol.Replacement {
 			Start:      entry.FactoryArgStart,
 			End:        entry.FactoryArgEnd,
 			Text:       entrymodules.BindingName(basename),
-			ImportFrom: entrymodules.ImportSpecifier(basename),
+			ImportFrom: importpath.Module(basename),
 		}
 		if bundled {
-			replacement.ImportFrom = entrymodules.ImportSpecifier(constants.PureFnModuleDir)
+			replacement.ImportFrom = importpath.Module(constants.PureFnModuleDir)
 		}
 		out = append(out, replacement)
 		// A point insertion at the call's closing `)`. No ImportFrom: the injected value is

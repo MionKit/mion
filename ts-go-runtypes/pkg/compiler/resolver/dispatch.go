@@ -914,10 +914,6 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 	addedRunTypes := len(sess.cache.Added(before)) > 0
 	// Program text is authoritative: Site.Pos offsets index those bytes.
 	transformed := make(map[string]protocol.TransformResult, len(request.Files))
-	transformOutDir := ""
-	if sess.opts.TransformRelative {
-		transformOutDir = sess.resolveOutDir()
-	}
 	for _, file := range request.Files {
 		sourceFile, sourceErr := sess.sourceFile(file)
 		if sourceErr != nil {
@@ -938,13 +934,10 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 		}
 		source := sourceFile.Text()
 		prologueEnd := sourcerewrite.PrologueEnd(sourceFile)
+		spell := sess.fileSpeller(file)
 		if request.EmitEdits {
 			// ComputeEdits and JS EditBuffer must reproduce Apply byte for byte; SourceHash detects upstream source edits.
-			importBlock, importAt, edits := sourcerewrite.ComputeEdits(source, prologueEnd, fileSites, fileReplacements)
-			if importBlock != "" && transformOutDir != "" {
-				// Only the injected block has rtmod: specifiers; relativizing it matches go-mode output.
-				importBlock = relativizeUserImports(sess.absPath(file), transformOutDir, importBlock, moduleExt(sess.opts.EmitMode))
-			}
+			importBlock, importAt, edits := sourcerewrite.ComputeEdits(source, prologueEnd, fileSites, fileReplacements, spell)
 			transformed[file] = protocol.TransformResult{
 				ImportBlock: importBlock,
 				ImportAt:    importAt,
@@ -954,11 +947,7 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 			}
 			continue
 		}
-		code, sourceMap := sourcerewrite.Apply(file, source, prologueEnd, fileSites, fileReplacements)
-		if transformOutDir != "" {
-			// Absolute bases keep filepath.Rel valid; the injected block stays one line to preserve the source map.
-			code = relativizeUserImports(sess.absPath(file), transformOutDir, code, moduleExt(sess.opts.EmitMode))
-		}
+		code, sourceMap := sourcerewrite.Apply(file, source, prologueEnd, fileSites, fileReplacements, spell)
 		if sess.opts.OmitSourcesContent && sourceMap != nil {
 			// The bundler supplies source content; nil slots must remain aligned with Sources.
 			sourceMap.SourcesContent = make([]*string, len(sourceMap.Sources))

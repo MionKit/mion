@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -48,7 +50,7 @@ func TestApply_Fixtures(t *testing.T) {
 				t.Fatalf("unmarshal %s: %v", path, err)
 			}
 
-			gotCode, gotMap := Apply(tc.File, tc.Code, 0, tc.Sites, tc.Replacements)
+			gotCode, gotMap := Apply(tc.File, tc.Code, 0, tc.Sites, tc.Replacements, importpath.Virtual)
 
 			if gotCode != tc.ExpectedCode {
 				t.Errorf("code mismatch\n got: %q\nwant: %q", gotCode, tc.ExpectedCode)
@@ -123,4 +125,43 @@ func ptrStringSlicesEqual(a, b []*string) bool {
 func dumpPtrSlice(s []*string) string {
 	out, _ := json.Marshal(s)
 	return string(out)
+}
+
+// TestApply_SpelledBlockKeepsVirtualOrder pins that the import block is sorted by the virtual spelling, so a
+// file's import order does not depend on where the file or the gen dir sit on disk.
+func TestApply_SpelledBlockKeepsVirtualOrder(t *testing.T) {
+	const file = "/app/src/a.ts"
+	code := "export const x = [A, B, C, D, E];\n"
+	targets := []struct {
+		name   string
+		target importpath.Target
+	}{
+		{"A", importpath.Module("pf/@acme/app/a")},
+		{"B", importpath.ApiModule("lane")},
+		{"C", importpath.Module("entry")},
+		{"D", importpath.Module("pf")},
+		// Spelled "../../lib/shared.ts", this one would sort first by spelling but sorts last by virtual path.
+		{"E", importpath.SourceFile("/lib/shared.ts")},
+	}
+	var replacements []protocol.Replacement
+	for _, entry := range targets {
+		start := strings.Index(code, entry.name)
+		replacements = append(replacements, protocol.Replacement{
+			File: file, Start: start, End: start + 1, Text: entry.name, ImportFrom: entry.target,
+		})
+	}
+	order := func(spell importpath.Speller) []string {
+		out, _ := Apply(file, code, 0, nil, replacements, spell)
+		var names []string
+		block := out[:strings.Index(out, "export")]
+		for _, statement := range strings.Split(block, "import {")[1:] {
+			names = append(names, statement[:strings.Index(statement, "}")])
+		}
+		return names
+	}
+	virtual := order(importpath.Virtual)
+	onDisk := order(importpath.AtFile(file, "/app/.mion", ".js"))
+	if len(virtual) != len(targets) || strings.Join(virtual, ",") != strings.Join(onDisk, ",") {
+		t.Fatalf("spelled order %v differs from virtual order %v", onDisk, virtual)
+	}
 }

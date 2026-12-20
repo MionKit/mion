@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -364,10 +365,10 @@ type Replacement struct {
 	Start int    `json:"start"`
 	End   int    `json:"end"`
 	Text  string `json:"text"`
-	// ImportFrom, when non-empty, is the module specifier the host must import for the substituted expression to
-	// resolve (`rtmod:/pf/rt/foo.js`). Text IS the export name, so the host imports `{<Text>}` directly.
-	// Empty for plain text substitutions.
-	ImportFrom string `json:"importFrom,omitempty"`
+	// ImportFrom, when set, is the module the host must import for the substituted expression to resolve
+	// (`{"root": "types", "path": "pf/rt/foo"}`). Text IS the export name, so the host imports `{<Text>}` directly.
+	// Zero for plain text substitutions.
+	ImportFrom importpath.Target `json:"importFrom,omitzero"`
 	// ImportBinding, when non-empty, is the export name to import when Text is not that name: a trailing-slot
 	// splice whose Text carries `undefined` padding and a leading comma before the binding (the bundled-API
 	// lane). Empty means Text IS the binding, as above.

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -100,7 +101,7 @@ func assertRegisteredDecoder(t *testing.T, resp protocol.Response) {
 	assertContains(t, familyModule(t, resp, "rjs"), ".des(", "import {__rtcs_")
 	var rewritten bool
 	for _, replacement := range resp.Replacements {
-		if strings.HasPrefix(replacement.Text, "__rtcsReg_") && strings.HasPrefix(replacement.ImportFrom, "rtmod:/h/") {
+		if strings.HasPrefix(replacement.Text, "__rtcsReg_") && replacement.ImportFrom.Root == importpath.Types && strings.HasPrefix(replacement.ImportFrom.Path, "h/") {
 			rewritten = true
 		}
 	}

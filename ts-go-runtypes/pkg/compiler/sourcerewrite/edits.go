@@ -8,16 +8,17 @@ import (
 	"hash/fnv"
 	"unicode/utf16"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// ComputeEdits returns Apply's rewrite as edits. importBlock goes in at importAt (UTF-16) before every other edit,
-// still carrying rtmod: specifiers the caller relativizes for files-mode. ("", 0, nil) where Apply short-circuits.
-func ComputeEdits(source string, prologueEnd int, sites []protocol.Site, replacements []protocol.Replacement) (string, int, []protocol.Edit) {
+// ComputeEdits returns Apply's rewrite as edits. importBlock goes in at importAt (UTF-16) before every other edit.
+// ("", 0, nil) where Apply short-circuits.
+func ComputeEdits(source string, prologueEnd int, sites []protocol.Site, replacements []protocol.Replacement, spell importpath.Speller) (string, int, []protocol.Edit) {
 	if len(sites) == 0 && len(replacements) == 0 {
 		return "", 0, nil
 	}
-	importByte, importBlock := placeImportBlock(source, prologueEnd, buildImportBlock(sites, replacements))
+	importByte, importBlock := placeImportBlock(source, prologueEnd, buildImportBlock(sites, replacements, spell))
 
 	units := utf16.Encode([]rune(source))
 	byteOffsets := make([]int, 0, len(sites)+2*len(replacements)+1)

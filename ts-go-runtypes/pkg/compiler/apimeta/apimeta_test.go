@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -276,7 +277,7 @@ export const a = routes.users.getById(1).call();
 		t.Fatalf("expected one site replacement and nothing else, got %+v", reps)
 	}
 	site := reps[0]
-	if site.ImportFrom != "rtapi:/s/users/getById.js" || site.Text != "undefined, __rt_s$2Fusers$2FgetById" || site.ImportBinding != "__rt_s$2Fusers$2FgetById" {
+	if site.ImportFrom != importpath.ApiModule("s/users/getById") || site.Text != "undefined, __rt_s$2Fusers$2FgetById" || site.ImportBinding != "__rt_s$2Fusers$2FgetById" {
 		t.Errorf("site replacement %+v", site)
 	}
 	// a written setup argument gets the separator, a trailing comma none

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	_ "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/all"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -239,9 +240,8 @@ export const doubler = registerPureFnFactory(function (utl) {
 		t.Fatalf("expected a pure-fn replacement")
 	}
 	rep := resp.Replacements[0]
-	pfSpecifier := constants.EntryModulePrefix + constants.PureFnModuleDir + constants.EntryModuleSuffix
-	if rep.ImportFrom != pfSpecifier {
-		t.Fatalf("replacement ImportFrom = %q, want %q", rep.ImportFrom, pfSpecifier)
+	if pf := importpath.Module(constants.PureFnModuleDir); rep.ImportFrom != pf {
+		t.Fatalf("replacement ImportFrom = %+v, want %+v", rep.ImportFrom, pf)
 	}
 	pfBundle, ok := resp.EntryModules[constants.PureFnModuleDir]
 	if !ok {

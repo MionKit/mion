@@ -267,3 +267,30 @@ export const isThing = createValidateFn<Thing>();
 		t.Fatalf("expected a relative ./.mion/types/ import:\n%s", out)
 	}
 }
+
+// TestTransform_DeveloperTextKeepsFakePath pins that only the line mion adds is spelled: a developer's own string
+// spelling a virtual path comes out as written, and the 'edits' block is the block 'go' mode puts in the file.
+func TestTransform_DeveloperTextKeepsFakePath(t *testing.T) {
+	const note = `export const note = "import {x} from 'rtmod:/x.js'";`
+	const src = `import {createValidateFn} from '@mionjs/run-types';
+interface Thing { id: string }
+export const isThing = createValidateFn<Thing>();
+` + note + "\n"
+	r := setupGen(t, map[string]string{"a.ts": src}, ".mion")
+	goMode := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"a.ts"}})
+	if goMode.Error != "" {
+		t.Fatalf("transform: %s", goMode.Error)
+	}
+	code := goMode.Transformed["a.ts"].Code
+	if !strings.Contains(code, note) {
+		t.Fatalf("the developer's string was rewritten:\n%s", code)
+	}
+	edits := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"a.ts"}, EmitEdits: true})
+	if edits.Error != "" {
+		t.Fatalf("edits transform: %s", edits.Error)
+	}
+	block := edits.Transformed["a.ts"].ImportBlock
+	if !strings.Contains(block, "from './.mion/types/") || !strings.HasPrefix(code, block) {
+		t.Fatalf("edits block %q is not the go-mode block:\n%s", block, code)
+	}
+}

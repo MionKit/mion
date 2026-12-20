@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -18,8 +18,7 @@ func MethodBinding(id string) string {
 	return entrymodules.BindingName(MethodModuleBasename(id))
 }
 
-// Replacements turns the sites into point insertions. ImportFrom names the site module under the `rtapi:/`
-// scheme, which the relativizers that place `rtmod:/` imports turn into a path under <outDir>/api, and
+// Replacements turns the sites into point insertions. ImportFrom names the site module under <outDir>/api, and
 // ImportBinding names the export, since the spliced Text also carries the padding and the comma.
 func Replacements(sites []Site) []protocol.Replacement {
 	out := make([]protocol.Replacement, 0, len(sites))
@@ -33,7 +32,7 @@ func Replacements(sites []Site) []protocol.Replacement {
 			Start:         site.InjectPos,
 			End:           site.InjectPos,
 			Text:          site.spliceText(binding),
-			ImportFrom:    constants.ApiModulePrefix + site.ModuleBasename() + constants.EntryModuleSuffix,
+			ImportFrom:    importpath.ApiModule(site.ModuleBasename()),
 			ImportBinding: binding,
 		})
 	}

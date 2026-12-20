@@ -94,7 +94,10 @@
         "start": 39,
         "end": 57,
         "text": "__rt_pf$2F$40acme$2Fapp$2Fa$2Ff",
-        "importFrom": "rtmod:/pf/@acme/app/a/f.js"
+        "importFrom": {
+          "root": "types",
+          "path": "pf/@acme/app/a/f"
+        }
       }
     ],
     "expectedCode": "import {__rt_pf$2F$40acme$2Fapp$2Fa$2Ff} from 'rtmod:/pf/@acme/app/a/f.js';\nexport const f = registerPureFnFactory(__rt_pf$2F$40acme$2Fapp$2Fa$2Ff);\n",
@@ -215,14 +218,20 @@
         "start": 10,
         "end": 13,
         "text": "__rt_shared_a",
-        "importFrom": "rtmod:/shared.js"
+        "importFrom": {
+          "root": "types",
+          "path": "shared"
+        }
       },
       {
         "file": "a.ts",
         "start": 26,
         "end": 29,
         "text": "__rt_shared_b",
-        "importFrom": "rtmod:/shared.js"
+        "importFrom": {
+          "root": "types",
+          "path": "shared"
+        }
       }
     ],
     "expectedCode": "import {__rt_shared_a, __rt_shared_b} from 'rtmod:/shared.js';\nregA('x', __rt_shared_a); regB('y', __rt_shared_b);\n",

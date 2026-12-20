@@ -23,6 +23,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -67,21 +68,11 @@ func (sess *Session) apiLaneImports(files []string) []protocol.Replacement {
 	if len(sites) == 0 {
 		return nil
 	}
-	// Same two roads as the batch transport's import: under TransformRelative the rewritten file IS the
-	// output, so the path is computed here; otherwise `rtapi:/` goes out for the emit-side relativizer.
-	outDir := ""
-	if sess.opts.TransformRelative {
-		outDir = sess.resolveOutDir()
-	}
+	lane := importpath.ApiModule(constants.ApiLaneFile)
 	out := make([]protocol.Replacement, 0, len(sites))
 	for _, site := range sites {
-		specifier := constants.ApiModulePrefix + constants.ApiLaneFile + constants.EntryModuleSuffix
-		if outDir != "" {
-			if rel := relUserToApi(site.FilePath, outDir, constants.ApiLaneFile); rel != "" {
-				specifier = rel
-			}
-		}
-		out = append(out, protocol.Replacement{File: site.FilePath, Start: site.End, End: site.End, Text: "\nimport '" + specifier + "';\n"})
+		specifier := jsquote.Single(sess.fileSpeller(site.FilePath)(lane))
+		out = append(out, protocol.Replacement{File: site.FilePath, Start: site.End, End: site.End, Text: "\nimport " + specifier + ";\n"})
 	}
 	return out
 }
