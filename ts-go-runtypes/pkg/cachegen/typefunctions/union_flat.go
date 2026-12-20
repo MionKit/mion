@@ -454,7 +454,7 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		return "if (Array.isArray(" + accessor + ") && " + accessor + ".length === 2 && typeof " + accessor + "[0] === 'number') {" +
 			"const " + subDecVar + " = " + accessor + "[0]; " + accessor + " = " + accessor + "[1];" +
-			strings.Join(tagged, " else ") + unionDecodeThrow(subDecVar) + "}" + unionDecodeThrow(accessor), true
+			strings.Join(tagged, " else ") + unionDecodeThrow(subDecVar) + "}" + unionDecodeThrow(accessor+beforeUnwrap+subDecVar), true
 	}
 	useDisc := discAccessor != "" && mp.hasDiscDispatch()
 	var bare []string

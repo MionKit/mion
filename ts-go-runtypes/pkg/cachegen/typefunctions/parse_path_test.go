@@ -192,3 +192,28 @@ func TestParsePaths_RestoreDepCallsPrefixThePath(t *testing.T) {
 		}
 	}
 }
+
+// TestParsePaths_SubWrapNotAPairNamesTheProperty: the merged-prop restore's throw for a value that is no
+// `[subIdx, value]` pair runs before any unwrap, so its path is the prop, not the pair's value slot.
+func TestParsePaths_SubWrapNotAPairNamesTheProperty(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, TypeName: "Date"},
+		{ID: "big", Kind: reflection.KindBigInt},
+		{ID: "pDate", Kind: reflection.KindPropertySignature, Name: "data", IsSafeName: true, Child: makeRef("date")},
+		{ID: "pBig", Kind: reflection.KindPropertySignature, Name: "data", IsSafeName: true, Child: makeRef("big")},
+		{ID: "withDate", Kind: reflection.KindObjectLiteral, TypeName: "WithDate", Children: []*reflection.RunType{makeRef("pDate")}},
+		{ID: "withBig", Kind: reflection.KindObjectLiteral, TypeName: "WithBig", Children: []*reflection.RunType{makeRef("pBig")}},
+		{ID: "root", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("withDate"), makeRef("withBig")}},
+	}
+	cases := []struct{ family, want, wrong string }{
+		{"restoreFromJsonMutate", "utl.invalid('union','$.data',", "'$.data[1]',"},
+		{"restoreFromJsonClone", "utl.invalid('union','$.data',", "'$.data[1]',"},
+		{"compactFromJson", "utl.invalid('union','$[0]',", "'$[0][1]',"},
+	}
+	for _, tc := range cases {
+		rendered := joinEntries(t, FamilyByKey(tc.family).Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitBoth}, []ExtraRoot{{ID: "root"}}))
+		if !strings.Contains(rendered, tc.want) || strings.Contains(rendered, tc.wrong) {
+			t.Errorf("[%s] the not-a-pair throw must read %s, never %s:\n%s", tc.family, tc.want, tc.wrong, rendered)
+		}
+	}
+}
