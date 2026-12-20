@@ -2,8 +2,9 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+status: done
 created: 2026-12-20
+final-size: complex
 ---
 
 # Generated code as nodes, part 5d: format error keys and pure fn types on the AST
@@ -16,6 +17,8 @@ Area B, the pure fn typed copier and the `tsannotate` helper it already uses: on
 with its coverage test, one shared helper, and the published pure fn signature's alias rename moved off a text replace
 (C24, a few lines in `purefnindex/artifact.go`). No new abstraction, no flag, no diagnostic. Two unrelated areas in
 one PR (owner's "merge small, split big", 2026-12-20) → the larger size; still nothing bigger than `complex`.
+
+Final size: `complex`, as planned: 18 emitters, the generator and three pure fn helpers, each area `medium` alone.
 
 ## Status
 
@@ -40,8 +43,8 @@ function judged on the AST), one part and one PR (coordinator decision C18, 2026
 - **Later neighbour:** part 8 deletes `tsannotate.EmittedFunction` in the same `tsannotate.go`: a plain rebase,
   whichever lands first.
 - Its only output change: the broken `/*(*/ async x => x` arrow in a typed pure fn becomes valid. Its only published
-  artifact change (C24): a string literal type spelling an alias and a dot keeps its text. Every input that works
-  today writes the same bytes.
+  artifact change (C24): a string literal type spelling an alias and a dot keeps its text. Coordinator C34 then
+  accepted three more typed output changes, listed in "What shipped". Every other input writes the same bytes.
 
 ## Todo check (2026-12-20, 77389cb..85c01c0)
 
@@ -255,6 +258,9 @@ The Go tests below are the main proof either way.
 - Coordinator C24 (2026-12-20): the `artifactSignature` `strings.ReplaceAll` in `purefnindex/artifact.go` joins this
   part (area B). Its only behavior change: a string literal type that spells an alias and a dot is no longer
   rewritten in the published artifact.
+- Coordinator C34 (2026-12-20): three `typeof` answers the walk gives differently from the old word scan are
+  accepted, each pinned by a row: a string literal type holding `...`, a property name with no ASCII letter, a
+  type past the node builder's elision.
 
 ## Blockers
 
@@ -312,8 +318,8 @@ disk cache field; no TypeScript code change; the mock site checks keep the scrat
   gives every type syntax kind, every keyword type kind and every member / literal kind the builder emits a row, so
   a new kind needs a decision.
 - **The node builder's flag type is internal.** Solution: untyped constant (above). Rejected: patching the shim.
-- **Output change.** Only `/*(*/ async x => x`-shaped inputs change, from broken to right. Every input that works
-  today writes the same bytes; the output comparison tool confirms on the corpus.
+- **Output change.** `/*(*/ async x => x`-shaped inputs change, from broken to right, plus C34's three `typeof`
+  answers. Every other input writes the same bytes; the output comparison tool confirms on the corpus.
 
 Checked, no other blocker: other callers of both helpers (the copier's two call sites, `tsannotate`'s one), the
 disk cache, the pure fn id, the published artifact, the part 3 / 4 / 10 drafts for shared files.
@@ -457,6 +463,34 @@ deleted; the space of printable types is small and enumerated by the coverage te
   developer's code with positions from its own syntax tree, which the umbrella keeps.
 - The kept oddities above still send some harmless types (`{a: 1}`, `10n`, `` `a${string}` ``) to `any` in typed
   pure fns.
+
+## What shipped
+
+Built as designed, stage by stage. Differences and details the design left open:
+
+- Area A: the method is `ErrorKeys() []string`; `formats.ErrorKeyList` sorts and dedups a list. The temporal emitter
+  derives its keys from `temporalBoundOps`, the date / time / dateTime / native Date emitters from `boundOps`
+  (`boundErrorKeys`); every other emitter returns a literal list. The hook (`errorKeyHook`, in `emit.go`) and the
+  samples reach the external test package through `export_test.go` (`SetErrorKeyHook`, `ErrorKeySamples`).
+  `typefunctions/AGENTS.md`, which named the scan, now names the declarations and the match test.
+- Area B, arrow: `tsannotate.IsBareArrowParameter(param)` compares the parameter's start with the arrow's head start.
+  Only the `/*(*/ async x => x` shape changed (copier only; `tsannotate` was right on every shape).
+- Area B, C24: `artifactSignature` parses the signature as `type S = <sig>;` and splices the public alias at the
+  left-most identifier of each qualified name. Changed: a string literal type, a template literal's text or a
+  quoted key spelling a private alias and a dot keeps its text. A signature with no import is not parsed and ships
+  as written; one that does not parse ships untyped (never produced: mion writes it from parsed TypeScript). Both
+  have a test.
+- Area B, typeof: the walk (`namesNothing` over `typeNodeNamesSomething`) uses `Checker.TypeToTypeNode` with
+  `typeNodeFlags`; the printed text is kept only under `printerCut`. The coverage test lists every kind with its
+  answer; the node builder never builds `ParenthesizedType`, `QualifiedName` (a dotted name comes as one
+  identifier, the `AllowQualifiedNameInPlaceOfIdentifier` flag) or `ThisType` (no enclosing declaration), so
+  those rows say so; the test still checks the walk's answer for each of them on a parsed node of that kind.
+- The old word scan ran beside the walk as a temporary check that panicked on any difference, over every `typeof`
+  the Go tests and the full `pnpm test` reach (381 checks, 46 distinct types, no difference), then was deleted;
+  it was never committed.
+- Accepted output changes (coordinator C34), each pinned by a row: a string literal type holding `...` now ships
+  the printed type (was `any`); a property name with no ASCII letter (`{é: 1}`) now ships `any` (was the printed
+  type); a type past the node builder's 1,000,000-character elision answers `any`.
 
 ## Done when
 
