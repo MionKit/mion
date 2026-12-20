@@ -175,3 +175,21 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 		t.Fatal("a row with no sig has no signature")
 	}
 }
+
+// The rename reads the parsed type: an alias is renamed wherever a type names it, a string literal spelling one is not.
+func TestArtifactSignature_RenamesAliasesOnTheType(t *testing.T) {
+	imports := []entrymodules.TypeImport{{Alias: "T$a", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x/opts"}}
+	opts := purefunctions.TypeAlias("@acme/x/opts")
+	cases := []struct{ sig, want string }{
+		{"(a: T$a.Opts, b: 'T$a.x') => string", "(a: " + opts + ".Opts, b: 'T$a.x') => string"},
+		{"(a: typeof T$a.value) => void", "(a: typeof " + opts + ".value) => void"},
+		{"(a: T$a.Opts[], b: T$a.A | T$a.B) => T$a.Ns.Deep", "(a: " + opts + ".Opts[], b: " + opts + ".A | " + opts + ".B) => " + opts + ".Ns.Deep"},
+		{"(a: Map<T$a.Key, `T$a.${T$a.Key}`>) => void", "(a: Map<" + opts + ".Key, `T$a.${" + opts + ".Key}`>) => void"},
+		{"(a: { 'T$a.Opts': T$a.Opts }) => void", "(a: { 'T$a.Opts': " + opts + ".Opts }) => void"},
+	}
+	for _, c := range cases {
+		if sig, _ := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: c.sig, Imports: imports}); sig != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.sig, sig, c.want)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/core"
 	"github.com/microsoft/typescript-go/shim/parser"
+	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
@@ -64,21 +65,55 @@ func artifactSignature(packageName string, signature *entrymodules.TypedPureFn) 
 	if signature == nil {
 		return "", nil
 	}
-	sig := signature.Sig
 	var imports []ArtifactTypeImport
+	publicAliases := map[string]string{}
 	shipped := map[string]bool{}
 	for _, typeImport := range signature.Imports {
 		if !consumerReaches(packageName, typeImport.Public) {
 			return "", nil
 		}
 		alias := purefunctions.TypeAlias(typeImport.Public)
-		sig = strings.ReplaceAll(sig, typeImport.Alias+".", alias+".")
+		publicAliases[typeImport.Alias] = alias
 		if !shipped[alias] {
 			shipped[alias] = true
 			imports = append(imports, ArtifactTypeImport{Alias: alias, Spec: typeImport.Public})
 		}
 	}
+	sig, ok := renameAliases(signature.Sig, publicAliases)
+	if !ok {
+		return "", nil
+	}
 	return sig, imports
+}
+
+// renameAliases swaps each alias in publicAliases where the parsed type names it, the left-most identifier of a
+// qualified name; a string literal type spelling one stays as written. A signature that does not parse ships untyped.
+func renameAliases(sig string, publicAliases map[string]string) (string, bool) {
+	const prefix, path = "type S = ", "/sig.ts"
+	text := prefix + sig + ";"
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: path, Path: tspath.Path(path)}, text, core.ScriptKindTS)
+	if len(sourceFile.Diagnostics()) > 0 {
+		return "", false
+	}
+	var out strings.Builder
+	last := len(prefix)
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindQualifiedName {
+			if left := node.AsQualifiedName().Left; left.Kind == ast.KindIdentifier {
+				if alias, ok := publicAliases[left.Text()]; ok {
+					start := scanner.SkipTrivia(text, left.Pos())
+					out.WriteString(text[last:start] + alias)
+					last = left.End()
+				}
+			}
+		}
+		node.ForEachChild(visit)
+		return false
+	}
+	sourceFile.AsNode().ForEachChild(visit)
+	out.WriteString(text[last : len(text)-len(";")])
+	return out.String(), true
 }
 
 func consumerReaches(packageName, public string) bool {
