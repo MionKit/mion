@@ -226,11 +226,11 @@ func TestUniqueKeyGen_KeysOrRefusesEachKind(t *testing.T) {
 		switch {
 		case !ok:
 			got = refused
-		case key.expr == "":
+		case key.expr == nil:
 			got = constant
 		}
 		if got != row.want || (ok && key.atomic != row.atomic) {
-			t.Errorf("kind %d: want %s (atomic %v), got %s (atomic %v, %q)", kind, row.want, row.atomic, got, key.atomic, key.expr)
+			t.Errorf("kind %d: want %s (atomic %v), got %s (atomic %v, %q)", kind, row.want, row.atomic, got, key.atomic, key.expr.Src())
 		}
 	}
 }
@@ -269,8 +269,8 @@ func TestUniqueKeyGen_SetAndMapKeyTheirEntries(t *testing.T) {
 		{counts, "'[' + Array.from(x, ([uk1, uv0]: [T_str, T_num]) => '[' + JSON.stringify(uk1) + ',' + String(uv0) + ']').join(',') + ']'"},
 	} {
 		key, ok := gen.key(tc.rt, "x")
-		if !ok || TsText(key.expr) != tc.want {
-			t.Errorf("%s: want %q, got %q (ok %v)", tc.rt.ID, tc.want, TsText(key.expr), ok)
+		if !ok || TsText(key.expr.Src()) != tc.want {
+			t.Errorf("%s: want %q, got %q (ok %v)", tc.rt.ID, tc.want, TsText(key.expr.Src()), ok)
 		}
 	}
 }
@@ -284,6 +284,6 @@ func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
 	}}
 	walker := &Walker{RefTable: map[string]*reflection.RunType{}, localVarCounters: map[string]int{}}
 	if key, ok := newUniqueKeyGen(&EmitContext{walker: walker}).key(tuple, "x"); ok {
-		t.Errorf("a rest tuple must keep the pure fn, got key %q", key.expr)
+		t.Errorf("a rest tuple must keep the pure fn, got key %q", key.expr.Src())
 	}
 }
