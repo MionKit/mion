@@ -1,48 +1,11 @@
 package formats
 
 import (
-	"regexp"
 	"sort"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
-
-// errorKeyPattern matches the `formatPath:['<key>']` segment FormatErrCallWith writes; a test pins the pairing.
-var errorKeyPattern = regexp.MustCompile(`formatPath:\['([^']*)'\]`)
-
-// ScanErrorKeys returns every error key the emitted validation-errors code can push, sorted and deduped.
-func ScanErrorKeys(code string) []string {
-	seen := map[string]bool{}
-	for _, match := range errorKeyPattern.FindAllStringSubmatch(code, -1) {
-		seen[match[1]] = true
-	}
-	return sortedKeys(seen)
-}
-
-// ErrorKeysFor returns the error keys a format-annotated RunType can produce, read from its own emitted code.
-func ErrorKeysFor(rt *reflection.RunType) []string {
-	if rt == nil || rt.FormatAnnotation == nil {
-		return nil
-	}
-	return ErrorKeysForParams(rt.Kind, rt.FormatAnnotation.Name, rt.FormatAnnotation.Params)
-}
-
-// ErrorKeysForParams scans the emitter's validation-errors code; a panic yields no keys, so a caller never crashes.
-func ErrorKeysForParams(kind reflection.ReflectionKind, name string, params map[string]any) (keys []string) {
-	emitter, ok := Lookup(kind, name)
-	if !ok {
-		return nil
-	}
-	defer func() {
-		if recover() != nil {
-			keys = nil
-		}
-	}()
-	annotation := &reflection.FormatAnnotation{Name: name, Params: params}
-	return ScanErrorKeys(emitter.EmitValidationErrorsCheck(annotation, "v", "pth", "er", NewScratchEmitContext()))
-}
 
 // ScratchEmitContext discards a throwaway emit's code, hoists and diagnostics; embed it to keep the diagnostics.
 type ScratchEmitContext struct {
@@ -89,21 +52,6 @@ func sortedKeys(set map[string]bool) []string {
 	return keys
 }
 
-// AllErrorKeys returns every error key a format can produce: the union over its errorKeySamples.
-func AllErrorKeys(name string) []string {
-	emitter, ok := emitterByName(name)
-	if !ok {
-		return nil
-	}
-	seen := map[string]bool{}
-	for _, params := range errorKeySamples[name] {
-		for _, key := range ErrorKeysForParams(emitter.Kind(), name, params) {
-			seen[key] = true
-		}
-	}
-	return sortedKeys(seen)
-}
-
 // HasErrorKeySamples reports whether errorKeySamples covers the format.
 func HasErrorKeySamples(name string) bool {
 	return len(errorKeySamples[name]) > 0
@@ -126,26 +74,6 @@ func SampledParams(name string) []string {
 // ExcludedParams returns a format's deliberately unsampled params, keyed to the reason.
 func ExcludedParams(name string) map[string]string {
 	return excludedParams[name]
-}
-
-func emitterByName(name string) (Emitter, bool) {
-	for _, emitter := range Registered() {
-		if emitter.Name() == name {
-			return emitter, true
-		}
-	}
-	return nil, false
-}
-
-// EveryErrorKey returns the union of AllErrorKeys over every registered format.
-func EveryErrorKey() []string {
-	seen := map[string]bool{}
-	for _, emitter := range Registered() {
-		for _, key := range AllErrorKeys(emitter.Name()) {
-			seen[key] = true
-		}
-	}
-	return sortedKeys(seen)
 }
 
 // SampledFormatNames returns every format name errorKeySamples or excludedParams mentions.
