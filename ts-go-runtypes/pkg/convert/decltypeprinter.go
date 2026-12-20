@@ -56,7 +56,7 @@ func (printer *declTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.Ru
 	case reflection.KindClass:
 		return printer.printClass(w, n)
 	case reflection.KindEnum:
-		return withErr(printer.ctx.declarations.enumRef(n))
+		return withErr(printer.ctx.declarations.enumRef(printer.ctx, n))
 	case reflection.KindUnion:
 		return typeprint.UnionText(w, n, nil)
 	case reflection.KindArray:
@@ -89,13 +89,13 @@ func (printer *declTypePrinter) printLiteral(n *reflection.RunType) (string, err
 func (printer *declTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
 		// Its body prints in its own context, so a class closes its own cycles by name.
-		return withErr(printer.ctx.declarations.classRef(n))
+		return withErr(printer.ctx.declarations.classRef(printer.ctx, n))
 	}
 	if text, ok, err := printer.ctx.nativeClassText(n); ok {
 		return text, err
 	}
 	if n.ClassRef != nil && n.SubKind == reflection.SubKindNonSerializable {
-		return typeprint.TypeArgumentsText(w, printer.ctx.declarations.builtinRef(n), n)
+		return typeprint.TypeArgumentsText(w, printer.ctx.declarations.builtinRef(printer.ctx, n), n)
 	}
 	return withErr(printer.ctx.classSpelling(n))
 }

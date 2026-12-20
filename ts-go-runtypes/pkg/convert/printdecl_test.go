@@ -40,11 +40,11 @@ func printDeclsIn(t *testing.T, sources map[string]string, names ...string) stri
 		}
 		symbol := typeChecker.GetSymbolAtLocation(statement.Name())
 		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol))
-		text, err := printer.TypeToString(node)
+		printed, err := printer.Print(node)
 		if err != nil {
 			t.Fatalf("print %s: %v", name, err)
 		}
-		exprs[name] = text
+		exprs[name] = printed.Text
 	}
 	taken := map[string]bool{}
 	for _, name := range names {
@@ -350,8 +350,8 @@ export type Second = {again: Odd};
 		}
 		symbol := session.Checker().GetSymbolAtLocation(statement.Name())
 		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(session.Checker(), symbol))
-		if text, err := printer.TypeToString(node); err == nil {
-			t.Errorf("%s must refuse like the first use, printed %q", statement.Name().Text(), text)
+		if printed, err := printer.Print(node); err == nil {
+			t.Errorf("%s must refuse like the first use, printed %q", statement.Name().Text(), printed.Text)
 		}
 	}
 	if decls := printer.Decls(); len(decls) != 0 {

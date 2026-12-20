@@ -281,7 +281,8 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		}
 		printer := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil })
-		text, err := printer.TypeToString(build())
+		printed, err := printer.Print(build())
+		text := printed.Text
 		moduleText, _, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }).TypeModuleText(build())
 		sourceText, sourceErr := convert.SourceTypeText(build())
 		switch {

@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 type itemKind int
@@ -75,10 +76,11 @@ type fileInfo struct {
 	importsAt int
 }
 
-// textRange is a cut range; text, when set, is written in its place.
+// textRange is a cut range; text, then ref's spelling when set, is written in its place.
 type textRange struct {
 	start, end int
 	text       string
+	ref        *outsideRef
 }
 
 func newFileInfo(path string, source *ast.SourceFile) *fileInfo {
@@ -616,6 +618,11 @@ func (file *fileInfo) slice(start, end int) string {
 		}
 		builder.WriteString(file.text[cursor:hole.start])
 		builder.WriteString(hole.text)
+		if ref := hole.ref; ref != nil && ref.heritage {
+			builder.WriteString(typeprint.DeclRef(heritageMark + ref.key))
+		} else if ref != nil {
+			builder.WriteString(typeprint.DeclRef(ref.key))
+		}
 		cursor = hole.end
 	}
 	builder.WriteString(file.text[cursor:end])

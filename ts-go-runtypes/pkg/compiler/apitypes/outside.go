@@ -357,28 +357,31 @@ func (trimmer *trimmer) replaceUse(file *fileInfo, use *ast.Node, typeUse typeUs
 		return keep("it has no type")
 	}
 	node := trimmer.outside.cache.SerializeTopLevel(tsType)
-	text, err := trimmer.outside.printer.TypeToString(node)
+	printed, err := trimmer.outside.printer.Print(node)
 	if err != nil {
 		return keep(err.Error())
 	}
 	key := ""
-	if decl := trimmer.outside.printer.Decl(strings.Trim(text, "\x00")); decl != nil && text == typeprint.DeclRef(decl.Key) && decl.Kind.HasHome() {
+	if decl := trimmer.outside.printer.Decl(printed.Exact); decl != nil && decl.Kind.HasHome() {
 		// A use that is one named declaration points at it rather than at an alias of it.
 		key = decl.Key
 	} else {
 		key = "u:" + node.ID
 		if _, exists := trimmer.outside.uses[key]; !exists {
-			trimmer.outside.uses[key] = &convert.PrintedDecl{Key: key, Kind: convert.DeclAlias, Name: typeUse.hint, NodeID: node.ID, Body: text}
+			trimmer.outside.uses[key] = &convert.PrintedDecl{Key: key, Kind: convert.DeclAlias, Name: typeUse.hint, NodeID: node.ID, Body: printed.Text, Refs: printed.Refs}
 			trimmer.outside.homes[key] = found.pkg
 		}
 	}
-	if heritage {
-		key = heritageMark + key
-	}
 	// The range starts with the use's leading trivia, as a read's node does, so nothing inside it counts as read.
 	tokenStart := scanner.GetTokenPosOfNode(use, file.source, false)
-	file.holes = append(file.holes, textRange{start: use.Pos(), end: use.End(), text: file.text[use.Pos():tokenStart] + typeprint.DeclRef(key)})
+	file.holes = append(file.holes, textRange{start: use.Pos(), end: use.End(), text: file.text[use.Pos():tokenStart], ref: &outsideRef{key: key, heritage: heritage}})
 	return true
+}
+
+// outsideRef is the declaration a replaced use points at; an `extends` clause needs an imported binding.
+type outsideRef struct {
+	key      string
+	heritage bool
 }
 
 // heritageMark prefixes a key an `extends` clause spells, which needs an imported binding rather than an import type.
@@ -496,8 +499,8 @@ func (state *outsideState) reachedKeys(trimmer *trimmer, visit func(key string))
 	var queue []string
 	for _, file := range trimmer.sortedFiles() {
 		for _, hole := range file.holes {
-			for _, key := range typeprint.DeclRefKeys(hole.text) {
-				queue = append(queue, strings.TrimPrefix(key, heritageMark))
+			if hole.ref != nil {
+				queue = append(queue, hole.ref.key)
 			}
 		}
 	}
@@ -514,7 +517,7 @@ func (state *outsideState) reachedKeys(trimmer *trimmer, visit func(key string))
 			continue
 		}
 		if decl := state.decl(key); decl != nil {
-			queue = append(queue, typeprint.DeclRefKeys(decl.Body)...)
+			queue = append(queue, decl.Refs...)
 		}
 	}
 }
@@ -591,7 +594,7 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 	for _, home := range homes {
 		decls := byHome[home]
 		for _, decl := range decls {
-			for _, key := range typeprint.DeclRefKeys(decl.Body) {
+			for _, key := range decl.Refs {
 				if referenced := state.decl(key); referenced != nil && referenced.Kind == convert.DeclUniqueSymbol {
 					decls = append(decls, referenced)
 				}
