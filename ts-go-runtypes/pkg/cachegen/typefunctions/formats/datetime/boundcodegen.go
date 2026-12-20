@@ -76,6 +76,14 @@ var boundOps = []struct {
 	{"lt", "<"},
 }
 
+// boundErrorKeys is a bounded format's error keys: the bound keys its errors check loops over, plus extra.
+func boundErrorKeys(extra ...string) []string {
+	for _, bound := range boundOps {
+		extra = append(extra, bound.key)
+	}
+	return formats.ErrorKeyList(extra...)
+}
+
 // boundValidateChecks returns the AND-able expression for the min/max/gt/lt comparisons, "" when no bound is set.
 func boundValidateChecks(ctx formats.EmitContext, params map[string]any, vλl string, kind boundKind, layout string) string {
 	return boundValidateChecksFromKey(ctx, params, valueKeyExpr(ctx, vλl, kind, layout), kind, layout)

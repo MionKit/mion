@@ -19,6 +19,8 @@ func init() {
 func (nativeDateEmitter) Name() string                    { return "nativeDate" }
 func (nativeDateEmitter) Kind() reflection.ReflectionKind { return reflection.KindClass }
 
+func (nativeDateEmitter) ErrorKeys() []string { return boundErrorKeys() }
+
 // ValidateParams validates the min/max bounds with dateTimeKind; the layout key "T" is only read by the
 // best-effort static ordering parse for absolute dateTime literals.
 func (nativeDateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {

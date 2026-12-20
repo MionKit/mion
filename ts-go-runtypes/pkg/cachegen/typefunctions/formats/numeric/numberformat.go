@@ -27,6 +27,10 @@ func (numberFormatEmitter) Kind() reflection.ReflectionKind {
 	return reflection.KindNumber
 }
 
+func (numberFormatEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("gt", "integer", "lt", "max", "min", "multipleOf")
+}
+
 // EmitValidateCheck returns the AND of every active number predicate, in the order integer, max, min, lt, gt,
 // multipleOf. "" leaves the host its base Number.isFinite check.
 // The `float` tag deliberately emits nothing: whole values are legal floats.

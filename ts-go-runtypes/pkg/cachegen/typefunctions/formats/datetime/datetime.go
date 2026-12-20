@@ -19,6 +19,8 @@ func init() {
 func (dateTimeEmitter) Name() string                    { return "dateTime" }
 func (dateTimeEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (dateTimeEmitter) ErrorKeys() []string { return boundErrorKeys("date", "splitChar", "time") }
+
 // foldedSeparator folds the two spellings of a letter separator: RFC 3339 allows `1963-06-19t08:30:06z` too.
 func foldedSeparator(splitChar string) (upper, lower string, folded bool) {
 	upper = strings.ToUpper(splitChar)

@@ -16,6 +16,10 @@ func init() {
 func (nativeUrlEmitter) Name() string                    { return "nativeUrl" }
 func (nativeUrlEmitter) Kind() reflection.ReflectionKind { return reflection.KindClass }
 
+func (nativeUrlEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("maxLength", "minLength", "pattern")
+}
+
 func (nativeUrlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
 	return namedPatternValidate(ctx, annotation, vλl+".href")
 }

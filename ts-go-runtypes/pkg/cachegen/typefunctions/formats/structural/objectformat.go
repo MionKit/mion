@@ -35,6 +35,10 @@ func (emitter formattedObjectEmitter) Kind() reflection.ReflectionKind {
 	return emitter.kind
 }
 
+func (formattedObjectEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("closed", "maxProperties", "minProperties")
+}
+
 // readClosedKeys reads the `closed` param, the ALLOWED key list; an empty list allows no key at all.
 // The JSON Schema translation emits it from the schema's own `properties`, it is never hand-authored.
 func readClosedKeys(params map[string]any) ([]string, bool) {

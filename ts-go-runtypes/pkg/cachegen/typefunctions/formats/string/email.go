@@ -21,6 +21,10 @@ func init() {
 func (emailEmitter) Name() string                    { return "email" }
 func (emailEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (emailEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("@", "emailRfc", "hyphen", "maxLength", "maxParts", "minLength", "minParts", "pattern")
+}
+
 // Both lanes test decomposition before emailRfc, like domain.go: user-written keys beat a preset default.
 // ValidateParams rejects the pair, but format-invalid-params is a RuntimeError and the code still ships, so both lanes must agree.
 func (emailEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {

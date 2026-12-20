@@ -83,6 +83,10 @@ type Emitter interface {
 	// EmitValidationErrorsCheck returns a JS statement pushing a TypeFormatError onto errorsArr for `vλl` at
 	// `pathExpr` when the value fails this format.
 	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx EmitContext) string
+
+	// ErrorKeys returns every key a validation error of this format can name in formatPath, sorted, no duplicates.
+	// A test checks it both ways against the keys the errors check pushes over the format's samples.
+	ErrorKeys() []string
 }
 
 // NodeChecks is an OPTIONAL Emitter capability: the checks as nodes, for a format that embeds nodes built elsewhere.

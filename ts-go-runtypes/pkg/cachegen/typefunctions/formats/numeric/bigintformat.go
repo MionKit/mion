@@ -27,6 +27,10 @@ func (bigintFormatEmitter) Kind() reflection.ReflectionKind {
 	return reflection.KindBigInt
 }
 
+func (bigintFormatEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("gt", "lt", "max", "min", "multipleOf")
+}
+
 // EmitValidateCheck returns the AND of every active bigint predicate, in the order max, min, lt, gt, multipleOf.
 // "" leaves the host its base `typeof v === 'bigint'`.
 func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {

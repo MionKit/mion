@@ -15,6 +15,10 @@ func init() {
 func (urlEmitter) Name() string                    { return "url" }
 func (urlEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
+func (urlEmitter) ErrorKeys() []string {
+	return formats.ErrorKeyList("maxLength", "minLength", "pattern")
+}
+
 func (urlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
 	return namedPatternValidate(ctx, annotation, vλl)
 }
