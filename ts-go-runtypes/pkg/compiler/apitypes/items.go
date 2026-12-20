@@ -7,7 +7,6 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/scanner"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 type itemKind int
@@ -436,7 +435,7 @@ func (current *item) importTypes(file *fileInfo) []importTypeRef {
 }
 
 // render writes the kept statements as written, cut members left out; false when nothing was kept.
-func (file *fileInfo) render() (string, bool) {
+func (file *fileInfo) render(spell func(outsideRef) string) (string, bool) {
 	if !file.anyKept() && !file.imported {
 		return "", false
 	}
@@ -453,7 +452,7 @@ func (file *fileInfo) render() (string, bool) {
 	}
 	isModule := false
 	for index, statement := range statements {
-		text := file.renderStatement(statement, index == 0)
+		text := file.renderStatement(statement, index == 0, spell)
 		if text == "" {
 			continue
 		}
@@ -542,7 +541,7 @@ func (file *fileInfo) lineStart(pos, floor int) int {
 }
 
 // renderStatement returns a statement's text when any of its items is kept, rebuilding a partly kept import or export list.
-func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
+func (file *fileInfo) renderStatement(statement *ast.Node, first bool, spell func(outsideRef) string) string {
 	all, kept := file.statementItems(statement)
 	start := file.statementStart(statement, first)
 	switch {
@@ -554,7 +553,7 @@ func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
 	case len(kept) == 0:
 		return ""
 	case keptWhole(statement, all, kept):
-		return file.slice(start, statement.End())
+		return file.slice(start, statement.End(), spell)
 	}
 	return file.leading(start, statement) + file.rebuildList(statement, kept)
 }
@@ -607,7 +606,7 @@ func (file *fileInfo) renderedNames() map[string]bool {
 }
 
 // slice returns text[start:end) with the holes inside it removed.
-func (file *fileInfo) slice(start, end int) string {
+func (file *fileInfo) slice(start, end int, spell func(outsideRef) string) string {
 	holes := append([]textRange(nil), file.holes...)
 	sort.Slice(holes, func(i, j int) bool { return holes[i].start < holes[j].start })
 	var builder strings.Builder
@@ -618,10 +617,8 @@ func (file *fileInfo) slice(start, end int) string {
 		}
 		builder.WriteString(file.text[cursor:hole.start])
 		builder.WriteString(hole.text)
-		if ref := hole.ref; ref != nil && ref.heritage {
-			builder.WriteString(typeprint.DeclRef(heritageMark + ref.key))
-		} else if ref != nil {
-			builder.WriteString(typeprint.DeclRef(ref.key))
+		if hole.ref != nil {
+			builder.WriteString(spell(*hole.ref))
 		}
 		cursor = hole.end
 	}

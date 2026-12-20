@@ -9,7 +9,6 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -20,7 +19,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/tsimports"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // outsideDir holds the printed declarations, one file per package.
@@ -357,7 +355,7 @@ func (trimmer *trimmer) replaceUse(file *fileInfo, use *ast.Node, typeUse typeUs
 		return keep("it has no type")
 	}
 	node := trimmer.outside.cache.SerializeTopLevel(tsType)
-	printed, err := trimmer.outside.printer.Print(node)
+	printed, err := trimmer.outside.printer.Print(node, nil)
 	if err != nil {
 		return keep(err.Error())
 	}
@@ -368,7 +366,7 @@ func (trimmer *trimmer) replaceUse(file *fileInfo, use *ast.Node, typeUse typeUs
 	} else {
 		key = "u:" + node.ID
 		if _, exists := trimmer.outside.uses[key]; !exists {
-			trimmer.outside.uses[key] = &convert.PrintedDecl{Key: key, Kind: convert.DeclAlias, Name: typeUse.hint, NodeID: node.ID, Body: printed.Text, Refs: printed.Refs}
+			trimmer.outside.uses[key] = printed.Alias(key, typeUse.hint)
 			trimmer.outside.homes[key] = found.pkg
 		}
 	}
@@ -383,9 +381,6 @@ type outsideRef struct {
 	key      string
 	heritage bool
 }
-
-// heritageMark prefixes a key an `extends` clause spells, which needs an imported binding rather than an import type.
-const heritageMark = "h|"
 
 // hasFreeTypeParameters: a printed type is fully instantiated, so a use naming a type parameter cannot be printed.
 func hasFreeTypeParameters(typeChecker *checker.Checker, use *ast.Node) bool {
@@ -571,8 +566,16 @@ func relativePath(from, to string) string {
 	return rel
 }
 
-// renderOutside writes the printed declaration files and spells every reference, the project files' included.
-func (trimmer *trimmer) renderOutside(files map[string]string) error {
+// outsideLayout is where each printed declaration ships and how its home file names it.
+type outsideLayout struct {
+	homes     []string
+	placed    map[string][]convert.PlacedDecl
+	spellings map[string]map[string]string
+	homeOf    map[string]string
+}
+
+// layoutOutside places every reached declaration in its home file and names it there.
+func (trimmer *trimmer) layoutOutside() *outsideLayout {
 	state := trimmer.outside
 	byHome := map[string][]*convert.PrintedDecl{}
 	state.reachedKeys(trimmer, func(key string) {
@@ -580,19 +583,13 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 			byHome[home] = append(byHome[home], state.decl(key))
 		}
 	})
-	// A symbol key is declared in each file that spells it, never imported.
-	spellings := map[string]map[string]string{}
-	homeOf := map[string]string{}
-	statements := map[string][]convert.PlacedDecl{}
+	layout := &outsideLayout{placed: map[string][]convert.PlacedDecl{}, spellings: map[string]map[string]string{}, homeOf: map[string]string{}}
 	// The format imports every printed file may hold bind these names.
 	formatBindings := map[string]bool{"TypeFormat": true, "TF": true, "TFT": true}
-	homes := make([]string, 0, len(byHome))
-	for home := range byHome {
-		homes = append(homes, home)
-	}
-	sort.Strings(homes)
-	for _, home := range homes {
+	layout.homes = slices.Sorted(maps.Keys(byHome))
+	for _, home := range layout.homes {
 		decls := byHome[home]
+		// A symbol key is declared in each file that spells it, never imported.
 		for _, decl := range decls {
 			for _, key := range decl.Refs {
 				if referenced := state.decl(key); referenced != nil && referenced.Kind == convert.DeclUniqueSymbol {
@@ -601,112 +598,116 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 			}
 		}
 		placed := convert.LayoutDecls(decls, formatBindings)
-		statements[home] = placed
-		spellings[home] = map[string]string{}
+		layout.placed[home] = placed
+		layout.spellings[home] = map[string]string{}
 		for _, entry := range placed {
-			spellings[home][entry.Decl.Key] = entry.Spelling
+			layout.spellings[home][entry.Decl.Key] = entry.Spelling
 			if entry.Decl.Kind.HasHome() {
-				homeOf[entry.Decl.Key] = home
+				layout.homeOf[entry.Decl.Key] = home
 			}
 		}
 	}
-	for _, home := range homes {
+	return layout
+}
+
+// spellRef names a declaration in the file at from; an `extends` clause gets the local bind imports it under.
+func (trimmer *trimmer) spellRef(layout *outsideLayout, from string, ref outsideRef, bind func(specifier, name string) string) string {
+	state := trimmer.outside
+	decl := state.decl(ref.key)
+	switch decl.Kind {
+	case convert.DeclUniqueSymbol:
+		return decl.Name
+	case convert.DeclBuiltin:
+		return trimmer.builtinSpelling(decl)
+	}
+	specifier, name := "", ""
+	if project, ok := state.projectDecls[ref.key]; ok {
+		specifier, name = project.pkg, project.name
+		if project.file != nil {
+			specifier = moduleSpecifier(from, trimmer.relative(project.file.path))
+		}
+	} else {
+		home := layout.homeOf[ref.key]
+		name = layout.spellings[home][ref.key]
+		if outsideFile(home) == from {
+			return name
+		}
+		specifier = moduleSpecifier(from, outsideFile(home))
+	}
+	if ref.heritage {
+		return bind(specifier, name)
+	}
+	return fmt.Sprintf("import(%q).%s", specifier, name)
+}
+
+// fileRefs spells the holes one project file writes, importing what its `extends` clauses name.
+type fileRefs struct {
+	trimmer *trimmer
+	layout  *outsideLayout
+	file    *fileInfo
+	from    string
+	// bindings are the locals imported so far, by specifier and name, each under a name the file leaves free.
+	bindings map[string]string
+	taken    map[string]bool
+	imports  []string
+}
+
+func (refs *fileRefs) spell(ref outsideRef) string {
+	return refs.trimmer.spellRef(refs.layout, refs.from, ref, refs.bind)
+}
+
+func (refs *fileRefs) bind(specifier, name string) string {
+	if local, done := refs.bindings[specifier+"#"+name]; done {
+		return local
+	}
+	if refs.taken == nil {
+		refs.taken = refs.file.renderedNames()
+	}
+	head, rest, qualified := strings.Cut(name, ".")
+	local := convert.MakeUniqueName(head, func(candidate string) bool { return refs.taken[candidate] })
+	refs.taken[local] = true
+	refs.imports = append(refs.imports, tsimports.Render(specifier, "", []tsimports.Binding{{Imported: head, Local: local}}))
+	if qualified {
+		local += "." + rest
+	}
+	refs.bindings[specifier+"#"+name] = local
+	return local
+}
+
+// renderProjectFile writes a kept project file, each hole spelled for it, its `extends` imports after its directives.
+func (trimmer *trimmer) renderProjectFile(file *fileInfo, layout *outsideLayout) (string, bool) {
+	refs := &fileRefs{trimmer: trimmer, layout: layout, file: file, from: trimmer.relative(file.path), bindings: map[string]string{}}
+	text, kept := file.render(refs.spell)
+	if len(refs.imports) > 0 {
+		text = text[:file.importsAt] + strings.Join(refs.imports, "\n") + "\n" + text[file.importsAt:]
+	}
+	return text, kept
+}
+
+// renderOutside writes the printed declaration files, each declaration printed again with its home's spelling.
+func (trimmer *trimmer) renderOutside(files map[string]string, layout *outsideLayout) error {
+	state := trimmer.outside
+	for _, home := range layout.homes {
 		if _, taken := files[outsideFile(home)]; taken {
 			return fmt.Errorf("api types: the project emits %s, which the printed declarations of %s need", outsideFile(home), home)
 		}
 	}
-	spellFrom := func(from string, bindings map[string]string) func(string) string {
-		return func(key string) string {
-			heritage := strings.HasPrefix(key, heritageMark)
-			key = strings.TrimPrefix(key, heritageMark)
-			decl := state.decl(key)
-			switch {
-			case decl == nil:
-				return "unknown"
-			case decl.Kind == convert.DeclUniqueSymbol:
-				return decl.Name
-			case decl.Kind == convert.DeclBuiltin:
-				return trimmer.builtinSpelling(decl)
-			}
-			if project, ok := state.projectDecls[key]; ok {
-				specifier := project.pkg
-				if project.file != nil {
-					specifier = moduleSpecifier(from, trimmer.relative(project.file.path))
-				}
-				if heritage {
-					return bindings[specifier+"#"+project.name]
-				}
-				return fmt.Sprintf("import(%q).%s", specifier, project.name)
-			}
-			home := homeOf[key]
-			spelling := spellings[home][key]
-			target := outsideFile(home)
-			if target == from {
-				return spelling
-			}
-			if heritage {
-				return bindings[moduleSpecifier(from, target)+"#"+spelling]
-			}
-			return fmt.Sprintf("import(%q).%s", moduleSpecifier(from, target), spelling)
-		}
-	}
-	for path, text := range files {
-		bindings, imports := trimmer.heritageBindings(path, text, spellings, homeOf)
-		if len(imports) > 0 {
-			at := trimmer.files[filepath.Join(trimmer.declarationDir, filepath.FromSlash(path))].importsAt
-			text = text[:at] + strings.Join(imports, "\n") + "\n" + text[at:]
-		}
-		files[path] = typeprint.ReplaceDeclRefs(text, spellFrom(path, bindings))
-	}
-	for _, home := range homes {
+	for _, home := range layout.homes {
 		path := outsideFile(home)
-		var lines []string
-		lines = append(lines, state.printer.FormatImports()...)
-		for _, entry := range statements[home] {
-			lines = append(lines, typeprint.ReplaceDeclRefs(entry.Statement, spellFrom(path, nil)))
+		spell := func(key string) string {
+			return trimmer.spellRef(layout, path, outsideRef{key: key}, nil)
+		}
+		lines := state.printer.FormatImports()
+		for _, entry := range layout.placed[home] {
+			statement, err := state.printer.Statement(entry, spell)
+			if err != nil {
+				return fmt.Errorf("api types: %s: %w", path, err)
+			}
+			lines = append(lines, statement)
 		}
 		files[path] = strings.Join(lines, "\n") + "\nexport {};\n"
 	}
 	return nil
-}
-
-// heritageBindings imports what a file's `extends` clauses name, each under a name the file leaves free.
-func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string]map[string]string, homeOf map[string]string) (map[string]string, []string) {
-	bindings := map[string]string{}
-	var imports []string
-	var taken map[string]bool
-	for _, key := range typeprint.DeclRefKeys(text) {
-		if !strings.HasPrefix(key, heritageMark) {
-			continue
-		}
-		key = strings.TrimPrefix(key, heritageMark)
-		var specifier, spelling string
-		if project, ok := trimmer.outside.projectDecls[key]; ok {
-			// A mion class is imported from its package.
-			specifier, spelling = project.pkg, project.name
-			if project.file != nil {
-				specifier = moduleSpecifier(path, trimmer.relative(project.file.path))
-			}
-		} else {
-			home := homeOf[key]
-			specifier, spelling = moduleSpecifier(path, outsideFile(home)), spellings[home][key]
-		}
-		if _, done := bindings[specifier+"#"+spelling]; done {
-			continue
-		}
-		if taken == nil {
-			taken = trimmer.files[filepath.Join(trimmer.declarationDir, filepath.FromSlash(path))].renderedNames()
-		}
-		head, rest, qualified := strings.Cut(spelling, ".")
-		local := convert.MakeUniqueName(head, func(name string) bool { return taken[name] })
-		taken[local] = true
-		imports = append(imports, tsimports.Render(specifier, "", []tsimports.Binding{{Imported: head, Local: local}}))
-		if qualified {
-			local += "." + rest
-		}
-		bindings[specifier+"#"+spelling] = local
-	}
-	return bindings, imports
 }
 
 // builtinSpelling names a platform class where it is declared: a global by name, an ambient module's through it.

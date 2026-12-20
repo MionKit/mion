@@ -1,8 +1,8 @@
 package convert
 
 // printdecl.go prints standalone declarations for a types package that ships another package's types instead of
-// importing them. Classes, enums, unique symbols and recursive shapes become their own declarations, referenced
-// through placeholders the caller spells per file.
+// importing them. Classes, enums, unique symbols and recursive shapes become their own declarations. A first print
+// collects them; once the caller has placed them, it prints again with each file's spelling of their names.
 
 import (
 	"fmt"
@@ -52,16 +52,20 @@ func (kind DeclKind) HasHome() bool {
 	panic(fmt.Sprintf("convert: DeclKind %d has no HasHome case", kind))
 }
 
-// PrintedDecl is one declaration printed text refers to. Body holds placeholders (DeclRef) for the others.
+// PrintedDecl is one declaration printed text refers to; its body prints again in the file it ships in.
 type PrintedDecl struct {
 	Key    string
 	Kind   DeclKind
 	Name   string
 	NodeID string
-	Body   string
 	// Refs are the keys its body names directly, in first print use.
-	Refs     []string
+	Refs []string
+	node *reflection.RunType
+	// members is an enum's body, which names nothing.
+	members  string
 	abstract bool
+	// use: an alias of a use, whose body prints as the use did.
+	use bool
 }
 
 // Printed is one print of a type: its text, the keys it names directly in first use, and the one it is exactly.
@@ -70,7 +74,16 @@ type Printed struct {
 	Refs []string
 	// Exact is the key of the declaration the whole text is, "" when anything is written around it.
 	Exact string
+	node  *reflection.RunType
 }
+
+// Alias declares the printed type as a named alias under key, its body printed again as this print was.
+func (printed Printed) Alias(key, name string) *PrintedDecl {
+	return &PrintedDecl{Key: key, Kind: DeclAlias, Name: name, NodeID: printed.node.ID, Refs: printed.Refs, node: printed.node, use: true}
+}
+
+// Spell names a declaration key in the file being written; nil names each declaration by its own name.
+type Spell func(key string) string
 
 // DeclPrinter prints reflected nodes, collecting the declarations their text refers to.
 type DeclPrinter struct {
@@ -132,13 +145,21 @@ func (needs importNeeds) formatImportLines() []string {
 	return lines
 }
 
-// Print prints node as a type expression, declaring what it refers to.
-func (printer *DeclPrinter) Print(node *reflection.RunType) (Printed, error) {
+// Print prints node as a type expression: with a nil spell it declares what it refers to, else it names them.
+func (printer *DeclPrinter) Print(node *reflection.RunType, spell Spell) (Printed, error) {
 	node = printer.deref(node)
 	if node == nil {
 		return Printed{}, fmt.Errorf("no reflected type")
 	}
-	ctx := printer.context(node.ID)
+	printed, diag := printer.printUse(node, spell)
+	if diag != nil {
+		return Printed{}, fmt.Errorf("%s", diag.Message)
+	}
+	return printed, nil
+}
+
+func (printer *DeclPrinter) printUse(node *reflection.RunType, spell Spell) (Printed, *Diagnostic) {
+	ctx := printer.context(node.ID, spell)
 	ctx.printRoot = node.ID
 	if isRecursiveShape(node) {
 		// A recursive shape is its alias, so every use of it shares one declaration.
@@ -147,9 +168,9 @@ func (printer *DeclPrinter) Print(node *reflection.RunType) (Printed, error) {
 	text, diag := ctx.typeExpr(node)
 	printer.needs.merge(ctx.needs)
 	if diag != nil {
-		return Printed{}, fmt.Errorf("%s", diag.Message)
+		return Printed{}, diag
 	}
-	printed := Printed{Text: text, Refs: ctx.named}
+	printed := Printed{Text: text, Refs: ctx.named, node: node}
 	if ctx.exact != "" && text == ctx.exactText {
 		printed.Exact = ctx.exact
 	}
@@ -161,16 +182,28 @@ func (ctx *printContext) nameDecl(node *reflection.RunType, key string) string {
 	if !slices.Contains(ctx.named, key) {
 		ctx.named = append(ctx.named, key)
 	}
-	text := typeprint.DeclRef(key)
-	if ctx.exact == "" && node != nil && ctx.printRoot != "" && node.ID == ctx.printRoot {
+	text := ctx.declarations.decls[key].Name
+	if ctx.spell != nil {
+		text = ctx.spell(key)
+	}
+	if ctx.exact == "" && node != nil && node.ID == ctx.printRoot {
 		ctx.exact, ctx.exactText = key, text
 	}
 	return text
 }
 
-func (printer *DeclPrinter) context(rootID string) *printContext {
+// collect refuses a declaration first reached by a spelled print: names are fixed once printing spells them.
+func (ctx *printContext) collect(key string) *Diagnostic {
+	if ctx.spell == nil {
+		return nil
+	}
+	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
+		Message: "internal error: a spelled print reached " + key + ", which the first print did not collect"}
+}
+
+func (printer *DeclPrinter) context(rootID string, spell Spell) *printContext {
 	return (&printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		declarations: printer}).startWalk(printer.newPrinter, printer.resolve, rootID)
+		declarations: printer, spell: spell}).startWalk(printer.newPrinter, printer.resolve, rootID)
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -227,6 +260,9 @@ func (printer *DeclPrinter) aliasRef(ctx *printContext, node *reflection.RunType
 		return "", diag, true
 	}
 	if _, done := printer.decls[key]; !done {
+		if diag := ctx.collect(key); diag != nil {
+			return "", diag, true
+		}
 		if diag := printer.serializeTypeAlias(key, node); diag != nil {
 			return "", diag, true
 		}
@@ -240,16 +276,45 @@ func (printer *DeclPrinter) serializeTypeAlias(key string, node *reflection.RunT
 	if name == "" {
 		name = "Recursive"
 	}
-	decl := &PrintedDecl{Key: key, Kind: DeclAlias, Name: printer.claim(name), NodeID: node.ID}
+	decl := &PrintedDecl{Key: key, Kind: DeclAlias, Name: printer.claim(name), NodeID: node.ID, node: node}
+	return printer.collectBody(decl)
+}
+
+// collectBody adds decl and prints its body once for the keys it names; a refused body drops it.
+func (printer *DeclPrinter) collectBody(decl *PrintedDecl) *Diagnostic {
 	printer.add(decl)
-	body := printer.context(node.ID)
-	text, diag := body.typeExpr(node)
-	printer.needs.merge(body.needs)
+	_, refs, diag := printer.body(decl, nil)
 	if diag != nil {
-		return printer.fail(key, diag)
+		return printer.fail(decl.Key, diag)
 	}
-	decl.Body, decl.Refs = text, body.named
+	decl.Refs = refs
 	return nil
+}
+
+// body prints decl's body with spell, and the keys it names directly.
+func (printer *DeclPrinter) body(decl *PrintedDecl, spell Spell) (string, []string, *Diagnostic) {
+	if decl.use {
+		printed, diag := printer.printUse(decl.node, spell)
+		return printed.Text, printed.Refs, diag
+	}
+	ctx := printer.context(decl.NodeID, spell)
+	var text string
+	var diag *Diagnostic
+	switch decl.Kind {
+	case DeclClass:
+		text, diag = ctx.classBody(decl.node)
+		printer.needs.merge(ctx.needs)
+		return text, ctx.named, diag
+	case DeclAlias:
+		text, diag = ctx.typeExpr(decl.node)
+		printer.needs.merge(ctx.needs)
+		return text, ctx.named, diag
+	case DeclEnum:
+		return decl.members, nil, nil
+	case DeclUniqueSymbol, DeclBuiltin:
+		return "", nil, nil
+	}
+	panic(fmt.Sprintf("convert: DeclKind %d has no body case", decl.Kind))
 }
 
 // classRef spells a user class, declaring it with its members on first use: its name and members make its id.
@@ -259,6 +324,9 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 		return "", diag
 	}
 	if _, done := printer.decls[key]; !done {
+		if diag := ctx.collect(key); diag != nil {
+			return "", diag
+		}
 		if diag := printer.expandClassDecl(key, node); diag != nil {
 			return "", diag
 		}
@@ -268,19 +336,11 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 
 // expandClassDecl declares a user class with its instance members.
 func (printer *DeclPrinter) expandClassDecl(key string, node *reflection.RunType) *Diagnostic {
-	decl := &PrintedDecl{Key: key, Kind: DeclClass, Name: node.TypeName, NodeID: node.ID, abstract: printer.isAbstract(node)}
+	decl := &PrintedDecl{Key: key, Kind: DeclClass, Name: node.TypeName, NodeID: node.ID, node: node, abstract: printer.isAbstract(node)}
 	if decl.Name == "" {
 		decl.Name = node.ClassRef.Name
 	}
-	printer.add(decl)
-	body := printer.context(node.ID)
-	text, diag := body.classBody(node)
-	printer.needs.merge(body.needs)
-	if diag != nil {
-		return printer.fail(key, diag)
-	}
-	decl.Body, decl.Refs = text, body.named
-	return nil
+	return printer.collectBody(decl)
 }
 
 // isAbstract: an abstract member needs an abstract class, which the reflected class does not always say.
@@ -295,12 +355,15 @@ func (printer *DeclPrinter) isAbstract(node *reflection.RunType) bool {
 }
 
 // builtinRef spells a platform class through the caller, which knows where it is declared.
-func (printer *DeclPrinter) builtinRef(ctx *printContext, node *reflection.RunType) string {
+func (printer *DeclPrinter) builtinRef(ctx *printContext, node *reflection.RunType) (string, *Diagnostic) {
 	key := "b:" + node.ID
 	if _, done := printer.decls[key]; !done {
-		printer.add(&PrintedDecl{Key: key, Kind: DeclBuiltin, Name: node.ClassRef.Builtin, NodeID: node.ID})
+		if diag := ctx.collect(key); diag != nil {
+			return "", diag
+		}
+		printer.add(&PrintedDecl{Key: key, Kind: DeclBuiltin, Name: node.ClassRef.Builtin, NodeID: node.ID, node: node})
 	}
-	return ctx.nameDecl(node, key)
+	return ctx.nameDecl(node, key), nil
 }
 
 // enumRef spells an enum, declaring it on first use: its name and members make its id.
@@ -310,6 +373,9 @@ func (printer *DeclPrinter) enumRef(ctx *printContext, node *reflection.RunType)
 	}
 	key := "e:" + node.ID
 	if _, done := printer.decls[key]; !done {
+		if diag := ctx.collect(key); diag != nil {
+			return "", diag
+		}
 		if diag := printer.expandEnumDecl(key, node); diag != nil {
 			return "", diag
 		}
@@ -336,7 +402,7 @@ func (printer *DeclPrinter) expandEnumDecl(key string, node *reflection.RunType)
 		}
 		parts = append(parts, memberName+" = "+valueText)
 	}
-	printer.add(&PrintedDecl{Key: key, Kind: DeclEnum, Name: node.TypeName, NodeID: node.ID, Body: "{ " + strings.Join(parts, ", ") + " }"})
+	printer.add(&PrintedDecl{Key: key, Kind: DeclEnum, Name: node.TypeName, NodeID: node.ID, node: node, members: "{ " + strings.Join(parts, ", ") + " }"})
 	return nil
 }
 
@@ -390,19 +456,22 @@ func (ctx *printContext) classBody(node *reflection.RunType) (string, *Diagnosti
 	return "{\n  " + strings.Join(parts, ";\n  ") + ";\n}", nil
 }
 
-// declarationStatement renders decl as a top-level statement under name, placeholders unspelled.
-func (decl *PrintedDecl) declarationStatement(name string) string {
+// declarationStatement writes decl as a statement under name; inside a namespace a class or enum takes no modifier.
+func (decl *PrintedDecl) declarationStatement(name, body string, inNamespace bool) string {
+	modifiers := "export declare "
+	if inNamespace {
+		modifiers = ""
+	}
 	switch decl.Kind {
 	case DeclClass:
-		abstract := ""
 		if decl.abstract {
-			abstract = "abstract "
+			modifiers += "abstract "
 		}
-		return fmt.Sprintf("export declare %sclass %s %s", abstract, name, decl.Body)
+		return fmt.Sprintf("%sclass %s %s", modifiers, name, body)
 	case DeclEnum:
-		return fmt.Sprintf("export declare enum %s %s", name, decl.Body)
+		return fmt.Sprintf("%senum %s %s", modifiers, name, body)
 	case DeclAlias:
-		return fmt.Sprintf("export type %s = %s;", name, decl.Body)
+		return fmt.Sprintf("export type %s = %s;", name, body)
 	case DeclUniqueSymbol:
 		return fmt.Sprintf("declare const %s: unique symbol;", name)
 	case DeclBuiltin:
@@ -413,9 +482,22 @@ func (decl *PrintedDecl) declarationStatement(name string) string {
 
 // PlacedDecl is a declaration laid out in one file: Spelling is how that file names it.
 type PlacedDecl struct {
-	Decl      *PrintedDecl
-	Spelling  string
-	Statement string
+	Decl     *PrintedDecl
+	Spelling string
+	// name is the statement's own name; namespace, when set, wraps a class or enum whose name the file binds.
+	name, namespace string
+}
+
+// Statement prints a placed declaration as its file's statement, naming the others through spell.
+func (printer *DeclPrinter) Statement(placed PlacedDecl, spell Spell) (string, error) {
+	body, _, diag := printer.body(placed.Decl, spell)
+	if diag != nil {
+		return "", fmt.Errorf("%s", diag.Message)
+	}
+	if placed.namespace == "" {
+		return placed.Decl.declarationStatement(placed.name, body, false), nil
+	}
+	return fmt.Sprintf("export declare namespace %s {\n%s\n}", placed.namespace, placed.Decl.declarationStatement(placed.name, body, true)), nil
 }
 
 // LayoutDecls names decls in one file around taken; a class or enum keeps its id's name, in a namespace on a clash.
@@ -437,26 +519,24 @@ func LayoutDecls(decls []*PrintedDecl, taken map[string]bool) []PlacedDecl {
 		}
 		if !used[decl.Name] {
 			used[decl.Name] = true
-			out = append(out, PlacedDecl{Decl: decl, Spelling: decl.Name, Statement: decl.declarationStatement(decl.Name)})
+			out = append(out, PlacedDecl{Decl: decl, Spelling: decl.Name, name: decl.Name})
 			continue
 		}
 		namespace := free(decl.Name)
-		inner := strings.TrimPrefix(decl.declarationStatement(decl.Name), "export declare ")
-		statement := fmt.Sprintf("export declare namespace %s {\n  %s\n}", namespace, strings.ReplaceAll(inner, "\n", "\n  "))
-		out = append(out, PlacedDecl{Decl: decl, Spelling: namespace + "." + decl.Name, Statement: statement})
+		out = append(out, PlacedDecl{Decl: decl, Spelling: namespace + "." + decl.Name, name: decl.Name, namespace: namespace})
 	}
 	for _, decl := range decls {
 		switch decl.Kind {
 		case DeclAlias:
 			name := free(decl.Name)
-			out = append(out, PlacedDecl{Decl: decl, Spelling: name, Statement: decl.declarationStatement(name)})
+			out = append(out, PlacedDecl{Decl: decl, Spelling: name, name: name})
 		case DeclUniqueSymbol:
 			if symbols[decl.Name] {
 				continue
 			}
 			symbols[decl.Name] = true
 			used[decl.Name] = true
-			out = append(out, PlacedDecl{Decl: decl, Spelling: decl.Name, Statement: decl.declarationStatement(decl.Name)})
+			out = append(out, PlacedDecl{Decl: decl, Spelling: decl.Name, name: decl.Name})
 		}
 	}
 	return out
@@ -484,7 +564,7 @@ func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (string, []
 	if node == nil {
 		return "", nil, fmt.Errorf("no reflected type")
 	}
-	ctx := printer.context(node.ID)
+	ctx := printer.context(node.ID, nil)
 	text, diag := ctx.typeExpr(node)
 	if diag != nil {
 		return "", nil, fmt.Errorf("%s", diag.Message)

@@ -13,7 +13,7 @@ func TestDeclKind_EveryKindAnswersEveryQuestion(t *testing.T) {
 			}()
 			kind.KeepsItsName()
 			kind.HasHome()
-			statement := (&PrintedDecl{Kind: kind, Name: "Named"}).declarationStatement("Named")
+			statement := (&PrintedDecl{Kind: kind, Name: "Named"}).declarationStatement("Named", "{}", false)
 			if (statement == "") != (kind == DeclBuiltin) {
 				t.Errorf("DeclKind %d prints %q; only a platform class prints nothing", kind, statement)
 			}

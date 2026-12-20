@@ -95,7 +95,11 @@ func (printer *declTypePrinter) printClass(w *typeprint.Walk, n *reflection.RunT
 		return text, err
 	}
 	if n.ClassRef != nil && n.SubKind == reflection.SubKindNonSerializable {
-		return typeprint.TypeArgumentsText(w, printer.ctx.declarations.builtinRef(printer.ctx, n), n)
+		name, diag := printer.ctx.declarations.builtinRef(printer.ctx, n)
+		if diag != nil {
+			return "", diag
+		}
+		return typeprint.TypeArgumentsText(w, name, n)
 	}
 	return withErr(printer.ctx.classSpelling(n))
 }

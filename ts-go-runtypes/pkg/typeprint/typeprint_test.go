@@ -131,17 +131,6 @@ func TestPrint_TypeIsNoMember(t *testing.T) {
 	}
 }
 
-func TestDeclRefs_RoundTrip(t *testing.T) {
-	text := "{a: " + DeclRef("x1") + "; b: " + DeclRef("y2") + "; c: " + DeclRef("x1") + "}"
-	if keys := strings.Join(DeclRefKeys(text), ","); keys != "x1,y2" {
-		t.Errorf("keys = %s", keys)
-	}
-	spelled := ReplaceDeclRefs(text, func(key string) string { return "N_" + key })
-	if spelled != "{a: N_x1; b: N_y2; c: N_x1}" {
-		t.Errorf("spelled = %s", spelled)
-	}
-}
-
 func TestWrapForSuffix(t *testing.T) {
 	union := &reflection.RunType{Kind: reflection.KindUnion}
 	for _, probe := range []struct {

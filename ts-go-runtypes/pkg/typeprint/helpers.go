@@ -8,45 +8,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-const declRefMark = "\x00"
-
-// DeclRef is the placeholder printed text holds for the declaration or module under key.
-func DeclRef(key string) string { return declRefMark + key + declRefMark }
-
-// ReplaceDeclRefs spells every placeholder in text with spell.
-func ReplaceDeclRefs(text string, spell func(key string) string) string {
-	var out strings.Builder
-	for {
-		start := strings.Index(text, declRefMark)
-		if start < 0 {
-			out.WriteString(text)
-			return out.String()
-		}
-		end := strings.Index(text[start+1:], declRefMark)
-		if end < 0 {
-			out.WriteString(text)
-			return out.String()
-		}
-		out.WriteString(text[:start])
-		out.WriteString(spell(text[start+1 : start+1+end]))
-		text = text[start+1+end+1:]
-	}
-}
-
-// DeclRefKeys lists the placeholder keys text holds, in order of first use.
-func DeclRefKeys(text string) []string {
-	var keys []string
-	seen := map[string]bool{}
-	ReplaceDeclRefs(text, func(key string) string {
-		if !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-		}
-		return ""
-	})
-	return keys
-}
-
 // ReferenceWorthy: atoms inline, or an aliased `string` would make every structurally-equal string a name reference.
 func ReferenceWorthy(n *reflection.RunType) bool {
 	switch n.Kind {
