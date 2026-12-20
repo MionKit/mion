@@ -9,18 +9,36 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-var validateFamilyKeys = []string{"validate", "validateStrict", "validateUnionKeys"}
-
-// lifetimeVariants are the variant options a validate walk reads while it builds nodes.
-var lifetimeVariants = []struct {
+type lifetimeVariant struct {
 	name           string
 	options        []string
 	rejectCircular bool
-}{
-	{name: "plain"},
-	{name: "numberMode", options: []string{"numberTypeof"}},
-	{name: "typedInput", options: []string{constants.TypedInputOption}},
-	{name: "rejectCircularRefs", rejectCircular: true},
+}
+
+// lifetimeRow is one node family: the keys it renders under, the variants its walk reads while it builds nodes, and
+// a dump holding `root`, which compiles, and `partial`, which stops unsupported after its siblings built their nodes.
+type lifetimeRow struct {
+	familyKeys []string
+	variants   []lifetimeVariant
+	dump       func() protocol.Dump
+	// The deepest node each shape must watch, so an empty watch cannot pass.
+	walkerDepth, graphDepth int
+}
+
+// lifetimeRows: each family converted to nodes adds its row.
+var lifetimeRows = []lifetimeRow{
+	{
+		familyKeys: []string{"validate", "validateStrict", "validateUnionKeys"},
+		variants: []lifetimeVariant{
+			{name: "plain"},
+			{name: "numberMode", options: []string{"numberTypeof"}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}},
+			{name: "rejectCircularRefs", rejectCircular: true},
+		},
+		dump:        deepValidateDump,
+		walkerDepth: 6,
+		graphDepth:  5,
+	},
 }
 
 // deepValidateDump is `root`, one object holding every validate arm that glues a child, and `partial`, an object whose
@@ -83,57 +101,64 @@ func deepValidateDump() protocol.Dump {
 
 // allInternal inlines each tree whole, so it is as deep as the type.
 func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
-	dump := deepValidateDump()
-	refTable := map[string]*reflection.RunType{}
-	for _, node := range dump.RunTypes {
-		refTable[node.ID] = node
-	}
-	watch := startLifetimeWatch(t)
-	var walkers []*Walker
-	for _, variant := range lifetimeVariants {
-		for _, familyKey := range validateFamilyKeys {
-			for _, id := range []string{"root", "partial"} {
-				walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
-				walker.RefTable = refTable
-				walker.inlineCtx.InlineAllInternal = true
-				walker.Typed = true
-				walker.VariantOptions = map[string]bool{}
-				for _, option := range variant.options {
-					walker.VariantOptions[option] = true
-				}
-				if variant.rejectCircular {
-					walker.RejectCircular = true
-					walker.CircularSkeleton = buildCircularSkeleton(refTable[id], refTable, walker.options.wireSkeleton,
-						walker.options.compactWireSkeleton)
-				}
-				_, _, unsupported := walker.Compile()
-				if unsupported != (id == "partial") {
-					t.Fatalf("%s: unsupported = %v", walker.FnName, unsupported)
-				}
-				walkers = append(walkers, walker)
+	for _, row := range lifetimeRows {
+		t.Run(row.familyKeys[0], func(t *testing.T) {
+			refTable := map[string]*reflection.RunType{}
+			for _, node := range row.dump().RunTypes {
+				refTable[node.ID] = node
 			}
-		}
+			watch := startLifetimeWatch(t)
+			var walkers []*Walker
+			for _, variant := range row.variants {
+				for _, familyKey := range row.familyKeys {
+					for _, id := range []string{"root", "partial"} {
+						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
+						walker.RefTable = refTable
+						walker.inlineCtx.InlineAllInternal = true
+						walker.Typed = true
+						walker.VariantOptions = map[string]bool{}
+						for _, option := range variant.options {
+							walker.VariantOptions[option] = true
+						}
+						if variant.rejectCircular {
+							walker.RejectCircular = true
+							walker.CircularSkeleton = buildCircularSkeleton(refTable[id], refTable, walker.options.wireSkeleton,
+								walker.options.compactWireSkeleton)
+						}
+						_, _, unsupported := walker.Compile()
+						if unsupported != (id == "partial") {
+							t.Fatalf("%s: unsupported = %v", walker.FnName, unsupported)
+						}
+						walkers = append(walkers, walker)
+					}
+				}
+			}
+			watch.expectFreed(t, row.walkerDepth)
+			runtime.KeepAlive(walkers)
+		})
 	}
-	watch.expectFreed(t, 6)
-	runtime.KeepAlive(walkers)
 }
 
 func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
-	dump := deepValidateDump()
-	watch := startLifetimeWatch(t)
-	var graphs []any
-	for _, familyKey := range validateFamilyKeys {
-		spec := FamilyByKey(familyKey)
-		var demand []protocol.SiteDemand
-		for _, variant := range lifetimeVariants {
-			demand = append(demand, protocol.SiteDemand{FamilyTag: spec.Settings.Tag, VariantSuffix: constants.ValidateVariantSuffix(variant.options),
-				Options: variant.options, RejectCircular: variant.rejectCircular})
-		}
-		dump.Sites = []protocol.Site{{File: "call.ts", Pos: 10, ID: "root", Demand: demand}, {File: "call.ts", Pos: 20, ID: "partial", Demand: demand}}
-		graphs = append(graphs, spec.Collect(dump, RenderOpts{EmitMode: constants.EmitBoth}, nil))
+	for _, row := range lifetimeRows {
+		t.Run(row.familyKeys[0], func(t *testing.T) {
+			dump := row.dump()
+			watch := startLifetimeWatch(t)
+			var graphs []any
+			for _, familyKey := range row.familyKeys {
+				spec := FamilyByKey(familyKey)
+				var demand []protocol.SiteDemand
+				for _, variant := range row.variants {
+					demand = append(demand, protocol.SiteDemand{FamilyTag: spec.Settings.Tag, VariantSuffix: constants.ValidateVariantSuffix(variant.options),
+						Options: variant.options, RejectCircular: variant.rejectCircular})
+				}
+				dump.Sites = []protocol.Site{{File: "call.ts", Pos: 10, ID: "root", Demand: demand}, {File: "call.ts", Pos: 20, ID: "partial", Demand: demand}}
+				graphs = append(graphs, spec.Collect(dump, RenderOpts{EmitMode: constants.EmitBoth}, nil))
+			}
+			watch.expectFreed(t, row.graphDepth)
+			runtime.KeepAlive(graphs)
+		})
 	}
-	watch.expectFreed(t, 5)
-	runtime.KeepAlive(graphs)
 }
 
 func startLifetimeWatch(t *testing.T) *treeWatch {
@@ -163,7 +188,7 @@ func (watch *treeWatch) expectFreed(t *testing.T, minDepth int) {
 		}
 		if live > 0 {
 			t.Errorf("%d of %d nodes of %s still reachable after print, shallowest %q", live, len(tree.nodes), tree.fnKey,
-				preview(tree.nodes[shallowest].Value().text))
+				preview(tree.nodes[shallowest].Value().Kept()))
 		}
 	}
 	if deepest < minDepth {

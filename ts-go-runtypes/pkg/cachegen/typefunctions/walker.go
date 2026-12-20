@@ -11,6 +11,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -562,7 +563,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 }
 
 // compiledTreeHook: the tree check's view of each node-mode root before the drop; unprinted after an unsupported walk.
-var compiledTreeHook func(w *Walker, root *codeNode)
+var compiledTreeHook func(w *Walker, root *codenode.Node)
 
 // printResult drops the tree once printed, so only the text outlives Compile.
 func (w *Walker) printResult() {
