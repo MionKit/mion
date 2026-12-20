@@ -244,6 +244,7 @@ const SUITES = [
   {name: 'features/privateClassFields', noCompile: 9, noRun: 0, noCompileReason: 'typed class field assignment and layout conversion (scriptc 0.5.1)'},
   {name: 'features/prototypeKeys', noCompile: 1, noRun: 10, solo: true},
   {name: 'features/pureFn', noCompile: 0, noRun: 0},
+  {name: 'features/quotedKeyLoopName', noCompile: 0, noRun: 0},
   {name: 'features/recordUnionUnknownKeys', noCompile: 0, noRun: 4, solo: true},
   {name: 'features/regexpNotData', noCompile: 0, noRun: 2},
   {name: 'features/removeUnknownKeysMembers', noCompile: 23, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.5.1 SC1090/SC2009)'},

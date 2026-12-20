@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -1234,30 +1236,23 @@ func (w *Walker) ctxFnParamsFor(accessor string) []string {
 	return params
 }
 
-// identifiersIn extracts an accessor expression's JS identifiers in first-appearance order, skipping
-// property names. A quoted bracket key can surface as a false candidate; the isAllocatedLocal gate and
-// over-passing safety make that a no-op.
+// identifiersIn lists the names an accessor expression reads, in first-appearance order. The TypeScript scanner
+// tokenizes it, so a quoted key (`v['q-i0']`) is a string token, never a read: a stray name would be passed at a
+// call site where it may not exist. Property names after `.` or `?.` are skipped.
 func identifiersIn(accessor string) []string {
 	var names []string
 	seen := map[string]bool{}
-	for i := 0; i < len(accessor); {
-		ch := accessor[i]
-		if isIdentStart(ch) {
-			start := i
-			for i < len(accessor) && isIdentPart(accessor[i]) {
-				i++
-			}
-			if start > 0 && accessor[start-1] == '.' {
-				continue
-			}
-			name := accessor[start:i]
-			if !seen[name] {
+	tokens := scanner.NewScanner()
+	tokens.SetText(accessor)
+	previous := ast.KindUnknown
+	for token := tokens.Scan(); token != ast.KindEndOfFile; token = tokens.Scan() {
+		if token == ast.KindIdentifier && previous != ast.KindDotToken && previous != ast.KindQuestionDotToken {
+			if name := tokens.TokenValue(); !seen[name] {
 				seen[name] = true
 				names = append(names, name)
 			}
-			continue
 		}
-		i++
+		previous = token
 	}
 	return names
 }

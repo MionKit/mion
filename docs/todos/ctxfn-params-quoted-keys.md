@@ -64,3 +64,15 @@ None, because no documented behavior changes: the functions now work for keys th
 - A Go test and a run-types test fail on main and pass with the fix, covering every affected family.
 - `pnpm miondevx core output-compare` against main says `SAME`.
 - The simplify-comments pass ran on every touched source file, committed on its own.
+
+## Plan: scanner-based free-name scan (approved 2026-12-20)
+
+- The free-name scan tokenizes the accessor with the TypeScript scanner the Go side already links: only identifier
+  tokens not right after `.` or `?.` count, so string and template literals are skipped by the lexer itself.
+- Its comment loses the claim that a false candidate is harmless.
+- Go test: renaming a quoted key (`'q-<local>'` to `'q-zz'`) changes nothing but the key text, for every family,
+  several shapes and each family's local names, plain and typed output. Fails on main for the eight hit families.
+- run-types `features/` test: validate (3 key modes), JSON encoder (clone + compact) and removeUnknownKeys
+  (3 sharedValues modes) built for such types and run. Listed for the scriptc suites.
+- The structural fix (params from accessor values) comes with part 5b1 of the generated-code-tree work; both tests
+  must stay green through it.
