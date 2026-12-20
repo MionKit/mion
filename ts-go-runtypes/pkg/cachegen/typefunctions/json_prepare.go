@@ -524,10 +524,11 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
 	// Empty / CodeNS means unsupported, and a bare `true` / `false` carries no discriminating
 	// power: leave both to the cache path's `?? true` noop rather than baking in a constant.
-	if rt.Type != CodeE || rt.Code == "" || rt.Code == "true" || rt.Code == "false" {
+	code := rt.Src()
+	if rt.Type != CodeE || code == "" || code == "true" || code == "false" {
 		return "", false
 	}
-	return rt.Code, true
+	return code, true
 }
 
 // isInlinableLeafValidateKind reports whether member's validate is a single-expression LEAF for tryInlineLeafValidateCheck.
