@@ -1,5 +1,4 @@
-// The pure half of `miondevx core output-compare` (scripts/lib/output-compare.mjs): the byte compare, the corpus, the
-// generated tsconfig, the base binary key, the memory semaphore, the lock and the verdict.
+// The pure half of `miondevx core output-compare` (scripts/lib/output-compare.mjs).
 import {afterEach, describe, expect, it} from 'vitest';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -33,7 +32,6 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, {recursive: true, force: true});
 });
 
-// Two trees from `{path: content}` maps.
 function trees(base: Record<string, string | Buffer>, head: Record<string, string | Buffer>) {
   const root = mkdtempSync(join(tmpdir(), 'output-compare-'));
   roots.push(root);
@@ -253,7 +251,6 @@ describe('output-compare: pool', () => {
     {id: 'light-3', weight: 'light'},
   ];
 
-  // Fake rows that record how much memory and how many rows run at once.
   function recorder() {
     const started: string[] = [];
     let running: number[] = [];

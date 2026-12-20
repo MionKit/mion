@@ -141,7 +141,6 @@ function spawnCompile(bin, args, env) {
   });
 }
 
-// One compile at the program's fixed location, then moved to results/<side>/<id>.
 async function render(entry, side, bin, {warm = false} = {}) {
   const program = programPaths(entry.program);
   const dir = renderDir(entry);
@@ -173,7 +172,7 @@ async function render(entry, side, bin, {warm = false} = {}) {
   return seconds;
 }
 
-// One row: base, head, then warm on head's filled disk cache. Sequential: they share the render location.
+// Sequential: base, head and warm share the render location.
 async function runRow(entry, {sides, baseBin, headBin, warm}) {
   const times = {};
   times[sides[0]] = await render(entry, sides[0], baseBin);

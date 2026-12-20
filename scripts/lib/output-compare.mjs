@@ -1,6 +1,5 @@
-// The pure half of `miondevx core output-compare`: the corpus, the generated tsconfig, the byte compare of two output
-// trees, the base binary key, the memory semaphore, the lock and the verdict. The command (scripts/core/output-compare.mjs)
-// only spawns and moves folders. Plain module, no side effects: the tests import it directly.
+// Pure half of `miondevx core output-compare`, no side effects so the tests import it directly.
+// The command (scripts/core/output-compare.mjs) only spawns and moves folders.
 
 import {createHash} from 'node:crypto';
 import {existsSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -81,7 +80,6 @@ export const MATRIX = [
 
 export const QUICK = ['run-types/code', 'run-types/ts'];
 
-// Rows for one call: --quick and --variant narrow, an unknown --variant is a usage error.
 export function selectRows(matrix, {quick = false, variants = []} = {}) {
   const wanted = variants.length ? variants : quick ? QUICK : null;
   if (!wanted) return matrix;
@@ -102,7 +100,6 @@ export function generatedTsconfig({extendsPath, outDir, rootDir}) {
   return {extends: extendsPath, compilerOptions};
 }
 
-// Every file under `dir`, as sorted relative paths with `/` separators.
 export function listFiles(dir) {
   if (!existsSync(dir)) return [];
   const files = readdirSync(dir, {recursive: true, withFileTypes: true})
@@ -125,7 +122,6 @@ const lineAndColumn = (bytes, index) => {
 
 const excerpt = (bytes, index) => bytes.subarray(Math.max(0, index - WINDOW), index + WINDOW).toString('utf8').split('\n').join('⏎');
 
-// Where two buffers first differ, with a short window from each; null when they are equal.
 function firstDifference(base, head) {
   if (base.equals(head)) return null;
   const length = Math.min(base.length, head.length);
@@ -134,7 +130,6 @@ function firstDifference(base, head) {
   return {...lineAndColumn(base, index), base: excerpt(base, index), head: excerpt(head, index)};
 }
 
-// Every file only on one side or with different bytes, in path order.
 export function compareTrees(baseDir, headDir) {
   // A missing side would compare as an empty tree and pass.
   for (const dir of [baseDir, headDir]) if (!existsSync(dir)) throw new Error(`missing result folder ${dir}`);
@@ -173,7 +168,6 @@ export function baseBinaryKey({treeIds, identity}) {
 
 export const memoryBudget = (totalMemory) => totalMemory * MEMORY_SHARE;
 
-// One more run starts while the weights fit the budget and the count fits the cap; with nothing running any run starts.
 export function canStart({running, weight, budget, cap}) {
   if (running.length === 0) return true;
   if (running.length >= cap) return false;
@@ -195,7 +189,7 @@ export function tsgolintProblem(pinned, here) {
   return `base pins tsgolint ${pinned.slice(0, 7)}, this checkout ${here.slice(0, 7)}: pick a base after the bump`;
 }
 
-// Base binaries to delete: all but the one in use and the newest others, `kept` in all.
+// Keeps the one in use plus the newest others, `kept` in all.
 export function binariesToPrune(binaries, current, kept) {
   return binaries
     .filter((binary) => binary.name !== current)
@@ -204,8 +198,8 @@ export function binariesToPrune(binaries, current, kept) {
     .map((binary) => binary.name);
 }
 
-// Runs every row through `runOne` under the memory semaphore. Heavy rows first, so they never wait behind a stream of
-// light ones. After a failure nothing new starts; the running rows finish, then the first failure is thrown.
+// Heavy rows first, so they never wait behind a stream of light ones.
+// After a failure nothing new starts; the running rows finish, then the first failure is thrown.
 export async function runPool(rows, {budget, cap}, runOne) {
   const pending = [...rows].sort((first, second) => WEIGHTS[second.weight] - WEIGHTS[first.weight]);
   const running = new Map();
@@ -232,7 +226,7 @@ export async function runPool(rows, {budget, cap}, runOne) {
   return results;
 }
 
-// Takes the lock, or returns the pid holding it. A lock left by a dead process is cleared and taken.
+// A lock left by a dead process is cleared and taken.
 export function acquireLock(path, {pid = process.pid, alive = isAlive} = {}) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -253,7 +247,7 @@ export function acquireLock(path, {pid = process.pid, alive = isAlive} = {}) {
   return {acquired: false, holder: 0};
 }
 
-// 0 = SAME, 1 = DIFFERENT; a tool error never gets here (exit 2). Only a full base-vs-head run says plain SAME.
+// A tool error never gets here (exit 2).
 export function verdict({ran, total, differences, selfCheck = false}) {
   const changedRuns = new Set(differences.map((difference) => difference.run));
   if (differences.length) return {exitCode: 1, line: `DIFFERENT: ${differences.length} files in ${changedRuns.size} of ${ran} runs`};
