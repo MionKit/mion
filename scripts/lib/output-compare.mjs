@@ -8,23 +8,28 @@ import {join, relative} from 'node:path';
 
 const GB = 1024 ** 3;
 export const WEIGHTS = {heavy: 7 * GB, light: 3 * GB};
-export const MEMORY_SHARE = 0.75;
+const MEMORY_SHARE = 0.75;
 // Characters shown on each side of the first changed byte: long enough to read, short on a one-line module.
 export const WINDOW = 60;
 
-// `configRoot` is whose node_modules the generated tsconfig sits in: TypeScript resolves `types` from there upward.
-// `setRootDir`: the original config sets none, and an outDir without one fails TS5011.
+// `goFixture`: its tsconfig sets no rootDir (an outDir without one fails TS5011) and it has no node_modules of its own.
 export const PROGRAMS = {
-  'run-types': {dir: 'packages/run-types', tsconfig: 'packages/run-types/tsconfig.json', flags: ['--only-data-types=false'], configRoot: 'packages/run-types'},
-  'rpc-router': {dir: 'packages/rpc-router', tsconfig: 'packages/rpc-router/tsconfig.json', flags: [], configRoot: 'packages/rpc-router'},
-  'rpc-client': {dir: 'packages/rpc-client', tsconfig: 'packages/rpc-client/tsconfig.json', flags: ['--client-routes', 'fetch'], configRoot: 'packages/rpc-client'},
-  'go-fixtures': {dir: 'ts-go-runtypes/pkg/testfixtures', tsconfig: 'ts-go-runtypes/pkg/testfixtures/tsconfig.json', flags: [], configRoot: '.', setRootDir: true},
-  'go-atomic': {dir: 'ts-go-runtypes/pkg/testfixtures/atomic', tsconfig: 'ts-go-runtypes/pkg/testfixtures/atomic/tsconfig.json', flags: [], configRoot: '.', setRootDir: true},
-  'go-tuplelabels': {dir: 'ts-go-runtypes/pkg/testfixtures/tuplelabels', tsconfig: 'ts-go-runtypes/pkg/testfixtures/tuplelabels/tsconfig.json', flags: [], configRoot: '.', setRootDir: true},
-  'go-unresolvedimport': {dir: 'ts-go-runtypes/pkg/testfixtures/unresolvedimport', tsconfig: 'ts-go-runtypes/pkg/testfixtures/unresolvedimport/tsconfig.json', flags: [], configRoot: '.', setRootDir: true},
+  'run-types': {dir: 'packages/run-types', flags: ['--only-data-types=false']},
+  'rpc-router': {dir: 'packages/rpc-router', flags: []},
+  'rpc-client': {dir: 'packages/rpc-client', flags: ['--client-routes', 'fetch']},
+  'go-fixtures': {dir: 'ts-go-runtypes/pkg/testfixtures', flags: [], goFixture: true},
+  'go-atomic': {dir: 'ts-go-runtypes/pkg/testfixtures/atomic', flags: [], goFixture: true},
+  'go-tuplelabels': {dir: 'ts-go-runtypes/pkg/testfixtures/tuplelabels', flags: [], goFixture: true},
+  'go-unresolvedimport': {dir: 'ts-go-runtypes/pkg/testfixtures/unresolvedimport', flags: [], goFixture: true},
 };
 
-export const VARIANTS = {
+// `configRoot` is whose node_modules the generated tsconfig sits in: TypeScript resolves `types` from there upward.
+export function programPaths(name) {
+  const {dir, goFixture = false} = PROGRAMS[name];
+  return {dir, tsconfig: `${dir}/tsconfig.json`, configRoot: goFixture ? '.' : dir, setRootDir: goFixture};
+}
+
+const VARIANTS = {
   code: ['--emit-mode', 'code'],
   functions: ['--emit-mode', 'functions'],
   both: ['--emit-mode', 'both'],
@@ -121,7 +126,7 @@ const lineAndColumn = (bytes, index) => {
 const excerpt = (bytes, index) => bytes.subarray(Math.max(0, index - WINDOW), index + WINDOW).toString('utf8').split('\n').join('⏎');
 
 // Where two buffers first differ, with a short window from each; null when they are equal.
-export function firstDifference(base, head) {
+function firstDifference(base, head) {
   if (base.equals(head)) return null;
   const length = Math.min(base.length, head.length);
   let index = 0;
@@ -131,6 +136,8 @@ export function firstDifference(base, head) {
 
 // Every file only on one side or with different bytes, in path order.
 export function compareTrees(baseDir, headDir) {
+  // A missing side would compare as an empty tree and pass.
+  for (const dir of [baseDir, headDir]) if (!existsSync(dir)) throw new Error(`missing result folder ${dir}`);
   const baseFiles = listFiles(baseDir);
   const headFiles = new Set(listFiles(headDir));
   const differences = [];
@@ -144,7 +151,7 @@ export function compareTrees(baseDir, headDir) {
     if (change) differences.push({path, kind: 'changed', ...change});
   }
   for (const path of headFiles) differences.push({path, kind: 'only-head'});
-  return differences.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return differences.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
 }
 
 // A run that wrote next to nothing is broken (a bad generated config, a missing marker dist), never a pass.
@@ -173,13 +180,56 @@ export function canStart({running, weight, budget, cap}) {
   return running.reduce((sum, next) => sum + next, 0) + weight <= budget;
 }
 
-export function isAlive(pid) {
+function isAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
   } catch (err) {
     return err.code === 'EPERM';
   }
+}
+
+// The base links this checkout's patched tsgolint, so it must pin the same commit.
+export function tsgolintProblem(pinned, here) {
+  if (pinned === here) return null;
+  return `base pins tsgolint ${pinned.slice(0, 7)}, this checkout ${here.slice(0, 7)}: pick a base after the bump`;
+}
+
+// Base binaries to delete: all but the one in use and the newest others, `kept` in all.
+export function binariesToPrune(binaries, current, kept) {
+  return binaries
+    .filter((binary) => binary.name !== current)
+    .sort((newer, older) => older.time - newer.time)
+    .slice(kept - 1)
+    .map((binary) => binary.name);
+}
+
+// Runs every row through `runOne` under the memory semaphore. Heavy rows first, so they never wait behind a stream of
+// light ones. After a failure nothing new starts; the running rows finish, then the first failure is thrown.
+export async function runPool(rows, {budget, cap}, runOne) {
+  const pending = [...rows].sort((first, second) => WEIGHTS[second.weight] - WEIGHTS[first.weight]);
+  const running = new Map();
+  const results = new Map();
+  let failure = null;
+  while ((pending.length || running.size) && !failure) {
+    const weights = [...running.values()].map((entry) => WEIGHTS[entry.weight]);
+    const at = pending.findIndex((entry) => canStart({running: weights, weight: WEIGHTS[entry.weight], budget, cap}));
+    if (at === -1) {
+      await Promise.race(running.keys());
+      continue;
+    }
+    const entry = pending.splice(at, 1)[0];
+    const task = runOne(entry)
+      .then(
+        (result) => results.set(entry.id, result),
+        (err) => (failure ??= err),
+      )
+      .finally(() => running.delete(task));
+    running.set(task, entry);
+  }
+  await Promise.all(running.keys());
+  if (failure) throw failure;
+  return results;
 }
 
 // Takes the lock, or returns the pid holding it. A lock left by a dead process is cleared and taken.
