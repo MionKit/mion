@@ -19,7 +19,7 @@ func init() {
 func (dateEmitter) Name() string                    { return "date" }
 func (dateEmitter) Kind() reflection.ReflectionKind { return reflection.KindString }
 
-func (dateEmitter) ErrorKeys() []string { return boundErrorKeys("format") }
+func (dateEmitter) ErrorKeys() []string { return boundErrorKeys(boundOps, "format") }
 
 // dateFormatPureFn maps a `format` param value to the id of the pure fn that validates it.
 func dateFormatPureFn(format string) (string, bool) {
