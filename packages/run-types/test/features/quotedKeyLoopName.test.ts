@@ -1,5 +1,4 @@
-// A quoted key that spells a generated loop variable (`'q-i0'`) used to be read as a variable the hoisted helper
-// needs, so the function passed an undeclared name and threw a ReferenceError on its first call.
+// A quoted key spelling a generated loop variable (`'q-i0'`) must never be passed to a hoisted helper as a name.
 // Inline shapes on purpose: a named one (`Map`, `Record`) is its own entry and never hoists.
 
 import {describe, expect, it} from 'vitest';

@@ -1236,9 +1236,8 @@ func (w *Walker) ctxFnParamsFor(accessor string) []string {
 	return params
 }
 
-// identifiersIn lists the names an accessor expression reads, in first-appearance order. The TypeScript scanner
-// tokenizes it, so a quoted key (`v['q-i0']`) is a string token, never a read: a stray name would be passed at a
-// call site where it may not exist. Property names after `.` or `?.` are skipped.
+// identifiersIn lists the names an accessor expression reads, in first-appearance order.
+// A quoted key (`v['q-i0']`) is a string token, not a read: a stray name would be passed where it may not exist.
 func identifiersIn(accessor string) []string {
 	var names []string
 	seen := map[string]bool{}
