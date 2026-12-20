@@ -151,6 +151,8 @@ target stays data until the file it goes into is written, and is spelled once, r
    internal error naming both paths. A wrong guess then fails loud instead of writing a wrong relative path.
    Found while building: with a tsconfig, tsgo's common source directory is `rootDir`, else the config's own
    directory, whatever files the program loads. So the first program's answer always holds for the second.
+   Also found: the guard checks only sources tsgo emits (not a declaration file, not an installed package's file, not
+   JS under `noEmitForJsFiles`), and does not run under `emitDeclarationOnly`.
    Rejected:
    - Keep the fake path across emit, then edit the emitted JS through its AST (find import declarations whose
      specifier is a fake path). It keeps a placeholder in the pipeline, re-parses every rewritten output, and still
@@ -170,7 +172,8 @@ target stays data until the file it goes into is written, and is spelled once, r
    program then loads exactly the files it loads today, and the spelled imports stay unresolved, as the fake ones are.
    Files the first program loads from the gen dir stay visible, and so do the config's own root files under it (a
    tsconfig `include` matching a non-dot gen dir lists the modules a fresh build just wrote, which the first program
-   never saw), so that case keeps today's output too. Rejected: `noResolve` (drops files reached only by import); checking file sets
+   never saw), so that case keeps today's output too. Only code files (TS and JS extensions) are hidden: a
+   `package.json` under the gen dir stays readable, even with the gen dir set to the project itself. Rejected: `noResolve` (drops files reached only by import); checking file sets
    and failing (breaks `allowJs` projects that work today).
 3. **`Replacement.ImportFrom` is a string on the wire and in golden fixtures.** It must become data (root: types or
    api, plus the basename). Solution: a small target type with its own JSON object form
@@ -267,7 +270,7 @@ same, and each gets a test that pins the new behavior.
 - **Go unit, the target package**: each speller per root; the virtual spelling equals today's constants
   concatenation; on-disk sibling paths (`fns/val` → `../t/x.ts`), dot-folder gen dir (`./.mion/types/x.js`), a user
   file beside the output root, the unrelatable fallback (virtual for user files, absolute for type sources), a project
-  path with a `'` quoted correctly.
+  path with a `'` quoted correctly, and quoted so at each writer (import block, API lane import, batch import).
 - **Go, renderer**: one typed pure fn module rendered virtual and on disk; the alias identical in both; the type
   import is relative from the module's directory.
 - **Go, source rewrite**: the import block with the virtual speller equals the golden fixtures as regenerated (no
@@ -277,19 +280,25 @@ same, and each gets a test that pins the new behavior.
   `"from 'rtmod:/x.js'"` comes out unchanged in `'go'` mode (fails today).
 - **Go, `mion compile`** (existing compile test harness):
   - JS lane with `outDir` and a source root at the same depth: emitted import paths equal today's (pin the
-    current string first, then convert);
+    current string first, then convert); a developer string holding a fake path comes out unchanged; a twin with
+    the reflection call shape;
   - JS lane with `allowJs: true` and `rootDir: "src"`: no gen module emitted, output layout unchanged (fails with the
     hiding removed: tsgo skips the emit);
   - JS lane whose tsconfig includes a non-dot gen dir: on a fresh build the modules generate wrote are still emitted
     (fails when the config's own root files are hidden);
-  - TypeScript lane: a source mion did not rewrite is written byte for byte as read, even holding a fake path;
+  - TypeScript lane: a source mion did not rewrite is written byte for byte as read, even holding a fake path (the
+    existing TypeScript tree test's untouched file);
   - CommonJS output gets a real path in `require(…)` (C24);
-  - the guard: a wrong prediction fails with both paths named (a unit test of the check).
+  - the guard: a wrong prediction fails with both paths named (a unit test of the check); a rewritten file of an
+    installed package, which tsgo never emits, is not checked.
+- **Go, hidden view**: listing, existence, read, `Stat` and `WalkDir` answer as if hidden files were absent; a
+  `package.json` stays readable.
+- **Go, bundled API**: the modules written under `api/` import no virtual spelling.
 - **Go, contract**: no `regexp` import in the packages listed in stage 5.
 - **devtools**: the existing transform-mode, module-mode, batch and bundled API build tests pass unchanged (plugin
   lane proof); `pure-fns-cache.test.ts` reads the new `importFrom` shape.
 - **Output comparison**: full run after the final rebase: `SAME`, every emit mode, both compile lanes, warm equal cold.
-- No marker API change, so no `getRunTypeId` pair is needed.
+- No marker API change; the compile import-path test still pairs both `getRunTypeId` call shapes.
 
 ## Docs
 
