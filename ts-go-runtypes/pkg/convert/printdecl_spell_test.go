@@ -79,6 +79,25 @@ func TestDeclPrinter_APrintNamesItsDirectDeclarationsOnly(t *testing.T) {
 	}
 }
 
+// TestDeclPrinter_APrintNamesItsDeclarationsInFirstUse: not in key order, which these keys do not follow.
+func TestDeclPrinter_APrintNamesItsDeclarationsInFirstUse(t *testing.T) {
+	printer, nodes := spellNodes(t, `export declare class Kiwi { k: number }
+export declare class Lime { l: number }
+export declare class Mango { m: number }
+export declare class Nut { n: number }
+export declare class Fig { f: number }
+export type Fruit = Kiwi | Lime | Mango | Nut | Fig;
+`)
+	printed := mustPrint(t, printer, nodes["Fruit"], nil)
+	var want []string
+	for _, name := range []string{"Fig", "Kiwi", "Lime", "Mango", "Nut"} {
+		want = append(want, keyOf(t, printer, name))
+	}
+	if !slices.Equal(printed.Refs, want) || slices.IsSorted(want) {
+		t.Errorf("Fruit %q names %v, want %v, not in key order", printed.Text, printed.Refs, want)
+	}
+}
+
 // TestDeclPrinter_AUseIsExactlyOneDeclarationOnlyWhenNothingIsAround: a class, an enum and a recursive alias used directly.
 func TestDeclPrinter_AUseIsExactlyOneDeclarationOnlyWhenNothingIsAround(t *testing.T) {
 	printer, nodes := spellNodes(t, spellSource)
