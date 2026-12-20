@@ -11,6 +11,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
+	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/microsoft/typescript-go/shim/vfs/osvfs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnindex"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apitypes/apitypesmeta"
@@ -153,14 +157,12 @@ func reachedArtifact(artifact, declarations map[string]string) (map[string]strin
 		return nil, nil, fmt.Errorf("api types: the server's %s/%s: %w", constants.PureFnArtifactDir, constants.PureFnArtifactIndexFile, err)
 	}
 	listed := map[string]bool{}
+	literals := stringLiterals(declarations)
 	var pending []string
 	for _, row := range index.PureFns {
 		listed[row.ID] = true
-		for _, text := range declarations {
-			if strings.Contains(text, row.ID) {
-				pending = append(pending, row.ID)
-				break
-			}
+		if literals[row.ID] {
+			pending = append(pending, row.ID)
 		}
 	}
 	for _, override := range index.Overrides {
@@ -200,6 +202,25 @@ func reachedArtifact(artifact, declarations map[string]string) (map[string]strin
 	index.PureFns = rows
 	kept[constants.PureFnArtifactIndexFile] = string(index.Render())
 	return kept, slices.Sorted(maps.Keys(foreign)), nil
+}
+
+// stringLiterals are the declarations' string literal texts, where a pure fn id is written (`PureFnId<"@acme/api:…">`).
+func stringLiterals(declarations map[string]string) map[string]bool {
+	literals := map[string]bool{}
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindStringLiteral || node.Kind == ast.KindNoSubstitutionTemplateLiteral {
+			literals[node.Text()] = true
+		}
+		node.ForEachChild(visit)
+		return false
+	}
+	for rel, text := range declarations {
+		// The parser wants an absolute name.
+		name := "/" + rel
+		parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: name, Path: tspath.Path(name)}, text, core.ScriptKindTS).AsNode().ForEachChild(visit)
+	}
+	return literals
 }
 
 // rangeOf: a range only the workspace understands (`workspace:`, `catalog:`, `link:`, `file:`) becomes ^installed, else "*".
