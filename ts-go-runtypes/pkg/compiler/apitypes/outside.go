@@ -629,14 +629,14 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 				return trimmer.builtinSpelling(decl)
 			}
 			if project, ok := state.projectDecls[key]; ok {
-				if project.file == nil {
-					return fmt.Sprintf("import(%q).%s", project.pkg, project.name)
+				specifier := project.pkg
+				if project.file != nil {
+					specifier = moduleSpecifier(from, trimmer.relative(project.file.path))
 				}
-				target := trimmer.relative(project.file.path)
 				if heritage {
-					return bindings[moduleSpecifier(from, target)+"#"+project.name]
+					return bindings[specifier+"#"+project.name]
 				}
-				return fmt.Sprintf("import(%q).%s", moduleSpecifier(from, target), project.name)
+				return fmt.Sprintf("import(%q).%s", specifier, project.name)
 			}
 			home := homeOf[key]
 			spelling := spellings[home][key]
@@ -680,14 +680,17 @@ func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string
 			continue
 		}
 		key = strings.TrimPrefix(key, heritageMark)
-		var target, spelling string
-		if project, ok := trimmer.outside.projectDecls[key]; ok && project.file != nil {
-			target, spelling = trimmer.relative(project.file.path), project.name
+		var specifier, spelling string
+		if project, ok := trimmer.outside.projectDecls[key]; ok {
+			// A mion class is imported from its package.
+			specifier, spelling = project.pkg, project.name
+			if project.file != nil {
+				specifier = moduleSpecifier(path, trimmer.relative(project.file.path))
+			}
 		} else {
 			home := homeOf[key]
-			target, spelling = outsideFile(home), spellings[home][key]
+			specifier, spelling = moduleSpecifier(path, outsideFile(home)), spellings[home][key]
 		}
-		specifier := moduleSpecifier(path, target)
 		if _, done := bindings[specifier+"#"+spelling]; done {
 			continue
 		}

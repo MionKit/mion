@@ -374,6 +374,20 @@ func TestOutside_AMionClassNamingAnUnexportedShapeShipsNothingShared(t *testing.
 	assertTrimsAgainTheSame(t, output, input)
 }
 
+// TestOutside_AnExtendsOfAnOutsideAliasOfAMionClassImportsTheClassFromItsPackage: an `extends` needs a binding.
+func TestOutside_AnExtendsOfAnOutsideAliasOfAMionClassImportsTheClassFromItsPackage(t *testing.T) {
+	output, input := trimWithGeo(t, `import type { Failure } from 'wrap';
+export interface Outcome extends Failure { retry: boolean }
+`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Outcome>>;`), map[string]string{
+		"node_modules/@mionjs/core/package.json": `{"name": "@mionjs/core", "types": "index.d.ts"}`,
+		"node_modules/@mionjs/core/index.d.ts":   "export declare class RpcError { type: string; message: string }\n",
+		"node_modules/wrap/package.json":         `{"name": "wrap", "types": "index.d.ts"}`,
+		"node_modules/wrap/index.d.ts":           "import type { RpcError } from '@mionjs/core';\nexport type Failure = RpcError;\n",
+	})
+	assertSelfContained(t, output, input, "@mionjs/core")
+	assertContains(t, output.Files["index.d.ts"], "import {RpcError} from '@mionjs/core';", "extends RpcError {")
+}
+
 func assertTrimsAgainTheSame(t *testing.T, output *Output, input Input) {
 	t.Helper()
 	again, err := Trim(Input{Cwd: input.Cwd, TsconfigPath: input.TsconfigPath, DeclarationDir: input.DeclarationDir, Declarations: absoluteFiles(input, output.Files), Entry: input.Entry})
