@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +19,7 @@ import (
 type fakeLookup struct {
 	structuralByHash map[string]string
 	hashByStructural map[string]string
+	placeholders     map[string]bool
 }
 
 func newFakeLookup() *fakeLookup {
@@ -32,12 +34,23 @@ func (f *fakeLookup) set(hash, structural string) {
 	f.hashByStructural[structural] = hash
 }
 
+// setEach interns ids under a made-up structural id each: a walk writes its entry only when every node it read has one.
+func (f *fakeLookup) setEach(ids ...string) {
+	for _, id := range ids {
+		f.set(id, "sid:"+id)
+	}
+}
+
 func (f *fakeLookup) StructuralForHash(hash string) string {
 	return f.structuralByHash[hash]
 }
 
 func (f *fakeLookup) HashForStructural(structural string) string {
 	return f.hashByStructural[structural]
+}
+
+func (f *fakeLookup) IsPlaceholder(hash string) bool {
+	return f.placeholders[hash]
 }
 
 // TestRenderFnModule_DiskCache_RoundTrip: output survives the cache layer unchanged, and later renders read the file.
@@ -170,5 +183,77 @@ func TestRenderFnModule_DiskCache_HeaderStructuralMismatch(t *testing.T) {
 	out := joinEntries(t, FamilyByKey("validate").Collect(dump, RenderOpts{Store: store, Lookup: lookup}, nil))
 	if strings.Contains(out, "STALE_MARKER") {
 		t.Errorf("header structural-id mismatch should miss, got:\n%s", out)
+	}
+}
+
+// nodeRefLookup interns every node of strictDump, whose `a: string` member inlines into the validator.
+func nodeRefLookup() *fakeLookup {
+	lookup := newFakeLookup()
+	lookup.setEach("obj1", "pa1", "pb1", "str1", "num1")
+	return lookup
+}
+
+// staleValidator writes obj1's validator, then plants a marker in it so a hit shows in the next render.
+func staleValidator(t *testing.T, root string) {
+	t.Helper()
+	opts := RenderOpts{Store: diskcache.New(root, "fp1"), Lookup: nodeRefLookup()}
+	joinEntries(t, FamilyByKey("validate").Collect(strictDump(), opts, nil))
+	cachePath := filepath.Join(root, "fp1", "obj1", "val.json")
+	raw, err := os.ReadFile(cachePath)
+	if err != nil {
+		t.Fatalf("expected a cache file: %v", err)
+	}
+	var entry diskcache.RTEntry
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(entry.NodeRefs, func(ref diskcache.NodeRef) bool { return ref.Hash == "str1" }) {
+		t.Fatalf("the inlined string node is not among the NodeRefs: %+v", entry.NodeRefs)
+	}
+	entry.Args[1] = "'STALE_MARKER'"
+	raw, _ = json.Marshal(entry)
+	if err := os.WriteFile(cachePath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if hit := joinEntries(t, FamilyByKey("validate").Collect(strictDump(), opts, nil)); !strings.Contains(hit, "STALE_MARKER") {
+		t.Fatalf("control failed: an unchanged build should hit the planted entry:\n%s", hit)
+	}
+}
+
+// An inlined node that no ChildRef covers still misses when its hash moved: the typed text spells the old one.
+func TestRenderFnModule_DiskCache_NodeRefHashDriftMisses(t *testing.T) {
+	root := t.TempDir()
+	staleValidator(t, root)
+	lookup := nodeRefLookup()
+	lookup.set("str2", "sid:str1")
+	dump := strictDump()
+	dump.RunTypes[0].ID = "str2"
+	dump.RunTypes[2].Child.ID = "str2"
+	out := joinEntries(t, FamilyByKey("validate").Collect(dump, RenderOpts{Store: diskcache.New(root, "fp1"), Lookup: lookup}, nil))
+	if strings.Contains(out, "STALE_MARKER") {
+		t.Errorf("a moved inlined node must miss, got:\n%s", out)
+	}
+}
+
+// A node's TypeName stays out of its structural id yet decides inlining and the typeName slot, so a change misses.
+func TestRenderFnModule_DiskCache_NodeRefTypeNameDriftMisses(t *testing.T) {
+	root := t.TempDir()
+	staleValidator(t, root)
+	dump := strictDump()
+	dump.RunTypes[0].TypeName = "Renamed"
+	out := joinEntries(t, FamilyByKey("validate").Collect(dump, RenderOpts{Store: diskcache.New(root, "fp1"), Lookup: nodeRefLookup()}, nil))
+	if strings.Contains(out, "STALE_MARKER") {
+		t.Errorf("a renamed inlined node must miss, got:\n%s", out)
+	}
+}
+
+// A walk that read a collision placeholder writes nothing: that build fails, and its ids mean nothing to the next one.
+func TestRenderFnModule_DiskCache_PlaceholderNeverWritten(t *testing.T) {
+	root := t.TempDir()
+	lookup := nodeRefLookup()
+	lookup.placeholders = map[string]bool{"str1": true}
+	joinEntries(t, FamilyByKey("validate").Collect(strictDump(), RenderOpts{Store: diskcache.New(root, "fp1"), Lookup: lookup}, nil))
+	if _, err := os.Stat(filepath.Join(root, "fp1", "obj1", "val.json")); err == nil {
+		t.Errorf("an entry that read a placeholder id was persisted")
 	}
 }

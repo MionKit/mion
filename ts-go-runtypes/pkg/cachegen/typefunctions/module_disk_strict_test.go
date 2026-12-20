@@ -48,6 +48,7 @@ func TestRenderFnModule_DiskCache_StrictFamiliesRoundTrip(t *testing.T) {
 			store := diskcache.New(root, "fp1")
 			lookup := newFakeLookup()
 			lookup.set("obj1", "1:object")
+			lookup.setEach("pa1", "pb1", "str1", "num1")
 			dump := strictDump()
 			opts := RenderOpts{Store: store, Lookup: lookup}
 
@@ -104,6 +105,7 @@ func TestRenderFnModule_DiskCache_StrictAndPlainCoexist(t *testing.T) {
 	store := diskcache.New(root, "fp1")
 	lookup := newFakeLookup()
 	lookup.set("obj1", "1:object")
+	lookup.setEach("pa1", "pb1", "str1", "num1")
 	dump := strictDump()
 	opts := RenderOpts{Store: store, Lookup: lookup}
 

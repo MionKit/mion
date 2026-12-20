@@ -101,6 +101,7 @@ func TestUnionKeys_DiskCacheRoundTrip(t *testing.T) {
 			lookup.set("uni1", "1:union")
 			lookup.set("oa1", "1:objectA")
 			lookup.set("ob1", "1:objectB")
+			lookup.setEach("pa1", "pb1", "str1", "num1")
 			dump := twoObjectUnion()
 			opts := RenderOpts{Store: store, Lookup: lookup}
 

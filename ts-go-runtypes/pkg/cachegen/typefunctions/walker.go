@@ -261,6 +261,9 @@ type Walker struct {
 	findings []diskcache.CachedDiagnostic
 	// elidedDependencies are the external children the noop gate left out of the body, namespaced like RTDependencies.
 	elidedDependencies []string
+	// readNodes is every node the walk pushed or an emitter resolved, in first-read order; persisted as NodeRefs.
+	readNodes   []*reflection.RunType
+	readNodeIDs map[string]bool
 
 	// facts is the per-dispatch memo for the canonical-node subtree predicates; nil
 	// disables memoization (hand-constructed unit-test walkers). Shared across every
@@ -765,11 +768,24 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 		panic("typefns: rootType must be the first item pushed onto the stack")
 	}
 	w.Vλl = w.getStackVλl()
+	w.noteRead(newChild)
 	pathLit := ""
 	if len(w.Stack) > 0 {
 		pathLit = w.Stack[len(w.Stack)-1].ChildPathLiteral
 	}
 	w.Stack = append(w.Stack, StackItem{Vλl: w.Vλl, RT: newChild, PathLiteral: pathLit})
+}
+
+// noteRead records a node whose id or TypeName the emitted text may depend on; id-less synthetic nodes have neither.
+func (w *Walker) noteRead(node *reflection.RunType) {
+	if node == nil || node.ID == "" || w.readNodeIDs[node.ID] {
+		return
+	}
+	if w.readNodeIDs == nil {
+		w.readNodeIDs = map[string]bool{}
+	}
+	w.readNodeIDs[node.ID] = true
+	w.readNodes = append(w.readNodes, node)
 }
 
 // popStack keeps the last non-empty code, the root's, as the body, and restores Vλl to the parent frame's snapshot.

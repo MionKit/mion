@@ -168,7 +168,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	// The (id, tag) cache key cannot tell a cast body from a plain one, so only plain ones disk-cache.
 	cacheable := !guarded && len(optionNames) == 0 && len(opts.ClassRegistrations) == 0 && !castStringify
 	if cacheable {
-		if cachedArgs, ok := tryReadCachedCompositeEntry(runType, tag, opts); ok {
+		if cachedArgs, ok := tryReadCachedCompositeEntry(runType, tag, refTable, opts); ok {
 			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(cachedArgs), SoftDeps: deps}
 		}
 	}
@@ -380,8 +380,8 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 }
 
 // tryReadCachedCompositeEntry loads a previously written composite tuple tail from the disk store. The composite
-// references only entries sharing runType.ID, so the structural-id check alone proves the baked fnHashes still valid.
-func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, opts RenderOpts) ([]string, bool) {
+// references only entries sharing runType.ID, so the root's NodeRef alone proves the baked names and typeName still valid.
+func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, refTable map[string]*reflection.RunType, opts RenderOpts) ([]string, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return nil, false
 	}
@@ -393,7 +393,7 @@ func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, opts R
 	if err != nil || !ok || entry == nil || len(entry.Args) == 0 {
 		return nil, false
 	}
-	if string(entry.StructuralID) != expectedStructural {
+	if string(entry.StructuralID) != expectedStructural || !nodeRefsLive(entry.NodeRefs, refTable, opts) {
 		return nil, false
 	}
 	return entry.Args, true
@@ -409,10 +409,15 @@ func writeCachedCompositeEntry(runType *reflection.RunType, tag string, args []s
 	if structural == "" {
 		return
 	}
+	nodeRefs, ok := cachedNodeRefs([]*reflection.RunType{runType}, opts)
+	if !ok {
+		return
+	}
 	entry := diskcache.RTEntry{
 		Format:       diskcache.FormatVersion,
 		StructuralID: diskcache.StructuralText(structural),
 		Args:         args,
+		NodeRefs:     nodeRefs,
 	}
 	_ = opts.Store.WriteRT(runType.ID, tag, entry)
 }

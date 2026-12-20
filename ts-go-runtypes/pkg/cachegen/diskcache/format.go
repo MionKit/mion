@@ -47,7 +47,9 @@ import "encoding/json"
 // v29 skips values holding nested non-data and throws at an all-skipped root: a v28 entry differs from a cold walk.
 // v30 makes every strategy write the same data (union @nonEnumerable keys, middle-rest tuples, Object.prototype names,
 // compact optionals with no free marker): a v29 entry differs from a cold walk.
-const FormatVersion = 30
+// v31 adds NodeRefs: a v30 entry never checks the nodes it inlined, so a first-sight TypeName change or a collision placeholder
+// replays a body a cold walk would not write.
+const FormatVersion = 31
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
@@ -77,6 +79,14 @@ type CachedDiagnostic struct {
 type ChildRef struct {
 	StructuralID StructuralText `json:"sid"`
 	Hash         string         `json:"hash"`
+}
+
+// NodeRef is one node the cached walk read: its hash is spelled in the typed text (T_<hash>), and its TypeName, which the
+// structural id leaves out, picks inline vs dependency call and fills the typeName slot.
+type NodeRef struct {
+	StructuralID StructuralText `json:"sid"`
+	Hash         string         `json:"hash"`
+	TypeName     string         `json:"name,omitempty"`
 }
 
 // CrossFamilyRef is a cached body's dep with a FOREIGN family prefix, such as `val_<memberHash>` in a `pj` union.
@@ -109,6 +119,8 @@ type RTEntry struct {
 	ChildRefs []ChildRef `json:"childRefs"`
 	// ElidedRefs are children the noop gate left out (walker.elidedDependencies), rendered only for their findings.
 	ElidedRefs []ChildRef `json:"elidedRefs,omitempty"`
+	// NodeRefs is every node the walk pushed or resolved, root first; a hit needs each one's live hash and TypeName unchanged.
+	NodeRefs []NodeRef `json:"nodeRefs,omitempty"`
 	// CrossFamilyRefs is one entry per cross-family edge the body reaches (walker.CrossFamilyDeps), so a hit rebuilds the crossFamilyDeps
 	// a fresh walk would produce; without it the demand-collection pass sees an empty set and misses the val_<member> roots.
 	CrossFamilyRefs []CrossFamilyRef `json:"crossFamilyRefs,omitempty"`

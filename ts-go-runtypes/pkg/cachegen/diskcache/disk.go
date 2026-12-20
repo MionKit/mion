@@ -15,6 +15,8 @@ type HashLookup interface {
 	StructuralForHash(hash string) string
 	// HashForStructural returns the current short hash for a structural id, or "" when this build has not interned it.
 	HashForStructural(structural string) string
+	// IsPlaceholder reports a stand-in id minted after a hash collision: that build fails, so no entry naming one is written.
+	IsPlaceholder(hash string) bool
 }
 
 // Store reads and writes the cache files under one build-options-fingerprinted directory; construct one per resolver session.

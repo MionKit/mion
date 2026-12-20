@@ -594,7 +594,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// A program's class registrations reshape bodies the (id, tag) key cannot tell apart, so they bypass the disk cache.
 	diskCacheable := !rejectCircular && variantSuffix == "" && len(opts.ClassRegistrations) == 0 && len(opts.ClassWires) == 0
 	if diskCacheable {
-		if cached, ok := tryReadCachedEntry(runType, settings, cacheTag, innerPrefix, opts); ok {
+		if cached, ok := tryReadCachedEntry(runType, settings, cacheTag, innerPrefix, refTable, opts); ok {
 			// CrossFamilyRefs and IsNoop are persisted, so a hit returns what a fresh walk would.
 			return cached
 		}
@@ -694,7 +694,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		}
 		if diskCacheable {
 			// A noop body emits no dep calls, so nothing is registered.
-			writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, nil, walker.elidedDependencies, nil, nil, true, walker.findings, opts)
+			writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, nil, walker.elidedDependencies, walker.readNodes, nil, nil, true, walker.findings, opts)
 		}
 		return entryRender{args: args, isNoop: true, findings: walker.findings, elided: walker.elidedDependencies}
 	}
@@ -723,7 +723,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 	pureFnDeps := pureFnDepKeys(walker.PureFnDependencies)
 	if diskCacheable {
-		writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, deps, walker.elidedDependencies, crossFamilyDeps, pureFnDeps, false, walker.findings, opts)
+		writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, deps, walker.elidedDependencies, walker.readNodes, crossFamilyDeps, pureFnDeps, false, walker.findings, opts)
 	}
 	return entryRender{args: args, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, findings: walker.findings, elided: walker.elidedDependencies}
 }
@@ -742,7 +742,7 @@ func pureFnDepKeys(deps []protocol.PureFnDep) []string {
 
 // tryReadCachedEntry loads a cached entryRender; any ref whose hash changed since write time is a miss.
 // The read-time hash checks make re-namespacing the refs lossless, so a hit equals what a fresh walk would produce.
-func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, opts RenderOpts) (entryRender, bool) {
+func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts) (entryRender, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return entryRender{}, false
 	}
@@ -755,7 +755,7 @@ func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheMod
 	if err != nil || !ok || entry == nil || len(entry.Args) == 0 {
 		return entryRender{}, false
 	}
-	if string(entry.StructuralID) != expectedStructural {
+	if string(entry.StructuralID) != expectedStructural || !nodeRefsLive(entry.NodeRefs, refTable, opts) {
 		return entryRender{}, false
 	}
 	deps, ok := liveChildHashes(entry.ChildRefs, innerPrefix, opts)
@@ -827,7 +827,7 @@ func splitNamespacedHash(namespaced string) (prefix string, bareHash string, ok 
 
 // writeCachedEntry persists the entry so a hit skips the walker yet rebuilds its cross-family edges and noop verdict.
 // Failures are logged and ignored (a read-only or full FS must not break the build); an unresolvable ref aborts the write.
-func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, args []string, deps []string, elided []string, crossFamilyDeps []string, pureFnDeps []string, isNoop bool, entryDiags []diskcache.CachedDiagnostic, opts RenderOpts) {
+func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, args []string, deps []string, elided []string, readNodes []*reflection.RunType, crossFamilyDeps []string, pureFnDeps []string, isNoop bool, entryDiags []diskcache.CachedDiagnostic, opts RenderOpts) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return
 	}
@@ -847,6 +847,10 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 		return
 	}
 	elidedRefs, ok := cachedChildRefs(elided, innerPrefix, opts)
+	if !ok {
+		return
+	}
+	nodeRefs, ok := cachedNodeRefs(readNodes, opts)
 	if !ok {
 		return
 	}
@@ -880,6 +884,7 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 		IsNoop:          isNoop,
 		ChildRefs:       childRefs,
 		ElidedRefs:      elidedRefs,
+		NodeRefs:        nodeRefs,
 		CrossFamilyRefs: crossFamilyRefs,
 		// Persisted verbatim, unlike the other refs; the drift check is purefnids.Has at both ends.
 		PureFnRefs: append([]string(nil), pureFnDeps...),
@@ -890,6 +895,32 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 		// Best-effort: one line per failure surfaces an FS-permission misconfiguration without spamming.
 		fmt.Fprintln(os.Stderr, "mion: disk-cache write failed:", err)
 	}
+}
+
+// cachedNodeRefs fails on a node with no structural id or a collision placeholder id: that build fails, so nothing it walked persists.
+func cachedNodeRefs(nodes []*reflection.RunType, opts RenderOpts) ([]diskcache.NodeRef, bool) {
+	refs := make([]diskcache.NodeRef, 0, len(nodes))
+	for _, node := range nodes {
+		structural := opts.Lookup.StructuralForHash(node.ID)
+		if structural == "" || opts.Lookup.IsPlaceholder(node.ID) {
+			return nil, false
+		}
+		refs = append(refs, diskcache.NodeRef{StructuralID: diskcache.StructuralText(structural), Hash: node.ID, TypeName: node.TypeName})
+	}
+	return refs, true
+}
+
+// nodeRefsLive fails when a node read at write time now has another hash or TypeName: the cached text would differ from a cold walk.
+func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunType, opts RenderOpts) bool {
+	for _, ref := range refs {
+		if opts.Lookup.HashForStructural(string(ref.StructuralID)) != ref.Hash {
+			return false
+		}
+		if node := refTable[ref.Hash]; node == nil || node.TypeName != ref.TypeName {
+			return false
+		}
+	}
+	return true
 }
 
 // cachedChildRefs fails on a child without innerPrefix or a structural id: it would break the read-time hash translation.

@@ -218,7 +218,9 @@ func (ctx *EmitContext) NumberMode() string {
 // isn't a ref, and a ref pointing at a missing entry returns nil. For emit decisions that must peek at the
 // resolved kind, as when a PropertySignature checks whether its wrapped child is a function.
 func (ctx *EmitContext) ResolveRef(rt *reflection.RunType) *reflection.RunType {
-	return ctx.walker.resolveRef(rt)
+	resolved := ctx.walker.resolveRef(rt)
+	ctx.walker.noteRead(resolved)
+	return resolved
 }
 
 // NextLocalVar returns a fresh local variable name, so child accessors and result locals never collide
