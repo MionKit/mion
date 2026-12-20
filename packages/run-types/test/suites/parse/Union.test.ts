@@ -80,6 +80,8 @@ interface PlainSubBigInt {
 type SubWrapNonDiscUnion = PlainSubDate | PlainSubBigInt;
 // `v` is also the generated fn's argument name.
 type SubWrapNamedV = {v: Date} | {v: bigint};
+const expectUnionAt = (fn: () => unknown, path: string, got: string) =>
+  expect(fn).toThrow(`rt-parse-validation-error: expected union at ${path}, got ${got}`);
 
 interface User {
   name: string;
@@ -396,8 +398,6 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
 
   // A sub-wrapped prop that is not a pair was never unwrapped: the error names the prop, not its pair's value slot.
   it('a sub-wrapped merged prop that is not a pair throws at the prop, every restore (static)', () => {
-    const expectUnionAt = (fn: () => unknown, path: string, got: string) =>
-      expect(fn).toThrow(`rt-parse-validation-error: expected union at ${path}, got ${got}`);
     const restore = createRestoreFromJsonFn<SubWrapNonDiscUnion>();
     expectUnionAt(() => restore({data: 5}), '$.data', 'number');
     expectUnionAt(() => restore({data: 'x'}), '$.data', 'string');
@@ -418,8 +418,6 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
   });
 
   it('a sub-wrapped merged prop that is not a pair throws at the prop, every restore (reflection)', () => {
-    const expectUnionAt = (fn: () => unknown, path: string, got: string) =>
-      expect(fn).toThrow(`rt-parse-validation-error: expected union at ${path}, got ${got}`);
     const sample = {data: 1n} as SubWrapNonDiscUnion;
     const restore = createRestoreFromJsonFn(sample);
     expectUnionAt(() => restore({data: 5}), '$.data', 'number');
