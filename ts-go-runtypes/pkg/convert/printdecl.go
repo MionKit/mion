@@ -54,13 +54,13 @@ func (kind DeclKind) HasHome() bool {
 
 // PrintedDecl is one declaration printed text refers to; its body prints again in the file it ships in.
 type PrintedDecl struct {
-	Key    string
-	Kind   DeclKind
-	Name   string
-	NodeID string
+	Key  string
+	Kind DeclKind
+	Name string
+	// Node is what it declares, nil for a unique symbol.
+	Node *reflection.RunType
 	// Refs are the keys its body names directly, in first print use.
 	Refs []string
-	node *reflection.RunType
 	// members is an enum's body, which names nothing.
 	members  string
 	abstract bool
@@ -79,7 +79,7 @@ type Printed struct {
 
 // Alias declares the printed type as a named alias under key, its body printed again as this print was.
 func (printed Printed) Alias(key, name string) *PrintedDecl {
-	return &PrintedDecl{Key: key, Kind: DeclAlias, Name: name, NodeID: printed.node.ID, Refs: printed.Refs, node: printed.node, use: true}
+	return &PrintedDecl{Key: key, Kind: DeclAlias, Name: name, Node: printed.node, Refs: printed.Refs, use: true}
 }
 
 // Spell names a declaration key in the file being written; nil names each declaration by its own name.
@@ -276,43 +276,40 @@ func (printer *DeclPrinter) serializeTypeAlias(key string, node *reflection.RunT
 	if name == "" {
 		name = "Recursive"
 	}
-	decl := &PrintedDecl{Key: key, Kind: DeclAlias, Name: printer.claim(name), NodeID: node.ID, node: node}
+	decl := &PrintedDecl{Key: key, Kind: DeclAlias, Name: printer.claim(name), Node: node}
 	return printer.collectBody(decl)
 }
 
 // collectBody adds decl and prints its body once for the keys it names; a refused body drops it.
 func (printer *DeclPrinter) collectBody(decl *PrintedDecl) *Diagnostic {
 	printer.add(decl)
-	_, refs, diag := printer.body(decl, nil)
+	printed, diag := printer.body(decl, nil)
 	if diag != nil {
 		return printer.fail(decl.Key, diag)
 	}
-	decl.Refs = refs
+	decl.Refs = printed.Refs
 	return nil
 }
 
 // body prints decl's body with spell, and the keys it names directly.
-func (printer *DeclPrinter) body(decl *PrintedDecl, spell Spell) (string, []string, *Diagnostic) {
+func (printer *DeclPrinter) body(decl *PrintedDecl, spell Spell) (Printed, *Diagnostic) {
 	if decl.use {
-		printed, diag := printer.printUse(decl.node, spell)
-		return printed.Text, printed.Refs, diag
+		return printer.printUse(decl.Node, spell)
 	}
-	ctx := printer.context(decl.NodeID, spell)
-	var text string
-	var diag *Diagnostic
 	switch decl.Kind {
-	case DeclClass:
-		text, diag = ctx.classBody(decl.node)
+	case DeclClass, DeclAlias:
+		ctx := printer.context(decl.Node.ID, spell)
+		printBody := ctx.typeExpr
+		if decl.Kind == DeclClass {
+			printBody = ctx.classBody
+		}
+		text, diag := printBody(decl.Node)
 		printer.needs.merge(ctx.needs)
-		return text, ctx.named, diag
-	case DeclAlias:
-		text, diag = ctx.typeExpr(decl.node)
-		printer.needs.merge(ctx.needs)
-		return text, ctx.named, diag
+		return Printed{Text: text, Refs: ctx.named}, diag
 	case DeclEnum:
-		return decl.members, nil, nil
+		return Printed{Text: decl.members}, nil
 	case DeclUniqueSymbol, DeclBuiltin:
-		return "", nil, nil
+		return Printed{}, nil
 	}
 	panic(fmt.Sprintf("convert: DeclKind %d has no body case", decl.Kind))
 }
@@ -336,7 +333,7 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 
 // expandClassDecl declares a user class with its instance members.
 func (printer *DeclPrinter) expandClassDecl(key string, node *reflection.RunType) *Diagnostic {
-	decl := &PrintedDecl{Key: key, Kind: DeclClass, Name: node.TypeName, NodeID: node.ID, node: node, abstract: printer.isAbstract(node)}
+	decl := &PrintedDecl{Key: key, Kind: DeclClass, Name: node.TypeName, Node: node, abstract: printer.isAbstract(node)}
 	if decl.Name == "" {
 		decl.Name = node.ClassRef.Name
 	}
@@ -361,7 +358,7 @@ func (printer *DeclPrinter) builtinRef(ctx *printContext, node *reflection.RunTy
 		if diag := ctx.collect(key); diag != nil {
 			return "", diag
 		}
-		printer.add(&PrintedDecl{Key: key, Kind: DeclBuiltin, Name: node.ClassRef.Builtin, NodeID: node.ID, node: node})
+		printer.add(&PrintedDecl{Key: key, Kind: DeclBuiltin, Name: node.ClassRef.Builtin, Node: node})
 	}
 	return ctx.nameDecl(node, key), nil
 }
@@ -402,7 +399,7 @@ func (printer *DeclPrinter) expandEnumDecl(key string, node *reflection.RunType)
 		}
 		parts = append(parts, memberName+" = "+valueText)
 	}
-	printer.add(&PrintedDecl{Key: key, Kind: DeclEnum, Name: node.TypeName, NodeID: node.ID, node: node, members: "{ " + strings.Join(parts, ", ") + " }"})
+	printer.add(&PrintedDecl{Key: key, Kind: DeclEnum, Name: node.TypeName, Node: node, members: "{ " + strings.Join(parts, ", ") + " }"})
 	return nil
 }
 
@@ -491,16 +488,24 @@ type PlacedDecl struct {
 	name, namespace string
 }
 
+// Binding is the name another file imports to reach the declaration, and the member under it when namespaced.
+func (placed PlacedDecl) Binding() (imported, member string) {
+	if placed.namespace == "" {
+		return placed.Spelling, ""
+	}
+	return placed.namespace, placed.name
+}
+
 // Statement prints a placed declaration as its file's statement, naming the others through spell.
 func (printer *DeclPrinter) Statement(placed PlacedDecl, spell Spell) (string, error) {
-	body, _, diag := printer.body(placed.Decl, spell)
+	body, diag := printer.body(placed.Decl, spell)
 	if diag != nil {
 		return "", fmt.Errorf("%s", diag.Message)
 	}
 	if placed.namespace == "" {
-		return placed.Decl.declarationStatement(placed.name, body, false), nil
+		return placed.Decl.declarationStatement(placed.name, body.Text, false), nil
 	}
-	return fmt.Sprintf("export declare namespace %s {\n%s\n}", placed.namespace, placed.Decl.declarationStatement(placed.name, body, true)), nil
+	return fmt.Sprintf("export declare namespace %s {\n%s\n}", placed.namespace, placed.Decl.declarationStatement(placed.name, body.Text, true)), nil
 }
 
 // LayoutDecls names decls in one file around taken; a class or enum keeps its id's name, in a namespace on a clash.

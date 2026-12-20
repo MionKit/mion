@@ -388,6 +388,17 @@ export interface Outcome extends Failure { retry: boolean }
 	assertContains(t, output.Files["index.d.ts"], "import {RpcError} from '@mionjs/core';", "extends RpcError {")
 }
 
+func TestOutside_AnExtendsOfANamespacedClassImportsItsNamespace(t *testing.T) {
+	output, input := trimWithGeo(t, `import type { TF } from 'wrap';
+export interface Outcome extends TF { retry: boolean }
+`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Outcome>>;`), map[string]string{
+		"node_modules/wrap/package.json": `{"name": "wrap", "types": "index.d.ts"}`,
+		"node_modules/wrap/index.d.ts":   "export declare class TF { code: string }\n",
+	})
+	assertSelfContained(t, output, input)
+	assertContains(t, output.Files["index.d.ts"], "import {TF$2} from './_outside/wrap.js';", "extends TF$2.TF {")
+}
+
 func assertTrimsAgainTheSame(t *testing.T, output *Output, input Input) {
 	t.Helper()
 	again, err := Trim(Input{Cwd: input.Cwd, TsconfigPath: input.TsconfigPath, DeclarationDir: input.DeclarationDir, Declarations: absoluteFiles(input, output.Files), Entry: input.Entry})

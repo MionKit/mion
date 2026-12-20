@@ -344,13 +344,10 @@ export type Holder = {event: Event};
 	}
 }
 
-// TestDeclPrinter_ARefusedClassBodyRefusesEveryUse: a class whose body cannot print is never left as an empty declaration.
-func TestDeclPrinter_ARefusedClassBodyRefusesEveryUse(t *testing.T) {
-	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": `import type {TypeFormat} from '@mionjs/run-types';
-export declare class Odd { value: TypeFormat<string, 'notAFormat', {}> }
-export type First = {odd: Odd};
-export type Second = {again: Odd};
-`})
+// assertEveryAliasRefuses prints each type alias of source in order: each must refuse, and no declaration stays.
+func assertEveryAliasRefuses(t *testing.T, source string) {
+	t.Helper()
+	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": source})
 	defer session.Close()
 	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))
 	printer := convert.NewDeclPrinter(session.Cache().NodeByID)
@@ -361,38 +358,31 @@ export type Second = {again: Odd};
 		symbol := session.Checker().GetSymbolAtLocation(statement.Name())
 		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(session.Checker(), symbol))
 		if printed, err := printer.Print(node, nil); err == nil {
-			t.Errorf("%s must refuse like the first use, printed %q", statement.Name().Text(), printed.Text)
+			t.Errorf("%s names a refused class, printed %q", statement.Name().Text(), printed.Text)
 		}
 	}
 	if decls := printer.Decls(); len(decls) != 0 {
-		t.Errorf("a refused class leaves no declaration, got %+v", decls[0])
+		t.Errorf("no declaration may stay naming a refused one, got %+v", decls[0])
 	}
+}
+
+// TestDeclPrinter_ARefusedClassBodyRefusesEveryUse: a class whose body cannot print is never left as an empty declaration.
+func TestDeclPrinter_ARefusedClassBodyRefusesEveryUse(t *testing.T) {
+	assertEveryAliasRefuses(t, `import type {TypeFormat} from '@mionjs/run-types';
+export declare class Odd { value: TypeFormat<string, 'notAFormat', {}> }
+export type First = {odd: Odd};
+export type Second = {again: Odd};
+`)
 }
 
 // TestDeclPrinter_ARefusedClassRefusesTheClassesItsBodyCollected: Fine, collected inside Odd's body, names Odd.
 func TestDeclPrinter_ARefusedClassRefusesTheClassesItsBodyCollected(t *testing.T) {
-	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": `import type {TypeFormat} from '@mionjs/run-types';
+	assertEveryAliasRefuses(t, `import type {TypeFormat} from '@mionjs/run-types';
 export declare class Odd { b: Fine; z: TypeFormat<string, 'notAFormat', {}> }
 export declare class Fine { odd: Odd; n: number }
 export type First = {odd: Odd};
 export type Second = {fine: Fine};
-`})
-	defer session.Close()
-	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))
-	printer := convert.NewDeclPrinter(session.Cache().NodeByID)
-	for _, statement := range sourceFile.Statements.Nodes {
-		if statement.Kind != ast.KindTypeAliasDeclaration {
-			continue
-		}
-		symbol := session.Checker().GetSymbolAtLocation(statement.Name())
-		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(session.Checker(), symbol))
-		if printed, err := printer.Print(node, nil); err == nil {
-			t.Errorf("%s names a class that names a refused one, printed %q", statement.Name().Text(), printed.Text)
-		}
-	}
-	if decls := printer.Decls(); len(decls) != 0 {
-		t.Errorf("no declaration may name a refused one, got %+v", decls[0])
-	}
+`)
 }
 
 // TestDeclPrinter_TheCacheKeepsCheckerTypesOnlyWhenAsked: a build's cache never pins checker types past a program swap.
