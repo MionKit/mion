@@ -3,6 +3,8 @@ package entrymodules
 import (
 	"strings"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 )
 
 // TestRenderGrouped_TypeModules: a type module exports its printed type and imports the ids it names type-only, a
@@ -15,7 +17,7 @@ func TestRenderGrouped_TypeModules(t *testing.T) {
 	factory := "function g_abcd_tree(utl: RTUtils): (v: unknown) => v is T_tree{return (v: any): v is T_tree => true}"
 	graph.Add(&Entry{Key: "abcd_tree", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"tree"},
 		Args: []string{"'abcd_tree'", "'Tree'", "", "", "", "", factory}})
-	out, err := RenderGrouped(graph, nil, true)
+	out, err := RenderGrouped(graph, nil, true, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +49,7 @@ func TestRenderGrouped_TypeModules(t *testing.T) {
 func TestRenderGrouped_UntypedIgnoresTypeFields(t *testing.T) {
 	graph := Graph{}
 	graph.Add(&Entry{Key: "abcd_x", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"x"}, Ambient: []string{"Bun"}, Args: []string{"'abcd_x'", "'X'"}})
-	out, err := RenderGrouped(graph, nil, false)
+	out, err := RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +61,7 @@ func TestRenderGrouped_UntypedIgnoresTypeFields(t *testing.T) {
 func TestRenderGrouped_AmbientDeclarations(t *testing.T) {
 	graph := Graph{}
 	graph.Add(&Entry{Key: "@acme/app:x", Kind: KindPureFn, Ambient: []string{"Bun", "Bun"}, Args: []string{"'@acme/app:x'", "[]", "'return 1;'", "[]"}})
-	out, err := RenderGrouped(graph, nil, true)
+	out, err := RenderGrouped(graph, nil, true, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,7 @@ func TestRenderGrouped_SchemaFnImportsJsonSchemaDoc(t *testing.T) {
 	graph := Graph{}
 	factory := "function g_wxyz_doc(utl: RTUtils): () => JsonSchemaDoc{return (v?: undefined): JsonSchemaDoc => ({})}"
 	graph.Add(&Entry{Key: "wxyz_doc", Kind: KindTypeFn, FamilyTag: "jsc", Args: []string{"'wxyz_doc'", "'Doc'", "", "", "", "", factory}})
-	out, err := RenderGrouped(graph, nil, true)
+	out, err := RenderGrouped(graph, nil, true, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}

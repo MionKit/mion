@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
@@ -119,10 +120,10 @@ func TestEntryExport_ObjectPerKind(t *testing.T) {
 	}
 }
 
-// typedPureFnEntry is a pure fn whose signature names alias.P, imported from spec.
-func typedPureFnEntry(key, alias, spec string) *Entry {
+// typedPureFnEntry is a pure fn whose signature names alias.P, imported from target.
+func typedPureFnEntry(key, alias string, target importpath.Target) *Entry {
 	return &Entry{Key: key, Kind: KindPureFn, Args: []string{"'" + key + "'", "[]", "'return 1'", "[]"},
-		TypedPureFn: &TypedPureFn{Sig: "(p: " + alias + ".P) => number", Imports: []TypeImport{{Alias: alias, Spec: spec}}}}
+		TypedPureFn: &TypedPureFn{Sig: "(p: " + alias + ".P) => number", Imports: []TypeImport{{Alias: alias, Target: target}}}}
 }
 
 // One alias per specifier, so same-named types from two modules never clash in one allSingle module.
@@ -130,15 +131,15 @@ func typedPureFnEntry(key, alias, spec string) *Entry {
 func TestRenderGrouped_PureFnTypeImports(t *testing.T) {
 	graph := Graph{}
 	for _, entry := range []*Entry{
-		typedPureFnEntry("_rt:a", "T$a", "@acme/p"),
-		typedPureFnEntry("_rt:b", "T$a", "@acme/p"),
-		typedPureFnEntry("_rt:c", "T$c", "rtsrc://src/p.ts"),
+		typedPureFnEntry("_rt:a", "T$a", importpath.PackageSpec("@acme/p")),
+		typedPureFnEntry("_rt:b", "T$a", importpath.PackageSpec("@acme/p")),
+		typedPureFnEntry("_rt:c", "T$c", importpath.SourceFile("/src/p.ts")),
 		{Key: "_rt:g", Kind: KindPureFn, Args: []string{"'_rt:g'", "[]", "'return 1'", "[]"}},
 		{Key: "_rt:gone", Kind: KindMissing},
 	} {
 		graph.Add(entry)
 	}
-	modules, err := RenderGrouped(graph, func(*Entry) string { return "pf" }, true)
+	modules, err := RenderGrouped(graph, func(*Entry) string { return "pf" }, true, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestRenderGrouped_PureFnTypeImports(t *testing.T) {
 			t.Errorf("%s: no `export type %s = %s`\n%s", key, name, sig, module)
 		}
 	}
-	untyped, err := RenderGrouped(graph, func(*Entry) string { return "pf" }, false)
+	untyped, err := RenderGrouped(graph, func(*Entry) string { return "pf" }, false, importpath.VirtualModules)
 	if err != nil || strings.Contains(untyped["pf"], "import type") || strings.Contains(untyped["pf"], "export type") {
 		t.Errorf("a JS module names types:\n%s", untyped["pf"])
 	}

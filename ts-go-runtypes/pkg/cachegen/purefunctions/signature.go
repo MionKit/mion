@@ -9,8 +9,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/hashid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
@@ -337,7 +337,7 @@ func (reader *signatureReader) qualified(fn, root *ast.Node) (string, *signature
 	}
 	if insideAmbientModule(declaration) {
 		ambient := marker.DeclaringModuleOfNode(declaration, reader.ctx.markerOpts.FS)
-		return reader.aliasSpec(ambient, ambient) + "." + symbol.Name, nil
+		return reader.aliasTarget(importpath.PackageSpec(ambient), ambient) + "." + symbol.Name, nil
 	}
 	if !atModuleTop(declaration) {
 		return "", reader.notExported(root, name, "it is not declared at the top level of its module")
@@ -358,21 +358,22 @@ func (reader *signatureReader) alias(root *ast.Node, name, file, exportName stri
 	public := reader.ctx.publicSpecifier(file, exportName)
 	// A source file outside the project's package (a monorepo's shared file) is imported by path too.
 	if reader.ctx.isProjectFile(file) || public == "" && !reader.ctx.served && !strings.Contains(file, "/node_modules/") {
-		return reader.aliasSpec(constants.TypeSourcePrefix+file, public), nil
+		return reader.aliasTarget(importpath.SourceFile(file), public), nil
 	}
 	if public == "" {
 		packageName, _ := marker.PackageOfFile(file, reader.ctx.markerOpts.FS)
 		return "", reader.notExported(root, name, "no public entry of `"+packageName+"` exports it")
 	}
-	return reader.aliasSpec(public, public), nil
+	return reader.aliasTarget(importpath.PackageSpec(public), public), nil
 }
 
-// aliasSpec is the alias of spec, one per spec and public pair: one file's types can reach different public entries.
-func (reader *signatureReader) aliasSpec(spec, public string) string {
-	alias := TypeAlias(spec + "#" + public)
+// aliasTarget is the alias of target, one per target and public pair: one file's types can reach different public
+// entries. The key is the virtual spelling, so an alias is the same wherever the module is written.
+func (reader *signatureReader) aliasTarget(target importpath.Target, public string) string {
+	alias := TypeAlias(target.Virtual() + "#" + public)
 	if !reader.aliases[alias] {
 		reader.aliases[alias] = true
-		reader.imports = append(reader.imports, entrymodules.TypeImport{Alias: alias, Spec: spec, Public: public})
+		reader.imports = append(reader.imports, entrymodules.TypeImport{Alias: alias, Target: target, Public: public})
 	}
 	if reader.public && public != "" {
 		return TypeAlias(public)

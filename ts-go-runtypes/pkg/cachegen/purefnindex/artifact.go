@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
@@ -95,7 +96,7 @@ func (row ArtifactIndexRow) signature() *entrymodules.TypedPureFn {
 	}
 	signature := &entrymodules.TypedPureFn{Sig: row.Sig, PublicSig: row.Sig}
 	for _, typeImport := range row.TypeImports {
-		signature.Imports = append(signature.Imports, entrymodules.TypeImport{Alias: typeImport.Alias, Spec: typeImport.Spec, Public: typeImport.Spec})
+		signature.Imports = append(signature.Imports, entrymodules.TypeImport{Alias: typeImport.Alias, Target: importpath.PackageSpec(typeImport.Spec), Public: typeImport.Spec})
 	}
 	return signature
 }

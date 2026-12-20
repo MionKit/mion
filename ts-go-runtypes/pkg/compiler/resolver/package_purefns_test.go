@@ -8,6 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnindex"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -59,7 +60,7 @@ func libArtifact(dir string, mode constants.EmitMode, entries ...purefunctions.E
 	files := map[string]string{dir + "/" + constants.PureFnArtifactIndexFile: string(payload) + "\n"}
 	graph := purefunctions.CollectEntries(entries, mode)
 	graph.AddMissingStubs(nil)
-	modules, err := entrymodules.RenderGrouped(graph, nil, false)
+	modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		panic(err)
 	}

@@ -112,19 +112,14 @@ func generateToDisk(outDir string, modules map[string]string, ext string) ([]str
 	if err := EnsureOutputHygiene(outDir, typesDir); err != nil {
 		return nil, err
 	}
-	// The on-disk files must resolve natively in any bundler; the wire sources keep the virtual specifiers.
-	onDisk := make(map[string]string, len(modules))
-	for basename, source := range modules {
-		onDisk[basename] = relativizeTypeSources(filepath.Join(typesDir, filepath.FromSlash(basename)), relativizeModuleImports(basename, source, ext))
-	}
-	if _, err := materializeModules(typesDir, onDisk, ext); err != nil {
+	if _, err := materializeModules(typesDir, modules, ext); err != nil {
 		return nil, unwritableOutDirError(typesDir, err)
 	}
-	if err := pruneStaleModules(typesDir, onDisk, ext); err != nil {
+	if err := pruneStaleModules(typesDir, modules, ext); err != nil {
 		return nil, unwritableOutDirError(typesDir, err)
 	}
-	manifest := make([]string, 0, len(onDisk))
-	for basename := range onDisk {
+	manifest := make([]string, 0, len(modules))
+	for basename := range modules {
 		manifest = append(manifest, basename)
 	}
 	sort.Strings(manifest)

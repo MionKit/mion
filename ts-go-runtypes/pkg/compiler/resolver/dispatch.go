@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apimeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/requestbatch"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
@@ -74,8 +76,9 @@ func elapsedMs(start time.Time) float64 {
 }
 
 // collectEntryModules runs the full per-entry pipeline against dump and returns the modules keyed by module
-// BASENAME, plus the package's pure-fn artifact. Nil homes plans the runtype rows' modules from dump itself.
-func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowHomes, rtOpts typefunctions.RenderOpts, pureFnGraph entrymodules.Graph, metrics *protocol.Metrics) (map[string]string, map[string]string, error) {
+// BASENAME, their imports spelled by spell, plus the package's pure-fn artifact. Nil homes plans the runtype rows'
+// modules from dump itself.
+func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowHomes, rtOpts typefunctions.RenderOpts, pureFnGraph entrymodules.Graph, spell importpath.ModuleSpeller, metrics *protocol.Metrics) (map[string]string, map[string]string, error) {
 	var graph entrymodules.Graph
 	if sess.opts.ModuleMode == constants.ModuleModeAllModules {
 		graph = runtype.CollectEntriesPerNode(dump, sess.rowOptions())
@@ -138,7 +141,7 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 	if sess.opts.EmitMode.EmitsTypes() {
 		addTypeModules(graph, sess.cache.NodeByID, rtOpts)
 	}
-	modules, err := entrymodules.RenderGrouped(graph, sess.moduleGrouping(), sess.opts.EmitMode.EmitsTypes())
+	modules, err := entrymodules.RenderGrouped(graph, sess.moduleGrouping(), sess.opts.EmitMode.EmitsTypes(), spell)
 	sess.recordGeneratedModules(graph, rtOpts)
 	if metrics != nil {
 		metrics.RenderMs["entryModules"] = elapsedMs(renderStart)
@@ -688,7 +691,7 @@ func (sess *Session) opScanFiles(request protocol.Request, metrics *protocol.Met
 				rtOpts.PlainStringifyIDs = sess.scriptcPlainStringifyIDs()
 				homes = runtype.PlanRowHomes(protocol.Dump{RunTypes: sess.cache.Dump(), Sites: sess.Sites()}, sess.reflectionModuleFor, sess.opts.FixedTuples)
 			}
-			modules, _, modulesErr := sess.collectEntryModules(scoped, homes, rtOpts, purefunctions.CollectEntries(allPureFns, sess.opts.EmitMode), metrics)
+			modules, _, modulesErr := sess.collectEntryModules(scoped, homes, rtOpts, purefunctions.CollectEntries(allPureFns, sess.opts.EmitMode), importpath.VirtualModules, metrics)
 			if modulesErr != nil {
 				return protocol.Response{Error: modulesErr.Error()}
 			}
@@ -737,7 +740,7 @@ func (sess *Session) opDump(request protocol.Request, metrics *protocol.Metrics)
 	dumpBatchSites, dumpBatchDiagnostics := sess.collectProgramBatches()
 	response.Diagnostics = append(response.Diagnostics, dumpBatchDiagnostics...)
 	response.BatchSites = sess.batchReportForSites(dumpBatchSites)
-	modules, _, modulesErr := sess.collectEntryModules(fullDump, nil, rtOpts, pureFnGraph, metrics)
+	modules, _, modulesErr := sess.collectEntryModules(fullDump, nil, rtOpts, pureFnGraph, importpath.VirtualModules, metrics)
 	if modulesErr != nil {
 		return protocol.Response{Error: modulesErr.Error()}
 	}
@@ -769,7 +772,8 @@ func (sess *Session) opGenerate(request protocol.Request, metrics *protocol.Metr
 	genOpts := sess.rtRenderOpts(&genDiagnostics, genRooted, genReaching)
 	genOpts.PureFnDepSink = &genPureFnDeps
 	genPureFnGraph, genPureFnsDiagnostics := sess.collectProgramPureFns(metrics)
-	genModules, genArtifact, genModulesErr := sess.collectEntryModules(genDump, nil, genOpts, genPureFnGraph, metrics)
+	onDisk := importpath.OnDisk(filepath.Join(outDir, typesSubdir), moduleExt(sess.opts.EmitMode))
+	genModules, genArtifact, genModulesErr := sess.collectEntryModules(genDump, nil, genOpts, genPureFnGraph, onDisk, metrics)
 	if genModulesErr != nil {
 		return protocol.Response{Error: genModulesErr.Error()}
 	}

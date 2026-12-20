@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -124,11 +125,11 @@ type TypedPureFn struct {
 	Imports   []TypeImport
 }
 
-// TypeImport is `import type * as <Alias> from '<Spec>'`: the module declaring a type Sig names.
+// TypeImport is `import type * as <Alias> from '<Target>'`: the module declaring a type Sig names.
 type TypeImport struct {
 	Alias string
-	// Spec is a package specifier, or constants.TypeSourcePrefix + the absolute path of a file of the project.
-	Spec string
+	// Target is a package specifier, or a file of the project.
+	Target importpath.Target
 	// Public is the package specifier a consumer of the published package imports it by, empty when none exports it.
 	Public string
 }
@@ -347,7 +348,7 @@ func ExportName(entry *Entry) string {
 // RenderGrouped renders entries sharing a bundle basename into ONE module, each a named export, and the
 // rest per-entry. A bundle member references a same-bundle dep as a direct const and any other dep as a
 // named import of its export name, the same clause shape for a per-entry module and for another bundle.
-func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]string, error) {
+func RenderGrouped(graph Graph, grouping Grouping, typed bool, spell importpath.ModuleSpeller) (map[string]string, error) {
 	keys := make([]string, 0, len(graph))
 	for key := range graph {
 		keys = append(keys, key)
@@ -371,11 +372,12 @@ func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]strin
 			continue
 		}
 		entry := graph[key]
-		source, err := renderModule(graph, entry, order, groupOf, typed)
+		name := ModuleName(entry.Key, entry.Kind)
+		source, err := renderModule(graph, entry, order, groupOf, typed, spell(name))
 		if err != nil {
 			return nil, err
 		}
-		out[ModuleName(entry.Key, entry.Kind)] = source
+		out[name] = source
 	}
 	bundleNames := make([]string, 0, len(bundles))
 	for name := range bundles {
@@ -383,7 +385,7 @@ func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]strin
 	}
 	sort.Strings(bundleNames)
 	for _, name := range bundleNames {
-		source, err := renderBundle(graph, name, bundles[name], order, groupOf, typed)
+		source, err := renderBundle(graph, name, bundles[name], order, groupOf, typed, spell(name))
 		if err != nil {
 			return nil, err
 		}
@@ -555,29 +557,29 @@ func directDeps(graph Graph, entry *Entry, order levels) ([]string, error) {
 // depBinding writes the dep's import line into imports, deduped per identifier: an entry is bound by its
 // export name everywhere and only the specifier differs, the dep's bundle when grouped and its own module
 // otherwise. A same-bundle dep references the sibling const directly, with no import at all.
-func depBinding(graph Graph, depKey string, selfBundle string, groupOf map[string]string, imports *strings.Builder, imported map[string]bool) string {
+func depBinding(graph Graph, depKey string, selfBundle string, groupOf map[string]string, imports *strings.Builder, imported map[string]bool, spell importpath.Speller) string {
 	target := graph[depKey]
 	bundle := groupOf[depKey]
 	name := ExportName(target)
 	if bundle != "" && bundle == selfBundle {
 		return name
 	}
-	specifier := ImportSpecifier(ModuleName(target.Key, target.Kind))
+	module := ModuleName(target.Key, target.Kind)
 	if bundle != "" {
-		specifier = ImportSpecifier(bundle)
+		module = bundle
 	}
 	if !imported[name] {
 		imported[name] = true
-		imports.WriteString("import {" + name + "} from " + jsquote.Single(specifier) + ";\n")
+		imports.WriteString("import {" + name + "} from " + jsquote.Single(spell(importpath.Module(module))) + ";\n")
 	}
 	return name
 }
 
 // renderModule emits one entry's module source.
-func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]string, typed bool) (string, error) {
+func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]string, typed bool, spell importpath.Speller) (string, error) {
 	var body strings.Builder
 	if entry.Kind == KindTypeDecl {
-		return renderTypeDecl(entry), nil
+		return renderTypeDecl(entry, spell), nil
 	}
 
 	// A missing stub carries just the key; its deps / ini head slots are JS array holes.
@@ -597,12 +599,12 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 	imported := make(map[string]bool)
 	bindings := make([]string, len(deps))
 	for i, key := range deps {
-		bindings[i] = depBinding(graph, key, "", groupOf, &imports, imported)
+		bindings[i] = depBinding(graph, key, "", groupOf, &imports, imported, spell)
 	}
 	body.WriteString(imports.String())
-	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, entry.CompactTypeImports, typed))
-	body.WriteString(classImportLines(graph, entry.DataTypeImports, entry.HandlerImports, typed))
-	body.WriteString(pureFnTypeImportLines([]*Entry{entry}, typed))
+	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, entry.CompactTypeImports, typed, spell))
+	body.WriteString(classImportLines(graph, entry.DataTypeImports, entry.HandlerImports, typed, spell))
+	body.WriteString(pureFnTypeImportLines([]*Entry{entry}, typed, spell))
 
 	// The deps thunk never includes self, every consumer of the tuple already holding it; a dep-less entry
 	// leaves the slot a JS array hole.
@@ -643,7 +645,7 @@ const facadeThunkLocal = "rtL"
 // shared `deps` identifier can collide, same-bundle deps are direct const references and ini fns are
 // index-suffixed. Members render leaves-first only for readability; thunks are lazy and inis run
 // post-registration, so correctness does not depend on it.
-func renderBundle(graph Graph, name string, memberKeys []string, order levels, groupOf map[string]string, typed bool) (string, error) {
+func renderBundle(graph Graph, name string, memberKeys []string, order levels, groupOf map[string]string, typed bool, spell importpath.Speller) (string, error) {
 	members := append([]string(nil), memberKeys...)
 	sort.SliceStable(members, func(i, j int) bool {
 		if order[members[i]] != order[members[j]] {
@@ -690,7 +692,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		}
 		bindings := make([]string, len(deps))
 		for i, dep := range deps {
-			bindings[i] = depBinding(graph, dep, name, groupOf, &imports, imported)
+			bindings[i] = depBinding(graph, dep, name, groupOf, &imports, imported, spell)
 		}
 		iniSlot := ""
 		if entry.InitBody != "" {
@@ -722,8 +724,8 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		}
 		body.WriteString(export)
 	}
-	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, compactTypeImports, typed)+
-		classImportLines(graph, dataTypeImports, handlerImports, typed)+pureFnTypeImportLines(memberEntries, typed)+body.String(),
+	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, compactTypeImports, typed, spell)+
+		classImportLines(graph, dataTypeImports, handlerImports, typed, spell)+pureFnTypeImportLines(memberEntries, typed, spell)+body.String(),
 		ambientLines(ambient), typed), nil
 }
 
@@ -793,8 +795,8 @@ func pureFnTypeExport(entry *Entry, exportName string) string {
 	return "export type " + exportName + " = " + sig + ";\n"
 }
 
-// pureFnTypeImportLines imports each module the entries' signatures name once; one alias per Spec, so they never clash.
-func pureFnTypeImportLines(entries []*Entry, typed bool) string {
+// pureFnTypeImportLines imports each module the entries' signatures name once; one alias per Target, so they never clash.
+func pureFnTypeImportLines(entries []*Entry, typed bool, spell importpath.Speller) string {
 	if !typed {
 		return ""
 	}
@@ -807,7 +809,7 @@ func pureFnTypeImportLines(entries []*Entry, typed bool) string {
 		for _, typeImport := range entry.TypedPureFn.Imports {
 			if !seen[typeImport.Alias] {
 				seen[typeImport.Alias] = true
-				lines = append(lines, "import type * as "+typeImport.Alias+" from "+jsquote.Single(typeImport.Spec)+";\n")
+				lines = append(lines, "import type * as "+typeImport.Alias+" from "+jsquote.Single(spell(typeImport.Target))+";\n")
 			}
 		}
 	}
@@ -943,29 +945,29 @@ func slotObjects(keys []string, rows [][]string, empty string) (string, error) {
 }
 
 // typeImportLines imports each named value and wire type module type-only, deduped and sorted.
-func typeImportLines(graph Graph, typeIDs, wireTypeIDs, compactTypeIDs []string, typed bool) string {
+func typeImportLines(graph Graph, typeIDs, wireTypeIDs, compactTypeIDs []string, typed bool, spell importpath.Speller) string {
 	if !typed {
 		return ""
 	}
 	var lines strings.Builder
-	writeImportLines(&lines, graph, typeIDs, TypeDeclKey, "import type ")
-	writeImportLines(&lines, graph, wireTypeIDs, WireTypeDeclKey, "import type ")
-	writeImportLines(&lines, graph, compactTypeIDs, CompactTypeDeclKey, "import type ")
+	writeImportLines(&lines, graph, typeIDs, TypeDeclKey, "import type ", spell)
+	writeImportLines(&lines, graph, wireTypeIDs, WireTypeDeclKey, "import type ", spell)
+	writeImportLines(&lines, graph, compactTypeIDs, CompactTypeDeclKey, "import type ", spell)
 	return lines.String()
 }
 
 // classImportLines imports registered classes' data types (type-only) and typed handlers (values), sorted.
-func classImportLines(graph Graph, dataIDs []string, handlerIDs []string, typed bool) string {
+func classImportLines(graph Graph, dataIDs []string, handlerIDs []string, typed bool, spell importpath.Speller) string {
 	if !typed {
 		return ""
 	}
 	var lines strings.Builder
-	writeImportLines(&lines, graph, dataIDs, ClassDataDeclKey, "import type ")
-	writeImportLines(&lines, graph, handlerIDs, ClassHandlerDeclKey, "import ")
+	writeImportLines(&lines, graph, dataIDs, ClassDataDeclKey, "import type ", spell)
+	writeImportLines(&lines, graph, handlerIDs, ClassHandlerDeclKey, "import ", spell)
 	return lines.String()
 }
 
-func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf func(string) string, clause string) {
+func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf func(string) string, clause string, spell importpath.Speller) {
 	sorted := slices.Clone(ids)
 	sort.Strings(sorted)
 	for _, typeID := range slices.Compact(sorted) {
@@ -973,7 +975,7 @@ func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf f
 		if graph[key] == nil {
 			continue
 		}
-		lines.WriteString(clause + "{" + ExportName(graph[key]) + "} from " + jsquote.Single(ImportSpecifier(key)) + ";\n")
+		lines.WriteString(clause + "{" + ExportName(graph[key]) + "} from " + jsquote.Single(spell(importpath.Module(key))) + ";\n")
 	}
 }
 
@@ -1028,7 +1030,7 @@ func withTypedHeader(source string, extra []string, typed bool) string {
 }
 
 // renderTypeDecl renders a type module: its type-only imports, a doc line naming the source type, and the export.
-func renderTypeDecl(entry *Entry) string {
+func renderTypeDecl(entry *Entry, spell importpath.Speller) string {
 	var body strings.Builder
 	selfName := ExportName(entry)
 	for _, typeID := range entry.TypeImports {
@@ -1036,23 +1038,23 @@ func renderTypeDecl(entry *Entry) string {
 		if name == selfName {
 			continue
 		}
-		body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(TypeDeclKey(typeID))) + ";\n")
+		body.WriteString("import type {" + name + "} from " + jsquote.Single(spell(importpath.Module(TypeDeclKey(typeID)))) + ";\n")
 	}
 	for _, typeID := range entry.WireTypeImports {
 		name := constants.WireTypeRefPrefix + typeID
 		if name == selfName {
 			continue
 		}
-		body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(WireTypeDeclKey(typeID))) + ";\n")
+		body.WriteString("import type {" + name + "} from " + jsquote.Single(spell(importpath.Module(WireTypeDeclKey(typeID)))) + ";\n")
 	}
 	for _, typeID := range entry.CompactTypeImports {
 		if name := constants.CompactTypeRefPrefix + typeID; name != selfName {
-			body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(CompactTypeDeclKey(typeID))) + ";\n")
+			body.WriteString("import type {" + name + "} from " + jsquote.Single(spell(importpath.Module(CompactTypeDeclKey(typeID)))) + ";\n")
 		}
 	}
 	for _, typeID := range entry.DataTypeImports {
 		if name := constants.ClassDataRefPrefix + typeID; name != selfName {
-			body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(ClassDataDeclKey(typeID))) + ";\n")
+			body.WriteString("import type {" + name + "} from " + jsquote.Single(spell(importpath.Module(ClassDataDeclKey(typeID)))) + ";\n")
 		}
 	}
 	for _, line := range entry.FormatImports {

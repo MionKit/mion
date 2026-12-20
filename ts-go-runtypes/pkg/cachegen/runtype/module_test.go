@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -52,7 +53,7 @@ func emitModulesOpts(t *testing.T, roots []string, runTypes []*reflection.RunTyp
 		sites = append(sites, protocol.Site{ID: root})
 	}
 	graph := CollectEntries(protocol.Dump{RunTypes: runTypes, Sites: sites}, opts, nil, nil)
-	modules, err := entrymodules.RenderGrouped(graph, nil, false)
+	modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatalf("entrymodules.Render: %v", err)
 	}
@@ -297,7 +298,7 @@ func TestCollectEntries_KeyCoversImports(t *testing.T) {
 func emitFileModulesSites(t *testing.T, sites []protocol.Site, runTypes []*reflection.RunType, jsonMaxBytes bool) map[string]string {
 	t.Helper()
 	graph := CollectEntries(protocol.Dump{RunTypes: runTypes, Sites: sites}, RowOptions{JSONMaxBytes: jsonMaxBytes}, func(site protocol.Site) string { return "rt/" + site.File }, nil)
-	modules, err := entrymodules.RenderGrouped(graph, nil, false)
+	modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -369,7 +370,7 @@ func TestCollectEntries_SameRootInTwoFiles(t *testing.T) {
 		RunTypes: []*reflection.RunType{{ID: "root1", Kind: reflection.KindString}},
 		Sites:    []protocol.Site{{ID: "root1", File: "a"}, {ID: "root1", File: "b"}},
 	}, RowOptions{}, func(site protocol.Site) string { return "rt/" + site.File }, nil)
-	modules, err := entrymodules.RenderGrouped(graph, nil, false)
+	modules, err := entrymodules.RenderGrouped(graph, nil, false, importpath.VirtualModules)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
