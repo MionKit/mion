@@ -361,16 +361,22 @@ needed); no docs page.
   union, object, property, index signatures, Map, Set, the constraint splices and the contains, patternProperties
   and propertyNames checks. Each decision (local names, context items, diagnostics, which parts survive, guard
   insertion, the text reads above) happens when the node is built; the print function only joins. Leaf arms
-  return plain text nodes.
+  return plain text nodes. A text read prints its child at build time (`Src()`), so the later print is the kept
+  one: the splice's `""` / `"true"` test, the tuple rest strip (the stripped text joins as finished text) and the
+  Map dead-binding check.
+- **One builder for every arm** (`codeBuilder` in `codenode.go`): finished text and child codes are written in
+  order; `done` glues them into one node listing exactly the children written, or returns a plain text node when
+  no child came. `wrapped` puts text around one child.
 
 ```go
-// array arm, after: names and the child decided now, the function only joins
-item := ctx.CompileChild(rt.Child, CodeE)
-if item.IsEmpty() { return RTCode{Node: textNode("Array.isArray(" + v + ")"), Type: CodeE} }
-child := item.AsNode()
-return RTCode{Type: CodeRB, Node: glue(func() string {
-    return "if (!Array.isArray(" + v + ")) return false;\nfor (let " + iVar + /* … */ child.Src() + /* … */
-}, child)}
+// array arm, after: names and the child decided now, the print only joins
+if childRT.IsEmpty() { return RTCode{Node: textNode("Array.isArray(" + v + ")"), Type: CodeE} }
+var body codeBuilder
+body.text("if (!Array.isArray(", v, ")) return false;\n")
+body.text("for (let ", iVar, " = 0; ", iVar, " < ", v, ".length; ", iVar, "++) {\nconst ", resVar, " = ")
+body.code(childRT)
+body.text(";\nif (!(", resVar, ")) return false;\n}\nreturn true")
+return body.done(CodeRB)
 ```
 
 ### The measurement harness
@@ -395,17 +401,20 @@ return RTCode{Type: CodeRB, Node: glue(func() string {
 
 ### The measurement protocol (written into the PR description with the results)
 
-- **Sides.** Base = the PR's first commit (main plus the harness, nothing else). Head = the PR tip after the last
-  rebase. Build each side once into a scratch dir: the resolver test binary (`go test -c` of
-  `./pkg/compiler/resolver`) and a `mion` binary (`go build ./cmd/mion`). Never overwrite `mion-bin/mion`.
+- **Sides.** Base = the PR's first commit (main plus the harness, nothing else). Middle = the walker-mode commit
+  (node type and readers in place, the option off everywhere). Head = the PR tip after the last rebase. Middle
+  minus base is the transition cost (the bigger `RTCode` and method reads in every family; part 4 removes it),
+  head minus middle the node cost; the full-migration estimate scales the node cost only. Build each side once
+  into a scratch dir: the resolver test binary (`go test -c` of `./pkg/compiler/resolver`) and a `mion` binary
+  (`go build ./cmd/mion`). Never overwrite `mion-bin/mion`.
 - **Go benchmarks.** `BenchmarkRender` (`all`, `validate`), `BenchmarkRenderParallel`, `BenchmarkScanWithCaches`
   (4 fixtures) and the two controls `BenchmarkScan_ColdCache` / `_WarmCache`. 10 rounds, each round runs base
-  then head once (`-test.run='^$' -test.bench=… -test.benchmem -test.count=1`, from the package dir), appending to
-  `base.txt` / `head.txt`. Compare with `go run golang.org/x/perf/cmd/benchstat@latest base.txt head.txt` (no
+  then middle then head once (`-test.run='^$' -test.bench=… -test.benchmem -test.count=1`, from the package dir),
+  appending to `base.txt` / `middle.txt` / `head.txt`. Compare with `go run golang.org/x/perf/cmd/benchstat@latest base.txt head.txt` (no
   `go.mod` change). Report time/op, B/op, allocs/op and the three custom metrics, with benchstat's ± and p-values.
 - **Suite build.** The cold `mion compile` above (temp tsconfig extending `packages/run-types/tsconfig.json` with
   `noEmit: false` and a scratch `outDir`; `--cwd packages/run-types`), emit modes `code` and `ts`. 5 rounds per mode,
-  each round base then head, outDir wiped before each run. Report each side's median and min wall time and the
+  each round base, middle, head, outDir wiped before each run. Report each side's median and min wall time and the
   module count. One extra run per side and mode with `--pprof-cpu` gives the family render share and the
   `compileNode` share. The two outDirs must be identical (`diff -r`): a free second byte check.
 - **Suite build memory**, from the same rounds (no extra runs): every run is started under `GODEBUG=gctrace=1`
@@ -435,7 +444,9 @@ return RTCode{Type: CodeRB, Node: glue(func() string {
   5. The end-to-end Go benchmarks as a sanity check (expected flat within noise), the controls (flat by
      construction).
   6. Where any loss lands, from a head CPU profile (node allocation, closures, garbage collection).
-  7. Peak live heap of `BenchmarkRender/all` and `/validate`, base vs head (`peak-live-B/op`), next to B/op.
+  7. Peak live heap of `BenchmarkRender/all` and `/validate`, base vs head (`peak-live-B/op`), next to B/op. Said
+     plainly: it cannot resolve below about one GC cycle (0.3 MB), so a flat number is not "memory fine"; the
+     tree's own memory is the kept print table.
   8. Peak RSS and max live heap of the suite builds, base vs head, both modes. Expected flat: the GC trace cannot
      resolve a few MB in a GB-sized heap; this says nothing blew up.
   9. The kept print table above, with a reading: how much a later optimisation of kept prints could save.
@@ -519,12 +530,16 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
 
 - Node unit tests (Go): a plain text `""` is no node; `Src()` runs the function once and returns the kept text
   after (count the calls); nil prints `""`; `IsEmpty` and `AsNode` on both forms; children listed in order.
-- **Tree check** (Go, test-only): a package hook, nil in production (one nil check per `Compile`), set in a
-  `TestMain` of the `typefunctions` tests. After each `Compile` in node mode it walks the root's tree and asserts:
-  1. each print function prints exactly the children it lists (re-run it with a recorder; a child printed but not
-     listed, or listed but never printed, fails);
+- **Tree check** (Go, test-only): two package hooks, nil in production, set in a `TestMain` of the `typefunctions`
+  tests. The first-print hook stands in for a node's first print only (never a kept-text read) and records which
+  node was mid-print. The compiled-tree hook gets each node-mode root right after its print, before `Compile` clears
+  the kept result (on the unsupported path too, unprinted), walks the tree and asserts:
+  1. each print function prints exactly the children it lists: a child first printed inside a parent's print that
+     the parent does not list fails; a re-run with each listed child's text swapped for a sentinel must print
+     every sentinel. A child first printed at build time and then glued unlisted is not caught;
   2. the re-run text equals the kept print (a function that read moved state fails);
   3. no node prints `""`.
+  Unit tests on hand-built trees fail each assertion on purpose.
   The recorder is package state: safe there because the package's tests run serially (no `t.Parallel`, no
   goroutines; re-check with a search for `t.Parallel` in the package's tests). Break one child list on purpose,
   watch it fail, then trust it. The hook gets the root right after the print, before `Compile` clears the kept
@@ -542,6 +557,9 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
   - Check: two `runtime.GC()` calls, then every weak pointer must read nil. Fails with "N of M nodes of <function
     key> still reachable after print", and the first 80 characters of the kept print of the shallowest live node,
     so the reader sees which subtree is held. Finding the holder is then a read of the fields listed in Context.
+  - An unsupported case: `partial`, an object whose last member is a kind validate refuses (an unresolved
+    intersection), so its siblings build nodes before the walk latches unsupported and `Compile` returns early.
+  - Each shape asserts a floor on the deepest watched node, so an empty watch cannot pass.
   - Seen failing on purpose: skip the clear of the kept result in `Compile`, watch shape (a) fail and shape (b)
     pass (the walker is gone by then), then restore it.
   - Why weak pointers: a node's print function captures the emit context, which points to the walker, which points
