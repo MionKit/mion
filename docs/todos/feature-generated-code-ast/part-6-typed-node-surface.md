@@ -58,10 +58,11 @@ every family move reuses, and moves the shared, family-less typed code (signatur
 
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
 
-- **The node** (`codenode.go`): plain text, or a print function plus the children it prints, and its kept first
-  print. `textNode("")` is nil, so empty means no node. Every glued node comes from one builder (`codeBuilder`:
-  `text`, `code`, `done`; `wrapped` around one child); on main today the only `glue(` call is inside
-  `codeBuilder.done`, and every part 3 draft plans its arms on the builder. Re-check: find references of `glue`.
+- **The node** (`codenode/codenode.go`, package `codenode`): plain text, or a print function plus the children it
+  prints, and its kept first print. `textNode("")` is nil, so empty means no node. Every glued node comes from one
+  builder (`codenode.Builder`, and `codenode.Wrap` around one child; in `typefunctions`, `codeBuilder` and `wrapped`
+  over `RTCode`); outside tests only `Builder.Done` calls `codenode.Glue`, and every part 3 draft plans its arms on
+  the builder. Re-check: find references of `codenode.Glue`.
 - **`RTCode`** after part 4 is `{Type, Node}`; `Src()` prints, `IsEmpty()` is a nil check.
 - **Phase B** adds facts to nodes: accessor values with a path (5b1a to 5b1e, 5b2), ctx fns as nodes whose
   parameters come from those values (5b1a to 5b1e) with types from the local kinds (5b2), uses of context items as
@@ -367,7 +368,7 @@ first carries them; the 7x planning picks which.
 1. **Spec check.** Re-check every "re-check" in Context on merged main: phase B's node shape (kinds, ctx fns and
    context items as nodes, what is still text between `printResult` and `fnSlots`), how 5c2 records type modules
    for a `tsAnn` span, how 5e records run-types names (its per-row list for signatures), 5a2's trailing `!` fact,
-   `glue` only inside the builder, the readers of `JsText` / `TsText` /
+   `codenode.Glue` only inside the builder, the readers of `JsText` / `TsText` /
    `tsMark` (expect only `fnSlots`), the `tsAnn` inventory. Fold the differences into this todo.
 2. **Node kinds and the render visitor**, three modes, glue print taking the mode, `Src()` the kept marked render;
    the node kind coverage test; the tree check's equivalence check (JS and TS renders against `JsText` / `TsText` of
