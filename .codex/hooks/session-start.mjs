@@ -34,9 +34,11 @@ function report() {
   ]) check(existsSync(join(root, path)), path);
   const patches = join(root, 'ts-go-runtypes/third_party/tsgolint/patches');
   const compiler = join(root, 'ts-go-runtypes/third_party/tsgolint/typescript-go');
-  const patchFiles = existsSync(patches) ? readdirSync(patches).filter((file) => file.endsWith('.patch')) : [];
+  // tsgolint's patches, then mion's own (ts-go-runtypes/patches, which tsgolint's repo cannot hold).
+  const patchFiles = [patches, join(root, 'ts-go-runtypes/patches')].flatMap((dir) =>
+    existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.patch')).map((file) => join(dir, file)) : []);
   check(existsSync(patches) && existsSync(compiler) && patchFiles.every((file) =>
-    capture('git', ['apply', '--reverse', '--check', join(patches, file)], compiler).status === 0), 'tsgolint patches applied');
+    capture('git', ['apply', '--reverse', '--check', file], compiler).status === 0), 'typescript-go patches applied');
   let executable = true;
   try {
     accessSync(join(root, 'mion-bin/mion'), constants.X_OK);

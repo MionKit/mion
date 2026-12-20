@@ -87,7 +87,7 @@ git clone git@github.com:MionKit/mion.git
 cd mion
 git submodule update --init ts-go-runtypes/third_party/tsgolint   # NEVER --recursive (620MB TypeScript corpus)
 (cd ts-go-runtypes/third_party/tsgolint && git submodule update --init typescript-go)
-(cd ts-go-runtypes/third_party/tsgolint/typescript-go && git apply --3way ../patches/*.patch)
+(cd ts-go-runtypes/third_party/tsgolint/typescript-go && git apply --3way ../patches/*.patch ../../../patches/*.patch)
 pnpm install --frozen-lockfile
 pnpm exec husky                   # wire the git commit hooks (separate step — see below)
 ```
@@ -95,7 +95,7 @@ pnpm exec husky                   # wire the git commit hooks (separate step —
 What this does:
 
 1. Pulls `oxc-project/tsgolint`, then the `microsoft/typescript-go` it nests, in two non-recursive steps (`--recursive` would also fetch typescript-go's 620MB `_submodules/TypeScript` corpus, used only by its own testrunner).
-2. Applies the five vendored patches to the `typescript-go` working tree via `git apply --3way` — no commits needed (CI-safe, no git identity required). The patches are upstream tsgolint artifacts; never edit them.
+2. Applies tsgolint's five vendored patches, then mion's own from [ts-go-runtypes/patches/](ts-go-runtypes/patches/), to the `typescript-go` working tree via `git apply --3way`: no commits needed (CI-safe, no git identity required). tsgolint's patches are upstream artifacts; never edit them.
 3. Installs workspace deps from the committed lockfile.
 4. Wires husky's git hooks — `commit-msg` → commitlint (Conventional Commits, feeding the git-cliff changelog) and `pre-commit` → lint-staged. This is a SEPARATE, explicit step because `ignoreScripts: true` (the pnpm supply-chain policy) blocks husky's `prepare` from auto-running on install, and git hooks are per-clone local state (`core.hooksPath`), never cloned. Skip it and your commits aren't checked locally — CI's `commitlint` job still gates PRs, but you lose the fast local feedback.
 
@@ -421,32 +421,37 @@ pnpm miondevx core bump-tsgolint --skip-tests  # build only, skip the go + js su
 
 It fetches, checks out the target, advances the nested `typescript-go`, re-applies the shim patches that ship with that revision, rebuilds `mion-bin/mion`, writes [ts-go-runtypes/tsgolint.pin.json](ts-go-runtypes/tsgolint.pin.json) + the `tsgo` metadata field in [packages/bin-compiler/package.json](packages/bin-compiler/package.json), and runs the full `go test ./pkg/...` + `pnpm test` gate. It **never commits, tags, or pushes** — it prints the `git add … && git commit` line to land it (plus a one-line bump-back to revert). Nothing is committed, so a failed bump is always safe to discard.
 
-The one step that can fail is patch re-application: the patches live inside the tsgolint repo and travel with the pinned rev, so they normally match the `typescript-go` they ship with, but if upstream drifted the command stops with the `git apply --3way --reject` recovery flow (see [Patching](#patching-tsgolints-typescript-go) below).
+The one step that can fail is patch re-application: tsgolint's patches live inside its repo and travel with the pinned rev, so they normally match the `typescript-go` they ship with. mion's own patches do not travel with it, so a bump is where one stops applying. Either way the command stops with the `git apply --3way --reject` recovery flow (see [Patching](#patching-tsgolints-typescript-go) below).
 
-Doing it by hand? A bump is `git -C …/tsgolint fetch && git checkout <rev>`, then `git -C …/tsgolint submodule update --init typescript-go`, then `git -C …/typescript-go apply --3way ../patches/*.patch`, then update `tsgolint.pin.json`, then `pnpm miondevx core build`, then the two test suites, then commit the moved pointer + pin.
+Doing it by hand? A bump is `git -C …/tsgolint fetch && git checkout <rev>`, then `git -C …/tsgolint submodule update --init typescript-go`, then (from `…/typescript-go`) `git apply --3way ../patches/*.patch ../../../patches/*.patch`, then update `tsgolint.pin.json`, then `pnpm miondevx core build`, then the two test suites, then commit the moved pointer + pin.
 
 ---
 
 ## Patching `tsgolint`'s `typescript-go`
 
-The `microsoft/typescript-go` checker does not expose call-site type queries out of the box; our patches in [ts-go-runtypes/third_party/tsgolint/patches/](ts-go-runtypes/third_party/tsgolint/patches/) add the minimal exports we need. **Never edit files under `ts-go-runtypes/third_party/` directly** — only the patch flow is supported.
+Two patch sets change the `microsoft/typescript-go` working tree, applied in this order:
 
-To add a new patch:
+- tsgolint's own, in `ts-go-runtypes/third_party/tsgolint/patches/`: they expose the checker calls the shim needs. They live in the tsgolint repo, travel with its pinned revision, and are never edited here.
+- mion's own, in [ts-go-runtypes/patches/](ts-go-runtypes/patches/): fixes mion needs in `typescript-go`. Named `mion-NNNN-<subject>.patch`, so no name clashes with tsgolint's.
+
+**Never edit files under `ts-go-runtypes/third_party/` directly**: only the patch flow is supported. A file added to tsgolint's `patches/` folder can never be committed: that folder belongs to the tsgolint repo, and mion commits only the submodule pointer.
+
+To add a mion patch:
 
 ```bash
 cd ts-go-runtypes/third_party/tsgolint/typescript-go
-# 1. Make changes and commit them in this nested repo.
-git commit -m "mion: <description>"
+# 1. Change the file, then commit ONLY it in this nested repo (the applied patches stay uncommitted).
+git add <file> && git -c user.name=mion -c user.email=mion@invalid commit -m "fix(<area>): <description>" -- <file>
 
-# 2. Produce a portable patch.
-git format-patch -1 -o ../patches
+# 2. Produce a portable patch, then rename it to the next mion-NNNN- name.
+git format-patch -1 --zero-commit -o ../../../patches
 
-# 3. Verify it applies cleanly to a fresh checkout.
-git reset --hard HEAD~1
-git apply --3way ../patches/*.patch
+# 3. Drop the commit, keep the change applied, and check the patch reads as applied.
+git reset --soft HEAD~1
+git apply --reverse --check ../../../patches/mion-NNNN-*.patch
 ```
 
-Commit the new `.patch` file under `ts-go-runtypes/third_party/tsgolint/patches/` so other contributors get it on the next `git submodule update`.
+Commit the new `.patch` file under `ts-go-runtypes/patches/`. Setup, `pnpm miondevx core ensure-tsgolint` and CI apply it after tsgolint's patches, and it joins every resolver build key, so no cached binary built without it is reused.
 
 ---
 

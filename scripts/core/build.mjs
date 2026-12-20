@@ -55,8 +55,8 @@ import {describe, headCommit, patchState, readPin, rel, submoduleInitialised, ts
 const GO_BIN = join(REPO_ROOT, 'mion-bin/mion');
 const GO_STAMP = join(REPO_ROOT, 'mion-bin/.mion.stamp');
 // Every Go input mion-bin/mion links, repo-relative (the wasm has its own list in
-// scripts/website/playground-wasm-inputs.mjs).
-export const RESOLVER_INPUTS = ['ts-go-runtypes/cmd/mion', 'ts-go-runtypes/pkg', 'ts-go-runtypes/go.mod', 'ts-go-runtypes/go.sum', 'ts-go-runtypes/go.work', 'ts-go-runtypes/go.work.sum'];
+// scripts/website/playground-wasm-inputs.mjs). mion's typescript-go patches count: the tsgolint commit cannot see them.
+export const RESOLVER_INPUTS = ['ts-go-runtypes/cmd/mion', 'ts-go-runtypes/pkg', 'ts-go-runtypes/go.mod', 'ts-go-runtypes/go.sum', 'ts-go-runtypes/go.work', 'ts-go-runtypes/go.work.sum', 'ts-go-runtypes/patches'];
 const GO_PKG = './cmd/mion';
 const EXTRACT_PKG = './cmd/extract-fn-bodies';
 const EXTRACT_BIN = join(REPO_ROOT, 'mion-bin/extract-fn-bodies');

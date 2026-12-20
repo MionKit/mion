@@ -26,8 +26,15 @@ import {
   resolverDigest,
   // @ts-expect-error plain ESM dev script, no types
 } from '../../../scripts/core/build.mjs';
-// @ts-expect-error plain ESM dev script, no types
-import {gitlinkCommit, isCheckedOutRepo, tsgolintCommit} from '../../../scripts/lib/tsgolint.mjs';
+import {
+  gitlinkCommit,
+  isCheckedOutRepo,
+  MION_PATCHES,
+  PATCHES,
+  patchFiles,
+  tsgolintCommit,
+  // @ts-expect-error plain ESM dev script, no types
+} from '../../../scripts/lib/tsgolint.mjs';
 
 const REPO_ROOT = join(__dirname, '../../..');
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -86,6 +93,7 @@ describe('go-inputs — the playground wrapper', () => {
       'ts-go-runtypes/go.sum',
       'ts-go-runtypes/go.work',
       'ts-go-runtypes/go.work.sum',
+      'ts-go-runtypes/patches',
     ]);
     expect(wasmInputsDigest(REPO_ROOT)).toBe(goInputsDigest(REPO_ROOT, WASM_INPUTS, [tsgolintCommit()]));
     expect(isWasmInput).toBe(isGoInput);
@@ -207,5 +215,34 @@ describe('go-inputs — the CI cache key for the prebuilt binaries', () => {
     expect(CODE_DIGEST_INPUTS).not.toContain('ts-go-runtypes/pkg');
     expect(codeDigestDigest()).not.toBe(extractDigest());
     expect(codeDigestCacheKey()).toMatch(new RegExp(`^mion-code-digest-${process.platform}-${process.arch}-[0-9a-f]{32}$`));
+  });
+});
+
+// The tsgolint commit cannot see mion's own typescript-go patches: every build key must, or a cached binary
+// built without a patch is reused.
+describe("go-inputs — mion's typescript-go patches", () => {
+  it('applies tsgolint patches first, then mion patches', () => {
+    const files = patchFiles() as string[];
+    const firstMion = files.findIndex((file) => file.startsWith(`${MION_PATCHES}/`));
+    // 0 when the tsgolint submodule is not checked out, as in CI's contracts lane.
+    expect(firstMion).toBeGreaterThanOrEqual(0);
+    expect(files.slice(0, firstMion).every((file) => file.startsWith(`${PATCHES}/`))).toBe(true);
+    expect(files.slice(firstMion).every((file) => /\/mion-\d{4}-[^/]+\.patch$/.test(file))).toBe(true);
+  });
+
+  it('moves the resolver, extractor and code-digest digests when only a patch changes', () => {
+    const tree = join(scratch, 'patch-tree');
+    mkdirSync(join(tree, 'ts-go-runtypes/patches'), {recursive: true});
+    writeFileSync(join(tree, 'ts-go-runtypes/go.mod'), 'module x\n');
+    const patch = join(tree, 'ts-go-runtypes/patches/mion-0001-a.patch');
+    writeFileSync(patch, 'one\n');
+    const before = [RESOLVER_INPUTS, EXTRACT_INPUTS, CODE_DIGEST_INPUTS, WASM_INPUTS].map((inputs) =>
+      goInputsDigest(tree, inputs)
+    );
+    writeFileSync(patch, 'two\n');
+    const after = [RESOLVER_INPUTS, EXTRACT_INPUTS, CODE_DIGEST_INPUTS, WASM_INPUTS].map((inputs) =>
+      goInputsDigest(tree, inputs)
+    );
+    after.forEach((digest, i) => expect(digest).not.toBe(before[i]));
   });
 });

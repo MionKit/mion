@@ -18,7 +18,8 @@ Order of `main`. Each step skips when already satisfied.
      `vfkit` (podman-machine backend) needs it, silently exits 1 without.
    - macOS → `podman machine init` (no machine yet) + `podman machine start`.
 3. Submodules: see [Submodules](#submodules).
-4. Patches: `ts-go-runtypes/third_party/tsgolint/patches/*.patch` → `typescript-go` tree via `git apply --3way`.
+4. Patches: `ts-go-runtypes/third_party/tsgolint/patches/*.patch`, then mion's `ts-go-runtypes/patches/*.patch`
+   → `typescript-go` tree via `git apply --3way`.
    - Per patch `git apply --reverse --check` first: passes = already applied → skip. Safe re-run.
 5. tsgolint pin: `scripts/core/ensure-tsgolint.mjs` (`--check` in check mode).
 6. `pnpm install --frozen-lockfile` if workspace `node_modules` missing.

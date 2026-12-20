@@ -135,17 +135,7 @@ provision_submodules() {
     ( cd "$tsgolint" && git submodule update --init typescript-go )
   fi
 
-  local patches=("$tsgolint/patches"/*.patch)
-  if [ -e "${patches[0]}" ]; then
-    local patch
-    for patch in "${patches[@]}"; do
-      if ( cd "$tsgo" && git apply --reverse --check "$patch" >/dev/null 2>&1 ); then
-        continue
-      fi
-      ( cd "$tsgo" && git apply --3way "$patch" )
-    done
-  fi
-
+  # Pins tsgolint and applies tsgolint's patches, then mion's own (ts-go-runtypes/patches).
   ( cd "$REPO_DIR" && node scripts/core/ensure-tsgolint.mjs )
   ok "submodules + patches ready"
 }

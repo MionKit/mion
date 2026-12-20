@@ -16,14 +16,14 @@ import {goInputsDigest, isGoInput, readStamp} from '../lib/go-inputs.mjs';
 import {tsgolintCommit} from '../lib/tsgolint.mjs';
 
 // Every Go input the wasm links, repo-relative.
-export const WASM_INPUTS = ['ts-go-runtypes/cmd/mion-wasm', 'ts-go-runtypes/pkg', 'ts-go-runtypes/go.mod', 'ts-go-runtypes/go.sum', 'ts-go-runtypes/go.work', 'ts-go-runtypes/go.work.sum'];
+export const WASM_INPUTS = ['ts-go-runtypes/cmd/mion-wasm', 'ts-go-runtypes/pkg', 'ts-go-runtypes/go.mod', 'ts-go-runtypes/go.sum', 'ts-go-runtypes/go.work', 'ts-go-runtypes/go.work.sum', 'ts-go-runtypes/patches'];
 
 // The test loader SKIPS on a mismatch, so the filter matters: an over-broad
 // digest would drop the playground suites on any PR that touched a Go test,
 // trading a loud failure for silent coverage loss.
 export const isWasmInput = isGoInput;
 
-// The wasm links typescript-go, which the tsgolint commit pins along with its patches.
+// The wasm links typescript-go, which the tsgolint commit pins along with tsgolint's patches (mion's are an input).
 export const wasmInputsDigest = (repoRoot) => goInputsDigest(repoRoot, WASM_INPUTS, [tsgolintCommit()]);
 
 export const readWasmStamp = readStamp;
