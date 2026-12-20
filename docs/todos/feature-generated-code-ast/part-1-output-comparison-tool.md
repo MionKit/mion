@@ -11,7 +11,17 @@ created: 2026-12-19
 ## Size
 
 medium: one dev command in the scripts area, a pure-logic helper with unit tests, one testing doc section. No Go
-change, no new binary flag, no CI lane (the owner's call, see Context).
+change, no new binary flag, no CI lane (the owner's call, see Context). Re-judged after the plan review: no base
+result cache, the pool is a plain memory semaphore, so it stays one area with no new abstraction.
+
+## Todo check (2026-12-20, a0d09fb..fdd3530)
+
+- Part 0 landed (#853): the reference output is the right one. Its Out of scope hands nothing to this part.
+- The pinned Go moved to 1.26.12 (95a8cf1): the base binary key reads the pinned version, nothing else changes.
+- Every compile flag, `RESOLVER_INPUTS`, `goVersionLdflags()`, the vitest sweep and `MION_CACHE_DIR` work as below.
+- run-types `code` now writes 8,936 files (part 0 added test cases), 14 s.
+- Plan review changes, folded into the sections below: a file-count floor per run, a lock, no base result cache,
+  a warm pass on three runs only, a wiring test on a Go fixture.
 
 ## Status
 
@@ -177,7 +187,9 @@ Re-check each with `mion compile --cwd <pkg> --tsconfig <generated config> --gen
   (`node_modules/.cache/mion-compare/base-src/`) so Go's build cache carries over between bases (67 s, 11 s
   measured above), and built binaries are kept by key: the git tree ids of the resolver inputs at the base ref
   (`git rev-parse <ref>:<path>` needs no checkout), the tsgolint gitlink, the ldflags, the Go version and platform.
-  A repeat run on the same base builds nothing. Old binaries beyond the last three are pruned. Rejected:
+  A repeat run on the same base builds nothing. Old binaries beyond the last three are pruned. Base outputs are
+  never cached: a key over the working tree misses gitignored inputs (built marker and devtools dists, the Node
+  version), and a stale base would hide a difference. Rejected:
   `git worktree add` (needs the submodule initialised and patched or the same symlink, and leaves a registration to
   clean after an interrupted run; only the Go inputs are needed); rebuilding every run.
 - **The submodule must match.** The base binary links this checkout's patched `third_party/tsgolint`. Correct only
@@ -191,17 +203,23 @@ Re-check each with `mion compile --cwd <pkg> --tsconfig <generated config> --gen
   `miondevx` build gate (registry row without `build: false`), which makes `mion-bin/mion` match the working tree,
   then copy it once into the tool's cache and use the copy for every head run.
 - **The disk cache could hide or cause a difference.** The resolver reads cached rendered entries when its disk
-  cache is on. Solution: every run sets `MION_CACHE_DIR` itself: base and head cold runs each get a fresh empty
-  cache folder (symmetric, nothing warm), and a warm pass re-runs head on the cache its cold run filled and must
-  match the cold output byte for byte. This also covers the umbrella's "a warm build imports what a cold one does"
-  (it matters from part 3j, cached JSON composites, and part 5c, imports stored in the cache). Measured today: warm
+  cache is on. Solution: every run sets `MION_CACHE_DIR` itself, which forces the disk cache on
+  (`pkg/cli/cli.go`): base and head cold runs each get a fresh empty cache folder (same setting on both sides,
+  nothing warm), and a warm pass re-runs head on the cache its cold run filled and must match the cold output byte
+  for byte. The warm pass covers run-types `code`, run-types `ts` and rpc-client `ts` only. This also covers the
+  umbrella's "a warm build imports what a cold one does" (it matters from part 3j, cached JSON composites, and part
+  5c, imports stored in the cache). Measured today: warm
   equals cold in `code` and `ts`, and warm is no faster (compile time is type checking and emit).
 - **Time for the whole matrix.** About 290 s of single-thread compile per side (run-types variants plus the small
-  programs); base, head and warm make three sides. Solution: the memory-aware pool (about 5 to 6 minutes on the
-  measured host); base outputs cached by key (base binary key, a hash of the inputs, the matrix definition, the repo
-  path), so iterating on a family PR re-renders only head and warm; `--quick` for the edit loop. The inputs hash is
-  the git tree of the working tree (a throwaway index, `git add -A`, `write-tree`), with the folders no program reads
-  left out (`docs/`, `container/`, agent config, workflows). `--fresh` ignores the cache.
+  programs), plus the three warm runs. Solution: the memory-aware pool (about 5 to 6 minutes on the measured host);
+  `--quick` for the edit loop.
+- **A broken run can look like SAME.** `mion compile` exits 1 on main, so a broken generated config (TS2688,
+  TS5011, a missing marker dist) could write next to nothing on both sides. Solution: each matrix row carries a
+  file-count floor (about 80% of its measured count); an empty gen dir, an empty out dir or a count under the floor
+  is a tool error, never SAME.
+- **Sessions share one checkout.** Two comparisons at once would render into the same folders. Solution: a lock
+  file under the repo root's `node_modules/.cache/mion-compare/` holding the pid; a second run refuses while that
+  pid lives, and a lock left by a dead process is cleared.
 - **A local run goes stale after a rebase.** `typefunctions` changes almost daily, and a rebase after the run can
   bring new string code into a converted family. Solution (local only, the owner's call): each PR of parts 2 to 8
   runs the full comparison after its final rebase, against the new merge-base, and pastes the summary (base sha,
@@ -234,16 +252,17 @@ section in the testing doc. Local only.
 | Go fixtures: testfixtures, atomic, tuplelabels, unresolvedimport | none | `code`, `ts` |
 
 Every run adds `--pattern-sample-count 0` and `--js-runtime` set to the running Node. Each variant carries its
-memory weight. The four emit modes and the `scriptc` target are mandatory rows: a unit test fails if one is missing.
+memory weight and a file-count floor. The four emit modes and the `scriptc` target are mandatory rows: a unit test
+fails if one is missing.
 
 **A run** = one `mion compile` of one program in one variant with one binary. It writes, at the program's fixed
 render location: the gen dir, the out dir, `compile.log` (stdout then stderr) and `exit-code`. A signal or a missing
-output folder is a tool error. The result folder is then renamed to `results/<side>/<program>/<variant>/`.
+output folder, or a count under the floor, is a tool error. The result folder is then renamed to `results/<side>/<program>/<variant>/`.
 
 **Sides.**
-- base: the base binary, fresh empty disk cache. Reused from the base cache when the key matches.
+- base: the base binary, fresh empty disk cache.
 - head: the head binary copy, fresh empty disk cache, kept for the warm pass.
-- warm: the head binary again, on head's filled cache.
+- warm: the head binary again, on head's filled cache (run-types `code` and `ts`, rpc-client `ts`).
 
 **Compare.** For each program and variant: base vs head, and head vs warm. Walk both trees, compare sizes then
 bytes. A difference is: a file only in base, only in head, or changed. For a changed file the report gives the
@@ -252,7 +271,7 @@ A full unified diff of every changed file goes to `report.diff` (`git diff --no-
 summary is one line per run plus the verdict, short enough for a PR body.
 
 **Verdict and exit code.** 0 = SAME (every run compared, zero differences); 1 = DIFFERENT; 2 = tool error (build
-failure, run killed, tsgolint mismatch, unknown base). A narrowed run (`--quick`, `--variant`, `--no-warm`) that
+failure, run killed, output under its floor, tsgolint mismatch, unknown base, lock held). A narrowed run (`--quick`, `--variant`, `--no-warm`) that
 finds nothing prints `SAME (partial: N of M runs)` and exits 0; only a full run prints plain SAME, which is what a
 PR quotes.
 
@@ -262,14 +281,13 @@ PR quotes.
 - `--variant <program/variant>` (repeatable), `--no-warm`: narrow.
 - `--jobs <n>`: cap the pool.
 - `--self-check`: head against head (two head runs), proves determinism.
-- `--fresh`: ignore the cached base outputs.
 - `--keep`: keep head and warm results after SAME (always kept after DIFFERENT).
 - `--list`: print the matrix and stop (no build).
 
 **Cache layout**, all under the repo root's `node_modules/.cache/mion-compare/`: `base-src/` (the extracted base
 Go tree, stable path), `bin/<key>/mion` (base binaries, last three kept), `bin/head/mion` (the head copy),
-`results/base/<key>/...` (cached base outputs, last two kept), `results/head/`, `results/warm/`, `report.diff`.
-A full run holds about 1.8 GB while it runs; after SAME, head and warm go unless `--keep`.
+`results/base/`, `results/head/`, `results/warm/`, `report.diff`, `lock`. A full run holds about 1.5 GB while it
+runs; after SAME, the results go unless `--keep`.
 
 **Timings.** Each run's wall time is printed per side. Under the pool this is not a benchmark; part 2 measures the
 suite build its own way (it may use `--jobs 1` and repeats).
@@ -278,7 +296,7 @@ suite build its own way (it may use `--jobs 1` and repeats).
 
 1. The library: corpus table, generated config, run, tree compare with first-change excerpts, keys, verdict. Unit
    tests with it.
-2. The command and its `miondevx` registry row: base build and cache, head copy, pool, sides, report. Prove it
+2. The command and its `miondevx` registry row: lock, base build and cache, head copy, pool, sides, report. Prove it
    locally: `--self-check` full matrix gives zero; `--base HEAD` with no Go change gives zero; a planted emitter
    change on a throwaway local edit is found in the expected variants, then reverted.
 3. The testing doc section, saying when to run it: the full run after the final rebase of every PR that must keep
@@ -299,8 +317,15 @@ spawned:
 - The base binary key moves when a resolver-input tree id, the gitlink or the ldflags move, and only then.
 - The pool never exceeds the memory budget or the job cap, and still runs a heavy variant alone on a small host.
 - Verdict: SAME, SAME (partial), DIFFERENT, tool error map to exit 0, 0, 1, 2.
+- A run under its file-count floor, or with an empty gen or out dir, is a tool error.
+- The lock: held by a live pid refuses, left by a dead pid is cleared.
+- The warm pass runs exactly run-types `code` and `ts` and rpc-client `ts`.
 
-The real run is the integration test: the stage 2 proofs go into the PR body. Not a vitest file: it spawns minutes
+One wiring test runs the real command on a Go fixture (`--self-check --variant <fixture>/code --keep`): SAME with a
+file count above zero; then one byte flipped in a kept result is reported DIFFERENT at the right line and column.
+A few seconds.
+
+The full run is the integration test: the stage 2 proofs go into the PR body. Not a vitest file: it spawns minutes
 of compiles.
 
 ## Docs
@@ -340,7 +365,7 @@ None: the tool is itself the oracle (base vs head, cold vs warm, `--self-check` 
 ## Done when
 
 - `pnpm miondevx core output-compare` exists with the flags above, `--list` prints the matrix, and the registry row
-  builds the engine first.
+  builds the engine first (never for `--list`).
 - On this part's PR: a full run against `origin/main` prints SAME (no Go change), `--self-check` prints SAME, and a
   planted emitter change was reported in the expected variants with its first-change window. All three outputs are
   quoted in the PR body.
