@@ -44,9 +44,10 @@ createJsonDecoderFn<T>(undefined, {strategy: 'compact'})('[5]');
   cold throw; this site was missed.
 - Every restore flavour reaches this one emitter: in-place restore, the rebuilding restore behind the clone decoder,
   and the compact positional restore. The scriptc profile renders the same code.
-- Found by a planner in rendered build output (no prior discussion). A self-check render of the run-types corpus
-  shows the wrong path 22 times as `'$.a[1]'` and 6 times as `'$.v[1]'` across the code, ts and scriptc variants,
-  all from this throw (fuzz types with a property named `a` or `v`). After the fix: 0 of either.
+- Found by a planner in rendered build output (no prior discussion). In a full `core output-compare` render, the
+  `expected union` throws that name a pair's value slot (`'$.a[1]'`, `'$.v[1]'`, `'$.data[1]'`, `'$[0][1]'`, ...)
+  number 228 on main and 0 after the fix, across 147 files in 21 of 32 runs. The `'$.a[1]'` paths left are read
+  after the unwrap (a dep call's error prefix inside the pair branch), so they are right.
 - Checked at runtime on current main: restore, clone and mutate decoders print `$.data[1]`, compact prints
   `$[0][1]`. Parse is not affected: it throws `expected union at $` for the same input, from its own sites.
 - Audited the other union throw sites (typed union arms, keyed and positional parse unwraps, the whole-union pair
