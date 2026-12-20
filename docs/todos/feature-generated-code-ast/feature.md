@@ -453,10 +453,10 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      `part-5c2-type-name-references.md`
    - 5e. The run-types imports of a typed module come from a record; the word scan in `withTypedHeader` goes. After
      5c2, last in phase B. `medium`. open: `part-5e-typed-module-imports.md`
-   - 5d. Formats declare their error keys; `formats.ScanErrorKeys` goes; types copied from a developer's pure
-     function are judged on the AST (the former 5g, decision C18); the published signature's alias rename leaves
-     text (C24). Independent of every part; built beside part 3 once 3h is merged. `complex`. open:
-     `part-5d-error-keys-and-pure-fn-types.md`
+   - 5d. Formats declare their error keys, the generator reads them; types copied from a developer's pure
+     function are judged on the AST (the former 5g, decision C18); the published signature is written when read
+     (C24, C35). Independent of every part; built beside part 3 once 3h is merged. `complex`.
+     done (#872), [part-5d](../../done/feature-generated-code-ast/part-5d-error-keys-and-pure-fn-types.md)
    - 5f. Import paths are spelled when a file is written, for generated modules and for the line added to a
      developer's file; the regexes in `relimports.go` go. Needs only part 1; built beside part 3. `complex`. open:
      `part-5f-import-paths.md`
