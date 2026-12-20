@@ -351,7 +351,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   type-only import fails `noUnusedLocals`.
 - **Cache**: `diskcache.RTEntry` (`diskcache/format.go:97`) stores only the rendered text, so on a cache hit the scan
   is the only record of which types a function uses. Once the scan goes, the collected names are stored beside
-  `ChildRefs` / `PureFnRefs` and `FormatVersion` (now 30) goes up once. A warm build must import exactly what a cold
+  `ChildRefs` / `PureFnRefs` and `FormatVersion` (now 31) goes up once. A warm build must import exactly what a cold
   one does.
 - **Where type text comes from**: body annotations and the `W_` / `T_` module declarations read the same wire model
   (`wire_model.go`), so they agree. Keep that: a node's type names a module (`W_x`, narrowed by position like
