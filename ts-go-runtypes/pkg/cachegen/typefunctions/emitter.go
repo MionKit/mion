@@ -111,7 +111,6 @@ func (ctx *EmitContext) emitFormat(rt *reflection.RunType, emit func() string) s
 	return emit()
 }
 
-// formatValidateCheck is the format's validate check as a node: its node form when it has one, else one text node.
 func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()

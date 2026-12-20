@@ -289,9 +289,7 @@ func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
 	}
 }
 
-// TestTypedUniqueItems_KeyNodesInTheValidateTree: the typed check and the object key below it are nodes of validate's
-// tree, reached through listed children only. The tree check cannot see this: a child printed while building and
-// glued as text passes it.
+// TestTypedUniqueItems_KeyNodesInTheValidateTree: the tree check passes a key printed while building and glued as text.
 func TestTypedUniqueItems_KeyNodesInTheValidateTree(t *testing.T) {
 	var roots []*codenode.Node
 	treeCheck := compiledTreeHook
