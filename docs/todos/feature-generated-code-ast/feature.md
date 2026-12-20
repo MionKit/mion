@@ -399,7 +399,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 3. The remaining families return `src`-only nodes, every one proven byte-identical by the tool. 11 PRs, built one at a
    time in this order (decision C1); each `complex` at most:
    - 3h. unique key and the structural formats on nodes; the node type moves to its own package first. `complex`.
-     open: `part-3h-unique-key.md`
+     done (#866), [part-3h](../../done/feature-generated-code-ast/part-3h-unique-key.md)
    - 3a. validation errors; adds the node forms of the statement join helpers. `complex`. open:
      `part-3a-validation-errors.md`
    - 3g. format transform, class handler and serializer (`classSerializerReg`, `jsonSchema`), JSON composite.
