@@ -240,8 +240,8 @@ export const doubler = registerPureFnFactory(function (utl) {
 		t.Fatalf("expected a pure-fn replacement")
 	}
 	rep := resp.Replacements[0]
-	if pf := importpath.Module(constants.PureFnModuleDir); rep.ImportFrom != pf {
-		t.Fatalf("replacement ImportFrom = %+v, want %+v", rep.ImportFrom, pf)
+	if importFrom := importpath.Module(constants.PureFnModuleDir); rep.ImportFrom != importFrom {
+		t.Fatalf("replacement ImportFrom = %+v, want %+v", rep.ImportFrom, importFrom)
 	}
 	pfBundle, ok := resp.EntryModules[constants.PureFnModuleDir]
 	if !ok {

@@ -276,8 +276,8 @@ func TestTransform_DeveloperTextKeepsFakePath(t *testing.T) {
 interface Thing { id: string }
 export const isThing = createValidateFn<Thing>();
 ` + note + "\n"
-	r := setupGen(t, map[string]string{"a.ts": src}, ".mion")
-	goMode := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"a.ts"}})
+	session := setupGen(t, map[string]string{"a.ts": src}, ".mion")
+	goMode := session.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"a.ts"}})
 	if goMode.Error != "" {
 		t.Fatalf("transform: %s", goMode.Error)
 	}
@@ -285,7 +285,7 @@ export const isThing = createValidateFn<Thing>();
 	if !strings.Contains(code, note) {
 		t.Fatalf("the developer's string was rewritten:\n%s", code)
 	}
-	edits := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"a.ts"}, EmitEdits: true})
+	edits := session.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"a.ts"}, EmitEdits: true})
 	if edits.Error != "" {
 		t.Fatalf("edits transform: %s", edits.Error)
 	}

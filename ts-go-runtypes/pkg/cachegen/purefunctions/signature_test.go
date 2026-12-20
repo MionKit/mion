@@ -198,7 +198,8 @@ export const f = registerPureFnFactory(function () {
 	}
 	moduleName := entrymodules.ModuleName(typed.Key, entrymodules.KindPureFn)
 	rel, _ := filepath.Rel(filepath.Dir(filepath.Join(rootDir, moduleName)), typeImport.Target.Path)
-	if onDisk[moduleName] != strings.Replace(module, "'"+constants.TypeSourcePrefix+typeImport.Target.Path+"'", "'"+filepath.ToSlash(rel)+"'", 1) {
+	onDiskLine := "import type * as " + typeImport.Alias + " from '" + importpath.EnsureDotPrefix(filepath.ToSlash(rel)) + "';\n"
+	if !strings.Contains(onDisk[moduleName], onDiskLine) || strings.Contains(onDisk[moduleName], constants.TypeSourcePrefix) {
 		t.Errorf("on disk:\n%s\nvirtual:\n%s", onDisk[moduleName], module)
 	}
 }
