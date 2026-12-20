@@ -162,8 +162,8 @@ export interface Replacement {
   importBinding?: string;
 }
 
-// ImportTarget mirrors Go importpath.Target as a replacement carries it: a module by its dir under the gen dir and
-// its path below it (`{root: 'types', path: 'pf/rt/foo'}`), spelled for the file it goes into.
+// ImportTarget mirrors Go importpath.Target as a replacement carries it: `{root: 'types', path: 'pf/rt/foo'}`.
+// `root` is the dir under the gen dir, `path` the module below it.
 export interface ImportTarget {
   root: 'types' | 'api';
   path: string;

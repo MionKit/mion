@@ -186,11 +186,8 @@ func SiteImports(site protocol.Site) []SiteImport {
 	return out
 }
 
-// buildImportBlock renders every entry-module import the rewritten file needs, deduped, as a SINGLE
-// physical line. One clause shape everywhere: a module exports each
-// entry under its binding name, so clauses import it directly (`{__rt_X}`, never renamed), and only
-// the specifier differs. Sorting by the virtual spelling, and clauses within, keeps rewrites byte-stable
-// whatever spell writes.
+// buildImportBlock renders the file's imports, deduped, on ONE physical line, each binding as `{__rt_X}`, never renamed.
+// Sorted by virtual spelling, clauses too, so the order holds whatever spell writes.
 func buildImportBlock(sites []protocol.Site, replacements []protocol.Replacement, spell importpath.Speller) string {
 	byTarget := make(map[importpath.Target]map[string]bool)
 	addClause := func(target importpath.Target, clause string) {

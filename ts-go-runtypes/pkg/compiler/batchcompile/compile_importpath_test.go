@@ -35,8 +35,7 @@ func assertNoDiagnostics(t *testing.T, result *Result) {
 // developerNote is a developer's own string spelling a virtual path, which no lane rewrites.
 const developerNote = "export const note = \"import {x} from 'rtmod:/x.js'\";\n"
 
-// TestCompile_JsLaneImportPaths pins the emitted import lines of a flat and a nested source, and keeps a
-// developer's own text as written.
+// TestCompile_JsLaneImportPaths pins import lines of a flat and a nested source; a developer's text stays as written.
 func TestCompile_JsLaneImportPaths(t *testing.T) {
 	tmp := t.TempDir()
 	writeFile(t, filepath.Join(tmp, "tsconfig.json"), tsconfigJSON)

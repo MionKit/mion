@@ -75,9 +75,8 @@ func elapsedMs(start time.Time) float64 {
 	return float64(time.Since(start).Microseconds()) / 1000.0
 }
 
-// collectEntryModules runs the full per-entry pipeline against dump and returns the modules keyed by module
-// BASENAME, their imports spelled by spell, plus the package's pure-fn artifact. Nil homes plans the runtype rows'
-// modules from dump itself.
+// collectEntryModules returns the modules keyed by BASENAME, imports spelled by spell, plus the pure-fn artifact.
+// Nil homes plans the runtype rows' modules from dump itself.
 func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowHomes, rtOpts typefunctions.RenderOpts, pureFnGraph entrymodules.Graph, spell importpath.ModuleSpeller, metrics *protocol.Metrics) (map[string]string, map[string]string, error) {
 	var graph entrymodules.Graph
 	if sess.opts.ModuleMode == constants.ModuleModeAllModules {

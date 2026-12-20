@@ -1,10 +1,10 @@
 // Package batchcompile is the tsc-style compile CLI, no bundler and no IPC: it applies the mion call-site
 // rewrite, runs tsgo's Emit for real JavaScript, and composes the two source maps so breakpoints land on the
 // ORIGINAL TypeScript. Emit has no custom-transformer hook, hence two passes: pass 1 scans the tsconfig
-// program, transforms it (map A: rewritten → original) and generates the
-// cache modules; pass 2 builds a second program with those sources OVERLAID at the same paths (so the real
-// tsconfig options still apply), emits it and composes map B (js → rewritten) with map A. The imports the
-// rewrite adds are spelled for the emitted file, whose path pass 1 predicts by tsgo's own rule.
+// program, transforms it (map A: rewritten → original) and generates the cache modules; pass 2 builds a second
+// program with those sources OVERLAID at the same paths (so the real tsconfig options still apply), emits it and
+// composes map B (js → rewritten) with map A. The imports the rewrite adds are spelled for the emitted file, whose
+// path pass 1 predicts by tsgo's own rule.
 package batchcompile
 
 import (
@@ -250,8 +250,7 @@ func Run(opts Options) (*Result, error) {
 	}
 
 	// ── Pass 2: overlaid program, emit, compose ──────────────────
-	// A spelled import resolves from the source's dir, often onto a real gen module that allowJs would pull in.
-	// Hiding the gen dir files pass 1 did not load keeps pass 2's files those of pass 1.
+	// Hide gen dir files pass 1 did not load: a spelled import resolves onto a real gen module allowJs would pull in.
 	hidden := &program.Hidden{Dir: genDir}
 	for _, sourceFile := range p1.TS.SourceFiles() {
 		hidden.Visible = append(hidden.Visible, sourceFile.FileName())
@@ -510,10 +509,9 @@ func absOf(cwd, file string) string {
 	return filepath.Clean(filepath.Join(cwd, file))
 }
 
-// jsOutputs predicts where tsgo emits a source, by its own rule (outputpaths.GetSourceFilePathInNewDir, not
-// shimmed): outDir plus the path below the common source dir, the full path outside it, and beside the source with
-// no outDir. With a tsconfig the common source dir is rootDir or the config's dir, whatever files load.
-// The extension is left as is: only the directory spells an import.
+// jsOutputs predicts tsgo's emit path by its own rule, outputpaths.GetSourceFilePathInNewDir (not shimmed).
+// With a tsconfig the common dir is rootDir or the config's dir, whatever files load.
+// The extension stays: only the directory spells an import.
 type jsOutputs struct {
 	cwd, outDir, commonDir string
 	compare                tspath.ComparePathsOptions
@@ -540,8 +538,8 @@ func (outputs *jsOutputs) at(abs string) string {
 	return tspath.CombinePaths(outputs.outDir, source)
 }
 
-// emittedSources lists, sorted, the rewritten sources tsgo emits JavaScript for: not a declaration, not an installed
-// package's file (a sibling workspace package reached through node_modules), not JS under noEmitForJsFiles.
+// emittedSources lists, sorted, the rewritten sources tsgo emits JavaScript for.
+// The skipped external library files include a sibling workspace package reached through node_modules.
 func emittedSources(tsProgram *compiler.Program, rewrittenByAbs map[string]string) []string {
 	noEmitForJs := tsProgram.Options().NoEmitForJsFiles.IsTrue()
 	sources := make([]string, 0, len(rewrittenByAbs))
@@ -557,8 +555,7 @@ func emittedSources(tsProgram *compiler.Program, rewrittenByAbs map[string]strin
 	return sources
 }
 
-// checkPredictedOutputs fails when an emitted source's predicted output is not among the emitted files: its
-// added imports were spelled for a path tsgo did not write.
+// checkPredictedOutputs fails when a predicted output was not emitted: its added imports would point the wrong way.
 func checkPredictedOutputs(outputs *jsOutputs, sources []string, emitted map[string]string) error {
 	emittedStems := make(map[string]bool, len(emitted))
 	for outPath := range emitted {

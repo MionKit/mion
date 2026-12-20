@@ -109,8 +109,7 @@ func buildVitePluginConstants() string {
 	return out.String()
 }
 
-// writeEntryModuleConstants emits the entry module names: rtmod:/ is the
-// virtual spelling for a host serving modules by id.
+// writeEntryModuleConstants emits the entry module names; rtmod:/ is the virtual spelling for hosts serving by id.
 func writeEntryModuleConstants(out *strings.Builder) {
 	out.WriteString("// Entry module names: rtmod:/<basename>.js is the virtual spelling for a host\n")
 	out.WriteString("// serving modules by id; files on disk spell a relative path (pkg/compiler/importpath).\n")
