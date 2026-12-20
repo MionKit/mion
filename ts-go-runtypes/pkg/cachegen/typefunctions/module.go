@@ -583,7 +583,7 @@ type entryRender struct {
 
 // renderEntryWithDeps compiles one RunType into its tuple tail and dependency hashes (see entryRender).
 // `g_<key>` is only the closure's printed name, so stack traces show the same identity.
-// The disk entry is tried first; a stale structural id or child hash is a miss, and cache errors never fail the build.
+// The disk entry is tried first; a stale structural id, hash or TypeName is a miss, and cache errors never fail the build.
 func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheModuleSettings, emitter Emitter, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts, variantSuffix string, variantOptions []string, rejectCircular bool) entryRender {
 	factoryName := variantFactoryName(settings, variantSuffix, variantOptions, runType.ID, rejectCircular)
 	innerName := variantKey(settings, variantSuffix, variantOptions, runType.ID, rejectCircular)
@@ -740,7 +740,7 @@ func pureFnDepKeys(deps []protocol.PureFnDep) []string {
 	return keys
 }
 
-// tryReadCachedEntry loads a cached entryRender; any ref whose hash changed since write time is a miss.
+// tryReadCachedEntry loads a cached entryRender; any ref whose hash or TypeName changed since write time is a miss.
 // The read-time hash checks make re-namespacing the refs lossless, so a hit equals what a fresh walk would produce.
 func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts) (entryRender, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
@@ -897,7 +897,7 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 	}
 }
 
-// cachedNodeRefs fails on a node with no structural id or a collision placeholder id: that build fails, so nothing it walked persists.
+// cachedNodeRefs fails on a node with no structural id or a collision placeholder id: that build fails, so nothing persists.
 func cachedNodeRefs(nodes []*reflection.RunType, opts RenderOpts) ([]diskcache.NodeRef, bool) {
 	refs := make([]diskcache.NodeRef, 0, len(nodes))
 	for _, node := range nodes {
@@ -910,7 +910,7 @@ func cachedNodeRefs(nodes []*reflection.RunType, opts RenderOpts) ([]diskcache.N
 	return refs, true
 }
 
-// nodeRefsLive fails when a node read at write time now has another hash or TypeName: the cached text would differ from a cold walk.
+// nodeRefsLive fails when a node read at write time changed hash or TypeName: the cached text would differ from a cold walk.
 func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunType, opts RenderOpts) bool {
 	for _, ref := range refs {
 		if opts.Lookup.HashForStructural(string(ref.StructuralID)) != ref.Hash {

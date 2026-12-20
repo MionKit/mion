@@ -38,7 +38,7 @@ export const stripP = createRemoveUnknownKeysFn<P>();
 export const encC = createJsonEncoderFn<C>();
 `
 
-// driftScan builds src and returns its entry modules and diagnostics; an empty cacheDir builds cold.
+// driftScan builds src cold when cacheDir is empty.
 func driftScan(t *testing.T, src, cacheDir string, mode constants.EmitMode, hashLength int) (map[string]string, []diagnostics.Diagnostic) {
 	t.Helper()
 	session := setupInlineWith(t, map[string]string{"a.ts": src}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
@@ -118,7 +118,7 @@ func collisionKey(t *testing.T, site func(i int) string) (owner, victim string) 
 	return "", ""
 }
 
-// A build failing on a hash collision must persist nothing that names the placeholder id, and the next build matches a cold one.
+// A build failing on a hash collision persists no placeholder id, and the next build matches a cold one.
 func expectCollisionLeavesNoTrace(t *testing.T, site func(i int) string) {
 	t.Helper()
 	owner, victim := collisionKey(t, site)

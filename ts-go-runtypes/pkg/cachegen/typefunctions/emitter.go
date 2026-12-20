@@ -214,9 +214,8 @@ func (ctx *EmitContext) NumberMode() string {
 	return constants.NumberModeFromOptions(ctx.HasVariantOption)
 }
 
-// ResolveRef dereferences a KindRef sentinel via the walker's ref table: the input passes through when it
-// isn't a ref, and a ref pointing at a missing entry returns nil. For emit decisions that must peek at the
-// resolved kind, as when a PropertySignature checks whether its wrapped child is a function.
+// ResolveRef dereferences a KindRef for emit decisions that peek at the resolved kind; a non-ref passes through,
+// a ref to a missing entry returns nil.
 func (ctx *EmitContext) ResolveRef(rt *reflection.RunType) *reflection.RunType {
 	resolved := ctx.walker.resolveRef(rt)
 	ctx.walker.noteRead(resolved)

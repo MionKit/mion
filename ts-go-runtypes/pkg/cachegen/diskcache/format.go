@@ -47,8 +47,8 @@ import "encoding/json"
 // v29 skips values holding nested non-data and throws at an all-skipped root: a v28 entry differs from a cold walk.
 // v30 makes every strategy write the same data (union @nonEnumerable keys, middle-rest tuples, Object.prototype names,
 // compact optionals with no free marker): a v29 entry differs from a cold walk.
-// v31 adds NodeRefs: a v30 entry never checks the nodes it inlined, so a first-sight TypeName change or a collision placeholder
-// replays a body a cold walk would not write.
+// v31 adds NodeRefs: a v30 entry never checks its inlined nodes, so a first-sight TypeName change or a collision
+// placeholder replays a stale body.
 const FormatVersion = 31
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
@@ -81,8 +81,8 @@ type ChildRef struct {
 	Hash         string         `json:"hash"`
 }
 
-// NodeRef is one node the cached walk read: its hash is spelled in the typed text (T_<hash>), and its TypeName, which the
-// structural id leaves out, picks inline vs dependency call and fills the typeName slot.
+// NodeRef is a node the cached walk read: the typed text spells its hash (T_<hash>); its TypeName, absent from the
+// structural id, picks inline vs dependency call and fills the typeName slot.
 type NodeRef struct {
 	ChildRef
 	TypeName string `json:"name,omitempty"`
