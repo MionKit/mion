@@ -21,7 +21,8 @@ of parts 1–8: it shares no file with phases A–C (they live in `typefunctions
 `compiler/entrymodules` and `purefunctions`; this part touches `convert`'s declaration printer, `compiler/apitypes` and
 three helpers in `typeprint/helpers.go` none of them use). It runs beside them (coordinator's decision, 2026-12-20:
 part 10 beside the one-at-a-time phase A order, no shared files). Planned in the second wave (the owner's call,
-2026-12-20). Measured on main at 439e8e9.
+2026-12-20). Measured on main at 439e8e9; checked again on main at c9f40eb (no commit since touches `convert`, `typeprint`
+or `compiler/apitypes`; every fact below holds).
 
 Owner's decision (2026-12-20): accept the three api-types output changes of blocker 4 (union arm order by final
 name, no parens around a bare recursive alias, declaration order by first reach) and drop the namespace re-indent of
@@ -221,11 +222,9 @@ type-checks. No new lane.
 
 - Type modules: part 9 (done).
 - Function bodies and their type imports: phases A–C (parts 3–8).
-- Other text searches over a developer's declaration files in api-types, not about type names: the free-name check for
-  an `extends` import (`containsWord` over the file text), where imports are inserted (`insertImports`, by lines), the
-  entry's reference-line check in `Trim` and the pure function id search in `reachedArtifact`. Not part of this part:
-  reported to the coordinator as one finding for its own todo. Note for it: once this part lands, the text
-  `containsWord` reads no longer holds keys, so it changes nothing there.
+- Other text searches over a developer's declaration files in api-types, not about type names: already moved to the AST
+  before this part was built (`apitypes-no-text-search`, in `docs/done/`): an `extends` import's free name comes from
+  the kept identifiers (`renderedNames`), the import spot and reference lines from the parsed file.
 
 ## Limits
 
