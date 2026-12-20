@@ -19,6 +19,7 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
   Fresh clone or host missing Go / pnpm → [setup skill](../skills/ts-runtypes-setup/) first.
 - Stale `@mionjs/devtools` dist breaks typecheck + root lint too:
   [devtools/AGENTS.md](../../packages/devtools/AGENTS.md). `pnpm run check:builds` covers it when stale.
+- Generated output of the base vs head generator, byte for byte: [output-compare.md](output-compare.md).
 
 ## Run less
 
@@ -69,23 +70,6 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
   `test/suites/validation/types.ts`). Prefer `no-run` over `no-compile`; `forms` scopes `no-run`. Update counts.
 - Flags: `--suite <name|prefix/|a,b>`, `--fixed-tuples`, `--no-batch`, `--keep`, `--recheck-flags` (retests `no-run`
   and `no-compile` / `noCompileReason` after a scriptc upgrade; a crash marks remaining `no-run` not rechecked).
-
-## Generated output comparison
-
-- `pnpm miondevx core output-compare` ([output-compare.mjs](../../scripts/core/output-compare.mjs)): same inputs
-  (the working tree), two generators: `mion` built from the merge-base with `origin/main` (`--base <ref>`) vs
-  `mion-bin/mion`. Compares every generated module, rewritten file, log and exit code, byte for byte.
-- Corpus: run-types in every emit mode, `scriptc` and the option variants, rpc-router, rpc-client, the Go fixtures.
-  `--list` prints it. Inline TypeScript inside Go tests is not covered.
-- A warm pass re-runs run-types `code` + `ts` and rpc-client `ts` on the disk cache the head run filled: warm must
-  equal cold. Every run sets `MION_CACHE_DIR`, which forces the disk cache on, same on both sides.
-- Verdict: `SAME: N runs` (exit 0), `SAME (partial …)` for a narrowed run, `DIFFERENT` (exit 1) with the first
-  changed bytes per file and `node_modules/.cache/mion-compare/report.diff`, or `TOOL ERROR` (exit 2: build failure,
-  killed run, a run under its file-count floor, lock held).
-- Edit loop: `--quick` (run-types `code` + `ts`). A PR that must keep output byte for byte the same runs the full
-  comparison after its final rebase and pastes the summary in the PR description. A partial run does not count.
-- One run per checkout (a lock). Full run: about 5 to 6 minutes on 4 cores, heavy runs need about 7 GB each;
-  `--jobs` lowers it. First base build: about 3 minutes, cached by base after.
 
 ## Typecheck
 
