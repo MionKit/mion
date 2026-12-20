@@ -151,9 +151,7 @@ func BenchmarkScan_WarmCache(b *testing.B) {
 	}
 }
 
-// BenchmarkRender measures the dump-driven cache renders over a session holding all bench fixtures, every family
-// per op. `all` times the plain dump. `validate` runs the same op with metrics on and adds the validate families'
-// collect time (validate-ms/op) beside every family's (families-ms/op). Both report peak-live-B/op (peakLiveDelta).
+// BenchmarkRender times every family's render per op; `validate` turns metrics on to report collect times.
 // Stationary: the session is scanned once, renders are pure reads.
 func BenchmarkRender(b *testing.B) {
 	sources := map[string]string{
@@ -209,12 +207,10 @@ func BenchmarkRender(b *testing.B) {
 	})
 }
 
-// peakLiveOps is how many ops peakLiveDelta takes the max over.
 const peakLiveOps = 5
 
-// peakLiveDelta is the largest live heap a GC cycle marked during op, minus the live heap before it, over peakLiveOps
-// runs. GC percent 1 puts many cycles inside one op; a cleanup on a sentinel, re-armed each cycle, reads the live
-// heap per cycle. Resolution is one cycle, about 1% of the live heap: a smaller peak can read as 0.
+// peakLiveDelta: GC percent 1 puts many cycles inside one op, each read by a sentinel cleanup.
+// Resolution is one cycle, about 1% of the live heap: a smaller peak can read as 0.
 func peakLiveDelta(op func()) uint64 {
 	defer debug.SetGCPercent(debug.SetGCPercent(1))
 	var peak uint64

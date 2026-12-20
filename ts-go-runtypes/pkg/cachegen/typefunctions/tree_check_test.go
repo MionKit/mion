@@ -8,15 +8,14 @@ import (
 	"weak"
 )
 
-// TestMain runs the tree check on every node-mode Compile of the package tests. Safe as package state: the package's
-// tests run serially (no t.Parallel, no goroutines rendering).
+// The hooks are package state, safe while this package's tests run serially (no t.Parallel, no rendering goroutines).
 func TestMain(m *testing.M) {
 	firstPrintHook = traceFirstPrint
 	compiledTreeHook = checkCompiledTree
 	os.Exit(m.Run())
 }
 
-// treeTrace records, per node, the node that was mid-print when it first printed; reset after every checked tree.
+// treeTrace: per node, the node mid-print at its first print; reset after every checked tree.
 var treeTrace struct {
 	printing  []*codeNode
 	printedBy map[*codeNode]*codeNode
@@ -42,9 +41,8 @@ func resetTreeTrace() {
 	treeTrace.printedBy = nil
 }
 
-// checkCompiledTree asserts, on a printed root, that each print function prints exactly the children it lists, that a
-// re-run gives the kept print (no read of state that moved on) and that no node prints "". "Printed but not listed"
-// comes from the first prints, so a child first printed at build time and later glued unlisted is not caught.
+// checkCompiledTree blind spot: printed-by comes from first prints,
+// so a child first printed at build time, then glued unlisted, passes.
 func checkCompiledTree(w *Walker, root *codeNode) {
 	defer resetTreeTrace()
 	nodes, _ := walkTree(root)
@@ -83,13 +81,12 @@ func checkCompiledTree(w *Walker, root *codeNode) {
 	}
 }
 
-// rerunTraced runs node's print again with each listed child made to print afresh (its own kept text, through the
-// first-print trace), checks that every listed child printed inside this print, and returns the output.
 type savedChild struct {
 	print func() string
 	text  string
 }
 
+// rerunTraced re-prints node with each listed child replaying its kept text, so only node's own print re-runs.
 func rerunTraced(node *codeNode) (string, string) {
 	saved := map[*codeNode]savedChild{}
 	for _, child := range node.Children() {
@@ -125,7 +122,6 @@ func listsChild(parent, child *codeNode) bool {
 	return false
 }
 
-// walkTree lists every node reachable through the children lists, depth first, with its depth.
 func walkTree(root *codeNode) ([]*codeNode, []int) {
 	var nodes []*codeNode
 	var depths []int
@@ -153,7 +149,6 @@ func preview(text string) string {
 	return text
 }
 
-// lifetimeWatch, when set by a lifetime test, keeps a weak pointer to every node of every checked tree.
 var lifetimeWatch *treeWatch
 
 type treeWatch struct {

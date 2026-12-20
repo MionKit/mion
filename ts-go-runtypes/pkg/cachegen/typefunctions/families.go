@@ -26,7 +26,7 @@ type FamilyOptions struct {
 	typedWire typedWireWalk
 	// The typed body the family writes, which its TS annotations and loose-body checks follow.
 	typedBody typedBodyForm
-	// The family's emitter returns code nodes, so the walker builds nodes too; text otherwise.
+	// The emitter returns code nodes, so the walker builds nodes too.
 	returnsNodes bool
 }
 
