@@ -82,8 +82,7 @@ export const f = registerPureFn((p: Params, q: ns.Q, l: Local, n: typeof limits)
 	}
 }
 
-// The published text is written with the signature: each type read through its public entry's alias, literal
-// text spelling an alias left as written.
+// PublicSig reads each type through its public entry's alias; literal text spelling an alias stays as written.
 func TestSignatureOf_WritesThePublicSignature(t *testing.T) {
 	entry := signatureEntry(t, map[string]string{
 		"package.json": `{"name": "@acme/x", "exports": {".": "./types.ts"}}`,

@@ -173,7 +173,7 @@ type signatureReader struct {
 	factory *ast.Node
 	imports []entrymodules.TypeImport
 	aliases map[string]bool
-	// public writes each type through its public entry's alias, the published artifact's text.
+	// public writes PublicSig: each type through its public entry's alias.
 	public bool
 }
 
