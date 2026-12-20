@@ -359,6 +359,32 @@ export type Second = {again: Odd};
 	}
 }
 
+// TestDeclPrinter_ARefusedClassRefusesTheClassesItsBodyCollected: Fine, collected inside Odd's body, names Odd.
+func TestDeclPrinter_ARefusedClassRefusesTheClassesItsBodyCollected(t *testing.T) {
+	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": `import type {TypeFormat} from '@mionjs/run-types';
+export declare class Odd { b: Fine; z: TypeFormat<string, 'notAFormat', {}> }
+export declare class Fine { odd: Odd; n: number }
+export type First = {odd: Odd};
+export type Second = {fine: Fine};
+`})
+	defer session.Close()
+	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))
+	printer := convert.NewDeclPrinter(session.Cache().NodeByID)
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind != ast.KindTypeAliasDeclaration {
+			continue
+		}
+		symbol := session.Checker().GetSymbolAtLocation(statement.Name())
+		node := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(session.Checker(), symbol))
+		if printed, err := printer.Print(node); err == nil {
+			t.Errorf("%s names a class that names a refused one, printed %q", statement.Name().Text(), printed.Text)
+		}
+	}
+	if decls := printer.Decls(); len(decls) != 0 {
+		t.Errorf("no declaration may name a refused one, got %+v", decls[0])
+	}
+}
+
 // TestDeclPrinter_TheCacheKeepsCheckerTypesOnlyWhenAsked: a build's cache never pins checker types past a program swap.
 func TestDeclPrinter_TheCacheKeepsCheckerTypesOnlyWhenAsked(t *testing.T) {
 	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": "export type H = {a: string};\n"})

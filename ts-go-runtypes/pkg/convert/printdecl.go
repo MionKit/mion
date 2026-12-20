@@ -208,6 +208,12 @@ func (printer *DeclPrinter) fail(key string, diag *Diagnostic) *Diagnostic {
 	delete(printer.decls, key)
 	printer.order = slices.DeleteFunc(printer.order, func(ordered string) bool { return ordered == key })
 	printer.failed[key] = diag
+	// A declaration collected inside the refused body may name it, and would ship naming nothing.
+	for _, other := range printer.Decls() {
+		if printer.decls[other.Key] != nil && slices.Contains(other.Refs, key) {
+			printer.fail(other.Key, diag)
+		}
+	}
 	return diag
 }
 
