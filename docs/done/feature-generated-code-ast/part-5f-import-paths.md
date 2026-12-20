@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -14,9 +15,12 @@ created: 2026-12-20
 `mion compile` lanes, the wire protocol (one field changes shape) and the program loader (the second compile program
 must not see the gen dir). No emitter family and no node type is touched.
 
+Final: complex, as planned: one new package and one new program loader view, across the renderer, the source
+rewrite, the resolver, the wire field and both compile lanes.
+
 ## Status
 
-Part 5f of the `feature-generated-code-ast` umbrella (phase B: nothing reads generated text back). Waits only for
+Done. Part 5f of the `feature-generated-code-ast` umbrella (phase B: nothing reads generated text back). Waits only for
 part 1 (done, #858): the output comparison tool is its proof. It reads no node and touches no file under
 `cachegen/typefunctions`, so it does not need phase A (parts 3x and 4) and runs beside part 3, not inside the phase B
 order: it shares no file with any part 3 todo, part 4 or part 10. It shares `compiler/entrymodules/entrymodules.go`
@@ -145,6 +149,8 @@ target stays data until the file it goes into is written, and is spelled once, r
    `tspath` shim). No patch: tsgo's `outputpaths` package is not shimmed and is not needed. A guard after emit: every
    rewritten file's predicted output path (compared without extension) must be among the emitted files, else an
    internal error naming both paths. A wrong guess then fails loud instead of writing a wrong relative path.
+   Found while building: with a tsconfig, tsgo's common source directory is `rootDir`, else the config's own
+   directory, whatever files the program loads. So the first program's answer always holds for the second.
    Rejected:
    - Keep the fake path across emit, then edit the emitted JS through its AST (find import declarations whose
      specifier is a fake path). It keeps a placeholder in the pipeline, re-parses every rewritten output, and still
@@ -156,15 +162,15 @@ target stays data until the file it goes into is written, and is spelled once, r
    `rtmod:/x.js`, which never resolves. A real relative path, spelled for the output location but resolved from the
    source location, often lands on the real gen file (`src/a.ts` → `dist/a.js`, spelled `../.mion/types/x.js`, read
    from `src/` it is `.mion/types/x.js`, which exists). Then:
-   - with `allowJs`, tsgo pulls the gen modules into the program, emits them into `outDir`, and if the gen dir sits
-     outside the sources, the common source directory moves up and every output path shifts (`dist/src/a.js`);
-   - with a `.ts` module left in the gen dir (rpc or api dir, an earlier `ts`-mode build), `.js`→`.ts` resolution pulls
-     it in even without `allowJs`.
+   - with `allowJs`, tsgo pulls the gen modules into the program; outside `rootDir`, tsgo then skips the whole emit.
+   A `.ts` module left in the gen dir by an earlier `ts`-mode build cannot do this: generate prunes the other
+   extension in `types`, `rpc` and `api` before the transform runs.
    Solution: the second program does not see any file under the gen dir that the first program did not load. A
    program loader option hides them (file exists, read and directory listing answer as if absent). The second
    program then loads exactly the files it loads today, and the spelled imports stay unresolved, as the fake ones are.
-   Files the first program loads from the gen dir (a tsconfig `include` matching a non-dot gen dir) stay visible, so
-   that case keeps today's output too. Rejected: `noResolve` (drops files reached only by import); checking file sets
+   Files the first program loads from the gen dir stay visible, and so do the config's own root files under it (a
+   tsconfig `include` matching a non-dot gen dir lists the modules a fresh build just wrote, which the first program
+   never saw), so that case keeps today's output too. Rejected: `noResolve` (drops files reached only by import); checking file sets
    and failing (breaks `allowJs` projects that work today).
 3. **`Replacement.ImportFrom` is a string on the wire and in golden fixtures.** It must become data (root: types or
    api, plus the basename). Solution: a small target type with its own JSON object form
@@ -211,8 +217,8 @@ binary and the playground use the virtual lane.
   per-file speller.
 - **The session knows where each rewritten file is written.** Three cases, chosen once per session:
   - `transformRelative` (the plugin): at the source file itself;
-  - a written-location function given in-process by `mion compile` (a Go-only resolver option, no CLI flag): at the
-    mapped output path;
+  - a written-location function given in-process by `mion compile` (`resolver.Options.WrittenAt`, Go only, no CLI
+    flag): at the mapped output path;
   - neither: virtual.
   The existing `--transform-relative` flag and option stay as they are.
 - **`mion compile`** gives the resolver the written-location function before `resolver.New`:
@@ -272,12 +278,13 @@ same, and each gets a test that pins the new behavior.
 - **Go, `mion compile`** (existing compile test harness):
   - JS lane with `outDir` and a source root at the same depth: emitted import paths equal today's (pin the
     current string first, then convert);
-  - JS lane with `allowJs: true` and the gen dir outside the sources: no gen module emitted into `outDir`, output
-    layout unchanged (this test must fail with the hiding removed);
-  - JS lane with a stale `.ts` module in the gen dir's `rpc` or `api` dir: same;
+  - JS lane with `allowJs: true` and `rootDir: "src"`: no gen module emitted, output layout unchanged (fails with the
+    hiding removed: tsgo skips the emit);
+  - JS lane whose tsconfig includes a non-dot gen dir: on a fresh build the modules generate wrote are still emitted
+    (fails when the config's own root files are hidden);
   - TypeScript lane: a source mion did not rewrite is written byte for byte as read, even holding a fake path;
   - CommonJS output gets a real path in `require(…)` (C24);
-  - the guard: a forced wrong prediction fails with both paths named.
+  - the guard: a wrong prediction fails with both paths named (a unit test of the check).
 - **Go, contract**: no `regexp` import in the packages listed in stage 5.
 - **devtools**: the existing transform-mode, module-mode, batch and bundled API build tests pass unchanged (plugin
   lane proof); `pure-fns-cache.test.ts` reads the new `importFrom` shape.
@@ -311,8 +318,9 @@ None: a chore. The cheap oracle exists already as the output comparison (old vs 
   spelling now, never replaced afterward.
 - The compile JS lane predicts tsgo's output path; a tsgo change to that rule fails the guard (loud), it never writes a
   wrong path.
-- Files the first compile program loads from inside the gen dir stay visible to the second one, as today; a project
-  that includes its own gen dir in its sources keeps today's (odd) emit of those files.
+- Files the first compile program loads from inside the gen dir, and the config's own root files there, stay visible
+  to the second one, as today; a project that includes its own gen dir in its sources keeps today's (odd) emit of
+  those files.
 
 ## Done when
 
@@ -322,7 +330,7 @@ None: a chore. The cheap oracle exists already as the output comparison (old vs 
 - A developer's file is changed only where mion edits it: a developer's own text holding a fake path survives every
   lane.
 - The wire still carries the virtual spelling for modules; `importFrom` is data.
-- The second compile program loads the same files as today; the `allowJs` and stale-module tests pin it.
+- The second compile program loads the same files as today; the `allowJs` and included-gen-dir tests pin it.
 - The full output comparison says `SAME` after the final rebase; devtools tests pass unchanged except the
   `importFrom` shape.
 - The three accepted changes of blocker 6 (C24) are in place, each with a test and named in the PR.
