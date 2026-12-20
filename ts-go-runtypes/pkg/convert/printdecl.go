@@ -407,30 +407,33 @@ func (printer *DeclPrinter) expandEnumDecl(key string, node *reflection.RunType)
 }
 
 // uniqueSymbolKey spells a symbol member key: the platform's own reads `Symbol.<name>` (typeid.StableMemberName).
-func (printer *DeclPrinter) uniqueSymbolKey(ctx *printContext, memberName string) (string, bool) {
+func (printer *DeclPrinter) uniqueSymbolKey(ctx *printContext, memberName string) (string, bool, *Diagnostic) {
 	name := strings.TrimPrefix(memberName, "@@")
 	if len(memberName) >= 2 && memberName[0] == 0xFE && memberName[1] == '@' {
 		name = memberName[2:]
 	}
 	if platform, ok := strings.CutPrefix(name, "Symbol."); ok && scanner.IsValidIdentifier(platform) {
-		return name, true
+		return name, true, nil
 	}
 	if !scanner.IsValidIdentifier(name) {
-		return "", false
+		return "", false, nil
 	}
 	key := "s:" + name
 	if _, done := printer.decls[key]; !done {
+		if diag := ctx.collect(key); diag != nil {
+			return "", true, diag
+		}
 		printer.add(&PrintedDecl{Key: key, Kind: DeclUniqueSymbol, Name: name})
 	}
-	return ctx.nameDecl(nil, key), true
+	return ctx.nameDecl(nil, key), true, nil
 }
 
 // uniqueSymbolText spells a unique symbol type as `typeof` its key; a .d.ts symbol's description is its declared name.
 func (ctx *printContext) uniqueSymbolText(node *reflection.RunType) (string, *Diagnostic) {
 	literal, _ := node.Literal.(map[string]any)
 	name, _ := literal["symbol"].(string)
-	if spelled, ok := ctx.declarations.uniqueSymbolKey(ctx, name); ok {
-		return "typeof " + spelled, nil
+	if spelled, ok, diag := ctx.declarations.uniqueSymbolKey(ctx, name); ok {
+		return "typeof " + spelled, diag
 	}
 	return "", unsupportedDiag(node, ctx.decl)
 }

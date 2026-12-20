@@ -114,6 +114,17 @@ func TestDeclPrinter_ASpelledPrintWritesTheSpellingAndCollectsNothing(t *testing
 	}
 }
 
+// TestDeclPrinter_ASpelledPrintReachingAnUncollectedSymbolRefuses: a symbol key is collected on the first print too.
+func TestDeclPrinter_ASpelledPrintReachingAnUncollectedSymbolRefuses(t *testing.T) {
+	printer, nodes := spellNodes(t, spellSource)
+	if _, err := printer.Print(nodes["UserId"], func(string) string { return "X" }); err == nil || !strings.Contains(err.Error(), "s:brand") {
+		t.Errorf("a spelled print reaching an uncollected symbol must refuse, got %v", err)
+	}
+	if len(printer.Decls()) != 0 {
+		t.Errorf("a spelled print collected %d declarations", len(printer.Decls()))
+	}
+}
+
 // TestDeclPrinter_AnArrayOfARecursiveAliasNamedBareTakesNoParens: an import type is not a plain name and keeps them.
 func TestDeclPrinter_AnArrayOfARecursiveAliasNamedBareTakesNoParens(t *testing.T) {
 	printer, nodes := spellNodes(t, spellSource)
