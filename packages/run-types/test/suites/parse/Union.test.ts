@@ -1,5 +1,12 @@
 import {describe, expect, it} from 'vitest';
-import {createJsonEncoderFn, createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import {
+  createJsonDecoderFn,
+  createJsonEncoderFn,
+  createParseFn,
+  createRestoreFromJsonFn,
+  createValidateFn,
+  getRunTypeId,
+} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {unregisterClassSerializer} from '../../../src/runtypes/classSerializerRegistry.ts';
 import '@mionjs/run-types/formats';
@@ -71,6 +78,8 @@ interface PlainSubBigInt {
   data: bigint;
 }
 type SubWrapNonDiscUnion = PlainSubDate | PlainSubBigInt;
+// `v` is also the generated fn's argument name.
+type SubWrapNamedV = {v: Date} | {v: bigint};
 
 interface User {
   name: string;
@@ -383,6 +392,41 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     const oracle = createReferenceParse<SubWrapDiscUnion>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     assertParseMatchesOracle(parse, oracle, encodeToWire(enc, {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}));
     assertParseMatchesOracle(parse, oracle, encodeToWire(enc, {kind: 'big', data: 42n}));
+  });
+
+  // A sub-wrapped prop that is not a pair was never unwrapped: the error names the prop, not its pair's value slot.
+  it('a sub-wrapped merged prop that is not a pair throws at the prop, every restore (static)', () => {
+    const expectUnionAt = (fn: () => unknown, path: string, got: string) =>
+      expect(fn).toThrow(`rt-parse-validation-error: expected union at ${path}, got ${got}`);
+    const restore = createRestoreFromJsonFn<SubWrapNonDiscUnion>();
+    expectUnionAt(() => restore({data: 5}), '$.data', 'number');
+    expectUnionAt(() => restore({data: 'x'}), '$.data', 'string');
+    expectUnionAt(
+      () => createJsonDecoderFn<SubWrapNonDiscUnion>(undefined, {strategy: 'clone'})('{"data":5}'),
+      '$.data',
+      'number'
+    );
+    expectUnionAt(
+      () => createJsonDecoderFn<SubWrapNonDiscUnion>(undefined, {strategy: 'mutate'})('{"data":5}'),
+      '$.data',
+      'number'
+    );
+    expectUnionAt(() => createJsonDecoderFn<SubWrapNonDiscUnion>(undefined, {strategy: 'compact'})('[5]'), '$[0]', 'number');
+    expectUnionAt(() => createRestoreFromJsonFn<SubWrapNamedV>()({v: 5}), '$.v', 'number');
+    // A bad index is still read from the pair.
+    expectUnionAt(() => restore({data: [7, 'x']}), '$.data[0]', 'number');
+  });
+
+  it('a sub-wrapped merged prop that is not a pair throws at the prop, every restore (reflection)', () => {
+    const expectUnionAt = (fn: () => unknown, path: string, got: string) =>
+      expect(fn).toThrow(`rt-parse-validation-error: expected union at ${path}, got ${got}`);
+    const sample = {data: 1n} as SubWrapNonDiscUnion;
+    const restore = createRestoreFromJsonFn(sample);
+    expectUnionAt(() => restore({data: 5}), '$.data', 'number');
+    expectUnionAt(() => createJsonDecoderFn(sample, {strategy: 'clone'})('{"data":5}'), '$.data', 'number');
+    expectUnionAt(() => createJsonDecoderFn(sample, {strategy: 'mutate'})('{"data":5}'), '$.data', 'number');
+    expectUnionAt(() => createJsonDecoderFn(sample, {strategy: 'compact'})('[5]'), '$[0]', 'number');
+    expectUnionAt(() => createRestoreFromJsonFn({v: 1n} as SubWrapNamedV)({v: 5}), '$.v', 'number');
   });
 
   it('nested unions decode inner and outer pairs cleanly (static)', () => {
