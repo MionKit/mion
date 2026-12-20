@@ -396,7 +396,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     assertParseMatchesOracle(parse, oracle, encodeToWire(enc, {kind: 'big', data: 42n}));
   });
 
-  // A sub-wrapped prop that is not a pair was never unwrapped: the error names the prop, not its pair's value slot.
+  // A non-pair was never unwrapped, so the error names the prop, not the pair's value slot.
   it('a sub-wrapped merged prop that is not a pair throws at the prop, every restore (static)', () => {
     const restore = createRestoreFromJsonFn<SubWrapNonDiscUnion>();
     expectUnionAt(() => restore({data: 5}), '$.data', 'number');
