@@ -63,9 +63,9 @@ func TestFunction_BareArrowParameter(t *testing.T) {
 		{"async/*c*/x=>x", "async/*c*/(x?: any)=>x"},
 		{"/*(*/ async x => x", "/*(*/ async (x?: any) => x"},
 	}
-	for _, c := range cases {
-		if got, want := Function("function(){return "+c.code+"}"), "function(){return "+c.want+"}"; got != want {
-			t.Errorf("%s:\n got %s\nwant %s", c.code, got, want)
+	for _, testCase := range cases {
+		if got, want := Function("function(){return "+testCase.code+"}"), "function(){return "+testCase.want+"}"; got != want {
+			t.Errorf("%s:\n got %s\nwant %s", testCase.code, got, want)
 		}
 	}
 }
