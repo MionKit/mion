@@ -397,11 +397,12 @@ return body.done(CodeRB)
   `validate` sub-benchmark runs the same op, so its peak matches `all`'s; it is reported for both because the owner
   asked for both.
 - The comment is reworded to what the sub-benchmarks measure now.
-- This lands as the PR's first commit, alone, so "main plus the harness" is the measurement base.
+- This lands as its own commit, right after the commit that checks this spec against main, so "main plus the
+  harness" is the measurement base.
 
 ### The measurement protocol (written into the PR description with the results)
 
-- **Sides.** Base = the PR's first commit (main plus the harness, nothing else). Middle = the walker-mode commit
+- **Sides.** Base = the harness commit (main plus the harness, nothing else). Middle = the walker-mode commit
   (node type and readers in place, the option off everywhere). Head = the PR tip after the last rebase. Middle
   minus base is the transition cost (the bigger `RTCode` and method reads in every family; part 4 removes it),
   head minus middle the node cost; the full-migration estimate scales the node cost only. Build each side once
@@ -457,7 +458,7 @@ return body.done(CodeRB)
 ### What the tree removes later (side 2 of the report)
 
 Each pass below reads or patches mion's own generated text and goes once the tree carries the fact (umbrella
-phases B and C). Its cost is measured on the base side only (the PR's first commit, which is main plus the harness),
+phases B and C). Its cost is measured on the base side only (the harness commit, which is main plus the harness),
 from the same runs as side 1, so the two sides share machine and inputs:
 
 | Pass | Goes in | Where it runs |
@@ -503,9 +504,9 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
 2. The node type and the `RTCode` readers; the field pin test updated; node unit tests. The walker and the three
    cross-family readers read through the methods. All families still text.
 3. The walker's node mode behind the family option, off everywhere, with the kept result cleared after its print;
-   the tree check and the lifetime test wired into the package tests.
+   the tree check wired into the package tests.
 4. The validate emitter returns nodes; the option turned on for it; tests that read validate's `.Code` read
-   `Src()`. The comparison tool shows no change in every emit mode and target.
+   `Src()`; the lifetime test (with the option off everywhere, no tree exists to watch before this stage). The comparison tool shows no change in every emit mode and target.
 5. Measure (protocol above), write the results in the PR description, ask the owner (question tool) with the
    numbers and a reading of them. Record the answer.
 
@@ -535,8 +536,9 @@ Rough shares on main (b812f88, same caveats as the numbers above; the build sess
   node was mid-print. The compiled-tree hook gets each node-mode root right after its print, before `Compile` clears
   the kept result (on the unsupported path too, unprinted), walks the tree and asserts:
   1. each print function prints exactly the children it lists: a child first printed inside a parent's print that
-     the parent does not list fails; a re-run with each listed child's text swapped for a sentinel must print
-     every sentinel. A child first printed at build time and then glued unlisted is not caught;
+     the parent does not list fails; a re-run, with each listed child made to print afresh through the same trace,
+     must print every listed child inside it. A child first printed at build time and then glued unlisted is not
+     caught;
   2. the re-run text equals the kept print (a function that read moved state fails);
   3. no node prints `""`.
   Unit tests on hand-built trees fail each assertion on purpose.
