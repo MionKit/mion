@@ -21,7 +21,7 @@ text-mode walker.
 Part 3b of the `feature-generated-code-ast` umbrella (phase A). Fourth in part 3's build order (coordinator's
 decision, 2026-12-20: 3h -> 3a -> 3g -> 3b -> 3f -> 3c1 -> 3e1 -> 3e2 -> 3e3 -> 3c2 -> 3d -> 4, one part at a time).
 Waits for 3g (format transform, class handler and serializer, JSON composite), and through it 3a (the statement join
-node forms and the trim step this part reuses) and 3h (the node type in its own package, the lifetime test as a
+node forms this part reuses) and 3h (the node type in its own package, the lifetime test as a
 table). Also part 2 (node type, `RTCode` readers, walker node mode, tree check, lifetime test; done in #859) and
 part 1 (output comparison tool, done in #858).
 
@@ -100,8 +100,10 @@ Date, with no error.
   `RTCode` and is called directly by text-mode families (for example `RestoreFromJsonEmitter{}.EmitVisitor`) prints
   its node at exit when the calling walker is in text mode. A test-only leak guard fails if a node ever reaches a
   text-mode walker. No other mode-following builder.
-- The statement join helpers (node forms of `joinStatements`, `endStatement`, `addFullStop`) and the trim step are
-  3a's, in `codenode.go`; this part reuses them (coordinator's decision, 2026-12-20).
+- The statement join helpers (node forms of `joinStatements`, `endStatement`, `addFullStop`) are 3a's, in
+  `codenode.go`; this part reuses them (coordinator's decision, 2026-12-20).
+- This part adds the node trim step (`strings.TrimSpace` on a child) in `codenode.go`, as its first caller: decision C3
+  moves it here from 3a (coordinator, 2026-12-20).
 - Never edit a sibling family's call sites ahead of its own part.
 - Each part moves the `.Code` reads it can reach onto the reader methods (`Src()`, `IsEmpty()`). No package-wide
   sweep.
@@ -167,7 +169,7 @@ Date, with no error.
   stays listed unless the read changes the text:
   - `joinStatements` / `endStatement` between statement parts, and `addFullStop` after a child: the `;` decision
     reads the child's last byte. 3a's node forms decide it at build time.
-  - `strings.TrimSpace` on a child (union encode and decode, about 8 sites): 3a's trim step. When trimming changes
+  - `strings.TrimSpace` on a child (union encode and decode, about 8 sites): the trim step this part adds. When trimming changes
     nothing (the usual case), the child node stays listed. When it does change the text, the trimmed text joins as
     finished text. Both are decided at build time.
   - The `childRT.Code == ""` and `body != ""` checks become `IsEmpty()`, or a print at build time where the check is
@@ -203,8 +205,8 @@ Date, with no error.
     over it; its functions are not this part's.
   - 3c1 shares only string helpers (`atomicEncodeDispatch`, `classNullCheck`, `unionMemberValidateCheck`, all
     unchanged), plus the `union_flat.go` diff context.
-  - 3a (lands before this part) owns the statement join node forms and the trim step in `codenode.go`; this part
-    reuses them and adds no second copy.
+  - 3a (lands before this part) owns the statement join node forms in `codenode.go`; this part reuses them and adds
+    no second copy. The trim step is this part's (decision C3, moved from 3a).
 - **`typefunctions` moves daily.** Keep the PR short, rebase often, and run the full comparison on the final tip.
 
 Checked and not blocking: the disk cache, the entry graph and the JSON composite cache hold rendered text only; no
@@ -221,8 +223,8 @@ docs page.
   (coordinator's decision, 2026-12-20).
 - **"The form for this walker"** (Blockers): one small helper that prints a node result when the calling walker is
   in text mode. It sits at the exits listed in Blockers, and nowhere inside 3b's own calls.
-- **Statement join and trim** come from 3a's node forms in `codenode.go` (statement join, end the last statement,
-  child plus full stop, trim step). Their bytes equal `joinStatements` / `endStatement` / `addFullStop` /
+- **Statement join and trim**: 3a's node forms in `codenode.go` (statement join, end the last statement, child plus
+  full stop) and the trim step this part adds beside them. Their bytes equal `joinStatements` / `endStatement` / `addFullStop` /
   `strings.TrimSpace` on today's strings. Part 5a replaces the decisions with node fields.
 - **pj** returns nodes from every arm and helper that embeds a child:
   - object (`emitObjectJsonPrepare`: accessor copy then children) and the shared object walk;
@@ -275,7 +277,7 @@ return body.done(CodeS)
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. Check this spec against main (re-count, re-check the caller list, and that 3a's statement join node forms and
-   trim step and 3g's class serializer changes are in).
+   3g's class serializer changes are in).
 2. "The form for this walker" and its unit tests (a node stays a node in node mode, prints in text mode). Add the
    text-mode leak hook and wire it in `TestMain`. Nothing uses the additions yet.
 3. `wrapDepCallPath` through `textCode`.
@@ -293,7 +295,8 @@ On merge: tick 3b `done (#PR)` in the umbrella. This todo moves to `docs/done/fe
 ## Tests
 
 - Node unit tests (Go): "the form for this walker" leaves a node alone in node mode and prints it in text mode. The
-  statement join and trim step tests are 3a's.
+  statement join tests are 3a's. The trim step's test is this part's: it keeps the node when nothing trims, else a text
+  node of the trimmed print.
 - Paired arm test (Go): the paired union decode glues `dec` into every arm's prefix. A member whose own restore text
   holds `%s` (a property named `%s` in a nested object member) comes out unchanged. Under today's replace it is also
   unchanged, so this pins the new build against the old one.
