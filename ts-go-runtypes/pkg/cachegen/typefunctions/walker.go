@@ -192,6 +192,8 @@ type Walker struct {
 	localVarTypes    map[string]string
 	// Code is the assembled function body, the latest root-level emit; Finalize decides on exit whether it is a noop.
 	Code string
+	// result is the last non-empty popped result in node mode; Compile prints it into Code and drops it.
+	result RTCode
 	// ContextItems is the ordered set of `const xyz = …;` declarations WrapClosure
 	// emits before the inner function returns.
 	ContextItems *orderedItems
@@ -536,6 +538,9 @@ func (w *Walker) recordCrossFamilyDep(childID string) {
 // skips the RunType, so the runtime cache miss falls through to createValidateFn's hasRunType-but-no-rt fallback.
 func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool) {
 	w.compileNode(w.RootType, CodeE)
+	if w.options.returnsNodes {
+		w.printResult()
+	}
 	if w.IsUnsupported {
 		return "", false, true
 	}
@@ -549,6 +554,21 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 	}
 	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code)
 	return innerFnDecl, noop, false
+}
+
+// compiledTreeHook sees each node-mode root right before Compile drops it (the tree check); nil in production.
+// The root is unprinted when the walk hit an unsupported leaf.
+var compiledTreeHook func(w *Walker, root *codeNode)
+
+// printResult joins the tree into Code once, then drops it: from here only the text moves on.
+func (w *Walker) printResult() {
+	if !w.IsUnsupported {
+		w.Code = w.result.Src()
+	}
+	if compiledTreeHook != nil {
+		compiledTreeHook(w, w.result.AsNode())
+	}
+	w.result = RTCode{}
 }
 
 // resolveParsePaths fills the parse throw paths in the body and its context fns, which share its local names.
@@ -705,7 +725,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 			return wrapped
 		}
 		w.putEmitContext(emitCtx)
-		return RTCode{Code: callCode, Type: CodeE}
+		return w.textCode(callCode, CodeE)
 	}
 	emitCtx := w.getEmitContext(w.Vλl)
 	var result RTCode
@@ -751,11 +771,15 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 	w.Stack = append(w.Stack, StackItem{Vλl: w.Vλl, RT: newChild, PathLiteral: pathLit})
 }
 
-// popStack stores the emitted code on the Walker, so the root frame's code survives as w.Code, and restores
-// Vλl to the parent frame's snapshot.
+// popStack stores the emitted code on the Walker, so the last non-empty one (the root's) becomes the body, and
+// restores Vλl to the parent frame's snapshot.
 func (w *Walker) popStack(result RTCode) {
 	if !result.IsEmpty() {
-		w.Code = result.Src()
+		if w.options.returnsNodes {
+			w.result = result
+		} else {
+			w.Code = result.Src()
+		}
 	}
 	if len(w.Stack) == 0 {
 		return
@@ -1025,15 +1049,14 @@ func (w *Walker) sigRefs() typeRefs {
 // as the CodeE call expression it now is. Keeping the child's stale type is what the old IIFE double-wrap
 // guard absorbed: a wrapped `ctxFn0(v)` re-entering as "CodeRB" would re-wrap and drop the value.
 func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode {
-	code := child.Src()
 	childCT := child.Type
 	isRoot := len(w.Stack) == 1
 	if isRoot {
 		switch childCT {
 		case CodeE:
-			return RTCode{Code: "return " + code, Type: childCT}
+			return w.wrapCode(childCT, "return ", child, "")
 		case CodeS:
-			return RTCode{Code: addFullStop(code) + " return " + w.returnName(), Type: childCT}
+			return w.wrapCode(childCT, "", child, missingFullStop(child.Src())+" return "+w.returnName())
 		case CodeRB:
 			return child
 		}
@@ -1047,13 +1070,13 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	case parentCT == CodeS && childCT == CodeE:
 		return child
 	case parentCT == CodeS && childCT == CodeS:
-		return RTCode{Code: addFullStop(code), Type: childCT}
+		return w.wrapCode(childCT, "", child, missingFullStop(child.Src()))
 	case parentCT == CodeS && childCT == CodeRB:
 		return w.wrapAsCtxFn(child)
 	case parentCT == CodeRB && childCT == CodeE:
 		panic("typefns: expected block but got expression — would emit useless code")
 	case parentCT == CodeRB && childCT == CodeS:
-		return RTCode{Code: addFullStop(code), Type: childCT}
+		return w.wrapCode(childCT, "", child, missingFullStop(child.Src()))
 	case parentCT == CodeRB && childCT == CodeRB:
 		return child
 	}
@@ -1066,16 +1089,42 @@ func (w *Walker) returnName() string {
 	return w.Emitter.ReturnName()
 }
 
+// wrapCode puts fixed text around a child, as text or as a node by the walker's mode; no text keeps the child.
+func (w *Walker) wrapCode(codeType CodeType, before string, child RTCode, after string) RTCode {
+	if before == "" && after == "" {
+		child.Type = codeType
+		return child
+	}
+	if !w.options.returnsNodes {
+		return RTCode{Code: before + child.Src() + after, Type: codeType}
+	}
+	node := child.AsNode()
+	return RTCode{Node: glue(func() string { return before + node.Src() + after }, node), Type: codeType}
+}
+
+// textCode is finished text in the walker's form.
+func (w *Walker) textCode(text string, codeType CodeType) RTCode {
+	if w.options.returnsNodes {
+		return RTCode{Node: textNode(text), Type: codeType}
+	}
+	return RTCode{Code: text, Type: codeType}
+}
+
 // addFullStop ensures a snippet ends with a `;` so the next statement can concatenate without ambiguity.
 func addFullStop(code string) string {
+	return code + missingFullStop(code)
+}
+
+// missingFullStop is the `;` addFullStop appends: none after `;`, `}` or empty code.
+func missingFullStop(code string) string {
 	if code == "" {
-		return code
+		return ""
 	}
 	last := code[len(code)-1]
 	if last == ';' || last == '}' {
-		return code
+		return ""
 	}
-	return code + ";"
+	return ";"
 }
 
 // endStatement, unlike addFullStop, also adds `;` after `}`; it reads the last byte mion wrote, never a user string.
@@ -1172,7 +1221,7 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 		return RTCode{Code: "", Type: CodeE}
 	}
 	params := w.ctxFnParamsFor(w.Vλl)
-	return RTCode{Code: w.createFnInContext(body, child.Type, params, params), Type: CodeE}
+	return w.textCode(w.createFnInContext(body, child.Type, params, params), CodeE)
 }
 
 // ctxFnParamsFor derives the parameter list for a context function whose body was emitted against accessor:
