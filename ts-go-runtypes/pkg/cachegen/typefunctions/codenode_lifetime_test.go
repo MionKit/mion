@@ -81,8 +81,7 @@ func deepValidateDump() protocol.Dump {
 	return protocol.Dump{RunTypes: nodes}
 }
 
-// TestCodeNodes_FreedAfterPrint_WalkerKeptAlive: the walker itself, kept alive after Compile, holds no node.
-// Each tree is inlined whole (allInternal), so it is as deep as the type.
+// allInternal inlines each tree whole, so it is as deep as the type.
 func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 	dump := deepValidateDump()
 	refTable := map[string]*reflection.RunType{}
@@ -119,8 +118,6 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 	runtime.KeepAlive(walkers)
 }
 
-// TestCodeNodes_FreedAfterPrint_GraphKeptAlive: the collected entries of every validate family, demanded in every
-// variant, hold no node once the collect returns.
 func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 	dump := deepValidateDump()
 	watch := startLifetimeWatch(t)
@@ -146,7 +143,6 @@ func startLifetimeWatch(t *testing.T) *treeWatch {
 	return lifetimeWatch
 }
 
-// expectFreed fails on any watched node still reachable after two collections, naming the shallowest live one.
 // minDepth proves the watched trees are deep, so an empty watch cannot pass.
 func (watch *treeWatch) expectFreed(t *testing.T, minDepth int) {
 	t.Helper()

@@ -195,8 +195,7 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 	return base
 }
 
-// andSplice ANDs a constraint check onto a boolean base; an empty or `true` base gives way to the check.
-// Reading the base's text here prints it at build time, so its later print is the kept one.
+// andSplice prints base at build time to test it; its later print is the kept one.
 func andSplice(base, check RTCode) RTCode {
 	if src := base.Src(); src == "" || src == "true" {
 		return check
@@ -564,7 +563,7 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		}
 		if childRT.Type == CodeRB {
 			// The rest loop's trailing `return true` is stripped so the block flows into the outer return instead of short-circuiting.
-			// The strip reads the member's text, so the member is printed here, at build time, and joins as finished text.
+			// Reading the member's text prints it here, at build time; it joins as finished text.
 			body.text(stripTrailingReturnTrue(childRT.Src()), "\n")
 			continue
 		}
@@ -756,7 +755,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 			return RTCode{Type: CodeNS}
 		}
 		// A check that never reads the key (a `never` key is a constant `false`) leaves no dead binding.
-		// The test reads the check's text, so the check is printed here, at build time.
+		// Reading the check's text prints it here, at build time.
 		if spellsIdentifier(keyRT.Src(), keyVar) {
 			body.text("const ", keyVar, " = ", entryVar, "[0];\n")
 		}
@@ -1059,7 +1058,6 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 	return andChain(parts)
 }
 
-// andChain is the parenthesised `&&` chain of the non-empty parts.
 func andChain(parts []RTCode) RTCode {
 	var chain codeBuilder
 	chain.text("(")

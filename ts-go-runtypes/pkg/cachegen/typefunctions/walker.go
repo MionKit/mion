@@ -192,7 +192,7 @@ type Walker struct {
 	localVarTypes    map[string]string
 	// Code is the assembled function body, the latest root-level emit; Finalize decides on exit whether it is a noop.
 	Code string
-	// result is the last non-empty popped result in node mode; Compile prints it into Code and drops it.
+	// Node mode's pending body; Compile prints it into Code and drops it.
 	result RTCode
 	// ContextItems is the ordered set of `const xyz = …;` declarations WrapClosure
 	// emits before the inner function returns.
@@ -556,11 +556,10 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 	return innerFnDecl, noop, false
 }
 
-// compiledTreeHook sees each node-mode root right before Compile drops it (the tree check); nil in production.
-// The root is unprinted when the walk hit an unsupported leaf.
+// compiledTreeHook: the tree check's view of each node-mode root before the drop; unprinted after an unsupported walk.
 var compiledTreeHook func(w *Walker, root *codeNode)
 
-// printResult joins the tree into Code once, then drops it: from here only the text moves on.
+// printResult drops the tree once printed, so only the text outlives Compile.
 func (w *Walker) printResult() {
 	if !w.IsUnsupported {
 		w.Code = w.result.Src()
@@ -771,8 +770,7 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 	w.Stack = append(w.Stack, StackItem{Vλl: w.Vλl, RT: newChild, PathLiteral: pathLit})
 }
 
-// popStack stores the emitted code on the Walker, so the last non-empty one (the root's) becomes the body, and
-// restores Vλl to the parent frame's snapshot.
+// popStack keeps the last non-empty code, the root's, as the body, and restores Vλl to the parent frame's snapshot.
 func (w *Walker) popStack(result RTCode) {
 	if !result.IsEmpty() {
 		if w.options.returnsNodes {
@@ -1089,7 +1087,6 @@ func (w *Walker) returnName() string {
 	return w.Emitter.ReturnName()
 }
 
-// wrapCode puts fixed text around a child, as text or as a node by the walker's mode; no text keeps the child.
 func (w *Walker) wrapCode(codeType CodeType, before string, child RTCode, after string) RTCode {
 	if before == "" && after == "" {
 		child.Type = codeType
@@ -1101,7 +1098,6 @@ func (w *Walker) wrapCode(codeType CodeType, before string, child RTCode, after 
 	return wrapped(before, child, after, codeType)
 }
 
-// textCode is finished text in the walker's form.
 func (w *Walker) textCode(text string, codeType CodeType) RTCode {
 	if w.options.returnsNodes {
 		return RTCode{Node: textNode(text), Type: codeType}
@@ -1114,7 +1110,6 @@ func addFullStop(code string) string {
 	return code + missingFullStop(code)
 }
 
-// missingFullStop is the `;` addFullStop appends: none after `;`, `}` or empty code.
 func missingFullStop(code string) string {
 	if code == "" {
 		return ""

@@ -30,7 +30,6 @@ type RTCode struct {
 	Node *codeNode
 }
 
-// Src is the printed code, in either form.
 func (code RTCode) Src() string {
 	if code.Node != nil {
 		return code.Node.Src()
@@ -38,12 +37,12 @@ func (code RTCode) Src() string {
 	return code.Code
 }
 
-// IsEmpty: the result adds nothing, decided without printing.
+// IsEmpty decides without printing.
 func (code RTCode) IsEmpty() bool {
 	return code.Node == nil && code.Code == ""
 }
 
-// AsNode is the node, or a text node of Code, for a node parent listing a child that came back as text.
+// AsNode lets a node parent list a child that came back as text.
 func (code RTCode) AsNode() *codeNode {
 	if code.Node != nil {
 		return code.Node
