@@ -73,7 +73,7 @@ func checkCompiledTree(w *Walker, root *codeNode) {
 		if node.print == nil {
 			continue
 		}
-		rerun, problem := rerunWithSentinels(node)
+		rerun, problem := rerunTraced(node)
 		if problem != "" {
 			fail(node, problem)
 		}
@@ -83,36 +83,41 @@ func checkCompiledTree(w *Walker, root *codeNode) {
 	}
 }
 
-// rerunWithSentinels runs node's print again with each listed child's kept text swapped for a sentinel, checks every
-// sentinel came out, and returns the output with the children's text put back.
-func rerunWithSentinels(node *codeNode) (string, string) {
-	saved := map[*codeNode]string{}
-	sentinels := map[*codeNode]string{}
-	for _, child := range node.children {
+// rerunTraced runs node's print again with each listed child made to print afresh (its own kept text, through the
+// first-print trace), checks that every listed child printed inside this print, and returns the output.
+type savedChild struct {
+	print func() string
+	text  string
+}
+
+func rerunTraced(node *codeNode) (string, string) {
+	saved := map[*codeNode]savedChild{}
+	for _, child := range node.Children() {
 		if child == nil {
 			return "", "lists a nil child"
 		}
 		if _, seen := saved[child]; !seen {
-			saved[child] = child.text
-			sentinels[child] = fmt.Sprintf("\x00\x01child%d\x01\x00", len(sentinels))
-			child.text = sentinels[child]
+			saved[child] = savedChild{print: child.print, text: child.text}
+			text := child.text
+			child.print, child.text = func() string { return text }, ""
 		}
 	}
-	rerun := node.print()
-	for child, text := range saved {
-		child.text = text
+	treeTrace.printedBy = map[*codeNode]*codeNode{}
+	rerun := traceFirstPrint(node)
+	printedBy := treeTrace.printedBy
+	for child, kept := range saved {
+		child.print, child.text = kept.print, kept.text
 	}
-	for child, sentinel := range sentinels {
-		if !strings.Contains(rerun, sentinel) {
-			return "", fmt.Sprintf("lists a child it does not print (%q)", preview(saved[child]))
+	for _, child := range node.Children() {
+		if printedBy[child] != node {
+			return "", fmt.Sprintf("lists a child it does not print (%q)", preview(child.text))
 		}
-		rerun = strings.ReplaceAll(rerun, sentinel, saved[child])
 	}
 	return rerun, ""
 }
 
 func listsChild(parent, child *codeNode) bool {
-	for _, listed := range parent.children {
+	for _, listed := range parent.Children() {
 		if listed == child {
 			return true
 		}
@@ -133,7 +138,7 @@ func walkTree(root *codeNode) ([]*codeNode, []int) {
 		seen[node] = true
 		nodes = append(nodes, node)
 		depths = append(depths, depth)
-		for _, child := range node.children {
+		for _, child := range node.Children() {
 			visit(child, depth+1)
 		}
 	}
@@ -187,6 +192,12 @@ func TestTreeCheck_FailsOnAChildListedButNotPrinted(t *testing.T) {
 	listed := textNode("x")
 	root := glue(func() string { return "true" }, listed)
 	expectTreeCheckPanic(t, root, "lists a child it does not print")
+}
+
+func TestTreeCheck_FailsOnANodePrintingEmpty(t *testing.T) {
+	empty := glue(func() string { return "" })
+	root := glue(func() string { return "x" + empty.Src() }, empty)
+	expectTreeCheckPanic(t, root, `printed ""`)
 }
 
 func TestTreeCheck_FailsOnAPrintReadingMovedState(t *testing.T) {
