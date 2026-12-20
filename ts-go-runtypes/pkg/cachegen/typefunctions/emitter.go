@@ -120,6 +120,15 @@ func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter form
 	return textNode(emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx))
 }
 
+func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, pathExpr, errorsArr string) *codenode.Node {
+	ctx.formatNode = rt
+	defer func() { ctx.formatNode = nil }()
+	if nodeChecks, ok := emitter.(formats.NodeChecks); ok {
+		return nodeChecks.EmitValidationErrorsCheckNode(rt.FormatAnnotation, ctx.formatValExpr(rt), pathExpr, errorsArr, ctx)
+	}
+	return textNode(emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), pathExpr, errorsArr, ctx))
+}
+
 // CompileChild recurses into rt as a child of the current frame, for collection emitters (object literal,
 // union, …) that compose child code into their own snippet.
 func (ctx *EmitContext) CompileChild(rt *reflection.RunType, expectedCType CodeType) RTCode {

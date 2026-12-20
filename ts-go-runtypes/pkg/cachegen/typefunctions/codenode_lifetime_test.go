@@ -45,6 +45,21 @@ var lifetimeRows = []lifetimeRow{
 		walkerDepth: 6,
 		graphDepth:  5,
 	},
+	{
+		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
+		variants: []lifetimeVariant{
+			// The literal and template literal arms wrap validate's nodes.
+			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl)))) "}},
+			{name: "numberMode", options: []string{"numberTypeof"}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}},
+			{name: "rejectCircularRefs", rejectCircular: true},
+			// The typed unique check glues the unique key's nodes into the format check.
+			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}},
+		},
+		dump:        deepValidateDump,
+		walkerDepth: 6,
+		graphDepth:  5,
+	},
 }
 
 // deepValidateDump is `root`, one object holding every validate arm that glues a child, and `partial`, an object whose
@@ -59,6 +74,9 @@ func deepValidateDump() protocol.Dump {
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "num", Kind: reflection.KindNumber},
 		{ID: "nul", Kind: reflection.KindNull},
+		{ID: "lit", Kind: reflection.KindLiteral, Literal: "a"},
+		{ID: "tpl", Kind: reflection.KindTemplateLiteral, Literal: map[string]any{"templateLiteral": map[string]any{
+			"texts": []any{"id-", ""}, "placeholders": []any{map[string]any{"kind": float64(reflection.KindNumber)}}}}},
 		{ID: "short", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat",
 			Params: map[string]any{"maxLength": 5.0}}},
 		property("pName", "name", "short", false),
@@ -93,6 +111,8 @@ func deepValidateDump() protocol.Dump {
 		property("pKids", "kids", "treeArr", true),
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pName"),
 			makeRef("pKids")}},
+		property("pLit", "lit", "lit", false),
+		property("pTpl", "tpl", "tpl", false),
 		property("pObj", "obj", "inner", false),
 		property("pArr", "arr", "arr", false),
 		property("pMap", "map", "map", false),
@@ -103,7 +123,7 @@ func deepValidateDump() protocol.Dump {
 		property("pTree", "tree", "tree", false),
 		property("pUniqueArr", "uniqueArr", "uniqueArr", false),
 		property("pUniqueMap", "uniqueMap", "uniqueMap", false),
-		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pObj"), makeRef("pArr"), makeRef("pMap"),
+		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pLit"), makeRef("pTpl"), makeRef("pObj"), makeRef("pArr"), makeRef("pMap"),
 			makeRef("pSet"), makeRef("pTup"), makeRef("pUni"), makeRef("pRec"), makeRef("pTree"), makeRef("pUniqueArr"), makeRef("pUniqueMap")}},
 		// An intersection left unresolved is a kind validate refuses: the walk latches unsupported there.
 		{ID: "odd", Kind: reflection.KindIntersection},

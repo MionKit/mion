@@ -42,7 +42,7 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 
 // lostFrameFamilies: the families whose every frame result must reach the printed tree.
 // Validate stays out: its phase A text reads drop frame results on purpose (the tuple rest strip, the propertyNames check).
-var lostFrameFamilies []string
+var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"}
 
 // poppedFrames: per walker, its frame results; its tree check deletes them, so no record outlives the print.
 var poppedFrames = map[*Walker][]*codenode.Node{}
@@ -96,6 +96,10 @@ func checkCompiledTree(w *Walker, root *codenode.Node) {
 		}
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
+	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
+	if w.IsUnsupported {
+		return
+	}
 	for _, frame := range frames {
 		if !inTree[frame] {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
