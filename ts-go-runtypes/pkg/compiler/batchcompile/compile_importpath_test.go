@@ -169,12 +169,27 @@ func TestCompile_TsModeKeepsAnUntouchedFileAsRead(t *testing.T) {
 // TestCheckPredictedOutputs_NamesBothPaths: a prediction tsgo did not follow fails, naming the source and the path.
 func TestCheckPredictedOutputs_NamesBothPaths(t *testing.T) {
 	outputs := &jsOutputs{cwd: "/app", outDir: "/app/dist", commonDir: "/app/src/"}
-	rewritten := map[string]string{"/app/src/a.ts": ""}
+	rewritten := []string{"/app/src/a.ts"}
 	if err := checkPredictedOutputs(outputs, rewritten, map[string]string{"/app/dist/a.js": ""}); err != nil {
 		t.Fatalf("a right prediction failed: %v", err)
 	}
 	err := checkPredictedOutputs(outputs, rewritten, map[string]string{"/app/dist/src/a.js": "", "/app/dist/a.d.ts": ""})
 	if err == nil || !strings.Contains(err.Error(), "/app/src/a.ts") || !strings.Contains(err.Error(), "/app/dist/a.ts") {
 		t.Fatalf("want an error naming /app/src/a.ts and /app/dist/a.ts, got %v", err)
+	}
+}
+
+// TestCompile_RewrittenPackageFileIsNotEmitted: a `.ts` file of an installed package can hold sites mion rewrites,
+// yet tsgo never emits it, so the output check skips it.
+func TestCompile_RewrittenPackageFileIsNotEmitted(t *testing.T) {
+	tmp := t.TempDir()
+	writeFile(t, filepath.Join(tmp, "tsconfig.json"), tsconfigJSON)
+	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), runtypesDTS)
+	writeFile(t, filepath.Join(tmp, "src", "foo.ts"), fooTS+"export {libId} from 'lib';\n")
+	writeFile(t, filepath.Join(tmp, "node_modules", "lib", "package.json"), `{"name": "lib", "types": "./index.ts"}`)
+	writeFile(t, filepath.Join(tmp, "node_modules", "lib", "index.ts"), strings.Replace(fooTS, "userId", "libId", 1))
+	assertNoDiagnostics(t, compileCode(t, tmp))
+	if got := strings.Join(distFiles(t, tmp), ","); got != "foo.js,foo.js.map" {
+		t.Errorf("dist holds %s, want foo.js and its map", got)
 	}
 }
