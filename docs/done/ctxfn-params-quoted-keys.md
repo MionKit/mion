@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-20
 ---
 
@@ -11,6 +12,7 @@ created: 2026-12-20
 ## Size
 
 One concern in one area (the Go code generator), but the proof spans every family that hoists helpers.
+Final: as sized.
 
 ## Intent
 
@@ -72,7 +74,12 @@ None, because no documented behavior changes: the functions now work for keys th
 - Its comment loses the claim that a false candidate is harmless.
 - Go test: renaming a quoted key (`'q-<local>'` to `'q-zz'`) changes nothing but the key text, for every family,
   several shapes and each family's local names, plain and typed output. Fails on main for the eight hit families.
+  Both outputs are compared token by token with the same scanner: only string literals may differ, and only by the
+  key. A direct walker test pins `v['q-i0']` with `i0` allocated.
 - run-types `features/` test: validate (3 key modes), JSON encoder (clone + compact) and removeUnknownKeys
-  (3 sharedValues modes) built for such types and run. Listed for the scriptc suites.
+  (3 sharedValues modes) built for such types and run. Listed for the scriptc suites. It needs inline shapes:
+  a named `Map` or `Record` is its own entry and never hoists, so the repro type above does not throw in a real
+  build; `{a: string[]; 'q-i0': bigint[]}` (validate) and `{a: string[]; 'q-k0': {[key: string]: {x: bigint}}}`
+  (encoders, unknown keys) do.
 - The structural fix (params from accessor values) comes with part 5b1 of the generated-code-tree work; both tests
   must stay green through it.
