@@ -31,8 +31,7 @@ func wrapped(before string, child RTCode, after string, codeType CodeType) RTCod
 	return RTCode{Node: codenode.Wrap(before, child.AsNode(), after), Type: codeType}
 }
 
-// joinStatementCodes is joinStatements over code results: empty parts drop unprinted, a lone part comes back as is.
-// It prints each part but the last now, to read its last byte.
+// joinStatementCodes is joinStatements over code results; it prints each part but the last now, to read its last byte.
 func joinStatementCodes(parts ...RTCode) RTCode {
 	kept := make([]RTCode, 0, len(parts))
 	for _, part := range parts {
@@ -56,12 +55,12 @@ func joinStatementCodes(parts ...RTCode) RTCode {
 	return join.done(CodeS)
 }
 
-// endStatementCode is child plus the `;` endStatement adds; child itself when it adds none.
+// endStatementCode is endStatement over a code result.
 func endStatementCode(child RTCode) RTCode {
 	return withEnd(child, missingStatementEnd(child.Src()))
 }
 
-// fullStopCode is child plus the `;` addFullStop adds; child itself when it adds none.
+// fullStopCode is addFullStop over a code result.
 func fullStopCode(child RTCode) RTCode {
 	return withEnd(child, missingFullStop(child.Src()))
 }

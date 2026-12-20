@@ -40,11 +40,10 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 	return text
 }
 
-// lostFrameFamilies: the families whose every frame result must reach the printed tree.
 // Validate stays out: its phase A text reads drop frame results on purpose (the tuple rest strip, the propertyNames check).
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"}
 
-// poppedFrames: per walker, its frame results; its tree check deletes them, so no record outlives the print.
+// poppedFrames: the tree check deletes a walker's entry, so no record outlives the print.
 var poppedFrames = map[*Walker][]*codenode.Node{}
 
 func recordPoppedFrame(walker *Walker, frame *codenode.Node) {

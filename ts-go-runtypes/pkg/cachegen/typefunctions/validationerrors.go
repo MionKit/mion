@@ -55,7 +55,7 @@ func (ValidationErrorsEmitter) ReturnName() string {
 
 // EmitConstraints appends the node's format, contains, patternProperties and propertyNames checks to base.
 func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
-	// Every splice runs behind the base-kind guard, so its errors surface only for values of the right kind.
+	// Guarded so a splice reports errors only for values of the right kind.
 	appendCheck := func(check RTCode) {
 		check = wrapFormatCheckPath(ctx, check)
 		if guard := baseKindGuard(rt, ctx.Vλl, ctx.NumberMode()); guard != "" {
@@ -71,8 +71,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 		}
 	}
-	// patternProperties / propertyNames: per-key probes with a scratch error array (er / pth shadowed in an IIFE), one canonical
-	// error per violated entry.
+	// patternProperties / propertyNames roll back each key's child errors, then add one canonical error if any key failed.
 	if base.Type == CodeS && rt != nil && (len(rt.PatternProps) > 0 || len(rt.PropNames) > 0) {
 		for _, patternProp := range rt.PatternProps {
 			if ctx.ResolveRef(patternProp.Value) == nil {

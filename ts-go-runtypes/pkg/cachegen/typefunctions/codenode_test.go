@@ -7,8 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
-// TestJoinStatementCodes_ListsTheNonEmptyParts: walker_test's joinStatements table pins the text; the node join lists
-// exactly the non-empty parts, in order.
+// TestJoinStatementCodes_ListsTheNonEmptyParts: walker_test's joinStatements table pins the text.
 func TestJoinStatementCodes_ListsTheNonEmptyParts(t *testing.T) {
 	for _, row := range [][]string{{"a", "b"}, {"a;", "b"}, {"a}", "b"}, {"", "a", "", "b", ""}, {"a;", "b;", "c"}} {
 		parts := textCodes(row)
@@ -39,8 +38,6 @@ func TestJoinStatementCodes_LoneAndEmptyParts(t *testing.T) {
 	}
 }
 
-// TestStatementEndCodes_SameTextAsTheStringSteps: the node steps add the `;` the string steps add, and add no node
-// when they add no text.
 func TestStatementEndCodes_SameTextAsTheStringSteps(t *testing.T) {
 	cases := []struct {
 		code, endStatement, fullStop string
