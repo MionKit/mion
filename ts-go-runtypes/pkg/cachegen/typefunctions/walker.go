@@ -1129,7 +1129,7 @@ func (w *Walker) textCode(text string, codeType CodeType) RTCode {
 
 // addFullStop ensures a snippet ends with a `;` so the next statement can concatenate without ambiguity.
 func addFullStop(code string) string {
-	return code + missingFullStop(code)
+	return fullStopCode(RTCode{Node: textNode(code)}).Src()
 }
 
 func missingFullStop(code string) string {
@@ -1143,29 +1143,14 @@ func missingFullStop(code string) string {
 	return ";"
 }
 
-// endStatement, unlike addFullStop, also adds `;` after `}`; it reads the last byte mion wrote, never a user string.
+// endStatement, unlike addFullStop, also adds `;` after `}`.
 func endStatement(code string) string {
-	if strings.HasSuffix(code, ";") {
-		return code
-	}
-	return code + ";"
+	return endStatementCode(RTCode{Node: textNode(code)}).Src()
 }
 
 // joinStatements skips empty parts and never writes `;;`.
 func joinStatements(parts ...string) string {
-	var builder strings.Builder
-	pending := ""
-	for _, part := range parts {
-		if part == "" {
-			continue
-		}
-		if pending != "" {
-			builder.WriteString(endStatement(pending))
-		}
-		pending = part
-	}
-	builder.WriteString(pending)
-	return builder.String()
+	return joinStatementCodes(CodeS, textCodes(parts)...).Src()
 }
 
 // Hoists a block to a closure created once per factory instead of a per-call IIFE.
