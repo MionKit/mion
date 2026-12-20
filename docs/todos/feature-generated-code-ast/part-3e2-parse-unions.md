@@ -124,7 +124,7 @@ From the coordinator for every part 3 piece:
   unconverted families (part 4 deletes every wrapper). Never edit a sibling family's call sites ahead of its own
   part. Each part moves the `.Code` reads it can reach. No mode-following builder (2026-12-20).
 - **Statement join helpers** (coordinator's decision, 2026-12-20): 3a owns the node forms of `joinStatements`,
-  `endStatement`, `addFullStop` and the trim step; this part reuses the full stop form, adds no copy.
+  `endStatement`, `addFullStop`, and 3b the trim step; this part reuses the full stop form, adds no copy.
 
 ### Options rejected
 
