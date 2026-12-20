@@ -17,7 +17,7 @@
 
 import {describe, expect, it} from 'vitest';
 import {formatTscDiagnostic} from '../src/index.ts';
-import {Family, Level, Severity, type Diagnostic} from '../src/core/protocol.ts';
+import {Family, Level, Severity, type Diagnostic, type ImportTarget} from '../src/core/protocol.ts';
 import {ResolverClient} from '../src/core/resolver-client.ts';
 import {BARE_CWD, BIN, hasBinary, withInlineSources, evalEntryModules, MARKER_PACKAGE_OVERLAY} from './helpers/inline.ts';
 
@@ -42,7 +42,7 @@ interface Replacement {
   start: number;
   end: number;
   text: string;
-  importFrom?: {root: string; path: string};
+  importFrom?: ImportTarget;
 }
 
 // evalPureFnEntries evaluates every entry module, picks the pure-fn-kind
