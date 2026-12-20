@@ -42,6 +42,15 @@ Shares code with siblings:
   per family (coordinator's decision, 2026-12-20); each later part adds its family's rows.
 - No other shared file with 3b, 3c1, 3c2, 3d, 3f beyond the node type.
 
+## Todo check (2026-12-20)
+
+Checked against main at c9f40eb (the commit that wrote this todo; no commit since touches its areas). Re-counted on
+main: 18 `EmitValidateCheck` and 18 `EmitValidationErrorsCheck` implementations, 6 transforms; no `tsAnn`, `tsMark`
+or `TypeRef` under `formats/`; the check readers are the ones listed in Context; only `formattedArray`,
+`formattedSet` and `formattedMap` call the typed unique capability (`formattedObject` never does). No change to scope,
+size or decisions. The node package move runs `go fix -inline` on a temporary alias (Go's own AST rewrite; `gopls`
+cannot move a type across packages), the alias deleted in the same commit (coordinator, 2026-12-20).
+
 ## Problem
 
 Phase A turns every emitter family from strings into `src`-only nodes. The umbrella lists "unique key" as a family,
