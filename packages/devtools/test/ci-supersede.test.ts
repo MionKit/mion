@@ -508,15 +508,19 @@ const gone = async (pid: number) => {
   }
   return false;
 };
-const waitForFile = async (file: string) => {
+// The file exists before its id lands: an empty read is 0, and `kill(0, 0)` reaches this test's own group.
+const waitForPid = async (file: string) => {
   for (let attempt = 0; attempt < 100; attempt++) {
+    let pid = 0;
     try {
-      return Number(readFileSync(file, 'utf8'));
+      pid = Number(readFileSync(file, 'utf8'));
     } catch {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Not created yet.
     }
+    if (pid > 0) return pid;
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error(`${file} never appeared`);
+  throw new Error(`${file} never named a process`);
 };
 // Its grandchild ignores SIGTERM, so only the group SIGKILL can stop it.
 const stubbornCommand = (pidFile: string) => {
@@ -534,6 +538,13 @@ describe('watchStep', () => {
   const node = (code: string) => [process.execPath, '-e', code];
   const taken = new Map([['go-tools', 9]]);
 
+  it('waits past an empty pid file for the id the process writes into it', async () => {
+    const pidFile = path.join(dir, 'pid');
+    writeFileSync(pidFile, '');
+    setTimeout(() => writeFileSync(pidFile, '4242'), 100);
+    expect(await waitForPid(pidFile)).toBe(4242);
+  });
+
   it('passes the command exit code through when nothing takes its lanes over', async () => {
     const result = await watchStep({command: node('process.exit(3)'), names: ['go-tools'], check: () => new Map(), pollMs: 5});
     expect(result).toEqual({code: 3, signal: null, taken: null});
@@ -548,7 +559,7 @@ describe('watchStep', () => {
       check: () => (ready ? taken : new Map()),
       pollMs: 20,
     });
-    const grandchild = await waitForFile(pidFile);
+    const grandchild = await waitForPid(pidFile);
     ready = true;
     expect((await pending).taken).toBe(taken);
     expect(await gone(grandchild)).toBe(true);
@@ -714,7 +725,7 @@ describe('the supersede CLI', () => {
       }
     );
     const exited = new Promise<number | null>((resolve) => watcher.on('exit', (code) => resolve(code)));
-    const commandPid = await waitForFile(pidFile);
+    const commandPid = await waitForPid(pidFile);
     watcher.kill('SIGTERM');
     expect(await exited).toBe(1);
     expect(await gone(commandPid)).toBe(true);
