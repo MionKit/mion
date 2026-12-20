@@ -143,6 +143,23 @@ export declare class Wallet extends Money { owner: string }
 	assertContains(t, output.Files["index.d.ts"], "from './_outside/geo.js';", "extends Address", "extends Money")
 }
 
+// TestOutside_AnExtendsImportTakesANameTheFileLeavesFree: a kept declaration takes the name, a comment does not.
+func TestOutside_AnExtendsImportTakesANameTheFileLeavesFree(t *testing.T) {
+	output, input := trimWithGeo(t, `import type { Money as GeoMoney } from 'geo';
+export interface Money { cents: number }
+/** Wallet extends GeoMoney, the geo Money. */
+export declare class Wallet extends GeoMoney { owner: Money }
+`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Wallet>>;`), nil)
+	assertSelfContained(t, output, input)
+	assertContains(t, output.Files["index.d.ts"], "import {Money as Money$2} from './_outside/geo.js';", "extends Money$2 {")
+	commented, input := trimWithGeo(t, `import type { Money } from 'geo';
+/** Wallet extends Money, a Money with an owner. */
+export declare class Wallet extends Money { owner: string }
+`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Wallet>>;`), nil)
+	assertSelfContained(t, commented, input)
+	assertContains(t, commented.Files["index.d.ts"], "import {Money} from './_outside/geo.js';", "extends Money {")
+}
+
 // TestOutside_AnExtendsImportGoesAfterTheReferenceDirectives: before the next comment, so a directive stays one.
 func TestOutside_AnExtendsImportGoesAfterTheReferenceDirectives(t *testing.T) {
 	output, input := trimWithGeo(t, `// Server header.

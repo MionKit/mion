@@ -671,7 +671,9 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string]map[string]string, homeOf map[string]string) (map[string]string, []string) {
 	bindings := map[string]string{}
 	var imports []string
-	for _, key := range typeprint.DeclRefKeys(text) {
+	var taken map[string]bool
+	keys := typeprint.DeclRefKeys(text)
+	for _, key := range keys {
 		if !strings.HasPrefix(key, heritageMark) {
 			continue
 		}
@@ -687,36 +689,31 @@ func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string
 		if _, done := bindings[specifier+"#"+spelling]; done {
 			continue
 		}
+		if taken == nil {
+			taken = trimmer.takenNames(path, keys)
+		}
 		head, rest, qualified := strings.Cut(spelling, ".")
-		local := freeName(text, head)
+		local := convert.MakeUniqueName(head, func(name string) bool { return taken[name] })
+		taken[local] = true
 		imports = append(imports, tsimports.Render(specifier, "", []tsimports.Binding{{Imported: head, Local: local}}))
 		if qualified {
 			local += "." + rest
 		}
 		bindings[specifier+"#"+spelling] = local
-		text += " " + local
 	}
 	return bindings, imports
 }
 
-// freeName is base, or base suffixed, so it names nothing text already names.
-func freeName(text, base string) string {
-	return convert.MakeUniqueName(base, func(name string) bool { return containsWord(text, name) })
-}
-
-func containsWord(text, word string) bool {
-	for start := 0; ; {
-		index := strings.Index(text[start:], word)
-		if index < 0 {
-			return false
+// takenNames are the names a file binds or reads: its kept identifiers and each bare name a placeholder spells.
+func (trimmer *trimmer) takenNames(path string, keys []string) map[string]bool {
+	taken := trimmer.files[filepath.Join(trimmer.declarationDir, filepath.FromSlash(path))].renderedNames()
+	for _, key := range keys {
+		decl := trimmer.outside.decl(key)
+		if decl != nil && (decl.Kind == convert.DeclUniqueSymbol || decl.Kind == convert.DeclBuiltin && trimmer.builtinSpelling(decl) == decl.Name) {
+			taken[decl.Name] = true
 		}
-		index += start
-		before, after := index-1, index+len(word)
-		if (before < 0 || !scanner.IsIdentifierPart(rune(text[before]))) && (after >= len(text) || !scanner.IsIdentifierPart(rune(text[after]))) {
-			return true
-		}
-		start = index + 1
 	}
+	return taken
 }
 
 // builtinSpelling names a platform class where it is declared: a global by name, an ambient module's through it.
