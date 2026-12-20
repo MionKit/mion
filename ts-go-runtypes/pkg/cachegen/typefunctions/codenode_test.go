@@ -7,28 +7,12 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
-// TestJoinStatementCodes_SameTextAsTheStringJoin: the node join prints what joinStatements printed on text and lists
-// exactly the non-empty parts.
-func TestJoinStatementCodes_SameTextAsTheStringJoin(t *testing.T) {
-	cases := []struct {
-		parts []string
-		want  string
-	}{
-		{[]string{"a", "b"}, "a;b"},
-		{[]string{"a;", "b"}, "a;b"},
-		{[]string{"a}", "b"}, "a};b"},
-		{[]string{"", "a", "", "b", ""}, "a;b"},
-		{[]string{"a;", "b;", "c"}, "a;b;c"},
-	}
-	for _, row := range cases {
-		parts := textCodes(row.parts)
-		joined := joinStatementCodes(CodeE, parts...)
-		if got := joined.Src(); got != row.want {
-			t.Errorf("joinStatementCodes(%q) = %q, want %q", row.parts, got, row.want)
-		}
-		if joined.Type != CodeE {
-			t.Errorf("joinStatementCodes(%q) type = %s, want the caller's E", row.parts, joined.Type)
-		}
+// TestJoinStatementCodes_ListsTheNonEmptyParts: walker_test's joinStatements table pins the text; the node join lists
+// exactly the non-empty parts, in order.
+func TestJoinStatementCodes_ListsTheNonEmptyParts(t *testing.T) {
+	for _, row := range [][]string{{"a", "b"}, {"a;", "b"}, {"a}", "b"}, {"", "a", "", "b", ""}, {"a;", "b;", "c"}} {
+		parts := textCodes(row)
+		joined := joinStatementCodes(parts...)
 		var want []*codenode.Node
 		for _, part := range parts {
 			if !part.IsEmpty() {
@@ -36,7 +20,7 @@ func TestJoinStatementCodes_SameTextAsTheStringJoin(t *testing.T) {
 			}
 		}
 		if !slices.Equal(joined.Node.Children(), want) {
-			t.Errorf("joinStatementCodes(%q) lists %d children, want the %d non-empty parts in order", row.parts,
+			t.Errorf("joinStatementCodes(%q) lists %d children, want the %d non-empty parts in order", row,
 				len(joined.Node.Children()), len(want))
 		}
 	}
@@ -44,13 +28,13 @@ func TestJoinStatementCodes_SameTextAsTheStringJoin(t *testing.T) {
 
 func TestJoinStatementCodes_LoneAndEmptyParts(t *testing.T) {
 	lone := RTCode{Node: textNode("a"), Type: CodeS}
-	if joined := joinStatementCodes(CodeE, RTCode{Type: CodeS}, lone, RTCode{}); joined.Node != lone.Node || joined.Type != CodeE {
-		t.Errorf("a lone part must come back as is with the caller's type, got %+v", joined)
+	if joined := joinStatementCodes(RTCode{Type: CodeS}, lone, RTCode{}); joined.Node != lone.Node {
+		t.Errorf("a lone part must come back as is, got %+v", joined)
 	}
-	if joined := joinStatementCodes(CodeS, RTCode{}, RTCode{}); !joined.IsEmpty() || joined.Type != CodeS {
+	if joined := joinStatementCodes(RTCode{}, RTCode{}); !joined.IsEmpty() || joined.Type != CodeS {
 		t.Errorf("all empty parts must join to an empty code, got %+v", joined)
 	}
-	if joined := joinStatementCodes(CodeS); !joined.IsEmpty() {
+	if joined := joinStatementCodes(); !joined.IsEmpty() {
 		t.Errorf("no parts must join to an empty code, got %+v", joined)
 	}
 }
