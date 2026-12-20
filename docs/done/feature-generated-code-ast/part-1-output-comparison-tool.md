@@ -335,8 +335,9 @@ of compiles.
 
 ## Docs
 
-- `.agents/docs/testing.md`: new section "Generated output comparison": what it compares, the command, `--quick`
-  for the edit loop, the full run after the final rebase, the verdict lines, the summary pasted in the PR description.
+- `.agents/docs/output-compare.md` (new, linked from `.agents/docs/testing.md`, which sits at the 100-line limit):
+  what it compares, the command, `--quick` for the edit loop, the full run after the final rebase, the verdict lines,
+  the summary pasted in the PR description.
 - Website: none, a dev tool with no user-facing change.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
