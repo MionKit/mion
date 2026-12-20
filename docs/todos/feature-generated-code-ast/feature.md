@@ -121,7 +121,7 @@ Owner (O) and coordinator (C) decisions, binding for every part todo and build. 
 Owner decisions (2026-12-20):
 - O1. Balance: "merge small, split big". Each part is `complex` at most (about part 2's size); small parts are grouped. Part 3 becomes 11 PRs:
   3h, 3a, 3g (format transform + class handler/serializer + JSON composite, one PR; the old 3i and 3j todos fold into it), 3b, 3f, 3c1 (prepare clone), 3e1, 3e2, 3e3, 3c2 (restore clone plain walk + typed restore walk, the old 3c3 folded in), 3d.
-- O2. Unique key (3h): option A. The node type moves into its own small package (gopls rename, no alias) so the formats package builds nodes; structural formats get node forms, string methods stay as one-line printing wrappers.
+- O2. Unique key (3h): option A. The node type moves into its own small package (`go fix -inline` over a temporary alias, deleted in the same commit) so the formats package builds nodes; structural formats get node forms, string methods stay as one-line printing wrappers.
 - O3. Part 10: accept the three api-types output changes (union arm order by final name, no parens around a bare recursive alias, declaration order by first reach) and drop the namespace re-indent (whitespace only).
 - O4. Parse: node mode ON in 3e1, while union and typed-walk arms still paste printed child text.
 

@@ -61,9 +61,9 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   child that came back as text. All three are inlined by the Go compiler today (re-check: build the package with
   `-gcflags=-m` and look for "can inline RTCode.Src / IsEmpty / AsNode"), so their cost is the branch and the size of
   the value, not a call.
-- **The node** (`codenode.go`): a print function or plain text, the children it prints, and its kept first print.
-  `textNode("")` is nil, so "empty" is exactly "no node". The builder (`codeBuilder`: `text`, `code`, `done`) and
-  `wrapped` are the one way to glue; `codeBuilder.code` takes an `RTCode` and calls `AsNode()` on it.
+- **The node** (`codenode/codenode.go`): a print function or plain text, the children it prints, and its kept first
+  print. `textNode("")` is nil, so "empty" is exactly "no node". The builder (`codeBuilder`: `text`, `code`, `done`)
+  and `wrapped` are the one way to glue; `codeBuilder.code` takes an `RTCode` and calls `AsNode()` on it.
 - **The family option** `returnsNodes` (`families.go`, `FamilyOptions`) is set for `ValidateEmitter` only on main.
   Each part 3 sets it for its family.
 - **The walker's two modes** (`walker.go`), each a branch on that option:

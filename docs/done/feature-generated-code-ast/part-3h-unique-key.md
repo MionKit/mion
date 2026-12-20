@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -14,6 +15,8 @@ created: 2026-12-20
 type into its own small package so the `formats` package can build nodes, and adds an optional node capability to
 the format interface. The unique key conversion itself is small (one file, about 340 lines).
 
+Final size `complex`, as planned: 19 files, one PR, the node package move plus three conversion stages.
+
 ## Status
 
 Part 3h of the `feature-generated-code-ast` umbrella (phase A, one family per PR). First part of part 3 (build
@@ -21,9 +24,9 @@ order 3h -> 3a -> 3g -> 3b -> 3f -> 3c1 -> 3e1 -> 3e2 -> 3e3 -> 3c2 -> 3d -> 4, 
 (node type, walker node mode, validate on nodes, tree check, lifetime test) and part 1 (the output comparison tool),
 both done. Part 10 runs beside it (no shared files).
 
-Owner's decision (2026-12-20): scope is option A. The node type moves into its own small package (gopls rename, no
-alias) so the formats package builds nodes; the structural formats get node forms, and their string methods stay
-as one-line printing wrappers.
+Owner's decision (2026-12-20): scope is option A. The node type moves into its own small package (`go fix -inline`
+over a temporary alias, deleted in the same commit) so the formats package builds nodes; the structural formats get
+node forms, and their string methods stay as one-line printing wrappers.
 
 Shares code with siblings:
 
@@ -48,8 +51,8 @@ Checked against main at c9f40eb (the commit that wrote this todo; no commit sinc
 main: 18 `EmitValidateCheck` and 18 `EmitValidationErrorsCheck` implementations, 6 transforms; no `tsAnn`, `tsMark`
 or `TypeRef` under `formats/`; the check readers are the ones listed in Context; only `formattedArray`,
 `formattedSet` and `formattedMap` call the typed unique capability (`formattedObject` never does). No change to scope,
-size or decisions. The node package move runs `go fix -inline` on a temporary alias (Go's own AST rewrite; `gopls`
-cannot move a type across packages), the alias deleted in the same commit (coordinator, 2026-12-20).
+size or decisions. `gopls` cannot move a type across packages, so the move uses `go fix -inline`, Go's own AST
+rewrite (coordinator, 2026-12-20).
 
 ## Problem
 
@@ -174,12 +177,12 @@ asserts no node survives its `Compile` (weak pointers).
     today. B and C are rejected for the reasons above.
 - **`formats` cannot see the node type.** Solution: move the node (type, text and glue constructors, `Src`,
   `Children`, and the builder core that writes text and child nodes) to a new leaf package under `typefunctions`
-  that imports nothing from it. The type's old name goes, with no alias (repo rule); do the rename with an AST tool
-  (`gopls rename`), never a text replace (owner's rule). `typefunctions` keeps its short constructor names and its
-  `RTCode` builder (which reads `RTCode`) as calls into the package, so sibling call sites stay valid. Rejected: the
-  node type inside `formats` (wrong owner: every family would import the format package for its node); an opaque
-  `formats.Code` interface built through the emit context (a nil-context format test could not build one, and a
-  later pass would type-assert back); a pieces list of strings and handles (the owner chose string-or-function
+  that imports nothing from it. The type's old name goes (repo rule); the move runs `go fix -inline` over a temporary
+  alias deleted in the same commit, never a text replace (owner's rule). `typefunctions` keeps its short constructor
+  names and its `RTCode` builder (which reads `RTCode`) as calls into the package, so sibling call sites stay valid.
+  Rejected: the node type inside `formats` (wrong owner: every family would import the format package for its node);
+  an opaque `formats.Code` interface built through the emit context (a nil-context format test could not build one,
+  and a later pass would type-assert back); a pieces list of strings and handles (the owner chose string-or-function
   nodes, and it would be a second node type).
 - **The test hooks move with the node.** The tree check sets the first-print hook from `typefunctions` tests; once
   the node lives in another package that hook must be exported (still nil in production; its comment says tests
@@ -228,7 +231,8 @@ not change (the scan reads the same text).
 ### End state
 
 - **Node package.** Part 2's node, same behavior, in its own package: text node (nil for `""`), glue, `Src`,
-  `Children`, a builder over text and child nodes, the exported first-print test hook. `RTCode.Node` holds this type.
+  `Children`, a builder over text and child nodes, a one-child wrap, the exported first-print test hook (it receives
+  the node's print function), plus two tree-check-only reads, `Kept` and `Reprint`. `RTCode.Node` holds this type.
   `typefunctions` keeps its short constructors and its `RTCode` builder on top. The node comment keeps the lifetime
   and one-goroutine rules.
 - **Typed unique items capability returns nodes**: the typed check (nil = keep the pure fn) and the pure fn's
@@ -250,9 +254,9 @@ not change (the scan reads the same text).
 
 ### Stages (commits; each leaves the tree green and output unchanged)
 
-1. Move the node type to its own package (AST rename, no alias); the tree check, lifetime and node unit tests
-   follow; the lifetime test becomes a table, one row per family (validate's only, for now). The first thing merged
-   in part 3 (Status).
+1. Move the node type to its own package (`go fix -inline` over a temporary alias, deleted in the same commit); the
+   tree check, lifetime and node unit tests follow; the lifetime test becomes a table, one row per family
+   (validate's only, for now). The first thing merged in part 3 (Status).
 2. The unique key builds nodes; the capability returns nodes; `uniqueItemsCheck` prints them for now. Key tests
    read "no node" for the empty key.
 3. The structural formats gain the node forms, string methods print them; validate reads through the helper and
@@ -266,7 +270,7 @@ not change (the scan reads the same text).
   input, off scriptc, copy helper, rest tuple, Date element), the per-kind key test (reads "no node" for constant),
   every format test, the error key sample test, the resolver mock site tests.
 - New, structural formats (Go, `formats/structural`): for each of array, Set and Map, validate and errors check,
-  with and without `uniqueItems`, nil and scratch context, the node form prints exactly the string method's text.
+  the typed unique check is a listed child of the node form. The existing format tests pin the printed text.
 - New descendant test (Go, `typefunctions`): render validate for a scriptc typed `uniqueItems` array of objects; at
   the compiled-tree hook, walk the root's children, find the node that prints the `new Set(` check and below it the
   object key node with two children (the `id` and `note` keys). Proves the tree reaches the unique key, which the
