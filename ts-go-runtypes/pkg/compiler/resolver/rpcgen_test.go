@@ -589,3 +589,12 @@ func TestRpc_TransformAppendsImportForFileOutsideCwd(t *testing.T) {
 		t.Errorf("the two spellings of the same file transformed differently:\n--- %q ---\n%s\n--- server.ts ---\n%s", outside, code, inside)
 	}
 }
+
+// TestRpc_RouterInitImportQuotesItsPath: a gen dir holding a `'` stays inside the quoted batch import.
+func TestRpc_RouterInitImportQuotesItsPath(t *testing.T) {
+	session := setupGen(t, rpcSources(), filepath.Join(t.TempDir(), "it's"))
+	generate(t, session)
+	if code := transform(t, session, "server.ts"); !strings.Contains(code, `/it\'s/rpc/batches.generated.js';`) {
+		t.Errorf("the batch import does not quote the gen dir:\n%s", code)
+	}
+}

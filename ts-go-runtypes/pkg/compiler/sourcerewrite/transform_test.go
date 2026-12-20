@@ -165,3 +165,17 @@ func TestApply_SpelledBlockKeepsVirtualOrder(t *testing.T) {
 		t.Fatalf("spelled order %v differs from virtual order %v", onDisk, virtual)
 	}
 }
+
+// TestApply_QuotesASpelledPath pins that the added import line quotes its spelled path: a `'` in it stays inside.
+func TestApply_QuotesASpelledPath(t *testing.T) {
+	const file = "/app/src/a.ts"
+	code := "export const x = A;\n"
+	start := strings.Index(code, "A")
+	replacements := []protocol.Replacement{
+		{File: file, Start: start, End: start + 1, Text: "A", ImportFrom: importpath.Module("pf")},
+	}
+	out, _ := Apply(file, code, 0, nil, replacements, importpath.AtFile(file, "/app/it's/.mion", ".js"))
+	if want := `from '../it\'s/.mion/types/pf.js';`; !strings.Contains(out, want) {
+		t.Fatalf("want %s in:\n%s", want, out)
+	}
+}
