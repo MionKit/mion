@@ -530,15 +530,7 @@ func (file *fileInfo) lineStart(pos, floor int) int {
 
 // renderStatement returns a statement's text when any of its items is kept, rebuilding a partly kept import or export list.
 func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
-	var all, kept []*item
-	for _, current := range file.items {
-		if current.statement == statement {
-			all = append(all, current)
-			if current.kept {
-				kept = append(kept, current)
-			}
-		}
-	}
+	all, kept := file.statementItems(statement)
 	start := file.statementStart(statement, first)
 	switch {
 	case len(all) > 0 && all[0].kind == itemExportEmpty:
@@ -548,10 +540,58 @@ func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
 		return file.text[start:statement.End()]
 	case len(kept) == 0:
 		return ""
-	case len(kept) == len(all) || (statement.Kind != ast.KindImportDeclaration && statement.Kind != ast.KindExportDeclaration):
+	case keptWhole(statement, all, kept):
 		return file.slice(start, statement.End())
 	}
 	return file.leading(start, statement) + file.rebuildList(statement, kept)
+}
+
+// statementItems lists a statement's items and the kept ones among them.
+func (file *fileInfo) statementItems(statement *ast.Node) (all, kept []*item) {
+	for _, current := range file.items {
+		if current.statement == statement {
+			all = append(all, current)
+			if current.kept {
+				kept = append(kept, current)
+			}
+		}
+	}
+	return all, kept
+}
+
+// keptWhole: the statement renders as written, holes aside; else it is an import or export list rebuilt from kept.
+func keptWhole(statement *ast.Node, all, kept []*item) bool {
+	return len(kept) == len(all) || (statement.Kind != ast.KindImportDeclaration && statement.Kind != ast.KindExportDeclaration)
+}
+
+// renderedNames are the identifiers render writes: the kept statements' outside the holes.
+func (file *fileInfo) renderedNames() map[string]bool {
+	names := map[string]bool{}
+	var walk func(node *ast.Node) bool
+	walk = func(node *ast.Node) bool {
+		if file.inHole(node) {
+			return false
+		}
+		if node.Kind == ast.KindIdentifier {
+			names[node.Text()] = true
+		}
+		node.ForEachChild(walk)
+		return false
+	}
+	for _, statement := range file.source.Statements.Nodes {
+		all, kept := file.statementItems(statement)
+		if len(kept) == 0 {
+			continue
+		}
+		if keptWhole(statement, all, kept) {
+			walk(statement)
+			continue
+		}
+		for _, current := range kept {
+			walk(current.node)
+		}
+	}
+	return names
 }
 
 // slice returns text[start:end) with the holes inside it removed.
