@@ -568,7 +568,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 var compiledTreeHook func(w *Walker, root *codenode.Node)
 
 // framePopHook: the frame check's view of each non-empty node-mode frame result; nil in production.
-var framePopHook func(w *Walker, frame *codenode.Node)
+var framePopHook func(walker *Walker, frame *codenode.Node)
 
 // printResult drops the tree once printed, so only the text outlives Compile.
 func (w *Walker) printResult() {
@@ -1156,7 +1156,7 @@ func endStatement(code string) string {
 
 // joinStatements skips empty parts and never writes `;;`.
 func joinStatements(parts ...string) string {
-	return joinStatementCodes(CodeS, textCodes(parts)...).Src()
+	return joinStatementCodes(textCodes(parts)...).Src()
 }
 
 // Hoists a block to a closure created once per factory instead of a per-call IIFE.

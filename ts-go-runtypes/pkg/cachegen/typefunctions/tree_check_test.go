@@ -47,9 +47,9 @@ var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "
 // poppedFrames: per walker, its frame results; its tree check deletes them, so no record outlives the print.
 var poppedFrames = map[*Walker][]*codenode.Node{}
 
-func recordPoppedFrame(w *Walker, frame *codenode.Node) {
-	if slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == w.Emitter }) {
-		poppedFrames[w] = append(poppedFrames[w], frame)
+func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
+	if slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter }) {
+		poppedFrames[walker] = append(poppedFrames[walker], frame)
 	}
 }
 
@@ -216,7 +216,7 @@ func TestTreeCheck_FailsOnAPrintReadingMovedState(t *testing.T) {
 }
 
 func TestTreeCheck_PassesAListedFrameResult(t *testing.T) {
-	walker := lostFrameWalker(t)
+	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validationErrors").Emitter}
 	child := textNode("x")
 	recordPoppedFrame(walker, child)
 	root := codenode.Wrap("(", child, ")")
@@ -225,21 +225,12 @@ func TestTreeCheck_PassesAListedFrameResult(t *testing.T) {
 }
 
 func TestTreeCheck_FailsOnAFrameResultPastedAsText(t *testing.T) {
-	walker := lostFrameWalker(t)
+	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validationErrors").Emitter}
 	child := textNode("pasted child")
 	recordPoppedFrame(walker, child)
 	pasted := child.Src()
 	root := codenode.Glue(func() string { return "(" + pasted + ")" })
 	expectWalkerTreeCheckPanic(t, walker, root, `broken: a frame result is lost: the printed tree does not reach it, at node "pasted child"`)
-}
-
-// lostFrameWalker is a walker of a family the frame check covers.
-func lostFrameWalker(t *testing.T) *Walker {
-	t.Helper()
-	families := lostFrameFamilies
-	lostFrameFamilies = []string{"validationErrors"}
-	t.Cleanup(func() { lostFrameFamilies = families })
-	return &Walker{FnName: "broken", Emitter: FamilyByKey("validationErrors").Emitter}
 }
 
 func expectTreeCheckPanic(t *testing.T, root *codenode.Node, want string) {

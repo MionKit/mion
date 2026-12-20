@@ -33,7 +33,7 @@ func wrapped(before string, child RTCode, after string, codeType CodeType) RTCod
 
 // joinStatementCodes is joinStatements over code results: empty parts drop unprinted, a lone part comes back as is.
 // It prints each part but the last now, to read its last byte.
-func joinStatementCodes(codeType CodeType, parts ...RTCode) RTCode {
+func joinStatementCodes(parts ...RTCode) RTCode {
 	kept := make([]RTCode, 0, len(parts))
 	for _, part := range parts {
 		if !part.IsEmpty() {
@@ -42,9 +42,9 @@ func joinStatementCodes(codeType CodeType, parts ...RTCode) RTCode {
 	}
 	switch len(kept) {
 	case 0:
-		return RTCode{Type: codeType}
+		return RTCode{Type: CodeS}
 	case 1:
-		kept[0].Type = codeType
+		kept[0].Type = CodeS
 		return kept[0]
 	}
 	var join codeBuilder
@@ -53,7 +53,7 @@ func joinStatementCodes(codeType CodeType, parts ...RTCode) RTCode {
 		join.text(missingStatementEnd(part.Src()))
 	}
 	join.code(kept[len(kept)-1])
-	return join.done(codeType)
+	return join.done(CodeS)
 }
 
 // endStatementCode is child plus the `;` endStatement adds; child itself when it adds none.

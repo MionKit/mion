@@ -61,7 +61,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 		if guard := baseKindGuard(rt, ctx.Vλl, ctx.NumberMode()); guard != "" {
 			check = wrapped("if ("+guard+") {", check, "}", CodeS)
 		}
-		base = joinStatementCodes(base.Type, base, check)
+		base = joinStatementCodes(base, check)
 	}
 	// `pth` is this validator's runtime path argument; format errors push relative to it.
 	if base.Type == CodeS && rt != nil && rt.FormatAnnotation != nil {
@@ -172,7 +172,7 @@ func wrapFormatCheckPath(ctx *EmitContext, check RTCode) RTCode {
 	pthArg := ctx.ArgName("pλth")
 	pushArgs := pathLit[1 : len(pathLit)-1] // strip the surrounding `[` … `]`
 	pops := RTCode{Node: textNode(popPath(pthArg, pathLen, ";")), Type: CodeS}
-	return wrapped(pthArg+".push("+pushArgs+");", joinStatementCodes(CodeS, check, pops), "", CodeS)
+	return wrapped(pthArg+".push("+pushArgs+");", joinStatementCodes(check, pops), "", CodeS)
 }
 
 // baseKindGuard returns an expression that is true when vλl matches the base kind, gating format-specific error checks so
@@ -546,7 +546,7 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 			childrenParts = append(childrenParts, idxRT)
 		}
 	}
-	childrenCode := joinStatementCodes(CodeS, childrenParts...)
+	childrenCode := joinStatementCodes(childrenParts...)
 
 	objectCheck := "typeof " + v + " === 'object' && " + v + " !== null"
 	// Same guard, same condition as emitObjectValidate: without it a `{}` validator accepts `[]`, `new Date()` or `new Map()`,
@@ -569,7 +569,7 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 		// so skipping it here would leave a rejected value with no errors.
 		unknownKeyPrologue, unknownKeyErrors = emitParentUnknownKeyErrors(rt, ctx, expected)
 	}
-	body := joinStatementCodes(CodeS, RTCode{Node: textNode(unknownKeyPrologue)}, childrenCode, RTCode{Node: textNode(unknownKeyErrors)})
+	body := joinStatementCodes(RTCode{Node: textNode(unknownKeyPrologue)}, childrenCode, RTCode{Node: textNode(unknownKeyErrors)})
 
 	if body.IsEmpty() {
 		return RTCode{Node: textNode("if (!(" + objectCheck + ")) " + callRTErr(ctx, expected, "")), Type: CodeS}
@@ -747,7 +747,7 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 		}
 		bodyParts = append(bodyParts, childRT)
 	}
-	body := joinStatementCodes(CodeS, bodyParts...)
+	body := joinStatementCodes(bodyParts...)
 
 	lengthCheck := ""
 	if lengthFails := wireTupleOf(rt, ctx).LengthFails(v); lengthFails != "" {
