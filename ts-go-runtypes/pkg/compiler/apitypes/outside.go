@@ -727,8 +727,7 @@ func (ref reference) line() string {
 	return fmt.Sprintf("/// <reference %s=%q />", ref.kind, ref.value)
 }
 
-// references make a client load the same platform types: each reached package's tsconfig `types` entry as written,
-// and each reached non-ES lib (`dom`); ES libs follow the client's own target.
+// references make a client load the same platform types; ES libs are skipped, they follow the client's own target.
 func (state *outsideState) references(typesEntries []string) []reference {
 	var refs []reference
 	for _, pkg := range slices.Sorted(maps.Keys(state.environment)) {

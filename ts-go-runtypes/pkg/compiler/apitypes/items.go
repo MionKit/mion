@@ -71,8 +71,7 @@ type fileInfo struct {
 	publicApiArgs []textRange
 	// imported: a kept side-effect import names this file, so it ships even with nothing else kept.
 	imported bool
-	// importsAt is where render's output takes import lines: the line of the first comment or statement after the
-	// `/// <reference>` directives.
+	// importsAt is the output offset for added imports: the line of the first comment or statement after the directives.
 	importsAt int
 }
 
@@ -443,7 +442,7 @@ func (file *fileInfo) render() (string, bool) {
 	var builder strings.Builder
 	file.importsAt = -1
 	if len(statements) > 0 {
-		// The file's leading trivia (a header, `/// <reference>` lines) stays with the file; the first statement's JSDoc goes with it.
+		// Leading trivia stays with the file; a first-statement JSDoc after the `/// <reference>` lines goes with the statement.
 		header := headerEnd(file.source)
 		builder.WriteString(file.text[:header])
 		if comment := file.commentAfterReferences(); comment >= 0 && comment < header {
@@ -483,8 +482,7 @@ func (file *fileInfo) render() (string, bool) {
 	return out, true
 }
 
-// headerEnd is where the file's leading trivia stops: at the first statement's JSDoc below the reference
-// directives (a `/**` header above them stays), else its first token.
+// headerEnd is the first statement's first JSDoc after the `/// <reference>` lines, else its first token.
 func headerEnd(source *ast.SourceFile) int {
 	first := source.Statements.Nodes[0]
 	after := referencesEnd(source)
@@ -559,7 +557,6 @@ func (file *fileInfo) renderStatement(statement *ast.Node, first bool) string {
 	return file.leading(start, statement) + file.rebuildList(statement, kept)
 }
 
-// statementItems lists a statement's items and the kept ones among them.
 func (file *fileInfo) statementItems(statement *ast.Node) (all, kept []*item) {
 	for _, current := range file.items {
 		if current.statement == statement {
