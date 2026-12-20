@@ -649,8 +649,11 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 	}
 	for path, text := range files {
 		bindings, imports := trimmer.heritageBindings(path, text, spellings, homeOf)
-		text = typeprint.ReplaceDeclRefs(text, spellFrom(path, bindings))
-		files[path] = insertImports(text, imports)
+		if len(imports) > 0 {
+			at := trimmer.files[filepath.Join(trimmer.declarationDir, filepath.FromSlash(path))].importsAt
+			text = text[:at] + strings.Join(imports, "\n") + "\n" + text[at:]
+		}
+		files[path] = typeprint.ReplaceDeclRefs(text, spellFrom(path, bindings))
 	}
 	for _, home := range homes {
 		path := outsideFile(home)
@@ -714,19 +717,6 @@ func containsWord(text, word string) bool {
 		}
 		start = index + 1
 	}
-}
-
-// insertImports puts import lines after a file's leading comments and reference lines.
-func insertImports(text string, imports []string) string {
-	if len(imports) == 0 {
-		return text
-	}
-	lines := strings.SplitAfter(text, "\n")
-	at := 0
-	for at < len(lines) && (strings.HasPrefix(strings.TrimSpace(lines[at]), "///") || strings.TrimSpace(lines[at]) == "") {
-		at++
-	}
-	return strings.Join(lines[:at], "") + strings.Join(imports, "\n") + "\n" + strings.Join(lines[at:], "")
 }
 
 // builtinSpelling names a platform class where it is declared: a global by name, an ambient module's through it.
