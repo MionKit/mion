@@ -55,7 +55,7 @@ const (
 )
 
 func (emitter ValidateEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck}
+	return FamilyOptions{keyCheck: emitter.keyCheck, returnsNodes: true}
 }
 func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck}
