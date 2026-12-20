@@ -379,9 +379,9 @@ None: the tool is itself the oracle (base vs head, cold vs warm, `--self-check` 
   builds the engine first (never for `--list`).
 - On this part's PR: a full run against `origin/main` prints SAME (no Go change), `--self-check` prints SAME, and a
   planted emitter change was reported in the expected variants with its first-change window. All three outputs are
-  quoted in the PR body. Shipped: `--self-check` and the planted change as planned; the full run found 30 of 32 runs
-  the same and 2 rpc-client logs different, from the typescript-go race in Limits (the written files were the
-  same). The owner decides how that race is handled.
+  quoted in the PR body. Shipped: `--self-check` and the planted change as planned; the full run after the final rebase
+  printed `SAME: 32 runs`. An earlier full run found 2 rpc-client logs different, from the typescript-go race in
+  Limits (the written files were the same). The owner decides how that race is handled.
 - The unit tests above pass.
 - The testing doc describes the tool and when a PR runs it.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
