@@ -486,7 +486,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 10. Source conversion (`convert`) and API types (`compiler/apitypes/outside.go`) keep each type name as data until
     the output file is written, then spell it. The final name is picked per output file (import aliases,
     `MakeUniqueName`), so it is not known at print time. Independent of parts 1–8; planned in the second wave (the owner's
-    call, 2026-12-20). `complex`, done,
+    call, 2026-12-20). `complex`, done (#868),
     [part-10](../../done/feature-generated-code-ast/part-10-type-names-as-data.md)
 
 ## Out of scope
