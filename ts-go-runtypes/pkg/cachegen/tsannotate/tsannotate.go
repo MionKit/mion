@@ -209,8 +209,8 @@ func reads(body *ast.Node, name string) bool {
 	return used
 }
 
-// IsBareArrowParameter reports `x => …`: the parameter starts where the arrow's head does, after its `async` if any.
-// A parenthesised one starts after its `(`; the printer's own simple arrow head test reads the same positions.
+// IsBareArrowParameter reports `x => …`: the parameter starts at the arrow's head, after `async` if any; a
+// parenthesised one starts after its `(`. The printer's simple arrow head test reads the same positions.
 func IsBareArrowParameter(param *ast.Node) bool {
 	arrow := param.Parent
 	if arrow == nil || arrow.Kind != ast.KindArrowFunction {

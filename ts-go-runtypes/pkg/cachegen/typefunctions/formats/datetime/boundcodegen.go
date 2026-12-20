@@ -76,7 +76,7 @@ var boundOps = []struct {
 	{"lt", "<"},
 }
 
-// boundErrorKeys is a bounded format's error keys: the keys of ops, the bounds its errors check loops over, plus extra.
+// boundErrorKeys: ops are the bounds the format's errors check loops over.
 func boundErrorKeys(ops []struct{ key, op string }, extra ...string) []string {
 	for _, bound := range ops {
 		extra = append(extra, bound.key)
