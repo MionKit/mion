@@ -16,7 +16,7 @@ import (
 )
 
 // typesSubdir holds the generated cache modules, the gitignored half of the output root.
-const typesSubdir = "types"
+const typesSubdir = string(importpath.Types)
 
 // jsModuleExt / tsModuleExt are a generated module's file extension, `.ts` in emitMode ts (moduleExt picks it).
 const (
@@ -307,11 +307,10 @@ func (sess *Session) fileSpeller(file string) importpath.Speller {
 	case sess.opts.TransformRelative:
 		written = sess.absPath(file)
 	}
-	genDir := sess.resolveOutDir()
-	if written == "" || genDir == "" {
+	if written == "" {
 		return importpath.Virtual
 	}
-	return importpath.AtFile(written, genDir, moduleExt(sess.opts.EmitMode))
+	return importpath.AtFile(written, sess.resolveOutDir(), moduleExt(sess.opts.EmitMode))
 }
 
 // outputDirName is the default <srcDir>/.mion/: `include` globs skip dot-dirs, so the cache stays out of the program.
