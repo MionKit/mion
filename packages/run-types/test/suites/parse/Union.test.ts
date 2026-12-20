@@ -82,6 +82,11 @@ type SubWrapNonDiscUnion = PlainSubDate | PlainSubBigInt;
 type SubWrapNamedV = {v: Date} | {v: bigint};
 const expectUnionAt = (fn: () => unknown, path: string, got: string) =>
   expect(fn).toThrow(`rt-parse-validation-error: expected union at ${path}, got ${got}`);
+// A native binary's checked JSON read refuses the bad wire first, at the same path, as the pair array it expected.
+const expectDecodeUnionAt = (fn: () => unknown, path: string, got: string) => {
+  const escapedPath = path.replace(/[$.[\]]/g, '\\$&');
+  expect(fn).toThrow(new RegExp(`^rt-parse-validation-error: expected (union|array) at ${escapedPath}, got ${got}$`));
+};
 
 interface User {
   name: string;
@@ -401,17 +406,21 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     const restore = createRestoreFromJsonFn<SubWrapNonDiscUnion>();
     expectUnionAt(() => restore({data: 5}), '$.data', 'number');
     expectUnionAt(() => restore({data: 'x'}), '$.data', 'string');
-    expectUnionAt(
+    expectDecodeUnionAt(
       () => createJsonDecoderFn<SubWrapNonDiscUnion>(undefined, {strategy: 'clone'})('{"data":5}'),
       '$.data',
       'number'
     );
-    expectUnionAt(
+    expectDecodeUnionAt(
       () => createJsonDecoderFn<SubWrapNonDiscUnion>(undefined, {strategy: 'mutate'})('{"data":5}'),
       '$.data',
       'number'
     );
-    expectUnionAt(() => createJsonDecoderFn<SubWrapNonDiscUnion>(undefined, {strategy: 'compact'})('[5]'), '$[0]', 'number');
+    expectDecodeUnionAt(
+      () => createJsonDecoderFn<SubWrapNonDiscUnion>(undefined, {strategy: 'compact'})('[5]'),
+      '$[0]',
+      'number'
+    );
     expectUnionAt(() => createRestoreFromJsonFn<SubWrapNamedV>()({v: 5}), '$.v', 'number');
     // A bad index is still read from the pair.
     expectUnionAt(() => restore({data: [7, 'x']}), '$.data[0]', 'number');
@@ -421,9 +430,9 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     const sample = {data: 1n} as SubWrapNonDiscUnion;
     const restore = createRestoreFromJsonFn(sample);
     expectUnionAt(() => restore({data: 5}), '$.data', 'number');
-    expectUnionAt(() => createJsonDecoderFn(sample, {strategy: 'clone'})('{"data":5}'), '$.data', 'number');
-    expectUnionAt(() => createJsonDecoderFn(sample, {strategy: 'mutate'})('{"data":5}'), '$.data', 'number');
-    expectUnionAt(() => createJsonDecoderFn(sample, {strategy: 'compact'})('[5]'), '$[0]', 'number');
+    expectDecodeUnionAt(() => createJsonDecoderFn(sample, {strategy: 'clone'})('{"data":5}'), '$.data', 'number');
+    expectDecodeUnionAt(() => createJsonDecoderFn(sample, {strategy: 'mutate'})('{"data":5}'), '$.data', 'number');
+    expectDecodeUnionAt(() => createJsonDecoderFn(sample, {strategy: 'compact'})('[5]'), '$[0]', 'number');
     expectUnionAt(() => createRestoreFromJsonFn({v: 1n} as SubWrapNamedV)({v: 5}), '$.v', 'number');
   });
 

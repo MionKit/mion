@@ -78,7 +78,9 @@ the whole-union pair restore does. The implementer plans the details and re-chec
 
 - A failing runtime test first (JS, run-types parse suite): restore, clone and mutate decoders on `{data: 5}` print
   `$.data`; the compact decoder on `[5]` prints `$[0]`; a property named `v` (same name as the generated
-  function's argument) prints `$.v`.
+  function's argument) prints `$.v`. In the compiled binary the decoders' checked JSON read refuses the bad wire
+  first, at the same path, as `expected array`: the decoder checks accept either kind, the direct restore checks
+  stay exact.
 - A Go test that the merged-prop restore's cold throw resolves to the property path.
 - A Go test that runs the positional unpack emitter on a union whose first slot is sub-wrapped and resolves the
   whole object to `$[1]`, its plain slot to `$[1][1]` and its sub-wrapped slot to `$[1][0][1]`.
