@@ -951,7 +951,11 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 		}
 	}
 
-	return wrapped(prologue, joinedCodes(clauses, " "), " throw new Error("+flatUnionEncodeErrorVar(ctx)+")", CodeRB)
+	var body codeBuilder
+	body.code(prologue)
+	body.code(joinedCodes(clauses, " "))
+	body.text(" throw new Error(" + flatUnionEncodeErrorVar(ctx) + ")")
+	return body.done(CodeRB)
 }
 
 // mergedObjectPrepareLiteral encodes the merged wire object; a member arm keeps merged order to write the same bytes.

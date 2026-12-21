@@ -367,7 +367,7 @@ type atomicDispatchArm struct {
 // structural road and its undeclared keys stay the unknown-keys machinery's business.
 // A class member therefore appears in TWO arms selecting the SAME OriginalIndex, so each encoder compiles
 // that member's body once and renders it in both.
-func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prologue string, arms []atomicDispatchArm) {
+func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prologue RTCode, arms []atomicDispatchArm) {
 	var decls []string
 	seenDecl := make(map[string]bool)
 	for _, m := range layout.AtomicMembers {
@@ -398,10 +398,10 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 		}
 		arms = append(arms, atomicDispatchArm{Member: m, Guard: atomicStructuralGuard(m.Resolved, ctx, v)})
 	}
-	if len(decls) > 0 {
-		prologue = endStatement(joinStatements(decls...))
+	if len(decls) == 0 {
+		return RTCode{Type: CodeS}, arms
 	}
-	return prologue, arms
+	return endStatementCode(joinStatementCodes(textCodes(decls)...)), arms
 }
 
 // classNullCheck throws on a class serializer's null in a bare union, where it would read back as the null member.

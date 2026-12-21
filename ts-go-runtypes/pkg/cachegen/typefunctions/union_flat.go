@@ -152,7 +152,11 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 	}
 
 	errVar := flatUnionEncodeErrorVar(ctx)
-	return wrapped(prologue, joinedCodes(clauses, " else "), " else { throw new Error("+errVar+") }", CodeS)
+	var body codeBuilder
+	body.code(prologue)
+	body.code(joinedCodes(clauses, " else "))
+	body.text(" else { throw new Error(" + errVar + ") }")
+	return body.done(CodeS)
 }
 
 // emitUnionAccessorCopy copies all members' accessors: one the taken arm lacks reads undefined, which props and JSON skip.

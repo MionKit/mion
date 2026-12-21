@@ -904,6 +904,74 @@ func TestRestoreCloneNodes_ListTheirChildren(t *testing.T) {
 	}
 }
 
+// compactShapes: a compact child pasted as text, not nodes, fails the depth, frame or glued-node check.
+// `map` and `objSet` take the entry loop; `typed` is the typed input rebuild. The clone encoder shares the union arm.
+var compactShapes = []struct {
+	id, familyKey string
+	typed         bool
+	minDepth      int
+}{
+	{id: "root", familyKey: "compactForJson", minDepth: 5},
+	{id: "deepArr", familyKey: "compactForJson", minDepth: 4},
+	{id: "tup", familyKey: "compactForJson", minDepth: 5},
+	{id: "map", familyKey: "compactForJson", minDepth: 3},
+	{id: "objSet", familyKey: "compactForJson", minDepth: 2},
+	{id: "disc", familyKey: "compactForJson", minDepth: 6},
+	{id: "rec", familyKey: "compactForJson", minDepth: 2},
+	{id: "classUnion", familyKey: "compactForJson", minDepth: 5},
+	{id: "classUnion", familyKey: "prepareForJsonClone", minDepth: 5},
+	{id: "root", familyKey: "compactFromJson", minDepth: 13},
+	{id: "root", familyKey: "compactFromJson", typed: true, minDepth: 3},
+	{id: "deepArr", familyKey: "compactFromJson", minDepth: 9},
+	{id: "tup", familyKey: "compactFromJson", minDepth: 6},
+	{id: "map", familyKey: "compactFromJson", minDepth: 7},
+	{id: "objSet", familyKey: "compactFromJson", minDepth: 7},
+	{id: "disc", familyKey: "compactFromJson", minDepth: 5},
+	{id: "rec", familyKey: "compactFromJson", minDepth: 8},
+}
+
+func TestCompactNodes_ListTheirChildren(t *testing.T) {
+	// A scriptc class with its own serializer drops its structural body on purpose; no shape here runs scriptc.
+	savedLostFrameFamilies := lostFrameFamilies
+	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "compactForJson", "compactFromJson", "prepareForJsonClone")
+	savedTreeHook := compiledTreeHook
+	var unlisted []string
+	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
+		savedTreeHook(fnKey, root)
+	}
+	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
+	refTable := map[string]*reflection.RunType{}
+	for _, node := range restoreCloneDump().RunTypes {
+		refTable[node.ID] = node
+	}
+	for _, shape := range compactShapes {
+		name := shape.familyKey + "_" + shape.id
+		if shape.typed {
+			name += "_typed"
+		}
+		t.Run(name, func(t *testing.T) {
+			unlisted = nil
+			watch := startLifetimeWatch(t)
+			walker := NewWalker(refTable[shape.id], name, FamilyByKey(shape.familyKey).Emitter)
+			walker.RefTable = refTable
+			walker.inlineCtx.InlineAllInternal = true
+			walker.Typed = true
+			if shape.typed {
+				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+			}
+			if _, _, unsupported := walker.Compile(); unsupported {
+				t.Fatalf("%s: unsupported", walker.FnName)
+			}
+			for _, glued := range unlisted {
+				t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
+			}
+			watch.expectFreed(t, shape.minDepth)
+			runtime.KeepAlive(walker)
+		})
+	}
+}
+
 // unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, a paste), missing from the tree
 // and its hoisted ctx fn bodies.
 func unlistedBuildPrints(fnKey string, root *codenode.Node) []string {
