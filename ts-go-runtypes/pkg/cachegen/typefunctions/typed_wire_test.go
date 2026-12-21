@@ -662,23 +662,42 @@ func TestTypedWire_UserClassStaysTyped(t *testing.T) {
 	}
 }
 
-// A plain parse root of a scriptc class registered without serialize returns the handler's instance, not v.
-// The lost-frame check proves the structural decode stays a listed child, not text cut from its print.
-func TestParse_ScriptcRegisteredClassRootReturnsTheInstance(t *testing.T) {
-	savedLostFrameFamilies := lostFrameFamilies
-	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "parseClone")
-	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
+// A plain parse or restore root of a registered scriptc class returns the handler's instance, not v.
+// The lost-frame check proves the structural decode stays a listed child, not text cut from its print;
+// a class with its own serialize drops that decode, so its row runs without the check.
+func TestTypedWire_ScriptcRegisteredClassRootReturnsTheInstance(t *testing.T) {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	reg := &reflection.RunType{ID: "rg", Kind: reflection.KindClass, SubKind: reflection.SubKindNone, TypeName: "Ptrg", Children: []*reflection.RunType{
 		{Kind: reflection.KindProperty, Name: "px", IsSafeName: true, Child: makeRef("num")},
+		{Kind: reflection.KindProperty, Name: "pb", IsSafeName: true, Child: makeRef("big")},
 	}}
-	walker := newTypedWireTestWalker(reg, "prs", ParseEmitter{strategy: parseStrategyClone}, map[string]*reflection.RunType{"num": num, "rg": reg})
-	walker.VariantOptions = nil
-	walker.Profile = scriptcProfile()
-	walker.ClassRegistrations = map[string]ClassRegistration{"rg": {}}
-	code, _, _ := walker.Compile()
-	if js := JsText(code); !strings.HasSuffix(js, "v = r0;return __rtcs_rg.des(v);}") {
-		t.Errorf("expected the structural decode, then the handler's instance returned:\n%s", js)
+	registrations := map[string]ClassRegistration{"rg": {}, "sr": {HasSerialize: true, HasDeserialize: true}}
+	for _, tc := range []struct {
+		tag, lostFrameKey, classID, want string
+		emitter                          Emitter
+	}{
+		{"prs", "parseClone", "rg", "el1 = BigInt(el1);const r0 = {px:el0,pb:el1};v = r0;return __rtcs_rg.des(v);}", ParseEmitter{strategy: parseStrategyClone}},
+		{"rjs", "restoreFromJsonClone", "rg", "p1 = typeof p1 === 'string' && reBigWire.test(p1) ? BigInt(p1) : p1;const r0 = {px:v.px,pb:p1};v = r0;}return __rtcs_rg.des(v);}", RestoreFromJsonCloneEmitter{}},
+		{"rjs", "", "sr", "(v){return __rtcs_sr.des(v);}", RestoreFromJsonCloneEmitter{}},
+	} {
+		t.Run(tc.tag+"/"+tc.classID, func(t *testing.T) {
+			if tc.lostFrameKey != "" {
+				savedLostFrameFamilies := lostFrameFamilies
+				lostFrameFamilies = append(slices.Clone(lostFrameFamilies), tc.lostFrameKey)
+				t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
+			}
+			class := *reg
+			class.ID = tc.classID
+			walker := newTypedWireTestWalker(&class, tc.tag, tc.emitter, map[string]*reflection.RunType{"num": num, "big": big, tc.classID: &class})
+			walker.VariantOptions = nil
+			walker.Profile = scriptcProfile()
+			walker.ClassRegistrations = registrations
+			code, _, _ := walker.Compile()
+			if js := JsText(code); !strings.HasSuffix(js, tc.want) {
+				t.Errorf("expected the handler's instance returned, ending %q:\n%s", tc.want, js)
+			}
+		})
 	}
 }
 
