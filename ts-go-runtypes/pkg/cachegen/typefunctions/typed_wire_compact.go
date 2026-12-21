@@ -25,14 +25,12 @@ func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v s
 			return emitObjectCompactFromJson(rt, ctx, tmp)
 		})
 	}
-	build, rVar, ok := emitTypedCompactObjectBuild(rt, ctx, v, slots, func(child *reflection.RunType, accessor string) (string, string, bool) {
-		expr, ok := safeChildExpr(child, accessor, ctx)
-		return "", expr, ok
-	})
+	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, safeChildRead(ctx))
 	if !ok {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
-	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + build + "return " + typedClassResult(rt, ctx, rVar) + ";}" + throwInvalidAt("object", v), Type: CodeRB}
+	build.value = typedClassResultCode(rt, ctx, build.value)
+	return arrayRestoreBlock(v, "object", build, ctx)
 }
 
 // emitTypedCompactObjectParse checks and rebuilds T_<id> from its C_<id> positional array, as emitCompactObjectParse.
@@ -51,12 +49,6 @@ func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v str
 	}
 	guard := "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") " + throwInvalidAt("object", v)
 	return wireRead{prologue: codenode.Wrap(guard, build.prologue, ""), value: build.value}, true
-}
-
-// emitTypedCompactObjectBuild prints emitTypedCompactObjectBuildCode, for the typed restore walk still on text.
-func emitTypedCompactObjectBuild(rt *reflection.RunType, ctx *EmitContext, v string, slots []compactDeclaredSlot, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool) {
-	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, textWireChild(child))
-	return build.prologue.Src(), build.value.Src(), ok
 }
 
 // emitTypedCompactObjectBuildCode builds T_<id> from the slots of v, already an array.
