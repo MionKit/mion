@@ -1,0 +1,54 @@
+package typefunctions
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// compactPinNodes: `root` is `{m: Map<string, Date>, d: Date}`, `slots` is `{d: Date, o?: Date, h?: Date}` with `h`
+// non-enumerable. A named Map compiles as its own entry; an unnamed one inlines into the root.
+func compactPinNodes(mapTypeName string) []*reflection.RunType {
+	position0, position1 := 0, 1
+	return []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		{ID: "mk", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Name: "key", Position: &position0, Child: makeRef("str")},
+		{ID: "mv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("dat")},
+		{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: mapTypeName, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("mv")}},
+		{ID: "pM", Kind: reflection.KindPropertySignature, Name: "m", IsSafeName: true, Child: makeRef("map")},
+		{ID: "pD", Kind: reflection.KindPropertySignature, Name: "d", IsSafeName: true, Child: makeRef("dat")},
+		{ID: "pO", Kind: reflection.KindPropertySignature, Name: "o", IsSafeName: true, Optional: true, Child: makeRef("dat")},
+		{ID: "pH", Kind: reflection.KindPropertySignature, Name: "h", IsSafeName: true, Optional: true, NonEnumerable: true, Child: makeRef("dat")},
+		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pM"), makeRef("pD")}},
+		{ID: "slots", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pD"), makeRef("pO"), makeRef("pH")}},
+	}
+}
+
+// The compact families glue each slot's node into the positional array or the rebuild: a slot read as text drops out.
+func TestCompactJson_OutputPins(t *testing.T) {
+	for _, pin := range []struct {
+		family, mapTypeName, id, want string
+	}{
+		{"compactForJson", "Map", "root", "function root(v){return [map.fn(v.m),v.d.toISOString()]}"},
+		{"compactForJson", "", "root", "const ctxFn0 = function(v){const a0 = [];for (const e0 of v.m) " +
+			"a0.push([e0[0],e0[1].toISOString()]);return a0};function root(v){return [ctxFn0(v),v.d.toISOString()]}"},
+		{"compactForJson", "", "slots", "function slots(v){return [v.d.toISOString(),(v.o === undefined ? 0 : v.o.toISOString())," +
+			"(!Object.prototype.propertyIsEnumerable.call(v, 'h') || v.h === undefined ? 0 : v.h.toISOString())]}"},
+		{"compactFromJson", "Map", "root", "function root(v){if (Array.isArray(v)) {let p0 = v[0];try{p0 = map.fn(p0);}" +
+			"catch(de0){throw utl.atPath(de0,'$[0]');}let p1 = v[1];p1 = typeof p1 === 'string' ? new Date(p1) : p1;" +
+			"const r0 = {m:p0,d:p1};v = r0;} return v}"},
+		{"compactFromJson", "", "slots", "function slots(v){if (Array.isArray(v)) {let p0 = v[0];" +
+			"p0 = typeof p0 === 'string' ? new Date(p0) : p0;const r0 = {d:p0};if (v[1] !== undefined && v[1] !== 0) {" +
+			"let p1 = v[1];p1 = typeof p1 === 'string' ? new Date(p1) : p1;r0.o = p1;}if (v[2] !== undefined && v[2] !== 0) {" +
+			"let p2 = v[2];p2 = typeof p2 === 'string' ? new Date(p2) : p2;r0.h = p2;}v = r0;} return v}"},
+	} {
+		entry := familyEntry(t, compactPinNodes(pin.mapTypeName), pin.family, pin.id)
+		entry = strings.ReplaceAll(entry, operations.PlainHash(pin.family)+"_", "")
+		if !strings.Contains(entry, pin.want) {
+			t.Errorf("%s %s (Map name %q):\nwant %s\nin   %s", pin.family, pin.id, pin.mapTypeName, pin.want, entry)
+		}
+	}
+}

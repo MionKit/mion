@@ -159,6 +159,38 @@ var lifetimeRows = []lifetimeRow{
 		graphDepth:  13,
 	},
 	{
+		familyKeys: []string{"compactForJson"},
+		variants: []lifetimeVariant{
+			// The positional array wraps each slot's node, guarding the optional one.
+			{name: "plain", wants: []string{"obj:[(v.obj.date === undefined ? 0 : v.obj.date", "anon:[v.anon.big.toString()]"}},
+			{name: "fixedTuples", fixedTuples: true},
+			{name: "ts", ts: true},
+			{name: "scriptc", scriptc: true, registersAcc: true, ctxWants: []string{"return __rtcs_acc.ser(v.acc)"}},
+		},
+		dump:        restoreCloneDump,
+		rootIDs:     []string{"root", "partial", "tupRoot"},
+		walkerDepth: 5,
+		graphDepth:  5,
+	},
+	{
+		familyKeys: []string{"compactFromJson"},
+		variants: []lifetimeVariant{
+			// The rebuild lists required slots' prologues, then its entries, then the optional writes.
+			{name: "plain", wants: []string{"let p3 = v.obj;if (Array.isArray(p3)) {let p5 = p3[1];",
+				"const r1 = {big:p5};if (p3[0] !== undefined && p3[0] !== 0) {"}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1 = {big:ctxFn3(v)};"}},
+			{name: "fixedTuples", fixedTuples: true},
+			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption}},
+			{name: "ts", ts: true},
+			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6 = __rtcs_acc.des(p6);"}},
+			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true},
+		},
+		dump:        restoreCloneDump,
+		rootIDs:     []string{"root", "partial", "tupRoot"},
+		walkerDepth: 13,
+		graphDepth:  13,
+	},
+	{
 		familyKeys:  []string{"removeUnknownKeys", "removeUnknownKeysShared"},
 		variants:    unknownKeysVariants,
 		dump:        func() protocol.Dump { return unknownKeysDump(true) },
