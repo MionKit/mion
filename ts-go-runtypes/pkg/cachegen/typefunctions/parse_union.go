@@ -152,7 +152,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, chec
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		body.WriteString("case " + strconv.Itoa(member.OriginalIndex) + ": {")
-		if childRT.Code == "" {
+		if childRT.IsEmpty() {
 			body.WriteString(v + " = " + v + "[1];")
 		} else {
 			inVar := v + "[1]"
@@ -162,7 +162,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, chec
 				inVar = rawVar
 			}
 			body.WriteString("let " + elVar + " = " + inVar + ";")
-			body.WriteString(addFullStop(childRT.Code))
+			body.WriteString(addFullStop(childRT.Src()))
 			if checkMemberKeys {
 				body.WriteString(emitParseUnionMemberKeyCheck(member.Resolved, member.ClassName, ctx, inVar, elVar))
 			}
@@ -203,7 +203,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 			return "", false
 		}
 		body.WriteString("let " + elVar + " = " + srcVar + ";")
-		body.WriteString(addFullStop(childRT.Code))
+		body.WriteString(addFullStop(childRT.Src()))
 		if checkMemberKeys {
 			body.WriteString(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
 		}
@@ -288,7 +288,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 			body.WriteString("if (!(" + subCheck + ")) " + throwInvalidAt("union", v))
 		}
 		body.WriteString("let " + elVar + " = " + srcVar + ";")
-		body.WriteString(addFullStop(childRT.Code))
+		body.WriteString(addFullStop(childRT.Src()))
 		if checkMemberKeys {
 			body.WriteString(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
 		}
