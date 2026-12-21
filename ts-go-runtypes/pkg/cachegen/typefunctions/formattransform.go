@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -231,9 +232,6 @@ func indexedElement(v, iVar string, ctx *EmitContext) string {
 }
 
 // Finalize's isNoop makes the renderer emit the short-form noop init line, whose JS-side identity fn is `(v) => v`.
-func (FormatTransformEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
+func (FormatTransformEmitter) Finalize(root codenode.Value) (string, bool) {
+	return returnsInputNoop(root)
 }

@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -35,11 +36,8 @@ func (CompactForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID 
 }
 
 // Finalize: a primitive root has nothing to positionalize, so its empty body elides the composite to `JSON.stringify(v)`.
-func (CompactForJsonEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
+func (CompactForJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+	return returnsInputNoop(root)
 }
 
 func (CompactForJsonEmitter) ReturnName() string { return "v" }

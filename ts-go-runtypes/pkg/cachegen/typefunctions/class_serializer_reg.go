@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -53,8 +54,8 @@ func (ClassSerializerRegEmitter) IsNoopType(_ *reflection.RunType, _ *EmitContex
 }
 
 // Finalize — the body is always the single return statement; never a noop.
-func (ClassSerializerRegEmitter) Finalize(rawCode string) (string, bool) {
-	return rawCode, false
+func (ClassSerializerRegEmitter) Finalize(codenode.Value) (string, bool) {
+	return "", false
 }
 
 // ReturnName — unused (the body always returns explicitly).

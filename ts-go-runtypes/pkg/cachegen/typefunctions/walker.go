@@ -546,12 +546,15 @@ func (w *Walker) recordCrossFamilyDep(childID string) {
 // skips the RunType, so the runtime cache miss falls through to createValidateFn's hasRunType-but-no-rt fallback.
 func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool) {
 	w.compileNode(w.RootType, CodeE)
+	rootValue := w.result.Node.Value()
 	w.printResult()
 	if w.IsUnsupported {
 		return "", false, true
 	}
-	finalCode, noop := w.Emitter.Finalize(w.Code)
-	w.Code = finalCode
+	noopBody, noop := w.Emitter.Finalize(rootValue)
+	if noop {
+		w.Code = noopBody
+	}
 	w.resolveParsePaths()
 	// The cycle guard runs before the real body, so the finalized body is never an identity noop.
 	if w.RejectCircular && w.CircularSkeleton != nil {

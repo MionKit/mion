@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -370,11 +371,8 @@ func (RestoreFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID
 }
 
 // Finalize still emits a noop factory, so dep-call chains resolve; isNoop lets the consumer short-circuit.
-func (RestoreFromJsonEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
+func (RestoreFromJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+	return returnsInputNoop(root)
 }
 
 // restoreUrl: like `Temporal.X.from`, `new URL` throws on a bad string; a decoder may throw on bad input.

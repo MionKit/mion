@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
@@ -85,8 +86,8 @@ func (JsonSchemaDocEmitter) IsNoopType(_ *reflection.RunType, _ *EmitContext) bo
 }
 
 // Finalize — the body is always the single return statement; never a noop.
-func (JsonSchemaDocEmitter) Finalize(rawCode string) (string, bool) {
-	return rawCode, false
+func (JsonSchemaDocEmitter) Finalize(codenode.Value) (string, bool) {
+	return "", false
 }
 
 // ReturnName — unused (the body always returns explicitly).
