@@ -272,34 +272,34 @@ sizes the formats stage too big for this PR, it moves whole to 5b1b (C31).
    params from the value with today's scan of the value's print (C26 fix included); the full Go suite runs with it.
    Any disagreement stops the build: it is either a missed value (fix the site) or a C26-shaped case (report to the
    coordinator). The hook stays in test code while raw values exist and goes in 5b1b.
-8. **A spelling left as text** (the "hole" 5a2 fears: text that spells `el0` with no leaf, so a tree walk says "not
+7. **A spelling left as text** (the "hole" 5a2 fears: text that spells `el0` with no leaf, so a tree walk says "not
    read"). Solution: a test-only spelling check, run by the tree check hook: in a converted family's tree, a node's
    own text (children masked, as the tree check already masks them) never spells a local value's name outside
    quoted strings; a bridge node may spell the values it lists. Rows per family; each family stage adds its rows
    (formats under a converted family included); 5b1b runs it on all. This is the guarantee 5a2 asked the 5b1 pieces
    for.
-9. **Speed.** One value per accessor built and one child entry per spelling, where today a string is concatenated.
+8. **Speed.** One value per accessor built and one child entry per spelling, where today a string is concatenated.
    Part 2 found child list appends are 31% of the tree's extra objects. Solution: measure with part 2's protocol
    (base = main, head = this part; `BenchmarkRender/all` allocs/op and B/op, `validate-ms/op`, benchstat over 10
    rounds) and write the numbers in the PR. If validate's allocations grow by more than part 2's node cost (+7%),
    ask the coordinator before merge (C31: the coordinator decides only past +7%). 5b1b does not re-measure; 5b2
    measures the gain.
-10. **The C26 fix may still be open.** Solution: this part starts after it merges and rebases on it; its tests run
+9. **The C26 fix may still be open.** Solution: this part starts after it merges and rebases on it; its tests run
     unchanged, and the twin check compares against the fixed scan.
-11. **Throw builders are 5b1b's.** The flat union decode throws (9 sites, one with the `#before:` marker) keep
+10. **Throw builders are 5b1b's.** The flat union decode throws (9 sites, one with the `#before:` marker) keep
     calling the string builders through the bridge node; 5b1b gives the builders value forms and converts these
     sites. The unwrap values themselves are built here (the decode writes them).
-12. **The clone primitive is 5b1b's.** The compact encode calls `safeChildCode` with a string; it passes the value's
+11. **The clone primitive is 5b1b's.** The compact encode calls `safeChildCode` with a string; it passes the value's
     print through the bridge until 5b1b converts the primitive and this call site.
-13. **The tuple index is shared** (format transform, keyed prepare and restore here; parse and clone restore in
+12. **The tuple index is shared** (format transform, keyed prepare and restore here; parse and clone restore in
     5b1b). Solution: the index helper's "from the end" form (`(v.length - n)`, reads the base) is built in stage 7,
     the first stage reaching it; the string form stays for parse and clone until 5b1b.
-14. **Formats spell the accessor about 260 times.** Solution: each format method takes the value and lists it as a
+13. **Formats spell the accessor about 260 times.** Solution: each format method takes the value and lists it as a
     child wherever it writes it today (with 5c1's node builder, a text piece split around a value child). The two
     unique items hooks take the value too; the unique key builder's own arrow parameters become local values
     (element kind, no binding the walker tracks). Readers outside the families (mock site check, scratch context,
     format tests) build an argument value `v`. Parse's call passes a raw value until 5b1b.
-15. **5d edits `formats`.** Never beside it; whichever lands second rebases; a 5d test calling a format method passes
+14. **5d edits `formats`.** Never beside it; whichever lands second rebases; a 5d test calling a format method passes
     an argument value.
 
 None other found. Checked: no marker API change (no paired `getRunTypeId` tests); no kind switch changes (visitor

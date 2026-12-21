@@ -18,7 +18,24 @@ type Node struct {
 	rare  *rareFacts
 	end   End
 	value Value
+	kind  Kind
+	// reached is Reached's mark, false outside it.
+	reached bool
 }
+
+// Kind is what a walk over the tree reads to know where a node leads.
+type Kind uint8
+
+const (
+	// KindText is a leaf mion wrote whole.
+	KindText Kind = iota
+	KindGlue
+	// KindDeclaration is a hoisted line; its one child is the value.
+	KindDeclaration
+	// KindReference is a leaf spelling a name its declaration introduces.
+	KindReference
+	kindCount
+)
 
 // glue is what a glued node prints: texts[i] before children[i], its last text after them.
 type glue struct {
@@ -57,6 +74,8 @@ type rareFacts struct {
 	guard string
 	// head is all the node prints before its closing `return true`.
 	head *Node
+	// declaration is the one a declaration node prints and a reference names.
+	declaration *Declaration
 }
 
 // FirstPrintHook stands in for a node's first print in tests (the tree check); nil in production.
@@ -132,7 +151,7 @@ func ReturnTrueBlock(head *Node) *Node {
 // Glue: children are all the nodes print prints; print captures only finished values, so copy a growing slice first.
 // Its facts stay the defaults: only tests build with it.
 func Glue(print func() string, children ...*Node) *Node {
-	return &Node{print: print, glue: &glue{children: children}}
+	return &Node{kind: KindGlue, print: print, glue: &glue{children: children}}
 }
 
 func (node *Node) End() End {
@@ -194,6 +213,9 @@ func (node *Node) printer() func() string {
 	if node.print != nil {
 		return node.print
 	}
+	if node.kind == KindDeclaration {
+		return node.rare.declaration.line
+	}
 	return node.join
 }
 
@@ -207,12 +229,20 @@ func (node *Node) join() string {
 	return out.String()
 }
 
-// Children are the nodes print glues, in print order.
+// Children are the nodes print glues, in print order; a reference does not print its declaration, so it lists none.
 func (node *Node) Children() []*Node {
-	if node == nil || node.glue == nil {
+	if node == nil {
 		return nil
 	}
-	return node.glue.children
+	switch node.kind {
+	case KindText, KindReference:
+		return nil
+	case KindGlue:
+		return node.glue.children
+	case KindDeclaration:
+		return node.rare.declaration.value[:]
+	}
+	panic("unreachable")
 }
 
 // Kept is the kept print, "" while unprinted; for the tree check only.
@@ -222,7 +252,7 @@ func (node *Node) Kept() string {
 
 // Reprint re-runs node's own print, each listed child replaying its kept print as a first print; for the tree check only.
 func Reprint(node *Node) string {
-	if node.glue == nil && node.print == nil {
+	if node.kind == KindText || node.kind == KindReference {
 		return node.text
 	}
 	type savedChild struct {
@@ -278,7 +308,7 @@ func (builder *Builder) Done() *Node {
 	if len(children) == 1 && texts[0] == "" && last == "" {
 		return children[0]
 	}
-	node := &Node{glue: &glue{texts: texts, children: children}}
+	node := &Node{kind: KindGlue, glue: &glue{texts: texts, children: children}}
 	if last != "" {
 		node.end = endOf(last)
 	} else {
@@ -292,5 +322,20 @@ func Wrap(before string, child *Node, after string) *Node {
 	builder.Text(before)
 	builder.Node(child)
 	builder.Text(after)
+	return builder.Done()
+}
+
+// Join lists the parts that are nodes, separator between them.
+func Join(parts []*Node, separator string) *Node {
+	var builder Builder
+	for _, part := range parts {
+		if part == nil {
+			continue
+		}
+		if len(builder.children) > 0 {
+			builder.Text(separator)
+		}
+		builder.Node(part)
+	}
 	return builder.Done()
 }
