@@ -458,8 +458,7 @@ type compiledFn struct {
 	// declarations are the hoisted lines inner reaches, in registration order.
 	declarations []*codenode.Node
 	isNoop       bool
-	// isUnsupported: a kind with no emit, so there is no function. The RunType is skipped, and the runtime cache
-	// miss falls through to createValidateFn's hasRunType-but-no-rt fallback.
+	// isUnsupported: a kind with no emit; the runtime cache miss falls through to createValidateFn's no-rt fallback.
 	isUnsupported bool
 }
 
@@ -510,7 +509,7 @@ var headReadHook func(walker *Walker, block *codenode.Node)
 // identityReadHook lets the tree check test each identity read against the print; nil in production.
 var identityReadHook func(walker *Walker, code *codenode.Node, accessor string)
 
-// resolveParsePaths fills the parse throw paths in the body and its context fns, which share its local names.
+// resolveParsePaths takes the body and its context fns together, as they share local names.
 // It works on text, so a piece it rewrites is a text leaf from here on.
 func (w *Walker) resolveParsePaths(body *codenode.Node, declarations []*codenode.Node) (*codenode.Node, []*codenode.Node) {
 	if !w.options.prefixesDepPath {
@@ -576,7 +575,6 @@ func (ClassSerializerRegEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenod
 	panic(noCircularGuard)
 }
 
-// circularGuard is the family's guard; its findCycle alias and skeleton const hoist into the factory closure.
 func (w *Walker) circularGuard() *codenode.Node {
 	ctx := w.getEmitContext(w.Vλl)
 	defer w.putEmitContext(ctx)

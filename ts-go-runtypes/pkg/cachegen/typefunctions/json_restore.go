@@ -250,8 +250,7 @@ func tupleDecodable(tuple wireTupleModel, v string) string {
 	return "Array.isArray(" + v + ")"
 }
 
-// throwTupleWireError hoists the tuple decode message once.
-// Not a parse error: the router's serialization error makes a client lacking fixed-length metadata resend.
+// throwTupleWireError is no parse error: a serialization error makes a client lacking fixed-length metadata resend.
 func (builder *codeBuilder) throwTupleWireError(refused string, ctx *EmitContext) {
 	builder.text("if (", refused, ") throw new Error(")
 	builder.node(ctx.hoistOnce("tupWireErr", "'[mion] Can not json decode tuple: not its fixed-length wire form'"))

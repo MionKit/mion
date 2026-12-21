@@ -47,11 +47,9 @@ func nodeTakesUnknownKeyCheck(rt *reflection.RunType, ctx *EmitContext, callSigC
 	return len(rtNames) > 0 || len(allNames) > 0
 }
 
-// strictObjectKeyAssertion returns the expression asserting the object at ctx.Vλl carries NO undeclared keys; whether a
-// check belongs here is emitsUnknownKeyCheck's call, and children splice their own.
-// It must go LAST in the object's `&&` chain, after the property checks. Then every declared prop is known present, so
-// the O(1) key count holds at any depth (else `{a,b,x}` passes for `{a,b,c}`), and the leading object guard
-// (or a union arm's) already ran. emitParentUnknownKeyErrors gates its key report on the same count.
+// strictObjectKeyAssertion must go LAST in the object's `&&` chain: the O(1) key count is sound only once every declared
+// prop is known present (else `{a,b,x}` passes for `{a,b,c}`), and the object guard must have run.
+// emitParentUnknownKeyErrors gates its key report on the same count.
 func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	scan := noUnknownKeyScan(rt, ctx)
 	if n, ok := countFastPathN(rt, ctx); ok {
@@ -60,8 +58,7 @@ func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) *codenod
 	return scan
 }
 
-// noUnknownKeyScan reads every key name; there is always one to compare with, since emitsUnknownKeyCheck rejects a
-// shape that declares none.
+// noUnknownKeyScan always has a name to compare with: emitsUnknownKeyCheck rejects a shape that declares none.
 func noUnknownKeyScan(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	return codenode.Wrap("!(", callCheckUnknownPropertiesForHas(rt, ctx, false), ")")
 }

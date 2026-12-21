@@ -38,10 +38,9 @@ func (declaration *Declaration) Node() *Node { return &declaration.node }
 // Name is the declared name, the first of a pair.
 func (declaration *Declaration) Name() string { return declaration.name.text }
 
-// Reference spells Name.
 func (declaration *Declaration) Reference() *Node { return &declaration.name }
 
-// Second spells the second name of a pair, else nil.
+// Second is nil for a const.
 func (declaration *Declaration) Second() *Node { return declaration.second }
 
 // Declaration is the one a declaration node prints or a reference names, else nil.
@@ -52,8 +51,8 @@ func (node *Node) Declaration() *Declaration {
 	return node.rare.declaration
 }
 
-// Reached keeps the declarations roots use, directly or from the value of a kept one, in their given order.
-// It panics on a use of a declaration not in declared: that line would be missing from the factory.
+// Reached keeps, in declared order, the declarations roots use, directly or through a kept one's value.
+// It panics on a use of one not in declared: that line would be missing from the factory.
 func Reached(declared []*Declaration, roots ...*Node) []*Declaration {
 	found := 0
 	for _, root := range roots {

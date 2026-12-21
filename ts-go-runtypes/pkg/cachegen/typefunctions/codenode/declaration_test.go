@@ -90,7 +90,7 @@ type kindRow struct {
 	reaches  int
 }
 
-// kindRows says what each kind prints, lists and reaches: a new kind fails the test until every walk and this table know it.
+// kindRows: a new kind fails the test until every walk and this table know it.
 var kindRows = map[Kind]kindRow{
 	KindText:        {build: func(*Declaration) *Node { return Text("x") }, text: "x"},
 	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1},

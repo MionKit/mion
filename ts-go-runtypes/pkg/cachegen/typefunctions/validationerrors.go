@@ -407,12 +407,10 @@ func (ValidationErrorsEmitter) Finalize(root codenode.Value) (*codenode.Node, bo
 	return nil, false
 }
 
-// callRTErr is the call that appends one error, with nothing around it.
 func callRTErr(ctx *EmitContext, expected string, extra string) *codenode.Node {
 	return rtErrStatement(ctx, "", expected, extra, "").Node
 }
 
-// checkOrErr is `if (!(check)) <error>`.
 func checkOrErr(ctx *EmitContext, check RTCode, expected string) RTCode {
 	var statement codeBuilder
 	statement.text("if (!(")
@@ -422,7 +420,6 @@ func checkOrErr(ctx *EmitContext, check RTCode, expected string) RTCode {
 	return statement.done(CodeS)
 }
 
-// errElse is `if (failed) {<error>} else {body}`, or `if (failed) <error>` for no body.
 func errElse(ctx *EmitContext, failed, expected string, body RTCode) RTCode {
 	if body.IsEmpty() {
 		return rtErrStatement(ctx, "if ("+failed+") ", expected, "", "")
@@ -436,9 +433,7 @@ func errElse(ctx *EmitContext, failed, expected string, body RTCode) RTCode {
 	return statement.done(CodeS)
 }
 
-// rtErrStatement glues before and after around the newRunTypeErr call that appends one RTValidationError entry to the `er` array.
-// Args: pth (runtime path), er (accumulator), expected (kindname literal), and the static access path when non-empty.
-// `extra` adds a trailing segment to the static path, for "unknown key" / "map key" markers that are not part of the runtime path.
+// rtErrStatement's extra is a trailing static path segment, for a marker ("map key") the runtime path does not hold.
 func rtErrStatement(ctx *EmitContext, before, expected, extra, after string) RTCode {
 	args := []string{ctx.ArgName("pλth"), ctx.ArgName("εrr"), quoteJS(expected)}
 	if path := ctx.AccessPathLiteral(extra); path != "" {

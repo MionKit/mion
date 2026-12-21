@@ -26,7 +26,7 @@ func (declared *declarations) get(name string) *codenode.Declaration {
 	return declared.byName[name]
 }
 
-// hoisted is the reference to the line declared under name, nil when there is none.
+// hoisted is nil when no line is declared under name.
 func (ctx *EmitContext) hoisted(name string) *codenode.Node {
 	if declaration := ctx.walker.declarations.get(name); declaration != nil {
 		return declaration.Reference()
@@ -34,7 +34,7 @@ func (ctx *EmitContext) hoisted(name string) *codenode.Node {
 	return nil
 }
 
-// hoist declares `const name = value` in the factory's prologue, run once per factory, and returns its reference.
+// hoist adds `const name = value` to the factory's prologue, run once per factory.
 func (ctx *EmitContext) hoist(name string, value *codenode.Node) *codenode.Node {
 	return ctx.walker.declarations.add(codenode.Const(name, value)).Reference()
 }

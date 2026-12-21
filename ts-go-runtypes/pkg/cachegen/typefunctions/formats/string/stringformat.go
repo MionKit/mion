@@ -73,9 +73,7 @@ func wantsJSONContent(params map[string]any) bool {
 	return mediaType == contentMediaTypeJSON
 }
 
-// stringConditions ANDs every validate boolean expression for a StringFormat param map applied to `vλl`.
-// Shared by the stringFormat emitter and the domain/email decomposition sub-checks, each part being validated as
-// a sub-format over its own variable.
+// stringConditions also checks each domain / email part, as a sub-format over its own variable.
 func stringConditions(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
 	// Checked against the statically knowable sibling bounds, whether or not a pattern is present.
 	validateSampleBounds(ctx, params)
@@ -116,14 +114,8 @@ func stringConditions(ctx formats.EmitContext, params map[string]any, vλl strin
 	return conditions.Done()
 }
 
-// addLengthConditions adds the JS boolean expressions for whichever of maxLength / minLength / length are set.
-// The bounds count CODE POINTS, which is JSON Schema's rule: '💩💩' is two code points with a `.length` of 4.
-// The count is bracketed by `.length` on both sides, never greater and never less than half, so a plain `.length`
-// decides everything outside the band [N, 2N] and only a value inside it pays for the exact count:
-//
-//	maxLength → `.length <= N` proves it fits, `.length > 2N` proves it doesn't
-//	minLength → `.length < N` proves it misses, `.length >= 2N` proves it doesn't
-//	length    → `.length` outside [N, 2N] can't count to exactly N
+// addLengthConditions counts CODE POINTS, JSON Schema's rule: '💩💩' is two, with a `.length` of 4.
+// The count is never above `.length` nor below half of it, so only a `.length` in [N, 2N] pays for the exact count.
 func addLengthConditions(conditions *codenode.List, params map[string]any, vλl string, ctx formats.EmitContext) {
 	codePointLength := func() *codenode.Node { return formats.PureFnAlias(ctx, purefnids.CodePointLength) }
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok {
@@ -189,10 +181,7 @@ func valuesSource(vals []string) string {
 	return "^(?:" + strings.Join(escaped, "|") + ")$"
 }
 
-// addLengthErrors adds the error statements for `isRegex` and whichever length bounds are set;
-// fmtName tags the emitted format error (stringFormat / domain / email / url …).
-// The failure conditions are the negation of addLengthConditions and keep the same `.length` short-circuit, so the
-// exact code-point count is asked for only to confirm a failure.
+// addLengthErrors negates addLengthConditions and keeps its `.length` short-circuit.
 func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr, expected, fmtName, errorTypeExpr string) {
 	if isRegex, _ := params["isRegex"].(bool); isRegex {
 		statements.Item("if (!", formats.PureFnAlias(ctx, purefnids.IsEcmaRegex), "("+vλl+")) "+
@@ -230,11 +219,8 @@ func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	return stringErrorStatements(ctx, params, vλl, pathExpr, errorsArr, formatName, "")
 }
 
-// stringErrorStatements joins the `if (fail) <push error>` statements for every active StringFormat param.
-// A length param tags the error `val` with the bound; pattern and the four char/value params tag it with the
-// resolved message.
-// fmtName lets the domain/email decomposition reuse this over its own variable and sub-params, and errorTypeExpr
-// (a JS expression, or "") lets it say WHICH PART of the value each error belongs to.
+// stringErrorStatements takes fmtName and errorTypeExpr (a JS expression, or "") so the domain / email split can
+// reuse it and say WHICH PART of the value each error belongs to.
 func stringErrorStatements(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr, fmtName, errorTypeExpr string) *codenode.Node {
 	statements := codenode.List{Separator: ";"}
 	if wantsJSONContent(params) {
@@ -242,7 +228,6 @@ func stringErrorStatements(ctx formats.EmitContext, params map[string]any, vλl,
 			formatErrWithType(pathExpr, errorsArr, fmtName, "contentMediaType", strconv.Quote(contentMediaTypeJSON), errorTypeExpr), nil, "")
 	}
 	addLengthErrors(&statements, ctx, params, vλl, pathExpr, errorsArr, "string", fmtName, errorTypeExpr)
-	// failure closes the test, then pushes the param's error.
 	failure := func(param, closing string) string {
 		return closing + formatErrWithType(pathExpr, errorsArr, fmtName, param, messageLiteral(params, param), errorTypeExpr)
 	}

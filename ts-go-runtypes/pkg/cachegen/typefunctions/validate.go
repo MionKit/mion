@@ -43,7 +43,6 @@ func (ValidateEmitter) EmitCircularGuard(findCycle, skeleton *codenode.Node) *co
 	return findCycleGuard("if(", findCycle, skeleton, ")return false;")
 }
 
-// findCycleGuard glues before and after around `<findCycle>(v,<skeleton>)`.
 func findCycleGuard(before string, findCycle, skeleton *codenode.Node, after string) *codenode.Node {
 	var guard codenode.Builder
 	guard.Text(before)
@@ -853,8 +852,7 @@ func iterableInnerTypes(rt *reflection.RunType, ctx *EmitContext) []*reflection.
 	return []*reflection.RunType{setItemType(rt, ctx)}
 }
 
-// emitTemplateLiteralValidate compiles the template literal type to an anchored regex from its text segments and
-// placeholder kinds, hoisted so it is built once per factory rather than per call.
+// emitTemplateLiteralValidate hoists the anchored regex, so it is built once per factory, not per call.
 func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	regex, ok := buildTemplateLiteralRegex(rt)
 	if !ok {
@@ -1227,8 +1225,7 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 	return body.done(CodeRB)
 }
 
-// EmitDependencyCall returns the call into a pre-rendered child RT entry and registers its `const <hash> = utl.getRT('<hash>')`
-// line, once per hash. A self-recursive call drops the `.fn` indirection and calls the inner function directly.
+// EmitDependencyCall drops the `.fn` indirection on a self-recursive call.
 func (ValidateEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.depValExpr(ctx.Vλl), "")
 }

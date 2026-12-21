@@ -316,23 +316,10 @@ func TestValidateModule_ArrayEmitBody(t *testing.T) {
 	}
 }
 
-// TestValidateModule_NestedArrayDependencyCall covers `string[][]` — the
-// first multi-level case in the suite. The outer array's body must
-// invoke the inner array's pre-compiled validator via the dependency-
-// call layer:
-//
-//   - The outer module's `rtDependencies` arg carries the inner
-//     hash (non-empty `[…]`).
-//   - The outer createRTFn closure has a `const <innerHash> =
-//     utl.getRT('<innerHash>')` line.
-//   - The outer body contains `<innerHash>.fn(v[i0])` at the element
-//     check position.
-//   - Both modules render (inner first, outer second — topo sort).
+// TestValidateModule_NestedArrayDependencyCall covers `string[][]`: the outer array calls the inner one's entry
+// through its hoisted `utl.getRT` line, and the inner one renders first.
 func TestValidateModule_NestedArrayDependencyCall(t *testing.T) {
-	// The inner array carries a NAME: under the default name rule named
-	// types stay external (dedupe-worthy), which is what keeps this test
-	// pinning the dependency-call + topo-order machinery. Unnamed arrays
-	// inline since the inlining flip (see the name-rule tests below).
+	// The inner array is NAMED: an unnamed one inlines, leaving no dependency call or order to pin.
 	inner := &reflection.RunType{
 		ID:       "inn",
 		Kind:     reflection.KindArray,
@@ -344,9 +331,7 @@ func TestValidateModule_NestedArrayDependencyCall(t *testing.T) {
 		Kind:  reflection.KindArray,
 		Child: &reflection.RunType{ID: "inn", Kind: reflection.KindArray, TypeName: "Tags", Child: &reflection.RunType{ID: "str", Kind: reflection.KindString}},
 	}
-	// Cache insertion order is parent-first (outer, inner). Renderer
-	// must reorder to inner-before-outer so the outer's closure can
-	// resolve `utl.getRT('inn')` against an already-registered entry.
+	// Listed outer first: the renderer must put inner first, so the outer closure's `utl.getRT('inn')` finds it.
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{outer, inner}}
 	out := renderToString(t, dump)
 

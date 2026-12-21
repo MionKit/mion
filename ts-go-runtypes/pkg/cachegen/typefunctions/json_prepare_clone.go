@@ -210,7 +210,6 @@ type safePropEmit struct {
 	dropUndefined bool
 }
 
-// ifPresent guards an optional prop's write; ownGuard goes first, before the value is read.
 func (builder *codeBuilder) ifPresent(prop safePropEmit) {
 	builder.text("if (")
 	if prop.ownGuard != "" {
@@ -1076,7 +1075,6 @@ func mergedPropDiscGuard(layout FlatLayout, mp FlatMergedProp, discAccessor stri
 	return strings.Join(checks, " || ")
 }
 
-// joinGuards ands two boolean guards; disc may be empty.
 func joinGuards(disc string, surviving *codenode.Node) *codenode.Node {
 	if disc == "" {
 		return surviving

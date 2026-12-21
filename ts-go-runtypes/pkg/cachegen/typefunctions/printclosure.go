@@ -14,11 +14,9 @@ type factory struct {
 	types ClosureTypes
 }
 
-// newFactory: the inner fn is a hoisted DECLARATION, not a returned named function expression. The hoisted lines may
-// hold context fns (Walker.createFnInContext) that self-call the inner fn on circular types, and a named
-// function expression binds its name only inside itself (ReferenceError at runtime).
-// `'use strict';` is NOT emitted per factory: it lives at module top (module.go's
-// validateFactoryPreambleLines) and propagates lexically, so a per-factory copy would inflate every entry.
+// newFactory declares the inner fn, not a returned named expression: hoisted context fns self-call it on circular
+// types, and an expression's name is bound only inside itself (ReferenceError).
+// No `'use strict'` per factory: a copy would inflate every entry.
 // key also names the inner fn, so stack traces show the cache key.
 func newFactory(key string, lines []*codenode.Node, inner *codenode.Node, types ClosureTypes) factory {
 	var body codenode.Builder
@@ -36,7 +34,6 @@ func (fn factory) declaration() *codenode.Node {
 }
 
 // slots prints the factory once; only the text outlives this call.
-// The code string is always plain JS; the factory keeps its TS annotations only in emitMode ts.
 func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string) {
 	root := fn.body
 	codeArg = "undefined"

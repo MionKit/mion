@@ -105,17 +105,10 @@ func classDeserializeExpr(rt *reflection.RunType, v RTCode) RTCode {
 	return wrapped(ClassHandlerRef(rt.ID)+".des(", v, ")", CodeE)
 }
 
-// classSerializerLookup returns the slot holding the custom serializer for typeID plus the inline refresh
-// statement. Both lookup literals come from the build, never from runtime `cls.name`, so the
-// pairing is minification-stable; same-name collisions degrade to exact-id-only in the registry (see
-// classSerializerRegistry.ts).
-//
-// The entry is cached in the CLOSURE and re-looked-up only when the registry epoch moves, so a hot loop
-// pays one int compare instead of a Map lookup, yet `registerClassSerializer` / `unregister` / `clear`
-// still take effect immediately (they bump `utl.csEpoch()`, so the next guard misses). Shapes:
-//
-//	closure:  let cs_<id>, cs_<id>_ep = -1
-//	per-call: if (cs_<id>_ep !== utl.csEpoch()) { cs_<id> = utl.getClassSerializer('<id>', '<className>'); cs_<id>_ep = utl.csEpoch(); }
+// classSerializerLookup returns the serializer's slot and the statement refreshing it when `utl.csEpoch()` moves:
+// a hot loop pays one int compare, and registering or unregistering still takes effect at once.
+// The lookup literals come from the build, never `cls.name`, so they survive minification; on a name collision
+// the registry matches by exact id only (classSerializerRegistry.ts).
 func classSerializerLookup(ctx *EmitContext, typeID string, className string) (slot, refresh *codenode.Node) {
 	return epochSlotLookup(ctx, "cs_", typeID, className)
 }
@@ -134,7 +127,6 @@ func epochSlotLookup(ctx *EmitContext, prefix, typeID, className string) (slot, 
 	return slot, lookup.Done()
 }
 
-// whenSerializes writes `if (<slot> && <slot>.serialize) `.
 func (builder *codeBuilder) whenSerializes(slot *codenode.Node) {
 	builder.text("if (")
 	builder.node(slot)

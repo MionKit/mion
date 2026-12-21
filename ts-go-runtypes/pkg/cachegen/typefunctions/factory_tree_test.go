@@ -12,7 +12,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// renderedFactory runs render and returns the factory tree it printed, with its key.
 func renderedFactory(t *testing.T, render func()) (key string, root *codenode.Node) {
 	t.Helper()
 	treeCheck := factoryTreeHook
@@ -31,7 +30,7 @@ func renderedFactory(t *testing.T, render func()) (key string, root *codenode.No
 	return key, root
 }
 
-// referencesIn is every hoisted name root's nodes use through a reference, each name once.
+// referencesIn is every hoisted name root's nodes use through a reference.
 func referencesIn(root *codenode.Node) []string {
 	var names []string
 	nodes, _ := walkTree(root)
@@ -108,8 +107,7 @@ func lifetimeWalker(dump protocol.Dump, familyKey, id string) *Walker {
 	return walker
 }
 
-// A factory reaches its inner fn and every hoisted line as the very nodes the walk built;
-// only a piece the parse path pass rewrote is a text leaf.
+// A factory reaches the very nodes the walk built; only a piece the parse path pass rewrote is a text leaf.
 func TestFactory_ReachesEveryPart(t *testing.T) {
 	for _, row := range []struct {
 		familyKey, id  string

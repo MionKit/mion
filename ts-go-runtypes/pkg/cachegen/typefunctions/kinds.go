@@ -91,9 +91,8 @@ func hasFlag(flags []string, target string) bool {
 // patternKeyFlag prefixes the flag of a synthetic index signature; the rest of the flag is the key regex source.
 const patternKeyFlag = "patternKey:"
 
-// patternPropMembers turns rt's patternProperties entries into synthetic index signatures the codecs walk
-// like any other dynamic-key member. The id derives from the parent's canonical id and the entry's position,
-// so the per-member hoisted lines (sibling-key sets, hoisted regexes) stay unique and stable.
+// patternPropMembers turns patternProperties entries into synthetic index signatures the codecs walk.
+// The id joins the parent's id and the position, so each member's hoisted lines stay unique and stable.
 func patternPropMembers(rt *reflection.RunType) []*reflection.RunType {
 	if rt == nil || len(rt.PatternProps) == 0 {
 		return nil
@@ -159,8 +158,7 @@ func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
 	return 2
 }
 
-// indexSignatureKeyGuard returns nil for a catch-all string signature; every codec's index-signature arm filters its
-// keys with it, so they filter alike.
+// indexSignatureKeyGuard is the one key filter of every codec's index-signature arm, nil for a catch-all string one.
 func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, keyVar string) *codenode.Node {
 	if regex, ok := indexSignatureKeyRegex(rt, ctx); ok {
 		return codenode.Wrap("", ctx.hoistRegex("reIdx", quoteJSDouble(regex)), ".test("+keyVar+")")

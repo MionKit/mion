@@ -154,24 +154,14 @@ func TestCrossFamilyDeps_ValidateSameFamilyOnly(t *testing.T) {
 	}
 }
 
-// TestCrossFamilyDeps_CaptureIsByteIdentical — capturing cross-family edges
-// must not perturb the emitted module bytes. Renders the conflict-prop union's
-// prepareForJson module and asserts the validator body (with the `val_big` /
-// `val_dat` dispatch) is present byte-for-byte; capture is a pure side-channel
-// on the walker, so the spliced `init(…)` output is unchanged.
+// TestCrossFamilyDeps_CaptureIsByteIdentical: capturing cross-family edges must not change the emitted module bytes.
 func TestCrossFamilyDeps_CaptureIsByteIdentical(t *testing.T) {
 	runTypes, _ := buildConflictPropUnionFixture()
 	dump := protocol.Dump{RunTypes: runTypes}
 
 	out := joinEntries(t, FamilyByKey("prepareForJsonMutate").Collect(dump, RenderOpts{EmitMode: "both"}, nil))
 
-	// The exact validator body the union root emits — unchanged by the
-	// cross-family capture. Sub-union dispatch over the conflicting `a` slot
-	// uses the candidate validate lookups; the first candidate's own
-	// prepareForJson (a same-family `pj_big.fn` dep, non-noop because its inner
-	// `n` field is a bigint) transforms the surviving value; both candidates write an object, so each is paired. Keys are the opaque
-	// per-family fnHashes (prepareForJson for the root + same-family child,
-	// validate for the discriminator lookups).
+	// Only the first candidate runs its own prepareForJson, as its `n` is a bigint; both are objects, so both are paired.
 	pjUni := operations.PlainHash("prepareForJsonMutate") + "_uni"
 	pjBig := operations.PlainHash("prepareForJsonMutate") + "_big"
 	itBig := valKey("big")
@@ -185,9 +175,7 @@ func TestCrossFamilyDeps_CaptureIsByteIdentical(t *testing.T) {
 		t.Errorf("expected the union validator body unchanged after capture:\nwant substring:\n%s\ngot module:\n%s", wantBody, out)
 	}
 
-	// The cross-family lookups appear in the closure prologue as getRT
-	// declarations exactly as before (the registration the
-	// capture piggy-backs on).
+	// The cross-family lookups stay in the closure prologue: the capture piggy-backs on their registration.
 	for _, want := range []string{"const " + itBig + " = utl.getRT('" + itBig + "')", "const " + itDat + " = utl.getRT('" + itDat + "')"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected getRT prologue %q in rendered module:\n%s", want, out)

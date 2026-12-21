@@ -15,7 +15,7 @@ import (
 // `[-1, merged]`; otherwise all are bare. A prop's candidates follow the same rule with `[subIdx, value]`.
 // Compact writes the merged object positionally.
 
-// flatUnionEncodeError hoists the canonical encode-error message once, shared by every union of the function.
+// flatUnionEncodeError is one hoisted message shared by every union of the function.
 func flatUnionEncodeError(ctx *EmitContext) *codenode.Node {
 	return ctx.hoistOnce("fuEncErr", "'[mion] Can not json encode union: item does not belong to the union'")
 }

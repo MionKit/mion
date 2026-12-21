@@ -117,7 +117,6 @@ func hoistOrInline(ctx formats.EmitContext, prefix string, init *codenode.Node) 
 	return init
 }
 
-// boundCompare builds `(Temporal.X.compare(v, <bound>) <op> 0)`.
 func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, vλl, bound, op string) *codenode.Node {
 	return codenode.Wrap("("+e.info.Builtin+".compare("+vλl+", ", e.temporalBoundExpr(ctx, bound), ") "+op+" 0)")
 }

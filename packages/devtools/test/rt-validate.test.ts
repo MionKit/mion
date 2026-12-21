@@ -63,10 +63,7 @@ getRunTypeId<string>();
       expect(tuple[1]).toBeUndefined(); // dep-less entry: no deps thunk, no self
       expect(tuple[3]).toBe(cacheKey);
       expect(tuple[4]).toBe('string');
-      // `code` carries the factory body (suitable for
-      // `new Function('utl', code)(rtUtils)` reconstruction), not just the
-      // inner validator body. The inner fn is a hoisted declaration + name
-      // return.
+      // `code` is the whole factory body, for `new Function('utl', code)(rtUtils)`, not just the inner validator body.
       expect(tuple[5]).toBe('function ' + cacheKey + "(v){return typeof v === 'string'}return " + cacheKey);
       expect(tuple[6]).toBeUndefined(); // isNoop false → hole (reads as not-noop)
       expect(tuple[7]).toBeUndefined(); // rtDependencies [] → hole (build-only metadata)
