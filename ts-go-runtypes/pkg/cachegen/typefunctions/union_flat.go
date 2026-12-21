@@ -101,7 +101,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 			return RTCode{Type: CodeNS}
 		}
 		var body codeBuilder
-		body.code(fullStopCode(trimmedCode(prepareRT)))
+		body.code(fullStopCode(prepareRT))
 		if layout.NeedsDiscriminator {
 			body.text(v + " = [" + strconv.Itoa(m.OriginalIndex) + ", " + v + "]")
 		}
@@ -206,7 +206,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}
-		return trimmedCode(jc), true
+		return jc, true
 	}
 	// With a usable discriminant, gate each arm by the discriminant value, stable across a round-trip,
 	// instead of re-validating the prop value.
@@ -233,7 +233,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 				guard = objectGuard(accessor, validateExpr)
 			}
 		}
-		body := trimmedCode(jc)
+		body := jc
 		if mp.NeedsDiscriminator {
 			body = wrapped("", fullStopCode(body), accessor+" = ["+strconv.Itoa(i)+", "+accessor+"]", CodeS)
 		}
@@ -330,11 +330,10 @@ func unionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 		if raw && !rebuildRaw {
 			continue
 		}
-		restoreRT := ctx.CompileChild(m.Ref, CodeS)
-		if restoreRT.Type == CodeNS {
+		code := ctx.CompileChild(m.Ref, CodeS)
+		if code.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		code := trimmedCode(restoreRT)
 		if raw {
 			// rjs: a raw member still rebuilds inside (dropping undeclared keys), picked by the encoder's guard since
 			// raw members may share a JSON kind; with nothing to rebuild it only shadows the merged object's rebuild.
@@ -389,7 +388,7 @@ func pairedUnionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objec
 		if restoreRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		arms = append(arms, pairedArm{index: m.OriginalIndex, body: fullStopCode(trimmedCode(restoreRT))})
+		arms = append(arms, pairedArm{index: m.OriginalIndex, body: fullStopCode(restoreRT)})
 	}
 	decVar := ctx.NextLocalVar("dec")
 	clauses := make([]RTCode, 0, len(arms))
@@ -433,7 +432,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor string, ctx
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}
-		return trimmedCode(jc), true
+		return jc, true
 	}
 	if mp.NeedsDiscriminator {
 		subDecVar := ""
@@ -448,7 +447,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor string, ctx
 			if subDecVar == "" {
 				subDecVar = ctx.NextLocalVar("sub")
 			}
-			tagged = append(tagged, wrapped("if ("+subDecVar+" === "+strconv.Itoa(i)+") {", fullStopCode(trimmedCode(jc)), "}", CodeS))
+			tagged = append(tagged, wrapped("if ("+subDecVar+" === "+strconv.Itoa(i)+") {", fullStopCode(jc), "}", CodeS))
 		}
 		var dispatch codeBuilder
 		dispatch.text("if (Array.isArray(" + accessor + ") && " + accessor + ".length === 2 && typeof " + accessor + "[0] === 'number') {" +
@@ -469,7 +468,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor string, ctx
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}
-		body := fullStopCode(trimmedCode(jc))
+		body := fullStopCode(jc)
 		switch {
 		case cand.Resolved == nil:
 		case !useDisc && cand.Arm.class == decodeRaw && mp.rawKindShared(i):

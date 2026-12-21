@@ -102,12 +102,11 @@ func restoreChildRead(childRef *reflection.RunType, accessor string, ctx *EmitCo
 	if childRT.Type == CodeNS {
 		return wireRead{}, false
 	}
-	code := trimmedCode(childRT)
-	if code.Src() == "" {
+	if childRT.IsEmpty() {
 		return identityRead(accessor), true
 	}
 	var prologue codeBuilder
-	prologue.letChild(tmpVar, accessor, code)
+	prologue.letChild(tmpVar, accessor, childRT)
 	return wireRead{prologue: prologue.nodes.Done(), value: textExpr(tmpVar)}, true
 }
 
@@ -247,8 +246,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
-	code := trimmedCode(childRT)
-	if code.Src() == "" {
+	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
 	arrVar := ctx.NextLocalVar("a")
@@ -256,7 +254,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 	var body codeBuilder
 	body.text("const " + arrVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);" +
 		"for (let " + idxVar + " = 0; " + idxVar + " < " + v + ".length; " + idxVar + "++) {")
-	body.letChild(elemVar, v+"["+idxVar+"]", code)
+	body.letChild(elemVar, v+"["+idxVar+"]", childRT)
 	body.text(arrVar + "[" + idxVar + "] = " + elemVar + ";}" + v + " = " + arrVar + ";")
 	return guardedCode("Array.isArray("+v+")", body.done(CodeS), CodeS)
 }
@@ -347,8 +345,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		code := trimmedCode(childRT)
-		restores := code.Src() != ""
+		restores := !childRT.IsEmpty()
 		if slot.Role == slotOptional || restores {
 			anyWork = true
 		}
@@ -357,7 +354,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			optional:  slot.Role == slotOptional,
 			rest:      slot.Role == slotRest,
 			marker:    slot.Absent,
-			childCode: code,
+			childCode: childRT,
 			restores:  restores,
 			localVar:  tmpVar,
 		})
@@ -570,7 +567,7 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, rVar
 		if !mp.Required {
 			restore.text("if (" + present + ") {")
 		}
-		if propCode.Src() == "" {
+		if propCode.IsEmpty() {
 			restore.text(dst + " = " + accessor + ";")
 		} else {
 			restore.letChild(tmpVar, accessor, propCode)

@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
@@ -153,16 +151,6 @@ func fullStop(child RTCode) string {
 		return ""
 	}
 	return ";"
-}
-
-// trimmedCode is strings.TrimSpace over a code result: the child stays listed unless the trim changes its print.
-func trimmedCode(child RTCode) RTCode {
-	printed := child.Src()
-	trimmed := strings.TrimSpace(printed)
-	if trimmed == printed {
-		return child
-	}
-	return RTCode{Node: textNode(trimmed), Type: child.Type}
 }
 
 func withEnd(child RTCode, end string) RTCode {

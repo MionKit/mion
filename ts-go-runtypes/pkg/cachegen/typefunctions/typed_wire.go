@@ -175,13 +175,12 @@ func emitTypedWireLooseFallbackCode(v string, ctx *EmitContext, emit func(tmp st
 	if rtCode.Type == CodeNS {
 		return wireRead{}, false
 	}
-	code := trimmedCode(rtCode)
-	if code.IsEmpty() {
+	if rtCode.IsEmpty() {
 		return identityRead(v), true
 	}
 	var prologue codeBuilder
 	prologue.text("let ", uVar, ctx.walker.tsAnn(": any"), " = ", v, ";")
-	prologue.code(fullStopCode(code))
+	prologue.code(fullStopCode(rtCode))
 	return wireRead{prologue: prologue.nodes.Done(), value: textExpr(uVar)}, true
 }
 
