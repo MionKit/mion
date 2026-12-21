@@ -564,7 +564,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 	return innerFnDecl, noop, false
 }
 
-// compiledTreeHook: the tree check's view of each walker or composite root before the drop; unprinted after an unsupported walk.
+// compiledTreeHook sees each walker or composite root before its drop; an unsupported walk's root is unprinted.
 var compiledTreeHook func(fnKey string, root *codenode.Node)
 
 // framePopHook lets the tree check see each frame result; nil in production.

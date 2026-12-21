@@ -81,7 +81,6 @@ var lifetimeRows = []lifetimeRow{
 	},
 }
 
-// classCardDump is `root`, a named class with one member.
 func classCardDump() protocol.Dump {
 	return protocol.Dump{RunTypes: []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
