@@ -44,14 +44,14 @@ still exit 2. Keep the stack trace for real tool bugs.
 ## Plan (approved 2026-12-21)
 
 - `output-compare.mjs`: `parseArgs`'s error (unknown flag, missing value, stray word) becomes a `CliError` with exit 2:
-  `output-compare: <reason>. Flags: --base <base>, --quick, ...`, the list built from the same options object.
+  `output-compare: <reason>. Flags: --base <ref>, --quick, ...`, the list read from the command's `miondevx` registry row.
 - `--jobs` with a bad number and an unknown `--variant` are user mistakes too: same usage line, no "TOOL ERROR".
 - Same pattern in `release/build-binaries.mjs`: an unknown argument threw a plain `Error` and its footer printed the
   whole stack, exit 1. Now `die(..., 2)` + the shared `reportCliError` footer: one line, exit 2.
 - Other `miondevx` commands checked: `test-skip` already turns the error into a usage line, `release e2e` uses
   `die`, the rest take no flags through `parseArgs`.
 - Tests: `output-compare-run.test.ts` (one line, exit 2, no stack, per mistake kind),
-  `release-binaries-contracts.test.ts` (unknown argument).
+  new `release-binaries-args.test.ts` (unknown argument).
 
 ## Size
 
