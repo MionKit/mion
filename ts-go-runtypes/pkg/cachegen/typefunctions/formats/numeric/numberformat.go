@@ -102,7 +102,6 @@ func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 		statements = append(statements, "if (!"+multipleOfCondition(vλl, value, multipleOfTolerance(params))+") "+errCall("multipleOf", formats.FormatNumber(value)))
 	}
 	return codenode.Text(strings.Join(statements, ";"))
-
 }
 
 // ValidateParams returns one message per violation, surfaced as CodeFMTInvalidParams.

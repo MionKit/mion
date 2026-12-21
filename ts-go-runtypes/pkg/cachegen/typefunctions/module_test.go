@@ -324,7 +324,7 @@ func TestValidateModule_ArrayEmitBody(t *testing.T) {
 //   - The outer module's `rtDependencies` arg carries the inner
 //     hash (non-empty `[…]`).
 //   - The outer createRTFn closure has a `const <innerHash> =
-//     utl.getRT('<innerHash>')` context-item line.
+//     utl.getRT('<innerHash>')` line.
 //   - The outer body contains `<innerHash>.fn(v[i0])` at the element
 //     check position.
 //   - Both modules render (inner first, outer second — topo sort).

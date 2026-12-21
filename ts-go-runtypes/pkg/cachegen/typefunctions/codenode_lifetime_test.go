@@ -154,8 +154,8 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
-		walkerDepth: 12,
-		graphDepth:  12,
+		walkerDepth: 15,
+		graphDepth:  15,
 	},
 	{
 		familyKeys: []string{"compactForJson"},
@@ -186,8 +186,8 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
-		walkerDepth: 13,
-		graphDepth:  13,
+		walkerDepth: 16,
+		graphDepth:  16,
 	},
 	{
 		familyKeys:  []string{"removeUnknownKeys", "removeUnknownKeysShared"},

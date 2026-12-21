@@ -1228,7 +1228,7 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 }
 
 // EmitDependencyCall returns the call into a pre-rendered child RT entry and registers its `const <hash> = utl.getRT('<hash>')`
-// context-item line, once per hash. A self-recursive call drops the `.fn` indirection and calls the inner function directly.
+// line, once per hash. A self-recursive call drops the `.fn` indirection and calls the inner function directly.
 func (ValidateEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.depValExpr(ctx.Vλl), "")
 }

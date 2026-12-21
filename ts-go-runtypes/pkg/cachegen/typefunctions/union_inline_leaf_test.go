@@ -75,7 +75,7 @@ func assertLeafUnionInlined(
 	}
 
 	// No inlined member may fall back to the cross-family cache reference:
-	// the `?.fn(` call, the getRT context-item prologue, and the
+	// the `?.fn(` call, the hoisted getRT line, and the
 	// CrossFamilyDeps edge all key on `val_<member>`.
 	for _, id := range inlinedIDs {
 		key := valKey(id)
