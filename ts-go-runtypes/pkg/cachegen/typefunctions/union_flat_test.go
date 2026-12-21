@@ -208,6 +208,31 @@ func TestRestoreFromJsonModule_PartialCollisionPairsEveryMember(t *testing.T) {
 	}
 }
 
+// TestRestoreFromJsonModule_PairedArmsKeepMemberText: every arm reads the pair's index local by name, and an object
+// member whose key is `%s` comes out as written.
+func TestRestoreFromJsonModule_PairedArmsKeepMemberText(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	prop := &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "%s", Child: makeRef("dat")}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop}}
+	members := []*reflection.RunType{makeRef("str"), makeRef("dat"), makeRef("obj")}
+	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: members, SafeUnionChildren: members}
+	dump := protocol.Dump{RunTypes: []*reflection.RunType{str, date, obj, union}}
+
+	restore := unionEntry(t, renderModule(t, dump, "restoreFromJsonMutate"), "restoreFromJsonMutate")
+	for _, want := range []string{
+		"const dec0 = v[0]; v = v[1];",
+		"if (-1 === dec0) {",
+		"else if (dec0 === 0) {}",
+		"else if (dec0 === 1) {v = typeof v === 'string' ? new Date(v) : v;}",
+		"v['%s'] = typeof v['%s'] === 'string' ? new Date(v['%s']) : v['%s']",
+	} {
+		if !strings.Contains(restore, want) {
+			t.Errorf("restore: want %q; got:\n%s", want, restore)
+		}
+	}
+}
+
 func TestClosesAtEnd(t *testing.T) {
 	for code, want := range map[string]bool{
 		"if (g) {a}":            true,
