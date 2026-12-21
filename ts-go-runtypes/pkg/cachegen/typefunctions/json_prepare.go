@@ -41,12 +41,8 @@ func (PrepareForJsonEmitter) ReturnName() string {
 // EmitVisitor: a non-noop atomic returns CodeE as `v = <expr>`, so the statement wrap really mutates v before `return v`.
 // Unsupported kinds emit CodeNS: the walker latches IsUnsupported and skips this entry's factory.
 func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	return ctx.codeForWalker(prepareForJsonVisitor(rt, ctx))
-}
-
-func prepareForJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	v := ctx.Vλl
 	switch rt.Kind {
@@ -56,58 +52,58 @@ func prepareForJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindObject, reflection.KindEnum:
 		// Finalize collapses these empty bodies to `return v` + the noop flag.
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 
 	case reflection.KindNever:
 		// Unsupported leaf — the walker latches, the renderer emits alwaysThrow keyed by json-prepare-never-root.
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindBigInt:
 		// Reassign so the mutated value is what gets returned.
-		return RTCode{Code: v + " = " + v + ".toString()", Type: CodeE}
+		return RTCode{Node: textNode(v + " = " + v + ".toString()"), Type: CodeE}
 
 	case reflection.KindSymbol:
 		// Unsupported — symbol identity does not survive a JSON round-trip
 		// (Symbol("x") !== Symbol("x")), so a description-only encoding is lossy by construction.
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindRegexp:
 		// Unsupported — a RegExp is a pattern the receiver would run, not data;
 		// it is dropped from the wire like a function (DataOnly strips it).
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindUndefined, reflection.KindVoid:
 		// The root parameter is never read again, so the root returns the `null` itself.
 		if ctx.IsRoot() {
-			return RTCode{Code: "null", Type: CodeE}
+			return RTCode{Node: textNode("null"), Type: CodeE}
 		}
-		return RTCode{Code: v + " = null", Type: CodeE}
+		return RTCode{Node: textNode(v + " = null"), Type: CodeE}
 
 	case reflection.KindClass:
 		// Date needs no transform (it has its own toJSON()); Map / Set materialise their iterable
 		// contents into an Array so JSON.stringify has a serializable form.
 		if reflection.IsTemporalSubKind(rt.SubKind) {
 			// Like Date: no-op — JSON.stringify invokes the type's toJSON().
-			return RTCode{Code: "", Type: CodeS}
+			return RTCode{Type: CodeS}
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return RTCode{Code: "", Type: CodeS}
+			return RTCode{Type: CodeS}
 		case reflection.SubKindUrl:
-			return RTCode{Code: "", Type: CodeS}
+			return RTCode{Type: CodeS}
 		case reflection.SubKindNone:
 			structural := emitObjectJsonPrepare(rt, ctx, v)
 			return wrapPrepareWithClassSerializer(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterablePrepareForJson(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindPromise:
 		// Unsupported: the value is not available synchronously, so there is nothing to write.
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindObjectLiteral:
 		return emitObjectJsonPrepare(rt, ctx, v)
@@ -127,7 +123,7 @@ func prepareForJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case reflection.KindFunction, reflection.KindMethod,
 		reflection.KindMethodSignature, reflection.KindCallSignature:
 		// Only a root, union-member or tuple-slot function gets here: the parent emit drops object / property ones.
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindUnion:
 		// Flat-union wire shape (union_flat.go): object members merge so encode skips the per-member validate walk;
@@ -136,11 +132,11 @@ func prepareForJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 	case reflection.KindIntersection:
 		// Defensive noop — intersections are pre-resolved by the checker (see jsonWireSupports).
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 
 	case reflection.KindTemplateLiteral:
 		// String-flavoured at runtime — noop.
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 
 	case reflection.KindLiteral:
 		// A literal defers to its underlying kind's transform; primitive literals are noops.
@@ -150,13 +146,13 @@ func prepareForJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		// The child's emit owns the per-element mutation (a bigint child returns
 		// `v[i0] = v[i0].toString()`); see emitElementLoop for the empty / CodeNS child rules.
 		if rt.Child == nil {
-			return RTCode{Code: "", Type: CodeS}
+			return RTCode{Type: CodeS}
 		}
 		return emitElementLoop(rt.Child, ctx, v, "0", v+".length")
 
 	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindInfer, reflection.KindRef:
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
 	panic("unreachable")
 }
@@ -169,12 +165,12 @@ func (PrepareForJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitConte
 func emitLiteralPrepareForJson(rt *reflection.RunType, v string) RTCode {
 	switch literalFlavour(rt) {
 	case litBigInt:
-		return RTCode{Code: v + " = " + v + ".toString()", Type: CodeE}
+		return RTCode{Node: textNode(v + " = " + v + ".toString()"), Type: CodeE}
 	case litSymbol:
 		// A rebuilt Symbol() is never the symbol the literal type names, so it is unsupported like the bare kind.
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
-	return RTCode{Code: "", Type: CodeS}
+	return RTCode{Type: CodeS}
 }
 
 // emitObjectJsonPrepare is the object walk on a copy when the object has an accessor.
@@ -191,7 +187,7 @@ func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v string) R
 func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bool) RTCode {
 	// A callable interface is DataOnly never: like a bare function, alwaysThrow at root and dropped at a property.
 	if isCallableValue(rt, ctx) {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
 	var parts []RTCode
 	var indexSigs []*reflection.RunType
@@ -272,39 +268,36 @@ func indexSignatureLeaks(signature *reflection.RunType, ctx *EmitContext) bool {
 
 func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	if strippedPropertyDrop(resolved, rt.Name, ctx) {
 		// A dropped value JSON.stringify would still write must be `delete`d; a name dropped as a symbol key or an
 		// unsafe name never reaches the output.
 		if !isStrippedPropertyName(rt.Name) && isStrippedUnionMember(resolved, ctx) && jsonStringifyLeaks(resolved, ctx.ResolveRef) {
-			return RTCode{Code: "delete " + propertyAccessor(v, rt.Name, rt.IsSafeName), Type: CodeS}
+			return RTCode{Node: textNode("delete " + propertyAccessor(v, rt.Name, rt.IsSafeName)), Type: CodeS}
 		}
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
 	// A property only holding `undefined` has no key on the wire (roleAbsent).
 	if wireShapeOf(resolved, ctx) == wireAbsent {
-		return RTCode{Code: "delete " + accessor, Type: CodeS}
+		return RTCode{Node: textNode("delete " + accessor), Type: CodeS}
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
 	if childRT.Type == CodeNS {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
-	if childRT.Code == "" {
-		return RTCode{Code: "", Type: CodeS}
+	if childRT.IsEmpty() {
+		return RTCode{Type: CodeS}
 	}
 	if rt.Optional {
-		return RTCode{
-			Code: "if (" + propertyPresenceTest(rt, v, accessor) + ") {" + childRT.Code + "}",
-			Type: CodeS,
-		}
+		return wrapped("if ("+propertyPresenceTest(rt, v, accessor)+") {", childRT, "}", CodeS)
 	}
 	return childRT
 }
@@ -341,7 +334,7 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 	}
 	ordered := orderIndexSignatures(live, ctx)
 	if len(ordered) == 0 {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	type mutateArm struct {
 		sig  *reflection.RunType
@@ -413,25 +406,20 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 // position. Not idempotent then: a second run nests the rest again.
 func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
-	var parts []string
+	var parts []RTCode
 	if tuple := wireTupleOf(rt, ctx); tuple.Fixed && tuple.RestIndex >= 0 {
-		parts = append(parts, foldTupleRest(v, tuple.RestIndex))
+		parts = append(parts, RTCode{Node: textNode(foldTupleRest(v, tuple.RestIndex)), Type: CodeS})
 	}
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
 		if childRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if childRT.Code != "" {
-			parts = append(parts, childRT.Code)
-		}
+		parts = append(parts, childRT)
 	}
-	if len(parts) == 0 {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	return RTCode{Code: joinStatements(parts...), Type: CodeS}
+	return joinStatementCodes(parts...)
 }
 
 // foldTupleRest moves the rest items of the flat value into one array at restIndex. A trailing rest past a short
@@ -445,10 +433,10 @@ func foldTupleRest(v string, restIndex int) string {
 // grows the array past the end with the absent marker, and a rest walks foldTupleRest's array.
 func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	if resolved := ctx.ResolveRef(rt.Child); resolved == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	// Function-typed tuple slots fall through to CompileChild and latch as unsupported: tuple slots
 	// are positional (no absorb), so dropping one silently would emit a lossy codec.
@@ -466,23 +454,23 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
 	if childRT.Type == CodeNS {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
-	if placeholder && childRT.Code != "" {
-		childRT.Code = "if (" + accessor + " !== null) {" + childRT.Code + "}"
+	if placeholder && !childRT.IsEmpty() {
+		childRT = wrapped("if ("+accessor+" !== null) {", childRT, "}", childRT.Type)
 	}
 	if slot.Role == slotOptional {
 		optionalCode := "if (" + accessor + " === undefined) {if (" + v + ".length > " + idxLit + ") " + accessor + " = " + slot.Absent + "}"
 		if slot.Reshaped {
 			optionalCode = "if (" + accessor + " === undefined) {" + accessor + " = " + slot.Absent + "}"
 		}
-		if childRT.Code == "" {
-			return RTCode{Code: optionalCode, Type: CodeS}
+		if childRT.IsEmpty() {
+			return RTCode{Node: textNode(optionalCode), Type: CodeS}
 		}
-		return RTCode{Code: optionalCode + " else {" + childRT.Code + "}", Type: CodeS}
+		return wrapped(optionalCode+" else {", childRT, "}", CodeS)
 	}
-	if childRT.Code == "" {
-		return RTCode{Code: "", Type: CodeS}
+	if childRT.IsEmpty() {
+		return RTCode{Type: CodeS}
 	}
 	return childRT
 }
@@ -607,7 +595,7 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	innerTypes := iterableInnerTypes(rt, ctx)
 
 	entryVar := ctx.NextLocalVar("e")
-	var childCodes []string
+	var childCodes []RTCode
 	for i, innerType := range innerTypes {
 		if innerType == nil {
 			continue
@@ -620,22 +608,20 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 		childRT := ctx.CompileChild(innerType, CodeS)
 		ctx.SetChildAccessor("")
 		if childRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if childRT.Code != "" {
-			childCodes = append(childCodes, childRT.Code)
+		if !childRT.IsEmpty() {
+			childCodes = append(childCodes, childRT)
 		}
 	}
 
 	if len(childCodes) == 0 {
-		return RTCode{Code: v + " = Array.from(" + v + ")", Type: CodeS}
+		return RTCode{Node: textNode(v + " = Array.from(" + v + ")"), Type: CodeS}
 	}
 
 	resVar := ctx.NextLocalVar("ml")
-	body := "const " + resVar + " = []; for (let " + entryVar + " of " + v + ") {" +
-		endStatement(joinStatements(childCodes...)) + resVar + ".push(" + entryVar + ")} " +
-		v + " = " + resVar
-	return RTCode{Code: body, Type: CodeS}
+	return wrapped("const "+resVar+" = []; for (let "+entryVar+" of "+v+") {", endStatementCode(joinStatementCodes(childCodes...)),
+		resVar+".push("+entryVar+")} "+v+" = "+resVar, CodeS)
 }
 
 // EmitDependencyCall wraps the call as `<vλl> = <childHash>.fn(<vλl>)`: the child rebinds its own
