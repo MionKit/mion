@@ -85,8 +85,8 @@ file covers many.
 3. **Noop body in `Finalize`.** validate: `""`, `true`, `return true` → noop `return true`. Validation errors:
    `TrimSpace(code) == ""` → `return er`. The JSON families, parse, unknown keys and format transform: `""` or
    `return v` → noop `return v`. JSON schema and class serializer registration: never noop.
-4. **Identity: the child came back as its own accessor.** The child primitive (`safeChildExpr`'s node form, 3f)
-   returns the accessor itself when the child adds nothing; unknown keys' `elementExpr` also returns it for a shared
+4. **Identity: the child came back as its own accessor.** The child primitive (`safeChildCode`, 3f)
+   returns the accessor itself when the child adds nothing; unknown keys' `elementCode` also returns it for a shared
    slot. Parents then compare the result with that accessor: about 20 sites (`expr == elemVar`, `expr != accessor`,
    `expr == read`, `prop.expr != prop.accessor`, `candExpr != accessor`, `expr == narrowed` in `safeMemberExpr`) in
    the clone encoder, unknown keys, JSON compact and the typed-wire builders (where 3e3 kept `expr == elVar` and
@@ -233,7 +233,7 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
   (empty is "no node"; no node prints whitespace only). JSON schema and class serializer registration stay never
   noop. The interface comment in `emitter.go` says what the shape means.
 - **Identity compares read the fact.** The child primitive returns an identity node of the accessor when the child
-  is empty; `elementExpr`'s shared slot does the same; `safeMemberExpr` turns an identity of `accessor!` into an
+  is empty; `elementCode`'s shared slot does the same; `safeMemberExpr` turns an identity of `accessor!` into an
   identity of `accessor`. Every `expr == accessor` / `!=` becomes "is identity" / "is not".
 - **Guards read the fact.** Producers of `if (<kind guard>) {…}` blocks use the guarded-block constructor. The decode
   union compares the member's lead guard (whole) with its kind guard text; `allGuarded` compares each part's lead
@@ -264,7 +264,7 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
 3. **Statement ends.** The join node forms and the walker read the end fact. The print at build time goes.
 4. **Constants and `Finalize`.** Constructors at validate's constant arms and the root wrap; `andSplice`, the inline
    leaf check and every `Finalize` read the shape.
-5. **Identity.** The primitive and `elementExpr` build identity nodes; every accessor compare reads the fact, the
+5. **Identity.** The primitive and `elementCode` build identity nodes; every accessor compare reads the fact, the
    `wireRead` flag included.
 6. **Guards and the rest strip.** Guarded-block constructor at every producer; the decode union and `allGuarded`
    read lead guards and list the member; the return-true block in validate and the tuple lists the head.
