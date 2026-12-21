@@ -105,8 +105,8 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		case reflection.SubKindUrl:
 			return textExpr(v + ".href")
 		case reflection.SubKindNone:
-			structural := emitObjectPrepareForJsonClone(rt, ctx, v)
-			return wrapSafeWithClassSerializer(rt, ctx, v, structural)
+			structural := objectPrepareForJsonCloneCode(rt, ctx, v)
+			return classSafeCloneCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterablePrepareForJsonClone(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
@@ -115,13 +115,13 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindObjectLiteral:
-		return emitObjectPrepareForJsonClone(rt, ctx, v)
+		return objectPrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
-		return emitIndexSignaturePrepareForJsonClone(rt, ctx, v)
+		return indexSignaturePrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindTuple:
-		return emitTuplePrepareForJsonClone(rt, ctx, v)
+		return tuplePrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindUnion:
 		return emitUnionPrepareForJsonClone(rt, ctx, v)
@@ -130,10 +130,10 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		return RTCode{Type: CodeS}
 
 	case reflection.KindLiteral:
-		return emitLiteralPrepareForJsonClone(rt, ctx, v)
+		return literalPrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindArray:
-		return emitArrayPrepareForJsonClone(rt, ctx, v)
+		return arrayPrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		// Only a property reached at root lands here, its parent object consumes it inline; the mutating sibling is a noop too.
@@ -150,11 +150,7 @@ func (PrepareForJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *Emit
 	return base
 }
 
-// emitLiteralPrepareForJsonClone encodes bigint and symbol literals; a primitive literal is a noop.
-func emitLiteralPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(literalPrepareForJsonCloneCode(rt, ctx, v))
-}
-
+// literalPrepareForJsonCloneCode encodes bigint and symbol literals; a primitive literal is a noop.
 func literalPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	switch literalFlavour(rt) {
 	case litBigInt:
@@ -192,12 +188,6 @@ func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	return childRT, true
 }
 
-// safeChildExpr prints safeChildCode, for the families still on text.
-func safeChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitContext) (string, bool) {
-	code, ok := safeChildCode(childRef, accessor, ctx)
-	return code.Src(), ok
-}
-
 // safeMemberCode adds `!` to an optional member's TS accessor: a hoisted ctx fn loses the caller's presence check.
 func safeMemberCode(childRef *reflection.RunType, accessor string, optional bool, ctx *EmitContext) (RTCode, bool) {
 	if !optional || ctx.walker == nil {
@@ -209,12 +199,6 @@ func safeMemberCode(childRef *reflection.RunType, accessor string, optional bool
 		return ctx.walker.textCode(accessor, CodeE), true
 	}
 	return code, ok
-}
-
-// safeMemberExpr prints safeMemberCode, for the families still on text.
-func safeMemberExpr(childRef *reflection.RunType, accessor string, optional bool, ctx *EmitContext) (string, bool) {
-	code, ok := safeMemberCode(childRef, accessor, optional, ctx)
-	return code.Src(), ok
 }
 
 // safePropEmit is one declared property's clone plus what its parent object needs to write it.
@@ -244,11 +228,7 @@ func (prop safePropEmit) presence() string {
 	return test
 }
 
-// emitObjectPrepareForJsonClone returns a new object of the declared keys only, with transformed leaves.
-func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(objectPrepareForJsonCloneCode(rt, ctx, v))
-}
-
+// objectPrepareForJsonCloneCode returns a new object of the declared keys only, with transformed leaves.
 func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	// A callable interface is DataOnly never: like a bare function, alwaysThrow at root and dropped at a property.
 	if isCallableValue(rt, ctx) {
@@ -613,7 +593,7 @@ func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {
 		reflection.KindNull, reflection.KindEnum, reflection.KindTemplateLiteral:
 		return true
 	case reflection.KindLiteral:
-		// A bigint / symbol literal carries a value transform (emitLiteralPrepareForJsonClone), so
+		// A bigint / symbol literal carries a value transform (literalPrepareForJsonCloneCode), so
 		// answering true here handed `(1n|2n)[]` straight to JSON.stringify, which throws.
 		return literalFlavour(rt) == litPrimitive
 	case reflection.KindArray:
@@ -658,12 +638,8 @@ func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// emitArrayPrepareForJsonClone shares the array by reference when its elements are extra-proof: JSON.stringify ignores
+// arrayPrepareForJsonCloneCode shares the array by reference when its elements are extra-proof: JSON.stringify ignores
 // an array's non-index properties.
-func emitArrayPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(arrayPrepareForJsonCloneCode(rt, ctx, v))
-}
-
 func arrayPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
@@ -686,12 +662,8 @@ func arrayPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 	return wrapped(v+".map(function("+elemVar+elemAnn+"){return ", elem, "})", CodeE)
 }
 
-// emitTuplePrepareForJsonClone emits a per-position tuple literal, a rest as a mapped tail spread. The fixedTuples wire
+// tuplePrepareForJsonCloneCode emits a per-position tuple literal, a rest as a mapped tail spread. The fixedTuples wire
 // emits it full length instead, the rest items as one array in the last slot.
-func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(tuplePrepareForJsonCloneCode(rt, ctx, v))
-}
-
 func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Type: CodeS}
@@ -830,11 +802,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	return wrapped(slice+".map(function("+elemVar+elemAnn+"){return ", elem, "})", CodeE), true
 }
 
-// emitIndexSignaturePrepareForJsonClone skips a symbol-keyed sig, as every rt fn does.
-func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(indexSignaturePrepareForJsonCloneCode(rt, ctx, v))
-}
-
+// indexSignaturePrepareForJsonCloneCode skips a symbol-keyed sig, as every rt fn does.
 func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
@@ -881,14 +849,10 @@ func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitCont
 // produces the same flat-union wire shape, so the result decodes through the flat
 // restoreFromJsonMutate, but every clause returns a NEW value and the input is never touched.
 func emitUnionPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
+	return unionPrepareForJsonCloneCode(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
 
-// emitUnionPrepareForJsonCloneLayout is the encode body over a caller-built layout.
-func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
-	return ctx.codeForWalker(unionPrepareForJsonCloneCode(rt, ctx, v, layout))
-}
-
+// unionPrepareForJsonCloneCode is the encode body over a caller-built layout.
 func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeS}

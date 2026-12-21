@@ -161,12 +161,7 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	return branch.done(CodeS)
 }
 
-// wrapSafeWithClassSerializer tries the registry's `serialize(v)` before the structural clone; anonymous classes skip it.
-func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
-	return ctx.codeForWalker(classSafeCloneCode(rt, ctx, v, structural))
-}
-
-// classSafeCloneCode is wrapSafeWithClassSerializer's node form.
+// classSafeCloneCode tries the registry's `serialize(v)` before the structural clone; anonymous classes skip it.
 func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
@@ -199,13 +194,8 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, stru
 	return wrap.done(CodeRB)
 }
 
-// wrapRestoreWithClassSerializer gates the structural restoreFromJsonMutate body (`rj`, rebinds `v`) on the registry.
+// classRestoreCode gates the structural restoreFromJsonMutate body (`rj`, rebinds `v`) on the registry.
 // A custom `serialize` owns the wire, maybe not the declared props, so its decode skips the structural recurse.
-func wrapRestoreWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
-	return ctx.codeForWalker(classRestoreCode(rt, ctx, v, structural))
-}
-
-// classRestoreCode is wrapRestoreWithClassSerializer's node form.
 func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural

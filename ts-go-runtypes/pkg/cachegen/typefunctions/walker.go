@@ -579,9 +579,6 @@ func (w *Walker) noteCtxFnBody(body RTCode) {
 	}
 }
 
-// textModeResultHook sees each text-mode dispatch result before the root's wrap prints it; tests fail on a leaked node.
-var textModeResultHook func(walker *Walker, result RTCode)
-
 // printResult drops the tree once printed, so only the text outlives Compile.
 func (w *Walker) printResult() {
 	if !w.IsUnsupported {
@@ -656,9 +653,6 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 		jc = RTCode{Code: "", Type: CodeNS}
 	} else {
 		jc = w.dispatch(rt, expectedCType)
-	}
-	if textModeResultHook != nil && !w.options.returnsNodes {
-		textModeResultHook(w, jc)
 	}
 	if jc.Type == CodeNS {
 		// First unsupported leaf wins: the renderer derives its per-family diag
@@ -759,7 +753,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 	case typed && w.options.typedWire == typedWireParse:
 		result = emitTypedWireParse(rt, emitCtx)
 	case typed && w.options.typedWire == typedWireRestore:
-		result = emitCtx.codeForWalker(typedWireRestoreVisitor(rt, emitCtx, emitCtx.Vλl))
+		result = typedWireRestoreVisitor(rt, emitCtx, emitCtx.Vλl)
 	default:
 		result = w.Emitter.EmitConstraints(rt, emitCtx, w.Emitter.EmitVisitor(rt, emitCtx, expectedCType))
 	}

@@ -47,7 +47,7 @@ one member value listed twice, and the printed text is the same.
   (`v = {...v, id: v.id}`), the inherited-name read (`requiredAnyRead`), presence tests, and the leaf probe context
   (5b1a already sets it through the setter).
 - **Compact families** (`json_compact.go`, `json_compact_restore.go`): wire slots by member name or position, the
-  compact entry loop; the encode calls the clone primitive (`safeChildExpr`, converted in 5b1c).
+  compact entry loop; the encode calls the clone primitive (`safeChildCode`, converted in 5b1c).
 - **Format transform** (`formattransform.go`): properties, array elements (`indexedElement`), tuple slots, the
   format's own transform method (`EmitFormatTransform(annotation, v, nil)`).
 - **Flat unions** (`union_flat.go`, `union_flat_compact.go`, `union_flat_layout.go`): merged properties, the
@@ -85,7 +85,7 @@ sizes this piece over `complex`, the formats stage moves whole to 5b1e.
 1. **Throw builders are 5b1d's.** The flat union decode throws (9 sites, one with the `#before:` marker) keep calling
    the string builders through the bridge node (5b1a); 5b1d gives the builders value forms and converts these sites.
    The unwrap values themselves are built here (the decode writes them).
-2. **The clone primitive is 5b1c's.** The compact encode calls `safeChildExpr` with a string; it passes the value's
+2. **The clone primitive is 5b1c's.** The compact encode calls `safeChildCode` with a string; it passes the value's
    print through the bridge until 5b1c converts the primitive and this call site.
 3. **The tuple index is shared** (format transform, keyed prepare and restore here; parse later; clone restore uses
    the model too). Solution: the index helper's "from the end" form (`(v.length - n)`, reads the base) is built here,

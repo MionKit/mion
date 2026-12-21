@@ -28,7 +28,7 @@ C15) was split in five by its planner (C25):
   shared loops, the class serializer wrappers, the rest of the accessor helpers, and the format interface (formats and
   the unique key builder take values).
 - **5b1c:** JSON clone prepare and restore, unknown keys (remove and errors): every `CtxFnParams` caller, the clone
-  composition primitive (`safeChildExpr`), the prepare clone family's local accessor strings, the index signature and
+  composition primitive (`safeChildCode`), the prepare clone family's local accessor strings, the index signature and
   tuple tail read helpers.
 - **5b1d:** parse and parse unions: the throw builders and the dependency call path wrapper take values (they print
   today's placeholder until 5b2); the `#before:` marker becomes the read-before-unwrap value.

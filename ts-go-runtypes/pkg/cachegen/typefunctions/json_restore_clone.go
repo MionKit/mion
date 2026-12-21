@@ -63,7 +63,7 @@ func (RestoreFromJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *Emit
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
-			return wrapRestoreWithClassSerializer(rt, ctx, v, emitObjectRestoreFromJsonClone(rt, ctx, v))
+			return classRestoreCode(rt, ctx, v, emitObjectRestoreFromJsonClone(rt, ctx, v))
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreClone(rt, ctx, v)
 		}
@@ -111,12 +111,6 @@ func restoreChildRead(childRef *reflection.RunType, accessor string, ctx *EmitCo
 	var prologue codeBuilder
 	prologue.letChild(tmpVar, accessor, code)
 	return wireRead{prologue: prologue.nodes.Done(), value: textExpr(tmpVar)}, true
-}
-
-// restoreChildToLocal prints restoreChildRead, for compact restore still on text.
-func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *EmitContext) (prologue string, expr string, ok bool) {
-	read, ok := restoreChildRead(childRef, accessor, ctx)
-	return read.prologue.Src(), read.value.Src(), ok
 }
 
 // canTypeRestoreObject reports whether r can be typed as T_<id> in a single-pass object literal plus optional writes.
@@ -241,7 +235,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 
 	restore.code(optWrites.done(CodeS))
 	restore.text(v + " = " + rVar + ";}")
-	return ctx.codeForWalker(restore.done(CodeS))
+	return restore.done(CodeS)
 }
 
 func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -267,7 +261,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		"for (let " + idxVar + " = 0; " + idxVar + " < " + v + ".length; " + idxVar + "++) {")
 	body.letChild(elemVar, v+"["+idxVar+"]", code)
 	body.text(arrVar + "[" + idxVar + "] = " + elemVar + ";}" + v + " = " + arrVar + ";}")
-	return ctx.codeForWalker(body.done(CodeS))
+	return body.done(CodeS)
 }
 
 func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -306,7 +300,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		body.text(",")
 		body.code(valRead.value)
 		body.text(");}" + "if (" + okVar + ") {" + v + " = " + mapVar + ";}}")
-		return ctx.codeForWalker(body.done(CodeS))
+		return body.done(CodeS)
 	}
 	itemExpr := v + "[" + indexVar + "]"
 	itemRead := wireRead{value: textExpr(itemExpr)}
@@ -318,7 +312,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		}
 	}
 	if itemRead.prologue == nil {
-		return ctx.codeForWalker(textStatements(v + " = Array.isArray(" + v + ") ? new Set(" + v + ") : " + v))
+		return textStatements(v + " = Array.isArray(" + v + ") ? new Set(" + v + ") : " + v)
 	}
 	setVar := ctx.NextLocalVar("s")
 	var body codeBuilder
@@ -326,7 +320,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		"const " + setVar + " = new Set();" +
 		"for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {")
 	body.writeRead(itemRead, setVar+".add(", nil, ");}"+v+" = "+setVar+";}", ctx)
-	return ctx.codeForWalker(body.done(CodeS))
+	return body.done(CodeS)
 }
 
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -443,7 +437,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		body.text("for (let " + iVar + " = " + strconv.Itoa(len(tuple.Slots)) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + outVar + ".push(" + v + "[" + iVar + "]);}")
 	}
 	body.text(v + " = " + outVar + ";}")
-	return ctx.codeForWalker(body.done(CodeS))
+	return body.done(CodeS)
 }
 
 // liveIndexSignatures filters out symbol-keyed and function-valued sigs: they emit no arm and admit no wire key.
@@ -515,7 +509,7 @@ func emitUnionRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
 
-// emitUnionRestoreFromJsonCloneLayout mirrors emitUnionPrepareForJsonCloneLayout; compact passes its layout.
+// emitUnionRestoreFromJsonCloneLayout mirrors unionPrepareForJsonCloneCode; compact passes its layout.
 // An index-signature member admits every key, so the object arm keeps unmatched keys.
 func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
@@ -529,7 +523,7 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 	if layout.hasIndexSignatureMember(ctx) {
 		objectArm = emitMergedPropsOpenRebuild
 	}
-	return ctx.codeForWalker(unionRestoreCode(ctx, v, layout, objectArm, true))
+	return unionRestoreCode(ctx, v, layout, objectArm, true)
 }
 
 // Omits mergedPropSurvivingGuard: it checks runtime types, so wire-encoded values like Date strings would be dropped.

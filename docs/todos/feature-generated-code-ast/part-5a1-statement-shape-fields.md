@@ -88,7 +88,7 @@ file covers many.
 4. **Identity: the child came back as its own accessor.** The child primitive (`safeChildCode`, 3f)
    returns the accessor itself when the child adds nothing; unknown keys' `elementCode` also returns it for a shared
    slot. Parents then compare the result with that accessor: about 20 sites (`expr == elemVar`, `expr != accessor`,
-   `expr == read`, `prop.expr != prop.accessor`, `candExpr != accessor`, `expr == narrowed` in `safeMemberExpr`) in
+   `expr == read`, `prop.expr != prop.accessor`, `candExpr != accessor`, `expr == narrowed` in `safeMemberCode`) in
    the clone encoder, unknown keys, JSON compact and the typed-wire builders (where 3e3 kept `expr == elVar` and
    `expr == accessor` as text compares on `wireRead`'s expression). Re-check: find the comparisons against the
    accessor passed to the primitive in each caller.
@@ -123,7 +123,7 @@ appends a line to a file named by an env var, map the copies in an overlay JSON,
 - **The rest strip always finds its suffix exactly.** 454 calls; the block always ends in `return true` with nothing
   after, so the `TrimRight` never changed the text.
 - **No non-empty child prints exactly its accessor.** About 13,100 primitive calls: every identity answer came from
-  the empty child. `safeMemberExpr`'s narrowed compare: 238 hits, all from an empty child.
+  the empty child. `safeMemberCode`'s narrowed compare: 238 hits, all from an empty child.
 - **`Finalize` noop shapes seen:** validate `return true` (31), validate bare `true` (12, hand-built test walkers
   whose root returned nothing, so the body is a lower frame's constant), validate empty (67). No body printed
   `return v` in any family (zero hits), but the check stays: the shape is reachable in principle (an identity result
@@ -192,7 +192,7 @@ appends a line to a file named by an env var, map the copies in an overlay JSON,
 - **`Finalize` reads the body after the tree is dropped.** Solution: the root's facts are a small value (empty,
   constant true, returns true, returns the input) taken before the drop; `Finalize` gets that value, not the text.
   The lifetime rule holds: no node outlives `Compile`.
-- **Wrapped or narrowed accessors.** `safeMemberExpr` calls the primitive with `accessor!` (the `!` a TS-only mark)
+- **Wrapped or narrowed accessors.** `safeMemberCode` calls the primitive with `accessor!` (the `!` a TS-only mark)
   and returns the plain accessor when the child came back as `accessor!`; unknown keys compares with the
   `!`-narrowed accessor; the clone wraps the expression in `[i, …]` before one compare. Solution: identity is a fact
   of the result node ("this is the accessor I was given"), so any wrap produces a non-identity node and every
@@ -233,7 +233,7 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
   (empty is "no node"; no node prints whitespace only). JSON schema and class serializer registration stay never
   noop. The interface comment in `emitter.go` says what the shape means.
 - **Identity compares read the fact.** The child primitive returns an identity node of the accessor when the child
-  is empty; `elementCode`'s shared slot does the same; `safeMemberExpr` turns an identity of `accessor!` into an
+  is empty; `elementCode`'s shared slot does the same; `safeMemberCode` turns an identity of `accessor!` into an
   identity of `accessor`. Every `expr == accessor` / `!=` becomes "is identity" / "is not".
 - **Guards read the fact.** Producers of `if (<kind guard>) {…}` blocks use the guarded-block constructor. The decode
   union compares the member's lead guard (whole) with its kind guard text; `allGuarded` compares each part's lead

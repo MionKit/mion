@@ -355,7 +355,7 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	}
 }
 
-// Mirrors wrapRestoreWithClassSerializer; custom serialize branch also validates.
+// Mirrors classRestoreCode; custom serialize branch also validates.
 func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural

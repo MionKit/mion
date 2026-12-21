@@ -265,7 +265,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		if resolved == nil {
 			return true
 		}
-		// The restore writes back a required any / unknown key JSON dropped (emitPropertyRestoreFromJson).
+		// The restore writes back a required any / unknown key JSON dropped (propertyRestoreFromJsonCode).
 		if mode == noopModeRestore && requiredAnyProp(rt, ctx) {
 			return false
 		}
@@ -636,7 +636,7 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 			return verdict
 		}
 	}
-	// A lone property node restores through emitPropertyRestoreFromJson, which writes back a required any key.
+	// A lone property node restores through propertyRestoreFromJsonCode, which writes back a required any key.
 	// Only at the root: a union member's props must not move its envelope decision.
 	result := !requiredAnyProp(rt, ctx) && newCompactFromJsonNoopWalk(ctx).check.Visit(rt)
 	if rt.ID != "" {

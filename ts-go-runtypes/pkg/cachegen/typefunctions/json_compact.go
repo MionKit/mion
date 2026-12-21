@@ -91,7 +91,7 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 			return textExpr(v + ".href")
 		case reflection.SubKindNone:
 			structural := emitObjectCompactForJson(rt, ctx, v)
-			return wrapSafeWithClassSerializer(rt, ctx, v, structural)
+			return classSafeCloneCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableCompactForJson(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
@@ -103,20 +103,20 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return emitObjectCompactForJson(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
-		return emitIndexSignaturePrepareForJsonClone(rt, ctx, v)
+		return indexSignaturePrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindTuple:
-		return emitTuplePrepareForJsonClone(rt, ctx, v)
+		return tuplePrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindUnion:
 		// Layout rules live in union_flat_compact.go; nested objects inside members go positional via CompileChild.
-		return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
+		return unionPrepareForJsonCloneCode(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindLiteral:
-		return emitLiteralPrepareForJsonClone(rt, ctx, v)
+		return literalPrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindArray:
-		return emitArrayPrepareForJsonClone(rt, ctx, v)
+		return arrayPrepareForJsonCloneCode(rt, ctx, v)
 	}
 	panic("unreachable")
 }
@@ -177,7 +177,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 
 	// Checked BEFORE slot collection so drop diagnostics are not emitted twice.
 	if wireCompactKeyed(rt, ctx) {
-		return emitObjectPrepareForJsonClone(rt, ctx, v)
+		return objectPrepareForJsonCloneCode(rt, ctx, v)
 	}
 
 	var array codeBuilder

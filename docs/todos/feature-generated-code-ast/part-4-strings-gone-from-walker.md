@@ -123,12 +123,11 @@ Re-check every item at the start; they change the deletion list, not the design.
   by several families converts with the first part whose walk reaches it: it gets a node-returning form, and the
   old string form stays as a one-line wrapper that prints the node, for callers in families not yet converted. Each
   later part moves its own call sites to the node form; no part edits a sibling family's call sites early. Known
-  ones: the statement join helpers (`joinStatements`, `endStatement`, from 3a); `safeChildExpr` and
-  the shared clone writers (3f); the class serializer helpers and the union restore helpers (3b); the typed-wire
-  builders' restore-side wrappers (3e3). Once every part 3 is in, each wrapper should have no caller left. This
-  part deletes every one (coordinator's decision, 2026-12-20). A wrapper that still has a caller means a family call
-  site still takes text: move it to the node form here (same output, the comparison tool proves it), then delete
-  the wrapper. Re-check: list each part 3 PR's wrappers (their plans and PR descriptions name them), then find
+  ones: the statement join helpers (`joinStatements`, `endStatement`, from 3a); the shared clone writers (3f); the
+  union restore helpers (3b); the typed-wire builders' restore-side wrappers (3e3). Once every part 3 is in, each
+  wrapper should have no caller left. This part deletes every one (coordinator's decision, 2026-12-20). A wrapper
+  that still has a caller means a family call site still takes text: move it to the node form here (same output,
+  the comparison tool proves it), then delete the wrapper. Re-check: list each part 3 PR's wrappers (their plans and PR descriptions name them), then find
   references of each.
 - **Not a shared-helper wrapper: the format interface's string methods.** 3h gave the structural formats node forms
   of the validate and validation errors checks, and their mandatory `Emitter` string methods became one-line
@@ -139,12 +138,9 @@ Re-check every item at the start; they change the deletion list, not the design.
   index loop and loose fallback (coordinator's decision, 2026-12-20); 3c2 and 3d moved onto them. While the restore
   side was still text its callbacks went through printing wrappers. Once both are in, no such wrap should remain;
   any that does goes here.
-- **Mode branches outside the walker.** No mode-following builder exists (coordinator's decision, 2026-12-20), with
-  one exception: 3b's "form for this walker" helper, which prints a node at the exit of a shared entry point a
-  text-mode family calls directly (`RestoreFromJsonEmitter{}.EmitVisitor` and the rj arms rjs and cjr call), and
-  its test-only leak guard that fails when a node reaches a text-mode walker. Both go here. The dependency path
-  wrapper and the node-aware child primitive build through the walker's `textCode`, which goes with the walker's
-  text mode. Re-check: find references of the option field; after this part there are none.
+- **Mode branches outside the walker.** No mode-following builder exists (coordinator's decision, 2026-12-20). The
+  dependency path wrapper and the node-aware child primitive build through the walker's `textCode`, which goes with
+  the walker's text mode. Re-check: find references of the option field; after this part there are none.
 - **New text-form literals.** Each part 3 removes its own; one left behind fails to compile once the field goes.
 - **New build-time `Src()` reads.** Kept as they are (phase A rule); this part only counts them for 5a.
 - **Tree and lifetime tests per family.** Each part 3 adds its own fixtures; this part adds the registry coverage
@@ -213,8 +209,7 @@ rule is untouched (no kind switch changes); no docs page describes the internal 
   always makes a text node (or is inlined into its callers); empty and not-supported results are
   `RTCode{Type: …}`.
 - **No printing wrapper.** Every shared helper has one form, the node form; the one-line string wrappers the part 3
-  PRs left for not-yet-converted callers are gone, and so are text-wrapping child callbacks, 3b's exit print helper
-  and its leak guard. The format interface's string methods are not shared-helper wrappers and stay (Context).
+  PRs left for not-yet-converted callers are gone, and so are text-wrapping child callbacks. The format interface's string methods are not shared-helper wrappers and stay (Context).
 - **The factory level stays text** (coordinator's decision, 2026-12-20): `WrapClosure`, the cfn override redirect,
   the typed delegate, the always-throw factory and `EmitDependencyCall`'s leaf string are unchanged by this part.
 - **Every emitter returns nodes**, the two leaf families included (3g's). "Raw text" here means a `Code` string in an
@@ -230,7 +225,7 @@ rule is untouched (no kind switch changes); no docs page describes the internal 
    Fold differences into this todo's Context.
 2. **Stragglers.** Any test emitter still returning `Code` returns a node (`lyingNoopEmitter`, the `wrapAsCtxFn`
    test inputs). The option is set on every family. Every call site of a printing wrapper moves to the node form;
-   then the wrappers, text-wrapping callbacks, 3b's exit print helper and its leak guard are deleted.
+   then the wrappers and text-wrapping callbacks are deleted.
 3. **One walker mode.** Delete the option and every branch on it, in the walker and in shared helpers. Every
    `Compile` builds and prints a tree, so the tree check runs on every walker the package tests build. The
    lifetime test gains the registry coverage row (Tests).
@@ -324,8 +319,7 @@ fuzz lanes run unchanged.
 ## Done when
 
 - `RTCode` has exactly `Type` and `Node`; `AsNode` and every reader fallback are gone; `IsEmpty` is a nil check.
-- No printing wrapper of a shared helper is left (each part 3 PR's list checked off), no text-wrapping callback, no
-  exit print helper and no text-mode leak guard.
+- No printing wrapper of a shared helper is left (each part 3 PR's list checked off) and no text-wrapping callback.
 - No family option, walker branch or shared helper branch chooses between text and nodes; no comment, test or doc
   outside `docs/done/` and `CHANGELOG.md` names the removed option or text mode.
 - Every registry family returns nodes, `jsonSchema` and `classSerializerReg` included (converted by 3g, confirmed

@@ -18,15 +18,7 @@ func TestMain(m *testing.M) {
 	compiledTreeHook = checkCompiledTree
 	framePopHook = recordPoppedFrame
 	ctxFnBodyHook = recordCtxFnBody
-	textModeResultHook = refuseLeakedNode
 	os.Exit(m.Run())
-}
-
-// refuseLeakedNode: a text-mode parent reads Code, so a node result there drops out as empty with no error.
-func refuseLeakedNode(walker *Walker, result RTCode) {
-	if result.Node != nil {
-		panic(fmt.Sprintf("leak check: %s: a node reached a text-mode walker: %q", walker.FnName, preview(result.Node.Src())))
-	}
 }
 
 // treeTrace: per node, the node mid-print at its first print; reset after every checked tree.
