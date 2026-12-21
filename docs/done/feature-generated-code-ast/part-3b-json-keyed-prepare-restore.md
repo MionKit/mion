@@ -63,8 +63,8 @@ the part 1 tool proves.
   `registryClassName` and the `cs_<id>` lookup context item), and emit mode `ts` (`tsAnn` spans, for example in
   `classRebuild`). No variant options.
 - Counted on main at 23ace61: 121 `RTCode{` literals and 43 reads of a child result's `.Code` across
-  `json_prepare.go`, `json_restore.go`, `json_shared.go`, `union_flat.go` and `class_serializer.go`. There are 24
-  `CompileChild` calls. Most literals are leaves (empty, CodeNS, a one-line text such as `v = v.toString()`).
+  `json_prepare.go`, `json_restore.go`, `json_shared.go`, `union_flat.go` and `class_serializer.go` (45 with the two in
+  `wrapSafeWithClassSerializer`, out of scope). There are 19 `CompileChild` calls. Most literals are leaves (empty, CodeNS, a one-line text such as `v = v.toString()`).
 
 ### Who else calls this code (the hard part)
 
@@ -136,7 +136,8 @@ Date, with no error.
     chosen by name; its switch moved to `restoreFromJsonVisitor`, which the exit prints), `emitPropertyRestoreFromJson`, `emitIndexSignatureRestoreFromJson`,
     `emitTupleMemberRestoreFromJson`, `emitLiteralRestoreFromJson`, `emitUnionRestore`,
     `wrapRestoreWithClassSerializer`. All return `RTCode` today. Each has a node form named `…Code`
-    (`propertyRestoreFromJsonCode`, `unionRestoreCode`, `classRestoreCode`, …) that 3b's code calls.
+    (`propertyRestoreFromJsonCode`, `unionRestoreCode`, `classRestoreCode`, …) that 3b's code calls; the index
+    signature exit prints `emitIndexSignaturesJsonMutate`, which rj's visitor calls directly.
   - Inside 3b's own code, calls use the node forms, so only the outer exit prints. Every builder inside is the plain
     node-mode builder: no mode-following builder.
   - Helpers whose signature changes get the usual printing wrapper by name (next blocker).
@@ -159,12 +160,14 @@ Date, with no error.
   - No call site in `json_restore_clone.go`, `json_compact_restore.go`, `typed_wire*.go` or `parse.go` changes.
 - **A node leaking into a text-mode walker fails silently** (Context, tiny example). Solution: a test-only check.
   It is a package hook (`textModeResultHook`), nil in production, set in the `typefunctions` `TestMain` next to the
-  tree check. The walker calls it in text mode on every result `compileNode` returns, and it fails on a result
-  holding a node. Every rjs, cjr, parse and typed-restore test in the package then guards the exits above. Seen
+  tree check. The walker calls it in text mode on every result `dispatch` returns, before the root's
+  `return` wrap prints it, and it fails on a result holding a node. Every rjs, cjr, parse and typed-restore test in the package then guards the exits above. Seen
   failing on purpose: with `emitUnionRestore`'s print dropped, an rjs index signature test fails (`leak check: …: a
   node reached a text-mode walker`). Part 4 deletes it with text mode.
-  - It only sees a node that passes through a text-mode frame. Dropping `emitPropertyRestoreFromJson`'s print
-    fails no test: cjr's object walk compiles its members itself, so no package test reaches cjr's property arm.
+  - cjr's object, index signature and tuple walks compile a member's child, never the member, so cjr's property,
+    index signature and tuple member arms are reached only as a walker root.
+    `TestCompactFromJson_MemberRootsReachRestoreExitsPrinted` roots a cjr walker at each; dropping any of the three
+    prints fails it. The hook reads the result before the root wrap for this reason: the wrap prints a leaked node.
   - The opposite risk is a converted walk handing a node child to a reader still on `.Code`, which reads `""`. It
     cannot be detected at runtime. The audit (Design, "Readers") plus the comparison tool cover it.
 - **The dependency path wrapper.** `wrapDepCallPath` returns a text `RTCode` in every mode. Part 2 left it to "the
@@ -217,7 +220,8 @@ Date, with no error.
 - **`typefunctions` moves daily.** Keep the PR short, rebase often, and run the full comparison on the final tip.
 
 Checked and not blocking: the disk cache, the entry graph and the JSON composite cache hold rendered text only; no
-marker API change; the visitor rule is untouched (both `EmitVisitor`s stay one switch; the node has no kind); no
+marker API change; the visitor rule is untouched (pj's `EmitVisitor` and rj's `restoreFromJsonVisitor` each stay one switch;
+the node has no kind); no
 docs page.
 
 ## Design
@@ -232,7 +236,7 @@ docs page.
   in text mode. It sits at the exits listed in Blockers, and nowhere inside 3b's own calls.
 - **Statement join and trim**: 3a's node forms in `codenode.go` (statement join, end the last statement, child plus
   full stop) and the trim step this part adds beside them (`trimmedCode`), plus `joinedCodes` (`strings.Join` over
-  code results, for the union encode's clauses). Their bytes equal `joinStatements` / `endStatement` / `addFullStop` /
+  code results, for the union encode and decode `else` chains). Their bytes equal `joinStatements` / `endStatement` / `addFullStop` /
   `strings.TrimSpace` on today's strings. Part 5a replaces the decisions with node fields.
 - **pj** returns nodes from every arm and helper that embeds a child:
   - object (`emitObjectJsonPrepare`: accessor copy then children) and the shared object walk;
@@ -260,7 +264,8 @@ docs page.
   take the structural as an `RTCode` in either form and glue it as a listed child. The scriptc helpers get node forms,
   and their old string signatures stay as printing wrappers for parse. `wrapSafeWithClassSerializer` (pjs, cpj) is
   untouched: it is 3c1 / 3d's.
-- **The walker**: `wrapDepCallPath` builds through `textCode`. No other walker change. The typed-wire frames stay
+- **The walker**: `wrapDepCallPath` builds through `textCode`. No other walker change besides the test-only text-mode
+  result hook. The typed-wire frames stay
   text; 3e3 converts them, 3c2 and 3d reuse them.
 - **Readers** (the audit the convention asks for). Every function on these lists reads child results only through
   `Src()` / `IsEmpty()` / `AsNode()` or a builder:
