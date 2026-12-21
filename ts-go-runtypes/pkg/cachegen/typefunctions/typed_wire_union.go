@@ -108,12 +108,12 @@ func requiredReadAccessor(v string, accessor string, prop *reflection.RunType, c
 }
 
 // bindUnionWire names a non-identifier wire once: TS narrows `x[0] === n` only on a stable reference.
-func bindUnionWire(v string, ctx *EmitContext, body *strings.Builder) string {
+func bindUnionWire(v string, ctx *EmitContext, body *codeBuilder) string {
 	if isSimpleIdentifier(v) {
 		return v
 	}
 	bound := ctx.NextLocalVar("uw")
-	body.WriteString("const " + bound + " = " + v + ";")
+	body.text("const " + bound + " = " + v + ";")
 	return bound
 }
 
@@ -124,9 +124,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 	resVar := ctx.NextLocalVar("ur")
 	label := ctx.NextLocalVar("ul")
 	body.text("let " + resVar + ctx.walker.tsAnn(": "+TypeRef(rt.ID)) + ";")
-	var wireBind strings.Builder
-	wire := bindUnionWire(v, ctx, &wireBind)
-	body.text(wireBind.String())
+	wire := bindUnionWire(v, ctx, &body)
 	body.text(label + ": {")
 	objectArms := func(obj string) (RTCode, bool) {
 		return withMergedView(ctx, obj, func() (RTCode, bool) {
@@ -227,9 +225,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 		return RTCode{Type: CodeS}
 	}
 	var body codeBuilder
-	var wireBind strings.Builder
-	wire := bindUnionWire(v, ctx, &wireBind)
-	body.text(wireBind.String())
+	wire := bindUnionWire(v, ctx, &body)
 	if layout.NeedsDiscriminator {
 		body.text("if (!Array.isArray(" + wire + ")) " + throwInvalidAt("union", wire))
 		idxVar := ctx.NextLocalVar("idx")
