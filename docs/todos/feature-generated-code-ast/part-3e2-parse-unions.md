@@ -108,6 +108,20 @@ in), 12 `RTCode{…}` literals.
 - No test reads a parse union result's `.Code` (re-check: search the package tests for `.Code` reads; the hits are
   diagnostics, typed restore and walker tests).
 
+### Todo check (89007a1..6b7bacf)
+
+3e1 (#878) landed as described above: node mode is on for parse, the member producers return nodes, the 10 member
+reads in the union files are on `Src()` / `IsEmpty()`, and the loose fallback reads `Src()`. What differs:
+
+- `parse_union_group.go` also prints the format check with `Src()` inside `emitPostConstraintPredicate` (3e1 prints
+  it in place). It is a leaf predicate, not a member read: it stays text, part 5a's (coordinator, 2026-12-21).
+- The member pastes match 3e1's `letChild` step ("let el = src;" plus 3a's full stop node form), so every paste
+  goes through it; no new helper.
+- 8 not-supported literals, not 12, carry text: `RTCode{Code: "", Type: CodeNS}` (7 in the union file, 1 in
+  `emitParseBase`). The text results are the 3 shape returns.
+- A union frame is lost in the lost-frame check today: a text result is a fresh text node at each `AsNode()`, so
+  the frame the walker records is never the one the parent glues.
+
 ### Decisions that bind this part
 
 From the umbrella and part 2: a node keeps its children, never a child's text pasted in; every decision and side
