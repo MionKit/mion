@@ -160,6 +160,7 @@ Coordinator decisions:
 - C32. Part 7 is 5 PRs (7a, 7h, 7d1, 7d2, 7f) and part 8 is two (8a, 8b), by the balance rule. Part 6 adds three type kinds in its stage 1: number literal, constructor type, object type with named optional members. The `h/` class handler module takes its types from the type model and keeps its code lines as a text template, as type modules are printed. 8b picks, by benchmark, between rendering both modes without kept text and keeping only the TS render; a large regression goes to the owner before merge, no fixed threshold.
 - C34. 5d's `typeof` walk may differ from the old word scan in three accepted cases, each pinned by a test row: a string literal type holding `...` ships its printed type (was `any`), a property name with no ASCII letter (`{é: 1}`) ships `any` (was the printed type), a type past the node builder's 1,000,000-character elision ships `any`. 5d's PR names them with the output comparison result.
 - C35. Overrides C24's method: 5d's published signature is written when the signature is read (`TypedPureFn.PublicSig`, each type through its public entry's alias), not renamed by parsing mion's own text back. C24's accepted change stands: a string literal spelling an alias keeps its text.
+- C36. 3d (2026-12-21): with no family left building text, 3d deletes the walker's text-mode exit print (C2, C16) and the test leak guard beside it, not part 4. A printing wrapper with no caller left goes with its node form taking the plain name, no alias.
 
 ### Findings: the cleanup that changes user strings (part 0)
 

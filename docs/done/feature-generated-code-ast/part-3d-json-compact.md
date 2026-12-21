@@ -16,8 +16,9 @@ compact-only code builds nodes and the family option goes on for the two compact
 because nearly all of compact's code is shared with 3b, 3f, 3c1, 3e3 and 3c2 and lands after them (Blockers). Run
 before them, it would carry their shared helpers too and be bigger than `complex`.
 
-Shipped `medium` (29 files, +374 / -331): beyond the plan, it deleted the text-mode exit helper and the leak check
-with their last callers, and fixed one shared union arm that printed its prologue at build time.
+Shipped `medium` (32 files, +400 / -387): beyond the plan, it deleted the text-mode exit helper, the leak check and
+the string statement joins with their last callers, and fixed two shared encode arms (the flat union prologue, the
+mutate accessor copy) that printed a node to text at build time.
 
 ## Status
 
@@ -168,8 +169,7 @@ No owner decision names this part beyond the umbrella and the build order (2026-
   wrapper then has no caller left, it goes in this PR (a removed thing leaves no trace); otherwise it stays for
   part 4. Shipped: every wrapper compact called had no other caller, so all went here, each doc comment moved onto
   its node form, which took the plain name. With no family left building text, the walker's text-mode exit helper
-  (`codeForWalker`) and the test leak check guarding it went too (coordinator's decision, 2026-12-21; gopls showed
-  no caller left). The restore visitor merged into its emitter's `EmitVisitor`.
+  (`codeForWalker`) and the test leak check guarding it went too (umbrella C36; gopls showed no caller left). The restore visitor merged into its emitter's `EmitVisitor`.
 - **Text reads kept in phase A.** Each prints the child at build time (kept, so the subtree prints once) and decides
   there, as part 2 did:
   - the Map / Set encode shortcut: "every inner expression equals its accessor" compares each entry's printed
@@ -184,8 +184,9 @@ No owner decision names this part beyond the umbrella and the build order (2026-
   print that reads moved state; the comparison tool catches a reordered name.
 - **The decode rebuild writes three streams.** Required prologues, required entries and optional writes interleave
   per slot but print as three blocks. Solution: one builder per stream with children (prologues, optional writes),
-  the entries as plain text (each is the slot's temporary or accessor, never a child), glued in order by an outer
-  builder that lists each inner node. An empty stream is no node and adds nothing, as today's empty builder.
+  the entries one `key:<value>` node per slot joined by `,` (the value is the slot read's own node), glued in order
+  by an outer builder that lists each inner node. An empty stream is no node and adds nothing, as today's empty
+  builder.
 - **Empty versus noop.** An identity child makes the slot's expression the accessor itself, as today; decide it with
   `IsEmpty`, never by printing and comparing with `""`.
 
@@ -240,11 +241,13 @@ code; no docs page shows the emitted text.
   call and one whose child hoists into a context function. Variants: plain, typed walker (emit mode `ts`, type spans
   written), `fixedTuples`, and `typedInput` on the decode. Each shape asserts a minimum depth so an empty watch cannot
   pass.
-- **Depth test** (`TestCompactNodes_ListTheirChildren`, as 3c2's): the lost-frame check on for both compact
-  families, a shape per arm with a minimum depth, and the glued-node check. It found the flat union encode arm
-  (shared with the clone encoder) printing its class lookup prologue to text at build time; the prologue is now a
-  node in the tree, its own commit, with a clone row in the same test. Scriptc stays out: a class with its own
-  serializer drops its structural body on purpose (10 frames over the lifetime fixture, none elsewhere).
+- **Depth test**: 3c2's restore clone depth test became one table (`TestJsonCloneNodes_ListTheirChildren`) with
+  the compact rows added: the lost-frame check on for both compact families, a shape per arm with a minimum depth,
+  and the glued-node check. It found two shared encode arms printing a node to text at build time: the flat union
+  class lookup prologue (clone, compact and mutate) and the mutate object's accessor copy. Each is now a node in the
+  tree, its own commit, with a clone and a mutate union row in the same test. That left the string statement joins
+  with no caller, so they went too. Scriptc stays out: a class with its own serializer drops its structural body
+  on purpose (10 frames over the lifetime fixture, none elsewhere).
 - **Output pins** (Go, `typefunctions`): the two lines in Problem, exact, for `cj` and `cjr`; the same type with
   the Map inlined so it hoists into a context function; an optional and a guarded slot. They pin the silent drop
   found while planning with literal expected text, so they still hold after part 4.
