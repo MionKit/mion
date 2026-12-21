@@ -1153,16 +1153,6 @@ func missingFullStop(code string) string {
 	return ";"
 }
 
-// endStatement, unlike fullStopCode, also adds `;` after `}`.
-func endStatement(code string) string {
-	return endStatementCode(RTCode{Node: textNode(code)}).Src()
-}
-
-// joinStatements skips empty parts and never writes `;;`.
-func joinStatements(parts ...string) string {
-	return joinStatementCodes(textCodes(parts)...).Src()
-}
-
 // Hoists a block to a closure created once per factory instead of a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body string, codeType CodeType, params, args []string) string {
