@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -15,6 +16,9 @@ emitter and the restore half of the typed-wire files (about 900 lines read, part
 abstraction: it reuses part 2's builder, 3b's exit print and leak check, 3e3's prologue-plus-expression value and the
 node-aware child primitive. It sits at the top of `complex` because one family option switches both walks at once and
 several of its helpers stay shared with a family still on text (compact restore) until 3d.
+
+Final: `complex`, as planned. Both walks converted in one PR, eleven caller-less string forms deleted, four small
+helpers, a lifetime row, a depth test and an output pin added.
 
 ## Status
 
@@ -56,6 +60,35 @@ Four commits since the plan, all closing 3e3 (#880). Same scope, size and decisi
   here, not in 3d.
 - The lost-frame check: with rj added, the scriptc class with its own serializer drops its structural body, and rjs
   shares that class wrap. So rjs is tried in it locally and the exact drops are named.
+
+## What shipped
+
+Built as designed. Outcomes the design left open:
+
+- **Lost-frame check**: rjs stays out of `lostFrameFamilies`, beside prepareForJsonClone. A local run with rjs added
+  over the whole Go test tree (1682 rjs compiles, 11630 frames) found one drop: under scriptc, a class with its own
+  serializer compiles its structural restore, then returns `__rtcs_acc.des(p6)` (4 frames, lifetime row's scriptc
+  root). The other expected drops (scriptc root text join, a trim that changes text, the index loop's unwritten
+  catch-all) did not show up. The depth test adds rjs for its own shapes, which hold no such class.
+- **Typed array, Map and Set** list the slot value's node (`writeRead`), not text: a hoisted call is a walker frame,
+  as in Options rejected.
+- **New helpers**: `textBlock` (a return block mion wrote whole), `safeChildRead` (the restore callback for the
+  shared typed builders), `arrayRestoreBlock` (the tuple and compact `if (Array.isArray(v)) {…return …;}` shell),
+  `restoreArmReturnCode`.
+- **Deleted**: 3e3's `emitTypedWireTupleBuild`, `emitTypedWireIndexLoop`, `emitTypedWireLooseFallback`,
+  `typedClassResult`, `textWireChild`, `emitTypedCompactObjectBuild`; 3b's `emitUnionRestore`, `unionObjectArm`,
+  `emitMergedPropRestore`; `restoreArmReturn`, `addFullStop`. Other todos now name the node forms.
+- **Kept**: `restoreChildToLocal` as a printing wrapper and the exit prints, for cjr (3d); `safeChildExpr`, for cj
+  (3d); `brandValue`, for part 4; `classDeserializeExpr`, called by parse.
+- **Lifetime row**: its dump is the clone dump plus an optional `toString` slot, without the bare index signature
+  member (no typed restore reads one, so the root went unsupported). A variant's new `ctxWants` are looked for in the
+  context items: the typed walks hoist their children there.
+- **Depth test**: `{arr: {date?: Date, big}[]}` and the full root on the plain walk, the registry class through the
+  loose fallback, a discriminated object union on scriptc typed input. A typed `{arr: …[]}` was dropped: its
+  children hoist into context functions, so its tree is 3 deep and proves nothing.
+- **Seen failing on purpose**: the plain pin with a `.Code` read in `restoreChildRead`; the typed pin with
+  `safeChildCode`'s empty test on `.Code`; the leak check without the array restore's exit print; the depth test
+  with `restoreArmReturnCode` pasting the member's text.
 
 ## Problem
 
