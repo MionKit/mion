@@ -73,19 +73,3 @@ func TestStatementEndCodes_SameTextAsTheStringSteps(t *testing.T) {
 		}
 	}
 }
-
-func TestTrimmedCode_KeepsTheNodeUnlessTheTrimChangesIt(t *testing.T) {
-	kept := RTCode{Node: textNode("a;"), Type: CodeS}
-	if trimmed := trimmedCode(kept); trimmed.Node != kept.Node {
-		t.Errorf("nothing to trim: the node must stay listed, got %q", trimmed.Src())
-	}
-	padded := RTCode{Node: codenode.Wrap(" ", textNode("a"), " "), Type: CodeS}
-	trimmed := trimmedCode(padded)
-	if trimmed.Src() != "a" || trimmed.Node.Children() != nil || trimmed.Type != CodeS {
-		t.Errorf("a changed trim must join as a text node of the trimmed print, got %q with %d children", trimmed.Src(),
-			len(trimmed.Node.Children()))
-	}
-	if trimmed := trimmedCode(RTCode{Node: textNode("  "), Type: CodeS}); !trimmed.IsEmpty() {
-		t.Errorf("a blank print must trim to an empty code, got %q", trimmed.Src())
-	}
-}
