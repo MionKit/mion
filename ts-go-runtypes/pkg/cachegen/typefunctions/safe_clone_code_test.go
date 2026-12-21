@@ -231,10 +231,6 @@ func TestSafeChildCode_NodeFormPrintsTheStringForm(t *testing.T) {
 	if code, _, ok, _ := safeChildCodeIn(t, emitter, "objUnion"); ok || code.Type != CodeNS || !code.IsEmpty() {
 		t.Fatalf("unsupported child: ok %v, %s %q", ok, code.Type, code.Src())
 	}
-	// A text-mode family gets text back, never a node.
-	if code, _, _, _ := safeChildCodeIn(t, FamilyByKey("compactFromJson").Emitter, "dat"); code.Node != nil || code.Code == "" {
-		t.Fatalf("text-mode child: node %v, code %q", code.Node, code.Code)
-	}
 }
 
 func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
@@ -273,15 +269,14 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 	}
 }
 
-// The registry branch glues the structural clone as a listed child; a text-mode walker gets the same text as Code.
-func TestWrapSafeWithClassSerializer_NodeAndTextWalkers(t *testing.T) {
+// The registry branch glues the structural clone as a listed child.
+func TestWrapSafeWithClassSerializer_ListsTheStructuralClone(t *testing.T) {
 	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
 	lookup := "if (cs_acc_ep !== utl.csEpoch()) { cs_acc = utl.getClassSerializer('acc', 'Acc'); cs_acc_ep = utl.csEpoch(); };" +
 		"if (cs_acc && cs_acc.serialize) return cs_acc.serialize(v); "
 	block := "const _r={a:v.a};if (v.b !== undefined) _r.b=v.b;return _r;"
 	cases := []struct {
-		name string
-		// structural is the clone's text and type: a node in a node walker, Code only in a text walker, as compact sends it.
+		name           string
 		structural     string
 		structuralType CodeType
 		scriptc        bool
@@ -299,39 +294,30 @@ func TestWrapSafeWithClassSerializer_NodeAndTextWalkers(t *testing.T) {
 			want: "{a:v.a}", passesThrough: true},
 		{name: "not supported", structuralType: CodeNS, passesThrough: true},
 	}
-	walkerModes := map[string]Emitter{"node": FamilyByKey("removeUnknownKeys").Emitter, "text": CompactFromJsonEmitter{}}
 	for _, tc := range cases {
-		for mode, emitter := range walkerModes {
-			structural := RTCode{Code: tc.structural, Type: tc.structuralType}
-			if mode == "node" && tc.structural != "" {
-				structural = RTCode{Node: childCode(tc.structural).Node, Type: tc.structuralType}
-			}
-			walker := NewWalker(class, "fn_acc", emitter)
-			if tc.scriptc {
-				walker.Profile = scriptcProfile()
-			}
-			if tc.registration != nil {
-				walker.ClassRegistrations = map[string]ClassRegistration{"acc": *tc.registration}
-			}
-			got := wrapSafeWithClassSerializer(class, walker.getEmitContext("v"), "v", structural)
-			if got.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
-				t.Fatalf("%s (%s walker): %s %q, want %q", tc.name, mode, got.Type, got.Src(), tc.want)
-			}
-			if got.IsEmpty() {
-				continue
-			}
-			if mode == "text" {
-				if got.Node != nil || got.Code != tc.want {
-					t.Fatalf("%s (text walker): node %v, code %q", tc.name, got.Node, got.Code)
-				}
-				continue
-			}
-			if got.Node == nil {
-				t.Fatalf("%s (node walker): no node", tc.name)
-			}
-			if tc.gluesChild {
-				expectListsEvery(t, got.Node, structural)
-			}
+		structural := RTCode{Type: tc.structuralType}
+		if tc.structural != "" {
+			structural.Node = childCode(tc.structural).Node
+		}
+		walker := NewWalker(class, "fn_acc", FamilyByKey("removeUnknownKeys").Emitter)
+		if tc.scriptc {
+			walker.Profile = scriptcProfile()
+		}
+		if tc.registration != nil {
+			walker.ClassRegistrations = map[string]ClassRegistration{"acc": *tc.registration}
+		}
+		got := wrapSafeWithClassSerializer(class, walker.getEmitContext("v"), "v", structural)
+		if got.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
+			t.Fatalf("%s: %s %q, want %q", tc.name, got.Type, got.Src(), tc.want)
+		}
+		if got.IsEmpty() {
+			continue
+		}
+		if got.Node == nil {
+			t.Fatalf("%s: no node", tc.name)
+		}
+		if tc.gluesChild {
+			expectListsEvery(t, got.Node, structural)
 		}
 	}
 }

@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -54,7 +53,7 @@ func (CompactFromJsonEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContex
 // EmitVisitor mirrors RestoreFromJsonEmitter.EmitVisitor; only object-literal and plain-class arms rebuild from positions.
 func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	v := ctx.Vλl
 	switch rt.Kind {
@@ -62,45 +61,45 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindNull, reflection.KindString,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindObject, reflection.KindEnum,
 		reflection.KindIntersection, reflection.KindTemplateLiteral:
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 
 	case reflection.KindNever, reflection.KindSymbol, reflection.KindPromise, reflection.KindFunction,
 		reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
 		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer,
 		reflection.KindRef:
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindUndefined:
-		return RTCode{Code: undefinedAssign(v, ctx), Type: CodeE}
+		return textExpr(undefinedAssign(v, ctx))
 
 	case reflection.KindVoid:
-		return RTCode{Code: undefinedAssign(v, ctx), Type: CodeE}
+		return textExpr(undefinedAssign(v, ctx))
 
 	case reflection.KindBigInt:
-		return RTCode{Code: bigintRestoreCode(v, ctx), Type: CodeE}
+		return textExpr(bigintRestoreCode(v, ctx))
 
 	case reflection.KindRegexp:
 		// Unsupported: a RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindClass:
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-			return RTCode{Code: v + " = typeof " + v + " === 'string' ? " + info.Builtin + ".from(" + v + ") : " + v, Type: CodeE}
+			return textExpr(v + " = typeof " + v + " === 'string' ? " + info.Builtin + ".from(" + v + ") : " + v)
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return RTCode{Code: v + " = typeof " + v + " === 'string' ? new Date(" + v + ") : " + v, Type: CodeE}
+			return textExpr(v + " = typeof " + v + " === 'string' ? new Date(" + v + ") : " + v)
 		case reflection.SubKindUrl:
-			return RTCode{Code: restoreUrl(v), Type: CodeE}
+			return textExpr(restoreUrl(v))
 		case reflection.SubKindNone:
 			structural := emitObjectCompactFromJson(rt, ctx, v)
 			return wrapRestoreWithClassSerializer(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreClone(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 
 	case reflection.KindObjectLiteral:
 		return emitObjectCompactFromJson(rt, ctx, v)
@@ -137,7 +136,7 @@ func (CompactFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 // emitObjectCompactFromJson decodes positional arrays using the encoder's shared collectCompactDeclaredSlots order.
 func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if isCallableValue(rt, ctx) {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
 
 	// Mirrors emitObjectCompactForJson's keyed form.
@@ -147,30 +146,37 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	rVar := ctx.NextLocalVar("r")
-	var restore strings.Builder
-	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
-	restore.WriteString("if (Array.isArray(" + v + ")) {")
-
-	var reqPrologue strings.Builder
-	var reqEntries []string
-	var optWrites strings.Builder
+	// Required slots' prologues, then their entries in `const r = {…}`, then the optional writes: three streams.
+	var reqPrologues, reqEntries, optWrites codeBuilder
+	required := 0
 	for pos, slot := range slots {
 		accessor := v + "[" + strconv.Itoa(pos) + "]"
-		prologue, expr, ok := restoreChildToLocal(slot.childRef, accessor, ctx)
+		read, ok := restoreChildRead(slot.childRef, accessor, ctx)
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
 		if slot.optional {
-			optWrites.WriteString("if (" + accessor + " !== undefined && " + accessor + " !== " + slot.placeholder + ") {" + prologue + propertyAccessor(rVar, slot.name, slot.isSafeName) + " = " + expr + ";}")
+			optWrites.text("if (" + accessor + " !== undefined && " + accessor + " !== " + slot.placeholder + ") {")
+			optWrites.writeRead(read, propertyAccessor(rVar, slot.name, slot.isSafeName)+" = ", nil, ";}", ctx)
 			continue
 		}
-		reqPrologue.WriteString(prologue)
-		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+expr)
+		reqPrologues.nodes.Node(read.prologue)
+		if required > 0 {
+			reqEntries.text(",")
+		}
+		required++
+		reqEntries.text(jsonObjectKeyLiteral(slot.name, slot.isSafeName) + ":")
+		reqEntries.code(read.value)
 	}
 
-	restore.WriteString(reqPrologue.String())
-	restore.WriteString("const " + rVar + " = {" + strings.Join(reqEntries, ",") + "};")
-	restore.WriteString(optWrites.String())
-	restore.WriteString(v + " = " + rVar + ";}")
-	return RTCode{Code: restore.String(), Type: CodeS}
+	var restore codeBuilder
+	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
+	restore.text("if (Array.isArray(" + v + ")) {")
+	restore.code(reqPrologues.done(CodeS))
+	restore.text("const " + rVar + " = {")
+	restore.code(reqEntries.done(CodeE))
+	restore.text("};")
+	restore.code(optWrites.done(CodeS))
+	restore.text(v + " = " + rVar + ";}")
+	return restore.done(CodeS)
 }

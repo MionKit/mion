@@ -77,7 +77,7 @@ func (CompactForJsonEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{typedBody: typedBodyWire, returnsNodes: true}
 }
 func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
+	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore, returnsNodes: true}
 }
 
 // removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.
