@@ -145,6 +145,23 @@ var lifetimeRows = []lifetimeRow{
 		walkerDepth: 4,
 		graphDepth:  4,
 	},
+	{
+		familyKeys: []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
+			"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"},
+		variants: []lifetimeVariant{
+			// The registry lookup wraps the class's structural decode, then its rebuild.
+			{name: "plain", wants: []string{"if (!cs_acc || !cs_acc.serialize) {if (!", "if (cs_acc) {if (cs_acc.deserialize)"}},
+			{name: "numberMode", options: []string{"numberTypeof"}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}},
+			{name: "rejectCircularRefs", rejectCircular: true},
+			// A class with its own serializer reads the wire through it, then validates the instance.
+			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7 = __rtcs_acc.des(el7);if (!(", "el10 = __rtcs_accCopy.des(el10);"}},
+		},
+		dump:        parseDump,
+		rootIDs:     []string{"root", "partial"},
+		walkerDepth: 7,
+		graphDepth:  8,
+	},
 	// One text node each: the root itself is seen freed.
 	{
 		familyKeys: []string{"classSerializerReg", "jsonSchema"},
@@ -449,6 +466,100 @@ func jsonCloneDump() protocol.Dump {
 	}
 	dump.RunTypes = append(dump.RunTypes, nodes...)
 	return dump
+}
+
+// parseDump is `root`, one object holding every parse arm that glues a child, and `partial`, a tuple whose last slot
+// is a function, so its walk stops after the slots before it built their nodes.
+func parseDump() protocol.Dump {
+	position0, position1, position2 := 0, 1, 2
+	object := func(id string, members ...string) *reflection.RunType {
+		node := &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral}
+		for _, member := range members {
+			node.Children = append(node.Children, makeRef(member))
+		}
+		return node
+	}
+	union := func(id string, members ...string) *reflection.RunType {
+		node := &reflection.RunType{ID: id, Kind: reflection.KindUnion}
+		for _, member := range members {
+			node.Children = append(node.Children, makeRef(member))
+		}
+		return node
+	}
+	numberAbove := func(id string, gt float64) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindNumber,
+			FormatAnnotation: &reflection.FormatAnnotation{Name: "numberFormat", Params: map[string]any{"gt": gt}}}
+	}
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "big", Kind: reflection.KindBigInt},
+		{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		{ID: "fn", Kind: reflection.KindFunction},
+		{ID: "lit", Kind: reflection.KindLiteral, Literal: "a"},
+		{ID: "enm", Kind: reflection.KindEnum, Values: []any{"A", float64(1)}},
+		{ID: "tpl", Kind: reflection.KindTemplateLiteral, Literal: map[string]any{"templateLiteral": map[string]any{
+			"texts": []any{"id-", ""}, "placeholders": []any{map[string]any{"kind": float64(reflection.KindNumber)}}}}},
+		{ID: "short", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat",
+			Params: map[string]any{"maxLength": 5.0}}},
+		numberAbove("gt18", 18),
+		numberAbove("gt21", 21),
+		lifetimeProperty("pDate", "date", "dat", true),
+		lifetimeProperty("pBig", "big", "big", false),
+		object("inner", "pDate", "pBig"),
+		// A hidden accessor and a user class: parse rebuilds it through the class registry.
+		{ID: "pSecret", Kind: reflection.KindProperty, Name: "secret", IsSafeName: true, Flags: []string{reflection.FlagAccessor},
+			Child: makeRef("dat")},
+		{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc", Children: []*reflection.RunType{makeRef("pSecret"), makeRef("pBig")}},
+		{ID: "accCopy", Kind: reflection.KindClass, TypeName: "AccCopy", Children: []*reflection.RunType{makeRef("pDate"), makeRef("pBig")}},
+		{ID: "idx", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("inner")},
+		lifetimeProperty("pNamed", "named", "dat", false),
+		{ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pNamed"), makeRef("idx")},
+			SchemaChecks: reflection.SchemaChecks{
+				PatternProps: []*reflection.PatternPropCheck{{Source: "^x_", Key: makeRef("str"), Value: makeRef("inner")}},
+				PropNames:    []*reflection.RunType{makeRef("short")},
+			}},
+		// A format on a statement-shaped base runs after the array body.
+		{ID: "arr", Kind: reflection.KindArray, Child: makeRef("inner"),
+			FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"minItems": 1.0}}},
+		{ID: "tm0", Kind: reflection.KindTupleMember, Position: &position0, Child: makeRef("inner")},
+		{ID: "tmOpt", Kind: reflection.KindTupleMember, Position: &position1, Optional: true, Child: makeRef("dat")},
+		{ID: "tmRest", Kind: reflection.KindTupleMember, Position: &position2, Flags: []string{"rest"}, Child: makeRef("big")},
+		{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmOpt"), makeRef("tmRest")}},
+		{ID: "mk", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Name: "key", Position: &position0, Child: makeRef("dat")},
+		{ID: "mv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("inner")},
+		{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map", Arguments: []*reflection.RunType{makeRef("mk"), makeRef("mv")}},
+		{ID: "si", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("big")},
+		{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("si")}},
+		// Same shape, different formats: one grouped arm. A Date beside a string pairs every member.
+		union("grouped", "gt18", "gt21"),
+		union("paired", "str", "dat", "inner"),
+		{ID: "treeArr", Kind: reflection.KindArray, Child: makeRef("tree")},
+		lifetimeProperty("pKids", "kids", "treeArr", true),
+		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pBig"),
+			makeRef("pKids")}},
+		lifetimeProperty("pLit", "lit", "lit", false),
+		lifetimeProperty("pEnm", "enm", "enm", false),
+		lifetimeProperty("pTpl", "tpl", "tpl", false),
+		lifetimeProperty("pObj", "obj", "inner", false),
+		lifetimeProperty("pAcc", "acc", "acc", false),
+		lifetimeProperty("pAccCopy", "accCopy", "accCopy", true),
+		lifetimeProperty("pRec", "rec", "rec", false),
+		lifetimeProperty("pArr", "arr", "arr", false),
+		lifetimeProperty("pTup", "tup", "tup", false),
+		lifetimeProperty("pMap", "map", "map", false),
+		lifetimeProperty("pSet", "set", "set", false),
+		lifetimeProperty("pGrouped", "grouped", "grouped", false),
+		lifetimeProperty("pPaired", "paired", "paired", true),
+		lifetimeProperty("pTree", "tree", "tree", false),
+		object("root", "pLit", "pEnm", "pTpl", "pDate", "pObj", "pAcc", "pAccCopy", "pRec", "pArr", "pTup", "pMap", "pSet", "pGrouped",
+			"pPaired", "pTree"),
+		// A keyed object strips a function member, a tuple cannot: the walk latches unsupported at its last slot.
+		{ID: "tmMap", Kind: reflection.KindTupleMember, Position: &position1, Child: makeRef("map")},
+		{ID: "tmFn", Kind: reflection.KindTupleMember, Position: &position2, Child: makeRef("fn")},
+		{ID: "partial", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmMap"), makeRef("tmFn")}},
+	}
+	return protocol.Dump{RunTypes: nodes}
 }
 
 // allInternal inlines each tree whole, so it is as deep as the type.
