@@ -105,9 +105,8 @@ file covers many.
    list, but it is a statement-shape read and not an accessor fact, so it belongs here.
 7. **Trims on a child** (`strings.TrimSpace`): clone restore (3 sites), the typed-wire loose fallback, union flat
    (8 sites), validation errors' `Finalize`. The walker's hoist trim (`wrapAsCtxFn`) is 5b1a's (C11).
-8. **The scriptc class cut** (`scriptcClassRestore`, shared by restore and parse): builds `structural; v = des(v)`,
-   then `strings.CutSuffix`s the rebind off to write `return des(v);` at a typed-result root. 3b kept the cut (print,
-   cut, join as finished text). The cut always removes exactly the suffix it appended.
+8. **The scriptc class cut**: done in part 4. The typed-result root of a scriptc class builds its structural child,
+   then `return des(v);`, as nodes with no cut. Only the structural child's full stop still reads its print.
 
 ### Facts measured for this plan (2026-12-20, main at eff0b4c)
 
@@ -245,9 +244,6 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
 - **Constants read the fact.** `andSplice` replaces a base that is empty or constant `true`; the inline leaf check
   refuses empty, constant `true` or constant `false`.
 - **No trims.** The trim step and every `strings.TrimSpace` on a child go; the child is listed as is.
-- **No scriptc cut.** The restore builds from its parts: the structural child (when there is one and no `serialize`),
-  its full stop from the end fact, then `v = des(v)`, or `return des(v);` at a typed-result root. Same bytes: the cut
-  only ever removed the suffix it had appended.
 - **No pastes behind these reads** (C13): every child the removed reads printed is now listed by its parent.
 - After this part no build-time `Src()` remains for these reads. The ones left are 5a2's (accessor facts,
   `spellsIdentifier`, the binding-use checks), 5b1a's (the hoist trim and hoisted bodies) and 5c1a's (context items).
@@ -269,7 +265,7 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
 6. **Guards and the rest strip.** Guarded-block constructor at every producer; the decode union and `allGuarded`
    read lead guards and list the member; the return-true block in validate and the tuple lists the head.
    `closesAtEnd` and `stripTrailingReturnTrue` leave production (the scanner moves to the oracle).
-7. **Trims and the scriptc cut go**; the children they printed are listed.
+7. **Trims go**; the children they printed are listed.
 8. **Proof.** The dual-answer probe run (counts in the PR), the comparison tool after the final rebase (full run,
    every emit mode and target), the node size before and after, the count of build-time `Src()` reads left.
 
@@ -285,8 +281,7 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
 - **Pins for the rare branches** (Go, written first against the part 4 tip, green before and after): validate
   `Finalize` on a body that is a lower frame's constant `true`; the decode union of `number[] | string` style member
   whose rebuild opens with its kind guard (the strip fires); a tuple with a short rest (`allGuarded` true) and one
-  without; the scriptc registered class at a typed-result root and below it, with and without `serialize`; the
-  inline leaf refusing a constant.
+  without; the inline leaf refusing a constant.
 - Every `typefunctions`, resolver and entry module Go test passes; the JS suites pass on a bootstrapped host
   (`pnpm test`); output unchanged, so no assertion moves.
 - The part 1 comparison tool, full run after the final rebase: no byte changed, every emit mode and target.
@@ -336,7 +331,7 @@ test. The generated-code oracle (`GC-GUARD`) and fuzz lanes run unchanged.
 - No build-time print remains for: statement ends (join forms, full stop, walker), constants (`andSplice`, inline
   leaf), `Finalize` noops (every family; `Finalize` takes the root's shape), identity compares, the decode union guard
   strip, `allGuarded`, the rest strip; `closesAtEnd` and `stripTrailingReturnTrue` have no production caller; no
-  `strings.TrimSpace` on a child and no trim step remain; `scriptcClassRestore` has no `CutSuffix`.
+  `strings.TrimSpace` on a child and no trim step remain.
 - Every child those reads printed is a listed child (C13).
 - The fact oracle and the whitespace hook run on every package `Compile` and were each seen failing on purpose.
 - The comparison tool, full run after the final rebase, shows no byte changed; its summary, the dual-answer probe

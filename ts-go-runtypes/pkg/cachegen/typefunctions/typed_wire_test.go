@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -662,7 +663,11 @@ func TestTypedWire_UserClassStaysTyped(t *testing.T) {
 }
 
 // A plain parse root of a scriptc class registered without serialize returns the handler's instance, not v.
+// The lost-frame check proves the structural decode stays a listed child, not text cut from its print.
 func TestParse_ScriptcRegisteredClassRootReturnsTheInstance(t *testing.T) {
+	savedLostFrameFamilies := lostFrameFamilies
+	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "parseClone")
+	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	reg := &reflection.RunType{ID: "rg", Kind: reflection.KindClass, SubKind: reflection.SubKindNone, TypeName: "Ptrg", Children: []*reflection.RunType{
 		{Kind: reflection.KindProperty, Name: "px", IsSafeName: true, Child: makeRef("num")},

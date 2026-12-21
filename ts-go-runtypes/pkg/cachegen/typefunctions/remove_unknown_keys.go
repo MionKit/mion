@@ -598,7 +598,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	registration, registered := scriptcClassReg(rt, ctx)
 	if registered && registration.HasSerialize {
-		return classDeserializeCode(rt, textExpr(classSerializeExpr(rt, v)))
+		return classDeserializeExpr(rt, textExpr(classSerializeExpr(rt, v)))
 	}
 	copied := emitter.emitObject(rt, ctx, v, false)
 	if !registered || copied.Type == CodeNS {
@@ -607,7 +607,7 @@ func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType,
 	if copied.Type == CodeRB {
 		copied = ctx.walker.wrapAsCtxFn(copied)
 	}
-	return classDeserializeCode(rt, copied)
+	return classDeserializeExpr(rt, copied)
 }
 
 // emitNativeIterable always returns a fresh Map / Set: both are mutable.
