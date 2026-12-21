@@ -49,6 +49,24 @@ prints the same output and passes every test. After this part it does not compil
 
 ## Context
 
+### Todo check (main at 3c49f7e, 2026-12-21)
+
+Commits since this todo (abb0d4e..3c49f7e) only touch comments and docs in this area. What changed under it:
+
+- **3d already deleted** the walker's text-mode exit print, its leak check and every wrapper compact called
+  (umbrella C36). They are gone from the lists below.
+- **Every family is on nodes.** The option is set on all 13 emitter types, so on all 26 registry keys, `jsonSchema`
+  and `classSerializerReg` included (3g).
+- **Two printing wrappers are left**, both from 3e3: `brandValue` (string) over its node form, and
+  `classDeserializeExpr` (string) over its node form. Found with a Go AST scan for functions whose result is a
+  printed node. No string callback is left in the typed-wire builders.
+- **The scriptc class root cut** (`scriptcClassRestoreCode`) calls `classDeserializeExpr` three times. Removing the
+  wrapper builds that root as nodes with no cut (coordinator's decision, 2026-12-21), which closes item 8 of 5a1.
+- **`Src()` is no longer inlined**; only `IsEmpty` and `AsNode` are (`-gcflags=-m`).
+- **Build-time reads:** 71 non-test `.Src()` calls outside `codenode.go` / `codetype.go`.
+- **Text-form test fixtures left:** the field pin, the reader test and the four `wrapAsCtxFn` tests. The
+  `lyingNoopEmitter` already returns a node.
+
 ### How code is returned today (main at 439e8e9, before the part 3 PRs)
 
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
