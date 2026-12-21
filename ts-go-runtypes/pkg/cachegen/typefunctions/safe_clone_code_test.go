@@ -227,3 +227,32 @@ func TestSafeChildCode_NodeFormPrintsTheStringForm(t *testing.T) {
 		t.Fatalf("text-mode child: node %v, code %q", code.Node, code.Code)
 	}
 }
+
+func TestSafeMemberCode_NodeFormPrintsTheStringForm(t *testing.T) {
+	cases := []struct {
+		childID  string
+		optional bool
+		want     string
+	}{
+		{"dat", false, "v.a.toISOString()"},
+		// The clone is the narrowed accessor, so the member reads the plain one.
+		{"str", true, "v.a"},
+		{"dat", true, "v.a!.toISOString()"},
+	}
+	parent := &reflection.RunType{ID: "parent", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pBlock")}}
+	for _, tc := range cases {
+		var walkers [2]*Walker
+		for i := range walkers {
+			walkers[i] = NewWalker(parent, "pjs_parent", PrepareForJsonCloneEmitter{})
+			walkers[i].RefTable = safeChildDump()
+			walkers[i].Typed = true
+			walkers[i].pushStack(parent)
+		}
+		code, ok := safeMemberCode(makeRef(tc.childID), "v.a", tc.optional, walkers[0].getEmitContext("v"))
+		text, textOK := safeMemberExpr(makeRef(tc.childID), "v.a", tc.optional, walkers[1].getEmitContext("v"))
+		if !ok || !textOK || code.Src() != text || TsText(text) != tc.want {
+			t.Fatalf("%s (optional %v): node form %q (%v), string form %q (%v), want %q", tc.childID, tc.optional,
+				TsText(code.Src()), ok, TsText(text), textOK, tc.want)
+		}
+	}
+}

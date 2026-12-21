@@ -196,17 +196,23 @@ func safeChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	return code.Src(), ok
 }
 
-// safeMemberExpr adds `!` to an optional member's TS accessor: a hoisted ctx fn loses the caller's presence check.
-func safeMemberExpr(childRef *reflection.RunType, accessor string, optional bool, ctx *EmitContext) (string, bool) {
+// safeMemberCode adds `!` to an optional member's TS accessor: a hoisted ctx fn loses the caller's presence check.
+func safeMemberCode(childRef *reflection.RunType, accessor string, optional bool, ctx *EmitContext) (RTCode, bool) {
 	if !optional || ctx.walker == nil {
-		return safeChildExpr(childRef, accessor, ctx)
+		return safeChildCode(childRef, accessor, ctx)
 	}
 	narrowed := accessor + ctx.walker.tsAnn("!")
-	expr, ok := safeChildExpr(childRef, narrowed, ctx)
-	if expr == narrowed {
-		return accessor, ok
+	code, ok := safeChildCode(childRef, narrowed, ctx)
+	if ok && code.Src() == narrowed {
+		return ctx.walker.textCode(accessor, CodeE), true
 	}
-	return expr, ok
+	return code, ok
+}
+
+// safeMemberExpr prints safeMemberCode, for the families still on text.
+func safeMemberExpr(childRef *reflection.RunType, accessor string, optional bool, ctx *EmitContext) (string, bool) {
+	code, ok := safeMemberCode(childRef, accessor, optional, ctx)
+	return code.Src(), ok
 }
 
 // safePropEmit is one declared property's compiled clone expression plus what the parent object
