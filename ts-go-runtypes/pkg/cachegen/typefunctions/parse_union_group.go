@@ -332,7 +332,7 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 	}
 
 	var parts []string
-	if valCheck := emitFormatValidateCheck(rt, ctx, targetExpr); valCheck != "" {
+	if valCheck := parseFormatCheck(rt, ctx, targetExpr).Src(); valCheck != "" {
 		parts = append(parts, "("+valCheck+")")
 	}
 	if len(rt.Contains) > 0 {

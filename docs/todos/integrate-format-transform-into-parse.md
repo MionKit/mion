@@ -17,7 +17,7 @@ In mion RPC, `sanitizeParams` runs `formatTransform` after decode and before val
 
 The implementer will design the exact option/family shape and plan the details. Verified pointers:
 
-- `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go` (`ParseEmitter`, `emitFormatValidateCheck` at line 83): fused decode + validate emitter; string format transforms would run on each string leaf after the wire `typeof v === 'string'` check and before the format constraint check.
+- `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go` (`ParseEmitter`, `parseFormatCheck` at line 87): fused decode + validate emitter; string format transforms would run on each string leaf after the wire `typeof v === 'string'` check and before the format constraint check.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/formattransform.go` (`formatTransformExpr`) and `ts-go-runtypes/pkg/cachegen/typefunctions/formats/transform.go`: shared `FormatTransformer.EmitFormatTransform` helpers already emit the inline JS rewrite expressions.
 - `ts-go-runtypes/pkg/cachegen/operations/operations.go` and `packages/run-types/src/createRTFunctions.ts:185-196, 334-340, 383-389`: `ParseOptions`, `createParseFn`, and `createJsonParseFn` (decide whether transform support is a `ParseOptions` flag, e.g. `transform?: boolean` / `sanitize?: boolean`, and whether it uses a variant axis or dedicated family keys).
 - `packages/rpc-router/src/dispatch.ts:286-310`: once `parse` supports transforms, remove the separate `decode` -> `formatTransform` -> `validate` fallback for `sanitizeParams: true` routes so they run single-pass `parse` too.

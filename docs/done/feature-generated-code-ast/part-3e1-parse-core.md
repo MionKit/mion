@@ -174,8 +174,8 @@ parse union files. `parse.go`'s counts above still hold. What moved:
 - New helper `textStatements(text)` in `codenode.go`: a statements result mion wrote whole, with no child. Every
   parse leaf arm returns one.
 - `formatValidateCheck` takes the target; `EmitContext.emitFormat` (its only other text caller) is deleted. Parse
-  reads the check through `parseFormatCheck`, a node; `emitFormatValidateCheck` stays as its one-line printing
-  wrapper for the union group predicate and the typed walk, deleted in 3e3.
+  reads the check through `parseFormatCheck`, a node; the union group predicate and the typed walk print it
+  in place (`.Src()`), so no printing wrapper is left.
 - The class serializer string forms (`structuralUnlessSerialize`, `scriptcClassRebuild`, `scriptcClassRestore`)
   lost their last caller and are deleted. A scriptc class with its own serializer returns the handler call and the
   instance check, without the structural decode.

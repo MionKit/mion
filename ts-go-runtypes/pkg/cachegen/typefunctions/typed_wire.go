@@ -487,7 +487,7 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	prev := ctx.Vλl
 	ctx.Vλl = target
 	if rt.FormatAnnotation != nil {
-		if valCheck := emitFormatValidateCheck(rt, ctx, target); valCheck != "" {
+		if valCheck := parseFormatCheck(rt, ctx, target).Src(); valCheck != "" {
 			post.WriteString("if (!(" + valCheck + ")) " + throwInvalidAt(rt.FormatAnnotation.Name, target))
 		}
 	}
