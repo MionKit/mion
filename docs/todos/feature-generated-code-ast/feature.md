@@ -420,7 +420,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      done, [part-3e3](../../done/feature-generated-code-ast/part-3e3-typed-input-parse-walk.md)
    - 3c2. JSON clone, restore side, typed restore walk included. `complex`.
      done (#881), [part-3c2](../../done/feature-generated-code-ast/part-3c2-restore-clone.md)
-   - 3d. JSON compact. `medium`. open: `part-3d-json-compact.md`
+   - 3d. JSON compact. `medium`.
+     done (#PR), [part-3d](../../done/feature-generated-code-ast/part-3d-json-compact.md)
 4. Strings gone from the walker: no emitter returns raw text; `RTCode.Code`, the text mode and every shared-helper
    wrapper go. After 3d. `complex`. open: `part-4-strings-gone-from-walker.md`
 
