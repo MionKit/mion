@@ -130,7 +130,7 @@ func ReturnTrueBlock(head *Node) *Node {
 }
 
 // Glue: children are all the nodes print prints; print captures only finished values, so copy a growing slice first.
-// Its facts are the defaults: tests build broken trees with it, Builder sets the facts of the nodes mion builds.
+// Its facts stay the defaults: only tests build with it.
 func Glue(print func() string, children ...*Node) *Node {
 	return &Node{print: print, glue: &glue{children: children}}
 }

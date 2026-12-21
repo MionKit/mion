@@ -230,8 +230,7 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 	return guardedCode("Array.isArray("+v+")", wrapped(check, joinStatementCodes(parts...), "", CodeS), CodeS)
 }
 
-// allGuarded reports parts that are each a block under guard already, a rest loop's own array check, so wrapping them
-// again would only repeat it.
+// allGuarded reports parts each already a block under guard (a rest loop's own array check): wrapping would repeat it.
 func allGuarded(ctx *EmitContext, parts []RTCode, guard string) bool {
 	for _, part := range parts {
 		if !isGuardedBy(ctx, part, guard) {

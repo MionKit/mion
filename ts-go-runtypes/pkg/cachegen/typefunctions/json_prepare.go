@@ -510,8 +510,7 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 	}
 	sub := &EmitContext{Vλl: v, walker: ctx.walker}
 	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
-	// Empty / CodeNS means unsupported, and a bare `true` / `false` carries no discriminating
-	// power: leave both to the cache path's `?? true` noop rather than baking in a constant.
+	// Empty / CodeNS is unsupported, a constant `true` / `false` discriminates nothing: both go to the cache path's `?? true` noop.
 	switch rt.Node.Value() {
 	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueFalse:
 		return "", false

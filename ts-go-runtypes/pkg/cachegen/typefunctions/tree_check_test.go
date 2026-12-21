@@ -56,8 +56,7 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
 	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
-// poppedFrames, by function key: the tree check deletes an entry, and a new walker under the key replaces one left by a
-// test that recorded without a Compile.
+// poppedFrames, by function key: the check deletes an entry; a new walker replaces one a test left without a Compile.
 var poppedFrames = map[string]*poppedFrameRecord{}
 
 // poppedFrameRecord keeps the walker, which tells the check whether the walk stopped unsupported.
@@ -71,8 +70,7 @@ type poppedFrameRecord struct {
 	identityReads []factRead
 }
 
-// factRead is one parent's question about code, answered from facts at build time: is it the block under this
-// condition (a guard read), or is it this accessor unchanged (an identity read)?
+// factRead is one build-time fact read: is code the block under text (guard read), or text unchanged (identity read)?
 type factRead struct {
 	code *codenode.Node
 	text string
@@ -189,8 +187,8 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 	}
 }
 
-// checkFacts is the oracle for the end and constant facts: each must match the node's print. It may read text, as an
-// oracle. Guard, head and identity facts match by construction; their read hooks check each read against the print.
+// checkFacts is the oracle for the end and value facts, so it may read the print.
+// Guard, head and identity facts are checked per read, through their read hooks.
 func checkFacts(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
 		printed := node.Kept()
@@ -268,8 +266,8 @@ func checkFrameEdges(record *poppedFrameRecord, fail func(*codenode.Node, string
 	}
 }
 
-// checkGuardReads: the facts answer each guard read as the print does. checkFacts covers a set guard; this covers a
-// block built without one, which checkFacts cannot find among the many nodes opening with an `if`.
+// checkGuardReads: facts answer each guard read as the print does, catching a block built without its guard fact,
+// which no scan could tell from the many other nodes opening with an `if`.
 func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
 	for _, read := range record.guardReads {
 		printed := read.code.Kept()
@@ -284,8 +282,7 @@ func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string
 	}
 }
 
-// checkIdentityReads: the facts answer each identity read as the print does, so no child prints the accessor
-// unchanged without saying so.
+// checkIdentityReads: facts answer each identity read as the print does, so no unchanged accessor goes unmarked.
 func checkIdentityReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
 	for _, read := range record.identityReads {
 		printed := read.code.Kept()

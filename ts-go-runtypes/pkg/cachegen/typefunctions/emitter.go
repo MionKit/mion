@@ -58,8 +58,7 @@ type Emitter interface {
 	// cross-function one `<hash>.fn(args)`.
 	EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string
 
-	// Finalize reads the root node's value (ValueEmpty: no body) and answers isNoop, which makes the renderer skip the
-	// factory, with the body a noop factory gets instead.
+	// Finalize answers isNoop from the root's value (ValueEmpty: no body), plus the body a noop factory gets instead.
 	//
 	//   validate: empty / constant true / `return true` → ("return true", true)
 	//   validationErrors: empty → ("return er", true)
