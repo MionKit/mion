@@ -38,7 +38,7 @@ func leafRead(check RTCode, v string) (wireRead, bool) {
 	if check.Type == CodeNS {
 		return wireRead{}, false
 	}
-	return wireRead{prologue: check.Node, value: textExpr(v)}, true
+	return wireRead{prologue: check.Node, value: identityExpr(v)}, true
 }
 
 func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
@@ -398,8 +398,8 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 	if isMap {
 		entryVar := ctx.NextLocalVar("me")
 		setWireLocalType(rt, entryVar, "%s[number]", ctx)
-		key := textExpr(entryVar + "[0]")
-		value := textExpr(entryVar + "[1]")
+		key := identityExpr(entryVar + "[0]")
+		value := identityExpr(entryVar + "[1]")
 		if len(innerTypes) > 0 && innerTypes[0] != nil {
 			var ok bool
 			key, ok = safeChildCode(innerTypes[0], entryVar+"[0]", ctx)
@@ -706,7 +706,7 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v str
 		pos := tuple.Index(member, v)
 		accessor := v + "[" + pos + "]"
 		if member.Child == nil {
-			elems = append(elems, textExpr(accessor))
+			elems = append(elems, identityExpr(accessor))
 			continue
 		}
 		switch slot.Role {
