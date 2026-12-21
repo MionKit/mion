@@ -35,6 +35,19 @@ Waits for, in the coordinator's build order (3h, 3a, 3g, 3b, 3f, 3c1, 3e1, 3e2, 
 Must not run beside 3a or 3h (same files: `codenode.go`, the tree check, the lifetime table). Part 10 can run beside
 it (no shared files). Every part 3 piece edits the family options list (one line each): a trivial rebase.
 
+### Todo check (main at de375f8, coordinator approved 2026-12-21)
+
+No drift: since this todo was written only 3a's last commits touched the package. `formattransform.go` has 22
+`RTCode{` literals and 13 `.Code` reads; `joinStatementCodes`, `endStatementCode` and `fullStopCode` sit in
+`codenode.go`; the lifetime test is 3h's table. Plan additions, approved:
+
+- The popped-frames record the lost-frame check reads is keyed by the function key too, so the check needs no walker;
+  the frame hook keeps its walker (it reads the emitter to pick the families it records).
+- A lifetime row's `partial` (a walk that stops unsupported) becomes optional: `classSerializerReg` and `jsonSchema`
+  support every kind. Format transform keeps one (an array with no child, which its `Supports` refuses).
+- All three walker families join the lost-frame check's family set; one that cannot is named in the PR.
+- The composite tree and lifetime tests go in their own file, `json_composite_tree_test.go`.
+
 ## Problem
 
 Every emitter family still returns its code as a finished string (`RTCode.Code`), except validate (part 2) and the
