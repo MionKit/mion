@@ -45,7 +45,7 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 	return text
 }
 
-// Validate stays out: its phase A text reads drop frame results on purpose (the tuple rest strip, the propertyNames check).
+// Validate stays out: its propertyNames check reads the key check's text, dropping that frame result on purpose.
 // prepareForJsonMutate and restoreFromJsonMutate stay out: a scriptc class with its own serializer drops the compiled
 // structural body.
 // The clone and compact families stay out: a scriptc class with its own serializer returns `X.ser(v)` or `X.des(v)`,
@@ -174,10 +174,16 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 		}
 	}
 	for _, frame := range record.frames {
-		if !reached[frame] {
+		if !frameReached(frame, reached) {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
 		}
 	}
+}
+
+// frameReached: a return block counts through its head, which a parent lists without the closing `return true`;
+// a dropped constant `true` loses nothing, as `x && true` is `x`.
+func frameReached(frame *codenode.Node, reached map[*codenode.Node]bool) bool {
+	return reached[frame] || reached[frame.Head()] || frame.Value() == codenode.ValueTrue
 }
 
 // checkFacts is the oracle for the facts parents read: each must match the node's print. It may read text, as an oracle.
