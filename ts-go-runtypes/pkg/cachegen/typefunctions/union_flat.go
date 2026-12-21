@@ -108,20 +108,9 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		body.text(layout.classNullCheck(m, v))
 		bodyByIndex[m.OriginalIndex] = body.done(CodeS)
 	}
-	var clauses codeBuilder
-	clauses.text(prologue)
-	opened := false
-	openClause := func(guard string) {
-		if opened {
-			clauses.text(" else ")
-		}
-		opened = true
-		clauses.text("if (" + guard + ") {")
-	}
+	var clauses []RTCode
 	for _, arm := range arms {
-		openClause(arm.Guard)
-		clauses.code(bodyByIndex[arm.Member.OriginalIndex])
-		clauses.text("}")
+		clauses = append(clauses, wrapped("if ("+arm.Guard+") {", bodyByIndex[arm.Member.OriginalIndex], "}", CodeS))
 	}
 
 	if len(layout.ObjectMembers) > 0 {
@@ -151,19 +140,19 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		}
 		accessorCopy := RTCode{Node: textNode(emitUnionAccessorCopy(layout, v, ctx)), Type: CodeS}
 		body := joinStatementCodes(append([]RTCode{accessorCopy}, propParts...)...)
-		openClause("typeof " + v + " === 'object' && " + v + " !== null")
 		if !body.IsEmpty() {
-			clauses.code(endStatementCode(body))
+			body = endStatementCode(body)
 		}
+		discWrite := ""
 		if layout.NeedsDiscriminator {
-			clauses.text(v + " = [-1, " + v + "]")
+			discWrite = v + " = [-1, " + v + "]"
 		}
-		clauses.text("}")
+		objectGate := "if (typeof " + v + " === 'object' && " + v + " !== null) {"
+		clauses = append(clauses, wrapped(objectGate, body, discWrite+"}", CodeS))
 	}
 
 	errVar := flatUnionEncodeErrorVar(ctx)
-	clauses.text(" else { throw new Error(" + errVar + ") }")
-	return clauses.done(CodeS)
+	return wrapped(prologue, joinedCodes(clauses, " else "), " else { throw new Error("+errVar+") }", CodeS)
 }
 
 // emitUnionAccessorCopy copies all members' accessors: one the taken arm lacks reads undefined, which props and JSON skip.
@@ -218,8 +207,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 	// With a usable discriminant, gate each arm by the discriminant value, stable across a round-trip,
 	// instead of re-validating the prop value.
 	useDisc := discAccessor != "" && mp.hasDiscDispatch()
-	var arms codeBuilder
-	armCount := 0
+	var arms []RTCode
 	transforms := false
 	for i, cand := range mp.Candidates {
 		ctx.SetChildAccessor(accessor)
@@ -250,18 +238,12 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		transforms = transforms || !body.IsEmpty()
 		// An empty arm still ships: it shadows the later candidates' guards for this candidate's value.
-		if armCount > 0 {
-			arms.text(" else ")
-		}
-		armCount++
-		arms.text("if (" + guard + ") {")
-		arms.code(body)
-		arms.text("}")
+		arms = append(arms, wrapped("if ("+guard+") {", body, "}", CodeS))
 	}
 	if !transforms {
 		return RTCode{Type: CodeS}, true
 	}
-	return arms.done(CodeS), true
+	return joinedCodes(arms, " else "), true
 }
 
 // --- restoreFromJsonMutate decode --------------------------------------------------
@@ -390,8 +372,8 @@ func unionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 // `dec` is named after every member compiled, as each arm's prefix reads it.
 func pairedUnionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArmCode, rebuildRaw bool) RTCode {
 	type pairedArm struct {
-		// index is "" for the merged object, written `-1`.
-		index string
+		// index is -1 for the merged object.
+		index int
 		body  RTCode
 	}
 	var arms []pairedArm
@@ -411,33 +393,28 @@ func pairedUnionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objec
 		if !body.IsEmpty() {
 			body = wrapped("if ("+guard+") {", body, "}", CodeS)
 		}
-		arms = append(arms, pairedArm{body: body})
+		arms = append(arms, pairedArm{index: -1, body: body})
 	}
 	for _, m := range layout.AtomicMembers {
 		restoreRT := ctx.CompileChild(m.Ref, CodeS)
 		if restoreRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		arms = append(arms, pairedArm{index: strconv.Itoa(m.OriginalIndex), body: fullStopCode(trimmedCode(restoreRT))})
+		arms = append(arms, pairedArm{index: m.OriginalIndex, body: fullStopCode(trimmedCode(restoreRT))})
 	}
 	decVar := ctx.NextLocalVar("dec")
-	var pair codeBuilder
-	pair.text("if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
-		"const " + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];")
-	for i, arm := range arms {
-		if i > 0 {
-			pair.text(" else ")
+	clauses := make([]RTCode, 0, len(arms))
+	for _, arm := range arms {
+		test := decVar + " === " + strconv.Itoa(arm.index)
+		if arm.index < 0 {
+			test = "-1 === " + decVar
 		}
-		if arm.index == "" {
-			pair.text("if (-1 === " + decVar + ") {")
-		} else {
-			pair.text("if (" + decVar + " === " + arm.index + ") {")
-		}
-		pair.code(arm.body)
-		pair.text("}")
+		clauses = append(clauses, wrapped("if ("+test+") {", arm.body, "}", CodeS))
 	}
-	pair.text(" else {" + unionIndexThrow(decVar) + "}}" + unionDecodeThrow(v+beforeUnwrap+decVar))
-	return pair.done(CodeS)
+	unwrap := "if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
+		"const " + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];"
+	after := " else {" + unionIndexThrow(decVar) + "}}" + unionDecodeThrow(v+beforeUnwrap+decVar)
+	return wrapped(unwrap, joinedCodes(clauses, " else "), after, CodeS)
 }
 
 // wireDiscAccessor reads the discriminant off the wire object, a slot of the positional array in compact.
