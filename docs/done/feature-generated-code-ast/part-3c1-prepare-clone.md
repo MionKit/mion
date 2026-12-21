@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -13,6 +14,9 @@ created: 2026-12-20
 `complex`: one PR in one area (`cachegen/typefunctions`). The encoder file is about 1,240 lines with 53 `RTCode{…}`
 literals, plus the clone class wrap in `class_serializer.go`. About half its functions are shared with JSON compact,
 which stays text until part 3d, so six entry points must hand compact text while handing this family nodes.
+
+Final: `complex`, as planned. One emitter and the clone class wrap converted, the string forms of 3f's clone writers
+deleted, a lifetime row and a union unit test added.
 
 ## Status
 
@@ -48,6 +52,24 @@ Must not run beside 3b, 3d, 3e1, 3e3, 3f or 3g (same files: `json_prepare_clone.
 - `safe_clone_code_test.go` compares 3f's node forms with their string forms. Once the string forms go, it checks
   the node forms against fixed text, and its "a text-mode family gets text" row moves to `compactForJson`.
 - Counts re-checked: 53 `RTCode{…}` literals in `json_prepare_clone.go`, 35 with `Code: ""`.
+
+## What shipped
+
+Built as designed. Outcomes the design left open:
+
+- **Lost-frame check**: the family stays out of `lostFrameFamilies`. A scriptc class with its own serializer returns
+  `X.ser(v)` and drops the compiled structural body on purpose; with that case removed the check passed.
+- **Break tests**: a union arm that pastes a member's printed text instead of listing it passes the tree check (its
+  known blind spot without the lost-frame check); the union unit test catches it. A node that prints its child
+  without listing it fails the tree check. Dropping the array entry's exit print fails a compact test in the leak
+  check.
+- **Deleted, found unused with `gopls references`**: the string `expr` / `valueExpr` fields, `textCodeProps`, and
+  the string forms `writeGuardedArm`, `writeRequiredPropLiteralEntries`, `writePropAssignments`,
+  `buildSafeObjectClone`. Kept, with callers in compact and the typed-wire walks: `safeChildExpr`,
+  `safeMemberExpr`, `writeIndexWalkOpen`. Parts 7a and 7d1 now name `buildSafeObjectCloneCode`.
+- **Lifetime row**: its dump is the keyed JSON dump plus the arms only this family has, with a third root, a tuple at
+  the root (the batch-null slots under fixed tuples). Each object copy with a block body is hoisted as text, so no
+  tree runs deeper than 4.
 
 ## Problem
 
