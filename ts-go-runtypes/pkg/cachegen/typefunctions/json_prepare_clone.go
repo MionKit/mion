@@ -392,9 +392,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 	writeRequiredPropLiteralEntriesCode(&builder, props)
 	builder.text("}" + initCast + ";")
 	if len(arms) > 0 {
-		var walkOpen strings.Builder
-		writeIndexWalkOpen(&walkOpen, v, keyVar, skipNames)
-		builder.text(walkOpen.String())
+		builder.text(indexWalkOpen(v, keyVar, skipNames))
 		copyRaw := true
 		for _, arm := range arms {
 			if arm.keyGuard != "" {
@@ -427,10 +425,9 @@ type indexArm struct {
 	absent   bool
 }
 
-// writeIndexWalkOpen skips declared keys: their props are assigned after the walk, and a DROPPED one must stay out (G6).
-func writeIndexWalkOpen(builder *strings.Builder, v, keyVar string, skipNames []string) {
-	builder.WriteString("for (const " + keyVar + " in " + v + ") {")
-	builder.WriteString(unsafeKeySkip(keyVar))
+// indexWalkOpen skips declared keys: their props are assigned after the walk, and a DROPPED one must stay out (G6).
+func indexWalkOpen(v, keyVar string, skipNames []string) string {
+	open := "for (const " + keyVar + " in " + v + ") {" + unsafeKeySkip(keyVar)
 	var checks []string
 	for _, name := range skipNames {
 		// for...in never yields a symbol key, so tsgo's spelling of one is never compared.
@@ -439,8 +436,9 @@ func writeIndexWalkOpen(builder *strings.Builder, v, keyVar string, skipNames []
 		}
 	}
 	if len(checks) > 0 {
-		builder.WriteString("if (" + strings.Join(checks, " || ") + ") continue;")
+		open += "if (" + strings.Join(checks, " || ") + ") continue;"
 	}
+	return open
 }
 
 func writeGuardedArmCode(builder *codeBuilder, arm indexArm) {
@@ -714,15 +712,11 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 		return emitShortTuplePrepareForJsonClone(tuple, ctx, v)
 	}
 	root := ctx.IsRoot()
-	var literal codeBuilder
-	literal.text("[")
-	for i, slot := range tuple.Slots {
-		if i > 0 {
-			literal.text(",")
-		}
+	slots := make([]RTCode, 0, len(tuple.Slots))
+	for _, slot := range tuple.Slots {
 		member := slot.Member
 		if slot.Role == slotEmpty {
-			literal.text("null")
+			slots = append(slots, textExpr("null"))
 			continue
 		}
 		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
@@ -731,7 +725,7 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			literal.code(rest)
+			slots = append(slots, rest)
 			continue
 		}
 		accessor := v + "[" + positionStr(member) + "]"
@@ -749,26 +743,19 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 		if slot.Role == slotOptional {
 			code = wrapped("("+accessor+" === undefined ? "+slot.Absent+" : ", code, ")", CodeE)
 		}
-		literal.code(code)
+		slots = append(slots, code)
 	}
-	literal.text("]")
-	return literal.done(CodeE)
+	return wrapped("[", joinedCodes(slots, ","), "]", CodeE)
 }
 
 // emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional as `null`, the rest spread in place.
 func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v string) RTCode {
-	var literal codeBuilder
-	literal.text("[")
-	slots := 0
+	var slots []RTCode
 	hasOptional := false
 	for _, slot := range model.Slots {
-		if slots > 0 {
-			literal.text(",")
-		}
-		slots++
 		member := slot.Member
 		if slot.Role == slotEmpty {
-			literal.text("null")
+			slots = append(slots, textExpr("null"))
 			continue
 		}
 		if slot.Role == slotRest {
@@ -785,9 +772,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 					sliceExpr = ctx.walker.tsAnn("(") + sliceExpr + ctx.walker.tsAnn(" as "+TypeRef(resolvedElem.ID)+"[]") + ctx.walker.tsAnn(")")
 				}
 			}
-			literal.text("..." + sliceExpr + ".map(function(" + elemVar + elemAnn + "){return ")
-			literal.code(elem)
-			literal.text("})")
+			slots = append(slots, wrapped("..."+sliceExpr+".map(function("+elemVar+elemAnn+"){return ", elem, "})", CodeE))
 			continue
 		}
 		accessor := model.Item(member, v, ctx)
@@ -800,13 +785,12 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 			// `null` keeps a non-trailing optional's slot in the JSON form.
 			code = wrapped("("+accessor+" === undefined ? "+slot.Absent+" : ", code, ")", CodeE)
 		}
-		literal.code(code)
+		slots = append(slots, code)
 	}
-	if slots == 0 {
+	if len(slots) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	literal.text("]")
-	tuple := literal.done(CodeE)
+	tuple := wrapped("[", joinedCodes(slots, ","), "]", CodeE)
 	if hasOptional {
 		// A short tuple stays short: the literal holds every declared slot.
 		tuple = wrapped(trimTupleFn(ctx)+"(", tuple, ","+v+".length)", CodeE)
@@ -924,21 +908,9 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 		return RTCode{Type: CodeS}
 	}
 
-	var body codeBuilder
-	clauses := 0
-	clause := func(guard string, ret RTCode) {
-		if clauses > 0 {
-			body.text(" ")
-		}
-		clauses++
-		body.text("if (" + guard + ") ")
-		body.code(ret)
-	}
-
 	// Class members dispatch by instance identity first, then non-class atomics, then a class
 	// structural fallback; each member's clone, built once, is glued into both its arms.
 	prologue, arms := layout.atomicEncodeDispatch(v, ctx)
-	body.text(prologue)
 	retByIndex := make(map[int]RTCode, len(layout.AtomicMembers))
 	for _, m := range layout.AtomicMembers {
 		var member RTCode
@@ -971,8 +943,9 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 		}
 		retByIndex[m.OriginalIndex] = ret
 	}
+	clauses := make([]RTCode, 0, len(arms)+len(layout.ObjectMembers))
 	for _, arm := range arms {
-		clause(arm.Guard, retByIndex[arm.Member.OriginalIndex])
+		clauses = append(clauses, wrapped("if ("+arm.Guard+") ", retByIndex[arm.Member.OriginalIndex], "", CodeS))
 	}
 
 	if len(layout.ObjectMembers) > 0 {
@@ -985,9 +958,6 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 				cast = ctx.walker.tsAnn(" as " + ctx.wireTypeRef(rt.ID))
 			}
 			return wrapped("[-1, ", objLit, "]"+cast, CodeE)
-		}
-		returns := func(objLit RTCode) RTCode {
-			return wrapped("return ", objLit, ";", CodeS)
 		}
 		if ctx.Profile().TypedUnionArms() && layout.typedObjectArms(ctx) {
 			// Each member reads through its own T_<member>: an any view of the union is dynamic (typed-union-arms).
@@ -1012,7 +982,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 					}
 				}
 				guard := objectGuardOf(typeofV, v, joinAnd([]string{exclusion, layout.memberDiscTest(discV, i)}))
-				clause(guard, returns(objLit))
+				clauses = append(clauses, wrapped("if ("+guard+") return ", objLit, ";", CodeS))
 			}
 		} else {
 			layout.reportUndiscriminatedScriptcUnion(rt, ctx)
@@ -1024,14 +994,11 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			guard := objectGuard(v, "")
-			clause(guard, returns(envelope(objLit)))
+			clauses = append(clauses, wrapped("if ("+objectGuard(v, "")+") return ", envelope(objLit), ";", CodeS))
 		}
 	}
 
-	errVar := flatUnionEncodeErrorVar(ctx)
-	body.text(" throw new Error(" + errVar + ")")
-	return body.done(CodeRB)
+	return wrapped(prologue, joinedCodes(clauses, " "), " throw new Error("+flatUnionEncodeErrorVar(ctx)+")", CodeRB)
 }
 
 // mergedObjectPrepareLiteral encodes the merged wire object; a member arm keeps merged order to write the same bytes.

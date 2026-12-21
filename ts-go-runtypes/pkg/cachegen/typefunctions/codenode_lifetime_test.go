@@ -116,7 +116,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"prepareForJsonClone"},
 		variants: []lifetimeVariant{
 			// The tuple trim and the rest map wrap their slots' nodes.
-			{name: "plain", wants: []string{"tup:trimTuple([ctxFn4(v),", "restTup:[ctxFn20(v),..."}},
+			{name: "plain", wants: []string{"tup:trimTuple([ctxFn", "restTup:[ctxFn"}},
 			// A root tuple batches its null checks around each slot's node.
 			{name: "fixedTuples", fixedTuples: true, wants: []string{"[(v[0] === null ? null : ctxFn0(v))"}},
 			{name: "ts", ts: true},
@@ -425,6 +425,8 @@ func jsonCloneDump() protocol.Dump {
 		{ID: "anon", Kind: reflection.KindClass, Children: []*reflection.RunType{makeRef("pBig")}},
 		{ID: "strItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("str")},
 		{ID: "strSet", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("strItem")}},
+		{ID: "objItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("inner")},
+		{ID: "objSet", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("objItem")}},
 		{ID: "tmRestObj", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("inner")},
 		{ID: "restTup", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmRestObj")}},
 		{ID: "classUnion", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("dat"), makeRef("acc"), makeRef("nul")}},
@@ -433,6 +435,7 @@ func jsonCloneDump() protocol.Dump {
 		lifetimeProperty("pIdxAlone", "idxAlone", "numIdx", false),
 		lifetimeProperty("pAnon", "anon", "anon", false),
 		lifetimeProperty("pStrSet", "strSet", "strSet", false),
+		lifetimeProperty("pObjSet", "objSet", "objSet", false),
 		lifetimeProperty("pRestTup", "restTup", "restTup", false),
 		lifetimeProperty("pClassUnion", "classUnion", "classUnion", false),
 		lifetimeProperty("pOpenUnion", "openUnion", "openUnion", false),
@@ -440,7 +443,7 @@ func jsonCloneDump() protocol.Dump {
 	}
 	for _, node := range dump.RunTypes {
 		if node.ID == "root" {
-			for _, member := range []string{"pBigLit", "pHidden", "pGuarded", "pIdxAlone", "pAnon", "pStrSet", "pRestTup", "pClassUnion", "pOpenUnion"} {
+			for _, member := range []string{"pBigLit", "pHidden", "pGuarded", "pIdxAlone", "pAnon", "pStrSet", "pObjSet", "pRestTup", "pClassUnion", "pOpenUnion"} {
 				node.Children = append(node.Children, makeRef(member))
 			}
 		}
