@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -122,5 +124,29 @@ func TestRestoreFromJsonClone_RebuildPositions(t *testing.T) {
 	selfCall := operations.PlainHash("restoreFromJsonClone") + "_self("
 	if !strings.Contains(circular, "const r0 = {list:") || !strings.Contains(circular, selfCall) {
 		t.Errorf("a circular type must rebuild itself and recurse through its tuple slot; got:\n%s", circular)
+	}
+}
+
+// `{d: Date}` restores its member on both walks; a child whose print is read as empty drops it silently.
+func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		{ID: "pD", Kind: reflection.KindPropertySignature, Name: "d", IsSafeName: true, Child: makeRef("dat")},
+		{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pD")}},
+	}
+	guard := "if (" + restoreObjectGuard("v") + ") {"
+	plain := rjsEntry(t, nodes, "obj")
+	if want := guard + "let p0 = v.d;p0 = typeof p0 === 'string' ? new Date(p0) : p0;const r0 = {d:p0};v = r0;} return v"; !strings.Contains(plain, want) {
+		t.Errorf("plain restore: want %q in:\n%s", want, plain)
+	}
+	typed := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitBoth},
+		[]ExtraRoot{typedVariantRoot("obj")}))
+	for _, want := range []string{
+		"const ctxFn0 = function(v){if (typeof v.d === 'string') return new Date(v.d);throw utl.invalid('string','$.d',utl.kindOf(v.d));}",
+		guard + "const r0 = {d:ctxFn0(v)};return r0;}throw utl.invalid('object','$',utl.kindOf(v));",
+	} {
+		if !strings.Contains(typed, want) {
+			t.Errorf("typed restore: want %q in:\n%s", want, typed)
+		}
 	}
 }
