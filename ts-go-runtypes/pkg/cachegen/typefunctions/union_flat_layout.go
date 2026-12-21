@@ -375,7 +375,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 			continue
 		}
 		// Key the lookup by the member's TYPE ID (the registry key) in a distinct `cix_` var, so it never
-		// collides with the child body's own `cs_` lookup declared by wrap*WithClassSerializer.
+		// collides with the child body's own `cs_` lookup declared by classSerializerLookup.
 		// Epoch-cached in the closure like classSerializerLookup: re-look-up only when the registry epoch moves.
 		csVar := "cix_" + sanitizeIdent(m.Resolved.ID)
 		if !seenDecl[csVar] {
