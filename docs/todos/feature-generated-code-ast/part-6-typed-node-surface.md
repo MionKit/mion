@@ -242,7 +242,7 @@ delegate, always-throw, the `newFactory` header) keep their spans until 7k and 8
   - **js**: typed constructs write no type. Not kept.
   - **ts**: typed constructs write their type, no mark. Not kept.
 - The glue print function takes the mode (`func(mode) string`); the builder's join is still the only one. In marked
-  mode it reads children through `Src()` (kept), in the other two through the visitor with the same mode. Text in a
+  mode it reads children as today (`printer.child`), in the other two through the visitor with the same mode. Text in a
   text piece is printed as is in every mode, marks of unmoved families included (hence `JsText` / `TsText` in the
   equivalence checks, until part 8).
 
