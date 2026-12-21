@@ -249,7 +249,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 // --- restoreFromJsonMutate decode --------------------------------------------------
 
 // emitUnionRestoreFromJsonFlat is the decode side of the flat-union wire shape: identity when every member
-// round-trips raw, else emitUnionRestore.
+// round-trips raw, else unionRestoreCode.
 func emitUnionRestoreFromJsonFlat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return emitUnionRestoreFromJsonFlatLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
@@ -265,12 +265,9 @@ func emitUnionRestoreFromJsonFlatLayout(rt *reflection.RunType, ctx *EmitContext
 	return unionRestoreCode(ctx, v, layout, emitMergedPropsInPlace, false)
 }
 
-// unionObjectArm builds the body of a union decoder's object branch: rj
+// unionObjectArmCode builds the body of a union decoder's object branch: rj
 // restores each merged prop in place (emitMergedPropsInPlace), rjs rebuilds
 // the object from them (emitMergedPropsRebuild).
-type unionObjectArm func(ctx *EmitContext, v string, layout FlatLayout) (string, bool)
-
-// unionObjectArmCode is unionObjectArm's node form.
 type unionObjectArmCode func(ctx *EmitContext, v string, layout FlatLayout) (RTCode, bool)
 
 // emitMergedPropsInPlace restores each defined merged prop where it sits; Required props skip the
@@ -293,15 +290,6 @@ func emitMergedPropsInPlace(ctx *EmitContext, v string, layout FlatLayout) (RTCo
 		}
 	}
 	return joinStatementCodes(propParts...), true
-}
-
-// emitUnionRestore is unionRestoreCode over a string object arm, for the restore clone and compact families.
-func emitUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArm, rebuildRaw bool) RTCode {
-	textArm := func(ctx *EmitContext, v string, layout FlatLayout) (RTCode, bool) {
-		body, ok := objectArm(ctx, v, layout)
-		return RTCode{Node: textNode(body), Type: CodeS}, ok
-	}
-	return ctx.codeForWalker(unionRestoreCode(ctx, v, layout, textArm, rebuildRaw))
 }
 
 // unionRestoreCode decodes the union wire: every member's `[index, value]` pair by its index, or each bare member by
@@ -430,12 +418,6 @@ func (layout FlatLayout) wireDiscAccessor(v string) string {
 		return ""
 	}
 	return layout.discAccessor(v)
-}
-
-// emitMergedPropRestore is mergedPropRestoreCode printed, for the restore clone family.
-func emitMergedPropRestore(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext, rebuildRaw bool) (string, bool) {
-	code, ok := mergedPropRestoreCode(mp, accessor, discAccessor, ctx, rebuildRaw)
-	return code.Src(), ok
 }
 
 // mergedPropRestoreCode is the decode-side mirror of emitMergedPropPrepare: `[subIdx, value]` candidates by their
