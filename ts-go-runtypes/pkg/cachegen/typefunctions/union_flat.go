@@ -83,12 +83,12 @@ func mergedPropSurvivingGuard(mp FlatMergedProp, accessor string, ctx *EmitConte
 func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	layout := wireUnionOf(rt, ctx, wireKeyed)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	// Round-trips raw: no transform to apply, no pair, identity. Broader than atomicOnlyJsonIdentity,
 	// since mutate never strips, so a JSON-compatible object member also passes through untouched.
 	if layout.RoundTripsRaw {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 
 	// A class member's arm appears twice (identity + structural) selecting the same OriginalIndex, so

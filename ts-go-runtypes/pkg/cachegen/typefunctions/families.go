@@ -63,7 +63,7 @@ func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
 }
-func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{returnsNodes: true} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{prefixesDepPath: true}
 }
