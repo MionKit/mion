@@ -580,6 +580,9 @@ var guardReadHook func(walker *Walker, code *codenode.Node, condition string)
 // headReadHook lets the tree check test each return true head read against the print; nil in production.
 var headReadHook func(walker *Walker, block *codenode.Node)
 
+// identityReadHook lets the tree check test each identity read against the print; nil in production.
+var identityReadHook func(walker *Walker, code *codenode.Node, accessor string)
+
 func (w *Walker) noteCtxFnBody(body RTCode) {
 	if ctxFnBodyHook != nil && body.Node != nil {
 		ctxFnBodyHook(w, body.Node)
@@ -855,6 +858,10 @@ func (w *Walker) looseFrame(tmp string, emit func() RTCode) RTCode {
 	}
 	if typed {
 		w.VariantOptions[constants.TypedInputOption] = true
+	}
+	// The parent lists a loose result untrimmed, as it lists a frame result, so the tree check sees it as one.
+	if framePopHook != nil && !result.IsEmpty() {
+		framePopHook(w, result.Node)
 	}
 	return result
 }

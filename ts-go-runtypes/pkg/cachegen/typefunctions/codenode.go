@@ -36,7 +36,10 @@ func identityExpr(accessor string) RTCode {
 }
 
 // isIdentityOf reports that code is accessor itself, unchanged.
-func isIdentityOf(code RTCode, accessor string) bool {
+func isIdentityOf(ctx *EmitContext, code RTCode, accessor string) bool {
+	if identityReadHook != nil && ctx.walker != nil {
+		identityReadHook(ctx.walker, code.Node, accessor)
+	}
 	return code.Node.Accessor() == accessor
 }
 

@@ -193,7 +193,7 @@ func safeMemberCode(childRef *reflection.RunType, accessor string, optional bool
 	}
 	narrowed := accessor + ctx.walker.tsAnn("!")
 	code, ok := safeChildCode(childRef, narrowed, ctx)
-	if ok && isIdentityOf(code, narrowed) {
+	if ok && isIdentityOf(ctx, code, narrowed) {
 		return identityExpr(accessor), true
 	}
 	return code, ok
@@ -693,7 +693,7 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if root && !isIdentityOf(code, accessor) && slot.BatchNull {
+		if root && !isIdentityOf(ctx, code, accessor) && slot.BatchNull {
 			cast := ""
 			if typeRef := wireTypeRefOf(member.Child, ctx); typeRef != "" {
 				cast = ctx.walker.tsAnn(" as null | " + typeRef)
@@ -786,7 +786,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	if !ok {
 		return RTCode{Type: CodeNS}, false
 	}
-	if isIdentityOf(elem, elemVar) {
+	if isIdentityOf(ctx, elem, elemVar) {
 		return textExpr(slice), true
 	}
 	if skipNull {
@@ -1107,7 +1107,7 @@ func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, uni
 func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit, ctx *EmitContext) RTCode {
 	identity := true
 	for _, prop := range props {
-		if !isIdentityOf(prop.code, prop.accessor) || prop.ownGuard != "" || prop.presenceGuard != "" {
+		if !isIdentityOf(ctx, prop.code, prop.accessor) || prop.ownGuard != "" || prop.presenceGuard != "" {
 			identity = false
 			break
 		}
@@ -1168,7 +1168,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 		if mp.NeedsDiscriminator {
 			candCode = wrapped("["+strconv.Itoa(i)+", ", candCode, "]", CodeE)
 		}
-		transforms = transforms || !isIdentityOf(candCode, accessor)
+		transforms = transforms || !isIdentityOf(ctx, candCode, accessor)
 		arm := wrapped("if ("+guard+") return ", candCode, ";", CodeS)
 		if name := mp.nullableClassCandidate(i); name != "" {
 			resVar := ctx.NextLocalVar("cr")

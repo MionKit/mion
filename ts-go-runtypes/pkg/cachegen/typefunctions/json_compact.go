@@ -227,7 +227,7 @@ func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, 
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if !isIdentityOf(code, accessor) {
+		if !isIdentityOf(ctx, code, accessor) {
 			allIdentity = false
 		}
 		entryCodes = append(entryCodes, code)
