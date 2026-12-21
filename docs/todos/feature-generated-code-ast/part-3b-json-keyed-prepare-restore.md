@@ -61,8 +61,8 @@ the part 1 tool proves.
   `null` placeholders), the target profile (scriptc static class handlers take `scriptcClassReg`; otherwise
   `registryClassName` and the `cs_<id>` lookup context item), and emit mode `ts` (`tsAnn` spans, for example in
   `classRebuild`). No variant options.
-- Counted on main at 439e8e9: about 120 `RTCode{` literals and about 45 reads of a child result's `.Code` across
-  `json_prepare.go`, `json_restore.go`, `json_shared.go`, `union_flat.go` and `class_serializer.go`. There are 29
+- Counted on main at 23ace61: 121 `RTCode{` literals and 43 reads of a child result's `.Code` across
+  `json_prepare.go`, `json_restore.go`, `json_shared.go`, `union_flat.go` and `class_serializer.go`. There are 24
   `CompileChild` calls. Most literals are leaves (empty, CodeNS, a one-line text such as `v = v.toString()`).
 
 ### Who else calls this code (the hard part)
