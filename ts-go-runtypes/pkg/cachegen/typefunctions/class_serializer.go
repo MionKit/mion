@@ -103,7 +103,11 @@ func classSerializeExpr(rt *reflection.RunType, v string) string {
 }
 
 func classDeserializeExpr(rt *reflection.RunType, v string) string {
-	return ClassHandlerRef(rt.ID) + ".des(" + v + ")"
+	return classDeserializeCode(rt, RTCode{Node: textNode(v), Type: CodeE}).Src()
+}
+
+func classDeserializeCode(rt *reflection.RunType, v RTCode) RTCode {
+	return wrapped(ClassHandlerRef(rt.ID)+".des(", v, ")", CodeE)
 }
 
 // classSerializerLookup returns the local name holding the custom serializer for typeID plus the inline
