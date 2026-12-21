@@ -38,7 +38,7 @@ locals, tuple slices `(v.slice(1) as T_x[number][])`, index signature records `{
 ### What part 6 and 7a leave (plan against it; stage 1 re-checks)
 
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list (part 6's todo, Design and "The
-per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `asTypeOf`,
+per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `asTypeOfCode`,
 `typedTargetAnn`, `indexKey`, `indexRead`, `classRebuild`, with string wrappers this family still calls until this
 part. 5a2 gave accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
 

@@ -103,12 +103,8 @@ Facts that shape the design:
 - **The restore side's prologue is always empty.** Every restore callback returns `""` as prologue: its children
   come back as one expression from `safeChildExpr`. Re-check: the three restore callbacks and the restore branch of
   the index loop. So for restore, "wrapping its text in a node" is only putting its expression in the pair.
-- **The expression never holds a child node.** Every expression the walk produces is a local name, the accessor it
-  was given, `undefined`, `BigInt(v)`, `new URL(v)`, `<Temporal>.from(v)`, a class handler call on a local
-  (`classDeserializeExpr`), a `u0` / `v` from the loose fallback, or the context function call `safeChildExpr`
-  returns for a dependency. That call is a text node the walker builds when it hoists (`wrapAsCtxFn` → `textCode`),
-  never a tree. Re-check: every `return …, <expr>, true` in the visitor and its helpers. So keeping the expression
-  as text loses no child.
+- **The expression holds one kind of child**: the context function call `safeChildExpr` returns for a dependency
+  is the walker's frame result (Todo check), so the value is an `RTCode`.
 - **`safeChildExpr` lives in the JSON clone encode file** (3c1's). On main it reads `childRT.Code` directly. In a
   node-mode parse walker the dependency call comes back as a node, so a `.Code` read is `""` and the helper returns
   the plain accessor: the dependency call disappears and the child is no longer checked. Wrong output, no error:

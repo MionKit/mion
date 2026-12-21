@@ -23,10 +23,9 @@ on for parse.
 ## Context
 
 Since the parse core moved to code nodes, every parse arm returns a node and the walker can tell when a compiled
-frame never lands in its parent. A run with the parse families added to the lost-frame list showed three causes:
+frame never lands in its parent. A run with the parse families added to the lost-frame list shows two causes (parts
+3e2 and 3e3 of the generated-code AST feature already moved the union arms and the typed-input walk to nodes):
 
-- **Union arms and the typed-input walk paste printed child text.** Parts 3e2 (unions) and 3e3 (typed-input walk)
-  of the generated-code AST feature move these to nodes. Not this todo's work, but this todo waits for them.
 - **A scriptc class with its own serializer.** The class arm compiles the structural body (each member), then
   writes only the handler call and the instance check. The structural body is dropped.
 - **The index signature loop.** It compiles every signature and pattern property first, then writes:
@@ -51,8 +50,7 @@ The implementer plans the details. Rough shape:
 - The class arm skips the structural compile when the class has its own serializer under scriptc.
 - Check whether the JSON restore families share the same index-loop logic and drop the same arms; fix them the
   same way if so.
-- Once 3e2 and 3e3 have merged, add the parse families to the lost-frame list and drop the comment that explains
-  why they are off it.
+- Add the parse families to the lost-frame list and drop the comment that explains why they are off it.
 
 ## Docs
 

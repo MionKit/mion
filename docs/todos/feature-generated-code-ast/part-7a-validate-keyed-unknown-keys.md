@@ -97,7 +97,7 @@ unmoved, deleted by the part that removes the last caller, else 8b):
 | `depValExpr` (`!` on a dependency value) | 1 | validation errors |
 | `formatValExpr` (` as string`) | 1 | validation errors |
 | `castTS` (`(e as T_x…)`) | 2 | prepare clone, the wire tuple model's item read |
-| `asTypeOf` (`e as T_x`) | 1 | typed-wire walks |
+| `asTypeOfCode` (`e as T_x`) | 1 | typed-wire walks |
 | `typedTargetAnn` (`: T_x` on a callback param) | 1 | typed-wire walks |
 | `setTypeLocal` (stored local type, raw today) | setter | none: validate only |
 | `untypedKindsGuard` (`(v as unknown)` in the flat union restore guard) | 2 | restore clone |
@@ -175,7 +175,7 @@ page describes the generated code form, no scriptc workaround changes (each stil
 
 - The eleven registry rows above and the unique key helper write no TypeScript text: every span is a construct with
   a type-model value; the types come from the same places as today (`TypeRef` spellings, the wire model).
-- Typed forms of `depValExpr`, `formatValExpr`, `castTS`, `asTypeOf`, `typedTargetAnn`, `untypedKindsGuard`,
+- Typed forms of `depValExpr`, `formatValExpr`, `castTS`, `asTypeOfCode`, `typedTargetAnn`, `untypedKindsGuard`,
   `indexKey`, `indexRead`, `classRebuild`, `cloneTypeAnn`, `buildSafeObjectCloneCode`; each string form a one-line
   wrapper for later families (or gone if this part removed its last caller: `setTypeLocal`'s raw use, and any helper
   whose remaining callers are all in this part).
