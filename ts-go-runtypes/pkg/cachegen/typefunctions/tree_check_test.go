@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ func TestMain(m *testing.M) {
 	codenode.FirstPrintHook = traceFirstPrint
 	compiledTreeHook = checkCompiledTree
 	framePopHook = recordPoppedFrame
+	ctxFnBodyHook = recordCtxFnBody
 	textModeResultHook = refuseLeakedNode
 	os.Exit(m.Run())
 }
@@ -58,21 +60,35 @@ var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "
 var poppedFrames = map[string]*poppedFrameRecord{}
 
 // poppedFrameRecord keeps the walker, which tells the check whether the walk stopped unsupported.
+// ctxFnBodies are hoisted as text: the frames they hold count as reached.
 type poppedFrameRecord struct {
-	walker *Walker
-	frames []*codenode.Node
+	walker      *Walker
+	frames      []*codenode.Node
+	ctxFnBodies []*codenode.Node
 }
 
-func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
+func frameRecordFor(walker *Walker) *poppedFrameRecord {
 	if !slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter }) {
-		return
+		return nil
 	}
 	record := poppedFrames[walker.FnName]
 	if record == nil {
 		record = &poppedFrameRecord{walker: walker}
 		poppedFrames[walker.FnName] = record
 	}
-	record.frames = append(record.frames, frame)
+	return record
+}
+
+func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
+	if record := frameRecordFor(walker); record != nil {
+		record.frames = append(record.frames, frame)
+	}
+}
+
+func recordCtxFnBody(walker *Walker, body *codenode.Node) {
+	if record := frameRecordFor(walker); record != nil {
+		record.ctxFnBodies = append(record.ctxFnBodies, body)
+	}
 }
 
 func resetTreeTrace() {
@@ -119,12 +135,18 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
-	// A ctx fn body is hoisted as text, so the frames printed into it are out of reach: a walk that hoisted is not checked.
-	if record == nil || record.walker.IsUnsupported || record.walker.localVarCounters["ctxFn"] > 0 {
+	if record == nil || record.walker.IsUnsupported {
 		return
 	}
+	reached := maps.Clone(inTree)
+	for _, body := range record.ctxFnBodies {
+		hoisted, _ := walkTree(body)
+		for _, node := range hoisted {
+			reached[node] = true
+		}
+	}
 	for _, frame := range record.frames {
-		if !inTree[frame] {
+		if !reached[frame] {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
 		}
 	}
