@@ -132,6 +132,25 @@ From the umbrella and part 2 (`codenode.go`, the walker's "returns nodes" option
 - Statement join helpers (coordinator's decision, 2026-12-20): 3a owns the node forms of `joinStatements`,
   `endStatement`, `addFullStop`, and 3b the trim step; this part reuses them.
 
+### Todo check (96064fb..7abce0a)
+
+3e1 (#878) and 3e2 (#879) landed as this part expects: `safeChildExpr` prints `safeChildCode` through the reader
+methods, the `{a: Rec}` pin test is in (`TestTypedWire_ParseDependencyMemberKeepsItsCall`), node mode is on for
+every parse family. What differs:
+
+- `parseFormatCheck` returns a bare node; the post-constraint step lists it.
+- The only `.Code` reads left in the three typed-wire files are `restoreArmReturn`'s (3c2's). The parse half reads
+  `Src()` at 11 spots (leaf checks, format check, the loose fallback): each becomes a listed child.
+- **The expression does hold a child (design change, coordinator's decision 2026-12-21).** A dependency child's
+  expression (`ctxFn0(v)`) is the walker's frame result: `compileNode` records it, `safeChildCode` returns that same
+  node. Kept as text, the frame is lost and the typed-input lost-frame count cannot reach 0. So the pair's
+  expression is an `RTCode` (code type `E`): a text node for what mion writes, the walker's node for a dependency
+  call. The "expression as a node too" option below is taken for that reason; the cost is one text node per typed
+  slot value.
+- Lost frames on 7abce0a, whole package, parse keys added to the lost-frame list, every lost frame counted: 1275.
+  216 are the index loop and scriptc serializer drops plus the test fixture (#879's 144 + 71 + 1); 1059 are this
+  walk (root result a fresh text node at each `AsNode()`, pasted prologues, dependency calls pasted as text).
+
 ### Options rejected
 
 - **The expression as a node too.** Nothing in it is a child (fact above); a text node per expression is cost with
