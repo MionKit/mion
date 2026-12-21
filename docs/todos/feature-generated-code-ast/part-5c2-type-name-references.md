@@ -17,12 +17,11 @@ temporary proof test the reviewer reads.
 
 ## Status
 
-Part 5c2 of the `feature-generated-code-ast` umbrella (phase B). Waits for, in order: part 4, 5a1, 5c1a, 5c1b, 5c1c,
-5b1a to 5b1e, 5b2, 5a2 (phase B order, C25: 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b → 5b1c → 5b1d → 5b1e → 5b2 → 5a2
-→ 5c2 → 5e), and for the separate cache fix "a warm hit can keep a
+Part 5c2 of the `feature-generated-code-ast` umbrella (phase B). Waits for, in order: part 4, 5a1, 5c1, 5b1a,
+5b1b, 5b2, 5a2 (phase B order, C37: 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e), and for the separate cache fix "a warm hit can keep a
 stale type module name" (a fix todo of its own, being built now in another session). 5e comes after this part.
 
-Must not run beside: 5c1a to 5c1c, any 5b1 piece, 5b2, 5a2 (same walker, node and factory files), 5e (same `Entry`
+Must not run beside: 5c1, any 5b1 piece, 5b2, 5a2 (same walker, node and factory files), 5e (same `Entry`
 fields, same cache record), the cache fix (same record). 5d and 5f share no file with it and may run beside.
 
 Planned on main at eff0b4c, against the state the earlier parts leave (their todos in this folder). Every fact below
@@ -123,25 +122,25 @@ Paths under `ts-go-runtypes/pkg/` unless named.
   no entry. Every type name a cached body spells is one of its NodeRefs (a resolver test checks it), so this part
   can take a stored name's (structural id, hash) from them instead of adding its own drift check.
 
-### The state this part starts from (after part 4, 5a1, 5c1a to 5c1c, 5b1a to 5b1e, 5b2, 5a2)
+### The state this part starts from (after part 4, 5a1, 5c1, 5b1a, 5b1b, 5b2, 5a2)
 
 Re-check each against the merged code; differences change the edit list, not the design.
 
 - Every emitter returns nodes; `RTCode` is `{Type, Node}`.
-- 5c1a to 5c1c: hoisted declarations are declaration nodes (5c1a), their uses are reference nodes and liveness comes
-  from the references in the printed tree (5c1b: `liveIn` is gone, `EmitDependencyCall`'s leaf is a reference node).
-  5c1c converts the factory level to nodes (coordinator decisions C19, C29): `WrapClosure`'s hoisted lines and body
+- 5c1: hoisted declarations are declaration nodes, their uses are reference nodes and liveness comes from the
+  references in the printed tree (`liveIn` is gone, `EmitDependencyCall`'s leaf is a reference node). 5c1 also
+  converts the factory level to nodes (coordinator decisions C19, C29): `WrapClosure`'s hoisted lines and body
   assembly, the override redirect, the typed delegate and the JSON composite's hoisted lines; the always-throw
   factory had nothing to convert (the runtime builds it). So an entry's whole factory is one tree when it is printed,
-  and nothing printed in it is pasted text (5b2 removed 5c1c's text-leaf fallback for parse pieces). 5c1a adds the
+  and nothing printed in it is pasted text (5b2 removed 5c1's text-leaf fallback for parse pieces). 5c1 adds the
   node kinds and the one node-kind switch this part adds a row to.
-- The 5c1 pieces left the signatures as text: C19 gives them to this part. The signature strings (`ClosureTypes`,
+- 5c1 left the signatures as text: C19 gives them to this part. The signature strings (`ClosureTypes`,
   argument list, inner result annotation, lookup types, ctx fn parameter types) still glue type names as text into
   those nodes.
-- 5b1a to 5b1e / 5b2: accessor values and ctx fn nodes; ctx fn parameters come from the values, their types from
+- 5b1a, 5b1b / 5b2: accessor values and ctx fn nodes; ctx fn parameters come from the values, their types from
   the local kinds (5b2). `localVarTypes` may have
   moved onto the local's value: follow it wherever it lives.
-- 5a2: `spellsIdentifier`'s other callers (the Map arm's dead-binding checks) are gone; 5c1b removed the `liveIn` one.
+- 5a2: `spellsIdentifier`'s other callers (the Map arm's dead-binding checks) are gone; 5c1 removed the `liveIn` one.
   `TypeRefsIn` should be its last caller.
 - Still text on purpose until phase C: `tsMark`, `tsAnn`, `JsText`, `TsText`, `withRefs` (part 8 deletes them), and
   every TypeScript-only span without a type module name.
@@ -159,7 +158,7 @@ Re-check each against the merged code; differences change the edit list, not the
   line, or a record on the walker): as much work as the tree, and a missed merge fails silently.
 - Phase B rule: output byte for byte the same, proven by the part 1 comparison tool after the final rebase.
 - Coordinator C12: 5c2 stays in phase B; 5e after it. C19: 5c2 converts the signatures (the `%T` / `%W` / `%C`
-  templates) along with the type names; 5c1c did the rest of the factory.
+  templates) along with the type names; 5c1 did the rest of the factory.
 - Coordinator C22: unused imports the old scan found only in user text may be dropped, each named in the PR (as
   C17 for 5e). This is the only accepted output change in this part.
 - Coordinator C17 (5e): 5e reuses this part's collection and cache record for the run-types names
@@ -188,11 +187,11 @@ Re-check each against the merged code; differences change the edit list, not the
   the render. If the fix already stored kinds in this part's shape, re-judge the bump with the rule beside
   `FormatVersion` (layout and bytes unchanged → no bump) and say so in the PR.
 - **A name the tree walk does not reach goes missing**, and a missing import fails the typed build (`Cannot find name
-  'T_x'`). Risk: a name still glued as text somewhere the 5c1 pieces or this part did not convert. Solutions: every
+  'T_x'`). Risk: a name still glued as text somewhere 5c1 or this part did not convert. Solutions: every
   writer in the list above becomes a reference node (no type name is ever written as plain text, checked by the proof
-  test); the proof test compares against the old scanner over the whole corpus; 5c1b's tree-reach check (C13) runs
+  test); the proof test compares against the old scanner over the whole corpus; 5c1's tree-reach check (C13) runs
   first.
-- **The tree must live until the factory is printed.** After 5c1c it already does (the factory is one tree). The walk
+- **The tree must live until the factory is printed.** After 5c1 it already does (the factory is one tree). The walk
   runs right before that print, then the tree is dropped as today. The lifetime test keeps passing; re-check it.
 - **Byte identity versus the scan's user-text hits** (Context). If the proof test finds a scan name that the render
   did not collect, it comes from user text and the old import was unused. Decided (C22): drop it, name it in the PR.
@@ -255,7 +254,7 @@ in the PR, as C17 allows for 5e's word scan. Expected count: zero.
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. **Spec check.** Re-check every fact in Context on the merged main: the writer list, the signature rows, the stored
-   local types, 5c1c's factory nodes, 5c1a's node-kind switch, what the cache fix stored, the callers of
+   local types, 5c1's factory nodes, 5c1's node-kind switch, what the cache fix stored, the callers of
    `spellsIdentifier` and `isIdentPart`. Fold differences into this todo.
 2. **Type name node and collect walk.** The node kind, its row in every node-kind switch, the collect walk with its
    coverage test. Nothing uses it yet.
@@ -280,7 +279,7 @@ in the PR, as C17 allows for 5e's word scan. Expected count: zero.
   Lives only while the PR is in review; deleted before merge (umbrella rule). Also run once over the run-types
   typed suites (the comparison tool's `ts` lane renders them) and report the numbers in the PR.
 - **Dropped text adds nothing** (Go): a type whose walk builds a lookup or a span and then drops it (an elided noop
-  child, a declaration 5c1b's liveness prunes as dead) collects no name for it; the import list matches.
+  child, a declaration 5c1's liveness prunes as dead) collects no name for it; the import list matches.
 - **Untyped walk collects no type-only name** (Go): in emit mode `code`, the field holds no `T_` / `W_` / `C_` / `D_`.
 - **Warm equals cold** (Go, disk cache): a live walker entry, a typed input variant that is cached, a JSON composite
   (each strategy), a fixedTuples encoder: cold render, warm render from the same store, equal field and equal module
@@ -307,7 +306,7 @@ None new: the oracle is the old scanner (proof test) and the comparison tool.
 
 - The run-types names (`RTUtils`, `FnTypeEntry`, …) and the word scan in `withTypedHeader`: part 5e, which reuses
   this part's collect walk and cache record (its own format bump).
-- Hoisted declarations, liveness, the factory nodes and `EmitDependencyCall`'s leaf: parts 5c1a to 5c1c (done before
+- Hoisted declarations, liveness, the factory nodes and `EmitDependencyCall`'s leaf: part 5c1 (done before
   this).
 - Type modules' own names (`t/`, `w/`, `c/`, `d/`, `h/`): part 9 (done); `ClassRef` and `TypeText` stay strings.
 - Signatures as function nodes with typed parameters, type spans as node fields: parts 6 and 7a–7k.

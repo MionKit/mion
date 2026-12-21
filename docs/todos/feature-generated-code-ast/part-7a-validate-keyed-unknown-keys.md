@@ -138,7 +138,7 @@ family's nodes.
 - **Unique key lives in another family's tree.** It is a format helper the array format calls inside validate and
   validation errors through the formats interface (`UniqueItemsHelperArg`). Listing validate while unique key still
   writes marked text would fail the "types on nodes" check. Solution: move unique key in this part. The formats
-  interface method returns a node already (5c1a); this part makes its spans constructs. Rejected: leaving unique key
+  interface method returns a node already (5c1); this part makes its spans constructs. Rejected: leaving unique key
   for a later part and exempting it from the check (a hole in the check that a later slip could hide in).
 - **Keyed JSON and validation errors reach shared helpers only.** They cannot be listed until those helpers are
   typed. Solution: they come in the same PR as the families that convert those helpers.

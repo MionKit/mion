@@ -18,12 +18,12 @@ package artifact), but each change is the same move: record the name where it is
 ## Status
 
 Part 5e of the `feature-generated-code-ast` umbrella, phase B, the last phase B part in order. Waits for part 4
-(every family on nodes, `RTCode` holding only a node), for 5c1a to 5c1c (declaration and reference nodes for
+(every family on nodes, `RTCode` holding only a node), for 5c1 (declaration and reference nodes for
 context items, the factory level as one tree) and for 5c2 (type module names as reference nodes, stored in the disk
 cache). Plan written against that state; every fact below was measured on main at eff0b4c and must be re-checked
 after 5c2 lands.
 
-- Phase B order (C25): 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b → 5b1c → 5b1d → 5b1e → 5b2 → 5a2 → 5c2 → 5e.
+- Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e.
 - Must not run beside: 5c2 (same Entry fields, same cache record), 5f (both edit the module renderer's import lines
   and the resolver's module render), 5d (it holds the former 5g: both edit `purefunctions/typedtext.go`, different
   functions), any 5b1 piece or 5b2 (both edit the dep lookup and pure fn call builders in `emitter.go`). The
@@ -112,7 +112,7 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
 - Passing facts down by hand (merging a list at every glue line) was rejected by the owner (2026-12-19): the facts
   sit on nodes, and the render collects them.
 - Factory-level text (the closure wrapper, the cfn redirect, the typed delegate) stays text through phase A
-  (coordinator decision C7); 5c1c turns it into nodes and 5c2 the signatures (C19, C29). Where text is built, not
+  (coordinator decision C7); 5c1 turns it into nodes and 5c2 the signatures (C19, C29). Where text is built, not
   printed from a tree, the record is made where the text is built, the same way 5c2 records the type names a signature
   fills in.
 - The owner's rule: no regex or text search over generated code; the AST for code mion did not write.
@@ -125,7 +125,7 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
   factory means `RTUtils`). A second source of truth beside the text that writes them; a new signature or a new
   cast silently drifts. The record is made by the code that writes the name.
 - **Collect names on the walker as a side list.** Text built and then dropped (an elided child's lookup, a pruned
-  context item) would keep its names. Reference nodes drop with their subtree (the umbrella's reason for 5c1b).
+  context item) would keep its names. Reference nodes drop with their subtree (the umbrella's reason for 5c1).
 - **Qualify user-named run-types types in pure fns through an alias import** (`rt.RTValidationError`). Changes
   typed pure fn output; phase B keeps bytes.
 - **Re-parse an artifact row's typed code with the TypeScript parser to find the names.** It is text an older mion
@@ -245,7 +245,7 @@ names to its key pool so the loose case is reached.
 
 ## Out of scope
 
-- Type module imports (`T_`, `W_`, `C_`, `D_`, handlers): 5c2. Context items: 5c1a to 5c1c.
+- Type module imports (`T_`, `W_`, `C_`, `D_`, handlers): 5c2. Context items: 5c1.
 - Import paths (`rtmod:` and friends) spelled at write time: 5f.
 - The text searches in `typedtext.go` (`namesNothing`, `isBareArrowParameter`): 5d (which holds the former 5g).
 - Signature templates and `tsAnn` spans as typed nodes: parts 6 and 7a to 7k. When a typed node names a run-types

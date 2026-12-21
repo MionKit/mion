@@ -17,10 +17,10 @@ render benchmark. No new abstraction: it reads the accessor values the 5b1 piece
 
 ## Status
 
-Umbrella part 5b2 (phase B). Waits for parts 4, 5a1, 5c1a, 5c1b, 5c1c and all five 5b1 pieces (5b1a to 5b1e).
-Phase B order (C25): 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b → 5b1c → 5b1d → 5b1e → 5b2 → 5a2 → 5c2 → 5e. Must not
+Umbrella part 5b2 (phase B). Waits for parts 4, 5a1, 5c1 and both 5b1 pieces (5b1a, 5b1b).
+Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e. Must not
 run beside any 5b1 piece or 5a2 (same files: the typed walks, the union helpers, `emitter.go`, the walker). The seams
-below follow the value design written in `part-5b1a-accessor-values-validate.md` (C25, C31). Re-read the merged 5b1
+below follow the value design written in `part-5b1a-accessor-values-walker-validate-json.md` (C25, C31). Re-read the merged 5b1
 pieces first and fold any difference into this plan before building.
 
 Also waits for the separate fix of the wrong merged-prop path (`'$.a[1]'` printed for `'$.a'`, a missing
@@ -36,7 +36,7 @@ finished a text pass rebuilds every local's binding from the printed code with s
 then follows `el0 → v.arr[i0] → v` to print the path. A second text pass adds parameters to hoisted functions whose
 paths read a loop index they do not have (`i0?: number`) and appends the argument to every call by string surgery.
 
-After 5b1e every accessor is a value that knows its kind, its base and what a local holds. The path is a walk from the
+After 5b1b every accessor is a value that knows its kind, its base and what a local holds. The path is a walk from the
 value to its root. The text passes have nothing left to do, cost 45% of `BenchmarkRender/all`, and get several paths
 wrong today (below).
 
@@ -73,22 +73,22 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
     or `for (const id in ` (string), else any. `addCallArg` appends `id` to every call of that function in the body
     and in every other item, and adds `id` to that item's reads, so callers pass it on.
   - The mark around the extra param's type is written unconditionally (raw `tsMark`, not `tsAnn`), as today.
-- **What the 5b1 pieces give this part (C25, `part-5b1a-accessor-values-validate.md`).** Each accessor value is built
+- **What the 5b1 pieces give this part (C25, `part-5b1a-accessor-values-walker-validate-json.md`).** Each accessor value is built
   once where the emitter writes it, never changes, prints as a shared leaf with its text set when built. Kinds:
   argument; local (a `NextLocalVar` name, with its kind: index counter, for-in key or element, and its binding);
   member (`.name` or `['name']`); index (`[3]` or `[i0]`); unwrap (same text as its base, adds a `[1]` path step; a
   "read before unwrap" variant replaces the `#before:` marker); TS-only view (`!`, ` as T`, parens: no path step).
-  Each value knows its text and the locals it reads, left to right. Hoisted ctx fns are 5c1a declaration nodes whose
-  params are values; calls are reference nodes. 5b1d makes the throw builders and the dependency path wrapper take
+  Each value knows its text and the locals it reads, left to right. Hoisted ctx fns are 5c1 declaration nodes whose
+  params are values; calls are reference nodes. 5b1b makes the throw builders and the dependency path wrapper take
   values while still printing today's placeholder from the value's text (with the before-unwrap reader where the site
-  had a marker), so the text pass keeps working until this part. 5b1c deletes `CtxFnParams`, 5b1e deletes
+  had a marker), so the text pass keeps working until this part. 5b1b deletes `CtxFnParams` and
   `ctxFnParamsFor` and moves `identifiersIn` beside the parse path pass, its last caller; this part deletes
-  `identifiersIn` (C31). The param type prefix rule (`ctxFnLocalParamType`) is still there after 5b1e: this part
+  `identifiersIn` (C31). The param type prefix rule (`ctxFnLocalParamType`) is still there after 5b1b: this part
   replaces it (C31).
-- **What 5c1c left for this part (C29):** pieces the parse path pass rewrote go under the factory as text leaves
+- **What 5c1's factory stages left for this part (C29):** pieces the parse path pass rewrote go under the factory as text leaves
   holding the rewritten text (the text-leaf fallback). That fallback goes with the parse path pass here, and every
   factory child is a node.
-- **What 5c1a left for this part:** the walker prints every declaration once where the pass runs today, runs the pass
+- **What 5c1's declaration stages left for this part:** the walker prints every declaration once where the pass runs today, runs the pass
   over those prints (all declarations as binding sources, kept or not), and keeps the final texts. That print-then-
   patch step goes here.
 
@@ -99,7 +99,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   named in the PR (C15, C28).
 - C28: the merged-prop `'$.a[1]'` path is fixed on main by its own PR before this part (missing before-unwrap
   marker); this part keeps its test green. The loop counter `number` / `any` quirk stays for part 7f.
-- C29: the text-leaf fallback for pieces the parse path pass rewrote (5c1c) goes with the pass, in this part.
+- C29: the text-leaf fallback for pieces the parse path pass rewrote (5c1) goes with the pass, in this part.
 - C31: `identifiersIn` and the `ctxFnLocalParamType` prefix rule go here; param types come from local kinds.
 - C15: path steps on values; throws and the dependency path wrapper print `'$.arr['+i0+']'` at build and list the
   loop variables they read; loop emitters declare loop variables with their kind; hoisted functions get extra params
@@ -192,9 +192,9 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   (changes what is reported: the check is on the built value).
 - **Annotations break today's binding scan, not values.** The typed union's `obj0: Exclude<…, …>` comma and every
   cast or `!` are TS-only views with no path step. No special case.
-- **Cold throws after an in-place unwrap.** Solution: they take the read-before-unwrap value (5b1d gives it for the
+- **Cold throws after an in-place unwrap.** Solution: they take the read-before-unwrap value (5b1b gives it for the
   paired union restore). The merged-prop cold throw takes it too, which keeps the `$.a` the C28 fix brings (Facts).
-  Children compiled inside the unwrap get the unwrapped value as their child accessor (5b1d sets it).
+  Children compiled inside the unwrap get the unwrapped value as their child accessor (5b1b sets it).
 - **Extra params must match today exactly** (names, order, types). Today's order, followed through the fixpoint:
   first the function's own path reads in text order (each dynamic step's read locals, left to right), then what its
   callees added, callee by callee in hoist order (inner functions are always hoisted before the functions that call
@@ -214,10 +214,10 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   name in the PR, or to keep with a recorded type when the old answer was right.
 - **A throw pasted as text is invisible.** After part 4 a throw string glued into a builder's text piece would hide
   its path reads from the walk, and the hoisted function would miss a param (a `ReferenceError` at runtime, a TS
-  "cannot find name"). Solution: every throw and dependency path wrapper is a node listed as a child (5b1d makes them
+  "cannot find name"). Solution: every throw and dependency path wrapper is a node listed as a child (5b1b makes them
   take values; this part makes sure each is listed), and a test compares, per hoisted body, the count of
   `utl.invalid(` / `utl.atPath(` in its print with the path nodes the walk found.
-- **The declaration print-then-patch step (5c1a).** Solution: it goes; declarations print once at the end as every
+- **The declaration print-then-patch step (5c1).** Solution: it goes; declarations print once at the end as every
   other node, extra params already on the declaration.
 - **Unconditional mark on the extra param type.** Solution: the extra param prints its `?: T` inside a TS-only mark
   whether or not the walker is typed, as `addParam` does; the comparison tool proves both emit modes.
@@ -262,21 +262,21 @@ scriptc workaround moves; no docs page describes error paths' construction.
   `pathExpr`, `pathPieces`, the unwrap counters, `collectBindings`, `collectMemberBindings`, all seven regexes,
   `passPathReads`, `ctxFnDef`, `ctxFnScope`, `addParam`, `addCallArg`, `stripAccessorNoise`, `firstMember`,
   `bracketPiece`, `unquoteJS`, `matchingParen` / `matchingBracket` / `matchingPair` / `skipQuoted`,
-  `initializerStart`, `statementEnd`, `identifiersIn`, `ctxFnLocalParamType`; 5c1a's print-then-patch of
-  declarations; 5c1c's text-leaf fallback for rewritten pieces (every factory child is now a node); `Compile` no
+  `initializerStart`, `statementEnd`, `identifiersIn`, `ctxFnLocalParamType`; 5c1's print-then-patch of
+  declarations; 5c1's text-leaf fallback for rewritten pieces (every factory child is now a node); `Compile` no
   longer rewrites `w.Code` or the declaration texts after `Finalize`.
 
 ### Stages (commits; each leaves the tree green)
 
 1. **Spec check** on the merged main: the 5b1 value kinds and where a local's binding lives, every throw and wrapper
-   site takes a value and is a listed child, every loop head in the path families, the before-unwrap sites, the 5c1a
-   print-then-patch step, 5c1c's text-leaf fallback, the C28 fix and its test. Re-run the unknown-path and wrong-path
+   site takes a value and is a listed child, every loop head in the path families, the before-unwrap sites, the 5c1
+   print-then-patch step, 5c1's text-leaf fallback, the C28 fix and its test. Re-run the unknown-path and wrong-path
    counts on the comparison tool's output. Fold differences in.
 2. **Path printer and value additions**: rebuilt-object and built-from bindings, counter start, the printer, unit
    tests on every shape (Tests). No output change yet.
 3. **Cross-check harness (review only)**: today's pass moves to a test file; a test hook, nil in production, records
    for each throw and wrapper its value and printed path; the test renders every Go fixture in every family and emit
-   mode, runs the old pass on the final text with the placeholders 5b1d still prints, and asserts the two paths agree
+   mode, runs the old pass on the final text with the placeholders 5b1b still prints, and asserts the two paths agree
    except the listed corrections. Same for extra params: the old `passPathReads` result against the new list.
 4. **Sites switch to printed paths**: throws, wrappers and union copies / built results bind as designed; loop heads
    declare kinds; ctx fn param types from local kinds. Then the hoisted extra params from the walk; the
@@ -320,10 +320,10 @@ existing error reference already says.
 ## Out of scope
 
 - Plain path, trailing `!`, binding-use checks, `isSimpleIdentifier`, the `depValExpr` `]` check: part 5a2.
-- Ctx fn params from the value: 5b1a to 5b1e; `CtxFnParams` (5b1c), `ctxFnParamsFor` (5b1e). This part deletes only
+- Ctx fn params from the value: 5b1a and 5b1b; `CtxFnParams` and `ctxFnParamsFor` (5b1b). This part deletes only
   `identifiersIn` and the prefix rule.
 - The merged-prop `'$.a[1]'` fix: its own PR on main, before this part (C28).
-- Liveness of hoisted lines, reference nodes for hoisted names: 5c1b. Type module names: 5c2.
+- Liveness of hoisted lines, reference nodes for hoisted names: 5c1. Type module names: 5c2.
 - Typing an extra param `number` when its counter does not start at `0`: part 7f.
 - Typed nodes and the render mode: part 6.
 
@@ -345,7 +345,7 @@ is not one of this part's changes.
   the cross-check harness is deleted before merge.
 - Throws and dependency wrappers print their path at build; hoisted functions get their extra params from a walk
   of their body; loop heads declare their variables with their kind; ctx fn param types come from local kinds.
-- `identifiersIn`, `ctxFnLocalParamType` and 5c1c's text-leaf fallback are gone; every factory child is a node.
+- `identifiersIn`, `ctxFnLocalParamType` and 5c1's text-leaf fallback are gone; every factory child is a node.
 - The positional rebuilt object with a sub-wrapped first slot resolves to `$[1]` (path builder unit test); the C28
   merged-prop fix's test stays green.
 - No `undefined` path over every fixture; the comparison tool shows no byte changed except the corrected paths, each

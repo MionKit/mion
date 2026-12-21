@@ -43,7 +43,7 @@ Those builders (`typed_wire.go`, `typed_wire_union.go`) are shared with compact 
 Part 6's typed node surface, type model, typed signatures, typed stored local types and "types on nodes" list (part
 6's todo, Design and "The per-family recipe"); 7a's and 7d1's typed helpers, with string wrappers still called from
 the typed-wire file. Phase A (3e3, 3c2) put the typed-wire builders on nodes (a pair: prologue node plus expression
-text, C6); 5b1e put accessor values into the typed wire walks; 5c2 made type names nodes inside spans and the stored
+text, C6); 5b1b put accessor values into the typed wire walks; 5c2 made type names nodes inside spans and the stored
 local types nodes (the position template became a small builder per position).
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
@@ -88,7 +88,7 @@ restore shows the same insertion (30 over the fixture) from its own restore obje
 - **The builders are shared with parse and compact, which move later (7f).** Solution: the recipe's wrappers (C2 /
   C16): typed forms used by the restore walk; string forms print the marked text for parse and compact until 7f,
   which deletes them. Where phase A made a builder return a pair (prologue node plus expression), the typed form keeps
-  the pair, with the expression a node (5b1e's value) carrying the cast or non-null construct.
+  the pair, with the expression a node (5b1b's value) carrying the cast or non-null construct.
 - **The stored local types.** Three writers here (wire local binding, wire local by position, union arm narrowing).
   Solution: they store typed values; after this part no family writes raw stored types (7a and 7d1 moved theirs), so
   the string setter wrapper loses its last caller and goes here (C16). Re-check that parse's typed walk does not call
