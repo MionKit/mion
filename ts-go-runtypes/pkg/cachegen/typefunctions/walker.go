@@ -570,7 +570,8 @@ var compiledTreeHook func(fnKey string, root *codenode.Node)
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
 
-// textModeResultHook sees each result a text-mode walker's compileNode returns, so a test fails on a leaked node.
+// textModeResultHook sees each result a text-mode walker's dispatch returns, before the root's wrap prints it, so a
+// test fails on a leaked node.
 var textModeResultHook func(walker *Walker, result RTCode)
 
 // printResult drops the tree once printed, so only the text outlives Compile.
@@ -648,6 +649,9 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 	} else {
 		jc = w.dispatch(rt, expectedCType)
 	}
+	if textModeResultHook != nil && !w.options.returnsNodes {
+		textModeResultHook(w, jc)
+	}
 	if jc.Type == CodeNS {
 		// First unsupported leaf wins: the renderer derives its per-family diag
 		// code from it, and the latch short-circuits later CompileChild calls.
@@ -660,9 +664,6 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 	}
 	if !jc.IsEmpty() {
 		jc = w.handleCodeInterpolation(jc, expectedCType)
-	}
-	if textModeResultHook != nil && !w.options.returnsNodes {
-		textModeResultHook(w, jc)
 	}
 	w.popStack(jc)
 	return jc
