@@ -209,9 +209,8 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 	return array.done(CodeE)
 }
 
-// emitNativeIterableCompactForJson mirrors emitNativeIterablePrepareForJsonClone EXCEPT its JSON-compatible fast path:
-// clone may shortcut to `Array.from(v)` on JSON-compatible inner types, but compact POSITIONALIZES nested object
-// elements, so the `allIdentity` gate keeps that shortcut only when compact changes nothing.
+// emitNativeIterableCompactForJson mirrors emitNativeIterablePrepareForJsonClone minus its JSON-compatible fast path:
+// compact positionalizes nested object elements, so only `allIdentity` skips the per-entry encode.
 func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)

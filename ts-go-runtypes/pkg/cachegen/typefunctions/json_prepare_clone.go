@@ -593,8 +593,7 @@ func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {
 		reflection.KindNull, reflection.KindEnum, reflection.KindTemplateLiteral:
 		return true
 	case reflection.KindLiteral:
-		// A bigint / symbol literal carries a value transform (literalPrepareForJsonCloneCode), so
-		// answering true here handed `(1n|2n)[]` straight to JSON.stringify, which throws.
+		// A bigint / symbol literal needs literalPrepareForJsonCloneCode: JSON.stringify throws on `(1n|2n)[]`.
 		return literalFlavour(rt) == litPrimitive
 	case reflection.KindArray:
 		if rt.Child == nil {
@@ -638,8 +637,7 @@ func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// arrayPrepareForJsonCloneCode shares the array by reference when its elements are extra-proof: JSON.stringify ignores
-// an array's non-index properties.
+// arrayPrepareForJsonCloneCode shares extra-proof arrays by reference: JSON.stringify ignores non-index properties.
 func arrayPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
@@ -845,9 +843,7 @@ func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitCont
 	return body.done(CodeRB)
 }
 
-// emitUnionPrepareForJsonClone is the non-mutating variant of emitUnionPrepareForJsonFlat: it
-// produces the same flat-union wire shape, so the result decodes through the flat
-// restoreFromJsonMutate, but every clause returns a NEW value and the input is never touched.
+// emitUnionPrepareForJsonClone writes emitUnionPrepareForJsonFlat's wire for restoreFromJsonMutate, never touching v.
 func emitUnionPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return unionPrepareForJsonCloneCode(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }

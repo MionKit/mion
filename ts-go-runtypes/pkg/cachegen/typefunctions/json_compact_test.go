@@ -8,8 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// compactPinNodes: `root` is `{m: Map<string, Date>, d: Date}`, `slots` is `{d: Date, o?: Date, h?: Date}` with `h`
-// non-enumerable. A named Map compiles as its own entry; an unnamed one inlines into the root.
+// compactPinNodes: a named Map compiles as its own entry; an unnamed one inlines into the root.
 func compactPinNodes(mapTypeName string) []*reflection.RunType {
 	position0, position1 := 0, 1
 	return []*reflection.RunType{
