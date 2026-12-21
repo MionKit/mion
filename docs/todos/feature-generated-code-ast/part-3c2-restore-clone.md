@@ -39,6 +39,24 @@ every earlier part in that list, and mostly for:
 Must not run beside 3b, 3c1, 3d, 3e1, 3e3 or 3f (same files: `union_flat.go`, `json_prepare_clone.go`,
 `typed_wire*.go`, `class_serializer.go`). 3d comes right after and consumes what this part builds.
 
+## Todo check (2026-12-21, 14d3bf9..8d4b274)
+
+Four commits since the plan, all closing 3e3 (#880). Same scope, size and decisions; what changes in the build:
+
+- 3e3's shape is as assumed: `wireRead{prologue *codenode.Node, value RTCode}`, `codeBuilder.writeRead`, the four
+  typed builders' Code forms, `brandValueCode`, `typedClassResultCode`, generic `withMergedView`.
+- Counts: `json_restore_clone.go` 21 `RTCode{` literals and 3 `.Code` reads; `typed_wire.go` 38 literals (restore
+  and parse) and no `.Code` read (3e1 moved them); `typed_wire_union.go` 8 literals, 3 `.Code` reads, all in
+  `restoreArmReturn`; `typed_wire_compact.go` 2.
+- The probe re-run: today's output is the two lines in Problem. Forcing node mode on rjs alone turns the plain body
+  into `const r0 = {d:v.d}`; typedInput already stays right (3e1 moved `safeChildExpr`'s reads).
+- `addFullStop` (the string full stop) has callers only in this part's files, so it goes here (C16).
+- The string arm type `unionObjectArm` serves only `emitUnionRestore`; it goes with it.
+- `emitTypedCompactObjectBuild`'s only caller is the typed compact restore (C19 gives it to this part), so it goes
+  here, not in 3d.
+- The lost-frame check: with rj added, the scriptc class with its own serializer drops its structural body, and rjs
+  shares that class wrap. So rjs is tried in it locally and the exact drops are named.
+
 ## Problem
 
 `restoreFromJsonClone` (tag `rjs`, `RestoreFromJsonCloneEmitter`) decodes the keyed JSON wire by rebuilding each

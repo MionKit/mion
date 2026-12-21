@@ -103,8 +103,8 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
     `if (Array.isArray(v)) {`, the required slots' restore prologues, `const r = {…}` with the required entries,
     the optional slots' writes, then `v = r;}`).
 - **Compact-only code converted earlier** (`typed_wire_compact.go`): 3e3 converted the typed compact build it shares
-  with the typed parse; 3c2 converted the typed compact object restore on top of it. This part only checks both are
-  done.
+  with the typed parse; 3c2 converted the typed compact object restore on top of it and deleted the build's printing
+  wrapper, its last caller. This part only checks both are done.
 - **Compact-only code that builds no JS** (untouched): the slot list shared by encode and decode (canonical order,
   absent markers, drop diagnostics), the compact noop walk (`union_flat_compact.go`), the compact wire type printer
   (`json_compact_wire_type.go`), the `Finalize` noop rule.
