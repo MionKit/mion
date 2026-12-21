@@ -42,6 +42,11 @@ func textStatements(text string) RTCode {
 	return RTCode{Node: textNode(text), Type: CodeS}
 }
 
+// textBlock is a return block mion wrote whole, with no child.
+func textBlock(text string) RTCode {
+	return RTCode{Node: textNode(text), Type: CodeRB}
+}
+
 func wrapped(before string, child RTCode, after string, codeType CodeType) RTCode {
 	return RTCode{Node: codenode.Wrap(before, child.AsNode(), after), Type: codeType}
 }
@@ -87,7 +92,7 @@ func endStatementCode(child RTCode) RTCode {
 	return withEnd(child, missingStatementEnd(child.Src()))
 }
 
-// fullStopCode is addFullStop over a code result.
+// fullStopCode ends a snippet with `;` unless it already ends in `;` or `}`, so the next statement can follow it.
 func fullStopCode(child RTCode) RTCode {
 	return withEnd(child, missingFullStop(child.Src()))
 }

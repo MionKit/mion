@@ -224,80 +224,93 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if layout.RoundTripsRaw {
 		// The wire round-trips raw, so it already is the value.
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
-	var body strings.Builder
-	wire := bindUnionWire(v, ctx, &body)
+	var body codeBuilder
+	var wireBind strings.Builder
+	wire := bindUnionWire(v, ctx, &wireBind)
+	body.text(wireBind.String())
 	if layout.NeedsDiscriminator {
-		body.WriteString("if (!Array.isArray(" + wire + ")) " + throwInvalidAt("union", wire))
+		body.text("if (!Array.isArray(" + wire + ")) " + throwInvalidAt("union", wire))
 		idxVar := ctx.NextLocalVar("idx")
-		body.WriteString("const " + idxVar + " = " + wire + "[0];")
+		body.text("const " + idxVar + " = " + wire + "[0];")
 		for _, member := range layout.AtomicMembers {
 			elVar := ctx.NextLocalVar("el")
 			bindWireLocal(member.Ref, elVar, ctx)
-			expr, ok := safeChildExpr(member.Ref, elVar, ctx)
+			value, ok := safeChildCode(member.Ref, elVar, ctx)
 			if !ok {
-				return RTCode{Code: "", Type: CodeNS}
+				return RTCode{Type: CodeNS}
 			}
-			arm := "return " + brandValue(member.Ref, expr, ctx) + ";"
-			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + unionPairLengthCheck(wire) + bindArmPayload(elVar, wire, arm) + arm + "}")
+			arm := wrapped("return ", brandValueCode(member.Ref, value, ctx), ";", CodeRB)
+			body.text("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + unionPairLengthCheck(wire) + bindArmPayload(elVar, wire, arm.Src()))
+			body.code(arm)
+			body.text("}")
 		}
 		if len(layout.ObjectMembers) > 0 {
 			objVar := ctx.NextLocalVar("obj")
 			arms, ok := typedObjectRestoreArms(ctx, objVar, layout)
 			if !ok {
-				return RTCode{Code: "", Type: CodeNS}
+				return RTCode{Type: CodeNS}
 			}
-			body.WriteString("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
+			body.text("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar))
+			body.code(arms)
+			body.text(throwInvalidAt("union", objVar) + "}")
 		}
-		body.WriteString(unionIndexThrow(idxVar))
-		return RTCode{Code: body.String(), Type: CodeRB}
+		body.text(unionIndexThrow(idxVar))
+		return body.done(CodeRB)
 	}
 	for _, member := range layout.AtomicMembers {
 		guard := typedBareArmGuard(member, ctx, wire)
 		if member.Arm.class == decodeRaw {
-			body.WriteString("if (" + guard + ") return " + brandValue(member.Ref, rawArmValue(member, wire), ctx) + ";")
+			body.writeRead(wireRead{value: textExpr(rawArmValue(member, wire))}, "if ("+guard+") return ", member.Ref, ";", ctx)
 			continue
 		}
 		elVar := ctx.NextLocalVar("el")
 		bindWireLocal(member.Ref, elVar, ctx)
-		expr, ok := safeChildExpr(member.Ref, elVar, ctx)
+		value, ok := safeChildCode(member.Ref, elVar, ctx)
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		arm := "return " + brandValue(member.Ref, expr, ctx) + ";"
-		body.WriteString("if (" + guard + ") {" + bindBarePayload(elVar, wire, arm) + arm + "}")
+		arm := wrapped("return ", brandValueCode(member.Ref, value, ctx), ";", CodeRB)
+		body.text("if (" + guard + ") {" + bindBarePayload(elVar, wire, arm.Src()))
+		body.code(arm)
+		body.text("}")
 	}
 	if len(layout.ObjectMembers) > 0 {
 		obj, bind := bindBareObjectWire(rt, wire, layout, ctx)
 		arms, ok := typedObjectRestoreArms(ctx, obj, layout)
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		body.WriteString("if (" + unknownKeysObjectGuard(wire) + ") {" + bind + arms + "}")
+		body.text("if (" + unknownKeysObjectGuard(wire) + ") {" + bind)
+		body.code(arms)
+		body.text("}")
 	}
-	body.WriteString(throwInvalidAt("union", wire))
-	return RTCode{Code: body.String(), Type: CodeRB}
+	body.text(throwInvalidAt("union", wire))
+	return body.done(CodeRB)
 }
 
 // typedObjectRestoreArms returns each object member from its own restore, picked by the discriminant.
-func typedObjectRestoreArms(ctx *EmitContext, obj string, layout FlatLayout) (string, bool) {
-	return withMergedView(ctx, obj, func() (string, bool) {
-		var arms strings.Builder
+func typedObjectRestoreArms(ctx *EmitContext, obj string, layout FlatLayout) (RTCode, bool) {
+	return withMergedView(ctx, obj, func() (RTCode, bool) {
+		var arms codeBuilder
 		for i, member := range layout.ObjectMembers {
 			memberObj, bind := narrowObjectMember(ctx, obj, member, layout)
 			var code RTCode
 			ctx.walker.inlineFrame(member.Resolved, func() { code = typedWireRestoreVisitor(member.Resolved, ctx, memberObj) })
 			if code.Type == CodeNS {
-				return "", false
+				return RTCode{}, false
 			}
-			arm := bind + restoreArmReturn(code, memberObj)
 			if layout.HasDiscriminant {
-				arm = "if (" + layout.discAccessor(obj) + " === " + layout.DiscValues[i] + ") {" + arm + "}"
+				arms.text("if (" + layout.discAccessor(obj) + " === " + layout.DiscValues[i] + ") {")
 			}
-			arms.WriteString(arm)
+			arms.text(bind)
+			arms.code(restoreArmReturnCode(code, memberObj))
+			if layout.HasDiscriminant {
+				arms.text("}")
+			}
 		}
-		return arms.String(), true
+		return arms.done(CodeS), true
 	})
 }
 
@@ -321,15 +334,15 @@ func objectWireGuard(obj string) string {
 	return "if (!(" + unknownKeysObjectGuard(obj) + ")) " + throwInvalidAt("object", obj)
 }
 
-// restoreArmReturn turns a member restore into statements that return the member.
-func restoreArmReturn(code RTCode, v string) string {
+// restoreArmReturnCode turns a member restore into statements that return the member.
+func restoreArmReturnCode(code RTCode, v string) RTCode {
 	switch code.Type {
 	case CodeRB:
-		return code.Code
+		return code
 	case CodeE:
-		return "return " + code.Code + ";"
+		return wrapped("return ", code, ";", CodeRB)
 	default:
-		return addFullStop(code.Code) + "return " + v + ";"
+		return wrapped("", fullStopCode(code), "return "+v+";", CodeRB)
 	}
 }
 

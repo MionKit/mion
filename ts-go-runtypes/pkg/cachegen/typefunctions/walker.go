@@ -759,7 +759,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 	case typed && w.options.typedWire == typedWireParse:
 		result = emitTypedWireParse(rt, emitCtx)
 	case typed && w.options.typedWire == typedWireRestore:
-		result = typedWireRestoreVisitor(rt, emitCtx, emitCtx.Vλl)
+		result = emitCtx.codeForWalker(typedWireRestoreVisitor(rt, emitCtx, emitCtx.Vλl))
 	default:
 		result = w.Emitter.EmitConstraints(rt, emitCtx, w.Emitter.EmitVisitor(rt, emitCtx, expectedCType))
 	}
@@ -1148,11 +1148,6 @@ func (w *Walker) textCode(text string, codeType CodeType) RTCode {
 	return RTCode{Code: text, Type: codeType}
 }
 
-// addFullStop ensures a snippet ends with a `;` so the next statement can concatenate without ambiguity.
-func addFullStop(code string) string {
-	return fullStopCode(RTCode{Node: textNode(code)}).Src()
-}
-
 func missingFullStop(code string) string {
 	if code == "" {
 		return ""
@@ -1164,7 +1159,7 @@ func missingFullStop(code string) string {
 	return ";"
 }
 
-// endStatement, unlike addFullStop, also adds `;` after `}`.
+// endStatement, unlike fullStopCode, also adds `;` after `}`.
 func endStatement(code string) string {
 	return endStatementCode(RTCode{Node: textNode(code)}).Src()
 }
