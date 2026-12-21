@@ -37,9 +37,15 @@ func (RestoreFromJsonEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor arms mirror each kind's emitRestoreFromJson; a converting arm leaves all but the exact wire form for validate.
-// A bare expression (`BigInt(v)`) is emitted as `v = BigInt(v)`, so v is mutated before the trailing `return v`.
+// EmitVisitor is restoreFromJsonVisitor for the calling walker: the restore clone family calls it too.
 func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	return ctx.codeForWalker(restoreFromJsonVisitor(rt, ctx))
+}
+
+// restoreFromJsonVisitor arms mirror each kind's emitRestoreFromJson; a converting arm leaves all but the exact wire
+// form for validate. A bare expression (`BigInt(v)`) is emitted as `v = BigInt(v)`, so v is mutated before the
+// trailing `return v`.
+func restoreFromJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -87,7 +93,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 			return RTCode{Code: restoreUrl(v), Type: CodeE}
 		case reflection.SubKindNone:
 			structural := emitObjectJsonChildren(rt, ctx, true)
-			return wrapRestoreWithClassSerializer(rt, ctx, v, structural)
+			return classRestoreCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreFromJson(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
@@ -104,16 +110,16 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return emitObjectJsonChildren(rt, ctx, true)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		return emitPropertyRestoreFromJson(rt, ctx, v)
+		return propertyRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
-		return emitIndexSignatureRestoreFromJson(rt, ctx, v)
+		return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
 
 	case reflection.KindTuple:
 		return emitTupleRestoreFromJson(rt, ctx, v)
 
 	case reflection.KindTupleMember:
-		return emitTupleMemberRestoreFromJson(rt, ctx, v)
+		return tupleMemberRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindFunction, reflection.KindMethod,
 		reflection.KindMethodSignature, reflection.KindCallSignature:
@@ -131,7 +137,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindLiteral:
-		return emitLiteralRestoreFromJson(rt, ctx, v)
+		return literalRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindArray:
 		// Each element gets the child's restore applied in place; empty child code collapses the loop to a noop.
@@ -151,8 +157,13 @@ func (RestoreFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 	return base
 }
 
-// emitLiteralRestoreFromJson defers to the base kind, with the same flag dispatch as emitLiteralPrepareForJson.
+// emitLiteralRestoreFromJson is literalRestoreFromJsonCode for the calling walker: compact restore calls it too.
 func emitLiteralRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	return ctx.codeForWalker(literalRestoreFromJsonCode(rt, ctx, v))
+}
+
+// literalRestoreFromJsonCode defers to the base kind, with the same flag dispatch as emitLiteralPrepareForJson.
+func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	switch literalFlavour(rt) {
 	case litBigInt:
 		return RTCode{Code: bigintRestoreCode(v, ctx), Type: CodeE}
@@ -164,8 +175,13 @@ func emitLiteralRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v stri
 	return RTCode{Code: "", Type: CodeS}
 }
 
-// emitPropertyRestoreFromJson — sibling of emitPropertyPrepareForJson.
+// emitPropertyRestoreFromJson is propertyRestoreFromJsonCode for the calling walker: compact restore calls it too.
 func emitPropertyRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	return ctx.codeForWalker(propertyRestoreFromJsonCode(rt, ctx, v))
+}
+
+// propertyRestoreFromJsonCode — sibling of emitPropertyPrepareForJson.
+func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -200,8 +216,9 @@ func emitPropertyRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v str
 	return childRT
 }
 
+// emitIndexSignatureRestoreFromJson is the index signature loop for the calling walker: compact restore calls it too.
 func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
+	return ctx.codeForWalker(emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true))
 }
 
 // emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest
@@ -277,10 +294,15 @@ func unfoldTupleRest(v string, ctx *EmitContext) string {
 		"for (let " + iVar + " = 0; " + iVar + " < " + restVar + ".length; " + iVar + "++) " + v + ".push(" + restVar + "[" + iVar + "])"
 }
 
-// emitTupleMemberRestoreFromJson turns an optional slot's `null` back into `undefined`; a rest member restores its
+// emitTupleMemberRestoreFromJson is tupleMemberRestoreFromJsonCode for the calling walker: compact restore calls it too.
+func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	return ctx.codeForWalker(tupleMemberRestoreFromJsonCode(rt, ctx, v))
+}
+
+// tupleMemberRestoreFromJsonCode turns an optional slot's `null` back into `undefined`; a rest member restores its
 // items. In the fixedTuples wire the optional slot holds the absent marker and the rest items their slot's array,
 // which emitTupleRestoreFromJson then unfolds.
-func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}

@@ -168,16 +168,15 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, sta
 	childRT := ctx.CompileChild(child, CodeS)
 	ctx.SetChildAccessor("")
 	if childRT.Type == CodeNS {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
-	if childRT.Code == "" {
-		return RTCode{Code: "", Type: CodeS}
+	if childRT.IsEmpty() {
+		return RTCode{Type: CodeS}
 	}
 	if skipNull {
-		childRT.Code = "if (" + item + " !== null) {" + childRT.Code + "}"
+		childRT = wrapped("if ("+item+" !== null) {", childRT, "}", childRT.Type)
 	}
 	// Array.isArray first: the bound reads the value's `.length`, so `{"length": 1e9}` would loop a billion times.
 	// A non-array is left untouched for the check that follows to refuse.
-	body := "if (Array.isArray(" + v + ")) {for (let " + iVar + " = " + start + "; " + iVar + " < " + end + "; " + iVar + "++) {" + childRT.Code + "}}"
-	return RTCode{Code: body, Type: CodeS}
+	return wrapped("if (Array.isArray("+v+")) {for (let "+iVar+" = "+start+"; "+iVar+" < "+end+"; "+iVar+"++) {", childRT, "}}", CodeS)
 }

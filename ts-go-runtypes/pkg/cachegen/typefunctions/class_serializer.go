@@ -140,19 +140,21 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 		if !registration.HasSerialize {
 			return structural
 		}
-		return RTCode{Code: v + " = " + classSerializeExpr(rt, v), Type: CodeS}
+		return RTCode{Node: textNode(v + " = " + classSerializeExpr(rt, v)), Type: CodeS}
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
 	}
 	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
-	elseBody := structural.Code
-	branch := decl + ";if (" + csVar + " && " + csVar + ".serialize) {" + v + " = " + csVar + ".serialize(" + v + ")}"
-	if elseBody != "" {
-		branch += " else {" + elseBody + "}"
+	var branch codeBuilder
+	branch.text(decl + ";if (" + csVar + " && " + csVar + ".serialize) {" + v + " = " + csVar + ".serialize(" + v + ")}")
+	if !structural.IsEmpty() {
+		branch.text(" else {")
+		branch.code(structural)
+		branch.text("}")
 	}
-	return RTCode{Code: branch, Type: CodeS}
+	return branch.done(CodeS)
 }
 
 // wrapSafeWithClassSerializer wraps the structural prepareForJsonClone body (the non-mutating `pjs` clone
@@ -193,26 +195,40 @@ func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v str
 // wrapRestoreWithClassSerializer gates the structural restoreFromJsonMutate body (`rj`, rebinds `v`) on the registry.
 // A custom `serialize` owns the wire, maybe not the declared props, so its decode skips the structural recurse.
 func wrapRestoreWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
+	return ctx.codeForWalker(classRestoreCode(rt, ctx, v, structural))
+}
+
+// classRestoreCode is wrapRestoreWithClassSerializer's node form.
+func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
 	}
 	if registration, ok := scriptcClassReg(rt, ctx); ok {
-		return scriptcClassRestore(rt, ctx, registration, v, structural.Code)
+		return scriptcClassRestoreCode(rt, ctx, registration, v, structural)
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
 	}
 	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
-	return RTCode{Code: decl + ";" + structuralUnlessSerialize(csVar, structural.Code) + "if (" + csVar + ") {" + classRebuild(rt, ctx, csVar, v) + "}", Type: CodeS}
+	var restore codeBuilder
+	restore.text(decl + ";")
+	restore.code(structuralUnlessSerializeCode(csVar, structural))
+	restore.text("if (" + csVar + ") {" + classRebuild(rt, ctx, csVar, v) + "}")
+	return restore.done(CodeS)
 }
 
-// structuralUnlessSerialize runs the structural decode only when no custom `serialize` owns the wire.
+// structuralUnlessSerialize is structuralUnlessSerializeCode over text, for parse.
 func structuralUnlessSerialize(csVar string, structural string) string {
-	if structural == "" {
-		return ""
+	return structuralUnlessSerializeCode(csVar, RTCode{Node: textNode(structural), Type: CodeS}).Src()
+}
+
+// structuralUnlessSerializeCode runs the structural decode only when no custom `serialize` owns the wire.
+func structuralUnlessSerializeCode(csVar string, structural RTCode) RTCode {
+	if structural.IsEmpty() {
+		return RTCode{Type: CodeS}
 	}
-	return "if (!" + csVar + " || !" + csVar + ".serialize) {" + structural + "}"
+	return wrapped("if (!"+csVar+" || !"+csVar+".serialize) {", structural, "}", CodeS)
 }
 
 // classRebuild rebinds v to the class instance.
@@ -237,23 +253,35 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 	return writableKeyNames(rt, ctx, dedupSortStrings(names))
 }
 
-// scriptcClassRebuild rebinds v to the class; without serialize the structural decode runs first to restore nested props.
+// scriptcClassRebuild is scriptcClassRebuildCode over text, for parse.
 func scriptcClassRebuild(rt *reflection.RunType, registration ClassRegistration, v string, structural string) string {
-	rebuild := v + " = " + classDeserializeExpr(rt, v)
-	if registration.HasSerialize || structural == "" {
-		return rebuild
-	}
-	return addFullStop(structural) + rebuild
+	return scriptcClassRebuildCode(rt, registration, v, RTCode{Node: textNode(structural), Type: CodeS}).Src()
 }
 
-// scriptcClassRestore returns the handler's instance directly at a typed-result root, never through the untyped `v`.
-func scriptcClassRestore(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural string) RTCode {
-	rebuild := scriptcClassRebuild(rt, registration, v, structural)
-	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
-		return RTCode{Code: rebuild, Type: CodeS}
+// scriptcClassRebuildCode rebinds v to the class; without serialize the structural decode runs first to restore nested props.
+func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v string, structural RTCode) RTCode {
+	rebuild := v + " = " + classDeserializeExpr(rt, v)
+	if registration.HasSerialize || structural.IsEmpty() {
+		return RTCode{Node: textNode(rebuild), Type: CodeS}
 	}
-	prefix, _ := strings.CutSuffix(rebuild, v+" = "+classDeserializeExpr(rt, v))
-	return RTCode{Code: prefix + "return " + classDeserializeExpr(rt, v) + ";", Type: CodeRB}
+	return wrapped("", fullStopCode(structural), rebuild, CodeS)
+}
+
+// scriptcClassRestore is scriptcClassRestoreCode over text, printed, for parse.
+func scriptcClassRestore(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural string) RTCode {
+	code := scriptcClassRestoreCode(rt, ctx, registration, v, RTCode{Node: textNode(structural), Type: CodeS})
+	return RTCode{Code: code.Src(), Type: code.Type}
+}
+
+// scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
+func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural RTCode) RTCode {
+	rebuild := scriptcClassRebuildCode(rt, registration, v, structural)
+	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
+		return rebuild
+	}
+	// The cut changes the text, so the rebuild joins as finished text.
+	prefix, _ := strings.CutSuffix(rebuild.Src(), v+" = "+classDeserializeExpr(rt, v))
+	return RTCode{Node: textNode(prefix + "return " + classDeserializeExpr(rt, v) + ";"), Type: CodeRB}
 }
 
 // sanitizeIdent maps an arbitrary name to a JS-identifier-safe token for a generated local variable,

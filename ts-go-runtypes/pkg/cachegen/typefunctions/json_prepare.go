@@ -41,6 +41,10 @@ func (PrepareForJsonEmitter) ReturnName() string {
 // EmitVisitor: a non-noop atomic returns CodeE as `v = <expr>`, so the statement wrap really mutates v before `return v`.
 // Unsupported kinds emit CodeNS: the walker latches IsUnsupported and skips this entry's factory.
 func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	return ctx.codeForWalker(prepareForJsonVisitor(rt, ctx))
+}
+
+func prepareForJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -180,7 +184,7 @@ func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v string) R
 	if children.Type == CodeNS || len(members) == 0 {
 		return children
 	}
-	return RTCode{Code: joinStatements(endStatement(emitAccessorCopy(members, v)), children.Code), Type: CodeS}
+	return joinStatementCodes(RTCode{Node: textNode(endStatement(emitAccessorCopy(members, v))), Type: CodeS}, children)
 }
 
 // emitObjectJsonChildren is shared by prepare and restore; per-property differences live in child emits.
@@ -189,7 +193,7 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bo
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	var parts []string
+	var parts []RTCode
 	var indexSigs []*reflection.RunType
 	children := objectMembers(rt)
 	for i, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
@@ -208,26 +212,18 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bo
 		// A stripped prop still compiles: the property emit reports it and deletes a value JSON.stringify would leak.
 		childRT := ctx.CompileChild(children[i], CodeS)
 		if childRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if childRT.Code == "" {
-			continue
-		}
-		parts = append(parts, childRT.Code)
+		parts = append(parts, childRT)
 	}
 	if len(indexSigs) > 0 {
 		idxRT := emitIndexSignaturesJsonMutate(rt, indexSigs, ctx, ctx.Vλl, restore)
 		if idxRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if idxRT.Code != "" {
-			parts = append(parts, idxRT.Code)
-		}
+		parts = append(parts, idxRT)
 	}
-	if len(parts) == 0 {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	return RTCode{Code: joinStatements(parts...), Type: CodeS}
+	return joinStatementCodes(parts...)
 }
 
 // indexSigValueID returns the structural id of an index signature's VALUE type, the key the object
@@ -349,7 +345,7 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 	}
 	type mutateArm struct {
 		sig  *reflection.RunType
-		code string
+		code RTCode
 	}
 	keyVar := ctx.NextLocalVar("k")
 	arms := make([]mutateArm, 0, len(ordered))
@@ -357,57 +353,60 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 	for _, sig := range ordered {
 		if deleted[sig] {
 			anyWork = true
-			arms = append(arms, mutateArm{sig: sig, code: "delete " + v + "[" + keyVar + "];"})
+			arms = append(arms, mutateArm{sig: sig, code: RTCode{Node: textNode("delete " + v + "[" + keyVar + "];"), Type: CodeS}})
 			continue
 		}
 		ctx.SetChildAccessor(v + "[" + keyVar + "]")
 		childRT := ctx.CompileChild(sig.Child, CodeS)
 		ctx.SetChildAccessor("")
 		if childRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if childRT.Code != "" {
+		if !childRT.IsEmpty() {
 			anyWork = true
 		}
-		arms = append(arms, mutateArm{sig: sig, code: childRT.Code})
+		arms = append(arms, mutateArm{sig: sig, code: childRT})
 	}
 	if !restore && !anyWork {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	if parent != nil {
 		publishSiblingNamedKeysForIndexSig(parent, ordered[0], ctx)
 	}
-	var body strings.Builder
-	body.WriteString("for (const " + keyVar + " in " + v + ") {")
+	var body codeBuilder
+	body.text("for (const " + keyVar + " in " + v + ") {")
 	if restore {
-		body.WriteString(unsafeKeyThrow(keyVar))
+		body.text(unsafeKeyThrow(keyVar))
 	}
-	body.WriteString(siblingNamedSkipCode(ordered[0], ctx, keyVar))
+	body.text(siblingNamedSkipCode(ordered[0], ctx, keyVar))
 	if len(arms) == 1 && indexSignatureTier(arms[0].sig, ctx) == 2 {
-		body.WriteString(arms[0].code)
+		body.code(arms[0].code)
 	} else if anyWork {
 		for i, arm := range arms {
 			guard := indexSignatureKeyGuard(arm.sig, ctx, keyVar)
 			if guard != "" {
-				if i == 0 {
-					body.WriteString("if (" + guard + ") {" + arm.code + "}")
-				} else {
-					body.WriteString(" else if (" + guard + ") {" + arm.code + "}")
+				if i > 0 {
+					body.text(" else ")
 				}
+				body.text("if (" + guard + ") {")
+				body.code(arm.code)
+				body.text("}")
 				continue
 			}
-			if arm.code != "" {
+			if !arm.code.IsEmpty() {
 				if i == 0 {
-					body.WriteString(arm.code)
+					body.code(arm.code)
 				} else {
-					body.WriteString(" else {" + arm.code + "}")
+					body.text(" else {")
+					body.code(arm.code)
+					body.text("}")
 				}
 			}
 			break
 		}
 	}
-	body.WriteString("}")
-	return RTCode{Code: body.String(), Type: CodeS}
+	body.text("}")
+	return body.done(CodeS)
 }
 
 // emitTuplePrepareForJson, in the fixedTuples wire, folds the rest first so every member then sits at its JSON
