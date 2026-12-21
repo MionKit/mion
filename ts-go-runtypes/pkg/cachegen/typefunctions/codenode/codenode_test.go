@@ -136,3 +136,48 @@ func TestReturnTrueBlock_KeepsItsHead(t *testing.T) {
 		t.Errorf("the block is more than its head's guarded block, got guard %q", guard)
 	}
 }
+
+// A child read while building is not walked again, and the children no one read keep no print of their own.
+func TestSrc_KeepsOnlyThePrintsAskedFor(t *testing.T) {
+	read, unread := Wrap("(", Text("a"), ")"), Wrap("[", Text("b"), "]")
+	line := Const("k", unread)
+	if read.Src() != "(a)" {
+		t.Fatalf("read child printed %q", read.Src())
+	}
+	root := Join([]*Node{read, line.Node(), line.Reference()}, ";")
+	if got := root.Src(); got != "(a);const k = [b];k" {
+		t.Errorf("root printed %q", got)
+	}
+	if read.Kept() != "(a)" || unread.Kept() != "" || line.Node().Kept() != "" {
+		t.Errorf("kept prints: read %q, unread %q, line %q; want only the read one", read.Kept(), unread.Kept(), line.Node().Kept())
+	}
+}
+
+// The first-print hook makes every node keep its print; the text must not depend on it.
+func TestSrc_SameTextWithAndWithoutTheHook(t *testing.T) {
+	build := func() *Node {
+		pair := LetPair("cs", "cs_ep", Text("-1"))
+		return Join([]*Node{pair.Node(), Wrap("f(", pair.Second(), ")"), Wrap("if (x) {", Text("y"), "}")}, ";\n")
+	}
+	plain := build().Src()
+	printed := 0
+	FirstPrintHook = func(_ *Node, print func() string) string {
+		printed++
+		return print()
+	}
+	defer func() { FirstPrintHook = nil }()
+	if hooked := build().Src(); hooked != plain || printed != 4 {
+		t.Errorf("hooked print %q after %d first prints, want %q after 4", hooked, printed, plain)
+	}
+}
+
+func TestWrap_IsOneAllocation(t *testing.T) {
+	child := Text("x")
+	var kept *Node
+	if allocs := testing.AllocsPerRun(100, func() { kept = Wrap("(", child, ")") }); allocs != 1 {
+		t.Errorf("Wrap allocates %v times, want 1", allocs)
+	}
+	if kept.Src() != "(x)" || len(kept.Children()) != 1 || kept.Children()[0] != child {
+		t.Errorf("Wrap printed %q with children %v", kept.Src(), kept.Children())
+	}
+}

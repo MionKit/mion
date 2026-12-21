@@ -5,12 +5,12 @@ package codenode
 import "strings"
 
 // Node: every decision is taken at build time; print only joins its text pieces and listed children.
-// It keeps its first print, so a build-time read and the final print share one walk of the subtree.
+// The node Src is called on keeps its print, so a parent printed later reuses it; the nodes under it keep none.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 // One walker, one goroutine per tree, so the unsynchronised kept print is safe.
 // Its facts are set when it is built, never read from its print.
 type Node struct {
-	// A leaf's text, or a glue's kept print; "" means unprinted, since a node that adds nothing is no node.
+	// A leaf's text, or the kept print of the others; "" means none, since a node that adds nothing is no node.
 	text string
 	// print stands in for the glue's join: tests build broken trees with it (Glue), the tree check replays with it.
 	print func() string
@@ -78,7 +78,8 @@ type rareFacts struct {
 	declaration *Declaration
 }
 
-// FirstPrintHook stands in for a node's first print in tests (the tree check); nil in production.
+// FirstPrintHook stands in for a node's first print in tests (the tree check), and makes every node keep its own print;
+// nil in production.
 var FirstPrintHook func(node *Node, print func() string) string
 
 func Text(text string) *Node {
@@ -204,29 +205,76 @@ func (node *Node) Src() string {
 
 func (node *Node) firstPrint() string {
 	if FirstPrintHook != nil {
-		return FirstPrintHook(node, node.printer())
+		return FirstPrintHook(node, node.printTree)
 	}
-	return node.printer()()
+	return node.printTree()
 }
 
-func (node *Node) printer() func() string {
+// printTree walks twice, the first time for the length, so a whole tree is one allocation.
+func (node *Node) printTree() string {
 	if node.print != nil {
-		return node.print
+		return node.print()
 	}
-	if node.kind == KindDeclaration {
-		return node.rare.declaration.line
-	}
-	return node.join
+	measure := printer{measuring: true}
+	measure.nodeVisitor(node)
+	var out printer
+	out.text.Grow(measure.length)
+	out.nodeVisitor(node)
+	return out.text.String()
 }
 
-func (node *Node) join() string {
-	var out strings.Builder
-	for i, child := range node.glue.children {
-		out.WriteString(node.glue.texts[i])
-		out.WriteString(child.Src())
+// printer writes a tree's text, or only its length while measuring.
+type printer struct {
+	text      strings.Builder
+	length    int
+	measuring bool
+}
+
+func (out *printer) write(text string) {
+	if out.measuring {
+		out.length += len(text)
+		return
 	}
-	out.WriteString(node.glue.texts[len(node.glue.children)])
-	return out.String()
+	out.text.WriteString(text)
+}
+
+func (out *printer) child(node *Node) {
+	if node.text != "" || node.print != nil || FirstPrintHook != nil {
+		out.write(node.Src())
+		return
+	}
+	out.nodeVisitor(node)
+}
+
+func (out *printer) nodeVisitor(node *Node) {
+	switch node.kind {
+	case KindText, KindReference:
+		out.write(node.text)
+		return
+	case KindGlue:
+		for i, child := range node.glue.children {
+			out.write(node.glue.texts[i])
+			out.child(child)
+		}
+		out.write(node.glue.texts[len(node.glue.children)])
+		return
+	case KindDeclaration:
+		declaration := node.rare.declaration
+		if declaration.second == nil {
+			out.write("const ")
+		} else {
+			out.write("let ")
+		}
+		out.write(declaration.name.text)
+		if declaration.second != nil {
+			out.write(", ")
+			out.write(declaration.second.text)
+		}
+		out.write(" = ")
+		out.child(declaration.value[0])
+		return
+	}
+	panic("unreachable")
 }
 
 // Children are the nodes print glues, in print order; a reference does not print its declaration, so it lists none.
@@ -317,12 +365,26 @@ func (builder *Builder) Done() *Node {
 	return node
 }
 
+// Wrap is the commonest node, so it is one allocation.
 func Wrap(before string, child *Node, after string) *Node {
-	var builder Builder
-	builder.Text(before)
-	builder.Node(child)
-	builder.Text(after)
-	return builder.Done()
+	if child == nil {
+		return Text(before + after)
+	}
+	if before == "" && after == "" {
+		return child
+	}
+	wrap := &struct {
+		node     Node
+		glue     glue
+		texts    [2]string
+		children [1]*Node
+	}{texts: [2]string{before, after}, children: [1]*Node{child}}
+	wrap.glue.texts, wrap.glue.children = wrap.texts[:], wrap.children[:]
+	wrap.node = Node{kind: KindGlue, glue: &wrap.glue, end: child.end}
+	if after != "" {
+		wrap.node.end = endOf(after)
+	}
+	return &wrap.node
 }
 
 // Join lists the parts that are nodes, separator between them.

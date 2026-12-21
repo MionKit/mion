@@ -18,7 +18,8 @@ type FamilySpec struct {
 type FamilyOptions struct {
 	keyCheck           keyCheckMode
 	keepsNestedNonData bool
-	// Dep calls that throw: parse, JSON restores (wrong union index, fixed-tuple length), typed clone (any wrong shape).
+	// Families that throw with a path: parse, JSON restores (wrong union index, fixed-tuple length), typed clone (any
+	// wrong shape). Only their output holds path placeholders.
 	prefixesDepPath bool
 	// The circular guard's skeleton follows the JSON wire shape (parse), compact positional for the compact strategy.
 	wireSkeleton, compactWireSkeleton bool
