@@ -13,15 +13,6 @@ func childCode(expr string) RTCode {
 	return RTCode{Node: codenode.Wrap("", textNode(expr), ""), Type: CodeE}
 }
 
-func codedProps(props []safePropEmit) []safePropEmit {
-	coded := make([]safePropEmit, len(props))
-	for i, prop := range props {
-		prop.code = childCode(prop.expr)
-		coded[i] = prop
-	}
-	return coded
-}
-
 // expectListsEvery fails unless node lists each code's node as a direct child.
 func expectListsEvery(t *testing.T, node *codenode.Node, codes ...RTCode) {
 	t.Helper()
@@ -42,91 +33,105 @@ func propCodes(props []safePropEmit, keep func(safePropEmit) bool) []RTCode {
 	return codes
 }
 
-var safeCloneProps = []safePropEmit{
-	{name: "id", isSafeName: true, accessor: "v.id", expr: "new Date(v.id.getTime())"},
-	{name: "first name", accessor: "v['first name']", expr: "v['first name']"},
-	{name: "stack", isSafeName: true, optional: true, accessor: "v.stack", expr: "v.stack.slice()",
-		ownGuard: "Object.prototype.propertyIsEnumerable.call(v, 'stack')"},
-	{name: "tag", isSafeName: true, optional: true, accessor: "v.tag", expr: "new URL(v.tag.href)", presenceGuard: "v.k === 'a'"},
-	{name: "raw", isSafeName: true, accessor: "v.raw", expr: "v.raw", dropUndefined: true},
+// safeCloneProps are fresh each call: a node keeps its first print.
+func safeCloneProps() []safePropEmit {
+	return []safePropEmit{
+		{name: "id", isSafeName: true, accessor: "v.id", code: childCode("new Date(v.id.getTime())")},
+		{name: "first name", accessor: "v['first name']", code: childCode("v['first name']")},
+		{name: "stack", isSafeName: true, optional: true, accessor: "v.stack", code: childCode("v.stack.slice()"),
+			ownGuard: "Object.prototype.propertyIsEnumerable.call(v, 'stack')"},
+		{name: "tag", isSafeName: true, optional: true, accessor: "v.tag", code: childCode("new URL(v.tag.href)"), presenceGuard: "v.k === 'a'"},
+		{name: "raw", isSafeName: true, accessor: "v.raw", code: childCode("v.raw"), dropUndefined: true},
+	}
 }
 
-func TestSafeCloneWriters_NodeFormPrintsTheStringForm(t *testing.T) {
-	coded := codedProps(safeCloneProps)
+func everyProp(safePropEmit) bool { return true }
+
+func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 	required := func(prop safePropEmit) bool { return !prop.optional }
 	optional := func(prop safePropEmit) bool { return prop.optional }
 
-	var text strings.Builder
-	writeRequiredPropLiteralEntries(&text, safeCloneProps)
+	props := safeCloneProps()
 	var code codeBuilder
-	writeRequiredPropLiteralEntriesCode(&code, coded)
+	writeRequiredPropLiteralEntriesCode(&code, props)
 	entries := code.done(CodeS)
-	if entries.Src() != text.String() {
-		t.Fatalf("required entries: node %q, string %q", entries.Src(), text.String())
+	if want := "id:new Date(v.id.getTime()),'first name':v['first name'],raw:v.raw"; entries.Src() != want {
+		t.Fatalf("required entries: %q, want %q", entries.Src(), want)
 	}
-	expectListsEvery(t, entries.Node, propCodes(coded, required)...)
+	expectListsEvery(t, entries.Node, propCodes(props, required)...)
 
-	for _, optionalOnly := range []bool{false, true} {
-		text.Reset()
-		writePropAssignments(&text, safeCloneProps, optionalOnly)
+	optionalWrites := "if (Object.prototype.propertyIsEnumerable.call(v, 'stack') && v.stack !== undefined) _r['stack'] = v.stack.slice();" +
+		"if (v.tag !== undefined && (v.k === 'a')) _r['tag'] = new URL(v.tag.href);"
+	wantWrites := map[bool]string{
+		true:  optionalWrites,
+		false: "_r['id'] = new Date(v.id.getTime());_r['first name'] = v['first name'];" + optionalWrites + "_r['raw'] = v.raw;",
+	}
+	for optionalOnly, want := range wantWrites {
+		props := safeCloneProps()
 		var code codeBuilder
-		writePropAssignmentsCode(&code, coded, optionalOnly)
+		writePropAssignmentsCode(&code, props, optionalOnly)
 		assignments := code.done(CodeS)
-		if assignments.Src() != text.String() {
-			t.Fatalf("assignments (optionalOnly %v): node %q, string %q", optionalOnly, assignments.Src(), text.String())
+		if assignments.Src() != want {
+			t.Fatalf("assignments (optionalOnly %v): %q, want %q", optionalOnly, assignments.Src(), want)
 		}
 		if optionalOnly {
-			expectListsEvery(t, assignments.Node, propCodes(coded, optional)...)
+			expectListsEvery(t, assignments.Node, propCodes(props, optional)...)
 		} else {
-			expectListsEvery(t, assignments.Node, propCodes(coded, func(safePropEmit) bool { return true })...)
+			expectListsEvery(t, assignments.Node, propCodes(props, everyProp)...)
 		}
 	}
 
-	arms := []indexArm{
-		{keyGuard: "k0.startsWith('x_')", key: "k0", valueExpr: "new Date(v[k0].getTime())"},
-		{keyGuard: "!isNaN(k0)", absent: true},
+	arms := []struct {
+		arm  indexArm
+		want string
+	}{
+		{indexArm{keyGuard: "k0.startsWith('x_')", key: "k0", value: childCode("new Date(v[k0].getTime())")},
+			"if (k0.startsWith('x_')) { _r[k0] = new Date(v[k0].getTime()); continue; }"},
+		{indexArm{keyGuard: "!isNaN(k0)", absent: true}, "if (!isNaN(k0)) continue;"},
 	}
-	for _, arm := range arms {
-		text.Reset()
-		writeGuardedArm(&text, arm)
-		if !arm.absent {
-			arm.value = childCode(arm.valueExpr)
-		}
+	for _, tc := range arms {
 		var code codeBuilder
-		writeGuardedArmCode(&code, arm)
+		writeGuardedArmCode(&code, tc.arm)
 		written := code.done(CodeS)
-		if written.Src() != text.String() {
-			t.Fatalf("guarded arm: node %q, string %q", written.Src(), text.String())
+		if written.Src() != tc.want {
+			t.Fatalf("guarded arm: %q, want %q", written.Src(), tc.want)
 		}
-		if !arm.absent {
-			expectListsEvery(t, written.Node, arm.value)
+		if !tc.arm.absent {
+			expectListsEvery(t, written.Node, tc.arm.value)
 		}
 	}
 }
 
-func TestBuildSafeObjectClone_NodeFormPrintsTheStringForm(t *testing.T) {
+func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 	object := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral}
-	cases := map[string][]safePropEmit{
-		"all required":  {safeCloneProps[0], safeCloneProps[1]},
-		"optional":      safeCloneProps[:4],
-		"dropUndefined": {safeCloneProps[0], safeCloneProps[4]},
+	optionalWrites := "if (Object.prototype.propertyIsEnumerable.call(v, 'stack') && v.stack !== undefined) _r.stack=v.stack.slice();" +
+		"if (v.tag !== undefined && (v.k === 'a')) _r.tag=new URL(v.tag.href);"
+	cases := []struct {
+		name     string
+		pick     []int
+		codeType CodeType
+		// want spells the typed accumulator as `<ann>`, "" untyped and `: T_obj` typed.
+		want string
+	}{
+		{"all required", []int{0, 1}, CodeE, "{id:new Date(v.id.getTime()),'first name':v['first name']}"},
+		{"optional", []int{0, 1, 2, 3}, CodeRB, "const _r<ann>={id:new Date(v.id.getTime()),'first name':v['first name']};" + optionalWrites + "return _r;"},
+		{"dropUndefined", []int{0, 4}, CodeRB, "const _r<ann>={id:new Date(v.id.getTime()),raw:v.raw};if (_r.raw === undefined) delete _r.raw;return _r;"},
 	}
-	for name, props := range cases {
-		for _, typed := range []bool{false, true} {
+	for _, tc := range cases {
+		for typed, ann := range map[bool]string{false: "", true: ": T_obj"} {
+			all := safeCloneProps()
+			props := make([]safePropEmit, len(tc.pick))
+			for i, pick := range tc.pick {
+				props[i] = all[pick]
+			}
 			walker := NewWalker(object, "ruk_obj", RemoveUnknownKeysEmitter{})
 			walker.Typed = typed
-			ctx := walker.getEmitContext("v")
-			text := buildSafeObjectClone(object, props, ctx)
-			coded := codedProps(props)
-			node := buildSafeObjectCloneCode(object, coded, ctx)
-			if text.Node != nil || node.Src() != text.Code || node.Type != text.Type {
-				t.Fatalf("%s (typed %v): node %s %q, string %s %q", name, typed, node.Type, node.Src(), text.Type, text.Code)
+			clone := buildSafeObjectCloneCode(object, props, walker.getEmitContext("v"))
+			want := strings.ReplaceAll(tc.want, "<ann>", ann)
+			if TsText(clone.Src()) != want || clone.Type != tc.codeType {
+				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, TsText(clone.Src()), tc.codeType, want)
 			}
-			expectListsEvery(t, node.Node, propCodes(coded, func(prop safePropEmit) bool { return !prop.optional })...)
-			optional := propCodes(coded, func(prop safePropEmit) bool { return prop.optional })
-			if len(optional) > 0 {
-				expectListsEvery(t, node.Node, optional...)
-			}
+			expectListsEvery(t, clone.Node, propCodes(props, everyProp)...)
 		}
 	}
 }
@@ -223,7 +228,7 @@ func TestSafeChildCode_NodeFormPrintsTheStringForm(t *testing.T) {
 		t.Fatalf("unsupported child: ok %v, %s %q", ok, code.Type, code.Src())
 	}
 	// A text-mode family gets text back, never a node.
-	if code, _, _, _ := safeChildCodeIn(t, FamilyByKey("prepareForJsonClone").Emitter, "dat"); code.Node != nil || code.Code == "" {
+	if code, _, _, _ := safeChildCodeIn(t, FamilyByKey("compactForJson").Emitter, "dat"); code.Node != nil || code.Code == "" {
 		t.Fatalf("text-mode child: node %v, code %q", code.Node, code.Code)
 	}
 }

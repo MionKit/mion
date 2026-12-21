@@ -428,17 +428,17 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
-	if got := TsText(nullRest); got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
+	if got := TsText(nullRest.Src()); got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
 		t.Errorf("skipNull=true must type the rest element and cast the placeholder to its wire, got:\n%s", got)
 	}
-	if got := JsText(nullRest); got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
+	if got := JsText(nullRest.Src()); got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
 		t.Errorf("skipNull=true JS must keep the plain placeholder body, got:\n%s", got)
 	}
 	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", false)
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=false) returned ok=false")
 	}
-	if got := TsText(typedRest); !strings.Contains(got, "as T_dt1[]") || !strings.Contains(got, ": T_dt1") {
+	if got := TsText(typedRest.Src()); !strings.Contains(got, "as T_dt1[]") || !strings.Contains(got, ": T_dt1") {
 		t.Errorf("skipNull=false must keep rest element typed, got:\n%s", got)
 	}
 
