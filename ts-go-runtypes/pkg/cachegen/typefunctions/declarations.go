@@ -10,7 +10,7 @@ type declarations struct {
 
 // add keeps the first line declared under a name.
 func (declared *declarations) add(declaration *codenode.Declaration) *codenode.Declaration {
-	name := declaration.Reference().Src()
+	name := declaration.Name()
 	if known := declared.byName[name]; known != nil {
 		return known
 	}

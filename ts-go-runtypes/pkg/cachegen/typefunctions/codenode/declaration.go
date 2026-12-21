@@ -35,7 +35,10 @@ func (declaration *Declaration) newReference(name string) Node {
 // Node prints the line, without its closing `;`.
 func (declaration *Declaration) Node() *Node { return &declaration.node }
 
-// Reference spells the declared name, the first of a pair.
+// Name is the declared name, the first of a pair.
+func (declaration *Declaration) Name() string { return declaration.name.text }
+
+// Reference spells Name.
 func (declaration *Declaration) Reference() *Node { return &declaration.name }
 
 // Second spells the second name of a pair, else nil.
