@@ -105,19 +105,13 @@ type EmitContext struct {
 	unionKindsOuterRead int
 }
 
-func (ctx *EmitContext) emitFormat(rt *reflection.RunType, emit func() string) string {
-	ctx.formatNode = rt
-	defer func() { ctx.formatNode = nil }()
-	return emit()
-}
-
-func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter) *codenode.Node {
+func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter, target string) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
 	if nodeChecks, ok := emitter.(formats.NodeChecks); ok {
-		return nodeChecks.EmitValidateCheckNode(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx)
+		return nodeChecks.EmitValidateCheckNode(rt.FormatAnnotation, target, ctx)
 	}
-	return textNode(emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx))
+	return textNode(emitter.EmitValidateCheck(rt.FormatAnnotation, target, ctx))
 }
 
 func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, pathExpr, errorsArr string) *codenode.Node {

@@ -132,7 +132,7 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
 				}
 			}
-			check := ctx.formatValidateCheck(rt, emitter)
+			check := ctx.formatValidateCheck(rt, emitter, ctx.formatValExpr(rt))
 			if check != nil {
 				if base.Type != CodeE {
 					base = ctx.AsExpression(base)
