@@ -243,7 +243,7 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 
 // scriptcClassRebuildCode: without serialize, the structural decode runs first to restore nested props.
 func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v string, structural RTCode) RTCode {
-	return scriptcClassStructuralThen(registration, structural, v+" = ", classDeserializeExpr(rt, textExpr(v)), "", CodeS)
+	return scriptcClassStructuralThen(registration, structural, wrapped(v+" = ", classDeserializeExpr(rt, textExpr(v)), "", CodeS))
 }
 
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
@@ -251,19 +251,18 @@ func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, registrat
 	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
 		return scriptcClassRebuildCode(rt, registration, v, structural)
 	}
-	return scriptcClassStructuralThen(registration, structural, "return ", classDeserializeExpr(rt, textExpr(v)), ";", CodeRB)
+	return scriptcClassStructuralThen(registration, structural, wrapped("return ", classDeserializeExpr(rt, textExpr(v)), ";", CodeRB))
 }
 
 // scriptcClassStructuralThen runs the structural decode first only when the class has no serialize of its own.
-func scriptcClassStructuralThen(registration ClassRegistration, structural RTCode, before string, des RTCode, after string, codeType CodeType) RTCode {
-	var rebuild codeBuilder
-	if !registration.HasSerialize && !structural.IsEmpty() {
-		rebuild.code(fullStopCode(structural))
+func scriptcClassStructuralThen(registration ClassRegistration, structural, rebuild RTCode) RTCode {
+	if registration.HasSerialize || structural.IsEmpty() {
+		return rebuild
 	}
-	rebuild.text(before)
-	rebuild.code(des)
-	rebuild.text(after)
-	return rebuild.done(codeType)
+	var code codeBuilder
+	code.code(fullStopCode(structural))
+	code.code(rebuild)
+	return code.done(rebuild.Type)
 }
 
 // sanitizeIdent maps an arbitrary name to a JS-identifier-safe token for a generated local variable,

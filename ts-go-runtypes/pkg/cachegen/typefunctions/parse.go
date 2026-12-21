@@ -414,8 +414,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 	if !singlePass {
 		body.text("const ", rVar, " = {};")
 	}
-	var reqEntries codeBuilder
-	entrySep := ""
+	var reqEntries []RTCode
 	optDst := &body
 	if singlePass {
 		optDst = &optWrites
@@ -429,16 +428,12 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 		}
 		if slot.optional {
 			if childRT.IsEmpty() {
-				optDst.text("const ", elVar, " = ", accessor, ";if (", elVar, " !== ", slot.placeholder, " && ", elVar, " !== undefined) {", dst, " = ")
-				optDst.code(brandValue(slot.childRef, textExpr(elVar), ctx))
-				optDst.text(";}")
+				optDst.text("const ", elVar, " = ", accessor, ";if (", elVar, " !== ", slot.placeholder, " && ", elVar, " !== undefined) {")
 			} else {
 				optDst.text("let ", elVar, " = ", accessor, ";if (", elVar, " !== ", slot.placeholder, " && ", elVar, " !== undefined) {")
 				optDst.code(fullStopCode(childRT))
-				optDst.text(dst, " = ")
-				optDst.code(brandValue(slot.childRef, textExpr(elVar), ctx))
-				optDst.text(";}")
 			}
+			optDst.code(wrapped(dst+" = ", brandValue(slot.childRef, textExpr(elVar), ctx), ";}", CodeS))
 			continue
 		}
 		if !singlePass {
@@ -455,14 +450,12 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 			reqPrologue.letChild(elVar, accessor, childRT)
 			value = elVar
 		}
-		reqEntries.text(entrySep, jsonObjectKeyLiteral(slot.name, slot.isSafeName), ":")
-		reqEntries.code(brandValue(slot.childRef, textExpr(value), ctx))
-		entrySep = ","
+		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, textExpr(value), ctx), "", CodeE))
 	}
 	if singlePass {
 		body.code(reqPrologue.done(CodeS))
 		body.text("const ", rVar, restoreObjectTypeAnn(rt, ctx), " = {")
-		body.code(reqEntries.done(CodeE))
+		body.code(joinedCodes(reqEntries, ","))
 		body.text("}", restoreObjectInitCast(rt, ctx), ";")
 		body.code(optWrites.done(CodeS))
 	}
@@ -530,8 +523,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 		}
 	}
 
-	var reqEntries codeBuilder
-	entrySep := ""
+	var reqEntries []RTCode
 	optDst := &body
 	if singlePass {
 		optDst = &optWrites
@@ -553,18 +545,14 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 				optDst.letChild(elVar, accessor, childRT)
 				value = elVar
 			}
-			optDst.text(dst, " = ")
-			optDst.code(brandValue(slot.childRef, textExpr(value), ctx))
-			optDst.text(";}")
+			optDst.code(wrapped(dst+" = ", brandValue(slot.childRef, textExpr(value), ctx), ";}", CodeS))
 			continue
 		}
 		if childRT.IsEmpty() {
 			read := requiredAnyRead(slot.name, v, accessor)
 			switch {
 			case singlePass:
-				reqEntries.text(entrySep, jsonObjectKeyLiteral(slot.name, slot.isSafeName), ":")
-				reqEntries.code(brandValue(slot.childRef, textExpr(read), ctx))
-				entrySep = ","
+				reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, textExpr(read), ctx), "", CodeE))
 			case mutate:
 				body.text("if (!(", namedPropertyInTest(slot.name, v), ")) ", dst, " = undefined;")
 			default:
@@ -574,9 +562,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 		}
 		if singlePass {
 			reqPrologue.letChild(elVar, accessor, childRT)
-			reqEntries.text(entrySep, jsonObjectKeyLiteral(slot.name, slot.isSafeName), ":")
-			reqEntries.code(brandValue(slot.childRef, textExpr(elVar), ctx))
-			entrySep = ","
+			reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, textExpr(elVar), ctx), "", CodeE))
 		} else {
 			body.letChild(elVar, accessor, childRT)
 			body.text(dst, " = ", elVar, ";")
@@ -586,7 +572,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 	if singlePass {
 		body.code(reqPrologue.done(CodeS))
 		body.text("const ", rVar, restoreObjectTypeAnn(rt, ctx), " = {")
-		body.code(reqEntries.done(CodeE))
+		body.code(joinedCodes(reqEntries, ","))
 		body.text("}", restoreObjectInitCast(rt, ctx), ";")
 		body.code(optWrites.done(CodeS))
 	}
