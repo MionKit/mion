@@ -428,7 +428,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      done (#882), [part-3d](../../done/feature-generated-code-ast/part-3d-json-compact.md)
 4. Strings gone from the walker: no emitter returns raw text; the string form of `RTCode`, the walker's text path
    and every shared-helper wrapper go; the scriptc class root cut goes too (5a1's item 8). After 3d. `complex`.
-   done, [part-4](../../done/feature-generated-code-ast/part-4-strings-gone-from-walker.md)
+   done (#883), [part-4](../../done/feature-generated-code-ast/part-4-strings-gone-from-walker.md)
 
 ### Phase B: nothing reads generated text back
 
