@@ -742,9 +742,8 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 	}
 }
 
-// typedParseShapes: each child of a typed-input parse returns its checks and its value as nodes, so a child pasted as
-// text fails the depth, frame or glued-node check. `acc` takes the loose fallback; the unions read typed arms only
-// under scriptc.
+// typedParseShapes: a typed-input parse child pasted as text, not nodes, fails the depth, frame or glued-node check.
+// `acc` takes the loose fallback; the unions read typed arms only under scriptc.
 var typedParseShapes = []struct {
 	id       string
 	scriptc  bool

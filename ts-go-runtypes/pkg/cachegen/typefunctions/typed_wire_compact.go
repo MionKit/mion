@@ -59,7 +59,7 @@ func emitTypedCompactObjectBuild(rt *reflection.RunType, ctx *EmitContext, v str
 	return build.prologue.Src(), build.value.Src(), ok
 }
 
-// emitTypedCompactObjectBuildCode builds T_<id> from the slots of v, already an array; child gives a slot's read.
+// emitTypedCompactObjectBuildCode builds T_<id> from the slots of v, already an array.
 func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v string, slots []compactDeclaredSlot, child func(*reflection.RunType, string) (wireRead, bool)) (wireRead, bool) {
 	rVar := ctx.NextLocalVar("r")
 	var body, optWrites codeBuilder

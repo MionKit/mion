@@ -151,7 +151,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			return arms.done(CodeS), true
 		})
 	}
-	// arm is a member's parse and its write to resVar; the caller binds elVar only when the arm's print reads it.
+	// Built before the payload bind: the caller binds elVar only when the arm's print reads it.
 	arm := func(read wireRead, ref *reflection.RunType) RTCode {
 		var write codeBuilder
 		write.writeRead(read, resVar+" = ", ref, "; break "+label+";", ctx)
