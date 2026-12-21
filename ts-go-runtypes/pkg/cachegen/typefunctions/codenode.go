@@ -55,6 +55,18 @@ func joinStatementCodes(parts ...RTCode) RTCode {
 	return join.done(CodeS)
 }
 
+// joinedCodes is strings.Join over code results.
+func joinedCodes(parts []RTCode, separator string) RTCode {
+	var join codeBuilder
+	for i, part := range parts {
+		if i > 0 {
+			join.text(separator)
+		}
+		join.code(part)
+	}
+	return join.done(CodeS)
+}
+
 // endStatementCode is endStatement over a code result.
 func endStatementCode(child RTCode) RTCode {
 	return withEnd(child, missingStatementEnd(child.Src()))
