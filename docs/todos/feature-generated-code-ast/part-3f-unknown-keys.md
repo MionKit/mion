@@ -25,6 +25,18 @@ tool exists, and the node type, `RTCode` readers, the walker's node mode and the
 and finds this part's node forms of the shared clone helpers ready. Part 4 removes what this part keeps for the
 transition.
 
+## Todo check (2026-12-21, c45ddda..05631eb)
+
+- The commits since this plan are 3g's and 3b's. None touches `remove_unknown_keys.go`, `json_prepare_clone.go` or
+  `typed_wire.go`. 3b touched `class_serializer.go`, but `classDeserializeExpr` / `classSerializeExpr` are unchanged.
+- Counts hold: 27 `safeChildExpr` call sites (3 here, 11 prepare clone, 9 `typed_wire.go`, 2 `typed_wire_union.go`, 1
+  `typed_wire_compact.go`, 1 `json_compact.go`), and the walk's five `.Code` reads listed in Blockers.
+- Reused from earlier parts: `codeBuilder`, `wrapped`, `joinedCodes`, the walker's `textCode`, the leak check, the
+  lifetime table with `lifetimeProperty` and the `registersAcc` flag.
+- Two additions (coordinator, 2026-12-21): the three families join the lost-frame check (`lostFrameFamilies`), and the
+  lifetime registrations add a second class with no `serialize`, for the scriptc `des(…)` over a hoisted copy.
+- Scope, size and decisions unchanged.
+
 ## Problem
 
 `removeUnknownKeys` builds a copy of a value that keeps only the declared keys. Its emitter still returns finished
