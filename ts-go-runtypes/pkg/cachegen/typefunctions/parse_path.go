@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -34,13 +35,13 @@ func throwInvalidAt(expected, accessor string) string {
 const beforeUnwrap = "#before:"
 
 // wrapDepCallPath prefixes a nested parse error with where the dep read its value; anything else rethrows unchanged.
-func wrapDepCallPath(ctx *EmitContext, call string, expression bool) RTCode {
+func wrapDepCallPath(ctx *EmitContext, call *codenode.Node, expression bool) RTCode {
 	errVar := ctx.NextLocalVar("de")
 	catch := "catch(" + errVar + "){throw utl.atPath(" + errVar + "," + pathPlaceholder(ctx.Vλl) + ");}"
 	if expression {
-		return textBlock("try{return " + call + ";}" + catch)
+		return RTCode{Node: codenode.Wrap("try{return ", call, ";}"+catch), Type: CodeRB}
 	}
-	return textStatements("try{" + call + ";}" + catch)
+	return RTCode{Node: codenode.Wrap("try{", call, ";}"+catch), Type: CodeS}
 }
 
 // resolveParsePaths also returns the identifiers its path expressions read: a hoisted ctx fn may lack them in scope.
@@ -115,36 +116,45 @@ func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[
 	return strings.Join(parts, "+"), reads
 }
 
+// resolvePathPieces resolves a function's body, sources[0], and the hoisted lines after it, as one scope.
+func resolvePathPieces(sources []string, rootArg string, origins map[string]string) []string {
+	pieces := make([]string, len(sources))
+	reads := make([][]string, len(sources))
+	for i, source := range sources {
+		pieces[i], reads[i] = resolveParsePaths(source, rootArg, sources, origins)
+	}
+	passPathReads(pieces, reads, sources)
+	return pieces
+}
+
 // passPathReads adds each out-of-scope index a ctx fn's paths read (caller's `i0`) as a param; a fixpoint, as callers
-// may be ctx fns too.
-func passPathReads(body string, items map[string]string, keys []string, reads map[string][]string, sources []string) string {
+// may be ctx fns too. pieces[0] is the body, never a ctx fn.
+func passPathReads(pieces []string, reads [][]string, sources []string) {
 	for changed := true; changed; {
 		changed = false
-		for _, key := range keys {
-			name, paramsEnd, ok := ctxFnDef(items[key])
+		for i := 1; i < len(pieces); i++ {
+			name, paramsEnd, ok := ctxFnDef(pieces[i])
 			if !ok {
 				continue
 			}
-			declared := ctxFnScope(items[key], paramsEnd)
-			for _, id := range reads[key] {
+			declared := ctxFnScope(pieces[i], paramsEnd)
+			for _, id := range reads[i] {
 				if declared[id] {
 					continue
 				}
 				declared[id] = true
 				changed = true
-				items[key] = addParam(items[key], paramsEnd, id, sources)
-				_, paramsEnd, _ = ctxFnDef(items[key])
-				body = addCallArg(body, name, id)
-				for _, other := range keys {
-					if updated := addCallArg(items[other], name, id); updated != items[other] {
-						items[other] = updated
-						reads[other] = append(reads[other], id)
+				pieces[i] = addParam(pieces[i], paramsEnd, id, sources)
+				_, paramsEnd, _ = ctxFnDef(pieces[i])
+				for caller := range pieces {
+					if updated := addCallArg(pieces[caller], name, id); updated != pieces[caller] {
+						pieces[caller] = updated
+						reads[caller] = append(reads[caller], id)
 					}
 				}
 			}
 		}
 	}
-	return body
 }
 
 const ctxFnDefPrefix = "const "

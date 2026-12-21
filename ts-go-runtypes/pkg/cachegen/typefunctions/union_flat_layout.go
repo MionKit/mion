@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -339,7 +340,7 @@ func (layout FlatLayout) mergedDecodeClass(ctx *EmitContext, form wireForm) stri
 
 // atomicStructuralGuard is the JS boolean that selects an atomic member by its STRUCTURAL shape.
 // Every non-class atomic member uses it, and a class atomic member uses it after its instance-identity arm.
-func atomicStructuralGuard(resolved *reflection.RunType, ctx *EmitContext, v string) string {
+func atomicStructuralGuard(resolved *reflection.RunType, ctx *EmitContext, v string) *codenode.Node {
 	validateExpr := unionMemberValidateCheck(resolved, ctx, v)
 	if isObjectLikeKind(resolved.Kind) {
 		return objectGuard(v, validateExpr)
@@ -350,7 +351,7 @@ func atomicStructuralGuard(resolved *reflection.RunType, ctx *EmitContext, v str
 // atomicDispatchArm is one encode arm: the member it selects and the JS boolean that routes a value to it.
 type atomicDispatchArm struct {
 	Member FlatAtomic
-	Guard  string
+	Guard  *codenode.Node
 }
 
 // atomicEncodeDispatch returns the class-serializer lookup prologue and the ORDERED atomic-member encode
@@ -368,21 +369,24 @@ type atomicDispatchArm struct {
 // A class member therefore appears in TWO arms selecting the SAME OriginalIndex, so each encoder compiles
 // that member's body once and renders it in both.
 func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prologue RTCode, arms []atomicDispatchArm) {
-	var decls []string
-	seenDecl := make(map[string]bool)
+	var lookups []RTCode
+	seen := make(map[*codenode.Node]bool)
 	for _, m := range layout.AtomicMembers {
 		if m.ClassName == "" || ctx.Profile().StaticClassHandlers() {
 			continue
 		}
 		// Keyed by TYPE ID (the registry key) in a distinct `cix_` var: never collides with classSerializerLookup's `cs_`.
-		csVar := "cix_" + sanitizeIdent(m.Resolved.ID)
-		if !seenDecl[csVar] {
-			seenDecl[csVar] = true
-			epVar := csVar + "_ep"
-			ctx.SetContextItem("csvar_"+csVar, "let "+csVar+", "+epVar+" = -1")
-			decls = append(decls, "if ("+epVar+" !== utl.csEpoch()) { "+csVar+" = utl.getClassSerializer("+quoteJS(m.Resolved.ID)+", "+quoteJS(m.ClassName)+"); "+epVar+" = utl.csEpoch(); }")
+		slot, refresh := epochSlotLookup(ctx, "cix_", m.Resolved.ID, m.ClassName)
+		if !seen[slot] {
+			seen[slot] = true
+			lookups = append(lookups, RTCode{Node: refresh, Type: CodeS})
 		}
-		arms = append(arms, atomicDispatchArm{Member: m, Guard: csVar + " && " + v + "?.constructor === " + csVar + ".cls"})
+		var isDeclaredClass codenode.Builder
+		isDeclaredClass.Node(slot)
+		isDeclaredClass.Text(" && ", v, "?.constructor === ")
+		isDeclaredClass.Node(slot)
+		isDeclaredClass.Text(".cls")
+		arms = append(arms, atomicDispatchArm{Member: m, Guard: isDeclaredClass.Done()})
 	}
 	for _, m := range layout.AtomicMembers {
 		if m.ClassName != "" {
@@ -396,10 +400,10 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 		}
 		arms = append(arms, atomicDispatchArm{Member: m, Guard: atomicStructuralGuard(m.Resolved, ctx, v)})
 	}
-	if len(decls) == 0 {
+	if len(lookups) == 0 {
 		return RTCode{Type: CodeS}, arms
 	}
-	return endStatementCode(joinStatementCodes(textCodes(decls)...)), arms
+	return endStatementCode(joinStatementCodes(lookups...)), arms
 }
 
 // classNullCheck throws on a class serializer's null in a bare union, where it would read back as the null member.

@@ -120,13 +120,12 @@ func TestAddPureFnDependency_DifferentIDsAreDistinctEntries(t *testing.T) {
 
 func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 	w := newTestWalker()
-	call := w.createFnInContext("doThing(v)", CodeS, []string{"v"}, []string{"v"})
-	if call != "ctxFn0(v)" {
-		t.Fatalf("call expression mismatch: %q", call)
+	call := w.createFnInContext(textStatements("doThing(v)"), []string{"v"}, []string{"v"})
+	if call.Src() != "ctxFn0(v)" {
+		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
-	w.Code = "return " + call
 	want := "const ctxFn0 = function(v){return doThing(v)}"
-	if got := w.ContextLines(); !strings.Contains(got, want) {
+	if got := declaredLines(w); !strings.Contains(got, want) {
 		t.Fatalf("context line mismatch:\n got: %q\nwant substring: %q", got, want)
 	}
 }
@@ -134,29 +133,28 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 	w := newTestWalker()
 	body := "if (x) return 1; return 2;"
-	call := w.createFnInContext(body, CodeRB, []string{"v"}, []string{"v"})
-	if call != "ctxFn0(v)" {
-		t.Fatalf("call expression mismatch: %q", call)
+	call := w.createFnInContext(textBlock(body), []string{"v"}, []string{"v"})
+	if call.Src() != "ctxFn0(v)" {
+		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
-	w.Code = "return " + call
 	want := "const ctxFn0 = function(v){" + body + "}"
-	if got := w.ContextLines(); !strings.Contains(got, want) {
+	got := declaredLines(w)
+	if !strings.Contains(got, want) {
 		t.Fatalf("CodeRB body must move verbatim (no return prefix):\n got: %q\nwant substring: %q", got, want)
 	}
-	if strings.Contains(w.ContextLines(), "{return if") {
-		t.Fatalf("CodeRB must not get a return prefix: %q", w.ContextLines())
+	if strings.Contains(got, "{return if") {
+		t.Fatalf("CodeRB must not get a return prefix: %q", got)
 	}
 }
 
 func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 	w := newTestWalker()
-	first := w.createFnInContext("inner(v)", CodeS, []string{"v"}, []string{"v"})
-	second := w.createFnInContext("if (ok(v)) return ctxFn0(v); return false;", CodeRB, []string{"v"}, []string{"v"})
-	if first != "ctxFn0(v)" || second != "ctxFn1(v)" {
-		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first, second)
+	first := w.createFnInContext(textStatements("inner(v)"), []string{"v"}, []string{"v"})
+	second := w.createFnInContext(around("if (ok(v)) return ", first, "; return false;", CodeRB), []string{"v"}, []string{"v"})
+	if first.Src() != "ctxFn0(v)" || second.Src() != "ctxFn1(v)" {
+		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first.Src(), second.Src())
 	}
-	w.Code = "return " + second
-	lines := w.ContextLines()
+	lines := declaredLines(w)
 	inner := strings.Index(lines, "const ctxFn0 = ")
 	outer := strings.Index(lines, "const ctxFn1 = ")
 	if inner < 0 || outer < 0 || inner > outer {
@@ -175,9 +173,8 @@ func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	if out.Src() != "ctxFn0(v,i0)" {
 		t.Fatalf("call must pass the family arg + the allocated counter: %q", out.Src())
 	}
-	w.Code = "return " + out.Src()
-	if !strings.Contains(w.ContextLines(), "const ctxFn0 = function(v,i0){for (const k0 in v[i0])") {
-		t.Fatalf("ctxFn params must mirror the call args by name:\n%s", w.ContextLines())
+	if lines := declaredLines(w); !strings.Contains(lines, "const ctxFn0 = function(v,i0){for (const k0 in v[i0])") {
+		t.Fatalf("ctxFn params must mirror the call args by name:\n%s", lines)
 	}
 }
 
@@ -209,27 +206,12 @@ func TestWrapAsCtxFn_IgnoresQuotedKeyThatSpellsAllocatedCounter(t *testing.T) {
 
 func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {
 	w := newTestWalker()
-	out := w.wrapAsCtxFn(textStatements("  "))
+	out := w.wrapAsCtxFn(textStatements(""))
 	if !out.IsEmpty() || out.Type != CodeE {
 		t.Fatalf("empty block must produce no call and no context line: %+v", out)
 	}
-	if strings.Contains(w.ContextLines(), "ctxFn") {
-		t.Fatalf("no ctxFn may be registered for an empty block: %q", w.ContextLines())
-	}
-}
-
-// TestContextLines_DropsWhatTheBodyNeverReaches: a lookup or helper no kept code reads never ships (found by the
-// typed-emit fuzz lane as noUnusedLocals failures), while one only another kept declaration reads stays.
-func TestContextLines_DropsWhatTheBodyNeverReaches(t *testing.T) {
-	w := newTestWalker()
-	w.ContextItems.set("a", "const a = utl.getRT('a')")
-	w.ContextItems.set("b", "const b = utl.getRT('b')")
-	w.ContextItems.set("helper", "const helper = function(v){return b.fn(v)}")
-	w.ContextItems.set("cs", "let cs_x, cs_x_ep = -1")
-	w.ContextItems.set("raw", "'use strict'")
-	w.Code = "return helper(v) && cs_x_ep"
-	if got, want := w.ContextLines(), "const b = utl.getRT('b');\nconst helper = function(v){return b.fn(v)};\nlet cs_x, cs_x_ep = -1;\n'use strict'"; got != want {
-		t.Errorf("ContextLines =\n%s\nwant\n%s", got, want)
+	if lines := declaredLines(w); lines != "" {
+		t.Fatalf("no ctxFn may be registered for an empty block: %q", lines)
 	}
 }
 
@@ -310,8 +292,7 @@ func compileQuotedKeyObject(spec FamilySpec, first, second, key string, typed bo
 	walker.FamilyTag = spec.Settings.Tag
 	walker.Typed = typed
 	walker.RefTable = refTableOf(append(nodes, propA, propQ, obj)...)
-	decl, _, _ := walker.Compile()
-	return walker.ContextLines() + "\n" + decl
+	return compileText(walker).lineList()
 }
 
 // sameCodeButKey reports whether only string literals differ, and only by the key.

@@ -145,11 +145,11 @@ func TestParseEmitter_Objects(t *testing.T) {
 		walker := NewWalker(objMixed, "prst_objMixed", ParseEmitter{keyCheck: keyCheckAll})
 		walker.RefTable = types
 		walker.InnerPrefix = "prst_"
-		inner, noop, unsupported := walker.Compile()
-		if unsupported || noop {
-			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
+		compiled := compileText(walker)
+		if compiled.unsupported || compiled.noop {
+			t.Fatalf("unexpected unsupported=%v noop=%v", compiled.unsupported, compiled.noop)
 		}
-		code := strings.Join(append(walker.ContextItems.liveIn(inner), inner), "\n")
+		code := compiled.lineList()
 		if !strings.Contains(code, "utl.invalid('never',") {
 			t.Errorf("want strict unknown-key throw in:\n%s", code)
 		}
@@ -451,11 +451,11 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		walker.FamilyTag = tag
 		walker.Typed = typed
 		walker.RefTable = map[string]*reflection.RunType{"str": strRT, "num": numRT, "objTyped": obj}
-		inner, noop, unsupported := walker.Compile()
-		if unsupported || noop {
-			t.Fatalf("%s: unexpected unsupported=%v noop=%v", tag, unsupported, noop)
+		compiled := compileText(walker)
+		if compiled.unsupported || compiled.noop {
+			t.Fatalf("%s: unexpected unsupported=%v noop=%v", tag, compiled.unsupported, compiled.noop)
 		}
-		return inner
+		return compiled.inner
 	}
 
 	for _, tc := range []struct {
@@ -501,11 +501,11 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		walker.FamilyTag = tc.tag
 		walker.Typed = true
 		walker.RefTable = map[string]*reflection.RunType{"str": strRT, "num": numRT, "objRoOpt": roObj}
-		inner, noop, unsupported := walker.Compile()
-		if unsupported || noop {
-			t.Fatalf("%s roObj: unexpected unsupported=%v noop=%v", tc.tag, unsupported, noop)
+		compiled := compileText(walker)
+		if compiled.unsupported || compiled.noop {
+			t.Fatalf("%s roObj: unexpected unsupported=%v noop=%v", tc.tag, compiled.unsupported, compiled.noop)
 		}
-		tsOut := TsText(inner)
+		tsOut := TsText(compiled.inner)
 		if strings.Contains(tsOut, "r0: T_objRoOpt") || !strings.Contains(tsOut, "const r0 = {};") {
 			t.Errorf("%s roObj must fall back to untyped r0 = {}:\n%s", tc.tag, tsOut)
 		}
@@ -532,17 +532,17 @@ func TestParseEmitter_RequiredAnyKeyMissingWritesUndefined(t *testing.T) {
 		walker.RefTable = types
 		walker.FamilyTag = "prs"
 		walker.InnerPrefix = "prs_"
-		code, _, unsupported := walker.Compile()
-		if unsupported {
+		compiled := compileText(walker)
+		if compiled.unsupported {
 			t.Fatalf("strategy %d: unexpected unsupported", tc.strategy)
 		}
 		for _, want := range tc.want {
-			if !strings.Contains(code, want) {
-				t.Errorf("strategy %d: want %q in:\n%s", tc.strategy, want, code)
+			if !strings.Contains(compiled.inner, want) {
+				t.Errorf("strategy %d: want %q in:\n%s", tc.strategy, want, compiled.inner)
 			}
 		}
-		if strings.Contains(code, "throw utl.invalid('unknown'") {
-			t.Errorf("strategy %d: a missing unknown key must parse:\n%s", tc.strategy, code)
+		if strings.Contains(compiled.inner, "throw utl.invalid('unknown'") {
+			t.Errorf("strategy %d: a missing unknown key must parse:\n%s", tc.strategy, compiled.inner)
 		}
 	}
 }
@@ -591,7 +591,7 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 			walker.RefTable = types
 			walker.FamilyTag = "prs"
 			walker.InnerPrefix = "prs_"
-			code, _, _ := walker.Compile()
+			code := compileText(walker).inner
 			if got := strings.Contains(code, "cntEK("); got != tc.wantCount {
 				t.Errorf("%s %s: key count present=%v, want %v:\n%s", tc.name, label, got, tc.wantCount, code)
 			}

@@ -30,16 +30,11 @@ type EmitContext interface {
 	AddPureFnDependency(id string)
 
 	// UsePureFn is the single choke point for referencing a pure fn: it records the dependency, hoists the
-	// deduped `const <alias> = utl.getPureFn('<id>')` prologue line and returns the alias the body calls.
-	// Prefer it over the three-step AddPureFnDependency + HasContextItem + SetContextItem dance.
-	UsePureFn(id string) string
+	// deduped `const <alias> = utl.getPureFn('<id>')` prologue line and returns the reference the body calls.
+	UsePureFn(id string) *codenode.Node
 
-	// HasContextItem reports whether a hoisted-declaration key is already set in the current factory's prologue.
-	HasContextItem(key string) bool
-
-	// SetContextItem hoists `value` (a JS statement) into the factory's prologue, emitted once per factory
-	// however many emit sites reference it.
-	SetContextItem(key, value string)
+	// HoistConst hoists `const <fresh name> = value` into the factory's prologue and returns its reference.
+	HoistConst(prefix string, value *codenode.Node) *codenode.Node
 
 	// EmitDiagnostic records a build-time diagnostic against every call site referencing the current root
 	// RunType, deduped per-code per-walk by the walker.
@@ -55,8 +50,7 @@ type EmitContext interface {
 	PatternSampleCount() int
 	PatternGenFailure(source, flags string) PatternGenFailure
 
-	// NextLocalVar returns a fresh, collision-free local identifier, for hoisting a `const re_N = new RegExp(...)`
-	// into the factory prologue (mirrors the template-literal emitter).
+	// NextLocalVar returns a fresh, collision-free local identifier.
 	NextLocalVar(prefix string) string
 }
 
@@ -67,7 +61,7 @@ type TypedUniqueItems interface {
 	UniqueItemsHelperArg(vλl string) *codenode.Node
 }
 
-// Emitter is the per-format hook surface; `""` from any emit method means "fall back to the base-kind emit".
+// Emitter is the per-format hook surface; nil from any emit method means "fall back to the base-kind emit".
 // Name + Kind are mandatory: they form the registry key.
 type Emitter interface {
 	// Name returns the canonical format name, matching FormatAnnotation.Name on RunTypes that dispatch here.
@@ -78,22 +72,15 @@ type Emitter interface {
 	Kind() reflection.ReflectionKind
 
 	// EmitValidateCheck returns a JS expression (no `return`) that is true when `vλl` satisfies annotation.Params.
-	EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx EmitContext) string
+	EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx EmitContext) *codenode.Node
 
 	// EmitValidationErrorsCheck returns a JS statement pushing a TypeFormatError onto errorsArr for `vλl` at
 	// `pathExpr` when the value fails this format.
-	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx EmitContext) string
+	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx EmitContext) *codenode.Node
 
 	// ErrorKeys returns every formatPath key this format's errors can push, sorted, no duplicates.
 	// A test checks it both ways against what the errors check pushes over the format's samples.
 	ErrorKeys() []string
-}
-
-// NodeChecks is an OPTIONAL Emitter capability: the checks as nodes, for a format that embeds nodes built elsewhere.
-// nil means "" from the string method, which prints the node form.
-type NodeChecks interface {
-	EmitValidateCheckNode(annotation *reflection.FormatAnnotation, vλl string, ctx EmitContext) *codenode.Node
-	EmitValidationErrorsCheckNode(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx EmitContext) *codenode.Node
 }
 
 // ParamValidator is an OPTIONAL Emitter capability for formats with build-time param invariants.

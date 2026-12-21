@@ -4,6 +4,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -68,44 +69,32 @@ func (dateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	return validateMinMax(annotation.Params, dateKind, format)
 }
 
-func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	format, ok := readFormat(annotation.Params)
 	if !ok {
-		return ""
+		return nil
 	}
 	fnID, ok := dateFormatPureFn(format)
 	if !ok {
-		return ""
+		return nil
 	}
-	alias := pureFnAlias(ctx, fnID)
-	check := alias + "(" + vλl + ")"
-	if bounds := boundValidateChecks(ctx, annotation.Params, vλl, dateKind, format); bounds != "" {
-		check = check + " && " + bounds
-	}
-	return check
+	return layoutValidate(ctx, annotation.Params, fnID, vλl, dateKind, format)
 }
 
-func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	format, ok := readFormat(annotation.Params)
 	if !ok {
-		return ""
+		return nil
 	}
 	fnID, ok := dateFormatPureFn(format)
 	if !ok {
-		return ""
+		return nil
 	}
-	alias := pureFnAlias(ctx, fnID)
-	call := alias + "(" + vλl + ")"
-	stmt := "if (!(" + call + ")) " +
-		formats.FormatErrCall(pathExpr, errorsArr, "string", "date", "format", strconv.Quote(format))
-	if bounds := boundTypeErrorChecks(ctx, annotation.Params, vλl, pathExpr, errorsArr, "date", dateKind, format); bounds != "" {
-		stmt = stmt + ";" + bounds
-	}
-	return stmt
+	return layoutErrors(ctx, annotation.Params, fnID, vλl, pathExpr, errorsArr, "date", dateKind, format)
 }

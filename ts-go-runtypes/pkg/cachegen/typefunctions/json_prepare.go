@@ -372,17 +372,18 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 	if restore {
 		body.text(unsafeKeyThrow(keyVar))
 	}
-	body.text(siblingNamedSkipCode(ordered[0], ctx, keyVar))
+	body.node(siblingNamedSkipCode(ordered[0], ctx, keyVar))
 	if len(arms) == 1 && indexSignatureTier(arms[0].sig, ctx) == 2 {
 		body.code(arms[0].code)
 	} else if anyWork {
 		for i, arm := range arms {
 			guard := indexSignatureKeyGuard(arm.sig, ctx, keyVar)
-			if guard != "" {
+			if guard != nil {
 				if i > 0 {
 					body.text(" else ")
 				}
-				body.text("if (" + guard + ") {")
+				body.ifNode(guard)
+				body.text("{")
 				body.code(arm.code)
 				body.text("}")
 				continue
@@ -482,43 +483,42 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 // An all-optional object member (a TS weak type) has no required prop to fail on, so its bare
 // validate would match ANY object (`{c: 1n}` dispatching to the `{d?: string}` arm); looseCheckGate
 // adds the property-presence gate TypeScript's weak-type rule actually requires.
-func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v string) string {
+func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v string) *codenode.Node {
 	// Fast path: a SIMPLE leaf-atomic member inlines its check instead of calling the cross-family
 	// `val_<member>` cache entry. The inlined expression comes from the same ValidateEmitter, so it
 	// is byte-identical to that entry's `fn` body, but it costs no getRT lookup, no cross-family
 	// SoftDep edge and no `?.fn(v) ?? true` call, and lets `val_<member>` be elided when nothing
 	// else demands it. Leaf kinds are never object-like, so looseCheckGate never applies to them.
-	if inlined, ok := tryInlineLeafValidateCheck(member, ctx, v); ok {
-		return "(" + inlined + ")"
+	if inlined := tryInlineLeafValidateCheck(member, ctx, v); inlined != nil {
+		return codenode.Wrap("(", inlined, ")")
 	}
-	validateHash := operations.PlainHash("validate") + "_" + member.ID
-	ctx.registerRTLookup(validateHash)
-	base := "(" + validateHash + "?.fn(" + v + ") ?? true)"
+	lookup := ctx.registerRTLookup(operations.PlainHash("validate") + "_" + member.ID)
 	gate := looseCheckGate(member, ctx, v)
 	if gate == "" {
-		return base
+		return codenode.Wrap("(", lookup, "?.fn("+v+") ?? true)")
 	}
-	return "(" + base + " && " + gate + ")"
+	return codenode.Wrap("((", lookup, "?.fn("+v+") ?? true) && "+gate+")")
 }
 
 // tryInlineLeafValidateCheck returns member's validate as one context-free, non-recursive expression for an `if (…)`.
 // Calling ValidateEmitter.EmitVisitor alone (no EmitConstraints) on a throwaway context is safe ONLY because gated leaves
-// read only `ctx.Vλl` and never mutate the walker: no NextLocalVar, SetContextItem, CompileChild, registerRTLookup, EmitDiagnostic.
-func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
+// read only `ctx.Vλl` and never mutate the walker: no NextLocalVar, hoisted line, CompileChild, registerRTLookup, EmitDiagnostic.
+// nil sends the caller to the cache path.
+func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v string) *codenode.Node {
 	if !isInlinableLeafValidateKind(member) {
-		return "", false
+		return nil
 	}
 	sub := &EmitContext{Vλl: v, walker: ctx.walker}
 	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
 	// Empty / CodeNS is unsupported, a constant `true` / `false` discriminates nothing: both go to the cache path's `?? true` noop.
 	switch rt.Node.Value() {
 	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueFalse:
-		return "", false
+		return nil
 	}
 	if rt.Type != CodeE {
-		return "", false
+		return nil
 	}
-	return rt.Src(), true
+	return rt.Node
 }
 
 // isInlinableLeafValidateKind reports whether member's validate is a single-expression LEAF for tryInlineLeafValidateCheck.
@@ -632,13 +632,13 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 // does not auto-update). For a nested compound the child mutates in place and returns the same
 // reference, making the assignment a same-ref no-op, but keeping ONE shape lets the array emit
 // treat dep-call children exactly like inline atomic ones. Self-recursive calls drop the `.fn`.
-func (PrepareForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (PrepareForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
 // Finalize still emits a noop factory (~30 bytes): a parent's `<childHash>.fn(v[i])` must hit a real fn.
 // isNoop reaches consumers on the RTCompiledFn entry, so they short-circuit dispatch on a noop value.
-func (PrepareForJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+func (PrepareForJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 

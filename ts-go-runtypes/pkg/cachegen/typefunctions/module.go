@@ -10,7 +10,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/tsannotate"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -131,11 +130,6 @@ type ExtraRoot struct {
 	Options       []string
 }
 
-// variantFactoryName is variantKey with a `g_` prefix, which keeps the factory and cache-key shapes in lockstep.
-func variantFactoryName(settings constants.CacheModuleSettings, suffix string, options []string, id string, rejectCircular bool) string {
-	return "g_" + variantKey(settings, suffix, options, id, rejectCircular)
-}
-
 // CollectFamilyEntries compiles one family's demanded cache entries: one per demanded (root, variant) plus the
 // transitive closure of same-family child factories they reference. Each entry's Deps carry BOTH the same-family
 // child deps and the cross-family edges, whose foreign entries the resolver's cross-family fixpoint renders.
@@ -212,8 +206,7 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 		}
 		enqueue(typedDeps, typedSuffix, typedOptions)
 		innerName := variantKey(settings, suffix, options, runType.ID, rejectCircular)
-		factoryName := variantFactoryName(settings, suffix, options, runType.ID, rejectCircular)
-		return renderTypedDelegate(runType, settings, opts, innerName, factoryName, typedKey), true
+		return renderTypedDelegate(runType, settings, opts, innerName, typedKey), true
 	}
 
 	// renderEntry is idempotent via graph dedup; an unsupported child's CodeNS drops the factory (see codetype.go).
@@ -585,7 +578,6 @@ type entryRender struct {
 // `g_<key>` is only the closure's printed name, so stack traces show the same identity.
 // The disk entry is tried first; a stale structural id, hash or TypeName is a miss, and cache errors never fail the build.
 func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheModuleSettings, emitter Emitter, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts, variantSuffix string, variantOptions []string, rejectCircular bool) entryRender {
-	factoryName := variantFactoryName(settings, variantSuffix, variantOptions, runType.ID, rejectCircular)
 	innerName := variantKey(settings, variantSuffix, variantOptions, runType.ID, rejectCircular)
 
 	// An option variant is one cheap extra root, so it stays session-rendered.
@@ -643,8 +635,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	if opts.RootedSites != nil {
 		walker.rootedProvenance = opts.RootedSites[provenanceKey]
 	}
-	innerFn, shapeNoop, isUnsupported := walker.Compile()
-	if isUnsupported {
+	compiled := walker.Compile()
+	if compiled.isUnsupported {
 		// Report the alwaysThrow's code at build time too, so the user sees the cause before runtime.
 		diagLeaf := walker.UnsupportedLeaf
 		diagCode := diagnostics.CodeUnsupportedLeafNoCode
@@ -669,7 +661,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 	// The noop verdict comes from the type-graph predicate, never the emitted text; the compiled shape is a tripwire.
 	// A predicate claiming identity over a live body would swap a real transform for the noop: silent data corruption.
-	isNoop := shapeNoop
+	isNoop := compiled.isNoop
 	if circularSkeleton != nil {
 		// The guard prologue must run, so an armed entry never collapses to the noop.
 		isNoop = false
@@ -677,7 +669,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		predicateCtx := walker.getEmitContext(walker.Vλl)
 		isNoop = emitter.IsNoopType(runType, predicateCtx)
 		walker.putEmitContext(predicateCtx)
-		if isNoop && !shapeNoop {
+		if isNoop && !compiled.isNoop {
 			fmt.Fprintf(os.Stderr,
 				"mion: noop-predicate mismatch for %s_%s (%s): IsNoopType claims identity but the compiled body is not — shipping the live body; fix the predicate arm to mirror the emitter\n",
 				settings.Tag, runType.ID, rtTypeName(runType))
@@ -698,11 +690,11 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		}
 		return entryRender{args: args, isNoop: true, findings: walker.findings, elided: walker.elidedDependencies}
 	}
-	createRTFn, factoryBody := WrapClosure(factoryName, walker.FnName, innerFn, walker.ContextLines(), walker.ClosureTypes())
+	closure := newFactory(walker.FnName, compiled.declarations, compiled.inner, walker.ClosureTypes())
 	// `code` is the factory body, so a consumer holding only serialized data can rebuild it via `new Function('utl', code)`.
 	// A dep-less EmitCode entry ends at `code`; in EmitFunctions the live factory blocks the trim, so defaults become holes.
 	// The key is namespaced, so the JS cache slot differs from the same runtype's other-family entries.
-	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, createRTFn)
+	codeArg, createRTFnArg := closure.slots(opts.EmitMode)
 	deps := append([]string(nil), walker.RTDependencies...)
 	crossFamilyDeps := append([]string(nil), walker.CrossFamilyDeps...)
 	args := []string{
@@ -1210,19 +1202,4 @@ func joinArgs(args []string) string {
 		b = append(b, a...)
 	}
 	return string(b)
-}
-
-// fnSlots: the code string is always plain JS; the factory keeps its TS annotations only in emitMode ts.
-func fnSlots(mode constants.EmitMode, factoryBody, factoryDecl string) (codeArg, createRTFnArg string) {
-	codeArg = "undefined"
-	if mode.EmitsCode() {
-		codeArg = quoteJS(JsText(factoryBody))
-	}
-	createRTFnArg = "u"
-	if mode.EmitsTypes() {
-		createRTFnArg = tsannotate.EmittedFunction(TsText(factoryDecl))
-	} else if mode.EmitsFactory() {
-		createRTFnArg = JsText(factoryDecl)
-	}
-	return codeArg, createRTFnArg
 }

@@ -39,15 +39,15 @@ func TestValidationErrors_WholeBody(t *testing.T) {
 	walker := NewWalker(root, "verr_body", FamilyByKey("validationErrors").Emitter)
 	walker.RefTable = refTable
 	walker.inlineCtx.InlineAllInternal = true
-	code, _, unsupported := walker.Compile()
-	if unsupported {
+	compiled := compileText(walker)
+	if compiled.unsupported {
 		t.Fatal("unexpected unsupported")
 	}
 	want, err := os.ReadFile(filepath.Join("testdata", "validation_errors_body.golden"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != string(want) {
-		t.Errorf("validation errors body changed:\n%s", code)
+	if compiled.inner != string(want) {
+		t.Errorf("validation errors body changed:\n%s", compiled.inner)
 	}
 }

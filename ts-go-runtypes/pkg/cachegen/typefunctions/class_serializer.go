@@ -1,8 +1,7 @@
 package typefunctions
 
 import (
-	"strings"
-
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -106,8 +105,8 @@ func classDeserializeExpr(rt *reflection.RunType, v RTCode) RTCode {
 	return wrapped(ClassHandlerRef(rt.ID)+".des(", v, ")", CodeE)
 }
 
-// classSerializerLookup returns the local name holding the custom serializer for typeID plus the inline
-// refresh statement. Both lookup literals come from the build, never from runtime `cls.name`, so the
+// classSerializerLookup returns the slot holding the custom serializer for typeID plus the inline refresh
+// statement. Both lookup literals come from the build, never from runtime `cls.name`, so the
 // pairing is minification-stable; same-name collisions degrade to exact-id-only in the registry (see
 // classSerializerRegistry.ts).
 //
@@ -117,12 +116,31 @@ func classDeserializeExpr(rt *reflection.RunType, v RTCode) RTCode {
 //
 //	closure:  let cs_<id>, cs_<id>_ep = -1
 //	per-call: if (cs_<id>_ep !== utl.csEpoch()) { cs_<id> = utl.getClassSerializer('<id>', '<className>'); cs_<id>_ep = utl.csEpoch(); }
-func classSerializerLookup(ctx *EmitContext, typeID string, className string) (varName string, decl string) {
-	varName = "cs_" + sanitizeIdent(typeID)
-	epVar := varName + "_ep"
-	ctx.SetContextItem("csvar_"+typeID, "let "+varName+", "+epVar+" = -1")
-	decl = "if (" + epVar + " !== utl.csEpoch()) { " + varName + " = utl.getClassSerializer(" + quoteJS(typeID) + ", " + quoteJS(className) + "); " + epVar + " = utl.csEpoch(); }"
-	return varName, decl
+func classSerializerLookup(ctx *EmitContext, typeID string, className string) (slot, refresh *codenode.Node) {
+	return epochSlotLookup(ctx, "cs_", typeID, className)
+}
+
+// epochSlotLookup's prefix keeps two slots of one class apart.
+func epochSlotLookup(ctx *EmitContext, prefix, typeID, className string) (slot, refresh *codenode.Node) {
+	slot, epoch := ctx.hoistEpochSlot(prefix + sanitizeIdent(typeID))
+	var lookup codenode.Builder
+	lookup.Text("if (")
+	lookup.Node(epoch)
+	lookup.Text(" !== utl.csEpoch()) { ")
+	lookup.Node(slot)
+	lookup.Text(" = utl.getClassSerializer(", quoteJS(typeID), ", ", quoteJS(className), "); ")
+	lookup.Node(epoch)
+	lookup.Text(" = utl.csEpoch(); }")
+	return slot, lookup.Done()
+}
+
+// whenSerializes writes `if (<slot> && <slot>.serialize) `.
+func (builder *codeBuilder) whenSerializes(slot *codenode.Node) {
+	builder.text("if (")
+	builder.node(slot)
+	builder.text(" && ")
+	builder.node(slot)
+	builder.text(".serialize) ")
 }
 
 // wrapPrepareWithClassSerializer wraps the structural prepareForJson body (mutate-in-place `pj`) in a
@@ -146,9 +164,14 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	if className == "" {
 		return structural
 	}
-	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
+	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
 	var branch codeBuilder
-	branch.text(decl + ";if (" + csVar + " && " + csVar + ".serialize) {" + v + " = " + csVar + ".serialize(" + v + ")}")
+	branch.node(refresh)
+	branch.text(";")
+	branch.whenSerializes(slot)
+	branch.text("{", v, " = ")
+	branch.node(slot)
+	branch.text(".serialize(", v, ")}")
 	if !structural.IsEmpty() {
 		branch.text(" else {")
 		branch.code(structural)
@@ -172,9 +195,14 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, stru
 	if className == "" {
 		return structural
 	}
-	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
+	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
 	var wrap codeBuilder
-	wrap.text(decl + ";if (" + csVar + " && " + csVar + ".serialize) return " + csVar + ".serialize(" + v + "); ")
+	wrap.node(refresh)
+	wrap.text(";")
+	wrap.whenSerializes(slot)
+	wrap.text("return ")
+	wrap.node(slot)
+	wrap.text(".serialize(", v, "); ")
 	// Normalise to a self-returning statement so the whole thing is one CodeRB block; an empty clone is the identity.
 	switch {
 	case structural.IsEmpty():
@@ -203,36 +231,49 @@ func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v string, struct
 	if className == "" {
 		return structural
 	}
-	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
+	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
 	var restore codeBuilder
-	restore.text(decl + ";")
-	restore.code(structuralUnlessSerializeCode(csVar, structural))
-	restore.text("if (" + csVar + ") {" + classRebuild(rt, ctx, csVar, v) + "}")
+	restore.node(refresh)
+	restore.text(";")
+	restore.structuralUnlessSerialize(slot, structural)
+	restore.ifNode(slot)
+	restore.text("{")
+	restore.classRebuild(rt, ctx, slot, v)
+	restore.text("}")
 	return restore.done(CodeS)
 }
 
-// structuralUnlessSerializeCode runs the structural decode only when no custom `serialize` owns the wire.
-func structuralUnlessSerializeCode(csVar string, structural RTCode) RTCode {
+// structuralUnlessSerialize runs the structural decode only when no custom `serialize` owns the wire.
+func (builder *codeBuilder) structuralUnlessSerialize(slot *codenode.Node, structural RTCode) {
 	if structural.IsEmpty() {
-		return RTCode{Type: CodeS}
+		return
 	}
-	return wrapped("if (!"+csVar+" || !"+csVar+".serialize) {", structural, "}", CodeS)
+	builder.text("if (!")
+	builder.node(slot)
+	builder.text(" || !")
+	builder.node(slot)
+	builder.text(".serialize) {")
+	builder.code(structural)
+	builder.text("}")
 }
 
 // classRebuild rebinds v to the class instance.
 // Named writes only: a computed-key write makes every scriptc class method dynamic (computed-write-class-dispatch).
-func classRebuild(rt *reflection.RunType, ctx *EmitContext, csVar string, v string) string {
+func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContext, slot *codenode.Node, v string) {
 	instance := ctx.NextLocalVar("ci")
-	var body strings.Builder
-	body.WriteString("if (" + csVar + ".deserialize) " + v + " = " + csVar + ".deserialize(" + v + "); else {")
-	body.WriteString("const " + instance + ctx.walker.tsAnn(": any") + " = utl.newClassInstance(" + csVar + ");")
+	builder.text("if (")
+	builder.node(slot)
+	builder.text(".deserialize) ", v, " = ")
+	builder.node(slot)
+	builder.text(".deserialize(", v, "); else {const ", instance, ctx.walker.tsAnn(": any"), " = utl.newClassInstance(")
+	builder.node(slot)
+	builder.text(");")
 	for _, key := range rebuildKeyNames(rt, ctx) {
 		safe := reflection.IsSafeName(key)
 		value := propertyAccessor(v, key, safe)
-		body.WriteString("if (" + value + " !== undefined) " + propertyAccessor(instance, key, safe) + " = " + value + ";")
+		builder.text("if (", value, " !== undefined) ", propertyAccessor(instance, key, safe), " = ", value, ";")
 	}
-	body.WriteString(v + " = " + instance + "}")
-	return body.String()
+	builder.text(v, " = ", instance, "}")
 }
 
 // rebuildKeyNames lists the declared properties a rebuild writes.

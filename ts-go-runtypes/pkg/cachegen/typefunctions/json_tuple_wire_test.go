@@ -58,11 +58,11 @@ func compileTupleWire(t *testing.T, family tupleWireFamily, rootID string, fixed
 	walker.InnerPrefix = family.name + "_"
 	walker.RefTable = refTable
 	walker.FixedTuples = fixedTuples
-	decl, noop, unsupported := walker.Compile()
-	if unsupported {
-		t.Fatalf("%s %s: unsupported (%s)", family.name, rootID, decl)
+	compiled := compileText(walker)
+	if compiled.unsupported {
+		t.Fatalf("%s %s: unsupported", family.name, rootID)
 	}
-	return decl + walker.ContextLines(), noop
+	return compiled.inner + compiled.lines, compiled.noop
 }
 
 // fixedTuples: every family writes and reads the same marker for a slot, 0 when it cannot hold a number, else null.

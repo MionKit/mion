@@ -32,8 +32,7 @@ func TestFormatValExpr_TypedReadCastsOnEveryTarget(t *testing.T) {
 		}{{"vλl", ValidateEmitter{}, cards}, {"verr", ValidationErrorsEmitter{}, shorts}} {
 			walker := newTypedWireTestWalker(tc.root, tc.tag, tc.emitter, refs)
 			walker.Profile = typedProfile(scriptc)
-			code, _, _ := walker.Compile()
-			code = walker.ContextLines() + code
+			code := compileText(walker).all()
 			ts, js := TsText(code), JsText(code)
 			if !strings.Contains(ts, " as string)") {
 				t.Errorf("%s scriptc=%v: the TS reads the format value without `as string`:\n%s", tc.tag, scriptc, ts)

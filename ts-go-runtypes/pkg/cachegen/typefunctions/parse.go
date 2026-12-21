@@ -47,18 +47,18 @@ func (ParseEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isNoopForParse(rt, ctx)
 }
 
-func (ParseEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (ParseEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	if ctx.TypedInput() {
 		return ctx.emitDepCall(childID, ctx.Vλl, "")
 	}
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
-func (ParseEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
-	return "const cyR=" + fcpAlias + "(v," + skeletonConst + ");if(cyR)throw utl.circularError(cyR);"
+func (ParseEmitter) EmitCircularGuard(findCycle, skeleton *codenode.Node) *codenode.Node {
+	return findCycleGuard("const cyR=", findCycle, skeleton, ";if(cyR)throw utl.circularError(cyR);")
 }
 
-func (ParseEmitter) Finalize(root codenode.Value) (string, bool) {
+func (ParseEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 
@@ -131,38 +131,37 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	if len(rt.Contains) > 0 {
 		emitContainsContradictions(rt, ctx)
 		for _, containsCheck := range rt.Contains {
-			after(textStatements(emitParseContainsCheck(ctx, rt, containsCheck)))
+			after(emitParseContainsCheck(ctx, rt, containsCheck))
 		}
 	}
 	for _, patternProp := range rt.PatternProps {
-		if check := emitParsePatternPropCheck(ctx, patternProp); check != "" {
-			after(textStatements(check))
+		if check := emitParsePatternPropCheck(ctx, patternProp); !check.IsEmpty() {
+			after(check)
 		}
 	}
 	for _, propNames := range rt.PropNames {
-		if check := emitParsePropNamesCheck(ctx, propNames); check != "" {
-			after(textStatements(check))
+		if check := emitParsePropNamesCheck(ctx, propNames); !check.IsEmpty() {
+			after(check)
 		}
 	}
 	return code
 }
 
-func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, itemExpr string) (expr string, noop bool, supported bool) {
+func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, itemExpr string) (expr *codenode.Node, noop bool, supported bool) {
 	if isNoopForValidate(resolved, ctx) {
-		return "", true, true
+		return nil, true, true
 	}
 	if !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx) {
-		return "", false, false
+		return nil, false, false
 	}
-	if inlined, ok := tryInlineLeafValidateCheck(resolved, ctx, itemExpr); ok {
+	if inlined := tryInlineLeafValidateCheck(resolved, ctx, itemExpr); inlined != nil {
 		return inlined, false, true
 	}
-	validateHash := ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID
-	ctx.registerRTLookup(validateHash)
-	return "(" + validateHash + "?.fn(" + itemExpr + ") ?? true)", false, true
+	lookup := ctx.registerRTLookup(ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID)
+	return codenode.Wrap("(", lookup, "?.fn("+itemExpr+") ?? true)"), false, true
 }
 
-func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) string {
+func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) RTCode {
 	resolved := resolveParseContainsChild(ctx, containsCheck)
 	loop := containsLoop(ctx, rt)
 	boundsFail := func(countExpr string) string {
@@ -174,47 +173,52 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 	}
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.itemExpr)
 	if noop {
-		return boundsFail(loop.countExpr)
+		return textStatements(boundsFail(loop.countExpr))
 	}
 	if !supported {
-		return boundsFail("0")
+		return textStatements(boundsFail("0"))
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return "let " + nVar + " = 0;" + loop.head + "{if (" + matchExpr + ") " + nVar + "++;}" + boundsFail(nVar)
+	return around("let "+nVar+" = 0;"+loop.head+"{if (", matchExpr, ") "+nVar+"++;}"+boundsFail(nVar), CodeS)
 }
 
-func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) string {
+func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) RTCode {
 	resolved := ctx.ResolveRef(patternProp.Value)
 	if resolved == nil {
 		panic("parse: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
-	reVar := ctx.NextLocalVar("reKey")
-	if !ctx.HasContextItem(reVar) {
-		ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+jsquote.Double(patternProp.Source)+")")
-	}
+	keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
 	kVar := ctx.NextLocalVar("pk")
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, ctx.Vλl+"["+kVar+"]")
 	if noop {
-		return ""
+		return RTCode{Type: CodeS}
 	}
-	if !supported {
-		return "for (const " + kVar + " in " + ctx.Vλl + ") {if (" + reVar + ".test(" + kVar + ")) " + throwInvalidAt("object", ctx.Vλl+"["+kVar+"]") + "}"
+	var sweep codeBuilder
+	sweep.text("for (const ", kVar, " in ", ctx.Vλl, ") {if (")
+	sweep.node(keyRegex)
+	sweep.text(".test(", kVar, ")")
+	if supported {
+		sweep.text(" && !(")
+		sweep.node(matchExpr)
+		sweep.text(")")
 	}
-	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (" + reVar + ".test(" + kVar + ") && !(" + matchExpr + ")) " + throwInvalidAt("object", ctx.Vλl+"["+kVar+"]") + "}"
+	sweep.text(") ", throwInvalidAt("object", ctx.Vλl+"["+kVar+"]"), "}")
+	return sweep.done(CodeS)
 }
 
-func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) string {
+func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
 	resolved := resolveParsePropNamesChild(ctx, propNames)
 	kVar := ctx.NextLocalVar("pk")
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, kVar)
 	if noop {
-		return ""
+		return RTCode{Type: CodeS}
 	}
+	loop := "for (const " + kVar + " in " + ctx.Vλl + ") {"
 	throwBadKey := throwBadKeyAt(resolved, ctx.Vλl+"["+kVar+"]")
 	if !supported {
-		return "for (const " + kVar + " in " + ctx.Vλl + ") {" + throwBadKey + "}"
+		return textStatements(loop + throwBadKey + "}")
 	}
-	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (!(" + matchExpr + ")) " + throwBadKey + "}"
+	return around(loop+"if (!(", matchExpr, ")) "+throwBadKey+"}", CodeS)
 }
 
 // throwBadKeyAt reports a key refused by propertyNames at that key: the key is always a string, never its value.
@@ -286,7 +290,7 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 		return RTCode{Type: CodeS}
 
 	case reflection.KindObject:
-		return textStatements("if (!" + objectGuard(v, "") + ") " + throwInvalidAt("object", v))
+		return around("if (!", objectGuard(v, nil), ") "+throwInvalidAt("object", v), CodeS)
 
 	case reflection.KindIntersection:
 		// Intersections are resolved at the checker layer; defensive noop matches restore/validate.
@@ -318,10 +322,8 @@ func emitNumberParse(ctx *EmitContext, v string) RTCode {
 }
 
 func emitBigIntParse(ctx *EmitContext, v string) RTCode {
-	re := bigintWireRegexVar(ctx)
-	return textStatements("if (typeof " + v + " !== 'string') " + throwInvalidAt("string", v) +
-		"if (!" + re + ".test(" + v + ")) " + throwInvalidAt("bigint", v) +
-		v + " = BigInt(" + v + ");")
+	return around("if (typeof "+v+" !== 'string') "+throwInvalidAt("string", v)+"if (!", bigintWireRegex(ctx),
+		".test("+v+")) "+throwInvalidAt("bigint", v)+v+" = BigInt("+v+");", CodeS)
 }
 
 func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
@@ -369,16 +371,33 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 	if ctx.ChecksUnknownKeys() {
 		validateOp = "validateStrict"
 	}
-	validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
-	ctx.registerRTLookup(validateHash)
-	invalid := "!(" + validateHash + "?.fn(" + v + ") ?? true)"
+	lookup := ctx.registerRTLookup(ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID)
+	var body codeBuilder
+	throwUnlessValid := func() {
+		body.text("!(")
+		body.node(lookup)
+		body.text("?.fn(", v, ") ?? true)) ", throwInvalidAt("object", v))
+	}
 	if scriptcReg {
 		// The handler owns the wire: the structural decode is dropped.
-		return wrapped("", scriptcClassRebuildCode(rt, registration, v, RTCode{}), ";if ("+invalid+") "+throwInvalidAt("object", v), CodeS)
+		body.code(scriptcClassRebuildCode(rt, registration, v, RTCode{}))
+		body.text(";if (")
+		throwUnlessValid()
+		return body.done(CodeS)
 	}
-	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
-	rebuild := classRebuild(rt, ctx, csVar, v) + ";if (" + csVar + ".serialize && " + invalid + ") " + throwInvalidAt("object", v)
-	return wrapped(decl+";", structuralUnlessSerializeCode(csVar, structural), "if ("+csVar+") {"+rebuild+"}", CodeS)
+	slot, refresh := classSerializerLookup(ctx, rt.ID, className)
+	body.node(refresh)
+	body.text(";")
+	body.structuralUnlessSerialize(slot, structural)
+	body.ifNode(slot)
+	body.text("{")
+	body.classRebuild(rt, ctx, slot, v)
+	body.text(";if (")
+	body.node(slot)
+	body.text(".serialize && ")
+	throwUnlessValid()
+	body.text("}")
+	return body.done(CodeS)
 }
 
 func isSyntheticPatternPropSig(sig *reflection.RunType) bool {
@@ -575,7 +594,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 	}
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
-		body.text("if (!(", strictWireKeyAssertion(rt, ctx), ")) ", throwInvalidAt("never", v))
+		body.code(around("if (!(", strictWireKeyAssertion(rt, ctx), ")) "+throwInvalidAt("never", v), CodeS))
 	}
 
 	if !mutate {
@@ -586,7 +605,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 
 func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string, mutate bool) (RTCode, bool) {
 	type compiledSig struct {
-		keyGuard  string
+		keyGuard  *codenode.Node
 		elVar     string
 		childRT   RTCode
 		synthetic bool
@@ -606,7 +625,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		switch {
 		case synthetic:
 			syntheticPatterned = append(syntheticPatterned, item)
-		case keyGuard == "":
+		case keyGuard == nil:
 			realUnpatterned = append(realUnpatterned, item)
 		default:
 			realGuarded = append(realGuarded, item)
@@ -627,7 +646,8 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		body.text(dst, " = ", item.elVar, ";")
 	}
 	writeGuardedArm := func(item compiledSig) {
-		body.text("if (", item.keyGuard, ") {")
+		body.ifNode(item.keyGuard)
+		body.text("{")
 		writeAssign(item)
 		body.text(" continue;}")
 	}
@@ -732,7 +752,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		if restIndex >= 0 {
 			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
 		}
-		body.text("if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
+		body.throwTupleWireError(refused, ctx)
 		if restIndex >= 0 {
 			restVar = ctx.NextLocalVar("rest")
 			body.text("const " + restVar + " = " + v + "[" + strconv.Itoa(restIndex) + "];")
@@ -934,11 +954,8 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 		if !IsDecimalInteger(decimal) {
 			panic(fmt.Sprintf("typefns: parse bigint literal %q is not a decimal integer", decimal))
 		}
-		re := bigintWireRegexVar(ctx)
-		return textStatements("if (typeof " + v + " !== 'string') " + throwInvalidAt("string", v) +
-			"if (!" + re + ".test(" + v + ")) " + throwInvalidAt("literal", v) +
-			v + " = BigInt(" + v + ");" +
-			"if (" + v + " !== " + decimal + "n) " + throwInvalidAt("literal", v))
+		return around("if (typeof "+v+" !== 'string') "+throwInvalidAt("string", v)+"if (!", bigintWireRegex(ctx),
+			".test("+v+")) "+throwInvalidAt("literal", v)+v+" = BigInt("+v+");if ("+v+" !== "+decimal+"n) "+throwInvalidAt("literal", v), CodeS)
 	case litSymbol:
 		return RTCode{Type: CodeNS}
 	default:
@@ -971,17 +988,13 @@ func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string
 	if !ok {
 		return textStatements(code)
 	}
-	reVar := ctx.NextLocalVar("reTL")
-	if !ctx.HasContextItem(reVar) {
-		ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+quoteJSDouble(regex)+")")
-	}
-	return textStatements(code + "if (!" + reVar + ".test(" + v + ")) " + throwInvalidAt("templateLiteral", v))
+	return around(code+"if (!", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test("+v+")) "+throwInvalidAt("templateLiteral", v), CodeS)
 }
 
 // strictWireKeyAssertion skips the key count when JSON may have dropped a required key, leaving the count short.
-func strictWireKeyAssertion(rt *reflection.RunType, ctx *EmitContext) string {
+func strictWireKeyAssertion(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if hasDroppableRequiredKey(rt, ctx) {
-		return "!(" + callCheckUnknownPropertiesForHas(rt, ctx, false) + ")"
+		return noUnknownKeyScan(rt, ctx)
 	}
 	return strictObjectKeyAssertion(rt, ctx)
 }

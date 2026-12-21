@@ -43,8 +43,8 @@ func TestValidateSplices_PropagateNSBase(t *testing.T) {
 				}
 			}()
 			walker := NewWalker(testCase.rt, "val_"+testCase.rt.ID, ValidateEmitter{})
-			_, _, isUnsupported := walker.Compile()
-			if !isUnsupported {
+			compiled := compileText(walker)
+			if !compiled.unsupported {
 				t.Fatalf("expected the NS sentinel to escalate to unsupported, got a compiled body")
 			}
 		})

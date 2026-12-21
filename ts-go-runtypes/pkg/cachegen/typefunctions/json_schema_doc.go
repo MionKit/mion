@@ -76,7 +76,7 @@ func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.
 }
 
 // EmitDependencyCall is unreachable (IsRTInlined is always true).
-func (JsonSchemaDocEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (JsonSchemaDocEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	panic("typefns: the jsonSchema emitter never dep-calls (the document renders whole at the root)")
 }
 
@@ -86,8 +86,8 @@ func (JsonSchemaDocEmitter) IsNoopType(_ *reflection.RunType, _ *EmitContext) bo
 }
 
 // Finalize — the body is always the single return statement; never a noop.
-func (JsonSchemaDocEmitter) Finalize(codenode.Value) (string, bool) {
-	return "", false
+func (JsonSchemaDocEmitter) Finalize(codenode.Value) (*codenode.Node, bool) {
+	return nil, false
 }
 
 // ReturnName — unused (the body always returns explicitly).

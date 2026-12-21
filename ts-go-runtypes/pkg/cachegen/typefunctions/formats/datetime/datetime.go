@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -112,48 +113,56 @@ func (dateTimeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) [
 	return validateMinMax(annotation.Params, dateTimeKind, splitChar)
 }
 
-func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	dateFn, timeFn, splitChar, ok := dateTimeParts(annotation.Params)
 	if !ok {
-		return ""
+		return nil
 	}
-	dateAlias := pureFnAlias(ctx, dateFn)
-	timeAlias := pureFnAlias(ctx, timeFn)
 	// IIFE so the split position is computed once for both substring validators.
-	structural := "((dtp) => dtp !== -1 && " +
-		dateAlias + "(" + vλl + ".substring(0,dtp)) && " +
-		timeAlias + "(" + vλl + ".substring(dtp+1)))(" + splitSearch(vλl, splitChar) + ")"
-	if bounds := boundValidateChecks(ctx, annotation.Params, vλl, dateTimeKind, splitChar); bounds != "" {
-		return "(" + structural + " && " + bounds + ")"
+	var structural codenode.Builder
+	structural.Text("((dtp) => dtp !== -1 && ")
+	structural.Node(pureFnAlias(ctx, dateFn))
+	structural.Text("(", vλl, ".substring(0,dtp)) && ")
+	structural.Node(pureFnAlias(ctx, timeFn))
+	structural.Text("(", vλl, ".substring(dtp+1)))(", splitSearch(vλl, splitChar), ")")
+	bounds := codenode.List{Separator: " && "}
+	boundValidateChecks(&bounds, ctx, annotation.Params, vλl, dateTimeKind, splitChar)
+	boundChecks := bounds.Done()
+	if boundChecks == nil {
+		return structural.Done()
 	}
-	return structural
+	var check codenode.Builder
+	check.Text("(")
+	check.Node(structural.Done())
+	check.Text(" && ")
+	check.Node(boundChecks)
+	check.Text(")")
+	return check.Done()
 }
 
-func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	dateFn, timeFn, splitChar, ok := dateTimeParts(annotation.Params)
 	if !ok {
-		return ""
+		return nil
 	}
-	dateAlias := pureFnAlias(ctx, dateFn)
-	timeAlias := pureFnAlias(ctx, timeFn)
 	split := strconv.Quote(splitChar)
 	errFor := func(paramName string) string {
 		return formats.FormatErrCall(pathExpr, errorsArr, "string", "dateTime", paramName, split)
 	}
-	stmt := "const dtSplit=" + splitSearch(vλl, splitChar) + ";" +
-		"if (dtSplit===-1) " + errFor("splitChar") + ";" +
-		"else {" +
-		"if (!(" + dateAlias + "(" + vλl + ".substring(0,dtSplit)))) " + errFor("date") + ";" +
-		"if (!(" + timeAlias + "(" + vλl + ".substring(dtSplit+1)))) " + errFor("time") + ";" +
-		"}"
-	if bounds := boundTypeErrorChecks(ctx, annotation.Params, vλl, pathExpr, errorsArr, "dateTime", dateTimeKind, splitChar); bounds != "" {
-		stmt = stmt + ";" + bounds
-	}
-	return stmt
+	var structural codenode.Builder
+	structural.Text("const dtSplit=", splitSearch(vλl, splitChar), ";if (dtSplit===-1) ", errFor("splitChar"), ";else {if (!(")
+	structural.Node(pureFnAlias(ctx, dateFn))
+	structural.Text("(", vλl, ".substring(0,dtSplit)))) ", errFor("date"), ";if (!(")
+	structural.Node(pureFnAlias(ctx, timeFn))
+	structural.Text("(", vλl, ".substring(dtSplit+1)))) ", errFor("time"), ";}")
+	statements := codenode.List{Separator: ";"}
+	statements.Item("", structural.Done(), "")
+	boundTypeErrorChecks(&statements, ctx, annotation.Params, vλl, pathExpr, errorsArr, "dateTime", dateTimeKind, splitChar)
+	return statements.Done()
 }

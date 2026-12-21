@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -68,19 +69,24 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 	fnType := FnType(tag, runType.ID)
 	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.
 	sig, _ := signatureFor(tag)
-	params := "(v" + tsAnnIf(typed, ": any") + ")" + tsAnnIf(typed, ": any") + " => f(v)"
+	params, args := "(v"+tsAnnIf(typed, ": any")+")"+tsAnnIf(typed, ": any"), "(v)"
 	if len(sig.innerArgs) == 3 {
-		params = "(v" + tsAnnIf(typed, ": any") + ", pth" + tsAnnIf(typed, "?: any") + ", er" + tsAnnIf(typed, "?: any") + ")" + tsAnnIf(typed, ": any") + " => f(v, pth, er)"
+		params = "(v" + tsAnnIf(typed, ": any") + ", pth" + tsAnnIf(typed, "?: any") + ", er" + tsAnnIf(typed, "?: any") + ")" + tsAnnIf(typed, ": any")
+		args = "(v, pth, er)"
 	}
 	castSuffix := ""
 	if fnType != "" {
 		castSuffix = tsAnnIf(typed, " as unknown as "+fnType)
 	}
-	factoryBody := "const f = utl.usePureFn(" + quoteJS(cfnKey) + tsAnnIf(typed, " as PureFnId") + ");return (" + params + ")" + castSuffix
-	types := closureTypes(typed, tag, runType.ID)
-	factoryDecl := "function g_" + entryKey + "(utl" + types.Utl + ")" + types.Result + "{" + factoryBody + "}"
-	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
-	args := holeifyArgs([]string{
+	fetch := codenode.Const("f", textNode("utl.usePureFn("+quoteJS(cfnKey)+tsAnnIf(typed, " as PureFnId")+")"))
+	var body codenode.Builder
+	body.Node(fetch.Node())
+	body.Text(";return (", params, " => ")
+	body.Node(fetch.Reference())
+	body.Text(args, ")", castSuffix)
+	redirect := factory{key: entryKey, body: body.Done(), types: closureTypes(typed, tag, runType.ID)}
+	codeArg, createRTFnArg := redirect.slots(opts.EmitMode)
+	entryArgs := holeifyArgs([]string{
 		quoteJS(entryKey),
 		quoteJS(rtTypeName(runType)),
 		codeArg,
@@ -93,7 +99,7 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 		Key:       entryKey,
 		Kind:      entrymodules.KindTypeFn,
 		FamilyTag: tag,
-		Args:      args,
+		Args:      entryArgs,
 		SoftDeps:  []string{cfnKey},
 		IsNoop:    false,
 	}

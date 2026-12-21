@@ -19,11 +19,11 @@ func rfcWithPartsParams() map[string]any {
 func TestEmailRfcWithParts_BothLanesDecompose(t *testing.T) {
 	annotation := annotationOf("email", rfcWithPartsParams())
 
-	validate := emailEmitter{}.EmitValidateCheck(annotation, "v", newCardStubCtx())
+	validate := emailEmitter{}.EmitValidateCheck(annotation, "v", newCardStubCtx()).Src()
 	mustContain(t, "validate", validate, "lastIndexOf('@')")
 	mustNotContain(t, "validate", validate, "isEmailAddress")
 
-	errors := emailEmitter{}.EmitValidationErrorsCheck(annotation, "v", "pth", "er", newCardStubCtx())
+	errors := emailEmitter{}.EmitValidationErrorsCheck(annotation, "v", "pth", "er", newCardStubCtx()).Src()
 	mustContain(t, "errors", errors, "lastIndexOf('@')", `errorType:"localPart"`)
 	mustNotContain(t, "errors", errors, "isEmailAddress")
 }

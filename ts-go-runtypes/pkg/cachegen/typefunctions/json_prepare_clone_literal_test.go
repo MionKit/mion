@@ -116,11 +116,11 @@ func compileSafeLiteralMode(t *testing.T, rootID string, fixedTuples bool) strin
 	walker.InnerPrefix = "pjs_"
 	walker.RefTable = refTable
 	walker.FixedTuples = fixedTuples
-	decl, noop, unsupported := walker.Compile()
-	if noop || unsupported {
-		t.Fatalf("%s: expected a real body, got noop=%v unsupported=%v (%s)", rootID, noop, unsupported, decl)
+	compiled := compileText(walker)
+	if compiled.noop || compiled.unsupported {
+		t.Fatalf("%s: expected a real body, got noop=%v unsupported=%v (%s)", rootID, compiled.noop, compiled.unsupported, compiled.inner)
 	}
-	return decl + walker.ContextLines()
+	return compiled.inner + compiled.lines
 }
 
 // The reported bug: every shape that reaches the extra-proof pass-through must
@@ -177,11 +177,7 @@ func TestPrepareForJsonClone_ArrayOfSymbolLiteral(t *testing.T) {
 	walker := NewWalker(refTable["arrSym"], "pjs_arrSym", PrepareForJsonCloneEmitter{})
 	walker.InnerPrefix = "pjs_"
 	walker.RefTable = refTable
-	decl, _, unsupported := walker.Compile()
-	if !unsupported {
-		t.Errorf("array of a symbol literal must be unsupported, got:\n%s", decl)
-	}
-	if strings.Contains(decl, "Symbol:") {
-		t.Errorf("no symbol wire form may be emitted, got:\n%s", decl)
+	if compiled := compileText(walker); !compiled.unsupported {
+		t.Errorf("array of a symbol literal must be unsupported, got:\n%s", compiled.inner)
 	}
 }

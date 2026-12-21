@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
@@ -40,15 +41,15 @@ func pureFnDepsJS(deps []protocol.PureFnDep) string {
 
 // objectGuard wraps inner in the non-null-object guard shared across the union / serialization emitters,
 // and yields the bare null-safe object check when inner is empty.
-func objectGuard(value, inner string) string {
+func objectGuard(value string, inner *codenode.Node) *codenode.Node {
 	return objectGuardOf(value, value, inner)
 }
 
 // objectGuardOf is objectGuard with its own `typeof` operand.
-func objectGuardOf(typeofValue, value, inner string) string {
+func objectGuardOf(typeofValue, value string, inner *codenode.Node) *codenode.Node {
 	guard := "(typeof " + typeofValue + " === 'object' && " + value + " !== null"
-	if inner != "" {
-		guard += " && " + inner
+	if inner != nil {
+		guard += " && "
 	}
-	return guard + ")"
+	return codenode.Wrap(guard, inner, ")")
 }

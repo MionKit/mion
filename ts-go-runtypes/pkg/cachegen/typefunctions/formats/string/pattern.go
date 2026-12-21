@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -72,52 +73,49 @@ func samplesFromValue(raw any) []string {
 
 // namedPatternValidate is the validate body for a pattern format (domain / email / url): the AND of the length
 // bounds and the regex test, plus build-time mockSample validation.
-func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl string) string {
+func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl string) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	validateSampleBounds(ctx, annotation.Params)
-	conditions := lengthConditions(annotation.Params, vλl, ctx)
+	conditions := codenode.List{Separator: " && "}
+	addLengthConditions(&conditions, annotation.Params, vλl, ctx)
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
 		validatePatternSafety(ctx, annotation.Params, source, flags)
 		validateSamples(ctx, source, flags, recoverSamples(annotation.Params))
-		conditions = append(conditions, emitPatternTest(ctx, source, flags, vλl))
+		conditions.Item("", emitPatternTest(ctx, source, flags, vλl), "")
 	} else {
 		reportUnrecoveredPattern(ctx, annotation.Params)
 	}
-	return strings.Join(conditions, " && ")
+	return conditions.Done()
 }
 
 // namedPatternErrors is the validationErrors twin of namedPatternValidate, each error tagged with the format name.
-func namedPatternErrors(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr, name string) string {
+func namedPatternErrors(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr, name string) *codenode.Node {
 	return namedPatternErrorsAs(ctx, annotation, vλl, pathExpr, errorsArr, "string", name)
 }
 
 // namedPatternErrorsAs is namedPatternErrors reporting `expected` for a host that is not a string.
-func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr, expected, name string) string {
+func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr, expected, name string) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	statements := lengthErrorStatements(ctx, annotation.Params, vλl, pathExpr, errorsArr, expected, name, "")
+	statements := codenode.List{Separator: ";"}
+	addLengthErrors(&statements, ctx, annotation.Params, vλl, pathExpr, errorsArr, expected, name, "")
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
-		test := emitPatternTest(ctx, source, flags, vλl)
-		statements = append(statements,
-			"if (!("+test+")) "+formats.FormatErrCall(pathExpr, errorsArr, expected, name, "pattern", "'pattern'"))
+		statements.Item("if (!(", emitPatternTest(ctx, source, flags, vλl),
+			")) "+formats.FormatErrCall(pathExpr, errorsArr, expected, name, "pattern", "'pattern'"))
 	} else {
 		reportUnrecoveredPattern(ctx, annotation.Params)
 	}
-	return strings.Join(statements, ";")
+	return statements.Done()
 }
 
 // emitPatternTest hoists the RegExp into the factory prologue, as the template-literal validate emitter does,
 // so it compiles once per factory rather than per validator call.
-func emitPatternTest(ctx formats.EmitContext, source, flags, vλl string) string {
-	reVar := ctx.NextLocalVar("reFmt")
-	if !ctx.HasContextItem(reVar) {
-		construct := "const " + reVar + " = new RegExp(" + jsquote.Double(source) + ", " + jsquote.Double(flags) + ")"
-		ctx.SetContextItem(reVar, construct)
-	}
-	return reVar + ".test(" + vλl + ")"
+func emitPatternTest(ctx formats.EmitContext, source, flags, vλl string) *codenode.Node {
+	regex := ctx.HoistConst("reFmt", codenode.Text("new RegExp("+jsquote.Double(source)+", "+jsquote.Double(flags)+")"))
+	return codenode.Wrap("", regex, ".test("+vλl+")")
 }
 
 // validatePatternSafety rejects a pattern a crafted input can make backtrack exponentially: the emitted

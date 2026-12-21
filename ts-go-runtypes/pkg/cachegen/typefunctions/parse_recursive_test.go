@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-func compileParseWalker(t *testing.T, root *reflection.RunType, types map[string]*reflection.RunType, emitter Emitter, innerPrefix, fnName string, rejectCircular bool) (*Walker, string, bool, bool) {
+func compileParseWalker(t *testing.T, root *reflection.RunType, types map[string]*reflection.RunType, emitter Emitter, innerPrefix, fnName string, rejectCircular bool) (*Walker, compiledText) {
 	t.Helper()
 	walker := NewWalker(root, fnName, emitter)
 	walker.RefTable = types
@@ -18,8 +18,7 @@ func compileParseWalker(t *testing.T, root *reflection.RunType, types map[string
 		walker.RejectCircular = true
 		walker.CircularSkeleton = buildCircularSkeleton(root, types, true, false)
 	}
-	code, noop, unsupported := walker.Compile()
-	return walker, code, noop, unsupported
+	return walker, compileText(walker)
 }
 
 func TestParseEmitter_DirectDependencyCall_SelfRecursive(t *testing.T) {
@@ -40,19 +39,19 @@ func TestParseEmitter_DirectDependencyCall_SelfRecursive(t *testing.T) {
 		"node":  nodeRT,
 	}
 
-	walker, code, noop, unsupported := compileParseWalker(t, nodeRT, types, ParseEmitter{}, "prs_", "prs_node", false)
-	if unsupported || noop {
-		t.Fatalf("expected live self-recursive body, got noop=%v unsupported=%v", noop, unsupported)
+	walker, compiled := compileParseWalker(t, nodeRT, types, ParseEmitter{}, "prs_", "prs_node", false)
+	if compiled.unsupported || compiled.noop {
+		t.Fatalf("expected live self-recursive body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 	}
-	if !strings.Contains(code, "= prs_node(") {
-		t.Errorf("expected direct self-call `= prs_node(...)`, got:\n%s", code)
+	if !strings.Contains(compiled.inner, "= prs_node(") {
+		t.Errorf("expected direct self-call `= prs_node(...)`, got:\n%s", compiled.inner)
 	}
-	if !strings.Contains(code, "utl.atPath(") || !strings.Contains(code, "'$.next'") {
-		t.Errorf("expected the self-call to prefix its error with `$.next` through utl.atPath, got:\n%s", code)
+	if !strings.Contains(compiled.inner, "utl.atPath(") || !strings.Contains(compiled.inner, "'$.next'") {
+		t.Errorf("expected the self-call to prefix its error with `$.next` through utl.atPath, got:\n%s", compiled.inner)
 	}
 	for _, forbidden := range []string{"pth", "er.push", "er["} {
-		if strings.Contains(code, forbidden) {
-			t.Errorf("self-recursive parse body must not contain %q:\n%s", forbidden, code)
+		if strings.Contains(compiled.inner, forbidden) {
+			t.Errorf("self-recursive parse body must not contain %q:\n%s", forbidden, compiled.inner)
 		}
 	}
 	if !slices.Contains(walker.RTDependencies, "prs_node") {
@@ -88,31 +87,31 @@ func TestParseEmitter_DirectDependencyCall_MutualRecursion(t *testing.T) {
 		"nodeA": nodeA, "nodeB": nodeB,
 	}
 
-	walkerA, codeA, noopA, unsupA := compileParseWalker(t, nodeA, types, ParseEmitter{}, "prs_", "prs_nodeA", false)
-	if unsupA || noopA {
-		t.Fatalf("expected live NodeA body, got noop=%v unsupported=%v", noopA, unsupA)
+	walkerA, compiledA := compileParseWalker(t, nodeA, types, ParseEmitter{}, "prs_", "prs_nodeA", false)
+	if compiledA.unsupported || compiledA.noop {
+		t.Fatalf("expected live NodeA body, got noop=%v unsupported=%v", compiledA.noop, compiledA.unsupported)
 	}
-	if !strings.Contains(codeA, "= prs_nodeB.fn(") {
-		t.Errorf("expected direct dep call `= prs_nodeB.fn(...)` in NodeA, got:\n%s", codeA)
+	if !strings.Contains(compiledA.inner, "= prs_nodeB.fn(") {
+		t.Errorf("expected direct dep call `= prs_nodeB.fn(...)` in NodeA, got:\n%s", compiledA.inner)
 	}
-	if !strings.Contains(walkerA.ContextLines(), "const prs_nodeB = utl.getRT('prs_nodeB')") {
-		t.Errorf("expected getRT lookup for prs_nodeB in NodeA context, got:\n%s", walkerA.ContextLines())
+	if !strings.Contains(compiledA.lines, "const prs_nodeB = utl.getRT('prs_nodeB')") {
+		t.Errorf("expected getRT lookup for prs_nodeB in NodeA context, got:\n%s", compiledA.lines)
 	}
 	if !slices.Contains(walkerA.RTDependencies, "prs_nodeB") {
 		t.Errorf("expected prs_nodeB in NodeA RTDependencies, got %v", walkerA.RTDependencies)
 	}
 	for _, forbidden := range []string{"pth", "er.push", "er["} {
-		if strings.Contains(codeA, forbidden) {
-			t.Errorf("NodeA parse body must not contain %q:\n%s", forbidden, codeA)
+		if strings.Contains(compiledA.inner, forbidden) {
+			t.Errorf("NodeA parse body must not contain %q:\n%s", forbidden, compiledA.inner)
 		}
 	}
 
-	walkerB, codeB, noopB, unsupB := compileParseWalker(t, nodeB, types, ParseEmitter{}, "prs_", "prs_nodeB", false)
-	if unsupB || noopB {
-		t.Fatalf("expected live NodeB body, got noop=%v unsupported=%v", noopB, unsupB)
+	walkerB, compiledB := compileParseWalker(t, nodeB, types, ParseEmitter{}, "prs_", "prs_nodeB", false)
+	if compiledB.unsupported || compiledB.noop {
+		t.Fatalf("expected live NodeB body, got noop=%v unsupported=%v", compiledB.noop, compiledB.unsupported)
 	}
-	if !strings.Contains(codeB, "= prs_nodeA.fn(") {
-		t.Errorf("expected direct dep call `= prs_nodeA.fn(...)` in NodeB, got:\n%s", codeB)
+	if !strings.Contains(compiledB.inner, "= prs_nodeA.fn(") {
+		t.Errorf("expected direct dep call `= prs_nodeA.fn(...)` in NodeB, got:\n%s", compiledB.inner)
 	}
 	if !slices.Contains(walkerB.RTDependencies, "prs_nodeA") {
 		t.Errorf("expected prs_nodeA in NodeB RTDependencies, got %v", walkerB.RTDependencies)
@@ -139,12 +138,12 @@ func TestParseEmitter_RecursiveArrayAndJsonValue(t *testing.T) {
 		types := map[string]*reflection.RunType{
 			"str": strRT, "arrTree": arrTree, "pName": pName, "pChildren": pChildren, "tree": treeRT,
 		}
-		walker, code, noop, unsupported := compileParseWalker(t, treeRT, types, ParseEmitter{}, "prs_", "prs_tree", false)
-		if unsupported || noop {
-			t.Fatalf("expected live TreeNode body, got noop=%v unsupported=%v", noop, unsupported)
+		walker, compiled := compileParseWalker(t, treeRT, types, ParseEmitter{}, "prs_", "prs_tree", false)
+		if compiled.unsupported || compiled.noop {
+			t.Fatalf("expected live TreeNode body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 		}
-		if !strings.Contains(code, "= prs_tree(") {
-			t.Errorf("expected direct self-call `= prs_tree(...)` inside array loop, got:\n%s", code)
+		if !strings.Contains(compiled.inner, "= prs_tree(") {
+			t.Errorf("expected direct self-call `= prs_tree(...)` inside array loop, got:\n%s", compiled.inner)
 		}
 		if !slices.Contains(walker.RTDependencies, "prs_tree") {
 			t.Errorf("expected prs_tree in RTDependencies, got %v", walker.RTDependencies)
@@ -173,12 +172,12 @@ func TestParseEmitter_RecursiveArrayAndJsonValue(t *testing.T) {
 			"str": strRT, "num": numRT, "bool": boolRT, "null": nullRT,
 			"arrJson": arrJson, "idxSig": idxSig, "objJson": objJson, "jsonVal": jsonVal,
 		}
-		walker, code, noop, unsupported := compileParseWalker(t, jsonVal, types, ParseEmitter{}, "prs_", "prs_jsonVal", false)
-		if unsupported || noop {
-			t.Fatalf("expected live JsonValue body, got noop=%v unsupported=%v", noop, unsupported)
+		walker, compiled := compileParseWalker(t, jsonVal, types, ParseEmitter{}, "prs_", "prs_jsonVal", false)
+		if compiled.unsupported || compiled.noop {
+			t.Fatalf("expected live JsonValue body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 		}
-		if !strings.Contains(code, "= prs_jsonVal(") {
-			t.Errorf("expected direct self-call `= prs_jsonVal(...)` in JsonValue, got:\n%s", code)
+		if !strings.Contains(compiled.inner, "= prs_jsonVal(") {
+			t.Errorf("expected direct self-call `= prs_jsonVal(...)` in JsonValue, got:\n%s", compiled.inner)
 		}
 		if !slices.Contains(walker.RTDependencies, "prs_jsonVal") {
 			t.Errorf("expected prs_jsonVal in RTDependencies, got %v", walker.RTDependencies)
@@ -209,25 +208,24 @@ func TestParseEmitter_EmitCircularGuard(t *testing.T) {
 	}
 	for _, tc := range emitters {
 		t.Run(tc.name, func(t *testing.T) {
-			walker, code, noop, unsupported := compileParseWalker(t, nodeRT, types, tc.emitter, "prs_", "prsC_node", true)
-			if unsupported || noop {
-				t.Fatalf("expected live armed body, got noop=%v unsupported=%v", noop, unsupported)
+			walker, compiled := compileParseWalker(t, nodeRT, types, tc.emitter, "prs_", "prsC_node", true)
+			if compiled.unsupported || compiled.noop {
+				t.Fatalf("expected live armed body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 			}
-			if !strings.Contains(code, "const cyR=fc(v,cyP);if(cyR)throw utl.circularError(cyR);") {
-				t.Errorf("armed body missing circular guard prologue:\n%s", code)
+			if !strings.Contains(compiled.inner, "const cyR=fc(v,cyP);if(cyR)throw utl.circularError(cyR);") {
+				t.Errorf("armed body missing circular guard prologue:\n%s", compiled.inner)
 			}
-			ctxLines := walker.ContextLines()
 			for _, want := range []string{"fc = utl.getPureFn('" + purefnids.FindCycle + "')", "const cyP = {c:[1],e:[[{p:[['k','next']],t:0}]]}"} {
-				if !strings.Contains(ctxLines, want) {
-					t.Errorf("armed context missing %q:\n%s", want, ctxLines)
+				if !strings.Contains(compiled.lines, want) {
+					t.Errorf("armed context missing %q:\n%s", want, compiled.lines)
 				}
 			}
 			if !slices.Contains(pureFnDepKeys(walker.PureFnDependencies), purefnids.FindCycle) {
 				t.Errorf("expected FindCycle in PureFnDependencies, got %v", walker.PureFnDependencies)
 			}
 			// Armed root calls plain child entry so recursive calls do not re-run findCycle.
-			if !strings.Contains(code, "= prs_node.fn(") {
-				t.Errorf("armed root should delegate child calls to plain prs_node.fn, got:\n%s", code)
+			if !strings.Contains(compiled.inner, "= prs_node.fn(") {
+				t.Errorf("armed root should delegate child calls to plain prs_node.fn, got:\n%s", compiled.inner)
 			}
 		})
 	}

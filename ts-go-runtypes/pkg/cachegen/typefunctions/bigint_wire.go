@@ -1,5 +1,7 @@
 package typefunctions
 
+import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+
 // The bigint wire form is a plain decimal string, `-?[0-9]+`; every bigint literal emitted and every
 // bigint restored at runtime is held to that exact shape here.
 
@@ -24,19 +26,14 @@ func IsDecimalInteger(text string) bool {
 	return true
 }
 
-// bigintWireRegexVar hoists the bigint wire-form check into the closure prologue once and returns its name.
+// bigintWireRegex hoists the bigint wire-form check into the closure prologue once.
 // `BigInt()` also accepts ”, whitespace, hex and binary (`BigInt(”)` is `0n`), so the decoders convert
 // only the exact wire form and leave anything else in place for validate to refuse.
-func bigintWireRegexVar(ctx *EmitContext) string {
-	const name = "reBigWire"
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = /^-?[0-9]+$/")
-	}
-	return name
+func bigintWireRegex(ctx *EmitContext) *codenode.Node {
+	return ctx.hoistOnce("reBigWire", "/^-?[0-9]+$/")
 }
 
 // bigintRestoreCode leaves anything but the wire string for validate; a JSON number past 2^53 is already rounded.
-func bigintRestoreCode(v string, ctx *EmitContext) string {
-	re := bigintWireRegexVar(ctx)
-	return v + " = typeof " + v + " === 'string' && " + re + ".test(" + v + ") ? BigInt(" + v + ") : " + v
+func bigintRestoreCode(v string, ctx *EmitContext) RTCode {
+	return around(v+" = typeof "+v+" === 'string' && ", bigintWireRegex(ctx), ".test("+v+") ? BigInt("+v+") : "+v, CodeE)
 }

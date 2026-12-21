@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"slices"
@@ -145,20 +146,6 @@ func indexSignatureKeyRegex(rt *reflection.RunType, ctx *EmitContext) (string, b
 	return "", false
 }
 
-// indexSignatureKeyRegexVar hoists rt's key regex into the factory prologue and returns its variable name,
-// or "" when the sweep filters nothing; one helper, so every codec's index-signature arm filters alike.
-func indexSignatureKeyRegexVar(rt *reflection.RunType, ctx *EmitContext) string {
-	regex, ok := indexSignatureKeyRegex(rt, ctx)
-	if !ok {
-		return ""
-	}
-	keyRegexVar := ctx.NextLocalVar("reIdx")
-	if !ctx.HasContextItem(keyRegexVar) {
-		ctx.SetContextItem(keyRegexVar, "const "+keyRegexVar+" = new RegExp("+quoteJSDouble(regex)+")")
-	}
-	return keyRegexVar
-}
-
 // indexSignatureTier ranks signatures narrowest-first (0 is narrowest).
 func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
 	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned {
@@ -172,15 +159,16 @@ func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
 	return 2
 }
 
-// indexSignatureKeyGuard returns "" for a catch-all string signature.
-func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, keyVar string) string {
-	if regexVar := indexSignatureKeyRegexVar(rt, ctx); regexVar != "" {
-		return regexVar + ".test(" + keyVar + ")"
+// indexSignatureKeyGuard returns nil for a catch-all string signature; every codec's index-signature arm filters its
+// keys with it, so they filter alike.
+func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, keyVar string) *codenode.Node {
+	if regex, ok := indexSignatureKeyRegex(rt, ctx); ok {
+		return codenode.Wrap("", ctx.hoistRegex("reIdx", quoteJSDouble(regex)), ".test("+keyVar+")")
 	}
 	if indexSignatureTier(rt, ctx) == 1 {
-		return "(Number.isFinite(+" + keyVar + ") && String(+" + keyVar + ") === " + keyVar + ")"
+		return textNode("(Number.isFinite(+" + keyVar + ") && String(+" + keyVar + ") === " + keyVar + ")")
 	}
-	return ""
+	return nil
 }
 
 // orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.

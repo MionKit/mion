@@ -36,7 +36,7 @@ func TestBigIntParam_StripsTrailingN(t *testing.T) {
 // `n`-suffixed literals and the modulo uses `=== 0n`.
 func TestBigIntValidate_EmitsBigintLiterals(t *testing.T) {
 	emitter := bigintFormatEmitter{}
-	got := emitter.EmitValidateCheck(annotation(bigintFormatName, map[string]any{"max": "100n", "multipleOf": "5n"}), "v", nil)
+	got := emitter.EmitValidateCheck(annotation(bigintFormatName, map[string]any{"max": "100n", "multipleOf": "5n"}), "v", nil).Src()
 	for _, want := range []string{"v <= 100n", "(v % 5n === 0n)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("validate = %q, want substring %q", got, want)
@@ -48,10 +48,10 @@ func TestBigIntValidate_EmitsBigintLiterals(t *testing.T) {
 func TestNumberValidate_FloatIsAnnotationOnly(t *testing.T) {
 	emitter := numberFormatEmitter{}
 	floatOnly := annotation(numberFormatName, map[string]any{"float": true})
-	if validate := emitter.EmitValidateCheck(floatOnly, "v", nil); validate != "" {
+	if validate := emitter.EmitValidateCheck(floatOnly, "v", nil).Src(); validate != "" {
 		t.Errorf("float-only annotation must emit no validate condition, got %q", validate)
 	}
-	if errs := emitter.EmitValidationErrorsCheck(floatOnly, "v", "pth", "er", nil); errs != "" {
+	if errs := emitter.EmitValidationErrorsCheck(floatOnly, "v", "pth", "er", nil).Src(); errs != "" {
 		t.Errorf("float-only annotation must emit no error statements, got %q", errs)
 	}
 }
@@ -61,13 +61,13 @@ func TestNumberValidate_FloatIsAnnotationOnly(t *testing.T) {
 func TestNumberValidate_IntegerAndMultipleOf(t *testing.T) {
 	emitter := numberFormatEmitter{}
 	params := map[string]any{"integer": true, "multipleOf": 5.0}
-	validate := emitter.EmitValidateCheck(annotation(numberFormatName, params), "v", nil)
+	validate := emitter.EmitValidateCheck(annotation(numberFormatName, params), "v", nil).Src()
 	for _, want := range []string{"Number.isInteger(v)", "(v % 5 === 0)"} {
 		if !strings.Contains(validate, want) {
 			t.Errorf("validate = %q, want substring %q", validate, want)
 		}
 	}
-	errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, params), "v", "pth", "er", nil)
+	errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, params), "v", "pth", "er", nil).Src()
 	if !strings.Contains(errs, "'integer'],val:true") {
 		t.Errorf("validationErrors = %q, want integer error val:true", errs)
 	}
@@ -89,11 +89,11 @@ func TestNumberValidate_FractionalMultipleOf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			validate := emitter.EmitValidateCheck(annotation(numberFormatName, tc.params), "v", nil)
+			validate := emitter.EmitValidateCheck(annotation(numberFormatName, tc.params), "v", nil).Src()
 			if validate != tc.want {
 				t.Errorf("validate = %q, want %q", validate, tc.want)
 			}
-			errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, tc.params), "v", "pth", "er", nil)
+			errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, tc.params), "v", "pth", "er", nil).Src()
 			if !strings.Contains(errs, "if (!"+tc.want+")") {
 				t.Errorf("validationErrors = %q, want the same check %q", errs, tc.want)
 			}
@@ -174,20 +174,20 @@ func TestNumberFormat_IsCurrencyEcho(t *testing.T) {
 	currency := map[string]any{"max": 100.0, "isCurrency": true}
 
 	// No validate predicate: the check expressions are identical.
-	if got, want := emitter.EmitValidateCheck(annotation(numberFormatName, currency), "v", nil),
-		emitter.EmitValidateCheck(annotation(numberFormatName, plain), "v", nil); got != want {
+	if got, want := emitter.EmitValidateCheck(annotation(numberFormatName, currency), "v", nil).Src(),
+		emitter.EmitValidateCheck(annotation(numberFormatName, plain), "v", nil).Src(); got != want {
 		t.Errorf("isCurrency must not change validation: %q vs %q", got, want)
 	}
 
 	// Every emitted error echoes the flag; a plain number never does.
-	withFlag := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, currency), "v", "pth", "errs", nil)
+	withFlag := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, currency), "v", "pth", "errs", nil).Src()
 	if !strings.Contains(withFlag, ",isCurrency:true}") {
 		t.Errorf("currency errors must echo isCurrency; got %q", withFlag)
 	}
 	if !strings.Contains(withFlag, "name:'numberFormat'") {
 		t.Errorf("the format name stays numberFormat; got %q", withFlag)
 	}
-	without := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, plain), "v", "pth", "errs", nil)
+	without := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, plain), "v", "pth", "errs", nil).Src()
 	if strings.Contains(without, "isCurrency") {
 		t.Errorf("plain number errors must not carry the flag: %q", without)
 	}

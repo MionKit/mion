@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -14,14 +15,9 @@ import (
 // `[-1, merged]`; otherwise all are bare. A prop's candidates follow the same rule with `[subIdx, value]`.
 // Compact writes the merged object positionally.
 
-// flatUnionEncodeErrorVar registers the canonical encode-error context item once per emit pass, shared
-// across all three emit families so the renderer collapses to a single declaration.
-func flatUnionEncodeErrorVar(ctx *EmitContext) string {
-	name := "fuEncErr"
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = '[mion] Can not json encode union: item does not belong to the union'")
-	}
-	return name
+// flatUnionEncodeError hoists the canonical encode-error message once, shared by every union of the function.
+func flatUnionEncodeError(ctx *EmitContext) *codenode.Node {
+	return ctx.hoistOnce("fuEncErr", "'[mion] Can not json encode union: item does not belong to the union'")
 }
 
 // unionDecodeThrow is the cold-branch parse error of a union envelope: the slot that matched no member and its kind.
@@ -57,23 +53,18 @@ func discCandidateGuard(discAccessor string, cand FlatPropCandidate) string {
 // Used only when mp.HasStrippedCandidate: a value from a stripped member still carries the key with a
 // foreign type, so the encode applies the surviving codec only under this guard and DROPS the key
 // otherwise (G3 / G4).
-func mergedPropSurvivingGuard(mp FlatMergedProp, accessor string, ctx *EmitContext) string {
-	var checks []string
+func mergedPropSurvivingGuard(mp FlatMergedProp, accessor string, ctx *EmitContext) *codenode.Node {
+	checks := codenode.List{Separator: " || "}
 	for _, cand := range mp.Candidates {
 		if cand.Resolved == nil {
 			continue
 		}
-		validateExpr := unionMemberValidateCheck(cand.Resolved, ctx, accessor)
-		guard := validateExpr
-		if isObjectLikeKind(cand.Resolved.Kind) {
-			guard = objectGuard(accessor, validateExpr)
-		}
-		checks = append(checks, "("+guard+")")
+		checks.Item("(", atomicStructuralGuard(cand.Resolved, ctx, accessor), ")")
 	}
-	if len(checks) == 0 {
-		return "false"
+	if check := checks.Done(); check != nil {
+		return check
 	}
-	return strings.Join(checks, " || ")
+	return codenode.False()
 }
 
 // --- prepareForJson encode ---------------------------------------------------
@@ -110,7 +101,7 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 	}
 	var clauses []RTCode
 	for _, arm := range arms {
-		clauses = append(clauses, wrapped("if ("+arm.Guard+") {", bodyByIndex[arm.Member.OriginalIndex], "}", CodeS))
+		clauses = append(clauses, ifCode(arm.Guard, "{", bodyByIndex[arm.Member.OriginalIndex], "}"))
 	}
 
 	if len(layout.ObjectMembers) > 0 {
@@ -151,11 +142,12 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v str
 		clauses = append(clauses, wrapped(objectGate, body, discWrite+"}", CodeS))
 	}
 
-	errVar := flatUnionEncodeErrorVar(ctx)
 	var body codeBuilder
 	body.code(prologue)
 	body.code(joinedCodes(clauses, " else "))
-	body.text(" else { throw new Error(" + errVar + ") }")
+	body.text(" else { throw new Error(")
+	body.node(flatUnionEncodeError(ctx))
+	body.text(") }")
 	return body.done(CodeS)
 }
 
@@ -193,7 +185,7 @@ func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discA
 	if mp.HasStrippedCandidate {
 		// A foreign value may pass the surviving check: the discriminant tells its member first.
 		guard := joinGuards(mergedPropDiscGuard(layout, mp, discAccessor), mergedPropSurvivingGuard(mp, accessor, ctx))
-		return wrapped("if ("+guard+") {", base, "} else { delete "+accessor+" }", CodeS), true
+		return ifCode(guard, "{", base, "} else { delete "+accessor+" }"), true
 	}
 	return base, true
 }
@@ -223,15 +215,11 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 		if cand.Resolved == nil {
 			continue
 		}
-		guard := ""
+		var guard *codenode.Node
 		if useDisc {
-			guard = discCandidateGuard(discAccessor, cand)
+			guard = textNode(discCandidateGuard(discAccessor, cand))
 		} else {
-			validateExpr := unionMemberValidateCheck(cand.Resolved, ctx, accessor)
-			guard = validateExpr
-			if isObjectLikeKind(cand.Resolved.Kind) {
-				guard = objectGuard(accessor, validateExpr)
-			}
+			guard = atomicStructuralGuard(cand.Resolved, ctx, accessor)
 		}
 		body := jc
 		if mp.NeedsDiscriminator {
@@ -242,7 +230,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 		}
 		transforms = transforms || !body.IsEmpty()
 		// An empty arm still ships: it shadows the later candidates' guards for this candidate's value.
-		arms = append(arms, wrapped("if ("+guard+") {", body, "}", CodeS))
+		arms = append(arms, ifCode(guard, "{", body, "}"))
 	}
 	if !transforms {
 		return RTCode{Type: CodeS}, true
@@ -340,7 +328,7 @@ func unionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 			// An empty one beside a raw member of its kind keeps the encoder's order (`unknown[]` before `{x}[]`).
 			sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
 			if !code.IsEmpty() || sharesObjectKind || layout.rawAtomicKindShared(m) {
-				shadows = append(shadows, wrapped("if ("+atomicStructuralGuard(m.Resolved, ctx, v)+") {", fullStopCode(code), "}", CodeS))
+				shadows = append(shadows, ifCode(atomicStructuralGuard(m.Resolved, ctx, v), "{", fullStopCode(code), "}"))
 			}
 			continue
 		}
@@ -474,7 +462,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor string, ctx
 		case !useDisc && cand.Arm.class == decodeRaw && mp.rawKindShared(i):
 			// Two raw candidates share a JSON kind: pick by validate in the encoder's order, an empty body included
 			// (`object` must win before `{x: string}` drops its extra keys); none passing keeps the value.
-			bare = append(bare, wrapped("if ("+atomicStructuralGuard(cand.Resolved, ctx, accessor)+") {", body, "}", CodeS))
+			bare = append(bare, ifCode(atomicStructuralGuard(cand.Resolved, ctx, accessor), "{", body, "}"))
 		case body.IsEmpty():
 		case useDisc:
 			bare = append(bare, wrapped("if ("+discCandidateGuard(discAccessor, cand)+") {", body, "}", CodeS))

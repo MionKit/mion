@@ -1,6 +1,10 @@
 package formats
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+)
 
 // errorKeyHook sees every error key the push writer writes; only tests set it, so production pays one nil check.
 var errorKeyHook func(key string)
@@ -56,19 +60,15 @@ func FormatNumber(value float64) string {
 
 // PureFnAlias wraps ctx.UsePureFn for the format emitters; `id` is a generated purefnids constant.
 // Transitive deps the pure fn calls internally are picked up by the extractor, not declared here.
-func PureFnAlias(ctx EmitContext, id string) string {
+func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
 // HoistConst hoists `const <name> = <init>` into the factory prologue, so it runs once per factory, not per call.
-// "" = no context, caller builds inline: only direct emitter tests hit it, the resolver always supplies one.
-func HoistConst(ctx EmitContext, prefix, init string) string {
+// nil = no context, caller builds inline: only direct emitter tests hit it, the resolver always supplies one.
+func HoistConst(ctx EmitContext, prefix string, init *codenode.Node) *codenode.Node {
 	if ctx == nil {
-		return ""
+		return nil
 	}
-	name := ctx.NextLocalVar(prefix)
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = "+init)
-	}
-	return name
+	return ctx.HoistConst(prefix, init)
 }

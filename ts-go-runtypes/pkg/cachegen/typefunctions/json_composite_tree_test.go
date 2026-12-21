@@ -40,9 +40,9 @@ func compositePrimitiveGraph(id string, tags []string, mark func(entry *entrymod
 // TestJsonCompositeTree_EveryHelperListsItsChildren: every composite body is a node tree the tree check passes.
 func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 	roots := map[string]*codenode.Node{}
-	treeCheck := compiledTreeHook
+	treeCheck := factoryTreeHook
 	// No composite helper prints while building, so a printed node the tree does not reach was pasted as text.
-	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+	factoryTreeHook = func(fnKey string, root *codenode.Node) {
 		nodes, _ := walkTree(root)
 		for printed := range treeTrace.printedBy {
 			if !slices.Contains(nodes, printed) {
@@ -52,7 +52,7 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 		roots[fnKey] = root
 		treeCheck(fnKey, root)
 	}
-	t.Cleanup(func() { compiledTreeHook = treeCheck })
+	t.Cleanup(func() { factoryTreeHook = treeCheck })
 	// Every composite body helper: each live or passed through, each envelope and guard.
 	obj := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
 	undefinedRoot := &reflection.RunType{ID: "und1", Kind: reflection.KindUndefined}
@@ -141,6 +141,6 @@ func TestJsonCompositeTree_FreedAfterPrint(t *testing.T) {
 		}
 		graphs = append(graphs, graph)
 	}
-	watch.expectFreed(t, 4)
+	watch.expectFreed(t, 6)
 	runtime.KeepAlive(graphs)
 }

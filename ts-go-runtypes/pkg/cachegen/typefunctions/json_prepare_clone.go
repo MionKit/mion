@@ -46,12 +46,12 @@ func (PrepareForJsonCloneEmitter) ReturnName() string {
 // EmitDependencyCall emits the bare `<hash>.fn(v)` expression, not the mutating sibling's
 // `v = <hash>.fn(v)` statement: a clone emit MUST NEVER mutate the input, and the parent consumes
 // the call as an expression slot (`{inner: <hash>.fn(v.inner)}`).
-func (PrepareForJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (PrepareForJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Vλl, "")
 }
 
 // Finalize mirrors PrepareForJsonEmitter's: isNoop lets the JS-side noop fastpath short-circuit dispatch.
-func (PrepareForJsonCloneEmitter) Finalize(root codenode.Value) (string, bool) {
+func (PrepareForJsonCloneEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 
@@ -177,9 +177,7 @@ func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	}
 	// Defensive: CompileChild already hoists CodeRB / CodeS for a CodeE slot; this catches one returned anyway.
 	if childRT.Type == CodeS || childRT.Type == CodeRB {
-		params := ctx.CtxFnParams(accessor)
-		ctx.walker.noteCtxFnBody(childRT)
-		return textExpr(ctx.CreateFnInContext(childRT.Src(), childRT.Type, params, params)), true
+		return hoistCloneBody(childRT, accessor, ctx), true
 	}
 	return childRT, true
 }
@@ -207,21 +205,24 @@ type safePropEmit struct {
 	// ownGuard runs before the read: reading a native error's `stack` formats the whole trace, only to drop it.
 	ownGuard string
 	// presenceGuard writes a merged-union prop only for a surviving candidate's values; a stripped member's omits the key (G4).
-	presenceGuard string
+	presenceGuard *codenode.Node
 	// dropUndefined: a required prop written in the literal, its key dropped when undefined, so later keys keep their place.
 	dropUndefined bool
 }
 
-// presence guards an optional prop's write; ownGuard goes first, before the value is read.
-func (prop safePropEmit) presence() string {
-	test := prop.accessor + " !== undefined"
+// ifPresent guards an optional prop's write; ownGuard goes first, before the value is read.
+func (builder *codeBuilder) ifPresent(prop safePropEmit) {
+	builder.text("if (")
 	if prop.ownGuard != "" {
-		test = prop.ownGuard + " && " + test
+		builder.text(prop.ownGuard, " && ")
 	}
-	if prop.presenceGuard != "" {
-		test += " && (" + prop.presenceGuard + ")"
+	builder.text(prop.accessor, " !== undefined")
+	if prop.presenceGuard != nil {
+		builder.text(" && (")
+		builder.node(prop.presenceGuard)
+		builder.text(")")
 	}
-	return test
+	builder.text(") ")
 }
 
 // objectPrepareForJsonCloneCode returns a new object of the declared keys only, with transformed leaves.
@@ -364,7 +365,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 		builder.text(indexWalkOpen(v, keyVar, skipNames))
 		copyRaw := true
 		for _, arm := range arms {
-			if arm.keyGuard != "" {
+			if arm.keyGuard != nil {
 				writeGuardedArmCode(&builder, arm)
 				continue
 			}
@@ -386,9 +387,9 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 	return builder.done(CodeRB)
 }
 
-// indexArm's keyGuard is empty for a catch-all string signature; an absent arm's keys have no key on the wire.
+// indexArm's keyGuard is nil for a catch-all string signature; an absent arm's keys have no key on the wire.
 type indexArm struct {
-	keyGuard string
+	keyGuard *codenode.Node
 	key      string
 	value    RTCode
 	absent   bool
@@ -411,11 +412,12 @@ func indexWalkOpen(v, keyVar string, skipNames []string) string {
 }
 
 func writeGuardedArmCode(builder *codeBuilder, arm indexArm) {
+	builder.ifNode(arm.keyGuard)
 	if arm.absent {
-		builder.text("if (" + arm.keyGuard + ") continue;")
+		builder.text("continue;")
 		return
 	}
-	builder.text("if (" + arm.keyGuard + ") { _r[" + arm.key + "] = ")
+	builder.text("{ _r[" + arm.key + "] = ")
 	builder.code(arm.value)
 	builder.text("; continue; }")
 }
@@ -441,7 +443,7 @@ func writePropAssignmentsCode(builder *codeBuilder, props []safePropEmit, option
 			continue
 		}
 		if prop.optional {
-			builder.text("if (" + prop.presence() + ") ")
+			builder.ifPresent(prop)
 		}
 		builder.text("_r[" + quoteJS(prop.name) + "] = ")
 		builder.code(prop.code)
@@ -491,7 +493,8 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx 
 		if !p.optional {
 			continue
 		}
-		clone.text("if (", p.presence(), ") ", propertyAccessor("_r", p.name, p.isSafeName), "=")
+		clone.ifPresent(p)
+		clone.text(propertyAccessor("_r", p.name, p.isSafeName), "=")
 		clone.code(p.code)
 		clone.text(";")
 	}
@@ -751,18 +754,19 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 	tuple := wrapped("[", joinedCodes(slots, ","), "]", CodeE)
 	if hasOptional {
 		// A short tuple stays short: the literal holds every declared slot.
-		tuple = wrapped(trimTupleFn(ctx)+"(", tuple, ","+v+".length)", CodeE)
+		var trimmed codeBuilder
+		trimmed.node(trimTupleFn(ctx))
+		trimmed.text("(")
+		trimmed.code(tuple)
+		trimmed.text(",", v, ".length)")
+		return trimmed.done(CodeE)
 	}
 	return tuple
 }
 
 // trimTupleFn hoists the tail trim once. `pop` allocates nothing: a `.slice` would copy every tuple.
-func trimTupleFn(ctx *EmitContext) string {
-	const name = "trimTuple"
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}")
-	}
-	return name
+func trimTupleFn(ctx *EmitContext) *codenode.Node {
+	return ctx.hoistOnce("trimTuple", "function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}")
 }
 
 // restSlicePrepareForJsonClone copies the rest items into their own array, mapped when the element needs work.
@@ -829,9 +833,11 @@ func indexSignaturePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitCont
 	}
 	var body codeBuilder
 	body.text("const _r" + recordAnn + " = {};for (const " + keyVar + " in " + v + ") {" + unsafeKeySkip(keyVar))
-	if keyGuard != "" {
+	if keyGuard != nil {
 		// Copy unmatched keys untouched: validation refuses them, not the codec.
-		body.text("if (!" + keyGuard + ") {" + rawKeyCopy("_r", v, keyVar, ctx) + " continue;}")
+		body.text("if (!")
+		body.node(keyGuard)
+		body.text(") {" + rawKeyCopy("_r", v, keyVar, ctx) + " continue;}")
 	}
 	body.text("_r[" + indexKey(rt, ctx, keyVar) + "] = ")
 	body.code(clone)
@@ -890,7 +896,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 	}
 	clauses := make([]RTCode, 0, len(arms)+len(layout.ObjectMembers))
 	for _, arm := range arms {
-		clauses = append(clauses, wrapped("if ("+arm.Guard+") ", retByIndex[arm.Member.OriginalIndex], "", CodeS))
+		clauses = append(clauses, ifCode(arm.Guard, "", retByIndex[arm.Member.OriginalIndex], ""))
 	}
 
 	if len(layout.ObjectMembers) > 0 {
@@ -926,8 +932,8 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 						discV += ctx.walker.tsAnn("!")
 					}
 				}
-				guard := objectGuardOf(typeofV, v, joinAnd([]string{exclusion, layout.memberDiscTest(discV, i)}))
-				clauses = append(clauses, wrapped("if ("+guard+") return ", objLit, ";", CodeS))
+				guard := objectGuardOf(typeofV, v, textNode(joinAnd([]string{exclusion, layout.memberDiscTest(discV, i)})))
+				clauses = append(clauses, ifCode(guard, "return ", objLit, ";"))
 			}
 		} else {
 			layout.reportUndiscriminatedScriptcUnion(rt, ctx)
@@ -939,14 +945,16 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			clauses = append(clauses, wrapped("if ("+objectGuard(v, "")+") return ", envelope(objLit), ";", CodeS))
+			clauses = append(clauses, ifCode(objectGuard(v, nil), "return ", envelope(objLit), ";"))
 		}
 	}
 
 	var body codeBuilder
 	body.code(prologue)
 	body.code(joinedCodes(clauses, " "))
-	body.text(" throw new Error(" + flatUnionEncodeErrorVar(ctx) + ")")
+	body.text(" throw new Error(")
+	body.node(flatUnionEncodeError(ctx))
+	body.text(")")
 	return body.done(CodeRB)
 }
 
@@ -976,7 +984,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 			return RTCode{Type: CodeNS}, false, false
 		}
 		// A foreign-typed value from a stripped member omits the key instead of running the surviving codec (G4).
-		presenceGuard := ""
+		var presenceGuard *codenode.Node
 		if mp.HasStrippedCandidate {
 			optional = true
 			presenceGuard = mergedPropSurvivingGuard(mp, accessor, ctx)
@@ -991,11 +999,18 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 			if mp.EnumGuard {
 				present = propertyIsEnumerableGuard(vObj, mp.Name) + " && " + present
 			}
-			if presenceGuard != "" {
-				present += " && (" + presenceGuard + ")"
-			}
 			if optional {
-				propCode = wrapped("("+present+" ? ", propCode, " : "+mp.Placeholder+")", CodeE)
+				var slot codeBuilder
+				slot.text("(", present)
+				if presenceGuard != nil {
+					slot.text(" && (")
+					slot.node(presenceGuard)
+					slot.text(")")
+				}
+				slot.text(" ? ")
+				slot.code(propCode)
+				slot.text(" : ", mp.Placeholder, ")")
+				propCode = slot.done(CodeE)
 			}
 			slots = append(slots, propCode)
 			continue
@@ -1030,11 +1045,10 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 	return objLit, false, true
 }
 
-// hoistCloneBody returns the context fn call as text: a hoisted body is printed, never kept as a node.
+// hoistCloneBody moves a clone's statements into a context fn and returns its call, an expression.
 func hoistCloneBody(body RTCode, accessor string, ctx *EmitContext) RTCode {
-	ctx.walker.noteCtxFnBody(body)
 	params := ctx.CtxFnParams(accessor)
-	return textExpr(ctx.CreateFnInContext(body.Src(), CodeRB, params, params))
+	return RTCode{Node: ctx.CreateFnInContext(body, params, params), Type: CodeE}
 }
 
 // mergedPropDiscGuard keeps a key some member declares stripped only on the members whose declaration survives, told
@@ -1062,15 +1076,12 @@ func mergedPropDiscGuard(layout FlatLayout, mp FlatMergedProp, discAccessor stri
 	return strings.Join(checks, " || ")
 }
 
-// joinGuards ands two boolean guards, either maybe empty.
-func joinGuards(a, b string) string {
-	switch {
-	case a == "":
-		return b
-	case b == "":
-		return a
+// joinGuards ands two boolean guards; disc may be empty.
+func joinGuards(disc string, surviving *codenode.Node) *codenode.Node {
+	if disc == "" {
+		return surviving
 	}
-	return "(" + a + ") && (" + b + ")"
+	return codenode.Wrap("("+disc+") && (", surviving, ")")
 }
 
 // memberArmAccumulator types `_o` as the merged record so scriptc fills it in place, not copies it (SC6001).
@@ -1088,7 +1099,8 @@ func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, uni
 		if !prop.optional {
 			continue
 		}
-		builder.text("if (" + prop.presence() + ") " + propertyAccessor("_o", prop.name, prop.isSafeName) + "=")
+		builder.ifPresent(prop)
+		builder.text(propertyAccessor("_o", prop.name, prop.isSafeName) + "=")
 		builder.code(prop.code)
 		builder.text(";")
 	}
@@ -1105,7 +1117,7 @@ func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, uni
 func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit, ctx *EmitContext) RTCode {
 	identity := true
 	for _, prop := range props {
-		if !isIdentityOf(ctx, prop.code, prop.accessor) || prop.ownGuard != "" || prop.presenceGuard != "" {
+		if !isIdentityOf(ctx, prop.code, prop.accessor) || prop.ownGuard != "" || prop.presenceGuard != nil {
 			identity = false
 			break
 		}
@@ -1126,7 +1138,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit
 	body.text("_r[" + keyVar + "] = " + v + "[" + keyVar + "];}")
 	for _, prop := range props {
 		if prop.optional {
-			body.text("if (" + prop.presence() + ") ")
+			body.ifPresent(prop)
 		}
 		body.text("_r[" + quoteJS(prop.name) + "] = ")
 		body.code(prop.code)
@@ -1153,24 +1165,20 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 		if !ok {
 			return RTCode{Type: CodeNS}, false
 		}
-		guard := ""
+		var guard *codenode.Node
 		if useDisc {
-			guard = discCandidateGuard(discAccessor, cand)
+			guard = textNode(discCandidateGuard(discAccessor, cand))
 		} else {
-			validateExpr := unionMemberValidateCheck(cand.Resolved, ctx, accessor)
-			guard = validateExpr
-			if isObjectLikeKind(cand.Resolved.Kind) {
-				guard = objectGuard(accessor, validateExpr)
-			}
+			guard = atomicStructuralGuard(cand.Resolved, ctx, accessor)
 		}
 		if mp.NeedsDiscriminator {
 			candCode = wrapped("["+strconv.Itoa(i)+", ", candCode, "]", CodeE)
 		}
 		transforms = transforms || !isIdentityOf(ctx, candCode, accessor)
-		arm := wrapped("if ("+guard+") return ", candCode, ";", CodeS)
+		arm := ifCode(guard, "return ", candCode, ";")
 		if name := mp.nullableClassCandidate(i); name != "" {
 			resVar := ctx.NextLocalVar("cr")
-			arm = wrapped("if ("+guard+") {const "+resVar+" = ", candCode, ";"+classNullThrow(name, resVar)+"return "+resVar+";}", CodeS)
+			arm = ifCode(guard, "{const "+resVar+" = ", candCode, ";"+classNullThrow(name, resVar)+"return "+resVar+";}")
 		}
 		arms = append(arms, arm)
 	}
@@ -1182,7 +1190,9 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 		arms = append(arms, RTCode{Node: textNode("return " + mp.Placeholder + ";"), Type: CodeS})
 	}
 	// Dispatch arms hoist into a context fn; on the keyed form no candidate matching falls through to undefined.
-	return hoistCloneBody(joinedCodes(arms, " "), accessor, ctx), true
+	body := joinedCodes(arms, " ")
+	body.Type = CodeRB
+	return hoistCloneBody(body, accessor, ctx), true
 }
 
 // Uses for...of instead of Array.from so native scriptc builds compile Map/Set clones.

@@ -226,7 +226,7 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		walker := NewWalker(tc.rt, "ruk_"+tc.rt.ID, RemoveUnknownKeysEmitter{})
 		walker.FamilyTag = "ruk"
 		walker.Typed = true
-		innerFnDecl, _, _ := walker.Compile()
+		innerFnDecl := compileText(walker).inner
 		got := TsText(innerFnDecl)
 		if !strings.Contains(got, "for (const ") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want for-of loop with %q", tc.name, got, tc.want)
@@ -251,7 +251,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		walker := NewWalker(objRT, tag+"_"+objRT.ID, RemoveUnknownKeysEmitter{})
 		walker.FamilyTag = tag
 		walker.Typed = true
-		innerFnDecl, _, _ := walker.Compile()
+		innerFnDecl := compileText(walker).inner
 		tsCode := TsText(innerFnDecl)
 		if !strings.Contains(tsCode, "const _r: T_obj1") {
 			t.Errorf("%s: expected typed accumulator in TS output, got:\n%s", tag, tsCode)
@@ -274,7 +274,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	methodWalker := NewWalker(withMethod, "ruk_"+withMethod.ID, RemoveUnknownKeysEmitter{})
 	methodWalker.FamilyTag = "ruk"
 	methodWalker.Typed = true
-	methodFnDecl, _, _ := methodWalker.Compile()
+	methodFnDecl := compileText(methodWalker).inner
 	if got := TsText(methodFnDecl); strings.Contains(got, "_r: T_obj2") {
 		t.Errorf("object with shared method must not annotate _r with T_obj2, got:\n%s", got)
 	}
@@ -301,7 +301,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		nonDataWalker := NewWalker(withNonData, "ruk_"+withNonData.ID, RemoveUnknownKeysEmitter{})
 		nonDataWalker.FamilyTag = "ruk"
 		nonDataWalker.Typed = true
-		nonDataDecl, _, _ := nonDataWalker.Compile()
+		nonDataDecl := compileText(nonDataWalker).inner
 		if got := TsText(nonDataDecl); strings.Contains(got, "_r: T_"+propCase.id) {
 			t.Errorf("object with non-data prop (%s) must not annotate _r with T_%s, got:\n%s", propCase.id, propCase.id, got)
 		}
@@ -309,7 +309,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 			pjsWalker := NewWalker(withNonData, "pjs_"+withNonData.ID, PrepareForJsonCloneEmitter{})
 			pjsWalker.FamilyTag = "pjs"
 			pjsWalker.Typed = true
-			pjsDecl, _, _ := pjsWalker.Compile()
+			pjsDecl := compileText(pjsWalker).inner
 			if got := TsText(pjsDecl); !strings.Contains(got, ": W_objRo") {
 				t.Errorf("pjs object with optional readonly prop must keep : W_objRo (W_ strips readonly), got:\n%s", got)
 			}
@@ -327,7 +327,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctorWalker := NewWalker(withCtor, "ruk_"+withCtor.ID, RemoveUnknownKeysEmitter{})
 	ctorWalker.FamilyTag = "ruk"
 	ctorWalker.Typed = true
-	ctorFnDecl, _, _ := ctorWalker.Compile()
+	ctorFnDecl := compileText(ctorWalker).inner
 	if got := TsText(ctorFnDecl); !strings.Contains(got, "_r: T_obj3={ok:v.ok} as unknown as T_obj3") {
 		t.Errorf("object with optional constructor prop must type _r with init cast, got:\n%s", got)
 	}
@@ -335,15 +335,15 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	restoreWalker := NewWalker(withCtor, "rjs_"+withCtor.ID, RestoreFromJsonCloneEmitter{})
 	restoreWalker.FamilyTag = "rjs"
 	restoreWalker.Typed = true
-	restoreDecl, _, _ := restoreWalker.Compile()
+	restoreDecl := compileText(restoreWalker).inner
 	if got := TsText(restoreDecl); !strings.Contains(got, ": T_obj3 = {ok:v.ok} as unknown as T_obj3") {
 		t.Errorf("restore clone with optional constructor prop must type r with init cast, got:\n%s", got)
 	}
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
 	ctxWalker.Typed = true
-	ctxWalker.Code = "return " + ctxWalker.createFnInContext("return [1, v];", CodeRB, []string{"v"}, []string{"v"})
-	ctxCode := ctxWalker.ContextLines()
+	ctxWalker.createFnInContext(textBlock("return [1, v];"), []string{"v"}, []string{"v"})
+	ctxCode := declaredLines(ctxWalker)
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v): any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
 	}
@@ -369,8 +369,8 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	ctxWalker.FamilyTag = "val"
 	ctxWalker.Typed = true
 	ctxWalker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	ctxWalker.Code = "return " + ctxWalker.createFnInContext("return true;", CodeRB, []string{"v", "i0"}, []string{"v", "i0"})
-	ctxCode := ctxWalker.ContextLines()
+	ctxWalker.createFnInContext(textBlock("return true;"), []string{"v", "i0"}, []string{"v", "i0"})
+	ctxCode := declaredLines(ctxWalker)
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
 		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)
 	}
@@ -485,8 +485,7 @@ func TestTypedWireParse_BreaksNonRootObjectCycle(t *testing.T) {
 	w.FamilyTag = "prs"
 	w.Typed = true
 	w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	w.Compile()
-	if w.Code == "" {
+	if compileText(w).inner == "" {
 		t.Fatal("expected non-empty compiled code for wrapper around cyclic object")
 	}
 }
@@ -552,8 +551,8 @@ func TestRemoveUnknownKeys_DeepNonDataMemberFollowsTheProfile(t *testing.T) {
 		walker := newTypedWireTestWalker(obj, "ruk", RemoveUnknownKeysEmitter{}, refs)
 		walker.VariantOptions = nil
 		walker.Profile = tc.profile
-		code, _, _ := walker.Compile()
-		js := JsText(walker.ContextLines() + code)
+		code := compileText(walker).all()
+		js := JsText(code)
 		if got := strings.Contains(js, "v.b"); got != tc.keepsB {
 			t.Errorf("%s: copy reads v.b = %v, want %v:\n%s", tc.name, got, tc.keepsB, js)
 		}

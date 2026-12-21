@@ -31,12 +31,12 @@ func (CompactForJsonEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // EmitDependencyCall is prepareForJsonClone's value-expression dep call, the compact encode never mutating its input.
 // The walker namespaces childID into the `cj` family, so a nested dep call resolves the child's compact entry.
-func (CompactForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (CompactForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Vλl, "")
 }
 
 // Finalize: a primitive root has nothing to positionalize, so its empty body elides the composite to `JSON.stringify(v)`.
-func (CompactForJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+func (CompactForJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 

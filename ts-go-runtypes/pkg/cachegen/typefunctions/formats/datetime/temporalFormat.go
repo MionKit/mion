@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -92,58 +93,58 @@ func temporalTitle(info reflection.TemporalInfo) string {
 }
 
 // temporalBoundExpr hoists each `.from(...)` parse into the prologue; `Temporal.Now.X()` must read the clock per call.
-func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound string) string {
+func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound string) *codenode.Node {
 	if !strings.HasPrefix(bound, "now") {
-		return hoistOrInline(ctx, "tBound", e.info.Builtin+".from("+strconv.Quote(bound)+")")
+		return hoistOrInline(ctx, "tBound", codenode.Text(e.info.Builtin+".from("+strconv.Quote(bound)+")"))
 	}
 	rest := bound[len("now"):]
 	if rest == "" {
-		return e.info.NowExpr // bare `now`
+		return codenode.Text(e.info.NowExpr) // bare `now`
 	}
 	op := "add"
 	if rest[0] == '-' {
 		op = "subtract"
 	}
-	duration := hoistOrInline(ctx, "tDur", "Temporal.Duration.from("+strconv.Quote(rest[1:])+")")
-	return e.info.NowExpr + "." + op + "(" + duration + ")"
+	duration := hoistOrInline(ctx, "tDur", codenode.Text("Temporal.Duration.from("+strconv.Quote(rest[1:])+")"))
+	return codenode.Wrap(e.info.NowExpr+"."+op+"(", duration, ")")
 }
 
 // hoistOrInline returns the hoisted const name, or `init` itself when there is no context to hoist into.
-func hoistOrInline(ctx formats.EmitContext, prefix, init string) string {
-	if name := formats.HoistConst(ctx, prefix, init); name != "" {
-		return name
+func hoistOrInline(ctx formats.EmitContext, prefix string, init *codenode.Node) *codenode.Node {
+	if hoisted := formats.HoistConst(ctx, prefix, init); hoisted != nil {
+		return hoisted
 	}
 	return init
 }
 
-// boundCompare builds `Temporal.X.compare(v, <bound>) <op> 0`.
-func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, vλl, bound, op string) string {
-	return e.info.Builtin + ".compare(" + vλl + ", " + e.temporalBoundExpr(ctx, bound) + ") " + op + " 0"
+// boundCompare builds `(Temporal.X.compare(v, <bound>) <op> 0)`.
+func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, vλl, bound, op string) *codenode.Node {
+	return codenode.Wrap("("+e.info.Builtin+".compare("+vλl+", ", e.temporalBoundExpr(ctx, bound), ") "+op+" 0)")
 }
 
-func (e temporalFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (e temporalFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	var checks []string
+	checks := codenode.List{Separator: " && "}
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
-			checks = append(checks, "("+e.boundCompare(ctx, vλl, value, bound.op)+")")
+			checks.Item("", e.boundCompare(ctx, vλl, value, bound.op), "")
 		}
 	}
-	return strings.Join(checks, " && ")
+	return checks.Done()
 }
 
-func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	var stmts []string
+	statements := codenode.List{Separator: ";"}
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
-			stmts = append(stmts, "if (!("+e.boundCompare(ctx, vλl, value, bound.op)+")) "+
-				formats.FormatErrCall(pathExpr, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
+			statements.Item("if (!", e.boundCompare(ctx, vλl, value, bound.op),
+				") "+formats.FormatErrCall(pathExpr, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
 		}
 	}
-	return strings.Join(stmts, ";")
+	return statements.Done()
 }

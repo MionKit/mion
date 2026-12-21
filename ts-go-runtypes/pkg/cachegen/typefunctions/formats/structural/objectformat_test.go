@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -27,27 +28,22 @@ func newStubCtx() *stubCtx {
 
 func (c *stubCtx) AddPureFnDependency(_ string) {}
 
-func (c *stubCtx) UsePureFn(id string) string {
+func (c *stubCtx) UsePureFn(id string) *codenode.Node {
 	c.pureFns = append(c.pureFns, id)
 	// Stands in for the alias the real context binds. That alias comes off the
 	// id, which is a hash, so the readable name the generator records is what
 	// keeps these expectations legible.
 	if name := purefnids.NameOf(id); name != "" {
-		return name
+		return codenode.Text(name)
 	}
-	return id
+	return codenode.Text(id)
 }
 
-func (c *stubCtx) HasContextItem(key string) bool {
-	_, ok := c.items[key]
-	return ok
-}
-
-func (c *stubCtx) SetContextItem(key, value string) {
-	if _, seen := c.items[key]; !seen {
-		c.order = append(c.order, key)
-	}
-	c.items[key] = value
+func (c *stubCtx) HoistConst(prefix string, value *codenode.Node) *codenode.Node {
+	name := c.NextLocalVar(prefix)
+	c.order = append(c.order, name)
+	c.items[name] = "const " + name + " = " + value.Src()
+	return codenode.Text(name)
 }
 
 func (c *stubCtx) EmitDiagnostic(_ string, _ ...string) {}
@@ -91,7 +87,7 @@ func keyList(keys ...string) []any {
 func TestFormattedObject_ClosedWalkIsAllocationFree(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("id", "name")}), "v", ctx)
+	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("id", "name")}), "v", ctx).Src()
 
 	if got != "okObj0(v)" {
 		t.Fatalf("check = %q, want a call to the hoisted walk fn", got)
@@ -195,7 +191,7 @@ func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
 	params := map[string]any{"minProperties": 1.0, "maxProperties": 3.0, "closed": keyList("a")}
-	got := emitter.EmitValidationErrorsCheck(objAnnotation(params), "v", "pth", "er", ctx)
+	got := emitter.EmitValidationErrorsCheck(objAnnotation(params), "v", "pth", "er", ctx).Src()
 
 	for _, keyword := range []string{"minProperties", "maxProperties", "closed"} {
 		if !strings.Contains(got, "'"+keyword+"'") {
@@ -214,7 +210,7 @@ func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 // context; the same sweep runs as an IIFE rather than panicking.
 func TestFormattedObject_NoContextStillEmits(t *testing.T) {
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("a")}), "v", nil)
+	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("a")}), "v", nil).Src()
 	if !strings.Contains(got, "for (const k in o)") || !strings.HasSuffix(got, "(v)") {
 		t.Errorf("context-free emit must still produce the sweep; got %q", got)
 	}
@@ -225,7 +221,7 @@ func TestFormattedObject_NoContextStillEmits(t *testing.T) {
 func TestFormattedObject_EmptyAnnotationEmitsNothing(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	if got := emitter.EmitValidateCheck(objAnnotation(map[string]any{}), "v", ctx); got != "" {
+	if got := emitter.EmitValidateCheck(objAnnotation(map[string]any{}), "v", ctx).Src(); got != "" {
 		t.Errorf("no keywords should emit no check; got %q", got)
 	}
 	if len(ctx.order) != 0 {

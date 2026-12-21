@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -34,11 +35,11 @@ func (numberFormatEmitter) ErrorKeys() []string {
 // EmitValidateCheck returns the AND of every active number predicate, in the order integer, max, min, lt, gt,
 // multipleOf. "" leaves the host its base Number.isFinite check.
 // The `float` tag deliberately emits nothing: whole values are legal floats.
-func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) string {
+func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	return strings.Join(numberConditions(annotation.Params, vλl), " && ")
+	return codenode.Text(strings.Join(numberConditions(annotation.Params, vλl), " && "))
 }
 
 // numberConditions returns the validate boolean expressions for a number param map applied to `vλl`.
@@ -68,9 +69,9 @@ func numberConditions(params map[string]any, vλl string) []string {
 // EmitValidationErrorsCheck emits one `if (failed) <push error>` per active predicate, in the same order as
 // EmitValidateCheck; integer tags the error `val` with `true`, the other params with the bound.
 // `float` never produces an error.
-func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, _ formats.EmitContext) string {
+func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	params := annotation.Params
 	// isCurrency is not a constraint; it rides every error so a renderer can show the violated bound as money.
@@ -100,7 +101,8 @@ func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	if value, ok := formats.ReadNumberParam(params, "multipleOf"); ok {
 		statements = append(statements, "if (!"+multipleOfCondition(vλl, value, multipleOfTolerance(params))+") "+errCall("multipleOf", formats.FormatNumber(value)))
 	}
-	return strings.Join(statements, ";")
+	return codenode.Text(strings.Join(statements, ";"))
+
 }
 
 // ValidateParams returns one message per violation, surfaced as CodeFMTInvalidParams.

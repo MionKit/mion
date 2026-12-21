@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -16,9 +15,9 @@ import (
 // The hooks are package state, safe while this package's tests run serially (no t.Parallel, no rendering goroutines).
 func TestMain(m *testing.M) {
 	codenode.FirstPrintHook = traceFirstPrint
-	compiledTreeHook = checkCompiledTree
+	factoryTreeHook = checkFactoryTree
 	framePopHook = recordPoppedFrame
-	ctxFnBodyHook = recordCtxFnBody
+	parsePathHook = recordRewrittenPieces
 	guardReadHook = recordGuardRead
 	headReadHook = recordHeadRead
 	identityReadHook = recordIdentityRead
@@ -46,25 +45,24 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 	return text
 }
 
-// Validate stays out: its propertyNames check reads the key check's text, dropping that frame result on purpose.
 // prepareForJsonMutate and restoreFromJsonMutate stay out: a scriptc class with its own serializer drops the compiled
 // structural body.
 // The clone and compact families stay out: a scriptc class with its own serializer returns `X.ser(v)` or `X.des(v)`,
 // dropping the structural body.
 // The parse families stay out: a scriptc class with its own serializer drops the structural body, and the index loop
 // compiles, never writes, overlapping signatures past the first unpatterned one and pattern arms behind a non-empty one.
-var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
+var lostFrameFamilies = []string{"validate", "validateStrict", "validateUnionKeys",
+	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
 	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
-// poppedFrames, by function key: the check deletes an entry; a new walker replaces one a test left without a Compile.
+// poppedFrames, by function key: the check deletes an entry; a new walker replaces one left by a walk that built no factory.
 var poppedFrames = map[string]*poppedFrameRecord{}
 
-// poppedFrameRecord keeps the walker, which tells the check whether the walk stopped unsupported.
-// ctxFnBodies are hoisted as text: the frames they hold count as reached.
+// rewritten are the trees the parse path pass turned into text: the factory reaches their print, not their nodes.
 type poppedFrameRecord struct {
 	walker        *Walker
 	frames        []*codenode.Node
-	ctxFnBodies   []*codenode.Node
+	rewritten     []*codenode.Node
 	guardReads    []factRead
 	headReads     []*codenode.Node
 	identityReads []factRead
@@ -88,11 +86,14 @@ func frameRecordFor(walker *Walker) *poppedFrameRecord {
 func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
 	record := frameRecordFor(walker)
 	record.frames = append(record.frames, frame)
+	if lifetimeWatch != nil {
+		lifetimeWatch.watchNodes(walker.FnName+"'s frames", []*codenode.Node{frame}, []int{0})
+	}
 }
 
-func recordCtxFnBody(walker *Walker, body *codenode.Node) {
+func recordRewrittenPieces(walker *Walker, pieces []*codenode.Node) {
 	record := frameRecordFor(walker)
-	record.ctxFnBodies = append(record.ctxFnBodies, body)
+	record.rewritten = append(record.rewritten, pieces...)
 }
 
 func recordGuardRead(walker *Walker, code *codenode.Node, condition string) {
@@ -115,18 +116,19 @@ func resetTreeTrace() {
 	treeTrace.printedBy = nil
 }
 
-// checkCompiledTree blind spot: printed-by comes from first prints,
+// checkFactoryTree blind spot: printed-by comes from first prints,
 // so a child first printed at build time, then glued unlisted, passes.
-func checkCompiledTree(fnKey string, root *codenode.Node) {
+func checkFactoryTree(fnKey string, root *codenode.Node) {
 	defer resetTreeTrace()
 	record := poppedFrames[fnKey]
 	delete(poppedFrames, fnKey)
-	nodes, _ := walkTree(root)
-	if lifetimeWatch != nil {
-		lifetimeWatch.watch(fnKey, root)
+	roots := []*codenode.Node{root}
+	if record != nil {
+		roots = append(roots, record.rewritten...)
 	}
-	if root == nil || root.Kept() == "" {
-		return // unsupported walk: nothing was printed
+	nodes, depths := walkTree(roots...)
+	if lifetimeWatch != nil {
+		lifetimeWatch.watchNodes(fnKey, nodes, depths)
 	}
 	fail := func(node *codenode.Node, problem string) {
 		panic(fmt.Sprintf("tree check: %s: %s, at node %q", fnKey, problem, preview(node.Kept())))
@@ -153,35 +155,24 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 		}
 	}
 	checkFacts(nodes, fail)
+	checkHoistedBodyEdges(nodes, fail)
 	if record != nil {
-		for _, body := range record.ctxFnBodies {
-			hoisted, _ := walkTree(body)
-			checkFacts(hoisted, fail)
-		}
 		checkFrameEdges(record, fail)
 		checkGuardReads(record, fail)
 		checkHeadReads(record, fail)
 		checkIdentityReads(record, fail)
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
-	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
 	checksLostFrames := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
 		return FamilyByKey(key).Emitter == record.walker.Emitter
 	})
-	if !checksLostFrames || record.walker.IsUnsupported {
+	if !checksLostFrames {
 		return
-	}
-	reached := maps.Clone(inTree)
-	for _, body := range record.ctxFnBodies {
-		hoisted, _ := walkTree(body)
-		for _, node := range hoisted {
-			reached[node] = true
-		}
 	}
 	// A return block counts through its head, which a parent lists without the closing `return true`;
 	// a dropped constant `true` loses nothing, as `x && true` is `x`.
 	for _, frame := range record.frames {
-		if !reached[frame] && !reached[frame.Head()] && frame.Value() != codenode.ValueTrue {
+		if !inTree[frame] && !inTree[frame.Head()] && frame.Value() != codenode.ValueTrue {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
 		}
 	}
@@ -266,6 +257,20 @@ func checkFrameEdges(record *poppedFrameRecord, fail func(*codenode.Node, string
 	}
 }
 
+// checkHoistedBodyEdges: a hoisted function lists its body as built, so a builder leaves no whitespace for it to trim.
+func checkHoistedBodyEdges(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+	for _, node := range nodes {
+		if !strings.HasPrefix(node.Kept(), "function(") {
+			continue
+		}
+		for _, body := range node.Children() {
+			if printed := body.Kept(); printed != strings.TrimSpace(printed) {
+				fail(body, "a hoisted body starts or ends with whitespace")
+			}
+		}
+	}
+}
+
 // checkGuardReads: facts answer each guard read as the print does, catching a block built without its guard fact,
 // which no scan could tell from the many other nodes opening with an `if`.
 func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
@@ -344,7 +349,7 @@ func listsChild(parent, child *codenode.Node) bool {
 	return false
 }
 
-func walkTree(root *codenode.Node) ([]*codenode.Node, []int) {
+func walkTree(roots ...*codenode.Node) ([]*codenode.Node, []int) {
 	var nodes []*codenode.Node
 	var depths []int
 	seen := map[*codenode.Node]bool{}
@@ -360,7 +365,9 @@ func walkTree(root *codenode.Node) ([]*codenode.Node, []int) {
 			visit(child, depth+1)
 		}
 	}
-	visit(root, 0)
+	for _, root := range roots {
+		visit(root, 0)
+	}
 	return nodes, depths
 }
 
@@ -390,20 +397,22 @@ type watchedTree struct {
 	depths []int
 }
 
-func (watch *treeWatch) watch(fnKey string, root *codenode.Node) {
-	nodes, depths := walkTree(root)
-	tree := watchedTree{fnKey: fnKey, depths: depths, nodes: make([]weak.Pointer[codenode.Node], len(nodes))}
-	for i, node := range nodes {
-		tree.nodes[i] = weak.Make(node)
+func (watch *treeWatch) watchNodes(fnKey string, nodes []*codenode.Node, depths []int) {
+	if last := len(watch.trees) - 1; last < 0 || watch.trees[last].fnKey != fnKey {
+		watch.trees = append(watch.trees, watchedTree{fnKey: fnKey})
 	}
-	watch.trees = append(watch.trees, tree)
+	tree := &watch.trees[len(watch.trees)-1]
+	for i, node := range nodes {
+		tree.nodes = append(tree.nodes, weak.Make(node))
+		tree.depths = append(tree.depths, depths[i])
+	}
 }
 
 func TestTreeCheck_PassesAGluedTree(t *testing.T) {
 	left, right := textNode("a"), textNode("b")
 	root := codenode.Glue(func() string { return "(" + left.Src() + " && " + right.Src() + ")" }, left, right)
 	root.Src()
-	checkCompiledTree("ok", root)
+	checkFactoryTree("ok", root)
 }
 
 func TestTreeCheck_FailsOnAChildPrintedButNotListed(t *testing.T) {
@@ -438,7 +447,7 @@ func TestTreeCheck_PassesAListedFrameResult(t *testing.T) {
 	recordPoppedFrame(walker, child)
 	root := codenode.Wrap("(", child, ")")
 	root.Src()
-	checkCompiledTree(walker.FnName, root)
+	checkFactoryTree(walker.FnName, root)
 }
 
 func TestTreeCheck_FailsOnAFrameResultPastedAsText(t *testing.T) {
@@ -463,6 +472,28 @@ func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {
 	child := textNode(" x")
 	recordPoppedFrame(walker, child)
 	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("(", child, ")"), `a frame result starts or ends with whitespace, at node " x"`)
+}
+
+func TestTreeCheck_FailsOnAHoistedBodyWithEdgeWhitespace(t *testing.T) {
+	walker := newTestWalker()
+	call := walker.createFnInContext(textBlock("return v; "), []string{"v"}, []string{"v"})
+	expectTreeCheckPanic(t, codenode.Wrap("", call.Children()[0].Declaration().Node(), ";"),
+		`a hoisted body starts or ends with whitespace, at node "return v; "`)
+}
+
+// The factory lists its lines, so a node pasted into a line's value as text is caught there.
+func TestTreeCheck_FailsOnADeclarationValueGluingAnUnlistedChild(t *testing.T) {
+	hidden := codenode.Wrap("['", textNode("a"), "']")
+	value := codenode.Glue(func() string { return "new Set(" + hidden.Src() + ")" })
+	line := codenode.Const("k_x", value).Node()
+	expectTreeCheckPanic(t, newFactory("broken", []*codenode.Node{line}, textNode("function broken(){}"), ClosureTypes{}).declaration(),
+		`prints a child it does not list ("['a']"), at node "new Set(['a'])"`)
+}
+
+func TestTreeCheck_FailsOnAFactoryGluingAnUnlistedLine(t *testing.T) {
+	line := codenode.Const("k_x", textNode("['a']")).Node()
+	expectTreeCheckPanic(t, codenode.Glue(func() string { return "function g_broken(utl){" + line.Src() + ";}" }),
+		`prints a child it does not list ("const k_x = ['a']")`)
 }
 
 func TestTreeCheck_FailsOnAGuardedBlockBuiltAsPlainText(t *testing.T) {
@@ -504,10 +535,10 @@ func expectTreeCheckPanicFor(t *testing.T, fnKey string, root *codenode.Node, wa
 			t.Fatalf("tree check panic = %v, want one naming %q", recovered, want)
 		}
 	}()
-	checkCompiledTree(fnKey, root)
+	checkFactoryTree(fnKey, root)
 }
 
-// Every Compile prints a tree the tree check sees, even with no family option set (a zero ValidateEmitter).
+// Every factory print goes through the tree check, even with no family option set (a zero ValidateEmitter).
 func TestCompile_OptionlessWalkerReachesTheTreeHook(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
@@ -515,14 +546,14 @@ func TestCompile_OptionlessWalkerReachesTheTreeHook(t *testing.T) {
 	}}
 	walker := NewWalker(obj, "val_obj", ValidateEmitter{})
 	walker.RefTable = map[string]*reflection.RunType{"str": str, "obj": obj}
-	savedTreeHook := compiledTreeHook
+	savedTreeHook := factoryTreeHook
 	var checked []string
-	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+	factoryTreeHook = func(fnKey string, root *codenode.Node) {
 		checked = append(checked, fnKey+": "+root.Kept())
 		savedTreeHook(fnKey, root)
 	}
-	t.Cleanup(func() { compiledTreeHook = savedTreeHook })
-	walker.Compile()
+	t.Cleanup(func() { factoryTreeHook = savedTreeHook })
+	compileText(walker)
 	if len(checked) != 1 || !strings.HasPrefix(checked[0], "val_obj: ") || !strings.Contains(checked[0], "v.a") {
 		t.Fatalf("tree hook saw %q, want one val_obj tree that checks v.a", checked)
 	}

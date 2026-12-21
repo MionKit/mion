@@ -4,6 +4,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 )
 
@@ -26,41 +27,42 @@ func scaleFor(kind boundKind) string {
 }
 
 // boundExpr renders a bound: a baked number if absolute, a call to the hoisted relativeNowKey fn if relative.
-func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout string) (string, bool) {
+func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind boundKind, layout string) *codenode.Node {
 	bound, present := stringParam(params, key)
 	if !present || bound == "" {
-		return "", false
+		return nil
 	}
 	if _, isRelative, relErr := parseRelative(bound); isRelative {
 		if relErr != "" {
-			return "", false // already reported by ValidateParams
+			return nil // already reported by ValidateParams
 		}
 		// The spec is parsed once in the prologue; only the clock read runs per check.
-		alias := pureFnAlias(ctx, purefnids.RelativeNowKey)
-		return hoistOrInline(ctx, "rNow", alias+"("+strconv.Quote(bound)+","+scaleFor(kind)+")") + "()", true
+		clock := codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), "("+strconv.Quote(bound)+","+scaleFor(kind)+")")
+		return codenode.Wrap("", hoistOrInline(ctx, "rNow", clock), "()")
 	}
 	keyVal, ok := comparableLiteral(bound, kind, layout)
 	if !ok {
-		return "", false
+		return nil
 	}
-	return strconv.FormatInt(int64(keyVal), 10), true
+	return codenode.Text(strconv.FormatInt(int64(keyVal), 10))
 }
 
 // valueKeyExpr mirrors the Go-side dateTimeEpochMs bake, never Date.parse: that reads a 'T'-joined value as local time and would diverge from the UTC-baked bounds.
-func valueKeyExpr(ctx formats.EmitContext, vλl string, kind boundKind, layout string) string {
+func valueKeyExpr(ctx formats.EmitContext, vλl string, kind boundKind, layout string) *codenode.Node {
 	if kind == timeKind {
-		alias := pureFnAlias(ctx, purefnids.TimeStrToMs)
-		return alias + "(" + vλl + "," + strconv.Quote(layout) + ")"
+		return codenode.Wrap("", pureFnAlias(ctx, purefnids.TimeStrToMs), "("+vλl+","+strconv.Quote(layout)+")")
 	}
 	if kind == dateKind {
-		alias := pureFnAlias(ctx, purefnids.DateStrToMs)
-		return alias + "(" + vλl + "," + strconv.Quote(layout) + ")"
+		return codenode.Wrap("", pureFnAlias(ctx, purefnids.DateStrToMs), "("+vλl+","+strconv.Quote(layout)+")")
 	}
 	// dateTime: layout here is the splitChar, and the static bake defaults the nested layouts to ISO too.
-	dateAlias := pureFnAlias(ctx, purefnids.DateStrToMs)
-	timeAlias := pureFnAlias(ctx, purefnids.TimeStrToMs)
-	return "((dtp) => " + dateAlias + "(" + vλl + ".substring(0,dtp),'ISO') + " +
-		timeAlias + "(" + vλl + ".substring(dtp+1),'ISO'))(" + splitSearch(vλl, layout) + ")"
+	var key codenode.Builder
+	key.Text("((dtp) => ")
+	key.Node(pureFnAlias(ctx, purefnids.DateStrToMs))
+	key.Text("(", vλl, ".substring(0,dtp),'ISO') + ")
+	key.Node(pureFnAlias(ctx, purefnids.TimeStrToMs))
+	key.Text("(", vλl, ".substring(dtp+1),'ISO'))(", splitSearch(vλl, layout), ")")
+	return key.Done()
 }
 
 // boundOps is the ordered set of bound params and the operator the value must satisfy to PASS; gt/lt are the
@@ -84,57 +86,52 @@ func boundErrorKeys(ops []struct{ key, op string }, extra ...string) []string {
 	return formats.ErrorKeyList(extra...)
 }
 
-// boundValidateChecks returns the AND-able expression for the min/max/gt/lt comparisons, "" when no bound is set.
-func boundValidateChecks(ctx formats.EmitContext, params map[string]any, vλl string, kind boundKind, layout string) string {
-	return boundValidateChecksFromKey(ctx, params, valueKeyExpr(ctx, vλl, kind, layout), kind, layout)
+// boundValidateChecks adds the min/max/gt/lt comparisons, none when no bound is set.
+func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params map[string]any, vλl string, kind boundKind, layout string) {
+	boundValidateChecksFromKey(checks, ctx, params, valueKeyExpr(ctx, vλl, kind, layout), kind, layout)
+}
+
+// boundCompare is `(valueKey op bound)`, parentheses included.
+func boundCompare(valueKey *codenode.Node, op string, bound *codenode.Node) *codenode.Node {
+	var compare codenode.Builder
+	compare.Text("(")
+	compare.Node(valueKey)
+	compare.Text(" ", op, " ")
+	compare.Node(bound)
+	compare.Text(")")
+	return compare.Done()
 }
 
 // boundValidateChecksFromKey is boundValidateChecks with a caller-supplied value key, for the native Date
 // emitter whose key is the Date's getTime() rather than a parsed string.
-func boundValidateChecksFromKey(ctx formats.EmitContext, params map[string]any, valueKey string, kind boundKind, layout string) string {
-	var checks string
+func boundValidateChecksFromKey(checks *codenode.List, ctx formats.EmitContext, params map[string]any, valueKey *codenode.Node, kind boundKind, layout string) {
 	for _, bound := range boundOps {
-		expr, has := boundExpr(ctx, params, bound.key, kind, layout)
-		if !has {
-			continue
-		}
-		check := "(" + valueKey + " " + bound.op + " " + expr + ")"
-		if checks == "" {
-			checks = check
-		} else {
-			checks = checks + " && " + check
+		if expr := boundExpr(ctx, params, bound.key, kind, layout); expr != nil {
+			checks.Item("", boundCompare(valueKey, bound.op, expr), "")
 		}
 	}
-	return checks
 }
 
-// boundTypeErrorChecks emits error-push statements (one per failed bound),
+// boundTypeErrorChecks adds error-push statements (one per failed bound),
 // tagging formatPath ['min'] / ['max'] / ['gt'] / ['lt'].
-func boundTypeErrorChecks(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr, fmtName string, kind boundKind, layout string) string {
+func boundTypeErrorChecks(statements *codenode.List, ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr, fmtName string, kind boundKind, layout string) {
 	expected := "string"
 	if kind == dateTimeKind && fmtName == "nativeDate" {
 		expected = "Date"
 	}
-	return boundTypeErrorChecksFromKey(ctx, params, valueKeyExpr(ctx, vλl, kind, layout), pathExpr, errorsArr, expected, fmtName, kind, layout)
+	boundTypeErrorChecksFromKey(statements, ctx, params, valueKeyExpr(ctx, vλl, kind, layout), pathExpr, errorsArr, expected, fmtName, kind, layout)
 }
 
 // boundTypeErrorChecksFromKey is boundTypeErrorChecks with a
 // caller-supplied value key expression (native Date passes getTime()).
-func boundTypeErrorChecksFromKey(ctx formats.EmitContext, params map[string]any, valueKey, pathExpr, errorsArr, expected, fmtName string, kind boundKind, layout string) string {
-	var stmts string
+func boundTypeErrorChecksFromKey(statements *codenode.List, ctx formats.EmitContext, params map[string]any, valueKey *codenode.Node, pathExpr, errorsArr, expected, fmtName string, kind boundKind, layout string) {
 	for _, bound := range boundOps {
-		expr, has := boundExpr(ctx, params, bound.key, kind, layout)
-		if !has {
+		expr := boundExpr(ctx, params, bound.key, kind, layout)
+		if expr == nil {
 			continue
 		}
 		boundVal, _ := stringParam(params, bound.key)
-		stmt := "if (!(" + valueKey + " " + bound.op + " " + expr + ")) " +
-			formats.FormatErrCall(pathExpr, errorsArr, expected, fmtName, bound.key, strconv.Quote(boundVal))
-		if stmts == "" {
-			stmts = stmt
-		} else {
-			stmts = stmts + ";" + stmt
-		}
+		statements.Item("if (!", boundCompare(valueKey, bound.op, expr),
+			") "+formats.FormatErrCall(pathExpr, errorsArr, expected, fmtName, bound.key, strconv.Quote(boundVal)))
 	}
-	return stmts
 }

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -19,7 +20,7 @@ import (
 type creditCardEmitter struct{}
 
 // cardPureFnAlias is this format's own binding of formats.PureFnAlias, pointing at the card module.
-func cardPureFnAlias(ctx formats.EmitContext, id string) string {
+func cardPureFnAlias(ctx formats.EmitContext, id string) *codenode.Node {
 	return formats.PureFnAlias(ctx, id)
 }
 
@@ -68,19 +69,25 @@ func cardParamsLiteral(params map[string]any) string {
 
 // creditCardCheckExpr builds the boolean validate expression; isCreditCard returns the FAILURE MODE, so "valid"
 // is the empty string.
-func creditCardCheckExpr(params map[string]any, vλl string, ctx formats.EmitContext) string {
-	literal := cardParamsLiteral(params)
-	check := cardPureFnAlias(ctx, purefnids.IsCreditCard) + "(" + vλl + "," + literal + ")===''"
+func creditCardCheckExpr(params map[string]any, vλl string, ctx formats.EmitContext) *codenode.Node {
+	args := "(" + vλl + "," + cardParamsLiteral(params) + ")"
+	check := cardPureFnAlias(ctx, purefnids.IsCreditCard)
 	networks, ok := readCardNetworks(params)
 	if !ok || len(networks) == 0 {
-		return check
+		return codenode.Wrap("", check, args+"===''")
 	}
-	return "(" + check + " && " + cardPureFnAlias(ctx, purefnids.MatchesCardNetwork) + "(" + vλl + "," + literal + "))"
+	var both codenode.Builder
+	both.Text("(")
+	both.Node(check)
+	both.Text(args, "==='' && ")
+	both.Node(cardPureFnAlias(ctx, purefnids.MatchesCardNetwork))
+	both.Text(args, ")")
+	return both.Done()
 }
 
-func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	return creditCardCheckExpr(annotation.Params, vλl, ctx)
 }
@@ -89,27 +96,32 @@ func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotati
 // `errorType`: 'format' (not shaped like a card number), 'checksum' (the mistyped-digit case) or 'network'
 // (a good card, just not one this field takes).
 // One block with one local, so the mode is computed once; the network check is a boolean, so its mode is named here.
-func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	literal := cardParamsLiteral(annotation.Params)
+	args := "(" + vλl + "," + cardParamsLiteral(annotation.Params) + ")"
 	mode := ctx.NextLocalVar("ccMode")
 	// formatPath names the format itself: the failing sub-constraint is the shape or the checksum, not a param,
 	// and `errorType` is what says which.
 	baseErr := formats.FormatErrCallWith(pathExpr, errorsArr, "string", "creditCard", "creditCard",
 		mode, formats.FormatErrorTypeProp(mode))
-	block := "{const " + mode + "=" + cardPureFnAlias(ctx, purefnids.IsCreditCard) + "(" + vλl + "," + literal + ");" +
-		"if (" + mode + "!=='') " + baseErr
+	var block codenode.Builder
+	block.Text("{const ", mode, "=")
+	block.Node(cardPureFnAlias(ctx, purefnids.IsCreditCard))
+	block.Text(args, ";if (", mode, "!=='') ", baseErr)
 
 	networks, ok := readCardNetworks(annotation.Params)
 	if !ok || len(networks) == 0 {
-		return block + ";}"
+		block.Text(";}")
+		return block.Done()
 	}
 	networkErr := formats.FormatErrCallWith(pathExpr, errorsArr, "string", "creditCard", "networks",
 		jsValueLiteral(networks), formats.FormatErrorTypeProp(jsquote.Double("network")))
-	return block + ";else if (!" + cardPureFnAlias(ctx, purefnids.MatchesCardNetwork) + "(" + vλl + "," + literal + ")) " +
-		networkErr + ";}"
+	block.Text(";else if (!")
+	block.Node(cardPureFnAlias(ctx, purefnids.MatchesCardNetwork))
+	block.Text(args, ") ", networkErr, ";}")
+	return block.Done()
 }
 
 // EmitFormatTransform strips the declared separator characters, ONLY under `transform: {stripSeparators: true}`,

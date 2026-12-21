@@ -7,32 +7,28 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// objectKeysContext holds an object's known-key array (RT children) and its closure variable name.
+// objectKeysContext holds an object's known keys and the hoisted array of the RT ones.
 type objectKeysContext struct {
-	keysName         string   // variable name in closure scope for the RT-children key array
-	rtChildrenNames  []string // sorted unique RT-children property names
-	allChildrenNames []string // sorted unique ALL-children property names
+	keys             *codenode.Node // reference to the hoisted RT-children key array
+	rtChildrenNames  []string       // sorted unique RT-children property names
+	allChildrenNames []string       // sorted unique ALL-children property names
 }
 
-// addObjectPropsToContext registers an object's known-key array in the closure prologue, once per unique RunType.
+// addObjectPropsToContext hoists an object's known-key array, once per unique RunType.
 func addObjectPropsToContext(rt *reflection.RunType, ctx *EmitContext) objectKeysContext {
 	rtNames, allNames := collectObjectChildNames(rt, ctx)
 
 	rtChildrenNames := dedupSortStrings(rtNames)
 	allChildrenNames := dedupSortStrings(allNames)
 
-	// The RunType ID is the hash, so the same canonical object reuses one context-item key across emit calls.
-	keysName := "k_" + rt.ID
-	if !ctx.HasContextItem(keysName) {
-		ctx.SetContextItem(keysName, "const "+keysName+" = "+arrayToJSLiteral(rtChildrenNames))
-	}
-
 	return objectKeysContext{
-		keysName:         keysName,
+		// The RunType ID is the hash, so the same canonical object reuses one array across emit calls.
+		keys:             ctx.hoistOnce("k_"+rt.ID, arrayToJSLiteral(rtChildrenNames)),
 		rtChildrenNames:  rtChildrenNames,
 		allChildrenNames: allChildrenNames,
 	}
@@ -133,17 +129,21 @@ func arrayToJSLiteral(items []string) string {
 // callCheckUnknownPropertiesForHas emits the expression that is `true` when the value has a key outside the known-keys array.
 // returnKeys=true returns the array of unknown keys instead, for the strip / error / undefined emitters.
 // It never guards: every caller already runs under an object guard.
-func callCheckUnknownPropertiesForHas(rt *reflection.RunType, ctx *EmitContext, returnKeys bool) string {
+func callCheckUnknownPropertiesForHas(rt *reflection.RunType, ctx *EmitContext, returnKeys bool) *codenode.Node {
 	keysCtx := addObjectPropsToContext(rt, ctx)
 	if len(keysCtx.rtChildrenNames) == 0 && len(keysCtx.allChildrenNames) == 0 {
-		return ""
+		return nil
 	}
+	fnID, end := purefnids.HasUnknownKeysFromArray, ")"
 	if returnKeys {
-		fnVar := ctx.UsePureFn(purefnids.GetUnknownKeysFromArray)
-		return fnVar + "(" + ctx.Vλl + ", " + keysCtx.keysName + ", " + strconv.Itoa(ctx.MaxUnknownKeys()) + ")"
+		fnID, end = purefnids.GetUnknownKeysFromArray, ", "+strconv.Itoa(ctx.MaxUnknownKeys())+")"
 	}
-	fnVar := ctx.UsePureFn(purefnids.HasUnknownKeysFromArray)
-	return fnVar + "(" + ctx.Vλl + ", " + keysCtx.keysName + ")"
+	var call codenode.Builder
+	call.Node(ctx.UsePureFn(fnID))
+	call.Text("(", ctx.Vλl, ", ")
+	call.Node(keysCtx.keys)
+	call.Text(end)
+	return call.Done()
 }
 
 // countFastPathN returns N and whether `countEnumKeys(v) === N` is sound; it registers nothing in the closure prologue.
@@ -189,15 +189,20 @@ func countFastPathN(rt *reflection.RunType, ctx *EmitContext) (int, bool) {
 
 // emitCountKeys emits `cntEK(v) === N && <plain object>`; false sends the caller to the key names.
 // countEnumKeys picks its counter per engine, both pinned to match (packages/run-types/src/runtypes/pure-fns-utils.ts).
-func emitCountKeys(ctx *EmitContext, v string, n int) string {
-	return ctx.UsePureFn(purefnids.CountEnumKeys) + "(" + v + ") === " + strconv.Itoa(n) + " && " + emitPlainObject(v)
+func emitCountKeys(ctx *EmitContext, v string, n int) *codenode.Node {
+	return codenode.Wrap("", ctx.UsePureFn(purefnids.CountEnumKeys), "("+v+") === "+strconv.Itoa(n)+" && "+emitPlainObject(v))
 }
 
 // emitStrictKeyCount lets a plain object answer from the count alone, as key names cost far more. A class prop can hide
 // from the count, so anything else reads the names in `scan`.
-func emitStrictKeyCount(ctx *EmitContext, v string, keyCount int, scan string) string {
-	return "(" + emitPlainObject(v) + " ? " + ctx.UsePureFn(purefnids.CountEnumKeys) + "(" + v + ") === " + strconv.Itoa(keyCount) +
-		" : " + scan + ")"
+func emitStrictKeyCount(ctx *EmitContext, v string, keyCount int, scan *codenode.Node) *codenode.Node {
+	var count codenode.Builder
+	count.Text("(", emitPlainObject(v), " ? ")
+	count.Node(ctx.UsePureFn(purefnids.CountEnumKeys))
+	count.Text("(", v, ") === ", strconv.Itoa(keyCount), " : ")
+	count.Node(scan)
+	count.Text(")")
+	return count.Done()
 }
 
 // emitPlainObject makes a key count exact: a class prop can hide from it on the prototype.
@@ -213,10 +218,10 @@ func unknownKeysObjectGuard(v string) string {
 	return "typeof " + v + " === 'object' && " + v + " !== null && !Array.isArray(" + v + ")"
 }
 
-// siblingNamedKeysCtxKey names the context item holding the parent object's sibling-named-prop set for `idxSig`.
+// siblingNamedKeysConst names the hoisted set of the parent object's sibling-named props for `idxSig`.
 // Keyed by the index sig's own RunType ID, the only canonical handle it has: parent-relative data must never live on a
 // shared canonical node.
-func siblingNamedKeysCtxKey(idxSig *reflection.RunType) string {
+func siblingNamedKeysConst(idxSig *reflection.RunType) string {
 	return "siblingNamed_" + idxSig.ID
 }
 
@@ -229,11 +234,7 @@ func publishSiblingNamedKeysForIndexSig(rt, idxSig *reflection.RunType, ctx *Emi
 	if len(siblingNames) == 0 {
 		return
 	}
-	ctxKey := siblingNamedKeysCtxKey(idxSig)
-	if ctx.HasContextItem(ctxKey) {
-		return
-	}
-	ctx.SetContextItem(ctxKey, "const "+ctxKey+" = new Set("+arrayToJSLiteral(siblingNames)+")")
+	ctx.hoistOnce(siblingNamedKeysConst(idxSig), "new Set("+arrayToJSLiteral(siblingNames)+")")
 }
 
 // indexSigExemptKeys is the key set an index signature's sweep may SKIP, by default every declared sibling.
@@ -292,24 +293,24 @@ func collectSiblingNamedKeys(rt *reflection.RunType, ctx *EmitContext) []string 
 	return dedupSortStrings(siblingNames)
 }
 
-// siblingNamedSkipCode returns the for-in line that skips a sibling named prop, or "" when the parent published no set.
-func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) string {
+// siblingNamedSkipCode returns the for-in line that skips a sibling named prop, or nil when the parent published no set.
+func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) *codenode.Node {
 	if idxSig == nil {
-		return ""
+		return nil
 	}
-	ctxKey := siblingNamedKeysCtxKey(idxSig)
-	if !ctx.HasContextItem(ctxKey) {
-		return ""
+	siblings := ctx.hoisted(siblingNamedKeysConst(idxSig))
+	if siblings == nil {
+		return nil
 	}
-	return "if (" + ctxKey + ".has(" + prop + ")) continue;"
+	return codenode.Wrap("if (", siblings, ".has("+prop+")) continue;")
 }
 
-// siblingPatternsCtxKey / siblingPatternRegexCtxKey name the closure-prologue items the patternProperties EXEMPTION rides.
-// Keyed by the index signature's canonical id for the same reason siblingNamedKeysCtxKey is.
-func siblingPatternsCtxKey(idxSig *reflection.RunType) string {
+// siblingPatternsConst / siblingPatternRegexConst name the hoisted lines the patternProperties EXEMPTION rides.
+// Keyed by the index signature's canonical id for the same reason siblingNamedKeysConst is.
+func siblingPatternsConst(idxSig *reflection.RunType) string {
 	return "ppSkip_" + idxSig.ID
 }
-func siblingPatternRegexCtxKey(idxSig *reflection.RunType, position int) string {
+func siblingPatternRegexConst(idxSig *reflection.RunType, position int) string {
 	return "rePPSkip_" + idxSig.ID + "_" + strconv.Itoa(position)
 }
 
@@ -333,33 +334,30 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 		return
 	}
 	sources = dedupSortStrings(sources)
-	predicateKey := siblingPatternsCtxKey(idxSig)
-	if ctx.HasContextItem(predicateKey) {
+	predicateName := siblingPatternsConst(idxSig)
+	if ctx.hoisted(predicateName) != nil {
 		return
 	}
-	tests := make([]string, 0, len(sources))
+	tests := codenode.List{Separator: " || "}
 	for position, source := range sources {
-		regexKey := siblingPatternRegexCtxKey(idxSig, position)
-		if !ctx.HasContextItem(regexKey) {
-			ctx.SetContextItem(regexKey, "const "+regexKey+" = new RegExp("+jsquote.Double(source)+")")
-		}
-		tests = append(tests, regexKey+".test(k)")
+		regex := ctx.hoistOnce(siblingPatternRegexConst(idxSig, position), "new RegExp("+jsquote.Double(source)+")")
+		tests.Item("", regex, ".test(k)")
 	}
-	ctx.SetContextItem(predicateKey, "const "+predicateKey+" = (k) => "+strings.Join(tests, " || "))
+	ctx.hoist(predicateName, codenode.Wrap("(k) => ", tests.Done(), ""))
 }
 
 // siblingPatternSkipCode is the patternProperties twin of siblingNamedSkipCode, so a pattern-matched key never faces the
 // additionalProperties value check.
-// Returns "" when the parent emit published no predicate for this index sig.
-func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) string {
+// Returns nil when the parent emit published no predicate for this index sig.
+func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) *codenode.Node {
 	if idxSig == nil {
-		return ""
+		return nil
 	}
-	predicateKey := siblingPatternsCtxKey(idxSig)
-	if !ctx.HasContextItem(predicateKey) {
-		return ""
+	predicate := ctx.hoisted(siblingPatternsConst(idxSig))
+	if predicate == nil {
+		return nil
 	}
-	return "if (" + predicateKey + "(" + prop + ")) continue;"
+	return codenode.Wrap("if (", predicate, "("+prop+")) continue;")
 }
 
 // unknownKeysSupports gates removeUnknownKeys, the same set as pj / validationErrors; atomic kinds emit an empty

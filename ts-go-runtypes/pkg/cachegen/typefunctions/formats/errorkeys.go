@@ -4,29 +4,31 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 )
 
 // ScratchEmitContext discards a throwaway emit's code, hoists and diagnostics; embed it to keep the diagnostics.
 type ScratchEmitContext struct {
-	items    map[string]bool
 	counters map[string]int
 }
 
 // NewScratchEmitContext returns an empty ScratchEmitContext.
 func NewScratchEmitContext() *ScratchEmitContext {
-	return &ScratchEmitContext{items: map[string]bool{}, counters: map[string]int{}}
+	return &ScratchEmitContext{counters: map[string]int{}}
 }
 
 func (*ScratchEmitContext) AddPureFnDependency(string)         {}
-func (*ScratchEmitContext) UsePureFn(id string) string         { return "pf_" + id }
-func (ctx *ScratchEmitContext) HasContextItem(key string) bool { return ctx.items[key] }
-func (ctx *ScratchEmitContext) SetContextItem(key, _ string)   { ctx.items[key] = true }
+func (*ScratchEmitContext) UsePureFn(id string) *codenode.Node { return codenode.Text("pf_" + id) }
 func (*ScratchEmitContext) EmitDiagnostic(string, ...string)   {}
 func (*ScratchEmitContext) JSEngine() jsengine.Engine          { return nil }
 func (*ScratchEmitContext) PatternSampleCount() int            { return 0 }
 func (*ScratchEmitContext) PatternGenFailure(_, _ string) PatternGenFailure {
 	return PatternGenFailure{}
+}
+
+func (ctx *ScratchEmitContext) HoistConst(prefix string, _ *codenode.Node) *codenode.Node {
+	return codenode.Text(ctx.NextLocalVar(prefix))
 }
 
 func (ctx *ScratchEmitContext) NextLocalVar(prefix string) string {

@@ -1,6 +1,9 @@
 package typefunctions
 
-import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
 
 // The union-scoped validator families behind `{checkUnionUnknowns: true}`: on a union arm, once the member's own validator
 // has passed, the value must carry no key that member leaves undeclared; everywhere else the body is plain validate's, byte
@@ -49,11 +52,11 @@ func unionMemberBearsKeys(resolved *reflection.RunType) bool {
 }
 
 // unionMemberKeyAssertion returns the expression asserting the value at ctx.Vλl carries no key this member leaves
-// undeclared, "" for a member taking no assertion: an index-signature one declares every key matching its pattern.
+// undeclared, nil for a member taking no assertion: an index-signature one declares every key matching its pattern.
 // Callers must already have established that the union qualifies.
-func unionMemberKeyAssertion(resolved *reflection.RunType, ctx *EmitContext) string {
+func unionMemberKeyAssertion(resolved *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if !unionMemberTakesKeyAssertion(resolved, ctx) {
-		return ""
+		return nil
 	}
 	return strictObjectKeyAssertion(resolved, ctx)
 }

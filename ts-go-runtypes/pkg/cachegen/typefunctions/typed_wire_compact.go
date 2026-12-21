@@ -74,7 +74,7 @@ func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v
 		if !ok {
 			return wireRead{}, false
 		}
-		body.nodes.Node(read.prologue)
+		body.node(read.prologue)
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, read.value, ctx), "", CodeE))
 	}
 	body.text("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {")

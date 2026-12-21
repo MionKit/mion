@@ -1,6 +1,9 @@
 package typefunctions
 
-import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
 
 // The FUSED validator families behind `{checkUnknowns: true}`: one function, one walk, "valid AND no undeclared keys".
 // Each is a plain emitter with `keyCheckAll` (families.go); the key check is spliced only into emitObjectValidate /
@@ -49,11 +52,16 @@ func nodeTakesUnknownKeyCheck(rt *reflection.RunType, ctx *EmitContext, callSigC
 // It must go LAST in the object's `&&` chain, after the property checks. Then every declared prop is known present, so
 // the O(1) key count holds at any depth (else `{a,b,x}` passes for `{a,b,c}`), and the leading object guard
 // (or a union arm's) already ran. emitParentUnknownKeyErrors gates its key report on the same count.
-func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) string {
-	// Non-empty by now, since emitsUnknownKeyCheck already rejected the shapes whose scan returns "".
-	scan := "!(" + callCheckUnknownPropertiesForHas(rt, ctx, false) + ")"
+func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	scan := noUnknownKeyScan(rt, ctx)
 	if n, ok := countFastPathN(rt, ctx); ok {
 		return emitStrictKeyCount(ctx, ctx.Vλl, n, scan)
 	}
 	return scan
+}
+
+// noUnknownKeyScan reads every key name; there is always one to compare with, since emitsUnknownKeyCheck rejects a
+// shape that declares none.
+func noUnknownKeyScan(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	return codenode.Wrap("!(", callCheckUnknownPropertiesForHas(rt, ctx, false), ")")
 }
