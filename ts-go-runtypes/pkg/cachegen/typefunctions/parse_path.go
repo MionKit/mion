@@ -38,9 +38,9 @@ func wrapDepCallPath(ctx *EmitContext, call string, expression bool) RTCode {
 	errVar := ctx.NextLocalVar("de")
 	catch := "catch(" + errVar + "){throw utl.atPath(" + errVar + "," + pathPlaceholder(ctx.Vλl) + ");}"
 	if expression {
-		return RTCode{Code: "try{return " + call + ";}" + catch, Type: CodeRB}
+		return ctx.walker.textCode("try{return "+call+";}"+catch, CodeRB)
 	}
-	return RTCode{Code: "try{" + call + ";}" + catch, Type: CodeS}
+	return ctx.walker.textCode("try{"+call+";}"+catch, CodeS)
 }
 
 // resolveParsePaths also returns the identifiers its path expressions read: a hoisted ctx fn may lack them in scope.
