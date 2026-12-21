@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -14,6 +15,9 @@ created: 2026-12-20
 literals. It also gives node forms to shared clone helpers that the prepare clone family (3c1) and, through the
 child primitive, JSON compact (3d) and the typed-wire walks (3e3, and 3c2's typed restore walk) keep calling in
 their string forms.
+
+Final: `complex`, as planned. One emitter converted, six shared helpers given node forms, two test rows and the
+lost-frame check extended.
 
 ## Status
 
@@ -260,6 +264,25 @@ if elem.Src() == elemVar { return RTCode{Node: textNode(v + ".slice()"), Type: C
 return wrapped(v+".map(function("+elemVar+"){return ", elem, "})", CodeE)
 ```
 
+### As built
+
+- Names: the child primitive is `safeChildCode`; the code fields are `safePropEmit.code` and `indexArm.value`; the
+  node forms are `writeGuardedArmCode`, `writeRequiredPropLiteralEntriesCode`, `writePropAssignmentsCode`,
+  `buildSafeObjectCloneCode`, `asTypeOfCode` and `classDeserializeCode`; the element primitive is `elementCode`.
+- New small helpers: `textExpr` (codenode.go, an expression mion wrote whole) and `textCodeProps` (fills the code
+  fields from `expr` for the string forms). The keyed-write-order `as any` is a suffix on the prop's code
+  (`withEnd`). `writeIndexWalkOpen` is unchanged: the node path writes it into a local `strings.Builder`, then
+  passes that text to the code builder.
+- `emitObject` never returns an expression: an object copy is always a return block, so in an expression slot it is
+  hoisted as text. The arms that build blocks (object, index object, class, union, Map, Set) therefore reach a
+  checked tree only as a function's root.
+- The three families joined the lost-frame check (`lostFrameFamilies`). Because a ctx fn body is hoisted as text, the
+  check now skips any walk that hoisted one (`localVarCounters["ctxFn"] > 0`); every family's other walks stay
+  checked.
+- Break test: pasting the array arm's child as text, and gluing it through a print function that does not list it,
+  both fail the lost-frame check. The printed-by check does not see the second one: the compare printed the child
+  first.
+
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. **Shared clone helpers.**
@@ -325,6 +348,13 @@ The seams:
   - Variants: typed and plain emit mode, and the default and scriptc profiles. Under scriptc, include a registered
     class with and without `serialize` (the `des(…)` wrap).
   - Each shape asserts a minimum depth.
+
+  As built (`safe_clone_code_test.go`, `codenode_lifetime_test.go`): the refusing family has its own row, whose root
+  holds no method member (refusing it would make the root throw). Each block arm (index object, both classes, union,
+  Map, Set) is also a root of its own, since in an expression slot it is hoisted as text. The objects are arrays of
+  arrays of objects for depth; the minimum depth is 4, the deepest a tree goes when every object copy hoists. A
+  second class, `accCopy`, is registered with no `serialize`. A variant's wanted texts are now checked across all of
+  its roots, not the `root` alone.
 - Every existing `typefunctions` and resolver Go test passes. The JS suites pass on a bootstrapped host
   (`pnpm test`, cloning suites included): output is unchanged, so no assertion moves.
 - **The comparison tool:** zero bytes changed vs the base, every emit mode (`code`, `functions`, `both`, `ts`), the
