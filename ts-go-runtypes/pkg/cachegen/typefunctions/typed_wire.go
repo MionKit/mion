@@ -10,14 +10,13 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// wireRead is a typed wire child's read: prologue runs first (nil: no statements), then value, an expression.
-// value is text mion wrote, or a dependency child's call node: that node is the walker's frame result.
+// wireRead: prologue statements (nil: none) run before value, an expression.
+// value is text mion wrote, or a dependency child's call node: the walker's frame result.
 type wireRead struct {
 	prologue *codenode.Node
 	value    RTCode
 }
 
-// writeRead lists read's prologue, then before, the value cast to ref's brand, then after.
 func (builder *codeBuilder) writeRead(read wireRead, before string, ref *reflection.RunType, after string, ctx *EmitContext) {
 	builder.nodes.Node(read.prologue)
 	builder.text(before)
@@ -25,12 +24,11 @@ func (builder *codeBuilder) writeRead(read wireRead, before string, ref *reflect
 	builder.text(after)
 }
 
-// checkedRead is a read whose prologue is text written here.
 func checkedRead(check, value string) (wireRead, bool) {
 	return wireRead{prologue: textNode(check), value: textExpr(value)}, true
 }
 
-// leafRead lists a parse.go leaf check as the prologue; v passes through unchanged.
+// leafRead takes a parse.go leaf check as the prologue.
 func leafRead(check RTCode, v string) (wireRead, bool) {
 	if check.Type == CodeNS {
 		return wireRead{}, false
