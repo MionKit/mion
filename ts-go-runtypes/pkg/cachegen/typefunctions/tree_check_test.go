@@ -41,7 +41,8 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 }
 
 // Validate stays out: its phase A text reads drop frame results on purpose (the tuple rest strip, the propertyNames check).
-var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"}
+var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
+	"classSerializerReg", "jsonSchema"}
 
 // poppedFrames, by function key: the tree check deletes an entry, so no record outlives the print.
 var poppedFrames = map[string]*poppedFrameRecord{}

@@ -541,7 +541,7 @@ func TestNoopType_RemoveUnknownKeys(t *testing.T) {
 type lyingNoopEmitter struct{ FormatTransformEmitter }
 
 func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
-	return RTCode{Code: "v.x = 1", Type: CodeS}
+	return RTCode{Node: textNode("v.x = 1"), Type: CodeS}
 }
 func (lyingNoopEmitter) Finalize(code string) (string, bool) {
 	if code == "" || code == "return v" {

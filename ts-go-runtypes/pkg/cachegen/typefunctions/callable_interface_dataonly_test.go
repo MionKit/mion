@@ -134,7 +134,7 @@ func TestNonDataValueSites_FormatSkipsCallableProperty(t *testing.T) {
 	if !isNoopForFormatTransform(types["objCal"], ctx) {
 		t.Error("formatTransform must skip a callable-interface property like a function one, not format its members")
 	}
-	if code := emitPropertyFormat(types["pCal"], ctx, "v"); code.Code != "" || code.Type != CodeS {
+	if code := emitPropertyFormat(types["pCal"], ctx, "v"); !code.IsEmpty() || code.Type != CodeS {
 		t.Errorf("emitPropertyFormat on a callable-interface property = %+v, want an empty CodeS", code)
 	}
 }
