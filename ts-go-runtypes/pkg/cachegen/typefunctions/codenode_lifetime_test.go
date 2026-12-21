@@ -15,12 +15,12 @@ type lifetimeVariant struct {
 	options        []string
 	rejectCircular bool
 	fixedTuples    bool
-	// registersAcc registers class `Acc` under `acc` with a serializer.
+	// registersAcc registers class `Acc` under `acc` with a serializer, and `AccCopy` under `accCopy` without one.
 	registersAcc bool
 	// ts renders the graph as typed `.ts` without scriptc; the walker shape always compiles typed.
 	ts      bool
 	scriptc bool
-	// wants are texts the compiled `root` must hold, proving the path ran.
+	// wants are texts the compiled roots must hold between them, proving the path ran.
 	wants []string
 }
 
@@ -28,7 +28,7 @@ func lifetimeRegistrations(registersAcc bool) map[string]ClassRegistration {
 	if !registersAcc {
 		return nil
 	}
-	return map[string]ClassRegistration{"acc": {HasSerialize: true}}
+	return map[string]ClassRegistration{"acc": {HasSerialize: true}, "accCopy": {}}
 }
 
 // lifetimeRow is one node family: the variants its walk reads while it builds nodes, and a dump holding `root`, which
@@ -112,6 +112,23 @@ var lifetimeRows = []lifetimeRow{
 		walkerDepth: 8,
 		graphDepth:  8,
 	},
+	{
+		familyKeys:  []string{"removeUnknownKeys", "removeUnknownKeysShared"},
+		variants:    unknownKeysVariants,
+		dump:        func() protocol.Dump { return unknownKeysDump(true) },
+		rootIDs:     unknownKeysRootIDs,
+		walkerDepth: 4,
+		graphDepth:  4,
+	},
+	// Refusing a shared value throws, so its root holds no method member.
+	{
+		familyKeys:  []string{"removeUnknownKeysRefuse"},
+		variants:    unknownKeysVariants,
+		dump:        func() protocol.Dump { return unknownKeysDump(false) },
+		rootIDs:     unknownKeysRootIDs,
+		walkerDepth: 4,
+		graphDepth:  4,
+	},
 	// One text node each: the root itself is seen freed.
 	{
 		familyKeys: []string{"classSerializerReg", "jsonSchema"},
@@ -119,6 +136,91 @@ var lifetimeRows = []lifetimeRow{
 		dump:       classCardDump,
 		rootIDs:    []string{"root"},
 	},
+}
+
+// A block arm in an expression slot is hoisted as text, so each block arm is also a root of its own. An object copy is
+// always a block, so no tree runs deeper than 4.
+var unknownKeysRootIDs = []string{"root", "partial", "rec", "acc", "accCopy", "uni", "map", "set"}
+
+var unknownKeysVariants = []lifetimeVariant{
+	{name: "plain", wants: []string{"Object.create(Object.getPrototypeOf(v))", "for (const s0 of Object.getOwnPropertySymbols(v))"}},
+	{name: "ts", ts: true},
+	{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"__rtcs_acc.des(__rtcs_acc.ser(v))", "__rtcs_accCopy.des(ctxFn"}},
+}
+
+// unknownKeysDump is `root`, one object holding every unknown keys arm that glues a child, and `partial`, an object
+// whose last member is an object-bearing union, so its walk stops after its siblings built their nodes.
+func unknownKeysDump(withMethod bool) protocol.Dump {
+	position0, position1, position2 := 0, 1, 2
+	object := func(id string, members ...string) *reflection.RunType {
+		node := &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral}
+		for _, member := range members {
+			node.Children = append(node.Children, makeRef(member))
+		}
+		return node
+	}
+	tupleMember := func(id string, position *int, child string, optional bool, flags ...string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindTupleMember, Position: position, Optional: optional, Flags: flags,
+			Child: makeRef(child)}
+	}
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "sym", Kind: reflection.KindSymbol},
+		{ID: "nev", Kind: reflection.KindNever},
+		{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		lifetimeProperty("pNum", "n", "num", false),
+		lifetimeProperty("pDate", "date", "dat", true),
+		// A non-enumerable member is read only once the enumerability guard passes.
+		{ID: "pHidden", Kind: reflection.KindPropertySignature, Name: "hidden", IsSafeName: true, NonEnumerable: true,
+			Child: makeRef("dat")},
+		lifetimeProperty("pNamed", "named", "dat", false),
+		object("inner", "pNum", "pNamed"),
+		{ID: "innerArr", Kind: reflection.KindArray, Child: makeRef("inner")},
+		{ID: "idx", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("inner")},
+		{ID: "symIdx", Kind: reflection.KindIndexSignature, Index: makeRef("sym"), Child: makeRef("dat")},
+		{ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pNamed"), makeRef("idx"), makeRef("symIdx")}},
+		{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc", Children: []*reflection.RunType{makeRef("pDate"), makeRef("pNum")}},
+		{ID: "accCopy", Kind: reflection.KindClass, TypeName: "AccCopy", Children: []*reflection.RunType{makeRef("pDate"), makeRef("pNum")}},
+		{ID: "arr", Kind: reflection.KindArray, Child: makeRef("innerArr")},
+		tupleMember("tm0", &position0, "inner", false),
+		tupleMember("tmOpt", &position1, "dat", true),
+		tupleMember("tmRest", &position2, "inner", false, "rest"),
+		{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmOpt"), makeRef("tmRest")}},
+		tupleMember("tmNever", &position1, "nev", false),
+		{ID: "tupNever", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmNever")}},
+		{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("dat"), makeRef("str")}},
+		{ID: "mk", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Name: "key", Position: &position0, Child: makeRef("str")},
+		{ID: "mv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("inner")},
+		{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map", Arguments: []*reflection.RunType{makeRef("mk"), makeRef("mv")}},
+		{ID: "si", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("inner")},
+		{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("si")}},
+		{ID: "treeArr", Kind: reflection.KindArray, Child: makeRef("tree")},
+		lifetimeProperty("pKids", "kids", "treeArr", true),
+		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pNum"),
+			makeRef("pKids")}},
+		{ID: "objUnion", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("inner")}},
+		lifetimeProperty("pObj", "obj", "inner", false),
+		lifetimeProperty("pRec", "rec", "rec", false),
+		lifetimeProperty("pAcc", "acc", "acc", false),
+		lifetimeProperty("pAccCopy", "accCopy", "accCopy", true),
+		lifetimeProperty("pArr", "arr", "arr", false),
+		lifetimeProperty("pTup", "tup", "tup", false),
+		lifetimeProperty("pTupNever", "tupNever", "tupNever", false),
+		lifetimeProperty("pUni", "uni", "uni", true),
+		lifetimeProperty("pMap", "map", "map", false),
+		lifetimeProperty("pSet", "set", "set", false),
+		lifetimeProperty("pTree", "tree", "tree", false),
+		lifetimeProperty("pObjUnion", "objUnion", "objUnion", false),
+		object("partial", "pObj", "pArr", "pObjUnion"),
+	}
+	root := object("root", "pDate", "pHidden", "pObj", "pRec", "pAcc", "pAccCopy", "pArr", "pTup", "pTupNever", "pUni", "pMap", "pSet", "pTree")
+	if withMethod {
+		// A method member is shared, never copied.
+		nodes = append(nodes, &reflection.RunType{ID: "mRun", Kind: reflection.KindMethodSignature, Name: "run", IsSafeName: true})
+		root.Children = append(root.Children, makeRef("mRun"))
+	}
+	return protocol.Dump{RunTypes: append(nodes, root)}
 }
 
 func classCardDump() protocol.Dump {
@@ -299,6 +401,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 			var walkers []*Walker
 			for _, variant := range row.variants {
 				for _, familyKey := range row.familyKeys {
+					var compiled strings.Builder
 					for _, id := range row.rootIDs {
 						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
 						walker.RefTable = refTable
@@ -322,12 +425,13 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						if unsupported != (id == "partial") {
 							t.Fatalf("%s: unsupported = %v", walker.FnName, unsupported)
 						}
-						for _, want := range variant.wants {
-							if id == "root" && !strings.Contains(code, want) {
-								t.Fatalf("%s: want %q in:\n%s", walker.FnName, want, code)
-							}
-						}
+						compiled.WriteString(code + "\n")
 						walkers = append(walkers, walker)
+					}
+					for _, want := range variant.wants {
+						if !strings.Contains(compiled.String(), want) {
+							t.Fatalf("%s_%s: want %q in:\n%s", familyKey, variant.name, want, compiled.String())
+						}
 					}
 				}
 			}
