@@ -229,28 +229,36 @@ function printDifferences(differences) {
   if (differences.length > SHOWN) console.log(`  … ${differences.length - SHOWN} more`);
 }
 
+const OPTIONS = {
+  base: {type: 'string', default: DEFAULT_BASE},
+  quick: {type: 'boolean', default: false},
+  variant: {type: 'string', multiple: true, default: []},
+  'no-warm': {type: 'boolean', default: false},
+  jobs: {type: 'string'},
+  'self-check': {type: 'boolean', default: false},
+  keep: {type: 'boolean', default: false},
+  list: {type: 'boolean', default: false},
+};
+
+// A user mistake, not a tool bug: one line, no stack, still exit 2.
+const usageError = (message) =>
+  new CliError(`output-compare: ${message}. Flags: ${Object.entries(OPTIONS).map(([name, option]) => `--${name}${option.type === 'string' ? ` <${name}>` : ''}`).join(', ')}`, 2);
+
 async function main(argv) {
-  const {values} = parseArgs({
-    args: argv,
-    options: {
-      base: {type: 'string', default: DEFAULT_BASE},
-      quick: {type: 'boolean', default: false},
-      variant: {type: 'string', multiple: true, default: []},
-      'no-warm': {type: 'boolean', default: false},
-      jobs: {type: 'string'},
-      'self-check': {type: 'boolean', default: false},
-      keep: {type: 'boolean', default: false},
-      list: {type: 'boolean', default: false},
-    },
-  });
+  let values;
+  try {
+    ({values} = parseArgs({args: argv, options: OPTIONS}));
+  } catch (err) {
+    throw usageError(err.message);
+  }
   if (values.list) return listMatrix();
   const jobs = values.jobs === undefined ? undefined : Number(values.jobs);
-  if (jobs !== undefined && !(Number.isInteger(jobs) && jobs > 0)) throw new ToolError(`--jobs needs a positive whole number, got ${values.jobs}`);
+  if (jobs !== undefined && !(Number.isInteger(jobs) && jobs > 0)) throw usageError(`--jobs needs a positive whole number, got ${values.jobs}`);
   let rows;
   try {
     rows = selectRows(MATRIX, {quick: values.quick, variants: values.variant});
   } catch (err) {
-    throw new ToolError(err.message);
+    throw usageError(err.message);
   }
   const warm = !values['no-warm'] && !values.quick;
   const selfCheck = values['self-check'];
