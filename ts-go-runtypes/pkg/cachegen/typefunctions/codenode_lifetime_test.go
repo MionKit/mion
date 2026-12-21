@@ -878,71 +878,20 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 	}
 }
 
-// restoreCloneShapes: a restore child pasted as text, not nodes, fails the depth, frame or glued-node check.
-// `acc` takes the typed loose fallback; `disc` reads typed union arms only under scriptc.
-var restoreCloneShapes = []struct {
-	id             string
+// jsonCloneShapes: a clone or compact child pasted as text, not nodes, fails the depth, frame or glued-node check.
+// `acc` takes the typed loose fallback; `disc` reads typed union arms only under scriptc. `map` and `objSet` take the
+// compact entry loop. `classUnion` holds the flat union encode prologue the clone, compact and mutate encoders share.
+var jsonCloneShapes = []struct {
+	id, familyKey  string
 	typed, scriptc bool
 	minDepth       int
 }{
-	{id: "deepArr", minDepth: 9},
-	{id: "root", minDepth: 13},
-	{id: "acc", typed: true, minDepth: 8},
-	{id: "disc", typed: true, scriptc: true, minDepth: 5},
-}
-
-func TestRestoreCloneNodes_ListTheirChildren(t *testing.T) {
-	// A scriptc class with its own serializer drops its structural body on purpose; no shape here holds one.
-	savedLostFrameFamilies := lostFrameFamilies
-	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "restoreFromJsonClone")
-	savedTreeHook := compiledTreeHook
-	var unlisted []string
-	compiledTreeHook = func(fnKey string, root *codenode.Node) {
-		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
-		savedTreeHook(fnKey, root)
-	}
-	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
-	refTable := map[string]*reflection.RunType{}
-	for _, node := range restoreCloneDump().RunTypes {
-		refTable[node.ID] = node
-	}
-	for _, shape := range restoreCloneShapes {
-		name := shape.id
-		if shape.typed {
-			name += "_typed"
-		}
-		t.Run(name, func(t *testing.T) {
-			unlisted = nil
-			watch := startLifetimeWatch(t)
-			walker := NewWalker(refTable[shape.id], "restoreFromJsonClone_"+name, FamilyByKey("restoreFromJsonClone").Emitter)
-			walker.RefTable = refTable
-			walker.inlineCtx.InlineAllInternal = true
-			walker.Typed = true
-			if shape.typed {
-				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-			}
-			if shape.scriptc {
-				walker.Profile = scriptcProfile()
-			}
-			if _, _, unsupported := walker.Compile(); unsupported {
-				t.Fatalf("%s: unsupported", walker.FnName)
-			}
-			for _, glued := range unlisted {
-				t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
-			}
-			watch.expectFreed(t, shape.minDepth)
-			runtime.KeepAlive(walker)
-		})
-	}
-}
-
-// compactShapes: a compact child pasted as text, not nodes, fails the depth, frame or glued-node check.
-// `map` and `objSet` take the entry loop; `typed` is the typed input rebuild. The clone encoder shares the union arm.
-var compactShapes = []struct {
-	id, familyKey string
-	typed         bool
-	minDepth      int
-}{
+	{id: "deepArr", familyKey: "restoreFromJsonClone", minDepth: 9},
+	{id: "root", familyKey: "restoreFromJsonClone", minDepth: 13},
+	{id: "acc", familyKey: "restoreFromJsonClone", typed: true, minDepth: 8},
+	{id: "disc", familyKey: "restoreFromJsonClone", typed: true, scriptc: true, minDepth: 5},
+	{id: "classUnion", familyKey: "prepareForJsonClone", minDepth: 5},
+	{id: "classUnion", familyKey: "prepareForJsonMutate", minDepth: 8},
 	{id: "root", familyKey: "compactForJson", minDepth: 5},
 	{id: "deepArr", familyKey: "compactForJson", minDepth: 4},
 	{id: "tup", familyKey: "compactForJson", minDepth: 5},
@@ -951,7 +900,6 @@ var compactShapes = []struct {
 	{id: "disc", familyKey: "compactForJson", minDepth: 6},
 	{id: "rec", familyKey: "compactForJson", minDepth: 2},
 	{id: "classUnion", familyKey: "compactForJson", minDepth: 5},
-	{id: "classUnion", familyKey: "prepareForJsonClone", minDepth: 5},
 	{id: "root", familyKey: "compactFromJson", minDepth: 13},
 	{id: "root", familyKey: "compactFromJson", typed: true, minDepth: 3},
 	{id: "deepArr", familyKey: "compactFromJson", minDepth: 9},
@@ -962,10 +910,12 @@ var compactShapes = []struct {
 	{id: "rec", familyKey: "compactFromJson", minDepth: 8},
 }
 
-func TestCompactNodes_ListTheirChildren(t *testing.T) {
-	// A scriptc class with its own serializer drops its structural body on purpose; no shape here runs scriptc.
+func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
+	// A scriptc class with its own serializer drops its structural body on purpose; no shape here holds one.
+	// Mutate stays out of the lost-frame check: its trims join a child as finished text.
 	savedLostFrameFamilies := lostFrameFamilies
-	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "compactForJson", "compactFromJson", "prepareForJsonClone")
+	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "restoreFromJsonClone", "prepareForJsonClone",
+		"compactForJson", "compactFromJson")
 	savedTreeHook := compiledTreeHook
 	var unlisted []string
 	compiledTreeHook = func(fnKey string, root *codenode.Node) {
@@ -977,7 +927,7 @@ func TestCompactNodes_ListTheirChildren(t *testing.T) {
 	for _, node := range restoreCloneDump().RunTypes {
 		refTable[node.ID] = node
 	}
-	for _, shape := range compactShapes {
+	for _, shape := range jsonCloneShapes {
 		name := shape.familyKey + "_" + shape.id
 		if shape.typed {
 			name += "_typed"
@@ -991,6 +941,9 @@ func TestCompactNodes_ListTheirChildren(t *testing.T) {
 			walker.Typed = true
 			if shape.typed {
 				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+			}
+			if shape.scriptc {
+				walker.Profile = scriptcProfile()
 			}
 			if _, _, unsupported := walker.Compile(); unsupported {
 				t.Fatalf("%s: unsupported", walker.FnName)
