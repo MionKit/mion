@@ -959,11 +959,8 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 			}
 			validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
 			ctx.registerRTLookup(validateHash)
-			var check codeBuilder
-			check.text("const ", instVar, " = ")
-			check.code(classDeserializeExpr(rt, textExpr(v)))
-			check.text(";if (!(", validateHash, "?.fn(", instVar, ") ?? true)) ", throwInvalidAt("object", v))
-			return wireRead{prologue: check.done(CodeS).Node, value: textExpr(instVar)}, true
+			check := wrapped("const "+instVar+" = ", classDeserializeExpr(rt, textExpr(v)), ";if (!("+validateHash+"?.fn("+instVar+") ?? true)) "+throwInvalidAt("object", v), CodeS)
+			return wireRead{prologue: check.Node, value: textExpr(instVar)}, true
 		}
 		if registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallbackCode(v, ctx, func(tmp string) RTCode {
