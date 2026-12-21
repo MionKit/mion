@@ -20,7 +20,7 @@ split it (3c1, 3c2).
 
 Part 7d2 of the `feature-generated-code-ast` umbrella, phase C: the restore half of the umbrella's 7d.
 
-- Waits for part 6, 7a (typed `castTS`, `asTypeOf`, `typedTargetAnn`, `classRebuild`, `untypedKindsGuard`, index key
+- Waits for part 6, 7a (typed `castTS`, `asTypeOfCode`, `typedTargetAnn`, `classRebuild`, `untypedKindsGuard`, index key
   helpers) and 7d1 (typed `rawKeyCopy` and the walk's wire type ref, whose typed-wire call sites switch here).
 - Order: 7a → 7h → 7d1 → 7d2 → 7f, then 8a → 8b. 7h may run beside it (no shared source file).
 - Must not run beside part 6, 7a, 7d1, 7f (parse and compact call the same typed-wire builders), 8a, 8b.
@@ -75,7 +75,7 @@ for 7f): about 11 spans and 2 stored local types:
 | loose fallback | 1 | `: any` on the fallback local |
 | tuple build / optional slot / rest | 3 | `: any`, `: T_x \| undefined`, `: T_x[]` |
 
-Already typed by 7a, call sites switch here where the restore walk calls them: `asTypeOf`, `castTS`,
+Already typed by 7a, call sites switch here where the restore walk calls them: `asTypeOfCode`, `castTS`,
 `typedTargetAnn`; by 7d1: `rawKeyCopy` (typed restore index loop), the wire type ref.
 
 Body-level `any`s (the deleted scratch measurement described in part 7a's Context): `: any` on restore object locals

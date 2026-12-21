@@ -175,7 +175,8 @@ Throwaway probe (deleted) on main at eff0b4c: an rjs walker over `{d: Date}`, al
   exit print is the C2 shape for them; a rename would touch nothing but add names part 4 deletes again.
 - **Editing cjr's call sites now** (to skip the exit prints or the restore-into-a-local wrapper): 3d's work.
 - **The value of a typed slot as text.** 3e3 made `wireRead.value` an `RTCode`: a dependency's context function call
-  is a walker frame, so its text would lose it. Restore values hold no child: `textExpr` in the same field.
+  is a walker frame, so its text would lose it. Restore values from `safeChildCode` keep its node, as the shared
+  index loop already does; `textExpr` only for text mion writes (accessor, `undefined`).
 - **Keeping the typed walk on text inside a node-mode walker** (reads only): the typed union arms and the loose
   fallback would paste children's text, the flat tree the umbrella forbids, and 3d would inherit it.
 
