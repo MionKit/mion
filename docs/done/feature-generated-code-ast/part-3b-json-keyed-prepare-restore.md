@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -129,11 +130,13 @@ Date, with no error.
   Solution (the coordinator's exception for this part, 2026-12-20): every shared entry point that returns `RTCode`
   and that a text-mode sibling calls directly prints its node at exit when the calling walker is in text mode, and
   returns `RTCode{Code: <printed>, Type}`, the same string as today. In a node-mode walker it returns the node.
-  - One small helper does this at each such exit: "the form for this walker", a no-op in node mode.
+  - One small helper does this at each such exit: "the form for this walker" (`codeForWalker`, `codenode.go`), a
+    no-op in node mode.
   - Exits: `RestoreFromJsonEmitter.EmitVisitor` (rjs calls the same method the rj walker calls, so the form cannot be
-    chosen by name), `emitPropertyRestoreFromJson`, `emitIndexSignatureRestoreFromJson`,
+    chosen by name; its switch moved to `restoreFromJsonVisitor`, which the exit prints), `emitPropertyRestoreFromJson`, `emitIndexSignatureRestoreFromJson`,
     `emitTupleMemberRestoreFromJson`, `emitLiteralRestoreFromJson`, `emitUnionRestore`,
-    `wrapRestoreWithClassSerializer`. All return `RTCode` today.
+    `wrapRestoreWithClassSerializer`. All return `RTCode` today. Each has a node form named `…Code`
+    (`propertyRestoreFromJsonCode`, `unionRestoreCode`, `classRestoreCode`, …) that 3b's code calls.
   - Inside 3b's own code, calls use the node forms, so only the outer exit prints. Every builder inside is the plain
     node-mode builder: no mode-following builder.
   - Helpers whose signature changes get the usual printing wrapper by name (next blocker).
@@ -155,10 +158,13 @@ Date, with no error.
     and calls the node form. rj's own path calls the node form with a node arm (`emitMergedPropsInPlace`).
   - No call site in `json_restore_clone.go`, `json_compact_restore.go`, `typed_wire*.go` or `parse.go` changes.
 - **A node leaking into a text-mode walker fails silently** (Context, tiny example). Solution: a test-only check.
-  It is a package hook, nil in production, set in the `typefunctions` `TestMain` next to the tree check. The walker
-  calls it in text mode on every result `compileNode` returns, and it fails on a result holding a node. Every rjs,
-  cjr, parse and typed-restore test in the package then guards the exits above. Seen failing on purpose: drop the
-  print at one exit, watch an rjs or cjr test fail, restore it. Part 4 deletes it with text mode.
+  It is a package hook (`textModeResultHook`), nil in production, set in the `typefunctions` `TestMain` next to the
+  tree check. The walker calls it in text mode on every result `compileNode` returns, and it fails on a result
+  holding a node. Every rjs, cjr, parse and typed-restore test in the package then guards the exits above. Seen
+  failing on purpose: with `emitUnionRestore`'s print dropped, an rjs index signature test fails (`leak check: …: a
+  node reached a text-mode walker`). Part 4 deletes it with text mode.
+  - It only sees a node that passes through a text-mode frame. Dropping `emitPropertyRestoreFromJson`'s print
+    fails no test: cjr's object walk compiles its members itself, so no package test reaches cjr's property arm.
   - The opposite risk is a converted walk handing a node child to a reader still on `.Code`, which reads `""`. It
     cannot be detected at runtime. The audit (Design, "Readers") plus the comparison tool cover it.
 - **The dependency path wrapper.** `wrapDepCallPath` returns a text `RTCode` in every mode. Part 2 left it to "the
@@ -184,7 +190,8 @@ Date, with no error.
   `dec` after every member's `CompileChild`, then `strings.Replace`s the first `%s`. That `%s` is always in the arm's
   own prefix (`if (%s === N) {` or `if (-1 === %s) {`), never in child text.
   - Solution: keep each arm as (index or object marker, child). Allocate `dec` at the same point as today, then glue
-    the arms with the name. Same local name order, same bytes, and no replace over text that holds a child.
+    the arms with the name. Same local name order, same bytes, and no replace over text that holds a child. Shipped as
+    `pairedUnionRestoreCode`; `emitPairedUnionRestore` is gone.
   - Rejected: a replace on the printed node, which would rewrite a child's text.
   - `emitMergedPropRestore`'s lazy `sub` name is allocated right after the first candidate compiles, before any arm
     is glued. Keep that order.
@@ -224,7 +231,8 @@ docs page.
 - **"The form for this walker"** (Blockers): one small helper that prints a node result when the calling walker is
   in text mode. It sits at the exits listed in Blockers, and nowhere inside 3b's own calls.
 - **Statement join and trim**: 3a's node forms in `codenode.go` (statement join, end the last statement, child plus
-  full stop) and the trim step this part adds beside them. Their bytes equal `joinStatements` / `endStatement` / `addFullStop` /
+  full stop) and the trim step this part adds beside them (`trimmedCode`), plus `joinedCodes` (`strings.Join` over
+  code results, for the union encode's clauses). Their bytes equal `joinStatements` / `endStatement` / `addFullStop` /
   `strings.TrimSpace` on today's strings. Part 5a replaces the decisions with node fields.
 - **pj** returns nodes from every arm and helper that embeds a child:
   - object (`emitObjectJsonPrepare`: accessor copy then children) and the shared object walk;
@@ -316,10 +324,12 @@ On merge: tick 3b `done (#PR)` in the umbrella. This todo moves to `docs/done/fe
     wrapper is reached).
   - Variants: fixedTuples off and on; the default profile and a scriptc profile with a class registration (static
     class handlers); typed (emit mode `ts`) for the `tsAnn` spans.
-  - An unsupported `partial`: an object whose last member is a tuple with a function slot. Tuple slots are
-    positional, so both families latch CodeNS there instead of dropping it (the tuple member arms' comments).
-    Siblings build nodes before the latch. Re-check that both walks report unsupported.
-  - A minimum depth per shape, as part 2.
+  - An unsupported `partial`: a tuple `[object, Map, function]`. Tuple slots are positional, so both families latch
+    CodeNS at the function instead of dropping it; the slots before it build nodes first. A keyed object would not
+    do: it strips a function or symbol member (`delete v.x`) and stays supported.
+  - Variants as rows: `plain` (wants the accessor copy, the `dec0` pair local and the registry lookup), `fixedTuples`,
+    `ts` (the graph renders as `.ts`; the walker shape always compiles typed), `scriptc` with a registration.
+  - A minimum depth per shape, as part 2: 7 for pj, 8 for rj, in both shapes.
 - Every existing `typefunctions` and resolver Go test passes. The JS suites pass with `pnpm test` on a bootstrapped
   host. Output is unchanged, so no assertion moves.
 - **Comparison tool**: zero bytes changed versus the base, every row of the matrix (all emit modes, scriptc,
