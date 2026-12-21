@@ -535,27 +535,18 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 	if len(parts) == 0 {
 		return asTypeOfCode(rt, textExpr(v+".slice()"), ctx)
 	}
-	var literal codeBuilder
-	literal.text("[")
-	for i, part := range parts {
-		if i > 0 {
-			literal.text(",")
-		}
-		literal.code(part)
-	}
-	literal.text("]")
+	literal := wrapped("[", joinedCodes(parts, ","), "]", CodeE)
 	if hasOptional {
 		// The literal always has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
-		literal.text(".slice(0, " + v + ".length)")
-		return asTypeOfCode(rt, literal.done(CodeE), ctx)
+		return asTypeOfCode(rt, withEnd(literal, ".slice(0, "+v+".length)"), ctx)
 	}
 	if (hasNever || hasRest) && !ctx.IsRoot() {
 		// TS reads a spread literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
 		// The root returns `any`, so it needs no cast, and scriptc refuses a cast to a rest tuple.
-		return asTypeOfCode(rt, literal.done(CodeE), ctx)
+		return asTypeOfCode(rt, literal, ctx)
 	}
-	return literal.done(CodeE)
+	return literal
 }
 
 // emitUnion refuses object members (unknown-keys-object-union): with no arm discrimination it could keep unknown keys.
@@ -574,8 +565,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		return RTCode{Type: CodeNS}
 	}
 	v := ctx.Vλl
-	var clauses codeBuilder
-	hasClause := false
+	var clauses []RTCode
 	for _, m := range layout.AtomicMembers {
 		if m.Resolved == nil {
 			continue
@@ -597,19 +587,12 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		if guard == "" {
 			return RTCode{Type: CodeNS}
 		}
-		if hasClause {
-			clauses.text(" ")
-		}
-		hasClause = true
-		clauses.text("if (" + guard + ") return ")
-		clauses.code(member)
-		clauses.text(";")
+		clauses = append(clauses, wrapped("if ("+guard+") return ", member, ";", CodeS))
 	}
-	if !hasClause {
+	if len(clauses) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	clauses.text(" return " + v)
-	return clauses.done(CodeRB)
+	return wrapped("", joinedCodes(clauses, " "), " return "+v, CodeRB)
 }
 
 // emitScriptcClass: no untyped Object.create (static-class-handlers), so a registered class rebuilds through its handler.
@@ -676,17 +659,14 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	outVar := ctx.NextLocalVar("_c")
 	var builder codeBuilder
 	builder.text("const " + outVar + " = new " + ctor + ctx.walker.tsAnn("<"+typeArgs+">") + "();")
+	write := ".add("
 	if isMap {
-		builder.text("for (const " + entryVar + " of " + v + ") " + outVar + ".set(")
-		builder.code(entryParts[0])
-		builder.text(",")
-		builder.code(entryParts[1])
-		builder.text(");")
-	} else {
-		builder.text("for (const " + entryVar + " of " + v + ") " + outVar + ".add(")
-		builder.code(entryParts[0])
-		builder.text(");")
+		write = ".set("
 	}
+	// A Map entry is its key and value parts, a Set entry its one part.
+	builder.text("for (const " + entryVar + " of " + v + ") " + outVar + write)
+	builder.code(joinedCodes(entryParts, ","))
+	builder.text(");")
 	builder.text("return " + outVar + ";")
 	return builder.done(CodeRB)
 }

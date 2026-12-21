@@ -511,18 +511,18 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx 
 			break
 		}
 	}
-	var b codeBuilder
+	var clone codeBuilder
 	if !hasOptional {
-		b.text("{")
+		clone.text("{")
 		for i, p := range props {
 			if i > 0 {
-				b.text(",")
+				clone.text(",")
 			}
-			b.text(jsonObjectKeyLiteral(p.name, p.isSafeName), ":")
-			b.code(p.code)
+			clone.text(jsonObjectKeyLiteral(p.name, p.isSafeName), ":")
+			clone.code(p.code)
 		}
-		b.text("}")
-		return b.done(CodeE)
+		clone.text("}")
+		return clone.done(CodeE)
 	}
 	if keyedWriteReorders(rt, ctx) {
 		// keyed-write-order: scriptc builds an any _r of any entries dynamic, so it keeps the order its keys are set in.
@@ -532,30 +532,30 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx 
 			p.code = withEnd(p.code, ctx.walker.tsAnn(" as any"))
 			dynamic[i] = p
 		}
-		b.text("const _r" + ctx.walker.tsAnn(": any") + "={")
-		writeRequiredPropLiteralEntriesCode(&b, dynamic)
-		b.text("};")
+		clone.text("const _r" + ctx.walker.tsAnn(": any") + "={")
+		writeRequiredPropLiteralEntriesCode(&clone, dynamic)
+		clone.text("};")
 	} else {
-		b.text("const _r" + cloneTypeAnn(rt, ctx, ": ") + "={")
-		writeRequiredPropLiteralEntriesCode(&b, props)
-		b.text("}" + cloneObjectInitCast(rt, ctx) + ";")
+		clone.text("const _r" + cloneTypeAnn(rt, ctx, ": ") + "={")
+		writeRequiredPropLiteralEntriesCode(&clone, props)
+		clone.text("}" + cloneObjectInitCast(rt, ctx) + ";")
 	}
 	for _, p := range props {
 		if !p.optional {
 			continue
 		}
-		b.text("if (", p.presence(), ") ", propertyAccessor("_r", p.name, p.isSafeName), "=")
-		b.code(p.code)
-		b.text(";")
+		clone.text("if (", p.presence(), ") ", propertyAccessor("_r", p.name, p.isSafeName), "=")
+		clone.code(p.code)
+		clone.text(";")
 	}
 	for _, p := range props {
 		if p.dropUndefined {
 			key := propertyAccessor("_r", p.name, p.isSafeName)
-			b.text("if (" + key + " === undefined) delete " + key + ";")
+			clone.text("if (" + key + " === undefined) delete " + key + ";")
 		}
 	}
-	b.text("return _r;")
-	return b.done(CodeRB)
+	clone.text("return _r;")
+	return clone.done(CodeRB)
 }
 
 // keyedWriteReorders reports whether rt's keyed compact wire writes an optional member after a required one declared
