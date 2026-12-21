@@ -32,7 +32,7 @@ errors), 7c (JSON keyed prepare and restore), 7g (unknown keys) and 7i (unique k
 ## Problem
 
 Typed output still comes from text: each TypeScript-only fragment is a `tsAnn` span wrapped in the mark byte, split
-at the end by `fnSlots`, and `tsannotate.EmittedFunction` re-parses the typed factory to add the `any`s nobody wrote.
+at the end by `factory.slots`, and `tsannotate.EmittedFunction` re-parses the typed factory to add the `any`s nobody wrote.
 Part 6 built the typed node surface (annotation, cast, non-null, type arguments, function; a type model with one
 printer) and moved the shared, family-less sites. This part moves five families' spans onto it, so their JS and
 TypeScript renders come from typed nodes with no mark and no implicit `any` left.
@@ -112,7 +112,7 @@ and `classRebuild` (the class serializer restore wrapper). Validation errors has
 
 Body-level `any`s `tsannotate` adds today inside these families' bodies (measured 2026-12-20 with a deleted scratch
 test: a walker per family and per root over the nested-containers fixture, a split index-signature object and a
-`string | Inner` union, plain and scriptc profiles, with and without typed input; `Compile`, `WrapClosure`, then
+`string | Inner` union, plain and scriptc profiles, with and without typed input; `Compile`, `newFactory`, then
 `TsText(decl)` against `EmittedFunction(TsText(decl))`, insertions after the inner function's `{` counted as body):
 
 - unknown keys (each of the three rows): `?: any` on the `.map(function(e0…)` closure parameter (8 per row on that
@@ -149,7 +149,7 @@ family's nodes.
   wrappers there.
 - **The `castTS` group is three spans today.** `tsAnn("(") + e + tsAnn(" as T)")` becomes one cast construct with
   TypeScript-only parentheses, which prints two marked spans. Same text after the split; allowed by part 6 as long as
-  nothing reads marked text in between (stage 1 re-checks that `fnSlots` is the only reader).
+  nothing reads marked text in between (stage 1 re-checks that `factory.slots` is the only reader).
 - **Closure parameters need an explicit `any` that matches the parser's insertion byte for byte.** `tsannotate`
   writes `?: any` on an untyped parameter (optional, because the JS no longer says which parameters were) and `_` on
   an unused one. Solution: the unknown keys closure becomes part 6's function construct with its parameter marked

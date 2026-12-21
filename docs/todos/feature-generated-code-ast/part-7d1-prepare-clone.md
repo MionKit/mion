@@ -90,7 +90,7 @@ becomes the non-null construct"). Re-check in stage 1 that no text read is left 
   kind with its printer, module walk and coverage rows (the visitor rule), named in the PR. Open for the owner (see the
   planning report): whether part 6's re-check should have added it.
 - **Mark grouping.** The short tuple and rest slice casts write three spans (`(`, ` as T)`, `)`); one cast construct
-  with TypeScript-only parentheses prints two. Same text after the split; allowed by part 6 while `fnSlots` is the only
+  with TypeScript-only parentheses prints two. Same text after the split; allowed by part 6 while `factory.slots` is the only
   reader of marked text (stage 1 re-checks).
 - **Shared helpers with later callers** (compact encode, typed restore walk): the recipe's wrappers (C2 / C16).
 - **The loose accumulator.** Under the loose gate the accumulator has no annotation today and the parser adds

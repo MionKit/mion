@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-21
 ---
 
@@ -27,6 +28,8 @@ created: 2026-12-21
 No new flag, no cache or wire change. It can stay one PR because the three groups of stages edit the same walker,
 emitter and node files in a fixed order, and every stage commit is green with the same output, so the PR reads group
 by group. Output stays byte for byte the same, except a dead line a user string happened to spell (C20).
+
+Final: `complex`, past it as planned. What shipped differently is in Result, at the end.
 
 ## Status
 
@@ -704,3 +707,36 @@ None new: output is byte-identical; the comparison tool and the in-review oracle
 - The umbrella's part 5c1 line is ticked `done (#PR)` and this todo is in `docs/done/feature-generated-code-ast/`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Result
+
+Shipped as designed, except:
+
+- **Commits.** Stages 3 to 11 and 13 to 16 landed as one conversion commit: a half converted registry needed a text
+  scan and a tree walk side by side. The node kinds came first, the tests and the printing change after.
+- **`Finalize` answers with a node** (`return v`, `return true`, `return er`), since the finalized body is part of the
+  checked factory tree.
+- **Noop and unsupported walks print no tree**, so no drop goes through the hook for them. The walker drops its nodes at
+  the end of `Compile` (`dropNodes`), and the lifetime test watches each frame as it is popped.
+- **The factory hook sees the body alone in emitMode `code`**, where no declaration is printed.
+- **`return <inner name>` and a function's call to itself stay text** (accepted at the plan review, listed in "Kept for
+  the optimising phase").
+- **The tree check** also reads each piece the parse path pass rewrote, as the tree it was, and fails on a hoisted body
+  with whitespace at an edge.
+- **A node keeps its print only when `Src()` is called on it**; a printed tree is one string, not one for each node, and
+  `codenode.Wrap` is one allocation. Added because a longer lived tree with a print on every node raised peak memory by
+  about 40% and allocations by 10% (one round); with it both are below main.
+- **The parse path pass runs only for families that throw with a path** (`prefixesDepPath`).
+
+Numbers:
+
+- **Oracle** (deleted): text and tree liveness agree on every function: 82,624 in the Go tests and 173,769 in the output
+  comparison's renders of the real packages. No C20 row: the one allowed output change never happened.
+- **Lost frames**: `validate`, `validateStrict` and `validateUnionKeys` joined `lostFrameFamilies`: 0 lost of 57,701
+  frames in 4,874 trees (31 lost before this part).
+- **Memory and time**, 10 interleaved rounds, main vs branch (Intel Xeon 2.30GHz, 4 cores): `BenchmarkRender/all` B/op
+  3.897Mi to 3.334Mi (-14.45%), allocs/op 25.24k to 22.94k (-9.11%), time -2.40%; `BenchmarkRenderParallel` B/op -14.17%,
+  allocs/op -8.91%, time not significant; peak-live not significant (p=0.063 and 0.912); cold and warm scans unchanged.
+  `Node` stays 48 bytes, `rareFacts` grows from 24 to 32.
+- **Build-time `Src()` reads left: 20 lines, all 5a2's**: `spellsIdentifier` (validate 2, validation errors 2), typed wire
+  12, typed wire union 4. The parse path pass's own read (1) is 5b2's.

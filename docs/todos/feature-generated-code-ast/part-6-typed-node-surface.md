@@ -31,7 +31,7 @@ come after it, and follow the recipe in this todo (section "The per-family recip
 ## Problem
 
 Typed output (emitMode `ts`) and plain JS come from one string today. Every TypeScript-only fragment is text wrapped
-in a mark byte (`tsMark`, `\x02`) by `tsAnn`; at the very end `fnSlots` drops the marked spans for the JS `code`
+in a mark byte (`tsMark`, `\x02`) by `tsAnn`; at the very end `factory.slots` drops the marked spans for the JS `code`
 string (`JsText`) and keeps their content for the typed `createRTFn` (`TsText`), then re-parses the typed factory
 with the TypeScript parser to add the `any`s and `_` prefixes the emitters never wrote
 (`tsannotate.EmittedFunction`). Types are spelled by hand as text everywhere: about 96 `tsAnn` calls in 17 emitter
@@ -59,7 +59,7 @@ every family move reuses, and moves the shared, family-less typed code (signatur
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
 
 - **The node** (`codenode/codenode.go`, package `codenode`): plain text, or a print function plus the children it
-  prints, and its kept first print. `textNode("")` is nil, so empty means no node. Every glued node comes from one
+  prints, and the print it was asked for. `textNode("")` is nil, so empty means no node. Every glued node comes from one
   builder (`codenode.Builder`, and `codenode.Wrap` around one child; in `typefunctions`, `codeBuilder` and `wrapped`
   over `RTCode`); outside tests only `Builder.Done` calls `codenode.Glue`, and every part 3 draft plans its arms on
   the builder. Re-check: find references of `codenode.Glue`.
@@ -70,12 +70,12 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
   in the disk cache (5c2), and fields a parent reads (5a1: noop, ends with a statement, guard apart from body; 5a2:
   plain path, trailing `!`). The exact shape (a kind field, extra struct fields, separate node types)
   is phase B's call and is not known while this todo is written; stage 1 re-checks it.
-- **The production print** happens once per function, in `Walker.Compile` (`printResult`), and the tree is dropped
-  right after (the lifetime rule, tested with weak pointers). From there on the body is text: circular guard
-  prefix, the inner function wrap (`fmt.Sprintf("function %s(%s)%s{%s}", …)`), context lines, `WrapClosure`, then
-  `fnSlots`. Phase B may move some of these onto nodes; stage 1 re-checks which are still text.
-- **Kept print.** A node keeps its first print, so a build-time read (`Src()` while building) and the final print
-  share one walk. Phase B removes the build-time reads; any left still read marked text.
+- **The production print** happens once per entry, in `factory.slots` (`printclosure.go`), and the tree is dropped
+  right after (the lifetime rule, tested with weak pointers). The circular guard, the inner function, the hoisted
+  lines and the factory around them are nodes since 5c1. Phase B may change more; stage 1 re-checks what is still
+  text.
+- **Kept print.** The node `Src()` is called on keeps its print, so a build-time read and the final print share one
+  walk; a node printed only inside its parent keeps none. Phase B removes the build-time reads; any left still read marked text.
 
 ### Where TypeScript text comes from today (main at eff0b4c)
 
@@ -135,7 +135,7 @@ tup}` of `{name: Lowercase}`) for every container and string root, emit mode `ts
 (most: the factory's unused `utl` becomes `_utl`, an unused inner `v` becomes `_v`), `?: any` on untyped parameters
 (closure parameters `function(e0?: any)`, ctx fn parameters), `: any` on object-literal locals in loose bodies
 (`const r0: any = {name: v[0]}`). To re-check: in a scratch test, build a walker per family with `Typed` set,
-`Compile`, `WrapClosure`, and compare `TsText(decl)` with `tsannotate.EmittedFunction(TsText(decl))`.
+`Compile`, `newFactory`, and compare `TsText(decl)` with `tsannotate.EmittedFunction(TsText(decl))`.
 `EmittedFunction` only inserts where nothing is written, so a node that writes the same `any` itself leaves its
 output unchanged: this is what lets families take those over one at a time.
 
@@ -169,17 +169,16 @@ output unchanged: this is what lets families take those over one at a time.
   marked text inside text pieces, moved ones write typed nodes, and both sit in one tree (a shared helper, a
   cross-family inline). Solution: the production print stays one string in a **marked** mode: a typed node prints
   its TypeScript-only text wrapped in `tsMark`, exactly where `tsAnn` put it, and prints nothing on an untyped
-  walker (it is not even built there). `JsText` / `TsText` / `fnSlots` stay untouched until part 8, so byte identity
+  walker (it is not even built there). `JsText` / `TsText` / `factory.slots` stay untouched until part 8, so byte identity
   holds by construction. The two real modes (JS, TS) render the same tree, unkept, and the tree check proves on
   every compiled tree that `JsText(marked) == JsText(js)` and `TsText(marked) == TsText(ts)`. Part 8 switches
-  production to them. Rejected: rendering JS and TS in production now (the tree dies in `Compile`; the circular
-  guard, inner wrap, context lines and factory are still text, so every one of those steps would run twice on two
-  strings, and the factory spans (part 8) would still need the marks anyway).
+  production to them. Rejected: rendering JS and TS in production now (the
+  factory spans (part 8) would still need the marks anyway).
 - **An untyped build must stay mark-free.** Solution: typed constructs are built only on a typed walker; on an
   untyped walker the constructor returns the plain child, or no node, the same answer `tsAnn` gives (`""`).
 - **Mark grouping.** `tsAnn("(") + v + tsAnn(" as T") + tsAnn(")")` writes three spans; a cast node may write two.
   After the split the text is the same. Solution: allowed, as long as nothing reads marked text in between. Stage 1
-  re-checks that `JsText` / `TsText` / `tsMark` have no reader left but `fnSlots` (phase B removes
+  re-checks that `JsText` / `TsText` / `tsMark` have no reader left but `factory.slots` (phase B removes
   `json_prepare_clone`'s `TsText(v)` and the parse path pass's `JsText`); a reader still there keeps today's
   grouping for the spans it reads, and the recipe says so.
 - **Type imports must stay complete.** After 5c2, the type modules a typed function imports come from what the tree
@@ -225,7 +224,7 @@ output unchanged: this is what lets families take those over one at a time.
 No other blocker found. Checked: the disk cache and entry graph store rendered text (no format change: this part
 adds no stored field; 5c2 already stores the type module names); no marker API change (no paired `getRunTypeId`
 tests); no docs page describes the generated code form; the JSON composite and factory-level text (override, typed
-delegate, always-throw, `WrapClosure`) keep their spans until 7k and 8.
+delegate, always-throw, the `newFactory` header) keep their spans until 7k and 8.
 
 ## Design
 
@@ -238,7 +237,7 @@ delegate, always-throw, `WrapClosure`) keep their spans until 7k and 8.
 - One `renderVisitor(node, mode)`: one switch on the kind, every kind listed, no `default`, `panic("unreachable")`
   after. Modes:
   - **marked**: production. Plain code as today; a typed construct writes its TypeScript-only text inside `tsMark`.
-    `Src()` is the marked render, kept on first print exactly as today (the first-print hook and the tree check
+    `Src()` is the marked render, kept where it was asked for, as today (the first-print hook and the tree check
     keep working).
   - **js**: typed constructs write no type. Not kept.
   - **ts**: typed constructs write their type, no mark. Not kept.
@@ -291,7 +290,7 @@ the plain child or no node):
   input, clone wire, compact wire), filled from typed refs (the root's module types, or `placeholderRefs`' typed
   tuples under `fixedTuples`). `withRefs`, `withType` and every `%` template are gone.
 - `FnType`, `KeyLookupType`, `NeverWireLookupType`, `innerArgType`, `innerResultFor`, `closureTypesFor`,
-  `returnCast` return typed values. Callers that still build text (the factory types in `WrapClosure`,
+  `returnCast` return typed values. Callers that still build text (the `ClosureTypes` of `newFactory`,
   `override.go`, `typed_delegate.go`, `json_composite.go`) print them through the type printer into today's marked
   text: one-line wrappers, deleted by 7k and 8.
 - The loosening choices stay where they are and pick typed values: the mutate families' `(v: any, ...rest: any[])`,
@@ -366,10 +365,10 @@ first carries them; the 7x planning picks which.
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. **Spec check.** Re-check every "re-check" in Context on merged main: phase B's node shape (kinds, ctx fns and
-   context items as nodes, what is still text between `printResult` and `fnSlots`), how 5c2 records type modules
+   context items as nodes, what is still text up to `factory.slots`), how 5c2 records type modules
    for a `tsAnn` span, how 5e records run-types names (its per-row list for signatures), 5a2's trailing `!` fact,
    `codenode.Glue` only inside the builder, the readers of `JsText` / `TsText` /
-   `tsMark` (expect only `fnSlots`), the `tsAnn` inventory. Fold the differences into this todo.
+   `tsMark` (expect only `factory.slots`), the `tsAnn` inventory. Fold the differences into this todo.
 2. **Node kinds and the render visitor**, three modes, glue print taking the mode, `Src()` the kept marked render;
    the node kind coverage test; the tree check's equivalence check (JS and TS renders against `JsText` / `TsText` of
    the kept print) on every compiled tree. No typed node yet, so the equivalence is trivially met: this stage proves
@@ -443,8 +442,8 @@ itself an oracle over every tree the package tests build (marked render split vs
 
 - Each family's body spans, its shared helpers' typed forms, its raw type text and its body-level `any`s: parts 7a
   to 7k, by the recipe above.
-- The factory level (`WrapClosure`'s types, `override.go`, `typed_delegate.go`, the always-throw factory),
-  production rendering in js and ts modes (the tree living until `fnSlots`), the inner function's and ctx fns'
+- The factory level (`ClosureTypes`, `override.go`, `typed_delegate.go`, the always-throw factory),
+  production rendering in js and ts modes (the tree living until `factory.slots`), the inner function's and ctx fns'
   explicit `?: any` / `_` and the factory's `_utl`, deleting `tsannotate.EmittedFunction`, `tsMark`, `JsText`,
   `TsText`, `tsAnn`, `tsAnnIf`, the marked mode, the raw type kind and every string wrapper: part 8. Part 8 may need
   to split (factory level as nodes, then the deletions); its planning decides.
@@ -454,7 +453,7 @@ itself an oracle over every tree the package tests build (marked render split vs
 
 ## Limits
 
-- Until part 8, production still prints one marked string and splits it in `fnSlots`; the js and ts renders run
+- Until part 8, production still prints one marked string and splits it in `factory.slots`; the js and ts renders run
   only in tests. A bug in them shows in the tree check, not in shipped output.
 - Until the last 7x, unmoved families keep marked text inside text pieces, and the "types on nodes" checks cover only
   listed families and the shared sites.

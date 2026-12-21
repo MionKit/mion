@@ -128,8 +128,8 @@ Re-check each against the merged code; differences change the edit list, not the
 
 - Every emitter returns nodes; `RTCode` is `{Type, Node}`.
 - 5c1: hoisted declarations are declaration nodes, their uses are reference nodes and liveness comes from the
-  references in the printed tree (`liveIn` is gone, `EmitDependencyCall`'s leaf is a reference node). 5c1 also
-  converts the factory level to nodes (coordinator decisions C19, C29): `WrapClosure`'s hoisted lines and body
+  references in the printed tree (no text scan is left, `EmitDependencyCall`'s leaf is a reference node). 5c1 also
+  converts the factory level to nodes (coordinator decisions C19, C29): the walker entry's hoisted lines and body
   assembly, the override redirect, the typed delegate and the JSON composite's hoisted lines; the always-throw
   factory had nothing to convert (the runtime builds it). So an entry's whole factory is one tree when it is printed,
   and nothing printed in it is pasted text (5b2 removed 5c1's text-leaf fallback for parse pieces). 5c1 adds the
@@ -140,7 +140,7 @@ Re-check each against the merged code; differences change the edit list, not the
 - 5b1a, 5b1b / 5b2: accessor values and ctx fn nodes; ctx fn parameters come from the values, their types from
   the local kinds (5b2). `localVarTypes` may have
   moved onto the local's value: follow it wherever it lives.
-- 5a2: `spellsIdentifier`'s other callers (the Map arm's dead-binding checks) are gone; 5c1 removed the `liveIn` one.
+- 5a2: `spellsIdentifier`'s other callers (the Map arm's dead-binding checks) are gone; 5c1 removed the liveness one.
   `TypeRefsIn` should be its last caller.
 - Still text on purpose until phase C: `tsMark`, `tsAnn`, `JsText`, `TsText`, `withRefs` (part 8 deletes them), and
   every TypeScript-only span without a type module name.

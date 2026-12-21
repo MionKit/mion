@@ -95,8 +95,9 @@ tree prints both. Nothing else forces text to be searched or patched.
   ```
 
 - **A node also lists its children** next to the function, so a later pass can walk the tree without printing it.
-- **A node keeps its first printed result.** Emitters that read a child's text while building call its function;
-  without the kept result, deep types print the same subtree again and again.
+- **A node keeps the print it was asked for.** Emitters that read a child's text while building call its function;
+  without the kept result, deep types print the same subtree again and again. A node printed only as part of a
+  parent keeps none (5c1: one string for each printed tree, not one for each node).
 - **Speed test before committing.** Convert the walker plus one family first and measure. The bar is a speed loss
   that is not terrible, not a gain: the gain comes later, from phases B and C.
 - **Migration first, clean.** Phase A nodes hold `src` only. No node field, no optimisation and no removal of a text
@@ -133,19 +134,19 @@ Coordinator decisions:
 - C4. 3h's first stage (moving the node type to its own package) is the first thing merged in part 3. 3h also turns the lifetime test into a table, one row per family; every later part adds its rows.
 - C5. Every part moves the reads of the string code it can reach to Src()/IsEmpty() (silent wrong output risk); no package-wide sweep. 3e1 owns the reads of the child-as-expression helper (reads only, test pinning `{a: Rec}` keeps `ctxFn0(v)`, which calls `rec.fn(v.a)`). Its node form, safeChildCode, comes with 3f.
 - C6. Typed walks: 3e3 converts the shared typed_wire builders (pair = prologue node + `RTCode` value, `wireRead`: a dependency call is a walker frame, coordinator's decision 2026-12-21); 3c2 (with the folded typed restore walk) and 3d reuse it. 3d's plan reads "3e3 converted the typed compact build", not 3c3.
-- C7. Factory level (WrapClosure, the cfn override redirect, typed delegate, always-throw factory, EmitDependencyCall's leaf string) stays text through phase A; part 4 says so explicitly.
+- C7. Factory level (the factory wrap, the cfn override redirect, typed delegate, always-throw factory, EmitDependencyCall's leaf string) stays text through phase A; part 4 says so explicitly.
 - C8. jsonSchema family: converted in 3g (with class serializer reg), not in part 4.
 - C9. The tree check hook taking a name string instead of a walker: done in 3g.
 - C10. A part's PR runs the output comparison tool after its final rebase; main now carries ts-go-runtypes/patches (mion-0001), so main is a valid base again.
 - C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and the full-stop check read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded go), after part 4. 5a2 accessor facts (plainPath, trailing `!`, binding-use checks replacing strings.Contains(…, elVar), spellsIdentifier, depValExpr `]` check, isSimpleIdentifier), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim is C38's.
-- C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (liveIn, declaredNames go; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
+- C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (the scan of the body text for used names goes; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
 - C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C37's.
 - C15. Part 5b splits: 5b1 accessors become values in every family (helpers for argument / member / index / local / unwrap; each value knows its text and the locals it reads; ctx fn params from the value; ctxFnParamsFor and identifiersIn go; hoisted functions use 5c1's declaration/reference nodes). 5b2 error paths on accessor values (path steps; throws and the dep-call path wrapper print paths at build; loop emitters declare loop variables with their kind; hoisted functions get extra params by walking their body; parse_path.go goes except the throw builders; addParam, addCallArg, ctxFnDef, ctxFnScope, collectBindings and its regexes, passPathReads, resolveParsePaths go). Phase B order: 5a1 -> 5c1 -> 5b1 -> 5b2 -> 5a2 -> 5c2 -> 5e. 5a2 builds on 5b1's values. If the corpus ever prints an unknown path today, the corrected path is accepted and named in the PR (coordinator, owner delegated). 5b2 measures the gain with part 2's protocol. The split is now C25's and C37's, the order C37's; who deletes `identifiersIn` and `ctxFnParamsFor` is now C31's.
 - C16. C2's exit-print exception covers any shared entry point that returns RTCode and is called directly by a family still building text (3b's EmitVisitor arms, 3c1's seven compact-shared arms, 3c2's restore helpers), until 3d (C36). A printing wrapper or string leftover is deleted by the part that removes its last caller; part 4 deletes whatever is left.
 - C17. 5e (medium) stays separate, after 5c2. Pure fn rows get a run-types-names field written on every typed row, even empty, with no artifact format bump; a row without the field (older compiler) takes its typed body from the package's shipped sources (existing fallback), else ships untyped. 5e may drop unused import names the word scan adds today (each listed in the PR); nothing else may change.
 - C18. 5d (format error keys, medium) and 5g (pure fn types on the AST, medium) merge into one part and PR, named 5d ("format error keys and pure fn types on the AST"). Independent of every other part; it runs beside the part 3 builds once 3h is merged (5d's format files overlap 3h). Its output change: only the broken `/*(*/ async` arrow becomes valid.
-- C19. C2's "part 4 deletes every wrapper" means shared-helper wrappers only. The structural formats' Emitter string methods are the format interface, not wrappers: they stay through part 4; the format interface returning nodes goes to 5c1. Factory level (C7) after phase A: 5c1 converts WrapClosure's hoisted lines and body assembly, EmitDependencyCall's leaf (a reference node), the cfn override redirect, the typed delegate and the always-throw factory to nodes; 5c2 converts the signatures. safeChildCode: 3f gives it and moves its reads; 3e1 confirms them and adds the `{a: Rec}` pin test. Typed compact restore: 3c2; typed compact build: 3e3.
+- C19. C2's "part 4 deletes every wrapper" means shared-helper wrappers only. The structural formats' Emitter string methods are the format interface, not wrappers: they stay through part 4; the format interface returning nodes goes to 5c1. Factory level (C7) after phase A: 5c1 converts the factory wrap's hoisted lines and body assembly, EmitDependencyCall's leaf (a reference node), the cfn override redirect, the typed delegate and the always-throw factory to nodes; 5c2 converts the signatures. safeChildCode: 3f gives it and moves its reads; 3e1 confirms them and adds the `{a: Rec}` pin test. Typed compact restore: 3c2; typed compact build: 3e3.
 - C20. Part 5c1 is built in three steps, in order: declaration and reference node kinds, hoisted lines as declarations, format methods return nodes; then every use of a hoisted name becomes a reference node and liveness walks the tree; then the factory level to nodes. C37 makes the three one PR. If tree liveness drops a dead hoisted line that a user string happened to spell, accept it and name it in the PR.
 - C21. 5a2: if a pin or the twin check ever disagrees, take the exact answer and name it in the PR.
 - C22. 5c2: unused imports the old scan found only in user text may be dropped, each named in the PR (as C17).
@@ -198,14 +199,14 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
     rebuilds local bindings from the finished text with regexes (`collectBindings` `:474`) and adds parameters and
     call arguments to hoisted functions by string surgery (`addParam` `:187`, `addCallArg` `:208`), driven from
     `Walker.resolveParsePaths` (`walker.go:540`).
-  - `orderedItems.liveIn` (`walker.go:73`) keeps only the hoisted declarations whose names appear in the body text.
+  - The liveness scan keeps only the hoisted declarations whose names appear in the body text.
   - Free variables of a hoisted context function are read from the accessor text (`ctxFnParamsFor`
     `walker.go:1145`, `identifiersIn`).
   - About 22 checks on a child's text: `strings.HasSuffix(code, ";")`, `strings.Contains(code, elVar)`, guard
     stripping in `union_flat.go:364`, noop detection in each emitter's `Finalize` (`"return true"` and friends).
   - `json_prepare_clone.go:947` reads `TsText(v)` to decide on a `!`.
 - One string holds both outputs today: TypeScript-only spans are wrapped in `tsMark` (`tsmark.go:17`), and
-  `fnSlots` (`module.go:1177`) strips them for the JS `code` string and keeps them for the typed `createRTFn`. The
+  the factory print strips them for the JS `code` string and keeps them for the typed `createRTFn`. The
   first step keeps this: a node's text may hold the marks, and the join pass returns the same string as today.
 - The disk cache stores the rendered tuple text (`diskcache.RTEntry.Args`, `diskcache/format.go:97`), never the
   tree. A tree that renders to the same text needs no cache format change.
@@ -265,7 +266,7 @@ Side 2, what the tree lets later parts remove (base profiles, share of all CPU s
 | Pass | Goes in | `BenchmarkRender/all` | Suite `code` | Suite `ts` |
 | --- | --- | --- | --- | --- |
 | Parse path pass | 5b2 | 44.7% (≈ 8.7 ms per op) | 0.88% (≈ 0.13 s) | 0.46% (≈ 0.19 s) |
-| `orderedItems.liveIn` | 5c1 | 1.38% | 0.03% | 0.03% |
+| Scan for the hoisted lines in use | 5c1 | 1.38% | 0.03% | 0.03% |
 | Type import scans | 5c2 | n/a | n/a | 0.16% |
 | `withTypedHeader` | 5e | n/a | n/a | 0.90% |
 | Import path regexes | 5f | n/a | 0.13% | 0.16% |
@@ -289,7 +290,7 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | --- | --- |
 | `parse_path.go` (about 620 lines): `\x00path:` placeholder, `resolveParsePaths`, `collectBindings`, seven regexes (`forInKey`, `loopBinding`, `objectCopy`, `memberAssignment`, `subWrapValue`, `inPlaceUnwrap`, `indexedSlot`) | binding and accessor nodes with a path |
 | `passPathReads`, `addParam`, `addCallArg`, `ctxFnDef`, `ctxFnScope` (`parse_path.go`); `ctxFnParamsFor`, `identifiersIn` (`walker.go`) | ctx fn node, parameters from its accessor's path |
-| `orderedItems.liveIn` (`walker.go`) | reference nodes |
+| the scan of the body text for the hoisted lines in use (`walker.go`) | reference nodes |
 | `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`) | reference nodes; the collected names stored in the disk cache |
 | about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` | node fields |
 | `plainPath` regex (`typed_wire.go`) | accessor node |
@@ -344,11 +345,11 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   `tsSignature` templates with `%T`, `%W`, `%C`, `%I`, `%O`, `%P` filled by string replace (`withRefs`,
   `tsmark.go:230`). With nodes, a function node holds each parameter's type and its result type as fields.
 - **Types inside bodies** (`e0: T_x`, `as T_x`, `!`, `: T_x[number][]`): about 130 `tsAnn` calls in about 20 files
-  write TypeScript-only text wrapped in `tsMark` (`tsmark.go:17`). `fnSlots` (`module.go:1177`) strips the marks
+  write TypeScript-only text wrapped in `tsMark` (`tsmark.go:17`). `factory.slots` (`printclosure.go`) strips the marks
   for the JS `code` string and keeps their content for `createRTFn`. With nodes, the type is a node field the JS
   render skips.
-- **Annotations patched in by a parser**: in emitMode `ts`, `fnSlots` runs `tsannotate.EmittedFunction`
-  (`module.go:1184`), which parses mion's own emitted factory with the TypeScript parser and inserts `?: any`,
+- **Annotations patched in by a parser**: in emitMode `ts`, `factory.slots` runs `tsannotate.EmittedFunction`,
+  which parses mion's own emitted factory with the TypeScript parser and inserts `?: any`,
   `: any` and `_` prefixes. The emitters know every parameter they write, so nodes can carry this directly.
   `tsannotate.Function` and `TypedFunction` on user pure fns stay: mion did not write that code.
 - **Imports found by scanning text**: `addTypeModules` (`compiler/resolver/typemodules.go:73`) joins each entry's
@@ -417,6 +418,23 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   (`isGuardedBy`); why: compare the guarded kinds instead of the text, so equal checks written two ways also merge.
 - 5a1: an identity reads its accessor from its text, and `Return` compares it with the input's name
   (`codenode.Identity`, `codenode.Return`); why: once accessors are values (5b1a), compare the value.
+- 5c1: hoisted lines, `const a = …;\nconst b = …;` (`newFactory` joins them with `;\n`); why: drop the newline, one
+  byte per hoisted line.
+- 5c1: a record with a pattern beside its index signature, `const rePPSkip_rec_0 = new RegExp("^x_");` then
+  `const reKey0 = new RegExp("^x_");`; why: the same pattern is hoisted once per check that needs it; one shared line
+  per pattern saves a line and a regex build each time.
+- 5c1: the patternProperties and contains checks, `((() => {for (const pk0 in v.rec) {…}return true;})())`
+  (`validate.go`); why: every other block is hoisted once per factory, this one builds a closure per call; hoist it too.
+- 5c1: a check already in parentheses gets a second pair, `if (!((typeof v.rec[k0] === 'object' && …)))` (validate's
+  index signature loop); why: two bytes per check.
+- 5c1: lines are hoisted on a guess and dropped when nothing uses them: an index arm behind a catch-all (`reIdx0`), the
+  key list of a class read by its own serializer (`k_<id>`), the date and time parsers of a format with no bound
+  (`valueKeyExpr` runs before the bounds are read); why: hoist only where the code is kept, less build work.
+- 5c1: `let cs_<id>, cs_<id>_ep = -1` is one line with two names, so a declaration has a second reference
+  (`codenode.LetPair`, `Declaration.Second`); why: two `const`-shaped lines need no pair and no second name.
+- 5c1: the factory's last `return <name>` and a function's call to itself, `<name>(v.next)`, spell the inner function's
+  name as text (`newFactory`, `emitDepCall`); why: make the inner function a declaration too, so every name used in a
+  factory is a reference and one walk sees them all.
 
 ## Parts
 
@@ -475,9 +493,9 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
      done, [part-5a1](../../done/feature-generated-code-ast/part-5a1-statement-shape-fields.md)
    - 5c1. Hoisted lines, their uses and the factory as one node tree: declaration and reference node kinds, hoisted
      lines are declarations, the format interface returns nodes, every use of a hoisted name is a reference node,
-     liveness walks the tree, the factory level is one node tree (`WrapClosure`, the override redirect, the typed
-     delegate, the JSON composite's hoisted lines); `declaredNames` and `liveIn` go. After 5a1. `complex`, past it
-     (C37). open: `part-5c1-hoisting-and-factory-nodes.md`
+     liveness walks the tree, the factory level is one node tree (walker entry, override redirect, typed delegate, JSON
+     composite); no text scan picks the hoisted lines any more. After 5a1. `complex`, past it (C37).
+     done, [part-5c1](../../done/feature-generated-code-ast/part-5c1-hoisting-and-factory-nodes.md)
    - 5b1a. Accessor values: the value type and helpers, walker frames, the emit context, ctx fns from values, the
      validate families, JSON keyed, compact, format transform, flat unions, formats and unique key. After 5c1 and the
      C26 fix. `complex`, past it (C37). open: `part-5b1a-accessor-values-walker-validate-json.md`
