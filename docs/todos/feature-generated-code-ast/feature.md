@@ -406,7 +406,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      done (#871), [part-3a](../../done/feature-generated-code-ast/part-3a-validation-errors.md)
    - 3g. format transform, class handler and serializer (`classSerializerReg`, `jsonSchema`), JSON composite.
      `complex`. done (#873), [part-3g](../../done/feature-generated-code-ast/part-3g-small-families.md)
-   - 3b. JSON keyed prepare and restore. `complex`. open: `part-3b-json-keyed-prepare-restore.md`
+   - 3b. JSON keyed prepare and restore. `complex`.
+     done (#875), [part-3b](../../done/feature-generated-code-ast/part-3b-json-keyed-prepare-restore.md)
    - 3f. unknown keys; gives the safe-clone helpers their node forms. `complex`. open: `part-3f-unknown-keys.md`
    - 3c1. JSON clone, prepare side. `complex`. open: `part-3c1-prepare-clone.md`
    - 3e1. parse core, node mode on for parse. `complex`. open: `part-3e1-parse-core.md`
