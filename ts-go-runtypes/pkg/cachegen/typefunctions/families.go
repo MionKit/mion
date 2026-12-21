@@ -82,7 +82,7 @@ func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
 
 // removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.
 func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keepsNestedNonData: true, typedBody: typedBodyValue}
+	return FamilyOptions{keepsNestedNonData: true, typedBody: typedBodyValue, returnsNodes: true}
 }
 func (FormatTransformEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{typedBody: typedBodyInPlace, returnsNodes: true}

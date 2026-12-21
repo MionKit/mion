@@ -107,8 +107,8 @@ func TestSafeCloneWriters_NodeFormPrintsTheStringForm(t *testing.T) {
 func TestBuildSafeObjectClone_NodeFormPrintsTheStringForm(t *testing.T) {
 	object := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral}
 	cases := map[string][]safePropEmit{
-		"all required": {safeCloneProps[0], safeCloneProps[1]},
-		"optional":     safeCloneProps[:4],
+		"all required":  {safeCloneProps[0], safeCloneProps[1]},
+		"optional":      safeCloneProps[:4],
 		"dropUndefined": {safeCloneProps[0], safeCloneProps[4]},
 	}
 	for name, props := range cases {
@@ -155,4 +155,75 @@ func TestAsTypeOfAndClassDeserialize_NodeFormsPrintTheStringForms(t *testing.T) 
 		t.Fatalf("classDeserialize: node %s %q, string %q", des.Type, des.Src(), want)
 	}
 	expectListsEvery(t, des.Node, call)
+}
+
+func safeChildDump() map[string]*reflection.RunType {
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		lifetimeProperty("pX", "x", "num", false),
+		lifetimeProperty("pY", "y", "dat", true),
+		// An optional prop makes the copy a self-returning block, hoisted to fit an expression slot.
+		{ID: "block", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pX"), makeRef("pY")}},
+		lifetimeProperty("pBlock", "b", "block", false),
+		{ID: "objUnion", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("block")}},
+	}
+	table := map[string]*reflection.RunType{}
+	for _, node := range nodes {
+		table[node.ID] = node
+	}
+	return table
+}
+
+// safeChildCodeIn compiles child against accessor inside a fresh walker of emitter, beside a parent frame.
+func safeChildCodeIn(t *testing.T, emitter Emitter, childID string) (RTCode, string, bool, *codenode.Node) {
+	t.Helper()
+	table := safeChildDump()
+	parent := &reflection.RunType{ID: "parent", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pBlock")}}
+	var walkers [2]*Walker
+	for i := range walkers {
+		walkers[i] = NewWalker(parent, "fn_parent", emitter)
+		walkers[i].RefTable = table
+		walkers[i].pushStack(parent)
+	}
+	var popped *codenode.Node
+	recordFrame := framePopHook
+	framePopHook = func(walker *Walker, frame *codenode.Node) {
+		popped = frame
+		if recordFrame != nil {
+			recordFrame(walker, frame)
+		}
+	}
+	defer func() { framePopHook = recordFrame }()
+	code, ok := safeChildCode(makeRef(childID), "v.a", walkers[0].getEmitContext("v"))
+	frame := popped
+	text, textOK := safeChildExpr(makeRef(childID), "v.a", walkers[1].getEmitContext("v"))
+	if ok != textOK || (ok && code.Src() != text) {
+		t.Fatalf("%s: node form %q (%v), string form %q (%v)", childID, code.Src(), ok, text, textOK)
+	}
+	return code, text, ok, frame
+}
+
+func TestSafeChildCode_NodeFormPrintsTheStringForm(t *testing.T) {
+	emitter := FamilyByKey("removeUnknownKeys").Emitter
+	code, _, _, _ := safeChildCodeIn(t, emitter, "str")
+	if code.Src() != "v.a" || code.Node == nil {
+		t.Fatalf("empty child: %q, node %v, want the accessor as a node", code.Src(), code.Node)
+	}
+	code, _, _, popped := safeChildCodeIn(t, emitter, "dat")
+	if code.Node == nil || code.Node != popped {
+		t.Fatalf("expression child: %q is not the child's own node", code.Src())
+	}
+	code, _, _, _ = safeChildCodeIn(t, emitter, "block")
+	if !strings.HasPrefix(code.Src(), "ctxFn0(") || code.Type != CodeE {
+		t.Fatalf("block child: %s %q, want a hoisted call", code.Type, code.Src())
+	}
+	if code, _, ok, _ := safeChildCodeIn(t, emitter, "objUnion"); ok || code.Type != CodeNS || !code.IsEmpty() {
+		t.Fatalf("unsupported child: ok %v, %s %q", ok, code.Type, code.Src())
+	}
+	// A text-mode family gets text back, never a node.
+	if code, _, _, _ := safeChildCodeIn(t, FamilyByKey("prepareForJsonClone").Emitter, "dat"); code.Node != nil || code.Code == "" {
+		t.Fatalf("text-mode child: node %v, code %q", code.Node, code.Code)
+	}
 }

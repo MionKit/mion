@@ -66,7 +66,7 @@ func (RemoveUnknownKeysEmitter) Finalize(code string) (string, bool) {
 // Parents share or refuse a child that can only be shared before compiling it, so the shared arm is reached at the root.
 func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	v := ctx.Vλl
 	switch rt.Kind {
@@ -89,19 +89,19 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 			return emitter.emitNativeIterable(rt, ctx, v)
 		case reflection.SubKindDate:
 			// Dates are mutable (setTime & friends), so always re-wrap.
-			return RTCode{Code: "new Date(" + v + ".getTime())", Type: CodeE}
+			return textExpr("new Date(" + v + ".getTime())")
 		case reflection.SubKindUrl:
 			// Mutable (every component has a setter), so always re-wrap.
-			return RTCode{Code: "new URL(" + v + ".href)", Type: CodeE}
+			return textExpr("new URL(" + v + ".href)")
 		case reflection.SubKindNonSerializable:
 			code, _ := emitter.shareValue(rt, ctx)
 			return code
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 			// Immutable, but still a fresh instance: `clone(x).field !== x.field` must hold for every object-typed field.
-			return RTCode{Code: "globalThis." + info.Builtin + ".from(" + v + ")", Type: CodeE}
+			return textExpr("globalThis." + info.Builtin + ".from(" + v + ")")
 		}
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 
 	case reflection.KindArray:
 		return emitter.emitArray(rt, ctx, v)
@@ -132,7 +132,7 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindPropertySignature, reflection.KindInfer,
 		reflection.KindRef:
 		// Immutable kinds (a bigint is not `.toString()`ed: no JSON projection here) and any / unknown / object are shared.
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	panic("unreachable")
 }
@@ -144,9 +144,9 @@ func (emitter RemoveUnknownKeysEmitter) shareValue(rt *reflection.RunType, ctx *
 		return RTCode{}, false
 	}
 	if !emitter.shareOrRefuse(slot, "the value", rt, ctx) {
-		return RTCode{Code: "", Type: CodeNS}, true
+		return RTCode{Type: CodeNS}, true
 	}
-	return RTCode{Code: "", Type: CodeS}, true
+	return RTCode{Type: CodeS}, true
 }
 
 func (RemoveUnknownKeysEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
@@ -222,7 +222,7 @@ func coveredBySymbolSig(member, symbolSig *reflection.RunType, ctx *EmitContext)
 func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *EmitContext, v string, asClass bool) RTCode {
 	if asClass && hasFlag(rt.Flags, reflection.FlagPrivateFields) {
 		refuseWith(rt, ctx)
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
 	var props []safePropEmit
 	var indexSigs []*reflection.RunType
@@ -261,7 +261,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 				continue
 			}
 			refuseWith(resolved, ctx)
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
 		accessor := propertyAccessor(v, resolved.Name, resolved.IsSafeName)
 		shared := safePropEmit{
@@ -269,12 +269,12 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			isSafeName: resolved.IsSafeName,
 			optional:   resolved.Optional,
 			accessor:   accessor,
-			expr:       accessor,
+			code:       textExpr(accessor),
 		}
 		if isMethodMember(resolved.Kind) {
 			// An object-literal method or a class function field is an own value: the copy shares it.
 			if !emitter.shareOrRefuse(SlotFunctionPropDropped, propertyWhere(resolved), resolved, ctx) {
-				return RTCode{Code: "", Type: CodeNS}
+				return RTCode{Type: CodeNS}
 			}
 			hasOmittedProp = true
 			props = appendSharedProp(props, shared, ctx)
@@ -292,7 +292,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		}
 		if slot, opaque := sharedValueSlot(propResolved, ctx); opaque {
 			if !emitter.shareOrRefuse(slot, propertyWhere(resolved), resolved, ctx) {
-				return RTCode{Code: "", Type: CodeNS}
+				return RTCode{Type: CodeNS}
 			}
 			hasOmittedProp = true
 			props = appendSharedProp(props, shared, ctx)
@@ -310,17 +310,17 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			// The write is guarded, but a hoisted child body reads the member where TS lost that narrowing.
 			childAccessor += ctx.walker.tsAnn("!")
 		}
-		expr, ok := safeChildExpr(resolved.Child, childAccessor, ctx)
+		code, ok := safeChildCode(resolved.Child, childAccessor, ctx)
 		if !ok {
 			// Never absorbed: dropping the property would hand back a copy missing a declared member.
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
 		prop := safePropEmit{
 			name:       resolved.Name,
 			isSafeName: resolved.IsSafeName,
 			optional:   resolved.Optional,
 			accessor:   accessor,
-			expr:       expr,
+			code:       code,
 		}
 		if isEnumerabilityGuarded(resolved) {
 			prop.ownGuard = propertyIsEnumerableGuard(v, resolved.Name)
@@ -342,19 +342,19 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	}
 	if len(props) == 0 {
 		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
-		return RTCode{Code: "return {}", Type: CodeRB}
+		return RTCode{Node: textNode("return {}"), Type: CodeRB}
 	}
 	cloneRT := rt
 	if hasOmittedProp {
 		// T_<id> omits methods and non-data properties, so annotating _r with T_<id> triggers TS2353/TS7053.
 		cloneRT = nil
 	}
-	clone := buildSafeObjectClone(cloneRT, props, ctx)
+	clone := buildSafeObjectCloneCode(cloneRT, props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator self-returns, so splice it directly as the body.
 		return clone
 	}
-	return RTCode{Code: "return " + clone.Code, Type: CodeRB}
+	return wrapped("return ", clone, "", CodeRB)
 }
 
 // buildIndexObject assigns declared props after the index loop so they win any clash.
@@ -379,31 +379,31 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	var arms []indexArm
 	keyVar := ctx.NextLocalVar("k")
 	symbolVar := ctx.NextLocalVar("s")
-	compileSigExpr := func(sig *reflection.RunType, accessor string) (string, bool) {
+	compileSigCode := func(sig *reflection.RunType, accessor string) (RTCode, bool) {
 		if slot, opaque := sharedValueSlot(ctx.ResolveRef(sig.Child), ctx); opaque {
 			if !emitter.shareOrRefuse(slot, "index signature values", sig, ctx) {
-				return "", false
+				return RTCode{Type: CodeNS}, false
 			}
-			return accessor, true
+			return textExpr(accessor), true
 		}
-		return safeChildExpr(sig.Child, accessor, ctx)
+		return safeChildCode(sig.Child, accessor, ctx)
 	}
 	for _, sig := range ordered {
-		expr, ok := compileSigExpr(sig, indexRead(v, sig, ctx, keyVar))
+		value, ok := compileSigCode(sig, indexRead(v, sig, ctx, keyVar))
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), key: indexKey(sig, ctx, keyVar), valueExpr: expr})
+		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), key: indexKey(sig, ctx, keyVar), value: value})
 	}
-	symbolExpr := ""
+	var symbolValue RTCode
 	if symbolSig != nil {
 		var ok bool
-		symbolExpr, ok = compileSigExpr(symbolSig, indexRead(v, symbolSig, ctx, symbolVar))
+		symbolValue, ok = compileSigCode(symbolSig, indexRead(v, symbolSig, ctx, symbolVar))
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
 	}
-	var builder strings.Builder
+	var builder codeBuilder
 	requiredFirst := typeRT != nil && ctx.Profile().DataOnlyValues()
 	switch {
 	case requiredFirst:
@@ -412,66 +412,71 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
 			ann, initCast = "", ""
 		}
-		builder.WriteString("const _r" + ann + " = {")
-		writeRequiredPropLiteralEntries(&builder, props)
-		builder.WriteString("}" + initCast + ";")
+		builder.text("const _r" + ann + " = {")
+		writeRequiredPropLiteralEntriesCode(&builder, props)
+		builder.text("}" + initCast + ";")
 	default:
-		builder.WriteString("const _r = " + newObject + ";")
+		builder.text("const _r = " + newObject + ";")
 	}
 	if len(arms) > 0 {
-		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
+		var walkOpen strings.Builder
+		writeIndexWalkOpen(&walkOpen, v, keyVar, skipNames)
+		builder.text(walkOpen.String())
 		for _, arm := range arms {
 			if arm.keyGuard != "" {
-				writeGuardedArm(&builder, arm)
+				writeGuardedArmCode(&builder, arm)
 				continue
 			}
-			builder.WriteString("_r[" + arm.key + "] = " + arm.valueExpr + ";")
+			builder.text("_r[" + arm.key + "] = ")
+			builder.code(arm.value)
+			builder.text(";")
 			break
 		}
-		builder.WriteString("}")
+		builder.text("}")
 	}
-	if symbolExpr != "" {
-		builder.WriteString("for (const " + symbolVar + " of Object.getOwnPropertySymbols(" + v + ")) {")
-		builder.WriteString("if (Object.prototype.propertyIsEnumerable.call(" + v + ", " + symbolVar + ")) _r[" + symbolVar + "] = " + symbolExpr + ";")
-		builder.WriteString("}")
+	if symbolSig != nil {
+		builder.text("for (const " + symbolVar + " of Object.getOwnPropertySymbols(" + v + ")) {")
+		builder.text("if (Object.prototype.propertyIsEnumerable.call(" + v + ", " + symbolVar + ")) _r[" + symbolVar + "] = ")
+		builder.code(symbolValue)
+		builder.text(";}")
 	}
-	writePropAssignments(&builder, props, requiredFirst)
-	builder.WriteString("return _r")
-	return RTCode{Code: builder.String(), Type: CodeRB}
+	writePropAssignmentsCode(&builder, props, requiredFirst)
+	builder.text("return _r")
+	return builder.done(CodeRB)
 }
 
-// elementExpr compiles one element slot, sharing (or refusing) a value the copy cannot rebuild.
-func (emitter RemoveUnknownKeysEmitter) elementExpr(child *reflection.RunType, accessor, where string, ctx *EmitContext) (string, bool) {
+// elementCode compiles one element slot, sharing (or refusing) a value the copy cannot rebuild.
+func (emitter RemoveUnknownKeysEmitter) elementCode(child *reflection.RunType, accessor, where string, ctx *EmitContext) (RTCode, bool) {
 	if resolved := ctx.ResolveRef(child); resolved != nil {
 		if slot, opaque := sharedValueSlot(resolved, ctx); opaque {
-			return accessor, emitter.shareOrRefuse(slot, where, resolved, ctx)
+			return textExpr(accessor), emitter.shareOrRefuse(slot, where, resolved, ctx)
 		}
 	}
-	return safeChildExpr(child, accessor, ctx)
+	return safeChildCode(child, accessor, ctx)
 }
 
 // emitArray always returns a fresh array, even when elements clone to themselves: arrays are mutable.
 func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+		return textExpr(v + ".slice()")
 	}
 	elemVar := ctx.NextLocalVar("e")
-	expr, ok := emitter.elementExpr(rt.Child, elemVar, "array elements", ctx)
+	elem, ok := emitter.elementCode(rt.Child, elemVar, "array elements", ctx)
 	if !ok {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
-	if expr == elemVar {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+	if elem.Src() == elemVar {
+		return textExpr(v + ".slice()")
 	}
-	return RTCode{Code: v + ".map(function(" + elemVar + "){return " + expr + "})", Type: CodeE}
+	return wrapped(v+".map(function("+elemVar+"){return ", elem, "})", CodeE)
 }
 
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
 func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
-		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
+		return asTypeOfCode(rt, textExpr(v+".slice()"), ctx)
 	}
-	var parts []string
+	var parts []RTCode
 	hasRest := false
 	anyTransform := false
 	hasOptional := false
@@ -484,15 +489,17 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		}
 		if isRestTupleMember(resolved) {
 			elemVar := ctx.NextLocalVar("e")
-			expr, ok := emitter.elementExpr(resolved.Child, elemVar, "tuple elements", ctx)
+			elem, ok := emitter.elementCode(resolved.Child, elemVar, "tuple elements", ctx)
 			if !ok {
-				return RTCode{Code: "", Type: CodeNS}
+				return RTCode{Type: CodeNS}
 			}
-			if expr != elemVar {
+			if elem.Src() != elemVar {
 				anyTransform = true
 			}
 			hasRest = true
-			parts = append(parts, "..."+castTS(ctx.ResolveRef(resolved.Child), "[]", tuple.RestSlice(v, resolved), ctx)+".map(function("+elemVar+typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx)+"){return "+expr+"})")
+			restMap := "..." + castTS(ctx.ResolveRef(resolved.Child), "[]", tuple.RestSlice(v, resolved), ctx) + ".map(function(" + elemVar +
+				typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx) + "){return "
+			parts = append(parts, wrapped(restMap, elem, "})", CodeE))
 			continue
 		}
 		idx := tuple.Index(resolved, v)
@@ -502,17 +509,17 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
 			childAccessor += ctx.walker.tsAnn("!")
 		}
-		expr, ok := emitter.elementExpr(resolved.Child, childAccessor, "tuple element "+idx, ctx)
+		elem, ok := emitter.elementCode(resolved.Child, childAccessor, "tuple element "+idx, ctx)
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if expr != childAccessor {
+		if elem.Src() != childAccessor {
 			anyTransform = true
 			if resolved.Optional {
-				expr = "(" + accessor + " === undefined ? undefined : " + expr + ")"
+				elem = wrapped("("+accessor+" === undefined ? undefined : ", elem, ")", CodeE)
 			}
 		} else {
-			expr = accessor
+			elem = textExpr(accessor)
 		}
 		if resolved.Optional {
 			hasOptional = true
@@ -520,26 +527,35 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		if child := ctx.ResolveRef(resolved.Child); child != nil && child.Kind == reflection.KindNever {
 			hasNever = true
 		}
-		parts = append(parts, expr)
+		parts = append(parts, elem)
 	}
 	if !anyTransform {
-		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
+		return asTypeOfCode(rt, textExpr(v+".slice()"), ctx)
 	}
 	if len(parts) == 0 {
-		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
+		return asTypeOfCode(rt, textExpr(v+".slice()"), ctx)
 	}
-	literal := "[" + strings.Join(parts, ",") + "]"
+	var literal codeBuilder
+	literal.text("[")
+	for i, part := range parts {
+		if i > 0 {
+			literal.text(",")
+		}
+		literal.code(part)
+	}
+	literal.text("]")
 	if hasOptional {
 		// The literal always has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
-		return RTCode{Code: asTypeOf(rt, literal+".slice(0, "+v+".length)", ctx), Type: CodeE}
+		literal.text(".slice(0, " + v + ".length)")
+		return asTypeOfCode(rt, literal.done(CodeE), ctx)
 	}
 	if (hasNever || hasRest) && !ctx.IsRoot() {
 		// TS reads a spread literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
 		// The root returns `any`, so it needs no cast, and scriptc refuses a cast to a rest tuple.
-		return RTCode{Code: asTypeOf(rt, literal, ctx), Type: CodeE}
+		return asTypeOfCode(rt, literal.done(CodeE), ctx)
 	}
-	return RTCode{Code: literal, Type: CodeE}
+	return literal.done(CodeE)
 }
 
 // emitUnion refuses object members (unknown-keys-object-union): with no arm discrimination it could keep unknown keys.
@@ -549,16 +565,17 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		resolved := ctx.ResolveRef(member)
 		if slot, shared := sharedValueSlot(resolved, ctx); shared {
 			if !emitter.shareOrRefuse(slot, "union member `"+strippedMemberLabel(resolved, ctx)+"`", resolved, ctx) {
-				return RTCode{Code: "", Type: CodeNS}
+				return RTCode{Type: CodeNS}
 			}
 		}
 	}
 	layout := buildFlatLayout(rt, ctx)
 	if len(layout.ObjectMembers) > 0 {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
 	v := ctx.Vλl
-	var clauses []string
+	var clauses codeBuilder
+	hasClause := false
 	for _, m := range layout.AtomicMembers {
 		if m.Resolved == nil {
 			continue
@@ -568,24 +585,31 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 			// A guarded member reads through its own type: the validator lookup's `?.` does not narrow.
 			read = castTS(m.Resolved, "", v, ctx)
 		}
-		expr, ok := emitter.elementExpr(m.Ref, read, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
+		member, ok := emitter.elementCode(m.Ref, read, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if expr == read {
+		if member.Src() == read {
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}
 		guard := atomicStructuralGuard(m.Resolved, ctx, v)
 		if guard == "" {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		clauses = append(clauses, "if ("+guard+") return "+expr+";")
+		if hasClause {
+			clauses.text(" ")
+		}
+		hasClause = true
+		clauses.text("if (" + guard + ") return ")
+		clauses.code(member)
+		clauses.text(";")
 	}
-	if len(clauses) == 0 {
-		return RTCode{Code: "", Type: CodeS}
+	if !hasClause {
+		return RTCode{Type: CodeS}
 	}
-	return RTCode{Code: strings.Join(clauses, " ") + " return " + v, Type: CodeRB}
+	clauses.text(" return " + v)
+	return clauses.done(CodeRB)
 }
 
 // emitScriptcClass: no untyped Object.create (static-class-handlers), so a registered class rebuilds through its handler.
@@ -593,7 +617,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	registration, registered := scriptcClassReg(rt, ctx)
 	if registered && registration.HasSerialize {
-		return RTCode{Code: classDeserializeExpr(rt, classSerializeExpr(rt, v)), Type: CodeE}
+		return classDeserializeCode(rt, textExpr(classSerializeExpr(rt, v)))
 	}
 	copied := emitter.emitObject(rt, ctx, v, false)
 	if !registered || copied.Type == CodeNS {
@@ -602,7 +626,7 @@ func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType,
 	if copied.Type == CodeRB {
 		copied = ctx.walker.wrapAsCtxFn(copied)
 	}
-	return RTCode{Code: classDeserializeExpr(rt, copied.Code), Type: CodeE}
+	return classDeserializeCode(rt, copied)
 }
 
 // emitNativeIterable always returns a fresh Map / Set: both are mutable.
@@ -624,7 +648,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		}
 		ctx.walker.setLocalVarType(entryVar, entryType)
 	}
-	var entryParts []string
+	var entryParts []RTCode
 	anyTransform := false
 	for i, innerType := range innerTypes {
 		accessor := entryVar
@@ -633,32 +657,38 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		}
 		if innerType == nil {
 			if isMap {
-				entryParts = append(entryParts, accessor)
+				entryParts = append(entryParts, textExpr(accessor))
 			}
 			continue
 		}
-		expr, ok := emitter.elementExpr(innerType, accessor, where[i%len(where)], ctx)
+		part, ok := emitter.elementCode(innerType, accessor, where[i%len(where)], ctx)
 		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+			return RTCode{Type: CodeNS}
 		}
-		if expr != accessor {
+		if part.Src() != accessor {
 			anyTransform = true
 		}
-		entryParts = append(entryParts, expr)
+		entryParts = append(entryParts, part)
 	}
 	if !anyTransform || len(entryParts) == 0 {
-		return RTCode{Code: "new " + ctor + "(" + v + ")", Type: CodeE}
+		return textExpr("new " + ctor + "(" + v + ")")
 	}
 	outVar := ctx.NextLocalVar("_c")
-	var builder strings.Builder
-	builder.WriteString("const " + outVar + " = new " + ctor + ctx.walker.tsAnn("<"+typeArgs+">") + "();")
+	var builder codeBuilder
+	builder.text("const " + outVar + " = new " + ctor + ctx.walker.tsAnn("<"+typeArgs+">") + "();")
 	if isMap {
-		builder.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".set(" + entryParts[0] + "," + entryParts[1] + ");")
+		builder.text("for (const " + entryVar + " of " + v + ") " + outVar + ".set(")
+		builder.code(entryParts[0])
+		builder.text(",")
+		builder.code(entryParts[1])
+		builder.text(");")
 	} else {
-		builder.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".add(" + entryParts[0] + ");")
+		builder.text("for (const " + entryVar + " of " + v + ") " + outVar + ".add(")
+		builder.code(entryParts[0])
+		builder.text(");")
 	}
-	builder.WriteString("return " + outVar + ";")
-	return RTCode{Code: builder.String(), Type: CodeRB}
+	builder.text("return " + outVar + ";")
+	return builder.done(CodeRB)
 }
 
 // iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, "" when a slot has no named type or the walk is untyped.

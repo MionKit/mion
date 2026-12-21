@@ -27,6 +27,11 @@ func (builder *codeBuilder) done(codeType CodeType) RTCode {
 	return RTCode{Node: builder.nodes.Done(), Type: codeType}
 }
 
+// textExpr is an expression mion wrote whole, with no child.
+func textExpr(text string) RTCode {
+	return RTCode{Node: textNode(text), Type: CodeE}
+}
+
 func wrapped(before string, child RTCode, after string, codeType CodeType) RTCode {
 	return RTCode{Node: codenode.Wrap(before, child.AsNode(), after), Type: codeType}
 }
