@@ -21,6 +21,7 @@ func TestMain(m *testing.M) {
 	ctxFnBodyHook = recordCtxFnBody
 	guardReadHook = recordGuardRead
 	headReadHook = recordHeadRead
+	identityReadHook = recordIdentityRead
 	os.Exit(m.Run())
 }
 
@@ -55,32 +56,31 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
 	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
-func checksLostFrames(walker *Walker) bool {
-	return slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter })
-}
-
-// poppedFrames, by function key: the tree check deletes an entry, so no record outlives the print.
+// poppedFrames, by function key: the tree check deletes an entry, and a new walker under the key replaces one left by a
+// test that recorded without a Compile.
 var poppedFrames = map[string]*poppedFrameRecord{}
 
 // poppedFrameRecord keeps the walker, which tells the check whether the walk stopped unsupported.
 // ctxFnBodies are hoisted as text: the frames they hold count as reached.
 type poppedFrameRecord struct {
-	walker      *Walker
-	frames      []*codenode.Node
-	ctxFnBodies []*codenode.Node
-	guardReads  []guardRead
-	headReads   []*codenode.Node
+	walker        *Walker
+	frames        []*codenode.Node
+	ctxFnBodies   []*codenode.Node
+	guardReads    []factRead
+	headReads     []*codenode.Node
+	identityReads []factRead
 }
 
-// guardRead is one parent's question "is code the block under condition?", answered from facts at build time.
-type guardRead struct {
-	code      *codenode.Node
-	condition string
+// factRead is one parent's question about code, answered from facts at build time: is it the block under this
+// condition (a guard read), or is it this accessor unchanged (an identity read)?
+type factRead struct {
+	code *codenode.Node
+	text string
 }
 
 func frameRecordFor(walker *Walker) *poppedFrameRecord {
 	record := poppedFrames[walker.FnName]
-	if record == nil {
+	if record == nil || record.walker != walker {
 		record = &poppedFrameRecord{walker: walker}
 		poppedFrames[walker.FnName] = record
 	}
@@ -88,20 +88,23 @@ func frameRecordFor(walker *Walker) *poppedFrameRecord {
 }
 
 func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
-	if record := frameRecordFor(walker); record != nil {
-		record.frames = append(record.frames, frame)
-	}
+	record := frameRecordFor(walker)
+	record.frames = append(record.frames, frame)
 }
 
 func recordCtxFnBody(walker *Walker, body *codenode.Node) {
-	if record := frameRecordFor(walker); record != nil {
-		record.ctxFnBodies = append(record.ctxFnBodies, body)
-	}
+	record := frameRecordFor(walker)
+	record.ctxFnBodies = append(record.ctxFnBodies, body)
 }
 
 func recordGuardRead(walker *Walker, code *codenode.Node, condition string) {
 	record := frameRecordFor(walker)
-	record.guardReads = append(record.guardReads, guardRead{code: code, condition: condition})
+	record.guardReads = append(record.guardReads, factRead{code: code, text: condition})
+}
+
+func recordIdentityRead(walker *Walker, code *codenode.Node, accessor string) {
+	record := frameRecordFor(walker)
+	record.identityReads = append(record.identityReads, factRead{code: code, text: accessor})
 }
 
 func recordHeadRead(walker *Walker, block *codenode.Node) {
@@ -160,10 +163,14 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 		checkFrameEdges(record, fail)
 		checkGuardReads(record, fail)
 		checkHeadReads(record, fail)
+		checkIdentityReads(record, fail)
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
-	if record == nil || record.walker.IsUnsupported || !checksLostFrames(record.walker) {
+	checksLostFrames := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
+		return FamilyByKey(key).Emitter == record.walker.Emitter
+	})
+	if !checksLostFrames || record.walker.IsUnsupported {
 		return
 	}
 	reached := maps.Clone(inTree)
@@ -173,27 +180,24 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 			reached[node] = true
 		}
 	}
+	// A return block counts through its head, which a parent lists without the closing `return true`;
+	// a dropped constant `true` loses nothing, as `x && true` is `x`.
 	for _, frame := range record.frames {
-		if !frameReached(frame, reached) {
+		if !reached[frame] && !reached[frame.Head()] && frame.Value() != codenode.ValueTrue {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
 		}
 	}
 }
 
-// frameReached: a return block counts through its head, which a parent lists without the closing `return true`;
-// a dropped constant `true` loses nothing, as `x && true` is `x`.
-func frameReached(frame *codenode.Node, reached map[*codenode.Node]bool) bool {
-	return reached[frame] || reached[frame.Head()] || frame.Value() == codenode.ValueTrue
-}
-
-// checkFacts is the oracle for the facts parents read: each must match the node's print. It may read text, as an oracle.
+// checkFacts is the oracle for the end and constant facts: each must match the node's print. It may read text, as an
+// oracle. Guard, head and identity facts match by construction; their read hooks check each read against the print.
 func checkFacts(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
 		printed := node.Kept()
 		if printed == "" {
 			continue
 		}
-		if want := printedEnd(printed); node.End() != want {
+		if want := codenode.Text(printed).End(); node.End() != want {
 			fail(node, fmt.Sprintf("end fact %d, but the print ends in %q", node.End(), printed[len(printed)-1:]))
 		}
 		value := node.Value()
@@ -205,26 +209,7 @@ func checkFacts(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 				fail(node, fmt.Sprintf("value fact %d disagrees with the print", value))
 			}
 		}
-		if value == codenode.ValueIdentity && printed != node.Accessor() {
-			fail(node, fmt.Sprintf("an identity of %q prints something else", node.Accessor()))
-		}
-		if guard := node.Guard(); guard != "" && !printsGuardedBlock(printed, guard) {
-			fail(node, fmt.Sprintf("guard %q, but the print is not that one block", guard))
-		}
-		if head := node.Head(); head != nil && (printed != head.Kept()+"return true" || !listsChild(node, head)) {
-			fail(node, "a return true block does not print its listed head then `return true`")
-		}
 	}
-}
-
-func printedEnd(printed string) codenode.End {
-	switch printed[len(printed)-1] {
-	case ';':
-		return codenode.EndSemicolon
-	case '}':
-		return codenode.EndBrace
-	}
-	return codenode.EndOther
 }
 
 // printsGuardedBlock reports printed is the one block `if (guard) {…}`.
@@ -238,19 +223,19 @@ func closesAtEnd(code string, open int) bool {
 	depth := 0
 	var quote byte
 	for i := open; i < len(code); i++ {
-		c := code[i]
+		char := code[i]
 		switch {
 		case quote != 0:
-			if c == '\\' {
+			if char == '\\' {
 				i++
-			} else if c == quote {
+			} else if char == quote {
 				quote = 0
 			}
-		case c == '\'' || c == '"' || c == '`':
-			quote = c
-		case c == '{':
+		case char == '\'' || char == '"' || char == '`':
+			quote = char
+		case char == '{':
 			depth++
-		case c == '}':
+		case char == '}':
 			depth--
 			if depth == 0 {
 				return i == len(code)-1
@@ -291,10 +276,25 @@ func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string
 		if printed == "" {
 			continue // dropped unprinted: its answer cannot reach the output
 		}
-		fromFacts := read.code.Guard() == read.condition
-		fromPrint := printsGuardedBlock(printed, read.condition)
+		fromFacts := read.code.Guard() == read.text
+		fromPrint := printsGuardedBlock(printed, read.text)
 		if fromFacts != fromPrint {
-			fail(read.code, fmt.Sprintf("guard read of %q answers %v, but the print says %v", read.condition, fromFacts, fromPrint))
+			fail(read.code, fmt.Sprintf("guard read of %q answers %v, but the print says %v", read.text, fromFacts, fromPrint))
+		}
+	}
+}
+
+// checkIdentityReads: the facts answer each identity read as the print does, so no child prints the accessor
+// unchanged without saying so.
+func checkIdentityReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
+	for _, read := range record.identityReads {
+		printed := read.code.Kept()
+		if printed == "" {
+			continue // dropped unprinted: its answer cannot reach the output
+		}
+		fromFacts := read.code.Accessor() == read.text
+		if fromPrint := printed == read.text; fromFacts != fromPrint {
+			fail(read.code, fmt.Sprintf("identity read of %q answers %v, but the print says %v", read.text, fromFacts, fromPrint))
 		}
 	}
 }
@@ -474,6 +474,22 @@ func TestTreeCheck_FailsOnAGuardedBlockBuiltAsPlainText(t *testing.T) {
 	recordGuardRead(walker, block, "Array.isArray(v)")
 	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("", block, ";"),
 		`guard read of "Array.isArray(v)" answers false, but the print says true, at node "if (Array.isArray(v)) {a;}"`)
+}
+
+func TestTreeCheck_FailsOnAReturnBlockBuiltAsPlainText(t *testing.T) {
+	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter}
+	block := textNode("x;return true")
+	recordHeadRead(walker, block)
+	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("(", block, ")"),
+		`head read answers …"x;return true", but the print says …"x;", at node "x;return true"`)
+}
+
+func TestTreeCheck_FailsOnAnIdentityBuiltAsPlainText(t *testing.T) {
+	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter}
+	read := textNode("v.a")
+	recordIdentityRead(walker, read, "v.a")
+	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("(", read, ")"),
+		`identity read of "v.a" answers false, but the print says true, at node "v.a"`)
 }
 
 func expectTreeCheckPanic(t *testing.T, root *codenode.Node, want string) {

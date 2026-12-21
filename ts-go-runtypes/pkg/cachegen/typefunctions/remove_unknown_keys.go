@@ -461,7 +461,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
-	if isIdentityOf(elem, elemVar) {
+	if isIdentityOf(ctx, elem, elemVar) {
 		return textExpr(v + ".slice()")
 	}
 	return wrapped(v+".map(function("+elemVar+"){return ", elem, "})", CodeE)
@@ -489,7 +489,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			if !isIdentityOf(elem, elemVar) {
+			if !isIdentityOf(ctx, elem, elemVar) {
 				anyTransform = true
 			}
 			hasRest = true
@@ -509,7 +509,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if !isIdentityOf(elem, childAccessor) {
+		if !isIdentityOf(ctx, elem, childAccessor) {
 			anyTransform = true
 			if resolved.Optional {
 				elem = wrapped("("+accessor+" === undefined ? undefined : ", elem, ")", CodeE)
@@ -575,7 +575,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if isIdentityOf(member, read) {
+		if isIdentityOf(ctx, member, read) {
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}
@@ -644,7 +644,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if !isIdentityOf(part, accessor) {
+		if !isIdentityOf(ctx, part, accessor) {
 			anyTransform = true
 		}
 		entryParts = append(entryParts, part)
