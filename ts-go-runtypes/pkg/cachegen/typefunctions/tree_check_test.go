@@ -10,6 +10,7 @@ import (
 	"weak"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // The hooks are package state, safe while this package's tests run serially (no t.Parallel, no rendering goroutines).
@@ -290,4 +291,30 @@ func expectTreeCheckPanicFor(t *testing.T, fnKey string, root *codenode.Node, wa
 		}
 	}()
 	checkCompiledTree(fnKey, root)
+}
+
+// optionlessEmitter sets no family option, as a test or derivation walker does.
+type optionlessEmitter struct{ ValidateEmitter }
+
+func (optionlessEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+
+// Every Compile builds and prints a tree, whatever the emitter's options, so the tree check sees it.
+func TestCompile_OptionlessWalkerReachesTheTreeHook(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+	}}
+	walker := NewWalker(obj, "val_obj", optionlessEmitter{})
+	walker.RefTable = map[string]*reflection.RunType{"str": str, "obj": obj}
+	savedTreeHook := compiledTreeHook
+	var checked []string
+	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+		checked = append(checked, fnKey+": "+root.Kept())
+		savedTreeHook(fnKey, root)
+	}
+	t.Cleanup(func() { compiledTreeHook = savedTreeHook })
+	walker.Compile()
+	if len(checked) != 1 || !strings.HasPrefix(checked[0], "val_obj: ") || !strings.Contains(checked[0], "v.a") {
+		t.Fatalf("tree hook saw %q, want one val_obj tree that checks v.a", checked)
+	}
 }

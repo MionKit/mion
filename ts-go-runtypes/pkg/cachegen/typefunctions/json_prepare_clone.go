@@ -175,7 +175,7 @@ func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitConte
 		return RTCode{Type: CodeNS}, false
 	}
 	if childRT.IsEmpty() {
-		return ctx.walker.textCode(accessor, CodeE), true
+		return textExpr(accessor), true
 	}
 	// CodeRB / CodeS results hoist into a context fn to fit an expression slot. CompileChild
 	// already does this when CodeE is expected; defensive catch for a child emit returning CodeRB
@@ -183,7 +183,7 @@ func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	if childRT.Type == CodeS || childRT.Type == CodeRB {
 		params := ctx.CtxFnParams(accessor)
 		ctx.walker.noteCtxFnBody(childRT)
-		return ctx.walker.textCode(ctx.CreateFnInContext(childRT.Src(), childRT.Type, params, params), CodeE), true
+		return textExpr(ctx.CreateFnInContext(childRT.Src(), childRT.Type, params, params)), true
 	}
 	return childRT, true
 }
@@ -196,7 +196,7 @@ func safeMemberCode(childRef *reflection.RunType, accessor string, optional bool
 	narrowed := accessor + ctx.walker.tsAnn("!")
 	code, ok := safeChildCode(childRef, narrowed, ctx)
 	if ok && code.Src() == narrowed {
-		return ctx.walker.textCode(accessor, CodeE), true
+		return textExpr(accessor), true
 	}
 	return code, ok
 }
