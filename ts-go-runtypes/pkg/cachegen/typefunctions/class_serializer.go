@@ -168,6 +168,11 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 //
 // Anonymous classes return the structural body unchanged. CodeNS propagates.
 func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
+	return ctx.codeForWalker(classSafeCloneCode(rt, ctx, v, structural))
+}
+
+// classSafeCloneCode is wrapSafeWithClassSerializer's node form.
+func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
 	}
@@ -175,25 +180,28 @@ func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v str
 		if !registration.HasSerialize {
 			return structural
 		}
-		return RTCode{Code: "return " + classSerializeExpr(rt, v), Type: CodeRB}
+		return RTCode{Node: textNode("return " + classSerializeExpr(rt, v)), Type: CodeRB}
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
 	}
 	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
-	// Normalise to a self-returning statement so the whole thing is one CodeRB block; an empty clone is
-	// the identity, `return v`.
-	structuralReturn := structural.Code
-	if structural.Type != CodeRB {
-		expr := structural.Code
-		if expr == "" {
-			expr = v
+	var wrap codeBuilder
+	wrap.text(decl + ";if (" + csVar + " && " + csVar + ".serialize) return " + csVar + ".serialize(" + v + "); ")
+	// Normalise to a self-returning statement so the whole thing is one CodeRB block; an empty clone is the identity.
+	switch {
+	case structural.IsEmpty():
+		if structural.Type != CodeRB {
+			wrap.text("return " + v)
 		}
-		structuralReturn = "return " + expr
+	case structural.Type == CodeRB:
+		wrap.code(structural)
+	default:
+		wrap.text("return ")
+		wrap.code(structural)
 	}
-	body := decl + ";if (" + csVar + " && " + csVar + ".serialize) return " + csVar + ".serialize(" + v + "); " + structuralReturn
-	return RTCode{Code: body, Type: CodeRB}
+	return wrap.done(CodeRB)
 }
 
 // wrapRestoreWithClassSerializer gates the structural restoreFromJsonMutate body (`rj`, rebinds `v`) on the registry.
