@@ -87,8 +87,10 @@ func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions {
 func (FormatTransformEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{typedBody: typedBodyInPlace, returnsNodes: true}
 }
-func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
-func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
+func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{returnsNodes: true} }
+func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions {
+	return FamilyOptions{returnsNodes: true}
+}
 
 // family builds one registry row, binding Settings to the CacheModules key.
 func family(key string, emitter Emitter) FamilySpec {
