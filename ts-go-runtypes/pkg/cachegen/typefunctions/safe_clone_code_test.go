@@ -176,7 +176,7 @@ func safeChildDump() map[string]*reflection.RunType {
 	return table
 }
 
-// safeChildCodeIn compiles child against accessor inside a fresh walker of emitter, beside a parent frame.
+// safeChildCodeIn compiles child at `v.a` through both forms, each in its own fresh walker, and fails if they differ.
 func safeChildCodeIn(t *testing.T, emitter Emitter, childID string) (RTCode, string, bool, *codenode.Node) {
 	t.Helper()
 	table := safeChildDump()

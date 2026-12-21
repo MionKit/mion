@@ -138,8 +138,8 @@ var lifetimeRows = []lifetimeRow{
 	},
 }
 
-// A block arm in an expression slot is hoisted as text, so each block arm is also a root of its own. An object copy is
-// always a block, so no tree runs deeper than 4.
+// A block arm in an expression slot is hoisted as text, so it is also its own root.
+// An object copy is always a block, so no tree runs deeper than 4.
 var unknownKeysRootIDs = []string{"root", "partial", "rec", "acc", "accCopy", "uni", "map", "set"}
 
 var unknownKeysVariants = []lifetimeVariant{
@@ -148,8 +148,8 @@ var unknownKeysVariants = []lifetimeVariant{
 	{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"__rtcs_acc.des(__rtcs_acc.ser(v))", "__rtcs_accCopy.des(ctxFn"}},
 }
 
-// unknownKeysDump is `root`, one object holding every unknown keys arm that glues a child, and `partial`, an object
-// whose last member is an object-bearing union, so its walk stops after its siblings built their nodes.
+// unknownKeysDump's `root` holds every unknown keys arm that glues a child.
+// `partial` ends in an object-bearing union, so its walk stops after its siblings built their nodes.
 func unknownKeysDump(withMethod bool) protocol.Dump {
 	position0, position1, position2 := 0, 1, 2
 	object := func(id string, members ...string) *reflection.RunType {

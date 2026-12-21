@@ -570,7 +570,7 @@ var compiledTreeHook func(fnKey string, root *codenode.Node)
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
 
-// ctxFnBodyHook lets the tree check see each code hoisted as a ctx fn body, whose frames it cannot reach; nil in production.
+// ctxFnBodyHook lets the tree check see each hoisted ctx fn body, whose frames it cannot reach; nil in production.
 var ctxFnBodyHook func(walker *Walker, body *codenode.Node)
 
 func (w *Walker) noteCtxFnBody(body RTCode) {
