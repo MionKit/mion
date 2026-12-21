@@ -93,7 +93,6 @@ func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 			"if (("+vλl+" % "+literal+" !== 0n)) "+formats.FormatErrCall(pathExpr, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
 	}
 	return codenode.Text(strings.Join(statements, ";"))
-
 }
 
 // ValidateParams enforces that {min,gt} and {max,lt} are mutually exclusive, min<=max, gt<lt and multipleOf>0.

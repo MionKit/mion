@@ -186,7 +186,7 @@ func TestCrossFamilyDeps_CaptureIsByteIdentical(t *testing.T) {
 	}
 
 	// The cross-family lookups appear in the closure prologue as getRT
-	// context-item declarations exactly as before (the registration the
+	// declarations exactly as before (the registration the
 	// capture piggy-backs on).
 	for _, want := range []string{"const " + itBig + " = utl.getRT('" + itBig + "')", "const " + itDat + " = utl.getRT('" + itDat + "')"} {
 		if !strings.Contains(out, want) {

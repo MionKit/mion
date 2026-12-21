@@ -83,32 +83,42 @@ func TestReached_PanicsOnAnotherFunctionsDeclaration(t *testing.T) {
 	Reached(nil, Const("re0", Text("1")).Reference())
 }
 
-// kindRows says where each kind leads: a new kind fails the test until markVisitor and this table know it.
-var kindRows = map[Kind]func(declaration *Declaration) *Node{
-	KindText:        func(*Declaration) *Node { return Text("x") },
-	KindGlue:        func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") },
-	KindDeclaration: func(declaration *Declaration) *Node { return declaration.Node() },
-	KindReference:   func(declaration *Declaration) *Node { return declaration.Reference() },
+type kindRow struct {
+	build    func(declaration *Declaration) *Node
+	text     string
+	children int
+	reaches  int
 }
 
-func TestMarkVisitor_KnowsEveryKind(t *testing.T) {
+// kindRows says what each kind prints, lists and reaches: a new kind fails the test until every walk and this table know it.
+var kindRows = map[Kind]kindRow{
+	KindText:        {build: func(*Declaration) *Node { return Text("x") }, text: "x"},
+	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1},
+	KindDeclaration: {build: func(declaration *Declaration) *Node { return declaration.Node() }, text: "const name = 1", children: 1, reaches: 1},
+	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1},
+}
+
+func TestKindWalks_KnowEveryKind(t *testing.T) {
 	for kind := range kindCount {
-		build, ok := kindRows[kind]
+		row, ok := kindRows[kind]
 		if !ok {
 			t.Errorf("kind %d has no row", kind)
 			continue
 		}
 		declaration := Const("name", Text("1"))
-		node := build(declaration)
+		node := row.build(declaration)
 		if node.kind != kind {
 			t.Errorf("row %d builds kind %d", kind, node.kind)
 		}
-		want := 1
-		if kind == KindText {
-			want = 0
+		if got := len(Reached([]*Declaration{declaration}, node)); got != row.reaches {
+			t.Errorf("kind %d reaches %d declarations, want %d", kind, got, row.reaches)
 		}
-		if got := len(Reached([]*Declaration{declaration}, node)); got != want {
-			t.Errorf("kind %d reaches %d declarations, want %d", kind, got, want)
+		if got := len(node.Children()); got != row.children {
+			t.Errorf("kind %d lists %d children, want %d", kind, got, row.children)
+		}
+		// Under a parent, so the printer's own switch writes it, not a kept print.
+		if got := Wrap("<", node, ">").Src(); got != "<"+row.text+">" {
+			t.Errorf("kind %d prints %q, want %q", kind, got, row.text)
 		}
 	}
 }
