@@ -142,8 +142,8 @@ From the umbrella, part 2 and the coordinator (2026-12-20):
   mode-following builders.
 - **Reads (C5):** every `.Code` read this part's walks can reach moves to `Src()` / `IsEmpty()`; no package-wide
   sweep.
-- **Typed walks (C6):** 3e3 converts the shared typed builders with the prologue-plus-expression value (named
-  `wireRead` in its plan); this part and 3d reuse it.
+- **Typed walks (C6):** 3e3 converted the shared typed builders with `wireRead` (prologue node plus `RTCode`
+  value); this part and 3d reuse it.
 - **Statement joins (C3):** the node forms of `addFullStop` / `joinStatements` / `endStatement` come from 3a, the
   trim step from 3b (both in `codenode.go`); reuse them.
 - **Lifetime test (C4):** 3h made it a table; this part adds rjs rows.
@@ -174,8 +174,8 @@ Throwaway probe (deleted) on main at eff0b4c: an rjs walker over `{d: Date}`, al
 - **Renaming the `RTCode` helpers cjr calls (node form plus old-name wrapper).** They keep their signature, so the
   exit print is the C2 shape for them; a rename would touch nothing but add names part 4 deletes again.
 - **Editing cjr's call sites now** (to skip the exit prints or the restore-into-a-local wrapper): 3d's work.
-- **The expression of a typed slot as a node.** It never holds a child (Context); 3e3 settled it stays text until
-  phase B makes it an accessor node.
+- **The value of a typed slot as text.** 3e3 made `wireRead.value` an `RTCode`: a dependency's context function call
+  is a walker frame, so its text would lose it. Restore values hold no child: `textExpr` in the same field.
 - **Keeping the typed walk on text inside a node-mode walker** (reads only): the typed union arms and the loose
   fallback would paste children's text, the flat tree the umbrella forbids, and 3d would inherit it.
 
@@ -216,8 +216,8 @@ Throwaway probe (deleted) on main at eff0b4c: an rjs walker over `{d: Date}`, al
   - the tuple's `anyWork` and the Set shortcut (`itemPrologue == ""`): `prologue == nil` / the trimmed-empty
     decision above;
   - the merged prop write (`propCode == ""`): on 3b's result through its reader;
-  - typed restore: `expr == elemVar` / `itemExpr == itemVar` (expression text, unchanged), the dead-binding
-    `strings.Contains` on expression or arm text (all leaf text, unchanged), `brandValue`'s `plainPath` test;
+  - typed restore: `expr == elemVar` / `itemExpr == itemVar` (on `value.Src()`, as 3e3's parse side), the
+    dead-binding `strings.Contains` on the prologue's and value's prints, `brandValueCode`'s `plainPath` test;
   - `restoreArmReturn`'s statements case: full stop twin on the member node, then `return <view>;` as text.
 - **Local name order.** Names allocated after children must stay where they are: the plain array's `a` / `i` after
   the child; Map's `ok` / `m` after both entries; the tuple's `t` and rest `i` after every slot; the object's `k`
@@ -229,7 +229,7 @@ Throwaway probe (deleted) on main at eff0b4c: an rjs walker over `{d: Date}`, al
   per stream that holds children (required prologues, optional writes, the tuple's slot writes), entries as plain
   text (a local's name or an accessor plus TS spans, never a child), and an outer builder listing each inner node.
   An empty stream is no node. The typed object restore has the same shape (required binds, entries, the index loop
-  node, optional writes): the entries hold only expression text, so they stay text.
+  node, optional writes): the entries are the slots' `RTCode` values, joined with `joinedCodes` as 3e3's build.
 - **`withMergedView` returns a value.** 3e3 made it generic over the result; the typed object arms return a node
   through it.
 - **A node listed twice.** Each child is written once per branch today (union arms exclusive, index arms one each).
