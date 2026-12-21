@@ -168,26 +168,32 @@ func emitLiteralPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 	return RTCode{Code: "", Type: CodeS}
 }
 
-// safeChildExpr is the composition primitive: it returns a JS expression evaluating to the clone of
-// `accessor`. Empty child code means the child is a noop, so the clone IS the accessor.
-func safeChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitContext) (string, bool) {
+// safeChildCode is the composition primitive: the code of a JS expression evaluating to the clone of
+// `accessor`. An empty child is a noop, so the clone IS the accessor.
+func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitContext) (RTCode, bool) {
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(childRef, CodeE)
 	ctx.SetChildAccessor("")
 	if childRT.Type == CodeNS {
-		return "", false
+		return RTCode{Type: CodeNS}, false
 	}
-	if childRT.Code == "" {
-		return accessor, true
+	if childRT.IsEmpty() {
+		return ctx.walker.textCode(accessor, CodeE), true
 	}
 	// CodeRB / CodeS results hoist into a context fn to fit an expression slot. CompileChild
 	// already does this when CodeE is expected; defensive catch for a child emit returning CodeRB
 	// at an unexpected level.
 	if childRT.Type == CodeS || childRT.Type == CodeRB {
 		params := ctx.CtxFnParams(accessor)
-		return ctx.CreateFnInContext(childRT.Code, childRT.Type, params, params), true
+		return ctx.walker.textCode(ctx.CreateFnInContext(childRT.Src(), childRT.Type, params, params), CodeE), true
 	}
-	return childRT.Code, true
+	return childRT, true
+}
+
+// safeChildExpr prints safeChildCode, for the families still on text.
+func safeChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitContext) (string, bool) {
+	code, ok := safeChildCode(childRef, accessor, ctx)
+	return code.Src(), ok
 }
 
 // safeMemberExpr adds `!` to an optional member's TS accessor: a hoisted ctx fn loses the caller's presence check.
@@ -211,6 +217,7 @@ type safePropEmit struct {
 	optional   bool
 	accessor   string // input accessor `v.<name>` for the undefined check
 	expr       string // clone expression evaluated against `accessor`
+	code       RTCode // expr as code, read by the node forms
 	// ownGuard runs before the read: reading a native error's `stack` formats the whole trace, only to drop it.
 	ownGuard string
 	// presenceGuard is ANDed into the `!== undefined` check so a merged-union prop with a stripped
@@ -400,7 +407,18 @@ type indexArm struct {
 	keyGuard  string
 	key       string
 	valueExpr string
+	value     RTCode // valueExpr as code, read by the node forms
 	absent    bool
+}
+
+// textCodeProps fills each code field from expr, for the string forms.
+func textCodeProps(props []safePropEmit) []safePropEmit {
+	coded := make([]safePropEmit, len(props))
+	for i, prop := range props {
+		prop.code = RTCode{Node: textNode(prop.expr), Type: CodeE}
+		coded[i] = prop
+	}
+	return coded
 }
 
 // writeIndexWalkOpen skips declared keys: their props are assigned after the walk, and a DROPPED one must stay out (G6).
@@ -420,43 +438,71 @@ func writeIndexWalkOpen(builder *strings.Builder, v, keyVar string, skipNames []
 }
 
 func writeGuardedArm(builder *strings.Builder, arm indexArm) {
+	arm.value = RTCode{Node: textNode(arm.valueExpr), Type: CodeE}
+	var code codeBuilder
+	writeGuardedArmCode(&code, arm)
+	builder.WriteString(code.done(CodeS).Src())
+}
+
+func writeGuardedArmCode(builder *codeBuilder, arm indexArm) {
 	if arm.absent {
-		builder.WriteString("if (" + arm.keyGuard + ") continue;")
+		builder.text("if (" + arm.keyGuard + ") continue;")
 		return
 	}
-	builder.WriteString("if (" + arm.keyGuard + ") { _r[" + arm.key + "] = " + arm.valueExpr + "; continue; }")
+	builder.text("if (" + arm.keyGuard + ") { _r[" + arm.key + "] = ")
+	builder.code(arm.value)
+	builder.text("; continue; }")
 }
 
 func writeRequiredPropLiteralEntries(builder *strings.Builder, props []safePropEmit) {
+	var code codeBuilder
+	writeRequiredPropLiteralEntriesCode(&code, textCodeProps(props))
+	builder.WriteString(code.done(CodeS).Src())
+}
+
+func writeRequiredPropLiteralEntriesCode(builder *codeBuilder, props []safePropEmit) {
 	first := true
 	for _, prop := range props {
 		if prop.optional {
 			continue
 		}
 		if !first {
-			builder.WriteString(",")
+			builder.text(",")
 		}
 		first = false
-		builder.WriteString(jsonObjectKeyLiteral(prop.name, prop.isSafeName))
-		builder.WriteString(":")
-		builder.WriteString(prop.expr)
+		builder.text(jsonObjectKeyLiteral(prop.name, prop.isSafeName), ":")
+		builder.code(prop.code)
 	}
 }
 
 func writePropAssignments(builder *strings.Builder, props []safePropEmit, optionalOnly bool) {
+	var code codeBuilder
+	writePropAssignmentsCode(&code, textCodeProps(props), optionalOnly)
+	builder.WriteString(code.done(CodeS).Src())
+}
+
+func writePropAssignmentsCode(builder *codeBuilder, props []safePropEmit, optionalOnly bool) {
 	for _, prop := range props {
 		if optionalOnly && !prop.optional {
 			continue
 		}
 		if prop.optional {
-			builder.WriteString("if (" + prop.presence() + ") ")
+			builder.text("if (" + prop.presence() + ") ")
 		}
-		builder.WriteString("_r[" + quoteJS(prop.name) + "] = " + prop.expr + ";")
+		builder.text("_r[" + quoteJS(prop.name) + "] = ")
+		builder.code(prop.code)
+		builder.text(";")
 	}
 }
 
-// buildSafeObjectClone assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
+// buildSafeObjectClone prints buildSafeObjectCloneCode, for the families still on text.
 func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
+	clone := buildSafeObjectCloneCode(rt, textCodeProps(props), ctx)
+	return RTCode{Code: clone.Src(), Type: clone.Type}
+}
+
+// buildSafeObjectCloneCode assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
+func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
 		if p.optional || p.dropUndefined {
@@ -464,57 +510,51 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 			break
 		}
 	}
+	var b codeBuilder
 	if !hasOptional {
-		var b strings.Builder
-		b.WriteString("{")
+		b.text("{")
 		for i, p := range props {
 			if i > 0 {
-				b.WriteString(",")
+				b.text(",")
 			}
-			b.WriteString(jsonObjectKeyLiteral(p.name, p.isSafeName))
-			b.WriteString(":")
-			b.WriteString(p.expr)
+			b.text(jsonObjectKeyLiteral(p.name, p.isSafeName), ":")
+			b.code(p.code)
 		}
-		b.WriteString("}")
-		return RTCode{Code: b.String(), Type: CodeE}
+		b.text("}")
+		return b.done(CodeE)
 	}
-	var b strings.Builder
 	if keyedWriteReorders(rt, ctx) {
 		// keyed-write-order: scriptc builds an any _r of any entries dynamic, so it keeps the order its keys are set in.
 		dynamic := make([]safePropEmit, len(props))
 		for i, p := range props {
 			// Unparenthesized, so the stripped JS stays byte-identical; an any operand already makes the whole entry any.
-			p.expr += ctx.walker.tsAnn(" as any")
+			p.code = withEnd(p.code, ctx.walker.tsAnn(" as any"))
 			dynamic[i] = p
 		}
-		b.WriteString("const _r" + ctx.walker.tsAnn(": any") + "={")
-		writeRequiredPropLiteralEntries(&b, dynamic)
-		b.WriteString("};")
+		b.text("const _r" + ctx.walker.tsAnn(": any") + "={")
+		writeRequiredPropLiteralEntriesCode(&b, dynamic)
+		b.text("};")
 	} else {
-		b.WriteString("const _r" + cloneTypeAnn(rt, ctx, ": ") + "={")
-		writeRequiredPropLiteralEntries(&b, props)
-		b.WriteString("}" + cloneObjectInitCast(rt, ctx) + ";")
+		b.text("const _r" + cloneTypeAnn(rt, ctx, ": ") + "={")
+		writeRequiredPropLiteralEntriesCode(&b, props)
+		b.text("}" + cloneObjectInitCast(rt, ctx) + ";")
 	}
 	for _, p := range props {
 		if !p.optional {
 			continue
 		}
-		b.WriteString("if (")
-		b.WriteString(p.presence())
-		b.WriteString(") ")
-		b.WriteString(propertyAccessor("_r", p.name, p.isSafeName))
-		b.WriteString("=")
-		b.WriteString(p.expr)
-		b.WriteString(";")
+		b.text("if (", p.presence(), ") ", propertyAccessor("_r", p.name, p.isSafeName), "=")
+		b.code(p.code)
+		b.text(";")
 	}
 	for _, p := range props {
 		if p.dropUndefined {
 			key := propertyAccessor("_r", p.name, p.isSafeName)
-			b.WriteString("if (" + key + " === undefined) delete " + key + ";")
+			b.text("if (" + key + " === undefined) delete " + key + ";")
 		}
 	}
-	b.WriteString("return _r;")
-	return RTCode{Code: b.String(), Type: CodeRB}
+	b.text("return _r;")
+	return b.done(CodeRB)
 }
 
 // keyedWriteReorders reports whether rt's keyed compact wire writes an optional member after a required one declared
