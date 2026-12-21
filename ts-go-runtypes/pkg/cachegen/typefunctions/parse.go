@@ -83,11 +83,6 @@ func (emitter ParseEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitCon
 	return applyParsePostConstraints(rt, ctx, base)
 }
 
-// emitFormatValidateCheck prints parseFormatCheck, for the union and typed walks still on text.
-func emitFormatValidateCheck(rt *reflection.RunType, ctx *EmitContext, targetExpr string) string {
-	return parseFormatCheck(rt, ctx, targetExpr).Src()
-}
-
 // parseFormatCheck is nil when the node has no format check.
 func parseFormatCheck(rt *reflection.RunType, ctx *EmitContext, targetExpr string) *codenode.Node {
 	if rt.FormatAnnotation == nil {

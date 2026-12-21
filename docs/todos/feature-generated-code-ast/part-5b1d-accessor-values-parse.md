@@ -56,7 +56,7 @@ same placeholder text, marker included, until 5b2 replaces the placeholder with 
   values in 5b1b, throws through the bridge), typed wire files about 52 (5b1e).
 - **Parse accessors:** properties (member builder), index signatures and pattern properties (`for (const k0 in v)`,
   `v[k0]`), tuple slots via the tuple model's index, Map and Set entries, the propertyNames key check, the format
-  check (`emitFormatValidateCheck`, passes a raw value to the format since 5b1b), the validate-backed match
+  check (`parseFormatCheck`, passes a raw value to the format since 5b1b), the validate-backed match
   (`parseValidateMatchExpr`), dependency calls (`emitDepCall` string form, `?.fn(…) ?? true` validate probes).
 - **Parse unions** (`parse_union.go`): member probe locals (`u0`, probe results), keyed object parse into a local
   (accessor swap, converted to the setter in 5b1a with a raw value), the union key assertion (validate union keys,
