@@ -175,9 +175,7 @@ func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	if childRT.IsEmpty() {
 		return identityExpr(accessor), true
 	}
-	// CodeRB / CodeS results hoist into a context fn to fit an expression slot. CompileChild
-	// already does this when CodeE is expected; defensive catch for a child emit returning CodeRB
-	// at an unexpected level.
+	// Defensive: CompileChild already hoists CodeRB / CodeS for a CodeE slot; this catches one returned anyway.
 	if childRT.Type == CodeS || childRT.Type == CodeRB {
 		params := ctx.CtxFnParams(accessor)
 		ctx.walker.noteCtxFnBody(childRT)
