@@ -131,7 +131,7 @@ Coordinator decisions:
 - C3. Statement join helpers: 3a (first to reach joinStatements) adds the node forms of joinStatements / endStatement / addFullStop in codenode.go; 3g, 3b and the rest reuse them. The trim step goes to 3b, its first caller (coordinator, at 3a's plan review).
 - C4. 3h's first stage (moving the node type to its own package) is the first thing merged in part 3. 3h also turns the lifetime test into a table, one row per family; every later part adds its rows.
 - C5. Every part moves the .Code reads it can reach to Src()/IsEmpty() (silent wrong output risk); no package-wide sweep. 3e1 owns safeChildExpr's reads (reads only, test pinning `{a: Rec}` keeps `ctxFn0(v)`, which calls `rec.fn(v.a)`). The node form of safeChildExpr comes with 3f.
-- C6. Typed walks: 3e3 converts the shared typed_wire builders (pair = prologue node + expr text, `wireRead`); 3c2 (with the folded typed restore walk) and 3d reuse it. 3d's plan reads "3e3 converted the typed compact build", not 3c3.
+- C6. Typed walks: 3e3 converts the shared typed_wire builders (pair = prologue node + `RTCode` value, `wireRead`: a dependency call is a walker frame, coordinator's decision 2026-12-21); 3c2 (with the folded typed restore walk) and 3d reuse it. 3d's plan reads "3e3 converted the typed compact build", not 3c3.
 - C7. Factory level (WrapClosure, the cfn override redirect, typed delegate, always-throw factory, EmitDependencyCall's leaf string) stays text through phase A; part 4 says so explicitly.
 - C8. jsonSchema family: converted in 3g (with class serializer reg), not in part 4.
 - C9. The tree check hook taking a name string instead of a walker: done in 3g.
@@ -415,9 +415,9 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
    - 3e1. parse core, node mode on for parse. `complex`.
      done (#878), [part-3e1](../../done/feature-generated-code-ast/part-3e1-parse-core.md)
    - 3e2. parse unions. `medium`.
-     done, [part-3e2](../../done/feature-generated-code-ast/part-3e2-parse-unions.md)
-   - 3e3. typed-input parse walk; converts the shared typed builders. `complex`. open:
-     `part-3e3-typed-input-parse-walk.md`
+     done (#879), [part-3e2](../../done/feature-generated-code-ast/part-3e2-parse-unions.md)
+   - 3e3. typed-input parse walk; converts the shared typed builders. `complex`.
+     done, [part-3e3](../../done/feature-generated-code-ast/part-3e3-typed-input-parse-walk.md)
    - 3c2. JSON clone, restore side, typed restore walk included. `complex`. open: `part-3c2-restore-clone.md`
    - 3d. JSON compact. `medium`. open: `part-3d-json-compact.md`
 4. Strings gone from the walker: no emitter returns raw text; `RTCode.Code`, the text mode and every shared-helper

@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -11,9 +12,11 @@ created: 2026-12-20
 ## Size
 
 `complex`: one PR in one area (`cachegen/typefunctions`, the typed-wire files), but it adds a small shared value (a
-statements node plus an expression text) that the typed restore walk (3c2) and compact (3d) also take, changes the
+statements node plus a value) that the typed restore walk (3c2) and compact (3d) also take, changes the
 callback shape of four builders shared with two other families, and adds printing wrappers for the side not yet
 converted.
+
+Final: `complex`, as planned; the value became a node too (Todo check), which added no file.
 
 ## Status
 
@@ -128,7 +131,8 @@ From the umbrella and part 2 (`codenode.go`, the walker's "returns nodes" option
   never edit a sibling family's call sites early; part 4 deletes every wrapper. No mode-following builder.
 - Each part moves the `.Code` reads it can reach onto the reader methods.
 - Typed walks (coordinator's decision, 2026-12-20): this part converts the shared typed-wire builders (pair =
-  prologue node + expression text, `wireRead`); 3c2 (with the typed restore walk) and 3d reuse them.
+  prologue node + value, `wireRead`; the value an `RTCode` since 2026-12-21); 3c2 (with the typed restore walk) and
+  3d reuse them.
 - Statement join helpers (coordinator's decision, 2026-12-20): 3a owns the node forms of `joinStatements`,
   `endStatement`, `addFullStop`, and 3b the trim step; this part reuses them.
 
@@ -150,12 +154,13 @@ every parse family. What differs:
 - Lost frames on 7abce0a, whole package, parse keys added to the lost-frame list, every lost frame counted: 1275.
   216 are the index loop and scriptc serializer drops plus the test fixture (#879's 144 + 71 + 1); 1059 are this
   walk (root result a fresh text node at each `AsNode()`, pasted prologues, dependency calls pasted as text).
+  Shipped: 216, the same frames as on 7abce0a; this walk's count is 0. Parse stays off the lost-frame list for
+  the 215 drops; the new typed parse test adds parse to it for shapes without them.
 
 ### Options rejected
 
-- **The expression as a node too.** Nothing in it is a child (fact above); a text node per expression is cost with
-  no tree gained. Phase B turns it into an accessor node with its path (5a for `plainPath` in `brandValue`, 5b for
-  bindings), which is a typed field, not a `src`-only node. Doing half of that now would be a phase B field in phase A.
+- **The expression as text.** A dependency call in it is a walker frame (Todo check); as text the frame is lost.
+  Phase B still turns the value into an accessor node with its path (5a for `plainPath`, 5b for bindings).
 - **The prologue as an `RTCode`.** A prologue is always statements; a code type on it means nothing and invites a
   reconciliation step that never applies. A bare node pointer says exactly "statements or nothing".
 - **Keep three return values `(prologue node, expr, ok)`** instead of a small value. Works, but every callback, the
@@ -217,17 +222,17 @@ side); no docs page.
 
 ### End state of this part
 
-- **The pair is one small value**: a prologue node (`nil` = no statements) and the expression text. Name it in the
-  code's vocabulary (for example `wireRead`); it lives beside the typed-wire builders. Its comment says the prologue
-  is statements that run before the expression is read, and that the expression is text in phase A (5a / 5b make it
-  an accessor node). 3c2 (its typed restore walk and, if it wants, its `restoreChildToLocal`, which also returns a
-  prologue and an expression) and 3d use the same value.
-- **Callbacks of the shared builders** take `(child, accessor)` and return `(pair, ok)`. The builders return a
-  prologue node in place of their body text (tuple build: node, tuple local, changed, ok; compact object build:
-  node, result local, ok; index loop: node, ok; loose fallback: pair, ok).
-- **Printing wrappers for the restore side**, one per builder, each a few lines: adapt the restore text callback into
-  the pair form (expression only, empty prologue), call the node form, print the node. Their comment names part 4
-  as the remover. 3c2 and 3d move their call sites to the node form; part 4 deletes every wrapper.
+- **The pair is one small value**, `wireRead` in `typed_wire.go`: a prologue node (`nil` = no statements) and the
+  value, an `RTCode` (a text node for what mion writes, the walker's node for a dependency call). 3c2 (its typed
+  restore walk and, if it wants, its `restoreChildToLocal`) and 3d use the same value.
+- **Callbacks of the shared builders** take `(child, accessor)` and return `(wireRead, ok)`. Tuple build: `wireRead`
+  (prologue, tuple local), changed, ok; compact object build: `wireRead`, ok; index loop: `RTCode` statements, ok;
+  loose fallback: `wireRead`, ok.
+- **Printing wrappers for the restore side**, each a few lines: `textWireChild` adapts a restore text callback (nil
+  prologue), the wrapper calls the node form and prints. Wrappers: `emitTypedWireTupleBuild`,
+  `emitTypedCompactObjectBuild`, `emitTypedWireIndexLoop`, `emitTypedWireLooseFallback`, `typedClassResult`; 3c2
+  and 3d move their call sites and delete them. `brandValue` prints `brandValueCode` for the plain parse and restore
+  callers; part 4 deletes it. `asTypeOf` lost its last caller and is gone.
 - **The visitor and every parse-half helper** return `(pair, ok)` and build their prologue with the part 2 builder
   (`codeBuilder`): finished text with `text`, a child's prologue or a listed leaf node with `code`, the result with
   `done`. Leaf checks written here are text nodes; leaf checks from parse.go (number, literal, enum, template
@@ -236,10 +241,10 @@ side); no docs page.
 - **Text reads stay, on printed text, at build time:**
   - dead-binding checks print the same text they search today (`prologue + expr`, or the whole arm or index-arm
     code) and search it; do not narrow what is searched, so the decision is byte-identical by construction;
-  - emptiness tests become `prologue == nil`; `expr == elVar` and `expr == accessor` stay text compares;
-  - `brandValue`'s `plainPath` test stays on the expression text (5a).
-- **The entry** builds the code result from the pair: empty → empty statements; no prologue → a text node of the
-  expression (`E`); else a node `prologue + "return " + expr + cast + ";"` (`RB`).
+  - emptiness tests become `prologue == nil`; `value == elVar` and `value == accessor` compare `value.Src()`;
+  - `brandValueCode`'s `plainPath` test reads `value.Src()` (5a).
+- **The entry** builds the code result from the pair: no prologue and the value is `v` → empty statements; no
+  prologue → the value; else a node `prologue + "return " + value + cast + ";"` (`RB`).
 - **The typed union parse arms** build each arm as a node; the all-scalar label block is text; the object arms run
   under the generic `withMergedView`.
 - **The loose fallback** lists the plain parse result as a child (trim rule in Blockers) after the `let u0: any = v;`
@@ -261,15 +266,17 @@ Go unit tests in `typefunctions`; no marker API change, so no paired `getRunType
 - **The whole package suite with the tree check on** (part 2's `TestMain` hooks): every typed-input parse fixture
   now builds real trees; the check fails on a child printed but not listed, a node printing `""`, or a re-run that
   differs.
-- **Depth test, new** (the tree check's blind spot): for typedInput parse of `{a: {b: number}[]}` in clone and
-  compact strategies, the root's tree reaches the number check as its own node at a depth of at least the nesting
-  (object → array → object → number), and no node's kept text contains a listed child's text without listing it.
-  Fails today (flat tree) and after any arm that pastes text.
+- **Depth test, new** (`TestTypedParseNodes_ListTheirChildren`, the tree check's blind spot): typedInput parse in
+  all 8 parse families, parse added to the lost-frame list, of `deep` (`{a: {b: number}[]}`, depth 6), a tuple with
+  optional and rest slots (6), a record with an index signature (9), a circular tree (4), a registry class through
+  the loose fallback (5), and two discriminated unions under scriptc (5, 6). Each fails on a lost frame, a glued
+  node printed outside the tree, or a tree shallower than its minimum. Seen failing on 7abce0a, with the array's
+  prologue pasted back, and with a dependency value pasted as text. `rec` itself stays out: its pattern arm behind
+  a non-empty catch-all is compiled, never written.
 - **Dependency child keeps its call**: 3e1's pin test (typedInput parse of `{a: Rec}` keeps `ctxFn0(v.a)`) still
   passes once this walk lists nodes.
-- **Lifetime shapes**: 3e1's parse rows in the lifetime test table (one row per family since 3h) include typed
-  input; make sure one shape goes through a typed tuple with a rest slot, a typed union with object arms, and the
-  loose fallback, each asserting a minimum depth so an empty watch cannot pass.
+- **Lifetime shapes**: the parse row gains a `typedInputScriptc` variant (typed union arms and the registered
+  class serializer); its minimum depths rise to 10 (walker) and 12 (graph), since typed input now builds trees.
 - **Restore wrappers**: no new test; the typed restore fixtures (`typed_wire_test.go`, the clone and compact restore
   tests) and the comparison tool prove them.
 - **Kind coverage test** for the typed visitors: updated for the new return shape; still fails on a missing kind.
@@ -296,15 +303,15 @@ None: no new behavior. The comparison tool is the oracle (whole output, every mo
 - `safeChildExpr`'s node form: 3f; its reads and pin test: 3e1; its other callers: 3c1, 3d, 3c2. The dependency
   path wrapper: 3b.
 - Class serializer helpers: node forms from 3b (scriptc rebuild / restore), 3f (`classDeserializeExpr`) and 3g
-  (class handler and serializer). The expression stays text here.
+  (class handler and serializer). Their results are listed as the value here.
 - Dead-binding checks, `plainPath`, the trim, `addFullStop`: 5a / 5b. The expression as an accessor node: 5a / 5b.
 - TS marks on the typed walk: 7f.
 - Deleting the printing wrappers and `RTCode.Code`: part 4.
 
 ## Limits
 
-- The expression stays text, so phase A cannot answer "does this prologue read `el0`" from the tree; it prints and
-  searches, as today.
+- The value is a `src`-only node, so phase A cannot answer "does this prologue read `el0`" from the tree; it prints
+  and searches, as today.
 - Restore families still in text mode pay one node and one print per shared builder call until 3c2 and 3d.
 
 ## Done when
