@@ -276,9 +276,9 @@ return wrapped(v+".map(function("+elemVar+"){return ", elem, "})", CodeE)
 - `emitObject` never returns an expression: an object copy is always a return block, so in an expression slot it is
   hoisted as text. The arms that build blocks (object, index object, class, union, Map, Set) therefore reach a
   checked tree only as a function's root.
-- The three families joined the lost-frame check (`lostFrameFamilies`). Because a ctx fn body is hoisted as text, the
-  check now skips any walk that hoisted one (`localVarCounters["ctxFn"] > 0`); every family's other walks stay
-  checked.
+- The three families joined the lost-frame check (`lostFrameFamilies`). A ctx fn body is hoisted as text, so its
+  frames sit outside the compiled tree: a test hook (`ctxFnBodyHook`, called by `wrapAsCtxFn` and `safeChildCode`)
+  hands the check each hoisted body, and frames reached through one count as reached.
 - Break test: pasting the array arm's child as text, and gluing it through a print function that does not list it,
   both fail the lost-frame check. The printed-by check does not see the second one: the compare printed the child
   first.
