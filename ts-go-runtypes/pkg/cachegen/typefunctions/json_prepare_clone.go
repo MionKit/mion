@@ -173,7 +173,7 @@ func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitConte
 		return RTCode{Type: CodeNS}, false
 	}
 	if childRT.IsEmpty() {
-		return textExpr(accessor), true
+		return identityExpr(accessor), true
 	}
 	// CodeRB / CodeS results hoist into a context fn to fit an expression slot. CompileChild
 	// already does this when CodeE is expected; defensive catch for a child emit returning CodeRB
@@ -193,8 +193,8 @@ func safeMemberCode(childRef *reflection.RunType, accessor string, optional bool
 	}
 	narrowed := accessor + ctx.walker.tsAnn("!")
 	code, ok := safeChildCode(childRef, narrowed, ctx)
-	if ok && code.Src() == narrowed {
-		return textExpr(accessor), true
+	if ok && isIdentityOf(code, narrowed) {
+		return identityExpr(accessor), true
 	}
 	return code, ok
 }
@@ -693,7 +693,7 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if root && code.Src() != accessor && slot.BatchNull {
+		if root && !isIdentityOf(code, accessor) && slot.BatchNull {
 			cast := ""
 			if typeRef := wireTypeRefOf(member.Child, ctx); typeRef != "" {
 				cast = ctx.walker.tsAnn(" as null | " + typeRef)
@@ -786,7 +786,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	if !ok {
 		return RTCode{Type: CodeNS}, false
 	}
-	if elem.Src() == elemVar {
+	if isIdentityOf(elem, elemVar) {
 		return textExpr(slice), true
 	}
 	if skipNull {
@@ -1107,7 +1107,7 @@ func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, uni
 func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit, ctx *EmitContext) RTCode {
 	identity := true
 	for _, prop := range props {
-		if prop.code.Src() != prop.accessor || prop.ownGuard != "" || prop.presenceGuard != "" {
+		if !isIdentityOf(prop.code, prop.accessor) || prop.ownGuard != "" || prop.presenceGuard != "" {
 			identity = false
 			break
 		}
@@ -1168,7 +1168,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 		if mp.NeedsDiscriminator {
 			candCode = wrapped("["+strconv.Itoa(i)+", ", candCode, "]", CodeE)
 		}
-		transforms = transforms || candCode.Src() != accessor
+		transforms = transforms || !isIdentityOf(candCode, accessor)
 		arm := wrapped("if ("+guard+") return ", candCode, ";", CodeS)
 		if name := mp.nullableClassCandidate(i); name != "" {
 			resVar := ctx.NextLocalVar("cr")
@@ -1177,7 +1177,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 		arms = append(arms, arm)
 	}
 	if !transforms {
-		return textExpr(accessor), true
+		return identityExpr(accessor), true
 	}
 	// A positional slot cannot drop its key, so no candidate matching writes the placeholder.
 	if mp.Placeholder != "" {

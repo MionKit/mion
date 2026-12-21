@@ -104,7 +104,7 @@ func restoreChildRead(childRef *reflection.RunType, accessor string, ctx *EmitCo
 	}
 	code := trimmedCode(childRT)
 	if code.Src() == "" {
-		return wireRead{value: textExpr(accessor)}, true
+		return identityRead(accessor), true
 	}
 	var prologue codeBuilder
 	prologue.letChild(tmpVar, accessor, code)
@@ -269,7 +269,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 	if isMap {
 		keyExpr := v + "[" + indexVar + "][0]"
 		valExpr := v + "[" + indexVar + "][1]"
-		keyRead, valRead := wireRead{value: textExpr(keyExpr)}, wireRead{value: textExpr(valExpr)}
+		keyRead, valRead := identityRead(keyExpr), identityRead(valExpr)
 		if len(innerTypes) > 0 && innerTypes[0] != nil {
 			var ok bool
 			keyRead, ok = restoreChildRead(innerTypes[0], keyExpr, ctx)
@@ -301,7 +301,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		return body.done(CodeS)
 	}
 	itemExpr := v + "[" + indexVar + "]"
-	itemRead := wireRead{value: textExpr(itemExpr)}
+	itemRead := identityRead(itemExpr)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
 		var ok bool
 		itemRead, ok = restoreChildRead(innerTypes[0], itemExpr, ctx)

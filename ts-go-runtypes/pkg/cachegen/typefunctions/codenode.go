@@ -40,6 +40,16 @@ func constantCode(value bool) RTCode {
 	return RTCode{Node: codenode.False(), Type: CodeE}
 }
 
+// identityExpr is a child that came back as the accessor it was given: it adds nothing.
+func identityExpr(accessor string) RTCode {
+	return RTCode{Node: codenode.Identity(accessor), Type: CodeE}
+}
+
+// isIdentityOf reports that code is accessor itself, unchanged.
+func isIdentityOf(code RTCode, accessor string) bool {
+	return code.Node.Accessor() == accessor
+}
+
 // textExpr is an expression mion wrote whole, with no child.
 func textExpr(text string) RTCode {
 	return RTCode{Node: textNode(text), Type: CodeE}
