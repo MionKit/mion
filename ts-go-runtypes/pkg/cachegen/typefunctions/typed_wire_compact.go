@@ -49,10 +49,8 @@ func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v str
 	if !ok {
 		return wireRead{}, false
 	}
-	var body codeBuilder
-	body.text("if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") " + throwInvalidAt("object", v))
-	body.nodes.Node(build.prologue)
-	return wireRead{prologue: body.nodes.Done(), value: build.value}, true
+	guard := "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") " + throwInvalidAt("object", v)
+	return wireRead{prologue: codenode.Wrap(guard, build.prologue, ""), value: build.value}, true
 }
 
 // emitTypedCompactObjectBuild prints emitTypedCompactObjectBuildCode, for the typed restore walk still on text.
@@ -64,8 +62,7 @@ func emitTypedCompactObjectBuild(rt *reflection.RunType, ctx *EmitContext, v str
 // emitTypedCompactObjectBuildCode builds T_<id> from the slots of v, already an array; child gives a slot's read.
 func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v string, slots []compactDeclaredSlot, child func(*reflection.RunType, string) (wireRead, bool)) (wireRead, bool) {
 	rVar := ctx.NextLocalVar("r")
-	var optWrites codeBuilder
-	var reqPrologues []*codenode.Node
+	var body, optWrites codeBuilder
 	var reqEntries []RTCode
 	for pos, slot := range slots {
 		accessor := v + "[" + strconv.Itoa(pos) + "]"
@@ -78,22 +75,15 @@ func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v
 			}
 			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
 			optWrites.text("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {")
-			optWrites.nodes.Node(read.prologue)
-			optWrites.text(dst + " = ")
-			optWrites.code(brandValueCode(slot.childRef, read.value, ctx))
-			optWrites.text(";}}")
+			optWrites.writeRead(read, dst+" = ", slot.childRef, ";}}", ctx)
 			continue
 		}
 		read, ok := child(slot.childRef, accessor)
 		if !ok {
 			return wireRead{}, false
 		}
-		reqPrologues = append(reqPrologues, read.prologue)
+		body.nodes.Node(read.prologue)
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValueCode(slot.childRef, read.value, ctx), "", CodeE))
-	}
-	var body codeBuilder
-	for _, prologue := range reqPrologues {
-		body.nodes.Node(prologue)
 	}
 	body.text("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {")
 	body.code(joinedCodes(reqEntries, ","))

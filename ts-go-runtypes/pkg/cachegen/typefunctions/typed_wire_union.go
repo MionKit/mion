@@ -143,10 +143,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 					arms.text("if (" + layout.discAccessor(obj) + " === " + layout.DiscValues[i] + ") {")
 				}
 				arms.text(bind)
-				arms.nodes.Node(read.prologue)
-				arms.text(resVar + " = ")
-				arms.code(read.value)
-				arms.text("; break " + label + ";")
+				arms.writeRead(read, resVar+" = ", nil, "; break "+label+";", ctx)
 				if layout.HasDiscriminant {
 					arms.text("}")
 				}
@@ -157,10 +154,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 	// arm is a member's parse and its write to resVar; the caller binds elVar only when the arm's print reads it.
 	arm := func(read wireRead, ref *reflection.RunType) RTCode {
 		var write codeBuilder
-		write.nodes.Node(read.prologue)
-		write.text(resVar + " = ")
-		write.code(brandValueCode(ref, read.value, ctx))
-		write.text("; break " + label + ";")
+		write.writeRead(read, resVar+" = ", ref, "; break "+label+";", ctx)
 		return write.done(CodeS)
 	}
 	if layout.NeedsDiscriminator {
@@ -197,9 +191,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 	for _, member := range layout.AtomicMembers {
 		guard := typedBareArmGuard(member, ctx, wire)
 		if _, direct := typedRawArmGuard(member, ctx, wire); direct {
-			body.text("if (" + guard + ") {" + resVar + " = ")
-			body.code(brandValueCode(member.Ref, textExpr(rawArmValue(member, wire)), ctx))
-			body.text("; break " + label + ";}")
+			body.writeRead(wireRead{value: textExpr(rawArmValue(member, wire))}, "if ("+guard+") {"+resVar+" = ", member.Ref, "; break "+label+";}", ctx)
 			continue
 		}
 		elVar := ctx.NextLocalVar("el")
