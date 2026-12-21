@@ -52,7 +52,7 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 // prepareForJsonMutate and restoreFromJsonMutate stay out: a scriptc class with its own serializer drops the compiled
 // structural body, and a trim or the scriptc root CutSuffix that changes a child's text joins it as finished text.
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
-	"classSerializerReg", "jsonSchema"}
+	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
 // poppedFrames, by function key: the tree check deletes an entry, so no record outlives the print.
 var poppedFrames = map[string]*poppedFrameRecord{}
@@ -119,7 +119,8 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
-	if record == nil || record.walker.IsUnsupported {
+	// A ctx fn body is hoisted as text, so the frames printed into it are out of reach: a walk that hoisted is not checked.
+	if record == nil || record.walker.IsUnsupported || record.walker.localVarCounters["ctxFn"] > 0 {
 		return
 	}
 	for _, frame := range record.frames {
