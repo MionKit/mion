@@ -565,7 +565,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 }
 
 // compiledTreeHook: the tree check's view of each node-mode root before the drop; unprinted after an unsupported walk.
-var compiledTreeHook func(w *Walker, root *codenode.Node)
+var compiledTreeHook func(fnKey string, root *codenode.Node)
 
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
@@ -576,7 +576,7 @@ func (w *Walker) printResult() {
 		w.Code = w.result.Src()
 	}
 	if compiledTreeHook != nil {
-		compiledTreeHook(w, w.result.AsNode())
+		compiledTreeHook(w.FnName, w.result.AsNode())
 	}
 	w.result = RTCode{}
 }
