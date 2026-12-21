@@ -65,6 +65,24 @@ func fullStopCode(child RTCode) RTCode {
 	return withEnd(child, missingFullStop(child.Src()))
 }
 
+// trimmedCode is strings.TrimSpace over a code result: the child stays listed unless the trim changes its print.
+func trimmedCode(child RTCode) RTCode {
+	printed := child.Src()
+	trimmed := strings.TrimSpace(printed)
+	if trimmed == printed {
+		return child
+	}
+	return RTCode{Node: textNode(trimmed), Type: child.Type}
+}
+
+// codeForWalker prints a node for a text-mode walker, whose emitters still read Code; a shared entry point's exit.
+func (ctx *EmitContext) codeForWalker(code RTCode) RTCode {
+	if code.Node == nil || (ctx.walker != nil && ctx.walker.options.returnsNodes) {
+		return code
+	}
+	return RTCode{Code: code.Src(), Type: code.Type}
+}
+
 func withEnd(child RTCode, end string) RTCode {
 	if end == "" {
 		return child
