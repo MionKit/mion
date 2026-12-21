@@ -124,7 +124,7 @@ Owner decisions (2026-12-20):
 - O2. Unique key (3h): option A. The node type moves into its own small package (`go fix -inline` over a temporary alias, deleted in the same commit) so the formats package builds nodes; structural formats get node forms, string methods stay as one-line printing wrappers.
 - O3. Part 10: accept the three api-types output changes (union arm order by final name, no parens around a bare recursive alias, declaration order by first reach) and drop the namespace re-indent (whitespace only).
 - O4. Parse: on nodes in 3e1, while union and typed-walk arms still paste printed child text.
-- O5. Owner (2026-12-21): output kept only to stay byte for byte the same is listed in "Generated output kept as is" below. Every part adds what it notices, even when it does not change it. When phase B ends, the list becomes one todo to improve the generated output.
+- O5. Owner (2026-12-21): every shortcut taken only to keep the output byte for byte the same goes in "Kept for the optimising phase" below, odd generated output and node design compromises alike. Every part adds what it notices, even when it does not change it. After phase C, the list becomes the todo for an optimising phase where output may change and the tests, not the output comparison, are the safety net.
 
 Coordinator decisions:
 - C1. Build order, one part at a time: 3h -> 3a -> 3g -> 3b -> 3f -> 3c1 -> 3e1 -> 3e2 -> 3e3 -> 3c2 -> 3d -> 4. Part 10 runs beside them (no shared files). Phases B and C follow part 4 in their own order.
@@ -386,14 +386,19 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   review, keep the old scanner in a test only, run it over every emitted entry and assert it finds exactly the
   names the render collected. Delete it before merge.
 
-### Generated output kept as is
+### Kept for the optimising phase
 
-Generated JavaScript or TypeScript that stays as it is only because each part keeps the output byte for byte the
-same (O5). Not a bug list: each entry works today, but would be worth changing once the output may change. Each
-part adds every case it notices, in its own PR, even when it does not touch it. When phase B ends, this list
-becomes one todo to improve the generated output, and this section goes.
+Things done only so each part keeps the output byte for byte the same (O5), to undo in a later optimising phase.
+That phase may change the output: the test suites are its safety net, not the output comparison. Two kinds:
 
-Entry format: `- <part that found it>: <one-line example of the output>; why: <why it is worth changing>.`
+- generated output kept as is (an extra `;`, an unused local, a check that could merge with another);
+- node design shortcuts (a node or helper shaped to reproduce the old text, a build step that only exists to
+  match it, work compiled and then dropped).
+
+Each part adds every case it notices, in its own PR, even when it does not touch it. After phase C, this list
+becomes the todo for the optimising phase, and this section goes.
+
+Entry format: `- <part>: <output line or code site>; why: <what to change and what it would gain>.`
 
 - None yet.
 
