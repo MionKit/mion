@@ -50,7 +50,7 @@ type lifetimeRow struct {
 var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
-// lifetimeRows: one row per registry family.
+// lifetimeRows covers every registry family.
 var lifetimeRows = []lifetimeRow{
 	{
 		familyKeys: []string{"validate", "validateStrict", "validateUnionKeys"},
@@ -680,7 +680,6 @@ func parseDump() protocol.Dump {
 	return protocol.Dump{RunTypes: nodes}
 }
 
-// allInternal inlines each tree whole, so it is as deep as the type.
 // A family added to the registry is watched or this test names it.
 func TestCodeNodes_LifetimeRowsCoverEveryFamily(t *testing.T) {
 	covered := map[string]bool{}
@@ -696,6 +695,7 @@ func TestCodeNodes_LifetimeRowsCoverEveryFamily(t *testing.T) {
 	}
 }
 
+// allInternal inlines each tree whole, so it is as deep as the type.
 func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 	for _, row := range lifetimeRows {
 		t.Run(row.familyKeys[0], func(t *testing.T) {

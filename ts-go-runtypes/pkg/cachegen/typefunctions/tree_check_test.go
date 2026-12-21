@@ -293,8 +293,7 @@ func expectTreeCheckPanicFor(t *testing.T, fnKey string, root *codenode.Node, wa
 	checkCompiledTree(fnKey, root)
 }
 
-// Every Compile builds and prints a tree, whatever the emitter's options, so the tree check sees it.
-// A zero ValidateEmitter sets no family option.
+// Every Compile prints a tree the tree check sees, even with no family option set (a zero ValidateEmitter).
 func TestCompile_OptionlessWalkerReachesTheTreeHook(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
