@@ -1083,7 +1083,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	if isRoot {
 		switch childCT {
 		case CodeE:
-			return wrapCode(childCT, "return ", child, "")
+			return RTCode{Node: codenode.Return(child.Node, w.Emitter.Args()[0].Name), Type: childCT}
 		case CodeS:
 			return wrapCode(childCT, "", child, missingFullStop(child.Src())+" return "+w.returnName())
 		case CodeRB:

@@ -53,6 +53,10 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
 	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
+func checksLostFrames(walker *Walker) bool {
+	return slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter })
+}
+
 // poppedFrames, by function key: the tree check deletes an entry, so no record outlives the print.
 var poppedFrames = map[string]*poppedFrameRecord{}
 
@@ -65,9 +69,6 @@ type poppedFrameRecord struct {
 }
 
 func frameRecordFor(walker *Walker) *poppedFrameRecord {
-	if !slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter }) {
-		return nil
-	}
 	record := poppedFrames[walker.FnName]
 	if record == nil {
 		record = &poppedFrameRecord{walker: walker}
@@ -130,9 +131,17 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 			fail(node, fmt.Sprintf("re-run prints %q, not the kept print", preview(rerun)))
 		}
 	}
+	checkFacts(nodes, fail)
+	if record != nil {
+		for _, body := range record.ctxFnBodies {
+			hoisted, _ := walkTree(body)
+			checkFacts(hoisted, fail)
+		}
+		checkFrameEdges(record, fail)
+	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
-	if record == nil || record.walker.IsUnsupported {
+	if record == nil || record.walker.IsUnsupported || !checksLostFrames(record.walker) {
 		return
 	}
 	reached := maps.Clone(inTree)
@@ -145,6 +154,65 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 	for _, frame := range record.frames {
 		if !reached[frame] {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
+		}
+	}
+}
+
+// checkFacts is the oracle for the facts parents read: each must match the node's print. It may read text, as an oracle.
+func checkFacts(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+	for _, node := range nodes {
+		printed := node.Kept()
+		if printed == "" {
+			continue
+		}
+		if want := printedEnd(printed); node.End() != want {
+			fail(node, fmt.Sprintf("end fact %d, but the print ends in %q", node.End(), printed[len(printed)-1:]))
+		}
+		value := node.Value()
+		for text, constant := range map[string]codenode.Value{
+			"true": codenode.ValueTrue, "false": codenode.ValueFalse, "return true": codenode.ValueReturnsTrue,
+			"return v": codenode.ValueReturnsInput,
+		} {
+			if (printed == text) != (value == constant) {
+				fail(node, fmt.Sprintf("value fact %d disagrees with the print", value))
+			}
+		}
+		if value == codenode.ValueIdentity && printed != node.Accessor() {
+			fail(node, fmt.Sprintf("an identity of %q prints something else", node.Accessor()))
+		}
+		if guard, whole := node.LeadGuard(); guard != "" {
+			if !opensWithGuard(printed, guard) {
+				fail(node, fmt.Sprintf("lead guard %q, but the print does not open with its block", guard))
+			}
+			if whole != closesAtEnd(printed, len("if ("+guard+") ")) {
+				fail(node, fmt.Sprintf("lead guard %q: whole is %v, but the print disagrees", guard, whole))
+			}
+		}
+		if head := node.Head(); head != nil && (printed != head.Kept()+"return true" || !listsChild(node, head)) {
+			fail(node, "a return true block does not print its listed head then `return true`")
+		}
+	}
+}
+
+func printedEnd(printed string) codenode.End {
+	switch printed[len(printed)-1] {
+	case ';':
+		return codenode.EndSemicolon
+	case '}':
+		return codenode.EndBrace
+	}
+	return codenode.EndOther
+}
+
+func opensWithGuard(printed, guard string) bool {
+	return strings.HasPrefix(printed, "if ("+guard+") {")
+}
+
+// checkFrameEdges: no printed frame result starts or ends with whitespace, so parents list children untrimmed.
+func checkFrameEdges(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
+	for _, frame := range record.frames {
+		if printed := frame.Kept(); printed != strings.TrimSpace(printed) {
+			fail(frame, "a frame result starts or ends with whitespace")
 		}
 	}
 }
@@ -273,6 +341,21 @@ func TestTreeCheck_FailsOnAFrameResultPastedAsText(t *testing.T) {
 	pasted := child.Src()
 	root := codenode.Glue(func() string { return "(" + pasted + ")" })
 	expectTreeCheckPanicFor(t, walker.FnName, root, `broken: a frame result is lost: the printed tree does not reach it, at node "pasted child"`)
+}
+
+func TestTreeCheck_FailsOnAConstantBuiltAsPlainText(t *testing.T) {
+	expectTreeCheckPanic(t, codenode.Wrap("(", textNode("true"), ")"), `value fact 0 disagrees with the print, at node "true"`)
+}
+
+func TestTreeCheck_FailsOnAnEndFactThePrintDenies(t *testing.T) {
+	expectTreeCheckPanic(t, codenode.Glue(func() string { return "a;" }), `end fact 0, but the print ends in ";"`)
+}
+
+func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {
+	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter}
+	child := textNode(" x")
+	recordPoppedFrame(walker, child)
+	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("(", child, ")"), `a frame result starts or ends with whitespace, at node " x"`)
 }
 
 func expectTreeCheckPanic(t *testing.T, root *codenode.Node, want string) {

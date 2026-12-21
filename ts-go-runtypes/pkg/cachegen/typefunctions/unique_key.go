@@ -87,7 +87,7 @@ func typedUniqueSet(ctx *EmitContext, vλl string, member *reflection.RunType) *
 		return nil
 	}
 	if key.atomic {
-		return textNode("true")
+		return codenode.True()
 	}
 	return codenode.Wrap("new Set(Array.from("+vλl+", ("+param+typeAnn(ctx, member)+") => ", constantKey(key.expr), ")).size === "+vλl+".size")
 }
@@ -101,7 +101,7 @@ func typedUniqueMap(ctx *EmitContext, vλl string, keyType, valueType *reflectio
 	gen := newUniqueKeyGen(ctx)
 	keyKey, keyOk := gen.key(keyType, keyParam)
 	if keyOk && keyKey.atomic {
-		return textNode("true")
+		return codenode.True()
 	}
 	valueKey, valueOk := gen.key(valueType, valueParam)
 	if !keyOk || !valueOk {

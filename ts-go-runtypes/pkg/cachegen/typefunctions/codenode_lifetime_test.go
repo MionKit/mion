@@ -156,7 +156,7 @@ var lifetimeRows = []lifetimeRow{
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
 		walkerDepth: 13,
-		graphDepth:  13,
+		graphDepth:  12,
 	},
 	{
 		familyKeys: []string{"compactForJson"},
@@ -188,7 +188,7 @@ var lifetimeRows = []lifetimeRow{
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
 		walkerDepth: 13,
-		graphDepth:  13,
+		graphDepth:  12,
 	},
 	{
 		familyKeys:  []string{"removeUnknownKeys", "removeUnknownKeysShared"},
@@ -844,9 +844,9 @@ var typedParseShapes = []struct {
 	scriptc  bool
 	minDepth int
 }{
-	{id: "deep", minDepth: 6},
+	{id: "deep", minDepth: 5},
 	{id: "tup", minDepth: 6},
-	{id: "recIdx", minDepth: 9},
+	{id: "recIdx", minDepth: 8},
 	{id: "tree", minDepth: 4},
 	{id: "acc", minDepth: 5},
 	{id: "uDisc", scriptc: true, minDepth: 5},
@@ -901,7 +901,7 @@ var jsonCloneShapes = []struct {
 	typed, scriptc bool
 	minDepth       int
 }{
-	{id: "deepArr", familyKey: "restoreFromJsonClone", minDepth: 9},
+	{id: "deepArr", familyKey: "restoreFromJsonClone", minDepth: 8},
 	{id: "root", familyKey: "restoreFromJsonClone", minDepth: 13},
 	{id: "acc", familyKey: "restoreFromJsonClone", typed: true, minDepth: 8},
 	{id: "disc", familyKey: "restoreFromJsonClone", typed: true, scriptc: true, minDepth: 5},
@@ -912,16 +912,16 @@ var jsonCloneShapes = []struct {
 	{id: "tup", familyKey: "compactForJson", minDepth: 5},
 	{id: "map", familyKey: "compactForJson", minDepth: 3},
 	{id: "objSet", familyKey: "compactForJson", minDepth: 2},
-	{id: "disc", familyKey: "compactForJson", minDepth: 6},
+	{id: "disc", familyKey: "compactForJson", minDepth: 5},
 	{id: "rec", familyKey: "compactForJson", minDepth: 2},
 	{id: "classUnion", familyKey: "compactForJson", minDepth: 5},
 	{id: "root", familyKey: "compactFromJson", minDepth: 13},
 	{id: "root", familyKey: "compactFromJson", typed: true, minDepth: 3},
-	{id: "deepArr", familyKey: "compactFromJson", minDepth: 9},
+	{id: "deepArr", familyKey: "compactFromJson", minDepth: 8},
 	{id: "tup", familyKey: "compactFromJson", minDepth: 6},
 	{id: "map", familyKey: "compactFromJson", minDepth: 7},
 	{id: "objSet", familyKey: "compactFromJson", minDepth: 7},
-	{id: "disc", familyKey: "compactFromJson", minDepth: 5},
+	{id: "disc", familyKey: "compactFromJson", minDepth: 4},
 	{id: "rec", familyKey: "compactFromJson", minDepth: 8},
 }
 
