@@ -57,7 +57,7 @@ byte for byte the same (phase B rule).
 - **`RTCode`** is `{Type, Node}`; readers `Src()` and `IsEmpty()` (a nil check). The code type (expression,
   statements, return block, not supported) stays beside the node.
 - **The statement join node forms** (3a, decision C3): node forms of `joinStatements` (skip empty parts, add `;`
-  between two parts unless the left one ends in `;`), `endStatement` (add `;` unless it ends in `;`), `addFullStop`
+  between two parts unless the left one ends in `;`), `endStatement` (add `;` unless it ends in `;`), `fullStopCode`
   (add `;` unless it ends in `;` or `}`) and a trim step (`strings.TrimSpace` on a child: the child as is when nothing
   trims, else a text node of the trimmed print). Each decides by printing the child at build time.
 - **The tree check** (package `TestMain`): every node-mode `Compile` asserts each print prints exactly the children
@@ -71,10 +71,10 @@ byte for byte the same (phase B rule).
 Counts are of today's text-mode call sites; after part 3 most go through 3a's node forms, so one change in the node
 file covers many.
 
-1. **End of a statement** (about 47 `addFullStop`, 25 `joinStatements`, 6 `endStatement`, 5 `missingFullStop` call
+1. **End of a statement** (about 47 full stop (`fullStopCode`), 25 `joinStatements`, 6 `endStatement`, 5 `missingFullStop` call
    sites, in the walker, validate, validation errors, JSON prepare / restore / clone restore, parse and its unions,
    union flat, typed wire, class serializer, format transform). Each reads the last byte of a child's print.
-   `missingFullStop` / `addFullStop` answer "ends in `;` or `}`"; `endStatement` / `joinStatements` answer "ends in
+   `missingFullStop` / `fullStopCode` answer "ends in `;` or `}`"; `endStatement` / `joinStatements` answer "ends in
    `;`". Re-check: find references of the four names and of their node forms.
 2. **Constant `true` / `false`.**
    - `andSplice` (validate constraints): a base printing `""` or `true` is replaced by the check.
@@ -225,7 +225,7 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
     first child's lead guard, never "whole" unless it adds no other text or child.
   - **head before `return true`**: for a return block built as checks then `return true`, the node of what comes
     before the tail. Set by a return-true block constructor in validate.
-- **The statement join node forms read the end fact:** `addFullStop` writes `;` unless the child ends in `;` or `}`;
+- **The statement join node forms read the end fact:** `fullStopCode` writes `;` unless the child ends in `;` or `}`;
   `endStatement` and `joinStatements` unless it ends in `;`; the walker's root wrap and statement reconciliation the
   same. No print at build time; the child is listed, as it already is.
 - **`Finalize` takes the root's shape, not its text.** Each family answers from the shape (empty, constant true,

@@ -123,7 +123,7 @@ Re-check every item at the start; they change the deletion list, not the design.
   by several families converts with the first part whose walk reaches it: it gets a node-returning form, and the
   old string form stays as a one-line wrapper that prints the node, for callers in families not yet converted. Each
   later part moves its own call sites to the node form; no part edits a sibling family's call sites early. Known
-  ones: the statement join helpers (`joinStatements`, `endStatement`, `addFullStop`, from 3a); `safeChildExpr` and
+  ones: the statement join helpers (`joinStatements`, `endStatement`, from 3a); `safeChildExpr` and
   the shared clone writers (3f); the class serializer helpers and the union restore helpers (3b); the typed-wire
   builders' restore-side wrappers (3e3). Once every part 3 is in, each wrapper should have no caller left. This
   part deletes every one (coordinator's decision, 2026-12-20). A wrapper that still has a caller means a family call
@@ -298,7 +298,7 @@ fuzz lanes run unchanged.
 
 ## Out of scope
 
-- Build-time reads of a child's print, statement join helpers (`missingFullStop`, `addFullStop`, `endStatement`,
+- Build-time reads of a child's print, statement join helpers (`missingFullStop`, `fullStopCode`, `endStatement`,
   `joinStatements`), noop detection in `Finalize`: part 5a.
 - Context items and ctx fn calls as nodes, the hoist's text body, `CreateFnInContext` taking a string, the parse
   path pass on `Walker.Code`: part 5b.

@@ -42,7 +42,7 @@ Starting points on main (verify and complete in part 1):
 - `walker.go` `useLooseInner`: picks the loose body per family from node predicates (variadic tuple wires, unions
   without typed arms, `looseIndexSig`, compact object unions, registry-serialized classes, ...). Every predicate is
   a node kind with no typed form yet.
-- `typed_wire.go` `emitTypedWireLooseFallback`; wire printers returning `"any"` (`json_wire_type.go`,
+- `typed_wire.go` `emitTypedWireLooseFallbackCode`; wire printers returning `"any"` (`json_wire_type.go`,
   `json_compact_wire_type.go`); `ctxFnLocalParamType` (`walker.go`); `paramType = "any"` in `json_composite.go` and
   `parse_path.go`; `module.go`; `parse_union_group.go`; `tsmark.go`.
 - Per-node emitters writing `(v as any).x`, `u0: any` locals, untyped `{}` / `[]` literals and `v?: any` inlined
@@ -66,7 +66,7 @@ Each part: plan, build, PR, merge, before the next starts. A part ticks its line
 3. **Per-kind parts**, in the node order the wire types work used (atomic, arrays, objects, recursive, unions,
    others). Each part gives its kinds a typed form through the contract and removes their predicates from the loose
    path. Known gaps per kind are listed in the evidence below.
-4. **Delete the loose path**: the `loose` signatures, `useLooseInner`, `emitTypedWireLooseFallback` and the `"any"`
+4. **Delete the loose path**: the `loose` signatures, `useLooseInner`, `emitTypedWireLooseFallbackCode` and the `"any"`
    fallbacks. A node that still cannot be typed under `--target scriptc` fails the build with a marker naming the
    scriptc bug, never a silent `any`.
 
@@ -110,8 +110,8 @@ typed on its own.
   because `layout.typedObjectArms` (`union_flat_layout.go:704`) is false, so it casts `(v as any)` at `:958`.
   `rpEK` and `q3Cv` go loose through `compactObjectUnion` (`walker.go:839`, `:818`); `typedWireUnionLayout`
   (`typed_wire_union.go:11`) refuses compact with object members. `Tkkg` goes loose at `walker.go:817`, with untyped
-  `const rN = {}` from `emitMergedPropsRebuild` / `emitMergedPropsOpenRebuild` (`json_restore_clone.go:515`, `:526`)
-  and `let uN: any` from `emitTypedWireLooseFallback` (`typed_wire.go:135`).
+  `const rN = {}` from `emitMergedPropsRebuild` / `emitMergedPropsOpenRebuild` (`json_restore_clone.go:536`, `:547`)
+  and `let uN: any` from `emitTypedWireLooseFallbackCode` (`typed_wire.go:169`).
 - Why: `typedObjectArms` needs one object member per arm, picked by a tag. With no tag the wire is one merged
   record, and no typed form says which member it came from.
 - Typed form (probe: 0 findings under strict, correct output):
@@ -142,8 +142,8 @@ typed on its own.
 - Go: the encoder gets a "merged, no tag" branch next to `json_prepare_clone.go:929`: `const _r: W_ = {...}`,
   shared props read off `v`, member-only props behind `'k' in v` (copy `memberArmAccumulator`, `:1091`, and
   `mergedObjectPrepareLiteral`, `:975`, without `as any`). The decoder picks the member with the tests
-  `emitMergedPropRestore` (`union_flat.go:435`) already writes, then builds that member typed (copy
-  `emitTypedWireUnionRestoreArms`, `typed_wire_union.go:205`, with `bindBareObjectWire` / `withMergedView` /
+  `mergedPropRestoreCode` (`union_flat.go:426`) already writes, then builds that member typed (copy
+  `emitTypedWireUnionRestoreArms`, `typed_wire_union.go:224`, with `bindBareObjectWire` / `withMergedView` /
   `requiredReadAccessor`). Never cast the merged record to the union: `r as U` gives SC2003 (no unambiguous layout:
   the record fits two members by width). Then `typedObjectArms` (or a sibling) is true for this layout, and
   `compactObjectUnion` leaves `useLooseInner` once compact builds the same record.
@@ -156,8 +156,8 @@ typed on its own.
 **2. Merged props that sub-wrap** (`{v: string} | {v: Date}`, `{a: Tock[]} | {a: string[]}`).
 
 - Where: encode `emitUnionAccessorCopy` / `mergedPropPrepareBody` / `emitUnionPrepareForJsonFlat`
-  (`union_flat.go:167`, `:205`, `:83`) write `[i, value]` into the merged prop; decode `emitMergedPropRestore`
-  (`union_flat.go:435`, pair branch `:456-462`) reads the pair and rewrites it in place (`x = x[1]`).
+  (`union_flat.go:167`, `:205`, `:83`) write `[i, value]` into the merged prop; decode `mergedPropRestoreCode`
+  (`union_flat.go:426`, pair branch `:436-457`) reads the pair and rewrites it in place (`x = x[1]`).
 - Why: besides the part 1 gate, an in-place rewrite cannot be typed.
 - Typed form (probe: 0 findings, the class round trips): `W_` prints the prop as `[0, A] | [1, B]`; the decoder
   reads the pair into a new `const p`, narrows on `p[0] === n`, decodes `p[1]` into a new local, never assigns back.
