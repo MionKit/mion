@@ -382,7 +382,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 			if !emitter.shareOrRefuse(slot, "index signature values", sig, ctx) {
 				return RTCode{Type: CodeNS}, false
 			}
-			return textExpr(accessor), true
+			return identityExpr(accessor), true
 		}
 		return safeChildCode(sig.Child, accessor, ctx)
 	}
@@ -445,7 +445,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 func (emitter RemoveUnknownKeysEmitter) elementCode(child *reflection.RunType, accessor, where string, ctx *EmitContext) (RTCode, bool) {
 	if resolved := ctx.ResolveRef(child); resolved != nil {
 		if slot, opaque := sharedValueSlot(resolved, ctx); opaque {
-			return textExpr(accessor), emitter.shareOrRefuse(slot, where, resolved, ctx)
+			return identityExpr(accessor), emitter.shareOrRefuse(slot, where, resolved, ctx)
 		}
 	}
 	return safeChildCode(child, accessor, ctx)
@@ -461,7 +461,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
-	if elem.Src() == elemVar {
+	if isIdentityOf(elem, elemVar) {
 		return textExpr(v + ".slice()")
 	}
 	return wrapped(v+".map(function("+elemVar+"){return ", elem, "})", CodeE)
@@ -489,7 +489,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			if elem.Src() != elemVar {
+			if !isIdentityOf(elem, elemVar) {
 				anyTransform = true
 			}
 			hasRest = true
@@ -509,7 +509,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if elem.Src() != childAccessor {
+		if !isIdentityOf(elem, childAccessor) {
 			anyTransform = true
 			if resolved.Optional {
 				elem = wrapped("("+accessor+" === undefined ? undefined : ", elem, ")", CodeE)
@@ -575,7 +575,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if member.Src() == read {
+		if isIdentityOf(member, read) {
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}
@@ -644,7 +644,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if part.Src() != accessor {
+		if !isIdentityOf(part, accessor) {
 			anyTransform = true
 		}
 		entryParts = append(entryParts, part)

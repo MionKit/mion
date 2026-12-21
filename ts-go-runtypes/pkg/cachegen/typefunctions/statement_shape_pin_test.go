@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"strings"
 )
 
 // compileShapePin compiles root with one family's emitter and returns the inner function and its noop flag.
@@ -98,5 +99,13 @@ func TestStatementShape_InlineLeafRefusesAConstant(t *testing.T) {
 	}
 	if code, ok := tryInlineLeafValidateCheck(str, ctx, "v"); !ok || code != "typeof v === 'string'" {
 		t.Fatalf("a string member inlined %q ok=%v, want typeof v === 'string'", code, ok)
+	}
+}
+
+// A Set with no item type keeps its items as they are, so the typed restore builds the Set straight from the array.
+func TestStatementShape_TypedSetRestoreWithNoItemTypeCopiesTheArray(t *testing.T) {
+	body := renderTypedWireModule(t, mkIterable(reflection.SubKindSet, mkStr()), "restoreFromJsonClone")
+	if !strings.Contains(body, "if (Array.isArray(v)) return new Set(v);") || strings.Contains(body, ".add(") {
+		t.Errorf("want the Set built straight from the array; got:\n%s", body)
 	}
 }

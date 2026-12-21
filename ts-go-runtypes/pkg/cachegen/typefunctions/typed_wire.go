@@ -25,7 +25,12 @@ func (builder *codeBuilder) writeRead(read wireRead, before string, ref *reflect
 }
 
 func checkedRead(check, value string) (wireRead, bool) {
-	return wireRead{prologue: textNode(check), value: textExpr(value)}, true
+	return wireRead{prologue: textNode(check), value: identityExpr(value)}, true
+}
+
+// identityRead is a read that takes accessor as it is.
+func identityRead(accessor string) wireRead {
+	return wireRead{value: identityExpr(accessor)}
 }
 
 // leafRead takes a parse.go leaf check as the prologue.
@@ -172,7 +177,7 @@ func emitTypedWireLooseFallbackCode(v string, ctx *EmitContext, emit func(tmp st
 	}
 	code := trimmedCode(rtCode)
 	if code.IsEmpty() {
-		return wireRead{value: textExpr(v)}, true
+		return identityRead(v), true
 	}
 	var prologue codeBuilder
 	prologue.text("let ", uVar, ctx.walker.tsAnn(": any"), " = ", v, ";")
@@ -370,7 +375,7 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v strin
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
-	if value.Src() == elemVar {
+	if isIdentityOf(value, elemVar) {
 		return RTCode{Type: CodeS}
 	}
 	arrVar := ctx.NextLocalVar("a")
@@ -425,7 +430,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 	}
 	itemVar := ctx.NextLocalVar("el")
 	itemCast := ""
-	item := textExpr(itemVar)
+	item := identityExpr(itemVar)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
 		itemCast = bindWireLocal(innerTypes[0], itemVar, ctx)
 		var ok bool
@@ -435,7 +440,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 		}
 	}
 	// A branded item needs its T_<id> cast in TS, which `new Set(v)` has no slot for.
-	if item.Src() == itemVar && !isBrandedPrimitive(ctx.ResolveRef(innerTypeAt(innerTypes, 0))) {
+	if isIdentityOf(item, itemVar) && !isBrandedPrimitive(ctx.ResolveRef(innerTypeAt(innerTypes, 0))) {
 		return textBlock("if (Array.isArray(" + v + ")) return new Set(" + v + ");" + throwInvalidAt("array", v))
 	}
 	setVar := ctx.NextLocalVar("s")
@@ -460,7 +465,7 @@ func emitTypedWireParse(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
-	if read.prologue == nil && read.value.Src() == ctx.Vλl {
+	if read.prologue == nil && isIdentityOf(read.value, ctx.Vλl) {
 		return RTCode{Type: CodeS}
 	}
 	if read.prologue == nil {
@@ -481,11 +486,11 @@ func emitTypedWireParse(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 func compileTypedWireParseChild(ctx *EmitContext, child *reflection.RunType, accessor string) (wireRead, bool) {
 	if child == nil {
-		return wireRead{value: textExpr(accessor)}, true
+		return identityRead(accessor), true
 	}
 	resolved := ctx.ResolveRef(child)
 	if resolved == nil {
-		return wireRead{value: textExpr(accessor)}, true
+		return identityRead(accessor), true
 	}
 	if ctx.walker == nil {
 		return emitTypedWireParseExpr(resolved, ctx, accessor)
@@ -570,7 +575,7 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v string) (
 		if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
 			return wireRead{}, false
 		}
-		return wireRead{value: textExpr(v)}, true
+		return identityRead(v), true
 
 	case reflection.KindString:
 		return checkedRead("if (typeof "+v+" !== 'string') "+throwInvalidAt("string", v), v)
@@ -614,7 +619,7 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v string) (
 
 	case reflection.KindIntersection, reflection.KindProperty, reflection.KindPropertySignature,
 		reflection.KindIndexSignature, reflection.KindTupleMember:
-		return wireRead{value: textExpr(v)}, true
+		return identityRead(v), true
 
 	case reflection.KindObjectLiteral:
 		return emitTypedWireObjectParse(rt, ctx, v)
@@ -734,7 +739,7 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v str
 			}
 			body.nodes.Node(read.prologue)
 			elems = append(elems, brandValue(member.Child, read.value, ctx))
-			changed = changed || read.prologue != nil || read.value.Src() != elVar
+			changed = changed || read.prologue != nil || !isIdentityOf(read.value, elVar)
 		}
 	}
 	tupVar := ctx.NextLocalVar("t")
@@ -788,7 +793,7 @@ func emitTypedWireTupleOptional(slot wireTupleSlot, ctx *EmitContext, v, pos str
 		body.text("const " + elVar + " = " + rawVar + elCast + ";")
 	}
 	body.writeRead(read, optVar+" = ", member.Child, ";}", ctx)
-	return body.nodes.Done(), optVar, read.prologue != nil || read.value.Src() != elVar, true
+	return body.nodes.Done(), optVar, read.prologue != nil || !isIdentityOf(read.value, elVar), true
 }
 
 // emitTypedWireTupleRest: the fixed wire nests rest items in its last slot; the plain wire inlines them.
@@ -822,7 +827,7 @@ func emitTypedWireTupleRest(member *reflection.RunType, ctx *EmitContext, v, pos
 		body.text("const " + elVar + " = " + src + "[" + iVar + "]" + elCast + ";")
 	}
 	body.writeRead(read, arrVar+".push(", member.Child, ");}", ctx)
-	return body.nodes.Done(), arrVar, read.prologue != nil || read.value.Src() != elVar, true
+	return body.nodes.Done(), arrVar, read.prologue != nil || !isIdentityOf(read.value, elVar), true
 }
 
 func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
@@ -1043,7 +1048,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 		if !ok {
 			return wireRead{}, false
 		}
-		if read.prologue == nil && read.value.Src() == readAccessor {
+		if read.prologue == nil && isIdentityOf(read.value, readAccessor) {
 			read.value = textExpr(requiredAnyRead(slot.name, v, readAccessor))
 		}
 		body.nodes.Node(read.prologue)
@@ -1088,7 +1093,7 @@ func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v string)
 	body.text("if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v))
 	body.text("const " + arrVar + typedArrayTargetAnn(rt, ctx) + " = new Array(" + v + ".length);")
 	body.text("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
-	if read.prologue == nil && read.value.Src() == elVar {
+	if read.prologue == nil && isIdentityOf(read.value, elVar) {
 		body.text(arrVar + "[" + iVar + "] = " + v + "[" + iVar + "]" + elemCast + ";}")
 	} else {
 		if strings.Contains(read.prologue.Src()+read.value.Src(), elVar) {
@@ -1105,7 +1110,7 @@ func emitTypedWireSetParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 	iVar := ctx.NextLocalVar("i")
 	elVar := ctx.NextLocalVar("el")
 	elemCast := ""
-	read := wireRead{value: textExpr(elVar)}
+	read := identityRead(elVar)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
 		elemCast = bindWireLocal(innerTypes[0], elVar, ctx)
 		var ok bool
@@ -1135,7 +1140,7 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 	setWireLocalType(rt, entryVar, "%s[number]", ctx)
 	setWireLocalType(rt, keyVar, "%s[number][0]", ctx)
 	setWireLocalType(rt, valVar, "%s[number][1]", ctx)
-	key := wireRead{value: textExpr(keyVar)}
+	key := identityRead(keyVar)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
 		var ok bool
 		key, ok = compileTypedWireParseChild(ctx, innerTypes[0], keyVar)
@@ -1143,7 +1148,7 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 			return wireRead{}, false
 		}
 	}
-	val := wireRead{value: textExpr(valVar)}
+	val := identityRead(valVar)
 	if len(innerTypes) > 1 && innerTypes[1] != nil {
 		var ok bool
 		val, ok = compileTypedWireParseChild(ctx, innerTypes[1], valVar)
@@ -1217,7 +1222,7 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 		if strings.Contains(code.Src(), elVar) {
 			code = wrapped("const "+elVar+" = "+wireIndexRead(v, sig, ctx, keyVar)+";", code, "", CodeS)
 		}
-		item := arm{guard: indexSignatureKeyGuard(sig, ctx, keyVar), key: key, code: code, noop: read.prologue == nil && read.value.Src() == elVar}
+		item := arm{guard: indexSignatureKeyGuard(sig, ctx, keyVar), key: key, code: code, noop: read.prologue == nil && isIdentityOf(read.value, elVar)}
 		switch {
 		case parse && isSyntheticPatternPropSig(sig):
 			item.synthetic = true
