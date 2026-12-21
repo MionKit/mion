@@ -242,6 +242,27 @@ func TestTypedWire_ParseInvalidLabelsMatchParseGo(t *testing.T) {
 			want: []string{"utl.invalid('literal',"},
 		},
 		{
+			name: "number",
+			rt:   &reflection.RunType{ID: "num", Kind: reflection.KindNumber},
+			want: []string{"if (!Number.isFinite(v)) throw utl.invalid('number',"},
+		},
+		{
+			name: "literal",
+			rt:   &reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: "a"},
+			want: []string{"utl.invalid('literal',"},
+		},
+		{
+			name: "enum",
+			rt:   &reflection.RunType{ID: "enm", Kind: reflection.KindEnum, Values: []any{"A", float64(1)}},
+			want: []string{"utl.invalid('enum',"},
+		},
+		{
+			name: "templateLiteral",
+			rt: &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral, Literal: map[string]any{"templateLiteral": map[string]any{
+				"texts": []any{"id-", ""}, "placeholders": []any{map[string]any{"kind": float64(reflection.KindNumber)}}}}},
+			want: []string{"utl.invalid('templateLiteral',"},
+		},
+		{
 			name: "set",
 			rt:   &reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Children: []*reflection.RunType{makeRef("str")}},
 			want: []string{"utl.invalid('array','$',utl.kindOf(v))"},
@@ -637,6 +658,22 @@ func TestTypedWire_UserClassStaysTyped(t *testing.T) {
 				t.Errorf("expected %q, no any, no Object.create:\n%s", tc.want, ts)
 			}
 		})
+	}
+}
+
+// A plain parse root of a scriptc class registered without serialize returns the handler's instance, not v.
+func TestParse_ScriptcRegisteredClassRootReturnsTheInstance(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	reg := &reflection.RunType{ID: "rg", Kind: reflection.KindClass, SubKind: reflection.SubKindNone, TypeName: "Ptrg", Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "px", IsSafeName: true, Child: makeRef("num")},
+	}}
+	walker := newTypedWireTestWalker(reg, "prs", ParseEmitter{strategy: parseStrategyClone}, map[string]*reflection.RunType{"num": num, "rg": reg})
+	walker.VariantOptions = nil
+	walker.Profile = scriptcProfile()
+	walker.ClassRegistrations = map[string]ClassRegistration{"rg": {}}
+	code, _, _ := walker.Compile()
+	if js := JsText(code); !strings.HasSuffix(js, "v = r0;return __rtcs_rg.des(v);}") {
+		t.Errorf("expected the structural decode, then the handler's instance returned:\n%s", js)
 	}
 }
 
