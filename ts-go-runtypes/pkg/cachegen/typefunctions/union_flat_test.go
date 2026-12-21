@@ -231,16 +231,3 @@ func TestRestoreFromJsonModule_PairedArmsKeepMemberText(t *testing.T) {
 		}
 	}
 }
-
-func TestClosesAtEnd(t *testing.T) {
-	for code, want := range map[string]bool{
-		"if (g) {a}":            true,
-		"if (g) {a} if (h) {b}": false,
-		"if (g) {a = '}';}":     true,
-		"if (g) {a} b;":         false,
-	} {
-		if got := closesAtEnd(code, strings.Index(code, "{")); got != want {
-			t.Errorf("closesAtEnd(%q) = %v, want %v", code, got, want)
-		}
-	}
-}

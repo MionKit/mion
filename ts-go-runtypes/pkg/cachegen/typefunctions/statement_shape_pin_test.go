@@ -109,3 +109,32 @@ func TestStatementShape_TypedSetRestoreWithNoItemTypeCopiesTheArray(t *testing.T
 		t.Errorf("want the Set built straight from the array; got:\n%s", body)
 	}
 }
+
+// A union member that is a tuple restore is already the block under the member's array guard: no second copy.
+func TestStatementShape_DecodeUnionOfATupleKeepsOneArrayGuard(t *testing.T) {
+	types := dateTupleTypes()
+	for _, member := range []string{"tpr", "tp2"} {
+		types = append(types, &reflection.RunType{ID: "u" + member, Kind: reflection.KindUnion,
+			Children:          []*reflection.RunType{makeRef(member), makeRef("str")},
+			SafeUnionChildren: []*reflection.RunType{makeRef(member), makeRef("str")}})
+	}
+	for _, family := range []string{"restoreFromJsonMutate", "restoreFromJsonClone"} {
+		for _, fixedTuples := range []bool{false, true} {
+			for _, root := range []string{"utpr", "utp2"} {
+				walker := NewWalker(dateTupleType(types, root), "pin", FamilyByKey(family).Emitter)
+				walker.RefTable = map[string]*reflection.RunType{}
+				for _, rt := range types {
+					walker.RefTable[rt.ID] = rt
+				}
+				walker.FixedTuples = fixedTuples
+				body, _, unsupported := walker.Compile()
+				if unsupported || !strings.Contains(body, "Array.isArray(v)") {
+					t.Fatalf("%s %s fixed=%v: want an array restore, got %q", family, root, fixedTuples, body)
+				}
+				if strings.Contains(body, "if (Array.isArray(v)) {if (Array.isArray(v))") {
+					t.Errorf("%s %s fixed=%v: the array guard repeats: %q", family, root, fixedTuples, body)
+				}
+			}
+		}
+	}
+}

@@ -47,9 +47,8 @@ const (
 // rareFacts sit behind one pointer, nil on most nodes.
 type rareFacts struct {
 	accessor string
-	// guard is the condition of the `if (guard) {…}` block the node opens with; whole when that block is the node.
+	// guard is the condition of the `if (guard) {…}` block the node is.
 	guard string
-	whole bool
 	// head is all the node prints before its closing `return true`.
 	head *Node
 }
@@ -98,7 +97,7 @@ func Identity(accessor string) *Node {
 // Guarded is the block `if (condition) {body}`.
 func Guarded(condition string, body *Node) *Node {
 	node := Wrap("if ("+condition+") {", body, "}")
-	node.rare = &rareFacts{guard: condition, whole: true}
+	node.rare = &rareFacts{guard: condition}
 	return node
 }
 
@@ -117,12 +116,9 @@ func Return(child *Node, input string) *Node {
 // ReturnTrueBlock is head then `return true`; a parent embedding the block lists head alone.
 func ReturnTrueBlock(head *Node) *Node {
 	node := Wrap("", head, "return true")
-	switch {
-	case head == nil:
+	if head == nil {
 		node.value = ValueReturnsTrue
-	case node.rare != nil:
-		node.rare.head = head
-	default:
+	} else {
 		node.rare = &rareFacts{head: head}
 	}
 	return node
@@ -156,12 +152,12 @@ func (node *Node) Accessor() string {
 	return node.rare.accessor
 }
 
-// LeadGuard is the condition of the `if (…) {…}` block the node opens with ("" for none), and whether it is the node.
-func (node *Node) LeadGuard() (condition string, whole bool) {
+// Guard is the condition of the `if (…) {…}` block the node is, else "".
+func (node *Node) Guard() string {
 	if node == nil || node.rare == nil {
-		return "", false
+		return ""
 	}
-	return node.rare.guard, node.rare.whole
+	return node.rare.guard
 }
 
 // Head is all a ReturnTrueBlock prints before its `return true`, else nil.
@@ -274,9 +270,6 @@ func (builder *Builder) Done() *Node {
 		node.end = endOf(last)
 	} else {
 		node.end = children[len(children)-1].end
-	}
-	if guard, _ := children[0].LeadGuard(); texts[0] == "" && guard != "" {
-		node.rare = &rareFacts{guard: guard}
 	}
 	return node
 }

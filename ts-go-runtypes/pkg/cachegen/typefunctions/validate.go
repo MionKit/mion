@@ -563,9 +563,9 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 			continue
 		}
 		if childRT.Type == CodeRB {
-			// The rest loop's trailing `return true` is stripped so the block flows into the outer return instead of short-circuiting.
-			// Reading the member's text prints it here, at build time; it joins as finished text.
-			body.text(stripTrailingReturnTrue(childRT.Src()), "\n")
+			// The rest loop joins without its closing `return true`, so it flows into the outer return instead of short-circuiting.
+			body.code(returnTrueHead(ctx, childRT))
+			body.text("\n")
 			continue
 		}
 		resVar := ctx.NextLocalVar("r")
@@ -575,17 +575,6 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	}
 	body.text("return true")
 	return body.done(CodeRB)
-}
-
-// stripTrailingReturnTrue removes the closing `return true` a standalone CodeRB child emits: embedded in a parent block it
-// would short-circuit the rest of the parent's checks.
-func stripTrailingReturnTrue(code string) string {
-	const suffix = "return true"
-	trimmed := strings.TrimRight(code, " \n\t;")
-	if strings.HasSuffix(trimmed, suffix) {
-		return trimmed[:len(trimmed)-len(suffix)]
-	}
-	return code
 }
 
 // emitTupleMemberValidate: a rest member returns a CodeRB for-loop, which the parent tuple embeds directly.
@@ -618,12 +607,12 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 			// Non-validatable element type — accept any length without per-element checks.
 			return RTCode{Type: CodeE}
 		}
-		var body codeBuilder
-		body.text("for (let ", iVar, " = ", positionStr(rt), "; ", iVar, " < ", parentTuple(ctx).RestEnd(v), "; ", iVar,
+		var head codeBuilder
+		head.text("for (let ", iVar, " = ", positionStr(rt), "; ", iVar, " < ", parentTuple(ctx).RestEnd(v), "; ", iVar,
 			"++) {\nconst ", resVar, " = ")
-		body.code(childRT)
-		body.text(";\nif (!(", resVar, ")) return false;\n}\nreturn true")
-		return body.done(CodeRB)
+		head.code(childRT)
+		head.text(";\nif (!(", resVar, ")) return false;\n}\n")
+		return RTCode{Node: codenode.ReturnTrueBlock(head.done(CodeS).Node), Type: CodeRB}
 	}
 	accessor := v + "[" + parentTuple(ctx).Index(rt, v) + "]"
 	ctx.SetChildAccessor(accessor)

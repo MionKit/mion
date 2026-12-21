@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -215,11 +214,11 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		if len(parts) == 0 {
 			return RTCode{Type: CodeS}
 		}
-		guard := "if (" + tupleDecodable(tuple, v) + ") {"
-		if allGuarded(parts, guard) {
+		guard := tupleDecodable(tuple, v)
+		if allGuarded(ctx, parts, guard) {
 			return joinStatementCodes(parts...)
 		}
-		return wrapped(guard, joinStatementCodes(parts...), "}", CodeS)
+		return guardedCode(guard, joinStatementCodes(parts...), CodeS)
 	}
 	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
 	refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
@@ -228,14 +227,14 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		parts = append(parts, RTCode{Node: textNode(unfoldTupleRest(v, ctx)), Type: CodeS})
 	}
 	check := "if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");"
-	return wrapped("if (Array.isArray("+v+")) {"+check, joinStatementCodes(parts...), "}", CodeS)
+	return guardedCode("Array.isArray("+v+")", wrapped(check, joinStatementCodes(parts...), "", CodeS), CodeS)
 }
 
-// allGuarded reports parts that each open with guard already, a rest loop's own array check, so wrapping them again
-// would only repeat it.
-func allGuarded(parts []RTCode, guard string) bool {
+// allGuarded reports parts that are each a block under guard already, a rest loop's own array check, so wrapping them
+// again would only repeat it.
+func allGuarded(ctx *EmitContext, parts []RTCode, guard string) bool {
 	for _, part := range parts {
-		if !strings.HasPrefix(part.Src(), guard) {
+		if !isGuardedBy(ctx, part, guard) {
 			return false
 		}
 	}
@@ -345,23 +344,25 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	// Leave non-arrays for validate (`new Set(null)` makes an empty Set); mirrors emitElementLoop (json_shared.go).
 	if isMap {
 		okVar := ctx.NextLocalVar("ok")
-		return wrapped(
-			"if (Array.isArray("+v+")) {let "+okVar+" = true;for (let "+indexVar+" = 0; "+indexVar+" < "+v+".length; "+indexVar+"++) {"+
+		body := wrapped(
+			"let "+okVar+" = true;for (let "+indexVar+" = 0; "+indexVar+" < "+v+".length; "+indexVar+"++) {"+
 				"if (!Array.isArray("+v+"["+indexVar+"]) || "+v+"["+indexVar+"].length !== 2) {"+okVar+" = false; break;}",
 			joinStatementCodes(childCodes...),
-			"} if ("+okVar+") {"+v+" = new Map("+v+")}}",
+			"} if ("+okVar+") {"+v+" = new Map("+v+")}",
 			CodeS,
 		)
+		return guardedCode("Array.isArray("+v+")", body, CodeS)
 	}
 	if len(childCodes) == 0 {
 		return RTCode{Node: textNode(v + " = Array.isArray(" + v + ") ? new " + ctorName + "(" + v + ") : " + v), Type: CodeS}
 	}
-	return wrapped(
-		"if (Array.isArray("+v+")) {for (let "+indexVar+" = 0; "+indexVar+" < "+v+".length; "+indexVar+"++) {",
+	body := wrapped(
+		"for (let "+indexVar+" = 0; "+indexVar+" < "+v+".length; "+indexVar+"++) {",
 		joinStatementCodes(childCodes...),
-		"} "+v+" = new "+ctorName+"("+v+")}",
+		"} "+v+" = new "+ctorName+"("+v+")",
 		CodeS,
 	)
+	return guardedCode("Array.isArray("+v+")", body, CodeS)
 }
 
 // EmitDependencyCall has the parent frame capture the call's return, so a `v = new Date(v)` rebind inside the inner

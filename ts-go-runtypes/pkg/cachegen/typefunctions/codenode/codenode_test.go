@@ -108,19 +108,21 @@ func TestDone_ANodePrintingOnlyItsChildIsTheChild(t *testing.T) {
 	}
 }
 
-func TestLeadGuard_FromGuardedAndThroughAnEmptyFirstPiece(t *testing.T) {
+func TestGuard_OnlyTheGuardedBlockItself(t *testing.T) {
 	block := Guarded("Array.isArray(v)", Text("a;"))
-	if guard, whole := block.LeadGuard(); guard != "Array.isArray(v)" || !whole || block.Src() != "if (Array.isArray(v)) {a;}" {
-		t.Fatalf("Guarded = %q (%q, whole %v)", block.Src(), guard, whole)
+	if guard := block.Guard(); guard != "Array.isArray(v)" || block.Src() != "if (Array.isArray(v)) {a;}" {
+		t.Fatalf("Guarded = %q, guard %q", block.Src(), guard)
 	}
-	if guard, whole := Wrap("", block, ";").LeadGuard(); guard != "Array.isArray(v)" || whole {
-		t.Errorf("an empty first piece keeps the guard, not whole: got (%q, %v)", guard, whole)
+	if node := Wrap("", block, ""); node.Guard() != "Array.isArray(v)" {
+		t.Errorf("an empty wrap is the block, got guard %q", node.Guard())
 	}
-	if guard, _ := Wrap("x;", block, "").LeadGuard(); guard != "" {
-		t.Errorf("text before the block hides the guard, got %q", guard)
+	for _, node := range []*Node{Wrap("", block, ";"), Wrap("x;", block, "")} {
+		if guard := node.Guard(); guard != "" {
+			t.Errorf("%q is more than the block, got guard %q", node.Src(), guard)
+		}
 	}
-	if guard, whole := Guarded("g", nil).LeadGuard(); guard != "g" || !whole {
-		t.Errorf("an empty body keeps its guard: got (%q, %v)", guard, whole)
+	if guard := Guarded("g", nil).Guard(); guard != "g" {
+		t.Errorf("an empty body keeps its guard: got %q", guard)
 	}
 }
 
@@ -130,7 +132,7 @@ func TestReturnTrueBlock_KeepsItsHead(t *testing.T) {
 	if block.Head() != head || block.Src() != "if (g) {a;}return true" {
 		t.Fatalf("ReturnTrueBlock = %q, head %v", block.Src(), block.Head())
 	}
-	if guard, whole := block.LeadGuard(); guard != "g" || whole {
-		t.Errorf("the block keeps its head's lead guard, not whole: got (%q, %v)", guard, whole)
+	if guard := block.Guard(); guard != "" {
+		t.Errorf("the block is more than its head's guarded block, got guard %q", guard)
 	}
 }

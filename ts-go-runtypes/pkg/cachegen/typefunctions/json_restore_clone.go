@@ -254,12 +254,11 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 	arrVar := ctx.NextLocalVar("a")
 	idxVar := ctx.NextLocalVar("i")
 	var body codeBuilder
-	body.text("if (Array.isArray(" + v + ")) {" +
-		"const " + arrVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);" +
+	body.text("const " + arrVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);" +
 		"for (let " + idxVar + " = 0; " + idxVar + " < " + v + ".length; " + idxVar + "++) {")
 	body.letChild(elemVar, v+"["+idxVar+"]", code)
-	body.text(arrVar + "[" + idxVar + "] = " + elemVar + ";}" + v + " = " + arrVar + ";}")
-	return body.done(CodeS)
+	body.text(arrVar + "[" + idxVar + "] = " + elemVar + ";}" + v + " = " + arrVar + ";")
+	return guardedCode("Array.isArray("+v+")", body.done(CodeS), CodeS)
 }
 
 func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -287,8 +286,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		okVar := ctx.NextLocalVar("ok")
 		mapVar := ctx.NextLocalVar("m")
 		var body codeBuilder
-		body.text("if (Array.isArray(" + v + ")) {" +
-			"let " + okVar + " = true;const " + mapVar + " = new Map();" +
+		body.text("let " + okVar + " = true;const " + mapVar + " = new Map();" +
 			"for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
 			"if (!Array.isArray(" + v + "[" + indexVar + "]) || " + v + "[" + indexVar + "].length !== 2) {" + okVar + " = false; break;}")
 		body.nodes.Node(keyRead.prologue)
@@ -297,8 +295,8 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		body.code(keyRead.value)
 		body.text(",")
 		body.code(valRead.value)
-		body.text(");}" + "if (" + okVar + ") {" + v + " = " + mapVar + ";}}")
-		return body.done(CodeS)
+		body.text(");}" + "if (" + okVar + ") {" + v + " = " + mapVar + ";}")
+		return guardedCode("Array.isArray("+v+")", body.done(CodeS), CodeS)
 	}
 	itemExpr := v + "[" + indexVar + "]"
 	itemRead := identityRead(itemExpr)
@@ -314,11 +312,10 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 	}
 	setVar := ctx.NextLocalVar("s")
 	var body codeBuilder
-	body.text("if (Array.isArray(" + v + ")) {" +
-		"const " + setVar + " = new Set();" +
+	body.text("const " + setVar + " = new Set();" +
 		"for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {")
-	body.writeRead(itemRead, setVar+".add(", nil, ");}"+v+" = "+setVar+";}", ctx)
-	return body.done(CodeS)
+	body.writeRead(itemRead, setVar+".add(", nil, ");}"+v+" = "+setVar+";", ctx)
+	return guardedCode("Array.isArray("+v+")", body.done(CodeS), CodeS)
 }
 
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -371,7 +368,6 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 
 	outVar := ctx.NextLocalVar("t")
 	var body codeBuilder
-	body.text("if (" + tupleDecodable(tuple, v) + ") {")
 	if reshaped {
 		refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 		if tuple.RestIndex >= 0 {
@@ -434,8 +430,8 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		iVar := ctx.NextLocalVar("i")
 		body.text("for (let " + iVar + " = " + strconv.Itoa(len(tuple.Slots)) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + outVar + ".push(" + v + "[" + iVar + "]);}")
 	}
-	body.text(v + " = " + outVar + ";}")
-	return body.done(CodeS)
+	body.text(v + " = " + outVar + ";")
+	return guardedCode(tupleDecodable(tuple, v), body.done(CodeS), CodeS)
 }
 
 // liveIndexSignatures filters out symbol-keyed and function-valued sigs: they emit no arm and admit no wire key.

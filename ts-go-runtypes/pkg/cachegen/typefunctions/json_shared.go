@@ -178,5 +178,6 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, sta
 	}
 	// Array.isArray first: the bound reads the value's `.length`, so `{"length": 1e9}` would loop a billion times.
 	// A non-array is left untouched for the check that follows to refuse.
-	return wrapped("if (Array.isArray("+v+")) {for (let "+iVar+" = "+start+"; "+iVar+" < "+end+"; "+iVar+"++) {", childRT, "}}", CodeS)
+	loop := wrapped("for (let "+iVar+" = "+start+"; "+iVar+" < "+end+"; "+iVar+"++) {", childRT, "}", CodeS)
+	return guardedCode("Array.isArray("+v+")", loop, CodeS)
 }
