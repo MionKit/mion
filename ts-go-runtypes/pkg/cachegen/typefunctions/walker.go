@@ -195,7 +195,7 @@ type Walker struct {
 	localVarTypes    map[string]string
 	// Code is the assembled function body, the latest root-level emit; Finalize decides on exit whether it is a noop.
 	Code string
-	// Node mode's pending body; Compile prints it into Code and drops it.
+	// The root's pending body; Compile prints it into Code and drops it.
 	result RTCode
 	// ContextItems is the ordered set of `const xyz = …;` declarations WrapClosure
 	// emits before the inner function returns.
@@ -546,9 +546,7 @@ func (w *Walker) recordCrossFamilyDep(childID string) {
 // skips the RunType, so the runtime cache miss falls through to createValidateFn's hasRunType-but-no-rt fallback.
 func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool) {
 	w.compileNode(w.RootType, CodeE)
-	if w.options.returnsNodes {
-		w.printResult()
-	}
+	w.printResult()
 	if w.IsUnsupported {
 		return "", false, true
 	}
@@ -744,7 +742,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 			return wrapped
 		}
 		w.putEmitContext(emitCtx)
-		return w.textCode(callCode, CodeE)
+		return textExpr(callCode)
 	}
 	emitCtx := w.getEmitContext(w.Vλl)
 	var result RTCode
@@ -807,13 +805,9 @@ func (w *Walker) noteRead(node *reflection.RunType) {
 // popStack keeps the last non-empty code, the root's, as the body, and restores Vλl to the parent frame's snapshot.
 func (w *Walker) popStack(result RTCode) {
 	if !result.IsEmpty() {
-		if w.options.returnsNodes {
-			w.result = result
-			if framePopHook != nil {
-				framePopHook(w, result.AsNode())
-			}
-		} else {
-			w.Code = result.Src()
+		w.result = result
+		if framePopHook != nil {
+			framePopHook(w, result.AsNode())
 		}
 	}
 	if len(w.Stack) == 0 {
@@ -1089,9 +1083,9 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	if isRoot {
 		switch childCT {
 		case CodeE:
-			return w.wrapCode(childCT, "return ", child, "")
+			return wrapCode(childCT, "return ", child, "")
 		case CodeS:
-			return w.wrapCode(childCT, "", child, missingFullStop(child.Src())+" return "+w.returnName())
+			return wrapCode(childCT, "", child, missingFullStop(child.Src())+" return "+w.returnName())
 		case CodeRB:
 			return child
 		}
@@ -1105,13 +1099,13 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	case parentCT == CodeS && childCT == CodeE:
 		return child
 	case parentCT == CodeS && childCT == CodeS:
-		return w.wrapCode(childCT, "", child, missingFullStop(child.Src()))
+		return wrapCode(childCT, "", child, missingFullStop(child.Src()))
 	case parentCT == CodeS && childCT == CodeRB:
 		return w.wrapAsCtxFn(child)
 	case parentCT == CodeRB && childCT == CodeE:
 		panic("typefns: expected block but got expression — would emit useless code")
 	case parentCT == CodeRB && childCT == CodeS:
-		return w.wrapCode(childCT, "", child, missingFullStop(child.Src()))
+		return wrapCode(childCT, "", child, missingFullStop(child.Src()))
 	case parentCT == CodeRB && childCT == CodeRB:
 		return child
 	}
@@ -1124,22 +1118,12 @@ func (w *Walker) returnName() string {
 	return w.Emitter.ReturnName()
 }
 
-func (w *Walker) wrapCode(codeType CodeType, before string, child RTCode, after string) RTCode {
+func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCode {
 	if before == "" && after == "" {
 		child.Type = codeType
 		return child
 	}
-	if !w.options.returnsNodes {
-		return RTCode{Code: before + child.Src() + after, Type: codeType}
-	}
 	return wrapped(before, child, after, codeType)
-}
-
-func (w *Walker) textCode(text string, codeType CodeType) RTCode {
-	if w.options.returnsNodes {
-		return RTCode{Node: textNode(text), Type: codeType}
-	}
-	return RTCode{Code: text, Type: codeType}
 }
 
 func missingFullStop(code string) string {
@@ -1223,7 +1207,7 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 		return RTCode{Code: "", Type: CodeE}
 	}
 	params := w.ctxFnParamsFor(w.Vλl)
-	return w.textCode(w.createFnInContext(body, child.Type, params, params), CodeE)
+	return textExpr(w.createFnInContext(body, child.Type, params, params))
 }
 
 // ctxFnParamsFor derives the parameter list for a context function whose body was emitted against accessor:

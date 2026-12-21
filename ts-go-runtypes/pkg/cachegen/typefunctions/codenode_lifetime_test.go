@@ -50,7 +50,7 @@ type lifetimeRow struct {
 var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
-// lifetimeRows: each family converted to nodes adds its row.
+// lifetimeRows: one row per registry family.
 var lifetimeRows = []lifetimeRow{
 	{
 		familyKeys: []string{"validate", "validateStrict", "validateUnionKeys"},
@@ -681,6 +681,21 @@ func parseDump() protocol.Dump {
 }
 
 // allInternal inlines each tree whole, so it is as deep as the type.
+// A family added to the registry is watched or this test names it.
+func TestCodeNodes_LifetimeRowsCoverEveryFamily(t *testing.T) {
+	covered := map[string]bool{}
+	for _, row := range lifetimeRows {
+		for _, familyKey := range row.familyKeys {
+			covered[familyKey] = true
+		}
+	}
+	for _, spec := range Families {
+		if !covered[spec.Key] {
+			t.Errorf("family %q has no lifetimeRows row", spec.Key)
+		}
+	}
+}
+
 func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 	for _, row := range lifetimeRows {
 		t.Run(row.familyKeys[0], func(t *testing.T) {

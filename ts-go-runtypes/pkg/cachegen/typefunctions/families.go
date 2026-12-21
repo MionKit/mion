@@ -26,8 +26,6 @@ type FamilyOptions struct {
 	typedWire typedWireWalk
 	// The typed body the family writes, which its TS annotations and loose-body checks follow.
 	typedBody typedBodyForm
-	// The emitter returns code nodes, so the walker builds nodes too.
-	returnsNodes bool
 }
 
 type typedBodyForm int
@@ -55,42 +53,40 @@ const (
 )
 
 func (emitter ValidateEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, returnsNodes: true}
+	return FamilyOptions{keyCheck: emitter.keyCheck}
 }
 func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, returnsNodes: true}
+	return FamilyOptions{keyCheck: emitter.keyCheck}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse, returnsNodes: true}
+	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
 }
-func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{returnsNodes: true} }
+func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true, returnsNodes: true}
+	return FamilyOptions{prefixesDepPath: true}
 }
 func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{typedBody: typedBodyWire, returnsNodes: true}
+	return FamilyOptions{typedBody: typedBodyWire}
 }
 func (RestoreFromJsonCloneEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore, returnsNodes: true}
+	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
 }
 func (CompactForJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{typedBody: typedBodyWire, returnsNodes: true}
+	return FamilyOptions{typedBody: typedBodyWire}
 }
 func (CompactFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore, returnsNodes: true}
+	return FamilyOptions{prefixesDepPath: true, typedWire: typedWireRestore}
 }
 
 // removeUnknownKeys skips a value only when it is itself non-data, and shares one holding non-data deeper inside.
 func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keepsNestedNonData: true, typedBody: typedBodyValue, returnsNodes: true}
+	return FamilyOptions{keepsNestedNonData: true, typedBody: typedBodyValue}
 }
 func (FormatTransformEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{typedBody: typedBodyInPlace, returnsNodes: true}
+	return FamilyOptions{typedBody: typedBodyInPlace}
 }
-func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{returnsNodes: true} }
-func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{returnsNodes: true}
-}
+func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
+func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
 
 // family builds one registry row, binding Settings to the CacheModules key.
 func family(key string, emitter Emitter) FamilySpec {
