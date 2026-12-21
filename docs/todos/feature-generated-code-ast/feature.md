@@ -414,7 +414,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      done (#877), [part-3c1](../../done/feature-generated-code-ast/part-3c1-prepare-clone.md)
    - 3e1. parse core, node mode on for parse. `complex`.
      done (#878), [part-3e1](../../done/feature-generated-code-ast/part-3e1-parse-core.md)
-   - 3e2. parse unions. `medium`. open: `part-3e2-parse-unions.md`
+   - 3e2. parse unions. `medium`.
+     done, [part-3e2](../../done/feature-generated-code-ast/part-3e2-parse-unions.md)
    - 3e3. typed-input parse walk; converts the shared typed builders. `complex`. open:
      `part-3e3-typed-input-parse-walk.md`
    - 3c2. JSON clone, restore side, typed restore walk included. `complex`. open: `part-3c2-restore-clone.md`
