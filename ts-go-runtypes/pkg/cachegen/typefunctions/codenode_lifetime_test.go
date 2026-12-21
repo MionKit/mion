@@ -537,7 +537,7 @@ func parseDump() protocol.Dump {
 		// Same shape, different formats: one grouped arm. A Date beside a string pairs every member.
 		union("grouped", "gt18", "gt21"),
 		union("paired", "str", "dat", "inner"),
-		// Union shapes, each also its own root for the depth check: every member is an object or an array.
+		// Union shapes, each also its own depth-check root, each with at least one object or array member.
 		lifetimeProperty("pKa", "k", "lit", false),
 		lifetimeProperty("pKb", "k", "litB", false),
 		{ID: "litB", Kind: reflection.KindLiteral, Literal: "b"},
@@ -688,8 +688,7 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 	}
 }
 
-// parseUnionShapes: each parse union shape, compiled as its own root, holds object or array members: one printed and
-// pasted instead of listed leaves the tree shallower, loses its frame, or is a glued node printed outside the tree.
+// parseUnionShapes hold object or array members, so a member pasted as text fails the depth, frame or glued-node check.
 var parseUnionShapes = []string{"paired", "uDiscEnv", "uDisc", "uDiscMixed", "uTryObjs", "uTryEnv", "uArrGroup", "uArrTry"}
 
 // unionMemberDepth: the union, its arm, the member, the member's child.
@@ -731,8 +730,8 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 	}
 }
 
-// unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, or a paste), reached by neither
-// the tree nor a hoisted ctx fn body.
+// unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, a paste), missing from the tree
+// and its hoisted ctx fn bodies.
 func unlistedBuildPrints(fnKey string, root *codenode.Node) []string {
 	nodes, _ := walkTree(root)
 	if record := poppedFrames[fnKey]; record != nil {
