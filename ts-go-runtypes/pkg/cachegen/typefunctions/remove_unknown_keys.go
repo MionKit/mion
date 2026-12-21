@@ -267,7 +267,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			isSafeName: resolved.IsSafeName,
 			optional:   resolved.Optional,
 			accessor:   accessor,
-			code:       textExpr(accessor),
+			code:       identityExpr(accessor),
 		}
 		if isMethodMember(resolved.Kind) {
 			// An object-literal method or a class function field is an own value: the copy shares it.
@@ -515,7 +515,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 				elem = wrapped("("+accessor+" === undefined ? undefined : ", elem, ")", CodeE)
 			}
 		} else {
-			elem = textExpr(accessor)
+			elem = identityExpr(accessor)
 		}
 		if resolved.Optional {
 			hasOptional = true
@@ -636,7 +636,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		}
 		if innerType == nil {
 			if isMap {
-				entryParts = append(entryParts, textExpr(accessor))
+				entryParts = append(entryParts, identityExpr(accessor))
 			}
 			continue
 		}

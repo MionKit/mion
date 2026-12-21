@@ -1119,7 +1119,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit
 		identity = identity && len(hiddenAccessors(member.Resolved, ctx)) == 0
 	}
 	if identity {
-		return textExpr(v)
+		return identityExpr(v)
 	}
 	keyVar := ctx.NextLocalVar("k")
 	var body codeBuilder
