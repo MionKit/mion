@@ -32,6 +32,23 @@ for:
 Must not run beside 3b, 3d, 3e1, 3e3, 3f or 3g (same files: `json_prepare_clone.go`, `class_serializer.go`,
 `json_compact.go` callers, `codenode_lifetime_test.go`). Part 4 removes what this part keeps for the transition.
 
+## Todo check (2026-12-21, e950357..3701f85)
+
+3b (#875) and 3f (#876) landed in these files. Same scope, size and decisions; what changes in the build:
+
+- 3f's names: the primitive is `safeChildCode`; the code fields are `safePropEmit.code` and `indexArm.value`; the
+  writers are `writeGuardedArmCode`, `writeRequiredPropLiteralEntriesCode`, `writePropAssignmentsCode` and
+  `buildSafeObjectCloneCode`. The string forms read through `textCodeProps`, which goes with them.
+- 3b's exit helper is `ctx.codeForWalker`, its leak guard `textModeResultHook`. Each shared entry point keeps its
+  name as a one-line `ctx.codeForWalker(<node form>(…))`, the shape 3b used (`wrapRestoreWithClassSerializer` over
+  `classRestoreCode`). Decision C16 covers the seven.
+- 3f added a lost-frame check (`lostFrameFamilies`, with `ctxFnBodyHook`). This part tries the family in it; if a
+  frame is dropped on purpose, the family stays out and the comment names the drop. Hoisted bodies built here are
+  noted with `noteCtxFnBody` either way.
+- `safe_clone_code_test.go` compares 3f's node forms with their string forms. Once the string forms go, it checks
+  the node forms against fixed text, and its "a text-mode family gets text" row moves to `compactForJson`.
+- Counts re-checked: 53 `RTCode{…}` literals in `json_prepare_clone.go`, 35 with `Code: ""`.
+
 ## Problem
 
 `prepareForJsonClone` (tag `pjs`) builds a NEW value holding only the declared keys, with leaves turned into their
