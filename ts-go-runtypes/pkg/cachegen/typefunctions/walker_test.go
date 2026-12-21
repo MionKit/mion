@@ -126,7 +126,7 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 	}
 	want := "const ctxFn0 = function(v){return doThing(v)}"
 	if got := declaredLines(w); !strings.Contains(got, want) {
-		t.Fatalf("context line mismatch:\n got: %q\nwant substring: %q", got, want)
+		t.Fatalf("hoisted line mismatch:\n got: %q\nwant substring: %q", got, want)
 	}
 }
 
@@ -208,7 +208,7 @@ func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {
 	w := newTestWalker()
 	out := w.wrapAsCtxFn(textStatements(""))
 	if !out.IsEmpty() || out.Type != CodeE {
-		t.Fatalf("empty block must produce no call and no context line: %+v", out)
+		t.Fatalf("empty block must produce no call and no hoisted line: %+v", out)
 	}
 	if lines := declaredLines(w); lines != "" {
 		t.Fatalf("no ctxFn may be registered for an empty block: %q", lines)
@@ -281,7 +281,7 @@ func quotedKeyNodes() []*reflection.RunType {
 	}
 }
 
-// compileQuotedKeyObject compiles `{a: <first>, '<key>': <second>}` plus its context lines.
+// compileQuotedKeyObject compiles `{a: <first>, '<key>': <second>}` plus its hoisted lines.
 func compileQuotedKeyObject(spec FamilySpec, first, second, key string, typed bool) string {
 	nodes := quotedKeyNodes()
 	propA := &reflection.RunType{ID: "pa", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef(first)}

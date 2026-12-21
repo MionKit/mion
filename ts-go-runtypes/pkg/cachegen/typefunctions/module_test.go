@@ -368,7 +368,7 @@ func TestValidateModule_NestedArrayDependencyCall(t *testing.T) {
 		t.Errorf("outer factory's rtDependencies arg must contain ['%s'], got:\n%s", innerKey, out)
 	}
 	if !strings.Contains(out, "const "+innerKey+" = utl.getRT('"+innerKey+"')") {
-		t.Errorf("outer factory must register context item resolving the inner hash, got:\n%s", out)
+		t.Errorf("outer factory must hoist the lookup of the inner hash, got:\n%s", out)
 	}
 	if !strings.Contains(out, innerKey+".fn(v[i0])") {
 		t.Errorf("outer body must call inner via `<hash>.fn(args)`, got:\n%s", out)

@@ -73,7 +73,11 @@ func TestPassPathReads_ThreadsThroughNestedCallers(t *testing.T) {
 		"const ctxFn0 = function(v,el0){throw utl.invalid('x','$['+i0+']',utl.kindOf(el0));}",
 		"const ctxFn1 = function(v){return ctxFn0(v,v[0]);}",
 	}
-	passPathReads(pieces, [][]string{nil, {"i0"}, nil}, slices.Clone(pieces))
+	rewritten := make([]bool, len(pieces))
+	passPathReads(pieces, [][]string{nil, {"i0"}, nil}, slices.Clone(pieces), rewritten)
+	if !slices.Equal(rewritten, []bool{true, true, true}) {
+		t.Errorf("every piece changed, got %v", rewritten)
+	}
 	body, reader, caller := pieces[0], pieces[1], pieces[2]
 	if !strings.Contains(reader, "function(v,el0,i0"+tsMark+"?: number"+tsMark+")") {
 		t.Errorf("ctxFn0 must take i0: %s", reader)

@@ -172,7 +172,7 @@ func TestUnionInlineLeaf_ObjectMembersStayCrossFamily(t *testing.T) {
 
 // TestUnionInlineLeaf_FormatMemberStaysCrossFamily pins the format carve-out:
 // a format-branded string member (FormatAnnotation set) is NOT inlinable — its
-// validate hoists a regex / pure-fn context item — so the union MUST keep the
+// validate hoists a regex or a pure fn lookup — so the union MUST keep the
 // cross-family `val_<uuid>?.fn(` reference and getRT prologue. Guards against
 // the format check being silently dropped.
 //

@@ -117,19 +117,22 @@ func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[
 }
 
 // resolvePathPieces resolves a function's body, sources[0], and the hoisted lines after it, as one scope.
-func resolvePathPieces(sources []string, rootArg string, origins map[string]string) []string {
-	pieces := make([]string, len(sources))
+// rewritten marks the pieces it changed.
+func resolvePathPieces(sources []string, rootArg string, origins map[string]string) (pieces []string, rewritten []bool) {
+	pieces = make([]string, len(sources))
+	rewritten = make([]bool, len(sources))
 	reads := make([][]string, len(sources))
 	for i, source := range sources {
 		pieces[i], reads[i] = resolveParsePaths(source, rootArg, sources, origins)
+		rewritten[i] = strings.Contains(source, pathOpen)
 	}
-	passPathReads(pieces, reads, sources)
-	return pieces
+	passPathReads(pieces, reads, sources, rewritten)
+	return pieces, rewritten
 }
 
 // passPathReads adds each out-of-scope index a ctx fn's paths read (caller's `i0`) as a param; a fixpoint, as callers
 // may be ctx fns too. pieces[0] is the body, never a ctx fn.
-func passPathReads(pieces []string, reads [][]string, sources []string) {
+func passPathReads(pieces []string, reads [][]string, sources []string, rewritten []bool) {
 	for changed := true; changed; {
 		changed = false
 		for i := 1; i < len(pieces); i++ {
@@ -145,10 +148,12 @@ func passPathReads(pieces []string, reads [][]string, sources []string) {
 				declared[id] = true
 				changed = true
 				pieces[i] = addParam(pieces[i], paramsEnd, id, sources)
+				rewritten[i] = true
 				_, paramsEnd, _ = ctxFnDef(pieces[i])
 				for caller := range pieces {
 					if updated := addCallArg(pieces[caller], name, id); updated != pieces[caller] {
 						pieces[caller] = updated
+						rewritten[caller] = true
 						reads[caller] = append(reads[caller], id)
 					}
 				}

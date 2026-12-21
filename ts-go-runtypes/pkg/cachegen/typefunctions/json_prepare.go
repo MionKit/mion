@@ -522,7 +522,7 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 }
 
 // isInlinableLeafValidateKind reports whether member's validate is a single-expression LEAF for tryInlineLeafValidateCheck.
-// Excluded: format, contains, patternProperties or propertyNames checks and template literals (they hoist a context item),
+// Excluded: format, contains, patternProperties or propertyNames checks and template literals (they hoist a line),
 // compound kinds and Map / Set (they recurse), NonSerializable (CodeNS), and any / unknown / never / symbol
 // (a constant or diagnostic arm, no discriminating value).
 func isInlinableLeafValidateKind(member *reflection.RunType) bool {

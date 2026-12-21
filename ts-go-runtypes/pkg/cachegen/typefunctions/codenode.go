@@ -180,11 +180,3 @@ func withEnd(child RTCode, end string) RTCode {
 	}
 	return wrapped("", child, end, child.Type)
 }
-
-func textCodes(parts []string) []RTCode {
-	codes := make([]RTCode, len(parts))
-	for i, part := range parts {
-		codes[i] = RTCode{Node: textNode(part), Type: CodeS}
-	}
-	return codes
-}

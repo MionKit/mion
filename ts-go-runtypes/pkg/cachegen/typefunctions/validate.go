@@ -854,7 +854,7 @@ func iterableInnerTypes(rt *reflection.RunType, ctx *EmitContext) []*reflection.
 }
 
 // emitTemplateLiteralValidate compiles the template literal type to an anchored regex from its text segments and
-// placeholder kinds, hoisted as a context item so it is built once per factory rather than per call.
+// placeholder kinds, hoisted so it is built once per factory rather than per call.
 func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	regex, ok := buildTemplateLiteralRegex(rt)
 	if !ok {

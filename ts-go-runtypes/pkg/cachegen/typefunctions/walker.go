@@ -495,8 +495,8 @@ func (w *Walker) dropNodes() {
 	w.declarations = declarations{}
 }
 
-// parsePathHook lets the tree check see the printed pieces resolveParsePaths turned into text; nil in production.
-var parsePathHook func(walker *Walker, pieces []*codenode.Node)
+// parsePathHook lets the tree check see each printed piece resolveParsePaths turns into text; nil in production.
+var parsePathHook func(walker *Walker, piece *codenode.Node)
 
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
@@ -511,7 +511,7 @@ var headReadHook func(walker *Walker, block *codenode.Node)
 var identityReadHook func(walker *Walker, code *codenode.Node, accessor string)
 
 // resolveParsePaths fills the parse throw paths in the body and its context fns, which share its local names.
-// It works on text, so a function holding a path is text from here on.
+// It works on text, so a piece it rewrites is a text leaf from here on.
 func (w *Walker) resolveParsePaths(body *codenode.Node, declarations []*codenode.Node) (*codenode.Node, []*codenode.Node) {
 	pieces := append([]*codenode.Node{body}, declarations...)
 	sources := make([]string, len(pieces))
@@ -523,14 +523,17 @@ func (w *Walker) resolveParsePaths(body *codenode.Node, declarations []*codenode
 	if !hasPath {
 		return body, declarations
 	}
-	if parsePathHook != nil {
-		parsePathHook(w, pieces)
+	texts, rewritten := resolvePathPieces(sources, w.Emitter.Args()[0].Name, w.parseOrigins)
+	for i, text := range texts {
+		if !rewritten[i] {
+			continue
+		}
+		if parsePathHook != nil {
+			parsePathHook(w, pieces[i])
+		}
+		pieces[i] = textNode(text)
 	}
-	resolved := make([]*codenode.Node, len(pieces))
-	for i, text := range resolvePathPieces(sources, w.Emitter.Args()[0].Name, w.parseOrigins) {
-		resolved[i] = textNode(text)
-	}
-	return resolved[0], resolved[1:]
+	return pieces[0], pieces[1:]
 }
 
 // circularSkeletonConst names the closure-hoisted skeleton the guard walks.
