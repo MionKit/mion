@@ -663,7 +663,6 @@ func safeChildRead(ctx *EmitContext) func(*reflection.RunType, string) (wireRead
 	}
 }
 
-// arrayRestoreBlock returns build's value when v is an array, else throws that v is not the expected kind.
 func arrayRestoreBlock(v, expected string, build wireRead, ctx *EmitContext) RTCode {
 	var restore codeBuilder
 	restore.text("if (Array.isArray(" + v + ")) {")
