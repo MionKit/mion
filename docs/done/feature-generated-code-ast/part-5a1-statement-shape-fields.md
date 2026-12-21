@@ -380,8 +380,8 @@ test. The generated-code oracle (`GC-GUARD`) and fuzz lanes run unchanged.
   the pasted-child unit test).
 - **Node size**: `unsafe.Sizeof` 48 on main, 64 with the rare pointer added as is, 48 shipped (42 bytes of fields).
 - **Memory**, 10 interleaved rounds of `BenchmarkRender` + `BenchmarkRenderParallel`, main vs branch (Intel Xeon
-  2.30GHz, 4 cores, load 1.5 to 2.3): B/op +0.05% (validate p=0.023, others not significant), allocs/op +1.04%
-  (the rare facts), peak-live and time not significant (noise ±40% and ±15%).
+  2.30GHz, 4 cores, load 1.9 to 3.7): B/op -0.21% (p<0.001), allocs/op +0.07% (the guard and head facts), peak-live
+  and time not significant (noise up to ±79% and ±25%).
 - **Build-time `Src()` reads left: 30 call sites.** 5a2 (20): `spellsIdentifier` (validate 2, validation errors 2),
   `plainPath`, `isSimpleIdentifier`, the binding-use checks (typed wire 10, typed wire union 4). 5b1a (3): the
   context-function trim in the walker, two hoisted bodies in the prepare clone. 5c1 (7): the propertyNames context
