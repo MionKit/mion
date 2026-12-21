@@ -315,7 +315,7 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 		panic("validate: patternProperties value child did not compile to a boolean expression")
 	}
 	if childRT.IsEmpty() {
-		return RTCode{Node: textNode("true"), Type: CodeE}
+		return constantCode(true)
 	}
 	// `for…in` rather than `for…of Object.keys(v)`: the same enumeration the index-signature loop uses, with no key array per call.
 	// The loop stays an IIFE rather than a prologue function because the value child compiled against `v[<key>]` and closes over v.
@@ -393,10 +393,10 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		if ctx.IsRoot() {
 			ctx.EmitDiagnosticSlot(SlotRootAnyUnknown)
 		}
-		return RTCode{Node: textNode("true"), Type: CodeE}
+		return constantCode(true)
 
 	case reflection.KindNever:
-		return RTCode{Node: textNode("false"), Type: CodeE}
+		return constantCode(false)
 
 	case reflection.KindObject:
 		// Explicit null rejection despite JS `typeof null === 'object'`.
@@ -449,7 +449,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 	case reflection.KindEnum:
 		// Mixed enums carry mixed value types (numeric reverse-mapped plus string-enum values), so each entry goes through jsLiteralFromAny.
 		if len(rt.Values) == 0 {
-			return RTCode{Node: textNode("false"), Type: CodeE}
+			return constantCode(false)
 		}
 		parts := make([]string, 0, len(rt.Values))
 		for _, item := range rt.Values {
@@ -689,7 +689,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		}
 	}
 	if len(simpleChecks) == 0 && len(objectChecks) == 0 {
-		return RTCode{Node: textNode("false"), Type: CodeE}
+		return constantCode(false)
 	}
 	var chain codeBuilder
 	chain.text("(")

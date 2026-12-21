@@ -32,6 +32,14 @@ func (builder *codeBuilder) done(codeType CodeType) RTCode {
 	return RTCode{Node: builder.nodes.Done(), Type: codeType}
 }
 
+// constantCode is a constant `true` or `false` expression, a fact parents read instead of its print.
+func constantCode(value bool) RTCode {
+	if value {
+		return RTCode{Node: codenode.True(), Type: CodeE}
+	}
+	return RTCode{Node: codenode.False(), Type: CodeE}
+}
+
 // textExpr is an expression mion wrote whole, with no child.
 func textExpr(text string) RTCode {
 	return RTCode{Node: textNode(text), Type: CodeE}
