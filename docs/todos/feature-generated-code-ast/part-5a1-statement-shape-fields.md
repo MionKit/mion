@@ -22,9 +22,9 @@ the coordinator (decision C11, 2026-12-20): 5a1 (this part, statement shape) and
 
 - Waits for part 4 (every family on nodes, `RTCode` holding only a node, one walker mode, no printing wrapper), and through
   it for every part 3 piece (3h, 3a, 3g, 3b, 3f, 3c1, 3e1, 3e2, 3e3, 3c2, 3d).
-- Phase B order (coordinator, C20 / C25): 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b → 5b1c → 5b1d → 5b1e → 5b2 →
-  5a2 → 5c2 → 5e. 5d and 5f are independent.
-- Must not run beside 5c1a to 5c1c, 5b1a to 5b2 or 5a2: they edit the same node file, `walker.go`, the typed-wire
+- Phase B order (coordinator and owner, C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e. 5d and 5f are
+  independent.
+- Must not run beside 5c1, 5b1a, 5b1b, 5b2 or 5a2: they edit the same node file, `walker.go`, the typed-wire
   builders and the union files.
 
 ## Problem
@@ -142,7 +142,7 @@ appends a line to a file named by an env var, map the copies in an overlay JSON,
   given, never a child's print; that byte check lives only in the node file. `formats/string/domain.go`'s own
   `joinStatements` is not a site. The `wrapAsCtxFn` trim is 5b1a's.
 - C13: every build-time "print a child and paste it as text" behind a read this part removes becomes a listed child
-  in this part. 5c1a starts by checking that no paste is left on the paths it relies on.
+  in this part. 5c1 starts by checking that no paste is left on the paths it relies on.
 - The visitor rule does not apply: the facts have no kind switch; no `EmitVisitor` changes shape.
 - Code style: "code mion generates: never read it back" (`.agents/docs/code-style.md`) is what this part meets.
 
@@ -197,7 +197,7 @@ appends a line to a file named by an env var, map the copies in an overlay JSON,
   of the result node ("this is the accessor I was given"), so any wrap produces a non-identity node and every
   compare keeps today's answer; the narrowing case returns an identity node of the plain accessor.
 - **`wireRead`'s expression is text after phase A** (3e3). Solution: the identity fact rides on the read value (a
-  flag set by whoever builds it from the accessor or from the primitive's identity node). If 5b1e turns the
+  flag set by whoever builds it from the accessor or from the primitive's identity node). If 5b1b turns the
   expression into a value first, that value carries it; here it is the flag. Re-check the shape on the part 4 tip.
 - **Node memory.** Part 2 measured kept prints and node counts; every node now carries facts. Solution: the end class
   and the value shape are one byte each; the rare facts (lead guard text, head node, identity) sit behind one
@@ -246,8 +246,8 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
 - **No trims.** The trim step and every `strings.TrimSpace` on a child go; the child is listed as is.
 - **No pastes behind these reads** (C13): every child the removed reads printed is now listed by its parent.
 - After this part no build-time `Src()` remains for these reads. The ones left are 5a2's (accessor facts,
-  `spellsIdentifier`, the binding-use checks), 5b1a's (the hoist trim and hoisted bodies) and 5c1a's (context items).
-  Count them in the PR so 5c1a starts from the list.
+  `spellsIdentifier`, the binding-use checks), 5b1a's (the hoist trim and hoisted bodies) and 5c1's (context items).
+  Count them in the PR so 5c1 starts from the list.
 
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
@@ -306,9 +306,8 @@ test. The generated-code oracle (`GC-GUARD`) and fuzz lanes run unchanged.
 
 - Accessor facts: `plainPath`, the trailing `!` (`TsText(v)` in the clone encoder), the binding-use checks
   (`strings.Contains(…, elVar)`), `spellsIdentifier`, the dependency value's `]` check, `isSimpleIdentifier`: part 5a2.
-- Hoisted declarations and references, `liveIn`, the format methods returning nodes, the factory level: parts 5c1a,
-  5c1b, 5c1c.
-- Accessors as values, ctx fn parameters, the `wrapAsCtxFn` trim: parts 5b1a to 5b1e. Error paths, the parse path
+- Hoisted declarations and references, `liveIn`, the format methods returning nodes, the factory level: part 5c1.
+- Accessors as values, ctx fn parameters, the `wrapAsCtxFn` trim: parts 5b1a and 5b1b. Error paths, the parse path
   pass and its placeholders: part 5b2.
 - Type module names as reference nodes, the `*RefsIn` scanners: part 5c2. The run-types import scan: part 5e.
 - `formats/string/domain.go`'s own `joinStatements` (it joins format text, not children): not a site (C11).

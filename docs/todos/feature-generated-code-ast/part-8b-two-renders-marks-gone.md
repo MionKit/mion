@@ -40,7 +40,7 @@ nothing scans emitted text.
 
 - Part 6: the render visitor with three modes (marked, kept; js and ts, unkept, run only in tests); the tree check's
   equivalence (`JsText(marked) == js`, `TsText(marked) == ts`) on every compiled tree.
-- 5c1c: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
+- 5c1: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
   `fnSlots` takes the printed body and declaration.
 - 8a: no parser in `fnSlots`; every typed header explicit.
 - Parts 7a to 7f: every family and the composites on the "types on nodes" list (no mark in their js or ts renders).
@@ -84,7 +84,7 @@ node; rendering unkept walks the tree twice. Part 6 left the choice to this part
   `TsText`, `withRefs`, `tsannotate.EmittedFunction`, the marked render mode.
 
 None other found. Checked: the disk cache stores rendered args text, unchanged (no `FormatVersion` bump); the
-composite, the delegate and the redirect use the same print point (5c1c); the always-throw entry has no factory.
+composite, the delegate and the redirect use the same print point (5c1); the always-throw entry has no factory.
 
 ## Design
 

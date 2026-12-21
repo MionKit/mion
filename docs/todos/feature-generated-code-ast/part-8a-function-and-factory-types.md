@@ -50,7 +50,7 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
 
 ### What the earlier parts leave (plan against it; stage 1 re-checks)
 
-- 5c1c: the factory is one node tree built by one factory builder for the walker entry, the typed delegate, the
+- 5c1: the factory is one node tree built by one factory builder for the walker entry, the typed delegate, the
   override redirect and the JSON composite (the always-throw entry has no factory: its `createRTFn` slot is
   `undefined`). One print point per factory calls `fnSlots`, which runs `tsannotate.EmittedFunction(TsText(decl))` in
   emitMode `ts`.
@@ -60,8 +60,8 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
   factory's `_utl` to this part.
 - Parts 7a to 7f: every body-level `any` written by its family; every family and the composites listed. 7h typed the
   composite's inner function header; its factory (`utl`) is this part's.
-- 5b1a to 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1b: uses of
-  hoisted names are reference nodes.
+- 5b1a, 5b1b and 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1:
+  uses of hoisted names are reference nodes.
 
 ### The parser's rules this part must reproduce (from `tsannotate`)
 
@@ -78,7 +78,7 @@ Only insertions, only where nothing is written: so writing the same text from th
 
 - **"Is this parameter read?" must be a fact, not a scan.** `_utl` needs to know whether anything in the factory reads
   `utl`; `_v` whether the inner function reads `v`; a ctx fn parameter likewise. Solution: reads are nodes after
-  phase B: an accessor value knows the locals it reads (5b1), uses of hoisted names are references (5c1b). `utl` is
+  phase B: an accessor value knows the locals it reads (5b1), uses of hoisted names are references (5c1). `utl` is
   read by the lookup lines, the pure fn fetch and about 20 runtime-helper calls spelled `utl.` in emitter text
   (class serializer, parse, parse path throws, union helpers, composite, delegate, redirect). Solution: every `utl.`
   use is built by one helper that records a read of the factory parameter on its node; the factory builder asks the
@@ -112,7 +112,7 @@ always-throw entry has no factory types.
 
 ### Stages
 
-1. **Spec check.** Re-check 5c1c's factory builder, part 6's function construct and `ClosureTypes` wrappers, the
+1. **Spec check.** Re-check 5c1's factory builder, part 6's function construct and `ClosureTypes` wrappers, the
    `utl.` spellings, and re-measure the parser's remaining insertions per family (expect function level only; a body
    insertion left is a missed 7x item and is fixed here, named in the PR). Fold differences in.
 2. **The `utl` read record.** One helper; every builder moves to it; a test that every factory's record agrees with

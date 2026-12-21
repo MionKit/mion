@@ -19,9 +19,9 @@ and it moves the shared signature machinery (the `%T` templates) onto the type m
 ## Status
 
 Part 6 of the `feature-generated-code-ast` umbrella, the first part of phase C. Waits for all of phase B to be merged
-(5a1, 5c1a, 5c1b, 5c1c, 5b1a to 5b1e, 5b2, 5a2, 5c2, 5e, plus 5d and 5f, which run beside part 3), and so for part 4
+(5a1, 5c1, 5b1a, 5b1b, 5b2, 5a2, 5c2, 5e, plus 5d and 5f, which run beside part 3), and so for part 4
 and every part 3 before it. The parts it really leans on: 5a1 and 5a2 (fields a parent reads, the trailing `!` among
-them), 5b1a to 5b1e and 5b2 (accessor values, ctx fns as nodes with parameters from values), 5c1a to 5c1c (context
+them), 5b1a, 5b1b and 5b2 (accessor values, ctx fns as nodes with parameters from values), 5c1 (context
 items as declaration and reference nodes, the factory level as one tree), 5c2 (type modules as reference nodes, their
 names stored in the disk cache), 5e (run-types names such as `RTUtils` as references in the same record). Must not run
 beside any 7x part or part 8: they edit the same node file, signature table and tree check. The coordinator settled
@@ -64,9 +64,9 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
   over `RTCode`); outside tests only `Builder.Done` calls `codenode.Glue`, and every part 3 draft plans its arms on
   the builder. Re-check: find references of `codenode.Glue`.
 - **`RTCode`** after part 4 is `{Type, Node}`; `Src()` prints, `IsEmpty()` is a nil check.
-- **Phase B** adds facts to nodes: accessor values with a path (5b1a to 5b1e, 5b2), ctx fns as nodes whose
-  parameters come from those values (5b1a to 5b1e) with types from the local kinds (5b2), uses of context items as
-  reference nodes (5c1a to 5c1c) and of type modules as reference nodes collected from the printed tree and stored
+- **Phase B** adds facts to nodes: accessor values with a path (5b1a, 5b1b, 5b2), ctx fns as nodes whose
+  parameters come from those values (5b1a, 5b1b) with types from the local kinds (5b2), uses of context items as
+  reference nodes (5c1) and of type modules as reference nodes collected from the printed tree and stored
   in the disk cache (5c2), and fields a parent reads (5a1: noop, ends with a statement, guard apart from body; 5a2:
   plain path, trailing `!`). The exact shape (a kind field, extra struct fields, separate node types)
   is phase B's call and is not known while this todo is written; stage 1 re-checks it.
@@ -307,7 +307,7 @@ the plain child or no node):
 - The inner function declaration `Compile` returns is a function node (name, typed parameters from `argsList`'s
   choices, result from `innerResultAnn`'s, body child: the root, or a text node of the body if phase B left it text).
   Printed in marked mode: the same string as today's `fmt.Sprintf`.
-- The ctx fn declaration (5c1a's declaration node with 5b1a's value params) types its parameters and its return
+- The ctx fn declaration (5c1's declaration node with 5b1a's value params) types its parameters and its return
   through the function construct. Its parameter types come from the signature, a typed local variable map, or the
   local's kind (5b2 replaced the prefix fallback), in today's order. The local variable map holds typed values; the
   string setter stays as a wrapper that stores raw text, for the four families until their 7x.

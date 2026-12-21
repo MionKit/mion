@@ -17,18 +17,18 @@ only if they leave holes in "the locals a node reads" (Blockers); then this part
 ## Status
 
 Umbrella part 5a2 (phase B), split from 5a by the coordinator (decision C11, 2026-12-20). Waits for part 4, 5a1,
-5c1a, 5c1b, 5c1c, the five 5b1 pieces 5b1a to 5b1e (accessors become values: each value knows its text and the locals
-it reads) and 5b2 (error paths on accessor values). Phase B order (C25): 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b →
-5b1c → 5b1d → 5b1e → 5b2 → 5a2 → 5c2 → 5e. Must not run beside any 5b1 piece or 5b2 (same files: the typed walks,
-`emitter.go`, the walker). The seams below follow the 5b1 value design (`part-5b1a-accessor-values-validate.md` and
-its four siblings: "plain path = only argument / member / fixed-index steps; trailing `!` = outermost step is a
+5c1, the two 5b1 pieces 5b1a and 5b1b (accessors become values: each value knows its text and the locals it reads)
+and 5b2 (error paths on accessor values). Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e.
+Must not run beside any 5b1 piece or 5b2 (same files: the typed walks,
+`emitter.go`, the walker). The seams below follow the 5b1 value design (`part-5b1a-accessor-values-walker-validate-json.md`
+and its sibling: "plain path = only argument / member / fixed-index steps; trailing `!` = outermost step is a
 non-null view; binding use = tree walk for a value leaf whose locals include the name; `depValExpr` `]` = last step
 is an index; `isSimpleIdentifier` = argument or local with no steps"); re-read the merged 5b1 pieces and 5b2 first
 and adjust the names, not the design.
 
 ## Problem
 
-After 5b1e the walker hands out accessor values (`v`, `v.a`, `el0`, `me0[1]`) that know their steps and the locals
+After 5b1b the walker hands out accessor values (`v`, `v.a`, `el0`, `me0[1]`) that know their steps and the locals
 they read. Six kinds of decisions still look at the printed text of an accessor or a child to learn what the emitter
 already knew:
 
@@ -85,9 +85,9 @@ these helpers today.
 
 ### What 5b1 and 5b2 give this part (coordinator lines C15, C25, C31)
 
-- 5b1a to 5b1e: accessors are values in every family, built by helpers for argument, member, index, local and unwrap.
+- 5b1a and 5b1b: accessors are values in every family, built by helpers for argument, member, index, local and unwrap.
   Each value knows its text and the locals it reads; context function parameters come from the value. Hoisted
-  functions use 5c1a's declaration and reference nodes.
+  functions use 5c1's declaration and reference nodes.
 - 5b2: error paths are built from the value's steps; loop emitters declare their loop variables.
 - This part needs from the 5b1 pieces, by name or by an equivalent: (a) a value exposes its root and its steps, each
   step knowing its form (dot name, quoted key, index by a local, TS-only `!`, any cast or wrap); (b) every node can
@@ -238,7 +238,7 @@ steps, pinned by a table.
 ## Out of scope
 
 - Identity compares (`expr == elVar`, child equals accessor), statement ends, noop, guard apart from body: 5a1.
-- Error paths and the throw builders: 5b2. Ctx fn parameters: 5b1a to 5b1e (values), 5b2 (their types from local
+- Error paths and the throw builders: 5b2. Ctx fn parameters: 5b1a and 5b1b (values), 5b2 (their types from local
   kinds).
 - `spellsIdentifier`'s last caller (type-ref scan) and the function itself: 5c2.
 - Types on nodes, the TS-only spans as type fields, `TsText` / `tsMark` themselves: parts 6 to 8.

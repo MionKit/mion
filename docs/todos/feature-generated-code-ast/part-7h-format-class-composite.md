@@ -44,7 +44,7 @@ by a parser at the end. Here it is in three places:
 ### What part 6 and 7a leave (plan against it; stage 1 re-checks)
 
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list, as described in part 6's todo
-(sections Design and "The per-family recipe"); 7a's typed helpers. After 5c1c the composite's hoisted lines are
+(sections Design and "The per-family recipe"); 7a's typed helpers. After 5c1 the composite's hoisted lines are
 declaration nodes and its factory is a node tree; after 5c2 the composite's type names are type name nodes recorded
 for imports. Part 6 kept the pure fn fetch's string form as a one-line wrapper only for the composite.
 
