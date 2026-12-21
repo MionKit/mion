@@ -104,7 +104,7 @@ unmoved, deleted by the part that removes the last caller, else 8b):
 | `indexKey` / `indexRead` (`` as `${number}` ``, `!`) | 2 | prepare clone, typed-wire walks |
 | `classRebuild` (`: any` on the rebuilt instance) | 1 | restore clone, compact restore, parse |
 | `cloneTypeAnn` (accumulator `: W_x` / `: T_x`) | 2 | prepare clone, compact encode |
-| `buildSafeObjectClone` (`as any` entries, `: any` accumulator under keyed-write-order) | 2 | prepare clone |
+| `buildSafeObjectCloneCode` (`as any` entries, `: any` accumulator under keyed-write-order) | 2 | prepare clone |
 
 Keyed JSON (mutate prepare and restore) has no span of its own: it reaches `untypedKindsGuard` (flat union restore)
 and `classRebuild` (the class serializer restore wrapper). Validation errors has none either: it reaches
@@ -145,7 +145,7 @@ family's nodes.
 - **Shared helpers have callers in families moved later.** Solution: the recipe's rule: the typed form is what this
   part's families call; the string form stays a one-line wrapper that prints the construct in marked mode, for
   prepare clone, restore clone, compact and parse. Never edit a sibling family's call site. The unknown keys object
-  accumulator calls `cloneTypeAnn` and `buildSafeObjectClone`, which live in the prepare clone file: converted here,
+  accumulator calls `cloneTypeAnn` and `buildSafeObjectCloneCode`, which live in the prepare clone file: converted here,
   wrappers there.
 - **The `castTS` group is three spans today.** `tsAnn("(") + e + tsAnn(" as T)")` becomes one cast construct with
   TypeScript-only parentheses, which prints two marked spans. Same text after the split; allowed by part 6 as long as
@@ -176,7 +176,7 @@ page describes the generated code form, no scriptc workaround changes (each stil
 - The eleven registry rows above and the unique key helper write no TypeScript text: every span is a construct with
   a type-model value; the types come from the same places as today (`TypeRef` spellings, the wire model).
 - Typed forms of `depValExpr`, `formatValExpr`, `castTS`, `asTypeOf`, `typedTargetAnn`, `untypedKindsGuard`,
-  `indexKey`, `indexRead`, `classRebuild`, `cloneTypeAnn`, `buildSafeObjectClone`; each string form a one-line
+  `indexKey`, `indexRead`, `classRebuild`, `cloneTypeAnn`, `buildSafeObjectCloneCode`; each string form a one-line
   wrapper for later families (or gone if this part removed its last caller: `setTypeLocal`'s raw use, and any helper
   whose remaining callers are all in this part).
 - The two stored local types (validate's `setTypeLocal`, unknown keys' native iterable entry) pass typed values.

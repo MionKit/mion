@@ -19,7 +19,7 @@ in two by size, as phase A split it (3c1, 3c2): prepare here, restore with the t
 
 Part 7d1 of the `feature-generated-code-ast` umbrella, phase C: the prepare half of the umbrella's 7d.
 
-- Waits for part 6 and 7a (7a converts the clone accumulator helpers `cloneTypeAnn` and `buildSafeObjectClone`,
+- Waits for part 6 and 7a (7a converts the clone accumulator helpers `cloneTypeAnn` and `buildSafeObjectCloneCode`,
   `castTS`, `indexKey` / `indexRead`, and the wire tuple model's item cast, all in or beside this family's file).
 - Order: 7a → 7h → 7d1 → 7d2 → 7f, then 8a → 8b. 7h may run beside it (no shared source file).
 - Must not run beside part 6, 7a, 7d2 (the typed-wire helpers file holds the walk's wire type ref and `rawKeyCopy`'s
@@ -38,14 +38,14 @@ locals, tuple slices `(v.slice(1) as T_x[number][])`, index signature records `{
 ### What part 6 and 7a leave (plan against it; stage 1 re-checks)
 
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list (part 6's todo, Design and "The
-per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectClone`, `castTS`, `asTypeOf`,
+per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `asTypeOf`,
 `typedTargetAnn`, `indexKey`, `indexRead`, `classRebuild`, with string wrappers this family still calls until this
 part. 5a2 gave accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
 
 Prepare clone file, 31 `tsAnn` calls (part 6's sizing hint counted 23 at eff0b4c on another method; the AST count is
-per call), less the 4 inside `cloneTypeAnn` and `buildSafeObjectClone` that 7a converts: about 27, in these places:
+per call), less the 4 inside `cloneTypeAnn` and `buildSafeObjectCloneCode` that 7a converts: about 27, in these places:
 
 | Builder | Spans | Shapes |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ becomes the non-null construct"). Re-check in stage 1 that no text read is left 
 - **The loose accumulator.** Under the loose gate the accumulator has no annotation today and the parser adds
   `: any`. Solution: the converted object prepare passes 7a's typed `cloneTypeAnn` its loose answer (`any`), so the
   node writes it. Re-check that every loose path that leaves `_r` bare is covered.
-- **Typed choices stay where they are**: the keyed-write-order dynamic accumulator (7a's typed `buildSafeObjectClone`),
+- **Typed choices stay where they are**: the keyed-write-order dynamic accumulator (7a's typed `buildSafeObjectCloneCode`),
   the cast-typeof-operand capability (`CastsTypeofOperand`), the fixed-tuples null slots. They pick typed values.
 
 None other found. Checked: no marker API change; no cache or wire change; no docs page; the prepare clone ctx fn tests
