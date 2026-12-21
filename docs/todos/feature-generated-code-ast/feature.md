@@ -411,7 +411,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
    - 3f. unknown keys; gives the safe-clone helpers their node forms. `complex`.
      done (#876), [part-3f](../../done/feature-generated-code-ast/part-3f-unknown-keys.md)
    - 3c1. JSON clone, prepare side. `complex`.
-     done (#PR), [part-3c1](../../done/feature-generated-code-ast/part-3c1-prepare-clone.md)
+     done (#877), [part-3c1](../../done/feature-generated-code-ast/part-3c1-prepare-clone.md)
    - 3e1. parse core, node mode on for parse. `complex`. open: `part-3e1-parse-core.md`
    - 3e2. parse unions. `medium`. open: `part-3e2-parse-unions.md`
    - 3e3. typed-input parse walk; converts the shared typed builders. `complex`. open:
