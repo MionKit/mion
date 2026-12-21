@@ -50,7 +50,7 @@ per call), less the 4 inside `cloneTypeAnn` and `buildSafeObjectCloneCode` that 
 | Builder | Spans | Shapes |
 | --- | --- | --- |
 | literal prepare | 1 | ` as W_x` |
-| safe member read (`safeMemberExpr`, shared with compact encode) | 1 | `!` |
+| safe member read (`safeMemberCode`, shared with compact encode) | 1 | `!` |
 | array prepare | 1 + stored local type | `: <elem type>` on the element local |
 | tuple prepare | 1 | ` as null \| T_x` |
 | short tuple | 4 | `: T_x` element, `(slice as T_x[])` |
@@ -65,7 +65,7 @@ become model values (array, union, index).
 
 Shared helpers this part reaches first:
 
-- `safeMemberExpr` (1 span): also called by compact encode (part 7f): wrapper until then.
+- `safeMemberCode` (1 span): also called by compact encode (part 7f): wrapper until then.
 - `rawKeyCopy` in the index key helpers (2 spans: `(dst as unknown as Record<string, unknown>)`): also called by the
   typed restore index loop (7d2): wrapper until then.
 - the walk's wire type ref (`ctx.wireTypeRef`, in the typed-wire file): returns a name today, a module type value
@@ -108,7 +108,7 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 
 - Every prepare clone span is a construct holding a model value; no type is concatenated as text.
 - The array element's stored local type is a typed value.
-- `safeMemberExpr`, `rawKeyCopy` and the walk's wire type ref have typed forms; their string forms stay as wrappers for
+- `safeMemberCode`, `rawKeyCopy` and the walk's wire type ref have typed forms; their string forms stay as wrappers for
   7d2 and 7f.
 - The loose accumulator writes its `any`.
 - `prepareForJsonClone` is on the "types on nodes" list.
@@ -117,7 +117,7 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 
 1. **Spec check.** Re-count, re-measure the body-level `any`s on the corpus shapes, check the literal type kind, check
    the discriminant `!` reads 5a2's fact. Fold differences in.
-2. **Shared helpers.** `safeMemberExpr`, `rawKeyCopy`, the wire type ref: typed forms and wrappers.
+2. **Shared helpers.** `safeMemberCode`, `rawKeyCopy`, the wire type ref: typed forms and wrappers.
 3. **Literal, array, tuple, rest, index signature builders.** Constructs, typed element local type.
 4. **Union layout and merged member builders.** Constructs; literal kind if needed.
 5. **Loose accumulator `any`; list the row.**
@@ -147,7 +147,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 ## Out of scope
 
 - Restore clone, the typed restore walk and the typed-wire builders: part 7d2.
-- Compact encode's own call sites of `safeMemberExpr` and `cloneTypeAnn`: part 7f.
+- Compact encode's own call sites of `safeMemberCode` and `cloneTypeAnn`: part 7f.
 - Unknown keys (which shares the clone accumulator helpers): part 7a.
 - The factory and function level (`_utl`, `_v`, the inner function's parameters), deleting
   `tsannotate.EmittedFunction`: part 8a. `tsMark` and the text tools: part 8b.

@@ -232,7 +232,7 @@ None new: output is byte-identical and the comparison tool plus the tree check's
 ## Out of scope
 
 - Format transform, the class handler module and `classSerializerReg`, the JSON composite: part 7h.
-- Prepare clone's own spans and its other helpers (`safeMemberExpr`, `rawKeyCopy`, the wire type ref, the merged
+- Prepare clone's own spans and its other helpers (`safeMemberCode`, `rawKeyCopy`, the wire type ref, the merged
   member accumulator): part 7d1.
 - Restore clone, the typed restore walk and the typed-wire builders (`brandValue`, `bindWireLocal`, tuple builders, …):
   part 7d2.

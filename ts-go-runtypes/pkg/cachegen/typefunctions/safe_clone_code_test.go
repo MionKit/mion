@@ -185,17 +185,12 @@ func safeChildDump() map[string]*reflection.RunType {
 	return table
 }
 
-// safeChildCodeIn compiles child at `v.a` through both forms, each in its own fresh walker, and fails if they differ.
-func safeChildCodeIn(t *testing.T, emitter Emitter, childID string) (RTCode, string, bool, *codenode.Node) {
-	t.Helper()
-	table := safeChildDump()
+// safeChildCodeIn compiles child at `v.a` in a fresh walker; it also returns the child's popped frame.
+func safeChildCodeIn(childID string) (RTCode, bool, *codenode.Node) {
 	parent := &reflection.RunType{ID: "parent", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pBlock")}}
-	var walkers [2]*Walker
-	for i := range walkers {
-		walkers[i] = NewWalker(parent, "fn_parent", emitter)
-		walkers[i].RefTable = table
-		walkers[i].pushStack(parent)
-	}
+	walker := NewWalker(parent, "fn_parent", FamilyByKey("removeUnknownKeys").Emitter)
+	walker.RefTable = safeChildDump()
+	walker.pushStack(parent)
 	var popped *codenode.Node
 	recordFrame := framePopHook
 	framePopHook = func(walker *Walker, frame *codenode.Node) {
@@ -205,30 +200,24 @@ func safeChildCodeIn(t *testing.T, emitter Emitter, childID string) (RTCode, str
 		}
 	}
 	defer func() { framePopHook = recordFrame }()
-	code, ok := safeChildCode(makeRef(childID), "v.a", walkers[0].getEmitContext("v"))
-	frame := popped
-	text, textOK := safeChildExpr(makeRef(childID), "v.a", walkers[1].getEmitContext("v"))
-	if ok != textOK || (ok && code.Src() != text) {
-		t.Fatalf("%s: node form %q (%v), string form %q (%v)", childID, code.Src(), ok, text, textOK)
-	}
-	return code, text, ok, frame
+	code, ok := safeChildCode(makeRef(childID), "v.a", walker.getEmitContext("v"))
+	return code, ok, popped
 }
 
-func TestSafeChildCode_NodeFormPrintsTheStringForm(t *testing.T) {
-	emitter := FamilyByKey("removeUnknownKeys").Emitter
-	code, _, _, _ := safeChildCodeIn(t, emitter, "str")
+func TestSafeChildCode_ListsTheChildsOwnNode(t *testing.T) {
+	code, _, _ := safeChildCodeIn("str")
 	if code.Src() != "v.a" || code.Node == nil {
 		t.Fatalf("empty child: %q, node %v, want the accessor as a node", code.Src(), code.Node)
 	}
-	code, _, _, popped := safeChildCodeIn(t, emitter, "dat")
+	code, _, popped := safeChildCodeIn("dat")
 	if code.Node == nil || code.Node != popped {
 		t.Fatalf("expression child: %q is not the child's own node", code.Src())
 	}
-	code, _, _, _ = safeChildCodeIn(t, emitter, "block")
+	code, _, _ = safeChildCodeIn("block")
 	if !strings.HasPrefix(code.Src(), "ctxFn0(") || code.Type != CodeE {
 		t.Fatalf("block child: %s %q, want a hoisted call", code.Type, code.Src())
 	}
-	if code, _, ok, _ := safeChildCodeIn(t, emitter, "objUnion"); ok || code.Type != CodeNS || !code.IsEmpty() {
+	if code, ok, _ := safeChildCodeIn("objUnion"); ok || code.Type != CodeNS || !code.IsEmpty() {
 		t.Fatalf("unsupported child: ok %v, %s %q", ok, code.Type, code.Src())
 	}
 }
@@ -270,7 +259,7 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 }
 
 // The registry branch glues the structural clone as a listed child.
-func TestWrapSafeWithClassSerializer_ListsTheStructuralClone(t *testing.T) {
+func TestClassSafeCloneCode_ListsTheStructuralClone(t *testing.T) {
 	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
 	lookup := "if (cs_acc_ep !== utl.csEpoch()) { cs_acc = utl.getClassSerializer('acc', 'Acc'); cs_acc_ep = utl.csEpoch(); };" +
 		"if (cs_acc && cs_acc.serialize) return cs_acc.serialize(v); "
@@ -306,7 +295,7 @@ func TestWrapSafeWithClassSerializer_ListsTheStructuralClone(t *testing.T) {
 		if tc.registration != nil {
 			walker.ClassRegistrations = map[string]ClassRegistration{"acc": *tc.registration}
 		}
-		got := wrapSafeWithClassSerializer(class, walker.getEmitContext("v"), "v", structural)
+		got := classSafeCloneCode(class, walker.getEmitContext("v"), "v", structural)
 		if got.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
 			t.Fatalf("%s: %s %q, want %q", tc.name, got.Type, got.Src(), tc.want)
 		}

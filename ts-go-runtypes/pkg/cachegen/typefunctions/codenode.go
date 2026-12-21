@@ -107,14 +107,6 @@ func trimmedCode(child RTCode) RTCode {
 	return RTCode{Node: textNode(trimmed), Type: child.Type}
 }
 
-// codeForWalker prints a node for a text-mode walker, whose emitters still read Code; a shared entry point's exit.
-func (ctx *EmitContext) codeForWalker(code RTCode) RTCode {
-	if code.Node == nil || (ctx.walker != nil && ctx.walker.options.returnsNodes) {
-		return code
-	}
-	return RTCode{Code: code.Src(), Type: code.Type}
-}
-
 func withEnd(child RTCode, end string) RTCode {
 	if end == "" {
 		return child

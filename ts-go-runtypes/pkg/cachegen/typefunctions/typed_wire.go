@@ -288,9 +288,9 @@ func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v
 	}
 	return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
 		if ctx.wireForm() == wireCompact {
-			return wrapRestoreWithClassSerializer(rt, ctx, tmp, emitObjectCompactFromJson(rt, ctx, tmp))
+			return classRestoreCode(rt, ctx, tmp, emitObjectCompactFromJson(rt, ctx, tmp))
 		}
-		return wrapRestoreWithClassSerializer(rt, ctx, tmp, emitObjectRestoreFromJsonClone(rt, ctx, tmp))
+		return classRestoreCode(rt, ctx, tmp, emitObjectRestoreFromJsonClone(rt, ctx, tmp))
 	})
 }
 

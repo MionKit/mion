@@ -37,14 +37,10 @@ func (RestoreFromJsonEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor is restoreFromJsonVisitor for the calling walker: the restore clone family calls it too.
-func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	return ctx.codeForWalker(restoreFromJsonVisitor(rt, ctx))
-}
-
-// restoreFromJsonVisitor arms mirror each kind's emitRestoreFromJson; converting arms leave non-wire forms to validate.
+// EmitVisitor arms mirror each kind's emitRestoreFromJson; converting arms leave non-wire forms to validate.
 // A bare expression (`BigInt(v)`) becomes `v = BigInt(v)`, so v is mutated before the trailing `return v`.
-func restoreFromJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
+// The restore clone family calls it too.
+func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
 	}
@@ -153,11 +149,6 @@ func (RestoreFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 	return base
 }
 
-// emitLiteralRestoreFromJson is literalRestoreFromJsonCode for the calling walker: compact restore calls it too.
-func emitLiteralRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(literalRestoreFromJsonCode(rt, ctx, v))
-}
-
 // literalRestoreFromJsonCode defers to the base kind, with the same flag dispatch as emitLiteralPrepareForJson.
 func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	switch literalFlavour(rt) {
@@ -169,11 +160,6 @@ func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v stri
 	}
 	// Primitive literal — noop.
 	return RTCode{Type: CodeS}
-}
-
-// emitPropertyRestoreFromJson is propertyRestoreFromJsonCode for the calling walker: compact restore calls it too.
-func emitPropertyRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(propertyRestoreFromJsonCode(rt, ctx, v))
 }
 
 // propertyRestoreFromJsonCode — sibling of emitPropertyPrepareForJson.
@@ -209,9 +195,9 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v str
 	return childRT
 }
 
-// emitIndexSignatureRestoreFromJson is the index signature loop for the calling walker: compact restore calls it too.
+// emitIndexSignatureRestoreFromJson is the index signature loop over one signature, for compact restore.
 func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true))
+	return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
 }
 
 // emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest
@@ -285,11 +271,6 @@ func unfoldTupleRest(v string, ctx *EmitContext) string {
 	iVar := ctx.NextLocalVar("i")
 	return "const " + restVar + " = " + v + ".pop();" +
 		"for (let " + iVar + " = 0; " + iVar + " < " + restVar + ".length; " + iVar + "++) " + v + ".push(" + restVar + "[" + iVar + "])"
-}
-
-// emitTupleMemberRestoreFromJson is tupleMemberRestoreFromJsonCode for the calling walker: compact restore calls it too.
-func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return ctx.codeForWalker(tupleMemberRestoreFromJsonCode(rt, ctx, v))
 }
 
 // tupleMemberRestoreFromJsonCode turns an optional slot's `null` back into `undefined`; a rest member restores its

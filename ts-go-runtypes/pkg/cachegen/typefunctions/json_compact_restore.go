@@ -93,7 +93,7 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 			return textExpr(restoreUrl(v))
 		case reflection.SubKindNone:
 			structural := emitObjectCompactFromJson(rt, ctx, v)
-			return wrapRestoreWithClassSerializer(rt, ctx, v, structural)
+			return classRestoreCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreClone(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
@@ -105,7 +105,7 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return emitObjectCompactFromJson(rt, ctx, v)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		return emitPropertyRestoreFromJson(rt, ctx, v)
+		return propertyRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
 		return emitIndexSignatureRestoreFromJson(rt, ctx, v)
@@ -114,14 +114,14 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return emitTupleRestoreClone(rt, ctx, v)
 
 	case reflection.KindTupleMember:
-		return emitTupleMemberRestoreFromJson(rt, ctx, v)
+		return tupleMemberRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindUnion:
 		// Same compact layout as the encode (union_flat_compact.go), so both sides agree on envelope and positional merge.
 		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindLiteral:
-		return emitLiteralRestoreFromJson(rt, ctx, v)
+		return literalRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindArray:
 		return emitArrayRestoreClone(rt, ctx, v)

@@ -40,7 +40,7 @@ local, reads `[me0]`): same `ctxFn0(v,me0)`.
 
 ### How these families work today (main at `3e82a00`; parts 3c1, 3c2, 3f change the form of bodies only)
 
-- **The clone primitive** (`safeChildExpr`, in the prepare clone file): sets the child accessor, compiles the child,
+- **The clone primitive** (`safeChildCode`, in the prepare clone file): sets the child accessor, compiles the child,
   returns the accessor itself for a noop child, hoists a statement-shaped child into a context function with
   `CtxFnParams(accessor)`, else returns the child's expression. Callers: prepare clone (11), remove unknown keys (3),
   the compact encode (1; converted in 5b1b, it passes text through the bridge).

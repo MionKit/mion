@@ -106,7 +106,7 @@ typed on its own.
 **1. Undiscriminated object unions (clone and compact).**
 
 - Where: `A0Qb` goes loose at `walker.go:788` (`!typedUnionArmsRoot`, `:848`); body
-  `emitUnionPrepareForJsonCloneLayout` (`json_prepare_clone.go:867`), whose typed branch (`:929`) is skipped
+  `unionPrepareForJsonCloneCode` (`json_prepare_clone.go:856`), whose typed branch (`:929`) is skipped
   because `layout.typedObjectArms` (`union_flat_layout.go:704`) is false, so it casts `(v as any)` at `:958`.
   `rpEK` and `q3Cv` go loose through `compactObjectUnion` (`walker.go:839`, `:818`); `typedWireUnionLayout`
   (`typed_wire_union.go:11`) refuses compact with object members. `Tkkg` goes loose at `walker.go:817`, with untyped
