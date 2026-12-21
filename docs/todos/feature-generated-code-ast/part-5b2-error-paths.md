@@ -156,7 +156,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   envelope and sub-wrap unwrapped into locals (`u0 = u0[1]`, `p1 = p1[1]`); envelope inside a sub-wrap on the same
   local; the root argument, an element and a deep member unwrapped in place; an escaped quoted key
   (`'$[1].line\nbreak…'`); the positional object as a whole (`'$[1]'`).
-- **Where unwraps happen.** `emitPairedUnionRestore` (`const dec0 = v[0]; v = v[1];`, cold throw before the unwrap),
+- **Where unwraps happen.** `pairedUnionRestoreCode` (`const dec0 = v[0]; v = v[1];`, cold throw before the unwrap),
   `emitMergedPropRestore` (`const sub0 = acc[0]; acc = acc[1];`), `emitSubWrapUnwrap` in parse unions
   (`const sw0 = src; … dst = sw0[1]`), the enveloped union parse (`const obj0 = v[1]`, `const in0 = v[1]`, then
   `v = el0`). Children compiled inside read the unwrapped value through the child accessor the site sets.
