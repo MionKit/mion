@@ -183,7 +183,12 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 
 	refs := placeholderRefs(runType, &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, RefTable: refTable}})
-	contextLines, innerFn := jsonCompositeBody(composite, refs, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
+	contextLines, innerFnTree := jsonCompositeBody(composite, refs, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
+	// Printed once; only the text outlives this call.
+	innerFn := innerFnTree.Src()
+	if compiledTreeHook != nil {
+		compiledTreeHook(entryKey, innerFnTree.AsNode())
+	}
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypesFor(typed, tag, refs, false))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
 	args := []string{
@@ -258,7 +263,7 @@ func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflectio
 }
 
 // jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
-func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (contextLines string, innerFn string) {
+func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (contextLines string, innerFn RTCode) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	id := refs.id
 	var ctx []string
@@ -284,30 +289,33 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	resolve := func(name, primOp string) {
 		resolveWith(name, primOp, optionNames)
 	}
-	wrap := func(name, primOp, expr string) string {
+	text := func(code string, codeType CodeType) RTCode {
+		return RTCode{Node: textNode(code), Type: codeType}
+	}
+	wrap := func(name, primOp string, expr RTCode) RTCode {
 		if !isLive(primOp) {
 			return expr
 		}
 		resolve(name, primOp)
-		return name + "(" + expr + ")"
+		return wrapped(name+"(", expr, ")", CodeE)
 	}
 	// Wraps undefined/void roots as "[null]" so encode emits valid JSON; restore returns undefined for any input.
-	arrayWrap := func(expr string) string {
+	arrayWrap := func(expr RTCode) RTCode {
 		if wrapRoot {
-			return "[" + expr + "]"
+			return wrapped("[", expr, "]", CodeE)
 		}
 		return expr
 	}
 
 	// Under scriptc a loose root's cast to T_<id> checks the shape and throws a TypeError; atPath makes it the parse error.
-	looseRead := func(name, primOp string) string {
+	looseRead := func(name, primOp string) RTCode {
 		if !isLive(primOp) {
-			return "return JSON.parse(s);"
+			return text("return JSON.parse(s);", CodeRB)
 		}
-		return "try{return " + wrap(name, primOp, "JSON.parse(s)") + ";}catch(e){throw utl.atPath(e,'$');}"
+		return wrapped("try{return ", wrap(name, primOp, text("JSON.parse(s)", CodeE)), ";}catch(e){throw utl.atPath(e,'$');}", CodeRB)
 	}
 	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
-	typedParseBody := func(typedVar, untypedVar, primOp string) string {
+	typedParseBody := func(typedVar, untypedVar, primOp string) RTCode {
 		if !hasWire {
 			return looseRead(untypedVar, primOp)
 		}
@@ -315,7 +323,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		parsed := "let w" + tsAnnIf(typed, ": "+wireType) + ";try{w = JSON.parse(s)" + tsAnnIf(typed, " as "+wireType) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"
 		// A noop primitive leaves no deps, so the composite is already the native-JSON noop and never gets here.
 		resolveWith(typedVar, primOp, typedWireOptions(optionNames))
-		return parsed + "return " + typedVar + "(w);"
+		return text(parsed+"return "+typedVar+"(w);", CodeRB)
 	}
 
 	// The `unknown` cast dodges SC3001: scriptc won't stringify a type an optional function field was upcast into.
@@ -324,31 +332,38 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	if castStringify && !wrapRoot {
 		stringify = tsAnnIf(true, "(") + "JSON.stringify" + tsAnnIf(true, " as (x: unknown) => string)") + "("
 	}
-	var body string
+	encode := func(name, primOp string) RTCode {
+		var ret codeBuilder
+		ret.text("return ", stringify)
+		ret.code(arrayWrap(wrap(name, primOp, text("v", CodeE))))
+		ret.text(");")
+		return ret.done(CodeRB)
+	}
+	var body RTCode
 	switch composite.OpName {
 	case "jsonEncoder":
 		switch composite.Strategy {
 		case "clone":
 			// prepareForJsonClone builds a NEW value from the declared shape, so undeclared keys are dropped with no strip pass.
-			body = "return " + stringify + arrayWrap(wrap("pjsFn", "prepareForJsonClone", "v")) + ");"
+			body = encode("pjsFn", "prepareForJsonClone")
 		case "mutate":
-			body = "return " + stringify + arrayWrap(wrap("pjFn", "prepareForJsonMutate", "v")) + ");"
+			body = encode("pjFn", "prepareForJsonMutate")
 		case "compact":
 			// compactForJson emits declared props by position with no key names, so it strips undeclared keys like `clone`.
-			body = "return " + stringify + arrayWrap(wrap("cjFn", "compactForJson", "v")) + ");"
+			body = encode("cjFn", "compactForJson")
 		}
 		if circularSkeletonJS != "" {
 			ctx = append(ctx,
 				"const "+circularGuardFnAlias+" = "+pureFnFetch(typed, purefnids.FindCycle)+tsAnnIf(typed, "!"),
 				"const "+circularGuardContextKey+" = "+circularSkeletonJS)
-			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
+			body = wrapped("const cyR="+circularGuardFnAlias+"(v,"+circularGuardContextKey+");if(cyR)throw utl.circularError(cyR);", body, "", CodeRB)
 		}
 		paramType := innerArgType(tag, refs, false, 0)
 		// Loose root: a typed root is copied, breaking the identity cycle guard (guard: serialization/CircularGuard).
 		if circularSkeletonJS != "" || (!hasWire && !wrapRoot && !typedThrow) {
 			paramType = "any"
 		}
-		innerFn = "function " + entryKey + "(v" + tsAnnIf(typed, ": "+paramType) + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
+		innerFn = wrapped("function "+entryKey+"(v"+tsAnnIf(typed, ": "+paramType)+")"+tsAnnIf(typed, ": "+innerResult(tag, id))+"{", body, "}", CodeS)
 	case "jsonDecoder":
 		switch composite.Strategy {
 		case "clone":
@@ -360,7 +375,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 			// Inverse of compactForJson: rebuild the keyed object from the positional array JSON.parse produced.
 			body = typedParseBody("cjrTypedFn", "cjrFn", "compactFromJson")
 		}
-		innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+decodeResult) + "{" + body + "}"
+		innerFn = wrapped("function "+entryKey+"(s"+tsAnnIf(typed, ": string")+")"+tsAnnIf(typed, ": "+decodeResult)+"{", body, "}", CodeS)
 	default:
 		if strings.HasPrefix(composite.OpName, "jsonParse") {
 			tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
@@ -373,7 +388,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 					}
 				}
 			}
-			innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+decodeResult) + "{" + body + "}"
+			innerFn = wrapped("function "+entryKey+"(s"+tsAnnIf(typed, ": string")+")"+tsAnnIf(typed, ": "+decodeResult)+"{", body, "}", CodeS)
 		}
 	}
 	return strings.Join(ctx, ";\n"), innerFn
