@@ -113,6 +113,22 @@ var lifetimeRows = []lifetimeRow{
 		graphDepth:  8,
 	},
 	{
+		familyKeys: []string{"prepareForJsonClone"},
+		variants: []lifetimeVariant{
+			// The tuple trim and the rest map wrap their slots' nodes.
+			{name: "plain", wants: []string{"tup:trimTuple([ctxFn4(v),", "restTup:[ctxFn20(v),..."}},
+			// A root tuple batches its null checks around each slot's node.
+			{name: "fixedTuples", fixedTuples: true, wants: []string{"[(v[0] === null ? null : ctxFn0(v))"}},
+			{name: "ts", ts: true},
+			{name: "scriptc", scriptc: true, registersAcc: true},
+		},
+		// Each object copy with a block body is hoisted as text, its own root.
+		dump:        jsonCloneDump,
+		rootIDs:     []string{"root", "partial", "tupRoot"},
+		walkerDepth: 4,
+		graphDepth:  4,
+	},
+	{
 		familyKeys:  []string{"removeUnknownKeys", "removeUnknownKeysShared"},
 		variants:    unknownKeysVariants,
 		dump:        func() protocol.Dump { return unknownKeysDump(true) },
@@ -387,6 +403,50 @@ func jsonKeyedDump() protocol.Dump {
 		{ID: "partial", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmMap"), makeRef("tmFn")}},
 	}
 	return protocol.Dump{RunTypes: nodes}
+}
+
+// jsonCloneDump is jsonKeyedDump plus the prepare clone arms it lacks; `tupRoot` is a tuple at the root, which batches
+// its null check under fixed tuples.
+func jsonCloneDump() protocol.Dump {
+	position0, position1 := 0, 1
+	dump := jsonKeyedDump()
+	nodes := []*reflection.RunType{
+		{ID: "nul", Kind: reflection.KindNull},
+		{ID: "und", Kind: reflection.KindUndefined},
+		{ID: "bigLit", Kind: reflection.KindLiteral, Flags: []string{"bigint"}, Literal: "1"},
+		lifetimeProperty("pBigLit", "bigLit", "bigLit", false),
+		// A non-enumerable member is copied only once the enumerability guard passes.
+		{ID: "pHidden", Kind: reflection.KindPropertySignature, Name: "hidden", IsSafeName: true, Optional: true, NonEnumerable: true,
+			Child: makeRef("dat")},
+		// A number key is guarded, an undefined value writes no key.
+		{ID: "numIdx", Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("inner")},
+		{ID: "undIdx", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("und")},
+		{ID: "guarded", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pNamed"), makeRef("numIdx"), makeRef("undIdx")}},
+		{ID: "anon", Kind: reflection.KindClass, Children: []*reflection.RunType{makeRef("pBig")}},
+		{ID: "strItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("str")},
+		{ID: "strSet", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("strItem")}},
+		{ID: "tmRestObj", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("inner")},
+		{ID: "restTup", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmRestObj")}},
+		{ID: "classUnion", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("dat"), makeRef("acc"), makeRef("nul")}},
+		{ID: "openUnion", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("rec")}},
+		lifetimeProperty("pGuarded", "guarded", "guarded", false),
+		lifetimeProperty("pIdxAlone", "idxAlone", "numIdx", false),
+		lifetimeProperty("pAnon", "anon", "anon", false),
+		lifetimeProperty("pStrSet", "strSet", "strSet", false),
+		lifetimeProperty("pRestTup", "restTup", "restTup", false),
+		lifetimeProperty("pClassUnion", "classUnion", "classUnion", false),
+		lifetimeProperty("pOpenUnion", "openUnion", "openUnion", false),
+		{ID: "tupRoot", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmOpt")}},
+	}
+	for _, node := range dump.RunTypes {
+		if node.ID == "root" {
+			for _, member := range []string{"pBigLit", "pHidden", "pGuarded", "pIdxAlone", "pAnon", "pStrSet", "pRestTup", "pClassUnion", "pOpenUnion"} {
+				node.Children = append(node.Children, makeRef(member))
+			}
+		}
+	}
+	dump.RunTypes = append(dump.RunTypes, nodes...)
+	return dump
 }
 
 // allInternal inlines each tree whole, so it is as deep as the type.
