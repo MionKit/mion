@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: medium
-status: open
+final-size: medium
+status: done
 created: 2026-12-20
 ---
 
@@ -14,6 +15,8 @@ created: 2026-12-20
 reusing 3a's full stop node form. No new abstraction, flag, diagnostic or shared helper; the walker and the family
 switch are untouched (3e1 does both). The earlier planner called it "complex, borderline medium"; the facts below (no
 shared helper reached, no text read added, every result reader already on the reader methods) put it at medium.
+
+Final: medium, as planned. Two union files, one test file, one comment; no new production helper.
 
 ## Status
 
@@ -163,11 +166,11 @@ From the coordinator for every part 3 piece:
 - **Children printed at build time pass the tree check.** After 3e1 a union fragment pastes printed member text;
   the tree check's re-run cannot tell a pasted member from a literal. A member left pasted in 3e2 would pass every
   test. Solution, two checks:
-  1. by construction: after this part the only reader calls left in the two files are `IsEmpty()` (empty tests);
+  1. by construction: after this part the only member reads left in the two files are `IsEmpty()` (empty tests);
      the full stop decision reads its print inside 3a's full stop node form (below). Re-check with a search of the
-     two files for `Src()` and `.Code`.
-  2. by test: the lifetime test asserts, per union shape, that a member's node sits below the union's node (see
-     Tests), so a pasted member makes the shape too shallow.
+     two files for `Src()` and `.Code`: the one `Src()` left prints a format check into a predicate (leaf, 5a).
+  2. by test: each union shape compiled as its own root must be deep enough and lose no member frame (see Tests),
+     so a pasted member fails.
 - **The full-stop check reads the member's text.** Each paste adds `;` unless the member ends in `;` or `}`.
   Solution: 3a's "child plus full stop" node form (coordinator's decision, 2026-12-20): it lists the member as a
   child and writes the missing full stop computed from its print at build time; the later print reuses the kept
@@ -199,8 +202,8 @@ text only; no docs page.
   `RTCode` fragment (code type statements) plus its `ok`, built with `codeBuilder`: text pieces and member codes
   written in today's order; `wrapped` where a fragment only puts text around one child (the try-members label block,
   the group block's `if (guard) {…}` and `try {…} catch`).
-- Each of the seven pastes becomes "write the binding text, write the member as a child, write the missing full
-  stop, write the assignment". The two empty tests use `IsEmpty()`.
+- Each of the seven pastes becomes 3e1's `letChild` (the binding text, then the member as a child with its missing
+  full stop), then the assignment. The two empty tests use `IsEmpty()`.
 - The try arm takes the member's `RTCode` instead of its text.
 - A fragment that may be empty (grouped atomics with no atomic member) returns no node; `codeBuilder.code` skips it,
   as the empty string was skipped.
@@ -214,8 +217,7 @@ if childRT.IsEmpty() {
     body.text(v, " = ", v, "[1];")
 } else {
     // ... rawVar taken here, as today
-    body.text("let ", elVar, " = ", inVar, ";")
-    body.fullStop(childRT) // 3a's addFullStop node form
+    body.letChild(elVar, inVar, childRT) // 3e1's step: the binding, then 3a's full stop node form
     if checkMemberKeys { body.text(emitParseUnionMemberKeyCheck(...)) }
     body.text(v, " = ", elVar, ";")
 }
@@ -233,30 +235,35 @@ body.text(" break;}")
    the union entry; the literals written without text.
 4. Tests (below). The comparison tool after the final rebase: zero bytes changed, every emit mode and target.
 
-Stages 2 and 3 can be one commit if splitting them leaves a fragment helper half converted; either way every commit
-keeps the output identical, since a node fragment pasted with `Src()` by a not-yet-converted caller prints the same
-text.
+Shipped: stages 2 and 3 as one commit (the fragment helpers call each other across the two files), the tests as
+the next.
 
 ## Tests
 
 - **Existing tests unchanged.** The parse union, strategy, recursive, typed wire and kind coverage tests compare
   generated text; output is byte-identical, so no assertion moves. The tree check runs on every node-mode `Compile`
   in the package tests (part 2's `TestMain`), now over union trees that list their members.
-- **Lifetime test, union shapes.** Extend the parse rows 3e1 adds to the lifetime test table with one union per shape,
-  under each strategy (clone, mutate, compact) and with member key checks on (the union-keys parse families):
-  - enveloped (a Date and a string member, plus an object member so `case -1` is built);
-  - discriminated object members, enveloped and not;
-  - non-discriminated object members (try arms), with a contiguous same-shape run (group try block) and a mutate
-    run (probe arm);
-  - atomic members grouped by base shape with a constraint (grouped try block), and one ungrouped atomic with a
-    format (try arm).
-  The existing parse union test fixtures hold all of these; reuse them. Each shape asserts its trees are freed, as
-  the validate shapes do.
-- **Depth check per union shape** (the guard against a pasted member): compile each union shape as its own root
-  (members as objects or arrays, so a member is itself a glued node) and give the lifetime watch's existing
-  minimum-depth assertion one call per shape: the deepest node is at least three levels below the root (union,
-  fragment, member, member's child). Seen failing on purpose: paste one member with `Src()` instead of listing it,
-  watch that shape fail, restore it.
+- **Lifetime test, union shapes.** The parse lifetime row's dump (`parseDump`) gains one union per shape as a `root`
+  property, so all 8 parse families (clone, mutate, compact, member key checks on) and every variant check its trees
+  are freed. The package's parse union fixtures are inline per test, so the dump builds its own:
+  - enveloped with one object member (`paired`, already there): `case -1` is built;
+  - discriminated object members: enveloped (`uDiscEnv`), all objects (`uDisc`), beside an atomic (`uDiscMixed`);
+  - non-discriminated object members (`uTryObjs`): a lone first member (try arm, mutate probe), then a same-shape
+    run (group try block, mutate probe); enveloped (`uTryEnv`): the try-members block;
+  - two arrays of one base shape, other formats (`uArrGroup`): grouped atomic try block; one formatted array
+    (`uArrTry`): ungrouped atomic try arm.
+- **Three checks per union shape** (the guard against a pasted member): `TestParseUnionNodes_ListTheirMembers`
+  compiles each shape as its own root (each holds object or array members), per parse family:
+  - the deepest node is at least 4 below the root (union, arm, member, member's child);
+  - the parse families sit on the lost-frame list for that test only (these shapes hold none of parse's other
+    drops), so a pasted member compiled through the walker fails as a lost frame;
+  - every glued node first printed outside any print (a full stop check, or a paste) must be in the tree or a
+    hoisted ctx fn body. This catches the group try block's bases, which compile inline with no walker frame.
+
+  A pasted object or array member fails at least one; a pasted scalar member (a text node) is not caught. On main
+  every shape is 1 deep; after this part 4 to 8. Seen failing on purpose, each restored: one discriminated case
+  pasted with `Src()` (lost frame; with the list off, depth 3), the group probe base pasted, the group mutate base
+  pasted (both: glued node not in the tree).
 - **Comparison tool**: zero bytes changed vs the base, every emit mode (`code`, `functions`, `both`, `ts`) and
   target, run locally after the final rebase; its summary goes in the PR description.
 - Every `typefunctions` and resolver Go test passes; the JS suites pass on a bootstrapped host.
@@ -289,18 +296,19 @@ None new: the comparison tool is the oracle for byte identity; the existing pars
 - Leaf text (key checks, guards, unwraps, predicates) stays text inside the union's nodes until phase B: a walk over
   the tree sees them as literal pieces.
 - Hoisted post-constraint predicates are context functions, text in phase A: the tree does not reach their bodies.
-- The tree check cannot see a member printed at build time and pasted; the depth check catches it per shape tested,
-  not for every union the suites compile.
+- The tree check cannot see a member printed at build time and pasted; the union shape test catches it per shape
+  tested, not for every union the suites compile.
 
 ## Done when
 
 - Every helper in the two parse union files that embeds member code returns a node fragment listing that member,
   and the union entry returns a node; leaf helpers stay text.
-- The only reader calls left in the two files are `IsEmpty()`; members with a full stop go through 3a's form; no
-  `.Code` read and no text `RTCode` literal is left there.
+- The only member reads left in the two files are `IsEmpty()` (one `Src()` prints a format check into a leaf
+  predicate, 5a's); members with a full stop go through 3a's form; no `.Code` read and no text `RTCode` literal is
+  left there.
 - The union entry's readers outside the files read through the reader methods.
-- The lifetime test covers the union shapes above, with the depth check, and the depth check was seen failing on a
-  pasted member.
+- The lifetime test covers the union shapes above, with the depth, lost-frame and build-print checks, each seen
+  failing on a pasted member.
 - The comparison tool shows no byte changed vs the base, every emit mode and target, summary in the PR description;
   all Go and JS tests pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
