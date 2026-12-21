@@ -134,6 +134,28 @@ var lifetimeRows = []lifetimeRow{
 		graphDepth:  4,
 	},
 	{
+		familyKeys: []string{"restoreFromJsonClone"},
+		variants: []lifetimeVariant{
+			// The pair envelope glues its index local into each arm; the registry lookup wraps the class rebuild.
+			{name: "plain", wants: []string{"const sub0 = ", "utl.getClassSerializer('acc', 'Acc')"}},
+			// The loose fallback wraps the class rebuild; an inherited name guards its optional slot.
+			{name: "typedInput", options: []string{constants.TypedInputOption},
+				wants: []string{"= v.acc;if (cs_acc_ep !== utl.csEpoch())", "if (Object.prototype.propertyIsEnumerable.call(v, 'toString')) {const el"}},
+			{name: "fixedTuples", fixedTuples: true},
+			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption},
+				wants: []string{"if (el2 !== 0) {const el3 = el2"}},
+			{name: "ts", ts: true},
+			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6 = __rtcs_acc.des(p6);"}},
+			// Typed union arms return each object member from its own restore.
+			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
+				wants: []string{"return __rtcs_acc.des(v.acc);", "if (uw0.k === 'a') {const om0"}},
+		},
+		dump:        restoreCloneDump,
+		rootIDs:     []string{"root", "partial", "tupRoot"},
+		walkerDepth: 13,
+		graphDepth:  13,
+	},
+	{
 		familyKeys:  []string{"removeUnknownKeys", "removeUnknownKeysShared"},
 		variants:    unknownKeysVariants,
 		dump:        func() protocol.Dump { return unknownKeysDump(true) },
@@ -475,6 +497,23 @@ func jsonCloneDump() protocol.Dump {
 	return dump
 }
 
+// restoreCloneDump is jsonCloneDump with an optional inherited name, `toString`, and without the bare index signature
+// member, which no typed restore reads.
+func restoreCloneDump() protocol.Dump {
+	dump := jsonCloneDump()
+	// `deepArr`: `{arr: {date?: Date, big: bigint}[]}`, each level restoring its child.
+	dump.RunTypes = append(dump.RunTypes, lifetimeProperty("pToString", "toString", "dat", true),
+		&reflection.RunType{ID: "deepArr", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pArr")}})
+	for _, node := range dump.RunTypes {
+		if node.ID == "root" {
+			node.Children = slices.DeleteFunc(append(node.Children, makeRef("pToString")), func(member *reflection.RunType) bool {
+				return member.ID == "pIdxAlone"
+			})
+		}
+	}
+	return dump
+}
+
 // parseDump: `root` holds every parse arm that glues a child; `partial` stops at a function after earlier slots built nodes.
 func parseDump() protocol.Dump {
 	position0, position1, position2 := 0, 1, 2
@@ -642,7 +681,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						if unsupported != (id == "partial") {
 							t.Fatalf("%s: unsupported = %v", walker.FnName, unsupported)
 						}
-						compiled.WriteString(code + "\n")
+						compiled.WriteString(code + "\n" + strings.Join(walker.ContextItems.ordered(), "\n") + "\n")
 						walkers = append(walkers, walker)
 					}
 					for _, want := range variant.wants {
@@ -795,6 +834,64 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 				runtime.KeepAlive(walker)
 			})
 		}
+	}
+}
+
+// restoreCloneShapes: a restore child pasted as text, not nodes, fails the depth, frame or glued-node check.
+// `acc` takes the typed loose fallback; `disc` reads typed union arms only under scriptc.
+var restoreCloneShapes = []struct {
+	id             string
+	typed, scriptc bool
+	minDepth       int
+}{
+	{id: "deepArr", minDepth: 9},
+	{id: "root", minDepth: 13},
+	{id: "acc", typed: true, minDepth: 8},
+	{id: "disc", typed: true, scriptc: true, minDepth: 5},
+}
+
+func TestRestoreCloneNodes_ListTheirChildren(t *testing.T) {
+	// A scriptc class with its own serializer drops its structural body on purpose; no shape here holds one.
+	savedLostFrameFamilies := lostFrameFamilies
+	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "restoreFromJsonClone")
+	savedTreeHook := compiledTreeHook
+	var unlisted []string
+	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
+		savedTreeHook(fnKey, root)
+	}
+	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
+	refTable := map[string]*reflection.RunType{}
+	for _, node := range restoreCloneDump().RunTypes {
+		refTable[node.ID] = node
+	}
+	for _, shape := range restoreCloneShapes {
+		name := shape.id
+		if shape.typed {
+			name += "_typed"
+		}
+		t.Run(name, func(t *testing.T) {
+			unlisted = nil
+			watch := startLifetimeWatch(t)
+			walker := NewWalker(refTable[shape.id], "restoreFromJsonClone_"+name, FamilyByKey("restoreFromJsonClone").Emitter)
+			walker.RefTable = refTable
+			walker.inlineCtx.InlineAllInternal = true
+			walker.Typed = true
+			if shape.typed {
+				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+			}
+			if shape.scriptc {
+				walker.Profile = scriptcProfile()
+			}
+			if _, _, unsupported := walker.Compile(); unsupported {
+				t.Fatalf("%s: unsupported", walker.FnName)
+			}
+			for _, glued := range unlisted {
+				t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
+			}
+			watch.expectFreed(t, shape.minDepth)
+			runtime.KeepAlive(walker)
+		})
 	}
 }
 
