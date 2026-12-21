@@ -1085,7 +1085,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 		case CodeE:
 			return RTCode{Node: codenode.Return(child.Node, w.Emitter.Args()[0].Name), Type: childCT}
 		case CodeS:
-			return wrapCode(childCT, "", child, missingFullStop(child.Src())+" return "+w.returnName())
+			return wrapCode(childCT, "", child, fullStop(child)+" return "+w.returnName())
 		case CodeRB:
 			return child
 		}
@@ -1099,13 +1099,13 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	case parentCT == CodeS && childCT == CodeE:
 		return child
 	case parentCT == CodeS && childCT == CodeS:
-		return wrapCode(childCT, "", child, missingFullStop(child.Src()))
+		return wrapCode(childCT, "", child, fullStop(child))
 	case parentCT == CodeS && childCT == CodeRB:
 		return w.wrapAsCtxFn(child)
 	case parentCT == CodeRB && childCT == CodeE:
 		panic("typefns: expected block but got expression — would emit useless code")
 	case parentCT == CodeRB && childCT == CodeS:
-		return wrapCode(childCT, "", child, missingFullStop(child.Src()))
+		return wrapCode(childCT, "", child, fullStop(child))
 	case parentCT == CodeRB && childCT == CodeRB:
 		return child
 	}
@@ -1124,17 +1124,6 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 		return child
 	}
 	return wrapped(before, child, after, codeType)
-}
-
-func missingFullStop(code string) string {
-	if code == "" {
-		return ""
-	}
-	last := code[len(code)-1]
-	if last == ';' || last == '}' {
-		return ""
-	}
-	return ";"
 }
 
 // Hoists a block to a closure created once per factory instead of a per-call IIFE.

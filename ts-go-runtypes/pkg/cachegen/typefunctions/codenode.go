@@ -59,7 +59,7 @@ func wrapped(before string, child RTCode, after string, codeType CodeType) RTCod
 	return RTCode{Node: codenode.Wrap(before, child.Node, after), Type: codeType}
 }
 
-// joinStatementCodes never writes `;;`; it prints each part but the last now, to read its last byte.
+// joinStatementCodes never writes `;;`.
 func joinStatementCodes(parts ...RTCode) RTCode {
 	kept := make([]RTCode, 0, len(parts))
 	for _, part := range parts {
@@ -77,7 +77,7 @@ func joinStatementCodes(parts ...RTCode) RTCode {
 	var join codeBuilder
 	for _, part := range kept[:len(kept)-1] {
 		join.code(part)
-		join.text(missingStatementEnd(part.Src()))
+		join.text(missingEnd(part))
 	}
 	join.code(kept[len(kept)-1])
 	return join.done(CodeS)
@@ -97,12 +97,28 @@ func joinedCodes(parts []RTCode, separator string) RTCode {
 
 // endStatementCode, unlike fullStopCode, also adds `;` after `}`.
 func endStatementCode(child RTCode) RTCode {
-	return withEnd(child, missingStatementEnd(child.Src()))
+	return withEnd(child, missingEnd(child))
 }
 
 // fullStopCode ends a snippet with `;` unless it already ends in `;` or `}`, so the next statement can follow it.
 func fullStopCode(child RTCode) RTCode {
-	return withEnd(child, missingFullStop(child.Src()))
+	return withEnd(child, fullStop(child))
+}
+
+// missingEnd, unlike fullStop, is also `;` after `}`, and for no child.
+func missingEnd(child RTCode) string {
+	if child.Node.End() == codenode.EndSemicolon {
+		return ""
+	}
+	return ";"
+}
+
+// fullStop is the `;` a statement needs before the next one: none after `;` or `}`, none for no child.
+func fullStop(child RTCode) string {
+	if child.IsEmpty() || child.Node.End() != codenode.EndOther {
+		return ""
+	}
+	return ";"
 }
 
 // trimmedCode is strings.TrimSpace over a code result: the child stays listed unless the trim changes its print.
@@ -120,14 +136,6 @@ func withEnd(child RTCode, end string) RTCode {
 		return child
 	}
 	return wrapped("", child, end, child.Type)
-}
-
-// missingStatementEnd, unlike missingFullStop, also adds `;` after `}`; it reads the last byte mion wrote, never a user string.
-func missingStatementEnd(code string) string {
-	if strings.HasSuffix(code, ";") {
-		return ""
-	}
-	return ";"
 }
 
 func textCodes(parts []string) []RTCode {
