@@ -56,7 +56,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	switch rt.Kind {
 	case reflection.KindString:
 		read := ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as string)")
-		if expr := nodeFormatTransform(rt, read); expr != "" {
+		if expr := formatTransformExpr(rt, read); expr != "" {
 			// A transform returns a plain string; cast it back to the member's branded type.
 			return RTCode{Node: textNode(v + " = " + ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+TypeRef(rt.ID))), Type: CodeE}
 		}
@@ -100,9 +100,9 @@ func (FormatTransformEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 	return base
 }
 
-// nodeFormatTransform returns rt's transform expression applied to `v` (`v.trim().toLowerCase()`), through
+// formatTransformExpr returns rt's transform expression applied to `v` (`v.trim().toLowerCase()`), through
 // the optional formats.FormatTransformer capability, or "" when the format specifies no transform.
-func nodeFormatTransform(rt *reflection.RunType, v string) string {
+func formatTransformExpr(rt *reflection.RunType, v string) string {
 	if rt == nil || rt.FormatAnnotation == nil {
 		return ""
 	}
