@@ -93,7 +93,7 @@ const patternKeyFlag = "patternKey:"
 
 // patternPropMembers turns rt's patternProperties entries into synthetic index signatures the codecs walk
 // like any other dynamic-key member. The id derives from the parent's canonical id and the entry's position,
-// so the per-member context items (sibling-key sets, hoisted regexes) stay unique and stable.
+// so the per-member hoisted lines (sibling-key sets, hoisted regexes) stay unique and stable.
 func patternPropMembers(rt *reflection.RunType) []*reflection.RunType {
 	if rt == nil || len(rt.PatternProps) == 0 {
 		return nil

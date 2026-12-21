@@ -66,7 +66,7 @@ getRunTypeId<string>();
       // `code` carries the factory body (suitable for
       // `new Function('utl', code)(rtUtils)` reconstruction), not just the
       // inner validator body. The inner fn is a hoisted declaration + name
-      // return (see typefns.WrapClosure).
+      // return.
       expect(tuple[5]).toBe('function ' + cacheKey + "(v){return typeof v === 'string'}return " + cacheKey);
       expect(tuple[6]).toBeUndefined(); // isNoop false → hole (reads as not-noop)
       expect(tuple[7]).toBeUndefined(); // rtDependencies [] → hole (build-only metadata)

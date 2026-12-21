@@ -17,7 +17,7 @@ func TestMain(m *testing.M) {
 	codenode.FirstPrintHook = traceFirstPrint
 	factoryTreeHook = checkFactoryTree
 	framePopHook = recordPoppedFrame
-	parsePathHook = recordRewrittenPieces
+	parsePathHook = recordRewrittenPiece
 	guardReadHook = recordGuardRead
 	headReadHook = recordHeadRead
 	identityReadHook = recordIdentityRead
@@ -91,9 +91,9 @@ func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
 	}
 }
 
-func recordRewrittenPieces(walker *Walker, pieces []*codenode.Node) {
+func recordRewrittenPiece(walker *Walker, piece *codenode.Node) {
 	record := frameRecordFor(walker)
-	record.rewritten = append(record.rewritten, pieces...)
+	record.rewritten = append(record.rewritten, piece)
 }
 
 func recordGuardRead(walker *Walker, code *codenode.Node, condition string) {

@@ -6,7 +6,7 @@ import "strings"
 
 // Node: every decision is taken at build time; print only joins its text pieces and listed children.
 // It keeps its first print, so a build-time read and the final print share one walk of the subtree.
-// Lives inside one Walker.Compile: held only by the tree and the walker's result, never frame slots or pooled contexts.
+// Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 // One walker, one goroutine per tree, so the unsynchronised kept print is safe.
 // Its facts are set when it is built, never read from its print.
 type Node struct {

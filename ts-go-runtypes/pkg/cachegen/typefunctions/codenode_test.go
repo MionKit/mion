@@ -73,3 +73,11 @@ func TestStatementEndCodes_SameTextAsTheStringSteps(t *testing.T) {
 		}
 	}
 }
+
+func textCodes(parts []string) []RTCode {
+	codes := make([]RTCode, len(parts))
+	for i, part := range parts {
+		codes[i] = RTCode{Node: textNode(part), Type: CodeS}
+	}
+	return codes
+}
