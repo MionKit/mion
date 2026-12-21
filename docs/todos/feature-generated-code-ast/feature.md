@@ -137,7 +137,7 @@ Coordinator decisions:
 - C8. jsonSchema family: converted in 3g (with class serializer reg), not in part 4.
 - C9. The tree check hook taking a name string instead of a walker: done in 3g.
 - C10. A part's PR runs the output comparison tool after its final rebase; main now carries ts-go-runtypes/patches (mion-0001), so main is a valid base again.
-- C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and missingFullStop read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded go), after part 4. 5a2 accessor facts (plainPath, trailing `!`, binding-use checks replacing strings.Contains(…, elVar), spellsIdentifier, depValExpr `]` check, isSimpleIdentifier), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim belongs to 5b.
+- C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and the full-stop check read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded go), after part 4. 5a2 accessor facts (plainPath, trailing `!`, binding-use checks replacing strings.Contains(…, elVar), spellsIdentifier, depValExpr `]` check, isSimpleIdentifier), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim belongs to 5b.
 - C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (liveIn, declaredNames go; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
 - C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C37's.
@@ -400,7 +400,25 @@ becomes the todo for the optimising phase, and this section goes.
 
 Entry format: `- <part>: <output line or code site>; why: <what to change and what it would gain>.`
 
-- None yet.
+- 5a1: validate tuple with a rest member, `…return false;\n}\n\nreturn true`; why: the tuple writes `\n` after the
+  rest loop's head, which already ends in `\n`; drop one for a byte less per rest tuple.
+- 5a1: root statement bodies, `…; return v` (`walker.go`, the root wrap writes `" return "`); why: drop the space,
+  one byte per mutating body.
+- 5a1: `endStatementCode` writes `;` after a `}` block and a lone `;` for an empty child (`missingEnd`); why: no
+  statement needs `;` after a block and an empty child needs none, a byte each.
+- 5a1: validate `Finalize` takes a bare constant `true` body as a noop, reached only by the resolver's noop agreement
+  test (an optional `any` property root); why: a root never compiles to a bare `true` in a real build, so the case
+  and its pin can go.
+- 5a1: JSON restore of a tuple with a fixed head and a rest (`[Date, ...Date[]]`),
+  `if (Array.isArray(v)) {v[0] = …;if (Array.isArray(v)) {for …}}`; why: the rest loop keeps its own array guard
+  inside the tuple's; drop the inner one, one check per decode.
+- 5a1: the decode union and the tuple restore skip a second guard only when the child's guard string equals theirs
+  (`isGuardedBy`); why: compare the guarded kinds instead of the text, so equal checks written two ways also merge.
+- 5a1: `Guarded` wraps the body in its own node (an `if` block is two nodes, guard and body); why: let the
+  builder record the guard on the node it builds, one node less per guarded block.
+- 5a1: the identity fact keeps the accessor's text, and `Return` compares it with the input's name
+  (`codenode.Identity`, `codenode.Return`); why: once accessors are values (5b1a), compare the value, and drop the
+  string kept on each identity node.
 
 ## Parts
 
@@ -455,8 +473,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
    choice (C37). Built one at a time in this order (decision C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e,
    after part 4. 5d and 5f run beside part 3 instead (5d once 3h is merged), not in this order.
    - 5a1. Statement-shape fields on the node: end kind, identity, constant, guard apart from body; the child-text
-     checks, the trims and the noop text checks go. First in phase B. `complex`. open:
-     `part-5a1-statement-shape-fields.md`
+     checks, the trims and the noop text checks go. First in phase B. `complex`.
+     done, [part-5a1](../../done/feature-generated-code-ast/part-5a1-statement-shape-fields.md)
    - 5c1. Hoisted lines, their uses and the factory as one node tree: declaration and reference node kinds, hoisted
      lines are declarations, the format interface returns nodes, every use of a hoisted name is a reference node,
      liveness walks the tree, the factory level is one node tree (`WrapClosure`, the override redirect, the typed
