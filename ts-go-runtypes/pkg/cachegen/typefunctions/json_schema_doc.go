@@ -31,7 +31,7 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 // Union layouts come from the encoders' REAL buildFlatLayout, so the document and the `[index, value]` wire cannot disagree.
 func (JsonSchemaDocEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, wireHooksForContext(ctx))
-	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}
+	return RTCode{Node: textNode("return (" + doc.Source + ");"), Type: CodeRB}
 }
 
 func (JsonSchemaDocEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {

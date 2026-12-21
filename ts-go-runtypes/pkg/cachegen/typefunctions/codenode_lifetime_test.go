@@ -26,7 +26,7 @@ type lifetimeRow struct {
 	variants   []lifetimeVariant
 	dump       func() protocol.Dump
 	// A family with no unsupported kind has no `partial`.
-	noPartial bool
+	rootIDs []string
 	// The deepest node each shape must watch, so an empty watch cannot pass.
 	walkerDepth, graphDepth int
 }
@@ -44,6 +44,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}},
 		},
 		dump:        deepValidateDump,
+		rootIDs:     []string{"root", "partial"},
 		walkerDepth: 6,
 		graphDepth:  5,
 	},
@@ -59,6 +60,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}},
 		},
 		dump:        deepValidateDump,
+		rootIDs:     []string{"root", "partial"},
 		walkerDepth: 6,
 		graphDepth:  5,
 	},
@@ -66,17 +68,26 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys:  []string{"formatTransform"},
 		variants:    []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true, wants: []string{"as T_lower"}}},
 		dump:        formatTransformDump,
-		noPartial:   true,
+		rootIDs:     []string{"root"},
 		walkerDepth: 5,
 		graphDepth:  5,
 	},
+	// One text node each: the root itself is seen freed.
+	{
+		familyKeys: []string{"classSerializerReg", "jsonSchema"},
+		variants:   []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true}},
+		dump:       classCardDump,
+		rootIDs:    []string{"root"},
+	},
 }
 
-func (row lifetimeRow) rootIDs() []string {
-	if row.noPartial {
-		return []string{"root"}
-	}
-	return []string{"root", "partial"}
+// classCardDump is `root`, a named class with one member.
+func classCardDump() protocol.Dump {
+	return protocol.Dump{RunTypes: []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "mName", Kind: reflection.KindProperty, Name: "name", IsSafeName: true, Child: makeRef("str")},
+		{ID: "root", Kind: reflection.KindClass, TypeName: "Acc", Children: []*reflection.RunType{makeRef("mName")}},
+	}}
 }
 
 // deepValidateDump is `root`, one object holding every validate arm that glues a child, and `partial`, an object whose
@@ -162,7 +173,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 			var walkers []*Walker
 			for _, variant := range row.variants {
 				for _, familyKey := range row.familyKeys {
-					for _, id := range row.rootIDs() {
+					for _, id := range row.rootIDs {
 						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
 						walker.RefTable = refTable
 						walker.inlineCtx.InlineAllInternal = true
@@ -222,7 +233,7 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 						opts = RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 					}
 					dump.Sites = nil
-					for i, id := range row.rootIDs() {
+					for i, id := range row.rootIDs {
 						dump.Sites = append(dump.Sites, protocol.Site{File: "call.ts", Pos: 10 * (i + 1), ID: id, Demand: demand})
 					}
 					graphs = append(graphs, spec.Collect(dump, opts, nil))
@@ -241,7 +252,7 @@ func startLifetimeWatch(t *testing.T) *treeWatch {
 	return lifetimeWatch
 }
 
-// minDepth proves the watched trees are deep, so an empty watch cannot pass.
+// minDepth proves the watched trees are as deep as the family builds them.
 func (watch *treeWatch) expectFreed(t *testing.T, minDepth int) {
 	t.Helper()
 	runtime.GC()
@@ -263,6 +274,9 @@ func (watch *treeWatch) expectFreed(t *testing.T, minDepth int) {
 			t.Errorf("%d of %d nodes of %s still reachable after print, shallowest %q", live, len(tree.nodes), tree.fnKey,
 				preview(tree.nodes[shallowest].Value().Kept()))
 		}
+	}
+	if len(watch.trees) == 0 {
+		t.Fatal("watched no tree")
 	}
 	if deepest < minDepth {
 		t.Fatalf("watched %d trees, deepest node at depth %d, want at least %d", len(watch.trees), deepest, minDepth)

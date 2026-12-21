@@ -33,9 +33,9 @@ func (ClassSerializerRegEmitter) IsRTInlined(ctx *InlineContext) bool {
 func (ClassSerializerRegEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	name := userClassName(rt)
 	if name == "" {
-		return RTCode{Code: "return null;", Type: CodeRB}
+		return RTCode{Node: textNode("return null;"), Type: CodeRB}
 	}
-	return RTCode{Code: "return " + quoteJS(name) + ";", Type: CodeRB}
+	return RTCode{Node: textNode("return " + quoteJS(name) + ";"), Type: CodeRB}
 }
 
 func (ClassSerializerRegEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitContext, base RTCode) RTCode {
