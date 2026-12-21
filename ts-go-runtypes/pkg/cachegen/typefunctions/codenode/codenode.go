@@ -10,13 +10,20 @@ import "strings"
 // One walker, one goroutine per tree, so the unsynchronised kept print is safe.
 // Its facts are set when it is built, never read from its print.
 type Node struct {
-	print    func() string
-	children []*Node
-	// The kept print; "" means unprinted, since a node that adds nothing is no node.
-	text  string
+	// A leaf's text, or a glue's kept print; "" means unprinted, since a node that adds nothing is no node.
+	text string
+	// print stands in for the glue's join: tests build broken trees with it (Glue), the tree check replays with it.
+	print func() string
+	glue  *glue
 	rare  *rareFacts
 	end   End
 	value Value
+}
+
+// glue is what a glued node prints: texts[i] before children[i], its last text after them.
+type glue struct {
+	texts    []string
+	children []*Node
 }
 
 // End is the class of a node's last printed byte.
@@ -46,7 +53,6 @@ const (
 
 // rareFacts sit behind one pointer, nil on most nodes.
 type rareFacts struct {
-	accessor string
 	// guard is the condition of the `if (guard) {…}` block the node is.
 	guard string
 	// head is all the node prints before its closing `return true`.
@@ -90,7 +96,6 @@ func False() *Node {
 func Identity(accessor string) *Node {
 	node := Text(accessor)
 	node.value = ValueIdentity
-	node.rare = &rareFacts{accessor: accessor}
 	return node
 }
 
@@ -107,7 +112,7 @@ func Return(child *Node, input string) *Node {
 	switch {
 	case child.Value() == ValueTrue:
 		node.value = ValueReturnsTrue
-	case child.Value() == ValueIdentity && child.rare.accessor == input:
+	case child.Accessor() == input:
 		node.value = ValueReturnsInput
 	}
 	return node
@@ -127,7 +132,7 @@ func ReturnTrueBlock(head *Node) *Node {
 // Glue: children are all the nodes print prints; print captures only finished values, so copy a growing slice first.
 // Its facts are the defaults: tests build broken trees with it, Builder sets the facts of the nodes mion builds.
 func Glue(print func() string, children ...*Node) *Node {
-	return &Node{print: print, children: children}
+	return &Node{print: print, glue: &glue{children: children}}
 }
 
 func (node *Node) End() End {
@@ -149,7 +154,7 @@ func (node *Node) Accessor() string {
 	if node.Value() != ValueIdentity {
 		return ""
 	}
-	return node.rare.accessor
+	return node.text
 }
 
 // Guard is the condition of the `if (…) {…}` block the node is, else "".
@@ -180,17 +185,34 @@ func (node *Node) Src() string {
 
 func (node *Node) firstPrint() string {
 	if FirstPrintHook != nil {
-		return FirstPrintHook(node, node.print)
+		return FirstPrintHook(node, node.printer())
 	}
-	return node.print()
+	return node.printer()()
+}
+
+func (node *Node) printer() func() string {
+	if node.print != nil {
+		return node.print
+	}
+	return node.join
+}
+
+func (node *Node) join() string {
+	var out strings.Builder
+	for i, child := range node.glue.children {
+		out.WriteString(node.glue.texts[i])
+		out.WriteString(child.Src())
+	}
+	out.WriteString(node.glue.texts[len(node.glue.children)])
+	return out.String()
 }
 
 // Children are the nodes print glues, in print order.
 func (node *Node) Children() []*Node {
-	if node == nil {
+	if node == nil || node.glue == nil {
 		return nil
 	}
-	return node.children
+	return node.glue.children
 }
 
 // Kept is the kept print, "" while unprinted; for the tree check only.
@@ -200,7 +222,7 @@ func (node *Node) Kept() string {
 
 // Reprint re-runs node's own print, each listed child replaying its kept print as a first print; for the tree check only.
 func Reprint(node *Node) string {
-	if node.print == nil {
+	if node.glue == nil && node.print == nil {
 		return node.text
 	}
 	type savedChild struct {
@@ -208,7 +230,7 @@ func Reprint(node *Node) string {
 		text  string
 	}
 	saved := map[*Node]savedChild{}
-	for _, child := range node.children {
+	for _, child := range node.Children() {
 		if _, seen := saved[child]; seen || child == nil {
 			continue
 		}
@@ -256,16 +278,7 @@ func (builder *Builder) Done() *Node {
 	if len(children) == 1 && texts[0] == "" && last == "" {
 		return children[0]
 	}
-	join := func() string {
-		var out strings.Builder
-		for i, child := range children {
-			out.WriteString(texts[i])
-			out.WriteString(child.Src())
-		}
-		out.WriteString(texts[len(children)])
-		return out.String()
-	}
-	node := Glue(join, children...)
+	node := &Node{glue: &glue{texts: texts, children: children}}
 	if last != "" {
 		node.end = endOf(last)
 	} else {
