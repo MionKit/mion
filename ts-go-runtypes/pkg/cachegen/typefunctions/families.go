@@ -65,7 +65,7 @@ func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
 }
 func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{returnsNodes: true} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{prefixesDepPath: true}
+	return FamilyOptions{prefixesDepPath: true, returnsNodes: true}
 }
 func (PrepareForJsonCloneEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{typedBody: typedBodyWire}
