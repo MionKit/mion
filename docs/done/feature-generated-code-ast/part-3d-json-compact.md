@@ -16,7 +16,7 @@ compact-only code builds nodes and the family option goes on for the two compact
 because nearly all of compact's code is shared with 3b, 3f, 3c1, 3e3 and 3c2 and lands after them (Blockers). Run
 before them, it would carry their shared helpers too and be bigger than `complex`.
 
-Shipped `medium` (32 files, +400 / -387). Beyond the plan, it deleted the text-mode exit helper, the leak check and
+Shipped `medium` (32 files, +384 / -399). Beyond the plan, it deleted the text-mode exit helper, the leak check and
 the string statement joins with their last callers. It fixed two shared encode arms that printed a node to text at
 build time: the flat union prologue and the mutate accessor copy.
 
@@ -226,7 +226,8 @@ code; no docs page shows the emitted text.
    results as `.Code` read `Src()`.
 3. The decode emitter returns nodes through the node forms, and its family option goes on; same test change.
 4. Drop any printing wrapper left with no caller, the text-mode exit helper and the leak check.
-5. Fix the flat union encode prologue (Tests: the depth test found it), then the lifetime rows and output pins.
+5. Fix the two arms the depth test found (Tests), drop the string statement joins they left with no caller, then the
+   lifetime rows and output pins.
 6. Final rebase, the full comparison tool run, summary in the PR description.
 
 ## Tests
