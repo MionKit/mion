@@ -161,9 +161,9 @@ parse union files. `parse.go`'s counts above still hold. What moved:
   `formatValExpr(rt)` as before.
 - New since this spec: the lost-frame check (`lostFrameFamilies`, a frame result the printed tree does not reach
   fails). No parse family joins it here: every parse family reaches union arms and has a typed-input variant, which
-  paste printed text until 3e2 and 3e3, and three drops stay after them (a scriptc class with its own serializer
-  drops the structural body; the scriptc typed-root cut joins the rebuild as text; the index-signature loop compiles
-  overlapping signatures it never writes). The comment above the list names them.
+  paste printed text until 3e2 and 3e3, and two drops stay after them (a scriptc class with its own serializer
+  drops the structural body; the index-signature loop compiles arms it never writes). The comment above the list
+  names them; compiling only the written arms, then adding parse to the list, is filed as its own todo.
 - `wrapParseWithClassSerializer` is also called by the typed walk's registry-class loose fallback; it returns a
   code result either way, which the fallback reads through `Src()`.
 - `safeChildExpr` (3f's wrapper) and the dependency path wrapper (3b, through `textCode`) already read and return
@@ -189,7 +189,8 @@ parse union files. `parse.go`'s counts above still hold. What moved:
   arm the index loop compiles behind a non-empty string signature (about 640 to 750 bytes of text per dropped arm
   in the lifetime dump). Nothing else.
 - Lifetime row: one row for the 8 parse families (the compact strategy is two of them). `partial` is a tuple whose
-  last slot is a function; the format sits on an array. Depths 7 (walker) and 8 (graph).
+  last slot is a function; the format sits on an array. Depths 7 (walker) and 8 (graph). Seen failing with the
+  walker's result clear skipped (55 of 55 nodes still reachable), then restored.
 
 ## Blockers
 
@@ -361,7 +362,7 @@ and the fuzz lanes run unchanged.
   `class_serializer.go`: 3g.
 - Every text read kept here (`addFullStop` on children, the scriptc restore cut, `brandValue`'s plain path regex):
   5a and 5b. The parse path pass and its placeholder: 5b.
-- Deleting `RTCode.Code`, the string wrappers and the node-mode switch: part 4.
+- Deleting `RTCode.Code`, the string wrappers still called and the node-mode switch: part 4.
 
 ## Limits
 
