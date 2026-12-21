@@ -161,12 +161,7 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	return branch.done(CodeS)
 }
 
-// wrapSafeWithClassSerializer wraps the structural prepareForJsonClone body (the non-mutating `pjs` clone
-// family) in a runtime registry branch; the structural emit produces a NEW value (CodeE or CodeRB):
-//
-//	if (cs_<id> && cs_<id>.serialize) return cs_<id>.serialize(v); <structural-returning-body>
-//
-// Anonymous classes return the structural body unchanged. CodeNS propagates.
+// wrapSafeWithClassSerializer tries the registry's `serialize(v)` before the structural clone; anonymous classes skip it.
 func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	return ctx.codeForWalker(classSafeCloneCode(rt, ctx, v, structural))
 }
