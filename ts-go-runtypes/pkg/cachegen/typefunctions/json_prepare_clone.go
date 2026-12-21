@@ -87,8 +87,7 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindRegexp:
-		// Unsupported — a RegExp is a pattern the receiver would run, not data;
-		// it is dropped from the wire like a function (DataOnly strips it).
+		// Unsupported: a RegExp is a pattern the receiver would run, not data; DataOnly strips it like a function.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindUndefined, reflection.KindVoid:
@@ -137,8 +136,7 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		return emitArrayPrepareForJsonClone(rt, ctx, v)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		// A property is normally consumed inline by its parent object; this arm only catches one
-		// reached at root, where the mutating sibling is a noop too.
+		// Only a property reached at root lands here, its parent object consumes it inline; the mutating sibling is a noop too.
 		return RTCode{Type: CodeS}
 
 	case reflection.KindTupleMember:
@@ -219,8 +217,7 @@ func safeMemberExpr(childRef *reflection.RunType, accessor string, optional bool
 	return code.Src(), ok
 }
 
-// safePropEmit is one declared property's compiled clone expression plus what the parent object
-// emit needs to assemble the clone.
+// safePropEmit is one declared property's clone plus what its parent object needs to write it.
 type safePropEmit struct {
 	name       string
 	isSafeName bool
@@ -229,9 +226,7 @@ type safePropEmit struct {
 	code       RTCode // clone expression evaluated against `accessor`
 	// ownGuard runs before the read: reading a native error's `stack` formats the whole trace, only to drop it.
 	ownGuard string
-	// presenceGuard is ANDed into the `!== undefined` check so a merged-union prop with a stripped
-	// sibling is emitted only for a surviving candidate's values; a value from the stripped member
-	// (present but foreign-typed) omits the key (G4).
+	// presenceGuard writes a merged-union prop only for a surviving candidate's values; a stripped member's omits the key (G4).
 	presenceGuard string
 	// dropUndefined: a required prop written in the literal, its key dropped when undefined, so later keys keep their place.
 	dropUndefined bool
@@ -249,8 +244,7 @@ func (prop safePropEmit) presence() string {
 	return test
 }
 
-// emitObjectPrepareForJsonClone builds a CodeRB block returning a new object of the declared keys
-// only, with transformed leaves.
+// emitObjectPrepareForJsonClone returns a new object of the declared keys only, with transformed leaves.
 func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return ctx.codeForWalker(objectPrepareForJsonCloneCode(rt, ctx, v))
 }
@@ -302,7 +296,6 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v s
 	}
 
 	if len(props) == 0 {
-		// No serializable declared properties — the clone is `{}` whatever v holds.
 		return RTCode{Node: textNode("return {}"), Type: CodeRB}
 	}
 
@@ -665,9 +658,8 @@ func (walk *extraProofWalk) extraProofVisitor(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// emitArrayPrepareForJsonClone is a noop when the element type is extra-proof: the input array can
-// be shared by reference, since JSON.stringify ignores an array's non-index properties and the
-// elements carry no extras either.
+// emitArrayPrepareForJsonClone shares the array by reference when its elements are extra-proof: JSON.stringify ignores
+// an array's non-index properties.
 func emitArrayPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return ctx.codeForWalker(arrayPrepareForJsonCloneCode(rt, ctx, v))
 }
@@ -838,8 +830,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	return wrapped(slice+".map(function("+elemVar+elemAnn+"){return ", elem, "})", CodeE), true
 }
 
-// emitIndexSignaturePrepareForJsonClone produces a new object whose values are the child's
-// transform over the original ones. Symbol-keyed sigs are skipped, as in every rt fn.
+// emitIndexSignaturePrepareForJsonClone skips a symbol-keyed sig, as every rt fn does.
 func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return ctx.codeForWalker(indexSignaturePrepareForJsonCloneCode(rt, ctx, v))
 }
@@ -902,14 +893,12 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	// All members JSON-identity — the value passes through unchanged; skip the
-	// per-member validate-and-return dispatch (see atomicOnlyJsonIdentity).
+	// All members JSON-identity: the value passes through, no per-member validate-and-return dispatch.
 	if layout.atomicOnlyJsonIdentity() {
 		return RTCode{Type: CodeS}
 	}
 
-	// Class members dispatch by instance identity first, then non-class atomics, then a class
-	// structural fallback; each member's clone, built once, is glued into both its arms.
+	// Order: class instance check, other atomics, class structural fallback; each clone is built once for both arms.
 	prologue, arms := layout.atomicEncodeDispatch(v, ctx)
 	retByIndex := make(map[int]RTCode, len(layout.AtomicMembers))
 	for _, m := range layout.AtomicMembers {
@@ -1081,7 +1070,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 	return objLit, false, true
 }
 
-// hoistCloneBody prints a self-returning body into a context fn over accessor and returns the call; hoisted bodies stay text.
+// hoistCloneBody returns the context fn call as text: a hoisted body is printed, never kept as a node.
 func hoistCloneBody(body RTCode, accessor string, ctx *EmitContext) RTCode {
 	ctx.walker.noteCtxFnBody(body)
 	params := ctx.CtxFnParams(accessor)
@@ -1187,16 +1176,13 @@ func emitMergedObjectOpenClone(layout FlatLayout, v string, props []safePropEmit
 	return hoistCloneBody(body.done(CodeRB), v, ctx)
 }
 
-// emitMergedPropPrepareSafe returns the clone EXPRESSION for one merged property's value, the
-// cloning analog of emitMergedPropPrepare. A multi-candidate prop dispatches per candidate, every one returning
-// `[subIdx, cloneExpr]` when the prop needs the discriminator.
+// emitMergedPropPrepareSafe is emitMergedPropPrepare's clone analog and returns an EXPRESSION.
 func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
 		return safeChildCode(mp.Candidates[0].ChildRef, accessor, ctx)
 	}
 	transforms := false
-	// With a usable discriminant, gate each arm by the discriminant value
-	// (stable across round-trip) instead of re-validating the prop value.
+	// The discriminant value is stable across round-trip, so it gates the arms instead of re-validating the prop value.
 	useDisc := discAccessor != "" && mp.hasDiscDispatch()
 	var arms []RTCode
 	for i, cand := range mp.Candidates {

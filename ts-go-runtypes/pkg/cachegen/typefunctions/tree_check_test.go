@@ -53,8 +53,7 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 // Validate stays out: its phase A text reads drop frame results on purpose (the tuple rest strip, the propertyNames check).
 // prepareForJsonMutate and restoreFromJsonMutate stay out: a scriptc class with its own serializer drops the compiled
 // structural body, and a trim or the scriptc root CutSuffix that changes a child's text joins it as finished text.
-// prepareForJsonClone stays out: a scriptc class with its own serializer returns `X.ser(v)` and drops the compiled
-// structural body.
+// prepareForJsonClone stays out: a scriptc class with its own serializer returns `X.ser(v)`, dropping the structural body.
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
 	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 

@@ -405,8 +405,7 @@ func jsonKeyedDump() protocol.Dump {
 	return protocol.Dump{RunTypes: nodes}
 }
 
-// jsonCloneDump is jsonKeyedDump plus the prepare clone arms it lacks; `tupRoot` is a tuple at the root, which batches
-// its null check under fixed tuples.
+// jsonCloneDump adds the prepare clone arms jsonKeyedDump lacks; root tuple `tupRoot` batches null checks under fixed tuples.
 func jsonCloneDump() protocol.Dump {
 	position0, position1 := 0, 1
 	dump := jsonKeyedDump()
