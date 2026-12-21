@@ -130,3 +130,29 @@ func TestBuildSafeObjectClone_NodeFormPrintsTheStringForm(t *testing.T) {
 		}
 	}
 }
+
+func TestAsTypeOfAndClassDeserialize_NodeFormsPrintTheStringForms(t *testing.T) {
+	tuple := &reflection.RunType{ID: "tup", Kind: reflection.KindTuple}
+	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
+	for _, typed := range []bool{false, true} {
+		walker := NewWalker(tuple, "ruk_tup", RemoveUnknownKeysEmitter{})
+		walker.Typed = typed
+		ctx := walker.getEmitContext("v")
+		for _, rt := range []*reflection.RunType{tuple, {Kind: reflection.KindTuple}} {
+			expr := childCode("[v[0]]")
+			cast := asTypeOfCode(rt, expr, ctx)
+			if want := asTypeOf(rt, "[v[0]]", ctx); cast.Src() != want {
+				t.Fatalf("asTypeOf (typed %v, id %q): node %q, string %q", typed, rt.ID, cast.Src(), want)
+			}
+			if cast.Node != expr.Node {
+				expectListsEvery(t, cast.Node, expr)
+			}
+		}
+	}
+	call := childCode("ctxFn0(v)")
+	des := classDeserializeCode(class, call)
+	if want := classDeserializeExpr(class, "ctxFn0(v)"); des.Src() != want || des.Type != CodeE {
+		t.Fatalf("classDeserialize: node %s %q, string %q", des.Type, des.Src(), want)
+	}
+	expectListsEvery(t, des.Node, call)
+}
