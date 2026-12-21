@@ -56,9 +56,9 @@ byte for byte the same (phase B rule).
   `wrapped` glue text pieces and children; the print only joins. A node lives inside one `Compile`.
 - **`RTCode`** is `{Type, Node}`; readers `Src()` and `IsEmpty()` (a nil check). The code type (expression,
   statements, return block, not supported) stays beside the node.
-- **The statement join node forms** (3a, decision C3): `joinStatementCodes` (skip empty parts, add `;`
-  between two parts unless the left one ends in `;`), `endStatementCode` (add `;` unless it ends in `;`), `fullStopCode`
-  (add `;` unless it ends in `;` or `}`) and a trim step (`strings.TrimSpace` on a child: the child as is when nothing
+- **The statement join node forms** (3a, decision C3): `joinStatementCodes` (skip empty parts, add `;` between two
+  parts unless the left one ends in `;`), `endStatementCode` (add `;` unless it ends in `;`), `fullStopCode` (add `;`
+  unless it ends in `;` or `}`) and a trim step (`strings.TrimSpace` on a child: the child as is when nothing
   trims, else a text node of the trimmed print). Each decides by printing the child at build time.
 - **The tree check** (package `TestMain`): every node-mode `Compile` asserts each print prints exactly the children
   it lists, a re-print equals the kept print, no node prints `""`. Since part 4 it runs on every `Compile` the package

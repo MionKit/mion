@@ -16,9 +16,9 @@ compact-only code builds nodes and the family option goes on for the two compact
 because nearly all of compact's code is shared with 3b, 3f, 3c1, 3e3 and 3c2 and lands after them (Blockers). Run
 before them, it would carry their shared helpers too and be bigger than `complex`.
 
-Shipped `medium` (32 files, +400 / -387): beyond the plan, it deleted the text-mode exit helper, the leak check and
-the string statement joins with their last callers, and fixed two shared encode arms (the flat union prologue, the
-mutate accessor copy) that printed a node to text at build time.
+Shipped `medium` (32 files, +400 / -387). Beyond the plan, it deleted the text-mode exit helper, the leak check and
+the string statement joins with their last callers. It fixed two shared encode arms that printed a node to text at
+build time: the flat union prologue and the mutate accessor copy.
 
 ## Status
 
@@ -167,9 +167,10 @@ No owner decision names this part beyond the umbrella and the build order (2026-
   the printing wrappers of `safeMemberExpr`, `safeChildExpr` and `restoreChildToLocal`, which print each child and
   paste its text. Solution: compact's call sites move to the node forms, so each slot's child is listed. If a
   wrapper then has no caller left, it goes in this PR (a removed thing leaves no trace); otherwise it stays for
-  part 4. Shipped: every wrapper compact called had no other caller, so all went here, each doc comment moved onto
-  its node form, which took the plain name. With no family left building text, the walker's text-mode exit helper
-  (`codeForWalker`) and the test leak check guarding it went too (umbrella C36; gopls showed no caller left). The restore visitor merged into its emitter's `EmitVisitor`.
+  part 4. Shipped: every wrapper compact called had no other caller, so all went here. Each node form took the
+  plain name and its wrapper's doc comment. With no family left building text, the walker's text-mode exit helper
+  (`codeForWalker`) and its test leak check went too (umbrella C36; gopls showed no caller left). The restore
+  visitor merged into its emitter's `EmitVisitor`.
 - **Text reads kept in phase A.** Each prints the child at build time (kept, so the subtree prints once) and decides
   there, as part 2 did:
   - the Map / Set encode shortcut: "every inner expression equals its accessor" compares each entry's printed
@@ -183,10 +184,10 @@ No owner decision names this part beyond the umbrella and the build order (2026-
   same order the text is built today; only the final glue moves into the print function. The tree check catches a
   print that reads moved state; the comparison tool catches a reordered name.
 - **The decode rebuild writes three streams.** Required prologues, required entries and optional writes interleave
-  per slot but print as three blocks. Solution: one builder per stream with children (prologues, optional writes),
-  the entries one `key:<value>` node per slot joined by `,` (the value is the slot read's own node), glued in order
-  by an outer builder that lists each inner node. An empty stream is no node and adds nothing, as today's empty
-  builder.
+  per slot but print as three blocks. Solution: prologues and optional writes each get one builder with children;
+  the entries are one `key:<value>` node per slot joined by `,` (the value is the slot read's own node). An outer
+  builder glues them in order and lists each inner node. An empty stream is no node and adds nothing, as
+  today's empty builder.
 - **Empty versus noop.** An identity child makes the slot's expression the accessor itself, as today; decide it with
   `IsEmpty`, never by printing and comparing with `""`.
 
