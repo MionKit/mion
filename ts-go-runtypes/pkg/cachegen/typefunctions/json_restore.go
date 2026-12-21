@@ -63,11 +63,8 @@ func restoreFromJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		// (ref: nodes/atomic/never.ts) — a never type cannot be decoded from JSON.
 		return RTCode{Type: CodeNS}
 
-	case reflection.KindUndefined:
+	case reflection.KindUndefined, reflection.KindVoid:
 		// JSON has no undefined, so the parsed input may be null or missing; force-rebind (ref: nodes/atomic/undefined.ts).
-		return RTCode{Node: textNode(undefinedAssign(v, ctx)), Type: CodeE}
-
-	case reflection.KindVoid:
 		return RTCode{Node: textNode(undefinedAssign(v, ctx)), Type: CodeE}
 
 	case reflection.KindBigInt:
