@@ -83,7 +83,6 @@ func (emitter ParseEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitCon
 	return applyParsePostConstraints(rt, ctx, base)
 }
 
-// parseFormatCheck is nil when the node has no format check.
 func parseFormatCheck(rt *reflection.RunType, ctx *EmitContext, targetExpr string) *codenode.Node {
 	if rt.FormatAnnotation == nil {
 		return nil
