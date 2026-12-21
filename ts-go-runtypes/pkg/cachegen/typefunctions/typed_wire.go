@@ -33,7 +33,7 @@ func leafRead(check RTCode, v string) (wireRead, bool) {
 	if check.Type == CodeNS {
 		return wireRead{}, false
 	}
-	return wireRead{prologue: check.AsNode(), value: textExpr(v)}, true
+	return wireRead{prologue: check.Node, value: textExpr(v)}, true
 }
 
 func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {

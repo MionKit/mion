@@ -123,14 +123,14 @@ Owner decisions (2026-12-20):
   3h, 3a, 3g (format transform + class handler/serializer + JSON composite, one PR; the old 3i and 3j todos fold into it), 3b, 3f, 3c1 (prepare clone), 3e1, 3e2, 3e3, 3c2 (restore clone plain walk + typed restore walk, the old 3c3 folded in), 3d.
 - O2. Unique key (3h): option A. The node type moves into its own small package (`go fix -inline` over a temporary alias, deleted in the same commit) so the formats package builds nodes; structural formats get node forms, string methods stay as one-line printing wrappers.
 - O3. Part 10: accept the three api-types output changes (union arm order by final name, no parens around a bare recursive alias, declaration order by first reach) and drop the namespace re-indent (whitespace only).
-- O4. Parse: node mode ON in 3e1, while union and typed-walk arms still paste printed child text.
+- O4. Parse: on nodes in 3e1, while union and typed-walk arms still paste printed child text.
 
 Coordinator decisions:
 - C1. Build order, one part at a time: 3h -> 3a -> 3g -> 3b -> 3f -> 3c1 -> 3e1 -> 3e2 -> 3e3 -> 3c2 -> 3d -> 4. Part 10 runs beside them (no shared files). Phases B and C follow part 4 in their own order.
-- C2. Shared helpers: a shared string helper converts with the first part whose walk reaches it: it gets a node form, the old string form stays as a one-line printing wrapper for families not yet converted; part 4 deletes every wrapper. Never edit a sibling family's call sites ahead of its own part. Exception (3b's case, until 3d left no family in text mode, C36): a shared entry point that returns RTCode and is called directly by text-mode families (e.g. RestoreFromJsonEmitter{}.EmitVisitor) printed its node at exit when the calling walker was in text mode. No other mode-following builders.
+- C2. Shared helpers: a shared string helper converts with the first part whose walk reaches it: it gets a node form, the old string form stays as a one-line printing wrapper for families not yet converted; part 4 deletes every wrapper. Never edit a sibling family's call sites ahead of its own part. Exception (3b's case, until 3d left no family building text, C36): a shared entry point that returns RTCode and is called directly by text-building families (e.g. RestoreFromJsonEmitter{}.EmitVisitor) printed its node at exit when the calling walker built text. No other mode-following builders.
 - C3. Statement join helpers: 3a (first to reach the statement joins) adds joinStatementCodes / endStatementCode / fullStopCode in codenode.go; 3g, 3b and the rest reuse them. The trim step goes to 3b, its first caller (coordinator, at 3a's plan review).
 - C4. 3h's first stage (moving the node type to its own package) is the first thing merged in part 3. 3h also turns the lifetime test into a table, one row per family; every later part adds its rows.
-- C5. Every part moves the .Code reads it can reach to Src()/IsEmpty() (silent wrong output risk); no package-wide sweep. 3e1 owns the reads of the child-as-expression helper (reads only, test pinning `{a: Rec}` keeps `ctxFn0(v)`, which calls `rec.fn(v.a)`). Its node form, safeChildCode, comes with 3f.
+- C5. Every part moves the reads of the string code it can reach to Src()/IsEmpty() (silent wrong output risk); no package-wide sweep. 3e1 owns the reads of the child-as-expression helper (reads only, test pinning `{a: Rec}` keeps `ctxFn0(v)`, which calls `rec.fn(v.a)`). Its node form, safeChildCode, comes with 3f.
 - C6. Typed walks: 3e3 converts the shared typed_wire builders (pair = prologue node + `RTCode` value, `wireRead`: a dependency call is a walker frame, coordinator's decision 2026-12-21); 3c2 (with the folded typed restore walk) and 3d reuse it. 3d's plan reads "3e3 converted the typed compact build", not 3c3.
 - C7. Factory level (WrapClosure, the cfn override redirect, typed delegate, always-throw factory, EmitDependencyCall's leaf string) stays text through phase A; part 4 says so explicitly.
 - C8. jsonSchema family: converted in 3g (with class serializer reg), not in part 4.
@@ -141,7 +141,7 @@ Coordinator decisions:
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
 - C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C25's.
 - C15. Part 5b splits: 5b1 accessors become values in every family (helpers for argument / member / index / local / unwrap; each value knows its text and the locals it reads; ctx fn params from the value; ctxFnParamsFor and identifiersIn go; hoisted functions use 5c1's declaration/reference nodes; the wrapAsCtxFn trim goes here). 5b2 error paths on accessor values (path steps; throws and the dep-call path wrapper print paths at build; loop emitters declare loop variables with their kind; hoisted functions get extra params by walking their body; parse_path.go goes except the throw builders; addParam, addCallArg, ctxFnDef, ctxFnScope, collectBindings and its regexes, passPathReads, resolveParsePaths go). Phase B order: 5a1 -> 5c1 -> 5b1 -> 5b2 -> 5a2 -> 5c2 -> 5e. 5a2 builds on 5b1's values. If the corpus ever prints an unknown path today, the corrected path is accepted and named in the PR (coordinator, owner delegated). 5b2 measures the gain with part 2's protocol. The split and the order are now C25's; who deletes `identifiersIn` and `ctxFnParamsFor` is now C31's.
-- C16. C2's exit-print exception covers any shared entry point that returns RTCode and is called directly by a text-mode family (3b's EmitVisitor arms, 3c1's seven compact-shared arms, 3c2's restore helpers), until 3d (C36). A printing wrapper or string leftover is deleted by the part that removes its last caller; part 4 deletes whatever is left.
+- C16. C2's exit-print exception covers any shared entry point that returns RTCode and is called directly by a family still building text (3b's EmitVisitor arms, 3c1's seven compact-shared arms, 3c2's restore helpers), until 3d (C36). A printing wrapper or string leftover is deleted by the part that removes its last caller; part 4 deletes whatever is left.
 - C17. 5e (medium) stays separate, after 5c2. Pure fn rows get a run-types-names field written on every typed row, even empty, with no artifact format bump; a row without the field (older compiler) takes its typed body from the package's shipped sources (existing fallback), else ships untyped. 5e may drop unused import names the word scan adds today (each listed in the PR); nothing else may change.
 - C18. 5d (format error keys, medium) and 5g (pure fn types on the AST, medium) merge into one part and PR, named 5d ("format error keys and pure fn types on the AST"). Independent of every other part; it runs beside the part 3 builds once 3h is merged (5d's format files overlap 3h). Its output change: only the broken `/*(*/ async` arrow becomes valid.
 - C19. C2's "part 4 deletes every wrapper" means shared-helper wrappers only. The structural formats' Emitter string methods are the format interface, not wrappers: they stay through part 4; the format interface returning nodes goes to 5c1. Factory level (C7) after phase A: 5c1 converts WrapClosure's hoisted lines and body assembly, EmitDependencyCall's leaf (a reference node), the cfn override redirect, the typed delegate and the always-throw factory to nodes; 5c2 converts the signatures. safeChildCode: 3f gives it and moves its reads; 3e1 confirms them and adds the `{a: Rec}` pin test. Typed compact restore: 3c2; typed compact build: 3e3.
@@ -160,7 +160,7 @@ Coordinator decisions:
 - C32. Part 7 is 5 PRs (7a, 7h, 7d1, 7d2, 7f) and part 8 is two (8a, 8b), by the balance rule. Part 6 adds three type kinds in its stage 1: number literal, constructor type, object type with named optional members. The `h/` class handler module takes its types from the type model and keeps its code lines as a text template, as type modules are printed. 8b picks, by benchmark, between rendering both modes without kept text and keeping only the TS render; a large regression goes to the owner before merge, no fixed threshold.
 - C34. 5d's `typeof` walk may differ from the old word scan in three accepted cases, each pinned by a test row: a string literal type holding `...` ships its printed type (was `any`), a property name with no ASCII letter (`{é: 1}`) ships `any` (was the printed type), a type past the node builder's 1,000,000-character elision ships `any`. 5d's PR names them with the output comparison result.
 - C35. Overrides C24's method: 5d's published signature is written when the signature is read (`TypedPureFn.PublicSig`, each type through its public entry's alias), not renamed by parsing mion's own text back. C24's accepted change stands: a string literal spelling an alias keeps its text.
-- C36. 3d (2026-12-21): with no family left building text, 3d deletes the walker's text-mode exit print (C2, C16) and the test check beside it, not part 4. A printing wrapper with no caller left goes, and its node form takes the plain name (no alias).
+- C36. 3d (2026-12-21): with no family left building text, 3d deletes the walker's exit print for text-building families (C2, C16) and the test check beside it, not part 4. A printing wrapper with no caller left goes, and its node form takes the plain name (no alias).
 
 ### Findings: the cleanup that changes user strings (part 0)
 
@@ -185,8 +185,8 @@ Measured on main at c3ed76e.
 Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
 
 - Size of the surface: about 23,000 lines of emitter code in about 40 files. About 570 `RTCode{` literals and about
-  1,000 lines that glue JS text with `+`. `RTCode` (`codetype.go:26`) is `{Code string, Type CodeType}`; the code
-  type (expression, statements, return block, not supported) stays a node property.
+  1,000 lines that glue JS text with `+`. `RTCode` (`codetype.go:26`) holds the code as a string beside its code
+  type; the code type (expression, statements, return block, not supported) stays a node property.
 - Spacing is nearly uniform today (`if (` 266 times, `if(` 2; `) {` 1,067, `){` 13), so a node that keeps the
   emitter's own text needs no spacing rule. Do not let the join pass add parentheses or spaces: emitters write them.
 - Places that read code back as text. Phase A keeps them working by printing the child; phase B (part 5) replaces
@@ -225,7 +225,7 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
 
 The owner said go on 2026-12-20 (#859). Measured 2026-12-20 on an Intel Xeon @ 2.10 GHz, 4 vCPU, 15 GB, no swap,
 go1.26.8, nothing else running. Sides: base = main plus the harness (`3144b2f`), middle = node type and readers in
-place, node mode off (`f5068db`), head = the PR tip. Middle minus base = transition cost (part 4 removes it); head
+place, every family still on text (`f5068db`), head = the PR tip. Middle minus base = transition cost (part 4 removes it); head
 minus middle = node cost.
 
 Commands: each side built once to a scratch dir (`go build ./cmd/mion`, `go test -c ./pkg/compiler/resolver`).
@@ -252,8 +252,8 @@ Side 1, what the tree costs now:
 7. Peak live heap (`peak-live-B/op`): no significant change (p ≥ 0.089, spread ±21 to 43%). It cannot resolve below
    about one GC cycle (about 0.3 MB), so flat does not mean memory is fine; item 9 is the tree's own memory.
 8. Suite build peak RSS and max live heap: flat, both modes (`code` about 2.17 GB, `ts` about 6.47 GB peak RSS).
-9. Kept prints per suite build: 2,162 node-mode renders, 0.88 MB kept against 0.33 MB of final bodies (2.6×); text
-   mode made the same copies, the tree keeps them until `Compile` ends. Largest single tree: 13.5 KB (147 nodes,
+9. Kept prints per suite build: 2,162 node renders, 0.88 MB kept against 0.33 MB of final bodies (2.6×); text
+   building made the same copies, the tree keeps them until `Compile` ends. Largest single tree: 13.5 KB (147 nodes,
    depth 5); with 26 families at once, about 0.35 MB. Optimising kept prints would save little memory, but could cut
    allocations.
 
@@ -413,7 +413,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      done (#876), [part-3f](../../done/feature-generated-code-ast/part-3f-unknown-keys.md)
    - 3c1. JSON clone, prepare side. `complex`.
      done (#877), [part-3c1](../../done/feature-generated-code-ast/part-3c1-prepare-clone.md)
-   - 3e1. parse core, node mode on for parse. `complex`.
+   - 3e1. parse core, parse on nodes. `complex`.
      done (#878), [part-3e1](../../done/feature-generated-code-ast/part-3e1-parse-core.md)
    - 3e2. parse unions. `medium`.
      done (#879), [part-3e2](../../done/feature-generated-code-ast/part-3e2-parse-unions.md)
@@ -423,7 +423,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      done (#881), [part-3c2](../../done/feature-generated-code-ast/part-3c2-restore-clone.md)
    - 3d. JSON compact. `medium`.
      done (#882), [part-3d](../../done/feature-generated-code-ast/part-3d-json-compact.md)
-4. Strings gone from the walker: no emitter returns raw text; `RTCode.Code`, the text mode and every shared-helper
+4. Strings gone from the walker: no emitter returns raw text; the string form of `RTCode`, the walker's text path and every shared-helper
    wrapper go. After 3d. `complex`. open: `part-4-strings-gone-from-walker.md`
 
 ### Phase B: nothing reads generated text back

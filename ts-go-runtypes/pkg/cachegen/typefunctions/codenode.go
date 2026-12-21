@@ -20,7 +20,7 @@ func (builder *codeBuilder) text(parts ...string) {
 }
 
 func (builder *codeBuilder) code(child RTCode) {
-	builder.nodes.Node(child.AsNode())
+	builder.nodes.Node(child.Node)
 }
 
 func (builder *codeBuilder) letChild(elVar, src string, child RTCode) {
@@ -48,7 +48,7 @@ func textBlock(text string) RTCode {
 }
 
 func wrapped(before string, child RTCode, after string, codeType CodeType) RTCode {
-	return RTCode{Node: codenode.Wrap(before, child.AsNode(), after), Type: codeType}
+	return RTCode{Node: codenode.Wrap(before, child.Node, after), Type: codeType}
 }
 
 // joinStatementCodes never writes `;;`; it prints each part but the last now, to read its last byte.

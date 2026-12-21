@@ -10,7 +10,7 @@ import (
 // TestRTCode_HasNoThrowMessageChannel pins the single source of alwaysThrow text: module.go renders it at the root.
 // A per-site message field on RTCode would have no reader and would silently diverge from that rendered text.
 func TestRTCode_HasNoThrowMessageChannel(t *testing.T) {
-	want := []string{"Code", "Type", "Node"}
+	want := []string{"Type", "Node"}
 	rtCode := reflect.TypeOf(RTCode{})
 	got := make([]string, rtCode.NumField())
 	for i := range got {
@@ -21,18 +21,14 @@ func TestRTCode_HasNoThrowMessageChannel(t *testing.T) {
 	}
 }
 
-func TestRTCode_ReadersOnBothForms(t *testing.T) {
-	text := RTCode{Code: "a", Type: CodeE}
+func TestRTCode_Readers(t *testing.T) {
 	node := RTCode{Node: textNode("b"), Type: CodeE}
 	empty := RTCode{Type: CodeE}
-	if text.Src() != "a" || node.Src() != "b" || empty.Src() != "" {
-		t.Fatalf("Src = %q / %q / %q", text.Src(), node.Src(), empty.Src())
+	if node.Src() != "b" || empty.Src() != "" {
+		t.Fatalf("Src = %q / %q", node.Src(), empty.Src())
 	}
-	if text.IsEmpty() || node.IsEmpty() || !empty.IsEmpty() {
-		t.Fatal("IsEmpty must be true only with no node and no text")
-	}
-	if text.AsNode().Src() != "a" || node.AsNode() != node.Node || empty.AsNode() != nil {
-		t.Fatal("AsNode must wrap text, pass a node through and give nil for empty")
+	if node.IsEmpty() || !empty.IsEmpty() {
+		t.Fatal("IsEmpty must be true only with no node")
 	}
 }
 

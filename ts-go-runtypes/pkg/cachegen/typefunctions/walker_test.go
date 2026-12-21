@@ -168,7 +168,7 @@ func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	w := newTestWalker()
 	loopVar := w.nextLocalVar("i") // i0 — an allocated enclosing loop counter
 	w.Vλl = "v[" + loopVar + "].name"
-	out := w.wrapAsCtxFn(RTCode{Code: "for (const k0 in v[i0]) { if (!v[i0][k0]) return false; } return true;", Type: CodeRB})
+	out := w.wrapAsCtxFn(textBlock("for (const k0 in v[i0]) { if (!v[i0][k0]) return false; } return true;"))
 	if out.Type != CodeE {
 		t.Fatalf("wrapAsCtxFn must return a CodeE call, got %q", out.Type)
 	}
@@ -186,13 +186,13 @@ func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 	// No `i` allocations this walk: a property merely NAMED i0 (dot or
 	// bracket-quoted) must not become a parameter.
 	w.Vλl = "v.i0"
-	out := w.wrapAsCtxFn(RTCode{Code: "return !!v.i0;", Type: CodeRB})
+	out := w.wrapAsCtxFn(textBlock("return !!v.i0;"))
 	if out.Src() != "ctxFn0(v)" {
 		t.Fatalf("dot-property i0 must not be a param: %q", out.Src())
 	}
 	w2 := newTestWalker()
 	w2.Vλl = "v['i0']"
-	out2 := w2.wrapAsCtxFn(RTCode{Code: "return !!v['i0'];", Type: CodeRB})
+	out2 := w2.wrapAsCtxFn(textBlock("return !!v['i0'];"))
 	if out2.Src() != "ctxFn0(v)" {
 		t.Fatalf("unallocated bracket-key i0 must not be a param: %q", out2.Src())
 	}
@@ -202,14 +202,14 @@ func TestWrapAsCtxFn_IgnoresQuotedKeyThatSpellsAllocatedCounter(t *testing.T) {
 	w := newTestWalker()
 	w.nextLocalVar("i") // i0 is allocated, but only the quoted key spells it
 	w.Vλl = "v['q-i0']"
-	if out := w.wrapAsCtxFn(RTCode{Code: "return !!v['q-i0'];", Type: CodeRB}); out.Src() != "ctxFn0(v)" {
+	if out := w.wrapAsCtxFn(textBlock("return !!v['q-i0'];")); out.Src() != "ctxFn0(v)" {
 		t.Fatalf("a quoted key must not be a param: %q", out.Src())
 	}
 }
 
 func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {
 	w := newTestWalker()
-	out := w.wrapAsCtxFn(RTCode{Code: "  ", Type: CodeS})
+	out := w.wrapAsCtxFn(textStatements("  "))
 	if !out.IsEmpty() || out.Type != CodeE {
 		t.Fatalf("empty block must produce no call and no context line: %+v", out)
 	}

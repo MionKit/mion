@@ -20,7 +20,7 @@ Mostly mechanical once the node facts exist: each site swaps a read of printed t
 Part 5a1 of the `feature-generated-code-ast` umbrella, the first part of phase B. The umbrella's 5a was split by
 the coordinator (decision C11, 2026-12-20): 5a1 (this part, statement shape) and 5a2 (accessor facts, after 5b2).
 
-- Waits for part 4 (every family on nodes, `RTCode.Code`, the text mode and the printing wrappers gone), and through
+- Waits for part 4 (every family on nodes, `RTCode` holding only a node, one walker mode, no printing wrapper), and through
   it for every part 3 piece (3h, 3a, 3g, 3b, 3f, 3c1, 3e1, 3e2, 3e3, 3c2, 3d).
 - Phase B order (coordinator, C20 / C25): 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b → 5b1c → 5b1d → 5b1e → 5b2 →
   5a2 → 5c2 → 5e. 5d and 5f are independent.
@@ -60,7 +60,7 @@ byte for byte the same (phase B rule).
   parts unless the left one ends in `;`), `endStatementCode` (add `;` unless it ends in `;`), `fullStopCode` (add `;`
   unless it ends in `;` or `}`) and a trim step (`strings.TrimSpace` on a child: the child as is when nothing
   trims, else a text node of the trimmed print). Each decides by printing the child at build time.
-- **The tree check** (package `TestMain`): every node-mode `Compile` asserts each print prints exactly the children
+- **The tree check** (package `TestMain`): every `Compile` asserts each print prints exactly the children
   it lists, a re-print equals the kept print, no node prints `""`. Since part 4 it runs on every `Compile` the package
   tests make. The lifetime test watches one row per family (3h made it a table).
 - `Compile` prints the kept root result into `Walker.Code`, drops the tree, then calls the family's
@@ -68,7 +68,7 @@ byte for byte the same (phase B rule).
 
 ### Every read this part removes (main at eff0b4c; re-check each on the part 4 tip)
 
-Counts are of today's text-mode call sites; after part 3 most go through 3a's node forms, so one change in the node
+Counts are of the call sites before part 3; after it most go through 3a's node forms, so one change in the node
 file covers many.
 
 1. **End of a statement** (about 47 full stop (`fullStopCode`), 20 `joinStatementCodes`, 5 `endStatementCode`,

@@ -25,29 +25,16 @@ const (
 
 // RTCode is one emitter's output; an empty one (IsEmpty) is the reference's `undefined`, a noop the orchestrator drops.
 // A CodeNS leaf carries no throw text: module.go's buildAlwaysThrowMessage builds it at the root from the leaf's diag code.
-// A converted family returns Node, an unconverted one Code, never both; every reader goes through the methods below.
 type RTCode struct {
-	Code string
 	Type CodeType
 	Node *codenode.Node
 }
 
 func (code RTCode) Src() string {
-	if code.Node != nil {
-		return code.Node.Src()
-	}
-	return code.Code
+	return code.Node.Src()
 }
 
 // IsEmpty decides without printing.
 func (code RTCode) IsEmpty() bool {
-	return code.Node == nil && code.Code == ""
-}
-
-// AsNode lets a node parent list a child that came back as text.
-func (code RTCode) AsNode() *codenode.Node {
-	if code.Node != nil {
-		return code.Node
-	}
-	return textNode(code.Code)
+	return code.Node == nil
 }
