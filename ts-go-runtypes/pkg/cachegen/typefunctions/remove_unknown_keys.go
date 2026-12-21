@@ -419,9 +419,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		builder.text("const _r = " + newObject + ";")
 	}
 	if len(arms) > 0 {
-		var walkOpen strings.Builder
-		writeIndexWalkOpen(&walkOpen, v, keyVar, skipNames)
-		builder.text(walkOpen.String())
+		builder.text(indexWalkOpen(v, keyVar, skipNames))
 		for _, arm := range arms {
 			if arm.keyGuard != "" {
 				writeGuardedArmCode(&builder, arm)

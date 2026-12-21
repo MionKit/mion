@@ -66,7 +66,9 @@ Built as designed. Outcomes the design left open:
 - **Deleted, found unused with `gopls references`**: the string `expr` / `valueExpr` fields, `textCodeProps`, and
   the string forms `writeGuardedArm`, `writeRequiredPropLiteralEntries`, `writePropAssignments`,
   `buildSafeObjectClone`. Kept, with callers in compact and the typed-wire walks: `safeChildExpr`,
-  `safeMemberExpr`, `writeIndexWalkOpen`. Parts 7a and 7d1 now name `buildSafeObjectCloneCode`.
+  `safeMemberExpr`. Parts 7a and 7d1 now name `buildSafeObjectCloneCode`.
+- **`writeIndexWalkOpen` became `indexWalkOpen`**, returning its text: both callers (unknown keys and this family's
+  index walk) only wrote it into a throwaway builder to read it back.
 - **Lifetime row**: its dump is the keyed JSON dump plus the arms only this family has, with a third root, a tuple at
   the root (the batch-null slots under fixed tuples). Each object copy with a block body is hoisted as text, so no
   tree runs deeper than 4.

@@ -233,7 +233,7 @@ func TestSafeChildCode_NodeFormPrintsTheStringForm(t *testing.T) {
 	}
 }
 
-func TestSafeMemberCode_NodeFormPrintsTheStringForm(t *testing.T) {
+func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 	cases := []struct {
 		childID  string
 		optional bool
@@ -245,19 +245,126 @@ func TestSafeMemberCode_NodeFormPrintsTheStringForm(t *testing.T) {
 		{"dat", true, "v.a!.toISOString()"},
 	}
 	parent := &reflection.RunType{ID: "parent", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pBlock")}}
+	recordFrame := framePopHook
+	defer func() { framePopHook = recordFrame }()
 	for _, tc := range cases {
-		var walkers [2]*Walker
-		for i := range walkers {
-			walkers[i] = NewWalker(parent, "pjs_parent", PrepareForJsonCloneEmitter{})
-			walkers[i].RefTable = safeChildDump()
-			walkers[i].Typed = true
-			walkers[i].pushStack(parent)
+		walker := NewWalker(parent, "pjs_parent", PrepareForJsonCloneEmitter{})
+		walker.RefTable = safeChildDump()
+		walker.Typed = true
+		walker.pushStack(parent)
+		var popped *codenode.Node
+		framePopHook = func(walker *Walker, frame *codenode.Node) {
+			popped = frame
+			if recordFrame != nil {
+				recordFrame(walker, frame)
+			}
 		}
-		code, ok := safeMemberCode(makeRef(tc.childID), "v.a", tc.optional, walkers[0].getEmitContext("v"))
-		text, textOK := safeMemberExpr(makeRef(tc.childID), "v.a", tc.optional, walkers[1].getEmitContext("v"))
-		if !ok || !textOK || code.Src() != text || TsText(text) != tc.want {
-			t.Fatalf("%s (optional %v): node form %q (%v), string form %q (%v), want %q", tc.childID, tc.optional,
-				TsText(code.Src()), ok, TsText(text), textOK, tc.want)
+		code, ok := safeMemberCode(makeRef(tc.childID), "v.a", tc.optional, walker.getEmitContext("v"))
+		if !ok || TsText(code.Src()) != tc.want || code.Node == nil {
+			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, TsText(code.Src()), ok, code.Node, tc.want)
+		}
+		if tc.childID == "dat" && code.Node != popped {
+			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, TsText(code.Src()))
 		}
 	}
+}
+
+// The registry branch glues the structural clone as a listed child; a text-mode walker gets the same text as Code.
+func TestWrapSafeWithClassSerializer_NodeAndTextWalkers(t *testing.T) {
+	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
+	lookup := "if (cs_acc_ep !== utl.csEpoch()) { cs_acc = utl.getClassSerializer('acc', 'Acc'); cs_acc_ep = utl.csEpoch(); };" +
+		"if (cs_acc && cs_acc.serialize) return cs_acc.serialize(v); "
+	block := "const _r={a:v.a};if (v.b !== undefined) _r.b=v.b;return _r;"
+	cases := []struct {
+		name string
+		// structural is the clone's text and type: a node in a node walker, Code only in a text walker, as compact sends it.
+		structural     string
+		structuralType CodeType
+		scriptc        bool
+		registration   *ClassRegistration
+		want           string
+		gluesChild     bool
+		passesThrough  bool
+	}{
+		{name: "registry block", structural: block, structuralType: CodeRB, want: lookup + block, gluesChild: true},
+		{name: "registry expression", structural: "{a:v.a}", structuralType: CodeE, want: lookup + "return {a:v.a}", gluesChild: true},
+		{name: "registry empty", structuralType: CodeS, want: lookup + "return v"},
+		{name: "scriptc serialize", structural: "{a:v.a}", structuralType: CodeE, scriptc: true, registration: &ClassRegistration{HasSerialize: true},
+			want: "return " + ClassHandlerRef("acc") + ".ser(v)"},
+		{name: "scriptc no serialize", structural: "{a:v.a}", structuralType: CodeE, scriptc: true, registration: &ClassRegistration{},
+			want: "{a:v.a}", passesThrough: true},
+		{name: "not supported", structuralType: CodeNS, passesThrough: true},
+	}
+	walkerModes := map[string]Emitter{"node": FamilyByKey("removeUnknownKeys").Emitter, "text": CompactForJsonEmitter{}}
+	for _, tc := range cases {
+		for mode, emitter := range walkerModes {
+			structural := RTCode{Code: tc.structural, Type: tc.structuralType}
+			if mode == "node" && tc.structural != "" {
+				structural = RTCode{Node: childCode(tc.structural).Node, Type: tc.structuralType}
+			}
+			walker := NewWalker(class, "fn_acc", emitter)
+			if tc.scriptc {
+				walker.Profile = scriptcProfile()
+			}
+			if tc.registration != nil {
+				walker.ClassRegistrations = map[string]ClassRegistration{"acc": *tc.registration}
+			}
+			got := wrapSafeWithClassSerializer(class, walker.getEmitContext("v"), "v", structural)
+			if got.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
+				t.Fatalf("%s (%s walker): %s %q, want %q", tc.name, mode, got.Type, got.Src(), tc.want)
+			}
+			if got.IsEmpty() {
+				continue
+			}
+			if mode == "text" {
+				if got.Node != nil || got.Code != tc.want {
+					t.Fatalf("%s (text walker): node %v, code %q", tc.name, got.Node, got.Code)
+				}
+				continue
+			}
+			if got.Node == nil {
+				t.Fatalf("%s (node walker): no node", tc.name)
+			}
+			if tc.gluesChild {
+				expectListsEvery(t, got.Node, structural)
+			}
+		}
+	}
+}
+
+// A class member's clone is built once and listed in both its arms: the exact constructor arm and the structural one.
+func TestUnionPrepareForJsonCloneCode_ClassMemberListedInBothArms(t *testing.T) {
+	refTable := refTableOf(
+		&reflection.RunType{ID: "big", Kind: reflection.KindBigInt},
+		&reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		lifetimeProperty("pBig", "big", "big", false),
+		&reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc", Children: []*reflection.RunType{makeRef("pBig")}},
+		&reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("dat"), makeRef("acc")},
+			SafeUnionChildren: []*reflection.RunType{makeRef("dat"), makeRef("acc")}},
+	)
+	union := refTable["uni"]
+	walker := NewWalker(union, "pjs_uni", FamilyByKey("prepareForJsonClone").Emitter)
+	walker.RefTable = refTable
+	walker.inlineCtx.InlineAllInternal = true
+	walker.pushStack(union)
+	ctx := walker.getEmitContext("v")
+	code := unionPrepareForJsonCloneCode(union, ctx, "v", wireUnionOf(union, ctx, wireKeyed))
+	if code.Type != CodeRB || code.Node == nil {
+		t.Fatalf("union body: %s %q, want a block node", code.Type, code.Src())
+	}
+	// The body lists the joined clauses; each clause lists its member's return.
+	listed := map[*codenode.Node]int{}
+	for _, clauses := range code.Node.Children() {
+		for _, clause := range clauses.Children() {
+			for _, ret := range clause.Children() {
+				listed[ret]++
+			}
+		}
+	}
+	for ret, count := range listed {
+		if count == 2 && ret.Src() == "return [1,ctxFn0(v)];" {
+			return
+		}
+	}
+	t.Fatalf("want the class clone listed in both arms of:\n%s", code.Src())
 }
