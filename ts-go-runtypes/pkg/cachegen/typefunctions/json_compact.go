@@ -196,15 +196,13 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 			// A guarded (lib-global-inherited / `@nonEnumerable`) property holds its value only when it is own-enumerable on
 			// v (`JSON.stringify` semantics), else the placeholder the decoder maps back to absent.
 			array.text("(!" + propertyIsEnumerableGuard(v, slot.name) + " || " + accessor + " === undefined ? " + slot.placeholder + " : ")
-			array.code(code)
-			array.text(")")
 		case slot.optional:
 			// Absent optional takes the placeholder compactFromJson maps back to absent, keeping positions aligned.
 			array.text("(" + accessor + " === undefined ? " + slot.placeholder + " : ")
-			array.code(code)
+		}
+		array.code(code)
+		if slot.optional || slot.nonEnumerable {
 			array.text(")")
-		default:
-			array.code(code)
 		}
 	}
 	array.text("]")

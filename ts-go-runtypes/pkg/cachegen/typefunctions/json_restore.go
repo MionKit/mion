@@ -195,11 +195,6 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v str
 	return childRT
 }
 
-// emitIndexSignatureRestoreFromJson is the index signature loop over one signature, for compact restore.
-func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
-}
-
 // emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest
 // item; a non-array is left for validation.
 func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {

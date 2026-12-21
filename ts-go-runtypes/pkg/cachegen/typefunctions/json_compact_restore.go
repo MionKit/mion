@@ -108,7 +108,7 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return propertyRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
-		return emitIndexSignatureRestoreFromJson(rt, ctx, v)
+		return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
 
 	case reflection.KindTuple:
 		return emitTupleRestoreClone(rt, ctx, v)
@@ -147,8 +147,8 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	rVar := ctx.NextLocalVar("r")
 	// Required slots' prologues, then their entries in `const r = {…}`, then the optional writes: three streams.
-	var reqPrologues, reqEntries, optWrites codeBuilder
-	required := 0
+	var reqPrologues, optWrites codeBuilder
+	var reqEntries []RTCode
 	for pos, slot := range slots {
 		accessor := v + "[" + strconv.Itoa(pos) + "]"
 		read, ok := restoreChildRead(slot.childRef, accessor, ctx)
@@ -161,12 +161,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 			continue
 		}
 		reqPrologues.nodes.Node(read.prologue)
-		if required > 0 {
-			reqEntries.text(",")
-		}
-		required++
-		reqEntries.text(jsonObjectKeyLiteral(slot.name, slot.isSafeName) + ":")
-		reqEntries.code(read.value)
+		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", read.value, "", CodeE))
 	}
 
 	var restore codeBuilder
@@ -174,7 +169,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	restore.text("if (Array.isArray(" + v + ")) {")
 	restore.code(reqPrologues.done(CodeS))
 	restore.text("const " + rVar + " = {")
-	restore.code(reqEntries.done(CodeE))
+	restore.code(joinedCodes(reqEntries, ","))
 	restore.text("};")
 	restore.code(optWrites.done(CodeS))
 	restore.text(v + " = " + rVar + ";}")
