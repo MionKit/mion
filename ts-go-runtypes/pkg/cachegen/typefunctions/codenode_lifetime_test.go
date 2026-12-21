@@ -2,9 +2,11 @@ package typefunctions
 
 import (
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -42,6 +44,9 @@ type lifetimeRow struct {
 	// The deepest node each shape must watch, so an empty watch cannot pass.
 	walkerDepth, graphDepth int
 }
+
+var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
+	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
 // lifetimeRows: each family converted to nodes adds its row.
 var lifetimeRows = []lifetimeRow{
@@ -146,8 +151,7 @@ var lifetimeRows = []lifetimeRow{
 		graphDepth:  4,
 	},
 	{
-		familyKeys: []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
-			"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"},
+		familyKeys: parseFamilyKeys,
 		variants: []lifetimeVariant{
 			// The registry lookup wraps the class's structural decode, then its rebuild.
 			{name: "plain", wants: []string{"if (!cs_acc || !cs_acc.serialize) {if (!", "if (cs_acc) {if (cs_acc.deserialize)"}},
@@ -533,6 +537,28 @@ func parseDump() protocol.Dump {
 		// Same shape, different formats: one grouped arm. A Date beside a string pairs every member.
 		union("grouped", "gt18", "gt21"),
 		union("paired", "str", "dat", "inner"),
+		// Union shapes, each also its own root for the depth check: every member is an object or an array.
+		lifetimeProperty("pKa", "k", "lit", false),
+		lifetimeProperty("pKb", "k", "litB", false),
+		{ID: "litB", Kind: reflection.KindLiteral, Literal: "b"},
+		lifetimeProperty("pN", "n", "big", false),
+		lifetimeProperty("pA18", "a", "gt18", false),
+		lifetimeProperty("pA21", "a", "gt21", false),
+		object("ma", "pKa", "pDate"),
+		object("mb", "pKb", "pN"),
+		object("o18", "pA18"),
+		object("o21", "pA21"),
+		object("oN", "pN"),
+		{ID: "arrO18", Kind: reflection.KindArray, Child: makeRef("o18")},
+		{ID: "arrO21", Kind: reflection.KindArray, Child: makeRef("o21")},
+		union("uDiscEnv", "str", "dat", "ma", "mb"),
+		union("uDisc", "ma", "mb"),
+		union("uDiscMixed", "num", "ma", "mb"),
+		// A lone member first takes the mutate probe; the same-shape run is one grouped try block.
+		union("uTryObjs", "inner", "o18", "o21", "oN"),
+		union("uTryEnv", "str", "dat", "inner", "oN"),
+		union("uArrGroup", "arrO18", "arrO21", "str"),
+		union("uArrTry", "arr", "str"),
 		{ID: "treeArr", Kind: reflection.KindArray, Child: makeRef("tree")},
 		lifetimeProperty("pKids", "kids", "treeArr", true),
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pBig"),
@@ -551,8 +577,15 @@ func parseDump() protocol.Dump {
 		lifetimeProperty("pGrouped", "grouped", "grouped", false),
 		lifetimeProperty("pPaired", "paired", "paired", true),
 		lifetimeProperty("pTree", "tree", "tree", false),
+		lifetimeProperty("pDiscEnv", "discEnv", "uDiscEnv", false),
+		lifetimeProperty("pDisc", "disc", "uDisc", false),
+		lifetimeProperty("pDiscMixed", "discMixed", "uDiscMixed", false),
+		lifetimeProperty("pTryObjs", "tryObjs", "uTryObjs", false),
+		lifetimeProperty("pTryEnv", "tryEnv", "uTryEnv", false),
+		lifetimeProperty("pArrGroup", "arrGroup", "uArrGroup", false),
+		lifetimeProperty("pArrTry", "arrTry", "uArrTry", false),
 		object("root", "pLit", "pEnm", "pTpl", "pDate", "pObj", "pAcc", "pAccCopy", "pRec", "pArr", "pTup", "pMap", "pSet", "pGrouped",
-			"pPaired", "pTree"),
+			"pPaired", "pTree", "pDiscEnv", "pDisc", "pDiscMixed", "pTryObjs", "pTryEnv", "pArrGroup", "pArrTry"),
 		// A keyed object strips a function member, a tuple cannot: the walk latches unsupported at its last slot.
 		{ID: "tmMap", Kind: reflection.KindTupleMember, Position: &position1, Child: makeRef("map")},
 		{ID: "tmFn", Kind: reflection.KindTupleMember, Position: &position2, Child: makeRef("fn")},
@@ -653,6 +686,68 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 			runtime.KeepAlive(graphs)
 		})
 	}
+}
+
+// parseUnionShapes: each parse union shape, compiled as its own root, holds object or array members: one printed and
+// pasted instead of listed leaves the tree shallower, loses its frame, or is a glued node printed outside the tree.
+var parseUnionShapes = []string{"paired", "uDiscEnv", "uDisc", "uDiscMixed", "uTryObjs", "uTryEnv", "uArrGroup", "uArrTry"}
+
+// unionMemberDepth: the union, its arm, the member, the member's child.
+const unionMemberDepth = 4
+
+func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
+	// The parse families' other lost frames (typed input, scriptc serializers, index signatures) are not in these shapes.
+	savedLostFrameFamilies := lostFrameFamilies
+	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
+	savedTreeHook := compiledTreeHook
+	var unlisted []string
+	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
+		savedTreeHook(fnKey, root)
+	}
+	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
+	refTable := map[string]*reflection.RunType{}
+	for _, node := range parseDump().RunTypes {
+		refTable[node.ID] = node
+	}
+	for _, id := range parseUnionShapes {
+		for _, familyKey := range parseFamilyKeys {
+			t.Run(id+"_"+familyKey, func(t *testing.T) {
+				unlisted = nil
+				watch := startLifetimeWatch(t)
+				walker := NewWalker(refTable[id], familyKey+"_"+id, FamilyByKey(familyKey).Emitter)
+				walker.RefTable = refTable
+				walker.inlineCtx.InlineAllInternal = true
+				if _, _, unsupported := walker.Compile(); unsupported {
+					t.Fatalf("%s: unsupported", walker.FnName)
+				}
+				for _, glued := range unlisted {
+					t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
+				}
+				watch.expectFreed(t, unionMemberDepth)
+				runtime.KeepAlive(walker)
+			})
+		}
+	}
+}
+
+// unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, or a paste), reached by neither
+// the tree nor a hoisted ctx fn body.
+func unlistedBuildPrints(fnKey string, root *codenode.Node) []string {
+	nodes, _ := walkTree(root)
+	if record := poppedFrames[fnKey]; record != nil {
+		for _, body := range record.ctxFnBodies {
+			hoisted, _ := walkTree(body)
+			nodes = append(nodes, hoisted...)
+		}
+	}
+	var unlisted []string
+	for node, parent := range treeTrace.printedBy {
+		if parent == nil && len(node.Children()) > 0 && !slices.Contains(nodes, node) {
+			unlisted = append(unlisted, preview(node.Kept()))
+		}
+	}
+	return unlisted
 }
 
 func startLifetimeWatch(t *testing.T) *treeWatch {
