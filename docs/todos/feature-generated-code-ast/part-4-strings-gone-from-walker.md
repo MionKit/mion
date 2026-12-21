@@ -125,10 +125,10 @@ Re-check every item at the start; they change the deletion list, not the design.
   later part moves its own call sites to the node form; no part edits a sibling family's call sites early. Known
   ones: the shared clone writers (3f); the union restore helpers (3b); the typed-wire builders' restore-side
   wrappers (3e3). Once every part 3 is in, each wrapper should have no caller left. This part deletes every one
-  (coordinator's decision, 2026-12-20). A wrapper
-  that still has a caller means a family call site still takes text: move it to the node form here (same output,
-  the comparison tool proves it), then delete the wrapper. Re-check: list each part 3 PR's wrappers (their plans and PR descriptions name them), then find
-  references of each.
+  (coordinator's decision, 2026-12-20). A wrapper that still has a caller means a family call site still takes
+  text: move it to the node form here (same output, the comparison tool proves it), then delete the wrapper.
+  Re-check: list each part 3 PR's wrappers (their plans and PR descriptions name them), then find references of
+  each.
 - **Not a shared-helper wrapper: the format interface's string methods.** 3h gave the structural formats node forms
   of the validate and validation errors checks, and their mandatory `Emitter` string methods became one-line
   printing wrappers (owner's decision, 2026-12-20). Those methods are the format interface's contract, called by
@@ -209,7 +209,8 @@ rule is untouched (no kind switch changes); no docs page describes the internal 
   always makes a text node (or is inlined into its callers); empty and not-supported results are
   `RTCode{Type: …}`.
 - **No printing wrapper.** Every shared helper has one form, the node form; the one-line string wrappers the part 3
-  PRs left for not-yet-converted callers are gone, and so are text-wrapping child callbacks. The format interface's string methods are not shared-helper wrappers and stay (Context).
+  PRs left for not-yet-converted callers are gone, and so are text-wrapping child callbacks. The format interface's
+  string methods are not shared-helper wrappers and stay (Context).
 - **The factory level stays text** (coordinator's decision, 2026-12-20): `WrapClosure`, the cfn override redirect,
   the typed delegate, the always-throw factory and `EmitDependencyCall`'s leaf string are unchanged by this part.
 - **Every emitter returns nodes**, the two leaf families included (3g's). "Raw text" here means a `Code` string in an
