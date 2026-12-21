@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: medium
+status: done
 created: 2026-12-20
 ---
 
@@ -14,6 +15,9 @@ created: 2026-12-20
 the walker went through (the dual text / node form and its mode switch), deletes every printing wrapper the part 3
 PRs left, widens two test guards to every family, and carries a measurement the owner reads (the transition cost).
 It may finish `medium` if the part 3 PRs leave nothing behind but the switch, the wrappers and the field.
+
+Final: `medium`. 3d had already removed most wrappers; what was left was the switch, the field, two wrappers and
+the tests, in one area, with no new abstraction.
 
 ## Status
 
@@ -223,9 +227,9 @@ rule is untouched (no kind switch changes); no docs page describes the internal 
 - **No family option for the code form.** `FamilyOptions` loses the field; no family sets it; no helper anywhere
   branches on it.
 - **One walker mode.** The frame pop always keeps the last non-empty result as a node; `Compile` always prints it
-  into `Walker.Code` and drops it (the lifetime rule, unchanged); `wrapCode` always uses `wrapped`; `textCode`
-  always makes a text node (or is inlined into its callers); empty and not-supported results are
-  `RTCode{Type: …}`.
+  into `Walker.Code` and drops it (the lifetime rule, unchanged); `wrapCode` always uses `wrapped` (a plain function now, no
+  walker); `textCode` is gone, its callers use `textExpr`, `textBlock` or `textStatements`; empty and
+  not-supported results are `RTCode{Type: …}`.
 - **No printing wrapper.** Every shared helper has one form, the node form; the one-line string wrappers the part 3
   PRs left for not-yet-converted callers are gone, and so are text-wrapping child callbacks. The format interface's
   string methods are not shared-helper wrappers and stay (Context).
@@ -244,7 +248,9 @@ rule is untouched (no kind switch changes); no docs page describes the internal 
    Fold differences into this todo's Context.
 2. **Stragglers.** Any test emitter still returning `Code` returns a node (`lyingNoopEmitter`, the `wrapAsCtxFn`
    test inputs). The option is set on every family. Every call site of a printing wrapper moves to the node form;
-   then the wrappers and text-wrapping callbacks are deleted.
+   then the wrappers and text-wrapping callbacks are deleted. Shipped: `brandValue` (parse's object entries and
+   optional writes now list the cast node) and `classDeserializeExpr`; each node form took the plain name. The
+   scriptc class root builds its structural child and `return des(v);` as nodes, with no text cut (5a1's item 8).
 3. **One walker mode.** Delete the option and every branch on it, in the walker and in shared helpers. Every
    `Compile` builds and prints a tree, so the tree check runs on every walker the package tests build. The
    lifetime test gains the registry coverage row (Tests).
@@ -274,6 +280,23 @@ branches on the option. This part deletes exactly those, so:
   claim a gain. The deterministic facts above are the proof; the benchmark shows nothing got worse. No threshold
   (the owner's standing rule for these numbers).
 
+### Result (2026-12-21)
+
+Intel Xeon @ 2.30 GHz, 4 vCPU, go1.26.8, load 0.47 before and 1.20 after. Base 3c49f7e, head the PR tip.
+`unsafe.Sizeof(RTCode{})`: 40 bytes on the base, 24 on the head. `Src` and `IsEmpty` both inline again.
+
+| Metric | Part 2 middle minus base | Part 4 head minus base |
+| --- | --- | --- |
+| `validate-ms/op` | +0.043 ms, +4.8% (p = 0.143) | 0.837 to 0.822 ms, -1.77% (p = 0.043) |
+| `families-ms/op` | not measured | 16.11 to 16.16 ms, flat (p = 0.869) |
+| time/op (`Render/all`, `validate`, `RenderParallel`) | flat | flat (p ≥ 0.684) |
+| B/op | flat | -0.77% to -0.80% (p < 0.001) |
+| allocs/op | flat | -0.30% (p < 0.001) |
+| `peak-live-B/op` | not significant | not significant (±31% to ±62%) |
+
+Validate render is down about as much as part 2 saw it go up, just under p = 0.05; time per op over all families
+does not move. Memory per render goes down a little, and that change is significant.
+
 ### On merge
 
 - The umbrella's speed trial findings get one line: the transition cost removed in part 4, with this run's numbers
@@ -289,8 +312,18 @@ branches on the option. This part deletes exactly those, so:
 - **Lifetime coverage row** (Go, new): fails when a family in the registry has no row in the lifetime test table
   (3h's, one row per family), naming the family. So a family added later is covered or the test says which is
   missing (the coverage-row spirit of the repo's visitor rule). Seen failing on purpose: drop one family's row.
-- **Tree check everywhere** (Go, existing hook): now runs on every `Compile` the package tests make. No new
-  assertion; a failure is a part 3 bug, fixed here with its own test.
+  Shipped as `TestCodeNodes_LifetimeRowsCoverEveryFamily`, seen failing with `jsonSchema` dropped.
+- **Tree check everywhere** (Go, existing hook): now runs on every `Compile` the package tests make. A failure is a
+  part 3 bug, fixed here with its own test; none showed. `TestCompile_OptionlessWalkerReachesTheTreeHook` pins it
+  with a zero `ValidateEmitter`, which sets no option; seen failing on the base with an emitter that set none.
+- **Lost frames**: the lost-frame check, run for all 26 registry keys over the package tests, drops only in the
+  families left out of `lostFrameFamilies`, all of known kinds (validate's phase A reads, scriptc classes with
+  their own serializer, parse's unwritten index loop signatures). The list stays.
+- **Scriptc class root** (Go, `TestTypedWire_ScriptcRegisteredClassRootReturnsTheInstance`): the parse and restore
+  roots of a class without serialize run the lost-frame check for `parseClone` and `restoreFromJsonClone`, with a
+  bigint member so the structural decode holds a child; both seen failing with the old text cut. A class with its
+  own serialize returns `des(v)` alone. These are the root pins 5a1 had planned; the nested pins were already in the
+  lifetime test.
 - `wrapAsCtxFn` tests, the lying noop test and every test that read `.Code` from an emit result read `Src()` or
   build a text node.
 - Every `typefunctions` and resolver Go test passes (`go -C ts-go-runtypes test ./pkg/... ./cmd/...`); the JS suites

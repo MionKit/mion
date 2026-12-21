@@ -136,7 +136,7 @@ Coordinator decisions:
 - C8. jsonSchema family: converted in 3g (with class serializer reg), not in part 4.
 - C9. The tree check hook taking a name string instead of a walker: done in 3g.
 - C10. A part's PR runs the output comparison tool after its final rebase; main now carries ts-go-runtypes/patches (mion-0001), so main is a valid base again.
-- C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and missingFullStop read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded, scriptc CutSuffix go), after part 4. 5a2 accessor facts (plainPath, trailing `!`, binding-use checks replacing strings.Contains(…, elVar), spellsIdentifier, depValExpr `]` check, isSimpleIdentifier), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim belongs to 5b.
+- C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and missingFullStop read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded go), after part 4. 5a2 accessor facts (plainPath, trailing `!`, binding-use checks replacing strings.Contains(…, elVar), spellsIdentifier, depValExpr `]` check, isSimpleIdentifier), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim belongs to 5b.
 - C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (liveIn, declaredNames go; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
 - C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C25's.
@@ -273,6 +273,9 @@ Side 2, what the tree lets later parts remove (base profiles, share of all CPU s
 Net: the tree costs about +7% on validate's own render and allocations and nothing a suite build shows; a full
 migration is estimated at about +2% of the render benchmark and +0.1% of a build. The passes it unlocks cost about
 46% of the render benchmark and 1% to 2.5% of a build.
+
+Transition cost removed in part 4 (2026-12-21, Xeon @ 2.30 GHz, base 3c49f7e): `RTCode` 40 to 24 bytes, validate
+render -1.77% (p = 0.043), time per op flat, B/op -0.8% and allocs/op -0.3% (both p < 0.001).
 
 ### Findings: reading generated text back (phase B, part 5)
 
@@ -423,8 +426,9 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
      done (#881), [part-3c2](../../done/feature-generated-code-ast/part-3c2-restore-clone.md)
    - 3d. JSON compact. `medium`.
      done (#882), [part-3d](../../done/feature-generated-code-ast/part-3d-json-compact.md)
-4. Strings gone from the walker: no emitter returns raw text; the string form of `RTCode`, the walker's text path and every shared-helper
-   wrapper go. After 3d. `complex`. open: `part-4-strings-gone-from-walker.md`
+4. Strings gone from the walker: no emitter returns raw text; the string form of `RTCode`, the walker's text path
+   and every shared-helper wrapper go; the scriptc class root cut goes too (5a1's item 8). After 3d. `complex`.
+   done, [part-4](../../done/feature-generated-code-ast/part-4-strings-gone-from-walker.md)
 
 ### Phase B: nothing reads generated text back
 
@@ -433,7 +437,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
    C25): 5a1 → 5c1a → 5c1b → 5c1c → 5b1a → 5b1b → 5b1c → 5b1d → 5b1e → 5b2 → 5a2 → 5c2 → 5e, after part 4. 5d and 5f
    run beside part 3 instead (5d once 3h is merged), not in this order.
    - 5a1. Statement-shape fields on the node: end kind, identity, constant, guard apart from body; the child-text
-     checks, the trims, the noop text checks and the scriptc cut go. First in phase B. `complex`. open:
+     checks, the trims and the noop text checks go. First in phase B. `complex`. open:
      `part-5a1-statement-shape-fields.md`
    - 5c1a. Hoisted declarations and reference node kinds; hoisted lines are declarations; the format interface
      returns nodes; `declaredNames` goes. After 5a1. `complex`. open: `part-5c1a-hoisted-declarations.md`
