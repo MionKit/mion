@@ -15,12 +15,20 @@ type lifetimeVariant struct {
 	options        []string
 	rejectCircular bool
 	fixedTuples    bool
-	registrations  map[string]ClassRegistration
+	// registersAcc registers class `Acc` under `acc` with a serializer.
+	registersAcc bool
 	// ts renders the graph as typed `.ts` without scriptc; the walker shape always compiles typed.
-	ts bool
-	// wants are texts the compiled `root` must hold, proving the path ran.
+	ts      bool
 	scriptc bool
-	wants   []string
+	// wants are texts the compiled `root` must hold, proving the path ran.
+	wants []string
+}
+
+func lifetimeRegistrations(registersAcc bool) map[string]ClassRegistration {
+	if !registersAcc {
+		return nil
+	}
+	return map[string]ClassRegistration{"acc": {HasSerialize: true}}
 }
 
 // lifetimeRow is one node family: the variants its walk reads while it builds nodes, and a dump holding `root`, which
@@ -83,7 +91,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "plain", wants: []string{"v.acc = {...v.acc,secret:v.acc.secret}", "utl.getClassSerializer('acc', 'Acc')"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
-			{name: "scriptc", scriptc: true, registrations: map[string]ClassRegistration{"acc": {HasSerialize: true}}},
+			{name: "scriptc", scriptc: true, registersAcc: true},
 		},
 		dump:        jsonKeyedDump,
 		rootIDs:     []string{"root", "partial"},
@@ -97,7 +105,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "plain", wants: []string{"const dec0 = ", "utl.getClassSerializer('acc', 'Acc')"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
-			{name: "scriptc", scriptc: true, registrations: map[string]ClassRegistration{"acc": {HasSerialize: true}}},
+			{name: "scriptc", scriptc: true, registersAcc: true},
 		},
 		dump:        jsonKeyedDump,
 		rootIDs:     []string{"root", "partial"},
@@ -121,14 +129,15 @@ func classCardDump() protocol.Dump {
 	}}
 }
 
+func lifetimeProperty(id, name, child string, optional bool) *reflection.RunType {
+	return &reflection.RunType{ID: id, Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional,
+		Child: makeRef(child)}
+}
+
 // deepValidateDump is `root`, one object holding every validate arm that glues a child, and `partial`, an object whose
 // last member cannot be validated, so its walk stops after its siblings built their nodes.
 func deepValidateDump() protocol.Dump {
 	position0, position1 := 0, 1
-	property := func(id, name, child string, optional bool) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional,
-			Child: makeRef(child)}
-	}
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "num", Kind: reflection.KindNumber},
@@ -138,8 +147,8 @@ func deepValidateDump() protocol.Dump {
 			"texts": []any{"id-", ""}, "placeholders": []any{map[string]any{"kind": float64(reflection.KindNumber)}}}}},
 		{ID: "short", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat",
 			Params: map[string]any{"maxLength": 5.0}}},
-		property("pName", "name", "short", false),
-		property("pAge", "age", "num", true),
+		lifetimeProperty("pName", "name", "short", false),
+		lifetimeProperty("pAge", "age", "num", true),
 		{ID: "inner", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pName"), makeRef("pAge")}},
 		// A format on a statement-shaped base hoists the array body into a context fn.
 		{ID: "arr", Kind: reflection.KindArray, Child: makeRef("inner"),
@@ -167,26 +176,26 @@ func deepValidateDump() protocol.Dump {
 		{ID: "uniqueMap", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map", Arguments: []*reflection.RunType{makeRef("umk"),
 			makeRef("umv")}, FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedMap", Params: map[string]any{"uniqueItems": true}}},
 		{ID: "treeArr", Kind: reflection.KindArray, Child: makeRef("tree")},
-		property("pKids", "kids", "treeArr", true),
+		lifetimeProperty("pKids", "kids", "treeArr", true),
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pName"),
 			makeRef("pKids")}},
-		property("pLit", "lit", "lit", false),
-		property("pTpl", "tpl", "tpl", false),
-		property("pObj", "obj", "inner", false),
-		property("pArr", "arr", "arr", false),
-		property("pMap", "map", "map", false),
-		property("pSet", "set", "set", false),
-		property("pTup", "tup", "tup", false),
-		property("pUni", "uni", "uni", true),
-		property("pRec", "rec", "rec", false),
-		property("pTree", "tree", "tree", false),
-		property("pUniqueArr", "uniqueArr", "uniqueArr", false),
-		property("pUniqueMap", "uniqueMap", "uniqueMap", false),
+		lifetimeProperty("pLit", "lit", "lit", false),
+		lifetimeProperty("pTpl", "tpl", "tpl", false),
+		lifetimeProperty("pObj", "obj", "inner", false),
+		lifetimeProperty("pArr", "arr", "arr", false),
+		lifetimeProperty("pMap", "map", "map", false),
+		lifetimeProperty("pSet", "set", "set", false),
+		lifetimeProperty("pTup", "tup", "tup", false),
+		lifetimeProperty("pUni", "uni", "uni", true),
+		lifetimeProperty("pRec", "rec", "rec", false),
+		lifetimeProperty("pTree", "tree", "tree", false),
+		lifetimeProperty("pUniqueArr", "uniqueArr", "uniqueArr", false),
+		lifetimeProperty("pUniqueMap", "uniqueMap", "uniqueMap", false),
 		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pLit"), makeRef("pTpl"), makeRef("pObj"), makeRef("pArr"), makeRef("pMap"),
 			makeRef("pSet"), makeRef("pTup"), makeRef("pUni"), makeRef("pRec"), makeRef("pTree"), makeRef("pUniqueArr"), makeRef("pUniqueMap")}},
 		// An intersection left unresolved is a kind validate refuses: the walk latches unsupported there.
 		{ID: "odd", Kind: reflection.KindIntersection},
-		property("pOdd", "odd", "odd", false),
+		lifetimeProperty("pOdd", "odd", "odd", false),
 		{ID: "partial", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pObj"), makeRef("pArr"), makeRef("pOdd")}},
 	}
 	return protocol.Dump{RunTypes: nodes}
@@ -196,10 +205,6 @@ func deepValidateDump() protocol.Dump {
 // last slot is a function, so its walk stops after the slots before it built their nodes.
 func jsonKeyedDump() protocol.Dump {
 	position0, position1, position2 := 0, 1, 2
-	property := func(id, name, child string, optional bool) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional,
-			Child: makeRef(child)}
-	}
 	object := func(id string, members ...string) *reflection.RunType {
 		node := &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral}
 		for _, member := range members {
@@ -224,15 +229,15 @@ func jsonKeyedDump() protocol.Dump {
 		{ID: "fn", Kind: reflection.KindFunction},
 		{ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
 		{ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
-		property("pDate", "date", "dat", true),
-		property("pBig", "big", "big", false),
+		lifetimeProperty("pDate", "date", "dat", true),
+		lifetimeProperty("pBig", "big", "big", false),
 		object("inner", "pDate", "pBig"),
 		// A hidden accessor and a user class: the encode copies it, both ends look up the class registry.
 		{ID: "pSecret", Kind: reflection.KindProperty, Name: "secret", IsSafeName: true, Flags: []string{reflection.FlagAccessor},
 			Child: makeRef("dat")},
 		{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc", Children: []*reflection.RunType{makeRef("pSecret"), makeRef("pBig")}},
 		{ID: "idx", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("inner")},
-		property("pNamed", "named", "dat", false),
+		lifetimeProperty("pNamed", "named", "dat", false),
 		{ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pNamed"), makeRef("idx")}},
 		{ID: "tm0", Kind: reflection.KindTupleMember, Position: &position0, Child: makeRef("inner")},
 		{ID: "tmOpt", Kind: reflection.KindTupleMember, Position: &position1, Optional: true, Child: makeRef("dat")},
@@ -245,34 +250,34 @@ func jsonKeyedDump() protocol.Dump {
 		{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("si")}},
 		{ID: "arr", Kind: reflection.KindArray, Child: makeRef("inner")},
 		// Discriminated object members; a Date beside a string pairs every member; `a` has two candidates to restore.
-		property("pKa", "k", "la", false),
-		property("pKb", "k", "lb", false),
-		property("pN", "n", "big", false),
+		lifetimeProperty("pKa", "k", "la", false),
+		lifetimeProperty("pKb", "k", "lb", false),
+		lifetimeProperty("pN", "n", "big", false),
 		object("ma", "pKa", "pDate"),
 		object("mb", "pKb", "pN"),
 		union("disc", "ma", "mb"),
 		union("paired", "str", "dat", "inner"),
-		property("pABig", "a", "big", false),
-		property("pADat", "a", "dat", false),
+		lifetimeProperty("pABig", "a", "big", false),
+		lifetimeProperty("pADat", "a", "dat", false),
 		object("ca", "pABig"),
 		object("cb", "pADat"),
 		union("merged", "ca", "cb"),
 		{ID: "treeArr", Kind: reflection.KindArray, Child: makeRef("tree")},
-		property("pKids", "kids", "treeArr", true),
+		lifetimeProperty("pKids", "kids", "treeArr", true),
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pBig"),
 			makeRef("pKids")}},
-		property("pAny", "any", "any", false),
-		property("pObj", "obj", "inner", false),
-		property("pAcc", "acc", "acc", false),
-		property("pRec", "rec", "rec", false),
-		property("pTup", "tup", "tup", false),
-		property("pMap", "map", "map", false),
-		property("pSet", "set", "set", false),
-		property("pArr", "arr", "arr", false),
-		property("pDisc", "disc", "disc", false),
-		property("pPaired", "paired", "paired", true),
-		property("pMerged", "merged", "merged", false),
-		property("pTree", "tree", "tree", false),
+		lifetimeProperty("pAny", "any", "any", false),
+		lifetimeProperty("pObj", "obj", "inner", false),
+		lifetimeProperty("pAcc", "acc", "acc", false),
+		lifetimeProperty("pRec", "rec", "rec", false),
+		lifetimeProperty("pTup", "tup", "tup", false),
+		lifetimeProperty("pMap", "map", "map", false),
+		lifetimeProperty("pSet", "set", "set", false),
+		lifetimeProperty("pArr", "arr", "arr", false),
+		lifetimeProperty("pDisc", "disc", "disc", false),
+		lifetimeProperty("pPaired", "paired", "paired", true),
+		lifetimeProperty("pMerged", "merged", "merged", false),
+		lifetimeProperty("pTree", "tree", "tree", false),
 		object("root", "pAny", "pDate", "pBig", "pObj", "pAcc", "pRec", "pTup", "pMap", "pSet", "pArr", "pDisc", "pPaired", "pMerged", "pTree"),
 		// A keyed object strips a function member, a tuple cannot: the walk latches unsupported at its last slot.
 		{ID: "tmMap", Kind: reflection.KindTupleMember, Position: &position1, Child: makeRef("map")},
@@ -303,7 +308,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 							walker.Profile = scriptcProfile()
 						}
 						walker.FixedTuples = variant.fixedTuples
-						walker.ClassRegistrations = variant.registrations
+						walker.ClassRegistrations = lifetimeRegistrations(variant.registersAcc)
 						walker.VariantOptions = map[string]bool{}
 						for _, option := range variant.options {
 							walker.VariantOptions[option] = true
@@ -341,24 +346,20 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 			for _, familyKey := range row.familyKeys {
 				spec := FamilyByKey(familyKey)
 				// Variants sharing render options share one collect.
-				type render struct{ scriptc, fixedTuples, ts bool }
+				type render struct{ scriptc, fixedTuples, ts, registersAcc bool }
 				var renders []render
 				demands := map[render][]protocol.SiteDemand{}
-				registrations := map[render]map[string]ClassRegistration{}
 				for _, variant := range row.variants {
-					key := render{variant.scriptc, variant.fixedTuples, variant.ts}
+					key := render{variant.scriptc, variant.fixedTuples, variant.ts, variant.registersAcc}
 					if _, seen := demands[key]; !seen {
 						renders = append(renders, key)
 					}
 					demands[key] = append(demands[key], protocol.SiteDemand{FamilyTag: spec.Settings.Tag,
 						VariantSuffix: constants.ValidateVariantSuffix(variant.options), Options: variant.options, RejectCircular: variant.rejectCircular})
-					if variant.registrations != nil {
-						registrations[key] = variant.registrations
-					}
 				}
 				for _, key := range renders {
 					demand := demands[key]
-					opts := RenderOpts{EmitMode: constants.EmitBoth, FixedTuples: key.fixedTuples, ClassRegistrations: registrations[key]}
+					opts := RenderOpts{EmitMode: constants.EmitBoth, FixedTuples: key.fixedTuples, ClassRegistrations: lifetimeRegistrations(key.registersAcc)}
 					if key.ts {
 						opts.EmitMode = constants.EmitTS
 					}
