@@ -293,18 +293,14 @@ func expectTreeCheckPanicFor(t *testing.T, fnKey string, root *codenode.Node, wa
 	checkCompiledTree(fnKey, root)
 }
 
-// optionlessEmitter sets no family option, as a test or derivation walker does.
-type optionlessEmitter struct{ ValidateEmitter }
-
-func (optionlessEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
-
 // Every Compile builds and prints a tree, whatever the emitter's options, so the tree check sees it.
+// A zero ValidateEmitter sets no family option.
 func TestCompile_OptionlessWalkerReachesTheTreeHook(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
 	}}
-	walker := NewWalker(obj, "val_obj", optionlessEmitter{})
+	walker := NewWalker(obj, "val_obj", ValidateEmitter{})
 	walker.RefTable = map[string]*reflection.RunType{"str": str, "obj": obj}
 	savedTreeHook := compiledTreeHook
 	var checked []string

@@ -136,7 +136,7 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 	}
 }
 
-func TestAsTypeOfCodeAndClassDeserializeCode_ListTheirChild(t *testing.T) {
+func TestAsTypeOfCodeAndClassDeserializeExpr_ListTheirChild(t *testing.T) {
 	tuple := &reflection.RunType{ID: "tup", Kind: reflection.KindTuple}
 	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
 	for _, typed := range []bool{false, true} {
