@@ -120,7 +120,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   - 3b: the restore arms for properties, index signatures, tuple members and literals (`json_restore.go`), the
     shared element loop (`json_shared.go`), the leaf restore helpers (undefined assign, bigint restore, URL
     restore), the dependency path wrapper (`cjr` sets `prefixesDepPath`).
-- **Count** (main at 439e8e9): the two compact emitter files hold about 32 `RTCode{` literals and read no `.Code`.
+- **Count** (main at f28e2b6): the two compact emitter files hold 35 `RTCode{` literals and read no `.Code`.
   Re-check: search them for `RTCode{` and `.Code`.
 - **Siblings sharing compact code:** 3e3 converted the typed compact build (its callback form, the pair value) and
   3c2 the typed compact restore on top of it, both done before; 3e1 owns parse's own compact object parse in
