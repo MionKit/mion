@@ -265,9 +265,8 @@ func emitUnionRestoreFromJsonFlatLayout(rt *reflection.RunType, ctx *EmitContext
 	return unionRestoreCode(ctx, v, layout, emitMergedPropsInPlace, false)
 }
 
-// unionObjectArmCode builds the body of a union decoder's object branch: rj
-// restores each merged prop in place (emitMergedPropsInPlace), rjs rebuilds
-// the object from them (emitMergedPropsRebuild).
+// unionObjectArmCode builds a union decoder's object branch: rj restores merged props in place (emitMergedPropsInPlace),
+// rjs rebuilds the object (emitMergedPropsRebuild, or emitMergedPropsOpenRebuild with an index signature member).
 type unionObjectArmCode func(ctx *EmitContext, v string, layout FlatLayout) (RTCode, bool)
 
 // emitMergedPropsInPlace restores each defined merged prop where it sits; Required props skip the
