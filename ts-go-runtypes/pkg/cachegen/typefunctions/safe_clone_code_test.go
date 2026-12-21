@@ -232,7 +232,7 @@ func TestSafeChildCode_NodeFormPrintsTheStringForm(t *testing.T) {
 		t.Fatalf("unsupported child: ok %v, %s %q", ok, code.Type, code.Src())
 	}
 	// A text-mode family gets text back, never a node.
-	if code, _, _, _ := safeChildCodeIn(t, FamilyByKey("compactForJson").Emitter, "dat"); code.Node != nil || code.Code == "" {
+	if code, _, _, _ := safeChildCodeIn(t, FamilyByKey("compactFromJson").Emitter, "dat"); code.Node != nil || code.Code == "" {
 		t.Fatalf("text-mode child: node %v, code %q", code.Node, code.Code)
 	}
 }
@@ -299,7 +299,7 @@ func TestWrapSafeWithClassSerializer_NodeAndTextWalkers(t *testing.T) {
 			want: "{a:v.a}", passesThrough: true},
 		{name: "not supported", structuralType: CodeNS, passesThrough: true},
 	}
-	walkerModes := map[string]Emitter{"node": FamilyByKey("removeUnknownKeys").Emitter, "text": CompactForJsonEmitter{}}
+	walkerModes := map[string]Emitter{"node": FamilyByKey("removeUnknownKeys").Emitter, "text": CompactFromJsonEmitter{}}
 	for _, tc := range cases {
 		for mode, emitter := range walkerModes {
 			structural := RTCode{Code: tc.structural, Type: tc.structuralType}
