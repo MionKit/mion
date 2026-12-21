@@ -1,6 +1,7 @@
 package string
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -20,11 +21,11 @@ func (nativeUrlEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("maxLength", "minLength", "pattern")
 }
 
-func (nativeUrlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (nativeUrlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	return namedPatternValidate(ctx, annotation, vλl+".href")
 }
 
-func (nativeUrlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (nativeUrlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	return namedPatternErrorsAs(ctx, annotation, vλl+".href", pathExpr, errorsArr, "URL", "nativeUrl")
 }
 

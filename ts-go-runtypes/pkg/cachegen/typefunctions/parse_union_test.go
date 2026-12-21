@@ -13,12 +13,11 @@ func compileParseWithEmitter(t *testing.T, root *reflection.RunType, types map[s
 	walker := NewWalker(root, "prs_"+root.ID, emitter)
 	walker.RefTable = types
 	walker.InnerPrefix = "prs_"
-	inner, _, unsupported := walker.Compile()
-	if unsupported {
+	compiled := compileText(walker)
+	if compiled.unsupported {
 		return "", true
 	}
-	items := walker.ContextItems.liveIn(inner)
-	return strings.Join(append(items, inner), "\n"), false
+	return compiled.lineList(), false
 }
 
 func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
@@ -399,12 +398,11 @@ func compileParseTypedAndUntyped(t *testing.T, root *reflection.RunType, types m
 		walker.InnerPrefix = familyTag + "_"
 		walker.FamilyTag = familyTag
 		walker.Typed = typed
-		inner, _, unsupported := walker.Compile()
-		if unsupported {
+		compiled := compileText(walker)
+		if compiled.unsupported {
 			t.Fatalf("%s (typed=%v): unexpected unsupported", root.ID, typed)
 		}
-		items := walker.ContextItems.liveIn(inner)
-		return strings.Join(append(items, inner), "\n")
+		return compiled.lineList()
 	}
 	return run(false), run(true)
 }
@@ -843,7 +841,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		walker.InnerPrefix = "prs_"
 		var sink []diagnostics.Diagnostic
 		walker.DiagSink = &sink
-		walker.Compile()
+		compileText(walker)
 		found := false
 		for _, finding := range walker.findings {
 			if finding.Code == diagnostics.CodeFMTInvalidParams {

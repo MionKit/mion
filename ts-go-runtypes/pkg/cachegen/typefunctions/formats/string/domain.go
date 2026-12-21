@@ -2,8 +2,8 @@ package string
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -24,7 +24,7 @@ func (domainEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("allowedValues", "hyphen", "idna", "maxLength", "maxParts", "minLength", "minParts", "pattern")
 }
 
-func (domainEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (domainEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation != nil && domainHasNames(annotation.Params) {
 		return domainValidateExprFor(ctx, annotation.Params, vλl)
 	}
@@ -34,7 +34,7 @@ func (domainEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, 
 	return joinConditions(namedPatternValidate(ctx, annotation, vλl), allowedValuesCondition(ctx, annotation.Params, vλl))
 }
 
-func (domainEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (domainEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation != nil && domainHasNames(annotation.Params) {
 		return domainErrorsBlockFor(ctx, annotation.Params, vλl, pathExpr, errorsArr, "")
 	}
@@ -47,34 +47,25 @@ func (domainEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnno
 }
 
 // allowedValuesCondition serves the pattern and IDNA paths; the parts path gets allowedValues from stringConditions.
-func allowedValuesCondition(ctx formats.EmitContext, params map[string]any, vλl string) string {
+func allowedValuesCondition(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
 	vals, flags, ok := readValuesParam(params, "allowedValues")
 	if !ok {
-		return ""
+		return nil
 	}
 	return emitPatternTest(ctx, valuesSource(vals), flags, vλl)
 }
 
-func allowedValuesErrorStatement(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr string) string {
+func allowedValuesErrorStatement(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr string) *codenode.Node {
 	condition := allowedValuesCondition(ctx, params, vλl)
-	if condition == "" {
-		return ""
+	if condition == nil {
+		return nil
 	}
-	return "if (!(" + condition + ")) " + formatErrWithType(pathExpr, errorsArr, "domain", "allowedValues", messageLiteral(params, "allowedValues"), "")
+	return codenode.Wrap("if (!(", condition,
+		")) "+formatErrWithType(pathExpr, errorsArr, "domain", "allowedValues", messageLiteral(params, "allowedValues"), ""))
 }
 
-func joinConditions(parts ...string) string { return joinNonEmpty(parts, " && ") }
-func joinStatements(parts ...string) string { return joinNonEmpty(parts, ";") }
-
-func joinNonEmpty(parts []string, sep string) string {
-	kept := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if part != "" {
-			kept = append(kept, part)
-		}
-	}
-	return strings.Join(kept, sep)
-}
+func joinConditions(parts ...*codenode.Node) *codenode.Node { return codenode.Join(parts, " && ") }
+func joinStatements(parts ...*codenode.Node) *codenode.Node { return codenode.Join(parts, ";") }
 
 // EmitFormatTransform applies the declared `transform`; `{lowercase: true}` is the usual one for a domain.
 func (domainEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) string {
@@ -161,28 +152,43 @@ func jsBool(value bool) string {
 }
 
 // idnaCall returns the failure MODE, so "valid" is the empty string.
-func idnaCall(ctx formats.EmitContext, params map[string]any, vλl string) string {
-	return formats.PureFnAlias(ctx, purefnids.IsIdnHostname) + "(" + vλl + ",{idn:" + jsBool(idnaAllowsUnicode(params)) + "})"
+func idnaCall(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
+	return codenode.Wrap("", formats.PureFnAlias(ctx, purefnids.IsIdnHostname), "("+vλl+",{idn:"+jsBool(idnaAllowsUnicode(params))+"})")
 }
 
-func idnaCheckExpr(ctx formats.EmitContext, params map[string]any, vλl string) string {
-	conditions := lengthConditions(params, vλl, ctx)
-	conditions = append(conditions, idnaCall(ctx, params, vλl)+"===''")
-	return strings.Join(conditions, " && ")
+func idnaCheckExpr(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
+	conditions := codenode.List{Separator: " && "}
+	addLengthConditions(&conditions, params, vλl, ctx)
+	conditions.Item("", idnaCall(ctx, params, vλl), "===''")
+	return conditions.Done()
 }
 
 // idnaErrorsBlock: the IDNA path has FOUR ways to fail ('label', 'punycode', 'bidi', 'length') and the error
 // names which in its `errorType`. One local, so the mode is computed once.
 // A failing length bound folds in as 'length' rather than running the engine at all, and formatPath stays ['idna'].
-func idnaErrorsBlock(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr string) string {
+func idnaErrorsBlock(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr string) *codenode.Node {
 	mode := ctx.NextLocalVar("dnMode")
-	init := idnaCall(ctx, params, vλl)
-	if conditions := lengthConditions(params, vλl, ctx); len(conditions) > 0 {
-		init = "(" + strings.Join(conditions, " && ") + ") ? " + init + " : 'length'"
-	}
+	init := modeWithinLength(ctx, params, vλl, idnaCall(ctx, params, vλl))
 	errCall := formats.FormatErrCallWith(pathExpr, errorsArr, "string", "domain", "idna",
 		jsBool(idnaAllowsUnicode(params)), formats.FormatErrorTypeProp(mode))
-	return "{const " + mode + "=" + init + ";if (" + mode + "!=='') " + errCall + ";}"
+	return codenode.Wrap("{const "+mode+"=", init, ";if ("+mode+"!=='') "+errCall+";}")
+}
+
+// modeWithinLength runs the mode call only within the length bounds; outside them the mode is 'length'.
+func modeWithinLength(ctx formats.EmitContext, params map[string]any, vλl string, modeCall *codenode.Node) *codenode.Node {
+	conditions := codenode.List{Separator: " && "}
+	addLengthConditions(&conditions, params, vλl, ctx)
+	bounds := conditions.Done()
+	if bounds == nil {
+		return modeCall
+	}
+	var mode codenode.Builder
+	mode.Text("(")
+	mode.Node(bounds)
+	mode.Text(") ? ")
+	mode.Node(modeCall)
+	mode.Text(" : 'length'")
+	return mode.Done()
 }
 
 // hasAllowedValues drives skipping the hyphen-edge label check: an explicit value set already pins the labels.
@@ -198,43 +204,49 @@ func hasAllowedValues(params map[string]any) bool {
 // domain substring when reached from email.
 // The bound `s` and the loop locals are arrow-scoped, so the fixed names cannot collide across sibling or
 // nested domain checks.
-func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, valExpr string) string {
+func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, valExpr string) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
 
-	rootConds := strings.Join(stringConditions(ctx, params, "s"), " && ")
-	nameConds := strings.Join(stringConditions(ctx, namesParams, "name"), " && ")
-	tldConds := strings.Join(stringConditions(ctx, tldParams, "tld"), " && ")
+	rootConds := stringConditions(ctx, params, "s")
+	nameConds := stringConditions(ctx, namesParams, "name")
+	tldConds := stringConditions(ctx, tldParams, "tld")
 
-	var b strings.Builder
-	b.WriteString("((s) => {")
-	if rootConds != "" {
-		b.WriteString("if (!(" + rootConds + ")) return false;")
+	var b codenode.Builder
+	b.Text("((s) => {")
+	if rootConds != nil {
+		b.Text("if (!(")
+		b.Node(rootConds)
+		b.Text(")) return false;")
 	}
-	b.WriteString("let count = 1, start = 0, pos, name;")
-	b.WriteString("while ((pos = s.indexOf('.', start)) !== -1) {")
-	b.WriteString("name = s.substring(start, pos);")
+	b.Text("let count = 1, start = 0, pos, name;")
+	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
+	b.Text("name = s.substring(start, pos);")
 	if !hasAllowedValues(namesParams) {
-		b.WriteString("if (name.startsWith('-') || name.endsWith('-')) return false;")
+		b.Text("if (name.startsWith('-') || name.endsWith('-')) return false;")
 	}
-	if nameConds != "" {
-		b.WriteString("if (!(" + nameConds + ")) return false;")
+	if nameConds != nil {
+		b.Text("if (!(")
+		b.Node(nameConds)
+		b.Text(")) return false;")
 	}
-	b.WriteString("start = pos + 1; count++;")
-	b.WriteString("}")
+	b.Text("start = pos + 1; count++;")
+	b.Text("}")
 	if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
-		b.WriteString("if (count > " + formats.FormatNumber(maxParts) + ") return false;")
+		b.Text("if (count > " + formats.FormatNumber(maxParts) + ") return false;")
 	}
 	if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
-		b.WriteString("if (count < " + formats.FormatNumber(minParts) + ") return false;")
+		b.Text("if (count < " + formats.FormatNumber(minParts) + ") return false;")
 	}
-	b.WriteString("const tld = s.substring(start);")
-	if tldConds != "" {
-		b.WriteString("if (!(" + tldConds + ")) return false;")
+	b.Text("const tld = s.substring(start);")
+	if tldConds != nil {
+		b.Text("if (!(")
+		b.Node(tldConds)
+		b.Text(")) return false;")
 	}
-	b.WriteString("return true;")
-	b.WriteString("})(" + valExpr + ")")
-	return b.String()
+	b.Text("return true;")
+	b.Text("})(" + valExpr + ")")
+	return b.Done()
 }
 
 // domainErrorsBlockFor builds the decomposition validationErrors block, accumulating rather than returning
@@ -244,61 +256,64 @@ func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, valEx
 // Every part error names WHICH PART failed in its `errorType`: 'label' for a name label, 'tld' for the last one.
 // The whole-name checks carry rootErrorType, "" from every caller today since formatPath already names a bound,
 // kept as a parameter so a host can tag them.
-func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, valExpr, pathExpr, errorsArr, rootErrorType string) string {
+func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, valExpr, pathExpr, errorsArr, rootErrorType string) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
 
-	rootErrs := strings.Join(stringErrorStatements(ctx, params, "s", pathExpr, errorsArr, "domain", rootErrorType), ";")
-	nameErrs := strings.Join(stringErrorStatements(ctx, namesParams, "name", pathExpr, errorsArr, "domain", jsquote.Double("label")), ";")
-	tldErrs := strings.Join(stringErrorStatements(ctx, tldParams, "tld", pathExpr, errorsArr, "domain", jsquote.Double("tld")), ";")
+	rootErrs := stringErrorStatements(ctx, params, "s", pathExpr, errorsArr, "domain", rootErrorType)
+	nameErrs := stringErrorStatements(ctx, namesParams, "name", pathExpr, errorsArr, "domain", jsquote.Double("label"))
+	tldErrs := stringErrorStatements(ctx, tldParams, "tld", pathExpr, errorsArr, "domain", jsquote.Double("tld"))
 
-	var b strings.Builder
-	b.WriteString("{const s = " + valExpr + ";")
-	if rootErrs != "" {
-		b.WriteString(rootErrs + ";")
+	var b codenode.Builder
+	b.Text("{const s = " + valExpr + ";")
+	if rootErrs != nil {
+		b.Node(rootErrs)
+		b.Text(";")
 	}
-	b.WriteString("let count = 0, start = 0, pos, name;")
-	b.WriteString("while ((pos = s.indexOf('.', start)) !== -1) {")
-	b.WriteString("name = s.substring(start, pos);")
+	b.Text("let count = 0, start = 0, pos, name;")
+	b.Text("while ((pos = s.indexOf('.', start)) !== -1) {")
+	b.Text("name = s.substring(start, pos);")
 	if !hasAllowedValues(namesParams) {
-		b.WriteString("if (name.startsWith('-') || name.endsWith('-')) " +
+		b.Text("if (name.startsWith('-') || name.endsWith('-')) " +
 			formatErrWithType(pathExpr, errorsArr, "domain", "hyphen", "'name'", jsquote.Double("label")) + ";")
 	}
-	if nameErrs != "" {
-		b.WriteString(nameErrs + ";")
+	if nameErrs != nil {
+		b.Node(nameErrs)
+		b.Text(";")
 	}
-	b.WriteString("start = pos + 1; count++;")
-	b.WriteString("}")
-	b.WriteString("count++;")
+	b.Text("start = pos + 1; count++;")
+	b.Text("}")
+	b.Text("count++;")
 	if maxParts, ok := formats.ReadNumberParam(params, "maxParts"); ok {
-		b.WriteString("if (count > " + formats.FormatNumber(maxParts) + ") " +
+		b.Text("if (count > " + formats.FormatNumber(maxParts) + ") " +
 			formatErrWithType(pathExpr, errorsArr, "domain", "maxParts", formats.FormatNumber(maxParts), rootErrorType) + ";")
 	}
 	if minParts, ok := formats.ReadNumberParam(params, "minParts"); ok {
-		b.WriteString("if (count < " + formats.FormatNumber(minParts) + ") " +
+		b.Text("if (count < " + formats.FormatNumber(minParts) + ") " +
 			formatErrWithType(pathExpr, errorsArr, "domain", "minParts", formats.FormatNumber(minParts), rootErrorType) + ";")
 	}
-	b.WriteString("const tld = s.substring(start);")
-	if tldErrs != "" {
-		b.WriteString(tldErrs + ";")
+	b.Text("const tld = s.substring(start);")
+	if tldErrs != nil {
+		b.Node(tldErrs)
+		b.Text(";")
 	}
-	b.WriteString("}")
-	return b.String()
+	b.Text("}")
+	return b.Done()
 }
 
 // domainSubCheckExpr returns a domain validate EXPRESSION over valExpr, for the email emitter's domain half.
-func domainSubCheckExpr(ctx formats.EmitContext, domainParams map[string]any, valExpr string) string {
+func domainSubCheckExpr(ctx formats.EmitContext, domainParams map[string]any, valExpr string) *codenode.Node {
 	if domainHasNames(domainParams) {
 		return domainValidateExprFor(ctx, domainParams, valExpr)
 	}
-	return strings.Join(stringConditions(ctx, domainParams, valExpr), " && ")
+	return stringConditions(ctx, domainParams, valExpr)
 }
 
 // domainSubErrorsStmts is the errors twin of domainSubCheckExpr; errorTypeExpr tags the whole-domain errors,
 // "" today because the `domain` format name already says which half.
-func domainSubErrorsStmts(ctx formats.EmitContext, domainParams map[string]any, valExpr, pathExpr, errorsArr, errorTypeExpr string) string {
+func domainSubErrorsStmts(ctx formats.EmitContext, domainParams map[string]any, valExpr, pathExpr, errorsArr, errorTypeExpr string) *codenode.Node {
 	if domainHasNames(domainParams) {
 		return domainErrorsBlockFor(ctx, domainParams, valExpr, pathExpr, errorsArr, errorTypeExpr)
 	}
-	return strings.Join(stringErrorStatements(ctx, domainParams, valExpr, pathExpr, errorsArr, "domain", errorTypeExpr), ";")
+	return stringErrorStatements(ctx, domainParams, valExpr, pathExpr, errorsArr, "domain", errorTypeExpr)
 }

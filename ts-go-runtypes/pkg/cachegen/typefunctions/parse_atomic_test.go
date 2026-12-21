@@ -21,15 +21,14 @@ func compileParseRoot(t *testing.T, rt *reflection.RunType, options []string) (c
 	}
 	var sink []diagnostics.Diagnostic
 	walker.DiagSink = &sink
-	inner, noop, unsupported := walker.Compile()
+	compiled := compileText(walker)
 	for _, finding := range walker.findings {
 		codes = append(codes, finding.Code)
 	}
-	if unsupported {
+	if compiled.unsupported {
 		return "", false, true, codes
 	}
-	items := walker.ContextItems.liveIn(inner)
-	return strings.Join(append(items, inner), "\n"), noop, false, codes
+	return compiled.lineList(), compiled.noop, false, codes
 }
 
 func TestParseEmitter_PlainPrimitives(t *testing.T) {

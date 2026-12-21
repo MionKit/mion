@@ -44,7 +44,7 @@ func (ClassSerializerRegEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitC
 }
 
 // EmitDependencyCall is unreachable (IsRTInlined is always true).
-func (ClassSerializerRegEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (ClassSerializerRegEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	panic("typefns: the classSerializerReg emitter never dep-calls (the name card renders whole at the root)")
 }
 
@@ -54,8 +54,8 @@ func (ClassSerializerRegEmitter) IsNoopType(_ *reflection.RunType, _ *EmitContex
 }
 
 // Finalize — the body is always the single return statement; never a noop.
-func (ClassSerializerRegEmitter) Finalize(codenode.Value) (string, bool) {
-	return "", false
+func (ClassSerializerRegEmitter) Finalize(codenode.Value) (*codenode.Node, bool) {
+	return nil, false
 }
 
 // ReturnName — unused (the body always returns explicitly).

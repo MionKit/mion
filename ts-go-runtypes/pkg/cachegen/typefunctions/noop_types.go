@@ -918,9 +918,6 @@ func NoopPredicateAgreement(emitter Emitter, rt *reflection.RunType, refTable ma
 	groundTruthWalker.FixedTuples = fixedTuples
 	groundTruthWalker.disableNoopElision = true
 	groundTruthWalker.inlineCtx.InlineAllInternal = true
-	_, groundTruth, isUnsupported := groundTruthWalker.Compile()
-	if isUnsupported {
-		groundTruth = false
-	}
-	return verdict, groundTruth, true
+	compiled := groundTruthWalker.Compile()
+	return verdict, compiled.isNoop && !compiled.isUnsupported, true
 }

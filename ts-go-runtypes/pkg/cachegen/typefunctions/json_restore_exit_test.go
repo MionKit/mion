@@ -33,12 +33,12 @@ func TestCompactFromJson_MemberRootsReachRestoreExitsPrinted(t *testing.T) {
 		walker.InnerPrefix = "cjr_"
 		walker.RefTable = refTable
 		walker.FixedTuples = true
-		decl, _, unsupported := walker.Compile()
-		if unsupported {
-			t.Fatalf("%s: unsupported (%s)", c.rootID, decl)
+		compiled := compileText(walker)
+		if compiled.unsupported {
+			t.Fatalf("%s: unsupported", c.rootID)
 		}
-		if !strings.Contains(decl, c.want) {
-			t.Errorf("%s: want %q in\n%s", c.rootID, c.want, decl)
+		if !strings.Contains(compiled.inner, c.want) {
+			t.Errorf("%s: want %q in\n%s", c.rootID, c.want, compiled.inner)
 		}
 	}
 }

@@ -29,9 +29,9 @@ func (ValidationErrorsEmitter) Args() []ArgSpec {
 
 // EmitCircularGuard renders the inline cycle guard: a detected cycle records a `{expected:'circular'}` entry at the current
 // path (prefixed by the incoming `pth`) and returns early, since descending would recurse forever on the cyclic value.
-func (ValidationErrorsEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
-	return "const cyR=" + fcpAlias + "(v," + skeletonConst + ");" +
-		"if(cyR){er.push({path:pth.length?pth.concat(cyR):cyR,expected:'circular'});return er;}"
+func (ValidationErrorsEmitter) EmitCircularGuard(findCycle, skeleton *codenode.Node) *codenode.Node {
+	return findCycleGuard("const cyR=", findCycle, skeleton,
+		";if(cyR){er.push({path:pth.length?pth.concat(cyR):cyR,expected:'circular'});return er;}")
 }
 
 // Supports — the shared validate / validationErrors kind set (validationSupports in validate.go).
@@ -78,10 +78,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			if ctx.ResolveRef(patternProp.Value) == nil {
 				panic("validationErrors: unresolvable patternProperties value child")
 			}
-			reVar := ctx.NextLocalVar("reKey")
-			if !ctx.HasContextItem(reVar) {
-				ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+jsquote.Double(patternProp.Source)+")")
-			}
+			keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
 			kVar := ctx.NextLocalVar("pk")
 			ctx.SetChildAccessor(ctx.Vλl + "[" + kVar + "]")
 			childRT := ctx.CompileChild(patternProp.Value, CodeS)
@@ -93,9 +90,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			markVar := ctx.NextLocalVar("em")
 			errArg := ctx.ArgName("εrr")
 			var check codeBuilder
-			check.text("let ", okVar, " = true;for (const ", kVar, " in ", ctx.Vλl, ") {",
-				"if (!", reVar, ".test(", kVar, ")) continue;",
-				"const ", markVar, " = ", errArg, ".length;{")
+			check.text("let ", okVar, " = true;for (const ", kVar, " in ", ctx.Vλl, ") {if (!")
+			check.node(keyRegex)
+			check.text(".test(", kVar, ")) continue;const ", markVar, " = ", errArg, ".length;{")
 			check.code(childRT)
 			check.text("}if (", errArg, ".length > ", markVar, ") {", errArg, ".length = ", markVar, ";", okVar, " = false;}}",
 				"if (!", okVar, ") ", formats.FormatErrCall("pth", errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source)))
@@ -235,54 +232,33 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 	switch rt.Kind {
 
 	case reflection.KindString:
-		return RTCode{
-			Node: textNode("if (typeof " + v + " !== 'string') " + callRTErr(ctx, "string", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (typeof "+v+" !== 'string') ", "string", "", "")
 
 	case reflection.KindNumber:
 		// Default Number.isFinite rejects NaN / Infinity / -Infinity along with non-numbers; the numberMode ValidateOption swaps in
 		// the looser typeof / notNaN base check, kept in lockstep with the validate emitter via numberBaseCheck.
-		return RTCode{
-			Node: textNode("if (!(" + numberBaseCheck(ctx.NumberMode(), v) + ")) " + callRTErr(ctx, "number", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (!("+numberBaseCheck(ctx.NumberMode(), v)+")) ", "number", "", "")
 
 	case reflection.KindBoolean:
-		return RTCode{
-			Node: textNode("if (typeof " + v + " !== 'boolean') " + callRTErr(ctx, "boolean", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (typeof "+v+" !== 'boolean') ", "boolean", "", "")
 
 	case reflection.KindBigInt:
-		return RTCode{
-			Node: textNode("if (typeof " + v + " !== 'bigint') " + callRTErr(ctx, "bigint", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (typeof "+v+" !== 'bigint') ", "bigint", "", "")
 
 	case reflection.KindSymbol:
 		// Unsupported — symbol identity does not round-trip.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindNull:
-		return RTCode{
-			Node: textNode("if (" + v + " !== null) " + callRTErr(ctx, "null", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if ("+v+" !== null) ", "null", "", "")
 
 	case reflection.KindUndefined:
 		// `typeof` so a `var v` reference that has not been assigned yet still passes.
-		return RTCode{
-			Node: textNode("if (typeof " + v + " !== 'undefined') " + callRTErr(ctx, "undefined", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (typeof "+v+" !== 'undefined') ", "undefined", "", "")
 
 	case reflection.KindVoid:
 		// void accepts only undefined; null is rejected (matches validate).
-		return RTCode{
-			Node: textNode("if (" + v + " !== undefined) " + callRTErr(ctx, "void", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if ("+v+" !== undefined) ", "void", "", "")
 
 	case reflection.KindAny, reflection.KindUnknown:
 		// The reference returns a noop here: Finalize collapses the empty body to `return er` and flags the factory as a noop, so
@@ -294,17 +270,11 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 
 	case reflection.KindNever:
 		// Every value is an error against `never`: no type check, just record unconditionally.
-		return RTCode{
-			Node: textNode(callRTErr(ctx, "never", "") + ";"),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "", "never", "", ";")
 
 	case reflection.KindObject:
 		// Strict TS `object` type: non-null and not a primitive. Same gate as validate.
-		return RTCode{
-			Node: textNode("if (!(typeof " + v + " === 'object' && " + v + " !== null)) " + callRTErr(ctx, "objectLiteral", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (!(typeof "+v+" === 'object' && "+v+" !== null)) ", "objectLiteral", "", "")
 
 	case reflection.KindRegexp:
 		// Refused like validate: DataOnly strips RegExp.
@@ -315,10 +285,7 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 
 	case reflection.KindEnum:
 		if len(rt.Values) == 0 {
-			return RTCode{
-				Node: textNode(callRTErr(ctx, "enum", "") + ";"),
-				Type: CodeS,
-			}
+			return rtErrStatement(ctx, "", "enum", "", ";")
 		}
 		parts := make([]string, 0, len(rt.Values))
 		for _, item := range rt.Values {
@@ -328,28 +295,19 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 			}
 			parts = append(parts, v+" === "+lit)
 		}
-		return RTCode{
-			Node: textNode("if (!(" + strings.Join(parts, " || ") + ")) " + callRTErr(ctx, "enum", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (!("+strings.Join(parts, " || ")+")) ", "enum", "", "")
 
 	case reflection.KindClass:
 		if rt.SubKind == reflection.SubKindDate {
 			// Date instance AND a valid date (rejects `new Date('not a date')`).
-			return RTCode{
-				Node: textNode("if (!(" + v + " instanceof Date) || isNaN(" + ctx.depValExpr(v) + ".getTime())) " + callRTErr(ctx, "date", "")),
-				Type: CodeS,
-			}
+			return rtErrStatement(ctx, "if (!("+v+" instanceof Date) || isNaN("+ctx.depValExpr(v)+".getTime())) ", "date", "", "")
 		}
 		if rt.SubKind == reflection.SubKindUrl {
-			return RTCode{Node: textNode("if (!(" + v + " instanceof URL)) " + callRTErr(ctx, "URL", "")), Type: CodeS}
+			return rtErrStatement(ctx, "if (!("+v+" instanceof URL)) ", "URL", "", "")
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 			// Temporal types have no invalid state, so instanceof suffices; the expected-name carries the qualified type.
-			return RTCode{
-				Node: textNode("if (!(" + v + " instanceof " + info.Builtin + ")) " + callRTErr(ctx, info.Builtin, "")),
-				Type: CodeS,
-			}
+			return rtErrStatement(ctx, "if (!("+v+" instanceof "+info.Builtin+")) ", info.Builtin, "", "")
 		}
 		if rt.SubKind == reflection.SubKindNone {
 			// Non-Date user classes share the KindObjectLiteral emit (class extends interface in the reference).
@@ -414,15 +372,10 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 			return RTCode{Type: CodeNS}
 		}
 		// A child with no body (a KindAny element) reduces to the bare array guard.
-		if childRT.IsEmpty() {
-			return RTCode{Node: textNode("if (!Array.isArray(" + v + ")) " + callRTErr(ctx, "array", "")), Type: CodeS}
+		if !childRT.IsEmpty() {
+			childRT = wrapped("for (let "+iVar+" = 0; "+iVar+" < "+v+".length; "+iVar+"++) {", childRT, "}", CodeS)
 		}
-		var body codeBuilder
-		body.text("if (!Array.isArray(", v, ")) {", callRTErr(ctx, "array", ""), "} else {")
-		body.text("for (let ", iVar, " = 0; ", iVar, " < ", v, ".length; ", iVar, "++) {")
-		body.code(childRT)
-		body.text("}}")
-		return body.done(CodeS)
+		return errElse(ctx, "!Array.isArray("+v+")", "array", childRT)
 
 	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer, reflection.KindRef:
@@ -434,7 +387,7 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 // EmitDependencyCall returns the call into a pre-rendered child validationErrors entry, wrapped in a
 // `pth.push(...) , <call> , pth.pop()…` envelope so the child's errors carry the right access-path prefix.
 // An override child gets its own copy of the path instead: user code may keep the array, and the live one is reused.
-func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	if ctx.walker.OverrideOpKey != "" && rt.Overrides[ctx.walker.OverrideOpKey] != "" {
 		pthArg := ctx.ArgName("pλth")
 		ownPath := pthArg + ".slice()"
@@ -447,28 +400,51 @@ func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childI
 }
 
 // Finalize marks an empty body as the noop `return er`; otherwise the walker has already appended `return er`.
-func (ValidationErrorsEmitter) Finalize(root codenode.Value) (string, bool) {
+func (ValidationErrorsEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	if root == codenode.ValueEmpty {
-		return "return er", true
+		return textNode("return er"), true
 	}
-	return "", false
+	return nil, false
 }
 
-// callRTErr builds the newRunTypeErr call that appends one RTValidationError entry to the `er` array.
+// callRTErr is the call that appends one error, with nothing around it.
+func callRTErr(ctx *EmitContext, expected string, extra string) *codenode.Node {
+	return rtErrStatement(ctx, "", expected, extra, "").Node
+}
+
+// checkOrErr is `if (!(check)) <error>`.
+func checkOrErr(ctx *EmitContext, check RTCode, expected string) RTCode {
+	var statement codeBuilder
+	statement.text("if (!(")
+	statement.code(check)
+	statement.text(")) ")
+	statement.node(callRTErr(ctx, expected, ""))
+	return statement.done(CodeS)
+}
+
+// errElse is `if (failed) {<error>} else {body}`, or `if (failed) <error>` for no body.
+func errElse(ctx *EmitContext, failed, expected string, body RTCode) RTCode {
+	if body.IsEmpty() {
+		return rtErrStatement(ctx, "if ("+failed+") ", expected, "", "")
+	}
+	var statement codeBuilder
+	statement.text("if (", failed, ") {")
+	statement.node(callRTErr(ctx, expected, ""))
+	statement.text("} else {")
+	statement.code(body)
+	statement.text("}")
+	return statement.done(CodeS)
+}
+
+// rtErrStatement glues before and after around the newRunTypeErr call that appends one RTValidationError entry to the `er` array.
 // Args: pth (runtime path), er (accumulator), expected (kindname literal), and the static access path when non-empty.
 // `extra` adds a trailing segment to the static path, for "unknown key" / "map key" markers that are not part of the runtime path.
-func callRTErr(ctx *EmitContext, expected string, extra string) string {
-	// UsePureFn records the dep, hoists the deduped `const nRT = utl.getPureFn('<id>')` prologue line and returns the alias.
-	// The id literal is fully spelled out because the body is also evaluated through `new Function('utl', code)`, where
-	// module-level consts are not in scope.
-	key := ctx.UsePureFn(purefnids.NewRunTypeErr)
-	pthArg := ctx.ArgName("pλth")
-	errArg := ctx.ArgName("εrr")
-	args := []string{pthArg, errArg, quoteJS(expected)}
+func rtErrStatement(ctx *EmitContext, before, expected, extra, after string) RTCode {
+	args := []string{ctx.ArgName("pλth"), ctx.ArgName("εrr"), quoteJS(expected)}
 	if path := ctx.AccessPathLiteral(extra); path != "" {
 		args = append(args, path)
 	}
-	return key + "(" + strings.Join(args, ",") + ")"
+	return around(before, ctx.UsePureFn(purefnids.NewRunTypeErr), "("+strings.Join(args, ",")+")"+after, CodeS)
 }
 
 // emitLiteralValidationErrors wraps emitLiteral's boolean expression in `if (!(<expr>)) <error>`.
@@ -480,7 +456,7 @@ func emitLiteralValidationErrors(rt *reflection.RunType, ctx *EmitContext) RTCod
 	if validateExpr.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
-	return wrapped("if (!(", validateExpr, ")) "+callRTErr(ctx, "literal", ""), CodeS)
+	return checkOrErr(ctx, validateExpr, "literal")
 }
 
 // emitObjectValidationErrors records one error when the object guard fails, else each child's own error statements.
@@ -562,18 +538,16 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 
 	// Runs AFTER the property errors, inside the `else` where `v` is a non-null object, so entries interleave per node.
 	// emitsUnknownKeyCheck decides, the same call emitObjectValidate makes.
-	unknownKeyPrologue, unknownKeyErrors := "", ""
+	unknownKeyPrologue := ""
+	var unknownKeyErrors *codenode.Node
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
 		// No array skip: an array with every declared prop passes the property checks and the validator rejects its indices,
 		// so skipping it here would leave a rejected value with no errors.
 		unknownKeyPrologue, unknownKeyErrors = emitParentUnknownKeyErrors(rt, ctx, expected)
 	}
-	body := joinStatementCodes(RTCode{Node: textNode(unknownKeyPrologue)}, childrenCode, RTCode{Node: textNode(unknownKeyErrors)})
+	body := joinStatementCodes(RTCode{Node: textNode(unknownKeyPrologue)}, childrenCode, RTCode{Node: unknownKeyErrors})
 
-	if body.IsEmpty() {
-		return RTCode{Node: textNode("if (!(" + objectCheck + ")) " + callRTErr(ctx, expected, "")), Type: CodeS}
-	}
-	return wrapped("if (!("+objectCheck+")) {"+callRTErr(ctx, expected, "")+"} else {", body, "}", CodeS)
+	return errElse(ctx, "!("+objectCheck+")", expected, body)
 }
 
 // emitPropertyValidationErrors handles KindProperty / KindPropertySignature, setting the accessor and the property name as
@@ -611,8 +585,7 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v st
 		if resolved.Kind == reflection.KindAny {
 			expected = "any"
 		}
-		return RTCode{Node: textNode("if (!(" + namedPropertyInTest(rt.Name, v) + ")) " + callRTErr(ctx, expected, quoteJS(rt.Name)) + ";"),
-			Type: CodeS}
+		return rtErrStatement(ctx, "if (!("+namedPropertyInTest(rt.Name, v)+")) ", expected, quoteJS(rt.Name), ";")
 	}
 	if rt.Optional {
 		return wrapped("if ("+propertyPresenceTest(rt, v, accessor)+") {", childRT, "}", CodeS)
@@ -642,7 +615,7 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 		return RTCode{Type: CodeS}
 	}
 	type errorArm struct {
-		guard string
+		guard *codenode.Node
 		code  RTCode
 	}
 	keyVar := ctx.NextLocalVar("k")
@@ -659,7 +632,7 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 		}
 		arms = append(arms, errorArm{guard: guard, code: childRT})
 	}
-	if len(arms) == 1 && arms[0].guard == "" && arms[0].code.IsEmpty() {
+	if len(arms) == 1 && arms[0].guard == nil && arms[0].code.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
 	if parent != nil {
@@ -668,26 +641,29 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 	}
 	var body codeBuilder
 	body.text("for (const " + keyVar + " in " + v + ") {")
-	body.text("if (" + unsafeKeyCheck(keyVar) + ") { " + callRTErr(ctx, "safe property name", keyVar) + "; continue; } ")
-	if skip := siblingNamedSkipCode(ordered[0], ctx, keyVar); skip != "" {
-		body.text(skip + " ")
+	body.code(rtErrStatement(ctx, "if ("+unsafeKeyCheck(keyVar)+") { ", "safe property name", keyVar, "; continue; } "))
+	if skip := siblingNamedSkipCode(ordered[0], ctx, keyVar); skip != nil {
+		body.node(skip)
+		body.text(" ")
 	}
-	if skip := siblingPatternSkipCode(ordered[0], ctx, keyVar); skip != "" {
-		body.text(skip + " ")
+	if skip := siblingPatternSkipCode(ordered[0], ctx, keyVar); skip != nil {
+		body.node(skip)
+		body.text(" ")
 	}
-	if len(arms) == 1 && arms[0].guard == "" {
+	if len(arms) == 1 && arms[0].guard == nil {
 		body.text("{")
 		body.code(arms[0].code)
 		body.text("}")
 	} else {
 		hasCatchAll := false
 		for i, arm := range arms {
-			if arm.guard != "" {
-				if i == 0 {
-					body.text("if (" + arm.guard + ") {")
-				} else {
-					body.text(" else if (" + arm.guard + ") {")
+			if arm.guard != nil {
+				if i > 0 {
+					body.text(" else ")
 				}
+				body.text("if (")
+				body.node(arm.guard)
+				body.text(") {")
 				body.code(arm.code)
 				body.text("}")
 				continue
@@ -705,7 +681,7 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 			break
 		}
 		if !hasCatchAll {
-			body.text(" else " + callRTErr(ctx, "never", keyVar) + ";")
+			body.code(rtErrStatement(ctx, " else ", "never", keyVar, ";"))
 		}
 	}
 	body.text("}")
@@ -733,10 +709,7 @@ func rtTypeNameForKind(kind reflection.ReflectionKind) string {
 // emit loops the elements with the loop counter as the path.
 func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
-		return RTCode{
-			Node: textNode("if (!(Array.isArray(" + v + ") && " + v + ".length === 0)) " + callRTErr(ctx, "tuple", "")),
-			Type: CodeS,
-		}
+		return rtErrStatement(ctx, "if (!(Array.isArray("+v+") && "+v+".length === 0)) ", "tuple", "", "")
 	}
 	var bodyParts []RTCode
 	for _, child := range rt.Children {
@@ -752,10 +725,7 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 	if lengthFails := wireTupleOf(rt, ctx).LengthFails(v); lengthFails != "" {
 		lengthCheck = " || " + lengthFails
 	}
-	if body.IsEmpty() {
-		return RTCode{Node: textNode("if (!Array.isArray(" + v + ")" + lengthCheck + ") " + callRTErr(ctx, "tuple", "")), Type: CodeS}
-	}
-	return wrapped("if (!Array.isArray("+v+")"+lengthCheck+") {"+callRTErr(ctx, "tuple", "")+"} else {", body, "}", CodeS)
+	return errElse(ctx, "!Array.isArray("+v+")"+lengthCheck, "tuple", body)
 }
 
 // emitMapValidationErrors records one 'map' error on a mismatch, else walks `v.entries()` checking each key and value.
@@ -801,7 +771,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 		inner.code(fullStopCode(valRT))
 	}
 	inner.text(idxVar, "++;}")
-	return wrapped("if (!("+v+" instanceof Map)) {"+callRTErr(ctx, "map", "")+"} else {", inner.done(CodeS), "}", CodeS)
+	return errElse(ctx, "!("+v+" instanceof Map)", "map", inner.done(CodeS))
 }
 
 // emitTemplateLiteralValidationErrors wraps emitTemplateLiteralValidate's boolean expression in an error push.
@@ -810,7 +780,7 @@ func emitTemplateLiteralValidationErrors(rt *reflection.RunType, ctx *EmitContex
 	if validateExpr.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
-	return wrapped("if (!(", validateExpr, ")) "+callRTErr(ctx, "templateLiteral", ""), CodeS)
+	return checkOrErr(ctx, validateExpr, "templateLiteral")
 }
 
 // emitUnionValidationErrors delegates to the union's boolean validator: a union failure is ONE error, never a per-arm breakdown.
@@ -834,8 +804,12 @@ func emitUnionValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 		checkOp = "validateUnionKeys"
 	}
 	validateHash := ctx.CrossFamilyVariantHash(checkOp) + "_" + rt.ID
-	ctx.registerRTLookup(validateHash)
-	return RTCode{Node: textNode("if (!" + validateHash + ".fn(" + v + ")) " + callRTErr(ctx, "union", "")), Type: CodeS}
+	var check codeBuilder
+	check.text("if (!")
+	check.node(ctx.registerRTLookup(validateHash))
+	check.text(".fn(", v, ")) ")
+	check.node(callRTErr(ctx, "union", ""))
+	return check.done(CodeS)
 }
 
 // emitSetValidationErrors mirrors the Map emit with a single item type and `.values()` iteration.
@@ -860,7 +834,7 @@ func emitSetValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 		inner.code(fullStopCode(itemRT))
 	}
 	inner.text(idxVar, "++;}")
-	return wrapped("if (!("+v+" instanceof Set)) {"+callRTErr(ctx, "set", "")+"} else {", inner.done(CodeS), "}", CodeS)
+	return errElse(ctx, "!("+v+" instanceof Set)", "set", inner.done(CodeS))
 }
 
 // emitTupleMemberValidationErrors sets the element accessor (`v[i]`) and the position as the path literal before recursing.
@@ -875,7 +849,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 		idxLit := parentTuple(ctx).Index(rt, v)
 		accessor := v + "[" + idxLit + "]"
 		// The extra path literal threads the index through the access path.
-		return RTCode{Node: textNode("if (" + accessor + " !== undefined) " + callRTErr(ctx, "undefined", idxLit)), Type: CodeS}
+		return rtErrStatement(ctx, "if ("+accessor+" !== undefined) ", "undefined", idxLit, "")
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")

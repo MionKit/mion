@@ -51,12 +51,12 @@ func (RemoveUnknownKeysEmitter) ReturnName() string {
 
 // EmitDependencyCall is an expression, never a mutation statement: the child factory RETURNS the cloned
 // value and the parent composes it into an expression slot, mirroring PrepareForJsonCloneEmitter.
-func (RemoveUnknownKeysEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (RemoveUnknownKeysEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Vλl, "")
 }
 
 // Finalize's isNoop lets the JS-side noop fastpath short-circuit dispatch.
-func (RemoveUnknownKeysEmitter) Finalize(root codenode.Value) (string, bool) {
+func (RemoveUnknownKeysEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 
@@ -419,7 +419,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	if len(arms) > 0 {
 		builder.text(indexWalkOpen(v, keyVar, skipNames))
 		for _, arm := range arms {
-			if arm.keyGuard != "" {
+			if arm.keyGuard != nil {
 				writeGuardedArmCode(&builder, arm)
 				continue
 			}
@@ -579,11 +579,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}
-		guard := atomicStructuralGuard(m.Resolved, ctx, v)
-		if guard == "" {
-			return RTCode{Type: CodeNS}
-		}
-		clauses = append(clauses, wrapped("if ("+guard+") return ", member, ";", CodeS))
+		clauses = append(clauses, ifCode(atomicStructuralGuard(m.Resolved, ctx, v), "return ", member, ";"))
 	}
 	if len(clauses) == 0 {
 		return RTCode{Type: CodeS}

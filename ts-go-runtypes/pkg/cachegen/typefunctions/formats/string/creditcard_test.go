@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -26,9 +27,9 @@ func newCardStubCtx() *cardStubCtx {
 
 func (c *cardStubCtx) AddPureFnDependency(_ string) {}
 
-func (c *cardStubCtx) UsePureFn(id string) string {
+func (c *cardStubCtx) UsePureFn(id string) *codenode.Node {
 	c.pureFns = append(c.pureFns, id)
-	return pureFnNameOf(id)
+	return codenode.Text(pureFnNameOf(id))
 }
 
 // pureFnNameOf stands in for the alias the real emit context binds a pure fn to
@@ -41,12 +42,11 @@ func pureFnNameOf(id string) string {
 	return id
 }
 
-func (c *cardStubCtx) HasContextItem(key string) bool {
-	_, ok := c.items[key]
-	return ok
+func (c *cardStubCtx) HoistConst(prefix string, value *codenode.Node) *codenode.Node {
+	name := c.NextLocalVar(prefix)
+	c.items[name] = "const " + name + " = " + value.Src()
+	return codenode.Text(name)
 }
-
-func (c *cardStubCtx) SetContextItem(key, value string) { c.items[key] = value }
 
 func (c *cardStubCtx) EmitDiagnostic(_ string, _ ...string) {}
 func (c *cardStubCtx) JSEngine() jsengine.Engine            { return nil }
@@ -71,7 +71,7 @@ func cardAnnotation(params map[string]any) *reflection.FormatAnnotation {
 // per-network prefix table to a call site that has no use for it.
 func TestCreditCard_NoNetworksSkipsTheNetworkTable(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(map[string]any{}), "v", ctx)
+	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(map[string]any{}), "v", ctx).Src()
 
 	// isCreditCard returns the failure MODE, so "valid" is the empty string.
 	if got != "isCreditCard(v,{})===''" {
@@ -87,7 +87,7 @@ func TestCreditCard_NoNetworksSkipsTheNetworkTable(t *testing.T) {
 func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"networks": []any{"visa", "mastercard"}}
-	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), "v", ctx)
+	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), "v", ctx).Src()
 
 	for _, want := range []string{"isCreditCard(v,", "matchesCardNetwork(v,", `"visa"`, `"mastercard"`, " && "} {
 		if !strings.Contains(got, want) {
@@ -105,7 +105,7 @@ func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"separators": " -", "mockSamples": []any{"4111111111111111"}}
-	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), "v", ctx)
+	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), "v", ctx).Src()
 
 	if strings.Contains(got, "mockSamples") || strings.Contains(got, "4111111111111111") {
 		t.Errorf("emitted check must not carry mockSamples; got %q", got)
@@ -121,7 +121,7 @@ func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
 func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := creditCardEmitter{}.EmitValidationErrorsCheck(
-		cardAnnotation(map[string]any{"networks": []any{"amex"}}), "v", "pth", "er", ctx)
+		cardAnnotation(map[string]any{"networks": []any{"amex"}}), "v", "pth", "er", ctx).Src()
 	for _, want := range []string{`'creditCard'`, `["amex"]`, `errorType:"network"`, "else if (!matchesCardNetwork"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("errors lane missing %q; got %q", want, got)
@@ -130,7 +130,7 @@ func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 
 	// The mode is computed ONCE into a local and used as both `val` and `type`.
 	anyCtx := newCardStubCtx()
-	anyGot := creditCardEmitter{}.EmitValidationErrorsCheck(cardAnnotation(map[string]any{}), "v", "pth", "er", anyCtx)
+	anyGot := creditCardEmitter{}.EmitValidationErrorsCheck(cardAnnotation(map[string]any{}), "v", "pth", "er", anyCtx).Src()
 	for _, want := range []string{"const ccMode0=isCreditCard(", "val:ccMode0", "errorType:ccMode0"} {
 		if !strings.Contains(anyGot, want) {
 			t.Errorf("errors lane missing %q; got %q", want, anyGot)

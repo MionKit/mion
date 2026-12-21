@@ -28,14 +28,14 @@ func (RestoreFromJsonCloneEmitter) IsRTInlined(ctx *InlineContext) bool {
 }
 
 // EmitDependencyCall captures the child's return into the accessor so a rebuilt object propagates.
-func (RestoreFromJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (RestoreFromJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	if ctx.TypedInput() {
 		return ctx.emitDepCall(childID, ctx.Vλl, "")
 	}
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
-func (RestoreFromJsonCloneEmitter) Finalize(root codenode.Value) (string, bool) {
+func (RestoreFromJsonCloneEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 
@@ -210,7 +210,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 			optWrites.writeRead(read, propertyAccessor(rVar, slot.name, slot.isSafeName)+" = ", slot.childRef, ";}", ctx)
 			continue
 		}
-		reqPrologue.nodes.Node(read.prologue)
+		reqPrologue.node(read.prologue)
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, read.value, ctx), "", CodeE))
 	}
 
@@ -287,8 +287,8 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		body.text("let " + okVar + " = true;const " + mapVar + " = new Map();" +
 			"for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
 			"if (!Array.isArray(" + v + "[" + indexVar + "]) || " + v + "[" + indexVar + "].length !== 2) {" + okVar + " = false; break;}")
-		body.nodes.Node(keyRead.prologue)
-		body.nodes.Node(valRead.prologue)
+		body.node(keyRead.prologue)
+		body.node(valRead.prologue)
 		body.text(mapVar + ".set(")
 		body.code(keyRead.value)
 		body.text(",")
@@ -370,7 +370,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		if tuple.RestIndex >= 0 {
 			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(tuple.RestIndex) + "])"
 		}
-		body.text("if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
+		body.throwTupleWireError(refused, ctx)
 	}
 	body.text("const " + outVar + " = [];")
 	for _, plan := range plans {
@@ -448,8 +448,8 @@ func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection
 }
 
 // declaredNameSkipCode is the prologue a rebuild loop opens with so an index arm never touches a declared key.
-// It takes the names (collectSiblingNamedKeys: the kept AND dropped set, per G6) rather than reading the sibling-keys
-// context item, which only publishSiblingNamedKeysForIndexSig callers publish, so any loop can build its chain here.
+// It takes the names (collectSiblingNamedKeys: the kept AND dropped set, per G6) rather than the hoisted sibling set,
+// which only publishSiblingNamedKeysForIndexSig callers publish, so any loop can build its chain here.
 func declaredNameSkipCode(names []string, keyVar string) string {
 	if len(names) == 0 {
 		return ""
@@ -477,13 +477,14 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 		if !ok {
 			return RTCode{}, false
 		}
-		if keyGuard == "" {
+		if keyGuard == nil {
 			// A catch-all string signature admits every key, so nothing after its arm can run.
 			body.writeRead(read, rVar+"["+keyVar+"] = ", nil, "; continue;", ctx)
 			fallback = ""
 			break
 		}
-		body.text("if (" + keyGuard + ") {")
+		body.ifNode(keyGuard)
+		body.text("{")
 		body.writeRead(read, rVar+"["+keyVar+"] = ", nil, "; continue;}", ctx)
 	}
 	body.text(fallback + "}")

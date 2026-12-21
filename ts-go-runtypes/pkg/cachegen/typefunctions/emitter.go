@@ -51,19 +51,19 @@ type Emitter interface {
 
 	// EmitDependencyCall returns the JS expression that invokes a pre-rendered
 	// child RT entry, used when the dispatch site finds a child non-inline-cheap
-	// past depth 1. The emitter also registers a `const <hash> = utl.getRT('<hash>')`
-	// context item so the inner factory's closure resolves the child.
+	// past depth 1. The emitter also hoists `const <hash> = utl.getRT('<hash>')`
+	// so the inner factory's closure resolves the child.
 	//
 	// A self-recursive call (childID == own hash) emits `<hash>(args)`, a
 	// cross-function one `<hash>.fn(args)`.
-	EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string
+	EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node
 
 	// Finalize answers isNoop from the root's value (ValueEmpty: no body), plus the body a noop factory gets instead.
 	//
 	//   validate: empty / constant true / `return true` → ("return true", true)
 	//   validationErrors: empty → ("return er", true)
 	//   prepareForJson et al: empty / `return v` → ("return v", true)
-	Finalize(root codenode.Value) (noopBody string, isNoop bool)
+	Finalize(root codenode.Value) (noopBody *codenode.Node, isNoop bool)
 
 	// IsNoopType: is rt's entry the family identity? Decided on the type graph, never the emitted text (noop_types.go).
 	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
@@ -80,7 +80,7 @@ type Emitter interface {
 
 	// EmitCircularGuard is the guard an armed `rejectCircularRefs` entry runs first.
 	// JSON composites inline theirs (json_composite.go).
-	EmitCircularGuard(fcpAlias, skeletonConst string) string
+	EmitCircularGuard(findCycle, skeleton *codenode.Node) *codenode.Node
 
 	// FamilyOptions is what the family's walk reads to pick a variant of its output; the walker copies it once.
 	FamilyOptions() FamilyOptions
@@ -92,11 +92,11 @@ type Emitter interface {
 }
 
 // returnsInputNoop is Finalize for the families whose noop returns their input.
-func returnsInputNoop(root codenode.Value) (string, bool) {
+func returnsInputNoop(root codenode.Value) (*codenode.Node, bool) {
 	if root == codenode.ValueEmpty || root == codenode.ValueReturnsInput {
-		return "return v", true
+		return codenode.Return(codenode.Identity("v"), "v"), true
 	}
-	return "", false
+	return nil, false
 }
 
 // EmitContext keeps emitters off the Walker, so the interface stays stable and emitters out of traversal state.
@@ -116,19 +116,13 @@ type EmitContext struct {
 func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter, target string) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
-	if nodeChecks, ok := emitter.(formats.NodeChecks); ok {
-		return nodeChecks.EmitValidateCheckNode(rt.FormatAnnotation, target, ctx)
-	}
-	return textNode(emitter.EmitValidateCheck(rt.FormatAnnotation, target, ctx))
+	return emitter.EmitValidateCheck(rt.FormatAnnotation, target, ctx)
 }
 
 func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, pathExpr, errorsArr string) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
-	if nodeChecks, ok := emitter.(formats.NodeChecks); ok {
-		return nodeChecks.EmitValidationErrorsCheckNode(rt.FormatAnnotation, ctx.formatValExpr(rt), pathExpr, errorsArr, ctx)
-	}
-	return textNode(emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), pathExpr, errorsArr, ctx))
+	return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), pathExpr, errorsArr, ctx)
 }
 
 // CompileChild recurses into rt as a child of the current frame, for collection emitters (object literal,
@@ -288,37 +282,23 @@ func (ctx *EmitContext) AccessPathLength(extra string) int {
 	return n
 }
 
-// SetContextItem registers a closure-prologue `const xyz = …;` declaration. WrapClosure emits these before
-// the inner function, so they evaluate once per factory call rather than on every validator invocation.
-func (ctx *EmitContext) SetContextItem(key, value string) {
-	ctx.walker.ContextItems.set(key, value)
-}
-
-func (ctx *EmitContext) HasContextItem(key string) bool {
-	return ctx.walker.ContextItems.has(key)
-}
-
-func (ctx *EmitContext) GetContextItem(key string) (string, bool) {
-	return ctx.walker.ContextItems.get(key)
-}
-
-// registerRTLookup ensures the closure-prologue `const <childID> = utl.getRT('<childID>')` exists, so the
-// inner factory resolves the child RT via the rtUtils singleton. Idempotent via the ordered context set.
-func (ctx *EmitContext) registerRTLookup(childID string) {
-	if !ctx.HasContextItem(childID) {
+// registerRTLookup hoists `const <childID> = utl.getRT('<childID>')` once, so the
+// inner factory resolves the child RT via the rtUtils singleton, and returns its reference.
+func (ctx *EmitContext) registerRTLookup(childID string) *codenode.Node {
+	lookup := ctx.hoisted(childID)
+	if lookup == nil {
 		lookupType := KeyLookupType(childID)
 		if ctx.wireIsNever(KeyTypeID(childID)) {
 			lookupType = NeverWireLookupType(childID)
 		}
-		ctx.SetContextItem(childID, "const "+childID+" = utl.getRT"+ctx.typeArgs(lookupType)+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!"))
+		lookup = ctx.hoist(childID, textNode("utl.getRT"+ctx.typeArgs(lookupType)+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!")))
 	}
 	// A lookup is cross-family when childID's tag prefix differs from this
 	// walker's own InnerPrefix, as when a serializer body resolves a validator
 	// entry. recordCrossFamilyDep applies that gate, so the same-family lookups
 	// emitDepCall also funnels through here stay in RTDependencies.
-	if ctx.walker != nil {
-		ctx.walker.recordCrossFamilyDep(childID)
-	}
+	ctx.walker.recordCrossFamilyDep(childID)
+	return lookup
 }
 
 // wireIsNever: no value of typeID is ever written (never itself, or non-data, printed nonDataWire); its function always
@@ -343,33 +323,32 @@ func (ctx *EmitContext) typeArgs(fnType string) string {
 // self-recursive call (childID is this fn's own RTFnHash) calls the inner declaration directly; a
 // cross-function one goes through `<childID>.fn(args)` and registers the getRT lookup. A non-empty assignTo
 // wraps the result as `<assignTo> = <call>`, for the mutate-in-place families.
-func (ctx *EmitContext) emitDepCall(childID, argsExpr, assignTo string) string {
-	var call string
-	if ctx.walker != nil && childID == ctx.walker.RTFnHash {
-		call = ctx.walker.FnName + "(" + argsExpr + ")"
-	} else {
-		ctx.registerRTLookup(childID)
-		call = childID + ".fn(" + argsExpr + ")"
-	}
+func (ctx *EmitContext) emitDepCall(childID, argsExpr, assignTo string) *codenode.Node {
 	if assignTo != "" {
-		return assignTo + " = " + call
+		assignTo += " = "
 	}
-	return call
+	return ctx.depCallBetween(assignTo, childID, argsExpr, "")
+}
+
+func (ctx *EmitContext) depCallBetween(before, childID, argsExpr, after string) *codenode.Node {
+	if childID == ctx.walker.RTFnHash {
+		return textNode(before + ctx.walker.FnName + "(" + argsExpr + ")" + after)
+	}
+	return codenode.Wrap(before, ctx.registerRTLookup(childID), ".fn("+argsExpr+")"+after)
 }
 
 // emitPathTrackedDepCall wraps a dep call in `pth.push(...) , <call> , pth.pop()…` while static path segments
 // are pending, so the child's errors get the path prefix. A comma-expression fits an expression or a statement slot.
-func (ctx *EmitContext) emitPathTrackedDepCall(childID string) string {
+func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
 	pthArg := ctx.ArgName("pλth")
-	errArg := ctx.ArgName("εrr")
-	callCode := ctx.emitDepCall(childID, ctx.depValExpr(ctx.Vλl)+","+pthArg+","+errArg, "")
-	pathLit := ctx.AccessPathLiteral("")
+	args := ctx.depValExpr(ctx.Vλl) + "," + pthArg + "," + ctx.ArgName("εrr")
 	pathLen := ctx.AccessPathLength("")
 	if pathLen == 0 {
-		return callCode
+		return ctx.emitDepCall(childID, args, "")
 	}
+	pathLit := ctx.AccessPathLiteral("")
 	pushArgs := pathLit[1 : len(pathLit)-1] // strip `[` … `]` for push(...args)
-	return "(" + pthArg + ".push(" + pushArgs + ")," + callCode + "," + popPath(pthArg, pathLen, ",") + ")"
+	return ctx.depCallBetween("("+pthArg+".push("+pushArgs+"),", childID, args, ","+popPath(pthArg, pathLen, ",")+")")
 }
 
 // popPath unwinds count segments with one pop() each, joined by sep: splice(-N) would allocate the removed items on every call.
@@ -383,8 +362,8 @@ func popPath(pthArg string, count int, sep string) string {
 
 // CreateFnInContext is the EmitContext face of Walker.createFnInContext, for emitters that hand-build
 // statement blocks in expression position. See it for the params/args contract.
-func (ctx *EmitContext) CreateFnInContext(body string, codeType CodeType, params, args []string) string {
-	return ctx.walker.createFnInContext(body, codeType, params, args)
+func (ctx *EmitContext) CreateFnInContext(body RTCode, params, args []string) *codenode.Node {
+	return ctx.walker.createFnInContext(body, params, args)
 }
 
 // CtxFnParams derives a context function's parameter list for a block emitted against accessor: the
@@ -401,19 +380,19 @@ func (ctx *EmitContext) AddPureFnDependency(id string) {
 
 // UsePureFn is the ONE choke point for referencing a package-owned pure fn from an emitted body: it records
 // the dependency (so it rides the entry's SoftDeps / purefn-not-registered check), hoists the deduped
-// `const <alias> = utl.getPureFn('<id>')` prologue line, and returns the alias the body calls. A raw
+// `const <alias> = utl.getPureFn('<id>')` prologue line, and returns the reference the body calls. A raw
 // `utl.getPureFn` string anywhere else is a review smell: a missed dependency becomes a missing import,
 // since delivery is build-owned.
 //
 // `id` comes from the generated purefnids constants, so a built-in that moves or is renamed fails codegen
 // rather than emitting a body that reaches nothing.
-func (ctx *EmitContext) UsePureFn(id string) string {
+func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 	ctx.AddPureFnDependency(id)
 	alias := pureFnAliasFor(id)
-	if !ctx.HasContextItem(alias) {
-		ctx.SetContextItem(alias, "const "+alias+" = "+pureFnFetch(ctx.walker != nil && ctx.walker.Typed, id)+ctx.walker.tsAnn("!"))
+	if fn := ctx.hoisted(alias); fn != nil {
+		return fn
 	}
-	return alias
+	return ctx.hoist(alias, textNode(pureFnFetch(ctx.walker.Typed, id)+ctx.walker.tsAnn("!")))
 }
 
 // pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.

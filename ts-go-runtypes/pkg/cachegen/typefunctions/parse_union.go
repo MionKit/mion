@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -110,7 +111,7 @@ func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayo
 	return body.String(), srcVar, subSlots
 }
 
-func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, targetVar string, assert func(*reflection.RunType, *EmitContext) string) string {
+func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, targetVar string, assert func(*reflection.RunType, *EmitContext) *codenode.Node) *codenode.Node {
 	saved := ctx.Vλl
 	ctx.Vλl = targetVar
 	assertion := assert(resolved, ctx)
@@ -118,17 +119,28 @@ func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, t
 	return assertion
 }
 
-func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string, ctx *EmitContext, srcVar, parsedVar string) string {
+func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string, ctx *EmitContext, srcVar, parsedVar string) *codenode.Node {
 	if !unionMemberTakesKeyAssertion(resolved, ctx) {
-		return ""
+		return nil
 	}
-	assertionSrc := unionMemberKeyAssertionOn(resolved, ctx, srcVar, strictWireKeyAssertion)
-	if className != "" {
-		csVar, decl := classSerializerLookup(ctx, resolved.ID, className)
-		assertionParsed := unionMemberKeyAssertionOn(resolved, ctx, parsedVar, strictObjectKeyAssertion)
-		return decl + ";if (" + csVar + " && " + csVar + ".serialize) {if (!(" + assertionParsed + ")) " + throwInvalidAt("union", srcVar) + "} else {if (!(" + assertionSrc + ")) " + throwInvalidAt("union", srcVar) + "}"
+	throwUnless := func(assertion *codenode.Node) *codenode.Node {
+		return codenode.Wrap("if (!(", assertion, ")) "+throwInvalidAt("union", srcVar))
 	}
-	return "if (!(" + assertionSrc + ")) " + throwInvalidAt("union", srcVar)
+	checkSrc := throwUnless(unionMemberKeyAssertionOn(resolved, ctx, srcVar, strictWireKeyAssertion))
+	if className == "" {
+		return checkSrc
+	}
+	slot, refresh := classSerializerLookup(ctx, resolved.ID, className)
+	var check codeBuilder
+	check.node(refresh)
+	check.text(";")
+	check.whenSerializes(slot)
+	check.text("{")
+	check.node(throwUnless(unionMemberKeyAssertionOn(resolved, ctx, parsedVar, strictObjectKeyAssertion)))
+	check.text("} else {")
+	check.node(checkSrc)
+	check.text("}")
+	return check.done(CodeS).Node
 }
 
 func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
@@ -165,7 +177,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, chec
 			}
 			body.letChild(elVar, inVar, childRT)
 			if checkMemberKeys {
-				body.text(emitParseUnionMemberKeyCheck(member.Resolved, member.ClassName, ctx, inVar, elVar))
+				body.node(emitParseUnionMemberKeyCheck(member.Resolved, member.ClassName, ctx, inVar, elVar))
 			}
 			body.text(v + " = " + elVar + ";")
 		}
@@ -205,7 +217,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 		}
 		body.letChild(elVar, srcVar, childRT)
 		if checkMemberKeys {
-			body.text(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
+			body.node(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
 		}
 		body.text(v + " = " + elVar + ";")
 		return body.done(CodeS), true
@@ -289,7 +301,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 		}
 		body.letChild(elVar, srcVar, childRT)
 		if checkMemberKeys {
-			body.text(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
+			body.node(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
 		}
 		body.text(v + " = " + elVar + ";")
 		if breakLabel != "" {
@@ -341,27 +353,30 @@ func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar string, childRT RTC
 		} else if ctx.ChecksUnionMemberKeys() {
 			probeOp = "parseCloneUnionKeys"
 		}
-		probeHash := ctx.CrossFamilyVariantHash(probeOp) + "_" + resolved.ID
-		ctx.registerRTLookup(probeHash)
+		probe := ctx.registerRTLookup(ctx.CrossFamilyVariantHash(probeOp) + "_" + resolved.ID)
 		// Probe and check member keys before mutating so a failed arm never corrupts srcVar for later arms.
 		if checkMemberKeys {
 			if className != "" {
 				probeVar := ctx.NextLocalVar("pr")
-				block.text("const " + probeVar + " = " + probeHash + "?.fn(" + srcVar + ");")
-				block.text(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, probeVar))
+				block.text("const " + probeVar + " = ")
+				block.node(probe)
+				block.text("?.fn(" + srcVar + ");")
+				block.node(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, probeVar))
 			} else {
-				block.text(probeHash + "?.fn(" + srcVar + ");")
-				block.text(emitParseUnionMemberKeyCheck(resolved, "", ctx, srcVar, srcVar))
+				block.node(probe)
+				block.text("?.fn(" + srcVar + ");")
+				block.node(emitParseUnionMemberKeyCheck(resolved, "", ctx, srcVar, srcVar))
 			}
 			preCheckedMemberKeys = true
 		} else {
-			block.text(probeHash + "?.fn(" + srcVar + ");")
+			block.node(probe)
+			block.text("?.fn(" + srcVar + ");")
 		}
 	}
 	// `any`: a member that rebuilds its value (a Date from its string) reassigns a local the guard narrowed.
 	block.letChild(elVar+ctx.walker.tsAnn(": any"), srcVar, childRT)
 	if checkMemberKeys && !preCheckedMemberKeys {
-		block.text(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, elVar))
+		block.node(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, elVar))
 	}
 	block.text(v + " = " + elVar + "; break " + label + ";} catch (" + errVar + ") {if (!utl.isInvalid(" + errVar + ")) throw " + errVar + ";}")
 	return block.done(CodeS)
@@ -445,18 +460,18 @@ func hasParsePostConstraints(rt *reflection.RunType) bool {
 }
 
 // Full guard for JSON-identity atomics that need no try/catch or clone.
-func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
+func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (*codenode.Node, bool) {
 	if rt == nil || hasParsePostConstraints(rt) {
-		return "", false
+		return nil, false
 	}
 	if rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown {
-		return "", true
+		return nil, true
 	}
 	if rt.Kind == reflection.KindNumber && ctx.NumberMode() != constants.NumberModeTypeof {
-		return "", false
+		return nil, false
 	}
 	if rt.Kind == reflection.KindTemplateLiteral {
-		return "", false
+		return nil, false
 	}
 	guard, ok, _ := directBaseWireGuard(rt, ctx, v)
 	return guard, ok

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -29,20 +30,20 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 }
 
 // renderTypedDelegate does the one checked `v as W_<id>` / `C_<id>`, so the typed sibling's body stays on scriptc's static tier.
-func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, factoryName, typedKey string) entryRender {
+func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, typedKey string) entryRender {
 	typed := opts.EmitMode.EmitsTypes()
 	ann := func(text string) string { return tsAnnIf(typed, text) }
 	wire := familyWireTypeRef(settings.Tag, runType.ID)
-	contextLines := "const tf = utl.getRT" + ann("<"+KeyLookupType(typedKey)+">") + "(" + quoteJS(typedKey) + ")" + ann("!") + ".fn"
+	typedFn := codenode.Const("tf", textNode("utl.getRT"+ann("<"+KeyLookupType(typedKey)+">")+"("+quoteJS(typedKey)+")"+ann("!")+".fn"))
 	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
-	body := "let w" + ann(": "+wire) + ";" +
-		"try{w = v" + ann(" as "+wire) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}" +
-		"return tf(w);"
 	// The typed sibling returns T_<id>, so no `any` result or cast here.
-	innerFn := "function " + innerName + "(v" + ann(": unknown") + ")" + ann(": "+TypeRef(runType.ID)) + "{" + body + "}"
-	closure := ClosureTypes{Utl: ann(": RTUtils"), Result: ann(": (v: unknown) => " + TypeRef(runType.ID))}
-	createRTFn, factoryBody := WrapClosure(factoryName, innerName, innerFn, contextLines, closure)
-	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, createRTFn)
+	innerFn := codenode.Wrap("function "+innerName+"(v"+ann(": unknown")+")"+ann(": "+TypeRef(runType.ID))+"{"+
+		"let w"+ann(": "+wire)+";"+
+		"try{w = v"+ann(" as "+wire)+";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"+
+		"return ", typedFn.Reference(), "(w);}")
+	types := ClosureTypes{Utl: ann(": RTUtils"), Result: ann(": (v: unknown) => " + TypeRef(runType.ID))}
+	delegate := newFactory(innerName, []*codenode.Node{typedFn.Node()}, innerFn, types)
+	codeArg, createRTFnArg := delegate.slots(opts.EmitMode)
 	deps := []string{typedKey}
 	args := []string{
 		quoteJS(innerName),

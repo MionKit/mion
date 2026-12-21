@@ -14,11 +14,11 @@ func compileShapePin(t *testing.T, familyKey string, root *reflection.RunType, t
 	walker.RefTable = types
 	walker.disableNoopElision = keepNoops
 	walker.FixedTuples = fixedTuples
-	innerFn, isNoop, isUnsupported := walker.Compile()
-	if isUnsupported {
+	compiled := compileText(walker)
+	if compiled.unsupported {
 		t.Fatalf("%s: unsupported", familyKey)
 	}
-	return innerFn, isNoop
+	return compiled.inner, compiled.noop
 }
 
 func expectShapePin(t *testing.T, familyKey string, root *reflection.RunType, types map[string]*reflection.RunType, want string) {
@@ -87,11 +87,11 @@ func TestStatementShape_ValidateTupleEmbedsTheRestLoop(t *testing.T) {
 func TestStatementShape_InlineLeafRefusesAConstant(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	ctx := &EmitContext{Vλl: "v", walker: NewWalker(str, "pin", ValidateEmitter{})}
-	if code, ok := tryInlineLeafValidateCheck(&reflection.RunType{ID: "enm", Kind: reflection.KindEnum}, ctx, "v"); ok {
-		t.Fatalf("an empty enum inlined %q, want it refused", code)
+	if check := tryInlineLeafValidateCheck(&reflection.RunType{ID: "enm", Kind: reflection.KindEnum}, ctx, "v"); check != nil {
+		t.Fatalf("an empty enum inlined %q, want it refused", check.Src())
 	}
-	if code, ok := tryInlineLeafValidateCheck(str, ctx, "v"); !ok || code != "typeof v === 'string'" {
-		t.Fatalf("a string member inlined %q ok=%v, want typeof v === 'string'", code, ok)
+	if check := tryInlineLeafValidateCheck(str, ctx, "v"); check.Src() != "typeof v === 'string'" {
+		t.Fatalf("a string member inlined %q, want typeof v === 'string'", check.Src())
 	}
 }
 

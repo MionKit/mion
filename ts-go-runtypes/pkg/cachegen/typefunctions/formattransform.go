@@ -222,7 +222,7 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) R
 
 // EmitDependencyCall mirrors PrepareForJsonEmitter: the inner factory rebinds its local `v`, so the caller
 // captures the return. Self-recursive calls drop `.fn`.
-func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
@@ -232,6 +232,6 @@ func indexedElement(v, iVar string, ctx *EmitContext) string {
 }
 
 // Finalize's isNoop makes the renderer emit the short-form noop init line, whose JS-side identity fn is `(v) => v`.
-func (FormatTransformEmitter) Finalize(root codenode.Value) (string, bool) {
+func (FormatTransformEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }

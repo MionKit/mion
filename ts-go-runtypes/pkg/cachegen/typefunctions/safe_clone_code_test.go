@@ -40,7 +40,7 @@ func safeCloneProps() []safePropEmit {
 		{name: "first name", accessor: "v['first name']", code: childCode("v['first name']")},
 		{name: "stack", isSafeName: true, optional: true, accessor: "v.stack", code: childCode("v.stack.slice()"),
 			ownGuard: "Object.prototype.propertyIsEnumerable.call(v, 'stack')"},
-		{name: "tag", isSafeName: true, optional: true, accessor: "v.tag", code: childCode("new URL(v.tag.href)"), presenceGuard: "v.k === 'a'"},
+		{name: "tag", isSafeName: true, optional: true, accessor: "v.tag", code: childCode("new URL(v.tag.href)"), presenceGuard: textNode("v.k === 'a'")},
 		{name: "raw", isSafeName: true, accessor: "v.raw", code: childCode("v.raw"), dropUndefined: true},
 	}
 }
@@ -85,9 +85,9 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 		arm  indexArm
 		want string
 	}{
-		{indexArm{keyGuard: "k0.startsWith('x_')", key: "k0", value: childCode("new Date(v[k0].getTime())")},
+		{indexArm{keyGuard: textNode("k0.startsWith('x_')"), key: "k0", value: childCode("new Date(v[k0].getTime())")},
 			"if (k0.startsWith('x_')) { _r[k0] = new Date(v[k0].getTime()); continue; }"},
-		{indexArm{keyGuard: "!isNaN(k0)", absent: true}, "if (!isNaN(k0)) continue;"},
+		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if (!isNaN(k0)) continue;"},
 	}
 	for _, tc := range arms {
 		var code codeBuilder

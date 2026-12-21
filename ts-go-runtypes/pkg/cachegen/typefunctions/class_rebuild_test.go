@@ -73,7 +73,7 @@ func TestClassRebuild_TypedOutputTypesTheInstance(t *testing.T) {
 		refs[rt.ID] = rt
 	}
 	walker := newTypedWireTestWalker(refs["cls"], "rjs", RestoreFromJsonCloneEmitter{}, refs)
-	code, _, _ := walker.Compile()
+	code := compileText(walker).inner
 	if !regexp.MustCompile(`const ci\d+: any = utl\.newClassInstance\(`).MatchString(TsText(code)) {
 		t.Errorf("want the typed instance declared any:\n%s", TsText(code))
 	}
@@ -95,7 +95,7 @@ func TestClassRebuild_TypedWireFallbacks(t *testing.T) {
 		"prs": ParseEmitter{strategy: parseStrategyClone},
 	} {
 		t.Run(tag, func(t *testing.T) {
-			code, _, _ := newTypedWireTestWalker(refs["cls"], tag, emitter, refs).Compile()
+			code := compileText(newTypedWireTestWalker(refs["cls"], tag, emitter, refs)).inner
 			if !strings.Contains(code, "utl.newClassInstance(") || !namedWriteA.MatchString(code) || !namedWriteB.MatchString(code) {
 				t.Errorf("want the named-write rebuild in:\n%s", code)
 			}

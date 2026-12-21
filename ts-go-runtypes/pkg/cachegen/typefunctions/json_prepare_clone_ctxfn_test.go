@@ -40,21 +40,21 @@ func TestPrepareForJsonClone_RootObjectSplicesBlockNoCtxFn(t *testing.T) {
 		"pId": propID, "pName": propName, "pTags": propTags, "pActive": propActive,
 		"MyType": obj,
 	}
-	decl, noop, unsupported := w.Compile()
-	if noop || unsupported {
-		t.Fatalf("expected a real body, got noop=%v unsupported=%v", noop, unsupported)
+	compiled := compileText(w)
+	if compiled.noop || compiled.unsupported {
+		t.Fatalf("expected a real body, got noop=%v unsupported=%v", compiled.noop, compiled.unsupported)
 	}
 
 	want := "function pjs_MyType(v){const _r={id:v.id,name:v.name,tags:v.tags};" +
 		"if (v.active !== undefined) _r.active=v.active;return _r;}"
-	if decl != want {
-		t.Errorf("root object safe-clone body mismatch:\nwant %q\ngot  %q", want, decl)
+	if compiled.inner != want {
+		t.Errorf("root object safe-clone body mismatch:\nwant %q\ngot  %q", want, compiled.inner)
 	}
-	if strings.Contains(decl, "ctxFn") {
-		t.Errorf("root object body must not hoist into a ctxFn:\n%s", decl)
+	if strings.Contains(compiled.inner, "ctxFn") {
+		t.Errorf("root object body must not hoist into a ctxFn:\n%s", compiled.inner)
 	}
-	if ctx := w.ContextLines(); ctx != "" {
-		t.Errorf("root object must register no context fn, got:\n%s", ctx)
+	if compiled.lines != "" {
+		t.Errorf("root object must register no context fn, got:\n%s", compiled.lines)
 	}
 }
 
@@ -94,8 +94,8 @@ func TestPrepareForJsonClone_NestedObjectSingleCtxFn(t *testing.T) {
 		"iX": innerX, "iY": innerY, "inner": inner,
 		"pA": propA, "pB": propB, "Outer": outer,
 	}
-	decl, _, _ := w.Compile()
-	ctx := w.ContextLines()
+	compiled := compileText(w)
+	decl, ctx := compiled.inner, compiled.lines
 
 	if !strings.Contains(decl, "b:ctxFn0(v)") {
 		t.Errorf("nested object should hoist into a single ctxFn0 call:\n%s", decl)

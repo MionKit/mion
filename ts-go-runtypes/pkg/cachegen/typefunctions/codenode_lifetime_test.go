@@ -24,7 +24,7 @@ type lifetimeVariant struct {
 	scriptc bool
 	// wants are texts the compiled roots must hold between them, proving the path ran.
 	wants []string
-	// ctxWants are texts the roots' context items must hold between them.
+	// ctxWants are texts the roots' hoisted lines must hold between them.
 	ctxWants []string
 }
 
@@ -64,8 +64,8 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        deepValidateDump,
 		rootIDs:     []string{"root", "partial"},
-		walkerDepth: 6,
-		graphDepth:  5,
+		walkerDepth: 12,
+		graphDepth:  12,
 	},
 	{
 		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
@@ -80,16 +80,16 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        deepValidateDump,
 		rootIDs:     []string{"root", "partial"},
-		walkerDepth: 6,
-		graphDepth:  5,
+		walkerDepth: 21,
+		graphDepth:  21,
 	},
 	{
 		familyKeys:  []string{"formatTransform"},
 		variants:    []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true, wants: []string{"as T_lower"}}},
 		dump:        formatTransformDump,
 		rootIDs:     []string{"root"},
-		walkerDepth: 5,
-		graphDepth:  5,
+		walkerDepth: 8,
+		graphDepth:  8,
 	},
 	{
 		familyKeys: []string{"prepareForJsonMutate"},
@@ -102,8 +102,8 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        jsonKeyedDump,
 		rootIDs:     []string{"root", "partial"},
-		walkerDepth: 7,
-		graphDepth:  7,
+		walkerDepth: 12,
+		graphDepth:  12,
 	},
 	{
 		familyKeys: []string{"restoreFromJsonMutate"},
@@ -116,8 +116,8 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        jsonKeyedDump,
 		rootIDs:     []string{"root", "partial"},
-		walkerDepth: 8,
-		graphDepth:  8,
+		walkerDepth: 9,
+		graphDepth:  10,
 	},
 	{
 		familyKeys: []string{"prepareForJsonClone"},
@@ -129,11 +129,10 @@ var lifetimeRows = []lifetimeRow{
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},
 		},
-		// Each object copy with a block body is hoisted as text, its own root.
 		dump:        jsonCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
-		walkerDepth: 4,
-		graphDepth:  4,
+		walkerDepth: 11,
+		graphDepth:  11,
 	},
 	{
 		familyKeys: []string{"restoreFromJsonClone"},
@@ -155,7 +154,7 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
-		walkerDepth: 13,
+		walkerDepth: 12,
 		graphDepth:  12,
 	},
 	{
@@ -169,8 +168,8 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
-		walkerDepth: 5,
-		graphDepth:  5,
+		walkerDepth: 12,
+		graphDepth:  12,
 	},
 	{
 		familyKeys: []string{"compactFromJson"},
@@ -188,15 +187,15 @@ var lifetimeRows = []lifetimeRow{
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
 		walkerDepth: 13,
-		graphDepth:  12,
+		graphDepth:  13,
 	},
 	{
 		familyKeys:  []string{"removeUnknownKeys", "removeUnknownKeysShared"},
 		variants:    unknownKeysVariants,
 		dump:        func() protocol.Dump { return unknownKeysDump(true) },
 		rootIDs:     unknownKeysRootIDs,
-		walkerDepth: 4,
-		graphDepth:  4,
+		walkerDepth: 10,
+		graphDepth:  10,
 	},
 	// Refusing a shared value throws, so its root holds no method member.
 	{
@@ -204,8 +203,8 @@ var lifetimeRows = []lifetimeRow{
 		variants:    unknownKeysVariants,
 		dump:        func() protocol.Dump { return unknownKeysDump(false) },
 		rootIDs:     unknownKeysRootIDs,
-		walkerDepth: 4,
-		graphDepth:  4,
+		walkerDepth: 10,
+		graphDepth:  10,
 	},
 	{
 		familyKeys: parseFamilyKeys,
@@ -223,20 +222,20 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        parseDump,
 		rootIDs:     []string{"root", "partial"},
-		walkerDepth: 10,
-		graphDepth:  12,
+		walkerDepth: 13,
+		graphDepth:  13,
 	},
-	// One text node each: the root itself is seen freed.
+	// The body is one text node.
 	{
-		familyKeys: []string{"classSerializerReg", "jsonSchema"},
-		variants:   []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true}},
-		dump:       classCardDump,
-		rootIDs:    []string{"root"},
+		familyKeys:  []string{"classSerializerReg", "jsonSchema"},
+		variants:    []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true}},
+		dump:        classCardDump,
+		rootIDs:     []string{"root"},
+		walkerDepth: 3,
+		graphDepth:  3,
 	},
 }
 
-// A block arm in an expression slot is hoisted as text, so it is also its own root.
-// An object copy is always a block, so no tree runs deeper than 4.
 var unknownKeysRootIDs = []string{"root", "partial", "rec", "acc", "accCopy", "uni", "map", "set"}
 
 var unknownKeysVariants = []lifetimeVariant{
@@ -707,7 +706,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 			var walkers []*Walker
 			for _, variant := range row.variants {
 				for _, familyKey := range row.familyKeys {
-					var compiled, ctxItems strings.Builder
+					var compiled, lines strings.Builder
 					for _, id := range row.rootIDs {
 						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
 						walker.RefTable = refTable
@@ -727,12 +726,12 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 							walker.CircularSkeleton = buildCircularSkeleton(refTable[id], refTable, walker.options.wireSkeleton,
 								walker.options.compactWireSkeleton)
 						}
-						code, _, unsupported := walker.Compile()
-						if unsupported != (id == "partial") {
-							t.Fatalf("%s: unsupported = %v", walker.FnName, unsupported)
+						text := compileText(walker)
+						if text.unsupported != (id == "partial") {
+							t.Fatalf("%s: unsupported = %v", walker.FnName, text.unsupported)
 						}
-						compiled.WriteString(code + "\n")
-						ctxItems.WriteString(strings.Join(walker.ContextItems.ordered(), "\n") + "\n")
+						compiled.WriteString(text.inner + "\n")
+						lines.WriteString(text.lines + "\n")
 						walkers = append(walkers, walker)
 					}
 					for _, want := range variant.wants {
@@ -741,8 +740,8 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						}
 					}
 					for _, want := range variant.ctxWants {
-						if !strings.Contains(ctxItems.String(), want) {
-							t.Fatalf("%s_%s: want %q in context items:\n%s", familyKey, variant.name, want, ctxItems.String())
+						if !strings.Contains(lines.String(), want) {
+							t.Fatalf("%s_%s: want %q in the hoisted lines:\n%s", familyKey, variant.name, want, lines.String())
 						}
 					}
 				}
@@ -798,20 +797,20 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 // parseUnionShapes hold object or array members, so a member pasted as text fails the depth, frame or glued-node check.
 var parseUnionShapes = []string{"paired", "uDiscEnv", "uDisc", "uDiscMixed", "uTryObjs", "uTryEnv", "uArrGroup", "uArrTry"}
 
-// unionMemberDepth: the union, its arm, the member, the member's child.
-const unionMemberDepth = 4
+// unionMemberDepth: a member's child, under the factory.
+const unionMemberDepth = 5
 
 func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 	// The parse families' other lost frames (typed input, scriptc serializers, index signatures) are not in these shapes.
 	savedLostFrameFamilies := lostFrameFamilies
 	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
-	savedTreeHook := compiledTreeHook
+	savedTreeHook := factoryTreeHook
 	var unlisted []string
-	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+	factoryTreeHook = func(fnKey string, root *codenode.Node) {
 		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
 		savedTreeHook(fnKey, root)
 	}
-	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
+	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range parseDump().RunTypes {
 		refTable[node.ID] = node
@@ -824,7 +823,7 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 				walker := NewWalker(refTable[id], familyKey+"_"+id, FamilyByKey(familyKey).Emitter)
 				walker.RefTable = refTable
 				walker.inlineCtx.InlineAllInternal = true
-				if _, _, unsupported := walker.Compile(); unsupported {
+				if compileText(walker).unsupported {
 					t.Fatalf("%s: unsupported", walker.FnName)
 				}
 				for _, glued := range unlisted {
@@ -847,22 +846,22 @@ var typedParseShapes = []struct {
 	{id: "deep", minDepth: 5},
 	{id: "tup", minDepth: 6},
 	{id: "recIdx", minDepth: 8},
-	{id: "tree", minDepth: 4},
+	{id: "tree", minDepth: 5},
 	{id: "acc", minDepth: 5},
-	{id: "uDisc", scriptc: true, minDepth: 5},
-	{id: "uDiscEnv", scriptc: true, minDepth: 6},
+	{id: "uDisc", scriptc: true, minDepth: 6},
+	{id: "uDiscEnv", scriptc: true, minDepth: 7},
 }
 
 func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 	savedLostFrameFamilies := lostFrameFamilies
 	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
-	savedTreeHook := compiledTreeHook
+	savedTreeHook := factoryTreeHook
 	var unlisted []string
-	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+	factoryTreeHook = func(fnKey string, root *codenode.Node) {
 		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
 		savedTreeHook(fnKey, root)
 	}
-	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
+	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range parseDump().RunTypes {
 		refTable[node.ID] = node
@@ -880,7 +879,7 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 				if shape.scriptc {
 					walker.Profile = scriptcProfile()
 				}
-				if _, _, unsupported := walker.Compile(); unsupported {
+				if compileText(walker).unsupported {
 					t.Fatalf("%s: unsupported", walker.FnName)
 				}
 				for _, glued := range unlisted {
@@ -901,28 +900,28 @@ var jsonCloneShapes = []struct {
 	typed, scriptc bool
 	minDepth       int
 }{
-	{id: "deepArr", familyKey: "restoreFromJsonClone", minDepth: 8},
-	{id: "root", familyKey: "restoreFromJsonClone", minDepth: 13},
-	{id: "acc", familyKey: "restoreFromJsonClone", typed: true, minDepth: 8},
-	{id: "disc", familyKey: "restoreFromJsonClone", typed: true, scriptc: true, minDepth: 5},
-	{id: "classUnion", familyKey: "prepareForJsonClone", minDepth: 5},
-	{id: "classUnion", familyKey: "prepareForJsonMutate", minDepth: 8},
-	{id: "root", familyKey: "compactForJson", minDepth: 5},
-	{id: "deepArr", familyKey: "compactForJson", minDepth: 4},
-	{id: "tup", familyKey: "compactForJson", minDepth: 5},
-	{id: "map", familyKey: "compactForJson", minDepth: 3},
-	{id: "objSet", familyKey: "compactForJson", minDepth: 2},
-	{id: "disc", familyKey: "compactForJson", minDepth: 5},
-	{id: "rec", familyKey: "compactForJson", minDepth: 2},
-	{id: "classUnion", familyKey: "compactForJson", minDepth: 5},
+	{id: "deepArr", familyKey: "restoreFromJsonClone", minDepth: 12},
+	{id: "root", familyKey: "restoreFromJsonClone", minDepth: 12},
+	{id: "acc", familyKey: "restoreFromJsonClone", typed: true, minDepth: 11},
+	{id: "disc", familyKey: "restoreFromJsonClone", typed: true, scriptc: true, minDepth: 6},
+	{id: "classUnion", familyKey: "prepareForJsonClone", minDepth: 9},
+	{id: "classUnion", familyKey: "prepareForJsonMutate", minDepth: 11},
+	{id: "root", familyKey: "compactForJson", minDepth: 12},
+	{id: "deepArr", familyKey: "compactForJson", minDepth: 7},
+	{id: "tup", familyKey: "compactForJson", minDepth: 8},
+	{id: "map", familyKey: "compactForJson", minDepth: 6},
+	{id: "objSet", familyKey: "compactForJson", minDepth: 5},
+	{id: "disc", familyKey: "compactForJson", minDepth: 8},
+	{id: "rec", familyKey: "compactForJson", minDepth: 5},
+	{id: "classUnion", familyKey: "compactForJson", minDepth: 9},
 	{id: "root", familyKey: "compactFromJson", minDepth: 13},
-	{id: "root", familyKey: "compactFromJson", typed: true, minDepth: 3},
-	{id: "deepArr", familyKey: "compactFromJson", minDepth: 8},
-	{id: "tup", familyKey: "compactFromJson", minDepth: 6},
-	{id: "map", familyKey: "compactFromJson", minDepth: 7},
-	{id: "objSet", familyKey: "compactFromJson", minDepth: 7},
-	{id: "disc", familyKey: "compactFromJson", minDepth: 4},
-	{id: "rec", familyKey: "compactFromJson", minDepth: 8},
+	{id: "root", familyKey: "compactFromJson", typed: true, minDepth: 13},
+	{id: "deepArr", familyKey: "compactFromJson", minDepth: 14},
+	{id: "tup", familyKey: "compactFromJson", minDepth: 11},
+	{id: "map", familyKey: "compactFromJson", minDepth: 12},
+	{id: "objSet", familyKey: "compactFromJson", minDepth: 12},
+	{id: "disc", familyKey: "compactFromJson", minDepth: 8},
+	{id: "rec", familyKey: "compactFromJson", minDepth: 12},
 }
 
 func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
@@ -931,13 +930,13 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 	savedLostFrameFamilies := lostFrameFamilies
 	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "restoreFromJsonClone", "prepareForJsonClone",
 		"compactForJson", "compactFromJson")
-	savedTreeHook := compiledTreeHook
+	savedTreeHook := factoryTreeHook
 	var unlisted []string
-	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+	factoryTreeHook = func(fnKey string, root *codenode.Node) {
 		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
 		savedTreeHook(fnKey, root)
 	}
-	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
+	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range restoreCloneDump().RunTypes {
 		refTable[node.ID] = node
@@ -960,7 +959,7 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 			if shape.scriptc {
 				walker.Profile = scriptcProfile()
 			}
-			if _, _, unsupported := walker.Compile(); unsupported {
+			if compileText(walker).unsupported {
 				t.Fatalf("%s: unsupported", walker.FnName)
 			}
 			for _, glued := range unlisted {
@@ -972,16 +971,9 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 	}
 }
 
-// unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, a paste), missing from the tree
-// and its hoisted ctx fn bodies.
+// unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, a paste), missing from the tree.
 func unlistedBuildPrints(fnKey string, root *codenode.Node) []string {
-	nodes, _ := walkTree(root)
-	if record := poppedFrames[fnKey]; record != nil {
-		for _, body := range record.ctxFnBodies {
-			hoisted, _ := walkTree(body)
-			nodes = append(nodes, hoisted...)
-		}
-	}
+	nodes, _ := walkTree(append(poppedFrames[fnKey].rewritten, root)...)
 	var unlisted []string
 	for node, parent := range treeTrace.printedBy {
 		if parent == nil && len(node.Children()) > 0 && !slices.Contains(nodes, node) {
@@ -1001,6 +993,9 @@ func startLifetimeWatch(t *testing.T) *treeWatch {
 // minDepth proves the watched trees are as deep as the family builds them.
 func (watch *treeWatch) expectFreed(t *testing.T, minDepth int) {
 	t.Helper()
+	// A walk that built no factory leaves its records behind.
+	clear(poppedFrames)
+	resetTreeTrace()
 	runtime.GC()
 	runtime.GC()
 	deepest := 0

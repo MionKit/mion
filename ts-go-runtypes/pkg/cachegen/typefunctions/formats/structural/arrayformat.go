@@ -53,7 +53,12 @@ func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) *codenode.
 		arg = typed.UniqueItemsHelperArg(vλl)
 	}
 	if ctx != nil {
-		return codenode.Wrap(ctx.UsePureFn(pureFnID)+"(", arg, ")")
+		var call codenode.Builder
+		call.Node(ctx.UsePureFn(pureFnID))
+		call.Text("(")
+		call.Node(arg)
+		call.Text(")")
+		return call.Done()
 	}
 	return codenode.Text("((a) => {const seen = new Set();const refs = new Map();" +
 		"const nonData = (x) => typeof x === 'function' || typeof x === 'symbol' || x instanceof RegExp || x instanceof Promise || " +
@@ -144,19 +149,11 @@ func collectionErrorsCheck(annotation *reflection.FormatAnnotation, vλl, lenExp
 	return check.Done()
 }
 
-func (emitter formattedArrayEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
-	return emitter.EmitValidateCheckNode(annotation, vλl, ctx).Src()
-}
-
-func (emitter formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
-	return emitter.EmitValidationErrorsCheckNode(annotation, vλl, pathExpr, errorsArr, ctx).Src()
-}
-
-func (formattedArrayEmitter) EmitValidateCheckNode(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (formattedArrayEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	return collectionValidateCheck(annotation, vλl, vλl+".length", purefnids.UniqueArrayItems, ctx)
 }
 
-func (formattedArrayEmitter) EmitValidationErrorsCheckNode(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string,
+func (formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string,
 	ctx formats.EmitContext) *codenode.Node {
 	return collectionErrorsCheck(annotation, vλl, vλl+".length", pathExpr, errorsArr, "array", formattedArrayName,
 		purefnids.UniqueArrayItems, ctx)

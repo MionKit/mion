@@ -39,8 +39,19 @@ func (ValidateEmitter) Args() []ArgSpec {
 }
 
 // EmitCircularGuard renders the inline cycle guard: a detected cycle makes the whole validator return false.
-func (ValidateEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
-	return "if(" + fcpAlias + "(v," + skeletonConst + "))return false;"
+func (ValidateEmitter) EmitCircularGuard(findCycle, skeleton *codenode.Node) *codenode.Node {
+	return findCycleGuard("if(", findCycle, skeleton, ")return false;")
+}
+
+// findCycleGuard glues before and after around `<findCycle>(v,<skeleton>)`.
+func findCycleGuard(before string, findCycle, skeleton *codenode.Node, after string) *codenode.Node {
+	var guard codenode.Builder
+	guard.Text(before)
+	guard.Node(findCycle)
+	guard.Text("(v,")
+	guard.Node(skeleton)
+	guard.Text(")", after)
+	return guard.Done()
 }
 
 // validationSupports is the kind set shared by validate AND validationErrors: both families must cover exactly the same kinds.
@@ -188,8 +199,8 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 			base = andSplice(base, emitPatternPropCheck(ctx, patternProp))
 		}
 		for _, propNames := range rt.PropNames {
-			if check := emitPropNamesCheck(ctx, propNames); check != "" {
-				base = andSplice(base, RTCode{Node: textNode(check), Type: CodeE})
+			if check := emitPropNamesCheck(ctx, propNames); !check.IsEmpty() {
+				base = andSplice(base, check)
 			}
 		}
 	}
@@ -304,10 +315,7 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 		panic("validate: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
 	// Hoist the key regex into the factory prologue — compiled once per factory, not per call.
-	reVar := ctx.NextLocalVar("reKey")
-	if !ctx.HasContextItem(reVar) {
-		ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+jsquote.Double(patternProp.Source)+")")
-	}
+	keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
 	kVar := ctx.NextLocalVar("pk")
 	ctx.SetChildAccessor(ctx.Vλl + "[" + kVar + "]")
 	childRT := ctx.CompileChild(patternProp.Value, CodeE)
@@ -320,13 +328,18 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 	}
 	// `for…in` rather than `for…of Object.keys(v)`: the same enumeration the index-signature loop uses, with no key array per call.
 	// The loop stays an IIFE rather than a prologue function because the value child compiled against `v[<key>]` and closes over v.
-	return wrapped("((() => {for (const "+kVar+" in "+ctx.Vλl+") {if ("+reVar+".test("+kVar+") && !(", childRT,
-		")) return false;}return true;})())", CodeE)
+	var loop codeBuilder
+	loop.text("((() => {for (const ", kVar, " in ", ctx.Vλl, ") {if (")
+	loop.node(keyRegex)
+	loop.text(".test(", kVar, ") && !(")
+	loop.code(childRT)
+	loop.text(")) return false;}return true;})())")
+	return loop.done(CodeE)
 }
 
 // emitPropNamesCheck: every key validates (as a string) against the child.
 // The child compiles against the KEY, never `v[key]`, so the whole sweep hoists into the factory prologue and allocates nothing per call.
-func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) string {
+func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
 	if ctx.ResolveRef(propNames) == nil {
 		panic("validate: unresolvable propertyNames child — dropping it would silently weaken validation")
 	}
@@ -338,14 +351,11 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) string 
 		panic("validate: propertyNames child did not compile to a boolean expression")
 	}
 	if childRT.IsEmpty() {
-		return ""
+		return RTCode{Type: CodeE}
 	}
-	fnVar := ctx.NextLocalVar("pnFn")
-	if !ctx.HasContextItem(fnVar) {
-		ctx.SetContextItem(fnVar, "const "+fnVar+" = function(o){for (const "+kVar+" in o) {if (!("+
-			childRT.Src()+")) return false;}return true}")
-	}
-	return fnVar + "(" + ctx.Vλl + ")"
+	sweep := ctx.HoistConst("pnFn", codenode.Wrap("function(o){for (const "+kVar+" in o) {if (!(", childRT.Node,
+		")) return false;}return true}"))
+	return around("", sweep, "("+ctx.Vλl+")", CodeE)
 }
 
 // EmitVisitor arms mirror the reference's `emitIsType` per node.
@@ -401,7 +411,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 
 	case reflection.KindObject:
 		// Explicit null rejection despite JS `typeof null === 'object'`.
-		return RTCode{Node: textNode(objectGuard(v, "")), Type: CodeE}
+		return RTCode{Node: objectGuard(v, nil), Type: CodeE}
 
 	case reflection.KindRegexp:
 		// DataOnly strips RegExp, so it is refused wherever it would collapse the value to never.
@@ -668,8 +678,8 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		// LAST in the arm: the key-count compare is only sound once every declared property was verified present, which the
 		// expression to its left just did. The arm may be an inline body or a dep call; the assertion works on either.
 		if checkMemberKeys {
-			if assertion := unionMemberKeyAssertion(resolved, ctx); assertion != "" {
-				childCode = wrapped("(", childCode, " && "+assertion+")", CodeE)
+			if assertion := unionMemberKeyAssertion(resolved, ctx); assertion != nil {
+				childCode = andChain([]RTCode{childCode, {Node: assertion, Type: CodeE}})
 			}
 		}
 		if isObjectLikeKind(resolved.Kind) {
@@ -851,14 +861,7 @@ func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v str
 		// Malformed literal payload — degrade to a typeof-string check rather than panicking inside the renderer.
 		return RTCode{Node: textNode("typeof " + v + " === 'string'"), Type: CodeE}
 	}
-	reVar := ctx.NextLocalVar("reTL")
-	if !ctx.HasContextItem(reVar) {
-		ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+quoteJSDouble(regex)+")")
-	}
-	return RTCode{
-		Node: textNode("(typeof " + v + " === 'string' && " + reVar + ".test(" + v + "))"),
-		Type: CodeE,
-	}
+	return around("(typeof "+v+" === 'string' && ", ctx.hoistRegex("reTL", quoteJSDouble(regex)), ".test("+v+"))", CodeE)
 }
 
 // buildTemplateLiteralRegex rebuilds the anchored regex from rt.Literal's `{templateLiteral: {texts, placeholders}}` wire shape.
@@ -1037,7 +1040,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 	// emitObjectValidationErrors so the validator and its error twin can never disagree about a node.
 	// Appended LAST on purpose: the O(1) key-count compare is only sound once every property check above it has passed.
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
-		parts = append(parts, RTCode{Node: textNode(strictObjectKeyAssertion(rt, ctx)), Type: CodeE})
+		parts = append(parts, RTCode{Node: strictObjectKeyAssertion(rt, ctx), Type: CodeE})
 	}
 	// Under a union, emitUnionValidate emits one shared `typeof v === 'object' && v !== null` guard, so dropping parts[0] here
 	// just trims the OR-chain; the brand guard and every property check survive as the arm's own checks.
@@ -1148,7 +1151,7 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 		return RTCode{Type: CodeE}
 	}
 	type validateArm struct {
-		guard string
+		guard *codenode.Node
 		code  RTCode
 	}
 	keyVar := ctx.NextLocalVar("k")
@@ -1163,7 +1166,7 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 		}
 		arms = append(arms, validateArm{guard: guard, code: childRT})
 	}
-	if len(arms) == 1 && arms[0].guard == "" && arms[0].code.IsEmpty() {
+	if len(arms) == 1 && arms[0].guard == nil && arms[0].code.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
 	if parent != nil {
@@ -1173,25 +1176,27 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 	var body codeBuilder
 	body.text("for (const ", keyVar, " in ", v, ") { ")
 	body.text("if (", unsafeKeyCheck(keyVar), ") return false; ")
-	if skip := siblingNamedSkipCode(ordered[0], ctx, keyVar); skip != "" {
-		body.text(skip, " ")
+	if skip := siblingNamedSkipCode(ordered[0], ctx, keyVar); skip != nil {
+		body.node(skip)
+		body.text(" ")
 	}
-	if skip := siblingPatternSkipCode(ordered[0], ctx, keyVar); skip != "" {
-		body.text(skip, " ")
+	if skip := siblingPatternSkipCode(ordered[0], ctx, keyVar); skip != nil {
+		body.node(skip)
+		body.text(" ")
 	}
-	if len(arms) == 1 && arms[0].guard == "" {
+	if len(arms) == 1 && arms[0].guard == nil {
 		body.text("if (!(")
 		body.code(arms[0].code)
 		body.text(")) return false; ")
 	} else {
 		hasCatchAll := false
 		for i, arm := range arms {
-			if arm.guard != "" {
-				if i == 0 {
-					body.text("if (", arm.guard, ") { ")
-				} else {
-					body.text("else if (", arm.guard, ") { ")
+			if arm.guard != nil {
+				if i > 0 {
+					body.text("else ")
 				}
+				body.ifNode(arm.guard)
+				body.text("{ ")
 				if !arm.code.IsEmpty() {
 					body.text("if (!(")
 					body.code(arm.code)
@@ -1224,7 +1229,7 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 
 // EmitDependencyCall returns the call into a pre-rendered child RT entry and registers its `const <hash> = utl.getRT('<hash>')`
 // context-item line, once per hash. A self-recursive call drops the `.fn` indirection and calls the inner function directly.
-func (ValidateEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (ValidateEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.depValExpr(ctx.Vλl), "")
 }
 
@@ -1286,12 +1291,12 @@ func jsLiteralFromAny(value any) (string, error) {
 }
 
 // Finalize's isNoop lets the renderer skip the factory; consumers then default to `() => true`.
-func (ValidateEmitter) Finalize(root codenode.Value) (string, bool) {
+func (ValidateEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	switch root {
 	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueReturnsTrue:
-		return "return true", true
+		return codenode.Return(codenode.True(), ""), true
 	}
-	return "", false
+	return nil, false
 }
 
 // objectNeedsBrandGuard decides whether an object must carry the `(!Array.isArray(v) && toString.call(v) === '[object Object]')`

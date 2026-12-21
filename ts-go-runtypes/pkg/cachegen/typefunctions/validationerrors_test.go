@@ -75,15 +75,15 @@ func TestValidationErrors_StructuralProbesMarkAndTruncate(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			walker := NewWalker(tc.root, "verr_"+tc.root.ID, ValidationErrorsEmitter{})
-			code, _, isUnsupported := walker.Compile()
-			if isUnsupported {
+			compiled := compileText(walker)
+			if compiled.unsupported {
 				t.Fatalf("%s: unexpected unsupported", tc.name)
 			}
-			if strings.Contains(code, "((er,pth)=>") {
-				t.Errorf("%s: emitted scratch IIFE closure in %s", tc.name, code)
+			if strings.Contains(compiled.inner, "((er,pth)=>") {
+				t.Errorf("%s: emitted scratch IIFE closure in %s", tc.name, compiled.inner)
 			}
-			if !strings.Contains(code, "const em0 = er.length;") || !strings.Contains(code, "er.length = em0") {
-				t.Errorf("%s: expected er.length mark/truncate in %s", tc.name, code)
+			if !strings.Contains(compiled.inner, "const em0 = er.length;") || !strings.Contains(compiled.inner, "er.length = em0") {
+				t.Errorf("%s: expected er.length mark/truncate in %s", tc.name, compiled.inner)
 			}
 		})
 	}

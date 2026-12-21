@@ -6,6 +6,7 @@ package structural
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -90,61 +91,64 @@ func readStringListParam(params map[string]any, key string) ([]string, bool) {
 // patternProperties source, since per 2020-12 a key matching a pattern is NOT additional.
 // Everything reusable is hoisted into the factory prologue, so nothing is rebuilt per call or per key.
 // No allowed keys and no patterns yields the constant `false`: every key is additional, so only `{}` validates.
-func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string, keyVar string) string {
-	var tests []string
+func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string, keyVar string) *codenode.Node {
+	tests := codenode.List{Separator: " || "}
 	if len(keys) > 0 {
 		if len(keys) <= identityChainMaxKeys {
 			for _, key := range keys {
-				tests = append(tests, keyVar+" === "+jsquote.Single(key))
+				tests.Item(keyVar+" === "+jsquote.Single(key), nil, "")
 			}
-		} else if setVar := formats.HoistConst(ctx, "ksObj", "new Set("+closedKeysLiteral(keys)+")"); setVar != "" {
-			tests = append(tests, setVar+".has("+keyVar+")")
+		} else if keySet := formats.HoistConst(ctx, "ksObj", codenode.Text("new Set("+closedKeysLiteral(keys)+")")); keySet != nil {
+			tests.Item("", keySet, ".has("+keyVar+")")
 		} else {
-			tests = append(tests, closedKeysLiteral(keys)+".includes("+keyVar+")")
+			tests.Item(closedKeysLiteral(keys)+".includes("+keyVar+")", nil, "")
 		}
 	}
 	if sources, ok := readStringListParam(params, "closedPatterns"); ok {
 		for _, source := range sources {
-			reVar := formats.HoistConst(ctx, "reObj", "new RegExp("+jsquote.Double(source)+")")
-			if reVar == "" {
-				reVar = "new RegExp(" + jsquote.Double(source) + ")"
+			construct := codenode.Text("new RegExp(" + jsquote.Double(source) + ")")
+			regex := formats.HoistConst(ctx, "reObj", construct)
+			if regex == nil {
+				regex = construct
 			}
-			tests = append(tests, reVar+".test("+keyVar+")")
+			tests.Item("", regex, ".test("+keyVar+")")
 		}
 	}
-	if len(tests) == 0 {
-		return "false"
+	if test := tests.Done(); test != nil {
+		return test
 	}
-	return strings.Join(tests, " || ")
+	return codenode.Text("false")
 }
 
 // objectWalkBody builds ONE per-key sweep covering every object keyword at once: the count for minProperties /
 // maxProperties and the allowed-key test for `additionalProperties: false`.
 // One `for…in` with early returns, the shape emitIndexSignatureValidate uses (validate.go): no `Object.keys`
 // array and no `.every` callback per key.
-func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar string) string {
+func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar string) *codenode.Node {
 	minValue, hasMin := formats.ReadNumberParam(params, "minProperties")
 	maxValue, hasMax := formats.ReadNumberParam(params, "maxProperties")
 	keys, hasClosed := readClosedKeys(params)
 	if !hasMin && !hasMax && !hasClosed {
-		return ""
+		return nil
 	}
 	needCount := hasMin || hasMax
-	var body strings.Builder
+	var body codenode.Builder
 	if needCount {
-		body.WriteString("let n = 0;")
+		body.Text("let n = 0;")
 	}
-	body.WriteString("for (const k in " + objVar + ") {")
+	body.Text("for (const k in ", objVar, ") {")
 	if needCount {
-		body.WriteString("n++;")
+		body.Text("n++;")
 	}
 	if hasClosed {
-		body.WriteString("if (!(" + keyAllowTest(ctx, params, keys, "k") + ")) return false;")
+		body.Text("if (!(")
+		body.Node(keyAllowTest(ctx, params, keys, "k"))
+		body.Text(")) return false;")
 	}
-	body.WriteString("}")
+	body.Text("}")
 	if !needCount {
-		body.WriteString("return true")
-		return body.String()
+		body.Text("return true")
+		return body.Done()
 	}
 	var bounds []string
 	if hasMin {
@@ -153,76 +157,71 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar strin
 	if hasMax {
 		bounds = append(bounds, "n <= "+formats.FormatNumber(maxValue))
 	}
-	body.WriteString("return " + strings.Join(bounds, " && "))
-	return body.String()
+	body.Text("return ", strings.Join(bounds, " && "))
+	return body.Done()
+}
+
+// hoistedWalkCall hoists `function(o){body}` under prefix and calls it on vλl; without a context it is an IIFE.
+func hoistedWalkCall(ctx formats.EmitContext, prefix string, body *codenode.Node, vλl string) *codenode.Node {
+	if fn := formats.HoistConst(ctx, prefix, codenode.Wrap("function(o){", body, "}")); fn != nil {
+		return codenode.Wrap("", fn, "("+vλl+")")
+	}
+	return codenode.Wrap("((o) => {", body, "})("+vλl+")")
 }
 
 // objectWalkCall hoists the sweep into a factory-prologue function so the closure is built once per factory
 // rather than once per validator call; without a context the same body runs as an IIFE.
-func objectWalkCall(ctx formats.EmitContext, params map[string]any, vλl string) string {
+func objectWalkCall(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
 	body := objectWalkBody(ctx, params, "o")
-	if body == "" {
-		return ""
+	if body == nil {
+		return nil
 	}
-	if fnVar := formats.HoistConst(ctx, "okObj", "function(o){"+body+"}"); fnVar != "" {
-		return fnVar + "(" + vλl + ")"
-	}
-	return "((o) => {" + body + "})(" + vλl + ")"
+	return hoistedWalkCall(ctx, "okObj", body, vλl)
 }
 
 // countWalkCall hoists a bare key-count sweep: the errors lane needs the count on its own so each bound reports
 // under its own keyword. `for…in` counting allocates nothing where `Object.keys(v).length` builds a throwaway
 // array, the same trade countEnumKeys documents.
-func countWalkCall(ctx formats.EmitContext, vλl string) string {
-	body := "let n = 0;for (const k in o) n++;return n"
-	if fnVar := formats.HoistConst(ctx, "cntObj", "function(o){"+body+"}"); fnVar != "" {
-		return fnVar + "(" + vλl + ")"
-	}
-	return "((o) => {" + body + "})(" + vλl + ")"
+func countWalkCall(ctx formats.EmitContext, vλl string) *codenode.Node {
+	return hoistedWalkCall(ctx, "cntObj", codenode.Text("let n = 0;for (const k in o) n++;return n"), vλl)
 }
 
 // closedWalkCall hoists the allowed-key sweep alone, for the errors lane's closedness statement.
-func closedWalkCall(ctx formats.EmitContext, params map[string]any, keys []string, vλl string) string {
-	body := "for (const k in o) {if (!(" + keyAllowTest(ctx, params, keys, "k") + ")) return false;}return true"
-	if fnVar := formats.HoistConst(ctx, "ckObj", "function(o){"+body+"}"); fnVar != "" {
-		return fnVar + "(" + vλl + ")"
-	}
-	return "((o) => {" + body + "})(" + vλl + ")"
+func closedWalkCall(ctx formats.EmitContext, params map[string]any, keys []string, vλl string) *codenode.Node {
+	body := codenode.Wrap("for (const k in o) {if (!(", keyAllowTest(ctx, params, keys, "k"), ")) return false;}return true")
+	return hoistedWalkCall(ctx, "ckObj", body, vλl)
 }
 
-func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
-		return ""
+		return nil
 	}
 	return objectWalkCall(ctx, annotation.Params, vλl)
 }
 
-func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
-		return ""
+		return nil
 	}
 	params := annotation.Params
-	var statements []string
+	statements := codenode.List{Separator: ";"}
 	minValue, hasMin := formats.ReadNumberParam(params, "minProperties")
 	maxValue, hasMax := formats.ReadNumberParam(params, "maxProperties")
 	// One hoisted count fn shared by both bounds, or the prologue would carry two identical functions.
-	countCall := ""
+	var countCall *codenode.Node
 	if hasMin || hasMax {
 		countCall = countWalkCall(ctx, vλl)
 	}
 	if hasMin {
-		statements = append(statements,
-			"if ("+countCall+" < "+formats.FormatNumber(minValue)+") "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
+		statements.Item("if (", countCall, " < "+formats.FormatNumber(minValue)+") "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
 	}
 	if hasMax {
-		statements = append(statements,
-			"if ("+countCall+" > "+formats.FormatNumber(maxValue)+") "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
+		statements.Item("if (", countCall, " > "+formats.FormatNumber(maxValue)+") "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
 	if keys, ok := readClosedKeys(params); ok {
-		statements = append(statements,
-			"if (!("+closedWalkCall(ctx, params, keys, vλl)+")) "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "closed", "true"))
+		statements.Item("if (!(", closedWalkCall(ctx, params, keys, vλl), ")) "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "closed", "true"))
 	}
-	return strings.Join(statements, ";")
+	return statements.Done()
 }
 
 // ValidateParams reports bound contradictions at build time, the AOT twin of the JS-side validateParams.

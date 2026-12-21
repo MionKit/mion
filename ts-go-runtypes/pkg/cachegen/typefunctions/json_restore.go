@@ -63,7 +63,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return RTCode{Node: textNode(undefinedAssign(v, ctx)), Type: CodeE}
 
 	case reflection.KindBigInt:
-		return RTCode{Node: textNode(bigintRestoreCode(v, ctx)), Type: CodeE}
+		return bigintRestoreCode(v, ctx)
 
 	case reflection.KindSymbol:
 		// Unsupported — symmetric with prepareForJson's symbol arm.
@@ -153,7 +153,7 @@ func (RestoreFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	switch literalFlavour(rt) {
 	case litBigInt:
-		return RTCode{Node: textNode(bigintRestoreCode(v, ctx)), Type: CodeE}
+		return bigintRestoreCode(v, ctx)
 	case litSymbol:
 		// Nothing is encoded, so there is no wire form to restore.
 		return RTCode{Type: CodeNS}
@@ -226,8 +226,10 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(tuple.RestIndex) + "])"
 		parts = append(parts, RTCode{Node: textNode(unfoldTupleRest(v, ctx)), Type: CodeS})
 	}
-	check := "if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");"
-	return guardedCode("Array.isArray("+v+")", wrapped(check, joinStatementCodes(parts...), "", CodeS), CodeS)
+	var body codeBuilder
+	body.throwTupleWireError(refused, ctx)
+	body.code(joinStatementCodes(parts...))
+	return guardedCode("Array.isArray("+v+")", body.done(CodeS), CodeS)
 }
 
 // allGuarded reports parts each already a block under guard (a rest loop's own array check): wrapping would repeat it.
@@ -248,14 +250,12 @@ func tupleDecodable(tuple wireTupleModel, v string) string {
 	return "Array.isArray(" + v + ")"
 }
 
-// tupleWireErrorVar registers the tuple decode message once per emit pass.
+// throwTupleWireError hoists the tuple decode message once.
 // Not a parse error: the router's serialization error makes a client lacking fixed-length metadata resend.
-func tupleWireErrorVar(ctx *EmitContext) string {
-	name := "tupWireErr"
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = '[mion] Can not json decode tuple: not its fixed-length wire form'")
-	}
-	return name
+func (builder *codeBuilder) throwTupleWireError(refused string, ctx *EmitContext) {
+	builder.text("if (", refused, ") throw new Error(")
+	builder.node(ctx.hoistOnce("tupWireErr", "'[mion] Can not json decode tuple: not its fixed-length wire form'"))
+	builder.text(");")
 }
 
 // unfoldTupleRest puts the last slot's rest items back in its place. A loop, not `push(...items)`: spreading a long
@@ -366,12 +366,12 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 
 // EmitDependencyCall has the parent frame capture the call's return, so a `v = new Date(v)` rebind inside the inner
 // function reaches the caller. Full rationale on PrepareForJsonEmitter.EmitDependencyCall.
-func (RestoreFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (RestoreFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
 // Finalize still emits a noop factory, so dep-call chains resolve; isNoop lets the consumer short-circuit.
-func (RestoreFromJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+func (RestoreFromJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 

@@ -17,15 +17,14 @@ func compileParseGraph(t *testing.T, root *reflection.RunType, types map[string]
 	walker.FixedTuples = fixedTuples
 	var sink []diagnostics.Diagnostic
 	walker.DiagSink = &sink
-	inner, noop, unsupported := walker.Compile()
+	compiled := compileText(walker)
 	for _, finding := range walker.findings {
 		codes = append(codes, finding.Code)
 	}
-	if unsupported {
+	if compiled.unsupported {
 		return "", false, true, codes, nil
 	}
-	items := walker.ContextItems.liveIn(inner)
-	return strings.Join(append(items, inner), "\n"), noop, false, codes, append([]string(nil), walker.CrossFamilyDeps...)
+	return compiled.lineList(), compiled.noop, false, codes, append([]string(nil), walker.CrossFamilyDeps...)
 }
 
 func assertNoErrorOrPathArrays(t *testing.T, code string) {

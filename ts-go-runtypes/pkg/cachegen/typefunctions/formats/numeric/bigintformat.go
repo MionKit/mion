@@ -3,6 +3,7 @@ package numeric
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -33,12 +34,12 @@ func (bigintFormatEmitter) ErrorKeys() []string {
 
 // EmitValidateCheck returns the AND of every active bigint predicate, in the order max, min, lt, gt, multipleOf.
 // "" leaves the host its base `typeof v === 'bigint'`.
-func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	reportMalformedBigIntParams(annotation.Params, ctx)
-	return strings.Join(bigintConditions(annotation.Params, vλl), " && ")
+	return codenode.Text(strings.Join(bigintConditions(annotation.Params, vλl), " && "))
 }
 
 // bigintConditions returns the validate boolean expressions for a bigint param map applied to `vλl`.
@@ -64,9 +65,9 @@ func bigintConditions(params map[string]any, vλl string) []string {
 
 // EmitValidationErrorsCheck emits one `if (failed) <push error>` per active predicate, in the same order as
 // EmitValidateCheck; the error `val` carries the bigint literal.
-func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	params := annotation.Params
 	reportMalformedBigIntParams(params, ctx)
@@ -91,7 +92,8 @@ func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 		statements = append(statements,
 			"if (("+vλl+" % "+literal+" !== 0n)) "+formats.FormatErrCall(pathExpr, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
 	}
-	return strings.Join(statements, ";")
+	return codenode.Text(strings.Join(statements, ";"))
+
 }
 
 // ValidateParams enforces that {min,gt} and {max,lt} are mutually exclusive, min<=max, gt<lt and multipleOf>0.

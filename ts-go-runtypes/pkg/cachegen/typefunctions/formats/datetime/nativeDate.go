@@ -1,6 +1,7 @@
 package datetime
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -31,22 +32,21 @@ func (nativeDateEmitter) ValidateParams(annotation *reflection.FormatAnnotation)
 }
 
 // EmitValidateCheck adds only the bound guard: the host class arm emits the base Date check itself.
-func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) string {
+func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	return nativeDateBoundChecks(ctx, annotation.Params, vλl)
+	checks := codenode.List{Separator: " && "}
+	boundValidateChecksFromKey(&checks, ctx, annotation.Params, codenode.Text(vλl+".getTime()"), dateTimeKind, "T")
+	return checks.Done()
 }
 
-func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) string {
+func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	// The value key is the Date's epoch ms directly, so no string parsing is needed.
-	return boundTypeErrorChecksFromKey(ctx, annotation.Params, vλl+".getTime()", pathExpr, errorsArr, "Date", "nativeDate", dateTimeKind, "T")
-}
-
-// nativeDateBoundChecks builds the AND-able min/max/gt/lt expression over a Date value's getTime().
-func nativeDateBoundChecks(ctx formats.EmitContext, params map[string]any, vλl string) string {
-	return boundValidateChecksFromKey(ctx, params, vλl+".getTime()", dateTimeKind, "T")
+	statements := codenode.List{Separator: ";"}
+	boundTypeErrorChecksFromKey(&statements, ctx, annotation.Params, codenode.Text(vλl+".getTime()"), pathExpr, errorsArr, "Date", "nativeDate", dateTimeKind, "T")
+	return statements.Done()
 }

@@ -292,12 +292,12 @@ func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
 // TestTypedUniqueItems_KeyNodesInTheValidateTree: the tree check passes a key printed while building and glued as text.
 func TestTypedUniqueItems_KeyNodesInTheValidateTree(t *testing.T) {
 	var roots []*codenode.Node
-	treeCheck := compiledTreeHook
-	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+	treeCheck := factoryTreeHook
+	factoryTreeHook = func(fnKey string, root *codenode.Node) {
 		roots = append(roots, root)
 		treeCheck(fnKey, root)
 	}
-	t.Cleanup(func() { compiledTreeHook = treeCheck })
+	t.Cleanup(func() { factoryTreeHook = treeCheck })
 	renderUnique(t, "validate", true, uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"),
 		FormatAnnotation: uniqueAnnotation}, itemObjectNodes()...))
 	check := findTreeNode(roots, "new Set(v.map(")

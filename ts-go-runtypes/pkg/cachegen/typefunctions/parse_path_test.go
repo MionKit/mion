@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,20 +68,21 @@ func TestParsePaths_HoistedFnTakesItsCallersIndex(t *testing.T) {
 }
 
 func TestPassPathReads_ThreadsThroughNestedCallers(t *testing.T) {
-	items := map[string]string{
-		"a": "const ctxFn0 = function(v,el0){throw utl.invalid('x','$['+i0+']',utl.kindOf(el0));}",
-		"b": "const ctxFn1 = function(v){return ctxFn0(v,v[0]);}",
+	pieces := []string{
+		"for (let i0 = 0; i0 < v.length; i0++) {ctxFn1(v);}",
+		"const ctxFn0 = function(v,el0){throw utl.invalid('x','$['+i0+']',utl.kindOf(el0));}",
+		"const ctxFn1 = function(v){return ctxFn0(v,v[0]);}",
 	}
-	body := "for (let i0 = 0; i0 < v.length; i0++) {ctxFn1(v);}"
-	got := passPathReads(body, items, []string{"a", "b"}, map[string][]string{"a": {"i0"}}, []string{body})
-	if !strings.Contains(items["a"], "function(v,el0,i0"+tsMark+"?: number"+tsMark+")") {
-		t.Errorf("ctxFn0 must take i0: %s", items["a"])
+	passPathReads(pieces, [][]string{nil, {"i0"}, nil}, slices.Clone(pieces))
+	body, reader, caller := pieces[0], pieces[1], pieces[2]
+	if !strings.Contains(reader, "function(v,el0,i0"+tsMark+"?: number"+tsMark+")") {
+		t.Errorf("ctxFn0 must take i0: %s", reader)
 	}
-	if !strings.Contains(items["b"], "function(v,i0"+tsMark+"?: number"+tsMark+")") || !strings.Contains(items["b"], "ctxFn0(v,v[0],i0)") {
-		t.Errorf("ctxFn1 must take i0 and pass it on: %s", items["b"])
+	if !strings.Contains(caller, "function(v,i0"+tsMark+"?: number"+tsMark+")") || !strings.Contains(caller, "ctxFn0(v,v[0],i0)") {
+		t.Errorf("ctxFn1 must take i0 and pass it on: %s", caller)
 	}
-	if got != "for (let i0 = 0; i0 < v.length; i0++) {ctxFn1(v,i0);}" {
-		t.Errorf("the body must pass i0: %s", got)
+	if body != "for (let i0 = 0; i0 < v.length; i0++) {ctxFn1(v,i0);}" {
+		t.Errorf("the body must pass i0: %s", body)
 	}
 }
 

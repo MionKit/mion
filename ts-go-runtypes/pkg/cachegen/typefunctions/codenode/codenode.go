@@ -327,15 +327,34 @@ func Wrap(before string, child *Node, after string) *Node {
 
 // Join lists the parts that are nodes, separator between them.
 func Join(parts []*Node, separator string) *Node {
-	var builder Builder
+	list := List{Separator: separator}
 	for _, part := range parts {
-		if part == nil {
-			continue
-		}
-		if len(builder.children) > 0 {
-			builder.Text(separator)
-		}
-		builder.Node(part)
+		list.Item("", part, "")
 	}
-	return builder.Done()
+	return list.Done()
+}
+
+// List glues its items with Separator between them; spent once Done runs.
+type List struct {
+	Separator string
+	builder   Builder
+	started   bool
+}
+
+// Item adds `before child after`; an item that prints nothing is no item.
+func (list *List) Item(before string, child *Node, after string) {
+	if before == "" && child == nil && after == "" {
+		return
+	}
+	if list.started {
+		list.builder.Text(list.Separator)
+	}
+	list.started = true
+	list.builder.Text(before)
+	list.builder.Node(child)
+	list.builder.Text(after)
+}
+
+func (list *List) Done() *Node {
+	return list.builder.Done()
 }

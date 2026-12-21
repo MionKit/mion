@@ -38,93 +38,6 @@ type StackItem struct {
 	PathLiteral      string
 }
 
-// orderedItems keeps context items in insertion order, which is what makes the emitted JS source
-// deterministic across runs: a Go map alone would not.
-type orderedItems struct {
-	keys   []string
-	values map[string]string
-}
-
-// newOrderedItems leaves the map nil: most walkers never register a context item, and set() allocates lazily.
-func newOrderedItems() *orderedItems {
-	return &orderedItems{}
-}
-
-func (o *orderedItems) set(key, value string) {
-	if o.values == nil {
-		o.values = map[string]string{}
-	}
-	if _, exists := o.values[key]; !exists {
-		o.keys = append(o.keys, key)
-	}
-	o.values[key] = value
-}
-
-func (o *orderedItems) has(key string) bool { _, ok := o.values[key]; return ok }
-
-func (o *orderedItems) get(key string) (string, bool) { v, ok := o.values[key]; return v, ok }
-
-func (o *orderedItems) ordered() []string {
-	out := make([]string, len(o.keys))
-	for i, key := range o.keys {
-		out[i] = o.values[key]
-	}
-	return out
-}
-
-// liveIn keeps only declarations body reaches, directly or via a kept one: the rest cost bytes and fail noUnusedLocals.
-func (o *orderedItems) liveIn(body string) []string {
-	items := o.ordered()
-	live := make([]bool, len(items))
-	reached := body
-	for changed := true; changed; {
-		changed = false
-		for i, item := range items {
-			if live[i] {
-				continue
-			}
-			names := declaredNames(item)
-			if len(names) == 0 || slices.ContainsFunc(names, func(name string) bool { return spellsIdentifier(reached, name) }) {
-				live[i] = true
-				reached += "\n" + item
-				changed = true
-			}
-		}
-	}
-	out := make([]string, 0, len(items))
-	for i, item := range items {
-		if live[i] {
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
-// declaredNames reads the bindings a `const a = …` / `let a, b = …` declaration introduces.
-func declaredNames(declaration string) []string {
-	rest, ok := strings.CutPrefix(declaration, "const ")
-	if !ok {
-		if rest, ok = strings.CutPrefix(declaration, "let "); !ok {
-			return nil
-		}
-	}
-	var names []string
-	for _, part := range strings.Split(rest, ",") {
-		name := strings.TrimSpace(part)
-		if end := strings.IndexAny(name, " =\x02:"); end >= 0 {
-			name = name[:end]
-		}
-		if name == "" || !isIdentStart(name[0]) {
-			break
-		}
-		names = append(names, name)
-		if strings.Contains(part, "=") {
-			break
-		}
-	}
-	return names
-}
-
 // Walker walks a RunType graph, dispatches each node through the supplied Emitter, reconciles child code
 // types with parent expectations, and assembles the final closure body. One Walker per emitted rt function.
 //
@@ -193,13 +106,10 @@ type Walker struct {
 	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
 	localVarCounters map[string]int
 	localVarTypes    map[string]string
-	// Code is the assembled function body, the latest root-level emit; Finalize decides on exit whether it is a noop.
-	Code string
-	// The root's pending body; Compile prints it into Code and drops it.
+	// The root's body, the last non-empty frame result; Compile hands it on and drops it.
 	result RTCode
-	// ContextItems is the ordered set of `const xyz = …;` declarations WrapClosure
-	// emits before the inner function returns.
-	ContextItems *orderedItems
+	// declarations are the lines hoisted so far; Compile keeps those the body reaches.
+	declarations declarations
 	// RTDependencies / PureFnDependencies track which other rt and pure functions
 	// this function reaches via dependency calls.
 	RTDependencies     []string
@@ -438,7 +348,6 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 		Emitter:            emitter,
 		options:            emitter.FamilyOptions(),
 		Vλl:                args[0].Name,
-		ContextItems:       newOrderedItems(),
 		RTDependencies:     []string{},
 		PureFnDependencies: []protocol.PureFnDep{},
 		CrossFamilyDeps:    []string{},
@@ -542,37 +451,55 @@ func (w *Walker) recordCrossFamilyDep(childID string) {
 	w.CrossFamilyDeps = append(w.CrossFamilyDeps, childID)
 }
 
-// Compile returns the inner function for WrapClosure; isNoop skips the factory. isUnsupported (a kind with no emit)
-// skips the RunType, so the runtime cache miss falls through to createValidateFn's hasRunType-but-no-rt fallback.
-func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool) {
-	w.compileNode(w.RootType, CodeE)
-	rootValue := w.result.Node.Value()
-	w.printResult()
-	if w.IsUnsupported {
-		return "", false, true
-	}
-	noopBody, noop := w.Emitter.Finalize(rootValue)
-	if noop {
-		w.Code = noopBody
-	}
-	w.resolveParsePaths()
-	// The cycle guard runs before the real body, so the finalized body is never an identity noop.
-	if w.RejectCircular && w.CircularSkeleton != nil {
-		w.emitCircularGuard()
-		noop = false
-	}
-	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code)
-	return innerFnDecl, noop, false
+// compiledFn is what one Compile leaves: the walker keeps no node.
+type compiledFn struct {
+	// inner is `function <FnName>(<args>){…}`.
+	inner *codenode.Node
+	// declarations are the hoisted lines inner reaches, in registration order.
+	declarations []*codenode.Node
+	isNoop       bool
+	// isUnsupported: a kind with no emit, so there is no function. The RunType is skipped, and the runtime cache
+	// miss falls through to createValidateFn's hasRunType-but-no-rt fallback.
+	isUnsupported bool
 }
 
-// compiledTreeHook sees each walker or composite root before its drop; an unsupported walk's root is unprinted.
-var compiledTreeHook func(fnKey string, root *codenode.Node)
+func (w *Walker) Compile() compiledFn {
+	w.compileNode(w.RootType, CodeE)
+	defer w.dropNodes()
+	body := w.result.Node
+	if w.IsUnsupported {
+		return compiledFn{isUnsupported: true}
+	}
+	noopBody, isNoop := w.Emitter.Finalize(body.Value())
+	if isNoop {
+		body = noopBody
+	}
+	// The cycle guard runs before the real body, so the finalized body is never an identity noop.
+	if w.RejectCircular && w.CircularSkeleton != nil {
+		body = codenode.Join([]*codenode.Node{w.circularGuard(), body}, "")
+		isNoop = false
+	}
+	reached := codenode.Reached(w.declarations.ordered, body)
+	lines := make([]*codenode.Node, len(reached))
+	for i, declaration := range reached {
+		lines[i] = declaration.Node()
+	}
+	body, lines = w.resolveParsePaths(body, lines)
+	inner := codenode.Wrap("function "+w.FnName+"("+w.argsList(true)+")"+w.innerResultAnn()+"{", body, "}")
+	return compiledFn{inner: inner, declarations: lines, isNoop: isNoop}
+}
+
+// dropNodes frees what the walk built and nothing prints, even while the walker lives on.
+func (w *Walker) dropNodes() {
+	w.result = RTCode{}
+	w.declarations = declarations{}
+}
+
+// parsePathHook lets the tree check see the printed pieces resolveParsePaths turned into text; nil in production.
+var parsePathHook func(walker *Walker, pieces []*codenode.Node)
 
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
-
-// ctxFnBodyHook lets the tree check see each hoisted ctx fn body, whose frames it cannot reach; nil in production.
-var ctxFnBodyHook func(walker *Walker, body *codenode.Node)
 
 // guardReadHook lets the tree check test each guard read against the print; nil in production.
 var guardReadHook func(walker *Walker, code *codenode.Node, condition string)
@@ -583,65 +510,72 @@ var headReadHook func(walker *Walker, block *codenode.Node)
 // identityReadHook lets the tree check test each identity read against the print; nil in production.
 var identityReadHook func(walker *Walker, code *codenode.Node, accessor string)
 
-func (w *Walker) noteCtxFnBody(body RTCode) {
-	if ctxFnBodyHook != nil && body.Node != nil {
-		ctxFnBodyHook(w, body.Node)
-	}
-}
-
-// printResult drops the tree once printed, so only the text outlives Compile.
-func (w *Walker) printResult() {
-	if !w.IsUnsupported {
-		w.Code = w.result.Src()
-	}
-	if compiledTreeHook != nil {
-		compiledTreeHook(w.FnName, w.result.Node)
-	}
-	w.result = RTCode{}
-}
-
 // resolveParsePaths fills the parse throw paths in the body and its context fns, which share its local names.
-func (w *Walker) resolveParsePaths() {
-	sources := append([]string{w.Code}, w.ContextItems.ordered()...)
-	rootArg := w.Emitter.Args()[0].Name
-	w.Code, _ = resolveParsePaths(w.Code, rootArg, sources, w.parseOrigins)
-	reads := map[string][]string{}
-	for _, key := range w.ContextItems.keys {
-		w.ContextItems.values[key], reads[key] = resolveParsePaths(w.ContextItems.values[key], rootArg, sources, w.parseOrigins)
+// It works on text, so a function holding a path is text from here on.
+func (w *Walker) resolveParsePaths(body *codenode.Node, declarations []*codenode.Node) (*codenode.Node, []*codenode.Node) {
+	pieces := append([]*codenode.Node{body}, declarations...)
+	sources := make([]string, len(pieces))
+	hasPath := false
+	for i, piece := range pieces {
+		sources[i] = piece.Src()
+		hasPath = hasPath || strings.Contains(sources[i], pathOpen)
 	}
-	w.Code = passPathReads(w.Code, w.ContextItems.values, w.ContextItems.keys, reads, sources)
+	if !hasPath {
+		return body, declarations
+	}
+	if parsePathHook != nil {
+		parsePathHook(w, pieces)
+	}
+	resolved := make([]*codenode.Node, len(pieces))
+	for i, text := range resolvePathPieces(sources, w.Emitter.Args()[0].Name, w.parseOrigins) {
+		resolved[i] = textNode(text)
+	}
+	return resolved[0], resolved[1:]
 }
 
-// circularGuardContextKey names the closure-hoisted skeleton const the guard prologue shares.
-const circularGuardContextKey = "cyP"
+// circularSkeletonConst names the closure-hoisted skeleton the guard walks.
+const circularSkeletonConst = "cyP"
 
 // noCircularGuard: rejectCircularRefs arms only CircularGuarded operations (validate, validationErrors, parse).
 const noCircularGuard = "typefns: this family has no circular guard: rejectCircularRefs arms only CircularGuarded operations"
 
-func (PrepareForJsonEmitter) EmitCircularGuard(string, string) string       { panic(noCircularGuard) }
-func (RestoreFromJsonEmitter) EmitCircularGuard(string, string) string      { panic(noCircularGuard) }
-func (PrepareForJsonCloneEmitter) EmitCircularGuard(string, string) string  { panic(noCircularGuard) }
-func (RestoreFromJsonCloneEmitter) EmitCircularGuard(string, string) string { panic(noCircularGuard) }
-func (CompactForJsonEmitter) EmitCircularGuard(string, string) string       { panic(noCircularGuard) }
-func (CompactFromJsonEmitter) EmitCircularGuard(string, string) string      { panic(noCircularGuard) }
-func (RemoveUnknownKeysEmitter) EmitCircularGuard(string, string) string    { panic(noCircularGuard) }
-func (FormatTransformEmitter) EmitCircularGuard(string, string) string      { panic(noCircularGuard) }
-func (JsonSchemaDocEmitter) EmitCircularGuard(string, string) string        { panic(noCircularGuard) }
-func (ClassSerializerRegEmitter) EmitCircularGuard(string, string) string   { panic(noCircularGuard) }
-
-// emitCircularGuard prepends the family's guard; its findCycle alias and skeleton const hoist into the factory closure.
-func (w *Walker) emitCircularGuard() {
-	ctx := w.getEmitContext(w.Vλl)
-	defer w.putEmitContext(ctx)
-	fcpAlias := ctx.UsePureFn(purefnids.FindCycle)
-	ctx.SetContextItem(circularGuardContextKey, "const "+circularGuardContextKey+" = "+w.CircularSkeleton.JSLiteral())
-	w.Code = w.Emitter.EmitCircularGuard(fcpAlias, circularGuardContextKey) + w.Code
+func (PrepareForJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (RestoreFromJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (PrepareForJsonCloneEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (RestoreFromJsonCloneEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (CompactForJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (CompactFromJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (RemoveUnknownKeysEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (FormatTransformEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (JsonSchemaDocEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
+}
+func (ClassSerializerRegEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+	panic(noCircularGuard)
 }
 
-// ContextLines joins the `const xyz = …` declarations in insertion order with `;\n`, so WrapClosure's
-// prologue can embed them verbatim. Empty when no emitter registered a context item.
-func (w *Walker) ContextLines() string {
-	return strings.Join(w.ContextItems.liveIn(w.Code), ";\n")
+// circularGuard is the family's guard; its findCycle alias and skeleton const hoist into the factory closure.
+func (w *Walker) circularGuard() *codenode.Node {
+	ctx := w.getEmitContext(w.Vλl)
+	defer w.putEmitContext(ctx)
+	findCycle := ctx.UsePureFn(purefnids.FindCycle)
+	return w.Emitter.EmitCircularGuard(findCycle, ctx.hoistOnce(circularSkeletonConst, w.CircularSkeleton.JSLiteral()))
 }
 
 // compileNode resolves KindRef sentinels against w.RefTable before pushStack, so the kind switch never sees a placeholder.
@@ -749,12 +683,12 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
 		w.UpdateDependencies(childID, false)
 		if w.options.prefixesDepPath {
-			wrapped := wrapDepCallPath(emitCtx, callCode, emitCtx.TypedInput())
+			withPath := wrapDepCallPath(emitCtx, callCode, emitCtx.TypedInput())
 			w.putEmitContext(emitCtx)
-			return wrapped
+			return withPath
 		}
 		w.putEmitContext(emitCtx)
-		return textExpr(callCode)
+		return RTCode{Node: callCode, Type: CodeE}
 	}
 	emitCtx := w.getEmitContext(w.Vλl)
 	var result RTCode
@@ -1144,10 +1078,10 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 
 // Hoists a block to a closure created once per factory instead of a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
-func (w *Walker) createFnInContext(body string, codeType CodeType, params, args []string) string {
+func (w *Walker) createFnInContext(body RTCode, params, args []string) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
 	prefix := ""
-	if codeType != CodeRB {
+	if body.Type != CodeRB {
 		prefix = "return "
 	}
 	renderedParams := params
@@ -1182,8 +1116,9 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 		sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
 		retAnn = sig.ctxFnAnn
 	}
-	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(renderedParams, ",")+")"+w.tsAnn(retAnn)+"{"+prefix+body+"}")
-	return name + "(" + strings.Join(args, ",") + ")"
+	fn := codenode.Wrap("function("+strings.Join(renderedParams, ",")+")"+w.tsAnn(retAnn)+"{"+prefix, body.Node, "}")
+	declared := w.declarations.add(codenode.Const(name, fn))
+	return codenode.Wrap("", declared.Reference(), "("+strings.Join(args, ",")+")")
 }
 
 // ctxFnLocalParamType types a walker-allocated local captured by a typedInput ctxFn.
@@ -1206,13 +1141,11 @@ func ctxFnLocalParamType(name string) string {
 // expression, tier 3 of the dispatch ladder. Params are the emitter's own Args plus any walker-allocated
 // loop counters free in the current accessor; over-passing a name the body never reads is harmless.
 func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
-	w.noteCtxFnBody(child)
-	body := strings.TrimSpace(child.Src())
-	if body == "" {
+	if child.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
 	params := w.ctxFnParamsFor(w.Vλl)
-	return textExpr(w.createFnInContext(body, child.Type, params, params))
+	return RTCode{Node: w.createFnInContext(child, params, params), Type: CodeE}
 }
 
 // ctxFnParamsFor derives the parameter list for a context function whose body was emitted against accessor:

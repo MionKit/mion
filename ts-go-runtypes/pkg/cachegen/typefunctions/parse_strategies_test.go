@@ -13,11 +13,11 @@ func compileParseStrategy(t *testing.T, root *reflection.RunType, refTable map[s
 	walker.RefTable = refTable
 	walker.FamilyTag = strings.TrimSuffix(prefix, "_")
 	walker.InnerPrefix = prefix
-	fn, _, isUnsupported := walker.Compile()
-	if isUnsupported {
+	compiled := compileText(walker)
+	if compiled.unsupported {
 		t.Fatalf("expected %s to be supported, got CodeNS", root.ID)
 	}
-	return fn
+	return compiled.inner
 }
 
 func TestParseMutate_InPlaceShapes(t *testing.T) {

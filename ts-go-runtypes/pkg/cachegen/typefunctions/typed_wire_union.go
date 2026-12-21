@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -42,12 +43,12 @@ func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout,
 }
 
 // typedRawArmGuard is a raw member's own value test, direct when the arm returns the wire as is.
-func typedRawArmGuard(member FlatAtomic, ctx *EmitContext, wire string) (string, bool) {
+func typedRawArmGuard(member FlatAtomic, ctx *EmitContext, wire string) (*codenode.Node, bool) {
 	if member.Arm.class != decodeRaw {
-		return "", false
+		return nil, false
 	}
 	guard, ok := directWireMatchGuard(member.Resolved, ctx, wire)
-	return guard, ok && guard != ""
+	return guard, ok && guard != nil
 }
 
 // bareKindShared reports another member writing one of member's JSON kinds.
@@ -61,11 +62,11 @@ func bareKindShared(layout FlatLayout, member FlatAtomic) bool {
 }
 
 // typedBareArmGuard tests a bare member's wire: its own value test when it has a direct one, else its JSON kind.
-func typedBareArmGuard(member FlatAtomic, ctx *EmitContext, wire string) string {
+func typedBareArmGuard(member FlatAtomic, ctx *EmitContext, wire string) *codenode.Node {
 	if guard, direct := typedRawArmGuard(member, ctx, wire); direct {
 		return guard
 	}
-	return jsonKindsGuard(member.Arm.kinds, wire)
+	return textNode(jsonKindsGuard(member.Arm.kinds, wire))
 }
 
 // bindBareObjectWire binds the bare object members' wire beside scalar members to a local typed without the scalars:
@@ -189,7 +190,8 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 	for _, member := range layout.AtomicMembers {
 		guard := typedBareArmGuard(member, ctx, wire)
 		if _, direct := typedRawArmGuard(member, ctx, wire); direct {
-			body.writeRead(wireRead{value: textExpr(rawArmValue(member, wire))}, "if ("+guard+") {"+resVar+" = ", member.Ref, "; break "+label+";}", ctx)
+			body.ifNode(guard)
+			body.writeRead(wireRead{value: textExpr(rawArmValue(member, wire))}, "{"+resVar+" = ", member.Ref, "; break "+label+";}", ctx)
 			continue
 		}
 		elVar := ctx.NextLocalVar("el")
@@ -199,7 +201,8 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			return wireRead{}, false
 		}
 		memberArm := arm(read, member.Ref)
-		body.text("if (" + guard + ") {" + bindBarePayload(elVar, wire, memberArm.Src()))
+		body.ifNode(guard)
+		body.text("{" + bindBarePayload(elVar, wire, memberArm.Src()))
 		body.code(memberArm)
 		body.text("}")
 	}
@@ -258,7 +261,8 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 	for _, member := range layout.AtomicMembers {
 		guard := typedBareArmGuard(member, ctx, wire)
 		if member.Arm.class == decodeRaw {
-			body.writeRead(wireRead{value: textExpr(rawArmValue(member, wire))}, "if ("+guard+") return ", member.Ref, ";", ctx)
+			body.ifNode(guard)
+			body.writeRead(wireRead{value: textExpr(rawArmValue(member, wire))}, "return ", member.Ref, ";", ctx)
 			continue
 		}
 		elVar := ctx.NextLocalVar("el")
@@ -268,7 +272,8 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 			return RTCode{Type: CodeNS}
 		}
 		arm := wrapped("return ", brandValue(member.Ref, value, ctx), ";", CodeRB)
-		body.text("if (" + guard + ") {" + bindBarePayload(elVar, wire, arm.Src()))
+		body.ifNode(guard)
+		body.text("{" + bindBarePayload(elVar, wire, arm.Src()))
 		body.code(arm)
 		body.text("}")
 	}

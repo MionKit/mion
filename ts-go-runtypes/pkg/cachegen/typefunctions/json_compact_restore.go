@@ -29,14 +29,14 @@ func (CompactFromJsonEmitter) IsRTInlined(ctx *InlineContext) bool {
 }
 
 // EmitDependencyCall captures the child's return into the accessor so a rebound object propagates.
-func (CompactFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+func (CompactFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	if ctx.TypedInput() {
 		return ctx.emitDepCall(childID, ctx.Vλl, "")
 	}
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
-func (CompactFromJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+func (CompactFromJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	return returnsInputNoop(root)
 }
 
@@ -74,7 +74,7 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return textExpr(undefinedAssign(v, ctx))
 
 	case reflection.KindBigInt:
-		return textExpr(bigintRestoreCode(v, ctx))
+		return bigintRestoreCode(v, ctx)
 
 	case reflection.KindRegexp:
 		// Unsupported: a RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
@@ -157,7 +157,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 			optWrites.writeRead(read, propertyAccessor(rVar, slot.name, slot.isSafeName)+" = ", nil, ";}", ctx)
 			continue
 		}
-		reqPrologues.nodes.Node(read.prologue)
+		reqPrologues.node(read.prologue)
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", read.value, "", CodeE))
 	}
 

@@ -22,7 +22,7 @@ func arrAnnotation(params map[string]any) *reflection.FormatAnnotation {
 func TestFormattedArray_UniqueItemsGoesThroughThePureFn(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
-	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", ctx)
+	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", ctx).Src()
 
 	if got != purefnids.NameOf(purefnids.UniqueArrayItems)+"(v)" {
 		t.Fatalf("check = %q, want a call to the pure-fn alias", got)
@@ -64,7 +64,7 @@ func TestFormattedArray_UniqueItemsPureFnsAreDistinct(t *testing.T) {
 func TestFormattedArray_BothLanesShareOnePureFnAlias(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
-	got := emitter.EmitValidationErrorsCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", "pth", "er", ctx)
+	got := emitter.EmitValidationErrorsCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", "pth", "er", ctx).Src()
 
 	if !strings.Contains(got, "uniqueArrayItems(v)") {
 		t.Errorf("errors lane must use the pure fn; got %q", got)
@@ -79,7 +79,7 @@ func TestFormattedArray_BothLanesShareOnePureFnAlias(t *testing.T) {
 func TestFormattedArray_LengthBoundsUnchanged(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
-	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"minItems": 1.0, "maxItems": 4.0}), "v", ctx)
+	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"minItems": 1.0, "maxItems": 4.0}), "v", ctx).Src()
 
 	if got != "v.length >= 1 && v.length <= 4" {
 		t.Errorf("check = %q, want the inline length compares", got)
@@ -93,7 +93,7 @@ func TestFormattedArray_LengthBoundsUnchanged(t *testing.T) {
 // context and must still get a semantically identical check.
 func TestFormattedArray_NoContextFallsBackInline(t *testing.T) {
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
-	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", nil)
+	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", nil).Src()
 	if !strings.Contains(got, "const canon") {
 		t.Errorf("context-free emit must inline the canonical form; got %q", got)
 	}
@@ -105,7 +105,7 @@ func TestFormattedArray_NoContextFollowsTheEqualityRule(t *testing.T) {
 		t.Skip("no node in PATH")
 	}
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
-	check := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", nil)
+	check := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), "v", nil).Src()
 	cases := []struct {
 		items string
 		want  bool
