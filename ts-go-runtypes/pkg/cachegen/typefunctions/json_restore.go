@@ -42,9 +42,8 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	return ctx.codeForWalker(restoreFromJsonVisitor(rt, ctx))
 }
 
-// restoreFromJsonVisitor arms mirror each kind's emitRestoreFromJson; a converting arm leaves all but the exact wire
-// form for validate. A bare expression (`BigInt(v)`) is emitted as `v = BigInt(v)`, so v is mutated before the
-// trailing `return v`.
+// restoreFromJsonVisitor arms mirror each kind's emitRestoreFromJson; converting arms leave non-wire forms to validate.
+// A bare expression (`BigInt(v)`) becomes `v = BigInt(v)`, so v is mutated before the trailing `return v`.
 func restoreFromJsonVisitor(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
