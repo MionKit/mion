@@ -103,7 +103,7 @@ func classSerializeExpr(rt *reflection.RunType, v string) string {
 }
 
 func classDeserializeExpr(rt *reflection.RunType, v string) string {
-	return classDeserializeCode(rt, RTCode{Node: textNode(v), Type: CodeE}).Src()
+	return classDeserializeCode(rt, textExpr(v)).Src()
 }
 
 func classDeserializeCode(rt *reflection.RunType, v RTCode) RTCode {

@@ -415,7 +415,7 @@ type indexArm struct {
 func textCodeProps(props []safePropEmit) []safePropEmit {
 	coded := make([]safePropEmit, len(props))
 	for i, prop := range props {
-		prop.code = RTCode{Node: textNode(prop.expr), Type: CodeE}
+		prop.code = textExpr(prop.expr)
 		coded[i] = prop
 	}
 	return coded
@@ -438,7 +438,7 @@ func writeIndexWalkOpen(builder *strings.Builder, v, keyVar string, skipNames []
 }
 
 func writeGuardedArm(builder *strings.Builder, arm indexArm) {
-	arm.value = RTCode{Node: textNode(arm.valueExpr), Type: CodeE}
+	arm.value = textExpr(arm.valueExpr)
 	var code codeBuilder
 	writeGuardedArmCode(&code, arm)
 	builder.WriteString(code.done(CodeS).Src())

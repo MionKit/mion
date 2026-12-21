@@ -1134,7 +1134,7 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 
 // asTypeOf casts a whole value expr to rt's T_<id> in TS only, with no parens: JS keeps expr byte for byte.
 func asTypeOf(rt *reflection.RunType, expr string, ctx *EmitContext) string {
-	return asTypeOfCode(rt, RTCode{Node: textNode(expr), Type: CodeE}, ctx).Src()
+	return asTypeOfCode(rt, textExpr(expr), ctx).Src()
 }
 
 func asTypeOfCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode {
