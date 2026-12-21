@@ -191,16 +191,14 @@ appends a line to a file named by an env var, map the copies in an overlay JSON,
   without the constructor that sets the fact, the parent's decision flips. Solution, three layers:
   1. a **fact oracle in the tree check** (test only, may read text: it is the oracle, as 5c2's scanner is): for
      every node, the end fact equals the class of the print's last byte; print `true` / `false` ⇔ the constant fact;
-     print `return true` ⇔ "returns true"; a node with a guard prints exactly one block `if (guard) {…}`; a node
-     with a "head before return true" prints exactly its head plus its tail; an identity node prints exactly its
-     accessor. The converse of the guard (a block built without the constructor) is checked where a parent reads
-     the guard: a test hook (nil in production) records each guard read and each head read, and the tree check
-     answers them again from the print once the tree is printed. The brace scanner (`closesAtEnd`) moves from
+     print `return true` ⇔ "returns true". Guard, head and identity facts hold by construction (each constructor
+     writes the text its fact names), so the reads are checked instead, both ways (a block or an accessor built as
+     plain text included): a test hook (nil in production) records each guard, head and identity read, and the tree
+     check answers them again from the print once the tree is printed. The brace scanner (`closesAtEnd`) moves from
      `union_flat.go` into the test file, its only caller then;
   2. a **dual-answer probe during development** (uncommitted, through `-overlay`, as part 2's kept print recorder
      was): each decision site computes the old text answer beside the field answer and panics on a difference;
-     run the package and resolver Go tests under it. This catches the one converse the oracle cannot (a non-identity
-     node printing exactly the accessor the parent compares with). State the run and its counts in the PR;
+     run the package and resolver Go tests under it. State the run and its counts in the PR;
   3. the comparison tool on the whole corpus, every emit mode and target.
 - **Typed output carries `tsMark` bytes.** A child ending in a marked span (`…\x02 as T\x02`) ends in `\x02`, so
   today it gets a `;`. Solution: the end fact is the last byte of the builder's own text, marks included: same answer
@@ -223,8 +221,8 @@ appends a line to a file named by an env var, map the copies in an overlay JSON,
   and the value shape are one byte each; the rare facts (guard text, head node, identity) sit behind one
   optional pointer, nil on most nodes. State `unsafe.Sizeof` of the node before and after in the PR. Shipped: the
   node had no padding to fill (48 bytes), so adding the pointer made it 64. The glue's join closure became a small
-  struct of its texts and children, and the test-only custom print moved behind the rare pointer: 40 bytes, the
-  same 48-byte allocation as main, and a glued node allocates 16 bytes less than on main (see Result).
+  struct of its texts and children: 42 bytes, the same 48-byte allocation as main, and a glued node allocates 16
+  bytes less than on main. An identity reads its accessor from its own text, with no rare facts (see Result).
 
 No other blocker found. Checked: no package outside `typefunctions` reads these decisions; the disk cache stores
 text only; no marker API change (no paired `getRunTypeId` tests); no docs page describes the internal form.
@@ -238,13 +236,14 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
     text (the one byte check, in the node file). A glued node takes it from its last text piece when that piece is
     not empty, else from its last listed child. Exact by construction: a node's print ends with its last non-empty
     piece or its last child's print.
-  - **value shape**: none, constant `true`, constant `false`, identity (it is the accessor it was given, kept with
-    the accessor), returns `true`, returns the input. Set by constructors only: a constant constructor, an identity
-    constructor, the root wrap (`return ` around a constant `true` child is "returns true", around an identity child
-    is "returns the input"), and the return-true block below with nothing before its tail.
+  - **value shape**: none, constant `true`, constant `false`, identity (it is the accessor it was given, read from
+    its own text), returns `true`, returns the input. Set by constructors only: a constant constructor, an identity
+    constructor, the root wrap (`return ` around a constant `true` child is "returns true", around an identity of
+    the function's input is "returns the input"), and the return-true block below with nothing before its tail.
   - **guard**: the condition of the `if (G) {…}` block the node is, nothing else around it. Set only by the
     guarded-block constructor (condition, body). No reader needs a guard that only starts a node, so a glue never
-    takes one from its first child.
+    takes one from its first child. A glue that adds no text is its one child (`Builder.Done`), so an empty wrap
+    keeps every fact, and the tree is one node shallower there.
   - **head before `return true`**: for a return block built as checks then `return true`, the node of what comes
     before the tail. Set by a return-true block constructor in validate.
 - **The statement join node forms read the end fact:** `fullStopCode` writes `;` unless the child ends in `;` or `}`;
@@ -293,7 +292,8 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
    `wireRead` values included.
 6. **Guards and the rest strip.** Guarded-block constructor at every producer; the decode union and `allGuarded`
    read guards; the return-true block in validate and the tuple lists the head. `closesAtEnd` and
-   `stripTrailingReturnTrue` leave production (the scanner moves to the oracle). The guard and head read hooks.
+   `stripTrailingReturnTrue` leave production (the scanner moves to the oracle). The guard, head and identity read
+   hooks.
 7. **Trims go**; the children they printed are listed. The lost-frame check counts a frame reached through its head,
    and a dropped constant `true` as not lost.
 8. **Proof.** The dual-answer probe run (counts in the PR), the comparison tool after the final rebase (full run,
@@ -303,9 +303,9 @@ text only; no marker API change (no paired `getRunTypeId` tests); no docs page d
 
 - **Node unit tests** (Go, node package): end fact of a text node for `;`, `}`, other and a trailing `\x02`; of a
   glue whose last piece is empty (from the child) or not; value shape and guard through each constructor, and no
-  guard on a glue around the block; identity of a narrowed accessor.
+  guard on a glue around the block. The narrowed accessor's identity is pinned in the safe member clone test.
 - **Fact oracle** (Go, tree check, every `Compile` in the package tests): the assertions in Blockers. Seen failing on
-  purpose: build one validate `true` with a plain text node, watch the oracle name it; restore.
+  purpose: a constant, an end, a guarded block, a return block and an identity each built as plain text.
 - **Whitespace hook** (Go, tree check): no frame result starts or ends with whitespace. Seen failing with a test
   emitter that returns `" x"`.
 - **Pins for the rare branches** (Go, written first against the part 4 tip, green before and after): validate
@@ -348,8 +348,6 @@ test. The generated-code oracle (`GC-GUARD`) and fuzz lanes run unchanged.
 - The whitespace invariant is proven on the Go test corpus and the comparison tool's suites. A shape neither reaches
   whose child starts or ends with whitespace would now keep that whitespace: valid JS with one extra space, never a
   broken function.
-- The identity fact cannot be checked from the tree alone in the converse direction (a non-identity child that
-  prints exactly the accessor); the development probe and the comparison tool are its proof. The corpus has none.
 - The end fact still describes text: a leaf's last byte. Part 6 onward may replace leaf text with typed nodes; the
   fact then comes from the node kind.
 
@@ -380,7 +378,7 @@ test. The generated-code oracle (`GC-GUARD`) and fuzz lanes run unchanged.
   trimmed anything.
 - **Lost frames** with validate forced in: main 95, branch 31 (30 are the propertyNames key check, part 5c1's; 1 is
   the pasted-child unit test).
-- **Node size**: `unsafe.Sizeof` 48 on main, 64 with the rare pointer added as is, 40 shipped (48-byte class).
+- **Node size**: `unsafe.Sizeof` 48 on main, 64 with the rare pointer added as is, 48 shipped (42 bytes of fields).
 - **Memory**, 10 interleaved rounds of `BenchmarkRender` + `BenchmarkRenderParallel`, main vs branch (Intel Xeon
   2.30GHz, 4 cores, load 1.5 to 2.3): B/op +0.05% (validate p=0.023, others not significant), allocs/op +1.04%
   (the rare facts), peak-live and time not significant (noise ±40% and ±15%).

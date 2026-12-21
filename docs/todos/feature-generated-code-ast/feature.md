@@ -414,11 +414,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   inside the tuple's; drop the inner one, one check per decode.
 - 5a1: the decode union and the tuple restore skip a second guard only when the child's guard string equals theirs
   (`isGuardedBy`); why: compare the guarded kinds instead of the text, so equal checks written two ways also merge.
-- 5a1: `Guarded` wraps the body in its own node (an `if` block is two nodes, guard and body); why: let the
-  builder record the guard on the node it builds, one node less per guarded block.
-- 5a1: the identity fact keeps the accessor's text, and `Return` compares it with the input's name
-  (`codenode.Identity`, `codenode.Return`); why: once accessors are values (5b1a), compare the value, and drop the
-  string kept on each identity node.
+- 5a1: an identity reads its accessor from its text, and `Return` compares it with the input's name
+  (`codenode.Identity`, `codenode.Return`); why: once accessors are values (5b1a), compare the value.
 
 ## Parts
 
