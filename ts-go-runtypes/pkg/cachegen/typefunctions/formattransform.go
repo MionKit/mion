@@ -100,8 +100,7 @@ func (FormatTransformEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 	return base
 }
 
-// formatTransformExpr returns rt's transform expression applied to `v` (`v.trim().toLowerCase()`), through
-// the optional formats.FormatTransformer capability, or "" when the format specifies no transform.
+// formatTransformExpr returns rt's transform applied to `v` (`v.trim().toLowerCase()`), or "" when its format has none.
 func formatTransformExpr(rt *reflection.RunType, v string) string {
 	if rt == nil || rt.FormatAnnotation == nil {
 		return ""
