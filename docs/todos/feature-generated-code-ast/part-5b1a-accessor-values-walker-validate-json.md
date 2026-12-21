@@ -33,7 +33,7 @@ two PRs (C25, C37):
 
 - **5b1a (this todo):** the value design below (written once here; 5b1b, 5b2 and 5a2 point to it), the value type
   and its helpers, walker frames, the emit context, the child accessor setter and every accessor override carry
-  values; context functions take their parameters from the value; the `wrapAsCtxFn` trim goes; validate,
+  values; context functions take their parameters from the value; validate,
   validateStrict, validateUnionKeys and validationErrors convert; then JSON keyed prepare and restore, both compact
   families, format transform, the flat union files, the JSON shared loops, the class serializer wrappers, the rest
   of the accessor helpers, and the format interface (formats and the unique key builder take values). Families not
@@ -102,7 +102,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   fallback (1), plus the leaf probe literal. Some swaps call validate helpers inside the window: the parse union
   group calls `containsLoop` (validate) and the parse union key assertion calls the validate union keys helpers.
 - **Context functions.** `wrapAsCtxFn` (walker; reached from `handleCodeInterpolation`, `EmitContext.AsExpression`
-  and remove unknown keys) prints the child, trims it (`strings.TrimSpace`), and hoists it with params =
+  and remove unknown keys) hoists the child with params =
   `ctxFnParamsFor(w.Vλl)`: the emitter's `Args()` then the scanned allocated locals, first appearance order, no
   repeats; the call passes the same names. `EmitContext.CtxFnParams(accessor)` exposes the same scan to the prepare
   clone family (5 callers); `CreateFnInContext` takes params and args as strings; the parse union group hoists with
@@ -110,8 +110,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   else a type the emitter recorded for the local (`setLocalVarType`), else a rule on the name's prefix
   (`ctxFnLocalParamType`: `i`, `ci` → number; `k`, `pk` → string).
 - **After 5c1:** the hoisted line is a declaration node whose value lists the body; the call is a reference node;
-  the factory level is nodes. The params are still a string list, and the trim is applied on the listed child at
-  print time (5c1 kept it for this part).
+  the factory level is nodes. The params are still a string list.
 - **Locals.** `NextLocalVar(prefix)` hands out `prefix + n`, one counter per prefix per walk; the call order fixes the
   names. Of about 60 prefixes, the ones that hold or index the walked value are the accessor locals: loop counters
   (`i`, `ci`, `idx`, `e` where used as an index), for-in keys (`k`, `pk`), elements and entries (`el`, `e`, `x`,
@@ -157,7 +156,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 
 - Phase B rule: output byte for byte the same; part 1's comparison tool is the proof after the final rebase (C10).
 - C15 / C25: accessors become values; each value knows its text and the locals it reads; ctx fn params come from the
-  value; hoisted functions use 5c1's declaration and reference nodes; the `wrapAsCtxFn` trim goes here (C11).
+  value; hoisted functions use 5c1's declaration and reference nodes.
 - C31: `ctxFnParamsFor` folds into the raw kind here and goes in 5b1b; `CtxFnParams` goes in 5b1b (its last caller);
   `identifiersIn` moves beside the parse path pass in 5b1b and 5b2 deletes it; the param type prefix rule
   (`ctxFnLocalParamType`) stays through both 5b1 pieces, 5b2 gives param types from local kinds. The setter that
@@ -269,13 +268,7 @@ sizes the formats stage too big for this PR, it moves whole to 5b1b (C31).
    listed by every parent that spells it. Solution: re-check both accept a node with several parents (a kept print is
    returned again; the check counts per parent); if not, teach them, with a test that builds one value under two
    parents.
-6. **The trim.** `wrapAsCtxFn` trims the child's print. Fact found: over the typefunctions Go suite, the trim changes
-   text only in the synthetic unit test that hoists a body of two spaces; no emitter produced a hoisted body that
-   starts or ends with whitespace (re-check: log in `wrapAsCtxFn` when the trim changes its input, run the package
-   tests, delete the probe). Solution: in review, a test-only check fails when a hoisted body's print starts or ends
-   with whitespace, over the full Go suite and the comparison tool; then the trim goes; an empty body still hoists
-   nothing (`IsEmpty`), and the synthetic test uses an empty body.
-7. **Params must not move.** Solution, in review only: a twin check (a test-only hook) compares, at every hoist, the
+6. **Params must not move.** Solution, in review only: a twin check (a test-only hook) compares, at every hoist, the
    params from the value with today's scan of the value's print (C26 fix included); the full Go suite runs with it.
    Any disagreement stops the build: it is either a missed value (fix the site) or a C26-shaped case (report to the
    coordinator). The hook stays in test code while raw values exist and goes in 5b1b.
@@ -329,8 +322,7 @@ unchanged).
   `InlineContext.CurrentVλl` has no caller today and goes.
 - **Context functions** are 5c1's declaration node with params as values (the argument values, then the value's
   reads not already present) and 5c1's reference call listing the same values as arguments. Param types follow
-  today's rule (argument type, recorded local type, name prefix rule). `wrapAsCtxFn` lists the child without the
-  trim. The explicit-parameter hoist (parse union group) takes values for its parameter and argument; its caller
+  today's rule (argument type, recorded local type, name prefix rule). The explicit-parameter hoist (parse union group) takes values for its parameter and argument; its caller
   passes raw values until 5b1b. `ctxFnParamsFor`'s scan becomes the raw kind's reads; `CtxFnParams` stays as a
   string wrapper for the prepare clone family until 5b1b removes its callers.
 - **validate, validateStrict, validateUnionKeys, validationErrors** build every accessor with the helpers and list the
@@ -365,8 +357,7 @@ Walker, context functions and validate:
 3. **Walker and context carry values:** frames, current value, setter, overrides (raw values for unconverted
    families), the leaf probe context, lifetime clearing; `CurrentVλl` goes. Twin check and spelling check
    mechanism land (test-only).
-4. **Context functions from values:** declaration params and call arguments are values; the trim goes after the
-   whitespace check ran clean over the Go suite and the comparison tool.
+4. **Context functions from values:** declaration params and call arguments are values.
 5. **validate and validateStrict / validateUnionKeys convert;** shared helpers they reach get value forms.
 6. **validationErrors converts.**
 
@@ -431,8 +422,7 @@ the hoist entry points.
 - Tree check: a value under two parents passes; a node spelling a local value's name in its own text fails the
   spelling check (seen failing on purpose, on a deliberately text-spelled local).
 - Spelling check rows for every family converted here and for formats under validate.
-- Twin check and whitespace check: run over the full Go suite in review, then the whitespace check is deleted; the
-  twin check stays (test-only) until 5b1b.
+- Twin check: runs over the full Go suite and stays (test-only) until 5b1b.
 - Every Go test passes (`go -C ts-go-runtypes test ./pkg/... ./cmd/...`); the JS suites pass on a bootstrapped host
   (`pnpm test`).
 - Comparison tool, full run after the final rebase: `SAME`, every emit mode and target, warm equal to cold.
@@ -475,8 +465,7 @@ None new: output is byte-identical; the comparison tool and the twin check are t
 
 - Accessors on frames, the walker and the emit context are values; only the setter writes the context's accessor;
   `CurrentVλl` is gone.
-- Context function params and call arguments are values from the accessor; the `wrapAsCtxFn` trim is gone, after the
-  whitespace check ran clean.
+- Context function params and call arguments are values from the accessor.
 - The four validate families and the JSON keyed, compact, format transform, flat union, JSON shared loop and class
   serializer families build and spell accessors only through values (spelling check rows pass for them).
 - The format interface and the unique items hooks take values; no format spells an accessor as text.
