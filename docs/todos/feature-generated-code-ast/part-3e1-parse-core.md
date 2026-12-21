@@ -149,6 +149,25 @@ never parsed, with no error.
 - Tests that read parse results: all parse tests compile through `Walker.Compile` and compare printed text, except
   the typed walk's kind coverage test, which calls the typed parse visitor directly (its string pair stays text).
 
+### Todo check (b35fb63..c533a43)
+
+3g (#873), 3b (#875), 3f (#876), 3c1 (#877) and the type printer renames landed; none touches `parse.go` or the
+parse union files. `parse.go`'s counts above still hold. What moved:
+
+- `parse_union_group.go` has 6 reads, not 5: the three full stops, the atomic empty test, the two try-arm texts.
+- 3h's node-or-text format check is `ctx.formatValidateCheck(rt, emitter)`, which reads its target from
+  `formatValExpr(rt)`. Parse checks `ctx.Vλl`, so the helper gains a target parameter; validate passes
+  `formatValExpr(rt)` as before.
+- New since this spec: the lost-frame check (`lostFrameFamilies`, a frame result the printed tree does not reach
+  fails). No parse family joins it here: every parse family reaches union arms and has a typed-input variant, which
+  paste printed text until 3e2 and 3e3, and three drops stay after them (a scriptc class with its own serializer
+  drops the structural body; the scriptc typed-root cut joins the rebuild as text; the index-signature loop compiles
+  overlapping signatures it never writes). The comment above the list names them.
+- `wrapParseWithClassSerializer` is also called by the typed walk's registry-class loose fallback; it returns a
+  code result either way, which the fallback reads through `Src()`.
+- `safeChildExpr` (3f's wrapper) and the dependency path wrapper (3b, through `textCode`) already read and return
+  through the reader methods: confirmed, no edit.
+
 ## Blockers
 
 - **Node mode on in 3e1: decided, on (owner, 2026-12-20).** Union arms (3e2) and the typed walk (3e3) return text

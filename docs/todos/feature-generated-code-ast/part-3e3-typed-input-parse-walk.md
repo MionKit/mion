@@ -294,6 +294,8 @@ None: no new behavior. The comparison tool is the oracle (whole output, every mo
   the parse half of the three typed-wire files; the shared builders take and return the pair value.
 - The restore side compiles unchanged through printing wrappers.
 - `safeChildExpr` reads its child through the reader methods, pinned by 3e1's dependency test.
+- `emitFormatValidateCheck`, the printing wrapper 3e1 left over parse's format check node form for the union group
+  predicate (3e2) and the typed walk, is deleted: its last caller moves to the node form here.
 
 - The package tests pass with the tree check on, the new depth test passes, and the lifetime shapes cover the typed
   walk.
