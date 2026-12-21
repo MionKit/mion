@@ -32,6 +32,11 @@ func textExpr(text string) RTCode {
 	return RTCode{Node: textNode(text), Type: CodeE}
 }
 
+// textStatements is statements mion wrote whole, with no child.
+func textStatements(text string) RTCode {
+	return RTCode{Node: textNode(text), Type: CodeS}
+}
+
 func wrapped(before string, child RTCode, after string, codeType CodeType) RTCode {
 	return RTCode{Node: codenode.Wrap(before, child.AsNode(), after), Type: codeType}
 }

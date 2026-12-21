@@ -61,7 +61,7 @@ func (emitter ValidationErrorsEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keyCheck: emitter.keyCheck, returnsNodes: true}
 }
 func (emitter ParseEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse}
+	return FamilyOptions{keyCheck: emitter.keyCheck, prefixesDepPath: true, wireSkeleton: true, compactWireSkeleton: emitter.strategy == parseStrategyCompact, typedWire: typedWireParse, returnsNodes: true}
 }
 func (PrepareForJsonEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{returnsNodes: true} }
 func (RestoreFromJsonEmitter) FamilyOptions() FamilyOptions {

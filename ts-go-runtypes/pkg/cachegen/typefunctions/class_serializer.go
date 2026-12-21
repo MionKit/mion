@@ -225,11 +225,6 @@ func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v string, struct
 	return restore.done(CodeS)
 }
 
-// structuralUnlessSerialize is structuralUnlessSerializeCode over text, for parse.
-func structuralUnlessSerialize(csVar string, structural string) string {
-	return structuralUnlessSerializeCode(csVar, RTCode{Node: textNode(structural), Type: CodeS}).Src()
-}
-
 // structuralUnlessSerializeCode runs the structural decode only when no custom `serialize` owns the wire.
 func structuralUnlessSerializeCode(csVar string, structural RTCode) RTCode {
 	if structural.IsEmpty() {
@@ -260,11 +255,6 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 	return writableKeyNames(rt, ctx, dedupSortStrings(names))
 }
 
-// scriptcClassRebuild is scriptcClassRebuildCode over text, for parse.
-func scriptcClassRebuild(rt *reflection.RunType, registration ClassRegistration, v string, structural string) string {
-	return scriptcClassRebuildCode(rt, registration, v, RTCode{Node: textNode(structural), Type: CodeS}).Src()
-}
-
 // scriptcClassRebuildCode: without serialize, the structural decode runs first to restore nested props.
 func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v string, structural RTCode) RTCode {
 	rebuild := v + " = " + classDeserializeExpr(rt, v)
@@ -272,12 +262,6 @@ func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistrat
 		return RTCode{Node: textNode(rebuild), Type: CodeS}
 	}
 	return wrapped("", fullStopCode(structural), rebuild, CodeS)
-}
-
-// scriptcClassRestore is scriptcClassRestoreCode over text, printed, for parse.
-func scriptcClassRestore(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural string) RTCode {
-	code := scriptcClassRestoreCode(rt, ctx, registration, v, RTCode{Node: textNode(structural), Type: CodeS})
-	return RTCode{Code: code.Src(), Type: code.Type}
 }
 
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
