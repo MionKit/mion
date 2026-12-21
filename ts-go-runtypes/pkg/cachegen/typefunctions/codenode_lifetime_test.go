@@ -468,8 +468,7 @@ func jsonCloneDump() protocol.Dump {
 	return dump
 }
 
-// parseDump is `root`, one object holding every parse arm that glues a child, and `partial`, a tuple whose last slot
-// is a function, so its walk stops after the slots before it built their nodes.
+// parseDump: `root` holds every parse arm that glues a child; `partial` stops at a function after earlier slots built nodes.
 func parseDump() protocol.Dump {
 	position0, position1, position2 := 0, 1, 2
 	object := func(id string, members ...string) *reflection.RunType {

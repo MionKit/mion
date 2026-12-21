@@ -23,7 +23,6 @@ func (builder *codeBuilder) code(child RTCode) {
 	builder.nodes.Node(child.AsNode())
 }
 
-// letChild binds src to elVar, then runs child over it.
 func (builder *codeBuilder) letChild(elVar, src string, child RTCode) {
 	builder.text("let ", elVar, " = ", src, ";")
 	builder.code(fullStopCode(child))
