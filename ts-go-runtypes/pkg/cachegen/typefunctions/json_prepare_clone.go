@@ -168,8 +168,7 @@ func emitLiteralPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 	return RTCode{Code: "", Type: CodeS}
 }
 
-// safeChildCode is the composition primitive: the code of a JS expression evaluating to the clone of
-// `accessor`. An empty child is a noop, so the clone IS the accessor.
+// safeChildCode is the composition primitive: an expression cloning `accessor`, the accessor itself for a noop child.
 func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitContext) (RTCode, bool) {
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(childRef, CodeE)
