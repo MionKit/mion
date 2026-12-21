@@ -50,7 +50,7 @@ func (FormatTransformEmitter) ReturnName() string {
 // EmitVisitor: only format-branded strings transform; the rest is identity (empty CodeS, Finalize makes it `return v`).
 func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	v := ctx.Vλl
 	switch rt.Kind {
@@ -58,9 +58,9 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		read := ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as string)")
 		if expr := nodeFormatTransform(rt, read); expr != "" {
 			// A transform returns a plain string; cast it back to the member's branded type.
-			return RTCode{Code: v + " = " + ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+TypeRef(rt.ID)), Type: CodeE}
+			return RTCode{Node: textNode(v + " = " + ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+TypeRef(rt.ID))), Type: CodeE}
 		}
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 
 	case reflection.KindObjectLiteral:
 		return emitObjectFormat(rt, ctx, v)
@@ -70,7 +70,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		if rt.SubKind == reflection.SubKindNone {
 			return emitObjectFormat(rt, ctx, v)
 		}
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		return emitPropertyFormat(rt, ctx, v)
@@ -91,7 +91,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		reflection.KindPromise, reflection.KindTypeParameter, reflection.KindEnum, reflection.KindUnion,
 		reflection.KindIntersection, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
 		reflection.KindMethodSignature, reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	panic("unreachable")
 }
@@ -119,7 +119,7 @@ func nodeFormatTransform(rt *reflection.RunType, v string) string {
 }
 
 func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	var parts []string
+	var members []RTCode
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil || resolved.IsStatic || isMethodMember(resolved.Kind) || skipsFormat(rt, resolved) {
@@ -127,18 +127,15 @@ func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 		}
 		childRT := ctx.CompileChild(child, CodeS)
 		switch {
-		case childRT.Code == "":
+		case childRT.IsEmpty():
 		case hasNoSetter(resolved):
 			// A copy of a no-setter member: a plain value owns the key, a class value still answers through its accessor.
-			parts = append(parts, "if ("+propertyIsEnumerableGuard(v, resolved.Name)+") {"+childRT.Code+"}")
+			members = append(members, wrapped("if ("+propertyIsEnumerableGuard(v, resolved.Name)+") {", childRT, "}", CodeS))
 		default:
-			parts = append(parts, childRT.Code)
+			members = append(members, childRT)
 		}
 	}
-	if len(parts) == 0 {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	return RTCode{Code: joinStatements(parts...), Type: CodeS}
+	return joinStatementCodes(members...)
 }
 
 // skipsFormat reports a member of a class no format may write. Shared with the noop predicate.
@@ -149,21 +146,21 @@ func skipsFormat(rt, member *reflection.RunType) bool {
 // emitPropertyFormat sets the property accessor, recurses, and guards an optional property on undefined.
 func emitPropertyFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil || isCallableValue(resolved, ctx) {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
-	if childRT.Code == "" {
-		return RTCode{Code: "", Type: CodeS}
+	if childRT.IsEmpty() {
+		return RTCode{Type: CodeS}
 	}
 	if rt.Optional {
-		return RTCode{Code: "if (" + propertyPresenceTest(rt, v, accessor) + ") {" + childRT.Code + "}", Type: CodeS}
+		return wrapped("if ("+propertyPresenceTest(rt, v, accessor)+") {", childRT, "}", CodeS)
 	}
 	return childRT
 }
@@ -171,61 +168,54 @@ func emitPropertyFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 // emitArrayFormat loops `v[i]` and applies the element transform; empty child code collapses the loop away.
 func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	iVar := ctx.NextLocalVar("i")
 	ctx.SetChildAccessor(indexedElement(v, iVar, ctx))
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
-	if childRT.Code == "" {
-		return RTCode{Code: "", Type: CodeS}
+	if childRT.IsEmpty() {
+		return RTCode{Type: CodeS}
 	}
-	body := "for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}"
-	return RTCode{Code: body, Type: CodeS}
+	return wrapped("for (let "+iVar+" = 0; "+iVar+" < "+v+".length; "+iVar+"++) {", childRT, "}", CodeS)
 }
 
 func emitTupleFormat(rt *reflection.RunType, ctx *EmitContext, _ string) RTCode {
-	var parts []string
+	members := make([]RTCode, 0, len(rt.Children))
 	for _, child := range rt.Children {
-		childRT := ctx.CompileChild(child, CodeS)
-		if childRT.Code != "" {
-			parts = append(parts, childRT.Code)
-		}
+		members = append(members, ctx.CompileChild(child, CodeS))
 	}
-	if len(parts) == 0 {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	return RTCode{Code: joinStatements(parts...), Type: CodeS}
+	return joinStatementCodes(members...)
 }
 
 // emitTupleMemberFormat sets the positional accessor `v[i]`, or a rest loop, and applies the transform.
 func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	if resolved := ctx.ResolveRef(rt.Child); resolved == nil {
-		return RTCode{Code: "", Type: CodeS}
+		return RTCode{Type: CodeS}
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")
 		ctx.SetChildAccessor(indexedElement(v, iVar, ctx))
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor("")
-		if childRT.Code == "" {
-			return RTCode{Code: "", Type: CodeS}
+		if childRT.IsEmpty() {
+			return RTCode{Type: CodeS}
 		}
-		body := "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + parentTuple(ctx).RestEnd(v) + "; " + iVar + "++) {" + childRT.Code + "}"
-		return RTCode{Code: body, Type: CodeS}
+		loop := "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + parentTuple(ctx).RestEnd(v) + "; " + iVar + "++) {"
+		return wrapped(loop, childRT, "}", CodeS)
 	}
 	accessor := v + "[" + parentTuple(ctx).Index(rt, v) + "]"
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
-	if childRT.Code == "" {
-		return RTCode{Code: "", Type: CodeS}
+	if childRT.IsEmpty() {
+		return RTCode{Type: CodeS}
 	}
 	if rt.Optional {
-		return RTCode{Code: "if (" + accessor + " !== undefined) {" + childRT.Code + "}", Type: CodeS}
+		return wrapped("if ("+accessor+" !== undefined) {", childRT, "}", CodeS)
 	}
 	return childRT
 }

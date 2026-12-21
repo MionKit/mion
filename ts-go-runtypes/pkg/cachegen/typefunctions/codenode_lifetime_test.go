@@ -25,6 +25,8 @@ type lifetimeRow struct {
 	familyKeys []string
 	variants   []lifetimeVariant
 	dump       func() protocol.Dump
+	// A family with no unsupported kind has no `partial`.
+	noPartial bool
 	// The deepest node each shape must watch, so an empty watch cannot pass.
 	walkerDepth, graphDepth int
 }
@@ -60,6 +62,21 @@ var lifetimeRows = []lifetimeRow{
 		walkerDepth: 6,
 		graphDepth:  5,
 	},
+	{
+		familyKeys:  []string{"formatTransform"},
+		variants:    []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true, wants: []string{"as T_lower"}}},
+		dump:        formatTransformDump,
+		noPartial:   true,
+		walkerDepth: 5,
+		graphDepth:  5,
+	},
+}
+
+func (row lifetimeRow) rootIDs() []string {
+	if row.noPartial {
+		return []string{"root"}
+	}
+	return []string{"root", "partial"}
 }
 
 // deepValidateDump is `root`, one object holding every validate arm that glues a child, and `partial`, an object whose
@@ -145,7 +162,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 			var walkers []*Walker
 			for _, variant := range row.variants {
 				for _, familyKey := range row.familyKeys {
-					for _, id := range []string{"root", "partial"} {
+					for _, id := range row.rootIDs() {
 						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
 						walker.RefTable = refTable
 						walker.inlineCtx.InlineAllInternal = true
@@ -204,7 +221,10 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 					if scriptc {
 						opts = RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 					}
-					dump.Sites = []protocol.Site{{File: "call.ts", Pos: 10, ID: "root", Demand: demand}, {File: "call.ts", Pos: 20, ID: "partial", Demand: demand}}
+					dump.Sites = nil
+					for i, id := range row.rootIDs() {
+						dump.Sites = append(dump.Sites, protocol.Site{File: "call.ts", Pos: 10 * (i + 1), ID: id, Demand: demand})
+					}
 					graphs = append(graphs, spec.Collect(dump, opts, nil))
 				}
 			}

@@ -85,7 +85,7 @@ func (RemoveUnknownKeysEmitter) FamilyOptions() FamilyOptions {
 	return FamilyOptions{keepsNestedNonData: true, typedBody: typedBodyValue}
 }
 func (FormatTransformEmitter) FamilyOptions() FamilyOptions {
-	return FamilyOptions{typedBody: typedBodyInPlace}
+	return FamilyOptions{typedBody: typedBodyInPlace, returnsNodes: true}
 }
 func (JsonSchemaDocEmitter) FamilyOptions() FamilyOptions      { return FamilyOptions{} }
 func (ClassSerializerRegEmitter) FamilyOptions() FamilyOptions { return FamilyOptions{} }
