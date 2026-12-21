@@ -148,7 +148,7 @@ func TestTypedWire_KindCoverage(t *testing.T) {
 		parseWalker := newTypedWireTestWalker(rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
 		parseWalker.pushStack(rt)
 		parseCtx := parseWalker.getEmitContext("v")
-		_, _, gotParseOK := typedWireParseVisitor(rt, parseCtx, "v")
+		_, gotParseOK := typedWireParseVisitor(rt, parseCtx, "v")
 		if gotParseOK != wantParse {
 			t.Errorf("typedWireParseVisitor(%v): got ok=%v, want %v", kind, gotParseOK, wantParse)
 		}
