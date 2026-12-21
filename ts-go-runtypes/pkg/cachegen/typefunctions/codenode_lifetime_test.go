@@ -24,6 +24,8 @@ type lifetimeVariant struct {
 	scriptc bool
 	// wants are texts the compiled roots must hold between them, proving the path ran.
 	wants []string
+	// ctxWants are texts the roots' context items must hold between them.
+	ctxWants []string
 }
 
 func lifetimeRegistrations(registersAcc bool) map[string]ClassRegistration {
@@ -140,7 +142,8 @@ var lifetimeRows = []lifetimeRow{
 			{name: "plain", wants: []string{"const sub0 = ", "utl.getClassSerializer('acc', 'Acc')"}},
 			// The loose fallback wraps the class rebuild; an inherited name guards its optional slot.
 			{name: "typedInput", options: []string{constants.TypedInputOption},
-				wants: []string{"= v.acc;if (cs_acc_ep !== utl.csEpoch())", "if (Object.prototype.propertyIsEnumerable.call(v, 'toString')) {const el"}},
+				wants:    []string{"if (Object.prototype.propertyIsEnumerable.call(v, 'toString')) {const el"},
+				ctxWants: []string{"= v.acc;if (cs_acc_ep !== utl.csEpoch())"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption},
 				wants: []string{"if (el2 !== 0) {const el3 = el2"}},
@@ -148,7 +151,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"p6 = __rtcs_acc.des(p6);"}},
 			// Typed union arms return each object member from its own restore.
 			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
-				wants: []string{"return __rtcs_acc.des(v.acc);", "if (uw0.k === 'a') {const om0"}},
+				ctxWants: []string{"return __rtcs_acc.des(v.acc);", "if (uw0.k === 'a') {const om0"}},
 		},
 		dump:        restoreCloneDump,
 		rootIDs:     []string{"root", "partial", "tupRoot"},
@@ -657,7 +660,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 			var walkers []*Walker
 			for _, variant := range row.variants {
 				for _, familyKey := range row.familyKeys {
-					var compiled strings.Builder
+					var compiled, ctxItems strings.Builder
 					for _, id := range row.rootIDs {
 						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
 						walker.RefTable = refTable
@@ -681,12 +684,18 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						if unsupported != (id == "partial") {
 							t.Fatalf("%s: unsupported = %v", walker.FnName, unsupported)
 						}
-						compiled.WriteString(code + "\n" + strings.Join(walker.ContextItems.ordered(), "\n") + "\n")
+						compiled.WriteString(code + "\n")
+						ctxItems.WriteString(strings.Join(walker.ContextItems.ordered(), "\n") + "\n")
 						walkers = append(walkers, walker)
 					}
 					for _, want := range variant.wants {
 						if !strings.Contains(compiled.String(), want) {
 							t.Fatalf("%s_%s: want %q in:\n%s", familyKey, variant.name, want, compiled.String())
+						}
+					}
+					for _, want := range variant.ctxWants {
+						if !strings.Contains(ctxItems.String(), want) {
+							t.Fatalf("%s_%s: want %q in context items:\n%s", familyKey, variant.name, want, ctxItems.String())
 						}
 					}
 				}

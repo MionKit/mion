@@ -134,7 +134,8 @@ func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
 		{ID: "pD", Kind: reflection.KindPropertySignature, Name: "d", IsSafeName: true, Child: makeRef("dat")},
 		{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pD")}},
 	}
-	guard := "if (" + restoreObjectGuard("v") + ") {"
+	guard := "if (typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && " +
+		"!(v instanceof Map) && !(v instanceof Set) && !(v instanceof RegExp)) {"
 	plain := rjsEntry(t, nodes, "obj")
 	if want := guard + "let p0 = v.d;p0 = typeof p0 === 'string' ? new Date(p0) : p0;const r0 = {d:p0};v = r0;} return v"; !strings.Contains(plain, want) {
 		t.Errorf("plain restore: want %q in:\n%s", want, plain)
