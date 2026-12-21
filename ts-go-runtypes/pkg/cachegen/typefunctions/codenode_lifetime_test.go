@@ -160,11 +160,14 @@ var lifetimeRows = []lifetimeRow{
 			{name: "rejectCircularRefs", rejectCircular: true},
 			// A class with its own serializer reads the wire through it, then validates the instance.
 			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7 = __rtcs_acc.des(el7);if (!(", "el10 = __rtcs_accCopy.des(el10);"}},
+			// Typed input reads the wire straight through the class's own serializer.
+			{name: "typedInputScriptc", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
+				wants: []string{"__rtcs_acc.des(v.acc);"}},
 		},
 		dump:        parseDump,
 		rootIDs:     []string{"root", "partial"},
-		walkerDepth: 7,
-		graphDepth:  8,
+		walkerDepth: 10,
+		graphDepth:  12,
 	},
 	// One text node each: the root itself is seen freed.
 	{
@@ -559,6 +562,15 @@ func parseDump() protocol.Dump {
 		union("uTryEnv", "str", "dat", "inner", "oN"),
 		union("uArrGroup", "arrO18", "arrO21", "str"),
 		union("uArrTry", "arr", "str"),
+		// Typed input only: an array element's own check sits under its object's property.
+		lifetimeProperty("pB", "b", "num", false),
+		object("deepEl", "pB"),
+		{ID: "deepArr", Kind: reflection.KindArray, Child: makeRef("deepEl")},
+		lifetimeProperty("pDeepA", "a", "deepArr", false),
+		object("deep", "pDeepA"),
+		// `rec` without its pattern arm: a pattern arm behind a non-empty catch-all is compiled, never written.
+		{ID: "recIdx", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pNamed"), makeRef("idx")},
+			SchemaChecks: reflection.SchemaChecks{PropNames: []*reflection.RunType{makeRef("short")}}},
 		{ID: "treeArr", Kind: reflection.KindArray, Child: makeRef("tree")},
 		lifetimeProperty("pKids", "kids", "treeArr", true),
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pBig"),
@@ -724,6 +736,63 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 					t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
 				}
 				watch.expectFreed(t, unionMemberDepth)
+				runtime.KeepAlive(walker)
+			})
+		}
+	}
+}
+
+// typedParseShapes: each child of a typed-input parse returns its checks and its value as nodes, so a child pasted as
+// text fails the depth, frame or glued-node check. `acc` takes the loose fallback; the unions read typed arms only
+// under scriptc.
+var typedParseShapes = []struct {
+	id       string
+	scriptc  bool
+	minDepth int
+}{
+	{id: "deep", minDepth: 6},
+	{id: "tup", minDepth: 6},
+	{id: "recIdx", minDepth: 9},
+	{id: "tree", minDepth: 4},
+	{id: "acc", minDepth: 5},
+	{id: "uDisc", scriptc: true, minDepth: 5},
+	{id: "uDiscEnv", scriptc: true, minDepth: 6},
+}
+
+func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
+	savedLostFrameFamilies := lostFrameFamilies
+	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
+	savedTreeHook := compiledTreeHook
+	var unlisted []string
+	compiledTreeHook = func(fnKey string, root *codenode.Node) {
+		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
+		savedTreeHook(fnKey, root)
+	}
+	t.Cleanup(func() { lostFrameFamilies, compiledTreeHook = savedLostFrameFamilies, savedTreeHook })
+	refTable := map[string]*reflection.RunType{}
+	for _, node := range parseDump().RunTypes {
+		refTable[node.ID] = node
+	}
+	for _, shape := range typedParseShapes {
+		for _, familyKey := range parseFamilyKeys {
+			t.Run(shape.id+"_"+familyKey, func(t *testing.T) {
+				unlisted = nil
+				watch := startLifetimeWatch(t)
+				walker := NewWalker(refTable[shape.id], familyKey+"_typed_"+shape.id, FamilyByKey(familyKey).Emitter)
+				walker.RefTable = refTable
+				walker.inlineCtx.InlineAllInternal = true
+				walker.Typed = true
+				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+				if shape.scriptc {
+					walker.Profile = scriptcProfile()
+				}
+				if _, _, unsupported := walker.Compile(); unsupported {
+					t.Fatalf("%s: unsupported", walker.FnName)
+				}
+				for _, glued := range unlisted {
+					t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
+				}
+				watch.expectFreed(t, shape.minDepth)
 				runtime.KeepAlive(walker)
 			})
 		}
