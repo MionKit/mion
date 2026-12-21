@@ -1282,3 +1282,19 @@ func TestTypedWire_ParseRecursiveChildCallsTheRoot(t *testing.T) {
 		t.Errorf("next must decode through a call to the root parse:\n%s", body)
 	}
 }
+
+// A dependency child of the typed parse walk keeps its call: a bare `v.a` would leave the member unparsed.
+func TestTypedWire_ParseDependencyMemberKeepsItsCall(t *testing.T) {
+	rec := &reflection.RunType{ID: "rec", Kind: reflection.KindObjectLiteral, TypeName: "Rec", IsCircular: true,
+		Children: []*reflection.RunType{lifetimeProperty("pNext", "next", "rec", true)}}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{lifetimeProperty("pA", "a", "rec", false)}}
+	refs := map[string]*reflection.RunType{"rec": rec, "root": root}
+	walker := newTypedWireTestWalker(root, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
+	code, _, _ := walker.Compile()
+	if js := JsText(code); !strings.Contains(js, "const r0 = {a:ctxFn0(v)};") {
+		t.Errorf("a must parse through its hoisted dependency call:\n%s", js)
+	}
+	if items := strings.Join(walker.ContextItems.ordered(), "\n"); !strings.Contains(items, "{try{return rec.fn(v.a);}") {
+		t.Errorf("the hoisted call must parse v.a with rec:\n%s", items)
+	}
+}

@@ -140,7 +140,7 @@ func emitTypedWireLooseFallback(v string, ctx *EmitContext, emit func(tmp string
 	if rtCode.Type == CodeNS {
 		return "", "", false
 	}
-	code := strings.TrimSpace(rtCode.Code)
+	code := strings.TrimSpace(rtCode.Src())
 	if code == "" {
 		return "", v, true
 	}
@@ -548,7 +548,7 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v string) (
 		return "", "undefined", true
 
 	case reflection.KindNumber:
-		return emitNumberParse(ctx, v).Code, v, true
+		return emitNumberParse(ctx, v).Src(), v, true
 
 	case reflection.KindBigInt:
 		re := bigintWireRegexVar(ctx)
@@ -568,21 +568,21 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v string) (
 		if code.Type == CodeNS {
 			return "", "", false
 		}
-		return code.Code, v, true
+		return code.Src(), v, true
 
 	case reflection.KindEnum:
 		code := emitEnumParse(rt, v)
 		if code.Type == CodeNS {
 			return "", "", false
 		}
-		return code.Code, v, true
+		return code.Src(), v, true
 
 	case reflection.KindTemplateLiteral:
 		code := emitTemplateLiteralParse(rt, ctx, v)
 		if code.Type == CodeNS {
 			return "", "", false
 		}
-		return code.Code, v, true
+		return code.Src(), v, true
 
 	case reflection.KindObject:
 		return "if (!" + objectGuard(v, "") + ") " + throwInvalidAt("object", v), v, true

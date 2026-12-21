@@ -726,7 +726,7 @@ func emitGroupedTryBlock(
 		}
 		var inner strings.Builder
 		inner.WriteString("let " + probeVar + " = " + srcVar + ";")
-		inner.WriteString(addFullStop(probeRT.Code))
+		inner.WriteString(addFullStop(probeRT.Src()))
 		if checkMemberKeys {
 			inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, probeVar))
 		}
@@ -734,7 +734,7 @@ func emitGroupedTryBlock(
 			inner.WriteString("if (!(" + pred + ")) " + throwInvalidAt("union", v))
 		}
 		inner.WriteString("let " + elVar + " = " + srcVar + ";")
-		inner.WriteString(addFullStop(mutateRT.Code))
+		inner.WriteString(addFullStop(mutateRT.Src()))
 		inner.WriteString(v + " = " + elVar + "; break " + label + ";")
 
 		errVar := ctx.NextLocalVar("e")
@@ -757,7 +757,7 @@ func emitGroupedTryBlock(
 
 	var inner strings.Builder
 	inner.WriteString("let " + elVar + " = " + srcVar + ";")
-	inner.WriteString(addFullStop(baseRT.Code))
+	inner.WriteString(addFullStop(baseRT.Src()))
 	if checkMemberKeys {
 		inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, elVar))
 	}
@@ -877,7 +877,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 		if !ok {
 			return "", false
 		}
-		if childRT.Code == "" {
+		if childRT.IsEmpty() {
 			arms.WriteString("break " + label + ";")
 			continue
 		}
@@ -891,7 +891,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 			}
 		}
 		probeMutate := strategy == parseStrategyMutate && hasMoreArms && canMutateInPlace(member.Resolved)
-		tryBlock := emitParseUnionTryArm(ctx, v, v, elVar, childRT.Code, member.Resolved, member.ClassName, checkMemberKeys, label, probeMutate)
+		tryBlock := emitParseUnionTryArm(ctx, v, v, elVar, childRT.Src(), member.Resolved, member.ClassName, checkMemberKeys, label, probeMutate)
 		if wireGuard := memberWirePreGuard(member, v); wireGuard != "" {
 			arms.WriteString("if (" + wireGuard + ") {" + tryBlock + "}")
 		} else {
@@ -962,7 +962,7 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatO
 			guards = append(guards, gate)
 		}
 		probeMutate := strategy == parseStrategyMutate && i < len(members)-1
-		tryBlock := emitParseUnionTryArm(ctx, v, srcVar, elVar, childRT.Code, member.Resolved, "", checkMemberKeys, label, probeMutate)
+		tryBlock := emitParseUnionTryArm(ctx, v, srcVar, elVar, childRT.Src(), member.Resolved, "", checkMemberKeys, label, probeMutate)
 		if len(guards) > 0 {
 			body.WriteString("if (" + strings.Join(guards, " && ") + ") {" + tryBlock + "}")
 		} else {
