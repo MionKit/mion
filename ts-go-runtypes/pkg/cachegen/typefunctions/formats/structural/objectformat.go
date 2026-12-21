@@ -161,7 +161,7 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar strin
 	return body.Done()
 }
 
-// hoistedWalkCall hoists `function(o){body}` under prefix and calls it on vλl; without a context it is an IIFE.
+// hoistedWalkCall builds the closure once per factory, not per call; an IIFE without a context.
 func hoistedWalkCall(ctx formats.EmitContext, prefix string, body *codenode.Node, vλl string) *codenode.Node {
 	if fn := formats.HoistConst(ctx, prefix, codenode.Wrap("function(o){", body, "}")); fn != nil {
 		return codenode.Wrap("", fn, "("+vλl+")")
@@ -169,8 +169,6 @@ func hoistedWalkCall(ctx formats.EmitContext, prefix string, body *codenode.Node
 	return codenode.Wrap("((o) => {", body, "})("+vλl+")")
 }
 
-// objectWalkCall hoists the sweep into a factory-prologue function so the closure is built once per factory
-// rather than once per validator call; without a context the same body runs as an IIFE.
 func objectWalkCall(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
 	body := objectWalkBody(ctx, params, "o")
 	if body == nil {
@@ -179,9 +177,8 @@ func objectWalkCall(ctx formats.EmitContext, params map[string]any, vλl string)
 	return hoistedWalkCall(ctx, "okObj", body, vλl)
 }
 
-// countWalkCall hoists a bare key-count sweep: the errors lane needs the count on its own so each bound reports
-// under its own keyword. `for…in` counting allocates nothing where `Object.keys(v).length` builds a throwaway
-// array, the same trade countEnumKeys documents.
+// countWalkCall counts alone, so the errors lane reports each bound under its own keyword.
+// `for…in` allocates nothing, where `Object.keys(v).length` builds a throwaway array.
 func countWalkCall(ctx formats.EmitContext, vλl string) *codenode.Node {
 	return hoistedWalkCall(ctx, "cntObj", codenode.Text("let n = 0;for (const k in o) n++;return n"), vλl)
 }

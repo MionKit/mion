@@ -29,11 +29,10 @@ type EmitContext interface {
 	// AddPureFnDependency records the pure-fn id the emitted body will reach via `utl.getPureFn('<id>')`.
 	AddPureFnDependency(id string)
 
-	// UsePureFn is the single choke point for referencing a pure fn: it records the dependency, hoists the
-	// deduped `const <alias> = utl.getPureFn('<id>')` prologue line and returns the reference the body calls.
+	// UsePureFn is the single choke point for referencing a pure fn: it records the dependency and hoists one lookup.
 	UsePureFn(id string) *codenode.Node
 
-	// HoistConst hoists `const <fresh name> = value` into the factory's prologue and returns its reference.
+	// HoistConst hoists a `const` under a fresh name into the factory's prologue.
 	HoistConst(prefix string, value *codenode.Node) *codenode.Node
 
 	// EmitDiagnostic records a build-time diagnostic against every call site referencing the current root

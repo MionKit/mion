@@ -74,9 +74,7 @@ func assertLeafUnionInlined(
 		}
 	}
 
-	// No inlined member may fall back to the cross-family cache reference:
-	// the `?.fn(` call, the hoisted getRT line, and the
-	// CrossFamilyDeps edge all key on `val_<member>`.
+	// Every cross-family reference to a member is keyed on `val_<member>`.
 	for _, id := range inlinedIDs {
 		key := valKey(id)
 		if strings.Contains(out, key+"?.fn(") {
@@ -170,12 +168,8 @@ func TestUnionInlineLeaf_ObjectMembersStayCrossFamily(t *testing.T) {
 	}
 }
 
-// TestUnionInlineLeaf_FormatMemberStaysCrossFamily pins the format carve-out:
-// a format-branded string member (FormatAnnotation set) is NOT inlinable — its
-// validate hoists a regex or a pure fn lookup — so the union MUST keep the
-// cross-family `val_<uuid>?.fn(` reference and getRT prologue. Guards against
-// the format check being silently dropped.
-//
+// TestUnionInlineLeaf_FormatMemberStaysCrossFamily: a format member's validate hoists a regex or a pure fn lookup,
+// so it is not inlinable; inlining would silently drop the format check.
 // Uses `UUID | bigint`: the bigint transform keeps the guard chain, where a JSON-identity `UUID | number` would collapse.
 func TestUnionInlineLeaf_FormatMemberStaysCrossFamily(t *testing.T) {
 	uuid := &reflection.RunType{ID: "uid", Kind: reflection.KindString, TypeName: "UUID", FormatAnnotation: &reflection.FormatAnnotation{Name: "uuid"}}

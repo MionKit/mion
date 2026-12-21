@@ -25,7 +25,6 @@ func (builder *codeBuilder) node(child *codenode.Node) {
 	builder.nodes.Node(child)
 }
 
-// ifNode writes `if (guard) `.
 func (builder *codeBuilder) ifNode(guard *codenode.Node) {
 	builder.text("if (")
 	builder.node(guard)
@@ -93,7 +92,6 @@ func textBlock(text string) RTCode {
 	return RTCode{Node: textNode(text), Type: CodeRB}
 }
 
-// around is code glued around one hoisted name or call.
 func around(before string, child *codenode.Node, after string, codeType CodeType) RTCode {
 	return RTCode{Node: codenode.Wrap(before, child, after), Type: codeType}
 }
@@ -102,7 +100,6 @@ func wrapped(before string, child RTCode, after string, codeType CodeType) RTCod
 	return RTCode{Node: codenode.Wrap(before, child.Node, after), Type: codeType}
 }
 
-// ifCode is `if (guard) ` then body between before and after.
 func ifCode(guard *codenode.Node, before string, body RTCode, after string) RTCode {
 	var branch codeBuilder
 	branch.ifNode(guard)

@@ -26,9 +26,8 @@ func IsDecimalInteger(text string) bool {
 	return true
 }
 
-// bigintWireRegex hoists the bigint wire-form check into the closure prologue once.
-// `BigInt()` also accepts ”, whitespace, hex and binary (`BigInt(”)` is `0n`), so the decoders convert
-// only the exact wire form and leave anything else in place for validate to refuse.
+// bigintWireRegex is the only form decoded: `BigInt()` also takes blank (`0n`), hex and binary strings,
+// so anything else stays in place for validate to refuse.
 func bigintWireRegex(ctx *EmitContext) *codenode.Node {
 	return ctx.hoistOnce("reBigWire", "/^-?[0-9]+$/")
 }

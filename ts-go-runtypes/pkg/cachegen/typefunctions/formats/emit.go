@@ -64,8 +64,7 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-// HoistConst hoists `const <name> = <init>` into the factory prologue, so it runs once per factory, not per call.
-// nil = no context, caller builds inline: only direct emitter tests hit it, the resolver always supplies one.
+// HoistConst runs init once per factory, not per call; nil = no context (direct emitter tests only), build inline.
 func HoistConst(ctx EmitContext, prefix string, init *codenode.Node) *codenode.Node {
 	if ctx == nil {
 		return nil

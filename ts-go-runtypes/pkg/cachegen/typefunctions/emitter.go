@@ -49,13 +49,8 @@ type Emitter interface {
 	// EmitConstraints adds the node's own-value checks (format, contains, patternProperties, propertyNames) to base.
 	EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode
 
-	// EmitDependencyCall returns the JS expression that invokes a pre-rendered
-	// child RT entry, used when the dispatch site finds a child non-inline-cheap
-	// past depth 1. The emitter also hoists `const <hash> = utl.getRT('<hash>')`
-	// so the inner factory's closure resolves the child.
-	//
-	// A self-recursive call (childID == own hash) emits `<hash>(args)`, a
-	// cross-function one `<hash>.fn(args)`.
+	// EmitDependencyCall calls a child's pre-rendered entry, for a child past depth 1 too costly to inline.
+	// It hoists the child's `utl.getRT` lookup; a self-recursive call uses neither the lookup nor `.fn`.
 	EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node
 
 	// Finalize answers isNoop from the root's value (ValueEmpty: no body), plus the body a noop factory gets instead.
@@ -282,8 +277,7 @@ func (ctx *EmitContext) AccessPathLength(extra string) int {
 	return n
 }
 
-// registerRTLookup hoists `const <childID> = utl.getRT('<childID>')` once, so the
-// inner factory resolves the child RT via the rtUtils singleton, and returns its reference.
+// registerRTLookup hoists `const <childID> = utl.getRT('<childID>')` once.
 func (ctx *EmitContext) registerRTLookup(childID string) *codenode.Node {
 	lookup := ctx.hoisted(childID)
 	if lookup == nil {
@@ -293,10 +287,7 @@ func (ctx *EmitContext) registerRTLookup(childID string) *codenode.Node {
 		}
 		lookup = ctx.hoist(childID, textNode("utl.getRT"+ctx.typeArgs(lookupType)+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!")))
 	}
-	// A lookup is cross-family when childID's tag prefix differs from this
-	// walker's own InnerPrefix, as when a serializer body resolves a validator
-	// entry. recordCrossFamilyDep applies that gate, so the same-family lookups
-	// emitDepCall also funnels through here stay in RTDependencies.
+	// recordCrossFamilyDep drops the same-family lookups emitDepCall also sends through here; they stay in RTDependencies.
 	ctx.walker.recordCrossFamilyDep(childID)
 	return lookup
 }
@@ -378,14 +369,9 @@ func (ctx *EmitContext) AddPureFnDependency(id string) {
 	ctx.walker.AddPureFnDependency(id)
 }
 
-// UsePureFn is the ONE choke point for referencing a package-owned pure fn from an emitted body: it records
-// the dependency (so it rides the entry's SoftDeps / purefn-not-registered check), hoists the deduped
-// `const <alias> = utl.getPureFn('<id>')` prologue line, and returns the reference the body calls. A raw
-// `utl.getPureFn` string anywhere else is a review smell: a missed dependency becomes a missing import,
-// since delivery is build-owned.
-//
-// `id` comes from the generated purefnids constants, so a built-in that moves or is renamed fails codegen
-// rather than emitting a body that reaches nothing.
+// UsePureFn is the ONE way an emitted body references a package-owned pure fn: a raw `utl.getPureFn` string
+// records no dependency, so the build-owned import goes missing.
+// `id` is a generated purefnids constant, so a moved or renamed built-in fails codegen.
 func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 	ctx.AddPureFnDependency(id)
 	alias := pureFnAliasFor(id)

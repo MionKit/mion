@@ -500,10 +500,8 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v st
 	return codenode.Wrap("((", lookup, "?.fn("+v+") ?? true) && "+gate+")")
 }
 
-// tryInlineLeafValidateCheck returns member's validate as one context-free, non-recursive expression for an `if (…)`.
-// Calling ValidateEmitter.EmitVisitor alone (no EmitConstraints) on a throwaway context is safe ONLY because gated leaves
-// read only `ctx.Vλl` and never mutate the walker: no NextLocalVar, hoisted line, CompileChild, registerRTLookup, EmitDiagnostic.
-// nil sends the caller to the cache path.
+// tryInlineLeafValidateCheck returns member's validate as one expression; nil sends the caller to the cache path.
+// EmitVisitor alone on a throwaway context is safe ONLY because gated leaves read just `ctx.Vλl`, never the walker.
 func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v string) *codenode.Node {
 	if !isInlinableLeafValidateKind(member) {
 		return nil

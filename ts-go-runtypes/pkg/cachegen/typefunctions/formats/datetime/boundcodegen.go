@@ -86,12 +86,10 @@ func boundErrorKeys(ops []struct{ key, op string }, extra ...string) []string {
 	return formats.ErrorKeyList(extra...)
 }
 
-// boundValidateChecks adds the min/max/gt/lt comparisons, none when no bound is set.
 func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params map[string]any, vλl string, kind boundKind, layout string) {
 	boundValidateChecksFromKey(checks, ctx, params, valueKeyExpr(ctx, vλl, kind, layout), kind, layout)
 }
 
-// boundCompare is `(valueKey op bound)`, parentheses included.
 func boundCompare(valueKey *codenode.Node, op string, bound *codenode.Node) *codenode.Node {
 	var compare codenode.Builder
 	compare.Text("(")
@@ -102,8 +100,7 @@ func boundCompare(valueKey *codenode.Node, op string, bound *codenode.Node) *cod
 	return compare.Done()
 }
 
-// boundValidateChecksFromKey is boundValidateChecks with a caller-supplied value key, for the native Date
-// emitter whose key is the Date's getTime() rather than a parsed string.
+// boundValidateChecksFromKey takes the value key ready made: native Date passes getTime().
 func boundValidateChecksFromKey(checks *codenode.List, ctx formats.EmitContext, params map[string]any, valueKey *codenode.Node, kind boundKind, layout string) {
 	for _, bound := range boundOps {
 		if expr := boundExpr(ctx, params, bound.key, kind, layout); expr != nil {
@@ -112,8 +109,7 @@ func boundValidateChecksFromKey(checks *codenode.List, ctx formats.EmitContext, 
 	}
 }
 
-// boundTypeErrorChecks adds error-push statements (one per failed bound),
-// tagging formatPath ['min'] / ['max'] / ['gt'] / ['lt'].
+// boundTypeErrorChecks pushes one error per failed bound, the bound's key in its formatPath.
 func boundTypeErrorChecks(statements *codenode.List, ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr, fmtName string, kind boundKind, layout string) {
 	expected := "string"
 	if kind == dateTimeKind && fmtName == "nativeDate" {
@@ -122,8 +118,7 @@ func boundTypeErrorChecks(statements *codenode.List, ctx formats.EmitContext, pa
 	boundTypeErrorChecksFromKey(statements, ctx, params, valueKeyExpr(ctx, vλl, kind, layout), pathExpr, errorsArr, expected, fmtName, kind, layout)
 }
 
-// boundTypeErrorChecksFromKey is boundTypeErrorChecks with a
-// caller-supplied value key expression (native Date passes getTime()).
+// boundTypeErrorChecksFromKey takes the value key ready made: native Date passes getTime().
 func boundTypeErrorChecksFromKey(statements *codenode.List, ctx formats.EmitContext, params map[string]any, valueKey *codenode.Node, pathExpr, errorsArr, expected, fmtName string, kind boundKind, layout string) {
 	for _, bound := range boundOps {
 		expr := boundExpr(ctx, params, bound.key, kind, layout)

@@ -51,8 +51,7 @@ func unionMemberBearsKeys(resolved *reflection.RunType) bool {
 	return false
 }
 
-// unionMemberKeyAssertion returns the expression asserting the value at ctx.Vλl carries no key this member leaves
-// undeclared, nil for a member taking no assertion: an index-signature one declares every key matching its pattern.
+// unionMemberKeyAssertion is nil for a member that takes none; an index signature declares every key matching its pattern.
 // Callers must already have established that the union qualifies.
 func unionMemberKeyAssertion(resolved *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if !unionMemberTakesKeyAssertion(resolved, ctx) {

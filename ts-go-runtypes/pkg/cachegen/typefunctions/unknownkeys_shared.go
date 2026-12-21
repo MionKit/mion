@@ -19,7 +19,6 @@ type objectKeysContext struct {
 	allChildrenNames []string       // sorted unique ALL-children property names
 }
 
-// addObjectPropsToContext hoists an object's known-key array, once per unique RunType.
 func addObjectPropsToContext(rt *reflection.RunType, ctx *EmitContext) objectKeysContext {
 	rtNames, allNames := collectObjectChildNames(rt, ctx)
 
@@ -218,9 +217,7 @@ func unknownKeysObjectGuard(v string) string {
 	return "typeof " + v + " === 'object' && " + v + " !== null && !Array.isArray(" + v + ")"
 }
 
-// siblingNamedKeysConst names the hoisted set of the parent object's sibling-named props for `idxSig`.
-// Keyed by the index sig's own RunType ID, the only canonical handle it has: parent-relative data must never live on a
-// shared canonical node.
+// siblingNamedKeysConst is keyed by the index sig's own id: parent data must never live on a shared canonical node.
 func siblingNamedKeysConst(idxSig *reflection.RunType) string {
 	return "siblingNamed_" + idxSig.ID
 }
@@ -293,7 +290,7 @@ func collectSiblingNamedKeys(rt *reflection.RunType, ctx *EmitContext) []string 
 	return dedupSortStrings(siblingNames)
 }
 
-// siblingNamedSkipCode returns the for-in line that skips a sibling named prop, or nil when the parent published no set.
+// siblingNamedSkipCode is nil when the parent published no set.
 func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) *codenode.Node {
 	if idxSig == nil {
 		return nil
@@ -305,8 +302,7 @@ func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop str
 	return codenode.Wrap("if (", siblings, ".has("+prop+")) continue;")
 }
 
-// siblingPatternsConst / siblingPatternRegexConst name the hoisted lines the patternProperties EXEMPTION rides.
-// Keyed by the index signature's canonical id for the same reason siblingNamedKeysConst is.
+// siblingPatternsConst / siblingPatternRegexConst are keyed by the index sig's id, as siblingNamedKeysConst is.
 func siblingPatternsConst(idxSig *reflection.RunType) string {
 	return "ppSkip_" + idxSig.ID
 }
@@ -314,12 +310,8 @@ func siblingPatternRegexConst(idxSig *reflection.RunType, position int) string {
 	return "rePPSkip_" + idxSig.ID + "_" + strconv.Itoa(position)
 }
 
-// publishSiblingPatternsForIndexSig is the patternProperties twin of publishSiblingNamedKeysForIndexSig.
-// Per 2020-12 a key matched by a sibling `patternProperties` entry is NOT "additional", so it must be exempt from the index
-// signature a schema-valued `additionalProperties` lowers to, exactly as a sibling NAMED property is.
-// Without it `{patternProperties: {'f.o': …}, additionalProperties: {type: 'integer'}}` rejects `{fxo: [1, 2]}`, which
-// the pattern entry accepts.
-// One hoisted RegExp per source plus a single prologue predicate, so the loop pays one call per key and allocates nothing.
+// publishSiblingPatternsForIndexSig exempts the keys a sibling `patternProperties` entry matches: per 2020-12 they are
+// not "additional", so the index signature `additionalProperties` lowers to must not check them.
 func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *EmitContext) {
 	if idxSig == nil || len(rt.PatternProps) == 0 {
 		return
@@ -346,9 +338,7 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 	ctx.hoist(predicateName, codenode.Wrap("(k) => ", tests.Done(), ""))
 }
 
-// siblingPatternSkipCode is the patternProperties twin of siblingNamedSkipCode, so a pattern-matched key never faces the
-// additionalProperties value check.
-// Returns nil when the parent emit published no predicate for this index sig.
+// siblingPatternSkipCode is siblingNamedSkipCode for pattern-matched keys.
 func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) *codenode.Node {
 	if idxSig == nil {
 		return nil

@@ -12,7 +12,6 @@ func pureFnAlias(ctx formats.EmitContext, id string) *codenode.Node {
 	return formats.PureFnAlias(ctx, id)
 }
 
-// layoutValidate ANDs the layout pure fn over vλl with its bounds.
 func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID, vλl string, kind boundKind, layout string) *codenode.Node {
 	checks := codenode.List{Separator: " && "}
 	checks.Item("", pureFnAlias(ctx, fnID), "("+vλl+")")
@@ -20,7 +19,7 @@ func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID, vλl s
 	return checks.Done()
 }
 
-// layoutErrors is the errors twin of layoutValidate; fmtName tags every error.
+// layoutErrors is the errors twin of layoutValidate.
 func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID, vλl, pathExpr, errorsArr, fmtName string, kind boundKind, layout string) *codenode.Node {
 	statements := codenode.List{Separator: ";"}
 	statements.Item("if (!(", pureFnAlias(ctx, fnID), "("+vλl+"))) "+

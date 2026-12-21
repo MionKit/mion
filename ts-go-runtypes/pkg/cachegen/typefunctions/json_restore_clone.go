@@ -447,9 +447,8 @@ func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection
 	return orderIndexSignatures(live, ctx)
 }
 
-// declaredNameSkipCode is the prologue a rebuild loop opens with so an index arm never touches a declared key.
-// It takes the names (collectSiblingNamedKeys: the kept AND dropped set, per G6) rather than the hoisted sibling set,
-// which only publishSiblingNamedKeysForIndexSig callers publish, so any loop can build its chain here.
+// declaredNameSkipCode keeps an index arm off declared keys, kept AND dropped (collectSiblingNamedKeys, G6).
+// It takes names, as only publishSiblingNamedKeysForIndexSig callers have the hoisted sibling set.
 func declaredNameSkipCode(names []string, keyVar string) string {
 	if len(names) == 0 {
 		return ""

@@ -599,8 +599,7 @@ export const _ = createValidateFn<User>();
         if (source.includes(',undefined,true];')) continue;
         expect(source, `the u placeholder never survives at the tail — got: ${source}`).not.toMatch(/,u\];\n$/);
         expect(source, `the full default tail never survives — got: ${source}`).not.toContain(',false,[],[]');
-        // The code slot's body ends `…}return <innerName>` (hoisted inner
-        // declaration + name return).
+        // The code slot's body ends `…}return <innerName>`.
         if (/return [A-Za-z0-9_$]+'\];\n$/.test(source)) depLessEndsAtCode++;
         void key;
       }

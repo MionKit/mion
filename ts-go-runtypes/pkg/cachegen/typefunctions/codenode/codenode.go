@@ -78,8 +78,7 @@ type rareFacts struct {
 	declaration *Declaration
 }
 
-// FirstPrintHook stands in for a node's first print in tests (the tree check), and makes every node keep its own print;
-// nil in production.
+// FirstPrintHook stands in for each first print and makes every node keep its own (the tree check); nil in production.
 var FirstPrintHook func(node *Node, print func() string) string
 
 func Text(text string) *Node {
@@ -223,7 +222,6 @@ func (node *Node) printTree() string {
 	return out.text.String()
 }
 
-// printer writes a tree's text, or only its length while measuring.
 type printer struct {
 	text      strings.Builder
 	length    int
@@ -277,7 +275,7 @@ func (out *printer) nodeVisitor(node *Node) {
 	panic("unreachable")
 }
 
-// Children are the nodes print glues, in print order; a reference does not print its declaration, so it lists none.
+// Children are in print order; a reference lists none, as it does not print its declaration.
 func (node *Node) Children() []*Node {
 	if node == nil {
 		return nil
@@ -387,7 +385,7 @@ func Wrap(before string, child *Node, after string) *Node {
 	return &wrap.node
 }
 
-// Join lists the parts that are nodes, separator between them.
+// Join skips nil parts.
 func Join(parts []*Node, separator string) *Node {
 	list := List{Separator: separator}
 	for _, part := range parts {
@@ -396,14 +394,14 @@ func Join(parts []*Node, separator string) *Node {
 	return list.Done()
 }
 
-// List glues its items with Separator between them; spent once Done runs.
+// List is spent once Done runs.
 type List struct {
 	Separator string
 	builder   Builder
 	started   bool
 }
 
-// Item adds `before child after`; an item that prints nothing is no item.
+// Item adds no separator for an item that prints nothing.
 func (list *List) Item(before string, child *Node, after string) {
 	if before == "" && child == nil && after == "" {
 		return

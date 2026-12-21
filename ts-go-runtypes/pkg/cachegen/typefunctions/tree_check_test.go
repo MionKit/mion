@@ -55,7 +55,7 @@ var lostFrameFamilies = []string{"validate", "validateStrict", "validateUnionKey
 	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
 	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
-// poppedFrames, by function key: the check deletes an entry; a new walker replaces one left by a walk that built no factory.
+// poppedFrames is by function key: a check deletes its entry, a new walker replaces one whose walk built no factory.
 var poppedFrames = map[string]*poppedFrameRecord{}
 
 // rewritten are the trees the parse path pass turned into text: the factory reaches their print, not their nodes.
@@ -116,8 +116,7 @@ func resetTreeTrace() {
 	treeTrace.printedBy = nil
 }
 
-// checkFactoryTree blind spot: printed-by comes from first prints,
-// so a child first printed at build time, then glued unlisted, passes.
+// checkFactoryTree misses a child first printed at build time, then glued unlisted: printed-by is from first prints.
 func checkFactoryTree(fnKey string, root *codenode.Node) {
 	defer resetTreeTrace()
 	record := poppedFrames[fnKey]

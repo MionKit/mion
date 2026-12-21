@@ -116,8 +116,7 @@ func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[
 	return strings.Join(parts, "+"), reads
 }
 
-// resolvePathPieces resolves a function's body, sources[0], and the hoisted lines after it, as one scope.
-// rewritten marks the pieces it changed.
+// resolvePathPieces takes a function's body, sources[0], and the hoisted lines after it as one scope.
 func resolvePathPieces(sources []string, rootArg string, origins map[string]string) (pieces []string, rewritten []bool) {
 	pieces = make([]string, len(sources))
 	rewritten = make([]bool, len(sources))
