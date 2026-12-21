@@ -32,6 +32,7 @@ import {fileURLToPath} from 'node:url';
 import {resolverDigest} from '../core/build.mjs';
 import {platformPackageName, selectPlatforms} from '../lib/binary-platforms.mjs';
 import {mionVersion, versionLdflags} from '../lib/go-stamp.mjs';
+import {die, reportCliError} from '../lib/proc.mjs';
 import {tsgolintCommit} from '../lib/tsgolint.mjs';
 import {main as stageUwsPackages} from './build-uws-binaries.mjs';
 
@@ -177,7 +178,7 @@ function stageLauncher(version, tsgo, platformNames) {
 
 function parseArgs(args) {
   const unknown = args.find((arg) => arg !== '--host-only' && arg !== '--cache-key');
-  if (unknown) throw new Error(`build-binaries: unknown argument '${unknown}' (flags: --host-only, --cache-key).`);
+  if (unknown) die(`build-binaries: unknown argument '${unknown}' (flags: --host-only, --cache-key).`, 2);
   return {hostOnly: args.includes('--host-only'), cacheKey: args.includes('--cache-key')};
 }
 
@@ -218,8 +219,5 @@ async function main(args) {
 }
 
 if (import.meta.main) {
-  main(process.argv.slice(2)).catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+  main(process.argv.slice(2)).catch(reportCliError);
 }
