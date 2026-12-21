@@ -446,8 +446,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 			if childRT.IsEmpty() {
 				body.text(dst, " = ", accessor, ";")
 			} else {
-				body.text("let ", elVar, " = ", accessor, ";")
-				body.code(fullStopCode(childRT))
+				body.letChild(elVar, accessor, childRT)
 				body.text(dst, " = ", elVar, ";")
 			}
 			continue
@@ -455,8 +454,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 		if childRT.IsEmpty() {
 			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, accessor, ctx))
 		} else {
-			reqPrologue.text("let ", elVar, " = ", accessor, ";")
-			reqPrologue.code(fullStopCode(childRT))
+			reqPrologue.letChild(elVar, accessor, childRT)
 			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, elVar, ctx))
 		}
 	}
@@ -545,15 +543,13 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			if mutate && childRT.IsEmpty() {
 				continue
 			}
+			optDst.text("if (", namedPropertyPresenceTest(slot.name, v, accessor), ") {")
 			if childRT.IsEmpty() {
-				write := dst + " = " + brandValue(slot.childRef, accessor, ctx) + ";"
-				optDst.text("if (", namedPropertyPresenceTest(slot.name, v, accessor), ") {", write, "}")
-				continue
+				optDst.text(dst, " = ", brandValue(slot.childRef, accessor, ctx), ";}")
+			} else {
+				optDst.letChild(elVar, accessor, childRT)
+				optDst.text(dst, " = ", brandValue(slot.childRef, elVar, ctx), ";}")
 			}
-			write := dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";"
-			optDst.text("if (", namedPropertyPresenceTest(slot.name, v, accessor), ") {let ", elVar, " = ", accessor, ";")
-			optDst.code(fullStopCode(childRT))
-			optDst.text(write, "}")
 			continue
 		}
 		if childRT.IsEmpty() {
@@ -569,12 +565,10 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			continue
 		}
 		if singlePass {
-			reqPrologue.text("let ", elVar, " = ", accessor, ";")
-			reqPrologue.code(fullStopCode(childRT))
+			reqPrologue.letChild(elVar, accessor, childRT)
 			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, elVar, ctx))
 		} else {
-			body.text("let ", elVar, " = ", accessor, ";")
-			body.code(fullStopCode(childRT))
+			body.letChild(elVar, accessor, childRT)
 			body.text(dst, " = ", elVar, ";")
 		}
 	}
@@ -634,8 +628,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 			}
 			return
 		}
-		body.text("let ", item.elVar, " = ", accessor, ";")
-		body.code(fullStopCode(item.childRT))
+		body.letChild(item.elVar, accessor, item.childRT)
 		body.text(dst, " = ", item.elVar, ";")
 	}
 	writeGuardedArm := func(item compiledSig) {
@@ -701,8 +694,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	if mutate {
 		if !childRT.IsEmpty() {
 			body.text("for (let ", iVar, " = 0; ", iVar, " < ", v, ".length; ", iVar, "++) {")
-			body.text("let ", elVar, " = ", v, "[", iVar, "];")
-			body.code(fullStopCode(childRT))
+			body.letChild(elVar, v+"["+iVar+"]", childRT)
 			body.text(v, "[", iVar, "] = ", elVar, ";}")
 		}
 		return body.done(CodeS)
@@ -713,8 +705,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	if childRT.IsEmpty() {
 		body.text(rVar, "[", iVar, "] = ", v, "[", iVar, "];")
 	} else {
-		body.text("let ", elVar, " = ", v, "[", iVar, "];")
-		body.code(fullStopCode(childRT))
+		body.letChild(elVar, v+"["+iVar+"]", childRT)
 		body.text(rVar, "[", iVar, "] = ", elVar, ";")
 	}
 	body.text("}", v, " = ", rVar, ";")
@@ -835,8 +826,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		if childRT.IsEmpty() {
 			loop.text(dst, "[", dstIdx, "] = ", src, "[", iVar, "];")
 		} else {
-			loop.text("let ", elVar, " = ", src, "[", iVar, "];")
-			loop.code(fullStopCode(childRT))
+			loop.letChild(elVar, src+"["+iVar+"]", childRT)
 			loop.text(dst, "[", dstIdx, "] = ", elVar, ";")
 		}
 		loop.text("}")
@@ -850,9 +840,6 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 	if slot.Role == slotOptional {
 		marker := slot.Absent
 		var arm codeBuilder
-		if !reshaped {
-			arm.text("if (", idxLit, " < ", v, ".length) {")
-		}
 		switch {
 		case !childRT.IsEmpty():
 			arm.text("let ", elVar, " = ", v, "[", idxLit, "];",
@@ -864,10 +851,11 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		default:
 			arm.text("const ", elVar, " = ", v, "[", idxLit, "];", rVar, "[", idxLit, "] = ", elVar, " === ", marker, " ? undefined : ", elVar, ";")
 		}
-		if !reshaped {
-			arm.text("}")
+		inner := arm.done(CodeS)
+		if reshaped {
+			return inner, true
 		}
-		return arm.done(CodeS), true
+		return wrapped("if ("+idxLit+" < "+v+".length) {", inner, "}", CodeS), true
 	}
 	if childRT.IsEmpty() {
 		if mutate {
@@ -879,8 +867,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		return textStatements("if (" + idxLit + " < " + v + ".length) {" + rVar + "[" + idxLit + "] = " + v + "[" + idxLit + "];}"), true
 	}
 	var arm codeBuilder
-	arm.text("let ", elVar, " = ", v, "[", idxLit, "];")
-	arm.code(fullStopCode(childRT))
+	arm.letChild(elVar, v+"["+idxLit+"]", childRT)
 	arm.text(rVar, "[", idxLit, "] = ", elVar, ";")
 	return arm.done(CodeS), true
 }
@@ -900,8 +887,7 @@ func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChi
 	if childRT.IsEmpty() {
 		body.text(sVar + ".add(" + v + "[" + iVar + "]);")
 	} else {
-		body.text("let " + elVar + " = " + v + "[" + iVar + "];")
-		body.code(fullStopCode(childRT))
+		body.letChild(elVar, v+"["+iVar+"]", childRT)
 		body.text(sVar + ".add(" + elVar + ");")
 	}
 	body.text("}" + v + " = " + sVar + ";")
@@ -930,14 +916,12 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChi
 	body.text("if (!Array.isArray(" + entryVar + ")) " + throwInvalidAt("array", entryVar) + "if (" + entryVar + ".length !== 2) " + throwInvalidAt("tuple", entryVar))
 	keyExpr := entryVar + "[0]"
 	if !keyRT.IsEmpty() {
-		body.text("let " + kVar + " = " + entryVar + "[0];")
-		body.code(fullStopCode(keyRT))
+		body.letChild(kVar, entryVar+"[0]", keyRT)
 		keyExpr = kVar
 	}
 	valExpr := entryVar + "[1]"
 	if !valRT.IsEmpty() {
-		body.text("let " + valVar + " = " + entryVar + "[1];")
-		body.code(fullStopCode(valRT))
+		body.letChild(valVar, entryVar+"[1]", valRT)
 		valExpr = valVar
 	}
 	body.text(mVar + ".set(" + keyExpr + ", " + valExpr + ");")
