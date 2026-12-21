@@ -208,8 +208,7 @@ func TestRestoreFromJsonModule_PartialCollisionPairsEveryMember(t *testing.T) {
 	}
 }
 
-// TestRestoreFromJsonModule_PairedArmsKeepMemberText: every arm reads the pair's index local by name, and an object
-// member whose key is `%s` comes out as written.
+// TestRestoreFromJsonModule_PairedArmsKeepMemberText: arms read the pair's index local by name; key `%s` stays as written.
 func TestRestoreFromJsonModule_PairedArmsKeepMemberText(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	date := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}

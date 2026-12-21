@@ -258,7 +258,7 @@ func scriptcClassRebuild(rt *reflection.RunType, registration ClassRegistration,
 	return scriptcClassRebuildCode(rt, registration, v, RTCode{Node: textNode(structural), Type: CodeS}).Src()
 }
 
-// scriptcClassRebuildCode rebinds v to the class; without serialize the structural decode runs first to restore nested props.
+// scriptcClassRebuildCode: without serialize, the structural decode runs first to restore nested props.
 func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v string, structural RTCode) RTCode {
 	rebuild := v + " = " + classDeserializeExpr(rt, v)
 	if registration.HasSerialize || structural.IsEmpty() {

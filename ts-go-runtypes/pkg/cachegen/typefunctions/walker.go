@@ -570,8 +570,7 @@ var compiledTreeHook func(fnKey string, root *codenode.Node)
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
 
-// textModeResultHook sees each result a text-mode walker's dispatch returns, before the root's wrap prints it, so a
-// test fails on a leaked node.
+// textModeResultHook sees each text-mode dispatch result before the root's wrap prints it; tests fail on a leaked node.
 var textModeResultHook func(walker *Walker, result RTCode)
 
 // printResult drops the tree once printed, so only the text outlives Compile.

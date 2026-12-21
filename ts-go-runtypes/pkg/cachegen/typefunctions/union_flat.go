@@ -372,7 +372,6 @@ func unionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 // `dec` is named after every member compiled, as each arm's prefix reads it.
 func pairedUnionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArmCode, rebuildRaw bool) RTCode {
 	type pairedArm struct {
-		// index is -1 for the merged object.
 		index int
 		body  RTCode
 	}
