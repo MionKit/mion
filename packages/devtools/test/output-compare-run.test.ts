@@ -58,7 +58,7 @@ describe('output-compare command', () => {
       expect(run.status).toBe(2);
       expect(run.stdout).toBe('');
       expect(run.stderr.trim().split('\n')).toEqual([
-        expect.stringMatching(/^output-compare: .+\. Flags: --base <base>, --quick, .*--list$/),
+        expect.stringMatching(/^output-compare: .+\. Flags: --base <ref>, --quick, .*--list$/),
       ]);
     }
   );

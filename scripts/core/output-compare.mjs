@@ -24,6 +24,7 @@ import {
   tsgolintProblem,
   verdict,
 } from '../lib/output-compare.mjs';
+import {lookup} from '../lib/devx-registry.mjs';
 import {goInputsDigest} from '../lib/go-inputs.mjs';
 import {CliError, capture} from '../lib/proc.mjs';
 import {TSGOLINT, tsgolintCommit} from '../lib/tsgolint.mjs';
@@ -229,25 +230,28 @@ function printDifferences(differences) {
   if (differences.length > SHOWN) console.log(`  … ${differences.length - SHOWN} more`);
 }
 
-const OPTIONS = {
-  base: {type: 'string', default: DEFAULT_BASE},
-  quick: {type: 'boolean', default: false},
-  variant: {type: 'string', multiple: true, default: []},
-  'no-warm': {type: 'boolean', default: false},
-  jobs: {type: 'string'},
-  'self-check': {type: 'boolean', default: false},
-  keep: {type: 'boolean', default: false},
-  list: {type: 'boolean', default: false},
-};
-
 // A user mistake, not a tool bug: one line, no stack, still exit 2.
-const usageError = (message) =>
-  new CliError(`output-compare: ${message}. Flags: ${Object.entries(OPTIONS).map(([name, option]) => `--${name}${option.type === 'string' ? ` <${name}>` : ''}`).join(', ')}`, 2);
+const usageError = (message) => {
+  const flags = lookup('core', 'output-compare').flags.map(([spec]) => spec);
+  return new CliError(`output-compare: ${message}. Flags: ${flags.join(', ')}`, 2);
+};
 
 async function main(argv) {
   let values;
   try {
-    ({values} = parseArgs({args: argv, options: OPTIONS}));
+    ({values} = parseArgs({
+      args: argv,
+      options: {
+        base: {type: 'string', default: DEFAULT_BASE},
+        quick: {type: 'boolean', default: false},
+        variant: {type: 'string', multiple: true, default: []},
+        'no-warm': {type: 'boolean', default: false},
+        jobs: {type: 'string'},
+        'self-check': {type: 'boolean', default: false},
+        keep: {type: 'boolean', default: false},
+        list: {type: 'boolean', default: false},
+      },
+    }));
   } catch (err) {
     throw usageError(err.message);
   }

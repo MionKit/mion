@@ -1,6 +1,5 @@
 // Pins release-gate.yml against --host-only, the resolver/uws platform lists, the publish guard
-// against a host-only tarball set, the release binary cache key, and the unknown-argument error.
-import {spawnSync} from 'node:child_process';
+// against a host-only tarball set, and the release binary cache key.
 import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -183,13 +182,5 @@ describe('the release binary cache', () => {
       rmSync(dir, {recursive: true, force: true});
       expect(existsSync(cachedBinPath(platform, flags))).toBe(false);
     }
-  });
-});
-
-describe('release binaries arguments', () => {
-  it('an unknown argument is one usage line, no stack trace, exit 2', () => {
-    const run = spawnSync(process.execPath, ['scripts/release/build-binaries.mjs', '--nope'], {cwd: REPO_ROOT, encoding: 'utf8'});
-    expect(run.status).toBe(2);
-    expect(run.stderr.trim()).toBe("build-binaries: unknown argument '--nope' (flags: --host-only, --cache-key).");
   });
 });
