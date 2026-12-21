@@ -574,6 +574,12 @@ var framePopHook func(walker *Walker, frame *codenode.Node)
 // ctxFnBodyHook lets the tree check see each hoisted ctx fn body, whose frames it cannot reach; nil in production.
 var ctxFnBodyHook func(walker *Walker, body *codenode.Node)
 
+// guardReadHook lets the tree check test each guard read against the print; nil in production.
+var guardReadHook func(walker *Walker, code *codenode.Node, condition string)
+
+// headReadHook lets the tree check test each return true head read against the print; nil in production.
+var headReadHook func(walker *Walker, block *codenode.Node)
+
 func (w *Walker) noteCtxFnBody(body RTCode) {
 	if ctxFnBodyHook != nil && body.Node != nil {
 		ctxFnBodyHook(w, body.Node)

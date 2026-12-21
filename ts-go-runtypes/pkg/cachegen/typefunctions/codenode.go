@@ -50,6 +50,30 @@ func isIdentityOf(code RTCode, accessor string) bool {
 	return code.Node.Accessor() == accessor
 }
 
+// guardedCode is the block `if (condition) {body}`.
+func guardedCode(condition string, body RTCode, codeType CodeType) RTCode {
+	return RTCode{Node: codenode.Guarded(condition, body.Node), Type: codeType}
+}
+
+// isGuardedBy reports that code is the block `if (condition) {…}` and nothing more.
+func isGuardedBy(ctx *EmitContext, code RTCode, condition string) bool {
+	if guardReadHook != nil && ctx.walker != nil {
+		guardReadHook(ctx.walker, code.Node, condition)
+	}
+	return code.Node.Guard() == condition
+}
+
+// returnTrueHead is a return block without its closing `return true`, for a parent that returns later.
+func returnTrueHead(ctx *EmitContext, block RTCode) RTCode {
+	if headReadHook != nil && ctx.walker != nil {
+		headReadHook(ctx.walker, block.Node)
+	}
+	if head := block.Node.Head(); head != nil {
+		return RTCode{Node: head, Type: CodeS}
+	}
+	return block
+}
+
 // textExpr is an expression mion wrote whole, with no child.
 func textExpr(text string) RTCode {
 	return RTCode{Node: textNode(text), Type: CodeE}

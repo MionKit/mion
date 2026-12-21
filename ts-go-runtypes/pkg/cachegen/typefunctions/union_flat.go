@@ -348,8 +348,7 @@ func unionRestoreCode(ctx *EmitContext, v string, layout FlatLayout, objectArm u
 		if code.IsEmpty() {
 			continue
 		}
-		guard := "if (" + jsonKindsGuard(m.Arm.kinds, v) + ") {"
-		if printed := code.Src(); strings.HasPrefix(printed, guard) && closesAtEnd(printed, len(guard)-1) {
+		if isGuardedBy(ctx, code, jsonKindsGuard(m.Arm.kinds, v)) {
 			// The member's restore already opens on its kind's guard (an array rebuild): no second copy.
 			bare = append(bare, code)
 		} else {
@@ -502,33 +501,6 @@ func (mp FlatMergedProp) rawKindShared(i int) bool {
 	for j, other := range mp.Candidates {
 		if j != i && other.Arm.class == decodeRaw && other.Arm.kinds&mp.Candidates[i].Arm.kinds != 0 {
 			return true
-		}
-	}
-	return false
-}
-
-// closesAtEnd reports that the brace opening at code[open] closes on code's last byte, skipping quoted strings.
-func closesAtEnd(code string, open int) bool {
-	depth := 0
-	var quote byte
-	for i := open; i < len(code); i++ {
-		c := code[i]
-		switch {
-		case quote != 0:
-			if c == '\\' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '\'' || c == '"' || c == '`':
-			quote = c
-		case c == '{':
-			depth++
-		case c == '}':
-			depth--
-			if depth == 0 {
-				return i == len(code)-1
-			}
 		}
 	}
 	return false

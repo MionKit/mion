@@ -19,6 +19,8 @@ func TestMain(m *testing.M) {
 	compiledTreeHook = checkCompiledTree
 	framePopHook = recordPoppedFrame
 	ctxFnBodyHook = recordCtxFnBody
+	guardReadHook = recordGuardRead
+	headReadHook = recordHeadRead
 	os.Exit(m.Run())
 }
 
@@ -66,6 +68,14 @@ type poppedFrameRecord struct {
 	walker      *Walker
 	frames      []*codenode.Node
 	ctxFnBodies []*codenode.Node
+	guardReads  []guardRead
+	headReads   []*codenode.Node
+}
+
+// guardRead is one parent's question "is code the block under condition?", answered from facts at build time.
+type guardRead struct {
+	code      *codenode.Node
+	condition string
 }
 
 func frameRecordFor(walker *Walker) *poppedFrameRecord {
@@ -87,6 +97,16 @@ func recordCtxFnBody(walker *Walker, body *codenode.Node) {
 	if record := frameRecordFor(walker); record != nil {
 		record.ctxFnBodies = append(record.ctxFnBodies, body)
 	}
+}
+
+func recordGuardRead(walker *Walker, code *codenode.Node, condition string) {
+	record := frameRecordFor(walker)
+	record.guardReads = append(record.guardReads, guardRead{code: code, condition: condition})
+}
+
+func recordHeadRead(walker *Walker, block *codenode.Node) {
+	record := frameRecordFor(walker)
+	record.headReads = append(record.headReads, block)
 }
 
 func resetTreeTrace() {
@@ -138,6 +158,8 @@ func checkCompiledTree(fnKey string, root *codenode.Node) {
 			checkFacts(hoisted, fail)
 		}
 		checkFrameEdges(record, fail)
+		checkGuardReads(record, fail)
+		checkHeadReads(record, fail)
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
@@ -180,13 +202,8 @@ func checkFacts(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 		if value == codenode.ValueIdentity && printed != node.Accessor() {
 			fail(node, fmt.Sprintf("an identity of %q prints something else", node.Accessor()))
 		}
-		if guard, whole := node.LeadGuard(); guard != "" {
-			if !opensWithGuard(printed, guard) {
-				fail(node, fmt.Sprintf("lead guard %q, but the print does not open with its block", guard))
-			}
-			if whole != closesAtEnd(printed, len("if ("+guard+") ")) {
-				fail(node, fmt.Sprintf("lead guard %q: whole is %v, but the print disagrees", guard, whole))
-			}
+		if guard := node.Guard(); guard != "" && !printsGuardedBlock(printed, guard) {
+			fail(node, fmt.Sprintf("guard %q, but the print is not that one block", guard))
 		}
 		if head := node.Head(); head != nil && (printed != head.Kept()+"return true" || !listsChild(node, head)) {
 			fail(node, "a return true block does not print its listed head then `return true`")
@@ -204,8 +221,51 @@ func printedEnd(printed string) codenode.End {
 	return codenode.EndOther
 }
 
-func opensWithGuard(printed, guard string) bool {
-	return strings.HasPrefix(printed, "if ("+guard+") {")
+// printsGuardedBlock reports printed is the one block `if (guard) {…}`.
+func printsGuardedBlock(printed, guard string) bool {
+	open := "if (" + guard + ") {"
+	return strings.HasPrefix(printed, open) && closesAtEnd(printed, len(open)-1)
+}
+
+// closesAtEnd reports that the brace opening at code[open] closes on code's last byte, skipping quoted strings.
+func closesAtEnd(code string, open int) bool {
+	depth := 0
+	var quote byte
+	for i := open; i < len(code); i++ {
+		c := code[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+		case c == '{':
+			depth++
+		case c == '}':
+			depth--
+			if depth == 0 {
+				return i == len(code)-1
+			}
+		}
+	}
+	return false
+}
+
+func TestPrintsGuardedBlock(t *testing.T) {
+	for code, want := range map[string]bool{
+		"if (g) {a}":            true,
+		"if (g) {a} if (h) {b}": false,
+		"if (g) {a = '}';}":     true,
+		"if (g) {a} b;":         false,
+		"if (h) {a}":            false,
+	} {
+		if got := printsGuardedBlock(code, "g"); got != want {
+			t.Errorf("printsGuardedBlock(%q) = %v, want %v", code, got, want)
+		}
+	}
 }
 
 // checkFrameEdges: no printed frame result starts or ends with whitespace, so parents list children untrimmed.
@@ -213,6 +273,43 @@ func checkFrameEdges(record *poppedFrameRecord, fail func(*codenode.Node, string
 	for _, frame := range record.frames {
 		if printed := frame.Kept(); printed != strings.TrimSpace(printed) {
 			fail(frame, "a frame result starts or ends with whitespace")
+		}
+	}
+}
+
+// checkGuardReads: the facts answer each guard read as the print does. checkFacts covers a set guard; this covers a
+// block built without one, which checkFacts cannot find among the many nodes opening with an `if`.
+func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
+	for _, read := range record.guardReads {
+		printed := read.code.Kept()
+		if printed == "" {
+			continue // dropped unprinted: its answer cannot reach the output
+		}
+		fromFacts := read.code.Guard() == read.condition
+		fromPrint := printsGuardedBlock(printed, read.condition)
+		if fromFacts != fromPrint {
+			fail(read.code, fmt.Sprintf("guard read of %q answers %v, but the print says %v", read.condition, fromFacts, fromPrint))
+		}
+	}
+}
+
+// checkHeadReads: a return block's head is its print up to the closing `return true`, the print alone if none.
+func checkHeadReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
+	for _, block := range record.headReads {
+		printed := block.Kept()
+		if printed == "" {
+			continue // dropped unprinted: its answer cannot reach the output
+		}
+		fromFacts := printed
+		if head := block.Head(); head != nil {
+			fromFacts = head.Kept()
+		}
+		fromPrint := printed
+		if trimmed := strings.TrimRight(printed, " \n\t;"); strings.HasSuffix(trimmed, "return true") {
+			fromPrint = strings.TrimSuffix(trimmed, "return true")
+		}
+		if fromFacts != fromPrint {
+			fail(block, fmt.Sprintf("head read answers …%q, but the print says …%q", tail(fromFacts), tail(fromPrint)))
 		}
 	}
 }
@@ -267,6 +364,13 @@ func walkTree(root *codenode.Node) ([]*codenode.Node, []int) {
 func preview(text string) string {
 	if len(text) > 80 {
 		return text[:80]
+	}
+	return text
+}
+
+func tail(text string) string {
+	if len(text) > 24 {
+		return text[len(text)-24:]
 	}
 	return text
 }
@@ -356,6 +460,14 @@ func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {
 	child := textNode(" x")
 	recordPoppedFrame(walker, child)
 	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("(", child, ")"), `a frame result starts or ends with whitespace, at node " x"`)
+}
+
+func TestTreeCheck_FailsOnAGuardedBlockBuiltAsPlainText(t *testing.T) {
+	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("restoreFromJsonMutate").Emitter}
+	block := textNode("if (Array.isArray(v)) {a;}")
+	recordGuardRead(walker, block, "Array.isArray(v)")
+	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("", block, ";"),
+		`guard read of "Array.isArray(v)" answers false, but the print says true, at node "if (Array.isArray(v)) {a;}"`)
 }
 
 func expectTreeCheckPanic(t *testing.T, root *codenode.Node, want string) {
