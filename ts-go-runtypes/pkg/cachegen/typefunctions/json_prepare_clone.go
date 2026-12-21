@@ -185,6 +185,7 @@ func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	// at an unexpected level.
 	if childRT.Type == CodeS || childRT.Type == CodeRB {
 		params := ctx.CtxFnParams(accessor)
+		ctx.walker.noteCtxFnBody(childRT)
 		return ctx.walker.textCode(ctx.CreateFnInContext(childRT.Src(), childRT.Type, params, params), CodeE), true
 	}
 	return childRT, true

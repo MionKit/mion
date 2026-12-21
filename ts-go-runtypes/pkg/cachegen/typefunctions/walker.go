@@ -570,6 +570,15 @@ var compiledTreeHook func(fnKey string, root *codenode.Node)
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
 
+// ctxFnBodyHook lets the tree check see each code hoisted as a ctx fn body, whose frames it cannot reach; nil in production.
+var ctxFnBodyHook func(walker *Walker, body *codenode.Node)
+
+func (w *Walker) noteCtxFnBody(body RTCode) {
+	if ctxFnBodyHook != nil && body.Node != nil {
+		ctxFnBodyHook(w, body.Node)
+	}
+}
+
 // textModeResultHook sees each text-mode dispatch result before the root's wrap prints it; tests fail on a leaked node.
 var textModeResultHook func(walker *Walker, result RTCode)
 
@@ -1229,6 +1238,7 @@ func ctxFnLocalParamType(name string) string {
 // expression, tier 3 of the dispatch ladder. Params are the emitter's own Args plus any walker-allocated
 // loop counters free in the current accessor; over-passing a name the body never reads is harmless.
 func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
+	w.noteCtxFnBody(child)
 	body := strings.TrimSpace(child.Src())
 	if body == "" {
 		return RTCode{Code: "", Type: CodeE}
