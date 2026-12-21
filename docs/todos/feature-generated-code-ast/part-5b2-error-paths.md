@@ -133,7 +133,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   - Re-check: count `,undefined,utl.kindOf(`, `,undefined,'string')` and `utl.atPath(` followed by `undefined` in the
     comparison tool's output on main.
 - **A wrong known path prints today** (fixed on main by its own PR before this part, C28; kept here as the shape the
-  values must keep right). The merged-prop sub-wrap restore (`emitMergedPropRestore`): `if (pair) {const
+  values must keep right). The merged-prop sub-wrap restore (`mergedPropRestoreCode`): `if (pair) {const
   sub0 = v.a[0]; v.a = v.a[1]; …} else {throw utl.invalid('union','$.a[1]',utl.kindOf(v.a))}`. The cold throw sits
   where `v.a` was not unwrapped, but the site passes no before-unwrap marker, so the pass counts the unwrap: `$.a[1]`
   instead of `$.a`. Corpus: 4 entries (`$.a[1]` 3 times, `$.v[1]` once, both forms). The paired union restore's own
@@ -157,7 +157,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   local; the root argument, an element and a deep member unwrapped in place; an escaped quoted key
   (`'$[1].line\nbreak…'`); the positional object as a whole (`'$[1]'`).
 - **Where unwraps happen.** `pairedUnionRestoreCode` (`const dec0 = v[0]; v = v[1];`, cold throw before the unwrap),
-  `emitMergedPropRestore` (`const sub0 = acc[0]; acc = acc[1];`), `emitSubWrapUnwrap` in parse unions
+  `mergedPropRestoreCode` (`const sub0 = acc[0]; acc = acc[1];`), `emitSubWrapUnwrap` in parse unions
   (`const sw0 = src; … dst = sw0[1]`), the enveloped union parse (`const obj0 = v[1]`, `const in0 = v[1]`, then
   `v = el0`). Children compiled inside read the unwrapped value through the child accessor the site sets.
 - **Loops whose variable can reach a path:** parse (`parse.go`: index signature, array, tuple and rest, Set, Map,
