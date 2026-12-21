@@ -158,7 +158,7 @@ references.
 - **Hoisted function bodies.** The ctx fn hoist takes a body string: `wrapAsCtxFn` prints its child, trims it and
   passes the text; the prepare clone family passes printed children or builder text in five places; the parse
   union group passes its own text. Validate's `propertyNames` helper pastes `childRT.Src()` into its value. These
-  are pastes this part removes (C13). The trim in `wrapAsCtxFn` is 5b1a's (C11, C15).
+  are pastes this part removes (C13), the trim in `wrapAsCtxFn` with them (C38).
 - **Formats** (`typefunctions/formats`): `Emitter` has three string methods (validate check, validation errors
   check, transform), 42 implementations. Since 3h the structural formats (array, Set, Map) also have an optional
   node form and the node type lives in its own package that `formats` imports (O2). `formats.EmitContext` exposes
@@ -256,7 +256,7 @@ blind spot ("printed-by comes from first prints"). Known on main, and who remove
   bodies: stage 4 lists them as children.
 - validation errors' literal and template literal arms paste validate's check (the template literal check names its
   regex): 3a lists it as a child.
-- `wrapAsCtxFn` trims the printed child: stage 4 lists the child and trims at print time; 5b1a removes the trim.
+- `wrapAsCtxFn` trims the printed child: stage 4 lists the child and the trim goes (C38).
 - The JSON inline leaf validate check pastes a printed check, but its gate excludes every kind that hoists (formats,
   template literals, contains, pattern properties, property names): no reference can sit in it.
 - Anything else is found by the oracle (stage 6) and listed as a child in stage 10.
@@ -299,13 +299,27 @@ blind spot ("printed-by comes from first prints"). Known on main, and who remove
 - **The lifetime rule** (part 2, `codenode_lifetime_test.go`): no node is reachable after `Compile` while the walker
   is kept alive, nor after `Collect` while the graph is kept alive; 3g adds the composite rows.
 
+### Todo check (main at 3bd9bcf, after part 5a1)
+
+Checked with find references; the plan above holds. What differs or was open:
+
+- The trim never changes a body that has code: a probe over every Go test found none (coordinator, C38).
+- Non-test callers: `declaredNames` 1, `liveIn` 1, `GetContextItem` 0, `ContextLines` 1, `WrapClosure` 3, `Compile` 2,
+  `EmitDependencyCall` 1, `EmitCircularGuard` 1, `HoistConst` 6, `PureFnAlias` 12.
+- `Finalize` (5a1) keeps the body, or answers a constant for an empty or `true` one: no hoisted name is lost.
+- Text reads removed here: validate's `propertyNames` body, the array and collection checks (4), the union format
+  check, the inline leaf paste, two clone-body pastes and the trim. The "is this variable used" reads stay 5a2's.
+- With hoisted bodies listed, validate, validateStrict and validateUnionKeys lose no frame, so they join the lost-frame
+  check (`lostFrameFamilies`).
+
 ### Decisions that bind this part
 
 - Phase B rule: output byte for byte the same; part 1's comparison tool after the final rebase is the proof (C10).
 - C13: every build-time paste left on a path this part relies on becomes a listed child: the hoisted bodies, any
   paste the oracle finds, the factory's parts. Start with a check that no paste is left on such a path, and list any
   remaining ones here.
-- C11 / C15 / C25: the `wrapAsCtxFn` trim and ctx fn params are 5b1a's; this part keeps both as they are. 5b1a builds
+- C38: the `wrapAsCtxFn` trim goes here; a tree check rule (a hoisted body has no edge whitespace) replaces it.
+- C15 / C25: ctx fn params are 5b1a's; this part keeps them as they are. 5b1a builds
   ctx fn declarations and calls on this part's declaration and reference nodes, with parameters from accessor values.
 - C7 / C19: the factory level stayed text through phase A; this part converts `WrapClosure`'s hoisted lines and body
   assembly, `EmitDependencyCall`'s leaf (a reference node), the cfn override redirect and the typed delegate; 5c2
@@ -489,8 +503,7 @@ hoisted lines, their liveness, the format interface's return type or the factory
   dedupe and for "did the parent publish this set"; a "declaration by key" lookup serves sites that only read a
   published set. No string values, no `GetContextItem`.
 - **Hoisted functions** are declarations whose value lists the body as a child: the ctx fn hoist takes a node body
-  (callers pass their child or their builder's node instead of a printed string; `wrapAsCtxFn`'s trim stays, done
-  at print time on the listed child, until 5b1a), validate's `propertyNames` helper lists the compiled key check.
+  (callers pass their child or their builder's node instead of a printed string; no trim), validate's `propertyNames` helper lists the compiled key check.
   Their `tsAnn` spans stay text pieces.
 - **Formats return nodes.** Every format method returns a node ("no node" = today's `""`). The format context's
   `UsePureFn` and `HoistConst` return reference nodes to the declarations they register (no node with no context);
@@ -599,7 +612,7 @@ The factory level:
 - Walker (Go, rewritten): the "drops what the body never reaches" test builds declarations (lookup, helper that
   reads another lookup, two-name slot); the nameless-line row goes (no constructor builds one). The ctx fn hoist
   tests pass nodes.
-- Tree check (Go): a declaration value that prints a child it does not list fails (seen failing on purpose); every
+- Tree check (Go): a hoisted body with whitespace at an edge fails (seen failing). A declaration value that prints a child it does not list fails (seen failing on purpose); every
   package-test `Compile` checks declaration values; every factory root goes through the hook; a factory that glues
   an unlisted declaration fails (seen failing on purpose).
 - Formats (Go): existing format tests print the node, expectations unchanged; one new test per hoisting shape
@@ -650,7 +663,7 @@ None new: output is byte-identical; the comparison tool and the in-review oracle
 - The signatures inside the factory (`ClosureTypes`, the inner argument list and result, `FnType`, lookup types),
   type module names as reference nodes (a row in this part's node-kind walk), the `*RefsIn` scanners: 5c2. It adds
   its collect walk at this part's print point.
-- Ctx fn parameters from accessor values, the `wrapAsCtxFn` trim, ctx fn call arguments as values: 5b1a and 5b1b.
+- Ctx fn parameters from accessor values, ctx fn call arguments as values: 5b1a and 5b1b.
 - The parse path pass and its text patching of call arguments: 5b2. 5b2 removes the text-leaf fallback for rewritten
   pieces with it, and every factory child is then a node.
 - `spellsIdentifier`'s other callers: 5a2 (Map dead-binding checks) and 5c2 (`TypeRefsIn`).
