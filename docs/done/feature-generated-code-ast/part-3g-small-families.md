@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -14,6 +15,8 @@ created: 2026-12-20
 stages and changes one shared test seam (the compiled tree hook takes a name, not a walker). Each stage alone is
 `small` to `medium`; together they are about part 2's size. No new abstraction, flag or diagnostic; output stays
 byte for byte the same.
+
+Final: `complex`, as planned: Go only, four families and the composites, one test seam changed.
 
 ## Status
 
@@ -39,14 +42,24 @@ it (no shared files). Every part 3 piece edits the family options list (one line
 
 No drift: since this todo was written only 3a's last commits touched the package. `formattransform.go` has 22
 `RTCode{` literals and 13 `.Code` reads; `joinStatementCodes`, `endStatementCode` and `fullStopCode` sit in
-`codenode.go`; the lifetime test is 3h's table. Plan additions, approved:
+`codenode.go`; the lifetime test is 3h's table. Plan additions, approved, as built:
 
-- The popped-frames record the lost-frame check reads is keyed by the function key too, so the check needs no walker;
-  the frame hook keeps its walker (it reads the emitter to pick the families it records).
-- A lifetime row's `partial` (a walk that stops unsupported) becomes optional: `classSerializerReg` and `jsonSchema`
-  support every kind. Format transform keeps one (an array with no child, which its `Supports` refuses).
-- All three walker families join the lost-frame check's family set; one that cannot is named in the PR.
-- The composite tree and lifetime tests go in their own file, `json_composite_tree_test.go`.
+- The popped-frames record the lost-frame check reads is keyed by the function key too, and keeps the walker, which
+  says whether the walk stopped unsupported; the check itself takes no walker.
+- A lifetime row's `partial` (a walk that stops unsupported) is optional (`noPartial`). None of the three walker
+  families has one: `classSerializerReg` and `jsonSchema` support every kind, and format transform consults
+  `Supports` only before a dependency call, so an inline walk never stops unsupported.
+- All three walker families joined the lost-frame check's family set. That check is what catches a format transform
+  child printed early and pasted as text (the printed-by check cannot see it, its known blind spot).
+- The composite tree and lifetime tests live in `json_composite_tree_test.go`. Composites have no frames, so its hook
+  adds the same guard: a node printed while building must be in the tree (no composite helper prints early).
+- Measured minimum depths: format transform 5 (walker and graph), composites 4 (the armed encoder). `csr` and
+  `jsonSchema` are one text node (depth 0), so `expectFreed` now also fails when it watched no tree.
+- `looseRead`'s bare `return JSON.parse(s);` is not reachable on a fresh body: a composite whose only primitive is a
+  noop has no deps and returns the native JSON noop first. The table reaches `wrap`'s pass-through through the
+  undefined root encoder (`JSON.stringify([v])`).
+- The pin dump covers no required fixed tuple member, so a second test pins that arm
+  (`formattransform_test.go`), also captured on main.
 
 ## Problem
 
@@ -499,20 +512,20 @@ body := ret.done(CodeRB)
 - **Tree hook unit tests**: pass a name instead of a walker; they still fail on each broken tree shape.
 - **Composite tree test** (Go, a new composite tree test file, so siblings adding rows to the shared lifetime table
   do not conflict): one table over every composite tag, in emit modes `both` and `ts`, with these shapes: plain
-  object root; a noop primitive (wrap passes through, `looseRead`'s bare `return JSON.parse(s);`); an undefined root
-  encoder (`[v]` envelope); a void root decoder (`=> undefined` lookup); an always-throwing root (`never` result); the
+  object root; a noop primitive under the undefined root encoder (wrap passes through: `JSON.stringify([v])`); an
+  undefined root encoder (`[v]` envelope); a void root decoder (`=> undefined` lookup); an always-throwing root (`never` result); the
   armed guard (`rejectCircular`); an option variant; the scriptc profile with the stringify cast; a spread tuple root
   under the untyped-spread capability (no wire). Each renders through `collectJsonCompositeEntry` and asserts the
   entry is not the native noop, so the hook really ran on a tree. Seen failing on purpose: drop one child from a
   helper's builder (glue its text instead), watch the tree check fail, restore.
 - **Lifetime**:
   - 3h's table gains rows: format transform over the pin test's dump through `Collect`, graph kept alive, a minimum
-    depth set from the first run (never 0); `classSerializerReg` and `jsonSchema`, minimum depth 1 (the root text
-    node is seen freed).
+    depth set from the first run (never 0); `classSerializerReg` and `jsonSchema`, minimum depth 0 (one text node;
+    `expectFreed` fails when it watched no tree).
   - Composites (same composite file; the table's rows render walker families through `Collect`, composites render
     through `CollectJsonCompositeEntries`): demand sites for every tag, plain and armed, the returned graph kept alive
-    past the check (`runtime.KeepAlive`), then the existing `startLifetimeWatch` / `expectFreed`. Minimum depth: the
-    deepest the design gives (the armed or loose-read decoder, about 3), set from the first run, never 0. If 3h's
+    past the check (`runtime.KeepAlive`), then the existing `startLifetimeWatch` / `expectFreed`. Minimum depth: 4 (the
+    armed encoder), set from the first run. If 3h's
     table takes a custom render function per row, use a row instead. Seen failing on purpose: keep the root in a
     package variable, watch it fail, restore.
 - **Existing tests unchanged in what they assert**: the typed lookup tests, the format noop predicate table, the
