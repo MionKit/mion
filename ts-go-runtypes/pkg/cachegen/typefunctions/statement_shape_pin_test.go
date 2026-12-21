@@ -1,21 +1,19 @@
 package typefunctions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"strings"
 )
 
 // compileShapePin compiles root with one family's emitter and returns the inner function and its noop flag.
-func compileShapePin(t *testing.T, familyKey string, root *reflection.RunType, types []*reflection.RunType, keepNoops bool) (string, bool) {
+func compileShapePin(t *testing.T, familyKey string, root *reflection.RunType, types map[string]*reflection.RunType, keepNoops, fixedTuples bool) (string, bool) {
 	t.Helper()
 	walker := NewWalker(root, "pin", FamilyByKey(familyKey).Emitter)
-	walker.RefTable = map[string]*reflection.RunType{}
-	for _, rt := range types {
-		walker.RefTable[rt.ID] = rt
-	}
+	walker.RefTable = types
 	walker.disableNoopElision = keepNoops
+	walker.FixedTuples = fixedTuples
 	innerFn, isNoop, isUnsupported := walker.Compile()
 	if isUnsupported {
 		t.Fatalf("%s: unsupported", familyKey)
@@ -23,9 +21,9 @@ func compileShapePin(t *testing.T, familyKey string, root *reflection.RunType, t
 	return innerFn, isNoop
 }
 
-func expectShapePin(t *testing.T, familyKey string, root *reflection.RunType, types []*reflection.RunType, want string) {
+func expectShapePin(t *testing.T, familyKey string, root *reflection.RunType, types map[string]*reflection.RunType, want string) {
 	t.Helper()
-	if got, _ := compileShapePin(t, familyKey, root, types, false); got != want {
+	if got, _ := compileShapePin(t, familyKey, root, types, false, false); got != want {
 		t.Errorf("%s %s:\n got %q\nwant %q", familyKey, root.ID, got, want)
 	}
 }
@@ -34,50 +32,45 @@ func expectShapePin(t *testing.T, familyKey string, root *reflection.RunType, ty
 func TestStatementShape_ValidateNoopOnALowerFramesConstantTrue(t *testing.T) {
 	anyType := &reflection.RunType{ID: "any", Kind: reflection.KindAny}
 	prop := &reflection.RunType{ID: "prp", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Optional: true, Child: makeRef("any")}
-	code, isNoop := compileShapePin(t, "validate", prop, []*reflection.RunType{anyType, prop}, true)
+	code, isNoop := compileShapePin(t, "validate", prop, map[string]*reflection.RunType{"any": anyType, "prp": prop}, true, false)
 	if want := "function pin(v){return true}"; !isNoop || code != want {
 		t.Fatalf("got %q noop=%v, want %q noop=true", code, isNoop, want)
 	}
 }
 
-func dateTupleTypes() []*reflection.RunType {
+func dateTupleTypes() map[string]*reflection.RunType {
 	position0, position1 := 0, 1
-	return []*reflection.RunType{
-		{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
-		{ID: "dts", Kind: reflection.KindArray, Child: makeRef("dat")},
-		{ID: "str", Kind: reflection.KindString},
-		{ID: "uni", Kind: reflection.KindUnion,
+	types := map[string]*reflection.RunType{
+		"dat": {Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		"dts": {Kind: reflection.KindArray, Child: makeRef("dat")},
+		"str": {Kind: reflection.KindString},
+		"uni": {Kind: reflection.KindUnion,
 			Children: []*reflection.RunType{makeRef("dts"), makeRef("str")}, SafeUnionChildren: []*reflection.RunType{makeRef("dts"), makeRef("str")}},
-		{ID: "rst", Kind: reflection.KindTupleMember, Position: &position0, Flags: []string{"rest"}, Child: makeRef("dat")},
-		{ID: "rs1", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("dat")},
-		{ID: "fst", Kind: reflection.KindTupleMember, Position: &position0, Child: makeRef("dat")},
-		{ID: "tpr", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("rst")}},
-		{ID: "tp2", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("fst"), makeRef("rs1")}},
+		"rst": {Kind: reflection.KindTupleMember, Position: &position0, Flags: []string{"rest"}, Child: makeRef("dat")},
+		"rs1": {Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("dat")},
+		"fst": {Kind: reflection.KindTupleMember, Position: &position0, Child: makeRef("dat")},
+		"tpr": {Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("rst")}},
+		"tp2": {Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("fst"), makeRef("rs1")}},
 	}
-}
-
-func dateTupleType(types []*reflection.RunType, id string) *reflection.RunType {
-	for _, rt := range types {
-		if rt.ID == id {
-			return rt
-		}
+	for id, rt := range types {
+		rt.ID = id
 	}
-	panic("no fixture " + id)
+	return types
 }
 
 // `Date[] | string`: the array member's rebuild opens on its own kind guard, so the decode union does not wrap it again.
 func TestStatementShape_DecodeUnionKeepsOneArrayGuard(t *testing.T) {
 	types := dateTupleTypes()
-	expectShapePin(t, "restoreFromJsonMutate", dateTupleType(types, "uni"), types,
+	expectShapePin(t, "restoreFromJsonMutate", types["uni"], types,
 		"function pin(v){if (Array.isArray(v)) {for (let i0 = 0; i0 < v.length; i0++) {v[i0] = typeof v[i0] === 'string' ? new Date(v[i0]) : v[i0]}} return v}")
 }
 
 // `[...Date[]]`: every part opens on the tuple guard, so the tuple adds none; `[Date, ...Date[]]` wraps its parts.
 func TestStatementShape_TupleRestoreGuardsOnlyUnguardedParts(t *testing.T) {
 	types := dateTupleTypes()
-	expectShapePin(t, "restoreFromJsonMutate", dateTupleType(types, "tpr"), types,
+	expectShapePin(t, "restoreFromJsonMutate", types["tpr"], types,
 		"function pin(v){if (Array.isArray(v)) {for (let i0 = 0; i0 < v.length; i0++) {v[i0] = typeof v[i0] === 'string' ? new Date(v[i0]) : v[i0]}} return v}")
-	expectShapePin(t, "restoreFromJsonMutate", dateTupleType(types, "tp2"), types,
+	expectShapePin(t, "restoreFromJsonMutate", types["tp2"], types,
 		"function pin(v){if (Array.isArray(v)) {v[0] = typeof v[0] === 'string' ? new Date(v[0]) : v[0];"+
 			"if (Array.isArray(v)) {for (let i0 = 1; i0 < v.length; i0++) {v[i0] = typeof v[i0] === 'string' ? new Date(v[i0]) : v[i0]}}} return v}")
 }
@@ -85,7 +78,7 @@ func TestStatementShape_TupleRestoreGuardsOnlyUnguardedParts(t *testing.T) {
 // A tuple embeds its rest loop without the loop's own `return true`.
 func TestStatementShape_ValidateTupleEmbedsTheRestLoop(t *testing.T) {
 	types := dateTupleTypes()
-	expectShapePin(t, "validate", dateTupleType(types, "tp2"), types,
+	expectShapePin(t, "validate", types["tp2"], types,
 		"function pin(v){if (!Array.isArray(v)) return false;\nconst r0 = ((v[0] instanceof Date && !isNaN(v[0].getTime())));\nif (!(r0)) return false;\n"+
 			"for (let i0 = 1; i0 < v.length; i0++) {\nconst r1 = (v[i0] instanceof Date && !isNaN(v[i0].getTime()));\nif (!(r1)) return false;\n}\n\nreturn true}")
 }
@@ -114,21 +107,15 @@ func TestStatementShape_TypedSetRestoreWithNoItemTypeCopiesTheArray(t *testing.T
 func TestStatementShape_DecodeUnionOfATupleKeepsOneArrayGuard(t *testing.T) {
 	types := dateTupleTypes()
 	for _, member := range []string{"tpr", "tp2"} {
-		types = append(types, &reflection.RunType{ID: "u" + member, Kind: reflection.KindUnion,
+		types["u"+member] = &reflection.RunType{ID: "u" + member, Kind: reflection.KindUnion,
 			Children:          []*reflection.RunType{makeRef(member), makeRef("str")},
-			SafeUnionChildren: []*reflection.RunType{makeRef(member), makeRef("str")}})
+			SafeUnionChildren: []*reflection.RunType{makeRef(member), makeRef("str")}}
 	}
 	for _, family := range []string{"restoreFromJsonMutate", "restoreFromJsonClone"} {
 		for _, fixedTuples := range []bool{false, true} {
 			for _, root := range []string{"utpr", "utp2"} {
-				walker := NewWalker(dateTupleType(types, root), "pin", FamilyByKey(family).Emitter)
-				walker.RefTable = map[string]*reflection.RunType{}
-				for _, rt := range types {
-					walker.RefTable[rt.ID] = rt
-				}
-				walker.FixedTuples = fixedTuples
-				body, _, unsupported := walker.Compile()
-				if unsupported || !strings.Contains(body, "Array.isArray(v)") {
+				body, _ := compileShapePin(t, family, types[root], types, false, fixedTuples)
+				if !strings.Contains(body, "Array.isArray(v)") {
 					t.Fatalf("%s %s fixed=%v: want an array restore, got %q", family, root, fixedTuples, body)
 				}
 				if strings.Contains(body, "if (Array.isArray(v)) {if (Array.isArray(v))") {
