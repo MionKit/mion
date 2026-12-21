@@ -26,7 +26,7 @@ through it for every earlier part 3 piece; parts 0, 1 and 2 are done. The pieces
 - **3f** (unknown keys): the node form of `safeChildExpr` (the "child as an expression" helper);
 - **3c1** (prepare clone): every other clone encode helper compactForJson calls;
 - **3e3** (typed parse walk): it converted the shared typed-wire builders, the typed compact build included (pair =
-  prologue node + expression text, `wireRead`; coordinator's decision, 2026-12-20);
+  prologue node + `RTCode` value, `wireRead`; a dependency call is a walker frame, coordinator's decision 2026-12-21);
 - **3c2** (restore clone, plain walk and typed restore walk): every clone decode helper compactFromJson calls, and
   the `{typedInput: true}` restore walk for both restoreFromJsonClone and compactFromJson, the typed compact object
   restore included.
