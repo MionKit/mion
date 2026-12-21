@@ -48,5 +48,18 @@ describe('output-compare command', () => {
     const run = outputCompare('--variant', 'go-atomic/nope');
     expect(run.status).toBe(2);
     expect(run.stderr).toContain('unknown variant go-atomic/nope');
+    expect(run.stderr).not.toContain('TOOL ERROR');
   });
+
+  it.each([{args: ['--help']}, {args: ['stray']}, {args: ['--jobs']}, {args: ['--jobs', '0']}])(
+    '$args is one usage line naming the flags, no stack trace, exit 2',
+    ({args}) => {
+      const run = outputCompare(...args);
+      expect(run.status).toBe(2);
+      expect(run.stdout).toBe('');
+      expect(run.stderr.trim().split('\n')).toEqual([
+        expect.stringMatching(/^output-compare: .+\. Flags: --base <base>, --quick, .*--list$/),
+      ]);
+    }
+  );
 });
