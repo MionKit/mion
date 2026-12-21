@@ -159,9 +159,9 @@ func TestAsTypeOfCodeAndClassDeserializeCode_ListTheirChild(t *testing.T) {
 		}
 	}
 	call := childCode("ctxFn0(v)")
-	des := classDeserializeCode(class, call)
-	if want := classDeserializeExpr(class, "ctxFn0(v)"); des.Src() != want || des.Type != CodeE {
-		t.Fatalf("classDeserialize: node %s %q, string %q", des.Type, des.Src(), want)
+	des := classDeserializeExpr(class, call)
+	if want := ClassHandlerRef(class.ID) + ".des(ctxFn0(v))"; des.Src() != want || des.Type != CodeE {
+		t.Fatalf("classDeserialize: %s %q, want %q", des.Type, des.Src(), want)
 	}
 	expectListsEvery(t, des.Node, call)
 }

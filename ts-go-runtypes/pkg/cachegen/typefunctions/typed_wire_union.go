@@ -237,7 +237,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			arm := wrapped("return ", brandValueCode(member.Ref, value, ctx), ";", CodeRB)
+			arm := wrapped("return ", brandValue(member.Ref, value, ctx), ";", CodeRB)
 			body.text("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + unionPairLengthCheck(wire) + bindArmPayload(elVar, wire, arm.Src()))
 			body.code(arm)
 			body.text("}")
@@ -267,7 +267,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		arm := wrapped("return ", brandValueCode(member.Ref, value, ctx), ";", CodeRB)
+		arm := wrapped("return ", brandValue(member.Ref, value, ctx), ";", CodeRB)
 		body.text("if (" + guard + ") {" + bindBarePayload(elVar, wire, arm.Src()))
 		body.code(arm)
 		body.text("}")

@@ -102,11 +102,7 @@ func classSerializeExpr(rt *reflection.RunType, v string) string {
 	return ClassHandlerRef(rt.ID) + ".ser(" + v + ")"
 }
 
-func classDeserializeExpr(rt *reflection.RunType, v string) string {
-	return classDeserializeCode(rt, textExpr(v)).Src()
-}
-
-func classDeserializeCode(rt *reflection.RunType, v RTCode) RTCode {
+func classDeserializeExpr(rt *reflection.RunType, v RTCode) RTCode {
 	return wrapped(ClassHandlerRef(rt.ID)+".des(", v, ")", CodeE)
 }
 
@@ -247,22 +243,27 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 
 // scriptcClassRebuildCode: without serialize, the structural decode runs first to restore nested props.
 func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v string, structural RTCode) RTCode {
-	rebuild := v + " = " + classDeserializeExpr(rt, v)
-	if registration.HasSerialize || structural.IsEmpty() {
-		return RTCode{Node: textNode(rebuild), Type: CodeS}
-	}
-	return wrapped("", fullStopCode(structural), rebuild, CodeS)
+	return scriptcClassStructuralThen(registration, structural, v+" = ", classDeserializeExpr(rt, textExpr(v)), "", CodeS)
 }
 
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
 func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural RTCode) RTCode {
-	rebuild := scriptcClassRebuildCode(rt, registration, v, structural)
 	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
-		return rebuild
+		return scriptcClassRebuildCode(rt, registration, v, structural)
 	}
-	// The cut changes the text, so the rebuild joins as finished text.
-	prefix, _ := strings.CutSuffix(rebuild.Src(), v+" = "+classDeserializeExpr(rt, v))
-	return RTCode{Node: textNode(prefix + "return " + classDeserializeExpr(rt, v) + ";"), Type: CodeRB}
+	return scriptcClassStructuralThen(registration, structural, "return ", classDeserializeExpr(rt, textExpr(v)), ";", CodeRB)
+}
+
+// scriptcClassStructuralThen runs the structural decode first only when the class has no serialize of its own.
+func scriptcClassStructuralThen(registration ClassRegistration, structural RTCode, before string, des RTCode, after string, codeType CodeType) RTCode {
+	var rebuild codeBuilder
+	if !registration.HasSerialize && !structural.IsEmpty() {
+		rebuild.code(fullStopCode(structural))
+	}
+	rebuild.text(before)
+	rebuild.code(des)
+	rebuild.text(after)
+	return rebuild.done(codeType)
 }
 
 // sanitizeIdent maps an arbitrary name to a JS-identifier-safe token for a generated local variable,

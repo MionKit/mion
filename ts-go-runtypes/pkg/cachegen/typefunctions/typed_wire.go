@@ -20,7 +20,7 @@ type wireRead struct {
 func (builder *codeBuilder) writeRead(read wireRead, before string, ref *reflection.RunType, after string, ctx *EmitContext) {
 	builder.nodes.Node(read.prologue)
 	builder.text(before)
-	builder.code(brandValueCode(ref, read.value, ctx))
+	builder.code(brandValue(ref, read.value, ctx))
 	builder.text(after)
 }
 
@@ -141,13 +141,8 @@ func innerTypeAt(types []*reflection.RunType, index int) *reflection.RunType {
 
 var plainPath = regexp.MustCompile(`^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^\[\]]*\])*$`)
 
-// brandValue prints brandValueCode over text.
-func brandValue(ref *reflection.RunType, expr string, ctx *EmitContext) string {
-	return brandValueCode(ref, textExpr(expr), ctx).Src()
-}
-
-// brandValueCode casts a branded primitive child's value to its T_<id> in TS, where it lands in a typed slot.
-func brandValueCode(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode {
+// brandValue casts a branded primitive child's value to its T_<id> in TS, where it lands in a typed slot.
+func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode {
 	if ctx.walker == nil || ref == nil {
 		return value
 	}
@@ -281,7 +276,7 @@ func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v string)
 
 func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if registration, ok := scriptcClassReg(rt, ctx); ok && registration.HasSerialize {
-		return textBlock("return " + classDeserializeExpr(rt, v) + ";")
+		return wrapped("return ", classDeserializeExpr(rt, textExpr(v)), ";", CodeRB)
 	}
 	if registryClassName(rt, ctx) == "" {
 		return emitTypedWireObjectRestore(rt, ctx, v)
@@ -296,7 +291,7 @@ func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v
 
 func typedClassResultCode(rt *reflection.RunType, ctx *EmitContext, value RTCode) RTCode {
 	if _, ok := scriptcClassReg(rt, ctx); ok {
-		return classDeserializeCode(rt, value)
+		return classDeserializeExpr(rt, value)
 	}
 	return value
 }
@@ -345,7 +340,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValueCode(slot.childRef, value, ctx), "", CodeE))
+		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, value, ctx), "", CodeE))
 	}
 	restore.text("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {")
 	restore.code(joinedCodes(reqEntries, ","))
@@ -738,7 +733,7 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v str
 				body.text("const " + elVar + " = " + accessor + ";")
 			}
 			body.nodes.Node(read.prologue)
-			elems = append(elems, brandValueCode(member.Child, read.value, ctx))
+			elems = append(elems, brandValue(member.Child, read.value, ctx))
 			changed = changed || read.prologue != nil || read.value.Src() != elVar
 		}
 	}
@@ -964,8 +959,11 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 			}
 			validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
 			ctx.registerRTLookup(validateHash)
-			return checkedRead("const "+instVar+" = "+classDeserializeExpr(rt, v)+";"+
-				"if (!("+validateHash+"?.fn("+instVar+") ?? true)) "+throwInvalidAt("object", v), instVar)
+			var check codeBuilder
+			check.text("const ", instVar, " = ")
+			check.code(classDeserializeExpr(rt, textExpr(v)))
+			check.text(";if (!(", validateHash, "?.fn(", instVar, ") ?? true)) ", throwInvalidAt("object", v))
+			return wireRead{prologue: check.done(CodeS).Node, value: textExpr(instVar)}, true
 		}
 		if registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallbackCode(v, ctx, func(tmp string) RTCode {
@@ -1052,7 +1050,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 			read.value = textExpr(requiredAnyRead(slot.name, v, readAccessor))
 		}
 		body.nodes.Node(read.prologue)
-		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValueCode(slot.childRef, read.value, ctx), "", CodeE))
+		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, read.value, ctx), "", CodeE))
 	}
 
 	body.text("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {")
@@ -1171,9 +1169,9 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 	}
 	body.nodes.Node(val.prologue)
 	body.text(mapVar + ".set(")
-	body.code(brandValueCode(innerTypeAt(innerTypes, 0), key.value, ctx))
+	body.code(brandValue(innerTypeAt(innerTypes, 0), key.value, ctx))
 	body.text(",")
-	body.code(brandValueCode(innerTypeAt(innerTypes, 1), val.value, ctx))
+	body.code(brandValue(innerTypeAt(innerTypes, 1), val.value, ctx))
 	body.text(");}")
 	return wireRead{prologue: body.nodes.Done(), value: textExpr(mapVar)}, true
 }
