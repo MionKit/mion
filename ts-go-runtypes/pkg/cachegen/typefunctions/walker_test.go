@@ -247,8 +247,8 @@ func TestWalker_LooseFrameTurnsTypedInputOffInsideEmit(t *testing.T) {
 	}
 }
 
-// TestJoinStatements_NoSecondSemicolon: mion's own output never holds `;;`.
-func TestJoinStatements_NoSecondSemicolon(t *testing.T) {
+// TestJoinStatementCodes_NoSecondSemicolon: mion's own output never holds `;;`.
+func TestJoinStatementCodes_NoSecondSemicolon(t *testing.T) {
 	cases := []struct {
 		parts []string
 		want  string
@@ -261,13 +261,13 @@ func TestJoinStatements_NoSecondSemicolon(t *testing.T) {
 		{[]string{"a;", "b;"}, "a;b;"},
 	}
 	for _, row := range cases {
-		if got := joinStatements(row.parts...); got != row.want {
-			t.Errorf("joinStatements(%q) = %q, want %q", row.parts, got, row.want)
+		if got := joinStatementCodes(textCodes(row.parts)...).Src(); got != row.want {
+			t.Errorf("joinStatementCodes(%q) = %q, want %q", row.parts, got, row.want)
 		}
 	}
 	for code, want := range map[string]string{"": ";", "a": "a;", "a;": "a;", "a}": "a};"} {
-		if got := endStatement(code); got != want {
-			t.Errorf("endStatement(%q) = %q, want %q", code, got, want)
+		if got := endStatementCode(RTCode{Node: textNode(code)}).Src(); got != want {
+			t.Errorf("endStatementCode(%q) = %q, want %q", code, got, want)
 		}
 	}
 }
