@@ -86,7 +86,7 @@ Body-level `any`s (the deleted scratch measurement described in part 7a's Contex
   each path against the parser's rule; the "types on nodes" check proves it per render.
 - **The hoisted predicate's parameter is text today.** Solution: part 6's ctx fn construct takes typed parameters;
   the predicate passes `any` as a type value. Re-check that part 6 kept a text-parameter path only as a wrapper.
-- **Mark grouping, typed choices**: as in every 7x (allowed while `fnSlots` is the only reader; typed input, the
+- **Mark grouping, typed choices**: as in every 7x (allowed while `factory.slots` is the only reader; typed input, the
   compact strategy and scriptc capabilities pick typed values where they are).
 
 None other found. Checked: no marker API change, no cache or wire change, no docs page. Parse's error paths are

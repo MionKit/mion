@@ -93,8 +93,8 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
 
 3. **A JS-only mark** in `typefunctions/tsmark.go:14-47`, the mirror of `tsMark`: `JsText` keeps the span,
    `TsText` drops it. Then:
-   - `emitter.go:264`: the whole lookup line and its separator become JS-only. `ContextLines`
-     (`walker.go:551-553`) must join per item so the `code` bytes do not move.
+   - `emitter.go:264`: the whole lookup line and its separator become JS-only. `newFactory`
+     (`printclosure.go`) must join per line so the `code` bytes do not move.
    - `emitter.go:287-314`: `X.fn(` becomes `X` + JS-only `.fn` + `(`.
    - Guarded sites (`json_prepare.go:473`, `parse.go:166-168`, `parse.go:380-382`,
      `parse_union.go:353-361`): `X?.` + JS-only `fn` + `(`.
@@ -110,7 +110,7 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
    ```
 
 4. **Entry render** in `typefunctions/module.go`.
-   - `fnSlots` (`module.go:1133-1145`): in `ts` return the module-level text
+   - `factory.slots` (`printclosure.go`): in `ts` return the module-level text
      `TsText(contextLines) + "export " + TsText(innerFn)` instead of the typed factory. Put it in a new
      `Entry.FnDecl` field with `Entry.FnExport` set to the key. Slot 6 is left empty.
    - Noop (`module.go:656-669`): `FnDecl` is the walker's own noop declaration. Store it in the cached
@@ -246,7 +246,7 @@ Extend the `typedemit` lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts
 
 - **Circular type functions hit the dead zone.** No. Imported function declarations exist before any
   module runs. No type-function context line calls another generated function at load. Every
-  `SetContextItem` site is a literal, a `RegExp`, a `Set`, a function expression or a lookup
+  hoisted line is a literal, a `RegExp`, a `Set`, a function expression or a lookup
   (`typefunctions/*.go`, listed from `emitter.go:248`).
 - **Composite to primitive edge in a cycle.** Cannot happen. A composite depends only on primitives of its
   own type id (`json_composite.go:211-228`) and makes no cross-family edge (`json_composite.go:17-20`).

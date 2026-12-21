@@ -41,7 +41,7 @@ patched in:
   (`_v is T_x`).
 
 Measured 2026-12-20 (a deleted scratch test: a walker per family and root over a small fixture, `Compile` and
-`WrapClosure` typed, `TsText` against `EmittedFunction(TsText)`, insertions before the inner function's body counted
+the factory wrap typed, `TsText` against `EmittedFunction(TsText)`, insertions before the inner function's body counted
 as function level): every family has function-level insertions except the validation errors rows; for example
 `jsonSchema` and `classSerializerReg` two per factory (`_utl`, `_v`), validate about one per factory (`_utl`),
 removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factories changed by the pass.
@@ -52,7 +52,7 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
 
 - 5c1: the factory is one node tree built by one factory builder for the walker entry, the typed delegate, the
   override redirect and the JSON composite (the always-throw entry has no factory: its `createRTFn` slot is
-  `undefined`). One print point per factory calls `fnSlots`, which runs `tsannotate.EmittedFunction(TsText(decl))` in
+  `undefined`). One print point per factory calls `factory.slots`, which runs `tsannotate.EmittedFunction(TsText(decl))` in
   emitMode `ts`.
 - Part 6: the function construct (parameters with type or none, optional flag, result), typed signatures (the
   `ClosureTypes` readers return typed values, printed into marked text by one-line wrappers "deleted by 7k and 8"), the
@@ -92,7 +92,7 @@ Only insertions, only where nothing is written: so writing the same text from th
   the predicate type value names the parameter by reference, so the rename follows the parameter's printed name.
 - **Proof that the parser changes nothing.** Solution: before deleting it, the tree check runs
   `tsannotate.EmittedFunction` over every factory's ts render in the package tests (walker entries, composites,
-  delegate, redirect) and fails on any change; the comparison tool proves the corpus. Then `fnSlots` stops calling it
+  delegate, redirect) and fails on any change; the comparison tool proves the corpus. Then `factory.slots` stops calling it
   and the emitted mode of `tsannotate` goes (`Function` and `TypedFunction` stay: they type code mion did not write).
 
 None other found. Checked: no cache format change (the args text is stored, unchanged); no marker API change; the
@@ -108,7 +108,7 @@ always-throw entry has no factory types.
 - The inner function and ctx fn constructs write `any` on untyped parameters and `_` on unread ones, renaming a
   predicate's parameter with it.
 - A "reads the factory parameter" record on nodes, from one `utl` helper.
-- `fnSlots` no longer calls the parser; `tsannotate.EmittedFunction` and its emitted mode are deleted, with no alias.
+- `factory.slots` no longer calls the parser; `tsannotate.EmittedFunction` and its emitted mode are deleted, with no alias.
 
 ### Stages
 
@@ -119,7 +119,7 @@ always-throw entry has no factory types.
    the parser's `_utl` decision over the package fixtures.
 3. **Function headers.** Untyped parameters write `any`; unread ones `_`; predicate rename.
 4. **Factory types, redirect, delegate.** Constructs; text wrappers gone.
-5. **Parser gone.** Tree check asserts the parser changes nothing on every factory; then `fnSlots` drops the call and
+5. **Parser gone.** Tree check asserts the parser changes nothing on every factory; then `factory.slots` drops the call and
    the emitted mode is deleted.
 6. **Proof.** The comparison tool full run after the final rebase.
 
@@ -159,7 +159,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 - No factory, inner function or ctx fn header relies on the parser: the factory builders, redirect and delegate build
   typed constructs; `_` and `any` come from node facts.
-- `tsannotate.EmittedFunction` and its emitted mode are gone; `fnSlots` calls no parser.
+- `tsannotate.EmittedFunction` and its emitted mode are gone; `factory.slots` calls no parser.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
   cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.
 - The umbrella's part 8 line is updated on merge (8a done), this todo moves to `docs/done/feature-generated-code-ast/`

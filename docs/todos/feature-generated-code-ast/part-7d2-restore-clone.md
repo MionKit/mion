@@ -101,7 +101,7 @@ restore shows the same insertion (30 over the fixture) from its own restore obje
 - **Registered classes read as their data type.** The restore object type ref picks `D_x` for a registered class;
   it stays a choice made when the node is built (a module value of kind data), so 5c2's import record still sees the
   `D_` name.
-- **Mark grouping** of the brand cast (three spans to two): allowed while `fnSlots` is the only reader.
+- **Mark grouping** of the brand cast (three spans to two): allowed while `factory.slots` is the only reader.
 
 None other found. Checked: no marker API change, no cache or wire change, no docs page, the class serializer restore
 wrapper's `classRebuild` is typed by 7a.
