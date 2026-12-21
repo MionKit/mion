@@ -84,7 +84,7 @@ func bindBareObjectWire(rt *reflection.RunType, wire string, layout FlatLayout, 
 }
 
 // withMergedView marks view as a merged wire record while emit runs.
-func withMergedView(ctx *EmitContext, view string, emit func() (string, bool)) (string, bool) {
+func withMergedView[Result any](ctx *EmitContext, view string, emit func() (Result, bool)) (Result, bool) {
 	if ctx.walker.mergedViews == nil {
 		ctx.walker.mergedViews = map[string]bool{}
 	}
@@ -119,85 +119,112 @@ func bindUnionWire(v string, ctx *EmitContext, body *strings.Builder) string {
 
 // emitTypedWireUnionParseArms reads bare members by their test, or narrows the `[index, value]` pairs on their index
 // alone: scriptc reads no `length` on a tuple union. A native wire is already shaped by its type.
-func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) (string, string, bool) {
-	var body strings.Builder
+func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) (wireRead, bool) {
+	var body codeBuilder
 	resVar := ctx.NextLocalVar("ur")
 	label := ctx.NextLocalVar("ul")
-	body.WriteString("let " + resVar + ctx.walker.tsAnn(": "+TypeRef(rt.ID)) + ";")
-	wire := bindUnionWire(v, ctx, &body)
-	body.WriteString(label + ": {")
-	objectArms := func(obj string) (string, bool) {
-		return withMergedView(ctx, obj, func() (string, bool) {
-			var arms strings.Builder
+	body.text("let " + resVar + ctx.walker.tsAnn(": "+TypeRef(rt.ID)) + ";")
+	var wireBind strings.Builder
+	wire := bindUnionWire(v, ctx, &wireBind)
+	body.text(wireBind.String())
+	body.text(label + ": {")
+	objectArms := func(obj string) (RTCode, bool) {
+		return withMergedView(ctx, obj, func() (RTCode, bool) {
+			var arms codeBuilder
 			for i, member := range layout.ObjectMembers {
 				memberObj, bind := narrowObjectMember(ctx, obj, member, layout)
-				var prologue, expr string
+				var read wireRead
 				var ok bool
-				ctx.walker.inlineFrame(member.Resolved, func() { prologue, expr, ok = emitTypedWireParseExpr(member.Resolved, ctx, memberObj) })
+				ctx.walker.inlineFrame(member.Resolved, func() { read, ok = emitTypedWireParseExpr(member.Resolved, ctx, memberObj) })
 				if !ok {
-					return "", false
+					return RTCode{}, false
 				}
-				arm := bind + prologue + resVar + " = " + expr + "; break " + label + ";"
 				if layout.HasDiscriminant {
-					arm = "if (" + layout.discAccessor(obj) + " === " + layout.DiscValues[i] + ") {" + arm + "}"
+					arms.text("if (" + layout.discAccessor(obj) + " === " + layout.DiscValues[i] + ") {")
 				}
-				arms.WriteString(arm)
+				arms.text(bind)
+				arms.nodes.Node(read.prologue)
+				arms.text(resVar + " = ")
+				arms.code(read.value)
+				arms.text("; break " + label + ";")
+				if layout.HasDiscriminant {
+					arms.text("}")
+				}
 			}
-			return arms.String(), true
+			return arms.done(CodeS), true
 		})
 	}
+	// arm is a member's parse and its write to resVar; the caller binds elVar only when the arm's print reads it.
+	arm := func(read wireRead, ref *reflection.RunType) RTCode {
+		var write codeBuilder
+		write.nodes.Node(read.prologue)
+		write.text(resVar + " = ")
+		write.code(brandValueCode(ref, read.value, ctx))
+		write.text("; break " + label + ";")
+		return write.done(CodeS)
+	}
 	if layout.NeedsDiscriminator {
-		body.WriteString("if (!Array.isArray(" + wire + ")) " + throwInvalidAt("union", wire))
+		body.text("if (!Array.isArray(" + wire + ")) " + throwInvalidAt("union", wire))
 		idxVar := ctx.NextLocalVar("idx")
-		body.WriteString("const " + idxVar + " = " + wire + "[0];")
+		body.text("const " + idxVar + " = " + wire + "[0];")
 		for _, member := range layout.AtomicMembers {
 			elVar := ctx.NextLocalVar("el")
 			// A hoisted child fn takes the narrowed payload as a param, so it carries the member's own wire type.
 			bindWireLocal(member.Ref, elVar, ctx)
-			prologue, expr, ok := compileTypedWireParseChild(ctx, member.Ref, elVar)
+			read, ok := compileTypedWireParseChild(ctx, member.Ref, elVar)
 			if !ok {
-				return "", "", false
+				return wireRead{}, false
 			}
-			arm := prologue + resVar + " = " + brandValue(member.Ref, expr, ctx) + "; break " + label + ";"
-			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + unionPairLengthCheck(wire) + bindArmPayload(elVar, wire, arm) + arm + "}")
+			memberArm := arm(read, member.Ref)
+			body.text("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {" + unionPairLengthCheck(wire) + bindArmPayload(elVar, wire, memberArm.Src()))
+			body.code(memberArm)
+			body.text("}")
 		}
 		if len(layout.ObjectMembers) > 0 {
 			objVar := ctx.NextLocalVar("obj")
 			setWireLocalType(rt, objVar, "Extract<%s, [-1, object]>[1]", ctx)
 			arms, ok := objectArms(objVar)
 			if !ok {
-				return "", "", false
+				return wireRead{}, false
 			}
-			body.WriteString("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
+			body.text("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar))
+			body.code(arms)
+			body.text(throwInvalidAt("union", objVar) + "}")
 		}
-		body.WriteString(unionIndexThrow(idxVar) + "}")
-		return body.String(), resVar, true
+		body.text(unionIndexThrow(idxVar) + "}")
+		return wireRead{prologue: body.nodes.Done(), value: textExpr(resVar)}, true
 	}
 	for _, member := range layout.AtomicMembers {
 		guard := typedBareArmGuard(member, ctx, wire)
 		if _, direct := typedRawArmGuard(member, ctx, wire); direct {
-			body.WriteString("if (" + guard + ") {" + resVar + " = " + brandValue(member.Ref, rawArmValue(member, wire), ctx) + "; break " + label + ";}")
+			body.text("if (" + guard + ") {" + resVar + " = ")
+			body.code(brandValueCode(member.Ref, textExpr(rawArmValue(member, wire)), ctx))
+			body.text("; break " + label + ";}")
 			continue
 		}
 		elVar := ctx.NextLocalVar("el")
 		bindWireLocal(member.Ref, elVar, ctx)
-		prologue, expr, ok := compileTypedWireParseChild(ctx, member.Ref, elVar)
+		read, ok := compileTypedWireParseChild(ctx, member.Ref, elVar)
 		if !ok {
-			return "", "", false
+			return wireRead{}, false
 		}
-		arm := prologue + resVar + " = " + brandValue(member.Ref, expr, ctx) + "; break " + label + ";"
-		body.WriteString("if (" + guard + ") {" + bindBarePayload(elVar, wire, arm) + arm + "}")
+		memberArm := arm(read, member.Ref)
+		body.text("if (" + guard + ") {" + bindBarePayload(elVar, wire, memberArm.Src()))
+		body.code(memberArm)
+		body.text("}")
 	}
 	if len(layout.ObjectMembers) > 0 {
 		obj, bind := bindBareObjectWire(rt, wire, layout, ctx)
 		arms, ok := objectArms(obj)
 		if !ok {
-			return "", "", false
+			return wireRead{}, false
 		}
-		body.WriteString("if (" + unknownKeysObjectGuard(wire) + ") {" + bind + arms + "}")
+		body.text("if (" + unknownKeysObjectGuard(wire) + ") {" + bind)
+		body.code(arms)
+		body.text("}")
 	}
-	body.WriteString(throwInvalidAt("union", wire) + "}")
-	return body.String(), resVar, true
+	body.text(throwInvalidAt("union", wire) + "}")
+	return wireRead{prologue: body.nodes.Done(), value: textExpr(resVar)}, true
 }
 
 // emitTypedWireUnionRestoreArms restores a typed union wire, returning each member from its own arm: bare members by

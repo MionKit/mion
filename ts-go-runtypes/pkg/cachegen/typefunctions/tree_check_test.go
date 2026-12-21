@@ -54,9 +54,9 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 // prepareForJsonMutate and restoreFromJsonMutate stay out: a scriptc class with its own serializer drops the compiled
 // structural body, and a trim or the scriptc root CutSuffix that changes a child's text joins it as finished text.
 // prepareForJsonClone stays out: a scriptc class with its own serializer returns `X.ser(v)`, dropping the structural body.
-// The parse families stay out: the typed-input walk pastes printed child text, a scriptc class with its own serializer
-// drops the structural body, and the index signature loop compiles the overlapping signatures past the first
-// unpatterned one, and the pattern arms behind a non-empty unpatterned one, without writing them.
+// The parse families stay out: a scriptc class with its own serializer drops the structural body, and the index
+// signature loop compiles the overlapping signatures past the first unpatterned one, and the pattern arms behind a
+// non-empty unpatterned one, without writing them.
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys", "formatTransform",
 	"classSerializerReg", "jsonSchema", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 

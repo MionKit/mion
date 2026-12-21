@@ -136,7 +136,7 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 	}
 }
 
-func TestAsTypeOfAndClassDeserialize_NodeFormsPrintTheStringForms(t *testing.T) {
+func TestAsTypeOfCodeAndClassDeserializeCode_ListTheirChild(t *testing.T) {
 	tuple := &reflection.RunType{ID: "tup", Kind: reflection.KindTuple}
 	class := &reflection.RunType{ID: "acc", Kind: reflection.KindClass, TypeName: "Acc"}
 	for _, typed := range []bool{false, true} {
@@ -146,8 +146,12 @@ func TestAsTypeOfAndClassDeserialize_NodeFormsPrintTheStringForms(t *testing.T) 
 		for _, rt := range []*reflection.RunType{tuple, {Kind: reflection.KindTuple}} {
 			expr := childCode("[v[0]]")
 			cast := asTypeOfCode(rt, expr, ctx)
-			if want := asTypeOf(rt, "[v[0]]", ctx); cast.Src() != want {
-				t.Fatalf("asTypeOf (typed %v, id %q): node %q, string %q", typed, rt.ID, cast.Src(), want)
+			want := "[v[0]]"
+			if typed && rt.ID != "" {
+				want += tsAnnIf(true, " as T_tup")
+			}
+			if cast.Src() != want {
+				t.Fatalf("asTypeOfCode (typed %v, id %q): %q, want %q", typed, rt.ID, cast.Src(), want)
 			}
 			if cast.Node != expr.Node {
 				expectListsEvery(t, cast.Node, expr)
