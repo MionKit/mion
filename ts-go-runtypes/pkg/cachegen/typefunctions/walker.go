@@ -513,6 +513,9 @@ var identityReadHook func(walker *Walker, code *codenode.Node, accessor string)
 // resolveParsePaths fills the parse throw paths in the body and its context fns, which share its local names.
 // It works on text, so a piece it rewrites is a text leaf from here on.
 func (w *Walker) resolveParsePaths(body *codenode.Node, declarations []*codenode.Node) (*codenode.Node, []*codenode.Node) {
+	if !w.options.prefixesDepPath {
+		return body, declarations
+	}
 	pieces := append([]*codenode.Node{body}, declarations...)
 	sources := make([]string, len(pieces))
 	hasPath := false

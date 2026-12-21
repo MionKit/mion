@@ -41,13 +41,6 @@ func (declaration *Declaration) Reference() *Node { return &declaration.name }
 // Second spells the second name of a pair, else nil.
 func (declaration *Declaration) Second() *Node { return declaration.second }
 
-func (declaration *Declaration) line() string {
-	if declaration.second != nil {
-		return "let " + declaration.name.text + ", " + declaration.second.text + " = " + declaration.value[0].Src()
-	}
-	return "const " + declaration.name.text + " = " + declaration.value[0].Src()
-}
-
 // Declaration is the one a declaration node prints or a reference names, else nil.
 func (node *Node) Declaration() *Declaration {
 	if node == nil || node.rare == nil {
