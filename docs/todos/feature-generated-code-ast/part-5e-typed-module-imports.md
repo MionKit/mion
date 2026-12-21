@@ -18,7 +18,7 @@ package artifact), but each change is the same move: record the name where it is
 ## Status
 
 Part 5e of the `feature-generated-code-ast` umbrella, phase B, the last phase B part in order. Waits for part 4
-(every family on nodes, `RTCode.Code` and text mode gone), for 5c1a to 5c1c (declaration and reference nodes for
+(every family on nodes, `RTCode` holding only a node), for 5c1a to 5c1c (declaration and reference nodes for
 context items, the factory level as one tree) and for 5c2 (type module names as reference nodes, stored in the disk
 cache). Plan written against that state; every fact below was measured on main at eff0b4c and must be re-checked
 after 5c2 lands.

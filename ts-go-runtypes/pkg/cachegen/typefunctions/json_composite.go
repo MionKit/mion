@@ -187,7 +187,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	// Printed once; only the text outlives this call.
 	innerFn := innerFnTree.Src()
 	if compiledTreeHook != nil {
-		compiledTreeHook(entryKey, innerFnTree.AsNode())
+		compiledTreeHook(entryKey, innerFnTree.Node)
 	}
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypesFor(typed, tag, refs, false))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)

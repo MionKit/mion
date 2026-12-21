@@ -583,7 +583,7 @@ func (w *Walker) printResult() {
 		w.Code = w.result.Src()
 	}
 	if compiledTreeHook != nil {
-		compiledTreeHook(w.FnName, w.result.AsNode())
+		compiledTreeHook(w.FnName, w.result.Node)
 	}
 	w.result = RTCode{}
 }
@@ -636,19 +636,19 @@ func (w *Walker) ContextLines() string {
 // Once w.IsUnsupported is set it returns CodeNS, so parents propagate the sentinel and nothing more is emitted under it.
 func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTCode {
 	if w.IsUnsupported {
-		return RTCode{Code: "", Type: CodeNS}
+		return RTCode{Type: CodeNS}
 	}
 	if rt == nil {
-		return RTCode{Code: "", Type: expectedCType}
+		return RTCode{Type: expectedCType}
 	}
 	rt = w.resolveRef(rt)
 	if rt == nil {
-		return RTCode{Code: "", Type: expectedCType}
+		return RTCode{Type: expectedCType}
 	}
 	w.pushStack(rt)
 	var jc RTCode
 	if w.refusesAllSkipped(rt) {
-		jc = RTCode{Code: "", Type: CodeNS}
+		jc = RTCode{Type: CodeNS}
 	} else {
 		jc = w.dispatch(rt, expectedCType)
 	}
@@ -714,7 +714,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 	if shouldDepend {
 		// Unsupported children have no factory; returning noop avoids dangling-dep cascade-removal of the parent.
 		if !w.Emitter.Supports(rt) {
-			return RTCode{Code: "", Type: expectedCType}
+			return RTCode{Type: expectedCType}
 		}
 		// A child proven to be the family identity composes as empty code, which also folds circular identity bodies.
 		// An override child skips the gate: its body is the user's contract, not the structural identity.
@@ -727,7 +727,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 				if elidedID := w.InnerPrefix + rt.ID; !slices.Contains(w.elidedDependencies, elidedID) {
 					w.elidedDependencies = append(w.elidedDependencies, elidedID)
 				}
-				return RTCode{Code: "", Type: expectedCType}
+				return RTCode{Type: expectedCType}
 			}
 		}
 		// InnerPrefix namespaces childID to match JS cache keys (empty in unit-test walkers).
@@ -807,7 +807,7 @@ func (w *Walker) popStack(result RTCode) {
 	if !result.IsEmpty() {
 		w.result = result
 		if framePopHook != nil {
-			framePopHook(w, result.AsNode())
+			framePopHook(w, result.Node)
 		}
 	}
 	if len(w.Stack) == 0 {
@@ -1204,7 +1204,7 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	w.noteCtxFnBody(child)
 	body := strings.TrimSpace(child.Src())
 	if body == "" {
-		return RTCode{Code: "", Type: CodeE}
+		return RTCode{Type: CodeE}
 	}
 	params := w.ctxFnParamsFor(w.Vλl)
 	return textExpr(w.createFnInContext(body, child.Type, params, params))
