@@ -374,9 +374,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 		if m.ClassName == "" || ctx.Profile().StaticClassHandlers() {
 			continue
 		}
-		// Key the lookup by the member's TYPE ID (the registry key) in a distinct `cix_` var, so it never
-		// collides with the child body's own `cs_` lookup declared by classSerializerLookup.
-		// Epoch-cached in the closure like classSerializerLookup: re-look-up only when the registry epoch moves.
+		// Keyed by TYPE ID (the registry key) in a distinct `cix_` var: never collides with classSerializerLookup's `cs_`.
 		csVar := "cix_" + sanitizeIdent(m.Resolved.ID)
 		if !seenDecl[csVar] {
 			seenDecl[csVar] = true

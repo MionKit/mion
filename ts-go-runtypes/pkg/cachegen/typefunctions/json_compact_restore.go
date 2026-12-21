@@ -146,7 +146,6 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	rVar := ctx.NextLocalVar("r")
-	// Required slots' prologues, then their entries in `const r = {…}`, then the optional writes: three streams.
 	var reqPrologues, optWrites codeBuilder
 	var reqEntries []RTCode
 	for pos, slot := range slots {
