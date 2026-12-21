@@ -2,8 +2,9 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+status: done
 created: 2026-12-20
+final-size: complex
 ---
 
 # Generated code as nodes, part 3e1: parse core returns nodes, node mode on for parse
@@ -134,8 +135,8 @@ The worst one, found by the 3e3 planner: `safeChildExpr` serves every dependency
 (`compileTypedWireParseChild`, the typed tuple build, index loop, compact object build and typed union arms). In
 node mode the dependency call is a node (the path wrapper's block is hoisted by the walker into a context function,
 and that call is a node), so today's `.Code` read is `""` and the helper returns the bare accessor. Wrong output:
-the typed-input parse of `{a: Rec}` with `Rec` recursive writes `a: v.a` instead of `a: ctxFn0(v.a)`: the member is
-never parsed, with no error.
+the typed-input parse of `{a: Rec}` with `Rec` recursive writes `a: v.a` instead of `a: ctxFn0(v)` (the context
+function calls `rec.fn(v.a)` inside the path wrapper): the member is never parsed, with no error.
 
 ### Other facts checked (main at 439e8e9)
 
@@ -167,6 +168,28 @@ parse union files. `parse.go`'s counts above still hold. What moved:
   code result either way, which the fallback reads through `Src()`.
 - `safeChildExpr` (3f's wrapper) and the dependency path wrapper (3b, through `textCode`) already read and return
   through the reader methods: confirmed, no edit.
+
+### What shipped (reconciled after the build)
+
+- New helper `textStatements(text)` in `codenode.go`: a statements result mion wrote whole, with no child. Every
+  parse leaf arm returns one.
+- `formatValidateCheck` takes the target; `EmitContext.emitFormat` (its only other text caller) is deleted. Parse
+  reads the check through `parseFormatCheck`, a node; `emitFormatValidateCheck` stays as its one-line printing
+  wrapper for the union group predicate and the typed walk, deleted in 3e3.
+- The class serializer string forms (`structuralUnlessSerialize`, `scriptcClassRebuild`, `scriptcClassRestore`)
+  lost their last caller and are deleted. A scriptc class with its own serializer returns the handler call and the
+  instance check, without the structural decode.
+- The index loop and the tuple slot return a code result plus an ok flag.
+- The tree check's printed-by check cannot see an unlisted glue of a child printed at build time (its blind spot),
+  and no parse family is in `lostFrameFamilies`. The broken child list was seen failing through the lost-frame check,
+  with `parseClone` added to the list for that run only.
+- 8-key lost-frame run (every parse key in the list, the check logging instead of panicking, whole package): every
+  lost frame is a union frame or union arm (3e2), a typed root text result or a typed child pasted through
+  `safeChildExpr` or the loose fallback (3e3), a member of a scriptc class with its own serializer, or the pattern
+  arm the index loop compiles behind a non-empty string signature (about 640 to 750 bytes of text per dropped arm
+  in the lifetime dump). Nothing else.
+- Lifetime row: one row for the 8 parse families (the compact strategy is two of them). `partial` is a tuple whose
+  last slot is a function; the format sits on an array. Depths 7 (walker) and 8 (graph).
 
 ## Blockers
 
@@ -287,7 +310,8 @@ return body.done(CodeS)
   `parse_*_test.go`, `typed_wire_test.go`, the path and class tests). This is "parse shapes in the tree check": no new
   hook, the existing one now sees parse.
 - **The `safeChildExpr` drop, pinned** (Go, typed walk tests): the typed-input parse of `{a: Rec}` with `Rec`
-  recursive keeps the dependency call for `a` (the hoisted context function called on `v.a`), never a bare `v.a`.
+  recursive keeps the dependency call for `a` (`{a:ctxFn0(v)}`, the context function holding `rec.fn(v.a)`), never a
+  bare `v.a`.
   Assert the exact member text. Seen failing on purpose: revert only `safeChildExpr`'s empty test to read `.Code`,
   watch it fail with node mode on, restore.
 - **Coverage of each other moved reader.** Before the PR, confirm a test reaches each row of the sweep in node mode,
