@@ -133,6 +133,21 @@ appends a line to a file named by an env var, map the copies in an overlay JSON,
 - **Constants in the inline leaf check:** no `true` / `false` leaf was rejected in the corpus (the kinds that produce
   them are excluded up front), but the check stays as a field read.
 
+### Todo check (main at e1ead39, after part 4)
+
+- Every site above is still there. All statement ends go through the three join forms in `codenode.go` and the
+  walker's three `missingFullStop` calls. Identity compares: 20 (unknown keys 5, clone encoder 5, compact 1, typed
+  wire 9). Trims: union flat 8, clone restore 3, typed wire loose fallback 1, validation errors' `Finalize`.
+- Four more reads sit behind the clone restore trims: `code.Src() == ""` in `restoreChildRead`, the array restore,
+  the tuple restore and the merged-prop restore. With the trims gone they are empty checks (`IsEmpty`).
+- The bare `true` validate noop is now reached only by the resolver's noop agreement test (12 hits): a root whose
+  own result is empty (an optional `any` property), so the body is its child's constant.
+- Kept here, owned later: the inline leaf check still pastes its leaf's print into the union dispatch guards, which
+  are text end to end; 5c1 already lists it (no reference can sit in it).
+- Measured on the package tests: 69,182 nodes open with `if (<condition>) {`, from 60+ producers in every family.
+  The tree-wide "opens with a guard ⇔ lead guard" check would force them all onto the constructor, so the converse
+  is checked where a parent reads the guard (approved by the coordinator).
+
 ### Decisions that bind this part
 
 - Phase B rule: output byte for byte the same, proven by the part 1 comparison tool after the final rebase (C10).
