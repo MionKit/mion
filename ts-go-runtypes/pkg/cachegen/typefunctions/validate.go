@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -195,9 +196,9 @@ func (ValidateEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext,
 	return base
 }
 
-// andSplice prints base at build time to test it; its later print is the kept one.
+// andSplice drops a base that checks nothing.
 func andSplice(base, check RTCode) RTCode {
-	if src := base.Src(); src == "" || src == "true" {
+	if value := base.Node.Value(); value == codenode.ValueEmpty || value == codenode.ValueTrue {
 		return check
 	}
 	return andChain([]RTCode{base, check})
@@ -1296,11 +1297,12 @@ func jsLiteralFromAny(value any) (string, error) {
 }
 
 // Finalize's isNoop lets the renderer skip the factory; consumers then default to `() => true`.
-func (ValidateEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "true" || code == "return true" {
+func (ValidateEmitter) Finalize(root codenode.Value) (string, bool) {
+	switch root {
+	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueReturnsTrue:
 		return "return true", true
 	}
-	return code, false
+	return "", false
 }
 
 // objectNeedsBrandGuard decides whether an object must carry the `(!Array.isArray(v) && toString.call(v) === '[object Object]')`

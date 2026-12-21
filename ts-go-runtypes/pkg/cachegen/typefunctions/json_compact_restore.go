@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -35,11 +36,8 @@ func (CompactFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
-func (CompactFromJsonEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
+func (CompactFromJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+	return returnsInputNoop(root)
 }
 
 func (CompactFromJsonEmitter) ReturnName() string { return "v" }

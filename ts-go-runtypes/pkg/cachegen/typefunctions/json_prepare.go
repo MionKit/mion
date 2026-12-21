@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -511,11 +512,14 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
 	// Empty / CodeNS means unsupported, and a bare `true` / `false` carries no discriminating
 	// power: leave both to the cache path's `?? true` noop rather than baking in a constant.
-	code := rt.Src()
-	if rt.Type != CodeE || code == "" || code == "true" || code == "false" {
+	switch rt.Node.Value() {
+	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueFalse:
 		return "", false
 	}
-	return code, true
+	if rt.Type != CodeE {
+		return "", false
+	}
+	return rt.Src(), true
 }
 
 // isInlinableLeafValidateKind reports whether member's validate is a single-expression LEAF for tryInlineLeafValidateCheck.
@@ -635,11 +639,8 @@ func (PrepareForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID 
 
 // Finalize still emits a noop factory (~30 bytes): a parent's `<childHash>.fn(v[i])` must hit a real fn.
 // isNoop reaches consumers on the RTCompiledFn entry, so they short-circuit dispatch on a noop value.
-func (PrepareForJsonEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
+func (PrepareForJsonEmitter) Finalize(root codenode.Value) (string, bool) {
+	return returnsInputNoop(root)
 }
 
 // undefinedAssign clears accessor in place; at the root the value is the returned parameter itself, so a bare

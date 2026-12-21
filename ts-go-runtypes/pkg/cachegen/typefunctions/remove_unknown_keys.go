@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -55,11 +56,8 @@ func (RemoveUnknownKeysEmitter) EmitDependencyCall(rt *reflection.RunType, child
 }
 
 // Finalize's isNoop lets the JS-side noop fastpath short-circuit dispatch.
-func (RemoveUnknownKeysEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
+func (RemoveUnknownKeysEmitter) Finalize(root codenode.Value) (string, bool) {
+	return returnsInputNoop(root)
 }
 
 // EmitVisitor returns CodeE, a self-returning CodeRB, or empty CodeS, meaning the child's clone IS its accessor.

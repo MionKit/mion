@@ -543,12 +543,6 @@ type lyingNoopEmitter struct{ FormatTransformEmitter }
 func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
 	return RTCode{Node: textNode("v.x = 1"), Type: CodeS}
 }
-func (lyingNoopEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
-}
 func (lyingNoopEmitter) IsNoopType(*reflection.RunType, *EmitContext) bool { return true }
 
 // TestNoopVerdict_TripwireDemotesLyingPredicate: the verdict comes from the

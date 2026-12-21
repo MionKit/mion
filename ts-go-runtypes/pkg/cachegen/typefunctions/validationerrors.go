@@ -5,6 +5,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -446,12 +447,11 @@ func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childI
 }
 
 // Finalize marks an empty body as the noop `return er`; otherwise the walker has already appended `return er`.
-func (ValidationErrorsEmitter) Finalize(code string) (string, bool) {
-	trimmed := strings.TrimSpace(code)
-	if trimmed == "" {
+func (ValidationErrorsEmitter) Finalize(root codenode.Value) (string, bool) {
+	if root == codenode.ValueEmpty {
 		return "return er", true
 	}
-	return code, false
+	return "", false
 }
 
 // callRTErr builds the newRunTypeErr call that appends one RTValidationError entry to the `er` array.

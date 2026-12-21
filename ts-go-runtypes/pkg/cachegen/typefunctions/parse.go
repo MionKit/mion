@@ -58,11 +58,8 @@ func (ParseEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
 	return "const cyR=" + fcpAlias + "(v," + skeletonConst + ");if(cyR)throw utl.circularError(cyR);"
 }
 
-func (ParseEmitter) Finalize(code string) (string, bool) {
-	if code == "" || code == "return v" {
-		return "return v", true
-	}
-	return code, false
+func (ParseEmitter) Finalize(root codenode.Value) (string, bool) {
+	return returnsInputNoop(root)
 }
 
 func (ParseEmitter) ReturnName() string { return "v" }

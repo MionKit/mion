@@ -58,12 +58,13 @@ type Emitter interface {
 	// cross-function one `<hash>.fn(args)`.
 	EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string
 
-	// Finalize reads the body as built and returns the final body plus isNoop, which makes the renderer skip the factory.
+	// Finalize reads the root node's value (ValueEmpty: no body) and answers isNoop, which makes the renderer skip the
+	// factory, with the body a noop factory gets instead.
 	//
-	//   validate: empty/"true"/"return true" → ("return true", true)
-	//   validationErrors: empty → ("return εrr", true)
-	//   prepareForJson et al: empty → ("return v", true)
-	Finalize(rawCode string) (code string, isNoop bool)
+	//   validate: empty / constant true / `return true` → ("return true", true)
+	//   validationErrors: empty → ("return er", true)
+	//   prepareForJson et al: empty / `return v` → ("return v", true)
+	Finalize(root codenode.Value) (noopBody string, isNoop bool)
 
 	// IsNoopType: is rt's entry the family identity? Decided on the type graph, never the emitted text (noop_types.go).
 	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
@@ -89,6 +90,14 @@ type Emitter interface {
 	// after a statement-shaped body: the first arg's Name for most families, and
 	// `er` for validationErrors, whose accumulator is the third arg.
 	ReturnName() string
+}
+
+// returnsInputNoop is Finalize for the families whose noop returns their input.
+func returnsInputNoop(root codenode.Value) (string, bool) {
+	if root == codenode.ValueEmpty || root == codenode.ValueReturnsInput {
+		return "return v", true
+	}
+	return "", false
 }
 
 // EmitContext keeps emitters off the Walker, so the interface stays stable and emitters out of traversal state.
