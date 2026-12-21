@@ -293,9 +293,9 @@ func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
 func TestTypedUniqueItems_KeyNodesInTheValidateTree(t *testing.T) {
 	var roots []*codenode.Node
 	treeCheck := compiledTreeHook
-	compiledTreeHook = func(walker *Walker, root *codenode.Node) {
+	compiledTreeHook = func(fnKey string, root *codenode.Node) {
 		roots = append(roots, root)
-		treeCheck(walker, root)
+		treeCheck(fnKey, root)
 	}
 	t.Cleanup(func() { compiledTreeHook = treeCheck })
 	renderUnique(t, "validate", true, uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"),

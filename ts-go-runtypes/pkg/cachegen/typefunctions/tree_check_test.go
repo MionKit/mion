@@ -43,13 +43,25 @@ func traceFirstPrint(node *codenode.Node, print func() string) string {
 // Validate stays out: its phase A text reads drop frame results on purpose (the tuple rest strip, the propertyNames check).
 var lostFrameFamilies = []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"}
 
-// poppedFrames: the tree check deletes a walker's entry, so no record outlives the print.
-var poppedFrames = map[*Walker][]*codenode.Node{}
+// poppedFrames, by function key: the tree check deletes an entry, so no record outlives the print.
+var poppedFrames = map[string]*poppedFrameRecord{}
+
+// poppedFrameRecord keeps the walker, which tells the check whether the walk stopped unsupported.
+type poppedFrameRecord struct {
+	walker *Walker
+	frames []*codenode.Node
+}
 
 func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
-	if slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter }) {
-		poppedFrames[walker] = append(poppedFrames[walker], frame)
+	if !slices.ContainsFunc(lostFrameFamilies, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter }) {
+		return
 	}
+	record := poppedFrames[walker.FnName]
+	if record == nil {
+		record = &poppedFrameRecord{walker: walker}
+		poppedFrames[walker.FnName] = record
+	}
+	record.frames = append(record.frames, frame)
 }
 
 func resetTreeTrace() {
@@ -59,19 +71,19 @@ func resetTreeTrace() {
 
 // checkCompiledTree blind spot: printed-by comes from first prints,
 // so a child first printed at build time, then glued unlisted, passes.
-func checkCompiledTree(w *Walker, root *codenode.Node) {
+func checkCompiledTree(fnKey string, root *codenode.Node) {
 	defer resetTreeTrace()
-	frames := poppedFrames[w]
-	delete(poppedFrames, w)
+	record := poppedFrames[fnKey]
+	delete(poppedFrames, fnKey)
 	nodes, _ := walkTree(root)
 	if lifetimeWatch != nil {
-		lifetimeWatch.watch(w.FnName, root)
+		lifetimeWatch.watch(fnKey, root)
 	}
 	if root == nil || root.Kept() == "" {
 		return // unsupported walk: nothing was printed
 	}
 	fail := func(node *codenode.Node, problem string) {
-		panic(fmt.Sprintf("tree check: %s: %s, at node %q", w.FnName, problem, preview(node.Kept())))
+		panic(fmt.Sprintf("tree check: %s: %s, at node %q", fnKey, problem, preview(node.Kept())))
 	}
 	inTree := make(map[*codenode.Node]bool, len(nodes))
 	for _, node := range nodes {
@@ -96,10 +108,10 @@ func checkCompiledTree(w *Walker, root *codenode.Node) {
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	// An unsupported walk keeps its last frame as root, so its siblings' frames are dropped on purpose.
-	if w.IsUnsupported {
+	if record == nil || record.walker.IsUnsupported {
 		return
 	}
-	for _, frame := range frames {
+	for _, frame := range record.frames {
 		if !inTree[frame] {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
 		}
@@ -185,7 +197,7 @@ func TestTreeCheck_PassesAGluedTree(t *testing.T) {
 	left, right := textNode("a"), textNode("b")
 	root := codenode.Glue(func() string { return "(" + left.Src() + " && " + right.Src() + ")" }, left, right)
 	root.Src()
-	checkCompiledTree(&Walker{FnName: "ok"}, root)
+	checkCompiledTree("ok", root)
 }
 
 func TestTreeCheck_FailsOnAChildPrintedButNotListed(t *testing.T) {
@@ -220,7 +232,7 @@ func TestTreeCheck_PassesAListedFrameResult(t *testing.T) {
 	recordPoppedFrame(walker, child)
 	root := codenode.Wrap("(", child, ")")
 	root.Src()
-	checkCompiledTree(walker, root)
+	checkCompiledTree(walker.FnName, root)
 }
 
 func TestTreeCheck_FailsOnAFrameResultPastedAsText(t *testing.T) {
@@ -229,15 +241,15 @@ func TestTreeCheck_FailsOnAFrameResultPastedAsText(t *testing.T) {
 	recordPoppedFrame(walker, child)
 	pasted := child.Src()
 	root := codenode.Glue(func() string { return "(" + pasted + ")" })
-	expectWalkerTreeCheckPanic(t, walker, root, `broken: a frame result is lost: the printed tree does not reach it, at node "pasted child"`)
+	expectTreeCheckPanicFor(t, walker.FnName, root, `broken: a frame result is lost: the printed tree does not reach it, at node "pasted child"`)
 }
 
 func expectTreeCheckPanic(t *testing.T, root *codenode.Node, want string) {
 	t.Helper()
-	expectWalkerTreeCheckPanic(t, &Walker{FnName: "broken"}, root, want)
+	expectTreeCheckPanicFor(t, "broken", root, want)
 }
 
-func expectWalkerTreeCheckPanic(t *testing.T, walker *Walker, root *codenode.Node, want string) {
+func expectTreeCheckPanicFor(t *testing.T, fnKey string, root *codenode.Node, want string) {
 	t.Helper()
 	defer resetTreeTrace()
 	root.Src()
@@ -247,5 +259,5 @@ func expectWalkerTreeCheckPanic(t *testing.T, walker *Walker, root *codenode.Nod
 			t.Fatalf("tree check panic = %v, want one naming %q", recovered, want)
 		}
 	}()
-	checkCompiledTree(walker, root)
+	checkCompiledTree(fnKey, root)
 }
