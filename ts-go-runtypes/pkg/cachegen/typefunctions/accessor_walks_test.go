@@ -10,7 +10,7 @@ import (
 
 // walkShapeNodes adds to accessorShapeNodes the shapes whose reads the clone, parse and typed walks spell their own way.
 func walkShapeNodes() []*reflection.RunType {
-	position0, position1 := 0, 1
+	position0, position1, position2 := 0, 1, 2
 	node := func(id string, kind reflection.ReflectionKind, children ...string) *reflection.RunType {
 		rt := &reflection.RunType{ID: id, Kind: kind}
 		for _, child := range children {
@@ -33,6 +33,10 @@ func walkShapeNodes() []*reflection.RunType {
 		&reflection.RunType{ID: "ot0", Kind: reflection.KindTupleMember, Position: &position0, Optional: true, Child: makeRef("date")},
 		&reflection.RunType{ID: "ot1", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("date")},
 		node("optRest", reflection.KindTuple, "ot0", "ot1"),
+		&reflection.RunType{ID: "rt0", Kind: reflection.KindTupleMember, Position: &position0, Child: makeRef("str")},
+		&reflection.RunType{ID: "rt1", Kind: reflection.KindTupleMember, Position: &position1, Optional: true, Child: makeRef("date")},
+		&reflection.RunType{ID: "rt2", Kind: reflection.KindTupleMember, Position: &position2, Flags: []string{"rest"}, Child: makeRef("date")},
+		node("reqOptRest", reflection.KindTuple, "rt0", "rt1", "rt2"),
 		&reflection.RunType{ID: "numIdx", Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("date")},
 		node("numRec", reflection.KindObjectLiteral, "numIdx"),
 		lifetimeProperty("pUBig", "u", "big", false), lifetimeProperty("pUDate", "u", "date", false),
@@ -84,7 +88,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"function(v: W_dates,el0: W_date,i0?: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(v,el0,i0);"}},
 		{familyKey: "restoreFromJsonClone", id: "optRest", typed: true, wants: []string{
 			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(v,el1);}",
-			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}"}},
+			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}"}, never: "if (v.length"},
 		{familyKey: "restoreFromJsonClone", id: "numRec", typed: true, wants: []string{
 			"const el0 = v[k0 as '${number}']!;r0[k0 as '${number}'] = ctxFn0(v,el0,k0); continue;",
 			"(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
@@ -108,7 +112,9 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		{familyKey: "parseClone", id: "dates", typed: true, wants: []string{
 			"const el0 = v[i0] as W_date;if (typeof el0 !== 'string') throw utl.invalid('string','$['+i0+']',utl.kindOf(el0));"}},
 		{familyKey: "parseClone", id: "optRest", typed: true, wants: []string{
-			"if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;", "const el2 = v[i0] as W_date;", "a0.push(d1);"}},
+			"if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;", "const el2 = v[i0] as W_date;", "a0.push(d1);"}, never: "if (v.length"},
+		{familyKey: "parseClone", id: "reqOptRest", typed: true, wants: []string{
+			"if (v.length < 1) throw utl.invalid('tuple','$',utl.kindOf(v));"}},
 		{familyKey: "parseClone", id: "numRec", typed: true, wants: []string{
 			"const el0 = v[k0 as '${number}']!;", "'$.'+k0,utl.kindOf(el0)", "r0[k0 as '${number}'] = d0; continue;"}},
 		{familyKey: "parseClone", id: "shapes", typed: true, scriptc: true, wants: []string{

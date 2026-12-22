@@ -458,9 +458,6 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5b1b: a Set with nothing to restore, `v = Array.isArray(v) ? new Set(v) : v`; why: `if (Array.isArray(v)) v = new Set(v)`
   writes nothing for a value that stays.
 - 5b1b: the union clone's object arm builds then returns, `const _r=[-1, _o];return _r;`; why: return the array.
-- 5b1b: a typed tuple with a rest in the short form asks for every fixed slot, optional ones too: `if (v.length < 1)
-  throw …`, then `if (0 < v.length && …)` for `[Date?, ...Date[]]` (`emitTypedWireTupleBuildCode`); why: only Go tests
-  reach it, a real build decodes that tuple untyped (`untypedSpreadWire`), so the branch and its wrong limit can go.
 - 5b1b: `emitParseContainsPredicate` builds a loop over its parameter, then a second one over the value for a child with
   no check, and drops the first; why: ask whether the child has a check first, one loop less to build.
 - 5b1b: the clone restore and parse of a tuple take an `el` local for a slot that needs no work; why: name only what is
