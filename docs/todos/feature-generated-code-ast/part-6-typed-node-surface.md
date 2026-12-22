@@ -125,7 +125,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
 - **Local variable types for ctx fn parameters**: families record a local's type as text
   (`setLocalVarType(name, text)`: `json_prepare_clone.go`, `remove_unknown_keys.go`, `typed_wire.go` three times,
   `typed_wire_union.go`); the shared ctx fn hoist reads it back to type that parameter, else falls back to
-  `number` / `string` by the name's prefix (`ctxFnLocalParamType`).
+  `number` / `string` by what the local is, a counter or a key (`localKindType`).
 
 ### What `tsannotate.EmittedFunction` adds today (measured)
 
@@ -179,7 +179,7 @@ output unchanged: this is what lets families take those over one at a time.
 - **Mark grouping.** `tsAnn("(") + v + tsAnn(" as T") + tsAnn(")")` writes three spans; a cast node may write two.
   After the split the text is the same. Solution: allowed, as long as nothing reads marked text in between. Stage 1
   re-checks that `JsText` / `TsText` / `tsMark` have no reader left but `factory.slots` (phase B removes
-  `json_prepare_clone`'s `TsText(v)` and the parse path pass's `JsText`); a reader still there keeps today's
+  `json_prepare_clone`'s `TsText(v)`); a reader still there keeps today's
   grouping for the spans it reads, and the recipe says so.
 - **Type imports must stay complete.** After 5c2, the type modules a typed function imports come from what the tree
   records, stored in the disk cache. A type held in a typed node's field is not a child node, so a plain walk of

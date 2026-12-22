@@ -45,8 +45,7 @@ nothing scans emitted text.
 - 8a: no parser in `factory.slots`; every typed header explicit.
 - Parts 7a to 7f: every family and the composites on the "types on nodes" list (no mark in their js or ts renders).
 - Readers of marked text on main at 191f505 (non-test): `factory.slots` (three), the prepare clone discriminant check
-  (`TsText(v)`, gone in 5a2), the parse path pass (`JsText`, a `tsMark` insert: gone with `parse_path.go` in 5b2
-  except the throw builders). Stage 1 confirms only `factory.slots` is left.
+  (`TsText(v)`, gone in 5a2). `addedParamAnn` writes a mark whatever the emit mode. Stage 1 confirms only `factory.slots` is left.
 - Comments that explain the marks (the walker's `Typed` field, `ClosureTypes`, `quoteJS`'s C0 escape reason) need
   restating.
 

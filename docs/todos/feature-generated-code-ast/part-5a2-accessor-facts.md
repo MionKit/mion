@@ -10,7 +10,7 @@ created: 2026-12-20
 
 ## Size
 
-medium: one area (the typed walks and two Map arms in `typefunctions`), about 20 call sites and four small facts on
+medium: one area (the typed walks and four Map arms in `typefunctions`), about 10 call sites and four small facts on
 the accessor value the 5b1 pieces build. No new abstraction: it reads what they already record. It grows to `complex`
 only if they leave holes in "the locals a node reads" (Blockers); then this part fills them at the sites it relies on.
 
@@ -23,7 +23,7 @@ Must not run beside any 5b1 piece or 5b2 (same files: the typed walks,
 `emitter.go`, the walker). The seams below follow the 5b1 value design ([part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md)
 and its sibling: "plain path = only argument / member / fixed-index steps; trailing `!` = outermost step is a
 non-null view; binding use = tree walk for a value leaf whose locals include the name; `depValExpr` `]` = last step
-is an index; `isSimpleIdentifier` = argument or local with no steps"); re-read the merged 5b1 pieces and 5b2 first
+is an index; bare name = argument or local with no steps"); re-read the merged 5b1 pieces and 5b2 first
 and adjust the names, not the design.
 
 ## Problem
@@ -33,9 +33,8 @@ they read. Six kinds of decisions still look at the printed text of an accessor 
 already knew:
 
 - **Is the local read?** (dead-binding checks) A container writes `const el0 = v[i0];` only when the child's code
-  names `el0`. Today: a substring test on the print in the typed wire walks (parse and typed restore, `spellsLocal`), the
-  same on a whole union arm (`bindArmPayload`), and the word-bounded `spellsIdentifier` on the
-  Map key and value checks of validate and validation errors.
+  names `el0`. The typed wire walks and the union arms ask the nodes since 5b2 (`codenode.ReadsLocal`). Left: the
+  word-bounded `spellsIdentifier` on the Map key and value checks of validate and validation errors.
 - **Is the expression a plain path?** `brandValue` (typed wire) casts a branded child with `x as T_id` when `x` matches
   the `plainPath` regex, else with TS-only parentheses `(x as T_id)`.
 - **Is the accessor a bare name?** `isSimpleIdentifier`: the typed post-constraint step binds a non-name result to a
@@ -50,8 +49,8 @@ Each reads generated text back, which the umbrella's end state forbids. Nobody n
 output is wrong: a dropped `const` that is read is a `ReferenceError` at run time; a kept one that is not read is a
 dead local (and a `noUnusedLocals` failure in typed output).
 
-Tiny example, typed parse of `undefined[]`: the child's expression is `undefined`, so today's check finds no `el0`
-and writes no `const el0 = v[i0];`. Output must stay exactly that.
+Tiny example, validate of `Map<never, X>`: the key check is `false`, so today's check finds no `k0` and writes no
+`const k0 = …`. Output must stay exactly that.
 
 ## Context
 
@@ -72,11 +71,10 @@ and writes no `const el0 = v[i0];`. Output must stay exactly that.
 
 | Decision | Sites |
 | --- | --- |
-| Local read, substring | typed wire: array restore, Set restore, tuple slot (default, optional, rest: shared tuple build), array parse, Set parse, Map parse key and value, index signature loop (10); typed union: `bindArmPayload` (1 helper, 4 calls); all through `spellsLocal` |
 | Local read, word-bounded | validate Map key and value, validation errors Map key and value (4, through `spellsIdentifier`) |
 | Plain path | `brandValue` (1, the `plainPath` regex) |
 | Bare name | post-constraint `res` binding, `bindUnionWire`, typed union prepare (3, `isSimpleIdentifier`) |
-| Ends in `]` | `depValExpr` (1 function, 4 callers in validate, validation errors and the dep-call envelope) |
+| Ends in `]` | `depValExpr` (1 function, 5 callers in validate, validation errors and the dep-call envelope) |
 | Ends in TS-only `!` | typed union prepare (1, `TsText(v)`) |
 
 Re-check: search the typed wire files, `validate.go`, `validationerrors.go`, `emitter.go` and `json_prepare_clone.go`
@@ -88,7 +86,8 @@ these helpers today.
 - 5b1a and 5b1b: accessors are values in every family, built by helpers for argument, member, index, local and unwrap.
   Each value knows its text and the locals it reads; context function parameters come from the value. Hoisted
   functions use 5c1's declaration and reference nodes.
-- 5b2: error paths are built from the value's steps; loop emitters declare their loop variables.
+- 5b2: error paths are built from the value's steps; `codenode.ReadsLocal(node, local)` says a node's code reads a
+  local; `brandValue` asks `plainPath` about an accessor leaf only, never about a print.
 - This part needs from the 5b1 pieces, by name or by an equivalent: (a) a value exposes its root and its steps, each
   step knowing its form (dot name, quoted key, index by a local, TS-only `!`, any cast or wrap); (b) every node can
   answer "the locals I read" by walking its children, counting every value spelled into it, TS-only spans included.
@@ -126,28 +125,16 @@ these helpers today.
    holds `el10`, a property `model1`, a string `'el1'` or a type id containing `el1`. An exact "reads `el1`" answer
    would then drop a `const el1 = …` that today's output writes.
    - Fact found: a false match needs a child whose code does not read its own input but still spells a longer name.
-     Every child that reads its input makes both answers "yes". The children that do not read their input are fixed
-     mion text with no other local and no user text: typed parse and typed restore of `undefined` / `void` return
-     `undefined` (the only visitor arms returning an expression that ignores the accessor, with an empty prologue);
-     a `never` Map key in validate is the constant `false`; in validation errors it reports without reading. A union
-     arm that ignores its payload is `ur0 = undefined; break ul0;` or `return undefined;`. A dependency or context
-     function call always passes the accessor (`ctxFn0(el0)`, `A_x(k0)`). Re-check: every `return` of the two typed
-     visitors and their helpers, the validate and validation errors `never` arms.
-   - So the exact answer equals today's on every reachable input. Proof in the build, three layers:
-     1. **Pins first, on the old code.** Before switching, add Go tests that build the edges and assert the exact
-        text, and run them green on the text version: an array, Set, tuple slot, Map key and value and index
-        signature of `undefined` parsed and restored with ten `el` locals allocated earlier in the walk (so the
-        child sits on `el1` beside `el10`…); a property named `model1` and a string literal `'el1'` next to an
-        `undefined` child; a union `undefined | 'el1'` in both tagged and bare layouts; a validate and validation
-        errors `Map<never, X>` and `Map<X, never>`. The same tests must pass unchanged after the switch.
-     2. **Twin check in review.** While the PR is in review, each site also computes the old text answer (the old
-        helpers moved into a test file) and a test-only hook fails on any disagreement; the full Go suite runs with
-        it. Deleted before merge, as the umbrella prescribes for 5c2.
-     3. **The comparison tool** over the whole corpus after the final rebase: a disagreement adds or drops a whole
-        `const` line, so it cannot hide.
-   - If a pin or the twin check ever disagrees, it means a reachable dead (or missing) binding. Decided (C21): take
-     the exact answer (it only drops an unused local) and name each such output in the PR; update the pin to the
-     exact answer in the same commit.
+     Every child that reads its input makes both answers "yes". The children that do not are fixed mion text with no
+     other local and no user text: a `never` Map key in validate is the constant `false`; in validation errors it reports
+     without reading. A dependency or context function call always passes the accessor (`A_x(k0)`).
+   - 5b2 switched the typed wire walks and the union arms the same way. Old and new answers agreed in 825 of 825 reads of
+     the Go suite and in all of about 10,000 of the comparison corpus.
+   - So the exact answer equals today's on every reachable input. Proof in the build: pins first, on the old code
+     (validate and validation errors of `Map<never, X>` and `Map<X, never>`, with ten locals allocated before so `k1` sits
+     beside `k10`), then a twin check while in review (the old answer kept in a test, the Go suite run with it), then the
+     comparison tool over the whole corpus: a disagreement adds or drops a whole `const` line, so it cannot hide.
+   - If they ever disagree, take the exact answer (C21) and name each such output in the PR.
 
 2. **Holes in "the locals a node reads" (the dangerous direction).** The tree answer is exact only if every place that
    spells a local is a value or a node built from one. Text that spells `el0` without carrying the value (a string
@@ -190,25 +177,21 @@ The accessor value (5b1a) answers four facts from its steps, no text read:
 
 A step that prints nothing in the current mode does not count for any fact, so each fact follows what is printed.
 
-Every binding-use site asks the child's tree "do you read this local" (the 5b1 values' reads, walked over the prologue
-node and the expression). The union helper asks the arm's node. `spellsIdentifier` loses its
+The four Map arms ask the child's nodes `codenode.ReadsLocal`. `spellsIdentifier` loses its
 Map callers; its last caller (the type-ref scan) goes with 5c2, which deletes it.
 
-Gone in this part: `plainPath`, `isSimpleIdentifier`, the `]` and `!` suffix checks, every
-`strings.Contains(…, local)` on emitted code in the typed walks, the four `spellsIdentifier` calls in the Map arms.
-Since the typed walk's expression is no longer read as text for these, 5a2 also finishes the pair's expression as a
-value where the 5b1 pieces left it text (a call or constructor built from a value carries that value's reads).
+Gone in this part: `plainPath`, `isSimpleIdentifier`, the `]` and `!` suffix checks, the four `spellsIdentifier` calls in
+the Map arms.
 
 ### Stages
 
-1. **Edge pins on the old code** (Blocker 1, layer 1) and the four plain-path pins (Blocker 4): green before any
+1. **Edge pins on the old code** (Blocker 1) and the four plain-path pins (Blocker 4): green before any
    switch.
 2. **Twin check** (test-only, in review): every site computes both answers; run the full Go suite; fix any read hole
    at its source (Blocker 2).
 3. **Facts on the value**: add the four facts; switch `brandValue`, the post-constraint binding, `bindUnionWire`,
    the union prepare and `depValExpr`; delete `plainPath` and `isSimpleIdentifier`.
-4. **Binding-use sites**: switch the ten typed wire sites, the one union helper and the four Map arms to the tree
-   answer.
+4. **Binding-use sites**: switch the four Map arms to `codenode.ReadsLocal`.
 5. **Clean up**: delete the twin check and the old helpers' test copies; comparison tool after the final rebase,
    every emit mode and target; no diff.
 
@@ -216,7 +199,7 @@ value where the 5b1 pieces left it text (a call or constructor built from a valu
 
 Go unit tests in `typefunctions`:
 
-- The edge pins of Blocker 1 (parse and typed restore; validate and validation errors Map arms), written in stage 1
+- The edge pins of Blocker 1 (validate and validation errors Map arms), written in stage 1
   and unchanged after.
 - Plain path: a branded child at a dot property, a quoted key, a quoted key with `]`, an indexed element, a hoisted
   child (call), and a `!`-narrowed optional member: exact typed text.

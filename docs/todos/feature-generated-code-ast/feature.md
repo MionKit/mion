@@ -142,7 +142,7 @@ Coordinator decisions:
 - C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (the scan of the body text for used names goes; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
 - C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C37's.
-- C15. Part 5b splits: 5b1 accessors become values in every family (helpers for argument / member / index / local / unwrap; each value knows its text and the locals it reads; ctx fn params from the value; identifiersIn goes; hoisted functions use 5c1's declaration/reference nodes). 5b2 error paths on accessor values (path steps; throws and the dep-call path wrapper print paths at build; loop emitters declare loop variables with their kind; hoisted functions get extra params by walking their body; parse_path.go goes except the throw builders; addParam, addCallArg, ctxFnDef, ctxFnScope, collectBindings and its regexes, passPathReads, resolveParsePaths go). Phase B order: 5a1 -> 5c1 -> 5b1 -> 5b2 -> 5a2 -> 5c2 -> 5e. 5a2 builds on 5b1's values. If the corpus ever prints an unknown path today, the corrected path is accepted and named in the PR (coordinator, owner delegated). 5b2 measures the gain with part 2's protocol. The split is now C25's and C37's, the order C37's; who deletes `identifiersIn` is now C31's.
+- C15. Part 5b splits: 5b1 accessors become values in every family (helpers for argument / member / index / local / unwrap; each value knows its text and the locals it reads; ctx fn params from the value; hoisted functions use 5c1's declaration/reference nodes). 5b2 error paths on accessor values (path steps; throws and the dep-call path wrapper hold the value, its path is walked from it; loop emitters declare loop variables with their kind; hoisted functions get extra params by walking their nodes; the parse path pass goes, its throw builders stay). Phase B order: 5a1 -> 5c1 -> 5b1 -> 5b2 -> 5a2 -> 5c2 -> 5e. 5a2 builds on 5b1's values. If the corpus ever prints an unknown path today, the corrected path is accepted and named in the PR (coordinator, owner delegated). 5b2 measures the gain with part 2's protocol. The split is now C25's and C37's, the order C37's.
 - C16. C2's exit-print exception covers any shared entry point that returns RTCode and is called directly by a family still building text (3b's EmitVisitor arms, 3c1's seven compact-shared arms, 3c2's restore helpers), until 3d (C36). A printing wrapper or string leftover is deleted by the part that removes its last caller; part 4 deletes whatever is left.
 - C17. 5e (medium) stays separate, after 5c2. Pure fn rows get a run-types-names field written on every typed row, even empty, with no artifact format bump; a row without the field (older compiler) takes its typed body from the package's shipped sources (existing fallback), else ships untyped. 5e may drop unused import names the word scan adds today (each listed in the PR); nothing else may change.
 - C18. 5d (format error keys, medium) and 5g (pure fn types on the AST, medium) merge into one part and PR, named 5d ("format error keys and pure fn types on the AST"). Independent of every other part; it runs beside the part 3 builds once 3h is merged (5d's format files overlap 3h). Its output change: only the broken `/*(*/ async` arrow becomes valid.
@@ -155,10 +155,10 @@ Coordinator decisions:
 - C25. Part 5b1 is built in five steps, in order: value type and helpers, walker, emit context, ctx fns from values, validate families; JSON keyed, compact, format transform, flat unions, formats and unique key; JSON clone and unknown keys; parse (throw builders take values); typed wire walks (the last pieces of the move from text go with them). C37 groups them in two PRs: 5b1a (the first two steps) and 5b1b (the last three). The value design is written once in 5b1a's todo and binds both 5b1 pieces, 5b2 and 5a2.
 - C26. The ctx fn param bug (a quoted key that spells a loop local, such as `'q-i0'`, passes `i0` where it does not exist: ReferenceError) is live on main, so it is fixed now in its own PR, not left for 5b1. The 5b1 pieces keep its tests passing.
 - C27. 5a1's plan is accepted as written: the trims go with no production fallback (an edge-whitespace shape never seen keeps one harmless space, no panic).
-- C28. 5b2: corrected known and unknown paths are accepted, each named in the PR. The merged-prop restore that prints `'$.a[1]'` for `'$.a'` (a missing before-unwrap marker) is live on main, so it is fixed now in its own PR; 5b2 keeps that test green. The loop counter `number` / `any` quirk stays for 7f.
+- C28. 5b2: corrected known and unknown paths are accepted, each named in the PR. The merged-prop restore that prints `'$.a[1]'` for `'$.a'` is live on main, so it is fixed now in its own PR; 5b2 keeps that test green. The loop counter `number` / `any` quirk stays, on the kept list.
 - C29. 5c1's factory step owns the hoisted lines outside the walker registry (JSON composite, typed delegate, redirect), not its reference step. C19's always-throw factory item closes as "nothing to convert" (the runtime builds it), said in the PR. The text-leaf fallback 5c1 keeps for pieces the parse path pass rewrote goes with that pass, in 5b2.
 - C30. 5c1 may export a temporary resolver hook for its oracle while in review; it is deleted before merge. 5c1 runs the before/after benchmark of the liveness switch (part 2's protocol).
-- C31. The 5b1 pieces are accepted as written. `identifiersIn`: 5b1b moves it next to the parse path pass, 5b2 deletes it. The scan of an accessor's text for a hoisted function's parameters goes in 5b1b, with its last caller. Formats and the unique key take values in 5b1a (that stage moves whole to 5b1b if 5b1a's review sizes it too big for the PR). The ctx fn param type prefix rule (`ctxFnLocalParamType`) stays through 5b1; 5b2 gives param types from the local kinds. 5b1a records allocations with part 2's protocol; the coordinator decides before merge only if validate allocations grow more than 7%. 5b1a waits for the C26 fix to merge. A family not yet converted hands its accessors to the shared helpers as text: a named exception to C2, gone after 5b1b.
+- C31. The 5b1 pieces are accepted as written. The scan of an accessor's text for a hoisted function's parameters goes in 5b1b, with its last caller there. Formats and the unique key take values in 5b1a (that stage moves whole to 5b1b if 5b1a's review sizes it too big for the PR). The rule that types a ctx fn param by its name's prefix stays through 5b1; 5b2 gives param types from the local kinds. 5b1a records allocations with part 2's protocol; the coordinator decides before merge only if validate allocations grow more than 7%. 5b1a waits for the C26 fix to merge. A family not yet converted hands its accessors to the shared helpers as text: a named exception to C2, gone after 5b1b.
 - C32. Part 7 is 5 PRs (7a, 7h, 7d1, 7d2, 7f) and part 8 is two (8a, 8b), by the balance rule. Part 6 adds three type kinds in its stage 1: number literal, constructor type, object type with named optional members. The `h/` class handler module takes its types from the type model and keeps its code lines as a text template, as type modules are printed. 8b picks, by benchmark, between rendering both modes without kept text and keeping only the TS render; a large regression goes to the owner before merge, no fixed threshold.
 - C34. 5d's `typeof` walk may differ from the old word scan in three accepted cases, each pinned by a test row: a string literal type holding `...` ships its printed type (was `any`), a property name with no ASCII letter (`{é: 1}`) ships `any` (was the printed type), a type past the node builder's 1,000,000-character elision ships `any`. 5d's PR names them with the output comparison result.
 - C35. Overrides C24's method: 5d's published signature is written when the signature is read (`TypedPureFn.PublicSig`, each type through its public entry's alias), not renamed by parsing mion's own text back. C24's accepted change stands: a string literal spelling an alias keeps its text.
@@ -195,12 +195,10 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
   emitter's own text needs no spacing rule. Do not let the join pass add parentheses or spaces: emitters write them.
 - Places that read code back as text. Phase A keeps them working by printing the child; phase B (part 5) replaces
   each with node fields (full list in the phase B findings):
-  - `parse_path.go` (about 640 lines): emit sites write a `\x00path:` placeholder; `resolveParsePaths` (`:47`) then
-    rebuilds local bindings from the finished text with regexes (`collectBindings` `:474`) and adds parameters and
-    call arguments to hoisted functions by string surgery (`addParam` `:187`, `addCallArg` `:208`), driven from
-    `Walker.resolveParsePaths` (`walker.go:540`).
+  - The parse path pass (about 640 lines, gone in 5b2): emit sites wrote a placeholder, then the pass rebuilt what each
+    local holds from the finished text with regexes and added parameters and call arguments to hoisted functions by
+    string surgery.
   - The liveness scan keeps only the hoisted declarations whose names appear in the body text.
-  - Free variables of a hoisted context function are read from the accessor text (`identifiersIn`).
   - About 22 checks on a child's text: `strings.HasSuffix(code, ";")`, `strings.Contains(code, elVar)`, guard
     stripping in `union_flat.go:364`, noop detection in each emitter's `Finalize` (`"return true"` and friends).
   - `json_prepare_clone.go:947` reads `TsText(v)` to decide on a `!`.
@@ -280,6 +278,10 @@ migration is estimated at about +2% of the render benchmark and +0.1% of a build
 Transition cost removed in part 4 (2026-12-21, Xeon @ 2.30 GHz, base 3c49f7e): `RTCode` 40 to 24 bytes, validate
 render -1.77% (p = 0.043), time per op flat, B/op -0.8% and allocs/op -0.3% (both p < 0.001).
 
+The parse path pass is gone (5b2, 2026-12-22, Xeon @ 2.30 GHz, go1.27.5, base 84ac8b4, 10 interleaved rounds):
+`BenchmarkRender/all` -72.8% time (15.4 to 4.2 ms), -7.7% B/op, -6.4% allocs/op; `BenchmarkRenderParallel/all` -77.8%;
+`BenchmarkScanWithCaches/large` -65.8%; a cold suite build within noise, peak RSS no higher.
+
 ### Findings: reading generated text back (phase B, part 5)
 
 Every place mion reads its own generated text back, and what replaces it. Paths under
@@ -287,8 +289,8 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 
 | Site | Replaced by |
 | --- | --- |
-| `parse_path.go` (about 620 lines): `\x00path:` placeholder, `resolveParsePaths`, `collectBindings`, seven regexes (`forInKey`, `loopBinding`, `objectCopy`, `memberAssignment`, `subWrapValue`, `inPlaceUnwrap`, `indexedSlot`) | binding and accessor nodes with a path |
-| `passPathReads`, `addParam`, `addCallArg`, `ctxFnDef`, `ctxFnScope` (`parse_path.go`); `identifiersIn` (`walker.go`) | ctx fn node, parameters from its accessor's path |
+| the parse path pass (about 620 lines, seven regexes; gone in 5b2) | a path leaf holding the accessor, its text walked from it |
+| that pass's extra parameters for hoisted functions (gone in 5b2) | a walk of the hoisted function's nodes for the loop variables its paths read |
 | the scan of the body text for the hoisted lines in use (`walker.go`) | reference nodes |
 | `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`) | reference nodes; the collected names stored in the disk cache |
 | about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` | node fields |
@@ -437,8 +439,6 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   serializer first, one body less to build per class, and the four families can join `lostFrameFamilies`.
 - 5b1a: a hoisted function takes every local its accessor holds, read or not, `const ctxFn0 = function(v,i0){…}` with no
   `i0` in the body (`ctxFnParams`); why: take only what the body reads, a parameter and an argument less.
-- 5b1a: in typed output a counter named `i0` is `number`, one named `idx0` or `e0` gets no type (`ctxFnLocalParamType`
-  reads the name); why: type a counter by its step (`StepCounter`), whatever its name.
 - 5b1a: a required `any` key with an inherited name reads
   `(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)`, beside a presence test
   that asks the same (`requiredAnyRead`); why: one test per key.
@@ -475,6 +475,19 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5b1b: a grouped union check has extra parentheses, `(((ctxFn0(el0))) || …)`; why: four bytes per member.
 - 5b1b: the plain and the compact clone encode Map and Set with two near-equal functions
   (`emitNativeIterablePrepareForJsonClone`, `emitNativeIterableCompactForJson`); why: one function, one place to fix.
+- 5b2: three loops name their counter after the child is built, `for (let i0 = 0; …) {let el0 = v[i0]; …}`
+  (`emitTypedWireArrayRestore`, `emitArrayRestoreClone`, `emitTupleRestoreClone`); why: name it first, then
+  only the two rebuilt union objects (`parse_union.go`) need `Accessor.Bind`, and a path can be written when its throw
+  is built.
+- 5b2: a hoisted function gets the loop variables its paths read only at the end of `Compile`, added to a list already
+  built (`PassPathLocals`, `Node.insert`); why: with every counter named first, the function knows them when it is hoisted.
+- 5b2: such a parameter is optional, `const ctxFn0 = function(v,i0?: number)`; why: every call passes it.
+- 5b2: such a parameter is `any` when its loop starts past 0, `for (let i0 = 2; …` (`addedParamAnn`); why: a counter is
+  always a `number`.
+- 5b2: such a parameter carries its TypeScript mark in untyped output too (`addedParamAnn`); why: the final cut drops it
+  there, so less text to build.
+- 5b2: every throw spells its whole path, `utl.invalid('string','$.a.b.name',…)`; why: throws of one object repeat the
+  parent's path, a shared start is less code per type.
 
 ## Parts
 
@@ -543,9 +556,9 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
    - 5b1b. Accessor values in JSON clone, unknown keys, parse (the throw builders take values) and the typed wire
      walks; no accessor is text any more. After 5b1a. `complex`, past it (C37).
      done, [part-5b1b](../../done/feature-generated-code-ast/part-5b1b-accessor-values-clone-parse-typed-wire.md)
-   - 5b2. Error paths built from accessor values; `parse_path.go` except the throw builders, `passPathReads`,
-     `addParam`, `addCallArg`, `identifiersIn` and the param type prefix rule go. After 5b1b and the C28 fix.
-     `complex`. open: `part-5b2-error-paths.md`
+   - 5b2. Error paths built from accessor values, the loop variables a hoisted function's paths read, parameter types by
+     what the local is; the parse path pass goes. After 5b1b and the C28 fix. `complex`.
+     done, [part-5b2](../../done/feature-generated-code-ast/part-5b2-error-paths.md)
    - 5a2. Accessor facts: plain path, trailing `!`, binding use, `depValExpr`'s `]`, bare name; `plainPath` and
      `isSimpleIdentifier` go. After 5b2. `medium`. open: `part-5a2-accessor-facts.md`
    - 5c2. Type module names are reference nodes collected at render and stored in both disk caches
