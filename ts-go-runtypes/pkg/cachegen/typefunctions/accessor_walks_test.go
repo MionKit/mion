@@ -18,9 +18,6 @@ func walkShapeNodes() []*reflection.RunType {
 		}
 		return rt
 	}
-	prop := func(id, name, child string) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(child)}
-	}
 	matching := func(id, child string) *reflection.RunType {
 		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: makeRef("num"),
 			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: makeRef(child), Min: 1, Max: -1}}}}
@@ -29,10 +26,6 @@ func walkShapeNodes() []*reflection.RunType {
 	keyed.PropNames = []*reflection.RunType{makeRef("lx")}
 	named := node("node", reflection.KindObjectLiteral, "pWhen", "pNext")
 	named.TypeName, named.IsCircular = "Node", true
-	next := prop("pNext", "next", "nodes")
-	next.Optional = true
-	optionalDate := prop("pOptDate", "d", "date")
-	optionalDate.Optional = true
 	return append(accessorShapeNodes(),
 		&reflection.RunType{ID: "undef", Kind: reflection.KindUndefined},
 		&reflection.RunType{ID: "undefs", Kind: reflection.KindArray, Child: makeRef("undef")},
@@ -42,17 +35,17 @@ func walkShapeNodes() []*reflection.RunType {
 		node("optRest", reflection.KindTuple, "ot0", "ot1"),
 		&reflection.RunType{ID: "numIdx", Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("date")},
 		node("numRec", reflection.KindObjectLiteral, "numIdx"),
-		prop("pUBig", "u", "big"), prop("pUDate", "u", "date"),
+		lifetimeProperty("pUBig", "u", "big", false), lifetimeProperty("pUDate", "u", "date", false),
 		node("withBig", reflection.KindObjectLiteral, "pUBig"), node("withDate", reflection.KindObjectLiteral, "pUDate"),
 		node("mergedPair", reflection.KindUnion, "withBig", "withDate"),
 		&reflection.RunType{ID: "lx", Kind: reflection.KindLiteral, Literal: "x"},
 		keyed,
-		prop("pWhen", "when", "date"), &reflection.RunType{ID: "nodes", Kind: reflection.KindArray, Child: makeRef("node")}, next, named,
+		lifetimeProperty("pWhen", "when", "date", false), &reflection.RunType{ID: "nodes", Kind: reflection.KindArray, Child: makeRef("node")}, lifetimeProperty("pNext", "next", "nodes", true), named,
 		&reflection.RunType{ID: "l1", Kind: reflection.KindLiteral, Literal: 1}, &reflection.RunType{ID: "l2", Kind: reflection.KindLiteral, Literal: 2},
 		matching("has1", "l1"), matching("has2", "l2"),
 		node("hasEither", reflection.KindUnion, "has1", "has2"),
-		prop("pLate", "late", "date"), node("kindLate", reflection.KindObjectLiteral, "pKindB", "pLate"),
-		prop("pSoleDate", "d", "date"), node("soleShape", reflection.KindObjectLiteral, "pSoleDate"),
+		lifetimeProperty("pLate", "late", "date", false), node("kindLate", reflection.KindObjectLiteral, "pKindB", "pLate"),
+		lifetimeProperty("pSoleDate", "d", "date", false), node("soleShape", reflection.KindObjectLiteral, "pSoleDate"),
 		node("oneShape", reflection.KindUnion, "str", "soleShape"),
 		node("shapes", reflection.KindUnion, "kindA", "kindLate"),
 		func() *reflection.RunType {
@@ -60,10 +53,10 @@ func walkShapeNodes() []*reflection.RunType {
 			class.TypeName = "Acc"
 			return class
 		}(),
-		node("holdsMap", reflection.KindObjectLiteral, "pMap"), prop("pMap", "m", "dateMap"),
+		node("holdsMap", reflection.KindObjectLiteral, "pMap"), lifetimeProperty("pMap", "m", "dateMap", false),
 		&reflection.RunType{ID: "dmv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("holdsDate")},
 		&reflection.RunType{ID: "dateMap", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("dmv")}},
-		optionalDate, node("holdsDate", reflection.KindObjectLiteral, "pOptDate"),
+		lifetimeProperty("pOptDate", "d", "date", true), node("holdsDate", reflection.KindObjectLiteral, "pOptDate"),
 	)
 }
 
