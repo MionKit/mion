@@ -39,7 +39,6 @@ func TestDiskCache_TypeNamesReplayAsWritten(t *testing.T) {
 	}
 }
 
-// TestDiskCache_EveryEntryNamesTheSameTypesWarm, a composite, never on disk, among them.
 func TestDiskCache_EveryEntryNamesTheSameTypesWarm(t *testing.T) {
 	tags := []string{"val", "verr", "jsc", "pjs", "rjs", "jeCL", "jdCL", "jpCL"}
 	var demand []protocol.SiteDemand

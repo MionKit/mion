@@ -95,8 +95,8 @@ type Entry struct {
 	Module string
 	// Export, when set, is the export name's basename in place of the Key's.
 	Export string
-	// TypeNames are the type names the entry's own typed text spells (emitMode ts). The module imports the run-types ones
-	// from run-types; the resolver turns a KindTypeFn's others into the imports below.
+	// TypeNames are the type names the entry's own typed text spells; the module imports the run-types ones.
+	// The resolver turns a KindTypeFn's others into the imports below.
 	TypeNames []codenode.TypeName
 	// TypeImports are the type ids whose type modules this entry's typed text names, imported type-only.
 	TypeImports []string
@@ -760,7 +760,7 @@ func iniParams(names *codenode.NameList, typed bool) string {
 	return "(rtu){const c=(id)=>rtu.useRunType(id);"
 }
 
-// entryExport writes one entry's export: a tuple, or an object in emitMode ts, whose type names go to names.
+// entryExport writes one entry's export: a tuple, or an object in emitMode ts.
 func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, names *codenode.NameList, typed bool) (string, error) {
 	slot0, err := kindSlot(entry)
 	if err != nil {
@@ -1008,7 +1008,6 @@ func RuntimeTypeNames() []codenode.TypeName {
 	return slices.Collect(maps.Values(runtimeTypes))
 }
 
-// RuntimeTypeName is the run-types type a typed module imports as spelled.
 func RuntimeTypeName(spelled string) (codenode.TypeName, bool) {
 	name, ok := runtimeTypes[spelled]
 	return name, ok
@@ -1023,7 +1022,7 @@ func addRunTypesNames(names *codenode.NameList, entryNames []codenode.TypeName) 
 	}
 }
 
-// withTypedHeader prepends the type-only imports of the run-types types source spells, plus extra lines, in emitMode ts.
+// withTypedHeader prepends the type-only imports of used, plus extra lines, in emitMode ts.
 func withTypedHeader(source string, used *codenode.NameList, extra []string, typed bool) string {
 	if !typed {
 		return source

@@ -28,7 +28,7 @@ func checkTypeNames(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	}
 }
 
-// typeNameOf splits name at its last `_`, which no id holds; with none before it, only a run-types type is a type name.
+// typeNameOf splits name at its last `_`, which no id holds; a name with none can only be a run-types type.
 func typeNameOf(name string) (codenode.TypeName, bool) {
 	cut := strings.LastIndexByte(name, '_') + 1
 	if cut == 0 {

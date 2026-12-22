@@ -136,7 +136,6 @@ func moduleNamePrefix(name string) string {
 	return ""
 }
 
-// isImportedName: a name a typed module must import, a type module's or a run-types type.
 func isImportedName(name string) bool {
 	_, runTypes := entrymodules.RuntimeTypeName(name)
 	return runTypes || moduleNamePrefix(name) != ""

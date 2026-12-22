@@ -50,7 +50,7 @@ import "encoding/json"
 // v31 adds NodeRefs: a v30 entry never checks its inlined nodes, so a first-sight TypeName change or a collision
 // placeholder replays a stale body.
 // v32 adds TypeNames: a v31 entry's module would import none of the types its text names.
-// v33 stores the run-types types an entry's text names in TypeNames: a v32 entry's module would import none of them.
+// v33 adds run-types types to TypeNames: a v32 entry's module would import none of them.
 const FormatVersion = 33
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
@@ -90,10 +90,9 @@ type NodeRef struct {
 	TypeName string `json:"name,omitempty"`
 }
 
-// TypeNameRef is one type name the typed text spells: a type module's `T_<hash>`, its ID one of the entry's NodeRefs,
-// or a run-types type.
+// TypeNameRef is a type name the typed text spells: a type module's, its ID among the NodeRefs, or a run-types type.
 type TypeNameRef struct {
-	// Prefix is constants.TypeRefPrefix or a sibling of it; empty for a run-types type, whose ID is its whole name.
+	// Prefix is constants.TypeRefPrefix or a sibling; empty for a run-types type, whose ID is its whole name.
 	Prefix string `json:"prefix"`
 	ID     string `json:"id"`
 }

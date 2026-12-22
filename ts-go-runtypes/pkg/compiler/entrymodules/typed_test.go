@@ -103,7 +103,6 @@ func TestRenderGrouped_SchemaFnImportsJsonSchemaDoc(t *testing.T) {
 	}
 }
 
-// headerLines are the module's `import type {…}` lines from run-types.
 func headerLines(module string) string {
 	var lines []string
 	for _, line := range strings.Split(module, "\n") {
@@ -127,8 +126,7 @@ func typedModules(t *testing.T, grouping Grouping, entries ...*Entry) map[string
 	return out
 }
 
-// TestTypedHeader_ImportsWhatTheEntrySays: a property, a string, a type's name or a class key spelling a run-types type
-// imports nothing; the names the entry and the renderer write do.
+// Only recorded names import: a property, a string, a type's name or a class key spelling one does not.
 func TestTypedHeader_ImportsWhatTheEntrySays(t *testing.T) {
 	const runtime = "'@mionjs/run-types/runtime';"
 	out := typedModules(t, nil,
@@ -162,7 +160,6 @@ func TestTypedHeader_ImportsWhatTheEntrySays(t *testing.T) {
 	}
 }
 
-// TestTypedHeader_ABundleImportsItsMembersNames, a stub and a footer among them.
 func TestTypedHeader_ABundleImportsItsMembersNames(t *testing.T) {
 	out := typedModules(t, func(*Entry) string { return "all" },
 		&Entry{Key: "fn_a", Kind: KindTypeFn, FamilyTag: "jsc", TypeNames: []codenode.TypeName{codenode.JsonSchemaDoc}, Args: []string{"'fn_a'"}},
@@ -175,7 +172,7 @@ func TestTypedHeader_ABundleImportsItsMembersNames(t *testing.T) {
 	}
 }
 
-// TestTypedHeader_FailsOnAnUnlistedName, as the module would spell a type it does not import.
+// Otherwise the module would spell a type it does not import.
 func TestTypedHeader_FailsOnAnUnlistedName(t *testing.T) {
 	defer func() {
 		if problem := recover(); problem != "entrymodules: runtimeTypeModules lacks the run-types type RunType" {
@@ -186,7 +183,7 @@ func TestTypedHeader_FailsOnAnUnlistedName(t *testing.T) {
 		TypeNames: []codenode.TypeName{{Module: codenode.RunTypesType, ID: "RunType"}}})
 }
 
-// TestRuntimeTypeName_TellsOnlyTheListedNames: a name outside the table would get no import, so readers refuse it.
+// A name outside the table would get no import, so readers refuse it.
 func TestRuntimeTypeName_TellsOnlyTheListedNames(t *testing.T) {
 	for _, name := range RuntimeTypeNames() {
 		if found, ok := RuntimeTypeName(name.ID); !ok || found != name || name.Module != codenode.RunTypesType {

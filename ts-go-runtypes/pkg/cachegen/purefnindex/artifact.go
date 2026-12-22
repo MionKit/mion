@@ -54,8 +54,8 @@ type ArtifactIndexRow struct {
 	// Sig is the registered fn's written type, its named types read through TypeImports' aliases.
 	Sig         string               `json:"sig,omitempty"`
 	TypeImports []ArtifactTypeImport `json:"typeImports,omitempty"`
-	// RunTypesNames are the run-types types TypedCode and Sig spell, which the consumer's module imports. Written on every
-	// row with either, empty too: a row without the list is an older compiler's, whose types a consumer cannot import.
+	// RunTypesNames are the run-types types TypedCode and Sig spell, for the consumer's module to import.
+	// Written on every row with either, even empty: a missing list is an older compiler's, its types not importable.
 	RunTypesNames []string `json:"runTypesNames,omitzero"`
 }
 
@@ -112,8 +112,7 @@ func artifactTypeNames(entry purefunctions.Entry, sig string) []string {
 	return slices.Compact(runTypesNames)
 }
 
-// typed reads the row's typed body and signature back, empty when it does not say which run-types types they spell or
-// names one this compiler does not know.
+// typed is empty when the row lacks the RunTypesNames list or names a type this compiler does not know.
 func (row ArtifactIndexRow) typed() typedRow {
 	if row.RunTypesNames == nil {
 		return typedRow{}
@@ -129,7 +128,7 @@ func (row ArtifactIndexRow) typed() typedRow {
 	return typedRow{code: row.TypedCode, codeNames: names, signature: row.signature(names)}
 }
 
-// signature is nil when the row has none; names are the row's whole list, as a module writes the body and it together.
+// signature takes the row's whole name list: a module writes the body and it together.
 func (row ArtifactIndexRow) signature(names []codenode.TypeName) *entrymodules.TypedPureFn {
 	if row.Sig == "" {
 		return nil

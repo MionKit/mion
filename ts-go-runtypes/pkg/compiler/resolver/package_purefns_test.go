@@ -277,8 +277,7 @@ func TestPackagePureFns_NewerArtifactWarns(t *testing.T) {
 	}
 }
 
-// TestPackagePureFns_ATypedRowImportsItsRunTypesTypes: the consumer's module imports what the shipped body names. With no
-// list the names are unknown: the body is served untyped, with one warning.
+// With no list the body's type names are unknown: it is served untyped, with one warning.
 func TestPackagePureFns_ATypedRowImportsItsRunTypesTypes(t *testing.T) {
 	slug, title := libSlugEntry, libTitleEntry
 	slug.TypedCode = "return (s: string, errs?: RTValidationError[]) => s.toLowerCase();"

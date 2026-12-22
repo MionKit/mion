@@ -107,7 +107,7 @@ const (
 	encoderCompact
 )
 
-// rowType prints text, the type name, then after. The name is slot's or a run-types type, the same for every root.
+// rowType prints text, name, after: the name is slot's, read per root, or runTypes, the same for every root.
 type rowType struct {
 	text     string
 	slot     typeSlot
@@ -312,7 +312,6 @@ func (sig tsSignature) innerResult() rowType {
 	return sig.result
 }
 
-// utlParamType annotates a factory's `utl` parameter.
 func utlParamType(typed bool) *codenode.Node {
 	return tsSpanIf(typed, ": ", codenode.Named(codenode.RTUtils))
 }

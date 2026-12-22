@@ -936,8 +936,7 @@ func cachedTypeNames(names []codenode.TypeName, nodeRefs []diskcache.NodeRef) ([
 	return refs, ok
 }
 
-// liveTypeNames refuses a run-types name it does not know, and a type module's outside nodeRefs, the only hashes the
-// caller checked: it could name another type or none.
+// liveTypeNames refuses an unknown run-types name and a hash outside nodeRefs: unchecked, it could name another type.
 // A class's name is refused too: a program with registered classes bypasses the cache.
 func liveTypeNames(refs []diskcache.TypeNameRef, nodeRefs []diskcache.NodeRef) ([]codenode.TypeName, bool) {
 	if len(refs) == 0 {

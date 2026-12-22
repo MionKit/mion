@@ -392,7 +392,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	return kept, true
 }
 
-// typedRow is a row's typed body, the run-types types it spells, and its fn's signature, nil when it has none.
+// typedRow: codeNames from an index also lists the signature's types; signature is nil when the row has none.
 type typedRow struct {
 	code      string
 	codeNames []codenode.TypeName
