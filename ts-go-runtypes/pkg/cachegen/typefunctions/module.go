@@ -574,7 +574,7 @@ type entryRender struct {
 	findings []diskcache.CachedDiagnostic
 	// elided are the children the noop gate left out of the body: queued for rendering, never linked as deps.
 	elided []string
-	// typeNames are the type module exports the typed text spells, empty untyped; persisted as TypeNames.
+	// typeNames is empty for untyped text; persisted as TypeNames.
 	typeNames []codenode.TypeName
 }
 
@@ -926,7 +926,7 @@ func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunT
 	return true
 }
 
-// cachedTypeNames fails on a name liveTypeNames would refuse, so the reader never gets a record it cannot use.
+// cachedTypeNames fails on a name liveTypeNames would refuse, as no read could use the entry.
 func cachedTypeNames(names []codenode.TypeName, nodeRefs []diskcache.NodeRef) ([]diskcache.TypeNameRef, bool) {
 	refs := make([]diskcache.TypeNameRef, 0, len(names))
 	for _, name := range names {
@@ -936,8 +936,8 @@ func cachedTypeNames(names []codenode.TypeName, nodeRefs []diskcache.NodeRef) ([
 	return refs, ok
 }
 
-// liveTypeNames takes only names of nodeRefs' nodes, whose hashes the caller has checked: any other could name nothing,
-// or another type. A program with registered classes bypasses the cache, so a class's name is refused too.
+// liveTypeNames refuses a name outside nodeRefs, the only hashes the caller checked: it could name another type or none.
+// A class's name is refused too: a program with registered classes bypasses the cache.
 func liveTypeNames(refs []diskcache.TypeNameRef, nodeRefs []diskcache.NodeRef) ([]codenode.TypeName, bool) {
 	if len(refs) == 0 {
 		return nil, true

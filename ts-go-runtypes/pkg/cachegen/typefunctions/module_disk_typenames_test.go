@@ -36,7 +36,7 @@ func TestDiskCache_TypeNamesReplayAsWritten(t *testing.T) {
 	}
 }
 
-// TestDiskCache_TypeNameRecordEdited: an entry whose record cannot be trusted misses, so no name ever points at another type.
+// TestDiskCache_TypeNameRecordEdited: an untrusted record is a miss, so no name ever points at another type.
 func TestDiskCache_TypeNameRecordEdited(t *testing.T) {
 	const marker = "/* planted */"
 	for name, row := range map[string]struct {

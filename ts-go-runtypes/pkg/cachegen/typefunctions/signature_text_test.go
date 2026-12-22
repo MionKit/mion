@@ -9,7 +9,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// fnTypeText is the outer fn type of family tag, "" for an unknown one.
 func fnTypeText(tag string, refs typeRefs, typedInput bool) string {
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
@@ -18,7 +17,6 @@ func fnTypeText(tag string, refs typeRefs, typedInput bool) string {
 	return TsText(sig.fnType("", refs, "").Src())
 }
 
-// lookupTypeText is the type a lookup of key is given, "" for a key that is no type fn's.
 func lookupTypeText(key string) string {
 	sig, ok := lookupSignature(key)
 	if !ok {
@@ -27,8 +25,7 @@ func lookupTypeText(key string) string {
 	return TsText(sig.fnType("", refsOf(KeyTypeID(key)), "").Src())
 }
 
-// signatureText is every type text a family writes for its root: fn type, inner arguments, inner result, factory cast,
-// and the dependency lookups, those equal to the fn type left out.
+// signatureText is every type text a family writes for its root, less a factory or lookup text that repeats another.
 func signatureText(tag, key string, typedInput bool) string {
 	refs := refsOf("abc1234")
 	parts := []string{fnTypeText(tag, refs, typedInput)}

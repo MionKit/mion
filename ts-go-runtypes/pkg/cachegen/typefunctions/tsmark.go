@@ -30,7 +30,7 @@ func tsAnnIf(typed bool, text string) string {
 	return tsMark + text + tsMark
 }
 
-// tsSpan is tsAnn for a span that spells a type name: parts are codenode.Code's, untyped output gets no node.
+// tsSpan is tsAnn for a span that spells a type name; parts are codenode.Code's.
 func (w *Walker) tsSpan(parts ...any) *codenode.Node {
 	return tsSpanIf(w != nil && w.Typed, parts...)
 }
@@ -46,7 +46,7 @@ func tsSpanIf(typed bool, parts ...any) *codenode.Node {
 	return span.Done()
 }
 
-// named is name's leaf, for a tsSpan; nil outside typed output, which spells none.
+// named is name's leaf for a tsSpan, nil in untyped output.
 func (w *Walker) named(name codenode.TypeName) *codenode.Node {
 	if w == nil || !w.Typed {
 		return nil
@@ -54,7 +54,7 @@ func (w *Walker) named(name codenode.TypeName) *codenode.Node {
 	return codenode.Named(name)
 }
 
-// valueRef is typeID's T_<id> leaf, as named.
+// valueRef is typeID's T_<id> leaf.
 func (w *Walker) valueRef(typeID string) *codenode.Node {
 	return w.named(valueName(typeID))
 }
@@ -107,7 +107,6 @@ const (
 	encoderCompact
 )
 
-// rowType is one type of a signature row: its text, then its slot's name.
 type rowType struct {
 	text string
 	slot typeSlot
@@ -132,7 +131,7 @@ const anyRest = ", ...rest: any[]"
 
 // tsSignature is one family's typed fn shape.
 type tsSignature struct {
-	// param and input are the outer fn's first parameter, as callers see it; param is "" for a fn that takes none.
+	// param and input are the outer fn's first parameter; param is "" when it takes none.
 	param string
 	input rowType
 	// more is its further parameters, comma first.
@@ -217,8 +216,7 @@ func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
 	return signatureFor(tag)
 }
 
-// typeRefs fills a signature's slots: an encoder's input and wires differ from T_<id> / W_<id> / C_<id> only
-// under fixedTuples, where a root tuple slot takes a batch `null` placeholder (placeholderRefs); nil is no difference.
+// typeRefs fills a signature's slots; its nodes are nil unless a root tuple takes a batch `null` (placeholderRefs).
 type typeRefs struct {
 	id      string
 	input   *codenode.Node
@@ -270,7 +268,7 @@ func (refs typeRefs) nameIn(slot typeSlot) *codenode.Node {
 	panic("unreachable")
 }
 
-// fnType is a typed span of the outer fn type, `(v: T_<id>) => W_<id>`, between before and after.
+// fnType is the outer fn type as a TS-only span, such as `(v: T_<id>) => W_<id>`.
 func (sig tsSignature) fnType(before string, refs typeRefs, after string) *codenode.Node {
 	var code codenode.Builder
 	code.Text(tsMark, before, "(")
@@ -285,13 +283,11 @@ func (sig tsSignature) fnType(before string, refs typeRefs, after string) *coden
 	return code.Done()
 }
 
-// TakesUnknown reports the fn of family tag reads an untyped value.
 func TakesUnknown(tag string, typedInput bool) bool {
 	sig, ok := signatureForVariant(tag, typedInput)
 	return ok && sig.input == rowUnknown
 }
 
-// innerArg is the inner declaration's argument type at index, false past the signature's list.
 func (sig tsSignature) innerArg(index int) (rowType, bool) {
 	if index >= len(sig.innerArgs) {
 		return rowType{}, false
@@ -299,7 +295,6 @@ func (sig tsSignature) innerArg(index int) (rowType, bool) {
 	return sig.innerArgs[index], true
 }
 
-// innerResult is the inner declaration's return type.
 func (sig tsSignature) innerResult() rowType {
 	if sig.loose {
 		return rowAny
@@ -307,7 +302,6 @@ func (sig tsSignature) innerResult() rowType {
 	return sig.result
 }
 
-// closureTypes are the factory's typed `utl` parameter, return type and inner-fn cast; an unknown family types `utl` alone.
 func closureTypes(typed bool, tag string, refs typeRefs, typedInput bool) ClosureTypes {
 	if !typed {
 		return ClosureTypes{}
@@ -361,8 +355,8 @@ func lookupSignature(key string) (tsSignature, bool) {
 	return sig, ok
 }
 
-// neverWire is the lookup of a child no value is ever written to (wireIsNever): its wire input becomes unknown, which
-// takes whatever the caller read, and scriptc keeps the caller on its static tier, where `any` would not.
+// neverWire is the lookup of a child no value is ever written to (wireIsNever).
+// Its unknown input takes whatever the caller read; `any` would drop the caller off scriptc's static tier.
 func (sig tsSignature) neverWire() tsSignature {
 	if sig.input == rowWire || sig.input == rowCompact {
 		sig.input = rowUnknown
@@ -383,7 +377,6 @@ func familyWireForm(tag string) wireForm {
 	return wireKeyed
 }
 
-// familyWireName names typeID's wire type in tag's wire form: W_<id> or C_<id>.
 func familyWireName(tag, typeID string) codenode.TypeName {
 	if familyWireForm(tag) == wireCompact {
 		return codenode.TypeName{Module: codenode.CompactType, ID: typeID}

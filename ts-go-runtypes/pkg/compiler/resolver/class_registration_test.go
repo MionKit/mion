@@ -165,8 +165,7 @@ func TestScriptcClassReg_NoHandler_Reflect(t *testing.T) {
 	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`)
 }
 
-// expectRegisteredClassBypassesCache: a registered class changes bodies the cache key cannot tell apart, and names (`D_`,
-// `__rtcs_`) no cached entry may hold.
+// A registered class changes bodies the cache key cannot tell apart, and no entry may hold its `D_` / `__rtcs_` names.
 func expectRegisteredClassBypassesCache(t *testing.T, use string) {
 	t.Helper()
 	scan := func(class, cacheDir string) map[string]string {

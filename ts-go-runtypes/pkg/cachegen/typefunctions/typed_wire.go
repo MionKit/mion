@@ -40,7 +40,7 @@ func (read wireRead) spellsLocal(local *codenode.Accessor) bool {
 	return codenode.ReadsLocal(read.prologue, local) || codenode.ReadsLocal(read.value.Node, local)
 }
 
-// valueSpan is rt's T_<id> between before and after, TS only; nothing for a type with no id.
+// valueSpan is rt's T_<id> between before and after, TS only.
 func (ctx *EmitContext) valueSpan(before string, rt *reflection.RunType, after string) *codenode.Node {
 	if rt == nil || rt.ID == "" {
 		return nil
@@ -70,7 +70,7 @@ func bindWireLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitC
 	return ctx.walker.tsSpan(" as ", wire)
 }
 
-// setWireLocalType types local, a possible hoisted context fn param, as ref's wire type between before and after.
+// setWireLocalType types local, a possible hoisted context fn param, as ref's wire type.
 // A ref with no wire name leaves the param to localKindType.
 func setWireLocalType(ref *reflection.RunType, local *codenode.Accessor, before, after string, ctx *EmitContext) {
 	if wire := ctx.walker.named(wireNameOf(ref, ctx)); wire != nil {
@@ -85,7 +85,7 @@ func setTypeLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitCo
 	}
 }
 
-// wireNameOf names ref's JSON wire type, in untyped output too: no name (no id) only where the wire has none.
+// wireNameOf names ref's JSON wire type, in untyped output too; no id where it names none.
 func wireNameOf(ref *reflection.RunType, ctx *EmitContext) codenode.TypeName {
 	resolved := ctx.ResolveRef(ref)
 	if resolved == nil || ctx.walker == nil {
@@ -127,7 +127,6 @@ func (ctx *EmitContext) wireName(typeID string) codenode.TypeName {
 	return familyWireName(ctx.walker.FamilyTag, typeID)
 }
 
-// wireRef is wireName's leaf, as named.
 func (ctx *EmitContext) wireRef(typeID string) *codenode.Node {
 	return ctx.walker.named(ctx.wireName(typeID))
 }
@@ -1114,7 +1113,7 @@ func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitConte
 	return value.Cast(ctx.walker.tsAnn("("), ctx.valueSpan(" as ", target, ")"))
 }
 
-// castSlice is castTS for a copied rest: before, item's T_<id>, then after spell the slice's type.
+// castSlice is castTS for a copied rest, typed as before + item's T_<id> + after.
 func castSlice(slice *codenode.Node, before string, item *reflection.RunType, after string, ctx *EmitContext) *codenode.Node {
 	return codenode.Code(ctx.walker.tsAnn("("), slice, ctx.valueSpan(" as "+before, item, after+")"))
 }

@@ -913,7 +913,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	return body.done(CodeRB)
 }
 
-// encodedCast names a union's own wire type on its `[index, value]` pair, nil unless the encode is typed.
+// encodedCast types a union's `[index, value]` pair as the union's own wire type.
 func encodedCast(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if rt == nil || rt.ID == "" || ctx.walker == nil || !ctx.walker.typedEncode() {
 		return nil

@@ -114,7 +114,7 @@ func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *
 	return check.Done()
 }
 
-// pairAnn types a Map callback's `[key, value]`: emitted TS types every untyped parameter `any`, which scriptc runs dynamic.
+// pairAnn types a Map callback's `[key, value]`, else emitted TS makes it `any`, which scriptc runs dynamic.
 func pairAnn(ctx *EmitContext, keyType, valueType *reflection.RunType) *codenode.Node {
 	return ctx.walker.tsSpan(": [", ctx.walker.valueRef(keyType.ID), ", ", ctx.walker.valueRef(valueType.ID), "]")
 }

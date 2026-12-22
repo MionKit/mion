@@ -853,7 +853,7 @@ func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
 	return kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindBigInt || kind == reflection.KindBoolean
 }
 
-// argsList is the inner declaration's parameter list, defaults included.
+// argsList is the inner declaration's parameter list.
 func (w *Walker) argsList() *codenode.Node {
 	args := w.Emitter.Args()
 	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
@@ -898,7 +898,7 @@ func (w *Walker) registrySerializedClass(node *reflection.RunType) bool {
 	return ok
 }
 
-// innerResultAnn is the inner declaration's return-type annotation, nil unless typed.
+// innerResultAnn is the inner declaration's return-type annotation.
 func (w *Walker) innerResultAnn() *codenode.Node {
 	if w.RootType == nil || !w.Typed {
 		return nil

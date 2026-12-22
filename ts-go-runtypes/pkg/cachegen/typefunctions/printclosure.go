@@ -33,7 +33,7 @@ func (fn factory) declaration() *codenode.Node {
 	return codenode.Code("function g_", fn.key, "(utl", fn.types.Utl, ")", fn.types.Result, "{", fn.body, "}")
 }
 
-// slots prints the factory once; only the text and the type names its module must import outlive this call.
+// slots prints the factory once; only its text and type names outlive this call.
 func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string, typeNames []codenode.TypeName) {
 	root := fn.body
 	codeArg = "undefined"
