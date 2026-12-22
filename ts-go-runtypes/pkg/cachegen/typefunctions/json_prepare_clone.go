@@ -1102,7 +1102,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v *codenode.Accessor, props []
 	}
 	key, result := ctx.key("k", v), codenode.Element("_r", nil)
 	var body codeBuilder
-	body.add("const ", result, " = {};for (const ", key, " in ", v, ") {", unsafeKeySkip(key),
+	body.add("const ", result, emptyCopy(ctx), ";for (const ", key, " in ", v, ") {", unsafeKeySkip(key),
 		declaredNameSkipCode(dedupSortStrings(declared), key), result.Index(key), " = ", v.Index(key), ";}")
 	for _, prop := range props {
 		if prop.optional {
@@ -1179,7 +1179,7 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 		}
 	}
 	copyOf := func(item *codenode.Node) RTCode {
-		return RTCode{Node: codenode.Code("const ", result, arrAnn, " = [];for (const ", entry, " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
+		return RTCode{Node: codenode.Code("const ", result, arrAnn, " = [];for (const ", ctx.declared(entry, item), " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
 	}
 	if allCompat {
 		return copyOf(entry.Node())

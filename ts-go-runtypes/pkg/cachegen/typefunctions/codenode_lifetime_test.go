@@ -129,7 +129,8 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"prepareForJsonClone"},
 		variants: []lifetimeVariant{
 			// The tuple trim and the rest map wrap their slots' nodes.
-			{name: "plain", wants: []string{"tup:trimTuple([ctxFn", "restTup:[ctxFn"}},
+			{name: "plain", wants: []string{"tup:trimTuple([ctxFn", "restTup:[ctxFn"},
+				ctxWants: []string{"const _r\x02: any\x02 = {named:", "const _r\x02: any\x02={k:\x02(\x02v.disc\x02 as any)\x02.k}"}},
 			// A root tuple batches its null checks around each slot's node.
 			{name: "fixedTuples", fixedTuples: true, wants: []string{"[(v[0] === null ? null : ctxFn0(v))"}},
 			{name: "ts", ts: true},
@@ -523,6 +524,8 @@ func jsonCloneDump() protocol.Dump {
 		{ID: "strSet", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("strItem")}},
 		{ID: "objItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("inner")},
 		{ID: "objSet", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("objItem")}},
+		{ID: "undItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("und")},
+		{ID: "undSet", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("undItem")}},
 		{ID: "tmRestObj", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("inner")},
 		{ID: "restTup", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmRestObj")}},
 		{ID: "classUnion", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("dat"), makeRef("acc"), makeRef("nul")}},
@@ -967,6 +970,7 @@ var jsonCloneShapes = []struct {
 	{id: "acc", familyKey: "restoreFromJsonClone", typed: true, minDepth: 11},
 	{id: "disc", familyKey: "restoreFromJsonClone", typed: true, scriptc: true, minDepth: 6},
 	{id: "classUnion", familyKey: "prepareForJsonClone", minDepth: 9},
+	{id: "undSet", familyKey: "prepareForJsonClone", minDepth: 3},
 	{id: "classUnion", familyKey: "prepareForJsonMutate", minDepth: 11},
 	{id: "root", familyKey: "compactForJson", minDepth: 12},
 	{id: "deepArr", familyKey: "compactForJson", minDepth: 7},
