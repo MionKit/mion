@@ -89,7 +89,8 @@ type Emitter interface {
 // returnsInputNoop is Finalize for the families whose noop returns their input.
 func returnsInputNoop(root codenode.Value) (*codenode.Node, bool) {
 	if root == codenode.ValueEmpty || root == codenode.ValueReturnsInput {
-		return codenode.Return(codenode.Identity("v"), "v"), true
+		input := codenode.Argument("v")
+		return codenode.Return(input.Node(), input), true
 	}
 	return nil, false
 }
@@ -236,6 +237,21 @@ func (ctx *EmitContext) ResolveRef(rt *reflection.RunType) *reflection.RunType {
 // across nested frames. Prefix convention: "i" for loop counters, "res" for child-result locals.
 func (ctx *EmitContext) NextLocalVar(prefix string) string {
 	return ctx.walker.nextLocalVar(prefix)
+}
+
+// counter allocates a loop's index local.
+func (ctx *EmitContext) counter(prefix string) *codenode.Accessor {
+	return ctx.walker.built(codenode.Counter(ctx.NextLocalVar(prefix)))
+}
+
+// key allocates a for-in loop's key local over of.
+func (ctx *EmitContext) key(prefix string, of *codenode.Accessor) *codenode.Accessor {
+	return ctx.walker.built(codenode.Key(ctx.NextLocalVar(prefix), of))
+}
+
+// element allocates a local holding a value of the input, taken from of.
+func (ctx *EmitContext) element(prefix string, of *codenode.Accessor) *codenode.Accessor {
+	return ctx.walker.built(codenode.Element(ctx.NextLocalVar(prefix), of))
 }
 
 // SetChildAccessor records the value-accessor the next pushStack uses as the child's Vλl, for collection

@@ -34,6 +34,8 @@ const (
 	KindDeclaration
 	// KindReference is a leaf spelling a name its declaration introduces.
 	KindReference
+	// KindAccessor is a leaf spelling a value of the walked input.
+	KindAccessor
 	kindCount
 )
 
@@ -67,8 +69,6 @@ const (
 	ValueEmpty
 	ValueTrue
 	ValueFalse
-	// ValueIdentity prints the accessor it was given, and nothing else.
-	ValueIdentity
 	ValueReturnsTrue
 	// ValueReturnsInput prints `return ` and the function's input.
 	ValueReturnsInput
@@ -82,6 +82,8 @@ type rareFacts struct {
 	head *Node
 	// declaration is the one a declaration node prints and a reference names.
 	declaration *Declaration
+	// accessor is the one an accessor leaf spells.
+	accessor *Accessor
 }
 
 // FirstPrintHook stands in for each first print and makes every node keep its own (the tree check); nil in production.
@@ -117,13 +119,6 @@ func False() *Node {
 	return node
 }
 
-// Identity is the accessor a child came back as when it adds nothing.
-func Identity(accessor string) *Node {
-	node := Text(accessor)
-	node.value = ValueIdentity
-	return node
-}
-
 // Guarded is the block `if (condition) {body}`.
 func Guarded(condition string, body *Node) *Node {
 	node := Wrap("if ("+condition+") {", body, "}")
@@ -131,13 +126,13 @@ func Guarded(condition string, body *Node) *Node {
 	return node
 }
 
-// Return is `return child`; input names the function's input, so returning its identity returns the input.
-func Return(child *Node, input string) *Node {
+// Return is `return child`; input is the function's input.
+func Return(child *Node, input *Accessor) *Node {
 	node := Wrap("return ", child, "")
 	switch {
 	case child.Value() == ValueTrue:
 		node.value = ValueReturnsTrue
-	case child.Accessor() == input:
+	case child.Spells(input):
 		node.value = ValueReturnsInput
 	}
 	return node
@@ -164,6 +159,8 @@ func Glue(print func() string, children ...*Node) *Node {
 	return &Node{kind: KindGlue, print: print, glue: &glue{pieces: pieces}}
 }
 
+func (node *Node) Kind() Kind { return node.kind }
+
 func (node *Node) End() End {
 	if node == nil {
 		return EndOther
@@ -176,14 +173,6 @@ func (node *Node) Value() Value {
 		return ValueEmpty
 	}
 	return node.value
-}
-
-// Accessor is an identity node's accessor, else "".
-func (node *Node) Accessor() string {
-	if node.Value() != ValueIdentity {
-		return ""
-	}
-	return node.text
 }
 
 // Guard is the condition of the `if (…) {…}` block the node is, else "".
@@ -256,7 +245,7 @@ func (out *printer) child(node *Node) {
 
 func (out *printer) nodeVisitor(node *Node) {
 	switch node.kind {
-	case KindText, KindReference:
+	case KindText, KindReference, KindAccessor:
 		out.write(node.text)
 		return
 	case KindGlue:
@@ -291,7 +280,7 @@ func (node *Node) Children() []*Node {
 		return nil
 	}
 	switch node.kind {
-	case KindText, KindReference:
+	case KindText, KindReference, KindAccessor:
 		return nil
 	case KindGlue:
 		children := make([]*Node, len(node.glue.pieces))
@@ -310,9 +299,23 @@ func (node *Node) Kept() string {
 	return node.text
 }
 
+// OwnText is the text node writes itself, with a placeholder name for each child; for the tree check only.
+func OwnText(node *Node, placeholder string) string {
+	if node.kind != KindGlue {
+		return ""
+	}
+	var own strings.Builder
+	for _, piece := range node.glue.pieces {
+		own.WriteString(piece.text)
+		own.WriteString(placeholder)
+	}
+	own.WriteString(node.glue.last)
+	return own.String()
+}
+
 // Reprint re-runs node's own print, each listed child replaying its kept print as a first print; for the tree check only.
 func Reprint(node *Node) string {
-	if node.kind == KindText || node.kind == KindReference {
+	if node.kind == KindText || node.kind == KindReference || node.kind == KindAccessor {
 		return node.text
 	}
 	type savedChild struct {
@@ -378,6 +381,22 @@ func (builder *Builder) Text(parts ...string) {
 	}
 }
 
+// Add glues parts in order: a string is text, an accessor its leaf, a node a child; no node adds nothing.
+func (builder *Builder) Add(parts ...any) {
+	for _, part := range parts {
+		switch part := part.(type) {
+		case string:
+			builder.pending.add(part)
+		case *Accessor:
+			builder.Node(&part.node)
+		case *Node:
+			builder.Node(part)
+		default:
+			panic("codenode: a part is a string, an accessor or a node")
+		}
+	}
+}
+
 // Node glues child after the text so far; no node adds nothing.
 func (builder *Builder) Node(child *Node) {
 	if child == nil {
@@ -413,6 +432,20 @@ func (glued *gluedNode) finish() *Node {
 	}
 	glued.node = Node{kind: KindGlue, glue: &glued.glue, end: end}
 	return &glued.node
+}
+
+// Code is the parts in order, see Builder.Add.
+func Code(parts ...any) *Node {
+	var builder Builder
+	children := 0
+	for _, part := range parts {
+		if _, isText := part.(string); !isText {
+			children++
+		}
+	}
+	builder.pieces = make([]piece, 0, children)
+	builder.Add(parts...)
+	return builder.Done()
 }
 
 // Wrap is the commonest node, so it is one allocation.
@@ -459,6 +492,15 @@ func (list *List) Item(before string, child *Node, after string) {
 	list.builder.Text(before)
 	list.builder.Node(child)
 	list.builder.Text(after)
+}
+
+// Add is Item over any parts, see Builder.Add.
+func (list *List) Add(parts ...any) {
+	if list.started {
+		list.builder.Text(list.Separator)
+	}
+	list.started = true
+	list.builder.Add(parts...)
 }
 
 func (list *List) Done() *Node {

@@ -1291,7 +1291,7 @@ func jsLiteralFromAny(value any) (string, error) {
 func (ValidateEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
 	switch root {
 	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueReturnsTrue:
-		return codenode.Return(codenode.True(), ""), true
+		return codenode.Return(codenode.True(), nil), true
 	}
 	return nil, false
 }

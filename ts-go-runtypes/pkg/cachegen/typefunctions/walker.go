@@ -364,6 +364,13 @@ func (w *Walker) nextLocalVar(prefix string) string {
 	return prefix + strconv.Itoa(count)
 }
 
+func (w *Walker) built(local *codenode.Accessor) *codenode.Accessor {
+	if localHook != nil {
+		localHook(w, local)
+	}
+	return local
+}
+
 func (w *Walker) setLocalVarType(name, tsType string) {
 	if w == nil || name == "" || tsType == "" {
 		return
@@ -505,6 +512,9 @@ var guardReadHook func(walker *Walker, code *codenode.Node, condition string)
 
 // headReadHook lets the tree check test each return true head read against the print; nil in production.
 var headReadHook func(walker *Walker, block *codenode.Node)
+
+// localHook lets the tree check know every accessor local the walk allocates; nil in production.
+var localHook func(walker *Walker, local *codenode.Accessor)
 
 // identityReadHook lets the tree check test each identity read against the print; nil in production.
 var identityReadHook func(walker *Walker, code *codenode.Node, accessor string)
@@ -1037,7 +1047,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	if isRoot {
 		switch childCT {
 		case CodeE:
-			return RTCode{Node: codenode.Return(child.Node, w.Emitter.Args()[0].Name), Type: childCT}
+			return RTCode{Node: codenode.Return(child.Node, codenode.Argument(w.Emitter.Args()[0].Name)), Type: childCT}
 		case CodeS:
 			return wrapCode(childCT, "", child, fullStop(child)+" return "+w.returnName())
 		case CodeRB:
@@ -1160,12 +1170,23 @@ func (w *Walker) ctxFnParamsFor(accessor string) []string {
 	for _, arg := range w.Emitter.Args() {
 		params = append(params, arg.Name)
 	}
-	for _, name := range identifiersIn(accessor) {
-		if w.isAllocatedLocal(name) && !slices.Contains(params, name) {
-			params = append(params, name)
+	for _, local := range w.scanLocals(accessor) {
+		if !slices.Contains(params, local.Text()) {
+			params = append(params, local.Text())
 		}
 	}
 	return params
+}
+
+// scanLocals finds the walk's own locals in a raw accessor's text.
+func (w *Walker) scanLocals(text string) []*codenode.Accessor {
+	var locals []*codenode.Accessor
+	for _, name := range identifiersIn(text) {
+		if w.isAllocatedLocal(name) {
+			locals = append(locals, codenode.Raw(name))
+		}
+	}
+	return locals
 }
 
 // identifiersIn lists the names an accessor expression reads, in first-appearance order.

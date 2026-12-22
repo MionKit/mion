@@ -1,0 +1,124 @@
+package typefunctions
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// spelledFamilies build every accessor as a value, so no text of theirs may spell a local.
+var spelledFamilies = []string{}
+
+func recordLocal(walker *Walker, local *codenode.Accessor) {
+	record := frameRecordFor(walker)
+	record.locals = append(record.locals, local)
+}
+
+// respell builds an accessor's text again from its facts, apart from the constructors that set it.
+func respell(accessor *codenode.Accessor) string {
+	base := ""
+	if accessor.Base() != nil {
+		base = accessor.Base().Text()
+	}
+	switch accessor.Step() {
+	case codenode.StepArgument, codenode.StepCounter, codenode.StepKey, codenode.StepElement, codenode.StepRaw:
+		return accessor.Text()
+	case codenode.StepMember:
+		if reflection.IsSafeName(accessor.Name()) {
+			return base + "." + accessor.Name()
+		}
+		return base + "[" + quoteJS(accessor.Name()) + "]"
+	case codenode.StepPosition:
+		return base + "[" + strconv.Itoa(accessor.Position()) + "]"
+	case codenode.StepIndex:
+		return base + "[" + accessor.Item().Text() + "]"
+	case codenode.StepFromEnd:
+		return base + "[(" + base + ".length - " + strconv.Itoa(accessor.Position()) + ")]"
+	case codenode.StepUnwrap:
+		return base
+	case codenode.StepView:
+		before, after, found := strings.Cut(accessor.Text(), base)
+		if !found {
+			return "a view that does not hold " + base
+		}
+		return before + base + after
+	}
+	panic("unreachable")
+}
+
+// checkAccessors: every accessor leaf prints what its facts say, and lists the locals a scan of its text finds.
+func checkAccessors(walker *Walker, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+	for _, node := range nodes {
+		accessor := node.Accessor()
+		if accessor == nil {
+			continue
+		}
+		if want := respell(accessor); accessor.Text() != want {
+			fail(node, fmt.Sprintf("an accessor prints %q, but its steps say %q", accessor.Text(), want))
+		}
+		if accessor.Step() == codenode.StepArgument {
+			continue
+		}
+		listed, scanned := accessorTexts(accessor.AppendLocals(nil, walker.scanLocals)), accessorTexts(walker.scanLocals(accessor.Text()))
+		if !slices.Equal(listed, scanned) {
+			fail(node, fmt.Sprintf("an accessor lists the locals %v, but its text holds %v", listed, scanned))
+		}
+	}
+}
+
+func accessorTexts(accessors []*codenode.Accessor) []string {
+	texts := make([]string, len(accessors))
+	for i, accessor := range accessors {
+		texts[i] = accessor.Text()
+	}
+	return texts
+}
+
+// checkSpelledLocals: a node's own text never spells a local, so a walk over the leaves finds every read.
+func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+	covered := slices.ContainsFunc(spelledFamilies, func(key string) bool {
+		return FamilyByKey(key).Emitter == record.walker.Emitter
+	})
+	if !covered || len(record.locals) == 0 {
+		return
+	}
+	locals := map[string]bool{}
+	for _, local := range record.locals {
+		locals[local.Text()] = true
+	}
+	for _, node := range nodes {
+		own := codenode.OwnText(node, "_")
+		if node.Kind() == codenode.KindText {
+			own = node.Kept()
+		}
+		for _, name := range identifiersIn(own) {
+			if locals[name] {
+				fail(node, fmt.Sprintf("a text spells the local %s", name))
+			}
+		}
+	}
+}
+
+func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
+	saved := spelledFamilies
+	spelledFamilies = []string{"validate"}
+	t.Cleanup(func() { spelledFamilies = saved })
+	build := func(spelling any) (*Walker, *codenode.Node) {
+		walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter, localVarCounters: map[string]int{}}
+		counter := walker.getEmitContext("v").counter("i")
+		if spelling == nil {
+			spelling = counter
+		}
+		return walker, codenode.Code("for (let ", spelling, " = 0;;) {x['i0'] = v.i0}")
+	}
+	walker, listed := build(nil)
+	listed.Src()
+	checkFactoryTree(walker.FnName, listed)
+	walker, text := build("i0")
+	expectTreeCheckPanicFor(t, walker.FnName, text, "a text spells the local i0")
+}

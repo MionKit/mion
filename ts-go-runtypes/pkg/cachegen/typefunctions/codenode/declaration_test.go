@@ -96,6 +96,7 @@ var kindRows = map[Kind]kindRow{
 	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1},
 	KindDeclaration: {build: func(declaration *Declaration) *Node { return declaration.Node() }, text: "const name = 1", children: 1, reaches: 1},
 	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1},
+	KindAccessor:    {build: func(*Declaration) *Node { return Argument("v").Member("a", true).Node() }, text: "v.a"},
 }
 
 func TestKindWalks_KnowEveryKind(t *testing.T) {

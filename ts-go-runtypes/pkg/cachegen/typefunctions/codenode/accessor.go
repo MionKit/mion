@@ -1,0 +1,179 @@
+package codenode
+
+import (
+	"strconv"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
+)
+
+// Accessor is a value of the walked input as the code spells it: `v`, `v.arr[i0]`, `el0`. One allocation, immutable.
+// Its node is a leaf shared by every place that spells it, so a walk over the tree finds which locals the code reads.
+type Accessor struct {
+	node  Node
+	facts rareFacts
+	// base is what it is read from; for a key or element, what it was taken from (nil: not known).
+	base     *Accessor
+	index    *Accessor
+	name     string
+	position int32
+	step     Step
+}
+
+// Step is how an accessor is made from its base.
+type Step uint8
+
+const (
+	// StepArgument is a parameter of the function being built.
+	StepArgument Step = iota
+	// StepCounter is a loop's index local.
+	StepCounter
+	// StepKey is a for-in loop's key local.
+	StepKey
+	// StepElement is a local holding a value of the input.
+	StepElement
+	// StepMember is `base.name`.
+	StepMember
+	// StepPosition is `base[2]`.
+	StepPosition
+	// StepIndex is `base[i0]`.
+	StepIndex
+	// StepFromEnd is `base[(base.length - 2)]`.
+	StepFromEnd
+	// StepUnwrap spells its base, after an in-place `base = base[1]`.
+	StepUnwrap
+	// StepView is fixed text around its base that reads the same value: a TS-only `!` or cast, parentheses.
+	StepView
+	// StepRaw is text whose parts are not known.
+	StepRaw
+	stepCount
+)
+
+func newAccessor(text string, step Step, base *Accessor) *Accessor {
+	accessor := &Accessor{step: step, base: base}
+	accessor.facts.accessor = accessor
+	accessor.node = Node{kind: KindAccessor, text: text, rare: &accessor.facts, end: endOf(text)}
+	return accessor
+}
+
+func Argument(name string) *Accessor { return newAccessor(name, StepArgument, nil) }
+
+func Counter(name string) *Accessor { return newAccessor(name, StepCounter, nil) }
+
+func Key(name string, of *Accessor) *Accessor { return newAccessor(name, StepKey, of) }
+
+func Element(name string, of *Accessor) *Accessor { return newAccessor(name, StepElement, of) }
+
+// Raw is an accessor known only as text.
+func Raw(text string) *Accessor { return newAccessor(text, StepRaw, nil) }
+
+// Member is `.name`, or `['name']` for a name that is no identifier.
+func (accessor *Accessor) Member(name string, safe bool) *Accessor {
+	text := accessor.node.text + "[" + jsquote.Single(name) + "]"
+	if safe && name != "" {
+		text = accessor.node.text + "." + name
+	}
+	member := newAccessor(text, StepMember, accessor)
+	member.name = name
+	return member
+}
+
+// At is a fixed position.
+func (accessor *Accessor) At(position int) *Accessor {
+	item := newAccessor(accessor.node.text+"["+strconv.Itoa(position)+"]", StepPosition, accessor)
+	item.position = int32(position)
+	return item
+}
+
+// Index reads at a counter or key, or at a view of one.
+func (accessor *Accessor) Index(index *Accessor) *Accessor {
+	item := newAccessor(accessor.node.text+"["+index.node.text+"]", StepIndex, accessor)
+	item.index = index
+	return item
+}
+
+// FromEnd counts back from the length: 1 is the last item.
+func (accessor *Accessor) FromEnd(back int) *Accessor {
+	base := accessor.node.text
+	item := newAccessor(base+"[("+base+".length - "+strconv.Itoa(back)+")]", StepFromEnd, accessor)
+	item.position = int32(back)
+	return item
+}
+
+// Unwrapped is the accessor after the code replaced it in place by its item 1.
+func (accessor *Accessor) Unwrapped() *Accessor {
+	return newAccessor(accessor.node.text, StepUnwrap, accessor)
+}
+
+// View is the same value inside fixed text; no text is the accessor itself.
+func (accessor *Accessor) View(before, after string) *Accessor {
+	if before == "" && after == "" {
+		return accessor
+	}
+	return newAccessor(before+accessor.node.text+after, StepView, accessor)
+}
+
+func (accessor *Accessor) Node() *Node { return &accessor.node }
+
+func (accessor *Accessor) Text() string { return accessor.node.text }
+
+func (accessor *Accessor) Step() Step { return accessor.step }
+
+func (accessor *Accessor) Base() *Accessor { return accessor.base }
+
+// Item is what StepIndex reads at, else nil.
+func (accessor *Accessor) Item() *Accessor { return accessor.index }
+
+// Name is StepMember's property name.
+func (accessor *Accessor) Name() string { return accessor.name }
+
+// Position is StepPosition's index, or how far StepFromEnd counts back.
+func (accessor *Accessor) Position() int { return int(accessor.position) }
+
+// IsIndex reports the accessor's last step reads an item: by position, counter, key or from the end.
+func (accessor *Accessor) IsIndex() bool {
+	return accessor.step == StepPosition || accessor.step == StepIndex || accessor.step == StepFromEnd
+}
+
+// AppendLocals adds the locals the accessor spells to into, left to right, skipping those already there.
+// A local is its own only read, never what it was taken from. scan answers for raw text.
+func (accessor *Accessor) AppendLocals(into []*Accessor, scan func(text string) []*Accessor) []*Accessor {
+	switch accessor.step {
+	case StepArgument:
+		return into
+	case StepCounter, StepKey, StepElement:
+		return appendNew(into, accessor)
+	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepView:
+		return accessor.base.AppendLocals(into, scan)
+	case StepIndex:
+		return accessor.index.AppendLocals(accessor.base.AppendLocals(into, scan), scan)
+	case StepRaw:
+		for _, local := range scan(accessor.node.text) {
+			into = appendNew(into, local)
+		}
+		return into
+	}
+	panic("unreachable")
+}
+
+func appendNew(into []*Accessor, local *Accessor) []*Accessor {
+	for _, known := range into {
+		if known.node.text == local.node.text {
+			return into
+		}
+	}
+	return append(into, local)
+}
+
+// Accessor is the one a leaf spells, else nil.
+func (node *Node) Accessor() *Accessor {
+	if node == nil || node.rare == nil {
+		return nil
+	}
+	return node.rare.accessor
+}
+
+// Spells reports node is accessor and nothing more.
+func (node *Node) Spells(accessor *Accessor) bool {
+	spelled := node.Accessor()
+	return spelled != nil && spelled.node.text == accessor.node.text
+}
