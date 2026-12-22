@@ -20,8 +20,7 @@ package artifact), but each change is the same move: record the name where it is
 Part 5e of the `feature-generated-code-ast` umbrella, phase B, the last phase B part in order. Waits for part 4
 (every family on nodes, `RTCode` holding only a node), for 5c1 (declaration and reference nodes for
 context items, the factory level as one tree) and for 5c2 (type module names as reference nodes, stored in the disk
-cache). Plan written against that state; every fact below was measured on main at eff0b4c and must be re-checked
-after 5c2 lands.
+cache). Plan written against that state at eff0b4c; every fact below checked again on main at a43e1bd, after 5c2.
 
 - Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e.
 - Must not run beside: 5c2 (same Entry fields, same cache record), 5f (both edit the module renderer's import lines
@@ -67,7 +66,8 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
   `import type {…}` line per run-types module, names in the table's order (`runtimeTypeModules`), then the
   ambient `declare const` lines. `identifierRE` is the package's only regex.
 - **Where the 11 names are written today** (re-check: search the Go tree, tests excluded, for each name as a
-  whole word, outside the name table itself; 21 lines on main):
+  whole word, outside the name table itself; 18 lines and 19 names on main at a43e1bd, plus the two places that pass
+  on a name an author wrote):
   - **The renderer itself.** The typed export's annotation per entry kind (`entryTypes`: `RunTypeEntry`,
     `FnTypeEntry`, `PureFnEntry`, `MissingEntry`, `RunTypeBundleEntry`, `RunTypeFacadeEntry`); the runtype footer's
     `function ini(rtu: RTUtils)` (only when the entry has a footer); the missing stub's `MissingEntry`.
@@ -97,6 +97,11 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
   fallback that re-extracts a package's shipped sources when its index row has no typed code. Only the artifact
   path carries text without a checker. The artifact module itself is JS (the `both` twin), so its own header is
   empty.
+- The scan is exact on today's real inputs: over the comparison inputs (cold and warm, 70,902 typed modules) and the Go
+  suite (2,040) it found only names used as types.
+- An index row holds a signature in every emit mode, so the new field shows in the index of 13 of the 32 comparison
+  runs. The coordinator accepted that one output difference: the comparison lists only those index files, and they are
+  byte equal once the field is taken out.
 - `RuntimeTypeNames()` (the table as a set) has a second user: the pure fn type copier and signature reader decide
   with it which names stay bare. It stays.
 - Output order of the header does not depend on the scan: lines follow the table, names follow the table. So a
@@ -188,8 +193,8 @@ or kind switch changes; the type copier and signature reader already decide each
 
 ### Stages (commits; each green, output unchanged)
 
-1. **Spec check.** Re-check every fact in Context on merged main after 5c2: the 21 writing sites, 5c2's reference kind
-   and record, the cache record, the artifact format. Fold differences into this todo.
+1. **Spec check.** Every fact in Context on merged main after 5c2: the writing sites, 5c2's reference kind
+   and record, the cache record, the artifact format. Done, folded in above.
 2. **Names as values, record on the entry, header from the record, scan kept as a check.** The table becomes typed
    values; the entry gains its field; the renderer adds its own names; the header reads the union of record and
    scan, and a test-only hook fails when the scan finds a name the record lacks in a type position (so every
@@ -223,6 +228,9 @@ or kind switch changes; the type copier and signature reader already decide each
 - **Artifact round trip** (Go): an index row written for a typed pure fn naming `RTValidationError` reads back
   with its names, and the consumer module imports it; a row without the field takes its typed body from the package's
   shipped sources, else ships untyped (C17).
+- **Contract tests** (Go, permanent, this is the last phase B part): no non-test file under `cachegen` or `compiler`
+  imports `regexp`, save the pure function id hash and the npm package name check; and only the listed places turn a
+  code tree into text, so no code can print a tree and read it back.
 - **Transitional proof** (Go, deleted before merge, the umbrella's pattern for 5c2): keep the old scan in a test
   only, run it over every typed module the resolver fixtures render, assert the record equals the scan's set except
   names the scan found outside type positions; list those in the PR.
@@ -249,8 +257,6 @@ names to its key pool so the loose case is reached.
 - The text searches in `typedtext.go` (`namesNothing`, `isBareArrowParameter`): 5d (which holds the former 5g).
 - Signature templates and `tsAnn` spans as typed nodes: parts 6 and 7a to 7k. When a typed node names a run-types
   type, it is the reference this part adds; the record stays the one collection path.
-- The umbrella's contract test against `regexp` in `typefunctions`, `compiler/entrymodules` and `compiler/resolver`:
-  the phase B part that lands last.
 - The ambient `declare const` lines: they come from the pure fn's AST (`TypeofOnlyNames`), not from a scan of
   generated text, and stay.
 
