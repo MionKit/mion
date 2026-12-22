@@ -100,17 +100,17 @@ func TestObjectCopy_WritesItsOwnType(t *testing.T) {
 	object := &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral}
 	for _, row := range []struct {
 		tag       string
+		emitter   Emitter
 		of        *reflection.RunType
 		typed     bool
 		copyStart string
 	}{
-		{"pjs", object, true, "const _r: W_o1={a:1};"},
-		{"pjs", nil, true, "const _r: any={a:1};"},
-		{"pjs", nil, false, "const _r={a:1};"},
-		{"cj", object, true, "const _r: C_o1={a:1};"},
-		{"cj", nil, true, "const _r: any={a:1};"},
+		{"pjs", PrepareForJsonCloneEmitter{}, object, true, "const _r: W_o1={a:1};"},
+		{"pjs", PrepareForJsonCloneEmitter{}, nil, true, "const _r: any={a:1};"},
+		{"pjs", PrepareForJsonCloneEmitter{}, nil, false, "const _r={a:1};"},
+		{"cj", CompactForJsonEmitter{}, object, true, "const _r: C_o1={a:1};"},
 	} {
-		walker := NewWalker(object, row.tag+"_o1", PrepareForJsonCloneEmitter{})
+		walker := NewWalker(object, row.tag+"_o1", row.emitter)
 		walker.FamilyTag, walker.Typed = row.tag, row.typed
 		copied := buildSafeObjectCloneCode(row.of, props, walker.getEmitContext(codenode.Argument("v")))
 		if got := TsText(copied.Node.Src()); !strings.HasPrefix(got, row.copyStart) {
