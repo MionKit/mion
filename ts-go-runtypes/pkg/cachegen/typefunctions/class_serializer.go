@@ -61,11 +61,6 @@ func ClassRef(typeID string) string {
 	return "C_" + typeID
 }
 
-// ClassDataRef names a registered class's data type: its declared properties, as decode restores them.
-func ClassDataRef(typeID string) string {
-	return constants.ClassDataRefPrefix + typeID
-}
-
 // ClassHandlerRef names a registered class's typed handler: `.ser(v)` and `.des(data)`.
 func ClassHandlerRef(typeID string) string {
 	return constants.ClassHandlerRefPrefix + typeID

@@ -111,13 +111,13 @@ func TestTypeModuleNames_ImportsAreTheNamesUsed(t *testing.T) {
 		for key, text := range resp.EntryModules {
 			dir, _, _ := strings.Cut(key, "/")
 			switch dir {
-			case constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir:
+			case constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir, constants.ClassHandlerModuleDir:
 				seen[dir]++
 				assertImportsAreTheNamesUsed(t, key, text)
 			}
 		}
 	}
-	for _, dir := range []string{constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir} {
+	for _, dir := range []string{constants.TypeModuleDir, constants.WireTypeModuleDir, constants.CompactTypeModuleDir, constants.ClassDataModuleDir, constants.ClassHandlerModuleDir} {
 		if seen[dir] == 0 {
 			t.Errorf("no %s/ module rendered", dir)
 		}

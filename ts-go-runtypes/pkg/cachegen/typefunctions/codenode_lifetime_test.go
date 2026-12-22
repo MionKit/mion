@@ -824,7 +824,7 @@ func TestSharedTypes_HoldNoNode(t *testing.T) {
 			t.Errorf("%s holds %d nodes", name, len(nodes))
 		}
 	}
-	for _, shared := range []*codenode.TSType{typeAny, typeUnknown, typeNever, typeUndefined, typeNull, typeString, typeNumber,
+	for _, shared := range []*codenode.TSType{typeAny, typeUnknown, typeNever, typeUndefined, typeVoid, typeNull, typeString, typeNumber,
 		typeBoolean, typeRTUtils, typePureFnId} {
 		check(typeText(shared), shared)
 	}
