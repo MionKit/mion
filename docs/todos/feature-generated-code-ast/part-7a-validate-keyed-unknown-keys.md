@@ -13,7 +13,7 @@ created: 2026-12-20
 `complex`: one PR in `cachegen/typefunctions` (plus the array format's call into the unique key helper in
 `typefunctions/formats`), applying part 6's per-family recipe to five of the umbrella's families at once: about 25
 TypeScript spans, two stored local types, the first body-level `any`s any family writes itself, and the first
-conversions of eleven shared typed helpers. No new abstraction (part 6 owns the surface). Merged from the umbrella's
+conversions of ten shared typed helpers. No new abstraction (part 6 owns the surface). Merged from the umbrella's
 7a, 7b, 7c, 7g and 7i under the owner's balance rule (O1: merge small, split big): alone, keyed JSON has two spans and
 validation errors none, so neither is worth its own review.
 
@@ -48,28 +48,24 @@ after:  a function construct whose parameter e0 is typed any by the emitter (sam
 
 ### What part 6 leaves (plan against it; stage 1 re-checks)
 
-- Every node has a kind; one render visitor renders three modes: marked (production, kept, the typed text inside
-  `tsMark`), js, ts. The tree check proves `JsText(marked) == js` and `TsText(marked) == ts` on every compiled tree.
-- Typed constructs: annotation (`: T`, `?: T`), cast (`e as T`, `(e as T)`, `e as unknown as T`), non-null (`e!`),
-  type arguments (`<A, B>`), function (parameters with type or none, optional flag, result, body). Built only on a
-  typed walker; on an untyped walker the constructor returns the plain child or no node.
-- The type model: module (`T_`, `W_`, `C_`, `D_`, handler), keyword, run-types name, index (`T_x[number]`), array,
-  union, tuple, parenthesis, function type, predicate, generic, index-signature object, template literal, and the
-  transitional raw kind holding a code node. One printer, one module walk feeding 5c2's import record.
-- Shared sites already typed by part 6: signatures, the inner function and ctx fn declarations, the
-  dependency lookup (`utl.getRT<…>(…)!`), the pure fn fetch. The stored local type map holds typed values; its code
-  node setter is a wrapper storing the raw kind for unmoved families.
-- The test-only "types on nodes" list: for a listed family the tree check fails on any mark in its js or ts render
-  and on any implicit `any` inside its nodes (`tsannotate.EmittedFunction` over the ts render of the node changes
-  nothing).
-- After 5c2, a span that names a type module is a span node (text pieces plus type name nodes between the marks);
-  spans with no name (`!`, `: any`) may still be plain marked text. Either way this part swaps it for a construct.
+- One printer visitor writes a tree three ways: marked (`Src()`, production), JS and TypeScript (`codenode.PrintAs`,
+  tests only). The tree check proves the last two equal the split halves of the first on every compiled tree.
+- Typed constructs (`codenode/typed.go`): `Annotation`, `Cast` with its form, `NonNull`, `Unread` (`_` before a name),
+  `TypeArguments`, `Function`; on a value `Accessor.As` and `Accessor.NonNull`. The gate is `w.ts()` (`tsonly.go`); a
+  construct given a nil type is its child, or no node.
+- The type model (`codenode/tstype.go`), one constructor per shape in this inventory. `CodeType` wraps a type still
+  written as a node.
+- Shared sites already typed: signatures, the inner function and hoisted functions, the factory header, the dependency
+  lookup, the pure fn fetch, `EmitContext.nonNull` (so the `!` that `depValExpr` adds is done). A local's type is set
+  with `setLocalType`; `setLocalVarType` wraps a node for unmoved families.
+- The test-only `typesOnNodes` list: for a listed family the tree check fails on any marked text and on anything
+  `tsannotate.EmittedFunction` would still add inside the inner function's body.
 
 ### The recipe (part 6's todo, section "The per-family recipe")
 
-Inventory, replace each span with a construct holding a type-model value, write the body-level `any`s `tsannotate`
-adds inside the family's nodes, convert a shared helper with its first family (string form stays a one-line wrapper
-that prints the marked text), drop the family's raw type text, add the family to the "types on nodes" list, prove.
+Follow it step by step; it has the swap table, the measured list of what the parser adds per family, and the split of
+the spans left. A helper that already returns a node or a value needs no wrapper: a typed construct prints the same
+marked text for a family not yet moved. "Wrapper" and "string form" below mean only a helper that returns a string.
 
 ### Inventory (main at 191f505, non-test call sites counted on the Go AST; re-count in stage 1)
 
@@ -94,7 +90,6 @@ unmoved, deleted by the part that removes the last caller, else 8b):
 
 | Helper | Spans | Also called by |
 | --- | --- | --- |
-| `depValExpr` (`!` on a dependency value) | 1 | validation errors |
 | `formatValExpr` (` as string`) | 1 | validation errors |
 | `castTS` (`(e as T_x…)`) | 2 | prepare clone, the wire tuple model's item read |
 | `asTypeOfCode` (`e as T_x`) | 1 | typed-wire walks |
@@ -108,7 +103,7 @@ unmoved, deleted by the part that removes the last caller, else 8b):
 
 Keyed JSON (mutate prepare and restore) has no span of its own: it reaches `untypedKindsGuard` (flat union restore)
 and `classRebuild` (the class serializer restore wrapper). Validation errors has none either: it reaches
-`depValExpr`, `formatValExpr`, `castTS`.
+`formatValExpr`, `castTS`.
 
 Body-level `any`s `tsannotate` adds today inside these families' bodies (measured 2026-12-20 with a deleted scratch
 test: a walker per family and per root over the nested-containers fixture, a split index-signature object and a
@@ -117,11 +112,10 @@ test: a walker per family and per root over the nested-containers fixture, a spl
 
 - unknown keys (each of the three rows): `?: any` on the `.map(function(e0…)` closure parameter (8 per row on that
   fixture), `: any` on the `const _r` accumulator of a loose body (4 per row);
-- validate and validation errors (all rows), keyed JSON: none in the body. Their insertions are all at function
-  level (the factory's `_utl`, the inner function's `_v`): part 8a's.
-
-The fixture is small; stage 1 re-measures on the comparison tool's corpus shapes the same way, filtered to the
-family's nodes.
+- keyed JSON: `: any[]` on the prepare's `const ml0 = []`.
+- validate and validation errors: the fixture showed none, the comparison corpus does (part 6 measured it): `?: any` on
+  the parameter of an arrow called in place (`((dtp) => …)(v)`), `: any` on the unset locals of a longer `let`, and `_`
+  on a loop variable nothing reads (`for (const item0 of …)`).
 
 ### Decisions that bind this part
 
@@ -175,7 +169,7 @@ page describes the generated code form, no scriptc workaround changes (each stil
 
 - The eleven registry rows above and the unique key helper write no TypeScript text: every span is a construct with
   a type-model value; the types come from the same places as today (`TypeRef` spellings, the wire model).
-- Typed forms of `depValExpr`, `formatValExpr`, `castTS`, `asTypeOfCode`, `typedTargetAnn`, `untypedKindsGuard`,
+- Typed forms of `formatValExpr`, `castTS`, `asTypeOfCode`, `typedTargetAnn`, `untypedKindsGuard`,
   `indexKey`, `indexRead`, `classRebuild`, `cloneTypeAnn`, `buildSafeObjectCloneCode`; each string form a one-line
   wrapper for later families (or gone if this part removed its last caller: `setTypeLocal`'s raw use, and any helper
   whose remaining callers are all in this part).

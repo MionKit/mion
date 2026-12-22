@@ -21,8 +21,7 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phase B (5a1 to 5f) and part 6 are planned in a second docs PR; parts 7a to 7k and 8 are not planned yet
-(they follow part 6's recipe). From 2026-12-20 the owner is away and the coordinator
+folder); phase B (5a1 to 5f) and part 6 are done; parts 7a to 7f and 8 are planned and follow part 6's recipe. From 2026-12-20 the owner is away and the coordinator
 supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
 Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
 for phase B.
@@ -341,8 +340,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 ```
 
 - **Signatures** (`(v: T_x) => W_x`, the inner function's parameters and result, the `utl.getRT<...>` lookup type):
-  `tsSignature` rows (`tsmark.go`) hold each type as its text plus the slot of its type name, filled from the root's
-  names (`typeRefs`). With nodes, a function node holds each parameter's type and its result type as fields.
+  since part 6 `tsSignature` rows (`tsmark.go`) name each type (`rowType`), `typeRefs.typeOf` builds it for a root, and a
+  function node holds each parameter's type and its result type as fields.
 - **Types inside bodies** (`e0: T_x`, `as T_x`, `!`, `: T_x[number][]`): about 130 `tsAnn` calls in about 20 files
   write TypeScript-only text wrapped in `tsMark` (`tsmark.go:17`). `factory.slots` (`printclosure.go`) strips the marks
   for the JS `code` string and keeps their content for `createRTFn`. With nodes, the type is a node field the JS
@@ -476,10 +475,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5b2: a hoisted function gets the loop variables its paths read only at the end of `Compile`, added to a list already
   built (`PassPathLocals`, `Node.insert`); why: with every counter named first, the function knows them when it is hoisted.
 - 5b2: such a parameter is optional, `const ctxFn0 = function(v,i0?: number)`; why: every call passes it.
-- 5b2: such a parameter is `any` when its loop starts past 0, `for (let i0 = 2; …` (`addedParamAnn`); why: a counter is
+- 5b2: such a parameter is `any` when its loop starts past 0, `for (let i0 = 2; …` (`addedParamType`); why: a counter is
   always a `number`.
-- 5b2: such a parameter carries its TypeScript mark in untyped output too (`addedParamAnn`); why: the final cut drops it
-  there, so less text to build.
 - 5b2: every throw spells its whole path, `utl.invalid('string','$.a.b.name',…)`; why: throws of one object repeat the
   parent's path, a shared start is less code per type.
 - 5a2: validate of a Map writes `const rk0 = true;` then `if (!(rk0)) return false;` for a key or value that takes
@@ -509,8 +506,6 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   `function(obj0: Exclude<W_x, string | number | boolean | null>)`; why: name the narrowed type once, less text per function.
 - 5c2: a mutate family's lookup is typed `(v: any, ...rest: any[]) => T_x` though every call passes one value
   (`lookupSignature`); why: drop the rest.
-- 5e: `: RTUtils`, ` as PureFnId` and each run-types type in a signature are a small node of their own between two marks
-  (`utlParamType`, `pureFnId`, the slots of `rowType`); why: a parameter's type as a field needs no marks and no node.
 - 5e: every pure fn id is cast where it is written, `utl.getPureFn<…>('x' as PureFnId)`; why: the lookup is already typed by
   the fn, so an overload taking a plain string drops the cast and its import.
 - 5e: a typed factory says twice what it takes, `const __rt_x: FnTypeEntry={…,createRTFn:function g_x(utl: RTUtils)…`; why:
@@ -523,6 +518,16 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   comparison corpus; why: an index that says once which compiler wrote it could leave the empty ones out.
 - 5e: the pure fn typed text, the module renderer and the class handler module record names in a list beside their text
   (`codenode.NameList`); why: with those texts as nodes the tree is the only record.
+- 6: a tuple with batch nulls spells the root's name once per slot, `[null | T_x[0], T_x[1], (T_x[2])?]`
+  (`placeholderRefs`); why: one named type per tuple is less text per function that takes it.
+- 6: `null` comes first in one type and last in another, `null | T_x[0]` and `string | null`; why: one order, so equal
+  types are equal text.
+- 6: types are written with spaces, `(v: any, ...rest: any[]) => T_x`, where code has none; why: only a compiler reads
+  them, a byte per comma, arrow and union arm.
+- 6: the `any`s the parser adds inside bodies, `const r0: any = {}`, `((dtp?: any) => …)(v)`; why: the emitter knows the
+  type of each, and a precise one keeps scriptc on its fast path.
+- 6: a cast or a `!` never says how its code ends (`newTyped`), since a marked print ends in a mark; why: with the marks
+  gone it can answer with its child's end, and a parent stops adding a `;` it does not need.
 
 ## Parts
 
@@ -615,9 +620,11 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 
 6. A typed node surface and the two-mode render, with the visitor coverage test the repo requires
    ([ts-go-runtypes/AGENTS.md](../../../ts-go-runtypes/AGENTS.md)); the signature templates move whole here (C23).
-   After all of phase B. `complex`. open: `part-6-typed-node-surface.md`
-7. Families move their `tsAnn` spans to node types, typed output and plain JS byte-identical. 5 PRs, built one at a
-   time in this order (7h may run beside 7d1, 7d2 or 7f); each `complex`:
+   After all of phase B. `complex`. done,
+   [part-6](../../done/feature-generated-code-ast/part-6-typed-node-surface.md)
+7. Families move their `tsAnn` spans to node types, typed output and plain JS byte-identical, by
+   [part 6's recipe](../../done/feature-generated-code-ast/part-6-typed-node-surface.md#the-per-family-recipe).
+   5 PRs, built one at a time in this order (7h may run beside 7d1, 7d2 or 7f); each `complex`:
    - 7a. validate, validation errors, unique key, JSON keyed, unknown keys. open: `part-7a-validate-keyed-unknown-keys.md`
    - 7h. format transform, class handler module and serializer card, JSON composite. open:
      `part-7h-format-class-composite.md`

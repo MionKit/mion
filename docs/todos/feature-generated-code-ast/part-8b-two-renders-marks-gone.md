@@ -44,8 +44,7 @@ nothing scans emitted text.
   `factory.slots` takes the printed body and declaration.
 - 8a: no parser in `factory.slots`; every typed header explicit.
 - Parts 7a to 7f: every family and the composites on the "types on nodes" list (no mark in their js or ts renders).
-- Readers of marked text after 5a2 (non-test): `factory.slots` (three). `addedParamAnn` writes a mark whatever the emit
-  mode. Stage 1 confirms only `factory.slots` is left.
+- Readers of marked text after 5a2 (non-test): `factory.slots` (three). Stage 1 confirms only `factory.slots` is left.
 - Comments that explain the marks (the walker's `Typed` field, `ClosureTypes`, `quoteJS`'s C0 escape reason) need
   restating.
 

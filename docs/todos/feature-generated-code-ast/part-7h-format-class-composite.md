@@ -10,9 +10,9 @@ created: 2026-12-20
 
 ## Size
 
-`complex`: one PR in `cachegen/typefunctions`, about 32 typed sites in three places that share little code, two of
-them outside the walker (the `h/` class handler module and the JSON composite), plus possibly two type kinds the
-type model lacks (see Blockers). Merged from the umbrella's 7h (format transform), 7j (class handler and serializer)
+`complex`: one PR in `cachegen/typefunctions`, about 25 typed sites in three places that share little code, two of
+them outside the walker (the `h/` class handler module and the JSON composite).
+Merged from the umbrella's 7h (format transform), 7j (class handler and serializer)
 and 7k (JSON composite) under the owner's balance rule (O1): format transform alone is six spans and
 `classSerializerReg` none, too small for their own review; the same three were merged in phase A (part 3g).
 
@@ -46,7 +46,8 @@ by a parser at the end. Here it is in three places:
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list, as described in part 6's todo
 (sections Design and "The per-family recipe"); 7a's typed helpers. After 5c1 the composite's hoisted lines are
 declaration nodes and its factory is a node tree; after 5c2 the composite's type names are type name nodes recorded
-for imports. Part 6 kept the pure fn fetch's string form as a one-line wrapper only for the composite.
+for imports. Part 6 typed the composite's inner function headers, its lookup line and its circular guard fetch, all
+through the shared builders.
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
 
@@ -74,17 +75,11 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   arrow `(data: D_X): T_X => {…}`, `let instance: T_X`, and the handler methods `ser(v: T_X): W_X`,
   `des(data: D_X): T_X`.
 
-**JSON composite** (`json_composite.go`, the composite body builder): 7 spans (`tsAnnIf`, or `tsSpanIf` when one spells a type
-name):
+**JSON composite** (`json_composite.go`, the composite body builder): 4 spans; its lookup lines, inner function headers
+and circular guard fetch are typed nodes since part 6:
 
-- the lookup line `utl.getRT<lookup>('<key>')!.fn` (type arguments, non-null);
 - the decoder's wire local `let w: W_x` and `JSON.parse(s) as W_x`;
-- the stringify cast `(JSON.stringify as (x: unknown) => string)` under the cast-stringify capability;
-- the circular guard fetch's `!` (after the pure fn fetch, whose string form part 6 kept for the composite);
-- the inner function headers: `(v: <param>): <result>`, `(s: string): <decodeResult>`, written once;
-- the lookup's function type: the child's signature row (`lookupSignature`), its result set to `never` or
-  `undefined` when the root throws or is void (5c2); a loose untyped encoder gets
-  `(v: any, ...rest: any[]) => unknown`.
+- the stringify cast `(JSON.stringify as (x: unknown) => string)` under the cast-stringify capability (two spans).
 
 ### Decisions that bind this part
 
@@ -98,16 +93,14 @@ header are this part's, as part 6's todo assigns). Output byte for byte the same
   printed by the type printer, and the names it uses (`T_`, `W_`, `D_`, `FnTypeEntry`) come from the model's module
   and run-types name kinds. No marks to remove. Rejected: building the module as code nodes (phase A kept module
   layout and type modules as they are; no output or check gains from it).
-- **Two type shapes the model may lack.** The `h/` module needs a constructor type (`abstract new (...args: never[])
-  => T`, `new () => T`) and an object type with named, optionally optional members (`{serialize?: F; deserialize:
-  F}`). Part 6's inventory was the marked spans, which use neither. Solution: stage 1 checks part 6's kinds; a
-  missing one is added here with its printer row, module walk row and coverage row (the visitor rule), named in the
-  PR. Open for the owner (see the planning report): whether part 6 should add them instead.
-- **The pure fn fetch wrapper.** Part 6 kept its string form only for the composite. Solution: the composite calls the
-  typed form; the wrapper has no caller left and goes here (C16).
-- **The composite builds its own factory.** Its inner function header is a function construct (parameter `v` or `s`
-  with its type, result type), its lookup lines are type-argument and non-null constructs. Its factory-level `utl`
-  type and `_utl` are part 8a's, like every factory.
+- **The two `h/` type shapes** are in part 6's model: `codenode.ConstructorType` (`new () => T`),
+  `codenode.AbstractConstructorType` (`abstract new (...args: never[]) => T`) and `codenode.ObjectType` with named,
+  optional members (C32).
+- **`typesOnNodes` lists walker families, and a composite has no walker.** Solution: the composite tree test
+  (`json_composite_tree_test.go`) runs `checkNoMarkedText` over each composite's tree. Its `_utl` is part 8a's, like
+  every factory's.
+- **The `h/` module needs a type as text.** Solution: `codenode.PrintAs(codenode.Annotation(of, false), codenode.TS)`
+  gives `: T` and the names it wrote, which feed the module's `NameList`; count the call in `TestPrintSites`.
 
 None other found. Checked: the composite tree is covered by the tree check through its own table (part 3g); the
 `h/` module's import record is the resolver's, unchanged (re-check: 5c2 records the names the module prints, and the
@@ -118,21 +111,18 @@ type printer reports the same names).
 ### End state
 
 - Format transform's string arm and indexed element are constructs; the row is on the "types on nodes" list.
-- `classSerializerReg` and `jsonSchema` rows are on the list (no span to move).
+- The `classSerializerReg` row is on the list, with a test that builds one typed (none did in part 6).
 - The `h/` module's types are model values printed by the type printer; no type text is concatenated by hand there.
-- The composite's spans are constructs, its inner function header a function construct, its lookup types function
-  type values; composites are on the list (the tree check's composite table).
-- The pure fn fetch string wrapper is gone.
+- The composite's spans are constructs, and its tree test checks that no marked text is left.
 
 ### Stages
 
-1. **Spec check.** Re-count the inventory, re-measure body-level `any`s for format transform and composites, check
-   the type model for the two `h/` shapes; fold differences in.
+1. **Spec check.** Re-count the inventory, re-measure body-level `any`s for format transform and composites.
+   Fold differences in.
 2. **Format transform.** Constructs; listed.
-3. **`csr` and `jsonSchema`.** Listed.
-4. **`h/` module.** Missing type kinds if any (with coverage rows); every type from the model.
-5. **JSON composite.** Constructs, typed lookup result replacement, function header; pure fn fetch wrapper deleted;
-   composites listed.
+3. **`csr`.** Listed (`jsonSchema` is since part 6).
+4. **`h/` module.** Every type from the model.
+5. **JSON composite.** Constructs; the tree test checks them.
 6. **Proof.** Seen failing once (a span put back); the comparison tool full run after the final rebase.
 
 ## Tests
@@ -143,7 +133,6 @@ type printer reports the same names).
 - New: the composite's throwing root and void root lookups (`=> never`, `=> undefined`) and the loose encoder lookup
   come from the typed value (one row each); the `h/` module renders the same text for each registration shape
   (serialize and deserialize, deserialize only, neither, optional serialize, a rebuild problem).
-- New type kinds, if added: coverage rows seen failing with the row removed.
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
 - The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
 - The scriptc suites (full run and `--fixed-tuples`) pass with no skip count or pin raised: the `h/` module and the
@@ -173,7 +162,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 - Format transform, `csr`, `jsonSchema` and the composites are on the "types on nodes" list; the check was seen
   failing once.
-- The `h/` module spells no type by hand; the composite cuts no type text; the pure fn fetch wrapper is gone.
+- The `h/` module spells no type by hand; the composite cuts no type text.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
   cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.
 - The umbrella's part 7 line is updated on merge, this todo moves to `docs/done/feature-generated-code-ast/` with

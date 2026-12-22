@@ -53,9 +53,9 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
   override redirect and the JSON composite (the always-throw entry has no factory: its `createRTFn` slot is
   `undefined`). One print point per factory calls `factory.slots`, which runs `tsannotate.EmittedFunction(TsText(decl))` in
   emitMode `ts`.
-- Part 6: the function construct (parameters with type or none, optional flag, result), typed signatures (the
-  `ClosureTypes` readers return typed values, printed into marked text by one-line wrappers "deleted by 7k and 8"), the
-  inner function and ctx fn declarations as function constructs. Part 6 left their explicit `?: any` / `_` and the
+- Part 6: the function construct (parameters with type or none, optional flag, result), typed signatures, and as
+  function constructs the inner function, the hoisted functions and the factory header (`ClosureTypes` holds types, the
+  return cast is a cast construct). `Param.Unread` writes the `_`; an unread factory `utl` only needs that flag. Part 6 left their explicit `?: any` / `_` and the
   factory's `_utl` to this part.
 - Parts 7a to 7f: every body-level `any` written by its family; every family and the composites listed. 7h typed the
   composite's inner function header; its factory (`utl`) is this part's.
@@ -101,8 +101,8 @@ always-throw entry has no factory types.
 
 ### End state
 
-- The factory builder types its `utl` parameter (`RTUtils`, or `_utl` when the tree holds no read), its result and
-  the loose return cast from part 6's typed values; the `ClosureTypes` text wrappers are gone.
+- The factory builder marks its `utl` parameter unread (`_utl`) when the tree holds no read; its types, its result and
+  the loose return cast are typed nodes since part 6.
 - The override redirect and the typed delegate build their arrows, locals, casts and lookups from constructs.
 - The inner function and ctx fn constructs write `any` on untyped parameters and `_` on unread ones, renaming a
   predicate's parameter with it.
@@ -111,13 +111,13 @@ always-throw entry has no factory types.
 
 ### Stages
 
-1. **Spec check.** Re-check 5c1's factory builder, part 6's function construct and `ClosureTypes` wrappers, the
+1. **Spec check.** Re-check 5c1's factory builder, part 6's function construct, the
    `utl.` spellings, and re-measure the parser's remaining insertions per family (expect function level only; a body
    insertion left is a missed 7x item and is fixed here, named in the PR). Fold differences in.
 2. **The `utl` read record.** One helper; every builder moves to it; a test that every factory's record agrees with
    the parser's `_utl` decision over the package fixtures.
 3. **Function headers.** Untyped parameters write `any`; unread ones `_`; predicate rename.
-4. **Factory types, redirect, delegate.** Constructs; text wrappers gone.
+4. **Factory types, redirect, delegate.** Constructs.
 5. **Parser gone.** Tree check asserts the parser changes nothing on every factory; then `factory.slots` drops the call and
    the emitted mode is deleted.
 6. **Proof.** The comparison tool full run after the final rebase.
