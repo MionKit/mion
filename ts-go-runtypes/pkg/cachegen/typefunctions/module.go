@@ -930,7 +930,7 @@ func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunT
 func cachedTypeNames(names []codenode.TypeName, nodeRefs []diskcache.NodeRef) ([]diskcache.TypeNameRef, bool) {
 	refs := make([]diskcache.TypeNameRef, 0, len(names))
 	for _, name := range names {
-		refs = append(refs, diskcache.TypeNameRef{Prefix: name.Module.Prefix(), Hash: name.ID})
+		refs = append(refs, diskcache.TypeNameRef{Prefix: name.Module.Prefix(), ID: name.ID})
 	}
 	_, ok := liveTypeNames(refs, nodeRefs)
 	return refs, ok
@@ -950,7 +950,7 @@ func liveTypeNames(refs []diskcache.TypeNameRef, nodeRefs []diskcache.NodeRef) (
 	names := make([]codenode.TypeName, 0, len(refs))
 	for _, ref := range refs {
 		if ref.Prefix == codenode.RunTypesType.Prefix() {
-			name, ok := entrymodules.RuntimeTypeName(ref.Hash)
+			name, ok := entrymodules.RuntimeTypeName(ref.ID)
 			if !ok {
 				return nil, false
 			}
@@ -958,10 +958,10 @@ func liveTypeNames(refs []diskcache.TypeNameRef, nodeRefs []diskcache.NodeRef) (
 			continue
 		}
 		module, ok := codenode.ModuleOf(ref.Prefix)
-		if !ok || module == codenode.ClassData || module == codenode.ClassHandler || !live[ref.Hash] {
+		if !ok || module == codenode.ClassData || module == codenode.ClassHandler || !live[ref.ID] {
 			return nil, false
 		}
-		names = append(names, codenode.TypeName{Module: module, ID: ref.Hash})
+		names = append(names, codenode.TypeName{Module: module, ID: ref.ID})
 	}
 	return names, true
 }

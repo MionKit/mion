@@ -99,7 +99,7 @@ describe('typed-emit lane rules', () => {
     expect(typeModuleViolation('t/a', 'export type T_a = string;\nexport const leaked = 1;\n')).toMatch(/runtime code/);
   });
 
-  it('TE3 passes typed code and fires on an implicit any', () => {
+  it('TE3 passes typed code and fires on an implicit any and an unused type import', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-unit-'));
     try {
       fs.mkdirSync(path.join(dir, 'seed-1'));
@@ -107,6 +107,12 @@ describe('typed-emit lane rules', () => {
       expect(strictestTypeCheck(dir, ['seed-*/**/*.ts'])).toBe('');
       fs.writeFileSync(path.join(dir, 'seed-1', 'bad.ts'), 'export function bad(v) {\n  return v;\n}\n');
       expect(strictestTypeCheck(dir, ['seed-*/**/*.ts'])).toMatch(/seed-1\/bad\.ts.*error TS7006/);
+      fs.writeFileSync(path.join(dir, 'seed-1', 'types.ts'), 'export type RTUtils = {id: string};\n');
+      fs.writeFileSync(
+        path.join(dir, 'seed-1', 'unused.ts'),
+        "import type {RTUtils} from './types.ts';\nexport const key = 'RTUtils';\n"
+      );
+      expect(strictestTypeCheck(dir, ['seed-*/**/*.ts'])).toMatch(/seed-1\/unused\.ts.*error TS6(133|196)/);
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});
     }

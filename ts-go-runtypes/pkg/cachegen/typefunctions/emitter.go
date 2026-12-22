@@ -381,15 +381,12 @@ func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 
 // pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.
 func pureFnFetch(typed bool, id string) *codenode.Node {
-	return pureFnId("utl.getPureFn"+tsAnnIf(typed, "<"+entrymodules.PureFnBinding(id)+">")+"(", typed, id, ")"+tsAnnIf(typed, "!"))
+	return codenode.Code("utl.getPureFn"+tsAnnIf(typed, "<"+entrymodules.PureFnBinding(id)+">")+"(", pureFnId(typed, id), ")"+tsAnnIf(typed, "!"))
 }
 
-// pureFnId writes id between before and after, cast to the type a pure fn lookup takes.
-func pureFnId(before string, typed bool, id, after string) *codenode.Node {
-	if !typed {
-		return textNode(before + quoteJS(id) + after)
-	}
-	return codenode.Wrap(before+quoteJS(id)+tsMark+" as ", codenode.Named(codenode.PureFnId), tsMark+after)
+// pureFnId is id cast to the type a pure fn lookup takes.
+func pureFnId(typed bool, id string) *codenode.Node {
+	return codenode.Code(quoteJS(id), tsSpanIf(typed, " as ", codenode.Named(codenode.PureFnId)))
 }
 
 // DiagSlot identifies a RT-throw / silent-skip site by its semantic shape rather than its per-family code,

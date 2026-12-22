@@ -90,12 +90,12 @@ type NodeRef struct {
 	TypeName string `json:"name,omitempty"`
 }
 
-// TypeNameRef is one type name the typed text spells: a type module's `T_<hash>`, its Hash one of the entry's NodeRefs,
+// TypeNameRef is one type name the typed text spells: a type module's `T_<hash>`, its ID one of the entry's NodeRefs,
 // or a run-types type.
 type TypeNameRef struct {
-	// Prefix is constants.TypeRefPrefix or a sibling of it; empty for a run-types type, whose Hash is its whole name.
+	// Prefix is constants.TypeRefPrefix or a sibling of it; empty for a run-types type, whose ID is its whole name.
 	Prefix string `json:"prefix"`
-	Hash   string `json:"hash"`
+	ID     string `json:"id"`
 }
 
 // CrossFamilyRef is a cached body's dep with a FOREIGN family prefix, such as `val_<memberHash>` in a `pj` union.

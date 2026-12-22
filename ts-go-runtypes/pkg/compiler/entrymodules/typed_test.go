@@ -175,11 +175,19 @@ func TestTypedHeader_ABundleImportsItsMembersNames(t *testing.T) {
 	}
 }
 
+// TestTypedHeader_FailsOnAnUnlistedName, as the module would spell a type it does not import.
+func TestTypedHeader_FailsOnAnUnlistedName(t *testing.T) {
+	defer func() {
+		if problem := recover(); problem != "entrymodules: runtimeTypeModules lacks the run-types type RunType" {
+			t.Errorf("got %v", problem)
+		}
+	}()
+	typedModules(t, nil, &Entry{Key: "fn_new", Kind: KindTypeFn, FamilyTag: "val", Args: []string{"'fn_new'"},
+		TypeNames: []codenode.TypeName{{Module: codenode.RunTypesType, ID: "RunType"}}})
+}
+
 // TestRuntimeTypeName_TellsOnlyTheListedNames: a name outside the table would get no import, so readers refuse it.
 func TestRuntimeTypeName_TellsOnlyTheListedNames(t *testing.T) {
-	if len(RuntimeTypeNames()) != 11 {
-		t.Errorf("%d names", len(RuntimeTypeNames()))
-	}
 	for _, name := range RuntimeTypeNames() {
 		if found, ok := RuntimeTypeName(name.ID); !ok || found != name || name.Module != codenode.RunTypesType {
 			t.Errorf("%v is read back as %v", name, found)

@@ -23,7 +23,7 @@ const TSCONFIG = `{
 }
 `;
 
-const MODELS_TS = `export interface Address {street: string; zip: number; tags?: string[]}
+const MODELS_TS = `export interface Address {street: string; zip: number; tags?: string[]; RTUtils?: string}
 export interface Loud {text: string}
 export class Account {
   id: number;

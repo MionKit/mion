@@ -26,19 +26,12 @@ export interface Node { name: string; when: Date; mail: Email; tags: Set<string>
 // expectEveryModuleImportsItsNames: each module of a typed scan, whatever its kind, imports the run-types types it spells.
 func expectEveryModuleImportsItsNames(t *testing.T, use string) {
 	t.Helper()
-	modes := map[string]func(*resolver.Options){
-		"a module per entry": nil,
-		"bundled":            func(opts *resolver.Options) { opts.ModuleMode = constants.ModuleModeAllSingle },
-	}
-	for name, options := range modes {
-		t.Run(name, func(t *testing.T) {
+	for _, moduleMode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle} {
+		t.Run(moduleMode, func(t *testing.T) {
 			seen := map[string]bool{}
 			for _, target := range []constants.Target{constants.TargetJS, constants.TargetScriptc} {
 				resp := scanFilesWith(t, map[string]string{"entry.ts": everyFactory + use}, target, func(opts *resolver.Options) {
-					opts.EmitMode = constants.EmitTS
-					if options != nil {
-						options(opts)
-					}
+					opts.EmitMode, opts.ModuleMode = constants.EmitTS, moduleMode
 				})
 				for key, text := range resp.EntryModules {
 					names := parseModuleNames(text)
@@ -80,20 +73,20 @@ func expectNamesAsTextImportNothing(t *testing.T, use string) {
 	resp := scanFilesWith(t, map[string]string{"entry.ts": `import {createValidateFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';
 interface JsonSchemaDoc { MissingEntry: 'RTValidationError'; PureFnId: Date }
 ` + use}, constants.TargetJS, func(opts *resolver.Options) { opts.EmitMode = constants.EmitTS })
-	spelled := 0
+	spelled := map[string]bool{}
 	for key, text := range resp.EntryModules {
 		names := parseModuleNames(text)
 		for _, name := range []string{"JsonSchemaDoc", "MissingEntry", "RTValidationError", "PureFnId"} {
 			if strings.Contains(text, name) {
-				spelled++
+				spelled[name] = true
 			}
 			if names.imported[name] {
 				t.Errorf("%s imports %s, which only text spells:\n%s", key, name, text)
 			}
 		}
 	}
-	if spelled < 4 {
-		t.Errorf("only %d of the names were written", spelled)
+	if len(spelled) != 4 {
+		t.Errorf("only %v were written", spelled)
 	}
 }
 
