@@ -42,6 +42,7 @@ var accessorRows = []struct {
 	// The value put in is not spelled.
 	{StepReplaced, func() *Accessor { return Element("src0", nil).Replaced("a", Element("sw0", nil).At(1)) }, "src0", []string{"src0"}},
 	{StepView, func() *Accessor { return Element("el0", nil).View("(", " as any)") }, "(el0 as any)", []string{"el0"}},
+	{StepNonNull, func() *Accessor { return Element("el0", nil).Index(Counter("i0", 0)).NonNull("!") }, "el0[i0]!", []string{"el0", "i0"}},
 }
 
 func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
@@ -90,8 +91,27 @@ func TestAccessor_IsOneAllocationAndItsText(t *testing.T) {
 	if allocs := testing.AllocsPerRun(100, func() { kept = base.Index(counter) }); allocs != 2 {
 		t.Errorf("an accessor allocates %v times, want 2", allocs)
 	}
-	if kept.View("", "") != kept {
-		t.Error("a view with no text is a new accessor")
+	if kept.View("", "") != kept || kept.NonNull("") != kept {
+		t.Error("a view or an assertion with no text is a new accessor")
+	}
+}
+
+// TestNonNull_AssertsOnce: a value that already ends in `!` is given back.
+func TestNonNull_AssertsOnce(t *testing.T) {
+	asserted := Argument("v").Member("a", true).NonNull("!")
+	for _, already := range []*Accessor{asserted, asserted.Unwrapped(), asserted.Replaced("b", Argument("v")), asserted.Unwrapped().Replaced("b", Argument("v"))} {
+		if already.NonNull("!") != already {
+			t.Errorf("%q is asserted twice: %q", already.Text(), already.NonNull("!").Text())
+		}
+	}
+	for _, row := range accessorRows {
+		accessor := row.build()
+		if got := accessor.NonNull("!"); accessor.Step() != StepNonNull && got.Text() != row.text+"!" {
+			t.Errorf("%q asserted is %q", row.text, got.Text())
+		}
+	}
+	if member := asserted.Member("b", true).NonNull("!"); member.Text() != "v.a!.b!" {
+		t.Errorf("a member of an asserted value asserted is %q", member.Text())
 	}
 }
 
@@ -109,7 +129,7 @@ func TestSpells_ComparesTheAccessorNotAnyText(t *testing.T) {
 	v := Argument("v")
 	for _, pair := range [][2]*Accessor{
 		{v, Argument("u")}, {field, v.Member("b", true)}, {v.At(0), v.At(1)}, {v.FromEnd(1), v.FromEnd(2)},
-		{v.View("", "!"), v.View("(", ")")}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0", 0)), v.Index(Counter("i1", 0))},
+		{v.NonNull("!"), v.View("(", ")")}, {v.NonNull("!"), v}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0", 0)), v.Index(Counter("i1", 0))},
 	} {
 		if pair[0].Node().Spells(pair[1]) || pair[1].Node().Spells(pair[0]) {
 			t.Errorf("%q spells %q", pair[0].Text(), pair[1].Text())
@@ -128,7 +148,8 @@ func TestSpells_TellsValuesWithOnePrintApart(t *testing.T) {
 	}{
 		{"built twice", v.Member("a", true).Index(Counter("i0", 0)), Argument("v").Member("a", true).Index(counter), true},
 		{"a local taken from another value", Element("el0", v), Element("el0", nil), true},
-		{"a view built twice", v.View("", "!"), Argument("v").View("", "!"), true},
+		{"a view built twice", v.View("", " as T"), Argument("v").View("", " as T"), true},
+		{"an assertion built twice", v.NonNull("!"), Argument("v").NonNull("!"), true},
 		{"after an unwrap", item.Unwrapped(), item, false},
 		{"unwrapped once and twice", item.Unwrapped(), item.Unwrapped().Unwrapped(), false},
 		{"a member of the unwrapped value", item.Unwrapped().Member("a", true), item.Member("a", true), false},

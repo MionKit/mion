@@ -232,11 +232,7 @@ func indexKey(sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor)
 
 // indexRead reads a key the for-in walk yielded, so TS may assert it present.
 func indexRead(obj *codenode.Accessor, sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
-	read := obj.Index(indexKey(sig, ctx, key))
-	if ctx.walker == nil {
-		return read
-	}
-	return read.View("", ctx.walker.tsAnn("!"))
+	return ctx.nonNull(obj.Index(indexKey(sig, ctx, key)))
 }
 
 // rawKeyCopy copies a key no signature admits, for validation to refuse it; a data-only value never holds one.

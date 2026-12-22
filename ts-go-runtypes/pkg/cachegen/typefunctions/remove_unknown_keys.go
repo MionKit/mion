@@ -302,9 +302,9 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			}
 		}
 		childAccessor := accessor
-		if resolved.Optional && ctx.walker != nil {
+		if resolved.Optional {
 			// The write is guarded, but a hoisted child body reads the member where TS lost that narrowing.
-			childAccessor = accessor.View("", ctx.walker.tsAnn("!"))
+			childAccessor = ctx.nonNull(accessor)
 		}
 		code, ok := safeChildCode(resolved.Child, childAccessor, ctx)
 		if !ok {
@@ -498,9 +498,9 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		idx := tuple.Index(resolved, v).Src()
 		accessor := tuple.Item(resolved, v, ctx)
 		childAccessor := accessor
-		if resolved.Optional && ctx.walker != nil {
+		if resolved.Optional {
 			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
-			childAccessor = accessor.View("", ctx.walker.tsAnn("!"))
+			childAccessor = ctx.nonNull(accessor)
 		}
 		elem, ok := emitter.elementCode(resolved.Child, childAccessor, "tuple element "+idx, ctx)
 		if !ok {

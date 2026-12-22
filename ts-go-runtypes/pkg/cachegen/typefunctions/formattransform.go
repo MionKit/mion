@@ -223,7 +223,7 @@ func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID
 
 // loopElement is the loop's item, asserted non-null in typed output for noUncheckedIndexedAccess.
 func loopElement(v, index *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {
-	return v.Index(index).View("", ctx.walker.tsAnn("!"))
+	return ctx.nonNull(v.Index(index))
 }
 
 // Finalize's isNoop makes the renderer emit the short-form noop init line, whose JS-side identity fn is `(v) => v`.

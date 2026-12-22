@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -184,7 +183,7 @@ func safeMemberCode(childRef *reflection.RunType, accessor *codenode.Accessor, o
 	if !optional || ctx.walker == nil {
 		return safeChildCode(childRef, accessor, ctx)
 	}
-	narrowed := accessor.View("", ctx.walker.tsAnn("!"))
+	narrowed := ctx.nonNull(accessor)
 	code, ok := safeChildCode(childRef, narrowed, ctx)
 	if ok && isIdentityOf(ctx, code, narrowed) {
 		return identityExpr(accessor), true
@@ -904,9 +903,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 					if ctx.Profile().CastsTypeofOperand() {
 						typeofV = v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as object | null)"))
 					}
-					if !strings.HasSuffix(TsText(v.Text()), "!") {
-						discV = v.View("", ctx.walker.tsAnn("!"))
-					}
+					discV = ctx.nonNull(v)
 				}
 				guard := objectGuardOf(typeofV, v, allOf(exclusion, layout.memberDiscTest(discV, i)))
 				clauses = append(clauses, ifCode(guard, "return ", objLit, ";"))
@@ -951,9 +948,9 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 		}
 		accessor := vObj.Member(mp.Name, mp.IsSafeName)
 		valueAccessor := accessor
-		if member != nil && optional && ctx.walker != nil {
+		if member != nil && optional {
 			// A cast member read never narrows, so the guarded optional value needs a TS-only `!`.
-			valueAccessor = accessor.View("", ctx.walker.tsAnn("!"))
+			valueAccessor = ctx.nonNull(accessor)
 		}
 		propCode, ok := emitMergedPropPrepareSafe(mp, valueAccessor, discAccessor, ctx)
 		if !ok {
