@@ -98,8 +98,7 @@ const (
 
 // rareFacts sit behind one pointer, nil on most nodes.
 type rareFacts struct {
-	// guardOrHead is the condition of the `if (…) {…}` block a guarded node is, else all it prints before its closing
-	// `return true`.
+	// guardOrHead is a guarded node's condition, else all the node prints before its closing `return true`.
 	guardOrHead *Node
 	// declaration is the one a declaration node prints and a reference names.
 	declaration *Declaration
@@ -262,7 +261,7 @@ func (node *Node) firstPrint() string {
 
 func (node *Node) printsItself() bool { return node.rare != nil && node.rare.print != nil }
 
-// printTree walks twice, the first time for the length, so a whole tree is one allocation.
+// printTree measures first, so a whole tree is one allocation.
 func (node *Node) printTree() string {
 	if node.printsItself() {
 		return node.rare.print()
@@ -275,7 +274,6 @@ func (node *Node) printTree() string {
 	return out.text.String()
 }
 
-// Mode is which text a print writes.
 type Mode uint8
 
 const (
@@ -285,7 +283,7 @@ const (
 	TS
 )
 
-// PrintAs prints root in a mode, with the type names it wrote, keeping nothing; for the tree check only.
+// PrintAs keeps no print, and also gives the type names it wrote; for the tree check only.
 // Text a family marked itself stays marked.
 func PrintAs(root *Node, mode Mode) (string, []TypeName) {
 	var names NameList
@@ -463,7 +461,7 @@ func OwnText(node *Node) string {
 	return own.String()
 }
 
-// FunctionBody is what a function node prints between its braces, nil for another node; for the tree check only.
+// FunctionBody is nil for any other node; for the tree check only.
 func (node *Node) FunctionBody() (body *Node, returns bool) {
 	if node == nil || node.kind != KindFunction {
 		return nil, false
@@ -472,7 +470,7 @@ func (node *Node) FunctionBody() (body *Node, returns bool) {
 	return function.Body, function.Returns
 }
 
-// Reprint re-runs node's own print, each listed child replaying its kept print as a first print; for the tree check only.
+// Reprint re-runs node's own print, its children replaying their kept prints as first prints; for the tree check only.
 func Reprint(node *Node) string {
 	switch node.kind {
 	case KindText, KindReference, KindAccessor, KindTypeName:

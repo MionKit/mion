@@ -149,7 +149,7 @@ func (accessor *Accessor) View(before, after string) *Accessor {
 	return view
 }
 
-// As is the value cast to a type, TS only; no type is the accessor itself.
+// As is the value cast to a type, TS only.
 func (accessor *Accessor) As(of *TSType, form CastForm) *Accessor {
 	if of == nil {
 		return accessor
@@ -175,7 +175,7 @@ func (accessor *Accessor) castHoldsBase() bool {
 	return accessor.cast != nil && accessor.cast.kind == KindCast
 }
 
-// NonNull asserts the value once, TS only; untyped output takes the accessor itself.
+// NonNull asserts the value once, TS only.
 func (accessor *Accessor) NonNull(typed bool) *Accessor {
 	if !typed || accessor.printed().step == StepNonNull {
 		return accessor
@@ -183,7 +183,6 @@ func (accessor *Accessor) NonNull(typed bool) *Accessor {
 	return newAccessor(accessor.node.text+Mark+"!"+Mark, StepNonNull, accessor)
 }
 
-// spelled is the accessor's text in a mode.
 func (accessor *Accessor) spelled(mode Mode) string {
 	if mode == Marked {
 		return accessor.node.text
@@ -193,7 +192,7 @@ func (accessor *Accessor) spelled(mode Mode) string {
 	return out.text.String()
 }
 
-// stepVisitor writes an accessor from its steps, since its kept text is the marked one.
+// stepVisitor goes by the steps: the kept text is the marked one.
 func (out *printer) stepVisitor(at *Accessor) {
 	switch at.step {
 	case StepArgument, StepCounter, StepKey, StepElement:

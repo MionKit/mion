@@ -64,8 +64,8 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// placeholderRefs types a fixedTuples root tuple's encoder input and wires with `null |` on each BatchNull slot
-// (wireTupleSlot), so a typed encoder takes the batch placeholder as is. Plain refs for any other root.
+// placeholderRefs adds `null |` to each BatchNull slot (wireTupleSlot) in a fixedTuples root tuple's encoder types,
+// so a typed encoder takes the batch placeholder as is.
 func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	refs := refsOf(rt.ID)
 	root := ctx.ResolveRef(rt)

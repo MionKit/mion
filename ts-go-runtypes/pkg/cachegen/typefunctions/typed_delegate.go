@@ -29,7 +29,7 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 	return typedWireOptions(options), true
 }
 
-// renderTypedDelegate does the one checked `v as W_<id>` / `C_<id>`, so the typed sibling's body stays on scriptc's static tier.
+// renderTypedDelegate does the one checked `v as W_<id>` / `C_<id>`, so the typed sibling stays on scriptc's static tier.
 func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, typedKey string) entryRender {
 	walker := &Walker{Typed: opts.EmitMode.EmitsTypes()}
 	wire, value := walker.named(familyWireName(settings.Tag, runType.ID)), walker.valueRef(runType.ID)

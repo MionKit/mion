@@ -857,7 +857,6 @@ func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
 	return kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindBigInt || kind == reflection.KindBoolean
 }
 
-// innerParams is the inner declaration's parameter list.
 func (w *Walker) innerParams() []codenode.Param {
 	args := w.Emitter.Args()
 	params := make([]codenode.Param, len(args))
@@ -889,7 +888,6 @@ func (w *Walker) registrySerializedClass(node *reflection.RunType) bool {
 	return ok
 }
 
-// innerResultType is what the inner declaration returns.
 func (w *Walker) innerResultType() *codenode.TSType {
 	if w.RootType == nil || !w.Typed {
 		return nil
@@ -919,7 +917,6 @@ func (w *Walker) returnsRegisteredClass() bool {
 	return ok && sig.loose && typedSig.innerResult() == rowValue
 }
 
-// ClosureTypes is the factory's typed parameter and return annotations, empty unless typed.
 func (w *Walker) ClosureTypes() ClosureTypes {
 	if w.RootType == nil || !w.Typed {
 		return ClosureTypes{}
@@ -1020,7 +1017,7 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 	return callNode
 }
 
-// typeCtxFn types a hoisted function by the root's signature; a loose body's takes untyped parameters and returns `any`.
+// typeCtxFn types a hoisted function by the root's signature.
 func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 	function.Result = typeAny
 	if w.RootType == nil || w.useLooseInner() {
@@ -1037,7 +1034,6 @@ func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 	function.Result = refs.typeOf(sig.ctxFnResult)
 }
 
-// typeCtxFnParam gives the emitter argument's type, else the one recorded for the local, else its kind's.
 func (w *Walker) typeCtxFnParam(param *codenode.Param, sig tsSignature, refs typeRefs) {
 	name := param.Local.Text()
 	for i, arg := range w.Emitter.Args() {
@@ -1056,7 +1052,7 @@ func (w *Walker) typeCtxFnParam(param *codenode.Param, sig tsSignature, refs typ
 	}
 }
 
-// addedParamType types a local a hoisted function takes only for its paths; `any` past 0 just keeps the output unchanged.
+// addedParamType types a local taken only for a path; `any` for a counter started past 0 keeps the output unchanged.
 func (w *Walker) addedParamType(local *codenode.Accessor) *codenode.TSType {
 	if !w.Typed {
 		return nil

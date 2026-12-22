@@ -13,7 +13,6 @@ func TestAccessor_StaysInThe96ByteSizeClass(t *testing.T) {
 	}
 }
 
-// assertion is a marked `!`.
 const assertion = Mark + "!" + Mark
 
 // accessorRows has a row per step: what it prints and the locals it spells.
