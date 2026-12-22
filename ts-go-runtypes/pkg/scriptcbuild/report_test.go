@@ -222,7 +222,7 @@ export const isUser = createValidateFn<User>(undefined, {typedInput: true});
 	entry := emittedEntry(t, dir, result)
 	module := generatedFile(t, dir, result, "val")
 	diags := Report(envelopeOf(Finding{Code: "SC6107", Severity: "error", Message: "dynamic", File: module, Line: 1, Column: 1}), NewLocator(entry, result))
-	if len(diags) != 1 || strings.Contains(text(diags[0]), "typedInput") {
+	if len(diags) != 1 || strings.Contains(text(diags[0]), "typedInput") || strings.Contains(text(diags[0]), "`unknown` input") {
 		t.Errorf("a typedInput validator already takes T: want 1 diagnostic without the hint, got %v", diags)
 	}
 }

@@ -193,10 +193,11 @@ func rootHint(code, rootKey string) string {
 	if !ok {
 		return ""
 	}
+	typedInput := slices.Contains(variant.Options, constants.TypedInputOption)
 	switch {
-	case variant.Op.SupportsTypedInput() && !slices.Contains(variant.Options, constants.TypedInputOption):
+	case variant.Op.SupportsTypedInput() && !typedInput:
 		return " This validator takes `unknown` input: pass `{typedInput: true}` to check a value already typed as `T`."
-	case typefunctions.TakesUnknown(variant.Op.FamilyTag, false):
+	case typefunctions.TakesUnknown(variant.Op.FamilyTag, typedInput):
 		return " This function takes `unknown` input: read JSON with `createJsonParseFn<T>()` or `createJsonDecoderFn<T>()`."
 	}
 	return ""
