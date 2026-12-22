@@ -235,7 +235,7 @@ var lifetimeRows = []lifetimeRow{
 	// The body is one text node.
 	{
 		familyKeys:  []string{"classSerializerReg", "jsonSchema"},
-		variants:    []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true}},
+		variants:    []lifetimeVariant{{name: "plain"}, {name: "ts", ts: true}, {name: "scriptc", scriptc: true}},
 		dump:        classCardDump,
 		rootIDs:     []string{"root"},
 		walkerDepth: 3,
