@@ -40,19 +40,24 @@ func (read wireRead) spellsLocal(local *codenode.Accessor) bool {
 	return codenode.ReadsLocal(read.prologue, local) || codenode.ReadsLocal(read.value.Node, local)
 }
 
-func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+// valueSpan is rt's T_<id> between before and after, TS only; nothing for a type with no id.
+func (ctx *EmitContext) valueSpan(before string, rt *reflection.RunType, after string) *codenode.Node {
 	if rt == nil || rt.ID == "" {
 		return nil
 	}
-	return ctx.walker.tsSpan(": ", ctx.walker.valueRef(rt.ID))
+	return ctx.walker.tsSpan(before, ctx.walker.valueRef(rt.ID), after)
+}
+
+func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	return ctx.valueSpan(": ", rt, "")
 }
 
 // typedArrayTargetAnn types the array a restore fills: a readonly T_<id> takes no writes, so it gets `T_<id>[number][]`.
 func typedArrayTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	if rt == nil || !rt.Readonly || rt.ID == "" {
+	if rt == nil || !rt.Readonly {
 		return typedTargetAnn(rt, ctx)
 	}
-	return ctx.walker.tsSpan(": ", ctx.walker.valueRef(rt.ID), "[number][]")
+	return ctx.valueSpan(": ", rt, "[number][]")
 }
 
 // bindWireLocal types local as ref's wire and returns the cast its read takes.
@@ -152,9 +157,9 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 		return value
 	}
 	if accessor := value.Node.Accessor(); accessor != nil && accessor.IsDirectRead() {
-		return withCast(value, ctx.walker.tsSpan(" as ", ctx.walker.valueRef(resolved.ID)))
+		return asTypeOfCode(resolved, value, ctx)
 	}
-	return RTCode{Node: codenode.Code(ctx.walker.tsAnn("("), value.Node, ctx.walker.tsSpan(" as ", ctx.walker.valueRef(resolved.ID), ")")), Type: value.Type}
+	return RTCode{Node: codenode.Code(ctx.walker.tsAnn("("), value.Node, ctx.valueSpan(" as ", resolved, ")")), Type: value.Type}
 }
 
 // emitTypedWireLooseFallbackCode points the walker and its frame at an any local, so child dep calls assign back to it.
@@ -216,18 +221,14 @@ func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	case reflection.KindBigInt:
 		var cast *codenode.Node
 		if isBrandedPrimitive(rt) {
-			cast = ctx.walker.tsSpan(" as ", ctx.walker.valueRef(rt.ID))
+			cast = ctx.valueSpan(" as ", rt, "")
 		}
 		return typedBigintRestore(ctx, v, cast)
 
 	case reflection.KindLiteral:
 		switch literalFlavour(rt) {
 		case litBigInt:
-			var cast *codenode.Node
-			if rt.ID != "" && ctx != nil {
-				cast = ctx.walker.tsSpan(" as ", ctx.walker.valueRef(rt.ID))
-			}
-			return typedBigintRestore(ctx, v, cast)
+			return typedBigintRestore(ctx, v, ctx.valueSpan(" as ", rt, ""))
 		case litSymbol:
 			return RTCode{Type: CodeNS}
 		}
@@ -459,7 +460,7 @@ func emitTypedWireParse(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	value := read.value
 	// A branded primitive's guarded wire value is still bare: name it T_<id> in TS only.
 	if isBrandedPrimitive(rt) {
-		value = withCast(value, ctx.walker.tsSpan(" as ", ctx.walker.valueRef(rt.ID)))
+		value = asTypeOfCode(rt, value, ctx)
 	}
 	var body codeBuilder
 	body.node(read.prologue)
@@ -740,10 +741,7 @@ func emitTypedWireTupleOptional(tuple wireTupleModel, slot wireTupleSlot, ctx *E
 		return nil, nil, false, false
 	}
 	result := ctx.element("o", raw)
-	var optAnn *codenode.Node
-	if resolved := ctx.ResolveRef(member.Child); resolved != nil && resolved.ID != "" {
-		optAnn = ctx.walker.tsSpan(": ", ctx.walker.valueRef(resolved.ID), " | undefined")
-	}
+	optAnn := ctx.valueSpan(": ", ctx.ResolveRef(member.Child), " | undefined")
 	present := codenode.Wrap("", raw.Node(), " !== "+slot.Absent)
 	if !tuple.Fixed {
 		present = codenode.Code(tuple.Index(member, v), " < ", v, ".length && ", raw, " !== null")
@@ -771,10 +769,7 @@ func emitTypedWireTupleRest(tuple wireTupleModel, member *reflection.RunType, ct
 		return nil, nil, false, false
 	}
 	result := ctx.element("a", v)
-	var arrAnn *codenode.Node
-	if resolved := ctx.ResolveRef(member.Child); resolved != nil && resolved.ID != "" {
-		arrAnn = ctx.walker.tsSpan(": ", ctx.walker.valueRef(resolved.ID), "[]")
-	}
+	arrAnn := ctx.valueSpan(": ", ctx.ResolveRef(member.Child), "[]")
 	var body, fill codeBuilder
 	if tuple.Fixed {
 		rest := ctx.element("rest", list)
@@ -1109,22 +1104,19 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 
 // asTypeOfCode casts a whole value expr to rt's T_<id> in TS only, with no parens: JS keeps expr byte for byte.
 func asTypeOfCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode {
-	if rt == nil || rt.ID == "" {
-		return expr
-	}
-	return withCast(expr, ctx.walker.tsSpan(" as ", ctx.walker.valueRef(rt.ID)))
+	return RTCode{Node: codenode.Code(expr.Node, ctx.valueSpan(" as ", rt, "")), Type: expr.Type}
 }
 
 func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {
 	if target == nil || target.ID == "" {
 		return value
 	}
-	return value.Cast(ctx.walker.tsAnn("("), ctx.walker.tsSpan(" as ", ctx.walker.valueRef(target.ID), ")"))
+	return value.Cast(ctx.walker.tsAnn("("), ctx.valueSpan(" as ", target, ")"))
 }
 
 // castSlice is castTS for a copied rest: before, item's T_<id>, then after spell the slice's type.
 func castSlice(slice *codenode.Node, before string, item *reflection.RunType, after string, ctx *EmitContext) *codenode.Node {
-	return codenode.Code(ctx.walker.tsAnn("("), slice, ctx.walker.tsSpan(" as "+before, ctx.walker.valueRef(item.ID), after+")"))
+	return codenode.Code(ctx.walker.tsAnn("("), slice, ctx.valueSpan(" as "+before, item, after+")"))
 }
 
 // emitTypedWireIndexLoopCode mirrors emitIndexSigRebuildLoop and emitIndexSigParseLoop.

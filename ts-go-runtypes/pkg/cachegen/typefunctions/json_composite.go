@@ -184,7 +184,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		softDeps = append(append([]string(nil), deps...), purefnids.FindCycle)
 	}
 
-	refs := placeholderRefs(runType, &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, RefTable: refTable}})
+	refs := placeholderRefs(runType, &EmitContext{walker: &Walker{FixedTuples: typed && opts.FixedTuples, RefTable: refTable}})
 	lines, innerFn := jsonCompositeBody(composite, refs, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
 	closure := newFactory(entryKey, lines, innerFn.Node, closureTypes(typed, tag, refs, false))
 	codeArg, createRTFnArg, typeNames := closure.slots(opts.EmitMode)
@@ -285,7 +285,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		} else if !hasWire && (primOp == "prepareForJsonClone" || primOp == "compactForJson") && !wrapRoot {
 			lookup.input, lookup.more, lookup.result = rowAny, anyRest, rowUnknown
 		}
-		return declare(name, codenode.Wrap("", rtLookupAs(typed, lookup, refs, key), ".fn"))
+		return declare(name, codenode.Wrap("", rtLookup(typed, lookup, refs, key), ".fn"))
 	}
 	text := func(code string, codeType CodeType) RTCode {
 		return RTCode{Node: textNode(code), Type: codeType}

@@ -47,7 +47,7 @@ func (ctx *EmitContext) UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Nod
 		return v.Node()
 	}
 	ann := ctx.walker.tsAnn
-	srcType := ctx.walker.tsSpan(": ", ctx.walker.valueRef(ctx.formatNode.ID))
+	srcType := typedTargetAnn(ctx.formatNode, ctx)
 	switch ctx.formatNode.SubKind {
 	case reflection.SubKindSet:
 		return codenode.Code("((src", srcType, ") => {const copy = new Set"+ann("<unknown>")+"();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
@@ -70,7 +70,7 @@ func typedUniqueArray(ctx *EmitContext, v *codenode.Accessor, item *reflection.R
 	if key.atomic {
 		return codenode.Code("new Set(", v, ").size === ", v, ".length")
 	}
-	return codenode.Code("new Set(", v, ".map((", param, typeAnn(ctx, item), ") => ", constantKey(key.expr), ")).size === ", v, ".length")
+	return codenode.Code("new Set(", v, ".map((", param, typedTargetAnn(item, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".length")
 }
 
 // typedUniqueSet: primitive members are unique by construction, as the pure fn assumes.
@@ -87,7 +87,7 @@ func typedUniqueSet(ctx *EmitContext, v *codenode.Accessor, member *reflection.R
 	if key.atomic {
 		return codenode.True()
 	}
-	return codenode.Code("new Set(Array.from(", v, ", (", param, typeAnn(ctx, member), ") => ", constantKey(key.expr), ")).size === ", v, ".size")
+	return codenode.Code("new Set(Array.from(", v, ", (", param, typedTargetAnn(member, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".size")
 }
 
 // typedUniqueMap: a primitive key makes its pair unique by construction; an object key keys the whole pair.
@@ -114,12 +114,7 @@ func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *
 	return check.Done()
 }
 
-// typeAnn types a key callback's parameter: emitted TS types every untyped parameter `any`, which scriptc runs dynamic.
-func typeAnn(ctx *EmitContext, rt *reflection.RunType) *codenode.Node {
-	return ctx.walker.tsSpan(": ", ctx.walker.valueRef(rt.ID))
-}
-
-// pairAnn is typeAnn for a Map callback's `[key, value]`.
+// pairAnn types a Map callback's `[key, value]`: emitted TS types every untyped parameter `any`, which scriptc runs dynamic.
 func pairAnn(ctx *EmitContext, keyType, valueType *reflection.RunType) *codenode.Node {
 	return ctx.walker.tsSpan(": [", ctx.walker.valueRef(keyType.ID), ", ", ctx.walker.valueRef(valueType.ID), "]")
 }
@@ -224,7 +219,7 @@ func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value *codenode.Access
 	if itemKey.expr == nil {
 		return codenode.Wrap("String(", value.Node(), ".length)"), true
 	}
-	return codenode.Code("'[' + ", value, ".map((", param, typeAnn(gen.ctx, gen.ctx.ResolveRef(rt.Child)), ") => ", itemKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'[' + ", value, ".map((", param, typedTargetAnn(gen.ctx.ResolveRef(rt.Child), gen.ctx), ") => ", itemKey.expr, ").join(',') + ']'"), true
 }
 
 // keyTuple keys a fixed tuple slot by slot; an optional or rest slot keeps the pure fn.
@@ -307,7 +302,7 @@ func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value *codenode.Accessor
 	if memberKey.expr == nil {
 		return codenode.Wrap("String(", value.Node(), ".size)"), true
 	}
-	return codenode.Code("'[' + Array.from(", value, ", (", param, typeAnn(gen.ctx, member), ") => ", memberKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'[' + Array.from(", value, ", (", param, typedTargetAnn(member, gen.ctx), ") => ", memberKey.expr, ").join(',') + ']'"), true
 }
 
 func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {

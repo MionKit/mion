@@ -123,7 +123,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 	var body codeBuilder
 	result := ctx.element("ur", v)
 	label := ctx.NextLocalVar("ul")
-	body.add("let ", result, ctx.walker.tsSpan(": ", ctx.walker.valueRef(rt.ID)), ";")
+	body.add("let ", result, typedTargetAnn(rt, ctx), ";")
 	wire := bindUnionWire(v, ctx, &body)
 	body.text(label + ": {")
 	setResult := codenode.Wrap("", result.Node(), " = ")
