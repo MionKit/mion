@@ -1151,11 +1151,13 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
-	firstArgType := ""
-	if w.RootType != nil && !w.useLooseInner() {
-		firstArgType = innerArgType(w.FamilyTag, w.sigRefs(), w.TypedInput(), 0)
+	var refs typeRefs
+	typesParams := false
+	if w.Typed && w.RootType != nil && !w.useLooseInner() {
+		refs = w.sigRefs()
+		firstArgType := innerArgType(w.FamilyTag, refs, w.TypedInput(), 0)
+		typesParams = firstArgType != "" && firstArgType != "any"
 	}
-	typesParams := firstArgType != "" && firstArgType != "any"
 	retAnn := ": any"
 	if typesParams {
 		sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
@@ -1169,7 +1171,7 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 		}
 		fn.Add(param)
 		if typesParams {
-			fn.Text(w.ctxFnParamAnn(param.Text()))
+			fn.Text(w.ctxFnParamAnn(param.Text(), refs))
 		}
 	}
 	fn.Text(")", w.tsAnn(retAnn), "{")
@@ -1193,11 +1195,11 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 }
 
 // ctxFnParamAnn is the emitter argument's type, else the one recorded for the local, else the one its name implies.
-func (w *Walker) ctxFnParamAnn(param string) string {
+func (w *Walker) ctxFnParamAnn(param string, refs typeRefs) string {
 	paramType := ""
 	for i, arg := range w.Emitter.Args() {
 		if arg.Name == param {
-			paramType = innerArgType(w.FamilyTag, w.sigRefs(), w.TypedInput(), i)
+			paramType = innerArgType(w.FamilyTag, refs, w.TypedInput(), i)
 			break
 		}
 	}
