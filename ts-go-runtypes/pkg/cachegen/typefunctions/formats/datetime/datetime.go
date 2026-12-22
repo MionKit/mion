@@ -31,13 +31,13 @@ func foldedSeparator(splitChar string) (upper, lower string, folded bool) {
 	return upper, lower, upper != lower
 }
 
-// splitSearch emits the separator search every lane must use, or a lowercase separator passes one lane and fails another.
-func splitSearch(vλl, splitChar string) string {
+// splitSearch is the separator search on a value every lane must use, or a lowercase separator passes one lane and fails another.
+func splitSearch(splitChar string) string {
 	upper, lower, folded := foldedSeparator(splitChar)
 	if !folded {
-		return vλl + ".indexOf(" + strconv.Quote(splitChar) + ")"
+		return ".indexOf(" + strconv.Quote(splitChar) + ")"
 	}
-	return vλl + ".search(/[" + upper + lower + "]/)"
+	return ".search(/[" + upper + lower + "]/)"
 }
 
 // splitIndex is splitSearch's build-time twin, so a static bound literal splits where the emitted code does.
@@ -113,7 +113,7 @@ func (dateTimeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) [
 	return validateMinMax(annotation.Params, dateTimeKind, splitChar)
 }
 
-func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -122,28 +122,18 @@ func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation
 		return nil
 	}
 	// IIFE so the split position is computed once for both substring validators.
-	var structural codenode.Builder
-	structural.Text("((dtp) => dtp !== -1 && ")
-	structural.Node(pureFnAlias(ctx, dateFn))
-	structural.Text("(", vλl, ".substring(0,dtp)) && ")
-	structural.Node(pureFnAlias(ctx, timeFn))
-	structural.Text("(", vλl, ".substring(dtp+1)))(", splitSearch(vλl, splitChar), ")")
+	structural := codenode.Code("((dtp) => dtp !== -1 && ", pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtp)) && ",
+		pureFnAlias(ctx, timeFn), "(", v, ".substring(dtp+1)))(", v, splitSearch(splitChar)+")")
 	bounds := codenode.List{Separator: " && "}
-	boundValidateChecks(&bounds, ctx, annotation.Params, vλl, dateTimeKind, splitChar)
+	boundValidateChecks(&bounds, ctx, annotation.Params, v, dateTimeKind, splitChar)
 	boundChecks := bounds.Done()
 	if boundChecks == nil {
-		return structural.Done()
+		return structural
 	}
-	var check codenode.Builder
-	check.Text("(")
-	check.Node(structural.Done())
-	check.Text(" && ")
-	check.Node(boundChecks)
-	check.Text(")")
-	return check.Done()
+	return codenode.Code("(", structural, " && ", boundChecks, ")")
 }
 
-func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -152,17 +142,13 @@ func (dateTimeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAn
 		return nil
 	}
 	split := strconv.Quote(splitChar)
-	errFor := func(paramName string) string {
-		return formats.FormatErrCall(pathExpr, errorsArr, "string", "dateTime", paramName, split)
+	errFor := func(paramName string) *codenode.Node {
+		return formats.FormatErrCall(path, errorsArr, "string", "dateTime", paramName, split)
 	}
-	var structural codenode.Builder
-	structural.Text("const dtSplit=", splitSearch(vλl, splitChar), ";if (dtSplit===-1) ", errFor("splitChar"), ";else {if (!(")
-	structural.Node(pureFnAlias(ctx, dateFn))
-	structural.Text("(", vλl, ".substring(0,dtSplit)))) ", errFor("date"), ";if (!(")
-	structural.Node(pureFnAlias(ctx, timeFn))
-	structural.Text("(", vλl, ".substring(dtSplit+1)))) ", errFor("time"), ";}")
 	statements := codenode.List{Separator: ";"}
-	statements.Item("", structural.Done(), "")
-	boundTypeErrorChecks(&statements, ctx, annotation.Params, vλl, pathExpr, errorsArr, "dateTime", dateTimeKind, splitChar)
+	statements.Add("const dtSplit=", v, splitSearch(splitChar)+";if (dtSplit===-1) ", errFor("splitChar"),
+		";else {if (!(", pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtSplit)))) ", errFor("date"),
+		";if (!(", pureFnAlias(ctx, timeFn), "(", v, ".substring(dtSplit+1)))) ", errFor("time"), ";}")
+	boundTypeErrorChecks(&statements, ctx, annotation.Params, v, path, errorsArr, "dateTime", dateTimeKind, splitChar)
 	return statements.Done()
 }

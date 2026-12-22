@@ -32,21 +32,21 @@ func (nativeDateEmitter) ValidateParams(annotation *reflection.FormatAnnotation)
 }
 
 // EmitValidateCheck adds only the bound guard: the host class arm emits the base Date check itself.
-func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	checks := codenode.List{Separator: " && "}
-	boundValidateChecksFromKey(&checks, ctx, annotation.Params, codenode.Text(vλl+".getTime()"), dateTimeKind, "T")
+	boundValidateChecksFromKey(&checks, ctx, annotation.Params, codenode.Wrap("", v.Node(), ".getTime()"), dateTimeKind, "T")
 	return checks.Done()
 }
 
-func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	// The value key is the Date's epoch ms directly, so no string parsing is needed.
 	statements := codenode.List{Separator: ";"}
-	boundTypeErrorChecksFromKey(&statements, ctx, annotation.Params, codenode.Text(vλl+".getTime()"), pathExpr, errorsArr, "Date", "nativeDate", dateTimeKind, "T")
+	boundTypeErrorChecksFromKey(&statements, ctx, annotation.Params, codenode.Wrap("", v.Node(), ".getTime()"), path, errorsArr, "Date", "nativeDate", dateTimeKind, "T")
 	return statements.Done()
 }

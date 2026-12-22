@@ -5,23 +5,24 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
 // formatErrWithType is FormatErrCall plus an OPTIONAL `errorType`, "" leaving the field off.
 // The composite formats (domain / email) use it to say WHICH PART of the value a sub-constraint error belongs to.
-func formatErrWithType(pathExpr, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) string {
-	return formatErrAs("string", pathExpr, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr)
+func formatErrWithType(path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
+	return formatErrAs("string", path, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr)
 }
 
 // formatErrAs is formatErrWithType for a host that is not a string (the nativeUrl format checks a URL's href).
-func formatErrAs(expected, pathExpr, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) string {
+func formatErrAs(expected string, path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
 	extra := ""
 	if errorTypeExpr != "" {
 		extra = formats.FormatErrorTypeProp(errorTypeExpr)
 	}
-	return formats.FormatErrCallWith(pathExpr, errorsArr, expected, fmtName, paramName, paramValLiteral, extra)
+	return formats.FormatErrCallWith(path, errorsArr, expected, fmtName, paramName, paramValLiteral, extra)
 }
 
 // regexpEscape escapes the precise set the char-class / value-set regex sources need, so a literal char matches

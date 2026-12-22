@@ -3,6 +3,8 @@ package formats
 import (
 	"strings"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
 func transformParams(block map[string]any) map[string]any {
@@ -13,18 +15,18 @@ func transformParams(block map[string]any) map[string]any {
 // order (trim, replace, replaceAll, lowercase, uppercase, capitalize) and an
 // empty or absent block is identity.
 func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
-	if got := EmitStringTransform(map[string]any{"maxLength": float64(8)}, "v"); got != "" {
-		t.Errorf("no transform block must be identity; got %q", got)
+	if got := EmitStringTransform(map[string]any{"maxLength": float64(8)}, codenode.Argument("v")); got != nil {
+		t.Errorf("no transform block must be identity; got %q", got.Src())
 	}
-	if got := EmitStringTransform(transformParams(map[string]any{}), "v"); got != "" {
-		t.Errorf("empty transform block must be identity; got %q", got)
+	if got := EmitStringTransform(transformParams(map[string]any{}), codenode.Argument("v")); got != nil {
+		t.Errorf("empty transform block must be identity; got %q", got.Src())
 	}
-	if got := EmitStringTransform(transformParams(map[string]any{"trim": false, "lowercase": false}), "v"); got != "" {
-		t.Errorf("false flags must be identity; got %q", got)
+	if got := EmitStringTransform(transformParams(map[string]any{"trim": false, "lowercase": false}), codenode.Argument("v")); got != nil {
+		t.Errorf("false flags must be identity; got %q", got.Src())
 	}
 	// The OLD flat spelling is not read any more.
-	if got := EmitStringTransform(map[string]any{"trim": true, "lowercase": true}, "v"); got != "" {
-		t.Errorf("flat flags must be ignored; got %q", got)
+	if got := EmitStringTransform(map[string]any{"trim": true, "lowercase": true}, codenode.Argument("v")); got != nil {
+		t.Errorf("flat flags must be ignored; got %q", got.Src())
 	}
 	all := transformParams(map[string]any{
 		"capitalize": true,
@@ -34,7 +36,7 @@ func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
 		"replace":    map[string]any{"searchValue": " ", "replaceValue": "_"},
 		"trim":       true,
 	})
-	got := EmitStringTransform(all, "v")
+	got := EmitStringTransform(all, codenode.Argument("v")).Src()
 	want := `(v.replace(" ", "_").replaceAll("-", "").trim().toLowerCase().toUpperCase().charAt(0).toUpperCase() + v.replace(" ", "_").replaceAll("-", "").trim().toLowerCase().toUpperCase().slice(1))`
 	if got != want {
 		t.Errorf("chain order:\n got %q\nwant %q", got, want)

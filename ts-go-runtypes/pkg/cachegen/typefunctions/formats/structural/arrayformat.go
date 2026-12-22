@@ -7,7 +7,6 @@ package structural
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -44,60 +43,51 @@ func (formattedArrayEmitter) ErrorKeys() []string {
 // uniqueItemsCheck is 2020-12 uniqueItems: JSON equality, so 0 and -0 collide, object key order is ignored, array order counts.
 // A per-family pure fn builds the canonicalisation closure ONCE per module; entries unique by construction skip it.
 // A nil ctx (direct emitter tests) gets one IIFE: `for…of` walks an array, Set and Map alike, so no copy per family.
-func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) *codenode.Node {
-	arg := codenode.Text(vλl)
+func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID string) *codenode.Node {
+	arg := v.Node()
 	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
-		if check := typed.TypedUniqueItemsCheck(vλl); check != nil {
+		if check := typed.TypedUniqueItemsCheck(v); check != nil {
 			return check
 		}
-		arg = typed.UniqueItemsHelperArg(vλl)
+		arg = typed.UniqueItemsHelperArg(v)
 	}
 	if ctx != nil {
-		var call codenode.Builder
-		call.Node(ctx.UsePureFn(pureFnID))
-		call.Text("(")
-		call.Node(arg)
-		call.Text(")")
-		return call.Done()
+		return codenode.Code(ctx.UsePureFn(pureFnID), "(", arg, ")")
 	}
-	return codenode.Text("((a) => {const seen = new Set();const refs = new Map();" +
-		"const nonData = (x) => typeof x === 'function' || typeof x === 'symbol' || x instanceof RegExp || x instanceof Promise || " +
-		"x instanceof ArrayBuffer || ArrayBuffer.isView(x) || Object.prototype.toString.call(x) === '[object SharedArrayBuffer]';" +
-		"const canon = (x) => {" +
-		"if (nonData(x)) {if (!refs.has(x)) refs.set(x, refs.size);return 'ref:' + refs.get(x);}" +
-		"if (x === null || typeof x !== 'object') return typeof x === 'string' ? JSON.stringify(x) : typeof x + ':' + String(x);" +
-		"if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';" +
-		"if (x instanceof Date) return canon(x.toJSON());" +
-		"if (x instanceof Map || x instanceof Set) return canon(Array.from(x));" +
-		"return '{' + Object.keys(x).sort().filter((k) => x[k] !== undefined && !nonData(x[k])).map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';};" +
-		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(" + vλl + ")")
+	return codenode.Wrap("((a) => {const seen = new Set();const refs = new Map();"+
+		"const nonData = (x) => typeof x === 'function' || typeof x === 'symbol' || x instanceof RegExp || x instanceof Promise || "+
+		"x instanceof ArrayBuffer || ArrayBuffer.isView(x) || Object.prototype.toString.call(x) === '[object SharedArrayBuffer]';"+
+		"const canon = (x) => {"+
+		"if (nonData(x)) {if (!refs.has(x)) refs.set(x, refs.size);return 'ref:' + refs.get(x);}"+
+		"if (x === null || typeof x !== 'object') return typeof x === 'string' ? JSON.stringify(x) : typeof x + ':' + String(x);"+
+		"if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';"+
+		"if (x instanceof Date) return canon(x.toJSON());"+
+		"if (x instanceof Map || x instanceof Set) return canon(Array.from(x));"+
+		"return '{' + Object.keys(x).sort().filter((k) => x[k] !== undefined && !nonData(x[k])).map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';};"+
+		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(", v.Node(), ")")
 }
 
-// lengthConditions is the validate half of the count bounds shared by the three collection families; lenExpr is
+// addLengthConditions is the validate half of the count bounds shared by the three collection families; length is
 // `v.length` for an array or tuple and `v.size` for a Set or Map.
-func lengthConditions(params map[string]any, lenExpr string) []string {
-	var conditions []string
+func addLengthConditions(conditions *codenode.List, params map[string]any, length *codenode.Accessor) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
-		conditions = append(conditions, lenExpr+" >= "+formats.FormatNumber(value))
+		conditions.Add(length, " >= "+formats.FormatNumber(value))
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxItems"); ok {
-		conditions = append(conditions, lenExpr+" <= "+formats.FormatNumber(value))
+		conditions.Add(length, " <= "+formats.FormatNumber(value))
 	}
-	return conditions
 }
 
-// lengthErrorStatements is the errors twin of lengthConditions: one canonical error per violated bound.
-func lengthErrorStatements(params map[string]any, lenExpr, pathExpr, errorsArr, expected, fmtName string) []string {
-	var statements []string
+// addLengthErrors is the errors twin of addLengthConditions: one canonical error per violated bound.
+func addLengthErrors(statements *codenode.List, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
-		statements = append(statements,
-			"if ("+lenExpr+" < "+formats.FormatNumber(value)+") "+formats.FormatErrCall(pathExpr, errorsArr, expected, fmtName, "minItems", formats.FormatNumber(value)))
+		statements.Add("if (", length, " < "+formats.FormatNumber(value)+") ",
+			formats.FormatErrCall(path, errorsArr, expected, fmtName, "minItems", formats.FormatNumber(value)))
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxItems"); ok {
-		statements = append(statements,
-			"if ("+lenExpr+" > "+formats.FormatNumber(value)+") "+formats.FormatErrCall(pathExpr, errorsArr, expected, fmtName, "maxItems", formats.FormatNumber(value)))
+		statements.Add("if (", length, " > "+formats.FormatNumber(value)+") ",
+			formats.FormatErrCall(path, errorsArr, expected, fmtName, "maxItems", formats.FormatNumber(value)))
 	}
-	return statements
 }
 
 // boundsContradiction is the build-time `maxItems < minItems` check shared by the collection families;
@@ -111,51 +101,42 @@ func boundsContradiction(params map[string]any, publicName string) []string {
 	return nil
 }
 
-func collectionValidateCheck(annotation *reflection.FormatAnnotation, vλl, lenExpr, pureFnID string, ctx formats.EmitContext) *codenode.Node {
+func collectionValidateCheck(annotation *reflection.FormatAnnotation, v, length *codenode.Accessor, pureFnID string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
 	params := annotation.Params
-	conditions := lengthConditions(params, lenExpr)
-	var check codenode.Builder
-	check.Text(strings.Join(conditions, " && "))
+	conditions := codenode.List{Separator: " && "}
+	addLengthConditions(&conditions, params, length)
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
-		if len(conditions) > 0 {
-			check.Text(" && ")
-		}
-		check.Node(uniqueItemsCheck(ctx, vλl, pureFnID))
+		conditions.Item("", uniqueItemsCheck(ctx, v, pureFnID), "")
 	}
-	return check.Done()
+	return conditions.Done()
 }
 
 // collectionErrorsCheck is the errors twin of collectionValidateCheck.
-func collectionErrorsCheck(annotation *reflection.FormatAnnotation, vλl, lenExpr, pathExpr, errorsArr, expected, fmtName,
-	pureFnID string, ctx formats.EmitContext) *codenode.Node {
+func collectionErrorsCheck(annotation *reflection.FormatAnnotation, v, length *codenode.Accessor, path *codenode.Node,
+	errorsArr, expected, fmtName, pureFnID string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
 	params := annotation.Params
-	statements := lengthErrorStatements(params, lenExpr, pathExpr, errorsArr, expected, fmtName)
-	var check codenode.Builder
-	check.Text(strings.Join(statements, ";"))
+	statements := codenode.List{Separator: ";"}
+	addLengthErrors(&statements, params, length, path, errorsArr, expected, fmtName)
 	if unique, _ := formats.ReadBoolParam(params, "uniqueItems"); unique {
-		if len(statements) > 0 {
-			check.Text(";")
-		}
-		check.Text("if (!(")
-		check.Node(uniqueItemsCheck(ctx, vλl, pureFnID))
-		check.Text(")) ", formats.FormatErrCall(pathExpr, errorsArr, expected, fmtName, "uniqueItems", "true"))
+		statements.Add("if (!(", uniqueItemsCheck(ctx, v, pureFnID), ")) ",
+			formats.FormatErrCall(path, errorsArr, expected, fmtName, "uniqueItems", "true"))
 	}
-	return check.Done()
+	return statements.Done()
 }
 
-func (formattedArrayEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
-	return collectionValidateCheck(annotation, vλl, vλl+".length", purefnids.UniqueArrayItems, ctx)
+func (formattedArrayEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
+	return collectionValidateCheck(annotation, v, v.Member("length", true), purefnids.UniqueArrayItems, ctx)
 }
 
-func (formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string,
+func (formattedArrayEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string,
 	ctx formats.EmitContext) *codenode.Node {
-	return collectionErrorsCheck(annotation, vλl, vλl+".length", pathExpr, errorsArr, "array", formattedArrayName,
+	return collectionErrorsCheck(annotation, v, v.Member("length", true), path, errorsArr, "array", formattedArrayName,
 		purefnids.UniqueArrayItems, ctx)
 }
 

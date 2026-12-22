@@ -112,13 +112,13 @@ type EmitContext struct {
 func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter, target *codenode.Accessor) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
-	return emitter.EmitValidateCheck(rt.FormatAnnotation, target.Text(), ctx)
+	return emitter.EmitValidateCheck(rt.FormatAnnotation, target, ctx)
 }
 
-func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, pathExpr, errorsArr string) *codenode.Node {
+func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, path *codenode.Node, errorsArr string) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
-	return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt).Text(), pathExpr, errorsArr, ctx)
+	return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), path, errorsArr, ctx)
 }
 
 // CompileChild recurses into rt as a child of the current frame, for collection emitters (object literal,
@@ -259,6 +259,11 @@ func (ctx *EmitContext) element(prefix string, of *codenode.Accessor) *codenode.
 // It stays attached to the parent frame, so the parent can call it again for its next child.
 func (ctx *EmitContext) SetChildAccessor(accessor *codenode.Accessor) {
 	ctx.walker.setChildAccessor(atAccessor(accessor))
+}
+
+// pathArgument is the validationErrors walk's runtime path argument.
+func (ctx *EmitContext) pathArgument() *codenode.Node {
+	return ctx.walker.argument(1).Node()
 }
 
 // SetChildAccessorText is SetChildAccessor for a family that still builds its accessors as text; "" goes back.

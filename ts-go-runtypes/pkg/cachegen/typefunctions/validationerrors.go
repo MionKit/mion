@@ -62,10 +62,10 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 		}
 		base = joinStatementCodes(base, check)
 	}
-	// `pth` is this validator's runtime path argument; format errors push relative to it.
+	// Format errors push relative to the path argument.
 	if base.Type == CodeS && rt != nil && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
-			if check := ctx.formatValidationErrorsCheck(rt, emitter, "pth", "er"); check != nil {
+			if check := ctx.formatValidationErrorsCheck(rt, emitter, ctx.pathArgument(), "er"); check != nil {
 				appendCheck(RTCode{Node: check, Type: CodeS})
 			}
 		}
@@ -90,8 +90,8 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			var check codeBuilder
 			check.add("let "+okVar+" = true;for (const ", key, " in ", ctx.Accessor(), ") {if (!", keyRegex,
 				".test(", key, ")) continue;const "+markVar+" = "+errArg+".length;{", childRT.Node)
-			check.text("}if (", errArg, ".length > ", markVar, ") {", errArg, ".length = ", markVar, ";", okVar, " = false;}}",
-				"if (!", okVar, ") ", formats.FormatErrCall("pth", errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source)))
+			check.add("}if ("+errArg+".length > "+markVar+") {"+errArg+".length = "+markVar+";"+okVar+" = false;}}if (!"+okVar+") ",
+				formats.FormatErrCall(ctx.pathArgument(), errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source)))
 			appendCheck(check.done(CodeS))
 		}
 		for _, propNames := range rt.PropNames {
@@ -109,8 +109,8 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				var check codeBuilder
 				check.add("let "+okVar+" = true;for (const ", key, " in ", ctx.Accessor(),
 					") {const "+markVar+" = "+errArg+".length;{", childRT.Node)
-				check.text("}if (", errArg, ".length > ", markVar, ") {", errArg, ".length = ", markVar, ";", okVar, " = false;}}",
-					"if (!", okVar, ") ", formats.FormatErrCall("pth", errArg, "object", "propertyNames", "propertyNames", "true"))
+				check.add("}if ("+errArg+".length > "+markVar+") {"+errArg+".length = "+markVar+";"+okVar+" = false;}}if (!"+okVar+") ",
+					formats.FormatErrCall(ctx.pathArgument(), errArg, "object", "propertyNames", "propertyNames", "true"))
 				appendCheck(check.done(CodeS))
 			}
 		}
@@ -140,11 +140,11 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				check.add("let "+nVar+" = 0;", loop.head, "{const "+markVar+" = "+errArg+".length;{", childRT.Node)
 				check.text("}if (", errArg, ".length === ", markVar, ") ", nVar, "++;else ", errArg, ".length = ", markVar, ";}")
 			}
-			check.text("if (", nVar, " < ", formats.FormatNumber(containsCheck.Min), ") ",
-				formats.FormatErrCall("pth", "er", loop.expected, "contains", "minContains", formats.FormatNumber(containsCheck.Min)))
+			check.add("if ("+nVar+" < "+formats.FormatNumber(containsCheck.Min)+") ",
+				formats.FormatErrCall(ctx.pathArgument(), "er", loop.expected, "contains", "minContains", formats.FormatNumber(containsCheck.Min)))
 			if containsCheck.Max >= 0 {
-				check.text(";if (", nVar, " > ", formats.FormatNumber(containsCheck.Max), ") ",
-					formats.FormatErrCall("pth", "er", loop.expected, "contains", "maxContains", formats.FormatNumber(containsCheck.Max)))
+				check.add(";if ("+nVar+" > "+formats.FormatNumber(containsCheck.Max)+") ",
+					formats.FormatErrCall(ctx.pathArgument(), "er", loop.expected, "contains", "maxContains", formats.FormatNumber(containsCheck.Max)))
 			}
 			appendCheck(check.done(CodeS))
 		}

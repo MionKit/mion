@@ -1,8 +1,6 @@
 package numeric
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -34,65 +32,49 @@ func (bigintFormatEmitter) ErrorKeys() []string {
 
 // EmitValidateCheck returns the AND of every active bigint predicate, in the order max, min, lt, gt, multipleOf.
 // "" leaves the host its base `typeof v === 'bigint'`.
-func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	reportMalformedBigIntParams(annotation.Params, ctx)
-	return codenode.Text(strings.Join(bigintConditions(annotation.Params, vλl), " && "))
+	checks := codenode.List{Separator: " && "}
+	for _, bound := range bigintBounds {
+		if literal, ok := bigIntLiteral(annotation.Params, bound.key); ok {
+			checks.Add(v, bound.passes+literal)
+		}
+	}
+	if literal, ok := bigIntLiteral(annotation.Params, "multipleOf"); ok {
+		checks.Add("(", v, " % "+literal+" === 0n)")
+	}
+	return checks.Done()
 }
 
-// bigintConditions returns the validate boolean expressions for a bigint param map applied to `vλl`.
-func bigintConditions(params map[string]any, vλl string) []string {
-	var conditions []string
-	if literal, ok := bigIntLiteral(params, "max"); ok {
-		conditions = append(conditions, vλl+" <= "+literal)
-	}
-	if literal, ok := bigIntLiteral(params, "min"); ok {
-		conditions = append(conditions, vλl+" >= "+literal)
-	}
-	if literal, ok := bigIntLiteral(params, "lt"); ok {
-		conditions = append(conditions, vλl+" < "+literal)
-	}
-	if literal, ok := bigIntLiteral(params, "gt"); ok {
-		conditions = append(conditions, vλl+" > "+literal)
-	}
-	if literal, ok := bigIntLiteral(params, "multipleOf"); ok {
-		conditions = append(conditions, "("+vλl+" % "+literal+" === 0n)")
-	}
-	return conditions
+// bigintBounds is the bound params in emit order, with the operator that passes and the one that fails.
+var bigintBounds = []struct{ key, passes, fails string }{
+	{"max", " <= ", " > "},
+	{"min", " >= ", " < "},
+	{"lt", " < ", " >= "},
+	{"gt", " > ", " <= "},
 }
 
 // EmitValidationErrorsCheck emits one `if (failed) <push error>` per active predicate, in the same order as
 // EmitValidateCheck; the error `val` carries the bigint literal.
-func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	params := annotation.Params
 	reportMalformedBigIntParams(params, ctx)
-	var statements []string
-	if literal, ok := bigIntLiteral(params, "max"); ok {
-		statements = append(statements,
-			"if ("+vλl+" > "+literal+") "+formats.FormatErrCall(pathExpr, errorsArr, "bigint", bigintFormatName, "max", literal))
-	}
-	if literal, ok := bigIntLiteral(params, "min"); ok {
-		statements = append(statements,
-			"if ("+vλl+" < "+literal+") "+formats.FormatErrCall(pathExpr, errorsArr, "bigint", bigintFormatName, "min", literal))
-	}
-	if literal, ok := bigIntLiteral(params, "lt"); ok {
-		statements = append(statements,
-			"if ("+vλl+" >= "+literal+") "+formats.FormatErrCall(pathExpr, errorsArr, "bigint", bigintFormatName, "lt", literal))
-	}
-	if literal, ok := bigIntLiteral(params, "gt"); ok {
-		statements = append(statements,
-			"if ("+vλl+" <= "+literal+") "+formats.FormatErrCall(pathExpr, errorsArr, "bigint", bigintFormatName, "gt", literal))
+	statements := codenode.List{Separator: ";"}
+	for _, bound := range bigintBounds {
+		if literal, ok := bigIntLiteral(params, bound.key); ok {
+			statements.Add("if (", v, bound.fails+literal+") ", formats.FormatErrCall(path, errorsArr, "bigint", bigintFormatName, bound.key, literal))
+		}
 	}
 	if literal, ok := bigIntLiteral(params, "multipleOf"); ok {
-		statements = append(statements,
-			"if (("+vλl+" % "+literal+" !== 0n)) "+formats.FormatErrCall(pathExpr, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
+		statements.Add("if ((", v, " % "+literal+" !== 0n)) ", formats.FormatErrCall(path, errorsArr, "bigint", bigintFormatName, "multipleOf", literal))
 	}
-	return codenode.Text(strings.Join(statements, ";"))
+	return statements.Done()
 }
 
 // ValidateParams enforces that {min,gt} and {max,lt} are mutually exclusive, min<=max, gt<lt and multipleOf>0.

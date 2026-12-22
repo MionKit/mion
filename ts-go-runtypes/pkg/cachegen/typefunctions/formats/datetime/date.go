@@ -69,7 +69,7 @@ func (dateEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	return validateMinMax(annotation.Params, dateKind, format)
 }
 
-func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -81,10 +81,10 @@ func (dateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v�
 	if !ok {
 		return nil
 	}
-	return layoutValidate(ctx, annotation.Params, fnID, vλl, dateKind, format)
+	return layoutValidate(ctx, annotation.Params, fnID, v, dateKind, format)
 }
 
-func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -96,5 +96,5 @@ func (dateEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if !ok {
 		return nil
 	}
-	return layoutErrors(ctx, annotation.Params, fnID, vλl, pathExpr, errorsArr, "date", dateKind, format)
+	return layoutErrors(ctx, annotation.Params, fnID, v, path, errorsArr, "date", dateKind, format)
 }

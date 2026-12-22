@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
@@ -81,7 +82,7 @@ func (recorder *formatProblemRecorder) check(node *reflection.RunType) {
 			recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
 		}
 	}
-	emitter.EmitValidateCheck(node.FormatAnnotation, "v", recorder)
+	emitter.EmitValidateCheck(node.FormatAnnotation, codenode.Argument("v"), recorder)
 }
 
 func (recorder *formatProblemRecorder) EmitDiagnostic(code string, args ...string) {

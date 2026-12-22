@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	_ "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/all"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -17,7 +18,7 @@ func pushedKeys(t *testing.T, emitter formats.Emitter, params map[string]any) []
 	restore := formats.SetErrorKeyHook(func(key string) { seen[key] = true })
 	defer restore()
 	annotation := &reflection.FormatAnnotation{Name: emitter.Name(), Params: params}
-	emitter.EmitValidationErrorsCheck(annotation, "v", "pth", "er", formats.NewScratchEmitContext())
+	emitter.EmitValidationErrorsCheck(annotation, codenode.Argument("v"), codenode.Argument("pth").Node(), "er", formats.NewScratchEmitContext())
 	return formats.ErrorKeyList(slices.Collect(maps.Keys(seen))...)
 }
 

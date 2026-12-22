@@ -12,18 +12,18 @@ func pureFnAlias(ctx formats.EmitContext, id string) *codenode.Node {
 	return formats.PureFnAlias(ctx, id)
 }
 
-func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID, vλl string, kind boundKind, layout string) *codenode.Node {
+func layoutValidate(ctx formats.EmitContext, params map[string]any, fnID string, v *codenode.Accessor, kind boundKind, layout string) *codenode.Node {
 	checks := codenode.List{Separator: " && "}
-	checks.Item("", pureFnAlias(ctx, fnID), "("+vλl+")")
-	boundValidateChecks(&checks, ctx, params, vλl, kind, layout)
+	checks.Add(pureFnAlias(ctx, fnID), "(", v, ")")
+	boundValidateChecks(&checks, ctx, params, v, kind, layout)
 	return checks.Done()
 }
 
 // layoutErrors is the errors twin of layoutValidate.
-func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID, vλl, pathExpr, errorsArr, fmtName string, kind boundKind, layout string) *codenode.Node {
+func layoutErrors(ctx formats.EmitContext, params map[string]any, fnID string, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) *codenode.Node {
 	statements := codenode.List{Separator: ";"}
-	statements.Item("if (!(", pureFnAlias(ctx, fnID), "("+vλl+"))) "+
-		formats.FormatErrCall(pathExpr, errorsArr, "string", fmtName, "format", strconv.Quote(layout)))
-	boundTypeErrorChecks(&statements, ctx, params, vλl, pathExpr, errorsArr, fmtName, kind, layout)
+	statements.Add("if (!(", pureFnAlias(ctx, fnID), "(", v, "))) ",
+		formats.FormatErrCall(path, errorsArr, "string", fmtName, "format", strconv.Quote(layout)))
+	boundTypeErrorChecks(&statements, ctx, params, v, path, errorsArr, fmtName, kind, layout)
 	return statements.Done()
 }

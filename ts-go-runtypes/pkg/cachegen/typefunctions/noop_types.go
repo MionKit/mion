@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -502,7 +503,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 	switch rt.Kind {
 
 	case reflection.KindString:
-		return formatTransformExpr(rt, "v") == ""
+		return rt.FormatAnnotation == nil || formatTransformExpr(rt, codenode.Argument("v")) == nil
 
 	case reflection.KindObjectLiteral:
 		return walk.formatNoopObjectChildren(rt)

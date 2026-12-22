@@ -16,9 +16,9 @@ type Node struct {
 	rare *rareFacts
 	// accessor is the one an accessor leaf spells.
 	accessor *Accessor
-	end   End
-	value Value
-	kind  Kind
+	end      End
+	value    Value
+	kind     Kind
 	// reached is Reached's mark, false outside it.
 	reached bool
 }

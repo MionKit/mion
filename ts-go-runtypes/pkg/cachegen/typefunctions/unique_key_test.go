@@ -222,7 +222,7 @@ func TestUniqueKeyGen_KeysOrRefusesEachKind(t *testing.T) {
 			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		}
 		walker := &Walker{RefTable: map[string]*reflection.RunType{}, localVarCounters: map[string]int{}}
-		key, ok := newUniqueKeyGen(&EmitContext{walker: walker}).key(build(), "x")
+		key, ok := newUniqueKeyGen(&EmitContext{walker: walker}).key(build(), codenode.Argument("x"))
 		got := keys
 		switch {
 		case !ok:
@@ -269,7 +269,7 @@ func TestUniqueKeyGen_SetAndMapKeyTheirEntries(t *testing.T) {
 		{tags, "'[' + Array.from(x, (uk0: T_str) => JSON.stringify(uk0)).join(',') + ']'"},
 		{counts, "'[' + Array.from(x, ([uk1, uv0]: [T_str, T_num]) => '[' + JSON.stringify(uk1) + ',' + String(uv0) + ']').join(',') + ']'"},
 	} {
-		key, ok := gen.key(tc.rt, "x")
+		key, ok := gen.key(tc.rt, codenode.Argument("x"))
 		if !ok || TsText(key.expr.Src()) != tc.want {
 			t.Errorf("%s: want %q, got %q (ok %v)", tc.rt.ID, tc.want, TsText(key.expr.Src()), ok)
 		}
@@ -284,7 +284,7 @@ func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
 		{ID: "rest", Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: str()},
 	}}
 	walker := &Walker{RefTable: map[string]*reflection.RunType{}, localVarCounters: map[string]int{}}
-	if key, ok := newUniqueKeyGen(&EmitContext{walker: walker}).key(tuple, "x"); ok {
+	if key, ok := newUniqueKeyGen(&EmitContext{walker: walker}).key(tuple, codenode.Argument("x")); ok {
 		t.Errorf("a rest tuple must keep the pure fn, got key %q", key.expr.Src())
 	}
 }

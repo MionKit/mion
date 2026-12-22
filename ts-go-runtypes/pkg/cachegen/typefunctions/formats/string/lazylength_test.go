@@ -15,12 +15,12 @@ func TestStringErrors_NoLengthBoundReachesNoCodePointLength(t *testing.T) {
 		return &reflection.FormatAnnotation{Name: "stringFormat", Params: params}
 	}
 	ctx := newCardStubCtx()
-	stringFormatEmitter{}.EmitValidationErrorsCheck(annotation(map[string]any{"isRegex": true}), "v", "pth", "er", ctx)
+	stringFormatEmitter{}.EmitValidationErrorsCheck(annotation(map[string]any{"isRegex": true}), inputV, pathPth, "er", ctx)
 	if slices.Contains(ctx.pureFns, purefnids.CodePointLength) {
 		t.Errorf("no length bound, yet the check reached for codePointLength: %v", ctx.pureFns)
 	}
 	bounded := newCardStubCtx()
-	stringFormatEmitter{}.EmitValidationErrorsCheck(annotation(map[string]any{"maxLength": float64(3)}), "v", "pth", "er", bounded)
+	stringFormatEmitter{}.EmitValidationErrorsCheck(annotation(map[string]any{"maxLength": float64(3)}), inputV, pathPth, "er", bounded)
 	if !slices.Contains(bounded.pureFns, purefnids.CodePointLength) {
 		t.Errorf("a length bound must reach for codePointLength: %v", bounded.pureFns)
 	}

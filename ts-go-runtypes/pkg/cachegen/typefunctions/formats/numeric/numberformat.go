@@ -2,7 +2,6 @@ package numeric
 
 import (
 	"math"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -35,41 +34,37 @@ func (numberFormatEmitter) ErrorKeys() []string {
 // EmitValidateCheck returns the AND of every active number predicate, in the order integer, max, min, lt, gt,
 // multipleOf. "" leaves the host its base Number.isFinite check.
 // The `float` tag deliberately emits nothing: whole values are legal floats.
-func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) *codenode.Node {
+func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
-	return codenode.Text(strings.Join(numberConditions(annotation.Params, vλl), " && "))
-}
-
-// numberConditions returns the validate boolean expressions for a number param map applied to `vλl`.
-func numberConditions(params map[string]any, vλl string) []string {
-	var conditions []string
+	params := annotation.Params
+	checks := codenode.List{Separator: " && "}
 	if value, ok := formats.ReadBoolParam(params, "integer"); ok && value {
-		conditions = append(conditions, "Number.isInteger("+vλl+")")
+		checks.Add("Number.isInteger(", v, ")")
 	}
 	if value, ok := formats.ReadNumberParam(params, "max"); ok {
-		conditions = append(conditions, vλl+" <= "+formats.FormatNumber(value))
+		checks.Add(v, " <= "+formats.FormatNumber(value))
 	}
 	if value, ok := formats.ReadNumberParam(params, "min"); ok {
-		conditions = append(conditions, vλl+" >= "+formats.FormatNumber(value))
+		checks.Add(v, " >= "+formats.FormatNumber(value))
 	}
 	if value, ok := formats.ReadNumberParam(params, "lt"); ok {
-		conditions = append(conditions, vλl+" < "+formats.FormatNumber(value))
+		checks.Add(v, " < "+formats.FormatNumber(value))
 	}
 	if value, ok := formats.ReadNumberParam(params, "gt"); ok {
-		conditions = append(conditions, vλl+" > "+formats.FormatNumber(value))
+		checks.Add(v, " > "+formats.FormatNumber(value))
 	}
 	if value, ok := formats.ReadNumberParam(params, "multipleOf"); ok {
-		conditions = append(conditions, multipleOfCondition(vλl, value, multipleOfTolerance(params)))
+		checks.Add(multipleOfCondition(v, value, multipleOfTolerance(params)))
 	}
-	return conditions
+	return checks.Done()
 }
 
 // EmitValidationErrorsCheck emits one `if (failed) <push error>` per active predicate, in the same order as
 // EmitValidateCheck; integer tags the error `val` with `true`, the other params with the bound.
 // `float` never produces an error.
-func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, _ formats.EmitContext) *codenode.Node {
+func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -79,29 +74,29 @@ func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	if isCurrency, ok := formats.ReadBoolParam(params, "isCurrency"); ok && isCurrency {
 		extra = ",isCurrency:true"
 	}
-	errCall := func(paramName, paramValLiteral string) string {
-		return formats.FormatErrCallWith(pathExpr, errorsArr, "number", numberFormatName, paramName, paramValLiteral, extra)
+	errCall := func(paramName, paramValLiteral string) *codenode.Node {
+		return formats.FormatErrCallWith(path, errorsArr, "number", numberFormatName, paramName, paramValLiteral, extra)
 	}
-	var statements []string
+	statements := codenode.List{Separator: ";"}
 	if value, ok := formats.ReadBoolParam(params, "integer"); ok && value {
-		statements = append(statements, "if (!Number.isInteger("+vλl+")) "+errCall("integer", "true"))
+		statements.Add("if (!Number.isInteger(", v, ")) ", errCall("integer", "true"))
 	}
 	if value, ok := formats.ReadNumberParam(params, "max"); ok {
-		statements = append(statements, "if ("+vλl+" > "+formats.FormatNumber(value)+") "+errCall("max", formats.FormatNumber(value)))
+		statements.Add("if (", v, " > "+formats.FormatNumber(value)+") ", errCall("max", formats.FormatNumber(value)))
 	}
 	if value, ok := formats.ReadNumberParam(params, "min"); ok {
-		statements = append(statements, "if ("+vλl+" < "+formats.FormatNumber(value)+") "+errCall("min", formats.FormatNumber(value)))
+		statements.Add("if (", v, " < "+formats.FormatNumber(value)+") ", errCall("min", formats.FormatNumber(value)))
 	}
 	if value, ok := formats.ReadNumberParam(params, "lt"); ok {
-		statements = append(statements, "if ("+vλl+" >= "+formats.FormatNumber(value)+") "+errCall("lt", formats.FormatNumber(value)))
+		statements.Add("if (", v, " >= "+formats.FormatNumber(value)+") ", errCall("lt", formats.FormatNumber(value)))
 	}
 	if value, ok := formats.ReadNumberParam(params, "gt"); ok {
-		statements = append(statements, "if ("+vλl+" <= "+formats.FormatNumber(value)+") "+errCall("gt", formats.FormatNumber(value)))
+		statements.Add("if (", v, " <= "+formats.FormatNumber(value)+") ", errCall("gt", formats.FormatNumber(value)))
 	}
 	if value, ok := formats.ReadNumberParam(params, "multipleOf"); ok {
-		statements = append(statements, "if (!"+multipleOfCondition(vλl, value, multipleOfTolerance(params))+") "+errCall("multipleOf", formats.FormatNumber(value)))
+		statements.Add("if (!", multipleOfCondition(v, value, multipleOfTolerance(params)), ") ", errCall("multipleOf", formats.FormatNumber(value)))
 	}
-	return codenode.Text(strings.Join(statements, ";"))
+	return statements.Done()
 }
 
 // ValidateParams returns one message per violation, surfaced as CodeFMTInvalidParams.
@@ -175,13 +170,13 @@ func multipleOfTolerance(params map[string]any) float64 {
 // A FRACTIONAL step cannot (`0.0075 % 0.0001` is 9.99e-5), so its tolerance is relative to the quotient.
 // An overflowing quotient ends in NaN, which fails the comparison, so the value is rejected instead of raising.
 // MIRROR of isMultipleOf in packages/run-types/src/mocking/isMultipleOf.ts.
-func multipleOfCondition(vλl string, step, tolerance float64) string {
+func multipleOfCondition(v *codenode.Accessor, step, tolerance float64) *codenode.Node {
 	literal := formats.FormatNumber(step)
 	if isWholeNumber(step) {
-		return "(" + vλl + " % " + literal + " === 0)"
+		return codenode.Wrap("(", v.Node(), " % "+literal+" === 0)")
 	}
-	quotient := vλl + " / " + literal
-	return "(Math.abs(" + quotient + " - Math.round(" + quotient + ")) <= Math.abs(" + quotient + ") * " + formats.FormatNumber(tolerance) + ")"
+	over := " / " + literal
+	return codenode.Code("(Math.abs(", v, over+" - Math.round(", v, over+")) <= Math.abs(", v, over+") * "+formats.FormatNumber(tolerance)+")")
 }
 
 func isWholeNumber(value float64) bool {

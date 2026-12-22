@@ -23,20 +23,20 @@ func TestNamedFormats_TransformIsOptIn(t *testing.T) {
 	for name, emitter := range emitters {
 		t.Run(name, func(t *testing.T) {
 			plain := &reflection.FormatAnnotation{Name: name, Params: map[string]any{"maxLength": float64(64)}}
-			if got := emitter.EmitFormatTransform(plain, "v", nil); got != "" {
-				t.Errorf("%s with no transform block must be identity; got %q", name, got)
+			if got := emitter.EmitFormatTransform(plain, inputV, nil); got != nil {
+				t.Errorf("%s with no transform block must be identity; got %q", name, got.Src())
 			}
 			flat := &reflection.FormatAnnotation{Name: name, Params: map[string]any{"lowercase": true}}
-			if got := emitter.EmitFormatTransform(flat, "v", nil); got != "" {
-				t.Errorf("%s must ignore the old flat `lowercase` flag; got %q", name, got)
+			if got := emitter.EmitFormatTransform(flat, inputV, nil); got != nil {
+				t.Errorf("%s must ignore the old flat `lowercase` flag; got %q", name, got.Src())
 			}
 			lowered := &reflection.FormatAnnotation{Name: name, Params: map[string]any{
 				"transform": map[string]any{"lowercase": true, "trim": true}}}
-			if got := emitter.EmitFormatTransform(lowered, "v", nil); got != "v.trim().toLowerCase()" {
+			if got := emitter.EmitFormatTransform(lowered, inputV, nil).Src(); got != "v.trim().toLowerCase()" {
 				t.Errorf("%s opt-in = %q", name, got)
 			}
-			if got := emitter.EmitFormatTransform(nil, "v", nil); got != "" {
-				t.Errorf("%s nil annotation must be identity; got %q", name, got)
+			if got := emitter.EmitFormatTransform(nil, inputV, nil); got != nil {
+				t.Errorf("%s nil annotation must be identity; got %q", name, got.Src())
 			}
 		})
 	}

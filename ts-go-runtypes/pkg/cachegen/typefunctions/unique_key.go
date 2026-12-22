@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strconv"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -11,7 +9,7 @@ import (
 // The key partitions values exactly as canonicalJson does, since a typed value holds its declared keys only.
 
 // TypedUniqueItemsCheck is the typed form of the formatted collection's uniqueItems check; nil keeps the pure fn.
-func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) *codenode.Node {
+func (ctx *EmitContext) TypedUniqueItemsCheck(v *codenode.Accessor) *codenode.Node {
 	// An untyped input can hold invalid items or undeclared keys, which only the pure fn's walk handles as Node does.
 	if !ctx.Profile().TypedUniqueItems() || !ctx.TypedInput() || ctx.formatNode == nil {
 		return nil
@@ -19,14 +17,14 @@ func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) *codenode.Node {
 	rt := ctx.formatNode
 	switch rt.Kind {
 	case reflection.KindArray:
-		return typedUniqueArray(ctx, vλl, ctx.ResolveRef(rt.Child))
+		return typedUniqueArray(ctx, v, ctx.ResolveRef(rt.Child))
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindSet:
-			return typedUniqueSet(ctx, vλl, setItemType(rt, ctx))
+			return typedUniqueSet(ctx, v, setItemType(rt, ctx))
 		case reflection.SubKindMap:
 			keyType, valueType := mapKeyValueTypes(rt, ctx)
-			return typedUniqueMap(ctx, vλl, ctx.ResolveRef(keyType), ctx.ResolveRef(valueType))
+			return typedUniqueMap(ctx, v, ctx.ResolveRef(keyType), ctx.ResolveRef(valueType))
 		}
 		return nil
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
@@ -44,44 +42,44 @@ func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) *codenode.Node {
 }
 
 // UniqueItemsHelperArg passes a typed Set or Map as an `unknown` copy of the same members (typed-set-as-unknown).
-func (ctx *EmitContext) UniqueItemsHelperArg(vλl string) *codenode.Node {
+func (ctx *EmitContext) UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Node {
 	if !ctx.Profile().CopiesTypedCollectionsToUnknown() || !ctx.TypedInput() || ctx.formatNode == nil || ctx.formatNode.Kind != reflection.KindClass {
-		return textNode(vλl)
+		return v.Node()
 	}
 	ann := ctx.walker.tsAnn
 	srcType := ann(": " + TypeRef(ctx.formatNode.ID))
 	switch ctx.formatNode.SubKind {
 	case reflection.SubKindSet:
-		return textNode("((src" + srcType + ") => {const copy = new Set" + ann("<unknown>") + "();for (const member of src) copy.add(member);return copy;})(" + vλl + ")")
+		return codenode.Wrap("((src"+srcType+") => {const copy = new Set"+ann("<unknown>")+"();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
 	case reflection.SubKindMap:
-		return textNode("((src" + srcType + ") => {const copy = new Map" + ann("<unknown, unknown>") + "();for (const [key, value] of src) copy.set(key, value);return copy;})(" + vλl + ")")
+		return codenode.Wrap("((src"+srcType+") => {const copy = new Map"+ann("<unknown, unknown>")+"();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
 	}
-	return textNode(vλl)
+	return v.Node()
 }
 
 // typedUniqueArray keys primitives by themselves, the SameValueZero partition the pure fn uses too.
-func typedUniqueArray(ctx *EmitContext, vλl string, item *reflection.RunType) *codenode.Node {
+func typedUniqueArray(ctx *EmitContext, v *codenode.Accessor, item *reflection.RunType) *codenode.Node {
 	if item == nil {
 		return nil
 	}
-	param := ctx.NextLocalVar("uk")
+	param := ctx.element("uk", v)
 	key, ok := newUniqueKeyGen(ctx).key(item, param)
 	if !ok {
 		return nil
 	}
 	if key.atomic {
-		return textNode("new Set(" + vλl + ").size === " + vλl + ".length")
+		return codenode.Code("new Set(", v, ").size === ", v, ".length")
 	}
-	return codenode.Wrap("new Set("+vλl+".map(("+param+typeAnn(ctx, item)+") => ", constantKey(key.expr), ")).size === "+vλl+".length")
+	return codenode.Code("new Set(", v, ".map((", param, typeAnn(ctx, item)+") => ", constantKey(key.expr), ")).size === ", v, ".length")
 }
 
 // typedUniqueSet: primitive members are unique by construction, as the pure fn assumes.
-func typedUniqueSet(ctx *EmitContext, vλl string, member *reflection.RunType) *codenode.Node {
+func typedUniqueSet(ctx *EmitContext, v *codenode.Accessor, member *reflection.RunType) *codenode.Node {
 	member = ctx.ResolveRef(member)
 	if member == nil {
 		return nil
 	}
-	param := ctx.NextLocalVar("uk")
+	param := ctx.element("uk", v)
 	key, ok := newUniqueKeyGen(ctx).key(member, param)
 	if !ok {
 		return nil
@@ -89,15 +87,15 @@ func typedUniqueSet(ctx *EmitContext, vλl string, member *reflection.RunType) *
 	if key.atomic {
 		return codenode.True()
 	}
-	return codenode.Wrap("new Set(Array.from("+vλl+", ("+param+typeAnn(ctx, member)+") => ", constantKey(key.expr), ")).size === "+vλl+".size")
+	return codenode.Code("new Set(Array.from(", v, ", (", param, typeAnn(ctx, member)+") => ", constantKey(key.expr), ")).size === ", v, ".size")
 }
 
 // typedUniqueMap: a primitive key makes its pair unique by construction; an object key keys the whole pair.
-func typedUniqueMap(ctx *EmitContext, vλl string, keyType, valueType *reflection.RunType) *codenode.Node {
+func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *reflection.RunType) *codenode.Node {
 	if keyType == nil || valueType == nil {
 		return nil
 	}
-	keyParam, valueParam := ctx.NextLocalVar("uk"), ctx.NextLocalVar("uv")
+	keyParam, valueParam := ctx.element("uk", v), ctx.element("uv", v)
 	gen := newUniqueKeyGen(ctx)
 	keyKey, keyOk := gen.key(keyType, keyParam)
 	if keyOk && keyKey.atomic {
@@ -109,13 +107,11 @@ func typedUniqueMap(ctx *EmitContext, vλl string, keyType, valueType *reflectio
 	}
 	pairType := ctx.walker.tsAnn(": [" + TypeRef(keyType.ID) + ", " + TypeRef(valueType.ID) + "]")
 	var check codenode.Builder
-	check.Text("new Set(Array.from(", vλl, ", ([", keyParam, ", ", valueParam, "]", pairType, ") => ")
-	check.Node(constantKey(keyKey.expr))
+	check.Add("new Set(Array.from(", v, ", ([", keyParam, ", ", valueParam, "]"+pairType+") => ", constantKey(keyKey.expr))
 	if valueKey.expr != nil {
-		check.Text(" + '|' + ")
-		check.Node(valueKey.expr)
+		check.Add(" + '|' + ", valueKey.expr)
 	}
-	check.Text(")).size === ", vλl, ".size")
+	check.Add(")).size === ", v, ".size")
 	return check.Done()
 }
 
@@ -150,7 +146,7 @@ func newUniqueKeyGen(ctx *EmitContext) *uniqueKeyGen {
 }
 
 // key is the walk's front door: it resolves refs and refuses a node already on the path.
-func (gen *uniqueKeyGen) key(rt *reflection.RunType, value string) (uniqueKey, bool) {
+func (gen *uniqueKeyGen) key(rt *reflection.RunType, value *codenode.Accessor) (uniqueKey, bool) {
 	rt = gen.ctx.ResolveRef(rt)
 	if rt == nil || (rt.ID != "" && gen.visiting[rt.ID]) {
 		return uniqueKey{}, false
@@ -158,12 +154,12 @@ func (gen *uniqueKeyGen) key(rt *reflection.RunType, value string) (uniqueKey, b
 	return gen.uniqueKeyVisitor(rt, value)
 }
 
-func (gen *uniqueKeyGen) uniqueKeyVisitor(rt *reflection.RunType, value string) (uniqueKey, bool) {
+func (gen *uniqueKeyGen) uniqueKeyVisitor(rt *reflection.RunType, value *codenode.Accessor) (uniqueKey, bool) {
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:
-		return uniqueKey{expr: textNode("JSON.stringify(" + value + ")"), atomic: true}, true
+		return uniqueKey{expr: codenode.Wrap("JSON.stringify(", value.Node(), ")"), atomic: true}, true
 	case reflection.KindNumber, reflection.KindBigInt, reflection.KindBoolean:
-		return uniqueKey{expr: textNode("String(" + value + ")"), atomic: true}, true
+		return uniqueKey{expr: codenode.Wrap("String(", value.Node(), ")"), atomic: true}, true
 	case reflection.KindLiteral, reflection.KindNull, reflection.KindUndefined, reflection.KindVoid:
 		return uniqueKey{atomic: true}, true
 	case reflection.KindEnum:
@@ -194,12 +190,12 @@ func composite(expr *codenode.Node, ok bool) (uniqueKey, bool) {
 }
 
 // typeofTaggedKey spells the `typeof` beside the value so `1`, `1n` and `'1'` stay apart, as canonicalJson does.
-func typeofTaggedKey(value string) *codenode.Node {
-	return textNode("(typeof " + value + " === 'string' ? JSON.stringify(" + value + ") : typeof " + value + " + ':' + String(" + value + "))")
+func typeofTaggedKey(value *codenode.Accessor) *codenode.Node {
+	return codenode.Code("(typeof ", value, " === 'string' ? JSON.stringify(", value, ") : typeof ", value, " + ':' + String(", value, "))")
 }
 
 // keyAtomicUnion keys a union of primitives; a union with any non-primitive member keeps the pure fn.
-func (gen *uniqueKeyGen) keyAtomicUnion(rt *reflection.RunType, value string) (uniqueKey, bool) {
+func (gen *uniqueKeyGen) keyAtomicUnion(rt *reflection.RunType, value *codenode.Accessor) (uniqueKey, bool) {
 	if len(rt.Children) == 0 {
 		return uniqueKey{}, false
 	}
@@ -213,8 +209,8 @@ func (gen *uniqueKeyGen) keyAtomicUnion(rt *reflection.RunType, value string) (u
 	return uniqueKey{expr: typeofTaggedKey(value), atomic: true}, true
 }
 
-func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value string) (*codenode.Node, bool) {
-	param := gen.ctx.NextLocalVar("uk")
+func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
+	param := gen.ctx.element("uk", value)
 	gen.visiting[rt.ID] = true
 	itemKey, ok := gen.key(rt.Child, param)
 	delete(gen.visiting, rt.ID)
@@ -222,13 +218,13 @@ func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value string) (*codeno
 		return nil, false
 	}
 	if itemKey.expr == nil {
-		return textNode("String(" + value + ".length)"), true
+		return codenode.Wrap("String(", value.Node(), ".length)"), true
 	}
-	return codenode.Wrap("'[' + "+value+".map(("+param+typeAnn(gen.ctx, gen.ctx.ResolveRef(rt.Child))+") => ", itemKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'[' + ", value, ".map((", param, typeAnn(gen.ctx, gen.ctx.ResolveRef(rt.Child))+") => ", itemKey.expr, ").join(',') + ']'"), true
 }
 
 // keyTuple keys a fixed tuple slot by slot; an optional or rest slot keeps the pure fn.
-func (gen *uniqueKeyGen) keyTuple(rt *reflection.RunType, value string) (*codenode.Node, bool) {
+func (gen *uniqueKeyGen) keyTuple(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
 	gen.visiting[rt.ID] = true
 	defer delete(gen.visiting, rt.ID)
 	parts := []*codenode.Node{}
@@ -241,7 +237,7 @@ func (gen *uniqueKeyGen) keyTuple(rt *reflection.RunType, value string) (*codeno
 		if slot == nil || slot.Kind == reflection.KindRest {
 			return nil, false
 		}
-		part, ok := gen.key(slot, value+"["+strconv.Itoa(i)+"]")
+		part, ok := gen.key(slot, value.At(i))
 		if !ok {
 			return nil, false
 		}
@@ -251,7 +247,7 @@ func (gen *uniqueKeyGen) keyTuple(rt *reflection.RunType, value string) (*codeno
 }
 
 // keyObject keys the declared properties in declaration order; an optional one marks whether it is set.
-func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value string) (*codenode.Node, bool) {
+func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
 	gen.visiting[rt.ID] = true
 	defer delete(gen.visiting, rt.ID)
 	parts := []*codenode.Node{}
@@ -264,23 +260,18 @@ func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value string) (*coden
 			reflection.IsSymbolKeyedName(member.Name) {
 			return nil, false
 		}
-		access := propertyAccessor(value, member.Name, member.IsSafeName)
+		access := value.Member(member.Name, member.IsSafeName)
 		childKey, ok := gen.key(member.Child, access)
 		if !ok {
 			return nil, false
 		}
 		part := childKey.expr
 		if member.Optional {
-			var optional codenode.Builder
-			optional.Text("(", access, " === undefined ? '' : ")
-			if part == nil {
-				optional.Text("'+'")
-			} else {
-				optional.Text("'+' + ")
-				optional.Node(part)
+			present := textNode("'+'")
+			if part != nil {
+				present = codenode.Wrap("'+' + ", part, "")
 			}
-			optional.Text(")")
-			part = optional.Done()
+			part = codenode.Code("(", access, " === undefined ? '' : ", present, ")")
 		}
 		parts = append(parts, part)
 	}
@@ -288,10 +279,10 @@ func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value string) (*coden
 }
 
 // keyClass keys a Date by time, a Set or Map by entries in order, as their JSON does; other classes keep the pure fn.
-func (gen *uniqueKeyGen) keyClass(rt *reflection.RunType, value string) (*codenode.Node, bool) {
+func (gen *uniqueKeyGen) keyClass(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
 	switch rt.SubKind {
 	case reflection.SubKindDate:
-		return textNode("String(" + value + ".getTime())"), true
+		return codenode.Wrap("String(", value.Node(), ".getTime())"), true
 	case reflection.SubKindSet:
 		return gen.keySet(rt, value)
 	case reflection.SubKindMap:
@@ -300,9 +291,9 @@ func (gen *uniqueKeyGen) keyClass(rt *reflection.RunType, value string) (*codeno
 	return nil, false
 }
 
-func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value string) (*codenode.Node, bool) {
+func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
 	member := gen.ctx.ResolveRef(setItemType(rt, gen.ctx))
-	param := gen.ctx.NextLocalVar("uk")
+	param := gen.ctx.element("uk", value)
 	gen.visiting[rt.ID] = true
 	memberKey, ok := gen.key(member, param)
 	delete(gen.visiting, rt.ID)
@@ -310,15 +301,15 @@ func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value string) (*codenode
 		return nil, false
 	}
 	if memberKey.expr == nil {
-		return textNode("String(" + value + ".size)"), true
+		return codenode.Wrap("String(", value.Node(), ".size)"), true
 	}
-	return codenode.Wrap("'[' + Array.from("+value+", ("+param+typeAnn(gen.ctx, member)+") => ", memberKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'[' + Array.from(", value, ", (", param, typeAnn(gen.ctx, member)+") => ", memberKey.expr, ").join(',') + ']'"), true
 }
 
-func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value string) (*codenode.Node, bool) {
+func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
 	keyType, valueType := mapKeyValueTypes(rt, gen.ctx)
 	keyType, valueType = gen.ctx.ResolveRef(keyType), gen.ctx.ResolveRef(valueType)
-	keyParam, valueParam := gen.ctx.NextLocalVar("uk"), gen.ctx.NextLocalVar("uv")
+	keyParam, valueParam := gen.ctx.element("uk", value), gen.ctx.element("uv", value)
 	gen.visiting[rt.ID] = true
 	keyKey, keyOk := gen.key(keyType, keyParam)
 	valueKey, valueOk := gen.key(valueType, valueParam)
@@ -328,10 +319,10 @@ func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value string) (*codenode
 	}
 	pair := joinKeyParts("[", []*codenode.Node{keyKey.expr, valueKey.expr}, "]")
 	if pair == nil {
-		return textNode("String(" + value + ".size)"), true
+		return codenode.Wrap("String(", value.Node(), ".size)"), true
 	}
 	pairType := gen.ctx.walker.tsAnn(": [" + TypeRef(keyType.ID) + ", " + TypeRef(valueType.ID) + "]")
-	return codenode.Wrap("'[' + Array.from("+value+", (["+keyParam+", "+valueParam+"]"+pairType+") => ", pair, ").join(',') + ']'"), true
+	return codenode.Code("'[' + Array.from(", value, ", ([", keyParam, ", ", valueParam, "]"+pairType+") => ", pair, ").join(',') + ']'"), true
 }
 
 // joinKeyParts skips missing parts: a one-value slot adds nothing to the key.

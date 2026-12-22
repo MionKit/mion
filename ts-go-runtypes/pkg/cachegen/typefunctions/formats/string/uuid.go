@@ -24,7 +24,7 @@ func (uuidEmitter) Kind() reflection.ReflectionKind { return reflection.KindStri
 func (uuidEmitter) ErrorKeys() []string { return formats.ErrorKeyList("version") }
 
 // EmitValidateCheck returns `isUUID(v, {version: '<v>'})`.
-func (uuidEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (uuidEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -33,12 +33,12 @@ func (uuidEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v�
 		// No-op on an unrecognised version so the base-kind validator still runs; ValidateParams reports it.
 		return nil
 	}
-	return codenode.Wrap("", formats.PureFnAlias(ctx, purefnids.IsUUID), "("+vλl+",{version:"+strconv.Quote(version)+"})")
+	return codenode.Code(formats.PureFnAlias(ctx, purefnids.IsUUID), "(", v, ",{version:"+strconv.Quote(version)+"})")
 }
 
 // EmitValidationErrorsCheck pushes ONE error: a UUID either is or isn't valid, with no second failure mode.
 // The error carries the `version` param, so a consumer sees which param drove the failure.
-func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -46,8 +46,8 @@ func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if !ok {
 		return nil
 	}
-	return codenode.Wrap("if (!(", formats.PureFnAlias(ctx, purefnids.IsUUID), "("+vλl+",{version:"+strconv.Quote(version)+"}))) "+
-		formats.FormatErrCall(pathExpr, errorsArr, "string", "uuid", "version", strconv.Quote(version)))
+	return codenode.Code("if (!(", formats.PureFnAlias(ctx, purefnids.IsUUID), "(", v, ",{version:"+strconv.Quote(version)+"}))) ",
+		formats.FormatErrCall(path, errorsArr, "string", "uuid", "version", strconv.Quote(version)))
 }
 
 // ValidateParams: a `version`, when present, must be '4', '7' or 'any', the version-agnostic UUID.

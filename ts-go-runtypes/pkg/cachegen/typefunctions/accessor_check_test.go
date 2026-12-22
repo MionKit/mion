@@ -12,7 +12,11 @@ import (
 )
 
 // spelledFamilies build every accessor as a value, so no text of theirs may spell a local.
-var spelledFamilies = []string{}
+var spelledFamilies = []string{
+	"validate", "validateStrict", "validateUnionKeys",
+	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys",
+	"prepareForJsonMutate", "formatTransform",
+}
 
 func recordLocal(walker *Walker, local *codenode.Accessor) {
 	record := frameRecordFor(walker)
