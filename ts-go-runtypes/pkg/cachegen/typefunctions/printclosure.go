@@ -25,12 +25,18 @@ func newFactory(key string, lines []*codenode.Node, inner *codenode.Node, types 
 		body.Text(";")
 	}
 	body.Node(inner)
-	body.Add("return ", key, types.ReturnCast)
+	if types.ReturnCast == nil {
+		body.Text("return ", key)
+	} else {
+		body.Add("return ", codenode.Cast(textNode(key), types.ReturnCast, codenode.ThroughUnknown))
+	}
 	return factory{key: key, body: body.Done(), types: types}
 }
 
 func (fn factory) declaration() *codenode.Node {
-	return codenode.Code("function g_", fn.key, "(utl", fn.types.Utl, ")", fn.types.Result, "{", fn.body, "}")
+	return codenode.Function(codenode.FunctionCode{
+		Name: "g_" + fn.key, Params: []codenode.Param{{Name: "utl", Type: fn.types.Utl}}, Result: fn.types.Result, Body: fn.body,
+	})
 }
 
 // slots prints the factory once; only its text and type names outlive this call.
@@ -59,9 +65,10 @@ func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string,
 // factoryTreeHook sees each entry's factory tree, its body alone in emitMode code, before its drop; nil in production.
 var factoryTreeHook func(key string, root *codenode.Node)
 
-// ClosureTypes are the factory's TS-only annotations, tsMark spans: the `utl` parameter type and the returned fn type.
+// ClosureTypes are the factory's types, all nil in untyped output: its `utl` parameter's, the returned fn's, and what
+// the inner fn is cast to, nil when it needs no cast.
 type ClosureTypes struct {
-	Utl        *codenode.Node
-	Result     *codenode.Node
-	ReturnCast *codenode.Node
+	Utl        *codenode.TSType
+	Result     *codenode.TSType
+	ReturnCast *codenode.TSType
 }

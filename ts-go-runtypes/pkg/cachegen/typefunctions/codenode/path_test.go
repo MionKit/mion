@@ -27,21 +27,21 @@ var pathRows = []struct {
 	{"key then member", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0).Member("a", true) }, "'$.'+k0+'.a'", []string{"k0"}},
 	{"key then counter", func(v, i0, k0 *Accessor) *Accessor { return v.Index(k0).Index(i0) }, "'$.'+k0+'['+i0+']'", []string{"k0", "i0"}},
 	{"key behind a cast", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.View("", " as T")) }, "'$.'+k0", []string{"k0"}},
-	{"key behind an assertion", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.NonNull("!")) }, "'$.'+k0", []string{"k0"}},
+	{"key behind an assertion", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.NonNull(true)) }, "'$.'+k0", []string{"k0"}},
 	{"element", func(v, i0, _ *Accessor) *Accessor { return Element("el0", v.Index(i0)).Member("a", true) }, "'$['+i0+'].a'", []string{"i0"}},
 	{"from the end", func(v, _, _ *Accessor) *Accessor { return v.FromEnd(2) }, "'$['+(v.length - 2)+']'", nil},
 	{"from the end of a local", func(v, i0, _ *Accessor) *Accessor { return Element("el0", v.Index(i0)).FromEnd(1).Member("a", true) },
 		"'$['+i0+']['+(el0.length - 1)+'].a'", []string{"i0", "el0"}},
 	{"unwrapped", func(v, i0, _ *Accessor) *Accessor { return v.Index(i0).Unwrapped().Member("x", true) }, "'$['+i0+'][1].x'", []string{"i0"}},
 	{"unwrapped twice", func(v, _, _ *Accessor) *Accessor { return v.Member("f", true).Unwrapped().Unwrapped() }, "'$.f[1][1]'", nil},
-	{"view", func(v, _, _ *Accessor) *Accessor { return v.View("(", " as any)").Member("a", true).NonNull("!") }, "'$.a'", nil},
+	{"view", func(v, _, _ *Accessor) *Accessor { return v.View("(", " as any)").Member("a", true).NonNull(true) }, "'$.a'", nil},
 	{"one local twice", func(v, i0, _ *Accessor) *Accessor { return v.Index(i0).Index(i0) }, "'$['+i0+']['+i0+']'", []string{"i0"}},
 
 	{"replaced member", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("data", true) }, "'$[1]'", nil},
 	{"another member of a replaced object", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("n", true) }, "'$.n'", nil},
 	{"replaced object as a whole", func(v, _, _ *Accessor) *Accessor { return v.At(1).Replaced("data", v.At(0)) }, "'$[1]'", nil},
 	{"replaced behind locals and views", func(v, _, _ *Accessor) *Accessor {
-		return Element("el0", v.Replaced("a", v.At(3)).View("(", " as T)").NonNull("!")).Member("a", true)
+		return Element("el0", v.Replaced("a", v.At(3)).View("(", " as T)").NonNull(true)).Member("a", true)
 	}, "'$[3]'", nil},
 	{"a name replaced further up is another object's", func(v, _, _ *Accessor) *Accessor {
 		return v.Replaced("a", v.At(3)).Member("b", true).Member("a", true)
@@ -134,7 +134,7 @@ func TestReadsLocal_WalksToTheLeaves(t *testing.T) {
 		{"a member of it, deep in a tree", Code("(", Code("typeof ", el1.Member("a", true)), ")"), true},
 		{"its length", el1.FromEnd(1).Node(), true},
 		{"used as an index", v.Index(el1).Node(), true},
-		{"a view of it", el1.NonNull("!").Node(), true},
+		{"a view of it", el1.NonNull(true).Node(), true},
 		{"a local whose name starts the same", el10.Node(), false},
 		{"text spelling it", Text("'el1'"), false},
 		{"what it holds", v.Index(i1).Node(), false},
@@ -150,14 +150,13 @@ func TestReadsLocal_WalksToTheLeaves(t *testing.T) {
 
 // hoist is what the walker builds for a hoisted function: its line and its one call.
 func hoist(name, params, args string, body *Node) (*Declaration, *Node) {
-	list := Wrap("(", Element(params, nil).Node(), ")")
-	line := Const(name, Code("function", list, "{", body, "}"))
+	line := Const(name, Function(FunctionCode{Params: []Param{{Local: Element(params, nil)}}, Body: body}))
 	call := Code(line.Reference(), "(", Element(args, nil), ")")
-	line.MayGrow(list, call)
+	line.MayGrow(call)
 	return line, call
 }
 
-func annotated(local *Accessor) string { return "?: T_" + local.Text() }
+func typeNamed(local *Accessor) *TSType { return NameType(TypeName{ValueType, local.Text()}) }
 
 func TestPassPathLocals_ThreadsThroughNestedCallers(t *testing.T) {
 	v, i0, i1 := Argument("v"), Counter("i0", 0), Counter("i1", 0)
@@ -165,15 +164,18 @@ func TestPassPathLocals_ThreadsThroughNestedCallers(t *testing.T) {
 	reader, readerCall := hoist("ctxFn0", "el0", "v[0]", Code("throw ", Path(item.Index(i1)), ";", item))
 	caller, callerCall := hoist("ctxFn1", "v", "v", Code("throw ", Path(v.Index(i1)), ";return ", readerCall))
 	body := Code("for (let ", i0, " = 0;;) {", callerCall, "}")
-	PassPathLocals([]*Declaration{reader, caller}, annotated)
-	for _, row := range []struct{ got, want string }{
-		{reader.Node().Src(), "const ctxFn0 = function(el0,i0?: T_i0,i1?: T_i1){throw '$['+i0+']['+i1+']';el0}"},
+	PassPathLocals([]*Declaration{reader, caller}, typeNamed)
+	for _, row := range []struct {
+		node *Node
+		want string
+	}{
+		{reader.Node(), "const ctxFn0 = function(el0,i0?: T_i0,i1?: T_i1){throw '$['+i0+']['+i1+']';el0}"},
 		// Its own path comes first, then what the function it calls needs.
-		{caller.Node().Src(), "const ctxFn1 = function(v,i1?: T_i1,i0?: T_i0){throw '$['+i1+']';return ctxFn0(v[0],i0,i1)}"},
-		{body.Src(), "for (let i0 = 0;;) {ctxFn1(v,i1,i0)}"},
+		{caller.Node(), "const ctxFn1 = function(v,i1?: T_i1,i0?: T_i0){throw '$['+i1+']';return ctxFn0(v[0],i0,i1)}"},
+		{body, "for (let i0 = 0;;) {ctxFn1(v,i1,i0)}"},
 	} {
-		if row.got != row.want {
-			t.Errorf("printed %s\nwant    %s", row.got, row.want)
+		if got, _ := PrintAs(row.node, TS); got != row.want {
+			t.Errorf("printed %s\nwant    %s", got, row.want)
 		}
 	}
 }
@@ -183,7 +185,7 @@ func TestPassPathLocals_LeavesOutWhatTheFunctionDeclares(t *testing.T) {
 	key := Key("k0", v)
 	line, call := hoist("ctxFn0", "v", "v", Code("for (const ", key, " in v) throw ", Path(v.Index(key)), ";"))
 	plain := Const("re0", Text("/a/"))
-	PassPathLocals([]*Declaration{plain, line}, annotated)
+	PassPathLocals([]*Declaration{plain, line}, typeNamed)
 	if got := line.Node().Src() + ";" + call.Src(); got != "const ctxFn0 = function(v){for (const k0 in v) throw '$.'+k0;};ctxFn0(v)" {
 		t.Errorf("printed %s", got)
 	}
@@ -196,5 +198,5 @@ func TestPassPathLocals_PanicsOnAPrintedFunction(t *testing.T) {
 	FirstPrintHook = func(_ *Node, print func() string) string { return print() }
 	defer func() { FirstPrintHook = keep }()
 	call.Src()
-	expectPanic(t, "unprinted", func() { PassPathLocals([]*Declaration{line}, annotated) })
+	expectPanic(t, "unprinted", func() { PassPathLocals([]*Declaration{line}, typeNamed) })
 }

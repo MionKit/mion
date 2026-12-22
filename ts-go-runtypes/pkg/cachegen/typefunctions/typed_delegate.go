@@ -29,6 +29,9 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 	return typedWireOptions(options), true
 }
 
+// untypedInput is the delegate's outer fn type.
+var untypedInput = tsSignature{param: "v", input: rowUnknown, result: rowValue}
+
 // renderTypedDelegate does the one checked `v as W_<id>` / `C_<id>`, so the typed sibling's body stays on scriptc's static tier.
 func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, typedKey string) entryRender {
 	walker := &Walker{Typed: opts.EmitMode.EmitsTypes()}
@@ -40,7 +43,7 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 	innerFn := codenode.Code("function "+innerName+"(v"+walker.tsAnn(": unknown")+")", walker.tsSpan(": ", value), "{let w", walker.tsSpan(": ", wire),
 		";try{w = v", walker.tsSpan(" as ", wire), ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
 		typedFn.Reference(), "(w);}")
-	types := ClosureTypes{Utl: utlParamType(walker.Typed), Result: walker.tsSpan(": (v: unknown) => ", value)}
+	types := ClosureTypes{Utl: walker.ts().only(typeRTUtils), Result: walker.ts().only(untypedInput.fnType(refsOf(runType.ID)))}
 	delegate := newFactory(innerName, []*codenode.Node{typedFn.Node()}, innerFn, types)
 	codeArg, createRTFnArg, typeNames := delegate.slots(opts.EmitMode)
 	deps := []string{typedKey}

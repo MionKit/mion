@@ -50,9 +50,12 @@ func TestTreeCheck_FailsOnATypeNameSpelledAsText(t *testing.T) {
 	} {
 		expectTreeCheckPanic(t, broken, "a text spells the type name T_ab")
 	}
-	runTypes := codenode.Code("function g(utl", utlParamType(true), "){return v.PureFnId === 'JsonSchemaDoc'}")
+	runTypes := codenode.Code("function g(utl", codenode.Annotation(typeRTUtils, false), "){return v.PureFnId === 'JsonSchemaDoc'}")
 	runTypes.Src()
 	checkFactoryTree("broken", runTypes)
+	for spelled, of := range map[string]*codenode.TSType{"T_ab": codenode.WordType("T_ab"), "RTUtils": codenode.GenericType("RTUtils", typeAny)} {
+		expectTreeCheckPanic(t, codenode.Code("let x", codenode.Annotation(of, false), " = ", v), "a text spells the type name "+spelled)
+	}
 	// The same name on a neighbour does not record the one written as text.
 	expectTreeCheckPanic(t, codenode.Code(walker.tsAnn(": T_ab"), walker.tsSpan(" & ", name)), "a text spells the type name T_ab")
 	expectTreeCheckPanic(t, codenode.Code("function g(utl", walker.tsAnn(": RTUtils"), "){", v, "}"), "a text spells the type name RTUtils")

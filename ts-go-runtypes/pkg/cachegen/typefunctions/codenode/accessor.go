@@ -15,10 +15,11 @@ type Accessor struct {
 	base *Accessor
 	// index is what StepIndex reads at, or the value StepReplaced put in.
 	index *Accessor
-	// cast is kept as a node: it may spell a type name.
+	// cast is kept as a node: it may spell a type name. As's is the whole cast value, Cast's only what follows the base.
 	cast *Node
 	// name is StepMember's and StepReplaced's property.
-	name     string
+	name string
+	// position is also the length of the text StepView puts before its base.
 	position int32
 	step     Step
 	brackets bool
@@ -112,14 +113,14 @@ func (accessor *Accessor) Index(index *Accessor) *Accessor {
 
 // FromEnd counts back from the length: 1 is the last item.
 func (accessor *Accessor) FromEnd(back int) *Accessor {
-	item := newAccessor(accessor.node.text+"["+fromEnd(accessor, back)+"]", StepFromEnd, accessor)
+	item := newAccessor(accessor.node.text+"["+fromEnd(accessor.node.text, back)+"]", StepFromEnd, accessor)
 	item.position = int32(back)
 	item.brackets = true
 	return item
 }
 
-func fromEnd(base *Accessor, back int) string {
-	return "(" + base.node.text + ".length - " + strconv.Itoa(back) + ")"
+func fromEnd(base string, back int) string {
+	return "(" + base + ".length - " + strconv.Itoa(back) + ")"
 }
 
 // Unwrapped is the accessor after the code replaced it in place by its item 1.
@@ -143,7 +144,20 @@ func (accessor *Accessor) View(before, after string) *Accessor {
 	if before == "" && after == "" {
 		return accessor
 	}
-	return newAccessor(before+accessor.node.text+after, StepView, accessor)
+	view := newAccessor(before+accessor.node.text+after, StepView, accessor)
+	view.position = int32(len(before))
+	return view
+}
+
+// As is the value cast to a type, TS only; no type is the accessor itself.
+func (accessor *Accessor) As(of *TSType, form CastForm) *Accessor {
+	if of == nil {
+		return accessor
+	}
+	cast := Cast(&accessor.node, of, form)
+	view := newAccessor(cast.Src(), StepView, accessor)
+	view.cast = cast
+	return view
 }
 
 // Cast is View with a TS-only cast that may spell type names; no cast is the accessor itself.
@@ -156,12 +170,73 @@ func (accessor *Accessor) Cast(before string, cast *Node) *Accessor {
 	return view
 }
 
-// NonNull asserts the value once: mark is the `!` as this walk writes it, "" for none.
-func (accessor *Accessor) NonNull(mark string) *Accessor {
-	if mark == "" || accessor.printed().step == StepNonNull {
+// castHoldsBase reports As built the view, so its cast prints the base too.
+func (accessor *Accessor) castHoldsBase() bool {
+	return accessor.cast != nil && accessor.cast.kind == KindCast
+}
+
+// NonNull asserts the value once, TS only; untyped output takes the accessor itself.
+func (accessor *Accessor) NonNull(typed bool) *Accessor {
+	if !typed || accessor.printed().step == StepNonNull {
 		return accessor
 	}
-	return newAccessor(accessor.node.text+mark, StepNonNull, accessor)
+	return newAccessor(accessor.node.text+Mark+"!"+Mark, StepNonNull, accessor)
+}
+
+// spelled is the accessor's text in a mode.
+func (accessor *Accessor) spelled(mode Mode) string {
+	if mode == Marked {
+		return accessor.node.text
+	}
+	out := printer{mode: mode}
+	out.stepVisitor(accessor)
+	return out.text.String()
+}
+
+// stepVisitor writes an accessor from its steps, since its kept text is the marked one.
+func (out *printer) stepVisitor(at *Accessor) {
+	switch at.step {
+	case StepArgument, StepCounter, StepKey, StepElement:
+		out.write(at.node.text)
+		return
+	case StepMember, StepPosition:
+		out.stepVisitor(at.base)
+		out.write(at.node.text[len(at.base.node.text):])
+		return
+	case StepIndex:
+		out.stepVisitor(at.base)
+		out.write("[")
+		out.stepVisitor(at.index)
+		out.write("]")
+		return
+	case StepFromEnd:
+		out.stepVisitor(at.base)
+		out.write("[")
+		out.write(fromEnd(at.base.spelled(out.mode), int(at.position)))
+		out.write("]")
+		return
+	case StepUnwrap, StepReplaced:
+		out.stepVisitor(at.base)
+		return
+	case StepNonNull:
+		out.stepVisitor(at.base)
+		out.nonNull()
+		return
+	case StepView:
+		if at.castHoldsBase() {
+			out.nodeVisitor(at.cast)
+			return
+		}
+		out.write(at.node.text[:at.position])
+		out.stepVisitor(at.base)
+		if at.cast != nil {
+			out.nodeVisitor(at.cast)
+		} else {
+			out.write(at.node.text[int(at.position)+len(at.base.node.text):])
+		}
+		return
+	}
+	panic("unreachable")
 }
 
 // printed skips the steps that spell their base.

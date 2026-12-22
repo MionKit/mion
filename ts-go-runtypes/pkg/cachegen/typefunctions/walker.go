@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"cmp"
 	"fmt"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
@@ -78,7 +77,7 @@ type Walker struct {
 	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
 	localVarCounters map[string]int
 	// localVarTypes types locals a hoisted function may take; dropped with the walk's nodes.
-	localVarTypes map[string]*codenode.Node
+	localVarTypes map[string]*codenode.TSType
 	// The root's body, the last non-empty frame result; Compile hands it on and drops it.
 	result RTCode
 	// declarations are the lines hoisted so far; Compile keeps those the body reaches.
@@ -312,12 +311,17 @@ func (w *Walker) built(local *codenode.Accessor) *codenode.Accessor {
 	return local
 }
 
+// setLocalVarType is setLocalType for a family that still writes the type as code.
 func (w *Walker) setLocalVarType(name string, tsType *codenode.Node) {
+	w.setLocalType(name, codenode.CodeType(tsType))
+}
+
+func (w *Walker) setLocalType(name string, tsType *codenode.TSType) {
 	if w == nil || name == "" || tsType == nil {
 		return
 	}
 	if w.localVarTypes == nil {
-		w.localVarTypes = map[string]*codenode.Node{}
+		w.localVarTypes = map[string]*codenode.TSType{}
 	}
 	w.localVarTypes[name] = tsType
 }
@@ -422,12 +426,12 @@ func (w *Walker) Compile() compiledFn {
 		isNoop = false
 	}
 	reached := codenode.Reached(w.declarations.ordered, body)
-	codenode.PassPathLocals(reached, addedParamAnn)
+	codenode.PassPathLocals(reached, w.addedParamType)
 	lines := make([]*codenode.Node, len(reached))
 	for i, declaration := range reached {
 		lines[i] = declaration.Node()
 	}
-	inner := codenode.Code("function "+w.FnName+"(", w.argsList(), ")", w.innerResultAnn(), "{", body, "}")
+	inner := codenode.Function(codenode.FunctionCode{Name: w.FnName, Params: w.innerParams(), Result: w.innerResultType(), Body: body})
 	return compiledFn{inner: inner, declarations: lines, isNoop: isNoop}
 }
 
@@ -853,39 +857,26 @@ func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
 	return kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindBigInt || kind == reflection.KindBoolean
 }
 
-// argsList is the inner declaration's parameter list.
-func (w *Walker) argsList() *codenode.Node {
+// innerParams is the inner declaration's parameter list.
+func (w *Walker) innerParams() []codenode.Param {
 	args := w.Emitter.Args()
-	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
-	var refs typeRefs
-	loose := false
-	if w.Typed {
-		refs, loose = w.sigRefs(), w.useLooseInner()
-	}
-	var list codenode.Builder
+	params := make([]codenode.Param, len(args))
 	for index, arg := range args {
-		if index > 0 {
-			list.Text(",")
-		}
-		list.Text(arg.Name)
-		if argType, ok := sig.innerArg(index); ok && w.Typed {
-			if loose && index == 0 {
-				argType = rowAny
-			}
-			list.Node(w.paramAnn(sig.optionalArgs, refs.typeOf(argType)))
-		}
-		if arg.Default != "" {
-			list.Text("=", arg.Default)
-		}
+		params[index] = codenode.Param{Name: arg.Name, Default: arg.Default}
 	}
-	return list.Done()
-}
-
-func (w *Walker) paramAnn(optional bool, paramType *codenode.Node) *codenode.Node {
-	if optional {
-		return w.tsSpan("?: ", paramType)
+	if !w.Typed {
+		return params
 	}
-	return w.tsSpan(": ", paramType)
+	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
+	refs, loose := w.sigRefs(), w.useLooseInner()
+	for index := range params {
+		argType, _ := sig.innerArg(index)
+		if loose && index == 0 && argType != noRow {
+			argType = rowAny
+		}
+		params[index].Type, params[index].Optional = refs.typeOf(argType), sig.optionalArgs
+	}
+	return params
 }
 
 // registrySerializedClass: off static class handlers, a class whose `serialize` writes W_ still keeps the run-time
@@ -898,21 +889,21 @@ func (w *Walker) registrySerializedClass(node *reflection.RunType) bool {
 	return ok
 }
 
-// innerResultAnn is the inner declaration's return-type annotation.
-func (w *Walker) innerResultAnn() *codenode.Node {
+// innerResultType is what the inner declaration returns.
+func (w *Walker) innerResultType() *codenode.TSType {
 	if w.RootType == nil || !w.Typed {
 		return nil
 	}
 	sig, ok := signatureForVariant(w.FamilyTag, w.TypedInput())
 	switch {
 	case w.useLooseInner():
-		return w.tsSpan(": any")
+		return typeAny
 	case w.returnsRegisteredClass():
-		return w.tsSpan(": ", w.valueRef(w.RootType.ID))
+		return refsOf(w.RootType.ID).typeOf(rowValue)
 	case !ok:
 		return nil
 	}
-	return w.tsSpan(": ", w.sigRefs().typeOf(sig.innerResult()))
+	return w.sigRefs().typeOf(sig.innerResult())
 }
 
 // returnsRegisteredClass marks a loose decoder whose class root returns T_<id>: an `any` instance hits the dynamic tier.
@@ -935,8 +926,8 @@ func (w *Walker) ClosureTypes() ClosureTypes {
 	}
 	refs := w.sigRefs()
 	types := closureTypes(true, w.FamilyTag, refs, w.TypedInput())
-	if sig, ok := signatureForVariant(w.FamilyTag, w.TypedInput()); ok && types.ReturnCast == nil && w.useLooseInner() {
-		types.ReturnCast = sig.fnType(" as unknown as ", refs, "")
+	if w.useLooseInner() {
+		types.ReturnCast = types.Result
 	}
 	return types
 }
@@ -1004,35 +995,14 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
-	var refs typeRefs
-	typesParams, retAnn := false, ": any"
-	if w.Typed && w.RootType != nil && !w.useLooseInner() {
-		sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
-		if firstArg, ok := sig.innerArg(0); ok && firstArg != rowAny {
-			refs, typesParams, retAnn = w.sigRefs(), true, sig.ctxFnAnn
-		}
-	}
-	var paramList codenode.Builder
-	paramList.Text("(")
+	function := codenode.FunctionCode{Params: make([]codenode.Param, len(params)), Body: body.Node, Returns: body.Type != CodeRB}
 	for i, param := range params {
-		if i > 0 {
-			paramList.Text(",")
-		}
-		paramList.Add(param)
-		if typesParams {
-			paramList.Node(w.ctxFnParamAnn(param, refs))
-		}
+		function.Params[i].Local = param
 	}
-	paramList.Text(")")
-	paramsNode := paramList.Done()
-	var fn codenode.Builder
-	fn.Add("function", paramsNode, w.tsAnn(retAnn)+"{")
-	if body.Type != CodeRB {
-		fn.Text("return ")
+	if w.Typed {
+		w.typeCtxFn(&function)
 	}
-	fn.Node(body.Node)
-	fn.Text("}")
-	declared := w.declarations.add(codenode.Const(name, fn.Done()))
+	declared := w.declarations.add(codenode.Const(name, codenode.Function(function)))
 	var call codenode.Builder
 	call.Node(declared.Reference())
 	call.Text("(")
@@ -1045,54 +1015,71 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 	call.Text(")")
 	callNode := call.Done()
 	if w.options.prefixesDepPath {
-		declared.MayGrow(paramsNode, callNode)
+		declared.MayGrow(callNode)
 	}
 	return callNode
 }
 
-// addedParamAnn types a local a hoisted function takes only for its paths; `any` past 0 just keeps the output unchanged.
-func addedParamAnn(local *codenode.Accessor) string {
-	paramType := localKindType(local)
-	if local.Step() == codenode.StepCounter && local.Start() != 0 {
-		paramType = ""
+// typeCtxFn types a hoisted function by the root's signature; a loose body's takes untyped parameters and returns `any`.
+func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
+	function.Result = typeAny
+	if w.RootType == nil || w.useLooseInner() {
+		return
 	}
-	return tsAnnIf(true, "?: "+cmp.Or(paramType, "any"))
-}
-
-func localKindType(local *codenode.Accessor) string {
-	switch local.Step() {
-	case codenode.StepCounter:
-		return "number"
-	case codenode.StepKey:
-		return "string"
-	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepPosition, codenode.StepIndex,
-		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepView, codenode.StepNonNull:
-		return ""
-	}
-	panic("unreachable")
-}
-
-// ctxFnParamAnn is the emitter argument's type, else the one recorded for the local, else its kind's.
-func (w *Walker) ctxFnParamAnn(local *codenode.Accessor, refs typeRefs) *codenode.Node {
-	param := local.Text()
 	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
+	if firstArg, ok := sig.innerArg(0); !ok || firstArg == rowAny {
+		return
+	}
+	refs := w.sigRefs()
+	for i := range function.Params {
+		w.typeCtxFnParam(&function.Params[i], sig, refs)
+	}
+	function.Result = refs.typeOf(sig.ctxFnResult)
+}
+
+// typeCtxFnParam gives the emitter argument's type, else the one recorded for the local, else its kind's.
+func (w *Walker) typeCtxFnParam(param *codenode.Param, sig tsSignature, refs typeRefs) {
+	name := param.Local.Text()
 	for i, arg := range w.Emitter.Args() {
-		if arg.Name != param {
+		if arg.Name != name {
 			continue
 		}
 		if argType, ok := sig.innerArg(i); ok {
-			return w.paramAnn(sig.optionalArgs, refs.typeOf(argType))
+			param.Type, param.Optional = refs.typeOf(argType), sig.optionalArgs
+			return
 		}
 		break
 	}
-	paramType := w.localVarTypes[param]
-	if paramType == nil {
-		paramType = textNode(localKindType(local))
+	param.Type = w.localVarTypes[name]
+	if param.Type == nil {
+		param.Type = localKindType(param.Local)
 	}
-	if paramType == nil {
+}
+
+// addedParamType types a local a hoisted function takes only for its paths; `any` past 0 just keeps the output unchanged.
+func (w *Walker) addedParamType(local *codenode.Accessor) *codenode.TSType {
+	if !w.Typed {
 		return nil
 	}
-	return w.paramAnn(false, paramType)
+	paramType := localKindType(local)
+	if paramType == nil || local.Step() == codenode.StepCounter && local.Start() != 0 {
+		return typeAny
+	}
+	return paramType
+}
+
+// localKindType is a loop variable's type, nil for a local holding a value.
+func localKindType(local *codenode.Accessor) *codenode.TSType {
+	switch local.Step() {
+	case codenode.StepCounter:
+		return typeNumber
+	case codenode.StepKey:
+		return typeString
+	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepPosition, codenode.StepIndex,
+		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepView, codenode.StepNonNull:
+		return nil
+	}
+	panic("unreachable")
 }
 
 // wrapAsCtxFn is tier 3 of the dispatch ladder.

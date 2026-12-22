@@ -25,6 +25,8 @@ type Node struct {
 	module TypeModule
 	// reached is Reached's mark, false outside it.
 	reached bool
+	// guarded says rare.part is a guard, not a head.
+	guarded bool
 }
 
 // Kind is what a walk over the tree reads to know where a node leads.
@@ -44,6 +46,16 @@ const (
 	KindPath
 	// KindTypeName is a leaf spelling a type module's export, which the printed module must import.
 	KindTypeName
+	// KindAnnotation is TS only: `: T` or `?: T`.
+	KindAnnotation
+	// KindCast is an expression and its TS-only cast.
+	KindCast
+	// KindNonNull is an expression and a TS-only `!`.
+	KindNonNull
+	// KindTypeArguments is TS only: `<A, B>`.
+	KindTypeArguments
+	// KindFunction is a function whose parameters and result may have TS-only types.
+	KindFunction
 	kindCount
 )
 
@@ -84,12 +96,11 @@ const (
 
 // rareFacts sit behind one pointer, nil on most nodes.
 type rareFacts struct {
-	// guard is the condition of the `if (guard) {…}` block the node is.
-	guard *Node
-	// head is all the node prints before its closing `return true`.
-	head *Node
+	// part is the condition of the `if (part) {…}` block a guarded node is, else all it prints before its closing `return true`.
+	part *Node
 	// declaration is the one a declaration node prints and a reference names.
 	declaration *Declaration
+	typed       *typedCode
 	// print stands in for the glue's join: tests build broken trees with it (Glue), the tree check replays with it.
 	print func() string
 }
@@ -130,7 +141,7 @@ func False() *Node {
 // Guarded is the block `if (condition) {body}`.
 func Guarded(condition, body *Node) *Node {
 	node := Code("if (", condition, ") {", body, "}")
-	node.rare = &rareFacts{guard: condition}
+	node.rare, node.guarded = &rareFacts{part: condition}, true
 	return node
 }
 
@@ -152,7 +163,7 @@ func ReturnTrueBlock(head *Node) *Node {
 	if head == nil {
 		node.value = ValueReturnsTrue
 	} else {
-		node.rare = &rareFacts{head: head}
+		node.rare = &rareFacts{part: head}
 	}
 	return node
 }
@@ -183,10 +194,10 @@ func (node *Node) Value() Value {
 
 // Guard is the condition of the `if (…) {…}` block the node is, else nil.
 func (node *Node) Guard() *Node {
-	if node == nil || node.rare == nil {
+	if node == nil || !node.guarded {
 		return nil
 	}
-	return node.rare.guard
+	return node.rare.part
 }
 
 // SameBuild reports two nodes built the same way from the same texts and accessors, so they print the same.
@@ -213,7 +224,9 @@ func SameBuild(one, other *Node) bool {
 			}
 		}
 		return true
-	case KindDeclaration:
+	case KindAnnotation, KindCast, KindNonNull, KindTypeArguments:
+		return one.rare.typed.same(other.rare.typed)
+	case KindDeclaration, KindFunction:
 		return false
 	}
 	panic("unreachable")
@@ -221,10 +234,10 @@ func SameBuild(one, other *Node) bool {
 
 // Head is all a ReturnTrueBlock prints before its `return true`, else nil.
 func (node *Node) Head() *Node {
-	if node == nil || node.rare == nil {
+	if node == nil || node.rare == nil || node.guarded {
 		return nil
 	}
-	return node.rare.head
+	return node.rare.part
 }
 
 func (node *Node) Src() string {
@@ -259,10 +272,36 @@ func (node *Node) printTree() string {
 	return out.text.String()
 }
 
+// Mode is which text a print writes.
+type Mode uint8
+
+const (
+	// Marked is JS with each TS-only text between two marks, the one print a node keeps.
+	Marked Mode = iota
+	JS
+	TS
+)
+
+// PrintAs prints root in a mode, with the type names it wrote, keeping nothing; for the tree check only.
+// Text a family marked itself stays marked.
+func PrintAs(root *Node, mode Mode) (string, []TypeName) {
+	var names NameList
+	out := printer{mode: mode, names: &names}
+	if root != nil {
+		out.child(root)
+	}
+	return out.text.String(), names.found
+}
+
 type printer struct {
-	text      strings.Builder
-	length    int
+	text   strings.Builder
+	length int
+	// names records each type name written, nil when nobody asks.
+	names     *NameList
+	mode      Mode
 	measuring bool
+	// ownText writes `_` for each child and type name.
+	ownText bool
 }
 
 func (out *printer) write(text string) {
@@ -274,23 +313,68 @@ func (out *printer) write(text string) {
 }
 
 func (out *printer) child(node *Node) {
-	if node.text != "" || FirstPrintHook != nil || node.printsItself() {
+	switch {
+	case out.ownText:
+		out.write("_")
+	case node.printsItself() || out.mode == Marked && (node.text != "" || FirstPrintHook != nil):
 		out.write(node.Src())
+	default:
+		out.nodeVisitor(node)
+	}
+}
+
+func (out *printer) typeName(name TypeName) {
+	if out.ownText {
+		out.write("_")
 		return
 	}
-	out.nodeVisitor(node)
+	if out.names != nil {
+		out.names.Add(name)
+	}
+	out.write(name.Module.Prefix())
+	out.write(name.ID)
 }
 
 func (out *printer) nodeVisitor(node *Node) {
 	switch node.kind {
-	case KindText, KindReference, KindAccessor, KindTypeName:
+	case KindText, KindReference:
 		out.write(node.text)
 		return
+	case KindTypeName:
+		out.typeName(node.typeName())
+		return
+	case KindAccessor:
+		if out.mode == Marked {
+			out.write(node.text)
+		} else {
+			out.stepVisitor(node.accessor)
+		}
+		return
 	case KindPath:
+		if out.mode != Marked {
+			out.write(pathText(node.accessor, out.mode))
+			return
+		}
 		if node.text == "" {
-			node.text = pathText(node.accessor)
+			node.text = pathText(node.accessor, Marked)
 		}
 		out.write(node.text)
+		return
+	case KindAnnotation:
+		out.annotation(node.rare.typed.of, node.rare.typed.optional)
+		return
+	case KindCast:
+		out.cast(node.rare.typed)
+		return
+	case KindNonNull:
+		out.child(node.rare.typed.child)
+		out.nonNull()
+		return
+	case KindTypeArguments:
+		out.typeArguments(node.rare.typed.of)
+		return
+	case KindFunction:
+		out.function(node.rare.typed.function)
 		return
 	case KindGlue:
 		for _, piece := range node.glue.pieces {
@@ -334,6 +418,13 @@ func (node *Node) Children() []*Node {
 		return children
 	case KindDeclaration:
 		return node.rare.declaration.value[:]
+	case KindAnnotation, KindCast, KindNonNull, KindTypeArguments, KindFunction:
+		var children []*Node
+		node.rare.typed.anyChild(func(child *Node) bool {
+			children = append(children, child)
+			return false
+		})
+		return children
 	}
 	panic("unreachable")
 }
@@ -343,13 +434,17 @@ func (node *Node) Kept() string {
 	return node.text
 }
 
-// OwnText is the text node writes itself, with `_` for each child; for the tree check only.
+// OwnText is the text node writes itself, with `_` for each child and each name in a type; for the tree check only.
 func OwnText(node *Node) string {
 	switch node.kind {
 	case KindText:
 		return node.text
 	case KindReference, KindAccessor, KindPath, KindDeclaration, KindTypeName:
 		return ""
+	case KindAnnotation, KindCast, KindNonNull, KindTypeArguments, KindFunction:
+		out := printer{mode: TS, ownText: true}
+		out.nodeVisitor(node)
+		return out.text.String()
 	case KindGlue:
 	}
 	var own strings.Builder
@@ -361,14 +456,23 @@ func OwnText(node *Node) string {
 	return own.String()
 }
 
+// FunctionBody is what a function node prints between its braces, nil for another node; for the tree check only.
+func (node *Node) FunctionBody() (body *Node, returns bool) {
+	if node == nil || node.kind != KindFunction {
+		return nil, false
+	}
+	function := node.rare.typed.function
+	return function.Body, function.Returns
+}
+
 // Reprint re-runs node's own print, each listed child replaying its kept print as a first print; for the tree check only.
 func Reprint(node *Node) string {
 	switch node.kind {
 	case KindText, KindReference, KindAccessor, KindTypeName:
 		return node.text
 	case KindPath:
-		return pathText(node.accessor)
-	case KindGlue, KindDeclaration:
+		return pathText(node.accessor, Marked)
+	case KindGlue, KindDeclaration, KindAnnotation, KindCast, KindNonNull, KindTypeArguments, KindFunction:
 	}
 	type savedChild struct {
 		rare *rareFacts

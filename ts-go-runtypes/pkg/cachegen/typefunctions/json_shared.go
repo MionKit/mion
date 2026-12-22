@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -82,31 +81,34 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	if !slices.ContainsFunc(tuple.Slots, func(slot wireTupleSlot) bool { return slot.BatchNull }) {
 		return refs
 	}
-	input := codenode.List{Separator: ", "}
-	wire, compact := codenode.List{Separator: ", "}, codenode.List{Separator: ", "}
+	value, wire, compact := refs.typeOf(rowValue), refs.typeOf(rowWire), refs.typeOf(rowCompact)
+	inputSlots := make([]codenode.TSItem, len(tuple.Slots))
+	wireSlots, compactSlots := make([]codenode.TSItem, len(tuple.Slots)), make([]codenode.TSItem, len(tuple.Slots))
 	for i, slot := range tuple.Slots {
-		member := slot.Member
-		inputBefore, inputAfter := "", "["+strconv.Itoa(i)+"]"
-		wireBefore, wireAfter := "", inputAfter
-		if slot.BatchNull {
-			inputBefore, wireBefore = "null | ", "null | "
+		orNull := func(of *codenode.TSType) *codenode.TSType {
+			if slot.BatchNull {
+				return codenode.UnionType(typeNull, of)
+			}
+			return of
 		}
+		wireSlot := func(of *codenode.TSType) codenode.TSItem {
+			if i == restIndex && slot.BatchNull {
+				return codenode.TSItem{Type: orNull(of.Items()).Parens().Array()}
+			}
+			return codenode.TSItem{Type: orNull(of)}
+		}
+		inputSlots[i] = codenode.TSItem{Type: orNull(value.At(i))}
 		switch {
 		case i == restIndex:
-			inputBefore, inputAfter = "...("+inputBefore, inputAfter+")[]"
-			if slot.BatchNull {
-				wireBefore, wireAfter = "(null | ", wireAfter+"[number])[]"
-			}
-		case member.Optional:
-			inputBefore, inputAfter = "("+inputBefore, inputAfter+")?"
+			inputSlots[i] = codenode.TSItem{Type: inputSlots[i].Type.Parens().Array(), Rest: true}
+		case slot.Member.Optional:
+			inputSlots[i] = codenode.TSItem{Type: inputSlots[i].Type.Parens(), Optional: true}
 		}
-		input.Item(inputBefore, refs.nameIn(rootValue), inputAfter)
-		wire.Item(wireBefore, refs.nameIn(rootWire), wireAfter)
-		compact.Item(wireBefore, refs.nameIn(rootCompact), wireAfter)
+		wireSlots[i], compactSlots[i] = wireSlot(wire.At(i)), wireSlot(compact.At(i))
 	}
-	refs.input = codenode.Wrap("[", input.Done(), "]")
-	refs.wire = codenode.Wrap("[", wire.Done(), "]")
-	refs.compact = codenode.Wrap("[", compact.Done(), "]")
+	refs.input = codenode.TupleType(inputSlots...)
+	refs.wire = codenode.TupleType(wireSlots...)
+	refs.compact = codenode.TupleType(compactSlots...)
 	return refs
 }
 

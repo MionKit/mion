@@ -10,12 +10,17 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
+// typeText is a type as typed output spells it, "" for none.
+func typeText(of *codenode.TSType) string {
+	return strings.TrimPrefix(TsText(codenode.Annotation(of, false).Src()), ": ")
+}
+
 func fnTypeText(tag string, refs typeRefs, typedInput bool) string {
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
 	}
-	return TsText(sig.fnType("", refs, "").Src())
+	return typeText(sig.fnType(refs))
 }
 
 func lookupTypeText(key string) string {
@@ -23,7 +28,7 @@ func lookupTypeText(key string) string {
 	if !ok {
 		return ""
 	}
-	return TsText(sig.fnType("", refsOf(KeyTypeID(key)), "").Src())
+	return typeText(sig.fnType(refsOf(KeyTypeID(key))))
 }
 
 // signatureText is every type text a family writes for its root, less a factory or lookup text that repeats another.
@@ -33,18 +38,19 @@ func signatureText(tag, key string, typedInput bool) string {
 	sig, _ := signatureForVariant(tag, typedInput)
 	var args []string
 	for _, argType := range sig.innerArgs {
-		args = append(args, TsText((&Walker{Typed: true}).paramAnn(sig.optionalArgs, refs.typeOf(argType)).Src()))
+		args = append(args, TsText(codenode.Annotation(refs.typeOf(argType), sig.optionalArgs).Src()))
 	}
 	types := closureTypes(true, tag, refs, typedInput)
-	if factoryType := TsText(types.Utl.Src()) + TsText(types.Result.Src()); factoryType != ": RTUtils: "+parts[0] {
+	if factoryType := ": " + typeText(types.Utl) + ": " + typeText(types.Result); factoryType != ": RTUtils: "+parts[0] {
 		parts = append(parts, "factory"+factoryType)
 	}
-	parts = append(parts, "takes "+strings.Join(args, ", "), "returns "+refs.typeOf(sig.innerResult()).Src())
-	if cast := TsText(types.ReturnCast.Src()); cast != "" {
-		parts = append(parts, "cast"+cast)
+	parts = append(parts, "takes "+strings.Join(args, ", "), "returns "+typeText(refs.typeOf(sig.innerResult())))
+	if types.ReturnCast != nil {
+		cast := TsText(codenode.Cast(textNode("inner"), types.ReturnCast, codenode.ThroughUnknown).Src())
+		parts = append(parts, "cast"+strings.TrimPrefix(cast, "inner"))
 	}
 	lookupSig, _ := lookupSignature(key)
-	lookup, neverWire := lookupTypeText(key), TsText(lookupSig.neverWire().fnType("", refs, "").Src())
+	lookup, neverWire := lookupTypeText(key), typeText(lookupSig.neverWire().fnType(refs))
 	if lookup != parts[0] {
 		parts = append(parts, "lookup "+lookup)
 	}
@@ -54,14 +60,14 @@ func signatureText(tag, key string, typedInput bool) string {
 	return strings.Join(parts, " | ")
 }
 
-// A row spells each type name through its slot: one written as text gets no import.
-func TestSignatureRows_SpellNamesInTheirSlots(t *testing.T) {
+// A type name written as a plain word gets no import.
+func TestSignatureRows_SpellNamesAsNames(t *testing.T) {
 	seen := map[codenode.TypeName]bool{}
 	for tag := range familySignatures {
 		for _, typedInput := range []bool{false, true} {
 			sig, _ := signatureForVariant(tag, typedInput)
 			types := closureTypes(true, tag, refsOf("ab"), typedInput)
-			rows := []*codenode.Node{types.Utl, types.Result, types.ReturnCast}
+			rows := []*codenode.TSType{types.Utl, types.Result, types.ReturnCast}
 			for _, argType := range sig.innerArgs {
 				rows = append(rows, refsOf("ab").typeOf(argType))
 			}
@@ -69,9 +75,10 @@ func TestSignatureRows_SpellNamesInTheirSlots(t *testing.T) {
 				if row == nil {
 					continue
 				}
-				nodes, _ := walkTree(row)
+				annotation := codenode.Annotation(row, false)
+				nodes, _ := walkTree(annotation)
 				checkTypeNames(nodes, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", tag, problem) })
-				for _, name := range codenode.TypeNames(row) {
+				for _, name := range codenode.TypeNames(annotation) {
 					seen[name] = true
 				}
 			}
@@ -81,6 +88,31 @@ func TestSignatureRows_SpellNamesInTheirSlots(t *testing.T) {
 		if !seen[name] {
 			t.Errorf("no row names %s", name.ID)
 		}
+	}
+}
+
+var rowTexts = map[rowType]string{
+	rowAny: "any", rowAnyList: "any[]", rowUnknown: "unknown", rowNever: "never", rowUndefined: "undefined", rowString: "string",
+	rowBoolean: "boolean", rowStringOrUndefined: "string | undefined", rowStringOrNull: "string | null", rowSchemaDoc: "JsonSchemaDoc",
+	rowErrorPath: "RTValidationErrorPathSegment[]", rowErrorList: "RTValidationError[]",
+	rowValue: "T_ab", rowIsValue: "v is T_ab", rowWire: "W_ab", rowCompact: "C_ab",
+	rowInput: "T_ab", rowEncodedWire: "W_ab", rowEncodedCompact: "C_ab",
+}
+
+func TestTypeOf_KnowsEveryRow(t *testing.T) {
+	placeholders := typeRefs{id: "ab", input: typeNull, wire: typeNumber, compact: typeBoolean}
+	encoder := map[rowType]*codenode.TSType{rowInput: typeNull, rowEncodedWire: typeNumber, rowEncodedCompact: typeBoolean}
+	for row := noRow + 1; row < rowCount; row++ {
+		if got := typeText(refsOf("ab").typeOf(row)); got != rowTexts[row] || got == "" {
+			t.Errorf("row %d is %q, want %q", row, got, rowTexts[row])
+		}
+		got := typeText(placeholders.typeOf(row))
+		if want, ok := encoder[row]; ok && got != typeText(want) || !ok && got != rowTexts[row] {
+			t.Errorf("row %d under a batch placeholder is %q", row, got)
+		}
+	}
+	if refsOf("ab").typeOf(noRow) != nil {
+		t.Error("no row is a type")
 	}
 }
 

@@ -88,7 +88,8 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 			rendered: compositePrimitiveGraph("th1", typedThrowTags, func(entry *entrymodules.Entry) { entry.Throw = &diskcache.CachedDiagnostic{} })},
 		{name: "armedGuard", tags: compositeEncoderTags, root: node, refTable: refTableOf(pNext, node), rejectCircular: true,
 			want: "const cyR=fc(v,cyP);"},
-		{name: "optionVariant", tags: compositeTags, root: obj, options: []string{"numberTypeof"}, want: "utl.getRT<"},
+		// No JSON operation takes an option, so its primitives have no signature to look up by.
+		{name: "optionVariant", tags: compositeTags, root: obj, options: []string{"numberTypeof"}, want: "utl.getRT("},
 		{name: "scriptcStringifyCast", tags: compositeEncoderTags, root: obj, scriptc: true, want: "as (x: unknown) => string)("},
 		{name: "spreadTupleNoWire", tags: append(append([]string{}, compositeDecoderTags...), compositeParseTags...), root: spread,
 			refTable: refTableOf(str, tmRest, spread), scriptc: true, want: "try{return "},
