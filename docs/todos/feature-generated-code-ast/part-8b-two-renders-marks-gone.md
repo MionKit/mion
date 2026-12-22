@@ -79,7 +79,7 @@ node; rendering unkept walks the tree twice. Part 6 left the choice to this part
   1 lists what is left; this part deletes it all, the raw type kind included (its coverage row with it).
 - **Nothing may come back.** Two contract tests stand since the last phase B part: `TestNoRegexpReadsCode` (who may import
   `regexp`) and `TestPrintSites` (where a tree becomes text). Solution: this part lowers the counts of `TestPrintSites` to
-  the print point's two renders, so a new print, and with it any text to read back, fails a test. No test lists a deleted
+  the print point's two renders, so a new print fails a test. No test lists a deleted
   name.
 
 None other found. Checked: the disk cache stores rendered args text, unchanged (no `FormatVersion` bump); the

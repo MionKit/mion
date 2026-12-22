@@ -63,7 +63,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
   builder (`codenode.Builder`, and `codenode.Wrap` around one child; in `typefunctions`, `codeBuilder` and `wrapped`
   over `RTCode`); outside tests only `Builder.Done` calls `codenode.Glue`, and every part 3 draft plans its arms on
   the builder. Re-check: find references of `codenode.Glue`.
-- **`RTCode`** after part 4 is `{Type, Node}`; `Src()` prints, `IsEmpty()` is a nil check.
+- **`RTCode`** after part 4 is `{Type, Node}`; its node prints, `IsEmpty()` is a nil check.
 - **Phase B** adds facts to nodes: accessor values with a path (5b1a, 5b1b, 5b2), ctx fns as nodes whose
   parameters come from those values (5b1a, 5b1b) with types from the local kinds (5b2), uses of context items as
   reference nodes (5c1) and of type modules as reference nodes collected from the printed tree and stored
@@ -304,8 +304,7 @@ the plain child or no node):
   local's kind (5b2 replaced the prefix fallback), in today's order. The local variable map holds typed values; the
   setter that takes a code node stays as a wrapper that stores the raw kind, for the four families until their 7x.
 - The dependency lookup (`const <key> = utl.getRT<lookup>(<key>)!`) and the pure fn fetch (`utl.getPureFn<binding>(id
-  as PureFnId)!`) are built with type arguments, cast and non-null. The pure fn fetch string form stays a wrapper for
-  `json_composite.go` until 7k.
+  as PureFnId)!`) are built with type arguments, cast and non-null.
 - What stays marked text here: every family body span (7a to 7k), the shared body helpers (`depValExpr`,
   `formatValExpr`, `indexKey` / `indexRead` / `rawKeyCopy`, the typed-wire builders, the wire model guards: the
   first 7x that reaches each), the factory level (8), the JSON composite (7k).
@@ -337,7 +336,7 @@ sets. Its PR:
    the typed form, and its string form stays a one-line wrapper that prints the marked text, for families not yet
    moved. Never edit a sibling family's call sites. Known shared helpers: the typed-wire builders (`typed_wire.go`,
    `typed_wire_union.go`, used by parse, JSON restore and compact), `kinds.go`'s index key helpers, `depValExpr` /
-   `formatValExpr`, the class serializer, `wireModel` guards, `pureFnFetch` (json composite). Part 8 deletes the
+   `formatValExpr`, the class serializer, `wireModel` guards. Part 8 deletes the
    wrappers.
 5. **Drop the family's raw type text**: its `setLocalVarType` calls and any raw type it built pass typed values.
 6. **Add the family to the test-only "types on nodes" list.** The tree check then fails on any mark in its JS or TS
