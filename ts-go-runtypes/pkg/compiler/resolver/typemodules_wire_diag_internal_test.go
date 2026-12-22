@@ -39,7 +39,6 @@ func TestAddTypeModules_UnprintableFailsLoudly(t *testing.T) {
 	graph := entrymodules.Graph{}
 	for _, key := range []string{"aaaa_bad", "bbbb_bad"} {
 		graph.Add(&entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeFn, FamilyTag: "jdCL",
-			Args:      []string{"function(v: W_bad): T_bad{return v as never}"},
 			TypeNames: []codenode.TypeName{{Module: codenode.WireType, ID: "bad"}, {Module: codenode.ValueType, ID: "bad"}}})
 	}
 	var sink []diagnostics.Diagnostic
@@ -78,7 +77,6 @@ func TestAddTypeModules_CompactModules(t *testing.T) {
 	resolve := func(id string) *reflection.RunType { return nodes[id] }
 	graph := entrymodules.Graph{}
 	graph.Add(&entrymodules.Entry{Key: "aaaa_outer", Kind: entrymodules.KindTypeFn, FamilyTag: "jdCO",
-		Args:      []string{"function(v: C_outer, l: C_list): T_outer{return v as never}"},
 		TypeNames: []codenode.TypeName{{Module: codenode.CompactType, ID: "outer"}, {Module: codenode.CompactType, ID: "list"}, {Module: codenode.ValueType, ID: "outer"}}})
 	var sink []diagnostics.Diagnostic
 	addTypeModules(graph, resolve, typefunctions.RenderOpts{DiagSink: &sink})
@@ -120,7 +118,6 @@ func TestAddTypeModules_CompactRegisteredClasses(t *testing.T) {
 	resolve := func(id string) *reflection.RunType { return nodes[id] }
 	graph := entrymodules.Graph{}
 	graph.Add(&entrymodules.Entry{Key: "aaaa_ser", Kind: entrymodules.KindTypeFn, FamilyTag: "jdCO",
-		Args:      []string{"function(v: C_ser, p: C_plain): T_ser{return v as never}"},
 		TypeNames: []codenode.TypeName{{Module: codenode.CompactType, ID: "ser"}, {Module: codenode.CompactType, ID: "plain"}, {Module: codenode.ValueType, ID: "ser"}}})
 	var sink []diagnostics.Diagnostic
 	addTypeModules(graph, resolve, typefunctions.RenderOpts{DiagSink: &sink, ClassRegistrations: map[string]typefunctions.ClassRegistration{
@@ -148,7 +145,6 @@ func TestAddTypeModules_UnprintableCompactFailsLoudly(t *testing.T) {
 	resolve := func(id string) *reflection.RunType { return nodes[id] }
 	graph := entrymodules.Graph{}
 	graph.Add(&entrymodules.Entry{Key: "aaaa_bad", Kind: entrymodules.KindTypeFn, FamilyTag: "jdCO",
-		Args:      []string{"function(v: C_bad): string{return v as never}"},
 		TypeNames: []codenode.TypeName{{Module: codenode.CompactType, ID: "bad"}}})
 	var sink []diagnostics.Diagnostic
 	addTypeModules(graph, resolve, typefunctions.RenderOpts{DiagSink: &sink})
@@ -175,7 +171,6 @@ func TestAddTypeModules_AlwaysPlain(t *testing.T) {
 	typeText := func(profile target.Profile) *entrymodules.Entry {
 		graph := entrymodules.Graph{}
 		graph.Add(&entrymodules.Entry{Key: "aaaa_user", Kind: entrymodules.KindTypeFn, FamilyTag: "vλl",
-			Args:      []string{"function(v: T_user): boolean{return true}"},
 			TypeNames: []codenode.TypeName{{Module: codenode.ValueType, ID: "user"}}})
 		addTypeModules(graph, resolve, typefunctions.RenderOpts{Profile: profile})
 		return graph[entrymodules.TypeDeclKey("user")]

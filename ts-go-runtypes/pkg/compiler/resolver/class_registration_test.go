@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -162,6 +163,43 @@ func TestScriptcClassReg_NoHandler_Reflect(t *testing.T) {
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointNoHandler + "const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n"}, constants.TargetScriptc)
 	assertRegisteredDecoder(t, resp)
 	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", `[data-class-constructor-failed] Cannot reconstruct class "Point"`)
+}
+
+// expectRegisteredClassBypassesCache: a registered class changes bodies the cache key cannot tell apart, and names (`D_`,
+// `__rtcs_`) no cached entry may hold.
+func expectRegisteredClassBypassesCache(t *testing.T, use string) {
+	t.Helper()
+	scan := func(class, cacheDir string) map[string]string {
+		return scanFilesWith(t, map[string]string{"entry.ts": classRegImports + class + use}, constants.TargetScriptc,
+			func(opts *resolver.Options) { opts.CacheDir = cacheDir }).EntryModules
+	}
+	empty, filled := t.TempDir(), t.TempDir()
+	cold := scan(pointNoHandler, empty)
+	if count := cachedEntryCount(t, empty); count != 0 {
+		t.Errorf("a program with a registered class wrote %d cache entries", count)
+	}
+	scan("export class Point { x = 0; y = 0; }\n", filled)
+	if cachedEntryCount(t, filled) == 0 {
+		t.Fatal("the same program without the registration wrote no cache entry")
+	}
+	if warm := scan(pointNoHandler, filled); !maps.Equal(warm, cold) {
+		t.Error("a program with a registered class read an entry of one without")
+	}
+}
+
+func TestScriptcClassReg_NeverUsesTheDiskCache_Static(t *testing.T) {
+	expectRegisteredClassBypassesCache(t, `export const enc = createJsonEncoderFn<Point>();
+export const dec = createJsonDecoderFn<Point>();
+export const id = getRunTypeId<Point>();
+`)
+}
+
+func TestScriptcClassReg_NeverUsesTheDiskCache_Value(t *testing.T) {
+	expectRegisteredClassBypassesCache(t, `const point = new Point();
+export const enc = createJsonEncoderFn(point);
+export const dec = createJsonDecoderFn(point);
+export const id = getRunTypeId(point);
+`)
 }
 
 const moneySerialize = `export class Money { constructor(public cents: number = 0) {} }

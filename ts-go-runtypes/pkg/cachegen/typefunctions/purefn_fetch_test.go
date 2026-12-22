@@ -1,10 +1,12 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -59,5 +61,8 @@ func TestPureFnFetch_GuardTypedOverrideNot(t *testing.T) {
 	redirect := buildRedirectEntry("h_x", "val", &reflection.RunType{ID: "x", Kind: reflection.KindString}, "app:cfn1", RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)})
 	if body := redirect.ArgsText(); !strings.Contains(body, "const f = utl.usePureFn('app:cfn1' as PureFnId);") {
 		t.Errorf("override must fetch its pure fn untyped:\n%s", body)
+	}
+	if want := []codenode.TypeName{{Module: codenode.ValueType, ID: "x"}}; !slices.Equal(redirect.TypeNames, want) {
+		t.Errorf("the redirect names %v, want %v", redirect.TypeNames, want)
 	}
 }

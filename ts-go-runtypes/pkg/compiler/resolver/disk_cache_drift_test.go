@@ -21,7 +21,7 @@ import (
 )
 
 const driftImports = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn,
-  createRemoveUnknownKeysFn, getRunTypeId} from '@mionjs/run-types';
+  createJsonParseFn, createRemoveUnknownKeysFn, getRunTypeId} from '@mionjs/run-types';
 `
 
 // driftUses reaches C inline (array item, union arm, tuple slot, optional) and as a dep (Map value) in every family shape.
@@ -38,7 +38,7 @@ export const encC = createJsonEncoderFn<C>();
 `
 
 // driftScan builds src cold when cacheDir is empty.
-func driftScan(t *testing.T, src, cacheDir string, mode constants.EmitMode, hashLength int) (map[string]string, []diagnostics.Diagnostic) {
+func driftScan(t *testing.T, src, cacheDir string, mode constants.EmitMode, hashLength int, extra ...func(*resolver.Options)) (map[string]string, []diagnostics.Diagnostic) {
 	t.Helper()
 	session := setupInlineWith(t, map[string]string{"a.ts": src}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
@@ -46,6 +46,9 @@ func driftScan(t *testing.T, src, cacheDir string, mode constants.EmitMode, hash
 		resolverOpts.EmitMode = mode
 		resolverOpts.CacheDir = cacheDir
 		resolverOpts.HashLength = hashLength
+		for _, set := range extra {
+			set(resolverOpts)
+		}
 	})
 	response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
 	if response.Error != "" {
@@ -55,15 +58,15 @@ func driftScan(t *testing.T, src, cacheDir string, mode constants.EmitMode, hash
 }
 
 // expectWarmEqualsCold builds first into a fresh cache, then second warm and cold: the two must match byte for byte.
-func expectWarmEqualsCold(t *testing.T, first, second string, mode constants.EmitMode, hashLength int) {
+func expectWarmEqualsCold(t *testing.T, first, second string, mode constants.EmitMode, hashLength int, extra ...func(*resolver.Options)) {
 	t.Helper()
 	cacheDir := t.TempDir()
-	driftScan(t, first, cacheDir, mode, hashLength)
+	driftScan(t, first, cacheDir, mode, hashLength, extra...)
 	if cachedEntryCount(t, cacheDir) == 0 {
 		t.Fatalf("the first build persisted no entry, so the second could not read a stale one")
 	}
-	warm, _ := driftScan(t, second, cacheDir, mode, hashLength)
-	cold, _ := driftScan(t, second, "", mode, hashLength)
+	warm, _ := driftScan(t, second, cacheDir, mode, hashLength, extra...)
+	cold, _ := driftScan(t, second, "", mode, hashLength, extra...)
 	keys := map[string]bool{}
 	for key := range cold {
 		keys[key] = true
@@ -160,6 +163,63 @@ func TestDiskCacheDrift_CollisionPlaceholder_Value(t *testing.T) {
 		index := strconv.Itoa(i)
 		return "const v" + index + " = {k" + index + ": 'a'};\nexport const s" + index + " = getRunTypeId(v" + index + ");\n"
 	})
+}
+
+// expectTupleWarmEqualsCold reads back every JSON strategy of a root tuple, whose fixedTuples types are spelled slot by slot.
+func expectTupleWarmEqualsCold(t *testing.T, uses string) {
+	t.Helper()
+	src := driftImports + "type Slots = [when: Date, name: string, note?: string, ...rest: bigint[]];\n" + uses
+	for _, fixedTuples := range []bool{false, true} {
+		expectWarmEqualsCold(t, src, src, constants.EmitTS, 0, func(opts *resolver.Options) { opts.FixedTuples = fixedTuples })
+	}
+}
+
+func TestDiskCacheDrift_TupleStrategies_Static(t *testing.T) {
+	expectTupleWarmEqualsCold(t, `export const id = getRunTypeId<Slots>();
+export const enc = createJsonEncoderFn<Slots>(undefined, {strategy: 'clone'});
+export const dec = createJsonDecoderFn<Slots>(undefined, {strategy: 'clone'});
+export const encMutate = createJsonEncoderFn<Slots>(undefined, {strategy: 'mutate'});
+export const decMutate = createJsonDecoderFn<Slots>(undefined, {strategy: 'mutate'});
+export const encCompact = createJsonEncoderFn<Slots>(undefined, {strategy: 'compact'});
+export const decCompact = createJsonDecoderFn<Slots>(undefined, {strategy: 'compact'});
+export const parse = createJsonParseFn<Slots>();
+`)
+}
+
+func TestDiskCacheDrift_TupleStrategies_Value(t *testing.T) {
+	expectTupleWarmEqualsCold(t, `const slots: Slots = [new Date(0), 'a'];
+export const id = getRunTypeId(slots);
+export const enc = createJsonEncoderFn(slots, {strategy: 'clone'});
+export const dec = createJsonDecoderFn(slots, {strategy: 'clone'});
+export const encMutate = createJsonEncoderFn(slots, {strategy: 'mutate'});
+export const decMutate = createJsonDecoderFn(slots, {strategy: 'mutate'});
+export const encCompact = createJsonEncoderFn(slots, {strategy: 'compact'});
+export const decCompact = createJsonDecoderFn(slots, {strategy: 'compact'});
+export const parse = createJsonParseFn(slots);
+`)
+}
+
+// cachedEntries lists the `<type id>/<fn tag>` files a scan of src leaves.
+func cachedEntries(t *testing.T, src string, mode constants.EmitMode) []string {
+	t.Helper()
+	cacheDir := t.TempDir()
+	driftScan(t, src, cacheDir, mode, 0)
+	var entries []string
+	walkCacheEntries(t, cacheDir, func(path string, _ diskcache.RTEntry) {
+		entries = append(entries, filepath.Base(filepath.Dir(path))+"/"+filepath.Base(path))
+	})
+	slices.Sort(entries)
+	return entries
+}
+
+// A type name that is no NodeRef keeps its entry out of the cache in silence, and only a typed build names types.
+func TestDiskCacheDrift_TypedBuildCachesWhatAnUntypedOneDoes(t *testing.T) {
+	for _, src := range []string{typedEmitSource, driftImports + driftUses} {
+		typed, untyped := cachedEntries(t, src, constants.EmitTS), cachedEntries(t, src, constants.EmitCode)
+		if len(typed) == 0 || !slices.Equal(typed, untyped) {
+			t.Errorf("a typed build caches %v, an untyped one %v", typed, untyped)
+		}
+	}
 }
 
 // Every type name a cached entry's text spells is in its record, and a NodeRef, or a hit could replay a name whose type moved.

@@ -33,6 +33,7 @@ func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 	element := Element("el0", cast.Member("x", true))
 	declaration := Const("fn", Named(TypeName{ClassData, "line"}))
 	shared := Named(TypeName{WireType, "b"})
+	seen := map[Step]bool{}
 	for _, row := range []struct {
 		name string
 		root *Node
@@ -53,12 +54,25 @@ func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 		{"a cast of a cast", cast.Cast("(", castTo("b")).Node(), []TypeName{{ValueType, "a"}, {ValueType, "b"}}},
 		{"a cast index", v.Index(Key("k0", v).Cast("(", castTo("k"))).Node(), []TypeName{{ValueType, "k"}}},
 		{"a cast object at a cast index", cast.Index(Key("k0", v).Cast("(", castTo("k"))).Node(), []TypeName{{ValueType, "a"}, {ValueType, "k"}}},
+		{"at a counter", cast.Index(Counter("i0", 0)).Node(), []TypeName{{ValueType, "a"}}},
+		{"at a key", cast.Index(Key("k0", v)).Node(), []TypeName{{ValueType, "a"}}},
 		{"plain text around a value", v.View("(", " as any)").Node(), nil},
 		{"a local taken from a cast value", element.Node(), nil},
 		{"the path of a cast value", Path(cast.Member("x", true)), nil},
 	} {
 		if got := TypeNames(row.root); !slices.Equal(got, row.want) {
 			t.Errorf("%s: names %v, want %v", row.name, got, row.want)
+		}
+		for step := row.root.Accessor(); step != nil; step = step.base {
+			seen[step.step] = true
+			if step.index != nil {
+				seen[step.index.step] = true
+			}
+		}
+	}
+	for step := range stepCount {
+		if !seen[step] {
+			t.Errorf("step %d has no row", step)
 		}
 	}
 	if v.Cast("(", nil) != v {

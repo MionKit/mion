@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -23,13 +24,11 @@ func checkTypeNames(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	}
 }
 
+// typeNameOf splits name at its last `_`, which no id holds.
 func typeNameOf(name string) (codenode.TypeName, bool) {
-	for _, module := range []codenode.TypeModule{codenode.ValueType, codenode.WireType, codenode.CompactType, codenode.ClassData, codenode.ClassHandler} {
-		if prefix := module.Prefix(); len(name) > len(prefix) && name[:len(prefix)] == prefix {
-			return codenode.TypeName{Module: module, ID: name[len(prefix):]}, true
-		}
-	}
-	return codenode.TypeName{}, false
+	cut := strings.LastIndexByte(name, '_') + 1
+	module, ok := codenode.ModuleOf(name[:cut])
+	return codenode.TypeName{Module: module, ID: name[cut:]}, ok && cut < len(name)
 }
 
 func TestTreeCheck_FailsOnATypeNameSpelledAsText(t *testing.T) {
