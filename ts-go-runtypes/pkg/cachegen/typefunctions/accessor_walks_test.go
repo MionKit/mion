@@ -1,0 +1,150 @@
+package typefunctions
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// walkShapeNodes adds to accessorShapeNodes the shapes whose reads the clone, parse and typed walks spell their own way.
+func walkShapeNodes() []*reflection.RunType {
+	position0, position1 := 0, 1
+	node := func(id string, kind reflection.ReflectionKind, children ...string) *reflection.RunType {
+		rt := &reflection.RunType{ID: id, Kind: kind}
+		for _, child := range children {
+			rt.Children = append(rt.Children, makeRef(child))
+		}
+		return rt
+	}
+	prop := func(id, name, child string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: makeRef(child)}
+	}
+	matching := func(id, child string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: makeRef("num"),
+			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: makeRef(child), Min: 1, Max: -1}}}}
+	}
+	keyed := node("keyed", reflection.KindObjectLiteral, "pBig")
+	keyed.PropNames = []*reflection.RunType{makeRef("lx")}
+	named := node("node", reflection.KindObjectLiteral, "pWhen", "pNext")
+	named.TypeName, named.IsCircular = "Node", true
+	next := prop("pNext", "next", "nodes")
+	next.Optional = true
+	optionalDate := prop("pOptDate", "d", "date")
+	optionalDate.Optional = true
+	return append(accessorShapeNodes(),
+		&reflection.RunType{ID: "undef", Kind: reflection.KindUndefined},
+		&reflection.RunType{ID: "undefs", Kind: reflection.KindArray, Child: makeRef("undef")},
+		&reflection.RunType{ID: "dates", Kind: reflection.KindArray, Child: makeRef("date")},
+		&reflection.RunType{ID: "ot0", Kind: reflection.KindTupleMember, Position: &position0, Optional: true, Child: makeRef("date")},
+		&reflection.RunType{ID: "ot1", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("date")},
+		node("optRest", reflection.KindTuple, "ot0", "ot1"),
+		&reflection.RunType{ID: "numIdx", Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("date")},
+		node("numRec", reflection.KindObjectLiteral, "numIdx"),
+		prop("pUBig", "u", "big"), prop("pUDate", "u", "date"),
+		node("withBig", reflection.KindObjectLiteral, "pUBig"), node("withDate", reflection.KindObjectLiteral, "pUDate"),
+		node("mergedPair", reflection.KindUnion, "withBig", "withDate"),
+		&reflection.RunType{ID: "lx", Kind: reflection.KindLiteral, Literal: "x"},
+		keyed,
+		prop("pWhen", "when", "date"), &reflection.RunType{ID: "nodes", Kind: reflection.KindArray, Child: makeRef("node")}, next, named,
+		&reflection.RunType{ID: "l1", Kind: reflection.KindLiteral, Literal: 1}, &reflection.RunType{ID: "l2", Kind: reflection.KindLiteral, Literal: 2},
+		matching("has1", "l1"), matching("has2", "l2"),
+		node("hasEither", reflection.KindUnion, "has1", "has2"),
+		prop("pLate", "late", "date"), node("kindLate", reflection.KindObjectLiteral, "pKindB", "pLate"),
+		prop("pSoleDate", "d", "date"), node("soleShape", reflection.KindObjectLiteral, "pSoleDate"),
+		node("oneShape", reflection.KindUnion, "str", "soleShape"),
+		node("shapes", reflection.KindUnion, "kindA", "kindLate"),
+		func() *reflection.RunType {
+			class := node("acc", reflection.KindClass, "pWhen")
+			class.TypeName = "Acc"
+			return class
+		}(),
+		node("holdsMap", reflection.KindObjectLiteral, "pMap"), prop("pMap", "m", "dateMap"),
+		&reflection.RunType{ID: "dmv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("holdsDate")},
+		&reflection.RunType{ID: "dateMap", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("dmv")}},
+		optionalDate, node("holdsDate", reflection.KindObjectLiteral, "pOptDate"),
+	)
+}
+
+// TestAccessorWalks_SpellTheirReads pins each walk's own way to spell a read, down to the parameters a hoisted function takes.
+func TestAccessorWalks_SpellTheirReads(t *testing.T) {
+	for _, row := range []struct {
+		familyKey, id  string
+		typed, scriptc bool
+		wants          []string
+		never          string
+	}{
+		{familyKey: "prepareForJsonClone", id: "holdsMap", wants: []string{
+			"function(v: T_holdsMap,e0){const _r: W_holdsDate={};if (e0[1].d !== undefined) _r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(v,e0)])"}},
+		{familyKey: "prepareForJsonClone", id: "numRec", typed: true, wants: []string{
+			"_r[k0 as '${number}'] = v[k0 as '${number}']!.toISOString(); continue;",
+			"(_r as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
+		{familyKey: "prepareForJsonClone", id: "suffixed", wants: []string{
+			"...(v.slice(1, -1) as T_str[]).map(function(e0: T_str){return e0}),(v[(v.length - 1)] as T_date).toISOString()"}},
+		{familyKey: "restoreFromJsonClone", id: "holdsPair", wants: []string{
+			"let p0 = v.u;", "const dec0 = p0[0]; p0 = p0[1];", "'$.u[0]',utl.kindOf(dec0)", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
+		{familyKey: "restoreFromJsonClone", id: "mergedPair", wants: []string{
+			"const sub0 = p0[0]; p0 = p0[1];", "utl.invalid('union','$.u[0]',utl.kindOf(sub0))", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
+		{familyKey: "restoreFromJsonClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
+		{familyKey: "restoreFromJsonClone", id: "dates", typed: true, wants: []string{
+			"function(v: W_dates,el0: W_date,i0?: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(v,el0,i0);"}},
+		{familyKey: "restoreFromJsonClone", id: "optRest", typed: true, wants: []string{
+			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(v,el1);}",
+			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}"}},
+		{familyKey: "restoreFromJsonClone", id: "numRec", typed: true, wants: []string{
+			"const el0 = v[k0 as '${number}']!;r0[k0 as '${number}'] = ctxFn0(v,el0,k0); continue;",
+			"(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
+		{familyKey: "restoreFromJsonClone", id: "shapes", typed: true, scriptc: true, wants: []string{
+			"const om0: W_kindA = v;", "{kind:om0.kind,x:ctxFn0(v,om0)}"}},
+		{familyKey: "restoreFromJsonClone", id: "oneShape", typed: true, scriptc: true, wants: []string{
+			"const obj0: Exclude<W_oneShape, string | number | boolean | null> = v;", "const el0 = obj0.d!;"}},
+		{familyKey: "restoreFromJsonClone", id: "acc", typed: true, wants: []string{"let u0: any = v;"}},
+		{familyKey: "parseClone", id: "holdsPair", wants: []string{
+			"let el1 = el0[1];if (typeof el1 !== 'number') throw utl.invalid('number','$.u[1]',utl.kindOf(el1));",
+			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$.u[0]',utl.kindOf(idx0));"}},
+		{familyKey: "parseClone", id: "mergedPair", wants: []string{
+			"const sw0 = v.u;", "throw utl.invalid('union','$.u[0]',utl.kindOf(sw0[0]));sub0 = sw0[0];src0.u = sw0[1];",
+			"let el1 = el0.u;if (typeof el1 !== 'string') throw utl.invalid('string','$.u[1]',utl.kindOf(el1));"}},
+		{familyKey: "parseClone", id: "keyed", wants: []string{"throw utl.invalid('string','$.'+pk0,'string');"}},
+		{familyKey: "parseClone", id: "node", wants: []string{"try{el2 = w_node(el2);}catch(de0){throw utl.atPath(de0,'$.next['+i0+']');}"}},
+		{familyKey: "parseClone", id: "hasEither", typed: true, wants: []string{
+			"const ctxFn0 = function(x0: any): any{let cn0 = 0;for (let ci0 = 0; ci0 < x0.length; ci0++) {if (x0[ci0] === 1) cn0++;}",
+			"(ctxFn0(el0))"}},
+		{familyKey: "parseClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
+		{familyKey: "parseClone", id: "dates", typed: true, wants: []string{
+			"const el0 = v[i0] as W_date;if (typeof el0 !== 'string') throw utl.invalid('string','$['+i0+']',utl.kindOf(el0));"}},
+		{familyKey: "parseClone", id: "optRest", typed: true, wants: []string{
+			"if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;", "const el2 = v[i0] as W_date;", "a0.push(d1);"}},
+		{familyKey: "parseClone", id: "numRec", typed: true, wants: []string{
+			"const el0 = v[k0 as '${number}']!;", "'$.'+k0,utl.kindOf(el0)", "r0[k0 as '${number}'] = d0; continue;"}},
+		{familyKey: "parseClone", id: "shapes", typed: true, scriptc: true, wants: []string{
+			"const om0: W_kindA = v;", "utl.kindOf(om0.kind)"}},
+		{familyKey: "parseClone", id: "oneShape", typed: true, scriptc: true, wants: []string{
+			"typeof obj0.d! !== 'string'", "utl.kindOf(obj0.d!)"}},
+		{familyKey: "parseClone", id: "acc", typed: true, wants: []string{"let u0: any = v;", "utl.kindOf(u0)"}},
+	} {
+		t.Run(row.familyKey+"_"+row.id, func(t *testing.T) {
+			refTable := refTableOf(walkShapeNodes()...)
+			spec := FamilyByKey(row.familyKey)
+			walker := NewWalker(refTable[row.id], "w_"+row.id, spec.Emitter)
+			walker.RefTable, walker.FamilyTag, walker.InnerPrefix = refTable, spec.Settings.Tag, "w_"
+			walker.Typed = true
+			if row.typed {
+				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+			}
+			if row.scriptc {
+				walker.Profile = scriptcProfile()
+			}
+			text := strings.ReplaceAll(TsText(compileText(walker).lineList()), "`", "'")
+			for _, want := range row.wants {
+				if !strings.Contains(text, want) {
+					t.Errorf("want %q in:\n%s", want, text)
+				}
+			}
+			if row.never != "" && strings.Contains(text, row.never) {
+				t.Errorf("%q must not be in:\n%s", row.never, text)
+			}
+		})
+	}
+}
