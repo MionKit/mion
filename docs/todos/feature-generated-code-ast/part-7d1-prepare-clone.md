@@ -10,9 +10,8 @@ created: 2026-12-20
 
 ## Size
 
-`complex`: one PR in `cachegen/typefunctions`, the densest family file: about 14 TypeScript spans in the prepare clone
-file, two shared helpers (one in the index key helpers), the loose accumulator `any` and `_` on
-unread names.
+`complex`: one PR in `cachegen/typefunctions`, the densest family file: 14 marked calls in the prepare clone file, three
+shared helpers (one in the index key helpers), the loose accumulator `any` and `_` on unread names.
 No new abstraction. The umbrella's 7d (JSON clone) is split
 in two by size, as phase A split it (3c1, 3c2): prepare here, restore with the typed-wire builders in 7d2.
 
@@ -36,30 +35,28 @@ locals, tuple slices `(v.slice(1) as T_x[number][])`, index signature records `{
 
 ## Context
 
-### What part 6 and 7a leave (plan against it; stage 1 re-checks)
+### What part 6 and 7a leave
 
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list (part 6's todo, Design and "The
 per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `setTypeLocal`,
 `typedTargetAnn`, `indexKey`, changed in place, so this family already calls them and the array element's stored local
-type is typed. `castSlice` still takes its type as text and writes marks, for this family's three calls. 5a2 gave
+type is typed: no stored local type is left to move. `castSlice` still takes its type as text and writes marks, for this
+family's three calls. 5a2 gave
 accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
 
-### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
+### Inventory (main at 0fdfb7c, counted with gopls references)
 
-Prepare clone file, 18 calls, less the 4 inside `cloneTypeAnn` and `buildSafeObjectCloneCode` that 7a converts: 14, in
-the places below. The counts per builder are main's before 5b1; the `!` rows are typed already, since `ctx.nonNull` is
-(part 6).
+Prepare clone file: 14 `tsAnn` / `tsSpan` calls, and 3 `castSlice` calls that hold the rest.
 
 | Builder | Spans | Shapes |
 | --- | --- | --- |
 | literal prepare | 1 | ` as W_x` |
-| array prepare | 0, done by 7a | `: <elem type>` on the element local, and its stored type |
-| tuple prepare | 1 | ` as null \| T_x` |
-| short tuple | 4 | `: T_x` element, `(slice as T_x[])` |
-| rest slice | 6 | `: elem`, `(slice as T_x[number][])`, `(…) as null \| T_x` |
+| tuple prepare | 1 | ` as null \| W_x` |
+| short tuple | `castSlice` | `(slice as T_x[])` |
+| rest slice | 3, `castSlice` twice | `: null \| T_x`, `(slice as T_x[])`, `(slice as (null \| T_x)[])`, `(…) as null \| W_x` |
 | index signature | 1 | `: {[k: string\|number]: W_x}` |
-| union layout | 9 | `(v as T_a)`, ` as W_u` (2), `(v as object \| null)`, `(v as any)` |
-| merged member accumulator | 2 | `: Extract<W_u, [-1, unknown]>[1]`, `: W_u` |
+| union layout | 5 | ` as W_u` (`encodedCast`), `(v as object \| null)`, `(v as any)` |
+| merged member accumulator | 3 | `: Extract<W_u, [-1, unknown]>[1]`, `: W_u` twice |
 
 Plus about 7 types inside those spans built as text around a type name leaf (`T_x[]`, `null | T_x`), which
 become model values (array, union, index).
@@ -67,9 +64,10 @@ become model values (array, union, index).
 Shared helpers this part reaches first:
 
 - `rawKeyCopy` in the index key helpers (2 spans: `(dst as unknown as Record<string, unknown>)`): also called by the
-  typed restore index loop (7d2): wrapper until then.
-- the walk's wire type ref (`ctx.wireRef`, in the typed-wire file): returns a type name leaf today, a module type value
-  after; only this part's files call it. `ctx.wireName`, the name it wraps, is shared with the typed-wire walks (7d2).
+  typed restore index loop (7d2). It returns a node, so it changes in place and that call stays as it is.
+- the walk's wire type ref (`ctx.wireRef`, in the typed-wire file): only this part's file calls it, so `wireType`, a module
+  type value, takes its place. `ctx.wireName`, the name it wraps, is shared with the typed-wire walks (7d2).
+- `castSlice`, also in the typed-wire file: only this part's file calls it, so it goes.
 
 Body-level `any`s (the deleted scratch measurement described in part 7a's Context): `: any` on the `const _r`
 accumulator of a loose prepare clone body (4 over that fixture). The object prepare path empties the accumulator
@@ -85,7 +83,8 @@ closure parameter nothing reads: `for (const e0 of v)`, `function(e0: T_x)`.
 - **Mark grouping.** The short tuple and rest slice casts write three spans (`(`, ` as T)`, `)`); one cast construct
   with TypeScript-only parentheses prints two. Same text after the split; allowed by part 6 while `factory.slots` is the only
   reader of marked text (stage 1 re-checks).
-- **Shared helpers with later callers** (compact encode, typed restore walk): the recipe's wrappers (C2 / C16).
+- **Shared helpers with later callers** (compact encode, typed restore walk): each returns a node or a value, so no
+  wrapper is needed (C2 / C16).
 - **The loose accumulator.** Under the loose gate the accumulator has no annotation today and the parser adds
   `: any`. Solution: `buildSafeIndexSignatureObject` writes `any` itself where `looseIndexSig` empties the
   annotation, as unknown keys' `buildIndexObject` does; an object copy with no type (a nil `rt`) takes it from
@@ -101,18 +100,19 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 ### End state
 
 - Every prepare clone span is a construct holding a model value; no type is concatenated as text.
-- `rawKeyCopy` and the walk's wire type ref have typed forms.
-- The loose accumulator writes its `any`, unread names their `_`.
+- `rawKeyCopy` builds its casts as constructs; `wireType` and `asWireCode` take the place of the wire type ref.
+- `castSlice`, `wireRef` and `encodedCast` are gone.
+- A copy with no type of its own writes its `any`, in `buildSafeObjectCloneCode` itself, so compact's copies do too. Unread
+  names write their `_`.
 - `prepareForJsonClone` is on the "types on nodes" list.
 
 ### Stages
 
-1. **Spec check.** Re-count, re-measure the body-level `any`s on the corpus shapes. Fold differences
-   in.
-2. **Shared helpers.** `rawKeyCopy`, the wire type ref: typed forms and wrappers.
-3. **Literal, array, tuple, rest, index signature builders.** Constructs.
-4. **Union layout and merged member builders.** Constructs.
-5. **Loose accumulator `any`, `_` on unread names; list the row.**
+1. **Spec check.** Done on main at 0fdfb7c, approved 2026-12-22; its findings are folded in above.
+2. **Shared helpers.** `rawKeyCopy`, the wire type, the copy helpers with their `any`.
+3. **Literal, array, tuple, rest, index signature builders.** Constructs; `castSlice` goes.
+4. **Union layout and merged member builders.** Constructs; `encodedCast` and `wireRef` go.
+5. **The `any` and `_` left; list the row.**
 6. **Proof.** Seen failing once with a span put back; the comparison tool full run after the final rebase.
 
 ## Tests
@@ -121,7 +121,11 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
   `TestFixedTuplesNullPlaceholder_TypedRestAndEncoder`, `TestPlaceholderRefs_OnlyNullFreeRootTupleSlots`,
   `fixed_flip_test.go`, `typed_wire_test.go`'s `pjs` rows (`const _r: W_mix = {…}`, the merged accumulator
   `const _o: Extract<W_us, [-1, unknown]>[1]=…`), `TestRenderTypedDepLookups_NestedContainers`, union flat tests.
-- New: each converted shared helper renders the same js and ts text as its wrapper's marked print split.
+- New: each converted shared helper writes its type in typed output only (`typed_helpers_test.go`), each `any` and `_` has
+  a row (`typed_bodies_test.go`).
+- Three tests read the text before the parser adds its `any`, so they expect the written one now:
+  `TestProfile_FixedWorkaroundLeavesTheEmit`, `TestTypedWire_LooseIndexSigBuildsUntypedTarget` and the object copy test in
+  `typed_helpers_test.go`.
 - The "types on nodes" check covers `pjs`; seen failing once.
 - Go and JS suites as usual; the comparison tool, full run after the final rebase, `SAME` in every emit mode and
   target, warm equal to cold; the scriptc suites (full run and `--fixed-tuples`) with no skip count or pin raised
@@ -145,12 +149,12 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 ## Limits
 
-- Until 8b, production still prints marked text and splits it; wrappers left here print marked text for 7d2 and 7f.
+- Until 8b, production still prints marked text and splits it.
 
 ## Done when
 
 - Every prepare clone span in the inventory is a construct; the loose accumulator
-  writes `any`; the three shared helpers have typed forms.
+  writes `any`; `rawKeyCopy` and the wire type have typed forms, `castSlice` is gone.
 - `prepareForJsonClone` is on the "types on nodes" list; the check was seen failing once.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
   cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.
