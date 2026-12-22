@@ -72,6 +72,7 @@ func TestEnd_OfAGlueFromItsLastPieceOrItsLastChild(t *testing.T) {
 
 func TestValue_SetByConstructorsOnly(t *testing.T) {
 	var none *Node
+	input := Argument("v")
 	for _, row := range []struct {
 		name string
 		node *Node
@@ -81,28 +82,21 @@ func TestValue_SetByConstructorsOnly(t *testing.T) {
 		{"Text true", Text("true"), ValueNone},
 		{"True", True(), ValueTrue},
 		{"False", False(), ValueFalse},
-		{"Identity", Identity("v.a"), ValueIdentity},
-		{"Return True", Return(True(), "v"), ValueReturnsTrue},
-		{"Return the input", Return(Identity("v"), "v"), ValueReturnsInput},
-		{"Return another accessor", Return(Identity("v.a"), "v"), ValueNone},
+		{"an accessor", input.Member("a", true).Node(), ValueNone},
+		{"Return True", Return(True(), input), ValueReturnsTrue},
+		{"Return the input", Return(input.Node(), input), ValueReturnsInput},
+		{"Return another accessor", Return(input.Member("a", true).Node(), input), ValueNone},
 		{"ReturnTrueBlock, no head", ReturnTrueBlock(nil), ValueReturnsTrue},
 		{"ReturnTrueBlock with a head", ReturnTrueBlock(Text("a;")), ValueNone},
-		{"Wrap around Identity", Wrap("(", Identity("v"), ")"), ValueNone},
 	} {
 		if got := row.node.Value(); got != row.want {
 			t.Errorf("%s: Value() = %d, want %d", row.name, got, row.want)
 		}
 	}
-	if got := Identity("v.a").Accessor(); got != "v.a" {
-		t.Errorf("Identity accessor = %q", got)
-	}
-	if got := Text("v.a").Accessor(); got != "" {
-		t.Errorf("a plain text has no accessor, got %q", got)
-	}
 }
 
 func TestDone_ANodePrintingOnlyItsChildIsTheChild(t *testing.T) {
-	child := Identity("v.a")
+	child := Argument("v").Node()
 	if node := Wrap("", child, ""); node != child {
 		t.Fatalf("an empty wrap built a new node %q; the child's facts would be lost", node.Src())
 	}

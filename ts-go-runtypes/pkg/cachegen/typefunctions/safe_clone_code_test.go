@@ -255,7 +255,7 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 		if tc.childID == "dat" && code.Node != popped {
 			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, TsText(code.Src()))
 		}
-		if tc.childID == "str" && code.Node.Accessor() != "v.a" {
+		if tc.childID == "str" && !code.Node.Spells(codenode.Raw("v.a")) {
 			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, TsText(code.Src()))
 		}
 	}

@@ -80,7 +80,7 @@ func markVisitor(node *Node, mark bool) int {
 	}
 	node.reached = mark
 	switch node.kind {
-	case KindText:
+	case KindText, KindAccessor:
 		return 0
 	case KindGlue:
 		found := 0

@@ -21,6 +21,7 @@ func TestMain(m *testing.M) {
 	guardReadHook = recordGuardRead
 	headReadHook = recordHeadRead
 	identityReadHook = recordIdentityRead
+	localHook = recordLocal
 	os.Exit(m.Run())
 }
 
@@ -66,6 +67,7 @@ type poppedFrameRecord struct {
 	guardReads    []factRead
 	headReads     []*codenode.Node
 	identityReads []factRead
+	locals        []*codenode.Accessor
 }
 
 // factRead is one build-time fact read: is code the block under text (guard read), or text unchanged (identity read)?
@@ -160,6 +162,8 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		checkGuardReads(record, fail)
 		checkHeadReads(record, fail)
 		checkIdentityReads(record, fail)
+		checkAccessors(record.walker, nodes, fail)
+		checkSpelledLocals(record, nodes, fail)
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	checksLostFrames := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
@@ -293,7 +297,7 @@ func checkIdentityReads(record *poppedFrameRecord, fail func(*codenode.Node, str
 		if printed == "" {
 			continue // dropped unprinted: its answer cannot reach the output
 		}
-		fromFacts := read.code.Accessor() == read.text
+		fromFacts := read.code.Spells(codenode.Raw(read.text))
 		if fromPrint := printed == read.text; fromFacts != fromPrint {
 			fail(read.code, fmt.Sprintf("identity read of %q answers %v, but the print says %v", read.text, fromFacts, fromPrint))
 		}

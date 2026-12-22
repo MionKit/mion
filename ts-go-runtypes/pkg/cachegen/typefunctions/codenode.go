@@ -42,7 +42,7 @@ func (builder *codeBuilder) done(codeType CodeType) RTCode {
 
 // identityExpr is a child that came back as the accessor it was given: it adds nothing.
 func identityExpr(accessor string) RTCode {
-	return RTCode{Node: codenode.Identity(accessor), Type: CodeE}
+	return RTCode{Node: codenode.Raw(accessor).Node(), Type: CodeE}
 }
 
 // isIdentityOf reports that code is accessor itself, unchanged.
@@ -50,7 +50,8 @@ func isIdentityOf(ctx *EmitContext, code RTCode, accessor string) bool {
 	if identityReadHook != nil && ctx.walker != nil {
 		identityReadHook(ctx.walker, code.Node, accessor)
 	}
-	return code.Node.Accessor() == accessor
+	spelled := code.Node.Accessor()
+	return spelled != nil && spelled.Text() == accessor
 }
 
 // guardedCode is the block `if (condition) {body}`.
