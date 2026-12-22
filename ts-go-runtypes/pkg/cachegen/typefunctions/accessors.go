@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -42,13 +43,15 @@ func hiddenAccessors(rt *reflection.RunType, ctx *EmitContext) []*reflection.Run
 
 // emitAccessorCopy emits `v = {...v, id: v.id}`: a mutate encode writes a copy listing the accessors, never the instance.
 // Undeclared keys stay, as mutate promises.
-func emitAccessorCopy(members []*reflection.RunType, v string) string {
-	entries := make([]string, 0, len(members)+1)
-	entries = append(entries, "..."+v)
+func emitAccessorCopy(members []*reflection.RunType, v *codenode.Accessor) *codenode.Node {
+	var copied codenode.Builder
+	copied.Add(v, " = {...", v)
 	for _, member := range members {
-		entries = append(entries, jsonObjectKeyLiteral(member.Name, member.IsSafeName)+":"+propertyAccessor(v, member.Name, member.IsSafeName))
+		copied.Text(",", jsonObjectKeyLiteral(member.Name, member.IsSafeName), ":")
+		copied.Add(v.Member(member.Name, member.IsSafeName))
 	}
-	return v + " = {" + strings.Join(entries, ",") + "}"
+	copied.Text("}")
+	return copied.Done()
 }
 
 // isEnumerabilityGuarded reports whether a property member's presence test and by-name write need a runtime
@@ -76,52 +79,52 @@ var objectPrototypeNames = map[string]struct{}{
 
 // propertyPresenceTest is the JS test for "present on the value being walked": `!== undefined` for an
 // ordinary member, the own-enumerability check for a guarded one.
-func propertyPresenceTest(rt *reflection.RunType, parent, accessor string) string {
+func propertyPresenceTest(rt *reflection.RunType, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isEnumerabilityGuarded(rt) {
 		return propertyIsEnumerableGuard(parent, rt.Name)
 	}
-	return accessor + " !== undefined"
+	return codenode.Wrap("", accessor.Node(), " !== undefined")
 }
 
 // propertyAbsenceTest is the negation of propertyPresenceTest, for the optional arms written "absent OR valid".
-func propertyAbsenceTest(rt *reflection.RunType, parent, accessor string) string {
+func propertyAbsenceTest(rt *reflection.RunType, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isEnumerabilityGuarded(rt) {
-		return "!" + propertyIsEnumerableGuard(parent, rt.Name)
+		return codenode.Wrap("!", propertyIsEnumerableGuard(parent, rt.Name), "")
 	}
-	return accessor + " === undefined"
+	return codenode.Wrap("", accessor.Node(), " === undefined")
 }
 
 // namedPropertyPresenceTest is propertyPresenceTest for a site carrying a flattened slot (a compact slot, a
 // merged union prop) rather than the RunType: same rule, read off the name alone.
-func namedPropertyPresenceTest(name, parent, accessor string) string {
+func namedPropertyPresenceTest(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
 		return propertyIsEnumerableGuard(parent, name)
 	}
-	return accessor + " !== undefined"
+	return codenode.Wrap("", accessor.Node(), " !== undefined")
 }
 
 // namedPropertyInTest is the JS test for "this key is declared on the value", where a member imposes presence
 // but no value check. `in` walks the prototype chain, so an inherited name needs the own-enumerability test
 // instead: `'constructor' in {}` is true.
-func namedPropertyInTest(name, parent string) string {
+func namedPropertyInTest(name string, parent *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
 		return propertyIsEnumerableGuard(parent, name)
 	}
-	return quoteJS(name) + " in " + parent
+	return codenode.Wrap(quoteJS(name)+" in ", parent.Node(), "")
 }
 
 // requiredAnyRead: a required any / unknown key JSON dropped reads undefined, never an Object.prototype member.
-func requiredAnyRead(name, parent, accessor string) string {
+func requiredAnyRead(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
-		return "(" + propertyIsEnumerableGuard(parent, name) + " ? " + accessor + " : undefined)"
+		return codenode.Code("(", propertyIsEnumerableGuard(parent, name), " ? ", accessor, " : undefined)")
 	}
-	return accessor
+	return accessor.Node()
 }
 
 // propertyIsEnumerableGuard builds the own-enumerability test, exactly `JSON.stringify`'s own-enumerable
 // semantics: a value carrying the property non-enumerably (a vanilla error's name/message/stack) skips it.
-func propertyIsEnumerableGuard(v, name string) string {
-	return "Object.prototype.propertyIsEnumerable.call(" + v + ", " + quoteJS(name) + ")"
+func propertyIsEnumerableGuard(v *codenode.Accessor, name string) *codenode.Node {
+	return codenode.Wrap("Object.prototype.propertyIsEnumerable.call(", v.Node(), ", "+quoteJS(name)+")")
 }
 
 // quoteJSDouble is jsquote.Double: regex sources are dense with backslashes, double quotes keep them readable.
@@ -130,10 +133,14 @@ func quoteJSDouble(s string) string { return jsquote.Double(s) }
 // positionStr returns the tuple element's index as a JS literal; a nil Position ("0") cannot happen for a
 // well-formed cache entry.
 func positionStr(rt *reflection.RunType) string {
+	return strconv.Itoa(positionOf(rt))
+}
+
+func positionOf(rt *reflection.RunType) int {
 	if rt.Position == nil {
-		return "0"
+		return 0
 	}
-	return strconv.Itoa(*rt.Position)
+	return *rt.Position
 }
 
 func joinAnd(parts []string) string {

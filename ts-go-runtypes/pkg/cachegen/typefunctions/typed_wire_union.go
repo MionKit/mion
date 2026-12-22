@@ -66,7 +66,7 @@ func typedBareArmGuard(member FlatAtomic, ctx *EmitContext, wire string) *codeno
 	if guard, direct := typedRawArmGuard(member, ctx, wire); direct {
 		return guard
 	}
-	return textNode(jsonKindsGuard(member.Arm.kinds, wire))
+	return jsonKindsGuard(member.Arm.kinds, codenode.Raw(wire))
 }
 
 // bindBareObjectWire binds the bare object members' wire beside scalar members to a local typed without the scalars:
@@ -139,7 +139,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 					return RTCode{}, false
 				}
 				if layout.HasDiscriminant {
-					arms.text("if (" + layout.discAccessor(obj) + " === " + layout.DiscValues[i] + ") {")
+					arms.text("if (" + layout.discAccessor(codenode.Raw(obj)).Text() + " === " + layout.DiscValues[i] + ") {")
 				}
 				arms.text(bind)
 				arms.writeRead(read, resVar+" = ", nil, "; break "+label+";", ctx)
@@ -180,7 +180,8 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			if !ok {
 				return wireRead{}, false
 			}
-			body.text("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar))
+			body.text("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];")
+			body.node(objectWireGuard(objVar))
 			body.code(arms)
 			body.text(throwInvalidAt("union", objVar) + "}")
 		}
@@ -212,7 +213,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 		if !ok {
 			return wireRead{}, false
 		}
-		body.text("if (" + unknownKeysObjectGuard(wire) + ") {" + bind)
+		body.add("if (", unknownKeysObjectGuard(codenode.Raw(wire)), ") {"+bind)
 		body.code(arms)
 		body.text("}")
 	}
@@ -251,7 +252,8 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			body.text("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar))
+			body.text("if (" + wire + "[0] === -1) {" + unionPairLengthCheck(wire) + "const " + objVar + " = " + wire + "[1];")
+			body.node(objectWireGuard(objVar))
 			body.code(arms)
 			body.text(throwInvalidAt("union", objVar) + "}")
 		}
@@ -283,7 +285,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v s
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		body.text("if (" + unknownKeysObjectGuard(wire) + ") {" + bind)
+		body.add("if (", unknownKeysObjectGuard(codenode.Raw(wire)), ") {"+bind)
 		body.code(arms)
 		body.text("}")
 	}
@@ -303,7 +305,7 @@ func typedObjectRestoreArms(ctx *EmitContext, obj string, layout FlatLayout) (RT
 				return RTCode{}, false
 			}
 			if layout.HasDiscriminant {
-				arms.text("if (" + layout.discAccessor(obj) + " === " + layout.DiscValues[i] + ") {")
+				arms.text("if (" + layout.discAccessor(codenode.Raw(obj)).Text() + " === " + layout.DiscValues[i] + ") {")
 			}
 			arms.text(bind)
 			arms.code(restoreArmReturnCode(code, memberObj))
@@ -331,8 +333,8 @@ func narrowObjectMember(ctx *EmitContext, obj string, member FlatObject, layout 
 }
 
 // objectWireGuard rejects a non-object payload before an arm reads its discriminant.
-func objectWireGuard(obj string) string {
-	return "if (!(" + unknownKeysObjectGuard(obj) + ")) " + throwInvalidAt("object", obj)
+func objectWireGuard(obj string) *codenode.Node {
+	return codenode.Wrap("if (!(", unknownKeysObjectGuard(codenode.Raw(obj)), ")) "+throwInvalidAt("object", obj))
 }
 
 // restoreArmReturnCode turns a member restore into statements that return the member.

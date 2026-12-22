@@ -3,8 +3,8 @@ package typefunctions
 import (
 	"sort"
 	"strconv"
-	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -14,34 +14,46 @@ const UnsafeKeyMessage = "[mion] Unsafe property name: "
 // unsafeKeyCheck renders the JS condition true for a wire key no decoder, validator or rebuilding encoder
 // accepts. Grouped by length, and the length is compared first, so a key of another length costs one integer
 // compare and no string compare.
-func unsafeKeyCheck(keyVar string) string {
+func unsafeKeyCheck(key *codenode.Accessor) *codenode.Node {
 	byLen := map[int][]string{}
 	var lens []int
 	for _, name := range reflection.UnsafePropertyNames {
 		if _, seen := byLen[len(name)]; !seen {
 			lens = append(lens, len(name))
 		}
-		byLen[len(name)] = append(byLen[len(name)], keyVar+" === "+quoteJS(name))
+		byLen[len(name)] = append(byLen[len(name)], name)
 	}
 	sort.Ints(lens)
-	groups := make([]string, 0, len(lens))
-	for _, length := range lens {
-		names := strings.Join(byLen[length], " || ")
-		if len(byLen[length]) > 1 {
-			names = "(" + names + ")"
+	var check codenode.Builder
+	for i, length := range lens {
+		if i > 0 {
+			check.Text(" || ")
 		}
-		groups = append(groups, "("+keyVar+".length === "+strconv.Itoa(length)+" && "+names+")")
+		check.Add("(", key, ".length === ", strconv.Itoa(length), " && ")
+		if len(byLen[length]) > 1 {
+			check.Text("(")
+		}
+		for j, name := range byLen[length] {
+			if j > 0 {
+				check.Text(" || ")
+			}
+			check.Add(key, " === ", quoteJS(name))
+		}
+		if len(byLen[length]) > 1 {
+			check.Text(")")
+		}
+		check.Text(")")
 	}
-	return strings.Join(groups, " || ")
+	return check.Done()
 }
 
 // unsafeKeyThrow: the decoder rule — refuse the key at decode time, naming it.
-func unsafeKeyThrow(keyVar string) string {
-	return "if (" + unsafeKeyCheck(keyVar) + ") throw new Error(" + quoteJS(UnsafeKeyMessage) + " + " + keyVar + ");"
+func unsafeKeyThrow(key *codenode.Accessor) *codenode.Node {
+	return codenode.Code("if (", unsafeKeyCheck(key), ") throw new Error("+quoteJS(UnsafeKeyMessage)+" + ", key, ");")
 }
 
 // unsafeKeySkip leaves an unsafe wire key out of a freshly rebuilt object.
 // The in-place encoders (mutate, stringify) have no guard on purpose: they write no key, and the decoder refuses it.
-func unsafeKeySkip(keyVar string) string {
-	return "if (" + unsafeKeyCheck(keyVar) + ") continue;"
+func unsafeKeySkip(key *codenode.Accessor) *codenode.Node {
+	return codenode.Wrap("if (", unsafeKeyCheck(key), ") continue;")
 }

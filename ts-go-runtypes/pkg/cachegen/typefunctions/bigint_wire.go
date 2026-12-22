@@ -33,6 +33,6 @@ func bigintWireRegex(ctx *EmitContext) *codenode.Node {
 }
 
 // bigintRestoreCode leaves anything but the wire string for validate; a JSON number past 2^53 is already rounded.
-func bigintRestoreCode(v string, ctx *EmitContext) RTCode {
-	return around(v+" = typeof "+v+" === 'string' && ", bigintWireRegex(ctx), ".test("+v+") ? BigInt("+v+") : "+v, CodeE)
+func bigintRestoreCode(v *codenode.Accessor, ctx *EmitContext) RTCode {
+	return expr(v, " = typeof ", v, " === 'string' && ", bigintWireRegex(ctx), ".test(", v, ") ? BigInt(", v, ") : ", v)
 }

@@ -97,8 +97,8 @@ func scriptcClassReg(rt *reflection.RunType, ctx *EmitContext) (ClassRegistratio
 	return ctx.ClassRegistration(rt.ID)
 }
 
-func classSerializeExpr(rt *reflection.RunType, v string) string {
-	return ClassHandlerRef(rt.ID) + ".ser(" + v + ")"
+func classSerializeExpr(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
+	return codenode.Wrap(ClassHandlerRef(rt.ID)+".ser(", v.Node(), ")")
 }
 
 func classDeserializeExpr(rt *reflection.RunType, v RTCode) RTCode {
@@ -142,7 +142,7 @@ func (builder *codeBuilder) whenSerializes(slot *codenode.Node) {
 //
 // Anonymous classes return the structural body unchanged. CodeNS propagates: the registry cannot rescue a
 // structurally un-encodable shape, since the fallback IS the structural behaviour.
-func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
+func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
 	}
@@ -150,7 +150,7 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 		if !registration.HasSerialize {
 			return structural
 		}
-		return RTCode{Node: textNode(v + " = " + classSerializeExpr(rt, v)), Type: CodeS}
+		return statements(v, " = ", classSerializeExpr(rt, v))
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
@@ -161,19 +161,15 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	branch.node(refresh)
 	branch.text(";")
 	branch.whenSerializes(slot)
-	branch.text("{", v, " = ")
-	branch.node(slot)
-	branch.text(".serialize(", v, ")}")
+	branch.add("{", v, " = ", slot, ".serialize(", v, ")}")
 	if !structural.IsEmpty() {
-		branch.text(" else {")
-		branch.code(structural)
-		branch.text("}")
+		branch.add(" else {", structural.Node, "}")
 	}
 	return branch.done(CodeS)
 }
 
 // classSafeCloneCode tries the registry's `serialize(v)` before the structural clone; anonymous classes skip it.
-func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
+func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
 	}
@@ -181,7 +177,7 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, stru
 		if !registration.HasSerialize {
 			return structural
 		}
-		return RTCode{Node: textNode("return " + classSerializeExpr(rt, v)), Type: CodeRB}
+		return around("return ", classSerializeExpr(rt, v), "", CodeRB)
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
@@ -192,14 +188,12 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, stru
 	wrap.node(refresh)
 	wrap.text(";")
 	wrap.whenSerializes(slot)
-	wrap.text("return ")
-	wrap.node(slot)
-	wrap.text(".serialize(", v, "); ")
+	wrap.add("return ", slot, ".serialize(", v, "); ")
 	// Normalise to a self-returning statement so the whole thing is one CodeRB block; an empty clone is the identity.
 	switch {
 	case structural.IsEmpty():
 		if structural.Type != CodeRB {
-			wrap.text("return " + v)
+			wrap.add("return ", v)
 		}
 	case structural.Type == CodeRB:
 		wrap.code(structural)
@@ -212,7 +206,7 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v string, stru
 
 // classRestoreCode gates the structural restoreFromJsonMutate body (`rj`, rebinds `v`) on the registry.
 // A custom `serialize` owns the wire, maybe not the declared props, so its decode skips the structural recurse.
-func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
+func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
 	}
@@ -251,21 +245,16 @@ func (builder *codeBuilder) structuralUnlessSerialize(slot *codenode.Node, struc
 
 // classRebuild rebinds v to the class instance.
 // Named writes only: a computed-key write makes every scriptc class method dynamic (computed-write-class-dispatch).
-func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContext, slot *codenode.Node, v string) {
+func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContext, slot *codenode.Node, v *codenode.Accessor) {
 	instance := ctx.NextLocalVar("ci")
-	builder.text("if (")
-	builder.node(slot)
-	builder.text(".deserialize) ", v, " = ")
-	builder.node(slot)
-	builder.text(".deserialize(", v, "); else {const ", instance, ctx.walker.tsAnn(": any"), " = utl.newClassInstance(")
-	builder.node(slot)
-	builder.text(");")
+	builder.add("if (", slot, ".deserialize) ", v, " = ", slot, ".deserialize(", v, "); else {const ", instance, ctx.walker.tsAnn(": any"),
+		" = utl.newClassInstance(", slot, ");")
 	for _, key := range rebuildKeyNames(rt, ctx) {
 		safe := reflection.IsSafeName(key)
-		value := propertyAccessor(v, key, safe)
-		builder.text("if (", value, " !== undefined) ", propertyAccessor(instance, key, safe), " = ", value, ";")
+		value := v.Member(key, safe)
+		builder.add("if (", value, " !== undefined) ", propertyAccessor(instance, key, safe), " = ", value, ";")
 	}
-	builder.text(v, " = ", instance, "}")
+	builder.add(v, " = "+instance+"}")
 }
 
 // rebuildKeyNames lists the declared properties a rebuild writes.
@@ -275,16 +264,16 @@ func rebuildKeyNames(rt *reflection.RunType, ctx *EmitContext) []string {
 }
 
 // scriptcClassRebuildCode: without serialize, the structural decode runs first to restore nested props.
-func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v string, structural RTCode) RTCode {
-	return scriptcClassStructuralThen(registration, structural, wrapped(v+" = ", classDeserializeExpr(rt, textExpr(v)), "", CodeS))
+func scriptcClassRebuildCode(rt *reflection.RunType, registration ClassRegistration, v *codenode.Accessor, structural RTCode) RTCode {
+	return scriptcClassStructuralThen(registration, structural, statements(v, " = ", classDeserializeExpr(rt, expr(v)).Node))
 }
 
 // scriptcClassRestoreCode returns the handler's instance directly at a typed-result root, never through the untyped `v`.
-func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural RTCode) RTCode {
+func scriptcClassRestoreCode(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v *codenode.Accessor, structural RTCode) RTCode {
 	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
 		return scriptcClassRebuildCode(rt, registration, v, structural)
 	}
-	return scriptcClassStructuralThen(registration, structural, wrapped("return ", classDeserializeExpr(rt, textExpr(v)), ";", CodeRB))
+	return scriptcClassStructuralThen(registration, structural, wrapped("return ", classDeserializeExpr(rt, expr(v)), ";", CodeRB))
 }
 
 // scriptcClassStructuralThen runs the structural decode first only when the class has no serialize of its own.

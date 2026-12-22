@@ -53,7 +53,7 @@ func nodeTakesUnknownKeyCheck(rt *reflection.RunType, ctx *EmitContext, callSigC
 func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	scan := noUnknownKeyScan(rt, ctx)
 	if n, ok := countFastPathN(rt, ctx); ok {
-		return emitStrictKeyCount(ctx, ctx.Vλl, n, scan)
+		return emitStrictKeyCount(ctx, ctx.Accessor(), n, scan)
 	}
 	return scan
 }

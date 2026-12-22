@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -230,7 +231,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 		for _, want := range []string{
 			"Object.prototype.toString.call(v) === '[object Object]'",
 			"for (const k0 in v)",
-			unsafeKeyThrow("k0"),
+			unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
 			"typeof el0 !== 'number'",
 			"r0[k0] = el0;",
 			"v = r0;",
@@ -380,7 +381,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"reIdx0.test(k0)",
 			"new Date(el0)",
 			"r0[k0] = v[k0];",
-			unsafeKeyThrow("k0"),
+			unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
 			"utl.invalid('object',",
 		} {
 			if !strings.Contains(code, want) {

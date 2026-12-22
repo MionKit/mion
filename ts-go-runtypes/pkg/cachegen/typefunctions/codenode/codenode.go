@@ -77,7 +77,7 @@ const (
 // rareFacts sit behind one pointer, nil on most nodes.
 type rareFacts struct {
 	// guard is the condition of the `if (guard) {…}` block the node is.
-	guard string
+	guard *Node
 	// head is all the node prints before its closing `return true`.
 	head *Node
 	// declaration is the one a declaration node prints and a reference names.
@@ -120,8 +120,8 @@ func False() *Node {
 }
 
 // Guarded is the block `if (condition) {body}`.
-func Guarded(condition string, body *Node) *Node {
-	node := Wrap("if ("+condition+") {", body, "}")
+func Guarded(condition, body *Node) *Node {
+	node := Code("if (", condition, ") {", body, "}")
 	node.rare = &rareFacts{guard: condition}
 	return node
 }
@@ -175,12 +175,40 @@ func (node *Node) Value() Value {
 	return node.value
 }
 
-// Guard is the condition of the `if (…) {…}` block the node is, else "".
-func (node *Node) Guard() string {
+// Guard is the condition of the `if (…) {…}` block the node is, else nil.
+func (node *Node) Guard() *Node {
 	if node == nil || node.rare == nil {
-		return ""
+		return nil
 	}
 	return node.rare.guard
+}
+
+// SameBuild reports two nodes built the same way from the same texts and accessors, so they print the same.
+// Nothing is printed: false says nothing about their prints.
+func SameBuild(one, other *Node) bool {
+	if one == other {
+		return true
+	}
+	if one == nil || other == nil || one.kind != other.kind {
+		return false
+	}
+	switch one.kind {
+	case KindText, KindReference, KindAccessor:
+		return one.text == other.text
+	case KindGlue:
+		if one.print != nil || other.print != nil || one.glue.last != other.glue.last || len(one.glue.pieces) != len(other.glue.pieces) {
+			return false
+		}
+		for i, piece := range one.glue.pieces {
+			if piece.text != other.glue.pieces[i].text || !SameBuild(piece.child, other.glue.pieces[i].child) {
+				return false
+			}
+		}
+		return true
+	case KindDeclaration:
+		return false
+	}
+	panic("unreachable")
 }
 
 // Head is all a ReturnTrueBlock prints before its `return true`, else nil.
@@ -403,6 +431,15 @@ func (builder *Builder) Node(child *Node) {
 		return
 	}
 	builder.pieces = append(builder.pieces, piece{text: builder.pending.take(), child: child})
+}
+
+// Inline is Node, but a text leaf joins the text around it; for a node no walk over the tree has to find.
+func (builder *Builder) Inline(child *Node) {
+	if child != nil && child.kind == KindText {
+		builder.pending.add(child.text)
+		return
+	}
+	builder.Node(child)
 }
 
 // Done: a node printing exactly its one child is that child, so the child's facts hold.

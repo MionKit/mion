@@ -159,12 +159,12 @@ func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
 }
 
 // indexSignatureKeyGuard is the one key filter of every codec's index-signature arm, nil for a catch-all string one.
-func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, keyVar string) *codenode.Node {
+func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Node {
 	if regex, ok := indexSignatureKeyRegex(rt, ctx); ok {
-		return codenode.Wrap("", ctx.hoistRegex("reIdx", quoteJSDouble(regex)), ".test("+keyVar+")")
+		return codenode.Code(ctx.hoistRegex("reIdx", quoteJSDouble(regex)), ".test(", key, ")")
 	}
 	if indexSignatureTier(rt, ctx) == 1 {
-		return textNode("(Number.isFinite(+" + keyVar + ") && String(+" + keyVar + ") === " + keyVar + ")")
+		return codenode.Code("(Number.isFinite(+", key, ") && String(+", key, ") === ", key, ")")
 	}
 	return nil
 }

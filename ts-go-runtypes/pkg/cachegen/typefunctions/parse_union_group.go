@@ -419,7 +419,7 @@ func emitObjectPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext,
 			continue
 		}
 		if slot.optional {
-			checks.Item("(!("+namedPropertyPresenceTest(slot.name, targetExpr, accessor)+") || (", childPred, "))")
+			checks.Add("(!(", namedPropertyPresenceTest(slot.name, codenode.Raw(targetExpr), codenode.Raw(accessor)), ") || (", childPred, "))")
 		} else {
 			checks.Item("(", childPred, ")")
 		}
@@ -506,7 +506,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		if member.Child == nil || !hasAnyParsePostConstraints(member.Child, ctx) {
 			continue
 		}
-		idxLit := tuple.Index(member, targetExpr)
+		idxLit := tuple.Index(member, codenode.Raw(targetExpr)).Src()
 		if isRestTupleMember(member) {
 			paramName := ctx.NextLocalVar("x")
 			iVar := ctx.NextLocalVar("i")
@@ -517,7 +517,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			if childPred == nil {
 				continue
 			}
-			loop := "for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + tuple.RestEnd(paramName) + "; " + iVar + "++)"
+			loop := "for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + tuple.RestEnd(codenode.Raw(paramName)).Src() + "; " + iVar + "++)"
 			checks.Item("", hoistEveryFn(ctx, paramName, loop, childPred, targetExpr), "")
 			continue
 		}
@@ -563,18 +563,18 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, contai
 	loop := containsLoop(ctx, rt)
 	ctx.currentAccessor = saved
 
-	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.itemExpr)
+	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.item.Text())
 	if noop {
 		ctx.currentAccessor = atText(targetExpr)
 		directLoop := containsLoop(ctx, rt)
 		ctx.currentAccessor = saved
-		return textNode(boundsOK(directLoop.countExpr))
+		return textNode(boundsOK(directLoop.count.Src()))
 	}
 	if !supported {
 		return textNode(boundsOK("0"))
 	}
 	nVar := ctx.NextLocalVar("cn")
-	body := around("let "+nVar+" = 0;"+loop.head+"{if (", matchExpr, ") "+nVar+"++;} return "+boundsOK(nVar)+";", CodeRB)
+	body := RTCode{Node: codenode.Code("let "+nVar+" = 0;", loop.head, "{if (", matchExpr, ") "+nVar+"++;} return "+boundsOK(nVar)+";"), Type: CodeRB}
 	return hoistBoolPredicateFn(ctx, paramName, body, targetExpr)
 }
 
@@ -625,7 +625,7 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v string) (gu
 	case reflection.KindNull:
 		return textNode(v + " === null"), true, true
 	case reflection.KindNumber:
-		return textNode(numberBaseCheck(ctx.NumberMode(), v)), true, true
+		return numberBaseCheck(ctx.NumberMode(), codenode.Raw(v)), true, true
 	case reflection.KindLiteral:
 		if lit, litOK := plainLiteralJS(rt); litOK {
 			return textNode(v + " === " + lit), true, false
@@ -693,7 +693,7 @@ func emitGroupedTryBlock(
 	strategy parseStrategy,
 	unionObjectRoot bool,
 	checkMemberKeys bool,
-	guard string,
+	guard *codenode.Node,
 	label string,
 	hasMoreArms bool,
 ) (RTCode, bool) {
@@ -733,8 +733,8 @@ func emitGroupedTryBlock(
 
 		errVar := ctx.NextLocalVar("e")
 		block := wrapped("try {", inner.done(CodeS), "} catch ("+errVar+") {if (!utl.isInvalid("+errVar+")) throw "+errVar+";}", CodeS)
-		if guard != "" {
-			return wrapped("if ("+guard+") {", block, "}", CodeS), true
+		if guard != nil {
+			return ifCode(guard, "{", block, "}"), true
 		}
 		return block, true
 	}
@@ -764,8 +764,8 @@ func emitGroupedTryBlock(
 		errVar := ctx.NextLocalVar("e")
 		block = wrapped("try {", block, "} catch ("+errVar+") {if (!utl.isInvalid("+errVar+")) throw "+errVar+";}", CodeS)
 	}
-	if guard != "" {
-		return wrapped("if ("+guard+") {", block, "}", CodeS), true
+	if guard != nil {
+		return ifCode(guard, "{", block, "}"), true
 	}
 	return block, true
 }
@@ -887,8 +887,8 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 		}
 		probeMutate := strategy == parseStrategyMutate && hasMoreArms && canMutateInPlace(member.Resolved)
 		tryBlock := emitParseUnionTryArm(ctx, v, v, elVar, childRT, member.Resolved, member.ClassName, checkMemberKeys, label, probeMutate)
-		if wireGuard := memberWirePreGuard(member, v); wireGuard != "" {
-			arms.code(wrapped("if ("+wireGuard+") {", tryBlock, "}", CodeS))
+		if wireGuard := memberWirePreGuard(member, v); wireGuard != nil {
+			arms.code(ifCode(wireGuard, "{", tryBlock, "}"))
 		} else {
 			arms.code(tryBlock)
 		}
@@ -930,14 +930,8 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatO
 			for k := i; k < end; k++ {
 				groupRTs[k-i] = members[k].Resolved
 			}
-			var guards []string
-			if subChecks[i] != "" {
-				guards = append(guards, subChecks[i])
-			}
-			if gate := looseCheckGate(rep, ctx, srcVar); gate != "" {
-				guards = append(guards, gate)
-			}
-			if block, ok := emitGroupedTryBlock(ctx, v, srcVar, rep, groupRTs, strategy, true, checkMemberKeys, strings.Join(guards, " && "), label, end < len(members)); ok {
+			guard := allOf(textNode(subChecks[i]), looseCheckGate(rep, ctx, codenode.Raw(srcVar)))
+			if block, ok := emitGroupedTryBlock(ctx, v, srcVar, rep, groupRTs, strategy, true, checkMemberKeys, guard, label, end < len(members)); ok {
 				body.code(block)
 				i = end
 				continue
@@ -949,17 +943,11 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatO
 		if !ok {
 			return RTCode{}, false
 		}
-		var guards []string
-		if subChecks[i] != "" {
-			guards = append(guards, subChecks[i])
-		}
-		if gate := looseCheckGate(member.Resolved, ctx, srcVar); gate != "" {
-			guards = append(guards, gate)
-		}
+		guard := allOf(textNode(subChecks[i]), looseCheckGate(member.Resolved, ctx, codenode.Raw(srcVar)))
 		probeMutate := strategy == parseStrategyMutate && i < len(members)-1
 		tryBlock := emitParseUnionTryArm(ctx, v, srcVar, elVar, childRT, member.Resolved, "", checkMemberKeys, label, probeMutate)
-		if len(guards) > 0 {
-			body.code(wrapped("if ("+strings.Join(guards, " && ")+") {", tryBlock, "}", CodeS))
+		if guard != nil {
+			body.code(ifCode(guard, "{", tryBlock, "}"))
 		} else {
 			body.code(tryBlock)
 		}

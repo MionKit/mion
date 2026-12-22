@@ -54,15 +54,14 @@ func (current *currentAccessor) Accessor() *codenode.Accessor {
 // child is what the NEXT pushStack adopts as the child's accessor, set by a collection emitter before each
 // CompileChild so the child inherits the right subscript / property expression.
 //
-// ChildPathLiteral is the same idea for validationErrors path tracking, and is empty for kinds that
-// contribute no path segment. PathLiteral is its snapshot at pushStack time, which AccessPathLiteral joins
-// across frames into a `[seg1, seg2, …]` literal.
+// childSegment is the same idea for validationErrors path tracking, nil for kinds that contribute no path segment.
+// segment is its snapshot at pushStack time, which AccessPath joins across frames.
 type StackItem struct {
 	currentAccessor
-	RT               *reflection.RunType
-	child            currentAccessor
-	ChildPathLiteral string
-	PathLiteral      string
+	RT           *reflection.RunType
+	child        currentAccessor
+	childSegment *codenode.Node
+	segment      *codenode.Node
 }
 
 // Walker walks a RunType graph, dispatches each node through the supplied Emitter, reconciles child code
@@ -430,27 +429,36 @@ func (w *Walker) setChildAccessor(child currentAccessor) {
 	w.Stack[len(w.Stack)-1].child = child
 }
 
-// setChildPathLiteral records the path-literal contribution for the next pushStack. Symmetric with
-// setChildAccessor: a collection emitter sets it before each CompileChild so the child frame's PathLiteral
+// setChildSegment records the path segment of the next pushStack. Symmetric with
+// setChildAccessor: a collection emitter sets it before each CompileChild so the child frame's segment
 // names the property, tuple index or loop counter the child sits at.
-func (w *Walker) setChildPathLiteral(literal string) {
+func (w *Walker) setChildSegment(segment *codenode.Node) {
 	if len(w.Stack) == 0 {
 		return
 	}
-	w.Stack[len(w.Stack)-1].ChildPathLiteral = literal
+	w.Stack[len(w.Stack)-1].childSegment = segment
 }
 
-// accessPath returns the non-empty PathLiteral segments from the current stack in push order, as raw JS
-// expressions, so callers can fold in extra trailing segments before joining.
-func (w *Walker) accessPath() []string {
-	out := make([]string, 0, len(w.Stack))
-	for i := range w.Stack {
-		lit := w.Stack[i].PathLiteral
-		if lit != "" {
-			out = append(out, lit)
+// pathSegments joins the current stack's path segments and extra with commas, outermost first, and counts them.
+// Segments with no local in them print as one text.
+func (w *Walker) pathSegments(extra *codenode.Node) (*codenode.Node, int) {
+	var joined codenode.Builder
+	count := 0
+	add := func(segment *codenode.Node) {
+		if segment == nil {
+			return
 		}
+		if count > 0 {
+			joined.Text(",")
+		}
+		count++
+		joined.Inline(segment)
 	}
-	return out
+	for i := range w.Stack {
+		add(w.Stack[i].segment)
+	}
+	add(extra)
+	return joined.Done(), count
 }
 
 // AddPureFnDependency records a pure-fn id the emitted RT function will reach via `utl.getPureFn(<id>)`.
@@ -550,7 +558,7 @@ var parsePathHook func(walker *Walker, piece *codenode.Node)
 var framePopHook func(walker *Walker, frame *codenode.Node)
 
 // guardReadHook lets the tree check test each guard read against the print; nil in production.
-var guardReadHook func(walker *Walker, code *codenode.Node, condition string)
+var guardReadHook func(walker *Walker, code, condition *codenode.Node)
 
 // headReadHook lets the tree check test each return true head read against the print; nil in production.
 var headReadHook func(walker *Walker, block *codenode.Node)
@@ -788,11 +796,11 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 	}
 	w.currentAccessor = w.nextAccessor()
 	w.noteRead(newChild)
-	pathLit := ""
+	var segment *codenode.Node
 	if len(w.Stack) > 0 {
-		pathLit = w.Stack[len(w.Stack)-1].ChildPathLiteral
+		segment = w.Stack[len(w.Stack)-1].childSegment
 	}
-	w.Stack = append(w.Stack, StackItem{currentAccessor: w.currentAccessor, RT: newChild, PathLiteral: pathLit})
+	w.Stack = append(w.Stack, StackItem{currentAccessor: w.currentAccessor, RT: newChild, segment: segment})
 }
 
 // noteRead records a node whose id or TypeName the emitted text may spell; a synthetic node outside RefTable

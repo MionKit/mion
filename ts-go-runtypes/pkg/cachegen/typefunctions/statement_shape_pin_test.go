@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -87,10 +88,10 @@ func TestStatementShape_ValidateTupleEmbedsTheRestLoop(t *testing.T) {
 func TestStatementShape_InlineLeafRefusesAConstant(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	ctx := &EmitContext{currentAccessor: atText("v"), walker: NewWalker(str, "pin", ValidateEmitter{})}
-	if check := tryInlineLeafValidateCheck(&reflection.RunType{ID: "enm", Kind: reflection.KindEnum}, ctx, "v"); check != nil {
+	if check := tryInlineLeafValidateCheck(&reflection.RunType{ID: "enm", Kind: reflection.KindEnum}, ctx, codenode.Argument("v")); check != nil {
 		t.Fatalf("an empty enum inlined %q, want it refused", check.Src())
 	}
-	if check := tryInlineLeafValidateCheck(str, ctx, "v"); check.Src() != "typeof v === 'string'" {
+	if check := tryInlineLeafValidateCheck(str, ctx, codenode.Argument("v")); check.Src() != "typeof v === 'string'" {
 		t.Fatalf("a string member inlined %q, want typeof v === 'string'", check.Src())
 	}
 }

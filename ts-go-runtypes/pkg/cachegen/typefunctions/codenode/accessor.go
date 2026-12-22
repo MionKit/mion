@@ -2,6 +2,7 @@ package codenode
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
@@ -17,6 +18,7 @@ type Accessor struct {
 	name     string
 	position int32
 	step     Step
+	brackets bool
 }
 
 // Step is how an accessor is made from its base.
@@ -64,15 +66,21 @@ func Key(name string, of *Accessor) *Accessor { return newAccessor(name, StepKey
 func Element(name string, of *Accessor) *Accessor { return newAccessor(name, StepElement, of) }
 
 // Raw is an accessor known only as text.
-func Raw(text string) *Accessor { return newAccessor(text, StepRaw, nil) }
+func Raw(text string) *Accessor {
+	raw := newAccessor(text, StepRaw, nil)
+	raw.brackets = strings.HasSuffix(text, "]")
+	return raw
+}
 
 // Member is `.name`, or `['name']` for a name that is no identifier.
 func (accessor *Accessor) Member(name string, safe bool) *Accessor {
-	text := accessor.node.text + "[" + jsquote.Single(name) + "]"
+	var member *Accessor
 	if safe && name != "" {
-		text = accessor.node.text + "." + name
+		member = newAccessor(accessor.node.text+"."+name, StepMember, accessor)
+	} else {
+		member = newAccessor(accessor.node.text+"["+jsquote.Single(name)+"]", StepMember, accessor)
+		member.brackets = true
 	}
-	member := newAccessor(text, StepMember, accessor)
 	member.name = name
 	return member
 }
@@ -81,6 +89,7 @@ func (accessor *Accessor) Member(name string, safe bool) *Accessor {
 func (accessor *Accessor) At(position int) *Accessor {
 	item := newAccessor(accessor.node.text+"["+strconv.Itoa(position)+"]", StepPosition, accessor)
 	item.position = int32(position)
+	item.brackets = true
 	return item
 }
 
@@ -88,6 +97,7 @@ func (accessor *Accessor) At(position int) *Accessor {
 func (accessor *Accessor) Index(index *Accessor) *Accessor {
 	item := newAccessor(accessor.node.text+"["+index.node.text+"]", StepIndex, accessor)
 	item.index = index
+	item.brackets = true
 	return item
 }
 
@@ -96,12 +106,15 @@ func (accessor *Accessor) FromEnd(back int) *Accessor {
 	base := accessor.node.text
 	item := newAccessor(base+"[("+base+".length - "+strconv.Itoa(back)+")]", StepFromEnd, accessor)
 	item.position = int32(back)
+	item.brackets = true
 	return item
 }
 
 // Unwrapped is the accessor after the code replaced it in place by its item 1.
 func (accessor *Accessor) Unwrapped() *Accessor {
-	return newAccessor(accessor.node.text, StepUnwrap, accessor)
+	unwrapped := newAccessor(accessor.node.text, StepUnwrap, accessor)
+	unwrapped.brackets = accessor.brackets
+	return unwrapped
 }
 
 // View is the same value inside fixed text; no text is the accessor itself.
@@ -129,10 +142,8 @@ func (accessor *Accessor) Name() string { return accessor.name }
 // Position is StepPosition's index, or how far StepFromEnd counts back.
 func (accessor *Accessor) Position() int { return int(accessor.position) }
 
-// IsIndex reports the accessor's last step reads an item: by position, counter, key or from the end.
-func (accessor *Accessor) IsIndex() bool {
-	return accessor.step == StepPosition || accessor.step == StepIndex || accessor.step == StepFromEnd
-}
+// InBrackets reports the accessor's last step is spelled `[…]`, so TypeScript may type it as undefined.
+func (accessor *Accessor) InBrackets() bool { return accessor.brackets }
 
 // AppendLocals adds the locals the accessor spells to into, left to right, skipping those already there.
 // A local is its own only read, never what it was taken from. scan answers for raw text.

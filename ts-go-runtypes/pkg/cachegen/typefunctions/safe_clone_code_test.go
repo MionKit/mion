@@ -39,7 +39,7 @@ func safeCloneProps() []safePropEmit {
 		{name: "id", isSafeName: true, accessor: "v.id", code: childCode("new Date(v.id.getTime())")},
 		{name: "first name", accessor: "v['first name']", code: childCode("v['first name']")},
 		{name: "stack", isSafeName: true, optional: true, accessor: "v.stack", code: childCode("v.stack.slice()"),
-			ownGuard: "Object.prototype.propertyIsEnumerable.call(v, 'stack')"},
+			ownGuard: propertyIsEnumerableGuard(codenode.Argument("v"), "stack")},
 		{name: "tag", isSafeName: true, optional: true, accessor: "v.tag", code: childCode("new URL(v.tag.href)"), presenceGuard: textNode("v.k === 'a'")},
 		{name: "raw", isSafeName: true, accessor: "v.raw", code: childCode("v.raw"), dropUndefined: true},
 	}
@@ -298,7 +298,7 @@ func TestClassSafeCloneCode_ListsTheStructuralClone(t *testing.T) {
 		if tc.registration != nil {
 			walker.ClassRegistrations = map[string]ClassRegistration{"acc": *tc.registration}
 		}
-		got := classSafeCloneCode(class, walker.getEmitContext(atText("v")), "v", structural)
+		got := classSafeCloneCode(class, walker.getEmitContext(atText("v")), codenode.Argument("v"), structural)
 		if got.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
 			t.Fatalf("%s: %s %q, want %q", tc.name, got.Type, got.Src(), tc.want)
 		}

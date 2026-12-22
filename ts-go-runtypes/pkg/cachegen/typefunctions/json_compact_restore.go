@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strconv"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -31,9 +29,9 @@ func (CompactFromJsonEmitter) IsRTInlined(ctx *InlineContext) bool {
 // EmitDependencyCall captures the child's return into the accessor so a rebound object propagates.
 func (CompactFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	if ctx.TypedInput() {
-		return ctx.emitDepCall(childID, ctx.Vλl, "")
+		return ctx.emitDepCall(childID, ctx.Accessor())
 	}
-	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
+	return ctx.emitDepAssign(childID)
 }
 
 func (CompactFromJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
@@ -53,7 +51,7 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	if rt == nil {
 		return RTCode{Type: CodeS}
 	}
-	v := ctx.Vλl
+	v := ctx.Accessor()
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindNull, reflection.KindString,
@@ -67,11 +65,8 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		reflection.KindRef:
 		return RTCode{Type: CodeNS}
 
-	case reflection.KindUndefined:
-		return textExpr(undefinedAssign(v, ctx))
-
-	case reflection.KindVoid:
-		return textExpr(undefinedAssign(v, ctx))
+	case reflection.KindUndefined, reflection.KindVoid:
+		return undefinedAssign(v, ctx)
 
 	case reflection.KindBigInt:
 		return bigintRestoreCode(v, ctx)
@@ -82,18 +77,18 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindClass:
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-			return textExpr(v + " = typeof " + v + " === 'string' ? " + info.Builtin + ".from(" + v + ") : " + v)
+			return restoreFromString(v, info.Builtin+".from(")
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return textExpr(v + " = typeof " + v + " === 'string' ? new Date(" + v + ") : " + v)
+			return restoreFromString(v, "new Date(")
 		case reflection.SubKindUrl:
-			return textExpr(restoreUrl(v))
+			return restoreFromString(v, "new URL(")
 		case reflection.SubKindNone:
 			structural := emitObjectCompactFromJson(rt, ctx, v)
 			return classRestoreCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
-			return emitNativeIterableRestoreClone(rt, ctx, v)
+			return emitNativeIterableRestoreClone(rt, ctx, v.Text())
 		case reflection.SubKindNonSerializable:
 			return RTCode{Type: CodeNS}
 		}
@@ -109,20 +104,20 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
 
 	case reflection.KindTuple:
-		return emitTupleRestoreClone(rt, ctx, v)
+		return emitTupleRestoreClone(rt, ctx, v.Text())
 
 	case reflection.KindTupleMember:
 		return tupleMemberRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindUnion:
 		// Same compact layout as the encode (union_flat_compact.go), so both sides agree on envelope and positional merge.
-		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
+		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v.Text(), wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindLiteral:
 		return literalRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindArray:
-		return emitArrayRestoreClone(rt, ctx, v)
+		return emitArrayRestoreClone(rt, ctx, v.Text())
 	}
 	panic("unreachable")
 }
@@ -132,14 +127,14 @@ func (CompactFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 }
 
 // emitObjectCompactFromJson decodes positional arrays using the encoder's shared collectCompactDeclaredSlots order.
-func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Type: CodeNS}
 	}
 
 	// Mirrors emitObjectCompactForJson's keyed form.
 	if wireCompactKeyed(rt, ctx) {
-		return emitObjectRebuildFromJson(rt, ctx, v)
+		return emitObjectRebuildFromJson(rt, ctx, v.Text())
 	}
 
 	slots := collectCompactDeclaredSlots(rt, ctx)
@@ -147,13 +142,13 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	var reqPrologues, optWrites codeBuilder
 	var reqEntries []RTCode
 	for pos, slot := range slots {
-		accessor := v + "[" + strconv.Itoa(pos) + "]"
-		read, ok := restoreChildRead(slot.childRef, accessor, ctx)
+		accessor := v.At(pos)
+		read, ok := restoreChildRead(slot.childRef, accessor.Text(), ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
 		if slot.optional {
-			optWrites.text("if (" + accessor + " !== undefined && " + accessor + " !== " + slot.placeholder + ") {")
+			optWrites.add("if (", accessor, " !== undefined && ", accessor, " !== "+slot.placeholder+") {")
 			optWrites.writeRead(read, propertyAccessor(rVar, slot.name, slot.isSafeName)+" = ", nil, ";}", ctx)
 			continue
 		}
@@ -168,6 +163,6 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	restore.code(joinedCodes(reqEntries, ","))
 	restore.text("};")
 	restore.code(optWrites.done(CodeS))
-	restore.text(v + " = " + rVar + ";")
-	return guardedCode("Array.isArray("+v+")", restore.done(CodeS), CodeS)
+	restore.add(v, " = "+rVar+";")
+	return guardedCode(isArray(v), restore.done(CodeS), CodeS)
 }

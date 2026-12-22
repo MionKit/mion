@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -20,7 +21,7 @@ func nonEnumerableStackProp() protocol.Dump {
 
 // Reading a native error's `stack` formats the whole trace, so the own-enumerability test must run before the read.
 func TestNonEnumerable_GuardRunsBeforeTheRead(t *testing.T) {
-	guard := propertyIsEnumerableGuard("v", "stack")
+	guard := propertyIsEnumerableGuard(codenode.Argument("v"), "stack").Src()
 	for _, fam := range []string{"prepareForJsonClone", "removeUnknownKeys"} {
 		out := renderModule(t, nonEnumerableStackProp(), fam)
 		if readFirst := "v.stack !== undefined && (" + guard; strings.Contains(out, readFirst) {
@@ -35,7 +36,7 @@ func TestNonEnumerable_GuardRunsBeforeTheRead(t *testing.T) {
 func TestNonEnumerable_OrdinaryMemberKeepsTheCheapTest(t *testing.T) {
 	for _, fam := range []string{"prepareForJsonClone", "removeUnknownKeys"} {
 		out := renderModule(t, bigintProp("stack", true), fam)
-		if strings.Contains(out, propertyIsEnumerableGuard("v", "stack")) {
+		if strings.Contains(out, propertyIsEnumerableGuard(codenode.Argument("v"), "stack").Src()) {
 			t.Errorf("[%s] an ordinary member must not get the own-enumerability test; got:\n%s", fam, out)
 		}
 	}

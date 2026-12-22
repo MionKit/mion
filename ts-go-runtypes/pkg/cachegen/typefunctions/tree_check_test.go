@@ -65,13 +65,17 @@ type poppedFrameRecord struct {
 	walker        *Walker
 	frames        []*codenode.Node
 	rewritten     []*codenode.Node
-	guardReads    []factRead
+	guardReads    []guardRead
 	headReads     []*codenode.Node
 	identityReads []factRead
 	locals        []*codenode.Accessor
 }
 
 // factRead is one build-time fact read: is code the block under text (guard read), or text unchanged (identity read)?
+type guardRead struct {
+	code, condition *codenode.Node
+}
+
 type factRead struct {
 	code *codenode.Node
 	text string
@@ -99,9 +103,9 @@ func recordRewrittenPiece(walker *Walker, piece *codenode.Node) {
 	record.rewritten = append(record.rewritten, piece)
 }
 
-func recordGuardRead(walker *Walker, code *codenode.Node, condition string) {
+func recordGuardRead(walker *Walker, code, condition *codenode.Node) {
 	record := frameRecordFor(walker)
-	record.guardReads = append(record.guardReads, factRead{code: code, text: condition})
+	record.guardReads = append(record.guardReads, guardRead{code: code, condition: condition})
 }
 
 func recordIdentityRead(walker *Walker, code *codenode.Node, accessor string) {
@@ -283,10 +287,11 @@ func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string
 		if printed == "" {
 			continue // dropped unprinted: its answer cannot reach the output
 		}
-		fromFacts := read.code.Guard() == read.text
-		fromPrint := printsGuardedBlock(printed, read.text)
+		guard, condition := read.code.Guard(), read.condition.Src()
+		fromFacts := guard != nil && codenode.SameBuild(guard, read.condition)
+		fromPrint := printsGuardedBlock(printed, condition)
 		if fromFacts != fromPrint {
-			fail(read.code, fmt.Sprintf("guard read of %q answers %v, but the print says %v", read.text, fromFacts, fromPrint))
+			fail(read.code, fmt.Sprintf("guard read of %q answers %v, but the print says %v", condition, fromFacts, fromPrint))
 		}
 	}
 }
@@ -503,7 +508,7 @@ func TestTreeCheck_FailsOnAFactoryGluingAnUnlistedLine(t *testing.T) {
 func TestTreeCheck_FailsOnAGuardedBlockBuiltAsPlainText(t *testing.T) {
 	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("restoreFromJsonMutate").Emitter}
 	block := textNode("if (Array.isArray(v)) {a;}")
-	recordGuardRead(walker, block, "Array.isArray(v)")
+	recordGuardRead(walker, block, isArray(codenode.Argument("v")))
 	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("", block, ";"),
 		`guard read of "Array.isArray(v)" answers false, but the print says true, at node "if (Array.isArray(v)) {a;}"`)
 }

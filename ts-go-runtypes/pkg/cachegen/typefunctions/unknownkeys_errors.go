@@ -1,22 +1,11 @@
 package typefunctions
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
-
-// callUnknownKeyErr appends a 'never' error for an unknown key; `extra` is the key VARIABLE, the key being a runtime value.
-func callUnknownKeyErr(ctx *EmitContext, extra string) *codenode.Node {
-	args := []string{ctx.ArgName("pλth"), ctx.ArgName("εrr"), quoteJS("never")}
-	if path := ctx.AccessPathLiteral(extra); path != "" {
-		args = append(args, path)
-	}
-	return codenode.Wrap("", ctx.UsePureFn(purefnids.NewRunTypeErr), "("+strings.Join(args, ",")+")")
-}
 
 // emitParentUnknownKeyErrors emits the `never` errors for `validationErrorsStrict`, at most ctx.MaxUnknownKeys() per
 // object, then one `tooManyUnknownKeys` entry so a body full of extra keys stays a small report.
@@ -42,9 +31,10 @@ func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeE
 	reportBuilder.Text("const ", unknownVar, " = ")
 	reportBuilder.Node(unknownValue)
 	reportBuilder.Text(";for (let ", indexVar, " = 0; ", indexVar, " < ", unknownVar, ".length && ", indexVar, " < ", limit, "; ", indexVar, "++) {")
-	reportBuilder.Node(callUnknownKeyErr(ctx, unknownVar+"["+indexVar+"]"))
+	// The segment is the key VARIABLE, the key being a runtime value.
+	reportBuilder.Node(callRTErr(ctx, "never", textNode(unknownVar+"["+indexVar+"]")))
 	reportBuilder.Text("}if (", unknownVar, ".length > ", limit, ") ")
-	reportBuilder.Node(callRTErr(ctx, "tooManyUnknownKeys", ""))
+	reportBuilder.Node(callRTErr(ctx, "tooManyUnknownKeys", nil))
 	report := reportBuilder.Done()
 	keyCount, ok := countFastPathN(rt, ctx)
 	if !ok {
@@ -56,11 +46,11 @@ func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeE
 	clean := errArg + ".length === " + startVar
 	var check codenode.Builder
 	check.Text("if (!(", clean, ") || !(")
-	check.Node(emitCountKeys(ctx, ctx.Vλl, keyCount))
+	check.Node(emitCountKeys(ctx, ctx.Accessor(), keyCount))
 	check.Text(")) {")
 	check.Node(report)
-	check.Text(";if (", clean, " && ", emitPlainObject(ctx.Vλl), ") ")
-	check.Node(callRTErr(ctx, shapeExpected, ""))
+	check.Add(";if ("+clean+" && ", emitPlainObject(ctx.Accessor()), ") ")
+	check.Node(callRTErr(ctx, shapeExpected, nil))
 	check.Text("}")
 	return prologue, check.Done()
 }
