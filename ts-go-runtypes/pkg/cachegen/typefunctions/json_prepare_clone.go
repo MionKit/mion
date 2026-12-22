@@ -886,6 +886,15 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			return wrapped("[-1, ", objLit, "]"+cast, CodeE)
 		}
 		if ctx.Profile().TypedUnionArms() && layout.typedObjectArms(ctx) {
+			exclusion, _ := layout.atomicExclusion(v)
+			discV, typeofV := v, v
+			if !v.IsName() {
+				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
+				if ctx.Profile().CastsTypeofOperand() {
+					typeofV = v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as object | null)"))
+				}
+				discV = ctx.nonNull(v)
+			}
 			// Each member reads through its own T_<member>: an any view of the union is dynamic (typed-union-arms).
 			for i := range layout.ObjectMembers {
 				member := &layout.ObjectMembers[i]
@@ -895,15 +904,6 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 				}
 				if !enveloped {
 					objLit = envelope(objLit)
-				}
-				exclusion, _ := layout.atomicExclusion(v)
-				discV, typeofV := v, v
-				if !v.IsName() {
-					// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
-					if ctx.Profile().CastsTypeofOperand() {
-						typeofV = v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as object | null)"))
-					}
-					discV = ctx.nonNull(v)
 				}
 				guard := objectGuardOf(typeofV, v, allOf(exclusion, layout.memberDiscTest(discV, i)))
 				clauses = append(clauses, ifCode(guard, "return ", objLit, ";"))

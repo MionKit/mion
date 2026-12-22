@@ -62,6 +62,17 @@ func walkShapeNodes() []*reflection.RunType {
 		&reflection.RunType{ID: "dmv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("holdsDate")},
 		&reflection.RunType{ID: "dateMap", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("dmv")}},
 		lifetimeProperty("pOptDate", "d", "date", true), node("holdsDate", reflection.KindObjectLiteral, "pOptDate"),
+		&reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}},
+		lifetimeProperty("pBrand", "a", "brand", false),
+		&reflection.RunType{ID: "pBrandQuoted", Kind: reflection.KindPropertySignature, Name: "a b", Child: makeRef("brand")},
+		&reflection.RunType{ID: "pBrandBracket", Kind: reflection.KindPropertySignature, Name: "a]b", Child: makeRef("brand")},
+		node("brands", reflection.KindObjectLiteral, "pBrand", "pBrandQuoted", "pBrandBracket"),
+		&reflection.RunType{ID: "short", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 5}}},
+		lifetimeProperty("pShort", "a", "short", false), node("holdsShort", reflection.KindObjectLiteral, "pShort"),
+		&reflection.RunType{ID: "shorts", Kind: reflection.KindArray, Child: makeRef("short")},
+		lifetimeProperty("pMust", "must", "shapes", false), node("mustShape", reflection.KindObjectLiteral, "pKindA", "pMust"),
+		lifetimeProperty("pMay", "may", "shapes", true), node("mayShape", reflection.KindObjectLiteral, "pKindB", "pMay"),
+		node("nestedShapes", reflection.KindUnion, "mustShape", "mayShape"),
 	)
 }
 
@@ -80,6 +91,13 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"(_r as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
 		{familyKey: "prepareForJsonClone", id: "suffixed", wants: []string{
 			"...(v.slice(1, -1) as T_str[]).map(function(e0: T_str){return e0}),(v[(v.length - 1)] as T_date).toISOString()"}},
+		{familyKey: "prepareForJsonClone", id: "shapes", scriptc: true, wants: []string{
+			"if ((typeof v === 'object' && v !== null && v.kind === 'a'))"}},
+		// A cast read never narrows, so its tag read takes a `!`; an optional member already has one.
+		{familyKey: "prepareForJsonClone", id: "nestedShapes", scriptc: true, wants: []string{
+			"(typeof ((v as T_mustShape).must as object | null) === 'object' && (v as T_mustShape).must !== null && (v as T_mustShape).must!.kind === 'a')",
+			"(typeof ((v as T_mayShape).may! as object | null) === 'object' && (v as T_mayShape).may! !== null && (v as T_mayShape).may!.kind === 'a')"}, never: "!!"},
+		{familyKey: "restoreFromJsonClone", id: "dateMap", typed: true, wants: []string{"const me0 = v[e0]!;"}},
 		{familyKey: "restoreFromJsonClone", id: "holdsPair", wants: []string{
 			"let p0 = v.u;", "const dec0 = p0[0]; p0 = p0[1];", "'$.u[0]',utl.kindOf(dec0)", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
 		{familyKey: "restoreFromJsonClone", id: "mergedPair", wants: []string{
@@ -106,6 +124,12 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		{familyKey: "parseClone", id: "mergedPair", wants: []string{
 			"const sw0 = v.u;", "throw utl.invalid('union','$.u[0]',utl.kindOf(sw0[0]));sub0 = sw0[0];src0.u = sw0[1];",
 			"let el1 = el0.u;if (typeof el1 !== 'string') throw utl.invalid('string','$.u[1]',utl.kindOf(el1));"}},
+		{familyKey: "parseClone", id: "dateMap", typed: true, wants: []string{"const me0 = v[i0]!;"}},
+		{familyKey: "parseClone", id: "brands", typed: true, wants: []string{
+			"{a:v.a as T_brand,'a b':v['a b'] as T_brand,'a]b':(v['a]b'] as T_brand)}"}},
+		// The check reads the value several times, so anything but a name gets a local.
+		{familyKey: "parseClone", id: "holdsShort", typed: true, wants: []string{"const res0 = v.a;if (!((res0.length <= 5 ||"}},
+		{familyKey: "parseClone", id: "shorts", typed: true, wants: []string{"utl.kindOf(el0));if (!((el0.length <= 5 ||"}},
 		{familyKey: "parseMutate", id: "mergedPair", wants: []string{"'$.u[1]'"}},
 		{familyKey: "parseClone", id: "keyed", wants: []string{"throw utl.invalid('string','$.'+pk0,'string');"}},
 		{familyKey: "parseClone", id: "node", wants: []string{"try{el2 = w_node(el2);}catch(de0){throw utl.atPath(de0,'$.next['+i0+']');}"}},

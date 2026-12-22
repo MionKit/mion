@@ -41,7 +41,7 @@ var pathRows = []struct {
 	{"another member of a replaced object", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("n", true) }, "'$.n'", nil},
 	{"replaced object as a whole", func(v, _, _ *Accessor) *Accessor { return v.At(1).Replaced("data", v.At(0)) }, "'$[1]'", nil},
 	{"replaced behind locals and views", func(v, _, _ *Accessor) *Accessor {
-		return Element("el0", v.Replaced("a", v.At(3)).NonNull("!")).Member("a", true)
+		return Element("el0", v.Replaced("a", v.At(3)).View("(", " as T)").NonNull("!")).Member("a", true)
 	}, "'$[3]'", nil},
 	{"a name replaced further up is another object's", func(v, _, _ *Accessor) *Accessor {
 		return v.Replaced("a", v.At(3)).Member("b", true).Member("a", true)

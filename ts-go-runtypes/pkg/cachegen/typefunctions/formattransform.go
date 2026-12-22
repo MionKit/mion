@@ -168,7 +168,7 @@ func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 		return RTCode{Type: CodeS}
 	}
 	index := ctx.counter("i")
-	ctx.SetChildAccessor(loopElement(v, index, ctx))
+	ctx.SetChildAccessor(ctx.nonNull(v.Index(index)))
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor(nil)
 	if childRT.IsEmpty() {
@@ -195,7 +195,7 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	if isRestTupleMember(rt) {
 		index := ctx.counterFrom("i", positionOf(rt))
-		ctx.SetChildAccessor(loopElement(v, index, ctx))
+		ctx.SetChildAccessor(ctx.nonNull(v.Index(index)))
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor(nil)
 		if childRT.IsEmpty() {
@@ -219,11 +219,6 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode
 // EmitDependencyCall mirrors PrepareForJsonEmitter: the inner factory rebinds its own `v`, so the return is captured.
 func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepAssign(childID)
-}
-
-// loopElement is the loop's item, asserted non-null in typed output for noUncheckedIndexedAccess.
-func loopElement(v, index *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {
-	return ctx.nonNull(v.Index(index))
 }
 
 // Finalize's isNoop makes the renderer emit the short-form noop init line, whose JS-side identity fn is `(v) => v`.
