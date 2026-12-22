@@ -102,6 +102,34 @@ func TestSpells_ComparesTheAccessorNotAnyText(t *testing.T) {
 	}
 }
 
+// TestSpells_TellsValuesWithOnePrintApart: a parent keeps the child unchanged on a yes, so a yes must mean the same value.
+func TestSpells_TellsValuesWithOnePrintApart(t *testing.T) {
+	v, counter, key := Argument("v"), Counter("i0"), Key("i0", nil)
+	item := v.Index(counter)
+	for _, row := range []struct {
+		name          string
+		spelled, read *Accessor
+		want          bool
+	}{
+		{"built twice", v.Member("a", true).Index(Counter("i0")), Argument("v").Member("a", true).Index(counter), true},
+		{"a local taken from another value", Element("el0", v), Element("el0", nil), true},
+		{"a view built twice", v.View("", "!"), Argument("v").View("", "!"), true},
+		{"after an unwrap", item.Unwrapped(), item, false},
+		{"unwrapped once and twice", item.Unwrapped(), item.Unwrapped().Unwrapped(), false},
+		{"a member of the unwrapped value", item.Unwrapped().Member("a", true), item.Member("a", true), false},
+		{"before unwraps read by two locals", item.BeforeUnwrap(Element("dec0", nil)), item.BeforeUnwrap(Element("sub0", nil)), false},
+		{"a counter and a key", v.Index(counter), v.Index(key), false},
+		{"views of two values", item.View("(", ")"), item.Unwrapped().View("(", ")"), false},
+	} {
+		if printsSame := row.spelled.Text() == row.read.Text(); !printsSame {
+			t.Fatalf("%s: prints %q and %q, want one print", row.name, row.spelled.Text(), row.read.Text())
+		}
+		if got := row.spelled.Node().Spells(row.read); got != row.want {
+			t.Errorf("%s: spells = %v, want %v", row.name, got, row.want)
+		}
+	}
+}
+
 func TestCode_GluesPartsInOrder(t *testing.T) {
 	v := Argument("v")
 	check := Code("typeof ", v, " === 'object' && ", v, " !== null")
