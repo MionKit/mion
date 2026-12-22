@@ -638,7 +638,11 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	result := ctx.element("_c", v)
 	var builder codeBuilder
-	builder.add("const ", result, " = new "+ctor, ctx.walker.tsSpan("<", typeArgs, ">"), "();")
+	builder.add("const ", result, " = new "+ctor)
+	if typeArgs != nil {
+		builder.add(ctx.walker.tsSpan("<", typeArgs, ">"))
+	}
+	builder.add("();")
 	write := ".add("
 	if isMap {
 		write = ".set("
