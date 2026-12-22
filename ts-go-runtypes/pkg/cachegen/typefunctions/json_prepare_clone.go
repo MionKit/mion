@@ -180,7 +180,6 @@ func safeChildCode(childRef *reflection.RunType, accessor *codenode.Accessor, ct
 	return childRT, true
 }
 
-
 // safeMemberCode adds `!` to an optional member's TS accessor: a hoisted ctx fn loses the caller's presence check.
 func safeMemberCode(childRef *reflection.RunType, accessor *codenode.Accessor, optional bool, ctx *EmitContext) (RTCode, bool) {
 	if !optional || ctx.walker == nil {

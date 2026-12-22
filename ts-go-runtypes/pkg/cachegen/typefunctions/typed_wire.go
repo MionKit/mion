@@ -158,13 +158,13 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 	return value
 }
 
-// emitTypedWireLooseFallbackCode routes walker/stack Vλl to a temporary any local so child dep calls assign back to u.
+// emitTypedWireLooseFallbackCode routes the walker and its frame to a temporary any local so child dep calls assign back to u.
 func emitTypedWireLooseFallbackCode(v *codenode.Accessor, ctx *EmitContext, emit func(tmp *codenode.Accessor) RTCode) (wireRead, bool) {
 	tmp := ctx.element("u", v)
-	previous := ctx.currentAccessor
-	ctx.currentAccessor = atAccessor(tmp)
+	previous := ctx.accessor
+	ctx.accessor = tmp
 	rtCode := ctx.walker.looseFrame(tmp, func() RTCode { return emit(tmp) })
-	ctx.currentAccessor = previous
+	ctx.accessor = previous
 	if rtCode.Type == CodeNS {
 		return wireRead{}, false
 	}
@@ -514,8 +514,8 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 		post.add("const ", target, " = ", read.value.Node, ";")
 		read.value = identityExpr(target)
 	}
-	previous := ctx.currentAccessor
-	ctx.currentAccessor = atAccessor(target)
+	previous := ctx.accessor
+	ctx.accessor = target
 	if rt.FormatAnnotation != nil {
 		if check := parseFormatCheck(rt, ctx, target); check != nil {
 			post.add("if (!(", check, ")) ", throwInvalidAt(rt.FormatAnnotation.Name, target))
@@ -533,7 +533,7 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	for _, propNames := range rt.PropNames {
 		post.code(emitParsePropNamesCheck(ctx, propNames))
 	}
-	ctx.currentAccessor = previous
+	ctx.accessor = previous
 	return wireRead{prologue: post.nodes.Done(), value: read.value}, true
 }
 

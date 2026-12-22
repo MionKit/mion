@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/microsoft/typescript-go/shim/ast"
-	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -21,40 +19,14 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// currentAccessor is the accessor a frame, context or walker is at. Vλl is its text, for families that still build text.
-// It holds a node only while the walk runs: a popped frame, a returned context and a finished walker drop it.
-type currentAccessor struct {
-	Vλl string
-	// value is nil while only the text is known.
-	value *codenode.Accessor
-}
-
-func atAccessor(accessor *codenode.Accessor) currentAccessor {
-	if accessor == nil {
-		return currentAccessor{}
-	}
-	return currentAccessor{Vλl: accessor.Text(), value: accessor}
-}
-
-func atText(text string) currentAccessor {
-	return currentAccessor{Vλl: text}
-}
-
-// Accessor is the value every place that spells the accessor lists.
-func (current *currentAccessor) Accessor() *codenode.Accessor {
-	if current.value == nil {
-		current.value = codenode.Raw(current.Vλl)
-	}
-	return current.value
-}
-
 // StackItem is one frame per RunType the walker is inside.
 // child and childSegment are what the NEXT pushStack gives the child, set by a collection emitter before CompileChild.
 // segment is this frame's own, which AccessPath joins across frames.
 type StackItem struct {
-	currentAccessor
+	// accessor is the value this frame reads.
+	accessor     *codenode.Accessor
 	RT           *reflection.RunType
-	child        currentAccessor
+	child        *codenode.Accessor
 	childSegment *codenode.Node
 	segment      *codenode.Node
 }
@@ -99,8 +71,9 @@ type Walker struct {
 	CircularSkeleton *CircularSkeleton
 	// options is Emitter.FamilyOptions, copied once by NewWalker; a bare probe walker has none.
 	options FamilyOptions
-	// The current value accessor, recomputed on every pushStack.
-	currentAccessor
+	// accessor is the value the walk is at, recomputed on every pushStack; like a frame's and a context's, it is dropped
+	// once it is done with, so no built node outlives the walk.
+	accessor *codenode.Accessor
 	// arguments are the emitter's Args as accessors, built on first use and dropped with the walk's nodes.
 	arguments []*codenode.Accessor
 	// Stack is the live traversal stack, root first.
@@ -254,18 +227,18 @@ func (w *Walker) factsStore(kind factKind, id string, verdict bool) {
 	w.facts.verdicts[kind][id] = verdict
 }
 
-func (w *Walker) getEmitContext(current currentAccessor) *EmitContext {
+func (w *Walker) getEmitContext(accessor *codenode.Accessor) *EmitContext {
 	if n := len(w.ctxPool); n > 0 {
 		ctx := w.ctxPool[n-1]
 		w.ctxPool = w.ctxPool[:n-1]
-		ctx.currentAccessor = current
+		ctx.accessor = accessor
 		return ctx
 	}
-	return &EmitContext{currentAccessor: current, walker: w}
+	return &EmitContext{accessor: accessor, walker: w}
 }
 
 func (w *Walker) putEmitContext(ctx *EmitContext) {
-	ctx.currentAccessor = currentAccessor{}
+	ctx.accessor = nil
 	w.ctxPool = append(w.ctxPool, ctx)
 }
 
@@ -323,12 +296,12 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 		RTFnHash:           rtFnHash,
 		Emitter:            emitter,
 		options:            emitter.FamilyOptions(),
-		currentAccessor:    atText(args[0].Name),
 		RTDependencies:     []string{},
 		PureFnDependencies: []protocol.PureFnDep{},
 		CrossFamilyDeps:    []string{},
 		localVarCounters:   map[string]int{},
 	}
+	walker.accessor = walker.argument(0)
 	return walker
 }
 
@@ -368,7 +341,7 @@ func (w *Walker) argument(i int) *codenode.Accessor {
 }
 
 // setChildAccessor persists on the caller's frame until the next call.
-func (w *Walker) setChildAccessor(child currentAccessor) {
+func (w *Walker) setChildAccessor(child *codenode.Accessor) {
 	if len(w.Stack) == 0 {
 		return
 	}
@@ -470,7 +443,7 @@ func (w *Walker) dropNodes() {
 	w.result = RTCode{}
 	w.declarations = declarations{}
 	w.arguments = nil
-	w.currentAccessor = currentAccessor{}
+	w.accessor = nil
 }
 
 // parsePathHook lets the tree check see each printed piece resolveParsePaths turns into text; nil in production.
@@ -484,10 +457,6 @@ var guardReadHook func(walker *Walker, code, condition *codenode.Node)
 
 // headReadHook lets the tree check test each return true head read against the print; nil in production.
 var headReadHook func(walker *Walker, block *codenode.Node)
-
-// ctxFnParamsHook lets the tree check compare a context function's parameters with a scan of the accessor's text; nil in
-// production.
-var ctxFnParamsHook func(walker *Walker, accessor *codenode.Accessor, params []*codenode.Accessor)
 
 // localHook lets the tree check know every accessor local the walk allocates; nil in production.
 var localHook func(walker *Walker, local *codenode.Accessor)
@@ -563,7 +532,7 @@ func (ClassSerializerRegEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenod
 }
 
 func (w *Walker) circularGuard() *codenode.Node {
-	ctx := w.getEmitContext(w.currentAccessor)
+	ctx := w.getEmitContext(w.accessor)
 	defer w.putEmitContext(ctx)
 	findCycle := ctx.UsePureFn(purefnids.FindCycle)
 	return w.Emitter.EmitCircularGuard(findCycle, ctx.hoistOnce(circularSkeletonConst, w.CircularSkeleton.JSLiteral()))
@@ -656,7 +625,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		// A child proven to be the family identity composes as empty code, which also folds circular identity bodies.
 		// An override child skips the gate: its body is the user's contract, not the structural identity.
 		if !overrideChild && !w.disableNoopElision {
-			emitCtx := w.getEmitContext(w.currentAccessor)
+			emitCtx := w.getEmitContext(w.accessor)
 			childIsNoop := w.Emitter.IsNoopType(rt, emitCtx)
 			w.putEmitContext(emitCtx)
 			if childIsNoop {
@@ -669,7 +638,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		}
 		// InnerPrefix namespaces childID to match JS cache keys (empty in unit-test walkers).
 		childID := w.InnerPrefix + rt.ID
-		emitCtx := w.getEmitContext(w.currentAccessor)
+		emitCtx := w.getEmitContext(w.accessor)
 		callCode := w.Emitter.EmitDependencyCall(rt, childID, emitCtx)
 		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
 		w.UpdateDependencies(childID, false)
@@ -681,7 +650,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		w.putEmitContext(emitCtx)
 		return RTCode{Node: callCode, Type: CodeE}
 	}
-	emitCtx := w.getEmitContext(w.currentAccessor)
+	emitCtx := w.getEmitContext(w.accessor)
 	var result RTCode
 	// Read per node: the loose fallback turns the typed option off for the subtree it renders plain.
 	switch typed := w.TypedInput(); {
@@ -715,13 +684,13 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 	if len(w.Stack) == 0 && newChild != w.RootType {
 		panic("typefns: rootType must be the first item pushed onto the stack")
 	}
-	w.currentAccessor = w.nextAccessor()
+	w.accessor = w.nextAccessor()
 	w.noteRead(newChild)
 	var segment *codenode.Node
 	if len(w.Stack) > 0 {
 		segment = w.Stack[len(w.Stack)-1].childSegment
 	}
-	w.Stack = append(w.Stack, StackItem{currentAccessor: w.currentAccessor, RT: newChild, segment: segment})
+	w.Stack = append(w.Stack, StackItem{accessor: w.accessor, RT: newChild, segment: segment})
 }
 
 // noteRead records a node whose id or TypeName the emitted text may spell; a synthetic node outside RefTable
@@ -752,9 +721,9 @@ func (w *Walker) popStack(result RTCode) {
 	w.Stack[len(w.Stack)-1] = StackItem{}
 	w.Stack = w.Stack[:len(w.Stack)-1]
 	if parent := w.peekStack(); parent != nil {
-		w.currentAccessor = parent.currentAccessor
+		w.accessor = parent.accessor
 	} else {
-		w.currentAccessor = atAccessor(w.argument(0))
+		w.accessor = w.argument(0)
 	}
 }
 
@@ -767,19 +736,19 @@ func (w *Walker) inlineFrame(child *reflection.RunType, visit func()) {
 
 // looseFrame renders emit as the plain variant over the `any` local tmp.
 func (w *Walker) looseFrame(tmp *codenode.Accessor, emit func() RTCode) RTCode {
-	previous, previousFrame, typed := w.currentAccessor, currentAccessor{}, w.TypedInput()
-	w.currentAccessor = atAccessor(tmp)
+	previous, previousFrame, typed := w.accessor, (*codenode.Accessor)(nil), w.TypedInput()
+	w.accessor = tmp
 	if frame := w.peekStack(); frame != nil {
-		previousFrame, frame.currentAccessor = frame.currentAccessor, w.currentAccessor
+		previousFrame, frame.accessor = frame.accessor, w.accessor
 	}
 	if typed {
 		w.VariantOptions[constants.TypedInputOption] = false
 	}
 	result := emit()
-	w.currentAccessor = previous
+	w.accessor = previous
 	// Read again after emit: a push inside it can move Stack to a new array.
 	if frame := w.peekStack(); frame != nil {
-		frame.currentAccessor = previousFrame
+		frame.accessor = previousFrame
 	}
 	if typed {
 		w.VariantOptions[constants.TypedInputOption] = true
@@ -798,15 +767,15 @@ func (w *Walker) peekStack() *StackItem {
 	return &w.Stack[len(w.Stack)-1]
 }
 
-func (w *Walker) nextAccessor() currentAccessor {
+func (w *Walker) nextAccessor() *codenode.Accessor {
 	if len(w.Stack) == 0 {
-		return atAccessor(w.argument(0))
+		return w.argument(0)
 	}
 	parent := &w.Stack[len(w.Stack)-1]
-	if parent.child.Vλl != "" {
+	if parent.child != nil {
 		return parent.child
 	}
-	return parent.currentAccessor
+	return parent.accessor
 }
 
 // TypedInput reports whether this walk compiles a `{typedInput: true}` validator.
@@ -1150,7 +1119,7 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	if child.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
-	params := w.ctxFnParams(w.Accessor())
+	params := w.ctxFnParams(w.accessor)
 	return RTCode{Node: w.createFnInContext(child, params, params), Type: CodeE}
 }
 
@@ -1162,42 +1131,7 @@ func (w *Walker) ctxFnParams(accessor *codenode.Accessor) []*codenode.Accessor {
 	for i := range args {
 		params[i] = w.argument(i)
 	}
-	params = accessor.AppendLocals(params, w.scanLocals)
-	if ctxFnParamsHook != nil {
-		ctxFnParamsHook(w, accessor, params)
-	}
-	return params
-}
-
-// scanLocals finds the walk's own locals in a raw accessor's text.
-func (w *Walker) scanLocals(text string) []*codenode.Accessor {
-	var locals []*codenode.Accessor
-	for _, name := range identifiersIn(text) {
-		if w.isAllocatedLocal(name) {
-			locals = append(locals, codenode.Raw(name))
-		}
-	}
-	return locals
-}
-
-// identifiersIn lists the names an accessor expression reads, in first-appearance order.
-// A quoted key (`v['q-i0']`) is a string token, not a read: a stray name would be passed where it may not exist.
-func identifiersIn(accessor string) []string {
-	var names []string
-	seen := map[string]bool{}
-	tokens := scanner.NewScanner()
-	tokens.SetText(accessor)
-	previous := ast.KindUnknown
-	for token := tokens.Scan(); token != ast.KindEndOfFile; token = tokens.Scan() {
-		if token == ast.KindIdentifier && previous != ast.KindDotToken && previous != ast.KindQuestionDotToken {
-			if name := tokens.TokenValue(); !seen[name] {
-				seen[name] = true
-				names = append(names, name)
-			}
-		}
-		previous = token
-	}
-	return names
+	return accessor.AppendLocals(params)
 }
 
 func isIdentStart(ch byte) bool {
@@ -1206,21 +1140,4 @@ func isIdentStart(ch byte) bool {
 
 func isIdentPart(ch byte) bool {
 	return isIdentStart(ch) || (ch >= '0' && ch <= '9')
-}
-
-// isAllocatedLocal reports whether name was handed out by nextLocalVar during this walk. Allocation-driven,
-// so a user property that merely LOOKS like a counter (`i0` with no `i` allocations) never matches.
-func (w *Walker) isAllocatedLocal(name string) bool {
-	split := len(name)
-	for split > 0 && name[split-1] >= '0' && name[split-1] <= '9' {
-		split--
-	}
-	if split == 0 || split == len(name) {
-		return false
-	}
-	index, err := strconv.Atoi(name[split:])
-	if err != nil {
-		return false
-	}
-	return index < w.localVarCounters[name[:split]]
 }

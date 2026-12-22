@@ -489,7 +489,7 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 	if !isInlinableLeafValidateKind(member) {
 		return nil
 	}
-	sub := &EmitContext{currentAccessor: atAccessor(v), walker: ctx.walker}
+	sub := &EmitContext{accessor: v, walker: ctx.walker}
 	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
 	// Empty / CodeNS is unsupported and a constant discriminates nothing: both go to the cache path's `?? true` noop.
 	switch rt.Node.Value() {

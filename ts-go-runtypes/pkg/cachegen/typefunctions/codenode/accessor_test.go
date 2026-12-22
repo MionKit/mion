@@ -13,11 +13,9 @@ func TestAccessor_StaysInThe96ByteSizeClass(t *testing.T) {
 	}
 }
 
-func noScan(string) []*Accessor { panic("only a raw accessor is scanned") }
-
-func localsOf(accessor *Accessor, scan func(string) []*Accessor) []string {
+func localsOf(accessor *Accessor) []string {
 	var names []string
-	for _, local := range accessor.AppendLocals(nil, scan) {
+	for _, local := range accessor.AppendLocals(nil) {
 		names = append(names, local.Text())
 	}
 	return names
@@ -53,24 +51,20 @@ var accessorRows = []struct {
 	// Its reader is a note for the error path, no read.
 	{StepBeforeUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0")).BeforeUnwrap(Element("dec0", nil)) }, "v[i0]", []string{"i0"}},
 	{StepView, func() *Accessor { return Element("el0", nil).View("(", " as any)") }, "(el0 as any)", []string{"el0"}},
-	{StepRaw, func() *Accessor { return Raw("v[i7]").Member("a", true) }, "v[i7].a", []string{"i7"}},
-	{StepRaw, func() *Accessor { return Raw("v[i7]") }, "v[i7]", []string{"i7"}},
 }
 
 func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 	seen := map[Step]bool{}
 	for _, row := range accessorRows {
 		seen[row.step] = true
-		accessor, scan := row.build(), noScan
-		if row.step == StepRaw {
-			scan = func(string) []*Accessor { return []*Accessor{Raw("i7"), Raw("i7")} }
-		} else if accessor.Step() != row.step {
+		accessor := row.build()
+		if accessor.Step() != row.step {
 			t.Errorf("%q is step %d, want %d", row.text, accessor.Step(), row.step)
 		}
 		if accessor.Text() != row.text || accessor.Node().Src() != row.text {
 			t.Errorf("printed %q, want %q", accessor.Text(), row.text)
 		}
-		if got := localsOf(accessor, scan); !slices.Equal(got, row.locals) {
+		if got := localsOf(accessor); !slices.Equal(got, row.locals) {
 			t.Errorf("%q spells the locals %v, want %v", row.text, got, row.locals)
 		}
 		if accessor.Node().Accessor() != accessor || accessor.Node().kind != KindAccessor {

@@ -78,7 +78,7 @@ func TestEmitVisitor_UnwalkedKindsKeepTheirAnswer(t *testing.T) {
 	}
 	for _, family := range families {
 		for _, kind := range unwalked {
-			ctx := &EmitContext{walker: &Walker{}, currentAccessor: atText("v")}
+			ctx := &EmitContext{walker: &Walker{}, accessor: codenode.Argument("v")}
 			got := family.emitter.EmitVisitor(&reflection.RunType{ID: "n", Kind: kind}, ctx, CodeS)
 			if !got.IsEmpty() || got.Type != family.want {
 				t.Errorf("%s kind %d: got %+v, want empty code typed %s", family.name, kind, got, family.want)

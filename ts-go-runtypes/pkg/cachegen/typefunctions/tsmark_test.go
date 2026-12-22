@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
@@ -343,7 +343,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
 	ctxWalker.Typed = true
-	ctxWalker.createFnInContext(textBlock("return [1, v];"), rawAccessors("v"), rawAccessors("v"))
+	ctxWalker.createFnInContext(textBlock("return [1, v];"), argumentList("v"), argumentList("v"))
 	ctxCode := declaredLines(ctxWalker)
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v): any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
@@ -370,7 +370,7 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	ctxWalker.FamilyTag = "val"
 	ctxWalker.Typed = true
 	ctxWalker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	ctxWalker.createFnInContext(textBlock("return true;"), rawAccessors("v", "i0"), rawAccessors("v", "i0"))
+	ctxWalker.createFnInContext(textBlock("return true;"), []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0")}, []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0")})
 	ctxCode := declaredLines(ctxWalker)
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
 		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)

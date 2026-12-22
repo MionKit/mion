@@ -2,7 +2,6 @@ package codenode
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
@@ -47,8 +46,6 @@ const (
 	StepBeforeUnwrap
 	// StepView is fixed text around its base that reads the same value: a TS-only `!` or cast, parentheses.
 	StepView
-	// StepRaw is text whose parts are not known.
-	StepRaw
 	stepCount
 )
 
@@ -65,13 +62,6 @@ func Counter(name string) *Accessor { return newAccessor(name, StepCounter, nil)
 func Key(name string, of *Accessor) *Accessor { return newAccessor(name, StepKey, of) }
 
 func Element(name string, of *Accessor) *Accessor { return newAccessor(name, StepElement, of) }
-
-// Raw is an accessor known only as text.
-func Raw(text string) *Accessor {
-	raw := newAccessor(text, StepRaw, nil)
-	raw.brackets = strings.HasSuffix(text, "]")
-	return raw
-}
 
 // Member is `.name`, or `['name']` for a name that is no identifier.
 func (accessor *Accessor) Member(name string, safe bool) *Accessor {
@@ -155,22 +145,17 @@ func (accessor *Accessor) Position() int { return int(accessor.position) }
 func (accessor *Accessor) InBrackets() bool { return accessor.brackets }
 
 // AppendLocals adds the locals the accessor spells to into, left to right, skipping those already there.
-// A local is its own only read, never what it was taken from. scan answers for raw text.
-func (accessor *Accessor) AppendLocals(into []*Accessor, scan func(text string) []*Accessor) []*Accessor {
+// A local is its own only read, never what it was taken from.
+func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	switch accessor.step {
 	case StepArgument:
 		return into
 	case StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
 	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepBeforeUnwrap, StepView:
-		return accessor.base.AppendLocals(into, scan)
+		return accessor.base.AppendLocals(into)
 	case StepIndex:
-		return accessor.index.AppendLocals(accessor.base.AppendLocals(into, scan), scan)
-	case StepRaw:
-		for _, local := range scan(accessor.node.text) {
-			into = appendNew(into, local)
-		}
-		return into
+		return accessor.index.AppendLocals(accessor.base.AppendLocals(into))
 	}
 	panic("unreachable")
 }
@@ -195,5 +180,32 @@ func (node *Node) Accessor() *Accessor {
 // Spells reports node is accessor and nothing more.
 func (node *Node) Spells(accessor *Accessor) bool {
 	spelled := node.Accessor()
-	return spelled != nil && spelled.node.text == accessor.node.text
+	return spelled != nil && spelled.same(accessor)
+}
+
+// same reports two accessors are the same value, built by the same steps. A local is its name alone: names are unique in
+// a walk.
+func (accessor *Accessor) same(other *Accessor) bool {
+	for accessor != other {
+		if accessor == nil || other == nil || accessor.step != other.step ||
+			accessor.name != other.name || accessor.position != other.position || accessor.brackets != other.brackets {
+			return false
+		}
+		switch accessor.step {
+		case StepArgument, StepCounter, StepKey, StepElement:
+			return accessor.node.text == other.node.text
+		case StepView:
+			// The text around the base is kept in the print alone.
+			if accessor.node.text != other.node.text {
+				return false
+			}
+		case StepIndex, StepBeforeUnwrap:
+			if !accessor.index.same(other.index) {
+				return false
+			}
+		case StepMember, StepPosition, StepFromEnd, StepUnwrap:
+		}
+		accessor, other = accessor.base, other.base
+	}
+	return true
 }

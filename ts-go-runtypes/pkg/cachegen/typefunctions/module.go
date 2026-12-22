@@ -665,7 +665,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		// The guard prologue must run, so an armed entry never collapses to the noop.
 		isNoop = false
 	} else {
-		predicateCtx := walker.getEmitContext(walker.currentAccessor)
+		predicateCtx := walker.getEmitContext(walker.accessor)
 		isNoop = emitter.IsNoopType(runType, predicateCtx)
 		walker.putEmitContext(predicateCtx)
 		if isNoop && !compiled.isNoop {

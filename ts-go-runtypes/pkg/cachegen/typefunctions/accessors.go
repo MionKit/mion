@@ -8,15 +8,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// propertyAccessor builds `parent.name` for a safe identifier name and `parent["name"]` for anything else;
-// safe is captured by protocol.IsSafeName at resolver time, so the emit does not repeat the regex.
-func propertyAccessor(parent, name string, safe bool) string {
-	if safe && name != "" {
-		return parent + "." + name
-	}
-	return parent + "[" + quoteJS(name) + "]"
-}
-
 // isHiddenAccessor reports a class `get` / `set` prop: `JSON.stringify` and a spread miss it, a write calls the setter.
 // Shared so mutate copy and noop predicates cannot drift; a stripped member is off the wire, a read only runs its getter.
 func isHiddenAccessor(rt *reflection.RunType, ctx *EmitContext) bool {

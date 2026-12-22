@@ -127,7 +127,7 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 			}
 			walker := NewWalker(object, "ruk_obj", RemoveUnknownKeysEmitter{})
 			walker.Typed = typed
-			clone := buildSafeObjectCloneCode(object, props, walker.getEmitContext(atText("v")))
+			clone := buildSafeObjectCloneCode(object, props, walker.getEmitContext(codenode.Argument("v")))
 			want := strings.ReplaceAll(tc.want, "<ann>", ann)
 			if TsText(clone.Src()) != want || clone.Type != tc.codeType {
 				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, TsText(clone.Src()), tc.codeType, want)
@@ -143,7 +143,7 @@ func TestAsTypeOfCodeAndClassDeserializeExpr_ListTheirChild(t *testing.T) {
 	for _, typed := range []bool{false, true} {
 		walker := NewWalker(tuple, "ruk_tup", RemoveUnknownKeysEmitter{})
 		walker.Typed = typed
-		ctx := walker.getEmitContext(atText("v"))
+		ctx := walker.getEmitContext(codenode.Argument("v"))
 		for _, rt := range []*reflection.RunType{tuple, {Kind: reflection.KindTuple}} {
 			expr := childCode("[v[0]]")
 			cast := asTypeOfCode(rt, expr, ctx)
@@ -201,7 +201,7 @@ func safeChildCodeIn(childID string) (RTCode, bool, *codenode.Node) {
 		}
 	}
 	defer func() { framePopHook = recordFrame }()
-	code, ok := safeChildCode(makeRef(childID), codenode.Raw("v.a"), walker.getEmitContext(atText("v")))
+	code, ok := safeChildCode(makeRef(childID), codenode.Argument("v").Member("a", true), walker.getEmitContext(codenode.Argument("v")))
 	return code, ok, popped
 }
 
@@ -249,14 +249,14 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 				recordFrame(walker, frame)
 			}
 		}
-		code, ok := safeMemberCode(makeRef(tc.childID), codenode.Raw("v.a"), tc.optional, walker.getEmitContext(atText("v")))
+		code, ok := safeMemberCode(makeRef(tc.childID), codenode.Argument("v").Member("a", true), tc.optional, walker.getEmitContext(codenode.Argument("v")))
 		if !ok || TsText(code.Src()) != tc.want || code.Node == nil {
 			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, TsText(code.Src()), ok, code.Node, tc.want)
 		}
 		if tc.childID == "dat" && code.Node != popped {
 			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, TsText(code.Src()))
 		}
-		if tc.childID == "str" && !code.Node.Spells(codenode.Raw("v.a")) {
+		if tc.childID == "str" && !code.Node.Spells(codenode.Argument("v").Member("a", true)) {
 			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, TsText(code.Src()))
 		}
 	}
@@ -299,7 +299,7 @@ func TestClassSafeCloneCode_ListsTheStructuralClone(t *testing.T) {
 		if tc.registration != nil {
 			walker.ClassRegistrations = map[string]ClassRegistration{"acc": *tc.registration}
 		}
-		got := classSafeCloneCode(class, walker.getEmitContext(atText("v")), codenode.Argument("v"), structural)
+		got := classSafeCloneCode(class, walker.getEmitContext(codenode.Argument("v")), codenode.Argument("v"), structural)
 		if got.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
 			t.Fatalf("%s: %s %q, want %q", tc.name, got.Type, got.Src(), tc.want)
 		}
@@ -330,7 +330,7 @@ func TestUnionPrepareForJsonCloneCode_ClassMemberListedInBothArms(t *testing.T) 
 	walker.RefTable = refTable
 	walker.inlineCtx.InlineAllInternal = true
 	walker.pushStack(union)
-	ctx := walker.getEmitContext(atText("v"))
+	ctx := walker.getEmitContext(codenode.Argument("v"))
 	code := unionPrepareForJsonCloneCode(union, ctx, ctx.Accessor(), wireUnionOf(union, ctx, wireKeyed))
 	if code.Type != CodeRB || code.Node == nil {
 		t.Fatalf("union body: %s %q, want a block node", code.Type, code.Src())

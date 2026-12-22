@@ -26,7 +26,7 @@ type ArgSpec struct {
 // The Walker runs EmitVisitor, then EmitConstraints, on each inlined node.
 type Emitter interface {
 	// Args returns the inner function's parameter list. The first entry's Name is
-	// the base value accessor, which the Walker uses as the root frame's Vλl.
+	// the base value accessor, which the Walker uses as the root frame's.
 	Args() []ArgSpec
 
 	// Supports gates only the top level, so the renderer skips rt instead of letting EmitVisitor panic.
@@ -98,8 +98,8 @@ func returnsInputNoop(root codenode.Value) (*codenode.Node, bool) {
 // EmitContext keeps emitters off the Walker, so the interface stays stable and emitters out of traversal state.
 // Its accessor is a snapshot: CompileChild pops back to this frame, so it holds for EmitVisitor and EmitConstraints.
 type EmitContext struct {
-	currentAccessor
-	walker *Walker
+	accessor *codenode.Accessor
+	walker   *Walker
 	// formatNode is the node whose format check is being emitted, for the checks that read its item types.
 	formatNode *reflection.RunType
 	// unionKindsInProgress holds the unions jsonKindsVisitor is laying out, so a recursive one reads its assumed kinds.
@@ -108,6 +108,9 @@ type EmitContext struct {
 	// A nested result that read only unions at its own depth or deeper can be memoized.
 	unionKindsOuterRead int
 }
+
+// Accessor is the value the emitter writes code for.
+func (ctx *EmitContext) Accessor() *codenode.Accessor { return ctx.accessor }
 
 func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter, target *codenode.Accessor) *codenode.Node {
 	ctx.formatNode = rt
@@ -256,25 +259,12 @@ func (ctx *EmitContext) element(prefix string, of *codenode.Accessor) *codenode.
 
 // SetChildAccessor sets the accessor of the children compiled next, until the next call; nil means the parent's own.
 func (ctx *EmitContext) SetChildAccessor(accessor *codenode.Accessor) {
-	ctx.walker.setChildAccessor(atAccessor(accessor))
+	ctx.walker.setChildAccessor(accessor)
 }
 
 // pathArgument is the validationErrors walk's runtime path argument.
 func (ctx *EmitContext) pathArgument() *codenode.Node {
 	return ctx.walker.argument(1).Node()
-}
-
-// SetChildAccessorText is SetChildAccessor for a family that still builds its accessors as text; "" goes back.
-func (ctx *EmitContext) SetChildAccessorText(accessor string) {
-	ctx.walker.setChildAccessor(atText(accessor))
-}
-
-// accessorOf is the context's own value when text spells it, for a family that still builds its accessors as text.
-func (ctx *EmitContext) accessorOf(text string) *codenode.Accessor {
-	if ctx.Vλl == text {
-		return ctx.Accessor()
-	}
-	return codenode.Raw(text)
 }
 
 // SetChildSegment is SetChildAccessor for the child's error path segment; only the validationErrors families read it.
@@ -379,11 +369,6 @@ func popPath(pthArg string, count int, sep string) string {
 // CreateFnInContext is Walker.createFnInContext for emitters that hand-build statement blocks in expression position.
 func (ctx *EmitContext) CreateFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	return ctx.walker.createFnInContext(body, params, args)
-}
-
-// CtxFnParams is Walker.ctxFnParams for a block emitted against accessor.
-func (ctx *EmitContext) CtxFnParams(accessor string) []*codenode.Accessor {
-	return ctx.walker.ctxFnParams(codenode.Raw(accessor))
 }
 
 // AddPureFnDependency records that the emitted body reaches the pure fn `id` names. The walker forwards

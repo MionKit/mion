@@ -5,6 +5,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/scanner"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -127,6 +130,26 @@ func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[
 		parts = append(parts, jsquote.Single(static.String()))
 	}
 	return strings.Join(parts, "+"), reads
+}
+
+// identifiersIn lists the names a piece of code reads, in first-appearance order.
+// A quoted key (`v['q-i0']`) is a string token, not a read.
+func identifiersIn(code string) []string {
+	var names []string
+	seen := map[string]bool{}
+	tokens := scanner.NewScanner()
+	tokens.SetText(code)
+	previous := ast.KindUnknown
+	for token := tokens.Scan(); token != ast.KindEndOfFile; token = tokens.Scan() {
+		if token == ast.KindIdentifier && previous != ast.KindDotToken && previous != ast.KindQuestionDotToken {
+			if name := tokens.TokenValue(); !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+		previous = token
+	}
+	return names
 }
 
 // resolvePathPieces takes a function's body, sources[0], and the hoisted lines after it as one scope.

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -76,7 +77,8 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 		for _, key := range keys {
 			safe := reflection.IsSafeName(key)
 			// Like the runtime rebuild: an absent value keeps the class's own default.
-			body.WriteString("    if (" + propertyAccessor("data", key, safe) + " !== undefined) " + propertyAccessor("instance", key, safe) + " = " + propertyAccessor("data", key, safe) + ";\n")
+			value, slot := codenode.Argument("data").Member(key, safe).Text(), codenode.Element("instance", nil).Member(key, safe).Text()
+			body.WriteString("    if (" + value + " !== undefined) " + slot + " = " + value + ";\n")
 		}
 		body.WriteString("    return instance;\n  };\n")
 	}

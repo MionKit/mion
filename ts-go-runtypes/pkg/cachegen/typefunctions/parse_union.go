@@ -37,11 +37,11 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 		return compileParseChild(ctx, member.Ref, prefix, src)
 	}
 	local := ctx.element(prefix, src)
-	saved := ctx.currentAccessor
-	ctx.currentAccessor = atAccessor(local)
+	saved := ctx.accessor
+	ctx.accessor = local
 	base := emitKeyedObjectParse(member.Resolved, ctx, local, false, compileParseChild)
 	rtCode := applyParsePostConstraints(member.Resolved, ctx, base)
-	ctx.currentAccessor = saved
+	ctx.accessor = saved
 	return local, rtCode, rtCode.Type != CodeNS
 }
 
@@ -109,10 +109,10 @@ func emitUnpackPositionalMerged(ctx *EmitContext, obj *codenode.Accessor, layout
 }
 
 func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, target *codenode.Accessor, assert func(*reflection.RunType, *EmitContext) *codenode.Node) *codenode.Node {
-	saved := ctx.currentAccessor
-	ctx.currentAccessor = atAccessor(target)
+	saved := ctx.accessor
+	ctx.accessor = target
 	assertion := assert(resolved, ctx)
-	ctx.currentAccessor = saved
+	ctx.accessor = saved
 	return assertion
 }
 

@@ -135,7 +135,7 @@ func TestTreeCheck_AcceptsAValueUnderTwoParents(t *testing.T) {
 
 func TestTreeCheck_FailsOnAValueThatPrintsAnotherRead(t *testing.T) {
 	walker := newTestWalker()
-	recordLocal(walker, walker.getEmitContext(atText("v")).counter("i"))
+	recordLocal(walker, walker.getEmitContext(codenode.Argument("v")).counter("i"))
 	wrong := codenode.Argument("v").Member("a b", true)
 	expectTreeCheckPanicFor(t, walker.FnName, codenode.Code("check(", wrong, ")"), "its steps say")
 }
