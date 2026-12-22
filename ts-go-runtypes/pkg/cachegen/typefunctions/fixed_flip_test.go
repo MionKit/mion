@@ -57,7 +57,7 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 	}{
 		{"optional-rest-tuple-value", optTuple, "rjs", RestoreFromJsonCloneEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, ": any") }, nil},
 		{"data-only-values", nonData, "ruk", RemoveUnknownKeysEmitter{}, false, func(_, js string) bool { return !strings.Contains(js, "f:v.f") }, nil},
-		{"mixed-index-signature-write", mixed, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return !strings.Contains(ts, "const _r: ") }, nil},
+		{"mixed-index-signature-write", mixed, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return strings.Contains(ts, "const _r: any") }, nil},
 		{"slow-constructor-compare", single, "vλs", ValidateEmitter{keyCheck: keyCheckAll}, false, func(_, js string) bool { return !strings.Contains(js, "v.constructor === Object") }, nil},
 		{"typed-unique-items", uniqueSet, "vλl", ValidateEmitter{}, true, func(_, js string) bool { return !strings.Contains(js, "getPureFn(") }, nil},
 		{"typed-set-as-unknown", uniqueSet, "vλl", ValidateEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, "new Set<unknown>()") }, []string{"typed-unique-items"}},

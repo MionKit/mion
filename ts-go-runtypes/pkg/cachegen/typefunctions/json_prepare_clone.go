@@ -270,7 +270,7 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *
 		return RTCode{Node: textNode("return {}"), Type: CodeRB}
 	}
 
-	return buildSafeObjectCloneCode(rt, cloneType(rt, ctx), props, ctx)
+	return buildSafeObjectCloneCode(rt, props, ctx)
 }
 
 func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
@@ -284,7 +284,7 @@ func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	}
 	switch ctx.walker.options.typedBody {
 	case typedBodyWire:
-		return ctx.walker.ts().name(ctx.wireName(rt.ID))
+		return ctx.wireType(rt)
 	case typedBodyValue:
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
 		if !hasOptionalReadonlyProp(rt, ctx) {
@@ -293,6 +293,31 @@ func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	case typedBodyNone, typedBodyInPlace:
 	}
 	return nil
+}
+
+// copyType is the type a copy is built as, `any` for one with no type of its own.
+func copyType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
+	if of := cloneType(rt, ctx); of != nil {
+		return of
+	}
+	return ctx.AnyType()
+}
+
+// emptyCopy is `any`, since TypeScript would type `{}` with no keys to fill.
+func emptyCopy(ctx *EmitContext) *codenode.Node {
+	return codenode.Code(codenode.Annotation(ctx.AnyType(), false), " = {}")
+}
+
+// indexedCopyStart is an index signature copy with its required props.
+// A loose one is `any`: its type has no signature to write keys into (see looseIndexSig).
+func indexedCopyStart(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) *codenode.Node {
+	of, literal := copyType(rt, ctx), requiredPropLiteral(props)
+	if looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+		of = ctx.AnyType()
+	} else {
+		literal = cloneObjectInitCast(literal, rt, ctx)
+	}
+	return codenode.Code(codenode.Annotation(of, false), " = ", literal)
 }
 
 func cloneObjectInitCast(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
@@ -352,14 +377,8 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 		arms = append(arms, indexArm{keyGuard: keyGuard, key: indexKey(sig, ctx, key), value: value})
 	}
 	var builder codeBuilder
-	ann, literal := cloneTypeAnn(rt, ctx), requiredPropLiteral(props)
-	if looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-		ann = nil
-	} else {
-		literal = cloneObjectInitCast(literal, rt, ctx)
-	}
 	result := codenode.Element("_r", nil)
-	builder.add("const ", result, ann, " = ", literal, ";")
+	builder.add("const ", result, indexedCopyStart(rt, props, ctx), ";")
 	if len(arms) > 0 {
 		builder.node(indexWalkOpen(v, key, skipNames))
 		copyRaw := true
@@ -449,8 +468,8 @@ func writePropAssignmentsCode(builder *codeBuilder, result *codenode.Accessor, p
 }
 
 // buildSafeObjectCloneCode assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
-// of types the accumulator, if one is needed.
-func buildSafeObjectCloneCode(rt *reflection.RunType, of *codenode.TSType, props []safePropEmit, ctx *EmitContext) RTCode {
+// rt types the accumulator, if one is needed.
+func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
 		if p.optional || p.dropUndefined {
@@ -474,7 +493,7 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, of *codenode.TSType, props
 		clone.add("const ", result, codenode.Annotation(typeAny, false), "=", requiredPropLiteral(dynamic), ";")
 	} else {
 		literal := cloneObjectInitCast(requiredPropLiteral(props), rt, ctx)
-		clone.add("const ", result, codenode.Annotation(of, false), "=", literal, ";")
+		clone.add("const ", result, codenode.Annotation(copyType(rt, ctx), false), "=", literal, ";")
 	}
 	for _, p := range props {
 		if !p.optional {
@@ -996,7 +1015,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 	case member != nil:
 		return memberArmAccumulator(v, layout, props, union, ctx), layout.NeedsDiscriminator, true
 	default:
-		objLit = buildSafeObjectCloneCode(nil, nil, props, ctx)
+		objLit = buildSafeObjectCloneCode(nil, props, ctx)
 		if objLit.Type == CodeRB {
 			// A union clause is an expression slot, so a mixed-optionality accumulator block hoists into a context fn.
 			objLit = hoistCloneBody(objLit, v, ctx)
