@@ -99,17 +99,17 @@ func artifactTypeNames(entry purefunctions.Entry, sig string) []string {
 	if entry.TypedCode == "" && sig == "" {
 		return nil
 	}
-	spelled := []string{}
+	runTypesNames := []string{}
 	for _, name := range entry.TypedCodeNames {
-		spelled = append(spelled, name.ID)
+		runTypesNames = append(runTypesNames, name.ID)
 	}
 	if sig != "" {
 		for _, name := range entry.Signature.TypeNames {
-			spelled = append(spelled, name.ID)
+			runTypesNames = append(runTypesNames, name.ID)
 		}
 	}
-	slices.Sort(spelled)
-	return slices.Compact(spelled)
+	slices.Sort(runTypesNames)
+	return slices.Compact(runTypesNames)
 }
 
 // typed reads the row's typed body and signature back, empty when it does not say which run-types types they spell or
@@ -126,11 +126,7 @@ func (row ArtifactIndexRow) typed() typedRow {
 		}
 		names = append(names, name)
 	}
-	typed := typedRow{code: row.TypedCode, signature: row.signature(names)}
-	if typed.code != "" {
-		typed.codeNames = names
-	}
-	return typed
+	return typedRow{code: row.TypedCode, codeNames: names, signature: row.signature(names)}
 }
 
 // signature is nil when the row has none; names are the row's whole list, as a module writes the body and it together.
