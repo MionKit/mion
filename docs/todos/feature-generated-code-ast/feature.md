@@ -21,7 +21,7 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phase B (5a1 to 5f) and part 6 are done; parts 7a to 7f and 8 are planned and follow part 6's recipe. From 2026-12-20 the owner is away and the coordinator
+folder); phase B (5a1 to 5f), part 6 and part 7a are done; parts 7h to 7f and 8 are planned and follow part 6's recipe. From 2026-12-20 the owner is away and the coordinator
 supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
 Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
 for phase B.
@@ -528,6 +528,29 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   type of each, and a precise one keeps scriptc on its fast path.
 - 6: a cast or a `!` never says how its code ends (`newTyped`), since a marked print ends in a mark; why: with the marks
   gone it can answer with its child's end, and a parent stops adding a `;` it does not need.
+- 7a: a cast keeps its parentheses in the plain JS too, `(v)` from `(v as any)` (validate's union) and from
+  `(v as string)` (`formatValExpr`); why: only TypeScript needs them, two bytes per check.
+- 7a: the domain and email checks declare their locals first, `let start = 0, pos: any, name: any`; why: each is a
+  number or a string the emitter knows, and one declared where it is set needs no type.
+- 7a: validate of a Map or a Set nothing can fail still loops, `for (const _entry0 of v.entries()) {…}`; why: drop
+  the loop, and the `_` of an unread name goes with it.
+- 7a: the unique items check of a Set copies it with a function built per call,
+  `((src: T_x) => {const copy = new Set<unknown>();…})(v)` (`UniqueItemsHelperArg`); why: hoist it once.
+- 7a: the flat union restore casts the value in each test, `(v as unknown)` twice (`untypedKindsGuard`); why: read it
+  once into an `unknown` local.
+- 7a: the keyed prepare's list of new Map entries is `const ml0: any[] = []`; why: the wire type of an entry is known.
+- 7a: a copy with no type of its own is `const _r: any = {a: x as any, …}`, a cast on each value and an `any` around
+  them; why: one of the two is enough.
+- 7a: a typed copy says its type twice, `const _r: T_x = {…} as unknown as T_x` (`cloneObjectInitCast`); why: the cast
+  alone is enough.
+- 7a: `asTypeOfCode` casts with no parentheses, `v as T_x`, so each caller must know nothing is glued after it; why:
+  the node could add them where its parent needs them.
+- 7a: `castSlice` takes its type as text and writes marks, for three prepare clone calls (one starts a type with
+  `(null | `); why: part 7d1 makes it a type.
+- 7a: the object copy gets the `any` of a loose body from its caller (`copyType`), so only unknown keys writes it
+  while the clone families leave it to the parser; why: once all write it, the helper decides alone.
+- 7a: the formats packages ask their context for a type in typed output (`EmitContext.TypedOnly`), since they cannot
+  see the output mode; why: with real types in place of each `any` the method goes.
 
 ## Parts
 
@@ -625,7 +648,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 7. Families move their `tsAnn` spans to node types, typed output and plain JS byte-identical, by
    [part 6's recipe](../../done/feature-generated-code-ast/part-6-typed-node-surface.md#the-per-family-recipe).
    5 PRs, built one at a time in this order (7h may run beside 7d1, 7d2 or 7f); each `complex`:
-   - 7a. validate, validation errors, unique key, JSON keyed, unknown keys. open: `part-7a-validate-keyed-unknown-keys.md`
+   - 7a. validate, validation errors, unique key, JSON keyed, unknown keys. done,
+     [part-7a](../../done/feature-generated-code-ast/part-7a-validate-keyed-unknown-keys.md)
    - 7h. format transform, class handler module and serializer card, JSON composite. open:
      `part-7h-format-class-composite.md`
    - 7d1. JSON clone, prepare side. open: `part-7d1-prepare-clone.md`

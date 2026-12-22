@@ -38,9 +38,9 @@ through helpers the clone parts own, plus one restore object line of its own.
 ### What parts 6, 7a, 7d1 and 7d2 leave (plan against it; stage 1 re-checks)
 
 Part 6's typed node surface, type model, typed signatures (ctx fn parameters as a function construct) and "types on
-nodes" list (part 6's todo, Design and "The per-family recipe"). Typed helpers with string wrappers still called by
-parse and compact: from 7a (`castTS`, `asTypeOfCode`, `typedTargetAnn`, `indexKey`, `cloneTypeAnn`,
-`classRebuild`), 7d1 (`rawKeyCopy`, the wire type ref), 7d2 (the typed-wire builders, the restore
+nodes" list (part 6's todo, Design and "The per-family recipe"). 7a's helpers (`castTS`, `asTypeOfCode`, `typedTargetAnn`, `indexKey`,
+`cloneTypeAnn`, `classRebuild`) changed in place, so parse and compact already call them. Typed helpers with string
+wrappers still called by parse and compact: from 7d1 (`rawKeyCopy`, the wire type ref), 7d2 (the typed-wire builders, the restore
 object annotation and init cast). This part is the last caller of most of those wrappers.
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
@@ -62,7 +62,7 @@ Calls to the 7d2 builders and to the restore object helpers from the parse files
 8 calls in parse alone, the wire local binding, tuple builders, restore object annotation and cast in the parse object
 builders): switch to the typed forms.
 
-JSON compact: no span of its own. Encode calls `cloneTypeAnn` (switch to the typed form);
+JSON compact: no span of its own. Encode calls `cloneTypeAnn` (typed since 7a);
 decode's typed restore and typed parse (`typed_wire_compact.go`) call the restore object helpers, `brandValue` and the
 wire local binding (switch); decode's keyed rebuild writes `const r = {…}` with no annotation (its own restore object
 line).
@@ -79,8 +79,7 @@ Body-level `any`s (the deleted scratch measurement described in part 7a's Contex
 ## Blockers
 
 - **The wrappers' last callers are here.** Solution: after the switches, every string wrapper of the typed-wire
-  builders, the restore object helpers, `brandValue`, `cloneTypeAnn`, `castTS`, `asTypeOfCode`,
-  `typedTargetAnn`, `indexKey`, `rawKeyCopy` and the wire type ref that has no caller left is deleted
+  builders, the restore object helpers, `brandValue`, `rawKeyCopy` and the wire type ref that has no caller left is deleted
   here (C16). Part 8b deletes whatever is still left (it should be none; stage 1 lists them).
 - **Object result `any`s in parse and compact.** The parser adds `: any` where the restore object annotation is
   empty, and on compact's untyped source local. Solution: the same typed `any` answer 7d2 gave restore clone, now for

@@ -41,7 +41,7 @@ Those builders (`typed_wire.go`, `typed_wire_union.go`) are shared with compact 
 ### What part 6, 7a and 7d1 leave (plan against it; stage 1 re-checks)
 
 Part 6's typed node surface, type model, typed signatures, typed stored local types and "types on nodes" list (part
-6's todo, Design and "The per-family recipe"); 7a's and 7d1's typed helpers, with string wrappers still called from
+6's todo, Design and "The per-family recipe"); 7a's typed helpers, changed in place, and 7d1's, with string wrappers still called from
 the typed-wire file. Phase A (3e3, 3c2) put the typed-wire builders on nodes (a pair: prologue node plus expression
 text, C6); 5b1b put accessor values into the typed wire walks; 5c2 made type names nodes inside spans and the stored
 local types nodes (the position template became a small builder per position).
