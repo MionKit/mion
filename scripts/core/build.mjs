@@ -10,7 +10,7 @@
 //   digest        mion-bin/code-digest (the CI gate hashes code files with it), same checks as `go`.
 //   marker-dist   packages/run-types/dist is internally consistent
 //                 (every .d.ts.map has a matching .d.ts, sentinel files present,
-//                 src not newer than dist). Repairs by wiping tsbuildinfo and
+//                 src and the Go index writer not newer than dist). Repairs by wiping tsbuildinfo and
 //                 running the package's `build` script — incremental tsc on its
 //                 own would trust the corrupt buildinfo and re-skip emit.
 //   plugin-dist   packages/devtools/dist, same checks. ONE target since the two
@@ -75,6 +75,8 @@ const PLUGIN_PKG_DIR = join(REPO_ROOT, 'packages/devtools');
 // strong signal that declaration emit was interrupted. markers.d.ts in particular
 // is the file the Go marker scanner needs to resolve InjectRunTypeId.
 const MARKER_SENTINELS = [join(MARKER_PKG_DIR, 'dist/index.d.ts'), join(MARKER_PKG_DIR, 'dist/markers.d.ts'), join(MARKER_PKG_DIR, 'dist/createRTFunctions.d.ts')];
+// The Go file writing dist/mion-pure-fns/index.json: a dist older than it lacks what the compiler reads there.
+const MARKER_INDEX_WRITERS = [join(REPO_ROOT, 'ts-go-runtypes/pkg/cachegen/purefnindex/artifact.go')];
 // One sentinel per surface the merged package now emits: the shared root, the
 // mion vite preset, and the lint plugin the root eslint config loads through node.
 const PLUGIN_SENTINELS = [
@@ -251,8 +253,8 @@ const checkLinuxExtract = (opts) => checkLinuxCopy({hostBin: EXTRACT_BIN, check:
 
 // True ("stale") if ANY of: the dist dir is missing, any sentinel file is missing,
 // any .d.ts.map in dist/ has no matching .d.ts sibling (partial emit), or any file
-// under src/ is newer than the dist sentinel index file.
-function distIsStale(distDir, srcDir, sentinels) {
+// under src/, or any of compilerSources, is newer than the dist sentinel index file.
+function distIsStale(distDir, srcDir, sentinels, compilerSources) {
   if (!existsSync(distDir)) return true;
   for (const s of sentinels) if (!existsSync(s)) return true;
   // Orphan .d.ts.map → broken emit, the exact failure mode we keep hitting.
@@ -261,6 +263,7 @@ function distIsStale(distDir, srcDir, sentinels) {
   }
   // mtime-based source drift; the first sentinel doubles as the freshness anchor.
   const anchor = statSync(sentinels[0]).mtimeMs;
+  if (compilerSources.some((source) => statSync(source).mtimeMs > anchor)) return true;
   if (existsSync(srcDir)) {
     for (const rel of globSync('**/*', {cwd: srcDir})) {
       const full = join(srcDir, rel);
@@ -282,21 +285,22 @@ function rebuildPkgDist(pkgDir, pkgName, outDirName) {
   if (run('pnpm', ['--filter', pkgName, 'run', 'build']) !== 0) fail(`${pkgName} build failed.`);
 }
 
-function checkPkgDist(pkgDir, srcName, sentinels, pkgName, outDirName = 'dist') {
+function checkPkgDist(pkgDir, srcName, sentinels, pkgName, compilerSources = []) {
+  const outDirName = 'dist';
   const distDir = join(pkgDir, outDirName);
   const srcDir = join(pkgDir, 'src');
   info(`Checking ${srcName}/${outDirName}...`);
-  if (distIsStale(distDir, srcDir, sentinels)) {
+  if (distIsStale(distDir, srcDir, sentinels, compilerSources)) {
     info(`${srcName}/${outDirName} is stale or incomplete - rebuilding clean`);
     rebuildPkgDist(pkgDir, pkgName, outDirName);
-    if (distIsStale(distDir, srcDir, sentinels)) fail(`${srcName}/${outDirName} still incomplete after rebuild (build script bug).`);
+    if (distIsStale(distDir, srcDir, sentinels, compilerSources)) fail(`${srcName}/${outDirName} still incomplete after rebuild (build script bug).`);
     success(`Rebuilt ${srcName}/${outDirName}.`);
   } else {
     success(`${srcName}/${outDirName} is up to date.`);
   }
 }
 
-const checkMarkerDist = () => checkPkgDist(MARKER_PKG_DIR, 'packages/run-types', MARKER_SENTINELS, '@mionjs/run-types');
+const checkMarkerDist = () => checkPkgDist(MARKER_PKG_DIR, 'packages/run-types', MARKER_SENTINELS, '@mionjs/run-types', MARKER_INDEX_WRITERS);
 const checkPluginDist = () => checkPkgDist(PLUGIN_PKG_DIR, 'packages/devtools', PLUGIN_SENTINELS, '@mionjs/devtools');
 
 // ── uws ─────────────────────────────────────────────────────────────────────
