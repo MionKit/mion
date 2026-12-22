@@ -4,19 +4,22 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codeno
 
 // Shared by every body: immutable, and none holds a node.
 var (
-	typeAny       = codenode.WordType("any")
-	typeAnyList   = typeAny.Array()
-	typeUnknown   = codenode.WordType("unknown")
-	typeNever     = codenode.WordType("never")
-	typeUndefined = codenode.WordType("undefined")
-	typeNull      = codenode.WordType("null")
-	typeString    = codenode.WordType("string")
-	typeNumber    = codenode.WordType("number")
-	typeBoolean   = codenode.WordType("boolean")
-	typeRTUtils   = codenode.NameType(codenode.RTUtils)
-	typePureFnId  = codenode.NameType(codenode.PureFnId)
-	typeAnyRecord = codenode.GenericType("Record", typeString, typeUnknown)
-	typeNumberKey = codenode.WordType("`${number}`")
+	typeAny          = codenode.WordType("any")
+	typeAnyList      = typeAny.Array()
+	typeUnknown      = codenode.WordType("unknown")
+	typeNever        = codenode.WordType("never")
+	typeUndefined    = codenode.WordType("undefined")
+	typeNull         = codenode.WordType("null")
+	typeString       = codenode.WordType("string")
+	typeNumber       = codenode.WordType("number")
+	typeBoolean      = codenode.WordType("boolean")
+	typeRTUtils      = codenode.NameType(codenode.RTUtils)
+	typePureFnId     = codenode.NameType(codenode.PureFnId)
+	typeObjectOrNull = codenode.UnionType(codenode.WordType("object"), typeNull)
+	typeAnyRecord    = codenode.GenericType("Record", typeString, typeUnknown)
+	// typeObjectPair is a union's `[-1, value]` for an object member.
+	typeObjectPair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: typeUnknown})
+	typeNumberKey  = codenode.WordType("`${number}`")
 )
 
 // tsOnly says the output is typed. In untyped output each method gives back what it was handed, or no type.

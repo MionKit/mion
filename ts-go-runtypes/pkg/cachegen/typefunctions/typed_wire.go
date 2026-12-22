@@ -133,10 +133,6 @@ func (ctx *EmitContext) wireName(typeID string) codenode.TypeName {
 	return familyWireName(ctx.walker.FamilyTag, typeID)
 }
 
-func (ctx *EmitContext) wireRef(typeID string) *codenode.Node {
-	return ctx.walker.named(ctx.wireName(typeID))
-}
-
 // wireType is rt's wire type, nil in untyped output.
 func (ctx *EmitContext) wireType(rt *reflection.RunType) *codenode.TSType {
 	if rt == nil {

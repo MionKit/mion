@@ -119,6 +119,24 @@ func TestObjectCopy_WritesItsOwnType(t *testing.T) {
 	}
 }
 
+// A loose body has no wire type to cast to: its result is `any`.
+func TestEncodedCode_CastsInATypedEncoderBodyOnly(t *testing.T) {
+	named := &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral}
+	looseRoot := &reflection.RunType{ID: "u1", Kind: reflection.KindUnion, Children: []*reflection.RunType{named}}
+	for _, row := range []struct {
+		root  *reflection.RunType
+		typed bool
+		want  string
+	}{{named, true, "[0,v] as W_o1"}, {named, false, "[0,v]"}, {looseRoot, true, "[0,v]"}} {
+		walker := NewWalker(row.root, "pjs_"+row.root.ID, PrepareForJsonCloneEmitter{})
+		walker.FamilyTag, walker.Typed = "pjs", row.typed
+		v := codenode.Argument("v")
+		if got := TsText(encodedCode(named, expr("[0,", v, "]"), walker.getEmitContext(v)).Node.Src()); got != row.want {
+			t.Errorf("root %s (typed %v): %q, want %q", row.root.ID, row.typed, got, row.want)
+		}
+	}
+}
+
 func TestLocalTypeSetters_KeepATypeNotCode(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}

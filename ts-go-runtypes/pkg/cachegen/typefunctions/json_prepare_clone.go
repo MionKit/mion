@@ -856,7 +856,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 		}
 		result := member
 		if layout.NeedsDiscriminator {
-			result = expr("["+strconv.Itoa(m.OriginalIndex)+",", member.Node, "]", encodedCast(rt, ctx))
+			result = encodedCode(rt, expr("["+strconv.Itoa(m.OriginalIndex)+",", member.Node, "]"), ctx)
 		}
 		ret := wrapped("return ", result, ";", CodeS)
 		if layout.classMayWriteNull(m) {
@@ -875,7 +875,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			if !layout.NeedsDiscriminator {
 				return objLit
 			}
-			return expr("[-1, ", objLit.Node, "]", encodedCast(rt, ctx))
+			return encodedCode(rt, expr("[-1, ", objLit.Node, "]"), ctx)
 		}
 		if ctx.Profile().TypedUnionArms() && layout.typedObjectArms(ctx) {
 			exclusion, _ := layout.atomicExclusion(v)
@@ -883,7 +883,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			if !v.IsName() {
 				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a `!`.
 				if ctx.Profile().CastsTypeofOperand() {
-					typeofV = v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as object | null)"))
+					typeofV = v.As(ctx.walker.ts().only(typeObjectOrNull), codenode.InParens)
 				}
 				discV = ctx.nonNull(v)
 			}
@@ -904,7 +904,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			layout.reportUndiscriminatedScriptcUnion(rt, ctx)
 			vObj := v
 			if len(layout.ObjectMembers) > 1 && ctx.walker != nil {
-				vObj = v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as any)"))
+				vObj = v.As(ctx.AnyType(), codenode.InParens)
 			}
 			objLit, _, ok := mergedObjectPrepareLiteral(v, vObj, layout, nil, rt, ctx)
 			if !ok {
@@ -923,12 +923,12 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	return body.done(CodeRB)
 }
 
-// encodedCast types a union's `[index, value]` pair as the union's own wire type.
-func encodedCast(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	if rt == nil || rt.ID == "" || ctx.walker == nil || !ctx.walker.typedEncode() {
-		return nil
+// encodedCode types a union's `[index, value]` pair as the union's own wire type.
+func encodedCode(rt *reflection.RunType, pair RTCode, ctx *EmitContext) RTCode {
+	if ctx.walker == nil || !ctx.walker.typedEncode() {
+		return pair
 	}
-	return ctx.walker.tsSpan(" as ", ctx.wireRef(rt.ID))
+	return asWireCode(rt, pair, ctx)
 }
 
 // mergedObjectPrepareLiteral encodes the merged wire object; a member arm keeps merged order to write the same bytes.
@@ -1056,14 +1056,14 @@ func joinGuards(disc, surviving *codenode.Node) *codenode.Node {
 
 // memberArmAccumulator types `_o` as the merged record so scriptc fills it in place, not copies it (SC6001).
 func memberArmAccumulator(v *codenode.Accessor, layout FlatLayout, props []safePropEmit, union *reflection.RunType, ctx *EmitContext) RTCode {
-	wire := ctx.wireRef(union.ID)
-	recordAnn := ctx.walker.tsSpan(": ", wire)
+	wire := ctx.wireType(union)
+	record := wire
 	if layout.NeedsDiscriminator {
-		recordAnn = ctx.walker.tsSpan(": Extract<", wire, ", [-1, unknown]>[1]")
+		record = codenode.GenericType("Extract", wire, typeObjectPair).At(1)
 	}
 	var builder codeBuilder
 	merged := codenode.Element("_o", nil)
-	builder.add("const ", merged, recordAnn, "={")
+	builder.add("const ", merged, codenode.Annotation(record, false), "={")
 	writeRequiredPropLiteralEntriesCode(&builder, props)
 	builder.text("};")
 	for _, prop := range props {
@@ -1074,7 +1074,7 @@ func memberArmAccumulator(v *codenode.Accessor, layout FlatLayout, props []safeP
 		builder.add(merged.Member(prop.name, prop.isSafeName), "=", prop.code.Node, ";")
 	}
 	if layout.NeedsDiscriminator {
-		builder.add("const _r", ctx.walker.tsSpan(": ", wire), "=[-1, ", merged, "];return _r;")
+		builder.add("const _r", codenode.Annotation(wire, false), "=[-1, ", merged, "];return _r;")
 	} else {
 		builder.add("return ", merged, ";")
 	}
