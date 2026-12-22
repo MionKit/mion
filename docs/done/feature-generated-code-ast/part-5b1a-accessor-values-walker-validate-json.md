@@ -525,4 +525,15 @@ Proof:
   value) leaves over 160 trees reachable in the lifetime test.
 - **Formats:** every registered format, over every sample, lists the value and the path it was given.
 
-@@NUMBERS@@
+Numbers:
+
+- **Output comparison**: `SAME` on all 32 runs, base 7d82391.
+- **Lost frames**: the 12 listed families lose none. The other keyed and compact families lose the structural body of a
+  scriptc class with its own serializer, as on main: 4 of 14,162 frames in `prepareForJsonMutate`, 8 of 17,030 in
+  `restoreFromJsonMutate`, 6 of 11,083 in `compactForJson`, 4 of 11,740 in `compactFromJson`.
+- **Memory and time**, 10 interleaved rounds, main vs branch (Intel Xeon 2.10GHz, 4 cores): `BenchmarkRender/all` B/op
+  3.331Mi to 2.524Mi (-24.24%), allocs/op 22.93k to 21.09k (-8.05%), time -11.11%; `BenchmarkRenderParallel` B/op -23.94%,
+  allocs/op -7.86%, time -8.62%; validate's own time -40.72%; peak-live not significant for `all`, -37.74% for `validate`;
+  cold and warm scans unchanged. The values alone cost about +1.3% B/op; the untyped parameter types no longer worked
+  out pay for it many times over.
+- **Tried and left out**: the pending text of a builder as a plain string, 28 lines less, allocs/op +4.17%.
