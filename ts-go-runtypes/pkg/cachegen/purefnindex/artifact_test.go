@@ -225,13 +225,29 @@ func TestArtifactRow_SaysWhichRunTypesTypesItSpells(t *testing.T) {
 	}
 }
 
+// TestPackageIndex_TakesTypesFromTheBuildThatListsThem: two builds of one package may come from two compilers.
+func TestPackageIndex_TakesTypesFromTheBuildThatListsThem(t *testing.T) {
+	row, _ := onlyRow(t, typedSlugify())
+	older := row
+	older.RunTypesNames = nil
+	for _, rows := range [][]ArtifactIndexRow{{older, row}, {row, older}} {
+		idx := NewStore(nil).Package("/lib")
+		for i, dir := range []string{"/lib/cjs", "/lib/esm"} {
+			idx.addIndex(dir, dir+"/index.json", ArtifactIndex{PureFns: rows[i : i+1]})
+		}
+		if typed := idx.typedCode[row.ID]; typed.code == "" || typed.signature == nil {
+			t.Errorf("list first %v: %+v", rows[0].RunTypesNames != nil, typed)
+		}
+	}
+}
+
 // TestArtifactRow_WithoutAKnownListReadsUntyped: types whose imports are unknown are not served.
 func TestArtifactRow_WithoutAKnownListReadsUntyped(t *testing.T) {
-	for name, names := range map[string][]string{"an older compiler's row": nil, "a newer compiler's name": {"PureFnId", "RunType"}, "an empty name": {""}} {
+	for title, runTypesNames := range map[string][]string{"an older compiler's row": nil, "a newer compiler's name": {"PureFnId", "RunType"}, "an empty name": {""}} {
 		row, _ := onlyRow(t, typedSlugify())
-		row.RunTypesNames = names
+		row.RunTypesNames = runTypesNames
 		if back := row.typed(); back.code != "" || back.signature != nil || back.codeNames != nil {
-			t.Errorf("%s is read as %+v", name, back)
+			t.Errorf("%s is read as %+v", title, back)
 		}
 	}
 }

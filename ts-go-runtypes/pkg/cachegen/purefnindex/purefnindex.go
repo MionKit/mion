@@ -156,7 +156,9 @@ type PackageIndex struct {
 	typedCode map[string]typedRow
 	// sourceTypedCode is each id's typed body and signature from the shipped sources, nil until first needed.
 	sourceTypedCode map[string]typedRow
-	store           *Store
+	// refusedTypes is the index file of each row whose types typed refused.
+	refusedTypes map[string]string
+	store        *Store
 }
 
 // Built reports whether the package ships a pure fn the build can serve; with none, its registrations exist only at runtime.
@@ -186,7 +188,7 @@ func (store *Store) Package(root string) *PackageIndex {
 	if idx, ok := store.packages[root]; ok {
 		return idx
 	}
-	idx := &PackageIndex{Root: root, listed: map[string][]string{}, indexOf: map[string]string{}, rows: map[string]purefunctions.Entry{}, unreadable: map[string]bool{}, modules: map[string]string{}, byName: map[string][]string{}, rowFile: map[string]string{}, typedCode: map[string]typedRow{}, store: store}
+	idx := &PackageIndex{Root: root, listed: map[string][]string{}, indexOf: map[string]string{}, rows: map[string]purefunctions.Entry{}, unreadable: map[string]bool{}, modules: map[string]string{}, byName: map[string][]string{}, rowFile: map[string]string{}, typedCode: map[string]typedRow{}, refusedTypes: map[string]string{}, store: store}
 	// Registered before the read, so a package whose sources import its own binding finds the index under construction.
 	store.packages[root] = idx
 	if store.fs == nil {
@@ -305,8 +307,13 @@ func (idx *PackageIndex) addIndex(dir, file string, index ArtifactIndex) {
 			if row.File != "" {
 				idx.rowFile[row.ID] = row.File
 			}
+		}
+		// Another build of the package may have written the types this one's row lacks.
+		if _, typed := idx.typedCode[row.ID]; !typed && (row.TypedCode != "" || row.Sig != "") {
 			if typed := row.typed(); typed.code != "" || typed.signature != nil {
 				idx.typedCode[row.ID] = typed
+			} else {
+				idx.refusedTypes[row.ID] = file
 			}
 		}
 		idx.listed[row.ID] = append(idx.listed[row.ID], dir)
@@ -405,6 +412,11 @@ func (idx *PackageIndex) typedCodeOf(id string) typedRow {
 	fromSource := idx.sourceTypedCode[id]
 	if indexed.signature != nil {
 		fromSource.signature = indexed.signature
+	}
+	if file := idx.refusedTypes[id]; file != "" && fromSource.signature == nil && idx.UntypedSrc == "" {
+		idx.Problems = append(idx.Problems, ArtifactProblem{Package: idx.Name, File: file,
+			Reason: "another version of mion wrote its types, so its pure functions are served untyped; rebuild the package"})
+		clear(idx.refusedTypes) // once per package
 	}
 	return fromSource
 }

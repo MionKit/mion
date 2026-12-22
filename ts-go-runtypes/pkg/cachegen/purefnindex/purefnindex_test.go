@@ -1121,7 +1121,7 @@ func TestShippedSources_ADifferentBodyStaysLoose(t *testing.T) {
 // TestShippedSources_AnOlderIndexIsTypedFromTheSources: rows with no list of run-types types get body and signature from
 // the shipped src, else stay loose.
 func TestShippedSources_AnOlderIndexIsTypedFromTheSources(t *testing.T) {
-	older := func(withSrc bool) *PackageIndex {
+	for _, withSrc := range []bool{true, false} {
 		overlay, root := shippedRunTypes(t, func(rel, content string) string {
 			if !strings.HasSuffix(rel, constants.PureFnArtifactDir+"/"+constants.PureFnArtifactIndexFile) {
 				return content
@@ -1143,10 +1143,7 @@ func TestShippedSources_AnOlderIndexIsTypedFromTheSources(t *testing.T) {
 		fs := program.NewOverlayFS(bundled.WrapFS(osvfs.FS()), overlay)
 		store := NewStore(fs)
 		store.Bind(fs, Host{SingleThreaded: true, Cache: purefunctions.NewFileCache(true)})
-		return store.Package(root)
-	}
-	for _, withSrc := range []bool{true, false} {
-		idx := older(withSrc)
+		idx := store.Package(root)
 		if idx.Err != nil || len(idx.IDs()) == 0 {
 			t.Fatalf("index: %v", idx.Err)
 		}
@@ -1155,6 +1152,10 @@ func TestShippedSources_AnOlderIndexIsTypedFromTheSources(t *testing.T) {
 			if (row.TypedCode != "") != withSrc || (row.Signature != nil) != withSrc {
 				t.Errorf("sources %v: %s is served with code %v and signature %v", withSrc, row.BindingName, row.TypedCode != "", row.Signature != nil)
 			}
+		}
+		warned := len(idx.Problems) == 1 && strings.HasSuffix(idx.Problems[0].File, constants.PureFnArtifactIndexFile) && strings.Contains(idx.Problems[0].Reason, "rebuild the package")
+		if warned == withSrc || len(idx.Problems) > 1 {
+			t.Errorf("sources %v: problems %+v", withSrc, idx.Problems)
 		}
 	}
 }
