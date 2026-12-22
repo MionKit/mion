@@ -71,16 +71,6 @@ func ClassHandlerRef(typeID string) string {
 	return constants.ClassHandlerRefPrefix + typeID
 }
 
-// ClassHandlerRefsIn lists the type ids whose handler `__rtcs_<id>` text names.
-func ClassHandlerRefsIn(text string) []string {
-	return prefixedRefsIn(text, constants.ClassHandlerRefPrefix)
-}
-
-// ClassDataRefsIn lists the type ids whose data type `D_<id>` text names.
-func ClassDataRefsIn(text string) []string {
-	return prefixedRefsIn(text, constants.ClassDataRefPrefix)
-}
-
 // registryClassName is "" under static-class-handlers: a registered class calls its typed handler.
 func registryClassName(rt *reflection.RunType, ctx *EmitContext) string {
 	if ctx.Profile().StaticClassHandlers() {

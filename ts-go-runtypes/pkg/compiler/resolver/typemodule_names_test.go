@@ -123,7 +123,8 @@ func TestTypeModuleNames_ImportsAreTheNamesUsed(t *testing.T) {
 	}
 }
 
-var moduleNamePrefixes = []string{constants.TypeRefPrefix, constants.WireTypeRefPrefix, constants.CompactTypeRefPrefix, constants.ClassDataRefPrefix}
+var moduleNamePrefixes = []string{constants.TypeRefPrefix, constants.WireTypeRefPrefix, constants.CompactTypeRefPrefix, constants.ClassDataRefPrefix,
+	constants.ClassHandlerRefPrefix}
 
 func moduleNamePrefix(name string) string {
 	for _, prefix := range moduleNamePrefixes {
@@ -134,28 +135,37 @@ func moduleNamePrefix(name string) string {
 	return ""
 }
 
-func assertImportsAreTheNamesUsed(t *testing.T, key, text string) {
-	t.Helper()
+// parsedNames is what a module's syntax tree names, by type module export.
+type parsedNames struct {
+	// used leaves out the module's own exports.
+	used, imported map[string]bool
+	importOrder    map[string][]string
+}
+
+func parseModuleNames(text string) parsedNames {
 	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/module.ts", Path: tspath.Path("/module.ts")}, text, core.ScriptKindTS)
-	imported := map[string]bool{}
-	importOrder := map[string][]string{}
+	names := parsedNames{used: map[string]bool{}, imported: map[string]bool{}, importOrder: map[string][]string{}}
 	exported := map[string]bool{}
-	used := map[string]bool{}
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		switch node.Kind {
 		case ast.KindImportSpecifier, ast.KindImportClause:
 			if node.Name() != nil {
 				name := node.Name().Text()
-				imported[name] = true
+				names.imported[name] = true
 				prefix := moduleNamePrefix(name)
-				importOrder[prefix] = append(importOrder[prefix], strings.TrimPrefix(name, prefix))
+				names.importOrder[prefix] = append(names.importOrder[prefix], strings.TrimPrefix(name, prefix))
 			}
 		case ast.KindTypeAliasDeclaration, ast.KindInterfaceDeclaration, ast.KindClassDeclaration:
 			exported[node.Name().Text()] = true
 		case ast.KindTypeReference:
 			if typeName := node.AsTypeReferenceNode().TypeName; ast.IsIdentifier(typeName) && moduleNamePrefix(typeName.Text()) != "" {
-				used[typeName.Text()] = true
+				names.used[typeName.Text()] = true
+			}
+		case ast.KindPropertyAccessExpression:
+			// A handler is a value: `__rtcs_<id>.ser(v)`.
+			if object := node.Expression(); ast.IsIdentifier(object) && strings.HasPrefix(object.Text(), constants.ClassHandlerRefPrefix) {
+				names.used[object.Text()] = true
 			}
 		}
 		node.ForEachChild(visit)
@@ -163,8 +173,15 @@ func assertImportsAreTheNamesUsed(t *testing.T, key, text string) {
 	}
 	sourceFile.AsNode().ForEachChild(visit)
 	for name := range exported {
-		delete(used, name)
+		delete(names.used, name)
 	}
+	return names
+}
+
+func assertImportsAreTheNamesUsed(t *testing.T, key, text string) {
+	t.Helper()
+	names := parseModuleNames(text)
+	used, imported, importOrder := names.used, names.imported, names.importOrder
 	var missing, unused []string
 	for name := range used {
 		if !imported[name] {

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
@@ -111,52 +112,51 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		typeQueue = append(typeQueue, typeID)
 		wireQueue = append(wireQueue, typeID)
 	}
+	importsWire := func(id string, printer *wirePrinter) bool {
+		node := resolve(id)
+		if node == nil {
+			return false
+		}
+		if !printer.printable(id) {
+			// A mion bug: no `w/` or `c/` module, so the function's `W_<id>` / `C_<id>` stays unresolved and the type check fails.
+			report(diagnostics.CodeWireTypeUnprintable, id, node)
+			return false
+		}
+		return true
+	}
 	for _, entry := range graph {
 		if entry.Kind != entrymodules.KindTypeFn {
 			continue
 		}
-		deps := append(append([]string(nil), entry.Deps...), entry.SoftDeps...)
-		argsText := entry.ArgsText()
-		for _, id := range typefunctions.ClassHandlerRefsIn(argsText) {
-			if _, registered := opts.ClassRegistrations[id]; registered {
-				entry.HandlerImports = append(entry.HandlerImports, id)
+		for _, name := range entry.TypeNames {
+			id := name.ID
+			_, registered := opts.ClassRegistrations[id]
+			switch name.Module {
+			case codenode.ValueType:
+				if resolve(id) != nil {
+					entry.TypeImports = append(entry.TypeImports, id)
+					typeQueue = append(typeQueue, id)
+				}
+			case codenode.WireType:
+				if importsWire(id, wires) {
+					entry.WireTypeImports = append(entry.WireTypeImports, id)
+					wireQueue = append(wireQueue, id)
+				}
+			case codenode.CompactType:
+				if importsWire(id, compacts) {
+					entry.CompactTypeImports = append(entry.CompactTypeImports, id)
+					compactQueue = append(compactQueue, id)
+				}
+			case codenode.ClassData:
+				if registered {
+					entry.DataTypeImports = append(entry.DataTypeImports, id)
+					dataQueue = append(dataQueue, id)
+				}
+			case codenode.ClassHandler:
+				if registered {
+					entry.HandlerImports = append(entry.HandlerImports, id)
+				}
 			}
-		}
-		for _, id := range typefunctions.ClassDataRefsIn(argsText) {
-			if _, registered := opts.ClassRegistrations[id]; registered {
-				entry.DataTypeImports = append(entry.DataTypeImports, id)
-				dataQueue = append(dataQueue, id)
-			}
-		}
-		for _, id := range typefunctions.TypeRefsIn(entry.Key, deps, argsText) {
-			if resolve(id) != nil {
-				entry.TypeImports = append(entry.TypeImports, id)
-				typeQueue = append(typeQueue, id)
-			}
-		}
-		for _, id := range typefunctions.WireTypeRefsIn(argsText) {
-			if resolve(id) == nil {
-				continue
-			}
-			if !wires.printable(id) {
-				// A mion bug: no `w/` module, so the function's `W_<id>` stays unresolved and the type check fails.
-				report(diagnostics.CodeWireTypeUnprintable, id, resolve(id))
-				continue
-			}
-			entry.WireTypeImports = append(entry.WireTypeImports, id)
-			wireQueue = append(wireQueue, id)
-		}
-		for _, id := range typefunctions.CompactTypeRefsIn(argsText) {
-			if resolve(id) == nil {
-				continue
-			}
-			if !compacts.printable(id) {
-				// A mion bug: no `c/` module, so the function's `C_<id>` stays unresolved and the type check fails.
-				report(diagnostics.CodeWireTypeUnprintable, id, resolve(id))
-				continue
-			}
-			entry.CompactTypeImports = append(entry.CompactTypeImports, id)
-			compactQueue = append(compactQueue, id)
 		}
 	}
 
