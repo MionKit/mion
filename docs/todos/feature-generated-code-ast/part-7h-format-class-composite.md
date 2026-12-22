@@ -37,7 +37,7 @@ by a parser at the end. Here it is in three places:
 - the `h/<id>` class handler module, a TypeScript-only module rendered for scriptc with every type spelled by string
   concatenation (`let des_X: ((data: D_X) => T_X) | undefined = undefined;`);
 - the JSON composite (`jsonEncoder` / `jsonDecoder` / `jsonParse*`), which builds its own factory and inner function
-  with `tsAnnIf` spans and cuts its dependency lookup type text at `" => "` to swap the result type.
+  with `tsAnnIf` and `tsSpanIf` spans.
 
 ## Context
 
@@ -74,22 +74,22 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   arrow `(data: D_X): T_X => {…}`, `let instance: T_X`, and the handler methods `ser(v: T_X): W_X`,
   `des(data: D_X): T_X`.
 
-**JSON composite** (`json_composite.go`, the composite body builder): 13 `tsAnnIf` spans and two text cuts:
+**JSON composite** (`json_composite.go`, the composite body builder): 7 spans (`tsAnnIf`, or `tsSpanIf` when one spells a type
+name):
 
 - the lookup line `utl.getRT<lookup>('<key>')!.fn` (type arguments, non-null);
 - the decoder's wire local `let w: W_x` and `JSON.parse(s) as W_x`;
 - the stringify cast `(JSON.stringify as (x: unknown) => string)` under the cast-stringify capability;
 - the circular guard fetch's `!` (after the pure fn fetch, whose string form part 6 kept for the composite);
-- the inner function headers: `(v: <param>): <result>`, `(s: string): <decodeResult>` (three times);
-- **two text reads on type text**: when the root throws or is void, the lookup type text is cut at its last `" => "`
-  and given `never` or `undefined` as its result; a loose untyped encoder gets `(v: any, ...rest: any[]) => unknown`
-  spelled inline.
+- the inner function headers: `(v: <param>): <result>`, `(s: string): <decodeResult>`, written once;
+- the lookup's function type: the child's signature row (`lookupSignature`), its result set to `never` or
+  `undefined` when the root throws or is void (5c2); a loose untyped encoder gets
+  `(v: any, ...rest: any[]) => unknown`.
 
 ### Decisions that bind this part
 
 O1, C2 / C16 (shared helpers and wrappers), C23 (body-level `any`s per 7x; the composite's own factory and function
-header are this part's, as part 6's todo assigns: "The JSON composite's own factory text and its `" => "` cut on
-lookup text: 7k"). Output byte for byte the same.
+header are this part's, as part 6's todo assigns). Output byte for byte the same.
 
 ## Blockers
 
@@ -103,10 +103,6 @@ lookup text: 7k"). Output byte for byte the same.
   F}`). Part 6's inventory was the marked spans, which use neither. Solution: stage 1 checks part 6's kinds; a
   missing one is added here with its printer row, module walk row and coverage row (the visitor rule), named in the
   PR. Open for the owner (see the planning report): whether part 6 should add them instead.
-- **The `" => "` cuts read printed type text.** Solution: part 6 made lookup types function-type values; the
-  composite asks for the lookup type with its result replaced (a field set on the value: `never`, `undefined`), and
-  the loose encoder's lookup is a function type value. No text read left in the composite. Related, so fixed here
-  with a test (repo rule).
 - **The pure fn fetch wrapper.** Part 6 kept its string form only for the composite. Solution: the composite calls the
   typed form; the wrapper has no caller left and goes here (C16).
 - **The composite builds its own factory.** Its inner function header is a function construct (parameter `v` or `s`
@@ -125,7 +121,7 @@ type printer reports the same names).
 - `classSerializerReg` and `jsonSchema` rows are on the list (no span to move).
 - The `h/` module's types are model values printed by the type printer; no type text is concatenated by hand there.
 - The composite's spans are constructs, its inner function header a function construct, its lookup types function
-  type values with no `" => "` cut; composites are on the list (the tree check's composite table).
+  type values; composites are on the list (the tree check's composite table).
 - The pure fn fetch string wrapper is gone.
 
 ### Stages

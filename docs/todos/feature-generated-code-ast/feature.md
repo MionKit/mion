@@ -139,7 +139,7 @@ Coordinator decisions:
 - C9. The tree check hook taking a name string instead of a walker: done in 3g.
 - C10. A part's PR runs the output comparison tool after its final rebase; main now carries ts-go-runtypes/patches (mion-0001), so main is a valid base again.
 - C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and the full-stop check read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded go), after part 4. 5a2 accessor facts (direct read, bare name, trailing `!`, `depValExpr`'s `]`, the binding-use checks on Map keys and values), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim is C38's.
-- C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (the scan of the body text for used names goes; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
+- C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (the scan of the body text for used names goes; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five text scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
 - C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C37's.
 - C15. Part 5b splits: 5b1 accessors become values in every family (helpers for argument / member / index / local / unwrap; each value knows its text and the locals it reads; ctx fn params from the value; hoisted functions use 5c1's declaration/reference nodes). 5b2 error paths on accessor values (path steps; throws and the dep-call path wrapper hold the value, its path is walked from it; loop emitters declare loop variables with their kind; hoisted functions get extra params by walking their nodes; the parse path pass goes, its throw builders stay). Phase B order: 5a1 -> 5c1 -> 5b1 -> 5b2 -> 5a2 -> 5c2 -> 5e. 5a2 builds on 5b1's values. If the corpus ever prints an unknown path today, the corrected path is accepted and named in the PR (coordinator, owner delegated). 5b2 measures the gain with part 2's protocol. The split is now C25's and C37's, the order C37's.
@@ -150,7 +150,7 @@ Coordinator decisions:
 - C20. Part 5c1 is built in three steps, in order: declaration and reference node kinds, hoisted lines as declarations, format methods return nodes; then every use of a hoisted name becomes a reference node and liveness walks the tree; then the factory level to nodes. C37 makes the three one PR. If tree liveness drops a dead hoisted line that a user string happened to spell, accept it and name it in the PR.
 - C21. 5a2: if a pin or the twin check ever disagrees, take the exact answer and name it in the PR.
 - C22. 5c2: unused imports the old scan found only in user text may be dropped, each named in the PR (as C17).
-- C23. Part 6 moves the signature templates whole (part 7's line no longer says "and signature templates", part 8's list no longer names withRefs). Body-level `any`s go in each 7x; function and factory level in part 8. The glue print function stays and takes the render mode.
+- C23. Part 6 moves the signature templates whole (part 7's line no longer says "and signature templates", part 8's list no longer names their fill step). Body-level `any`s go in each 7x; function and factory level in part 8. The glue print function stays and takes the render mode.
 - C24. 5f stays one complex PR. Its three input changes are accepted: a fake path in a developer's own text is no longer rewritten, a path with a `'` is spelled right, the CommonJS compile gets the real path. The `strings.ReplaceAll` in `artifactSignature` (`purefnindex/artifact.go`) joins 5d.
 - C25. Part 5b1 is built in five steps, in order: value type and helpers, walker, emit context, ctx fns from values, validate families; JSON keyed, compact, format transform, flat unions, formats and unique key; JSON clone and unknown keys; parse (throw builders take values); typed wire walks (the last pieces of the move from text go with them). C37 groups them in two PRs: 5b1a (the first two steps) and 5b1b (the last three). The value design is written once in 5b1a's todo and binds both 5b1 pieces, 5b2 and 5a2.
 - C26. The ctx fn param bug (a quoted key that spells a loop local, such as `'q-i0'`, passes `i0` where it does not exist: ReferenceError) is live on main, so it is fixed now in its own PR, not left for 5b1. The 5b1 pieces keep its tests passing.
@@ -291,13 +291,13 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | the parse path pass (about 620 lines, seven regexes; gone in 5b2) | a path leaf holding the accessor, its text walked from it |
 | that pass's extra parameters for hoisted functions (gone in 5b2) | a walk of the hoisted function's nodes for the loop variables its paths read |
 | the scan of the body text for the hoisted lines in use (`walker.go`) | reference nodes |
-| `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`) | reference nodes; the collected names stored in the disk cache |
+| the scans of the finished text for type module names (gone in 5c2) | type name leaves; the names gathered at print and stored in the disk cache |
 | about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` (gone in 5a2) | node fields |
 | `formats.ScanErrorKeys` (`formats/errorkeys.go`) | each format declares its error keys; a test checks they match what it emits |
 | `withTypedHeader`, `identifierRE` (`compiler/entrymodules/entrymodules.go`): collects every word of the finished module to pick the run-types imports (`RTUtils`, `FnTypeEntry`, …) | reference nodes, as for type modules; the module renderer adds the names it writes itself |
 | `compiler/resolver/relimports.go`: five regexes swap placeholder paths (`rtmod:`, `rtrpc:`, `rtapi:`, `rtsrc:`) for real ones | imports kept as data, the path spelled when the file is written |
 
-Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `withRefs` and `tsannotate.EmittedFunction`.
+Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsSpan` and `tsannotate.EmittedFunction`.
 Parts 9 and 10 remove the type name placeholder from type modules, source conversion and API types. Code mion did not write still has to be read, with the TypeScript parser: `tsannotate.Function`, `TypedFunction`
 and `purefunctions/typedtext.go` stay, except the two text searches below.
 
@@ -341,8 +341,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 ```
 
 - **Signatures** (`(v: T_x) => W_x`, the inner function's parameters and result, the `utl.getRT<...>` lookup type):
-  `tsSignature` templates with `%T`, `%W`, `%C`, `%I`, `%O`, `%P` filled by string replace (`withRefs`,
-  `tsmark.go:230`). With nodes, a function node holds each parameter's type and its result type as fields.
+  `tsSignature` rows (`tsmark.go`) hold each type as its text plus the slot of its type name, filled from the root's
+  names (`typeRefs`). With nodes, a function node holds each parameter's type and its result type as fields.
 - **Types inside bodies** (`e0: T_x`, `as T_x`, `!`, `: T_x[number][]`): about 130 `tsAnn` calls in about 20 files
   write TypeScript-only text wrapped in `tsMark` (`tsmark.go:17`). `factory.slots` (`printclosure.go`) strips the marks
   for the JS `code` string and keeps their content for `createRTFn`. With nodes, the type is a node field the JS
@@ -351,16 +351,14 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   which parses mion's own emitted factory with the TypeScript parser and inserts `?: any`,
   `: any` and `_` prefixes. The emitters know every parameter they write, so nodes can carry this directly.
   `tsannotate.Function` and `TypedFunction` on user pure fns stay: mion did not write that code.
-- **Imports found by scanning text**: `addTypeModules` (`compiler/resolver/typemodules.go:73`) joins each entry's
-  args and searches them for `T_`, `W_`, `C_`, `D_`, `__rtcs_` prefixes (`TypeRefsIn` `tsmark.go:68` and siblings,
-  `ClassHandlerRefsIn` / `ClassDataRefsIn` in `class_serializer.go`) to decide which type modules a function
-  imports. With nodes, the render collects the type names it actually printed, so text that was built and then
-  dropped (a `tsAnn` span in untyped mode, a pruned declaration, an elided child) never adds an import. An unused
-  type-only import fails `noUnusedLocals`.
-- **Cache**: `diskcache.RTEntry` (`diskcache/format.go:97`) stores only the rendered text, so on a cache hit the scan
-  is the only record of which types a function uses. Once the scan goes, the collected names are stored beside
-  `ChildRefs` / `PureFnRefs` and `FormatVersion` (now 31) goes up once. A warm build must import exactly what a cold
-  one does.
+- **Imports come from the tree** (since 5c2): each `T_`, `W_`, `C_`, `D_`, `__rtcs_` name a typed function writes is a
+  type name leaf. `factory.slots` gathers the names of the tree it printed (`codenode.TypeNames`) and
+  `addTypeModules` (`compiler/resolver/typemodules.go`) imports those, so text that was built and then dropped (a
+  span in untyped mode, a pruned declaration, an elided child) never adds an import. An unused type-only import fails
+  `noUnusedLocals`.
+- **Cache**: `diskcache.RTEntry` (`diskcache/format.go`) stores the rendered text and, beside `ChildRefs` /
+  `PureFnRefs`, the type names it spells (`TypeNames`, since 5c2). A warm build must import exactly what a cold one
+  does.
 - **Where type text comes from**: body annotations and the `W_` / `T_` module declarations read the same wire model
   (`wire_model.go`), so they agree. Keep that: a node's type names a module (`W_x`, narrowed by position like
   `W_x[number]`) or spells a small atomic type inline.
@@ -374,16 +372,16 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   `any`, closure parameters stay untyped and `tsannotate` fills the implicit `any`s (`v?: any`, `const r0: any = {}`).
   Without `tsannotate`, those nodes must say `any` themselves, byte for byte. Separate scriptc work shrinks that gate;
   keep the two in step.
-- **Lookup types are not the plain signature.** `KeyLookupType` / `NeverWireLookupType` (`tsmark.go`) loosen a
-  dependency lookup for the mutate families (`looseLookupTags` `:332`) and for the error collectors under a scriptc
-  workaround (`errorCollectorTags` `:337`). Under `fixedTuples` an encoder's input and wires differ from
-  `T_` / `W_` / `C_` (`placeholderRefs`, `json_shared.go:68`). Each stays a typed choice made when the node is built.
+- **Lookup types are not the plain signature.** `lookupSignature` and `tsSignature.neverWire` (`tsmark.go`) loosen a
+  dependency lookup for the mutate families (`looseLookupTags`) and for the error collectors under a scriptc
+  workaround (`errorCollectorTags`). Under `fixedTuples` an encoder's input and wires differ from
+  `T_` / `W_` / `C_` (`placeholderRefs`, `json_shared.go`). Each stays a typed choice made when the node is built.
 - **scriptc workarounds** read a `Profile` capability, never the target or the emit mode
   ([typefunctions/AGENTS.md](../../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md)). Node types follow the same
   rule.
-- **Proof the new import record is complete** (part 5c2, where reference nodes replace the scan): while it is in
-  review, keep the old scanner in a test only, run it over every emitted entry and assert it finds exactly the
-  names the render collected. Delete it before merge.
+- **Proof the new import record is complete** (part 5c2): while it was built, the old scanner ran beside it over
+  every emitted entry, outside the repo. The tree check keeps it complete: no text may spell a type module name, only
+  its leaf.
 
 ### Kept for the optimising phase
 
@@ -498,6 +496,19 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5a2: typed parse checks a formatted value's type on the read, then names it,
   `if (typeof v.a !== 'string') …;const res0 = v.a;` (`applyTypedWireParsePostConstraints`); why: name it first, one read
   less per value.
+- 5c2: each cast is its own small node, two marks around a text and a name, `((v.a as T_x) as W_x)` (`tsSpan`); why: a
+  cast as a field of the read it casts is one node less per cast, and wins back the 2% more allocations a typed render
+  makes since 5c2.
+- 5c2: a cast value keeps its text beside the node of the name in it (`Accessor.Cast`); why: print it from its parts, so
+  no name is spelled twice in memory.
+- 5c2: the typed delegate and the JSON decoder name the wire twice, `let w: W_x;try{w = JSON.parse(s) as W_x;}`; why: the
+  cast is not needed on an `any` value, and the delegate's `unknown` one needs only one of the two.
+- 5c2: a loose factory casts its inner function, `return f as unknown as (v: unknown) => T_x`, right after the factory's own
+  result type says the same; why: one of the two is enough.
+- 5c2: a hoisted function repeats the narrowed type of its caller's local,
+  `function(obj0: Exclude<W_x, string | number | boolean | null>)`; why: name the narrowed type once, less text per function.
+- 5c2: a mutate family's lookup is typed `(v: any, ...rest: any[]) => T_x` though every call passes one value
+  (`lookupSignature`); why: drop the rest.
 
 ## Parts
 
@@ -573,8 +584,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
      asserted, and the Map checks ask the nodes what they read; no text check on a value is left. After 5b2. `medium`.
      done, [part-5a2](../../done/feature-generated-code-ast/part-5a2-accessor-facts.md)
    - 5c2. Type module names are reference nodes collected at render and stored in both disk caches
-     (`FormatVersion` up once); the `*RefsIn` scanners go; the signatures become nodes. After 5a2. `complex`. open:
-     `part-5c2-type-name-references.md`
+     (`FormatVersion` up once); the text scanners go; the signatures become nodes. After 5a2. `complex`. done,
+     [part-5c2](../../done/feature-generated-code-ast/part-5c2-type-name-references.md)
    - 5e. The run-types imports of a typed module come from a record; the word scan in `withTypedHeader` goes. After
      5c2, last in phase B. `medium`. open: `part-5e-typed-module-imports.md`
    - 5d. Formats declare their error keys, the generator reads them; types copied from a developer's pure

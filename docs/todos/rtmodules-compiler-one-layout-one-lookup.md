@@ -165,7 +165,7 @@ Go paths are under `ts-go-runtypes/`.
     error, `pkg/cachegen/purefunctions/deps.go:100-112`). A generated function keeps reading `.fn` at call
     time, because generated functions may form a cycle. The guarded sites (`json_prepare.go:473`,
     `parse.go:166-168,380-382`, `parse_union.go:353-361`) keep `X?.fn(v) ?? true`.
-    `KeyLookupType` (`tsmark.go:342-359`) is unchanged. Update the comments at `emitter.go:260,345-350`.
+    `lookupSignature` (`typefunctions/tsmark.go`) is unchanged. Update the comments at `emitter.go:260,345-350`.
 
 16. What moves because the body text moves:
     - `pkg/cachegen/diskcache/format.go:47`: bump `FormatVersion`. Keys do not move: a key is

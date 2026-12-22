@@ -118,7 +118,7 @@ values since 5b2 and carry no type text.
 
 - Existing, expected strings unchanged: the parse tests (`parse_*_test.go`), `TestTypedWireParse_BreaksNonRootObjectCycle`,
   `typed_wire_test.go` parse and compact rows, `json_compact_wire_type_test.go`, `union_flat_compact_test.go`,
-  `wire_compact_keyed_test.go`, `TestNeverWireLookupType_CompactDecoder`, `TestRenderTypedDepLookups_NestedContainers`
+  `wire_compact_keyed_test.go`, `TestSignatureText_EveryFamily`, `TestRenderTypedDepLookups_NestedContainers`
   (`parseClone` row), `TestRepeatedIndexSignatureSweepsOnce` (compact rows), `fixed_flip_test.go`.
 - New: an untyped parse object result and a compact restore object write `: any` from the node; the hoisted predicate
   renders its typed parameter.
