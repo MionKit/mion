@@ -26,12 +26,21 @@ func TestFunctionTypeImports_AreTheNamesUsed(t *testing.T) {
 	registered := func(source string) protocol.Response {
 		return scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
 	}
+	// Plain needs no conversion, so its encoder is a noop entry: it spells its key and no type.
+	plain := func(use string) protocol.Response {
+		return scanFilesWith(t, map[string]string{"entry.ts": "import {createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';\n" +
+			"interface Plain {a: string; b: number}\n" + use}, constants.TargetJS, func(opts *resolver.Options) { opts.EmitMode = constants.EmitTS })
+	}
 	short, _ := typeModuleNamesScan(t, false)
 	fixed, _ := typeModuleNamesScan(t, true)
 	seen := map[string]int{}
 	for name, resp := range map[string]protocol.Response{
 		"short tuples": short,
 		"fixed tuples": fixed,
+		"nothing to convert, static": plain(
+			"export const enc = createJsonEncoderFn<Plain>(undefined, {strategy: 'mutate'});\nexport const id = getRunTypeId<Plain>();\n"),
+		"nothing to convert, value": plain("const value: Plain = {a: 'a', b: 1};\n" +
+			"export const enc = createJsonEncoderFn(value, {strategy: 'mutate'});\nexport const id = getRunTypeId(value);\n"),
 		"class rebuilt, static": registered(pointNoHandler +
 			"export const dec = createJsonDecoderFn<Point>();\nexport const id = getRunTypeId<Point>();\n"),
 		"class rebuilt, value": registered(pointNoHandler +
