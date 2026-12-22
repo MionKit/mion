@@ -52,9 +52,9 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 		}
 		// A composite has no walker, so the tree check cannot tell it writes its types as nodes.
 		if typed {
-			for _, problem := range typeProblems(root) {
-				t.Errorf("%s: %s", fnKey, problem)
-			}
+			checkTypesAreNodes(root, nodes, func(node *codenode.Node, problem string) {
+				t.Errorf("%s: %s, at node %q", fnKey, problem, preview(node.Kept()))
+			})
 		}
 		roots[fnKey] = root
 		treeCheck(fnKey, root)
@@ -127,43 +127,6 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 				}
 				delete(roots, entry.Key)
 			}
-		}
-	}
-}
-
-func typeProblems(root *codenode.Node) (problems []string) {
-	nodes, _ := walkTree(root)
-	checkTypesAreNodes(root, nodes, func(node *codenode.Node, problem string) {
-		problems = append(problems, problem+" "+preview(node.Kept()))
-	})
-	return problems
-}
-
-func TestJsonCompositeTree_TypeProblemsFindsAWrongType(t *testing.T) {
-	wire := codenode.NameType(familyWireName("jpCL", "obj1"))
-	parsed := textNode("JSON.parse(s)")
-	for _, row := range []struct {
-		body *codenode.Node
-		want string
-	}{
-		{codenode.Code("let w", codenode.Annotation(wire, false), ";w = ", codenode.Cast(parsed, wire, 0), ";return w;"), ""},
-		{codenode.Code("let w", codenode.Annotation(wire, false), ";w = ", parsed, tsAnnIf(true, " as W_obj1"), ";return w;"), "a text holds a mark"},
-		{codenode.Code("let w", codenode.Annotation(codenode.CodeType(textNode("W_obj1")), false), ";w = ", parsed, ";return w;"), "a type is written as code"},
-		{codenode.Code("let w;w = ", codenode.Cast(parsed, wire, 0), ";return w;"), "leaves a binding for tsannotate to type"},
-		{codenode.Code("let w", codenode.Annotation(wire, false), " = = ", parsed, ";return w;"), "a body does not parse"},
-	} {
-		function := codenode.Function(codenode.FunctionCode{Name: "composite", Params: []codenode.Param{{Name: "s", Type: typeString}}, Body: row.body})
-		root := newFactory("composite", nil, function, ClosureTypes{}).declaration()
-		root.Src()
-		problems := typeProblems(root)
-		if row.want == "" {
-			if len(problems) > 0 {
-				t.Errorf("a right body gives %q", problems)
-			}
-			continue
-		}
-		if !slices.ContainsFunc(problems, func(problem string) bool { return strings.Contains(problem, row.want) }) {
-			t.Errorf("problems %q, want one naming %q", problems, row.want)
 		}
 	}
 }

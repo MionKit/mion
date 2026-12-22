@@ -57,8 +57,8 @@ through the shared builders.
 - `classSerializerReg` is built typed by the package tests already (its lifetime row); it still gets its own test.
 - `ClassDataRef` loses its one caller, the `h/` module, and goes.
 - The composite test runs all the checks a listed family gets, not the mark check alone.
-- The `h/` module reports every name it writes, `T_`, `W_` and `D_` included. The renderer reads the run-types ones only,
-  so its imports stay the resolver's; a test compares the two.
+- The `h/` module reports every name it writes, `T_`, `W_` and `D_` included, and the resolver takes the module's type
+  imports from that list. A test compares the names in the module's text with its imports.
 - No body-level `any` or `_` is left to the parser in any of these bodies (measured over the comparison corpus).
 
 ### Inventory (main at 0fdfb7c, by gopls references)
@@ -111,8 +111,7 @@ O1, C2 / C16 (shared helpers and wrappers), C23 (body-level `any`s per 7x). Outp
   gives `: T` and the names it wrote, which feed the module's `NameList`; count the call in `TestPrintSites`.
 
 None other found. Checked: the composite tree is covered by the tree check through its own table (part 3g); the
-`h/` module's import record is the resolver's, unchanged (re-check: 5c2 records the names the module prints, and the
-type printer reports the same names).
+`h/` module's imports come from the names the type printer reports, and stay what the resolver wrote by hand.
 
 ## Design
 
