@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -14,6 +15,8 @@ created: 2026-12-20
 shared helpers (one in the index key helpers), the loose accumulator `any` and `_` on unread names.
 No new abstraction. The umbrella's 7d (JSON clone) is split
 in two by size, as phase A split it (3c1, 3c2): prepare here, restore with the typed-wire builders in 7d2.
+
+Final size: `complex`, as planned: one area, helpers only, no new construct.
 
 ## Status
 
@@ -41,8 +44,7 @@ Part 6's typed node surface, type model, typed signatures and "types on nodes" l
 per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `setTypeLocal`,
 `typedTargetAnn`, `indexKey`, changed in place, so this family already calls them and the array element's stored local
 type is typed: no stored local type is left to move. `castSlice` still takes its type as text and writes marks, for this
-family's three calls. 5a2 gave
-accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
+family's three calls. 5a2 gave accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
 
 ### Inventory (main at 0fdfb7c, counted with gopls references)
 
@@ -82,13 +84,14 @@ closure parameter nothing reads: `for (const e0 of v)`, `function(e0: T_x)`.
 - **`{[k: string]: W_x}`** is an object type whose one member is named `[k: string]`: `codenode.ObjectType`.
 - **Mark grouping.** The short tuple and rest slice casts write three spans (`(`, ` as T)`, `)`); one cast construct
   with TypeScript-only parentheses prints two. Same text after the split; allowed by part 6 while `factory.slots` is the only
-  reader of marked text (stage 1 re-checks).
+  reader of marked text, which it is.
 - **Shared helpers with later callers** (compact encode, typed restore walk): each returns a node or a value, so no
   wrapper is needed (C2 / C16).
 - **The loose accumulator.** Under the loose gate the accumulator has no annotation today and the parser adds
-  `: any`. Solution: `buildSafeIndexSignatureObject` writes `any` itself where `looseIndexSig` empties the
-  annotation, as unknown keys' `buildIndexObject` does; an object copy with no type (a nil `rt`) takes it from
-  `copyType`. Re-check that every loose path that leaves `_r` bare is covered.
+  `: any`. Solution: `indexedCopyStart`, shared with unknown keys' `buildIndexObject`, writes `any` itself where
+  `looseIndexSig` empties the annotation; an object copy with no type (a nil `rt`) takes it from `copyType`, now called
+  by the copy itself. The open copy of a merged union and an index signature with an unnamed value write theirs too. The
+  tree check proves no path leaves `_r` bare.
 - **Typed choices stay where they are**: the keyed-write-order dynamic accumulator (7a's typed `buildSafeObjectCloneCode`),
   the cast-typeof-operand capability (`CastsTypeofOperand`), the fixed-tuples null slots. They pick typed values.
 
@@ -103,7 +106,7 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 - `rawKeyCopy` builds its casts as constructs; `wireType` and `asWireCode` take the place of the wire type ref.
 - `castSlice`, `wireRef` and `encodedCast` are gone.
 - A copy with no type of its own writes its `any`, in `buildSafeObjectCloneCode` itself, so compact's copies do too. Unread
-  names write their `_`.
+  names write their `_`: a Set or Map loop variable, and a `.map` item (`itemFunction`, shared with unknown keys).
 - `prepareForJsonClone` is on the "types on nodes" list.
 
 ### Stages
@@ -113,7 +116,8 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 3. **Literal, array, tuple, rest, index signature builders.** Constructs; `castSlice` goes.
 4. **Union layout and merged member builders.** Constructs; `encodedCast` and `wireRef` go.
 5. **The `any` and `_` left; list the row.**
-6. **Proof.** Seen failing once with a span put back; the comparison tool full run after the final rebase.
+6. **Proof.** 26 planted mistakes, each seen failing (tried once in overlays, listed in the PR); the comparison tool full
+   run after the final rebase.
 
 ## Tests
 
@@ -126,7 +130,8 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 - Three tests read the text before the parser adds its `any`, so they expect the written one now:
   `TestProfile_FixedWorkaroundLeavesTheEmit`, `TestTypedWire_LooseIndexSigBuildsUntypedTarget` and the object copy test in
   `typed_helpers_test.go`.
-- The "types on nodes" check covers `pjs`; seen failing once.
+- The "types on nodes" check covers `pjs`; seen failing. The lifetime rows pin the family's own `any`, and a Set whose
+  item nothing reads.
 - Go and JS suites as usual; the comparison tool, full run after the final rebase, `SAME` in every emit mode and
   target, warm equal to cold; the scriptc suites (full run and `--fixed-tuples`) with no skip count or pin raised
   (fixed tuples is where the tuple and rest casts show).
