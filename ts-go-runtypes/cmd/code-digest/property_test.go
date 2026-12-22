@@ -93,7 +93,8 @@ func insertNoise(rng *rand.Rand, text string, starts []int) string {
 		default:
 			picked[offset] = "/* noise\n */ "
 			if !atLineStart(text, offset) {
-				picked[offset] = "/* noise */ "
+				// Without the leading space, `a/b` would become a line comment.
+				picked[offset] = " /* noise */ "
 			}
 		}
 	}
@@ -135,6 +136,16 @@ func TestDigest_EveryRepoFileDigests(t *testing.T) {
 	}
 	if len(fellBack) > 0 {
 		t.Fatalf("%d repo files fall back to raw hashing (fix the file, or teach code-digest its syntax):\n%s", len(fellBack), strings.Join(fellBack, "\n"))
+	}
+}
+
+func TestInsertNoise_AfterADivision(t *testing.T) {
+	for file, text := range map[string]string{"a.go": "package a\n\nvar x = b/c + d\n", "a.ts": "const x = b/c + d;\n"} {
+		before, _ := digest(file, text)
+		noisy := insertNoise(rand.New(rand.NewSource(1)), text, []int{strings.Index(text, "c + d")})
+		if after, ok := digest(file, noisy); !ok || after != before || noisy == text {
+			t.Errorf("%s: the noise is not a comment alone:\n%s", file, noisy)
+		}
 	}
 }
 
