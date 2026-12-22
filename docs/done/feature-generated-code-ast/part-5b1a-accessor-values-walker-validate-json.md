@@ -151,7 +151,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   the child setter; index signatures (`v[k0]`), Map and Set entries (`e0`), tuple slots through the tuple model's
   index (a fixed position or, after a rest, `(v.length - n)`), the accessor copy for class getters
   (`v = {...v, id: v.id}`), the inherited-name read (`requiredAnyRead`), presence tests, and the leaf probe context
-  (stage 3 sets it through the setter).
+  (stage 4 sets it through the setter).
 - **Compact families** (`json_compact.go`, `json_compact_restore.go`): wire slots by member name or position, the
   compact entry loop; the encode calls the clone primitive (`safeChildCode`, converted in 5b1b).
 - **Format transform** (`formattransform.go`): properties, array elements (`indexedElement`), tuple slots, the
@@ -162,13 +162,13 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 - **JSON shared loops** (`json_shared.go`): the array element loop (`i0`, `v[i0]`).
 - **Class serializer wrappers** (`class_serializer.go`): the instance local (`ci0`) and member copies.
 - **Accessor helpers** (`accessors.go`): the presence tests by name, the `in` test, the inherited-name read, the
-  accessor copy, the own-enumerability guard. Stage 5 gives value forms to the member builder and the two presence
+  accessor copy, the own-enumerability guard. Stage 6 gives value forms to the member builder and the two presence
   tests validate reaches.
 - **Formats** (`typefunctions/formats`): the format interface (`EmitValidateCheck`, `EmitValidationErrorsCheck`,
   `EmitFormatTransform`; since 5c1 they return nodes) takes the accessor as a string, as do the format context's
   unique items hooks (`TypedUniqueItemsCheck`, `UniqueItemsHelperArg`), served by the unique key builder
   (`unique_key.go`), whose arrow parameters (`uk0`, `uv0`) are its own locals. Callers: validate and validation
-  errors (converted in stages 5 and 6: they pass the value's print until the formats stage), parse (5b1b),
+  errors (converted in stages 6 and 7: they pass the value's print until the formats stage), parse (5b1b),
   format transform (here), the resolver's mock site check (`compiler/resolver/mock_site_checks.go`, passes `"v"`),
   the format error key scan's scratch context (unless 5d removed it), and about 75 calls in about a dozen test files.
   Format locals (`ccMode0`, `reFmt0`) are not accessors.
@@ -182,7 +182,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   `identifiersIn` moves beside the parse path pass in 5b1b and 5b2 deletes it; the param type prefix rule
   (`ctxFnLocalParamType`) stays through both 5b1 pieces, 5b2 gives param types from local kinds. The setter that
   writes raw values for validate helpers running inside other, unconverted families (Blocker 1) is a named exception
-  to C2. Formats and the unique key take values here (stage 12; it moves whole to 5b1b if the plan review sizes it
+  to C2. Formats and the unique key take values here (stage 13; it moves whole to 5b1b if the plan review sizes it
   too big for this PR).
 - C26: the quoted-key parameter bug is fixed on main by its own PR; this part waits for it to merge (C31) and every
   5b1 piece keeps its tests green.
@@ -225,7 +225,7 @@ from its base and index when asked, left to right, no repeats.
   allocated, scanned at hoist time as today, C26 fix included), so a raw value gives exactly today's params.
 - **Where the type lives.** The value is a node kind in the node package, beside 5c1's declaration and reference,
   built the way 5c1 built those (its facts on the value, not on every node). The formats package can then take
-  values (stage 12).
+  values (stage 13).
 - **How later parts read it.** 5b2: path = walk from the value to its root (argument `$`, member `.name`, fixed index
   `[n]`, index by a local = a dynamic piece, unwrap `[1]`, a local follows its binding, anything else unknown =
   `undefined`); a ctx fn declaration keeps its params as values, so 5b2 adds params by walking the body. 5a2: plain
@@ -263,19 +263,19 @@ sizes the formats stage too big for this PR, it moves whole to 5b1b (C31).
 
 1. **Unconverted code reads and writes the accessor as text.** Solution: the context holds the value plus a text
    mirror (its print), and one setter writes both. Every write goes through it: the pooled context constructor, the
-   accessor overrides (the eight swaps and `looseFrame`) and the leaf probe literal, all converted in stage 3, passing
+   accessor overrides (the eight swaps and `looseFrame`) and the leaf probe literal, all converted in stage 4, passing
    raw values where the family is unconverted. The nine edits in parse union, parse union group, typed wire and JSON
    keyed prepare files are required, not ahead of time: validate helpers run inside those windows (`containsLoop`,
    the union keys assertion, the leaf probe calls the validate emitter) and must read the right value (a named
    exception to C2, C31). Unconverted reads keep reading the mirror unchanged. Re-check: find every write of the
-   context's accessor field; after stage 3 only the setter writes it.
+   context's accessor field; after stage 4 only the setter writes it.
 2. **Shared helpers validate reaches first** (wherever they live): the member and index builders (today
    `propertyAccessor` and the inline `[`…`]` glue), the presence and absence tests, the dependency call builder and
    its path tracked form (`emitDepCall`, `emitPathTrackedDepCall`, `depValExpr`), `formatValExpr` (a view),
    `containsLoop`'s loop shape, the strict key count (in the unknown keys shared file), the validate union keys
-   assertion. Solution: value forms in stage 5; the string forms stay as one-line wrappers that wrap their input in a
+   assertion. Solution: value forms in stage 6; the string forms stay as one-line wrappers that wrap their input in a
    raw value (C2), deleted by the stage or piece that removes the last caller.
-3. **Converted code calling a helper that still takes text** (validate's format checks until stage 12; the clone
+3. **Converted code calling a helper that still takes text** (validate's format checks until stage 13; the clone
    primitive and the throw builders until 5b1b). Solution: the helper gets the value's print and its text goes in as
    text. No node lists what that text spells: nothing reads it before 5b1b converts those helpers.
 4. **The lifetime rule.** Values are nodes, yet frames, pooled contexts and the walker hold the current one while the
@@ -312,10 +312,10 @@ sizes the formats stage too big for this PR, it moves whole to 5b1b (C31).
 10. **Throw builders are 5b1b's.** The flat union decode throws (9 sites, one with the `#before:` marker) keep
     calling the string builders; 5b1b gives the builders value forms and converts these
     sites. The unwrap values themselves are built here (the decode writes them).
-11. **The clone primitive is 5b1b's.** The compact encode calls `safeChildCode` with a string; it passes the value's
-    print until 5b1b converts the primitive and this call site.
+11. **The clone functions are 5b1b's.** The compact families call them at 14 places with a string; they pass the
+    value's print until 5b1b converts the functions and these calls.
 12. **The tuple index is shared** (format transform, keyed prepare and restore here; parse and clone restore in
-    5b1b). Solution: the index helper's "from the end" form (`(v.length - n)`, reads the base) is built in stage 7,
+    5b1b). Solution: the index helper's "from the end" form (`(v.length - n)`, reads the base) is built in stage 8,
     the first stage reaching it; the string form stays for parse and clone until 5b1b.
 13. **Formats spell the accessor about 260 times.** Solution: each format method takes the value and lists it as a
     child wherever it writes it today (with 5c1's node builder, a text piece split around a value child). The two
@@ -434,7 +434,7 @@ the hoist entry points.
 - Lifetime (Go): the existing family rows, walker kept alive, still pass (no value reachable after `Compile`).
 - Tree check: a value under two parents passes; a node spelling a local value's name in its own text fails the
   spelling check (seen failing on purpose, on a deliberately text-spelled local).
-- Spelling check rows for every family converted here and for formats under validate.
+- Spelling check rows for every family converted here, except the three 5b1b adds, and for formats under validate.
 - Twin check: runs over the full Go suite and stays (test-only) until 5b1b.
 - Every Go test passes (`go -C ts-go-runtypes test ./pkg/... ./cmd/...`); the JS suites pass on a bootstrapped host
   (`pnpm test`).
@@ -454,7 +454,7 @@ None new: output is byte-identical; the comparison tool and the twin check are t
 ## Out of scope
 
 - JSON clone prepare and restore, unknown keys, `CtxFnParams` and its callers, the clone primitive, the index
-  signature read and tuple item cast helpers: 5b1b.
+  signature read helpers: 5b1b.
 - Parse and parse unions, the throw builders (the flat union throw sites included), the dependency call path wrapper,
   the read-before-unwrap value: 5b1b.
 - Typed wire walks; deleting the raw kind, the text mirror, `isAllocatedLocal`, the twin check: 5b1b.
@@ -470,15 +470,15 @@ None new: output is byte-identical; the comparison tool and the twin check are t
 
 - Until 5b1b, the clone, unknown keys, parse and typed wire families hand the walker raw values: their params still
   come from the text scan (C26-fixed), and their spellings are not leaves.
-- The flat union throws and the compact encode's clone call still get text until 5b1b, so the spelling check starts
+- The flat union throws and the compact families' calls into the clone families still get text until 5b1b, so the spelling check starts
   there for `restoreFromJsonMutate`, `compactForJson` and `compactFromJson`.
 - Parse's format calls pass raw values until 5b1b.
 - Param types in typed output still come from the local's name prefix (5b2).
 
 ## Done when
 
-- Accessors on frames, the walker and the emit context are values; only the setter writes the context's accessor;
-  `CurrentVλl` is gone.
+- Accessors on frames, the walker and the emit context are values; every write of the context's accessor sets text
+  and value together (`atText`, `atAccessor`); `CurrentVλl` is gone.
 - Context function params and call arguments are values from the accessor.
 - The four validate families and the JSON keyed, compact, format transform, flat union, JSON shared loop and class
   serializer families build and spell accessors only through values. Spelling check rows pass for validate,
@@ -498,13 +498,17 @@ Shipped as designed, except:
 
 - **Commits.** Stages 6 to 12 landed as one conversion commit: the families share helpers whose parameters change type,
   so none of them builds alone.
-- **`Accessor` is 96 bytes, `Node` stays 48.** The fact a glued node with its own print needs moved to the node's rare
+- **No single setter.** The context's accessor is assigned where it changes, always through `atText` or `atAccessor`, so
+  its text and its value cannot part.
+- **The tuple item cast** takes and returns a value already: the typed validate families reach `castTS`.
+- **`Accessor` is 88 bytes (a 96 byte allocation), `Node` stays 48.** The fact a glued node with its own print needs moved to the node's rare
   facts, and the walker builds an argument value the first time it is asked for.
 - **A guard is a node.** The class and wire guards the main families share return nodes, so a guard lists the value it
   tests; two guards are equal when they are built from the same pieces.
 - **`accessorOf(text)`** gives a text family the context's own value when the text spells it, else a raw value. It goes
   with the raw kind (5b1b).
 - **The unwrap throws of the flat unions** still get text, as planned.
+- **A view keeps no wrapper text.** `StepView` does not say if it is a `!`, a cast or parentheses; 5a2 adds that.
 
 Found on the way, fixed here in their own commits:
 
@@ -515,8 +519,8 @@ Found on the way, fixed here in their own commits:
 
 Proof:
 
-- **Tree checks over the Go suite:** every accessor prints what its steps say, every hoisted function takes the parameters
-  a scan of its text finds, and no text of the eight checked families spells a local. Each check was seen failing.
+- **Tree checks over the Go suite:** every accessor prints what its steps say, every hoisted function
+  that takes its parameters from an accessor takes the ones a scan of its text finds, and no text of the eight checked families spells a local. Each check was seen failing.
 - **Values are freed:** taking out any one of the four clearing steps (popped frame, pooled context, arguments, current
   value) leaves over 160 trees reachable in the lifetime test.
 - **Formats:** every registered format, over every sample, lists the value and the path it was given.

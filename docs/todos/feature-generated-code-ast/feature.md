@@ -200,7 +200,7 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
     call arguments to hoisted functions by string surgery (`addParam` `:187`, `addCallArg` `:208`), driven from
     `Walker.resolveParsePaths` (`walker.go:540`).
   - The liveness scan keeps only the hoisted declarations whose names appear in the body text.
-  - Free variables of a hoisted context function are read from the accessor text (`identifiersIn`, `walker.go:1145`).
+  - Free variables of a hoisted context function are read from the accessor text (`identifiersIn`).
   - About 22 checks on a child's text: `strings.HasSuffix(code, ";")`, `strings.Contains(code, elVar)`, guard
     stripping in `union_flat.go:364`, noop detection in each emitter's `Finalize` (`"return true"` and friends).
   - `json_prepare_clone.go:947` reads `TsText(v)` to decide on a `!`.
