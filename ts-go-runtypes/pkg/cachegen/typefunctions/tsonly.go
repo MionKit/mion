@@ -17,7 +17,7 @@ var (
 	typePureFnId      = codenode.NameType(codenode.PureFnId)
 	typeObjectOrNull  = codenode.UnionType(codenode.WordType("object"), typeNull)
 	typeUnknownRecord = codenode.GenericType("Record", typeString, typeUnknown)
-	// typeObjectPair is a union's `[-1, value]` for an object member.
+	// A union's `[-1, value]` for an object member.
 	typeObjectPair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: typeUnknown})
 	typeNumberKey  = codenode.WordType("`${number}`")
 )
