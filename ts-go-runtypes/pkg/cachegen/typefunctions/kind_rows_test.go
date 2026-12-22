@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -37,7 +38,7 @@ func TestIsInlinableLeafValidateKind_EveryKindHasARow(t *testing.T) {
 func TestBaseKindGuard_EveryKindHasARow(t *testing.T) {
 	guarded := map[reflection.ReflectionKind]string{
 		reflection.KindString:        "typeof v === 'string'",
-		reflection.KindNumber:        numberBaseCheck("", "v"),
+		reflection.KindNumber:        numberBaseCheck("", codenode.Argument("v")).Src(),
 		reflection.KindBigInt:        "typeof v === 'bigint'",
 		reflection.KindClass:         "v instanceof Date && !isNaN(v.getTime())",
 		reflection.KindArray:         "Array.isArray(v)",
@@ -46,7 +47,7 @@ func TestBaseKindGuard_EveryKindHasARow(t *testing.T) {
 		reflection.KindObject:        "typeof v === 'object' && v !== null",
 	}
 	for _, kind := range everyKind() {
-		if got := baseKindGuard(&reflection.RunType{Kind: kind}, "v", ""); got != guarded[kind] {
+		if got := baseKindGuard(&reflection.RunType{Kind: kind}, codenode.Argument("v"), "").Src(); got != guarded[kind] {
 			t.Errorf("kind %d: guard = %q, want %q", kind, got, guarded[kind])
 		}
 	}

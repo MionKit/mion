@@ -137,12 +137,7 @@ func callCheckUnknownPropertiesForHas(rt *reflection.RunType, ctx *EmitContext, 
 	if returnKeys {
 		fnID, end = purefnids.GetUnknownKeysFromArray, ", "+strconv.Itoa(ctx.MaxUnknownKeys())+")"
 	}
-	var call codenode.Builder
-	call.Node(ctx.UsePureFn(fnID))
-	call.Text("(", ctx.Vλl, ", ")
-	call.Node(keysCtx.keys)
-	call.Text(end)
-	return call.Done()
+	return codenode.Code(ctx.UsePureFn(fnID), "(", ctx.Accessor(), ", ", keysCtx.keys, end)
 }
 
 // countFastPathN returns N and whether `countEnumKeys(v) === N` is sound; it registers nothing in the closure prologue.
@@ -188,33 +183,28 @@ func countFastPathN(rt *reflection.RunType, ctx *EmitContext) (int, bool) {
 
 // emitCountKeys emits `cntEK(v) === N && <plain object>`; false sends the caller to the key names.
 // countEnumKeys picks its counter per engine, both pinned to match (packages/run-types/src/runtypes/pure-fns-utils.ts).
-func emitCountKeys(ctx *EmitContext, v string, n int) *codenode.Node {
-	return codenode.Wrap("", ctx.UsePureFn(purefnids.CountEnumKeys), "("+v+") === "+strconv.Itoa(n)+" && "+emitPlainObject(v))
+func emitCountKeys(ctx *EmitContext, v *codenode.Accessor, n int) *codenode.Node {
+	return codenode.Code(ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ") === ", strconv.Itoa(n), " && ", emitPlainObject(v))
 }
 
 // emitStrictKeyCount lets a plain object answer from the count alone, as key names cost far more. A class prop can hide
 // from the count, so anything else reads the names in `scan`.
-func emitStrictKeyCount(ctx *EmitContext, v string, keyCount int, scan *codenode.Node) *codenode.Node {
-	var count codenode.Builder
-	count.Text("(", emitPlainObject(v), " ? ")
-	count.Node(ctx.UsePureFn(purefnids.CountEnumKeys))
-	count.Text("(", v, ") === ", strconv.Itoa(keyCount), " : ")
-	count.Node(scan)
-	count.Text(")")
-	return count.Done()
+func emitStrictKeyCount(ctx *EmitContext, v *codenode.Accessor, keyCount int, scan *codenode.Node) *codenode.Node {
+	return codenode.Code("(", emitPlainObject(v), " ? ", ctx.UsePureFn(purefnids.CountEnumKeys), "(", v, ") === ",
+		strconv.Itoa(keyCount), " : ", scan, ")")
 }
 
 // emitPlainObject makes a key count exact: a class prop can hide from it on the prototype.
 // `Object.getPrototypeOf` halves strict validate; every class answers its own, so only a hand-built plain prototype passes.
-func emitPlainObject(v string) string {
-	return v + ".constructor === Object"
+func emitPlainObject(v *codenode.Accessor) *codenode.Node {
+	return codenode.Wrap("", v.Node(), ".constructor === Object")
 }
 
 // unknownKeysObjectGuard is the precondition of every OBJECT-node unknown-keys emit: elsewhere a key scan throws
 // (`v.address` on null) or invents keys (`for in` over a string or array). Guarded out, the node does nothing: the
 // shape is validationErrors' job.
-func unknownKeysObjectGuard(v string) string {
-	return "typeof " + v + " === 'object' && " + v + " !== null && !Array.isArray(" + v + ")"
+func unknownKeysObjectGuard(v *codenode.Accessor) *codenode.Node {
+	return codenode.Code("typeof ", v, " === 'object' && ", v, " !== null && !Array.isArray(", v, ")")
 }
 
 // siblingNamedKeysConst is keyed by the index sig's own id: parent data must never live on a shared canonical node.
@@ -291,7 +281,7 @@ func collectSiblingNamedKeys(rt *reflection.RunType, ctx *EmitContext) []string 
 }
 
 // siblingNamedSkipCode is nil when the parent published no set.
-func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) *codenode.Node {
+func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Node {
 	if idxSig == nil {
 		return nil
 	}
@@ -299,7 +289,7 @@ func siblingNamedSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop str
 	if siblings == nil {
 		return nil
 	}
-	return codenode.Wrap("if (", siblings, ".has("+prop+")) continue;")
+	return codenode.Code("if (", siblings, ".has(", key, ")) continue;")
 }
 
 // siblingPatternsConst / siblingPatternRegexConst are keyed by the index sig's id, as siblingNamedKeysConst is.
@@ -339,7 +329,7 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 }
 
 // siblingPatternSkipCode is siblingNamedSkipCode for pattern-matched keys.
-func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop string) *codenode.Node {
+func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Node {
 	if idxSig == nil {
 		return nil
 	}
@@ -347,7 +337,7 @@ func siblingPatternSkipCode(idxSig *reflection.RunType, ctx *EmitContext, prop s
 	if predicate == nil {
 		return nil
 	}
-	return codenode.Wrap("if (", predicate, "("+prop+")) continue;")
+	return codenode.Code("if (", predicate, "(", key, ")) continue;")
 }
 
 // unknownKeysSupports gates removeUnknownKeys, the same set as pj / validationErrors; atomic kinds emit an empty

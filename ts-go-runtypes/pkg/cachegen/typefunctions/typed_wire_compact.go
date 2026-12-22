@@ -22,7 +22,7 @@ func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v s
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	if !typedCompactSlotsTypeable(slots) {
 		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
-			return emitObjectCompactFromJson(rt, ctx, tmp)
+			return emitObjectCompactFromJson(rt, ctx, codenode.Raw(tmp))
 		})
 	}
 	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, safeChildRead(ctx))

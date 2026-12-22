@@ -49,9 +49,9 @@ func (ParseEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool {
 
 func (ParseEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	if ctx.TypedInput() {
-		return ctx.emitDepCall(childID, ctx.Vλl, "")
+		return ctx.emitDepCall(childID, ctx.Accessor())
 	}
-	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
+	return ctx.emitDepAssign(childID)
 }
 
 func (ParseEmitter) EmitCircularGuard(findCycle, skeleton *codenode.Node) *codenode.Node {
@@ -93,7 +93,7 @@ func parseFormatCheck(rt *reflection.RunType, ctx *EmitContext, targetExpr strin
 			ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
 		}
 	}
-	return ctx.formatValidateCheck(rt, emitter, targetExpr)
+	return ctx.formatValidateCheck(rt, emitter, codenode.Raw(targetExpr))
 }
 
 func emitContainsContradictions(rt *reflection.RunType, ctx *EmitContext) {
@@ -154,7 +154,7 @@ func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, item
 	if !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx) {
 		return nil, false, false
 	}
-	if inlined := tryInlineLeafValidateCheck(resolved, ctx, itemExpr); inlined != nil {
+	if inlined := tryInlineLeafValidateCheck(resolved, ctx, codenode.Raw(itemExpr)); inlined != nil {
 		return inlined, false, true
 	}
 	lookup := ctx.registerRTLookup(ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID)
@@ -171,15 +171,15 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 		}
 		return "if (" + cond + ") " + throwInvalidAt(loop.expected, ctx.Vλl)
 	}
-	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.itemExpr)
+	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.item.Text())
 	if noop {
-		return textStatements(boundsFail(loop.countExpr))
+		return textStatements(boundsFail(loop.count.Src()))
 	}
 	if !supported {
 		return textStatements(boundsFail("0"))
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return around("let "+nVar+" = 0;"+loop.head+"{if (", matchExpr, ") "+nVar+"++;}"+boundsFail(nVar), CodeS)
+	return statements("let "+nVar+" = 0;", loop.head, "{if (", matchExpr, ") "+nVar+"++;}"+boundsFail(nVar))
 }
 
 func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) RTCode {
@@ -290,7 +290,7 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 		return RTCode{Type: CodeS}
 
 	case reflection.KindObject:
-		return around("if (!", objectGuard(v, nil), ") "+throwInvalidAt("object", v), CodeS)
+		return around("if (!", objectGuard(codenode.Raw(v), nil), ") "+throwInvalidAt("object", v), CodeS)
 
 	case reflection.KindIntersection:
 		// Intersections are resolved at the checker layer; defensive noop matches restore/validate.
@@ -365,7 +365,7 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 		return structural
 	}
 	if scriptcReg && !registration.HasSerialize {
-		return scriptcClassRestoreCode(rt, ctx, registration, v, structural)
+		return scriptcClassRestoreCode(rt, ctx, registration, codenode.Raw(v), structural)
 	}
 	validateOp := "validate"
 	if ctx.ChecksUnknownKeys() {
@@ -380,7 +380,7 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 	}
 	if scriptcReg {
 		// The handler owns the wire: the structural decode is dropped.
-		body.code(scriptcClassRebuildCode(rt, registration, v, RTCode{}))
+		body.code(scriptcClassRebuildCode(rt, registration, codenode.Raw(v), RTCode{}))
 		body.text(";if (")
 		throwUnlessValid()
 		return body.done(CodeS)
@@ -391,7 +391,7 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 	body.structuralUnlessSerialize(slot, structural)
 	body.ifNode(slot)
 	body.text("{")
-	body.classRebuild(rt, ctx, slot, v)
+	body.classRebuild(rt, ctx, slot, codenode.Raw(v))
 	body.text(";if (")
 	body.node(slot)
 	body.text(".serialize && ")
@@ -518,11 +518,11 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 	}
 	var body, reqPrologue, optWrites codeBuilder
 
-	guard := unknownKeysObjectGuard(v)
+	guard := unknownKeysObjectGuard(codenode.Raw(v))
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasRealIndexSig, hasArrayProofRequiredProp) {
-		guard += " && Object.prototype.toString.call(" + v + ") === '[object Object]'"
+		guard = codenode.Wrap("", guard, " && Object.prototype.toString.call("+v+") === '[object Object]'")
 	}
-	body.text("if (!(", guard, ")) ", throwInvalidAt("object", v))
+	body.add("if (!(", guard, ")) ", throwInvalidAt("object", v))
 
 	singlePass := !mutate && canTypeRestoreObject(rt, ctx)
 	if !singlePass {
@@ -555,7 +555,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			if mutate && childRT.IsEmpty() {
 				continue
 			}
-			optDst.text("if (", namedPropertyPresenceTest(slot.name, v, accessor), ") {")
+			optDst.add("if (", namedPropertyPresenceTest(slot.name, codenode.Raw(v), codenode.Raw(accessor)), ") {")
 			value := accessor
 			if !childRT.IsEmpty() {
 				optDst.letChild(elVar, accessor, childRT)
@@ -565,14 +565,14 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			continue
 		}
 		if childRT.IsEmpty() {
-			read := requiredAnyRead(slot.name, v, accessor)
+			read := requiredAnyRead(slot.name, codenode.Raw(v), codenode.Raw(accessor))
 			switch {
 			case singlePass:
-				reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, textExpr(read), ctx), "", CodeE))
+				reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, expr(read), ctx), "", CodeE))
 			case mutate:
-				body.text("if (!(", namedPropertyInTest(slot.name, v), ")) ", dst, " = undefined;")
+				body.add("if (!(", namedPropertyInTest(slot.name, codenode.Raw(v)), ")) ", dst, " = undefined;")
 			default:
-				body.text(dst, " = ", read, ";")
+				body.add(dst, " = ", read, ";")
 			}
 			continue
 		}
@@ -616,7 +616,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 
 	for _, sig := range signatures {
 		synthetic := isSyntheticPatternPropSig(sig)
-		keyGuard := indexSignatureKeyGuard(sig, ctx, keyVar)
+		keyGuard := indexSignatureKeyGuard(sig, ctx, codenode.Raw(keyVar))
 		elVar, childRT, ok := compileParseChild(ctx, sig.Child, "el")
 		if !ok {
 			return RTCode{}, false
@@ -652,7 +652,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		body.text(" continue;}")
 	}
 
-	body.text("for (const ", keyVar, " in ", v, ") {", unsafeKeyThrow(keyVar), skipCode)
+	body.add("for (const "+keyVar+" in "+v+") {", unsafeKeyThrow(codenode.Raw(keyVar)), skipCode)
 
 	switch {
 	case len(realUnpatterned) > 0:
@@ -748,11 +748,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	var restVar string
 	if reshaped {
 		body.text("if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v))
-		refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
-		if restIndex >= 0 {
-			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
-		}
-		body.throwTupleWireError(refused, ctx)
+		body.throwTupleWireError(tuple.FixedLengthFails(codenode.Raw(v)), ctx)
 		if restIndex >= 0 {
 			restVar = ctx.NextLocalVar("rest")
 			body.text("const " + restVar + " = " + v + "[" + strconv.Itoa(restIndex) + "];")
@@ -771,8 +767,8 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 				lengthCheck = v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 			}
 			body.text("if (" + lengthCheck + ") " + throwInvalidAt("tuple", v))
-		} else if lengthFails := tuple.LengthFails(v); lengthFails != "" {
-			body.text("if (" + lengthFails + ") " + throwInvalidAt("tuple", v))
+		} else if lengthFails := tuple.LengthFails(codenode.Raw(v)); lengthFails != nil {
+			body.add("if (", lengthFails, ") "+throwInvalidAt("tuple", v))
 		}
 		if !mutate {
 			body.text("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);")
@@ -799,7 +795,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 
 func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool, compileChild parseChildCompiler) (RTCode, bool) {
 	member := slot.Member
-	idxLit := tuple.Index(member, v)
+	idxLit := tuple.Index(member, codenode.Raw(v)).Src()
 	if member.Child == nil {
 		if mutate {
 			return RTCode{Type: CodeS}, true
@@ -828,7 +824,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		if mutate && childRT.IsEmpty() {
 			return RTCode{Type: CodeS}, true
 		}
-		start, end, src, dst, dstIdx := idxLit, tuple.RestEnd(v), v, rVar, iVar
+		start, end, src, dst, dstIdx := idxLit, tuple.RestEnd(codenode.Raw(v)).Src(), v, rVar, iVar
 		if reshaped {
 			if mutate {
 				start, end, src, dst, dstIdx = "0", restVar+".length", restVar, restVar, iVar

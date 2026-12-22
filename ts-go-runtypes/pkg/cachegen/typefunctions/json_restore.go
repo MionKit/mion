@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strconv"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -44,7 +42,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	if rt == nil {
 		return RTCode{Type: CodeS}
 	}
-	v := ctx.Vλl
+	v := ctx.Accessor()
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown,
@@ -60,7 +58,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindUndefined, reflection.KindVoid:
 		// JSON has no undefined, so the parsed input may be null or missing; force-rebind (ref: nodes/atomic/undefined.ts).
-		return RTCode{Node: textNode(undefinedAssign(v, ctx)), Type: CodeE}
+		return undefinedAssign(v, ctx)
 
 	case reflection.KindBigInt:
 		return bigintRestoreCode(v, ctx)
@@ -76,13 +74,13 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindClass:
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-			return RTCode{Node: textNode(v + " = typeof " + v + " === 'string' ? " + info.Builtin + ".from(" + v + ") : " + v), Type: CodeE}
+			return restoreFromString(v, info.Builtin+".from(")
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return RTCode{Node: textNode(v + " = typeof " + v + " === 'string' ? new Date(" + v + ") : " + v), Type: CodeE}
+			return restoreFromString(v, "new Date(")
 		case reflection.SubKindUrl:
-			return RTCode{Node: textNode(restoreUrl(v)), Type: CodeE}
+			return restoreFromString(v, "new URL(")
 		case reflection.SubKindNone:
 			structural := emitObjectJsonChildren(rt, ctx, true)
 			return classRestoreCode(rt, ctx, v, structural)
@@ -136,7 +134,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		if rt.Child == nil {
 			return RTCode{Type: CodeS}
 		}
-		return emitElementLoop(rt.Child, ctx, v, "0", v+".length")
+		return emitElementLoop(rt.Child, ctx, v, "0", lengthOf(v))
 
 	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindInfer, reflection.KindRef:
@@ -150,7 +148,7 @@ func (RestoreFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 }
 
 // literalRestoreFromJsonCode defers to the base kind, with the same flag dispatch as emitLiteralPrepareForJson.
-func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	switch literalFlavour(rt) {
 	case litBigInt:
 		return bigintRestoreCode(v, ctx)
@@ -163,7 +161,7 @@ func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v stri
 }
 
 // propertyRestoreFromJsonCode — sibling of emitPropertyPrepareForJson.
-func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
 	}
@@ -175,14 +173,14 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v str
 		// Directly DataOnly-stripped value — drop the property.
 		return RTCode{Type: CodeS}
 	}
-	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
+	accessor := v.Member(rt.Name, rt.IsSafeName)
 	if !rt.Optional && holdsAnyValue(rt.Child, ctx) {
 		// JSON dropped the key of an undefined value: the required key comes back, as the clone restore writes it.
-		return RTCode{Node: textNode(accessor + " = " + requiredAnyRead(rt.Name, v, accessor) + ";"), Type: CodeS}
+		return statements(accessor, " = ", requiredAnyRead(rt.Name, v, accessor), ";")
 	}
-	ctx.SetChildAccessorText(accessor)
+	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessorText("")
+	ctx.SetChildAccessor(nil)
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -190,14 +188,14 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v str
 		return RTCode{Type: CodeS}
 	}
 	if rt.Optional {
-		return wrapped("if ("+propertyPresenceTest(rt, v, accessor)+") {", childRT, "}", CodeS)
+		return ifCode(propertyPresenceTest(rt, v, accessor), "{", childRT, "}")
 	}
 	return childRT
 }
 
 // emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest
 // item; a non-array is left for validation.
-func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	var parts []RTCode
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
@@ -221,19 +219,17 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		return guardedCode(guard, joinStatementCodes(parts...), CodeS)
 	}
 	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
-	refused := v + ".length !== " + strconv.Itoa(len(tuple.Slots))
 	if tuple.RestIndex >= 0 {
-		refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(tuple.RestIndex) + "])"
-		parts = append(parts, RTCode{Node: textNode(unfoldTupleRest(v, ctx)), Type: CodeS})
+		parts = append(parts, unfoldTupleRest(v, ctx))
 	}
 	var body codeBuilder
-	body.throwTupleWireError(refused, ctx)
+	body.throwTupleWireError(tuple.FixedLengthFails(v), ctx)
 	body.code(joinStatementCodes(parts...))
-	return guardedCode("Array.isArray("+v+")", body.done(CodeS), CodeS)
+	return guardedCode(isArray(v), body.done(CodeS), CodeS)
 }
 
 // allGuarded reports parts each already a block under guard (a rest loop's own array check): wrapping would repeat it.
-func allGuarded(ctx *EmitContext, parts []RTCode, guard string) bool {
+func allGuarded(ctx *EmitContext, parts []RTCode, guard *codenode.Node) bool {
 	for _, part := range parts {
 		if !isGuardedBy(ctx, part, guard) {
 			return false
@@ -243,33 +239,32 @@ func allGuarded(ctx *EmitContext, parts []RTCode, guard string) bool {
 }
 
 // tupleDecodable gates a tuple decode; a value it rejects is left untouched for validate to refuse.
-func tupleDecodable(tuple wireTupleModel, v string) string {
-	if lengthFails := tuple.LengthFails(v); tuple.Tail() > 0 {
-		return "Array.isArray(" + v + ") && !(" + lengthFails + ")"
+func tupleDecodable(tuple wireTupleModel, v *codenode.Accessor) *codenode.Node {
+	if tuple.Tail() > 0 {
+		return codenode.Code("Array.isArray(", v, ") && !(", tuple.LengthFails(v), ")")
 	}
-	return "Array.isArray(" + v + ")"
+	return isArray(v)
 }
 
 // throwTupleWireError is no parse error: a serialization error makes a client lacking fixed-length metadata resend.
-func (builder *codeBuilder) throwTupleWireError(refused string, ctx *EmitContext) {
-	builder.text("if (", refused, ") throw new Error(")
-	builder.node(ctx.hoistOnce("tupWireErr", "'[mion] Can not json decode tuple: not its fixed-length wire form'"))
-	builder.text(");")
+func (builder *codeBuilder) throwTupleWireError(refused *codenode.Node, ctx *EmitContext) {
+	builder.add("if (", refused, ") throw new Error(",
+		ctx.hoistOnce("tupWireErr", "'[mion] Can not json decode tuple: not its fixed-length wire form'"), ");")
 }
 
 // unfoldTupleRest puts the last slot's rest items back in its place. A loop, not `push(...items)`: spreading a long
 // rest would pass the engine's argument limit.
-func unfoldTupleRest(v string, ctx *EmitContext) string {
-	restVar := ctx.NextLocalVar("t")
-	iVar := ctx.NextLocalVar("i")
-	return "const " + restVar + " = " + v + ".pop();" +
-		"for (let " + iVar + " = 0; " + iVar + " < " + restVar + ".length; " + iVar + "++) " + v + ".push(" + restVar + "[" + iVar + "])"
+func unfoldTupleRest(v *codenode.Accessor, ctx *EmitContext) RTCode {
+	rest := ctx.element("t", v)
+	index := ctx.counter("i")
+	return statements("const ", rest, " = ", v, ".pop();for (let ", index, " = 0; ", index, " < ", rest, ".length; ", index, "++) ",
+		v, ".push(", rest.Index(index), ")")
 }
 
 // tupleMemberRestoreFromJsonCode turns an optional slot's `null` back into `undefined`; a rest member restores its
 // items. In the fixedTuples wire the optional slot holds the absent marker and the rest items their slot's array,
 // which emitTupleRestoreFromJson then unfolds.
-func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
 	}
@@ -278,28 +273,29 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 	}
 	// A function-typed slot falls through to CompileChild so its CodeNS reaches the renderer as an alwaysThrow; restoring
 	// it to `undefined` would hide the unsupported shape.
-	idxLit := parentTuple(ctx).Index(rt, v)
-	accessor := v + "[" + idxLit + "]"
+	tuple := parentTuple(ctx)
+	accessor := tuple.Read(rt, v)
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoop(rt.Child, ctx, v, idxLit, parentTuple(ctx).RestEnd(v))
+			return emitElementLoop(rt.Child, ctx, v, tuple.Index(rt, v), tuple.RestEnd(v))
 		}
-		return emitElementLoop(rt.Child, ctx, accessor, "0", accessor+".length")
+		return emitElementLoop(rt.Child, ctx, accessor, "0", lengthOf(accessor))
 	}
-	ctx.SetChildAccessorText(accessor)
+	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessorText("")
+	ctx.SetChildAccessor(nil)
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
 	if slot.Role == slotOptional {
 		// The child transform runs only on a present value.
-		optionalCode := "if (" + accessor + " === " + slot.Absent + ") {" + accessor + " = undefined}"
-		if childRT.IsEmpty() {
-			return RTCode{Node: textNode(optionalCode), Type: CodeS}
+		var optional codeBuilder
+		optional.add("if (", accessor, " === "+slot.Absent+") {", accessor, " = undefined}")
+		if !childRT.IsEmpty() {
+			optional.add(" else if (", accessor, " !== undefined) {", childRT.Node, "}")
 		}
-		return wrapped(optionalCode+" else if ("+accessor+" !== undefined) {", childRT, "}", CodeS)
+		return optional.done(CodeS)
 	}
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
@@ -309,28 +305,23 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 
 // emitNativeIterableRestoreFromJson walks the array wire form, applies each child's restore, then rebuilds the Map / Set.
 // The loop counter is an INDEX, not an entry: the array form is accessed by length (Set: v[e0], Map: v[e0][0] and [1]).
-func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
-	ctorName := "Map"
-	if !isMap {
-		ctorName = "Set"
-	}
-
 	innerTypes := iterableInnerTypes(rt, ctx)
-
-	indexVar := ctx.NextLocalVar("e")
+	index := ctx.counter("e")
+	item := v.Index(index)
 	var childCodes []RTCode
 	for i, innerType := range innerTypes {
 		if innerType == nil {
 			continue
 		}
-		accessor := v + "[" + indexVar + "]"
+		accessor := item
 		if isMap {
-			accessor = v + "[" + indexVar + "][" + strconv.Itoa(i) + "]"
+			accessor = item.At(i)
 		}
-		ctx.SetChildAccessorText(accessor)
+		ctx.SetChildAccessor(accessor)
 		childRT := ctx.CompileChild(innerType, CodeS)
-		ctx.SetChildAccessorText("")
+		ctx.SetChildAccessor(nil)
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
@@ -342,31 +333,25 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	// Leave non-arrays for validate (`new Set(null)` makes an empty Set); mirrors emitElementLoop (json_shared.go).
 	if isMap {
 		okVar := ctx.NextLocalVar("ok")
-		body := wrapped(
-			"let "+okVar+" = true;for (let "+indexVar+" = 0; "+indexVar+" < "+v+".length; "+indexVar+"++) {"+
-				"if (!Array.isArray("+v+"["+indexVar+"]) || "+v+"["+indexVar+"].length !== 2) {"+okVar+" = false; break;}",
-			joinStatementCodes(childCodes...),
-			"} if ("+okVar+") {"+v+" = new Map("+v+")}",
-			CodeS,
+		body := statements(
+			"let "+okVar+" = true;for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) {if (!Array.isArray(", item,
+			") || ", item, ".length !== 2) {"+okVar+" = false; break;}",
+			joinStatementCodes(childCodes...).Node,
+			"} if ("+okVar+") {", v, " = new Map(", v, ")}",
 		)
-		return guardedCode("Array.isArray("+v+")", body, CodeS)
+		return guardedCode(isArray(v), body, CodeS)
 	}
 	if len(childCodes) == 0 {
-		return RTCode{Node: textNode(v + " = Array.isArray(" + v + ") ? new " + ctorName + "(" + v + ") : " + v), Type: CodeS}
+		return statements(v, " = Array.isArray(", v, ") ? new Set(", v, ") : ", v)
 	}
-	body := wrapped(
-		"for (let "+indexVar+" = 0; "+indexVar+" < "+v+".length; "+indexVar+"++) {",
-		joinStatementCodes(childCodes...),
-		"} "+v+" = new "+ctorName+"("+v+")",
-		CodeS,
-	)
-	return guardedCode("Array.isArray("+v+")", body, CodeS)
+	body := statements(countLoop(index, "0", lengthOf(v), joinStatementCodes(childCodes...)).Node, " ", v, " = new Set(", v, ")")
+	return guardedCode(isArray(v), body, CodeS)
 }
 
 // EmitDependencyCall has the parent frame capture the call's return, so a `v = new Date(v)` rebind inside the inner
 // function reaches the caller. Full rationale on PrepareForJsonEmitter.EmitDependencyCall.
 func (RestoreFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
-	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
+	return ctx.emitDepAssign(childID)
 }
 
 // Finalize still emits a noop factory, so dep-call chains resolve; isNoop lets the consumer short-circuit.
@@ -374,7 +359,8 @@ func (RestoreFromJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, boo
 	return returnsInputNoop(root)
 }
 
-// restoreUrl: like `Temporal.X.from`, `new URL` throws on a bad string; a decoder may throw on bad input.
-func restoreUrl(v string) string {
-	return v + " = typeof " + v + " === 'string' ? new URL(" + v + ") : " + v
+// restoreFromString is `v = typeof v === 'string' ? open…v) : v`. `new URL` and Temporal's `from` throw on a bad string;
+// a decoder may throw on bad input.
+func restoreFromString(v *codenode.Accessor, open string) RTCode {
+	return expr(v, " = typeof ", v, " === 'string' ? "+open, v, ") : ", v)
 }

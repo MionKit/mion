@@ -80,8 +80,8 @@ var lifetimeRows = []lifetimeRow{
 		},
 		dump:        deepValidateDump,
 		rootIDs:     []string{"root", "partial"},
-		walkerDepth: 21,
-		graphDepth:  21,
+		walkerDepth: 19,
+		graphDepth:  19,
 	},
 	{
 		familyKeys:  []string{"formatTransform"},

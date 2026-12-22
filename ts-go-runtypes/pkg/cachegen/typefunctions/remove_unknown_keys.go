@@ -52,7 +52,7 @@ func (RemoveUnknownKeysEmitter) ReturnName() string {
 // EmitDependencyCall is an expression, never a mutation statement: the child factory RETURNS the cloned
 // value and the parent composes it into an expression slot, mirroring PrepareForJsonCloneEmitter.
 func (RemoveUnknownKeysEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
-	return ctx.emitDepCall(childID, ctx.Vλl, "")
+	return ctx.emitDepCall(childID, ctx.Accessor())
 }
 
 // Finalize's isNoop lets the JS-side noop fastpath short-circuit dispatch.
@@ -321,7 +321,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			code:       code,
 		}
 		if isEnumerabilityGuarded(resolved) {
-			prop.ownGuard = propertyIsEnumerableGuard(v, resolved.Name)
+			prop.ownGuard = propertyIsEnumerableGuard(codenode.Raw(v), resolved.Name)
 		}
 		props = append(props, prop)
 	}
@@ -391,7 +391,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), key: indexKey(sig, ctx, keyVar), value: value})
+		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, codenode.Raw(keyVar)), key: indexKey(sig, ctx, keyVar), value: value})
 	}
 	var symbolValue RTCode
 	if symbolSig != nil {
@@ -417,7 +417,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		builder.text("const _r = " + newObject + ";")
 	}
 	if len(arms) > 0 {
-		builder.text(indexWalkOpen(v, keyVar, skipNames))
+		builder.node(indexWalkOpen(v, keyVar, skipNames))
 		for _, arm := range arms {
 			if arm.keyGuard != nil {
 				writeGuardedArmCode(&builder, arm)
@@ -493,13 +493,13 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 				anyTransform = true
 			}
 			hasRest = true
-			restMap := "..." + castTS(ctx.ResolveRef(resolved.Child), "[]", tuple.RestSlice(v, resolved), ctx) + ".map(function(" + elemVar +
+			restMap := "..." + castTS(ctx.ResolveRef(resolved.Child), "[]", codenode.Raw(tuple.RestSlice(v, resolved)), ctx).Text() + ".map(function(" + elemVar +
 				typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx) + "){return "
 			parts = append(parts, wrapped(restMap, elem, "})", CodeE))
 			continue
 		}
-		idx := tuple.Index(resolved, v)
-		accessor := tuple.Item(resolved, v, ctx)
+		idx := tuple.Index(resolved, codenode.Raw(v)).Src()
+		accessor := tuple.Item(resolved, codenode.Raw(v), ctx).Text()
 		childAccessor := accessor
 		if resolved.Optional && ctx.walker != nil {
 			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
@@ -569,7 +569,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		read := v
 		if ctx.Profile().TypedUnionArms() {
 			// A guarded member reads through its own type: the validator lookup's `?.` does not narrow.
-			read = castTS(m.Resolved, "", v, ctx)
+			read = castTS(m.Resolved, "", codenode.Raw(v), ctx).Text()
 		}
 		member, ok := emitter.elementCode(m.Ref, read, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
 		if !ok {
@@ -579,7 +579,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}
-		clauses = append(clauses, ifCode(atomicStructuralGuard(m.Resolved, ctx, v), "return ", member, ";"))
+		clauses = append(clauses, ifCode(atomicStructuralGuard(m.Resolved, ctx, codenode.Raw(v)), "return ", member, ";"))
 	}
 	if len(clauses) == 0 {
 		return RTCode{Type: CodeS}
@@ -592,7 +592,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	registration, registered := scriptcClassReg(rt, ctx)
 	if registered && registration.HasSerialize {
-		return classDeserializeExpr(rt, textExpr(classSerializeExpr(rt, v)))
+		return classDeserializeExpr(rt, RTCode{Node: classSerializeExpr(rt, codenode.Raw(v)), Type: CodeE})
 	}
 	copied := emitter.emitObject(rt, ctx, v, false)
 	if !registered || copied.Type == CodeNS {

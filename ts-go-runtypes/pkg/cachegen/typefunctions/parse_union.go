@@ -203,7 +203,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 		srcVar = unpackedVar
 		subSlots = slots
 	} else {
-		body.text("if (!(" + unknownKeysObjectGuard(objVar) + ")) " + throwInvalidAt("object", objVar))
+		body.add("if (!(", unknownKeysObjectGuard(codenode.Raw(objVar)), ")) "+throwInvalidAt("object", objVar))
 		var unwrapCode string
 		unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, objVar, layout, strategy)
 		body.text(unwrapCode)
@@ -256,7 +256,7 @@ func emitKeyedSubUnwrap(ctx *EmitContext, objVar string, layout FlatLayout, stra
 	for _, slot := range subSlots {
 		accessor := propertyAccessor(objVar, slot.mp.Name, slot.mp.IsSafeName)
 		dst := propertyAccessor(srcVar, slot.mp.Name, slot.mp.IsSafeName)
-		body.WriteString(emitSubWrapUnwrap(ctx, slot, accessor, dst, namedPropertyPresenceTest(slot.mp.Name, objVar, accessor)))
+		body.WriteString(emitSubWrapUnwrap(ctx, slot, accessor, dst, namedPropertyPresenceTest(slot.mp.Name, codenode.Raw(objVar), codenode.Raw(accessor)).Src()))
 	}
 	return body.String(), srcVar, subSlots
 }
@@ -287,7 +287,7 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 
 // Non-empty breakLabel embeds the switch in an outer union block; default falls through.
 func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, breakLabel string, strategy parseStrategy) (RTCode, bool) {
-	discAccessor := layout.discAccessor(srcVar)
+	discAccessor := layout.discAccessor(codenode.Raw(srcVar)).Text()
 	var body codeBuilder
 	body.text("switch (" + discAccessor + ") {")
 	for i, member := range layout.ObjectMembers {
@@ -393,22 +393,24 @@ func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []Fla
 
 func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
 	if len(layout.AtomicMembers) == 0 && layout.HasDiscriminant {
-		srcVar, guard := v, "if (!("+unknownKeysObjectGuard(v)+")) "+throwInvalidAt("union", v)
+		srcVar := v
+		var guard codeBuilder
 		var subSlots []parseSubWrapSlot
 		if layout.PositionalMerged {
 			unpackCode, unpacked, slots := emitUnpackPositionalMerged(ctx, v, layout)
 			srcVar, subSlots = unpacked, slots
-			guard = "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") " + throwInvalidAt("union", v) + unpackCode
+			guard.text("if (!Array.isArray("+v+") || "+v+".length !== "+strconv.Itoa(len(layout.MergedProps))+") "+throwInvalidAt("union", v), unpackCode)
 		} else {
 			var unwrapCode string
 			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
-			guard += unwrapCode
+			guard.add("if (!(", unknownKeysObjectGuard(codenode.Raw(v)), ")) "+throwInvalidAt("union", v), unwrapCode)
 		}
 		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, subSlots, checkMemberKeys, "", strategy)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		return wrapped(guard, discCode, "", CodeS)
+		guard.code(discCode)
+		return guard.done(CodeS)
 	}
 
 	label := ctx.NextLocalVar("u")
@@ -430,7 +432,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 			body.text(unpackCode)
 			srcVar, subSlots = unpackedVar, slots
 		} else {
-			body.text("if (" + unknownKeysObjectGuard(v) + ") {")
+			body.add("if (", unknownKeysObjectGuard(codenode.Raw(v)), ") {")
 			var unwrapCode string
 			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
 			body.text(unwrapCode)
@@ -479,34 +481,34 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (*
 
 // memberWirePreGuard is atomicWirePreGuard read off the wire: a member decoded from another JSON kind (Date from a
 // string) is guarded by that kind.
-func memberWirePreGuard(member FlatAtomic, v string) string {
+func memberWirePreGuard(member FlatAtomic, v string) *codenode.Node {
 	if member.Arm.class == decodeRaw {
 		return atomicWirePreGuard(member.Resolved, v)
 	}
-	if guard := jsonKindsGuard(member.Arm.kinds, v); guard != "true" {
+	if guard := jsonKindsGuard(member.Arm.kinds, codenode.Raw(v)); guard.Value() != codenode.ValueTrue {
 		return guard
 	}
-	return ""
+	return nil
 }
 
 // Cheap wire-type pre-filter so non-matching values skip try/catch.
-func atomicWirePreGuard(rt *reflection.RunType, v string) string {
+func atomicWirePreGuard(rt *reflection.RunType, v string) *codenode.Node {
 	if rt == nil {
-		return ""
+		return nil
 	}
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:
-		return "typeof " + v + " === 'string'"
+		return typeofCheck(codenode.Raw(v), "string")
 	case reflection.KindNumber:
-		return "typeof " + v + " === 'number'"
+		return typeofCheck(codenode.Raw(v), "number")
 	case reflection.KindBoolean:
-		return "typeof " + v + " === 'boolean'"
+		return typeofCheck(codenode.Raw(v), "boolean")
 	case reflection.KindNull:
-		return v + " === null"
+		return codenode.Wrap("", codenode.Raw(v).Node(), " === null")
 	case reflection.KindArray, reflection.KindTuple:
-		return "Array.isArray(" + v + ")"
+		return isArray(codenode.Raw(v))
 	case reflection.KindObjectLiteral, reflection.KindClass, reflection.KindIndexSignature:
-		return unknownKeysObjectGuard(v)
+		return unknownKeysObjectGuard(codenode.Raw(v))
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined, reflection.KindRegexp,
 		reflection.KindLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,
@@ -514,7 +516,7 @@ func atomicWirePreGuard(rt *reflection.RunType, v string) string {
 		reflection.KindUnion, reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember,
 		reflection.KindRest, reflection.KindPropertySignature, reflection.KindMethodSignature, reflection.KindInfer,
 		reflection.KindCallSignature, reflection.KindRef:
-		return ""
+		return nil
 	}
 	panic("unreachable")
 }

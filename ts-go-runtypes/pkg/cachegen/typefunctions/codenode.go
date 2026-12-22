@@ -17,6 +17,11 @@ func (builder *codeBuilder) text(parts ...string) {
 	builder.nodes.Text(parts...)
 }
 
+// add is codenode.Builder.Add.
+func (builder *codeBuilder) add(parts ...any) {
+	builder.nodes.Add(parts...)
+}
+
 func (builder *codeBuilder) code(child RTCode) {
 	builder.node(child.Node)
 }
@@ -55,16 +60,17 @@ func isIdentityOf(ctx *EmitContext, code RTCode, accessor string) bool {
 }
 
 // guardedCode is the block `if (condition) {body}`.
-func guardedCode(condition string, body RTCode, codeType CodeType) RTCode {
+func guardedCode(condition *codenode.Node, body RTCode, codeType CodeType) RTCode {
 	return RTCode{Node: codenode.Guarded(condition, body.Node), Type: codeType}
 }
 
 // isGuardedBy reports that code is the block `if (condition) {…}` and nothing more.
-func isGuardedBy(ctx *EmitContext, code RTCode, condition string) bool {
+func isGuardedBy(ctx *EmitContext, code RTCode, condition *codenode.Node) bool {
 	if guardReadHook != nil && ctx.walker != nil {
 		guardReadHook(ctx.walker, code.Node, condition)
 	}
-	return code.Node.Guard() == condition
+	guard := code.Node.Guard()
+	return guard != nil && codenode.SameBuild(guard, condition)
 }
 
 // returnTrueHead is a return block without its closing `return true`, for a parent that returns later.
@@ -81,6 +87,16 @@ func returnTrueHead(ctx *EmitContext, block RTCode) RTCode {
 // textExpr is an expression mion wrote whole, with no child.
 func textExpr(text string) RTCode {
 	return RTCode{Node: textNode(text), Type: CodeE}
+}
+
+// expr is an expression glued from texts, accessors and nodes.
+func expr(parts ...any) RTCode {
+	return RTCode{Node: codenode.Code(parts...), Type: CodeE}
+}
+
+// statements is expr for statements.
+func statements(parts ...any) RTCode {
+	return RTCode{Node: codenode.Code(parts...), Type: CodeS}
 }
 
 // textStatements is statements mion wrote whole, with no child.
@@ -108,6 +124,20 @@ func ifCode(guard *codenode.Node, before string, body RTCode, after string) RTCo
 	branch.code(body)
 	branch.text(after)
 	return branch.done(CodeS)
+}
+
+// countLoop is `for (let i = start; i < end; i++) {body}`.
+func countLoop(index *codenode.Accessor, start any, end *codenode.Node, body RTCode) RTCode {
+	return statements("for (let ", index, " = ", start, "; ", index, " < ", end, "; ", index, "++) {", body.Node, "}")
+}
+
+// allOf joins the conditions there are, nil for none.
+func allOf(conditions ...*codenode.Node) *codenode.Node {
+	return codenode.Join(conditions, " && ")
+}
+
+func lengthOf(v *codenode.Accessor) *codenode.Node {
+	return codenode.Wrap("", v.Node(), ".length")
 }
 
 // joinStatementCodes never writes `;;`.

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -156,17 +157,17 @@ func (walk *acceptsNullWalk) acceptsNullVisitor(rt *reflection.RunType) bool {
 
 // emitElementLoop is the in-place walk prepare / restore / compact-restore share for arrays and rest tuple items.
 // A CodeNS child propagates so the walker latches the unsupported leaf.
-func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start, end string) RTCode {
+func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, start any, end *codenode.Node) RTCode {
 	return emitElementLoopSkipping(child, ctx, v, start, end, false)
 }
 
 // emitElementLoopSkipping is emitElementLoop that leaves a `null` item alone when skipNull is set.
-func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, start, end string, skipNull bool) RTCode {
-	iVar := ctx.NextLocalVar("i")
-	item := v + "[" + iVar + "]"
-	ctx.SetChildAccessorText(item)
+func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, start any, end *codenode.Node, skipNull bool) RTCode {
+	index := ctx.counter("i")
+	item := v.Index(index)
+	ctx.SetChildAccessor(item)
 	childRT := ctx.CompileChild(child, CodeS)
-	ctx.SetChildAccessorText("")
+	ctx.SetChildAccessor(nil)
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -174,10 +175,9 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, sta
 		return RTCode{Type: CodeS}
 	}
 	if skipNull {
-		childRT = wrapped("if ("+item+" !== null) {", childRT, "}", childRT.Type)
+		childRT = statements("if (", item, " !== null) {", childRT.Node, "}")
 	}
 	// Array.isArray first: the bound reads the value's `.length`, so `{"length": 1e9}` would loop a billion times.
 	// A non-array is left untouched for the check that follows to refuse.
-	loop := wrapped("for (let "+iVar+" = "+start+"; "+iVar+" < "+end+"; "+iVar+"++) {", childRT, "}", CodeS)
-	return guardedCode("Array.isArray("+v+")", loop, CodeS)
+	return guardedCode(isArray(v), countLoop(index, start, end, childRT), CodeS)
 }

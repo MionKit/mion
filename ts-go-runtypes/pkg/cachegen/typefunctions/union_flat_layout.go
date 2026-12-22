@@ -49,12 +49,12 @@ type FlatLayout struct {
 	PositionalMerged bool
 }
 
-// discAccessor renders the JS accessor for the union discriminant on `v`, empty when there is no usable discriminant.
-func (layout FlatLayout) discAccessor(v string) string {
+// discAccessor is the union discriminant on `v`, nil when there is no usable discriminant.
+func (layout FlatLayout) discAccessor(v *codenode.Accessor) *codenode.Accessor {
 	if !layout.HasDiscriminant {
-		return ""
+		return nil
 	}
-	return propertyAccessor(v, layout.DiscName, layout.DiscIsSafeName)
+	return v.Member(layout.DiscName, layout.DiscIsSafeName)
 }
 
 type FlatAtomic struct {
@@ -340,7 +340,7 @@ func (layout FlatLayout) mergedDecodeClass(ctx *EmitContext, form wireForm) stri
 
 // atomicStructuralGuard is the JS boolean that selects an atomic member by its STRUCTURAL shape.
 // Every non-class atomic member uses it, and a class atomic member uses it after its instance-identity arm.
-func atomicStructuralGuard(resolved *reflection.RunType, ctx *EmitContext, v string) *codenode.Node {
+func atomicStructuralGuard(resolved *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	validateExpr := unionMemberValidateCheck(resolved, ctx, v)
 	if isObjectLikeKind(resolved.Kind) {
 		return objectGuard(v, validateExpr)
@@ -368,7 +368,7 @@ type atomicDispatchArm struct {
 // structural road and its undeclared keys stay the unknown-keys machinery's business.
 // A class member therefore appears in TWO arms selecting the SAME OriginalIndex, so each encoder compiles
 // that member's body once and renders it in both.
-func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prologue RTCode, arms []atomicDispatchArm) {
+func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitContext) (prologue RTCode, arms []atomicDispatchArm) {
 	var lookups []RTCode
 	seen := make(map[*codenode.Node]bool)
 	for _, m := range layout.AtomicMembers {
@@ -381,12 +381,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 			seen[slot] = true
 			lookups = append(lookups, RTCode{Node: refresh, Type: CodeS})
 		}
-		var isDeclaredClass codenode.Builder
-		isDeclaredClass.Node(slot)
-		isDeclaredClass.Text(" && ", v, "?.constructor === ")
-		isDeclaredClass.Node(slot)
-		isDeclaredClass.Text(".cls")
-		arms = append(arms, atomicDispatchArm{Member: m, Guard: isDeclaredClass.Done()})
+		arms = append(arms, atomicDispatchArm{Member: m, Guard: codenode.Code(slot, " && ", v, "?.constructor === ", slot, ".cls")})
 	}
 	for _, m := range layout.AtomicMembers {
 		if m.ClassName != "" {
@@ -407,16 +402,16 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 }
 
 // classNullCheck throws on a class serializer's null in a bare union, where it would read back as the null member.
-func (layout FlatLayout) classNullCheck(m FlatAtomic, result string) string {
+func (layout FlatLayout) classNullCheck(m FlatAtomic, result *codenode.Node) *codenode.Node {
 	if !layout.classMayWriteNull(m) {
-		return ""
+		return nil
 	}
 	return classNullThrow(m.ClassName, result)
 }
 
-func classNullThrow(className, result string) string {
-	return "if (" + result + " === null) throw new Error(" + quoteJS("The serializer registered for class "+className+
-		" returned null in a union that also holds null or undefined, where it would read back as that member: return a non-null value.") + ");"
+func classNullThrow(className string, result *codenode.Node) *codenode.Node {
+	return codenode.Wrap("if (", result, " === null) throw new Error("+quoteJS("The serializer registered for class "+className+
+		" returned null in a union that also holds null or undefined, where it would read back as that member: return a non-null value.")+");")
 }
 
 // nullableClassCandidate is candidate i's class name when it is a named class beside a candidate that writes null in
@@ -740,7 +735,7 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 	if len(layout.ObjectMembers) > 1 && !layout.HasDiscriminant {
 		return false
 	}
-	if _, ok := layout.atomicExclusion(""); !ok {
+	if !layout.excludesAtomics() {
 		return false
 	}
 	for _, mp := range layout.MergedProps {
@@ -752,35 +747,53 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 }
 
 // memberDiscTest reads the uncast union: scriptc checks casts at run time, so an early member cast throws on a sibling.
-func (layout FlatLayout) memberDiscTest(v string, i int) string {
+func (layout FlatLayout) memberDiscTest(v *codenode.Accessor, i int) *codenode.Node {
 	if !layout.HasDiscriminant || i >= len(layout.DiscValues) {
-		return ""
+		return nil
 	}
-	return layout.discAccessor(v) + " === " + layout.DiscValues[i]
+	return codenode.Wrap("", layout.discAccessor(v).Node(), " === "+layout.DiscValues[i])
 }
 
 // atomicExclusion rules out atomic members passing the object guard, since TS refuses `v.kind` on `Date | {kind}`.
-// A `(v as T_m)` cast throws under scriptc on a sibling member; ok=false when a member has no such test.
-func (layout FlatLayout) atomicExclusion(v string) (string, bool) {
+// Nil when there is none, or when excludesAtomics is false.
+func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) *codenode.Node {
 	if !layout.HasDiscriminant {
-		return "", true
+		return nil
 	}
-	var terms []string
+	terms := codenode.List{Separator: " && "}
 	for _, atomic := range layout.AtomicMembers {
-		rt := atomic.Resolved
-		if rt == nil || !isObjectLikeKind(rt.Kind) {
-			continue
-		}
-		switch {
-		case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
-			terms = append(terms, "!Array.isArray("+v+")")
-		case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
-			terms = append(terms, "!("+v+" instanceof "+rt.ClassRef.Builtin+")")
-		default:
-			return "", false
+		if before, after, _ := atomicTest(atomic.Resolved); before != "" {
+			terms.Item(before, v.Node(), after)
 		}
 	}
-	return strings.Join(terms, " && "), true
+	return terms.Done()
+}
+
+// excludesAtomics reports whether every atomic member passing the object guard has a test that rules it out.
+func (layout FlatLayout) excludesAtomics() bool {
+	if !layout.HasDiscriminant {
+		return true
+	}
+	for _, atomic := range layout.AtomicMembers {
+		if _, _, ok := atomicTest(atomic.Resolved); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// atomicTest is the text around a value testing it is not rt, "" when rt never passes the object guard.
+// A `(v as T_m)` cast throws under scriptc on a sibling member; ok=false when rt has no such test.
+func atomicTest(rt *reflection.RunType) (before, after string, ok bool) {
+	switch {
+	case rt == nil || !isObjectLikeKind(rt.Kind):
+		return "", "", true
+	case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
+		return "!Array.isArray(", ")", true
+	case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
+		return "!(", " instanceof " + rt.ClassRef.Builtin + ")", true
+	}
+	return "", "", false
 }
 
 // memberPropDecl reports whether object member rt declares the data property name, and whether it is required.

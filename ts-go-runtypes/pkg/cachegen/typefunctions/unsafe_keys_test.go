@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -35,7 +36,7 @@ func recordDump() protocol.Dump {
 }
 
 func TestUnsafeKeys_GuardTextIsOneSourceOfTruth(t *testing.T) {
-	check := unsafeKeyCheck("k")
+	check := unsafeKeyCheck(codenode.Key("k", nil)).Src()
 	for _, name := range reflection.UnsafePropertyNames {
 		if !strings.Contains(check, "k === '"+name+"'") {
 			t.Errorf("guard must compare against %q, got %s", name, check)
@@ -48,17 +49,17 @@ func TestUnsafeKeys_GuardTextIsOneSourceOfTruth(t *testing.T) {
 			t.Errorf("%q is an ordinary data key and must not be in the guard, got %s", ordinary, check)
 		}
 	}
-	if !strings.Contains(unsafeKeyThrow("k"), quoteJS(UnsafeKeyMessage)) {
-		t.Errorf("the decoder throw must carry the shared message, got %s", unsafeKeyThrow("k"))
+	if !strings.Contains(unsafeKeyThrow(codenode.Key("k", nil)).Src(), quoteJS(UnsafeKeyMessage)) {
+		t.Errorf("the decoder throw must carry the shared message, got %s", unsafeKeyThrow(codenode.Key("k", nil)).Src())
 	}
 }
 
 func TestUnsafeKeys_EveryIndexSignatureLoopIsGuarded(t *testing.T) {
 	cases := map[string]string{
-		"restoreFromJsonMutate": unsafeKeyThrow("k0"),
-		"prepareForJsonClone":   unsafeKeySkip("k0"),
-		"validate":              "if (" + unsafeKeyCheck("k0") + ") return false;",
-		"validationErrors":      "if (" + unsafeKeyCheck("k0") + ") {",
+		"restoreFromJsonMutate": unsafeKeyThrow(codenode.Key("k0", nil)).Src(),
+		"prepareForJsonClone":   unsafeKeySkip(codenode.Key("k0", nil)).Src(),
+		"validate":              "if (" + unsafeKeyCheck(codenode.Key("k0", nil)).Src() + ") return false;",
+		"validationErrors":      "if (" + unsafeKeyCheck(codenode.Key("k0", nil)).Src() + ") {",
 	}
 	for fam, want := range cases {
 		out := renderModule(t, recordDump(), fam)
@@ -159,13 +160,13 @@ func TestUnsafeKeys_PrototypeAndConstructorAreOrdinaryDeclaredNames(t *testing.T
 // check, alone or ANDed onto the cheap test. `prototype` is NOT inherited
 // (`({}).prototype` is undefined), so it keeps the cheap test.
 func TestUnsafeKeys_DeclaredConstructorUsesTheOwnEnumerabilityTest(t *testing.T) {
-	guard := propertyIsEnumerableGuard("v", "constructor")
+	guard := propertyIsEnumerableGuard(codenode.Argument("v"), "constructor").Src()
 	for _, fam := range allSerdeFamilies {
 		out := renderModule(t, bigintProp("constructor", true), fam)
 		if !strings.Contains(out, guard) {
 			t.Errorf("[%s] an optional `constructor` must test presence with %s; got:\n%s", fam, guard, out)
 		}
-		if plain := renderModule(t, bigintProp("prototype", true), fam); strings.Contains(plain, propertyIsEnumerableGuard("v", "prototype")) {
+		if plain := renderModule(t, bigintProp("prototype", true), fam); strings.Contains(plain, propertyIsEnumerableGuard(codenode.Argument("v"), "prototype").Src()) {
 			t.Errorf("[%s] `prototype` is not inherited and must keep the cheap presence test; got:\n%s", fam, plain)
 		}
 	}
@@ -243,7 +244,7 @@ func TestUnsafeKeys_DecoderGuardShipsForANoopValueType(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{num, key, idx, rec, prop, outer}}
 	for _, fam := range []string{"restoreFromJsonMutate", "compactFromJson", "restoreFromJsonClone"} {
 		out := renderModule(t, dump, fam)
-		if !strings.Contains(out, unsafeKeyThrow("k0")) {
+		if !strings.Contains(out, unsafeKeyThrow(codenode.Key("k0", nil)).Src()) {
 			t.Errorf("[%s] the key loop must ship its prototype-name refusal for a noop value type; got:\n%s", fam, out)
 		}
 		for _, id := range []string{"_rec'", "_outer'"} {

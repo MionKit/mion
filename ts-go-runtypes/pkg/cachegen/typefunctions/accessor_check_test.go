@@ -29,10 +29,13 @@ func respell(accessor *codenode.Accessor) string {
 	case codenode.StepArgument, codenode.StepCounter, codenode.StepKey, codenode.StepElement, codenode.StepRaw:
 		return accessor.Text()
 	case codenode.StepMember:
-		if reflection.IsSafeName(accessor.Name()) {
-			return base + "." + accessor.Name()
+		if accessor.InBrackets() {
+			return base + "[" + quoteJS(accessor.Name()) + "]"
 		}
-		return base + "[" + quoteJS(accessor.Name()) + "]"
+		if !reflection.IsSafeName(accessor.Name()) {
+			return "a bare name that is no identifier: " + accessor.Name()
+		}
+		return base + "." + accessor.Name()
 	case codenode.StepPosition:
 		return base + "[" + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepIndex:

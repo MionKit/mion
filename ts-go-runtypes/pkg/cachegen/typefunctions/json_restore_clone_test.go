@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -65,7 +66,7 @@ func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 	if !strings.Contains(entry, "const r0 = {}") {
 		t.Errorf("a plain string-keyed record must still rebuild into a new object without mutating input; got:\n%s", entry)
 	}
-	if !strings.Contains(entry, unsafeKeyThrow("k0")) {
+	if !strings.Contains(entry, unsafeKeyThrow(codenode.Key("k0", nil)).Src()) {
 		t.Errorf("the rebuild walk must still refuse a prototype-named key; got:\n%s", entry)
 	}
 }

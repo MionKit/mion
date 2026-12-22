@@ -109,16 +109,16 @@ type EmitContext struct {
 	unionKindsOuterRead int
 }
 
-func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter, target string) *codenode.Node {
+func (ctx *EmitContext) formatValidateCheck(rt *reflection.RunType, emitter formats.Emitter, target *codenode.Accessor) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
-	return emitter.EmitValidateCheck(rt.FormatAnnotation, target, ctx)
+	return emitter.EmitValidateCheck(rt.FormatAnnotation, target.Text(), ctx)
 }
 
 func (ctx *EmitContext) formatValidationErrorsCheck(rt *reflection.RunType, emitter formats.Emitter, pathExpr, errorsArr string) *codenode.Node {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()
-	return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), pathExpr, errorsArr, ctx)
+	return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt).Text(), pathExpr, errorsArr, ctx)
 }
 
 // CompileChild recurses into rt as a child of the current frame, for collection emitters (object literal,
@@ -266,36 +266,16 @@ func (ctx *EmitContext) SetChildAccessorText(accessor string) {
 	ctx.walker.setChildAccessor(atText(accessor))
 }
 
-// SetChildPathLiteral records the path-literal the next pushStack frame inherits. Symmetric with
-// SetChildAccessor: collection emitters call it before each CompileChild so the child's PathLiteral names
-// the property, tuple index or loop counter it sits at. validationErrors-style emitters build access-path
-// arrays from it; validate ignores it.
-func (ctx *EmitContext) SetChildPathLiteral(literal string) {
-	ctx.walker.setChildPathLiteral(literal)
+// SetChildSegment records the access path segment of the next pushStack frame: the property, tuple index or loop
+// counter the child sits at, nil for none. Symmetric with SetChildAccessor; only the validationErrors families read it.
+func (ctx *EmitContext) SetChildSegment(segment *codenode.Node) {
+	ctx.walker.setChildSegment(segment)
 }
 
-// AccessPathLiteral returns a JS array literal of every non-empty PathLiteral on the current stack, with
-// `extra` appended as a trailing segment when non-empty; an empty path returns "" so the caller omits the
-// argument. Used by validationErrors emitters to embed the static path segments at error sites.
-func (ctx *EmitContext) AccessPathLiteral(extra string) string {
-	segments := ctx.walker.accessPath()
-	if extra != "" {
-		segments = append(segments, extra)
-	}
-	if len(segments) == 0 {
-		return ""
-	}
-	return "[" + joinArgs(segments) + "]"
-}
-
-// AccessPathLength counts the static path segments the current stack contributes, `extra` included when
-// non-empty. Sizes the pops (popPath) that unwind the path after a dependency call returns.
-func (ctx *EmitContext) AccessPathLength(extra string) int {
-	n := len(ctx.walker.accessPath())
-	if extra != "" {
-		n++
-	}
-	return n
+// AccessPath is the current stack's path segments with extra last, comma separated and with no brackets, and their
+// count. An empty path is nil, so the caller omits the argument.
+func (ctx *EmitContext) AccessPath(extra *codenode.Node) (*codenode.Node, int) {
+	return ctx.walker.pathSegments(extra)
 }
 
 // registerRTLookup hoists `const <childID> = utl.getRT('<childID>')` once.
@@ -331,36 +311,43 @@ func (ctx *EmitContext) typeArgs(fnType string) string {
 	return ctx.walker.tsAnn("<" + fnType + ">")
 }
 
-// emitDepCall builds the JS expression that invokes child childID's precompiled factory with argsExpr. A
+// emitDepCall builds the JS expression that invokes child childID's precompiled factory with args. A
 // self-recursive call (childID is this fn's own RTFnHash) calls the inner declaration directly; a
-// cross-function one goes through `<childID>.fn(args)` and registers the getRT lookup. A non-empty assignTo
-// wraps the result as `<assignTo> = <call>`, for the mutate-in-place families.
-func (ctx *EmitContext) emitDepCall(childID, argsExpr, assignTo string) *codenode.Node {
-	if assignTo != "" {
-		assignTo += " = "
+// cross-function one goes through `<childID>.fn(args)` and registers the getRT lookup.
+func (ctx *EmitContext) emitDepCall(childID string, args ...any) *codenode.Node {
+	var call codenode.Builder
+	if childID == ctx.walker.RTFnHash {
+		call.Text(ctx.walker.FnName, "(")
+	} else {
+		call.Add(ctx.registerRTLookup(childID), ".fn(")
 	}
-	return ctx.depCallBetween(assignTo, childID, argsExpr, "")
+	call.Add(args...)
+	call.Text(")")
+	return call.Done()
 }
 
-func (ctx *EmitContext) depCallBetween(before, childID, argsExpr, after string) *codenode.Node {
-	if childID == ctx.walker.RTFnHash {
-		return textNode(before + ctx.walker.FnName + "(" + argsExpr + ")" + after)
-	}
-	return codenode.Wrap(before, ctx.registerRTLookup(childID), ".fn("+argsExpr+")"+after)
+// emitDepAssign is `v = <call>(v)`, for the families whose child may return a new value.
+func (ctx *EmitContext) emitDepAssign(childID string) *codenode.Node {
+	v := ctx.Accessor()
+	return codenode.Code(v, " = ", ctx.emitDepCall(childID, v))
 }
 
 // emitPathTrackedDepCall wraps a dep call in `pth.push(...) , <call> , pth.pop()…` while static path segments
 // are pending, so the child's errors get the path prefix. A comma-expression fits an expression or a statement slot.
 func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
 	pthArg := ctx.ArgName("pλth")
-	args := ctx.depValExpr(ctx.Vλl) + "," + pthArg + "," + ctx.ArgName("εrr")
-	pathLen := ctx.AccessPathLength("")
-	if pathLen == 0 {
-		return ctx.emitDepCall(childID, args, "")
+	call := ctx.emitDepCall(childID, ctx.depValExpr(ctx.Accessor()), ","+pthArg+","+ctx.ArgName("εrr"))
+	path, length := ctx.AccessPath(nil)
+	if length == 0 {
+		return call
 	}
-	pathLit := ctx.AccessPathLiteral("")
-	pushArgs := pathLit[1 : len(pathLit)-1] // strip `[` … `]` for push(...args)
-	return ctx.depCallBetween("("+pthArg+".push("+pushArgs+"),", childID, args, ","+popPath(pthArg, pathLen, ",")+")")
+	var tracked codenode.Builder
+	tracked.Text("(", pthArg, ".push(")
+	tracked.Inline(path)
+	tracked.Text("),")
+	tracked.Node(call)
+	tracked.Text(",", popPath(pthArg, length, ","), ")")
+	return tracked.Done()
 }
 
 // popPath unwinds count segments with one pop() each, joined by sep: splice(-N) would allocate the removed items on every call.
@@ -505,19 +492,19 @@ func (ctx *EmitContext) TypedInput() bool {
 }
 
 // depValExpr asserts indexed elements non-null under typedInput for noUncheckedIndexedAccess.
-func (ctx *EmitContext) depValExpr(v string) string {
-	if ctx.TypedInput() && strings.HasSuffix(v, "]") {
-		return v + ctx.walker.tsAnn("!")
+func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
+	if ctx.TypedInput() && v.InBrackets() {
+		return v.View("", ctx.walker.tsAnn("!"))
 	}
 	return v
 }
 
 // formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.
-func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) string {
+func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) *codenode.Accessor {
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
-		return "(" + ctx.Vλl + ctx.walker.tsAnn(" as string") + ")"
+		return ctx.Accessor().View("(", ctx.walker.tsAnn(" as string")+")")
 	}
-	return ctx.Vλl
+	return ctx.Accessor()
 }
 
 // MaxUnknownKeys is the per-object cap on unknown-key errors, the default when no knob reached this walker.

@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strconv"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -32,7 +30,7 @@ func (CompactForJsonEmitter) IsRTInlined(ctx *InlineContext) bool {
 // EmitDependencyCall is prepareForJsonClone's value-expression dep call, the compact encode never mutating its input.
 // The walker namespaces childID into the `cj` family, so a nested dep call resolves the child's compact entry.
 func (CompactForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
-	return ctx.emitDepCall(childID, ctx.Vλl, "")
+	return ctx.emitDepCall(childID, ctx.Accessor())
 }
 
 // Finalize: a primitive root has nothing to positionalize, so its empty body elides the composite to `JSON.stringify(v)`.
@@ -53,7 +51,7 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 	if rt == nil {
 		return RTCode{Type: CodeS}
 	}
-	v := ctx.Vλl
+	v := ctx.Accessor()
 	switch rt.Kind {
 
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindNull, reflection.KindString,
@@ -69,7 +67,7 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindBigInt:
-		return textExpr(v + ".toString()")
+		return expr(v, ".toString()")
 
 	case reflection.KindRegexp:
 		// Unsupported: a RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
@@ -80,13 +78,13 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 
 	case reflection.KindClass:
 		if reflection.IsTemporalSubKind(rt.SubKind) {
-			return textExpr(v + ".toJSON()")
+			return expr(v, ".toJSON()")
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return textExpr(v + ".toISOString()")
+			return expr(v, ".toISOString()")
 		case reflection.SubKindUrl:
-			return textExpr(v + ".href")
+			return expr(v, ".href")
 		case reflection.SubKindNone:
 			structural := emitObjectCompactForJson(rt, ctx, v)
 			return classSafeCloneCode(rt, ctx, v, structural)
@@ -101,20 +99,20 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return emitObjectCompactForJson(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
-		return indexSignaturePrepareForJsonCloneCode(rt, ctx, v)
+		return indexSignaturePrepareForJsonCloneCode(rt, ctx, v.Text())
 
 	case reflection.KindTuple:
-		return tuplePrepareForJsonCloneCode(rt, ctx, v)
+		return tuplePrepareForJsonCloneCode(rt, ctx, v.Text())
 
 	case reflection.KindUnion:
 		// Layout rules live in union_flat_compact.go; nested objects inside members go positional via CompileChild.
-		return unionPrepareForJsonCloneCode(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
+		return unionPrepareForJsonCloneCode(rt, ctx, v.Text(), wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindLiteral:
-		return literalPrepareForJsonCloneCode(rt, ctx, v)
+		return literalPrepareForJsonCloneCode(rt, ctx, v.Text())
 
 	case reflection.KindArray:
-		return arrayPrepareForJsonCloneCode(rt, ctx, v)
+		return arrayPrepareForJsonCloneCode(rt, ctx, v.Text())
 	}
 	panic("unreachable")
 }
@@ -168,14 +166,14 @@ func absentFromKeyedWire(slot compactDeclaredSlot, ctx *EmitContext) bool {
 }
 
 // emitObjectCompactForJson puts declared props at 0..N-1 in canonical order; a placeholder keeps later ones aligned.
-func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Type: CodeNS}
 	}
 
 	// Checked BEFORE slot collection so drop diagnostics are not emitted twice.
 	if wireCompactKeyed(rt, ctx) {
-		return objectPrepareForJsonCloneCode(rt, ctx, v)
+		return objectPrepareForJsonCloneCode(rt, ctx, v.Text())
 	}
 
 	var array codeBuilder
@@ -184,8 +182,8 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 		if i > 0 {
 			array.text(",")
 		}
-		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
-		code, ok := safeMemberCode(slot.childRef, accessor, slot.optional || slot.nonEnumerable, ctx)
+		accessor := v.Member(slot.name, slot.isSafeName)
+		code, ok := safeMemberCode(slot.childRef, accessor.Text(), slot.optional || slot.nonEnumerable, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
@@ -193,10 +191,10 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 		case slot.nonEnumerable:
 			// A guarded (lib-global-inherited / `@nonEnumerable`) property holds its value only when it is own-enumerable on
 			// v (`JSON.stringify` semantics), else the placeholder the decoder maps back to absent.
-			array.text("(!" + propertyIsEnumerableGuard(v, slot.name) + " || " + accessor + " === undefined ? " + slot.placeholder + " : ")
+			array.add("(!", propertyIsEnumerableGuard(v, slot.name), " || ", accessor, " === undefined ? "+slot.placeholder+" : ")
 		case slot.optional:
 			// Absent optional takes the placeholder compactFromJson maps back to absent, keeping positions aligned.
-			array.text("(" + accessor + " === undefined ? " + slot.placeholder + " : ")
+			array.add("(", accessor, " === undefined ? "+slot.placeholder+" : ")
 		}
 		array.code(code)
 		if slot.optional || slot.nonEnumerable {
@@ -209,42 +207,39 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 
 // emitNativeIterableCompactForJson mirrors emitNativeIterablePrepareForJsonClone minus its JSON-compatible fast path:
 // compact positionalizes nested object elements, so only `allIdentity` skips the per-entry encode.
-func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
-	entryVar := ctx.NextLocalVar("e")
+	entry := ctx.element("e", v)
 	entryCodes := make([]RTCode, 0, len(innerTypes))
 	allIdentity := true
 	for i, innerType := range innerTypes {
 		if innerType == nil {
 			continue
 		}
-		accessor := entryVar
+		accessor := entry
 		if isMap {
-			accessor = entryVar + "[" + strconv.Itoa(i) + "]"
+			accessor = entry.At(i)
 		}
-		code, ok := safeChildCode(innerType, accessor, ctx)
+		code, ok := safeChildCode(innerType, accessor.Text(), ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if !isIdentityOf(ctx, code, accessor) {
+		if !isIdentityOf(ctx, code, accessor.Text()) {
 			allIdentity = false
 		}
 		entryCodes = append(entryCodes, code)
 	}
 	arrVar := ctx.NextLocalVar("a")
 	arrAnn := cloneTypeAnn(rt, ctx, ": ")
-	loop := "const " + arrVar + arrAnn + " = [];for (const " + entryVar + " of " + v + ") " + arrVar + ".push("
-	if allIdentity {
-		return textBlock(loop + entryVar + ");return " + arrVar)
-	}
 	var body codeBuilder
-	body.text(loop)
-	if isMap {
-		body.text("[")
-		body.code(joinedCodes(entryCodes, ","))
-		body.text("]")
-	} else {
+	body.add("const "+arrVar+arrAnn+" = [];for (const ", entry, " of ", v, ") "+arrVar+".push(")
+	switch {
+	case allIdentity:
+		body.add(entry)
+	case isMap:
+		body.add("[", joinedCodes(entryCodes, ",").Node, "]")
+	default:
 		body.code(entryCodes[0])
 	}
 	body.text(");return " + arrVar)
