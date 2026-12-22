@@ -316,7 +316,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	var reqEntries []RTCode
 	var restore, optWrites codeBuilder
-	restore.add("if (", restoreObjectGuard(codenode.Raw(v)), ") {")
+	restore.add("if (", restoreObjectGuard(ctx.accessorOf(v)), ") {")
 	for _, slot := range slots {
 		if absentFromKeyedWire(slot, ctx) {
 			continue
@@ -331,7 +331,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 			}
 			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
 			if isInheritedPropertyName(slot.name) {
-				optWrites.add("if (", propertyIsEnumerableGuard(codenode.Raw(v), slot.name), ") ")
+				optWrites.add("if (", propertyIsEnumerableGuard(ctx.accessorOf(v), slot.name), ") ")
 			}
 			optWrites.writeRead(wireRead{value: value}, "{const "+elVar+" = "+accessor+";if ("+elVar+" !== undefined) {"+dst+" = ", slot.childRef, ";}}", ctx)
 			continue
@@ -616,7 +616,7 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v string) (
 		return leafRead(emitTemplateLiteralParse(rt, ctx, v), v)
 
 	case reflection.KindObject:
-		return leafRead(around("if (!", objectGuard(codenode.Raw(v), nil), ") "+throwInvalidAt("object", v), CodeS), v)
+		return leafRead(around("if (!", objectGuard(ctx.accessorOf(v), nil), ") "+throwInvalidAt("object", v), CodeS), v)
 
 	case reflection.KindIntersection, reflection.KindProperty, reflection.KindPropertySignature,
 		reflection.KindIndexSignature, reflection.KindTupleMember:
@@ -705,7 +705,7 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v str
 	elems := make([]RTCode, 0, len(slots))
 	for j, slot := range slots {
 		member := slot.Member
-		pos := tuple.Index(member, codenode.Raw(v)).Src()
+		pos := tuple.Index(member, ctx.accessorOf(v)).Src()
 		accessor := v + "[" + pos + "]"
 		if member.Child == nil {
 			elems = append(elems, identityExpr(accessor))
@@ -1018,7 +1018,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 
 	rVar := ctx.NextLocalVar("r")
 	var body codeBuilder
-	guard := unknownKeysObjectGuard(codenode.Raw(v))
+	guard := unknownKeysObjectGuard(ctx.accessorOf(v))
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasRealIndexSig, hasArrayProofRequiredProp) {
 		guard = codenode.Wrap("", guard, " && Object.prototype.toString.call("+v+") === '[object Object]'")
 	}
@@ -1040,7 +1040,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 				return wireRead{}, false
 			}
 			if isInheritedPropertyName(slot.name) {
-				optWrites.add("if (", propertyIsEnumerableGuard(codenode.Raw(v), slot.name), ") {const "+elVar+" = "+accessor+";if ("+elVar+" !== undefined) {")
+				optWrites.add("if (", propertyIsEnumerableGuard(ctx.accessorOf(v), slot.name), ") {const "+elVar+" = "+accessor+";if ("+elVar+" !== undefined) {")
 			} else {
 				optWrites.text("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {")
 			}
@@ -1053,7 +1053,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 			return wireRead{}, false
 		}
 		if read.prologue == nil && isIdentityOf(ctx, read.value, readAccessor) {
-			read.value = expr(requiredAnyRead(slot.name, codenode.Raw(v), codenode.Raw(readAccessor)))
+			read.value = expr(requiredAnyRead(slot.name, ctx.accessorOf(v), codenode.Raw(readAccessor)))
 		}
 		body.node(read.prologue)
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, read.value, ctx), "", CodeE))

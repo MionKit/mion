@@ -266,6 +266,14 @@ func (ctx *EmitContext) SetChildAccessorText(accessor string) {
 	ctx.walker.setChildAccessor(atText(accessor))
 }
 
+// accessorOf is the context's own value when text spells it, for a family that still builds its accessors as text.
+func (ctx *EmitContext) accessorOf(text string) *codenode.Accessor {
+	if ctx.Vλl == text {
+		return ctx.Accessor()
+	}
+	return codenode.Raw(text)
+}
+
 // SetChildSegment records the access path segment of the next pushStack frame: the property, tuple index or loop
 // counter the child sits at, nil for none. Symmetric with SetChildAccessor; only the validationErrors families read it.
 func (ctx *EmitContext) SetChildSegment(segment *codenode.Node) {

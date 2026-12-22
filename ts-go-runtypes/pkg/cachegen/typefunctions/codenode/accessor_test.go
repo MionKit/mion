@@ -7,9 +7,9 @@ import (
 	"unsafe"
 )
 
-func TestAccessor_StaysInThe144ByteSizeClass(t *testing.T) {
-	if size := unsafe.Sizeof(Accessor{}); size > 144 {
-		t.Fatalf("Accessor is %d bytes, want at most 144", size)
+func TestAccessor_StaysInThe96ByteSizeClass(t *testing.T) {
+	if size := unsafe.Sizeof(Accessor{}); size > 96 {
+		t.Fatalf("Accessor is %d bytes, want at most 96", size)
 	}
 }
 

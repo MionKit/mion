@@ -261,7 +261,7 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v s
 		// Guarded members (lib-global-inherited / `@nonEnumerable`) are projected Optional, so they take the guarded write.
 		// A value carrying the prop non-enumerably omits the key, as native `JSON.stringify` does.
 		if member.EnumGuard {
-			prop.ownGuard = propertyIsEnumerableGuard(codenode.Raw(v), resolved.Name)
+			prop.ownGuard = propertyIsEnumerableGuard(ctx.accessorOf(v), resolved.Name)
 		}
 		props = append(props, prop)
 	}
@@ -735,7 +735,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 			slots = append(slots, wrapped("..."+sliceExpr+".map(function("+elemVar+elemAnn+"){return ", elem, "})", CodeE))
 			continue
 		}
-		accessor := model.Item(member, codenode.Raw(v), ctx).Text()
+		accessor := model.Item(member, ctx.accessorOf(v), ctx).Text()
 		code, ok := safeMemberCode(member.Child, accessor, member.Optional, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
@@ -861,7 +861,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 	}
 
 	// Order: class instance check, other atomics, class structural fallback; each clone is built once for both arms.
-	prologue, arms := layout.atomicEncodeDispatch(codenode.Raw(v), ctx)
+	prologue, arms := layout.atomicEncodeDispatch(ctx.accessorOf(v), ctx)
 	retByIndex := make(map[int]RTCode, len(layout.AtomicMembers))
 	for _, m := range layout.AtomicMembers {
 		var member RTCode
@@ -914,14 +914,14 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 			// Each member reads through its own T_<member>: an any view of the union is dynamic (typed-union-arms).
 			for i := range layout.ObjectMembers {
 				member := &layout.ObjectMembers[i]
-				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(member.Resolved, "", codenode.Raw(v), ctx).Text(), layout, member, rt, ctx)
+				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(member.Resolved, "", ctx.accessorOf(v), ctx).Text(), layout, member, rt, ctx)
 				if !ok {
 					return RTCode{Type: CodeNS}
 				}
 				if !enveloped {
 					objLit = envelope(objLit)
 				}
-				exclusion := layout.atomicExclusion(codenode.Raw(v))
+				exclusion := layout.atomicExclusion(ctx.accessorOf(v))
 				discV, typeofV := v, v
 				if !isSimpleIdentifier(v) {
 					// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
@@ -932,7 +932,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 						discV += ctx.walker.tsAnn("!")
 					}
 				}
-				guard := objectGuardOf(codenode.Raw(typeofV), codenode.Raw(v), allOf(exclusion, layout.memberDiscTest(codenode.Raw(discV), i)))
+				guard := objectGuardOf(codenode.Raw(typeofV), ctx.accessorOf(v), allOf(exclusion, layout.memberDiscTest(codenode.Raw(discV), i)))
 				clauses = append(clauses, ifCode(guard, "return ", objLit, ";"))
 			}
 		} else {
@@ -945,7 +945,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
-			clauses = append(clauses, ifCode(objectGuard(codenode.Raw(v), nil), "return ", envelope(objLit), ";"))
+			clauses = append(clauses, ifCode(objectGuard(ctx.accessorOf(v), nil), "return ", envelope(objLit), ";"))
 		}
 	}
 

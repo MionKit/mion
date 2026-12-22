@@ -321,7 +321,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			code:       code,
 		}
 		if isEnumerabilityGuarded(resolved) {
-			prop.ownGuard = propertyIsEnumerableGuard(codenode.Raw(v), resolved.Name)
+			prop.ownGuard = propertyIsEnumerableGuard(ctx.accessorOf(v), resolved.Name)
 		}
 		props = append(props, prop)
 	}
@@ -498,8 +498,8 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			parts = append(parts, wrapped(restMap, elem, "})", CodeE))
 			continue
 		}
-		idx := tuple.Index(resolved, codenode.Raw(v)).Src()
-		accessor := tuple.Item(resolved, codenode.Raw(v), ctx).Text()
+		idx := tuple.Index(resolved, ctx.accessorOf(v)).Src()
+		accessor := tuple.Item(resolved, ctx.accessorOf(v), ctx).Text()
 		childAccessor := accessor
 		if resolved.Optional && ctx.walker != nil {
 			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
@@ -569,7 +569,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		read := v
 		if ctx.Profile().TypedUnionArms() {
 			// A guarded member reads through its own type: the validator lookup's `?.` does not narrow.
-			read = castTS(m.Resolved, "", codenode.Raw(v), ctx).Text()
+			read = castTS(m.Resolved, "", ctx.accessorOf(v), ctx).Text()
 		}
 		member, ok := emitter.elementCode(m.Ref, read, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
 		if !ok {
@@ -579,7 +579,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}
-		clauses = append(clauses, ifCode(atomicStructuralGuard(m.Resolved, ctx, codenode.Raw(v)), "return ", member, ";"))
+		clauses = append(clauses, ifCode(atomicStructuralGuard(m.Resolved, ctx, ctx.accessorOf(v)), "return ", member, ";"))
 	}
 	if len(clauses) == 0 {
 		return RTCode{Type: CodeS}
@@ -592,7 +592,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	registration, registered := scriptcClassReg(rt, ctx)
 	if registered && registration.HasSerialize {
-		return classDeserializeExpr(rt, RTCode{Node: classSerializeExpr(rt, codenode.Raw(v)), Type: CodeE})
+		return classDeserializeExpr(rt, RTCode{Node: classSerializeExpr(rt, ctx.accessorOf(v)), Type: CodeE})
 	}
 	copied := emitter.emitObject(rt, ctx, v, false)
 	if !registered || copied.Type == CodeNS {

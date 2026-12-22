@@ -403,7 +403,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 		} else {
 			var unwrapCode string
 			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
-			guard.add("if (!(", unknownKeysObjectGuard(codenode.Raw(v)), ")) "+throwInvalidAt("union", v), unwrapCode)
+			guard.add("if (!(", unknownKeysObjectGuard(ctx.accessorOf(v)), ")) "+throwInvalidAt("union", v), unwrapCode)
 		}
 		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, subSlots, checkMemberKeys, "", strategy)
 		if !ok {
@@ -432,7 +432,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 			body.text(unpackCode)
 			srcVar, subSlots = unpackedVar, slots
 		} else {
-			body.add("if (", unknownKeysObjectGuard(codenode.Raw(v)), ") {")
+			body.add("if (", unknownKeysObjectGuard(ctx.accessorOf(v)), ") {")
 			var unwrapCode string
 			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
 			body.text(unwrapCode)
