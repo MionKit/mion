@@ -122,7 +122,7 @@ func (dateTimeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation
 		return nil
 	}
 	// IIFE so the split position is computed once for both substring validators.
-	structural := codenode.Code("((dtp) => dtp !== -1 && ", pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtp)) && ",
+	structural := codenode.Code("((dtp", formats.AnyAnnotation(ctx, true), ") => dtp !== -1 && ", pureFnAlias(ctx, dateFn), "(", v, ".substring(0,dtp)) && ",
 		pureFnAlias(ctx, timeFn), "(", v, ".substring(dtp+1)))(", v, splitSearch(splitChar)+")")
 	bounds := codenode.List{Separator: " && "}
 	boundValidateChecks(&bounds, ctx, annotation.Params, v, dateTimeKind, splitChar)

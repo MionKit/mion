@@ -31,6 +31,8 @@ func (ctx *ScratchEmitContext) HoistConst(prefix string, _ *codenode.Node) *code
 	return codenode.Text(ctx.NextLocalVar(prefix))
 }
 
+func (*ScratchEmitContext) TypedOnly(*codenode.TSType) *codenode.TSType { return nil }
+
 func (ctx *ScratchEmitContext) NextLocalVar(prefix string) string {
 	ctx.counters[prefix]++
 	return prefix + strconv.Itoa(ctx.counters[prefix])

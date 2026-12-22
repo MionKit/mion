@@ -60,6 +60,8 @@ func (c *cardStubCtx) PatternGenFailure(_, _ string) formats.PatternGenFailure {
 	return formats.PatternGenFailure{}
 }
 
+func (c *cardStubCtx) TypedOnly(_ *codenode.TSType) *codenode.TSType { return nil }
+
 func (c *cardStubCtx) NextLocalVar(prefix string) string {
 	name := prefix + strconv.Itoa(c.counters[prefix])
 	c.counters[prefix]++

@@ -57,12 +57,12 @@ const contentMediaTypeJSON = "application/json"
 
 // jsonParseCheck decodes a declared base64 encoding first: per 2020-12, contentMediaType describes the DECODED content.
 // `atob` throws on malformed base64, so the decode doubles as the encoding check.
-func jsonParseCheck(params map[string]any, v *codenode.Accessor) *codenode.Node {
+func jsonParseCheck(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	decoded := "s"
 	if encoding, _ := params["contentEncoding"].(string); encoding == "base64" {
 		decoded = "atob(s)"
 	}
-	return codenode.Wrap("((s) => {try {JSON.parse("+decoded+");return true;} catch {return false;}})(", v.Node(), ")")
+	return codenode.Code("((s", formats.AnyAnnotation(ctx, true), ") => {try {JSON.parse("+decoded+");return true;} catch {return false;}})(", v, ")")
 }
 
 // wantsJSONContent reports whether the params ask for the JSON parse check.
@@ -79,7 +79,7 @@ func stringConditions(ctx formats.EmitContext, params map[string]any, v *codenod
 	conditions := codenode.List{Separator: " && "}
 	// The content check leads: parse first, then the sibling string keywords.
 	if wantsJSONContent(params) {
-		conditions.Item("", jsonParseCheck(params, v), "")
+		conditions.Item("", jsonParseCheck(ctx, params, v), "")
 	}
 	addLengthConditions(&conditions, params, v, ctx)
 	// `isRegex` routes to the pure-fn engine: whether a string COMPILES as a regex is not something a pattern can ask.
@@ -222,7 +222,7 @@ func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName, errorTypeExpr string) *codenode.Node {
 	statements := codenode.List{Separator: ";"}
 	if wantsJSONContent(params) {
-		statements.Add("if (!(", jsonParseCheck(params, v), ")) ",
+		statements.Add("if (!(", jsonParseCheck(ctx, params, v), ")) ",
 			formatErrWithType(path, errorsArr, fmtName, "contentMediaType", strconv.Quote(contentMediaTypeJSON), errorTypeExpr))
 	}
 	addLengthErrors(&statements, ctx, params, v, path, errorsArr, "string", fmtName, errorTypeExpr)

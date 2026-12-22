@@ -58,6 +58,8 @@ func (c *stubCtx) PatternGenFailure(_, _ string) formats.PatternGenFailure {
 	return formats.PatternGenFailure{}
 }
 
+func (c *stubCtx) TypedOnly(_ *codenode.TSType) *codenode.TSType { return nil }
+
 func (c *stubCtx) NextLocalVar(prefix string) string {
 	name := prefix + strconv.Itoa(c.counters[prefix])
 	c.counters[prefix]++

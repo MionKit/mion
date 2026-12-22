@@ -103,7 +103,7 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 	localPartConds := stringConditions(ctx, localPartParams, localPart)
 
 	var b codenode.Builder
-	b.Text("((e) => {")
+	b.Add("((e", formats.AnyAnnotation(ctx, true), ") => {")
 	if rootConds != nil {
 		b.Text("if (!(")
 		b.Node(rootConds)

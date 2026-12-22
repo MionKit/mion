@@ -37,9 +37,11 @@ func firstDifference(got, want string) string {
 	return fmt.Sprintf("%q, want %q", preview(got[at:]), preview(want[at:]))
 }
 
-// typesOnNodes are the families writing every type as a node: no marked text, no binding left for tsannotate to type.
+// typesOnNodes are the families writing every type from the type model: no marked text, no type written as code, no binding
+// left for tsannotate to type.
 // A family joins in the change that moves its last one.
-var typesOnNodes = []string{"jsonSchema"}
+var typesOnNodes = []string{"jsonSchema", "validate", "validateStrict", "validateUnionKeys",
+	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"}
 
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	if !walker.Typed {
@@ -53,6 +55,9 @@ func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.No
 	}
 	checkNoMarkedText(nodes, fail)
 	for _, node := range nodes {
+		if code := node.TypeAsCode(); code != nil {
+			fail(node, fmt.Sprintf("a type is written as code: %q", preview(code.Src())))
+		}
 		body, returns := node.FunctionBody()
 		// The factory's body holds the hoisted functions' parameters, which no family types.
 		if body == nil || node == root {
@@ -124,14 +129,13 @@ func TestTreeCheck_FailsOnRendersThatDisagree(t *testing.T) {
 	}
 }
 
-func TestTreeCheck_FailsOnATypeLeftAsTextInAListedFamily(t *testing.T) {
-	saved := typesOnNodes
-	t.Cleanup(func() { typesOnNodes = saved })
-	typesOnNodes = []string{"validate"}
+func TestTreeCheck_FailsOnATypeLeftAsCodeInAListedFamily(t *testing.T) {
 	v := codenode.Argument("v")
 	listed := &Walker{FnName: "broken", Typed: true, Emitter: FamilyByKey("validate").Emitter}
+	asCode := codenode.CodeType(codenode.Named(valueName("ab")))
+	paramType := typeAny
 	inner := func(body *codenode.Node) *codenode.Node {
-		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Name: "v"}}, Body: body})
+		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Name: "v", Type: paramType}}, Body: body})
 		return newFactory("broken", nil, function, ClosureTypes{}).declaration()
 	}
 	typed := inner(codenode.Code("const r0", codenode.Annotation(typeAny, false), " = {a:", v.As(typeAny, 0), "};return r0"))
@@ -145,11 +149,17 @@ func TestTreeCheck_FailsOnATypeLeftAsTextInAListedFamily(t *testing.T) {
 		{codenode.Code("const r0", listed.tsAnn(": any"), " = {a:", v, "};return r0"), "a text holds a mark"},
 		{codenode.Code("return ", v.View("(", listed.tsAnn(" as any")+")")), "a text holds a mark"},
 		{codenode.Code("const r0 = {a:", v, "};return r0"), "leaves a binding for tsannotate to type"},
+		{codenode.Code("const r0", codenode.Annotation(asCode, false), " = ", v, ";return r0"), "a type is written as code"},
+		{codenode.Code("return ", v.As(asCode.Array(), codenode.InParens).Member("a", true)), "a type is written as code"},
+		{codenode.Code("return ", v.Index(codenode.Key("k0", nil).As(asCode, 0))), "a type is written as code"},
 	} {
 		frameRecordFor(listed)
 		expectTreeCheckPanicFor(t, "broken", inner(row.body), row.want)
 		listed = &Walker{FnName: "broken", Typed: true, Emitter: FamilyByKey("validate").Emitter}
 	}
+	frameRecordFor(listed)
+	paramType = asCode
+	expectTreeCheckPanicFor(t, "broken", inner(codenode.Code("return ", v.Member("a", true))), "a type is written as code")
 	untyped := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter}
 	frameRecordFor(untyped)
 	expectTreeCheckPanicFor(t, "broken", inner(codenode.Code("return ", tsAnnIf(true, "!"), v)), "untyped output holds a mark")
