@@ -1,6 +1,7 @@
 package purefunctions
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -132,18 +133,22 @@ func TypedStripsToCode(code, typedCode string) bool {
 // render returns node's text, comments dropped, extra ranges applied and every type name it holds resolved.
 func (copier *typeCopier) render(sourceFile *ast.SourceFile, node *ast.Node, extra []textRange) string {
 	ranges := append([]textRange(nil), extra...)
-	copier.visitTypeNames(sourceFile, node, node, &ranges)
+	copier.visitTypeNames(sourceFile, node, node, extra, &ranges)
 	appendCommentRanges(sourceFile, node, &ranges)
 	return spliceRanges(sourceFile.Text()[node.Pos():node.End()], ranges, node.Pos())
 }
 
-// visitTypeNames finds the type names a rendered span holds; a node an arm replaced whole keeps no child range.
-func (copier *typeCopier) visitTypeNames(sourceFile *ast.SourceFile, root, node *ast.Node, ranges *[]textRange) {
+// visitTypeNames finds the type names a rendered span holds; a node an arm replaced whole keeps no child range, and one
+// inside a gone range is not rendered.
+func (copier *typeCopier) visitTypeNames(sourceFile *ast.SourceFile, root, node *ast.Node, gone []textRange, ranges *[]textRange) {
+	if slices.ContainsFunc(gone, func(span textRange) bool { return span.Start <= node.Pos() && node.End() <= span.End }) {
+		return
+	}
 	if _, replaced := copier.transformTypeName(sourceFile, root, node, ranges); replaced {
 		return
 	}
 	node.ForEachChild(func(child *ast.Node) bool {
-		copier.visitTypeNames(sourceFile, root, child, ranges)
+		copier.visitTypeNames(sourceFile, root, child, gone, ranges)
 		return false
 	})
 }
