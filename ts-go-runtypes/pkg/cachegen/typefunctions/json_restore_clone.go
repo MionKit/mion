@@ -519,7 +519,7 @@ func emitMergedPropsRebuild(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 	rVar := ctx.NextLocalVar("r")
 	var restore codeBuilder
 	restore.text("const " + rVar + " = {};")
-	if !writeMergedPropsRestoreInto(&restore, ctx, v.Text(), rVar, layout) {
+	if !writeMergedPropsRestoreInto(&restore, ctx, v, rVar, layout) {
 		return RTCode{}, false
 	}
 	restore.text(v.Text() + " = " + rVar + ";")
@@ -539,24 +539,24 @@ func emitMergedPropsOpenRebuild(ctx *EmitContext, v *codenode.Accessor, layout F
 	restore.node(unsafeKeyThrow(codenode.Raw(keyVar)))
 	restore.text(declaredNameSkipCode(dedupSortStrings(declared), keyVar))
 	restore.text(rVar + "[" + keyVar + "] = " + v.Text() + "[" + keyVar + "];}")
-	if !writeMergedPropsRestoreInto(&restore, ctx, v.Text(), rVar, layout) {
+	if !writeMergedPropsRestoreInto(&restore, ctx, v, rVar, layout) {
 		return RTCode{}, false
 	}
 	restore.text(v.Text() + " = " + rVar + ";")
 	return restore.done(CodeS), true
 }
 
-func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, rVar string, layout FlatLayout) bool {
+func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v *codenode.Accessor, rVar string, layout FlatLayout) bool {
 	for i, mp := range layout.MergedProps {
-		accessor := propertyAccessor(v, mp.Name, mp.IsSafeName)
-		present := namedPropertyPresenceTest(mp.Name, ctx.accessorOf(v), codenode.Raw(accessor))
+		accessor := propertyAccessor(v.Text(), mp.Name, mp.IsSafeName)
+		present := namedPropertyPresenceTest(mp.Name, v, codenode.Raw(accessor))
 		// The placeholder maps to absent before any child restore runs.
 		if layout.PositionalMerged {
-			accessor = v + "[" + strconv.Itoa(i) + "]"
+			accessor = v.Text() + "[" + strconv.Itoa(i) + "]"
 			present = textNode(accessor + " !== undefined && " + accessor + " !== " + mp.Placeholder)
 		}
 		tmpVar := ctx.NextLocalVar("p")
-		propCode, ok := mergedPropRestoreCode(mp, codenode.Raw(tmpVar), layout.wireDiscAccessor(ctx.accessorOf(v)), ctx, true)
+		propCode, ok := mergedPropRestoreCode(mp, codenode.Raw(tmpVar), layout.wireDiscAccessor(v), ctx, true)
 		if !ok {
 			return false
 		}
