@@ -80,3 +80,12 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 		{"date-time bound", dateTime, "validationErrors", "((dtp?: any) => ", "((dtp) => "},
 	})
 }
+
+func TestKeyedPrepare_WritesTheAnyOfItsEmptyList(t *testing.T) {
+	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	big := &reflection.RunType{ID: "b1", Kind: reflection.KindBigInt}
+	expectTypedBodies(t, nil, []typedBodyRow{
+		{"Set", collectionOf("e1", reflection.SubKindSet, big), "prepareForJsonMutate", "const ml0: any[] = []; for (", "const ml0 = []; for ("},
+		{"Map", collectionOf("m1", reflection.SubKindMap, date, big), "prepareForJsonMutate", "const ml0: any[] = []; for (", "const ml0 = []; for ("},
+	})
+}

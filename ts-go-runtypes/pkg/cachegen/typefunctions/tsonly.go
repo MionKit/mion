@@ -5,6 +5,7 @@ import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codeno
 // Shared by every body: immutable, and none holds a node.
 var (
 	typeAny       = codenode.WordType("any")
+	typeAnyList   = typeAny.Array()
 	typeUnknown   = codenode.WordType("unknown")
 	typeNever     = codenode.WordType("never")
 	typeUndefined = codenode.WordType("undefined")

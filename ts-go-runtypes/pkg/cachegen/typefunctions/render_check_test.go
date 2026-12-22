@@ -41,7 +41,8 @@ func firstDifference(got, want string) string {
 // left for tsannotate to type.
 // A family joins in the change that moves its last one.
 var typesOnNodes = []string{"jsonSchema", "validate", "validateStrict", "validateUnionKeys",
-	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"}
+	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys",
+	"prepareForJsonMutate", "restoreFromJsonMutate"}
 
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	if !walker.Typed {

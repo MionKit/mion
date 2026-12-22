@@ -101,7 +101,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"prepareForJsonMutate"},
 		variants: []lifetimeVariant{
 			// The accessor copy and the registry lookup wrap the class's member nodes.
-			{name: "plain", wants: []string{"v.acc = {...v.acc,secret:v.acc.secret}", "utl.getClassSerializer('acc', 'Acc')"}},
+			{name: "plain", wants: []string{"v.acc = {...v.acc,secret:v.acc.secret}", "utl.getClassSerializer('acc', 'Acc')", "const ml0\x02: any[]\x02 = []"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},
@@ -115,7 +115,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"restoreFromJsonMutate"},
 		variants: []lifetimeVariant{
 			// The pair envelope glues its index local into each arm; the registry lookup wraps the class restore.
-			{name: "plain", wants: []string{"const dec0 = ", "utl.getClassSerializer('acc', 'Acc')"}},
+			{name: "plain", wants: []string{"const dec0 = ", "utl.getClassSerializer('acc', 'Acc')", "const ci0\x02: any\x02 = utl.newClassInstance("}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},

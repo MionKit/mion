@@ -118,7 +118,7 @@ const (
 var (
 	noRow                = rowType{}
 	rowAny               = rowType{fixed: typeAny}
-	rowAnyList           = rowType{fixed: typeAny.Array()}
+	rowAnyList           = rowType{fixed: typeAnyList}
 	rowUnknown           = rowType{fixed: typeUnknown}
 	rowNever             = rowType{fixed: typeNever}
 	rowUndefined         = rowType{fixed: typeUndefined}
