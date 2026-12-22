@@ -6,7 +6,7 @@ import (
 )
 
 func TestNamed_PrintsItsModulesPrefix(t *testing.T) {
-	prints := map[TypeModule]string{ValueType: "T_ab", WireType: "W_ab", CompactType: "C_ab", ClassData: "D_ab", ClassHandler: "__rtcs_ab"}
+	prints := map[TypeModule]string{ValueType: "T_ab", WireType: "W_ab", CompactType: "C_ab", ClassData: "D_ab", ClassHandler: "__rtcs_ab", RunTypesType: "ab"}
 	for module := range typeModuleCount {
 		name := TypeName{Module: module, ID: "ab"}
 		node := Named(name)
@@ -80,5 +80,17 @@ func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 	}
 	if got := cast.Text(); got != "(v as T_a)" {
 		t.Errorf("a cast prints %q", got)
+	}
+}
+
+// A text built with no tree records its names as the walk does.
+func TestNameList_RecordsWhatItSpells(t *testing.T) {
+	var names NameList
+	if text := names.Spell(RTUtils) + names.Spell(TypeName{WireType, "a"}) + names.Spell(RTUtils); text != "RTUtilsW_aRTUtils" {
+		t.Errorf("spelled %q", text)
+	}
+	names.Add(TypeName{WireType, "a"}, PureFnId)
+	if want := []TypeName{RTUtils, {WireType, "a"}, PureFnId}; !slices.Equal(names.All(), want) {
+		t.Errorf("recorded %v, want %v", names.All(), want)
 	}
 }

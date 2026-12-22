@@ -2,6 +2,7 @@ package purefunctions
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -10,7 +11,11 @@ import (
 	"github.com/microsoft/typescript-go/shim/core"
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
@@ -112,6 +117,53 @@ export const push = registerPureFnFactory(function () {
 		"path: RTValidationErrorPathSegment[], errs: RTValidationError[], box: any",
 		`size: (readonly ["s", "m"])[number], cfg: any`,
 	)
+	if want := []codenode.TypeName{codenode.RTValidationErrorPathSegment, codenode.RTValidationError}; !slices.Equal(entry.TypedCodeNames, want) {
+		t.Errorf("the typed code names %v, want %v", entry.TypedCodeNames, want)
+	}
+}
+
+// runTypesImports are the run-types types the entry's typed module imports.
+func runTypesImports(t *testing.T, entry Entry) string {
+	t.Helper()
+	graph := CollectEntries([]Entry{entry}, constants.EmitTS)
+	graph.AddMissingStubs(nil)
+	modules, err := entrymodules.RenderGrouped(graph, nil, true, importpath.VirtualModules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	module := modules[entrymodules.ModuleName(entry.ID, entrymodules.KindPureFn)]
+	var names []string
+	for _, line := range strings.Split(module, "\n") {
+		if list, isImport := strings.CutPrefix(line, "import type {"); isImport {
+			list, _, _ = strings.Cut(list, "}")
+			names = append(names, list)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// A typed module imports a run-types type where the author's type is that one, never where text spells its name.
+func TestTypedCode_ImportsTheRunTypesTypesItNames(t *testing.T) {
+	for name, tc := range map[string]struct{ source, want string }{
+		"no parameter, no RTUtils": {"export const f = registerPureFnFactory(function () { return (a: string): boolean => !!a; });", "PureFnEntry"},
+		"the factory's utl":        {"export const f = registerPureFnFactory(function (utl: RTUtils) { return (a: string): boolean => !!a; });", "PureFnEntry, RTUtils"},
+		"a fetched id": {"export const base = registerPureFn((a: string): boolean => !!a);\n" +
+			"export const f = registerPureFnFactory(function (utl: RTUtils) { const fn = utl.getPureFn(base); return (a: string): boolean => fn(a); });", "PureFnEntry, PureFnId, RTUtils"},
+		"a copied type's own names":       {"interface Local { err: RTValidationError }\nexport const f = registerPureFn(function (a: string): boolean { const all: Local[] = []; return all.length > 0; });", "RTValidationError, PureFnEntry"},
+		"the signature alone":             {"export const f = registerPureFn((a: RTValidationError): boolean => !!a);", "RTValidationError, PureFnEntry"},
+		"names as text":                   {"export const f = registerPureFn((RTUtils: {JsonSchemaDoc: 'FnTypeEntry'}): boolean => RTUtils.JsonSchemaDoc === 'FnTypeEntry');", "PureFnEntry"},
+		"a namespace's member":            {"namespace ns { export type RTUtils = string }\nexport const f = registerPureFn((a: ns.RTUtils): boolean => !!a);", "PureFnEntry"},
+		"the user's own type":             {"interface JsonSchemaDoc { a: 1 }\nexport const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
+		"a type that resolves to nothing": {"export const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			entry := typedEntry(t, map[string]string{"a.ts": "import {registerPureFn, registerPureFnFactory, type RTUtils} from '@mionjs/run-types/runtime';\n" +
+				"import type {RTValidationError} from '@mionjs/run-types';\n" + tc.source}, "f")
+			if got := runTypesImports(t, entry); got != tc.want {
+				t.Errorf("imports %q, want %q:\n%s\n%+v", got, tc.want, entry.TypedCode, entry.Signature)
+			}
+		})
+	}
 }
 
 // typeNodeKinds: the walk's answer per kind the node builder can write; a `depends` row's answer reads the node.
@@ -379,7 +431,7 @@ export const twice = registerPureFnFactory(function (utl: RTUtils) {
   const baseFn = utl.getPureFn(base) as (value: string) => number;
   return function _twice(value: string): number { return 2 * baseFn(value); };
 });`}, "twice")
-	module := createPureFnTS(entry.Code, entry.TypedCode, entry.ParamNames)
+	module := createPureFnTS(entry.Code, entry.TypedCode, entry.ParamNames, new(codenode.NameList))
 	if !strings.HasPrefix(module, "function(utl: RTUtils){") || !strings.Contains(module, "utl.getPureFn('"+entry.PureFnDependencies[0]+"' as PureFnId) as (value: string) => number") {
 		t.Errorf("typed factory:\n%s", module)
 	}
@@ -388,7 +440,7 @@ import {registerPureFnFactory, type RTUtils} from '@mionjs/run-types/runtime';
 export const unused = registerPureFnFactory(function (utl: RTUtils) {
   return function _unused(value: string): string { return value; };
 });`})
-	if got := createPureFnTS(entries[0].Code, entries[0].TypedCode, entries[0].ParamNames); !strings.HasPrefix(got, "function(_utl: RTUtils){") {
+	if got := createPureFnTS(entries[0].Code, entries[0].TypedCode, entries[0].ParamNames, new(codenode.NameList)); !strings.HasPrefix(got, "function(_utl: RTUtils){") {
 		t.Errorf("an unused utl keeps no `_` prefix:\n%s", got)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -19,7 +20,7 @@ func TestCreatePureFnTS_TypesEveryImplicitAny(t *testing.T) {
 			"function(utl?: any){return ({a, b}: any, ...more: any) => a + b + more.length + utl.x;}"},
 	}
 	for _, c := range cases {
-		if got := createPureFnTS(c.code, "", []string{"utl"}); got != c.want {
+		if got := createPureFnTS(c.code, "", []string{"utl"}, new(codenode.NameList)); got != c.want {
 			t.Errorf("createPureFnTS(%q)\n got %s\nwant %s", c.code, got, c.want)
 		}
 	}
@@ -30,7 +31,7 @@ var annotations = regexp.MustCompile(`\??: any|\b_`)
 // TestCreatePureFnTS_KeepsTheShippedCode: the typed factory differs from the JS one only by insertions.
 func TestCreatePureFnTS_KeepsTheShippedCode(t *testing.T) {
 	code := "const n = {}; return (x) => n[x] ?? x;"
-	typed := annotations.ReplaceAllString(createPureFnTS(code, "", []string{"utl"}), "")
+	typed := annotations.ReplaceAllString(createPureFnTS(code, "", []string{"utl"}, new(codenode.NameList)), "")
 	if js := createPureFnJS(code, []string{"utl"}); typed != js {
 		t.Errorf("typed minus annotations = %q, want %q", typed, js)
 	}

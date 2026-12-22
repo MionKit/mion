@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -235,7 +236,7 @@ func TestDiskCacheDrift_EveryNamedTypeIsRecordedAndANodeRef(t *testing.T) {
 		}
 		for _, ref := range entry.TypeNames {
 			recorded = append(recorded, ref.Prefix+ref.Hash)
-			if !slices.Contains(nodeHashes, ref.Hash) {
+			if _, runTypes := entrymodules.RuntimeTypeName(ref.Hash); !(runTypes && ref.Prefix == "") && !slices.Contains(nodeHashes, ref.Hash) {
 				t.Errorf("%s names type %s, which is not among its NodeRefs %v", path, ref.Hash, entry.NodeRefs)
 			}
 		}

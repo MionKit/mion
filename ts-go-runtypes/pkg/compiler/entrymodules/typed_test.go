@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 )
 
@@ -16,7 +17,8 @@ func TestRenderGrouped_TypeModules(t *testing.T) {
 	graph.Add(&Entry{Key: TypeDeclKey("list"), Kind: KindTypeDecl, TypeText: "T_tree[]", TypeImports: []string{"tree"}})
 	factory := "function g_abcd_tree(utl: RTUtils): (v: unknown) => v is T_tree{return (v: any): v is T_tree => true}"
 	graph.Add(&Entry{Key: "abcd_tree", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"tree"},
-		Args: []string{"'abcd_tree'", "'Tree'", "", "", "", "", factory}})
+		TypeNames: []codenode.TypeName{{Module: codenode.ValueType, ID: "tree"}, codenode.RTUtils},
+		Args:      []string{"'abcd_tree'", "'Tree'", "", "", "", "", factory}})
 	out, err := RenderGrouped(graph, nil, true, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
@@ -90,12 +92,102 @@ func TestTypeImports_NeverCascadeNorStub(t *testing.T) {
 func TestRenderGrouped_SchemaFnImportsJsonSchemaDoc(t *testing.T) {
 	graph := Graph{}
 	factory := "function g_wxyz_doc(utl: RTUtils): () => JsonSchemaDoc{return (v?: undefined): JsonSchemaDoc => ({})}"
-	graph.Add(&Entry{Key: "wxyz_doc", Kind: KindTypeFn, FamilyTag: "jsc", Args: []string{"'wxyz_doc'", "'Doc'", "", "", "", "", factory}})
+	graph.Add(&Entry{Key: "wxyz_doc", Kind: KindTypeFn, FamilyTag: "jsc", TypeNames: []codenode.TypeName{codenode.RTUtils, codenode.JsonSchemaDoc},
+		Args: []string{"'wxyz_doc'", "'Doc'", "", "", "", "", factory}})
 	out, err := RenderGrouped(graph, nil, true, importpath.VirtualModules)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "import type {FnTypeEntry, JsonSchemaDoc, RTUtils} from '@mionjs/run-types/runtime';"; !strings.Contains(out["wxyz_doc"], want) {
 		t.Errorf("the typed jsc module lacks %q:\n%s", want, out["wxyz_doc"])
+	}
+}
+
+// headerLines are the module's `import type {…}` lines from run-types.
+func headerLines(module string) string {
+	var lines []string
+	for _, line := range strings.Split(module, "\n") {
+		if strings.HasPrefix(line, "import type {") && strings.Contains(line, "'@mionjs/run-types") {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func typedModules(t *testing.T, grouping Grouping, entries ...*Entry) map[string]string {
+	t.Helper()
+	graph := Graph{}
+	for _, entry := range entries {
+		graph.Add(entry)
+	}
+	out, err := RenderGrouped(graph, grouping, true, importpath.VirtualModules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestTypedHeader_ImportsWhatTheEntrySays: a property, a string, a type's name or a class key spelling a run-types type
+// imports nothing; the names the entry and the renderer write do.
+func TestTypedHeader_ImportsWhatTheEntrySays(t *testing.T) {
+	const runtime = "'@mionjs/run-types/runtime';"
+	out := typedModules(t, nil,
+		&Entry{Key: "fn_text", Kind: KindTypeFn, FamilyTag: "val", TypeNames: []codenode.TypeName{codenode.RTUtils, {Module: codenode.WireType, ID: "x"}},
+			Args: []string{"'fn_text'", "'X'", "", "", "", "", "function g(utl: RTUtils){return (v: any) => v.PureFnId === 'JsonSchemaDoc'}"}},
+		&Entry{Key: "fn_errors", Kind: KindTypeFn, FamilyTag: "verr", TypeNames: []codenode.TypeName{codenode.RTValidationError, codenode.RTUtils, codenode.RTValidationErrorPathSegment},
+			Args: []string{"'fn_errors'", "'X'"}},
+		&Entry{Key: "rows", Kind: KindRunTypeBundle, Module: "rts/a", Args: []string{"'rows'"}, Rows: [][]string{{"'a'", "3", "", "'MissingEntry'"}}},
+		&Entry{Key: "node", Kind: KindRunType, Args: []string{"'node'", "3"}, InitBody: "c('node').child=1;\n"},
+		&Entry{Key: "facade", Kind: KindRunTypeFacade, Args: []string{"'facade'"}},
+		&Entry{Key: "gone", Kind: KindMissing},
+		&Entry{Key: "@acme/app:x", Kind: KindPureFn, Args: []string{"'@acme/app:x'", "[]", "'return v.RTUtils;'", "[]"}},
+		&Entry{Key: ClassHandlerDeclKey("c"), Kind: KindTypeDecl, TypeNames: []codenode.TypeName{codenode.FnTypeEntry}, ModuleBody: "instance.RTUtils = data.RTUtils;\n"},
+		&Entry{Key: TypeDeclKey("t"), Kind: KindTypeDecl, TypeText: "{MissingEntry: string}"},
+	)
+	for module, want := range map[string]string{
+		"fn_text": "import type {FnTypeEntry, RTUtils} from " + runtime,
+		"fn_errors": "import type {RTValidationError, RTValidationErrorPathSegment} from '@mionjs/run-types';\n" +
+			"import type {FnTypeEntry, RTUtils} from " + runtime,
+		"rts/a":          "import type {RunTypeBundleEntry} from " + runtime,
+		"node":           "import type {RTUtils, RunTypeEntry} from " + runtime,
+		"facade":         "import type {RunTypeFacadeEntry} from " + runtime,
+		"gone":           "import type {MissingEntry} from " + runtime,
+		"pf/@acme/app/x": "import type {PureFnEntry} from " + runtime,
+		"h/c":            "import type {FnTypeEntry} from " + runtime,
+		"t/t":            "",
+	} {
+		if text, ok := out[module]; !ok || headerLines(text) != want {
+			t.Errorf("%s imports\n%s\nwant\n%s\nin:\n%s", module, headerLines(text), want, text)
+		}
+	}
+}
+
+// TestTypedHeader_ABundleImportsItsMembersNames, a stub and a footer among them.
+func TestTypedHeader_ABundleImportsItsMembersNames(t *testing.T) {
+	out := typedModules(t, func(*Entry) string { return "all" },
+		&Entry{Key: "fn_a", Kind: KindTypeFn, FamilyTag: "jsc", TypeNames: []codenode.TypeName{codenode.JsonSchemaDoc}, Args: []string{"'fn_a'"}},
+		&Entry{Key: "fn_b", Kind: KindTypeFn, FamilyTag: "val", TypeNames: []codenode.TypeName{codenode.PureFnId}, Args: []string{"'fn_b'"}},
+		&Entry{Key: "gone", Kind: KindMissing},
+		&Entry{Key: "rows", Kind: KindRunTypeBundle, Args: []string{"'rows'"}, InitBody: "c('a').child=1;\n"},
+	)
+	if want := "import type {FnTypeEntry, JsonSchemaDoc, MissingEntry, PureFnId, RTUtils, RunTypeBundleEntry} from '@mionjs/run-types/runtime';"; headerLines(out["all"]) != want {
+		t.Errorf("the bundle imports\n%s\nwant\n%s", headerLines(out["all"]), want)
+	}
+}
+
+// TestRuntimeTypeName_TellsOnlyTheListedNames: a name outside the table would get no import, so readers refuse it.
+func TestRuntimeTypeName_TellsOnlyTheListedNames(t *testing.T) {
+	if len(RuntimeTypeNames()) != 11 {
+		t.Errorf("%d names", len(RuntimeTypeNames()))
+	}
+	for _, name := range RuntimeTypeNames() {
+		if found, ok := RuntimeTypeName(name.ID); !ok || found != name || name.Module != codenode.RunTypesType {
+			t.Errorf("%v is read back as %v", name, found)
+		}
+	}
+	for _, spelled := range []string{"", "RunType", "T_ab"} {
+		if _, ok := RuntimeTypeName(spelled); ok {
+			t.Errorf("%q is a run-types type", spelled)
+		}
 	}
 }

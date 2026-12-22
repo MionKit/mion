@@ -13,12 +13,20 @@ import (
 	vfspkg "github.com/microsoft/typescript-go/shim/vfs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/tsannotate"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 )
 
-var publicRunTypesNames = entrymodules.RuntimeTypeNames()
+// publicRunTypesName is symbol's name when it is a run-types type the generated module imports under that name.
+func publicRunTypesName(symbol *ast.Symbol, fs vfspkg.FS) (codenode.TypeName, bool) {
+	name, public := entrymodules.RuntimeTypeName(symbol.Name)
+	if !public || len(symbol.Declarations) == 0 || marker.DeclaringModuleOfNode(symbol.Declarations[0], fs) != marker.DefaultModule {
+		return codenode.TypeName{}, false
+	}
+	return name, true
+}
 
 // typeCopier renders a pure fn's body with its types kept: a module-level alias or interface the body names is
 // copied in as a body-local declaration, so the text needs no import and survives the `mion-pure-fns/` artifact.
@@ -31,12 +39,14 @@ type typeCopier struct {
 	copies []string
 	// copied lists each copied symbol's local name, in copy order.
 	copied []string
+	// typeNames are the run-types types the text spells.
+	typeNames codenode.NameList
 }
 
 func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node) *typeCopier {
 	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}}
-	for name := range publicRunTypesNames {
-		copier.taken[name] = true
+	for _, name := range entrymodules.RuntimeTypeNames() {
+		copier.taken[name.ID] = true
 	}
 	// A type name the body declares or keeps as written stays the body's: no copy may shadow it.
 	var collect ast.Visitor
@@ -72,39 +82,40 @@ func (copier *typeCopier) symbolOf(typeName *ast.Node) *ast.Symbol {
 }
 
 // typedLowerings brand each lowered dep id, which getPureFn's parameter type asks for.
-func typedLowerings(lowerings []textRange) []textRange {
+func (copier *typeCopier) typedLowerings(lowerings []textRange) []textRange {
 	out := make([]textRange, len(lowerings))
 	for i, lowering := range lowerings {
 		out[i] = lowering
-		out[i].Text = lowering.Text + " as PureFnId"
+		out[i].Text = lowering.Text + " as " + copier.typeNames.Spell(codenode.PureFnId)
 	}
 	return out
 }
 
-// typedPureFnCode is pureFnCode with the types kept, empty without a checker; copied feeds purefn-too-many-copied-types.
-func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, lowerings []textRange) (text string, copied []string) {
+// typedPureFnCode is pureFnCode with the types kept, empty without a checker; copied feeds purefn-too-many-copied-types,
+// typeNames are the run-types types text spells.
+func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, lowerings []textRange) (text string, copied []string, typeNames []codenode.TypeName) {
 	if typeChecker == nil {
-		return "", nil
+		return "", nil, nil
 	}
 	node, isBlock := fnNode, false
 	if !wrap {
 		node = fnNode.Body()
 		if node == nil {
-			return "", nil
+			return "", nil, nil
 		}
 		isBlock = node.Kind == ast.KindBlock
 	}
 	copier := newTypeCopier(typeChecker, fs, node)
-	text = copier.render(sourceFile, node, lowerings)
+	text = copier.render(sourceFile, node, copier.typedLowerings(lowerings))
 	if isBlock {
 		text = trimOuterBraces(text)
 	} else {
 		text = "return " + strings.TrimSpace(text) + ";"
 	}
 	if len(copier.copies) == 0 {
-		return text, nil
+		return text, nil, copier.typeNames.All()
 	}
-	return strings.Join(copier.copies, "\n") + "\n" + text, copier.copied
+	return strings.Join(copier.copies, "\n") + "\n" + text, copier.copied, copier.typeNames.All()
 }
 
 // TypedStripsToCode reports whether typedCode, types stripped, is code: the id hashes one, scriptc compiles the other.
@@ -333,8 +344,8 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 	if copier.keeps(symbol, root) {
 		return "", true
 	}
-	if publicRunTypesNames[symbol.Name] && len(symbol.Declarations) > 0 && marker.DeclaringModuleOfNode(symbol.Declarations[0], copier.fs) == marker.DefaultModule {
-		return symbol.Name, false
+	if name, public := publicRunTypesName(symbol, copier.fs); public {
+		return copier.typeNames.Spell(name), false
 	}
 	if !copyable(symbol) {
 		return "", false

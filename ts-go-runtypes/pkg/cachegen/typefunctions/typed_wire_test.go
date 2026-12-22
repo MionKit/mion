@@ -144,7 +144,7 @@ func TestTypedWire_KindCoverage(t *testing.T) {
 		restoreCtx := restoreWalker.getEmitContext(codenode.Argument("v"))
 		gotRestore := typedWireRestoreVisitor(rt, restoreCtx, restoreCtx.Accessor())
 		if gotRestore.Type != wantRestore {
-			t.Errorf("typedWireRestoreVisitor(%v): got Type=%v (code=%q), want %v", kind, gotRestore.Type, gotRestore.Src(), wantRestore)
+			t.Errorf("typedWireRestoreVisitor(%v): got Type=%v (code=%q), want %v", kind, gotRestore.Type, gotRestore.Node.Src(), wantRestore)
 		}
 
 		parseWalker := newTypedWireTestWalker(rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
@@ -162,8 +162,8 @@ func TestTypedWire_RestoreUndefinedReturnsUndefined(t *testing.T) {
 	walker := newTypedWireTestWalker(rt, "rjs", RestoreFromJsonCloneEmitter{}, nil)
 	ctx := walker.getEmitContext(codenode.Argument("v"))
 	got := typedWireRestoreVisitor(rt, ctx, ctx.Accessor())
-	if got.Type != CodeE || got.Src() != "undefined" {
-		t.Fatalf("KindUndefined restore: got (%v, %q), want (CodeE, \"undefined\")", got.Type, got.Src())
+	if got.Type != CodeE || got.Node.Src() != "undefined" {
+		t.Fatalf("KindUndefined restore: got (%v, %q), want (CodeE, \"undefined\")", got.Type, got.Node.Src())
 	}
 }
 

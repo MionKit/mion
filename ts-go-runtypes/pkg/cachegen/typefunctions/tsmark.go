@@ -105,11 +105,17 @@ const (
 	encoderInput
 	encoderWire
 	encoderCompact
+	// These name a run-types type, the same for every root.
+	errorPathSegment
+	errorItem
+	schemaDoc
 )
 
+// rowType prints text, the slot's name, then after.
 type rowType struct {
-	text string
-	slot typeSlot
+	text  string
+	slot  typeSlot
+	after string
 }
 
 var (
@@ -118,8 +124,8 @@ var (
 	rowNever     = rowType{text: "never"}
 	rowUndefined = rowType{text: "undefined"}
 	rowString    = rowType{text: "string"}
-	rowErrorPath = rowType{text: "RTValidationErrorPathSegment[]"}
-	rowErrorList = rowType{text: "RTValidationError[]"}
+	rowErrorPath = rowType{slot: errorPathSegment, after: "[]"}
+	rowErrorList = rowType{slot: errorItem, after: "[]"}
 	rowValue     = rowType{slot: rootValue}
 	rowWire      = rowType{slot: rootWire}
 	rowCompact   = rowType{slot: rootCompact}
@@ -127,15 +133,15 @@ var (
 )
 
 // anyRest are the further parameters of a lookup that types only the first.
-const anyRest = ", ...rest: any[]"
+var anyRest = []rowType{{text: ", ...rest: any[]"}}
 
 // tsSignature is one family's typed fn shape.
 type tsSignature struct {
 	// param and input are the outer fn's first parameter; param is "" when it takes none.
 	param string
 	input rowType
-	// more is its further parameters, comma first.
-	more string
+	// more is its further parameters, each comma first.
+	more []rowType
 	// innerArgs types the inner declaration's parameters by position, matching the emitter's Args.
 	innerArgs []rowType
 	// optionalArgs makes the inner declaration's parameters optional.
@@ -149,7 +155,10 @@ type tsSignature struct {
 	ctxFnAnn string
 }
 
-const errorParams = ", pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]"
+var errorParams = []rowType{
+	{text: ", pth?: ", slot: errorPathSegment, after: "[]"},
+	{text: ", er?: ", slot: errorItem, after: "[]"},
+}
 
 var (
 	sigValidate      = tsSignature{param: "v", input: rowUnknown, innerArgs: []rowType{rowAny}, result: rowType{text: "v is ", slot: rootValue}}
@@ -171,7 +180,7 @@ var (
 	sigDecoderLoose  = tsSignature{param: "s", input: rowString, innerArgs: []rowType{rowString}, result: rowValue, loose: true}
 	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
 	// recursive-json-union-literal keeps it loose.
-	sigJsonSchema = tsSignature{innerArgs: []rowType{{text: "undefined"}}, optionalArgs: true, result: rowType{text: "JsonSchemaDoc"},
+	sigJsonSchema = tsSignature{innerArgs: []rowType{{text: "undefined"}}, optionalArgs: true, result: rowType{slot: schemaDoc},
 		loose: typedOutput.LooseJsonSchemaBuilder()}
 	sigClassName = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowType{text: "string | null"}}
 )
@@ -237,6 +246,7 @@ func (refs typeRefs) typeOf(row rowType) *codenode.Node {
 func (refs typeRefs) addType(code *codenode.Builder, row rowType) {
 	code.Text(row.text)
 	code.Node(refs.nameIn(row.slot))
+	code.Text(row.after)
 }
 
 func (refs typeRefs) nameIn(slot typeSlot) *codenode.Node {
@@ -264,6 +274,12 @@ func (refs typeRefs) nameIn(slot typeSlot) *codenode.Node {
 			return refs.nameIn(rootCompact)
 		}
 		return refs.compact
+	case errorPathSegment:
+		return codenode.Named(codenode.RTValidationErrorPathSegment)
+	case errorItem:
+		return codenode.Named(codenode.RTValidationError)
+	case schemaDoc:
+		return codenode.Named(codenode.JsonSchemaDoc)
 	}
 	panic("unreachable")
 }
@@ -275,7 +291,9 @@ func (sig tsSignature) fnType(before string, refs typeRefs, after string) *coden
 	if sig.param != "" {
 		code.Text(sig.param, ": ")
 		refs.addType(&code, sig.input)
-		code.Text(sig.more)
+		for _, param := range sig.more {
+			refs.addType(&code, param)
+		}
 	}
 	code.Text(") => ")
 	refs.addType(&code, sig.result)
@@ -302,11 +320,19 @@ func (sig tsSignature) innerResult() rowType {
 	return sig.result
 }
 
+// utlParamType annotates a factory's `utl` parameter.
+func utlParamType(typed bool) *codenode.Node {
+	if !typed {
+		return nil
+	}
+	return codenode.Wrap(tsMark+": ", codenode.Named(codenode.RTUtils), tsMark)
+}
+
 func closureTypes(typed bool, tag string, refs typeRefs, typedInput bool) ClosureTypes {
 	if !typed {
 		return ClosureTypes{}
 	}
-	types := ClosureTypes{Utl: textNode(tsAnnIf(true, ": RTUtils"))}
+	types := ClosureTypes{Utl: utlParamType(true)}
 	if sig, ok := signatureForVariant(tag, typedInput); ok {
 		types.Result = sig.fnType(": ", refs, "")
 		if sig.loose {

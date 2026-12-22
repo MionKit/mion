@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -135,6 +136,12 @@ func moduleNamePrefix(name string) string {
 	return ""
 }
 
+// isImportedName: a name a typed module must import, a type module's or a run-types type.
+func isImportedName(name string) bool {
+	_, runTypes := entrymodules.RuntimeTypeName(name)
+	return runTypes || moduleNamePrefix(name) != ""
+}
+
 type parsedNames struct {
 	// used leaves out the module's own exports.
 	used, imported map[string]bool
@@ -158,7 +165,11 @@ func parseModuleNames(text string) parsedNames {
 		case ast.KindTypeAliasDeclaration, ast.KindInterfaceDeclaration, ast.KindClassDeclaration:
 			exported[node.Name().Text()] = true
 		case ast.KindTypeReference:
-			if typeName := node.AsTypeReferenceNode().TypeName; ast.IsIdentifier(typeName) && moduleNamePrefix(typeName.Text()) != "" {
+			if typeName := node.AsTypeReferenceNode().TypeName; ast.IsIdentifier(typeName) && isImportedName(typeName.Text()) {
+				names.used[typeName.Text()] = true
+			}
+		case ast.KindExpressionWithTypeArguments:
+			if typeName := node.AsExpressionWithTypeArguments().Expression; ast.IsIdentifier(typeName) && isImportedName(typeName.Text()) {
 				names.used[typeName.Text()] = true
 			}
 		case ast.KindPropertyAccessExpression:

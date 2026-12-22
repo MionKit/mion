@@ -30,10 +30,6 @@ type RTCode struct {
 	Node *codenode.Node
 }
 
-func (code RTCode) Src() string {
-	return code.Node.Src()
-}
-
 // IsEmpty decides without printing.
 func (code RTCode) IsEmpty() bool {
 	return code.Node == nil

@@ -3,6 +3,7 @@ package purefunctions
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -34,9 +35,13 @@ func CollectEntries(entries []Entry, emitMode constants.EmitMode) entrymodules.G
 		}
 		createPureFnArg := ""
 		var typedPureFn *entrymodules.TypedPureFn
+		var typeNames codenode.NameList
 		if emitMode.EmitsTypes() {
-			createPureFnArg = createPureFnTS(entry.Code, entry.TypedCode, entry.ParamNames)
-			typedPureFn = entry.Signature
+			typeNames.Add(entry.TypedCodeNames...)
+			createPureFnArg = createPureFnTS(entry.Code, entry.TypedCode, entry.ParamNames, &typeNames)
+			if typedPureFn = entry.Signature; typedPureFn != nil {
+				typeNames.Add(typedPureFn.TypeNames...)
+			}
 		} else if emitMode.EmitsFactory() {
 			createPureFnArg = createPureFnJS(entry.Code, entry.ParamNames)
 		}
@@ -57,6 +62,7 @@ func CollectEntries(entries []Entry, emitMode constants.EmitMode) entrymodules.G
 			SoftDeps:    append([]string(nil), entry.PureFnDependencies...),
 			Ambient:     ambientNames(entry.Code, emitMode),
 			TypedPureFn: typedPureFn,
+			TypeNames:   typeNames.All(),
 		})
 	}
 	return graph

@@ -25,6 +25,7 @@ import (
 	vfspkg "github.com/microsoft/typescript-go/shim/vfs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apitypes/apitypesmeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -304,8 +305,8 @@ func (idx *PackageIndex) addIndex(dir, file string, index ArtifactIndex) {
 			if row.File != "" {
 				idx.rowFile[row.ID] = row.File
 			}
-			if row.TypedCode != "" || row.Sig != "" {
-				idx.typedCode[row.ID] = typedRow{code: row.TypedCode, signature: row.signature()}
+			if typed := row.typed(); typed.code != "" || typed.signature != nil {
+				idx.typedCode[row.ID] = typed
 			}
 		}
 		idx.listed[row.ID] = append(idx.listed[row.ID], dir)
@@ -366,7 +367,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 		}
 		entry.BindingName = idx.nameOf(id)
 		typed := idx.typedCodeOf(id)
-		entry.TypedCode, entry.Signature = typed.code, typed.signature
+		entry.TypedCode, entry.TypedCodeNames, entry.Signature = typed.code, typed.codeNames, typed.signature
 		if keptFile == "" {
 			kept, keptFile, keptText = entry, file, content
 			continue
@@ -384,9 +385,10 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	return kept, true
 }
 
-// typedRow is a row's typed body and its fn's signature, nil when it has none.
+// typedRow is a row's typed body, the run-types types it spells, and its fn's signature, nil when it has none.
 type typedRow struct {
 	code      string
+	codeNames []codenode.TypeName
 	signature *entrymodules.TypedPureFn
 }
 
@@ -419,7 +421,7 @@ func (idx *PackageIndex) typedFromSource() map[string]typedRow {
 		return typed
 	}
 	for _, entry := range entries {
-		typed[entry.Key()] = typedRow{code: entry.TypedCode, signature: entry.Signature}
+		typed[entry.Key()] = typedRow{code: entry.TypedCode, codeNames: entry.TypedCodeNames, signature: entry.Signature}
 	}
 	return typed
 }
@@ -605,6 +607,7 @@ func served(entry purefunctions.Entry) purefunctions.Entry {
 		ParamNames:         emptyToNil(entry.ParamNames),
 		Code:               entry.Code,
 		TypedCode:          entry.TypedCode,
+		TypedCodeNames:     entry.TypedCodeNames,
 		Signature:          entry.Signature,
 		PureFnDependencies: emptyToNil(entry.PureFnDependencies),
 	}

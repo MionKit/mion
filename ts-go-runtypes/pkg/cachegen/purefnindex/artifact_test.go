@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -13,6 +14,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -156,8 +158,8 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 	if strings.Contains(sig, "/abs/") || strings.Contains(fmt.Sprint(imports), "/abs/") {
 		t.Fatal("a shipped row names a path")
 	}
-	row := ArtifactIndexRow{Sig: sig, TypeImports: imports}
-	if back := row.signature(); back == nil || back.Sig != sig || back.PublicSig != sig || back.Imports[0].Target != importpath.PackageSpec("@acme/x/opts") || back.Imports[0].Public != "@acme/x/opts" {
+	row := ArtifactIndexRow{Sig: sig, TypeImports: imports, RunTypesNames: []string{}}
+	if back := row.typed().signature; back == nil || back.Sig != sig || back.PublicSig != sig || back.Imports[0].Target != importpath.PackageSpec("@acme/x/opts") || back.Imports[0].Public != "@acme/x/opts" {
 		t.Fatalf("read back: %+v", back)
 	}
 	runTypes := &entrymodules.TypedPureFn{Sig: "(a: T$r.RunType) => string", PublicSig: "(a: T$r.RunType) => string", Imports: []entrymodules.TypeImport{{Alias: "T$r", Public: "@mionjs/run-types"}}}
@@ -173,7 +175,63 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 			t.Errorf("%s must ship untyped: sig=%q imports=%+v", name, sig, imports)
 		}
 	}
-	if (ArtifactIndexRow{}).signature() != nil {
+	if (ArtifactIndexRow{RunTypesNames: []string{}}).typed().signature != nil {
 		t.Fatal("a row with no sig has no signature")
+	}
+}
+
+// typedSlugify is slugify with a typed body and a signature, each spelling a run-types type of its own.
+func typedSlugify() purefunctions.Entry {
+	entry := slugifyEntry
+	entry.TypedCode = "return (s: string, errs: RTValidationError[]) => s;"
+	entry.TypedCodeNames = []codenode.TypeName{codenode.RTValidationError, codenode.PureFnId}
+	entry.Signature = &entrymodules.TypedPureFn{Sig: "(id: PureFnId) => JsonSchemaDoc", PublicSig: "(id: PureFnId) => JsonSchemaDoc",
+		TypeNames: []codenode.TypeName{codenode.PureFnId, codenode.JsonSchemaDoc}}
+	return entry
+}
+
+func onlyRow(t *testing.T, entry purefunctions.Entry) (ArtifactIndexRow, string) {
+	t.Helper()
+	text := string(RenderArtifactIndex("@acme/text", "/", []purefunctions.Entry{entry}, nil))
+	index, err := ParseArtifactIndex([]byte(text))
+	if err != nil || len(index.PureFns) != 1 {
+		t.Fatalf("index: %v %+v", err, index)
+	}
+	return index.PureFns[0], text
+}
+
+// TestArtifactRow_SaysWhichRunTypesTypesItSpells: a consumer imports from the row's list, so it holds the names its text
+// spells, and says "none" apart from saying nothing.
+func TestArtifactRow_SaysWhichRunTypesTypesItSpells(t *testing.T) {
+	row, _ := onlyRow(t, typedSlugify())
+	if want := []string{"JsonSchemaDoc", "PureFnId", "RTValidationError"}; !slices.Equal(row.RunTypesNames, want) {
+		t.Fatalf("the row says %v, want %v", row.RunTypesNames, want)
+	}
+	if back := row.typed(); len(back.codeNames) != 3 || !slices.Equal(back.codeNames, back.signature.TypeNames) || back.code != typedSlugify().TypedCode {
+		t.Errorf("read back: %+v", back)
+	}
+	outside := typedSlugify()
+	outside.Signature.Imports = []entrymodules.TypeImport{{Alias: "T$y", Public: "@other/y"}}
+	if row, _ := onlyRow(t, outside); row.Sig != "" || !slices.Equal(row.RunTypesNames, []string{"PureFnId", "RTValidationError"}) {
+		t.Errorf("a signature that does not ship leaves its names: %+v", row)
+	}
+	plain := typedSlugify()
+	plain.TypedCode, plain.TypedCodeNames, plain.Signature.TypeNames = "return (s: string) => s;", nil, nil
+	if row, text := onlyRow(t, plain); row.RunTypesNames == nil || !strings.Contains(text, `"runTypesNames": []`) || row.typed().signature == nil {
+		t.Errorf("a typed row naming none must say so:\n%s", text)
+	}
+	if row, text := onlyRow(t, slugifyEntry); row.RunTypesNames != nil || strings.Contains(text, "runTypesNames") {
+		t.Errorf("an untyped row has no list:\n%s", text)
+	}
+}
+
+// TestArtifactRow_WithoutAKnownListReadsUntyped: types whose imports are unknown are not served.
+func TestArtifactRow_WithoutAKnownListReadsUntyped(t *testing.T) {
+	for name, names := range map[string][]string{"an older compiler's row": nil, "a newer compiler's name": {"PureFnId", "RunType"}, "an empty name": {""}} {
+		row, _ := onlyRow(t, typedSlugify())
+		row.RunTypesNames = names
+		if back := row.typed(); back.code != "" || back.signature != nil || back.codeNames != nil {
+			t.Errorf("%s is read as %+v", name, back)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/bundled"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	vfspkg "github.com/microsoft/typescript-go/shim/vfs"
 	"github.com/microsoft/typescript-go/shim/vfs/osvfs"
@@ -1038,7 +1039,7 @@ func shippedRunTypes(t *testing.T, edit func(rel, content string) string) (overl
 // typedRows serves every id of the shipped package, returning which came typed and the reads under its src.
 func typedRows(t *testing.T, overlay map[string]string, root string, typed bool) (map[string]bool, int) {
 	t.Helper()
-	fs := &recordingFS{FS: program.NewOverlayFS(osvfs.FS(), overlay)}
+	fs := &recordingFS{FS: program.NewOverlayFS(bundled.WrapFS(osvfs.FS()), overlay)}
 	store := NewStore(fs)
 	store.Bind(fs, Host{SingleThreaded: true, Cache: purefunctions.NewFileCache(typed)})
 	idx := store.Package(root)
@@ -1114,6 +1115,47 @@ func TestShippedSources_ADifferentBodyStaysLoose(t *testing.T) {
 	}
 	if !typedByName["isIPV4"] {
 		t.Error("isIPV4 is unchanged, it must stay typed")
+	}
+}
+
+// TestShippedSources_AnOlderIndexIsTypedFromTheSources: rows with no list of run-types types get body and signature from
+// the shipped src, else stay loose.
+func TestShippedSources_AnOlderIndexIsTypedFromTheSources(t *testing.T) {
+	older := func(withSrc bool) *PackageIndex {
+		overlay, root := shippedRunTypes(t, func(rel, content string) string {
+			if !strings.HasSuffix(rel, constants.PureFnArtifactDir+"/"+constants.PureFnArtifactIndexFile) {
+				return content
+			}
+			index, err := ParseArtifactIndex([]byte(content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range index.PureFns {
+				index.PureFns[i].RunTypesNames = nil
+			}
+			return string(index.Render())
+		})
+		for path := range overlay {
+			if !withSrc && strings.HasPrefix(path, root+"/src/") {
+				delete(overlay, path)
+			}
+		}
+		fs := program.NewOverlayFS(bundled.WrapFS(osvfs.FS()), overlay)
+		store := NewStore(fs)
+		store.Bind(fs, Host{SingleThreaded: true, Cache: purefunctions.NewFileCache(true)})
+		return store.Package(root)
+	}
+	for _, withSrc := range []bool{true, false} {
+		idx := older(withSrc)
+		if idx.Err != nil || len(idx.IDs()) == 0 {
+			t.Fatalf("index: %v", idx.Err)
+		}
+		for _, id := range idx.IDs() {
+			row, _ := idx.Row(id)
+			if (row.TypedCode != "") != withSrc || (row.Signature != nil) != withSrc {
+				t.Errorf("sources %v: %s is served with code %v and signature %v", withSrc, row.BindingName, row.TypedCode != "", row.Signature != nil)
+			}
+		}
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -52,6 +54,9 @@ type ArtifactIndexRow struct {
 	// Sig is the registered fn's written type, its named types read through TypeImports' aliases.
 	Sig         string               `json:"sig,omitempty"`
 	TypeImports []ArtifactTypeImport `json:"typeImports,omitempty"`
+	// RunTypesNames are the run-types types TypedCode and Sig spell, which the consumer's module imports. Written on every
+	// row with either, empty too: a row without the list is an older compiler's, whose types a consumer cannot import.
+	RunTypesNames []string `json:"runTypesNames,omitzero"`
 }
 
 // ArtifactTypeImport is `import type * as <alias> from '<spec>'`, spec a public entry of a package.
@@ -89,12 +94,51 @@ func consumerReaches(packageName, public string) bool {
 	return false
 }
 
-// signature reads the row's signature back, nil when the row has none.
-func (row ArtifactIndexRow) signature() *entrymodules.TypedPureFn {
+// artifactTypeNames is never nil for a row with types, see ArtifactIndexRow.RunTypesNames.
+func artifactTypeNames(entry purefunctions.Entry, sig string) []string {
+	if entry.TypedCode == "" && sig == "" {
+		return nil
+	}
+	spelled := []string{}
+	for _, name := range entry.TypedCodeNames {
+		spelled = append(spelled, name.ID)
+	}
+	if sig != "" {
+		for _, name := range entry.Signature.TypeNames {
+			spelled = append(spelled, name.ID)
+		}
+	}
+	slices.Sort(spelled)
+	return slices.Compact(spelled)
+}
+
+// typed reads the row's typed body and signature back, empty when it does not say which run-types types they spell or
+// names one this compiler does not know.
+func (row ArtifactIndexRow) typed() typedRow {
+	if row.RunTypesNames == nil {
+		return typedRow{}
+	}
+	var names []codenode.TypeName
+	for _, spelled := range row.RunTypesNames {
+		name, known := entrymodules.RuntimeTypeName(spelled)
+		if !known {
+			return typedRow{}
+		}
+		names = append(names, name)
+	}
+	typed := typedRow{code: row.TypedCode, signature: row.signature(names)}
+	if typed.code != "" {
+		typed.codeNames = names
+	}
+	return typed
+}
+
+// signature is nil when the row has none; names are the row's whole list, as a module writes the body and it together.
+func (row ArtifactIndexRow) signature(names []codenode.TypeName) *entrymodules.TypedPureFn {
 	if row.Sig == "" {
 		return nil
 	}
-	signature := &entrymodules.TypedPureFn{Sig: row.Sig, PublicSig: row.Sig}
+	signature := &entrymodules.TypedPureFn{Sig: row.Sig, PublicSig: row.Sig, TypeNames: names}
 	for _, typeImport := range row.TypeImports {
 		signature.Imports = append(signature.Imports, entrymodules.TypeImport{Alias: typeImport.Alias, Target: importpath.PackageSpec(typeImport.Spec), Public: typeImport.Spec})
 	}
@@ -113,7 +157,8 @@ func RenderArtifactIndex(packageName, packageRoot string, entries []purefunction
 	rows := make([]ArtifactIndexRow, 0, len(entries))
 	for _, entry := range entries {
 		sig, typeImports := artifactSignature(packageName, entry.Signature)
-		rows = append(rows, ArtifactIndexRow{ID: entry.ID, BindingName: entry.BindingName, File: RelativeToRoot(packageRoot, entry.FilePath), TypedCode: entry.TypedCode, Sig: sig, TypeImports: typeImports})
+		rows = append(rows, ArtifactIndexRow{ID: entry.ID, BindingName: entry.BindingName, File: RelativeToRoot(packageRoot, entry.FilePath), TypedCode: entry.TypedCode, Sig: sig, TypeImports: typeImports,
+			RunTypesNames: artifactTypeNames(entry, sig)})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	index := ArtifactIndex{Format: ArtifactFormat, Package: packageName, PureFns: rows}
