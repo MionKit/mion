@@ -181,3 +181,24 @@ func TestWrap_IsOneAllocation(t *testing.T) {
 		t.Errorf("Wrap printed %q with children %v", kept.Src(), kept.Children())
 	}
 }
+
+func TestBuilder_CopiesOnlyJoinedText(t *testing.T) {
+	child := Text("x")
+	var kept *Node
+	build := func(before ...string) float64 {
+		return testing.AllocsPerRun(100, func() {
+			var builder Builder
+			builder.Text(before...)
+			builder.Node(child)
+			builder.Text(")")
+			kept = builder.Done()
+		})
+	}
+	// The pieces and the node; joining the text is the third.
+	if one, two := build("if ("), build("if ", "("); one != 2 || two != 3 {
+		t.Errorf("one part allocates %v times and two parts %v, want 2 and 3", one, two)
+	}
+	if kept.Src() != "if (x)" {
+		t.Errorf("Builder printed %q", kept.Src())
+	}
+}
