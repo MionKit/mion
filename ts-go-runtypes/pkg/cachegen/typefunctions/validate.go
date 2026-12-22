@@ -288,7 +288,6 @@ func structuralWrapperName(rt *reflection.RunType) string {
 	return "FormattedArray"
 }
 
-// containsIteration is how a contains check walks its base.
 // A Map's default iterator yields `[key, value]`, so its contains child is a TUPLE on the same loop variable.
 type containsIteration struct {
 	// head takes the loop's body: an item nothing reads is declared with a `_`.
@@ -756,7 +755,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	return entriesLoop(ctx, v, "Map", ".entries()", entry, body.done(CodeS).Node)
 }
 
-// entriesLoop returns true once body, which returns false on a bad entry, ran over every entry of v.
+// entriesLoop expects body to return false on a bad entry.
 func entriesLoop(ctx *EmitContext, v *codenode.Accessor, class, iterator string, entry *codenode.Accessor, body *codenode.Node) RTCode {
 	return RTCode{Node: codenode.Code("if (!(", v, " instanceof "+class+")) return false;\nfor (const ", ctx.declared(entry, body),
 		" of ", v, iterator+") {\n", body, "}\nreturn true"), Type: CodeRB}

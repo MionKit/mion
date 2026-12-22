@@ -23,8 +23,7 @@ type PatternGenFailure struct {
 	TimedOut bool
 }
 
-// EmitContext is the subset of typefns.EmitContext format emitters need, satisfied by it structurally so
-// host emitters pass their own ctx through unchanged. Defined here, not in typefns, to avoid an import cycle.
+// EmitContext is the part of typefns.EmitContext format emitters need, defined here to avoid an import cycle.
 type EmitContext interface {
 	// AddPureFnDependency records the pure-fn id the emitted body will reach via `utl.getPureFn('<id>')`.
 	AddPureFnDependency(id string)
@@ -35,17 +34,15 @@ type EmitContext interface {
 	// HoistConst hoists a `const` under a fresh name into the factory's prologue.
 	HoistConst(prefix string, value *codenode.Node) *codenode.Node
 
-	// EmitDiagnostic records a build-time diagnostic against every call site referencing the current root
-	// RunType, deduped per-code per-walk by the walker.
+	// EmitDiagnostic reports at every call site of the current root RunType; the walker dedupes per code per walk.
 	EmitDiagnostic(code string, args ...string)
 
-	// JSEngine returns the JS engine pattern checks run on (the sidecar under node/bun, the host under WASM),
-	// the validation authority since samples exist to satisfy the JS runtime validator.
-	// May be nil (tests, engine not configured): callers treat nil like an engine error and emit the missing-runtime diagnostic.
+	// JSEngine runs pattern checks (the sidecar under node/bun, the host under WASM): samples must satisfy the JS validator.
+	// nil (tests, engine not configured) counts as an engine error: callers emit the missing-runtime diagnostic.
 	JSEngine() jsengine.Engine
 
-	// PatternSampleCount / PatternGenFailure mirror the resolver's mockSample auto-generation state, so the
-	// pattern emitter can tell "generation disabled" (count 0) from "generation failed" for a sample-less pattern.
+	// PatternSampleCount / PatternGenFailure mirror the resolver's mockSample generation state.
+	// They tell "generation disabled" (count 0) from "generation failed" for a sample-less pattern.
 	PatternSampleCount() int
 	PatternGenFailure(source, flags string) PatternGenFailure
 

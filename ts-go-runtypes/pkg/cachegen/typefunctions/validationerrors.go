@@ -114,7 +114,6 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 		}
 	}
-	// A non-array value reports only the base error.
 	if base.Type == CodeS && rt != nil && len(rt.Contains) > 0 {
 		for _, containsCheck := range rt.Contains {
 			if ctx.ResolveRef(containsCheck.Child) == nil {

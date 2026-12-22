@@ -178,7 +178,7 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		name string
 		rt   *reflection.RunType
 		want string
-		// ctor has no type arguments at all when one of them has no name: `<>` is not TypeScript.
+		// ctor drops every type argument when one has no name: `<>` is not TypeScript.
 		ctor string
 	}{
 		{"Map", mapRT, ".set(", "new Map<T_s1, T_d1>()"},

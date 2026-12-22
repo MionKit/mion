@@ -58,7 +58,7 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-// AnyAnnotation is `: any` after a name, `?: any` after an optional one, in typed output; a nil context writes none.
+// AnyAnnotation is `: any` after a name, `?: any` after an optional one, in typed output.
 func AnyAnnotation(ctx EmitContext, optional bool) *codenode.Node {
 	if ctx == nil {
 		return nil
