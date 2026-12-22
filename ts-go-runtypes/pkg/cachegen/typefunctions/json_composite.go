@@ -261,7 +261,7 @@ func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflectio
 	return found
 }
 
-// jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
+// jsonCompositeBody names the inner fn after entryKey for stack traces.
 func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (lines []*codenode.Node, innerFn RTCode) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	id := refs.id
@@ -324,7 +324,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 			return looseRead(untypedVar, primOp)
 		}
 		wire := tsOnly(typed).name(familyWireName(tag, id))
-		// A noop primitive leaves no deps, so the composite is already the native-JSON noop and never gets here.
+		// A noop primitive never gets here: with no deps left, the composite is the native-JSON noop.
 		return RTCode{Node: codenode.Code("let w", codenode.Annotation(wire, false), ";try{w = ", codenode.Cast(textNode("JSON.parse(s)"), wire, 0),
 			";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
 			resolve(typedVar, primOp, typedWireOptions(optionNames)), "(w);"), Type: CodeRB}
@@ -355,7 +355,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	case "jsonEncoder":
 		switch composite.Strategy {
 		case "clone":
-			// Builds a new value from the declared shape, so undeclared keys are dropped with no strip pass.
+			// Builds from the declared shape, so undeclared keys need no strip pass.
 			body = encode("pjsFn", "prepareForJsonClone")
 		case "mutate":
 			body = encode("pjFn", "prepareForJsonMutate")

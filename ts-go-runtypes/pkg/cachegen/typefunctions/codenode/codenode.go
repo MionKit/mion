@@ -283,7 +283,7 @@ const (
 	TS
 )
 
-// PrintAs keeps no print, and also gives the type names it wrote: for the tree check, and a type a module text spells.
+// PrintAs keeps no print, and also gives the type names it wrote: for the tree check and types in module text.
 // Text a family marked itself stays marked.
 func PrintAs(root *Node, mode Mode) (string, []TypeName) {
 	var names NameList

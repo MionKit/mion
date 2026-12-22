@@ -10,7 +10,6 @@ import (
 )
 
 // ClassHandlerModuleBody renders a scriptc-registered class's `h/<id>` module, the rewritten registration's target.
-// It also returns the type names the module writes.
 // Handlers live in typed module slots, never an untyped registry, so scriptc keeps every call static.
 func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *reflection.RunType, registration ClassRegistration) (string, []codenode.TypeName) {
 	typeID := node.ID
@@ -32,7 +31,6 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	}
 	var body strings.Builder
 	var names codenode.NameList
-	// typed is name with its type, `name: T`.
 	typed := func(name string, of *codenode.TSType, optional bool) string {
 		annotation, spelled := codenode.PrintAs(codenode.Annotation(of, optional), codenode.TS)
 		names.Add(spelled...)
@@ -69,7 +67,7 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	default:
 		body.WriteString("  const deserialize = handler?.deserialize;\n")
 		body.WriteString("  des_" + typeID + " = deserialize ? deserialize : (" + typed("data", input, false) + ")" + typed("", valueType, false) + " => {\n")
-		// The runtime registry's newClassInstance error, with the original error as its cause.
+		// Mirrors the runtime registry's newClassInstance error.
 		failed := quoteJS("[data-class-constructor-failed] Cannot reconstruct class \"" + className + "\": the automatic `new " + className + "()` failed, " +
 			"so its constructor needs arguments. Register a `deserialize` handler: " +
 			"registerClassSerializer(" + className + ", {deserialize: (data) => new " + className + "(/* … */)}). The original error is the cause.")

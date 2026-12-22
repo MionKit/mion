@@ -814,7 +814,7 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 	}
 }
 
-// A type outlives its walk, so one holding a node keeps that node and its text alive.
+// A type outlives its walk, so a node it held would stay alive.
 func TestSharedTypes_HoldNoNode(t *testing.T) {
 	check := func(name string, of *codenode.TSType) {
 		if of == nil {

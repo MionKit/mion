@@ -37,7 +37,6 @@ func compositePrimitiveGraph(id string, tags []string, mark func(entry *entrymod
 	return graph
 }
 
-// TestJsonCompositeTree_EveryHelperListsItsChildren: every composite body is a node tree the tree check passes.
 func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 	roots := map[string]*codenode.Node{}
 	var typed bool
@@ -50,7 +49,7 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 				t.Errorf("%s: a node printed while building is not in the tree: %q", fnKey, printed.Kept())
 			}
 		}
-		// A composite has no walker, so the tree check cannot tell it writes its types as nodes.
+		// A composite has no walker, so the tree check skips its types.
 		if typed {
 			checkTypesAreNodes(root, nodes, func(node *codenode.Node, problem string) {
 				t.Errorf("%s: %s, at node %q", fnKey, problem, preview(node.Kept()))
@@ -81,7 +80,7 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 		options        []string
 		rejectCircular bool
 		scriptc        bool
-		// want is a text each body holds in emit mode ts, proving the shape's path ran.
+		// want proves the shape's path ran.
 		want string
 	}{
 		{name: "plainObject", tags: compositeTags, root: obj, want: "utl.getRT<"},
