@@ -331,7 +331,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	// The `unknown` cast dodges SC3001: scriptc won't stringify a type an optional function field was upcast into.
 	// A wrapped void root holds no data type.
 	stringify := "JSON.stringify("
-	if castStringify && !wrapRoot {
+	if typed && castStringify && !wrapRoot {
 		stringify = tsAnnIf(true, "(") + "JSON.stringify" + tsAnnIf(true, " as (x: unknown) => string)") + "("
 	}
 	encode := func(name, primOp string) RTCode {

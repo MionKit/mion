@@ -67,23 +67,19 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, opts RenderOpts) *entrymodules.Entry {
 	typed := opts.EmitMode.EmitsTypes()
 	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.
-	sig, known := signatureFor(tag)
-	refs := refsOf(runType.ID)
+	sig, _ := signatureFor(tag)
 	params, args := "(v"+tsAnnIf(typed, ": any")+")"+tsAnnIf(typed, ": any"), "(v)"
 	if len(sig.innerArgs) == 3 {
 		params = "(v" + tsAnnIf(typed, ": any") + ", pth" + tsAnnIf(typed, "?: any") + ", er" + tsAnnIf(typed, "?: any") + ")" + tsAnnIf(typed, ": any")
 		args = "(v, pth, er)"
 	}
-	var fnType *codenode.TSType
-	if typed && known {
-		fnType = sig.fnType(refs)
-	}
+	types := closureTypes(typed, tag, refsOf(runType.ID), false)
 	fetch := codenode.Const("f", codenode.Code("utl.usePureFn(", pureFnId(typed, cfnKey), ")"))
 	var body codenode.Builder
 	body.Node(fetch.Node())
 	call := codenode.Code("("+params+" => ", fetch.Reference(), args+")")
-	body.Add(";return ", codenode.Cast(call, fnType, codenode.ThroughUnknown))
-	redirect := factory{key: entryKey, body: body.Done(), types: closureTypes(typed, tag, refs, false)}
+	body.Add(";return ", codenode.Cast(call, types.Result, codenode.ThroughUnknown))
+	redirect := factory{key: entryKey, body: body.Done(), types: types}
 	codeArg, createRTFnArg, typeNames := redirect.slots(opts.EmitMode)
 	entryArgs := holeifyArgs([]string{
 		quoteJS(entryKey),

@@ -88,8 +88,10 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 			rendered: compositePrimitiveGraph("th1", typedThrowTags, func(entry *entrymodules.Entry) { entry.Throw = &diskcache.CachedDiagnostic{} })},
 		{name: "armedGuard", tags: compositeEncoderTags, root: node, refTable: refTableOf(pNext, node), rejectCircular: true,
 			want: "const cyR=fc(v,cyP);"},
-		// No JSON operation takes an option, so its primitives have no signature to look up by.
-		{name: "optionVariant", tags: compositeTags, root: obj, options: []string{"numberTypeof"}, want: "utl.getRT("},
+		{name: "optionVariant", tags: compositeParseTags, root: obj, options: []string{"numberTypeof"}, want: "utl.getRT<"},
+		// No encoder or decoder takes an option, so their primitives have no signature to look up by.
+		{name: "optionVariantNoLookupType", tags: append(append([]string{}, compositeEncoderTags...), compositeDecoderTags...), root: obj,
+			options: []string{"numberTypeof"}, want: "utl.getRT('"},
 		{name: "scriptcStringifyCast", tags: compositeEncoderTags, root: obj, scriptc: true, want: "as (x: unknown) => string)("},
 		{name: "spreadTupleNoWire", tags: append(append([]string{}, compositeDecoderTags...), compositeParseTags...), root: spread,
 			refTable: refTableOf(str, tmRest, spread), scriptc: true, want: "try{return "},
@@ -111,6 +113,9 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 				}
 				if mode == constants.EmitTS && !strings.Contains(entry.ArgsText(), shape.want) {
 					t.Errorf("%s %s: want %q in:\n%s", shape.name, tag, shape.want, entry.ArgsText())
+				}
+				if mode == constants.EmitBoth && strings.Contains(root.Kept(), tsMark) {
+					t.Errorf("%s %s: untyped output holds a mark", shape.name, tag)
 				}
 				delete(roots, entry.Key)
 			}

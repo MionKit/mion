@@ -11,11 +11,10 @@ type TSType struct {
 	kind TSKind
 	// module is TSName's; text is then its id.
 	module TypeModule
-	number int32
 	text   string
-	// items print in order, before of.
+	// items print in order, before inner.
 	items []TSItem
-	of    *TSType
+	inner *TSType
 	code  *Node
 }
 
@@ -36,12 +35,8 @@ const (
 	TSWord
 	// TSNumber is a number literal, `-1`.
 	TSNumber
-	// TSPosition is `T[2]`.
-	TSPosition
-	// TSItems is `T[number]`.
-	TSItems
-	// TSArray is `T[]`.
-	TSArray
+	// TSSuffix is `T[2]`, `T[number]` or `T[]`.
+	TSSuffix
 	TSUnion
 	// TSTuple is `[A, B?, ...C[]]`.
 	TSTuple
@@ -55,12 +50,8 @@ const (
 	TSPredicate
 	// TSGeneric is `Name<A, B>`.
 	TSGeneric
-	// TSIndexSignature is `{[k: K]: V}`.
-	TSIndexSignature
-	// TSObject is `{a?: A; b: B}`.
+	// TSObject is `{a?: A; b: B}`; an index signature is a member named `[k: string]`.
 	TSObject
-	// TSTemplate is a template literal type; an item's name is the text before its slot.
-	TSTemplate
 	// TSCode is a type a family still writes as a code node.
 	TSCode
 	tsKindCount
@@ -75,7 +66,7 @@ func NameType(name TypeName) *TSType {
 
 func WordType(word string) *TSType { return &TSType{kind: TSWord, text: word} }
 
-func NumberType(number int) *TSType { return &TSType{kind: TSNumber, number: int32(number)} }
+func NumberType(number int) *TSType { return &TSType{kind: TSNumber, text: strconv.Itoa(number)} }
 
 // CodeType is node as a type; its marks and type names stay its own.
 func CodeType(node *Node) *TSType {
@@ -85,43 +76,34 @@ func CodeType(node *Node) *TSType {
 	return &TSType{kind: TSCode, code: node}
 }
 
-func around(kind TSKind, text string, of *TSType) *TSType {
-	if of == nil {
-		return nil
-	}
-	return &TSType{kind: kind, text: text, of: of}
-}
-
 // At is `T[position]`.
 func (of *TSType) At(position int) *TSType {
-	item := around(TSPosition, "", of)
-	if item != nil {
-		item.number = int32(position)
-	}
-	return item
+	return composedAround(TSSuffix, "["+strconv.Itoa(position)+"]", nil, of)
 }
 
 // Items is `T[number]`.
-func (of *TSType) Items() *TSType { return around(TSItems, "", of) }
+func (of *TSType) Items() *TSType { return composedAround(TSSuffix, "[number]", nil, of) }
 
-func (of *TSType) Array() *TSType { return around(TSArray, "", of) }
+func (of *TSType) Array() *TSType { return composedAround(TSSuffix, "[]", nil, of) }
 
-func (of *TSType) Parens() *TSType { return around(TSParens, "", of) }
+func (of *TSType) Parens() *TSType { return composedAround(TSParens, "", nil, of) }
 
-func PredicateType(param string, of *TSType) *TSType { return around(TSPredicate, param, of) }
+func PredicateType(param string, of *TSType) *TSType {
+	return composedAround(TSPredicate, param, nil, of)
+}
 
-func composed(kind TSKind, text string, items []TSItem, of *TSType) *TSType {
+func composed(kind TSKind, text string, items []TSItem, inner *TSType) *TSType {
 	if slices.ContainsFunc(items, func(item TSItem) bool { return item.Type == nil }) {
 		return nil
 	}
-	return &TSType{kind: kind, text: text, items: items, of: of}
+	return &TSType{kind: kind, text: text, items: items, inner: inner}
 }
 
-func composedAround(kind TSKind, text string, items []TSItem, of *TSType) *TSType {
-	if of == nil {
+func composedAround(kind TSKind, text string, items []TSItem, inner *TSType) *TSType {
+	if inner == nil {
 		return nil
 	}
-	return composed(kind, text, items, of)
+	return composed(kind, text, items, inner)
 }
 
 func unnamed(types []*TSType) []TSItem {
@@ -153,25 +135,16 @@ func GenericType(name string, arguments ...*TSType) *TSType {
 	return composed(TSGeneric, name, unnamed(arguments), nil)
 }
 
-func IndexSignatureType(key string, keyType, value *TSType) *TSType {
-	return composedAround(TSIndexSignature, "", []TSItem{{Name: key, Type: keyType}}, value)
-}
-
 func ObjectType(members ...TSItem) *TSType { return composed(TSObject, "", members, nil) }
-
-// TemplateType is each item's text and slot, then tail.
-func TemplateType(tail string, items ...TSItem) *TSType {
-	return composed(TSTemplate, tail, items, nil)
-}
 
 func sameType(one, other *TSType) bool {
 	if one == other {
 		return true
 	}
-	return one != nil && other != nil && one.kind == other.kind && one.module == other.module && one.number == other.number &&
-		one.text == other.text && sameType(one.of, other.of) && SameBuild(one.code, other.code) &&
-		slices.EqualFunc(one.items, other.items, func(a, b TSItem) bool {
-			return a.Name == b.Name && a.Optional == b.Optional && a.Rest == b.Rest && sameType(a.Type, b.Type)
+	return one != nil && other != nil && one.kind == other.kind && one.module == other.module && one.text == other.text &&
+		sameType(one.inner, other.inner) && SameBuild(one.code, other.code) &&
+		slices.EqualFunc(one.items, other.items, func(left, right TSItem) bool {
+			return left.Name == right.Name && left.Optional == right.Optional && left.Rest == right.Rest && sameType(left.Type, right.Type)
 		})
 }
 
@@ -181,25 +154,12 @@ func (out *printer) typeVisitor(of *TSType) {
 	case TSName:
 		out.typeName(TypeName{Module: of.module, ID: of.text})
 		return
-	case TSWord:
+	case TSWord, TSNumber:
 		out.write(of.text)
 		return
-	case TSNumber:
-		out.write(strconv.Itoa(int(of.number)))
-		return
-	case TSPosition:
-		out.typeVisitor(of.of)
-		out.write("[")
-		out.write(strconv.Itoa(int(of.number)))
-		out.write("]")
-		return
-	case TSItems:
-		out.typeVisitor(of.of)
-		out.write("[number]")
-		return
-	case TSArray:
-		out.typeVisitor(of.of)
-		out.write("[]")
+	case TSSuffix:
+		out.typeVisitor(of.inner)
+		out.write(of.text)
 		return
 	case TSUnion:
 		out.typeItems(of.items, " | ")
@@ -211,20 +171,20 @@ func (out *printer) typeVisitor(of *TSType) {
 		return
 	case TSParens:
 		out.write("(")
-		out.typeVisitor(of.of)
+		out.typeVisitor(of.inner)
 		out.write(")")
 		return
 	case TSFunction, TSConstructor:
 		out.write(of.text)
 		out.write("(")
-		out.namedTypeItems(of.items, ", ")
+		out.typeItems(of.items, ", ")
 		out.write(") => ")
-		out.typeVisitor(of.of)
+		out.typeVisitor(of.inner)
 		return
 	case TSPredicate:
 		out.write(of.text)
 		out.write(" is ")
-		out.typeVisitor(of.of)
+		out.typeVisitor(of.inner)
 		return
 	case TSGeneric:
 		out.write(of.text)
@@ -232,28 +192,10 @@ func (out *printer) typeVisitor(of *TSType) {
 		out.typeItems(of.items, ", ")
 		out.write(">")
 		return
-	case TSIndexSignature:
-		out.write("{[")
-		out.namedTypeItems(of.items, "")
-		out.write("]: ")
-		out.typeVisitor(of.of)
-		out.write("}")
-		return
 	case TSObject:
 		out.write("{")
-		out.namedTypeItems(of.items, "; ")
+		out.typeItems(of.items, "; ")
 		out.write("}")
-		return
-	case TSTemplate:
-		out.write("`")
-		for _, item := range of.items {
-			out.write(item.Name)
-			out.write("${")
-			out.typeVisitor(item.Type)
-			out.write("}")
-		}
-		out.write(of.text)
-		out.write("`")
 		return
 	case TSCode:
 		out.child(of.code)
@@ -270,27 +212,17 @@ func (out *printer) typeItems(items []TSItem, separator string) {
 		if item.Rest {
 			out.write("...")
 		}
-		out.typeVisitor(item.Type)
-		if item.Optional {
-			out.write("?")
-		}
-	}
-}
-
-func (out *printer) namedTypeItems(items []TSItem, separator string) {
-	for i, item := range items {
-		if i > 0 {
-			out.write(separator)
-		}
-		if item.Rest {
-			out.write("...")
-		}
 		out.write(item.Name)
-		if item.Optional {
+		if item.Name != "" {
+			if item.Optional {
+				out.write("?")
+			}
+			out.write(": ")
+		}
+		out.typeVisitor(item.Type)
+		if item.Name == "" && item.Optional {
 			out.write("?")
 		}
-		out.write(": ")
-		out.typeVisitor(item.Type)
 	}
 }
 
@@ -308,12 +240,11 @@ func (names *NameList) typeVisitor(of *TSType) {
 	case TSCode:
 		names.nodeVisitor(of.code)
 		return
-	case TSPosition, TSItems, TSArray, TSUnion, TSTuple, TSParens, TSFunction, TSConstructor, TSPredicate, TSGeneric,
-		TSIndexSignature, TSObject, TSTemplate:
+	case TSSuffix, TSUnion, TSTuple, TSParens, TSFunction, TSConstructor, TSPredicate, TSGeneric, TSObject:
 		for _, item := range of.items {
 			names.typeVisitor(item.Type)
 		}
-		names.typeVisitor(of.of)
+		names.typeVisitor(of.inner)
 		return
 	}
 	panic("unreachable")
@@ -324,13 +255,18 @@ func (of *TSType) anyCode(visit func(code *Node) bool) bool {
 	if of == nil {
 		return false
 	}
-	if of.code != nil {
+	switch of.kind {
+	case TSName, TSWord, TSNumber:
+		return false
+	case TSCode:
 		return visit(of.code)
-	}
-	for _, item := range of.items {
-		if item.Type.anyCode(visit) {
-			return true
+	case TSSuffix, TSUnion, TSTuple, TSParens, TSFunction, TSConstructor, TSPredicate, TSGeneric, TSObject:
+		for _, item := range of.items {
+			if item.Type.anyCode(visit) {
+				return true
+			}
 		}
+		return of.inner.anyCode(visit)
 	}
-	return of.of.anyCode(visit)
+	panic("unreachable")
 }

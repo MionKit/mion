@@ -381,13 +381,16 @@ func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 
 // pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.
 func pureFnFetch(typed bool, id string) *codenode.Node {
-	ts := tsOnly(typed)
-	return ts.nonNull(codenode.Code("utl.getPureFn", ts.wordArgument(entrymodules.PureFnBinding(id)), "(", pureFnId(typed, id), ")"))
+	var binding *codenode.Node
+	if typed {
+		binding = codenode.TypeArguments(codenode.WordType(entrymodules.PureFnBinding(id)))
+	}
+	return tsOnly(typed).nonNull(codenode.Code("utl.getPureFn", binding, "(", pureFnId(typed, id), ")"))
 }
 
 // pureFnId is id cast to the type a pure fn lookup takes.
 func pureFnId(typed bool, id string) *codenode.Node {
-	return tsOnly(typed).cast(textNode(quoteJS(id)), typePureFnId, 0)
+	return codenode.Cast(textNode(quoteJS(id)), tsOnly(typed).only(typePureFnId), 0)
 }
 
 // DiagSlot identifies a RT-throw / silent-skip site by its semantic shape rather than its per-family code,
@@ -498,7 +501,7 @@ func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 
 // nonNull asserts a read TypeScript may type as undefined, in typed output, once.
 func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
-	return v.NonNull(ctx.walker != nil && ctx.walker.Typed)
+	return v.NonNull(bool(ctx.walker.ts()))
 }
 
 // formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.

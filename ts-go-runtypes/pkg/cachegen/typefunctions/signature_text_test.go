@@ -102,13 +102,18 @@ var rowTexts = map[rowType]string{
 func TestTypeOf_KnowsEveryRow(t *testing.T) {
 	placeholders := typeRefs{id: "ab", input: typeNull, wire: typeNumber, compact: typeBoolean}
 	encoder := map[rowType]*codenode.TSType{rowInput: typeNull, rowEncodedWire: typeNumber, rowEncodedCompact: typeBoolean}
-	for row := noRow + 1; row < rowCount; row++ {
-		if got := typeText(refsOf("ab").typeOf(row)); got != rowTexts[row] || got == "" {
-			t.Errorf("row %d is %q, want %q", row, got, rowTexts[row])
+	for slot := noSlot + 1; slot < slotCount; slot++ {
+		if rowTexts[rowType{slot: slot}] == "" {
+			t.Errorf("slot %d has no row", slot)
+		}
+	}
+	for row, text := range rowTexts {
+		if got := typeText(refsOf("ab").typeOf(row)); got != text {
+			t.Errorf("the row %q is %q", text, got)
 		}
 		got := typeText(placeholders.typeOf(row))
-		if want, ok := encoder[row]; ok && got != typeText(want) || !ok && got != rowTexts[row] {
-			t.Errorf("row %d under a batch placeholder is %q", row, got)
+		if want, ok := encoder[row]; ok && got != typeText(want) || !ok && got != text {
+			t.Errorf("the row %q under a batch placeholder is %q", text, got)
 		}
 	}
 	if refsOf("ab").typeOf(noRow) != nil {

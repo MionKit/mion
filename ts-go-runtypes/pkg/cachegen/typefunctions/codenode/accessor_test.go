@@ -2,6 +2,7 @@ package codenode
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"unsafe"
 )
@@ -21,32 +22,34 @@ var accessorRows = []struct {
 	build  func() *Accessor
 	text   string
 	locals []string
+	// js is the text less its marked spans, "" when it has none.
+	js string
 }{
-	{StepArgument, func() *Accessor { return Argument("v") }, "v", nil},
-	{StepCounter, func() *Accessor { return Counter("i0", 0) }, "i0", []string{"i0"}},
-	{StepKey, func() *Accessor { return Key("k0", Argument("v")) }, "k0", []string{"k0"}},
+	{StepArgument, func() *Accessor { return Argument("v") }, "v", nil, ""},
+	{StepCounter, func() *Accessor { return Counter("i0", 0) }, "i0", []string{"i0"}, ""},
+	{StepKey, func() *Accessor { return Key("k0", Argument("v")) }, "k0", []string{"k0"}, ""},
 	// What a local was taken from is not a read of it.
-	{StepElement, func() *Accessor { return Element("el0", Argument("v").Index(Counter("i0", 0))) }, "el0", []string{"el0"}},
-	{StepMember, func() *Accessor { return Argument("v").Member("a", true) }, "v.a", nil},
-	{StepMember, func() *Accessor { return Argument("v").Member("a b", false) }, "v['a b']", nil},
-	{StepMember, func() *Accessor { return Argument("v").Member("", true) }, "v['']", nil},
+	{StepElement, func() *Accessor { return Element("el0", Argument("v").Index(Counter("i0", 0))) }, "el0", []string{"el0"}, ""},
+	{StepMember, func() *Accessor { return Argument("v").Member("a", true) }, "v.a", nil, ""},
+	{StepMember, func() *Accessor { return Argument("v").Member("a b", false) }, "v['a b']", nil, ""},
+	{StepMember, func() *Accessor { return Argument("v").Member("", true) }, "v['']", nil, ""},
 	// A name that looks like a local is no local.
-	{StepMember, func() *Accessor { return Argument("v").Member("q-i0", false) }, "v['q-i0']", nil},
-	{StepMember, func() *Accessor { return Element("me0", nil).At(1).Member("i0", true) }, "me0[1].i0", []string{"me0"}},
-	{StepPosition, func() *Accessor { return Argument("v").At(0) }, "v[0]", nil},
-	{StepIndex, func() *Accessor { return Element("el0", nil).Index(Counter("i1", 0)) }, "el0[i1]", []string{"el0", "i1"}},
+	{StepMember, func() *Accessor { return Argument("v").Member("q-i0", false) }, "v['q-i0']", nil, ""},
+	{StepMember, func() *Accessor { return Element("me0", nil).At(1).Member("i0", true) }, "me0[1].i0", []string{"me0"}, ""},
+	{StepPosition, func() *Accessor { return Argument("v").At(0) }, "v[0]", nil, ""},
+	{StepIndex, func() *Accessor { return Element("el0", nil).Index(Counter("i1", 0)) }, "el0[i1]", []string{"el0", "i1"}, ""},
 	{StepIndex, func() *Accessor {
 		item := Counter("i0", 0)
 		return Argument("v").Index(item).Index(item)
-	}, "v[i0][i0]", []string{"i0"}},
-	{StepIndex, func() *Accessor { return Argument("v").Index(Key("k0", nil).View("", " as T")) }, "v[k0 as T]", []string{"k0"}},
-	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[(el0.length - 2)]", []string{"el0"}},
-	{StepUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0", 0)).Unwrapped() }, "v[i0]", []string{"i0"}},
+	}, "v[i0][i0]", []string{"i0"}, ""},
+	{StepIndex, func() *Accessor { return Argument("v").Index(Key("k0", nil).View("", " as T")) }, "v[k0 as T]", []string{"k0"}, ""},
+	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[(el0.length - 2)]", []string{"el0"}, ""},
+	{StepUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0", 0)).Unwrapped() }, "v[i0]", []string{"i0"}, ""},
 	// The value put in is not spelled.
-	{StepReplaced, func() *Accessor { return Element("src0", nil).Replaced("a", Element("sw0", nil).At(1)) }, "src0", []string{"src0"}},
-	{StepView, func() *Accessor { return Element("el0", nil).View("(", " as any)") }, "(el0 as any)", []string{"el0"}},
-	{StepView, func() *Accessor { return Element("el0", nil).As(WordType("T"), InParens) }, Mark + "(" + Mark + "el0" + Mark + " as T)" + Mark, []string{"el0"}},
-	{StepNonNull, func() *Accessor { return Element("el0", nil).Index(Counter("i0", 0)).NonNull(true) }, "el0[i0]" + assertion, []string{"el0", "i0"}},
+	{StepReplaced, func() *Accessor { return Element("src0", nil).Replaced("a", Element("sw0", nil).At(1)) }, "src0", []string{"src0"}, ""},
+	{StepView, func() *Accessor { return Element("el0", nil).View("(", " as any)") }, "(el0 as any)", []string{"el0"}, ""},
+	{StepView, func() *Accessor { return Element("el0", nil).As(WordType("T"), InParens) }, Mark + "(" + Mark + "el0" + Mark + " as T)" + Mark, []string{"el0"}, "el0"},
+	{StepNonNull, func() *Accessor { return Element("el0", nil).Index(Counter("i0", 0)).NonNull(true) }, "el0[i0]" + assertion, []string{"el0", "i0"}, "el0[i0]"},
 }
 
 func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
@@ -59,6 +62,16 @@ func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 		}
 		if accessor.Text() != row.text || accessor.Node().Src() != row.text {
 			t.Errorf("printed %q, want %q", accessor.Text(), row.text)
+		}
+		js := row.js
+		if js == "" {
+			js = row.text
+		}
+		if got, _ := PrintAs(accessor.Node(), JS); got != js {
+			t.Errorf("printed %q in JS, want %q", got, js)
+		}
+		if got, _ := PrintAs(accessor.Node(), TS); got != strings.ReplaceAll(row.text, Mark, "") {
+			t.Errorf("printed %q in TypeScript for %q", got, row.text)
 		}
 		if got := localNames(accessor.AppendLocals(nil)); !slices.Equal(got, row.locals) {
 			t.Errorf("%q spells the locals %v, want %v", row.text, got, row.locals)

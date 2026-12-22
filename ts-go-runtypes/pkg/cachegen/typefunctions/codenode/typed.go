@@ -123,6 +123,15 @@ func (out *printer) mark() {
 	}
 }
 
+func (out *printer) tsText(text string) {
+	if out.mode == JS {
+		return
+	}
+	out.mark()
+	out.write(text)
+	out.mark()
+}
+
 func (out *printer) annotation(of *TSType, optional bool) {
 	if of == nil || out.mode == JS {
 		return
@@ -150,10 +159,11 @@ func (out *printer) cast(cast *typedCode) {
 		out.child(cast.child)
 		return
 	}
-	if cast.form&(InParens|GroupsChild) != 0 {
-		out.mark()
-		out.write("(")
-		out.mark()
+	if cast.form&InParens != 0 {
+		out.tsText("(")
+	}
+	if cast.form&GroupsChild != 0 {
+		out.tsText("(")
 	}
 	out.child(cast.child)
 	out.mark()
@@ -171,22 +181,6 @@ func (out *printer) cast(cast *typedCode) {
 	out.mark()
 }
 
-func (out *printer) nonNull() {
-	if out.mode != JS {
-		out.mark()
-		out.write("!")
-		out.mark()
-	}
-}
-
-func (out *printer) unread() {
-	if out.mode != JS {
-		out.mark()
-		out.write("_")
-		out.mark()
-	}
-}
-
 func (out *printer) function(function *FunctionCode) {
 	out.write("function")
 	if function.Name != "" {
@@ -199,7 +193,7 @@ func (out *printer) function(function *FunctionCode) {
 			out.write(",")
 		}
 		if param.Unread {
-			out.unread()
+			out.tsText("_")
 		}
 		if param.Local != nil {
 			out.child(&param.Local.node)

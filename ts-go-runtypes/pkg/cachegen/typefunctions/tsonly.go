@@ -16,7 +16,7 @@ var (
 	typePureFnId  = codenode.NameType(codenode.PureFnId)
 )
 
-// tsOnly says the output is typed. In untyped output each method gives back what it was handed, so no type is built.
+// tsOnly says the output is typed. In untyped output each method gives back what it was handed, or no type.
 type tsOnly bool
 
 func (w *Walker) ts() tsOnly { return w != nil && tsOnly(w.Typed) }
@@ -29,21 +29,9 @@ func (ts tsOnly) only(of *codenode.TSType) *codenode.TSType {
 	return of
 }
 
-func (ts tsOnly) cast(child *codenode.Node, of *codenode.TSType, form codenode.CastForm) *codenode.Node {
-	return codenode.Cast(child, ts.only(of), form)
-}
-
 func (ts tsOnly) nonNull(child *codenode.Node) *codenode.Node {
 	if !ts {
 		return child
 	}
 	return codenode.NonNull(child)
-}
-
-// wordArgument is `<word>` after a callee; word is a name the module has already.
-func (ts tsOnly) wordArgument(word string) *codenode.Node {
-	if !ts {
-		return nil
-	}
-	return codenode.TypeArguments(codenode.WordType(word))
 }
