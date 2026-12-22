@@ -143,7 +143,8 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
    - `renderModule` (`:520-574`): write `FnDecl` before the export and add `fn:<FnExport>` to the object.
    - Append `"fn"` to `FnTypeKeys` and `PureFnKeys` (`:753-768`).
    - `withTypedHeader` (`:884-908`): add the value import of `getRTUtils` and the line
-     `const utl = getRTUtils();` when the text names `utl`.
+     `const utl = getRTUtils();` when a function of the module takes `utl`. The code that writes the function says so;
+     never a search of the module's text.
    - `missingExport` (`:733-739`): a type-function stub also exports
      `export const <key> = undefined as (<type>) | undefined;`. The resolver sets the type from
      the child's lookup signature (`lookupSignature`, exported for it) after `AddMissingStubs`
