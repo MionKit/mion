@@ -314,7 +314,6 @@ func (ctx *EmitContext) wireIsNever(typeID string) bool {
 	return rt != nil && (rt.Kind == reflection.KindNever || nonDataOf(rt, ctx) != reflection.Data)
 }
 
-// rtLookup is `utl.getRT<fn type>('key')!`.
 func rtLookup(typed bool, sig tsSignature, refs typeRefs, key string) *codenode.Node {
 	if !typed {
 		return textNode("utl.getRT(" + quoteJS(key) + ")")

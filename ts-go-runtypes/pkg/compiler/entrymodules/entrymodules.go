@@ -95,7 +95,7 @@ type Entry struct {
 	Module string
 	// Export, when set, is the export name's basename in place of the Key's.
 	Export string
-	// TypeNames are the type module exports a KindTypeFn's typed text spells; the resolver turns them into the imports below.
+	// TypeNames are a KindTypeFn's type names; the resolver turns them into the imports below.
 	TypeNames []codenode.TypeName
 	// TypeImports are the type ids whose type modules this entry's typed text names, imported type-only.
 	TypeImports []string

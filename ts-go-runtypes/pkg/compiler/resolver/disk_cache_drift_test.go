@@ -165,7 +165,7 @@ func TestDiskCacheDrift_CollisionPlaceholder_Value(t *testing.T) {
 	})
 }
 
-// expectTupleWarmEqualsCold reads back every JSON strategy of a root tuple, whose fixedTuples types are spelled slot by slot.
+// expectTupleWarmEqualsCold covers a root tuple, whose fixedTuples types are spelled slot by slot.
 func expectTupleWarmEqualsCold(t *testing.T, uses string) {
 	t.Helper()
 	src := driftImports + "type Slots = [when: Date, name: string, note?: string, ...rest: bigint[]];\n" + uses
@@ -222,7 +222,7 @@ func TestDiskCacheDrift_TypedBuildCachesWhatAnUntypedOneDoes(t *testing.T) {
 	}
 }
 
-// Every type name a cached entry's text spells is in its record, and a NodeRef, or a hit could replay a name whose type moved.
+// Every name a cached text spells is recorded and a NodeRef, or a hit could replay a name whose type moved.
 func TestDiskCacheDrift_EveryNamedTypeIsRecordedAndANodeRef(t *testing.T) {
 	cacheDir := t.TempDir()
 	driftScan(t, typedEmitSource, cacheDir, constants.EmitTS, 0)

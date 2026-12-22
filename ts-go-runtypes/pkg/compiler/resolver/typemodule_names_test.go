@@ -135,7 +135,6 @@ func moduleNamePrefix(name string) string {
 	return ""
 }
 
-// parsedNames is what a module's syntax tree names, by type module export.
 type parsedNames struct {
 	// used leaves out the module's own exports.
 	used, imported map[string]bool

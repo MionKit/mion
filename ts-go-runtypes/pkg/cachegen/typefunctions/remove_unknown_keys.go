@@ -648,7 +648,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	return builder.done(CodeRB)
 }
 
-// iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, nil when a slot has no named type or the walk is untyped.
+// iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, nil when untyped or a slot has no named type.
 func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if ctx.walker == nil || !ctx.walker.Typed {
 		return nil

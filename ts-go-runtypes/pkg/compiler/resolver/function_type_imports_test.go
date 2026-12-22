@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// functionModules are the modules of resp that hold generated functions, by key.
+// A key with no `/` is a function's module.
 func functionModules(resp protocol.Response) map[string]string {
 	modules := map[string]string{}
 	for key, text := range resp.EntryModules {
@@ -21,7 +21,7 @@ func functionModules(resp protocol.Response) map[string]string {
 	return modules
 }
 
-// expectImportsAreTheNamesUsed: a function's module imports every type module name its code spells, no other.
+// expectImportsAreTheNamesUsed: a function's module imports exactly the type names its code spells.
 func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse string) {
 	t.Helper()
 	registered := func(source string) protocol.Response {
@@ -83,8 +83,8 @@ func TestFunctionTypeImports_AreTheNamesUsed_Value(t *testing.T) {
 		"const money = new Money(1);\nexport const enc = createJsonEncoderFn(money);\nexport const dec = createJsonDecoderFn(money);\nexport const id = getRunTypeId(money);\n")
 }
 
-// expectUserTextImportsNothing: user text that spells a live type's name is no use of that type. idUse is the
-// getRunTypeId site of that type; textUse writes a validator of a type holding the two given strings.
+// expectUserTextImportsNothing: user text that spells a live type's name is no use of that type.
+// idUse is that type's getRunTypeId site; textUse writes a validator of a type holding the two strings.
 func expectUserTextImportsNothing(t *testing.T, idUse string, textUse func(text, other string) string) {
 	t.Helper()
 	scan := func(source string) (protocol.Response, string) {

@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
-// checkTypeNames: a type module's name is always a leaf, or its cast's node on a value: text spelling one gets no import.
+// checkTypeNames fails on a type name spelled as text, which gets no import.
 func checkTypeNames(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
 		text := codenode.OwnText(node)

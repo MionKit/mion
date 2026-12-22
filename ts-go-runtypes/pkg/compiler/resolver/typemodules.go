@@ -118,7 +118,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			return false
 		}
 		if !printer.printable(id) {
-			// A mion bug: no `w/` or `c/` module, so the function's `W_<id>` / `C_<id>` stays unresolved and the type check fails.
+			// A mion bug: the function's `W_<id>` / `C_<id>` has no module, so the type check fails.
 			report(diagnostics.CodeWireTypeUnprintable, id, node)
 			return false
 		}

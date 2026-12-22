@@ -15,7 +15,7 @@ type Accessor struct {
 	base *Accessor
 	// index is what StepIndex reads at, or the value StepReplaced put in.
 	index *Accessor
-	// cast is the span a Cast adds after its base, as it may spell a type name.
+	// cast is kept as a node: it may spell a type name.
 	cast *Node
 	// name is StepMember's and StepReplaced's property.
 	name     string
@@ -146,7 +146,7 @@ func (accessor *Accessor) View(before, after string) *Accessor {
 	return newAccessor(before+accessor.node.text+after, StepView, accessor)
 }
 
-// Cast is View with a TS-only cast after the base, which may spell type names; no cast is the accessor itself.
+// Cast is View with a TS-only cast that may spell type names; no cast is the accessor itself.
 func (accessor *Accessor) Cast(before string, cast *Node) *Accessor {
 	if cast == nil {
 		return accessor

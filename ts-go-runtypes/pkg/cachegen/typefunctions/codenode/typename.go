@@ -6,7 +6,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
-// TypeModule is the kind of module a type name comes from.
 type TypeModule uint8
 
 const (
@@ -39,7 +38,6 @@ func (module TypeModule) Prefix() string {
 	panic("unreachable")
 }
 
-// ModuleOf is the module whose exports start with prefix.
 func ModuleOf(prefix string) (TypeModule, bool) {
 	for module := range typeModuleCount {
 		if module.Prefix() == prefix {
@@ -49,13 +47,12 @@ func ModuleOf(prefix string) (TypeModule, bool) {
 	return 0, false
 }
 
-// TypeName is a type module's export: its module and the runtype id; no id is no name.
+// TypeName is a type module's export for a runtype id; no id is no name.
 type TypeName struct {
 	Module TypeModule
 	ID     string
 }
 
-// Named is a leaf spelling name, nil for no name.
 func Named(name TypeName) *Node {
 	if name.ID == "" {
 		return nil
@@ -104,7 +101,7 @@ func (names *typeNames) nodeVisitor(node *Node) {
 	panic("unreachable")
 }
 
-// stepVisitor follows the steps the accessor spells: a local is its name alone, never what it was taken from.
+// stepVisitor stops at a local: it spells its name alone, never what it was taken from.
 func (names *typeNames) stepVisitor(accessor *Accessor) {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
