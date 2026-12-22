@@ -88,7 +88,7 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 			structural := emitObjectCompactFromJson(rt, ctx, v)
 			return classRestoreCode(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
-			return emitNativeIterableRestoreClone(rt, ctx, v.Text())
+			return emitNativeIterableRestoreClone(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
 			return RTCode{Type: CodeNS}
 		}
@@ -104,20 +104,20 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
 
 	case reflection.KindTuple:
-		return emitTupleRestoreClone(rt, ctx, v.Text())
+		return emitTupleRestoreClone(rt, ctx, v)
 
 	case reflection.KindTupleMember:
 		return tupleMemberRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindUnion:
 		// Same compact layout as the encode (union_flat_compact.go), so both sides agree on envelope and positional merge.
-		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v.Text(), wireUnionOf(rt, ctx, wireCompact))
+		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindLiteral:
 		return literalRestoreFromJsonCode(rt, ctx, v)
 
 	case reflection.KindArray:
-		return emitArrayRestoreClone(rt, ctx, v.Text())
+		return emitArrayRestoreClone(rt, ctx, v)
 	}
 	panic("unreachable")
 }
@@ -134,22 +134,22 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 
 	// Mirrors emitObjectCompactForJson's keyed form.
 	if wireCompactKeyed(rt, ctx) {
-		return emitObjectRebuildFromJson(rt, ctx, v.Text())
+		return emitObjectRebuildFromJson(rt, ctx, v)
 	}
 
 	slots := collectCompactDeclaredSlots(rt, ctx)
-	rVar := ctx.NextLocalVar("r")
+	result := ctx.element("r", v)
 	var reqPrologues, optWrites codeBuilder
 	var reqEntries []RTCode
 	for pos, slot := range slots {
 		accessor := v.At(pos)
-		read, ok := restoreChildRead(slot.childRef, accessor.Text(), ctx)
+		read, ok := restoreChildRead(slot.childRef, accessor, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
 		if slot.optional {
 			optWrites.add("if (", accessor, " !== undefined && ", accessor, " !== "+slot.placeholder+") {")
-			optWrites.writeRead(read, propertyAccessor(rVar, slot.name, slot.isSafeName)+" = ", nil, ";}", ctx)
+			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), " = "), nil, ";}", ctx)
 			continue
 		}
 		reqPrologues.node(read.prologue)
@@ -158,11 +158,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 
 	var restore codeBuilder
 	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
-	restore.code(reqPrologues.done(CodeS))
-	restore.text("const " + rVar + " = {")
-	restore.code(joinedCodes(reqEntries, ","))
-	restore.text("};")
-	restore.code(optWrites.done(CodeS))
-	restore.add(v, " = "+rVar+";")
+	restore.add(reqPrologues.done(CodeS).Node, "const ", result, " = {", joinedCodes(reqEntries, ",").Node, "};",
+		optWrites.done(CodeS).Node, v, " = ", result, ";")
 	return guardedCode(isArray(v), restore.done(CodeS), CodeS)
 }

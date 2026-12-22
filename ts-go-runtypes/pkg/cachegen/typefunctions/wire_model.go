@@ -666,11 +666,11 @@ func (model wireTupleModel) RestEnd(v *codenode.Accessor) *codenode.Node {
 }
 
 // RestSlice copies the short value's rest items, stopping before the tail.
-func (model wireTupleModel) RestSlice(v string, rest *reflection.RunType) string {
+func (model wireTupleModel) RestSlice(v *codenode.Accessor, rest *reflection.RunType) *codenode.Node {
 	if tail := model.Tail(); tail > 0 {
-		return v + ".slice(" + positionStr(rest) + ", -" + strconv.Itoa(tail) + ")"
+		return codenode.Wrap("", v.Node(), ".slice("+positionStr(rest)+", -"+strconv.Itoa(tail)+")")
 	}
-	return v + ".slice(" + positionStr(rest) + ")"
+	return codenode.Wrap("", v.Node(), ".slice("+positionStr(rest)+")")
 }
 
 // LengthFails is the JS test of a refused length, nil when any passes; a middle rest's head and tail must not overlap.

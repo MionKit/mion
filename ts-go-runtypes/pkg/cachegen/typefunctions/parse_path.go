@@ -17,18 +17,27 @@ const (
 	pathClose = "\x00"
 )
 
-func pathPlaceholder(accessor string) string {
-	return pathOpen + accessor + pathClose
+// addPath marks where the error path to at goes; Walker.Compile writes it.
+func addPath(code *codenode.Builder, at *codenode.Accessor) {
+	code.Add(pathOpen, at)
+	if at.Step() == codenode.StepBeforeUnwrap {
+		code.Add(beforeUnwrap, at.Item())
+	}
+	code.Text(pathClose)
 }
 
-// invalidAt is the parse throw: what was expected, where, and the kind of value found there.
-func invalidAt(expected, accessor string) string {
-	value, _, _ := strings.Cut(accessor, beforeUnwrap)
-	return "utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",utl.kindOf(" + value + "))"
+// throwInvalidAt is the parse throw: what was expected, where, and the kind of value found there.
+func throwInvalidAt(expected string, at *codenode.Accessor) *codenode.Node {
+	return throwInvalid(jsquote.Single(expected), at)
 }
 
-func throwInvalidAt(expected, accessor string) string {
-	return "throw " + invalidAt(expected, accessor) + ";"
+// throwInvalid takes expected as code: texts and accessors.
+func throwInvalid(expected any, at *codenode.Accessor) *codenode.Node {
+	var throw codenode.Builder
+	throw.Add("throw utl.invalid(", expected, ",")
+	addPath(&throw, at)
+	throw.Add(",utl.kindOf(", at, "));")
+	return throw.Done()
 }
 
 // beforeUnwrap, then the unwrap's `[0]` reader, marks a path read before that in-place unwrap (`u0 = u0[1]`) ran.
@@ -37,11 +46,15 @@ const beforeUnwrap = "#before:"
 // wrapDepCallPath prefixes a nested parse error with where the dep read its value; anything else rethrows unchanged.
 func wrapDepCallPath(ctx *EmitContext, call *codenode.Node, expression bool) RTCode {
 	errVar := ctx.NextLocalVar("de")
-	catch := "catch(" + errVar + "){throw utl.atPath(" + errVar + "," + pathPlaceholder(ctx.Vλl) + ");}"
+	open, codeType := "try{", CodeS
 	if expression {
-		return RTCode{Node: codenode.Wrap("try{return ", call, ";}"+catch), Type: CodeRB}
+		open, codeType = "try{return ", CodeRB
 	}
-	return RTCode{Node: codenode.Wrap("try{", call, ";}"+catch), Type: CodeS}
+	var wrap codenode.Builder
+	wrap.Add(open, call, ";}catch("+errVar+"){throw utl.atPath("+errVar+",")
+	addPath(&wrap, ctx.Accessor())
+	wrap.Text(");}")
+	return RTCode{Node: wrap.Done(), Type: codeType}
 }
 
 // resolveParsePaths also returns the identifiers its path expressions read: a hoisted ctx fn may lack them in scope.

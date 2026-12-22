@@ -223,34 +223,34 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 }
 
 // indexKey casts a number-keyed record's for-in string key to a numeric key type in TS only.
-func indexKey(sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
+func indexKey(sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
 	if ctx.walker != nil && indexSignatureTier(sig, ctx) == 1 {
-		return keyVar + ctx.walker.tsAnn(" as `${number}`")
+		return key.View("", ctx.walker.tsAnn(" as `${number}`"))
 	}
-	return keyVar
+	return key
 }
 
 // indexRead reads a key the for-in walk yielded, so TS may assert it present.
-func indexRead(obj string, sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
-	read := obj + "[" + indexKey(sig, ctx, keyVar) + "]"
-	if ctx.walker != nil {
-		read += ctx.walker.tsAnn("!")
+func indexRead(obj *codenode.Accessor, sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
+	read := obj.Index(indexKey(sig, ctx, key))
+	if ctx.walker == nil {
+		return read
 	}
-	return read
+	return read.View("", ctx.walker.tsAnn("!"))
 }
 
 // rawKeyCopy copies a key no signature admits, for validation to refuse it; a data-only value never holds one.
-func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
+func rawKeyCopy(dst, src, key *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	if ctx.Profile().DataOnlyValues() {
-		return ""
+		return nil
 	}
-	view := func(obj string) string {
-		if ctx.walker == nil {
-			return obj
+	item := func(obj *codenode.Accessor) *codenode.Accessor {
+		if ctx.walker != nil {
+			obj = obj.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as unknown as Record<string, unknown>)"))
 		}
-		return ctx.walker.tsAnn("(") + obj + ctx.walker.tsAnn(" as unknown as Record<string, unknown>)")
+		return obj.Index(key)
 	}
-	return view(dst) + "[" + keyVar + "] = " + view(src) + "[" + keyVar + "];"
+	return codenode.Code(item(dst), " = ", item(src), ";")
 }
 
 // hasMixedIndexSigObject: a prop or second signature of another value type ({a: string; [k: string]: string | number})

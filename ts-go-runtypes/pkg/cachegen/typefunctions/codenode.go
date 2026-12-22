@@ -36,8 +36,9 @@ func (builder *codeBuilder) ifNode(guard *codenode.Node) {
 	builder.text(") ")
 }
 
-func (builder *codeBuilder) letChild(elVar, src string, child RTCode) {
-	builder.text("let ", elVar, " = ", src, ";")
+// letChild binds local to read, then child works on it in place.
+func (builder *codeBuilder) letChild(local, read *codenode.Accessor, child RTCode) {
+	builder.add("let ", local, " = ", read, ";")
 	builder.code(fullStopCode(child))
 }
 
@@ -46,17 +47,16 @@ func (builder *codeBuilder) done(codeType CodeType) RTCode {
 }
 
 // identityExpr is a child that came back as the accessor it was given: it adds nothing.
-func identityExpr(accessor string) RTCode {
-	return RTCode{Node: codenode.Raw(accessor).Node(), Type: CodeE}
+func identityExpr(accessor *codenode.Accessor) RTCode {
+	return RTCode{Node: accessor.Node(), Type: CodeE}
 }
 
 // isIdentityOf reports that code is accessor itself, unchanged.
-func isIdentityOf(ctx *EmitContext, code RTCode, accessor string) bool {
+func isIdentityOf(ctx *EmitContext, code RTCode, accessor *codenode.Accessor) bool {
 	if identityReadHook != nil && ctx.walker != nil {
 		identityReadHook(ctx.walker, code.Node, accessor)
 	}
-	spelled := code.Node.Accessor()
-	return spelled != nil && spelled.Text() == accessor
+	return code.Node.Spells(accessor)
 }
 
 // guardedCode is the block `if (condition) {body}`.

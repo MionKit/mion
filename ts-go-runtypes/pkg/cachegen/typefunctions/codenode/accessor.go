@@ -12,7 +12,8 @@ import (
 type Accessor struct {
 	node Node
 	// base is what it is read from; for a key or element, what it was taken from (nil: not known).
-	base     *Accessor
+	base *Accessor
+	// index is what StepIndex reads at, or the local StepBeforeUnwrap's unwrap filled.
 	index    *Accessor
 	name     string
 	position int32
@@ -42,6 +43,8 @@ const (
 	StepFromEnd
 	// StepUnwrap spells its base, after an in-place `base = base[1]`.
 	StepUnwrap
+	// StepBeforeUnwrap spells its base, as it was before that in-place unwrap.
+	StepBeforeUnwrap
 	// StepView is fixed text around its base that reads the same value: a TS-only `!` or cast, parentheses.
 	StepView
 	// StepRaw is text whose parts are not known.
@@ -115,6 +118,14 @@ func (accessor *Accessor) Unwrapped() *Accessor {
 	return unwrapped
 }
 
+// BeforeUnwrap is the accessor as reader read its item 0, just before the code unwrapped it in place.
+func (accessor *Accessor) BeforeUnwrap(reader *Accessor) *Accessor {
+	before := newAccessor(accessor.node.text, StepBeforeUnwrap, accessor)
+	before.index = reader
+	before.brackets = accessor.brackets
+	return before
+}
+
 // View is the same value inside fixed text; no text is the accessor itself.
 func (accessor *Accessor) View(before, after string) *Accessor {
 	if before == "" && after == "" {
@@ -131,7 +142,7 @@ func (accessor *Accessor) Step() Step { return accessor.step }
 
 func (accessor *Accessor) Base() *Accessor { return accessor.base }
 
-// Item is what StepIndex reads at, else nil.
+// Item is what StepIndex reads at, or StepBeforeUnwrap's reader, else nil.
 func (accessor *Accessor) Item() *Accessor { return accessor.index }
 
 // Name is StepMember's property name.
@@ -151,7 +162,7 @@ func (accessor *Accessor) AppendLocals(into []*Accessor, scan func(text string) 
 		return into
 	case StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
-	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepView:
+	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepBeforeUnwrap, StepView:
 		return accessor.base.AppendLocals(into, scan)
 	case StepIndex:
 		return accessor.index.AppendLocals(accessor.base.AppendLocals(into, scan), scan)

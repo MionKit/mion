@@ -35,13 +35,14 @@ func propCodes(props []safePropEmit, keep func(safePropEmit) bool) []RTCode {
 
 // safeCloneProps are fresh each call: a node keeps its first print.
 func safeCloneProps() []safePropEmit {
+	v := codenode.Argument("v")
 	return []safePropEmit{
-		{name: "id", isSafeName: true, accessor: "v.id", code: childCode("new Date(v.id.getTime())")},
-		{name: "first name", accessor: "v['first name']", code: childCode("v['first name']")},
-		{name: "stack", isSafeName: true, optional: true, accessor: "v.stack", code: childCode("v.stack.slice()"),
-			ownGuard: propertyIsEnumerableGuard(codenode.Argument("v"), "stack")},
-		{name: "tag", isSafeName: true, optional: true, accessor: "v.tag", code: childCode("new URL(v.tag.href)"), presenceGuard: textNode("v.k === 'a'")},
-		{name: "raw", isSafeName: true, accessor: "v.raw", code: childCode("v.raw"), dropUndefined: true},
+		{name: "id", isSafeName: true, accessor: v.Member("id", true), code: childCode("new Date(v.id.getTime())")},
+		{name: "first name", accessor: v.Member("first name", false), code: childCode("v['first name']")},
+		{name: "stack", isSafeName: true, optional: true, accessor: v.Member("stack", true), code: childCode("v.stack.slice()"),
+			ownGuard: propertyIsEnumerableGuard(v, "stack")},
+		{name: "tag", isSafeName: true, optional: true, accessor: v.Member("tag", true), code: childCode("new URL(v.tag.href)"), presenceGuard: textNode("v.k === 'a'")},
+		{name: "raw", isSafeName: true, accessor: v.Member("raw", true), code: childCode("v.raw"), dropUndefined: true},
 	}
 }
 
@@ -69,7 +70,7 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 	for optionalOnly, want := range wantWrites {
 		props := safeCloneProps()
 		var code codeBuilder
-		writePropAssignmentsCode(&code, props, optionalOnly)
+		writePropAssignmentsCode(&code, codenode.Element("_r", nil), props, optionalOnly)
 		assignments := code.done(CodeS)
 		if assignments.Src() != want {
 			t.Fatalf("assignments (optionalOnly %v): %q, want %q", optionalOnly, assignments.Src(), want)
@@ -85,13 +86,13 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 		arm  indexArm
 		want string
 	}{
-		{indexArm{keyGuard: textNode("k0.startsWith('x_')"), key: "k0", value: childCode("new Date(v[k0].getTime())")},
+		{indexArm{keyGuard: textNode("k0.startsWith('x_')"), key: codenode.Key("k0", nil), value: childCode("new Date(v[k0].getTime())")},
 			"if (k0.startsWith('x_')) { _r[k0] = new Date(v[k0].getTime()); continue; }"},
 		{indexArm{keyGuard: textNode("!isNaN(k0)"), absent: true}, "if (!isNaN(k0)) continue;"},
 	}
 	for _, tc := range arms {
 		var code codeBuilder
-		writeGuardedArmCode(&code, tc.arm)
+		writeGuardedArmCode(&code, codenode.Element("_r", nil), tc.arm)
 		written := code.done(CodeS)
 		if written.Src() != tc.want {
 			t.Fatalf("guarded arm: %q, want %q", written.Src(), tc.want)
@@ -200,7 +201,7 @@ func safeChildCodeIn(childID string) (RTCode, bool, *codenode.Node) {
 		}
 	}
 	defer func() { framePopHook = recordFrame }()
-	code, ok := safeChildCode(makeRef(childID), "v.a", walker.getEmitContext(atText("v")))
+	code, ok := safeChildCode(makeRef(childID), codenode.Raw("v.a"), walker.getEmitContext(atText("v")))
 	return code, ok, popped
 }
 
@@ -248,7 +249,7 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 				recordFrame(walker, frame)
 			}
 		}
-		code, ok := safeMemberCode(makeRef(tc.childID), "v.a", tc.optional, walker.getEmitContext(atText("v")))
+		code, ok := safeMemberCode(makeRef(tc.childID), codenode.Raw("v.a"), tc.optional, walker.getEmitContext(atText("v")))
 		if !ok || TsText(code.Src()) != tc.want || code.Node == nil {
 			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, TsText(code.Src()), ok, code.Node, tc.want)
 		}
@@ -330,7 +331,7 @@ func TestUnionPrepareForJsonCloneCode_ClassMemberListedInBothArms(t *testing.T) 
 	walker.inlineCtx.InlineAllInternal = true
 	walker.pushStack(union)
 	ctx := walker.getEmitContext(atText("v"))
-	code := unionPrepareForJsonCloneCode(union, ctx, "v", wireUnionOf(union, ctx, wireKeyed))
+	code := unionPrepareForJsonCloneCode(union, ctx, ctx.Accessor(), wireUnionOf(union, ctx, wireKeyed))
 	if code.Type != CodeRB || code.Node == nil {
 		t.Fatalf("union body: %s %q, want a block node", code.Type, code.Src())
 	}
