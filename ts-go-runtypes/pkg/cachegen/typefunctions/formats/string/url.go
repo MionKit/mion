@@ -20,21 +20,21 @@ func (urlEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("maxLength", "minLength", "pattern")
 }
 
-func (urlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
-	return namedPatternValidate(ctx, annotation, vλl)
+func (urlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
+	return namedPatternValidate(ctx, annotation, v)
 }
 
-func (urlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
-	return namedPatternErrors(ctx, annotation, vλl, pathExpr, errorsArr, "url")
+func (urlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+	return namedPatternErrors(ctx, annotation, v, path, errorsArr, "url")
 }
 
 // EmitFormatTransform applies only the declared `transform`: a URL path is case-sensitive, so a blanket
 // lowercase is the field's decision, not the format's.
-func (urlEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) string {
+func (urlEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	return formats.EmitStringTransform(annotation.Params, vλl)
+	return formats.EmitStringTransform(annotation.Params, v)
 }
 
 // ValidateParams: the only cross-param rule a URL carries is the shape of its `transform` block.

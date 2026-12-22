@@ -13,22 +13,18 @@ var errorKeyHook func(key string)
 // A bare `{name, formatPath, val}` push is invisible to consumers reading `.path` / `.format`.
 // Inlined rather than routed through a pure fn: a handful of bytes with no shared logic to factor out.
 // paramValLiteral is the already-rendered JS value; path is copied (`pth.slice()`) so each pushed error owns its array.
-func FormatErrCall(pathExpr, errorsArr, expected, fmtName, paramName, paramValLiteral string) string {
-	return FormatErrCallWith(pathExpr, errorsArr, expected, fmtName, paramName, paramValLiteral, "")
+func FormatErrCall(path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral string) *codenode.Node {
+	return FormatErrCallWith(path, errorsArr, expected, fmtName, paramName, paramValLiteral, "")
 }
 
 // FormatErrCallWith is FormatErrCall plus properties spliced verbatim into the format object literal (e.g. ",isCurrency:true").
 // extraFormatProps must be "" or start with a comma.
-func FormatErrCallWith(pathExpr, errorsArr, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) string {
+func FormatErrCallWith(path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) *codenode.Node {
 	if errorKeyHook != nil {
 		errorKeyHook(paramName)
 	}
-	path := pathExpr
-	if path == "" {
-		path = "pth"
-	}
-	return errorsArr + ".push({expected:'" + expected + "',path:" + path + ".slice()," +
-		"format:{name:'" + fmtName + "',formatPath:['" + paramName + "'],val:" + paramValLiteral + extraFormatProps + "}})"
+	return codenode.Wrap(errorsArr+".push({expected:'"+expected+"',path:", path, ".slice(),"+
+		"format:{name:'"+fmtName+"',formatPath:['"+paramName+"'],val:"+paramValLiteral+extraFormatProps+"}})")
 }
 
 // FormatErrorTypeProp renders the optional `errorType` property: WHICH way the format failed, for a format with more than one way.

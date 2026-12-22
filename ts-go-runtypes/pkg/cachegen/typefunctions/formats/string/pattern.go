@@ -73,17 +73,17 @@ func samplesFromValue(raw any) []string {
 
 // namedPatternValidate is the validate body for a pattern format (domain / email / url): the AND of the length
 // bounds and the regex test, plus build-time mockSample validation.
-func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl string) *codenode.Node {
+func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v *codenode.Accessor) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	validateSampleBounds(ctx, annotation.Params)
 	conditions := codenode.List{Separator: " && "}
-	addLengthConditions(&conditions, annotation.Params, vλl, ctx)
+	addLengthConditions(&conditions, annotation.Params, v, ctx)
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
 		validatePatternSafety(ctx, annotation.Params, source, flags)
 		validateSamples(ctx, source, flags, recoverSamples(annotation.Params))
-		conditions.Item("", emitPatternTest(ctx, source, flags, vλl), "")
+		conditions.Item("", emitPatternTest(ctx, source, flags, v), "")
 	} else {
 		reportUnrecoveredPattern(ctx, annotation.Params)
 	}
@@ -91,20 +91,20 @@ func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.Format
 }
 
 // namedPatternErrors is the validationErrors twin of namedPatternValidate, each error tagged with the format name.
-func namedPatternErrors(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr, name string) *codenode.Node {
-	return namedPatternErrorsAs(ctx, annotation, vλl, pathExpr, errorsArr, "string", name)
+func namedPatternErrors(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr, name string) *codenode.Node {
+	return namedPatternErrorsAs(ctx, annotation, v, path, errorsArr, "string", name)
 }
 
 // namedPatternErrorsAs is namedPatternErrors reporting `expected` for a host that is not a string.
-func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr, expected, name string) *codenode.Node {
+func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr, expected, name string) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	statements := codenode.List{Separator: ";"}
-	addLengthErrors(&statements, ctx, annotation.Params, vλl, pathExpr, errorsArr, expected, name, "")
+	addLengthErrors(&statements, ctx, annotation.Params, v, path, errorsArr, expected, name, "")
 	if source, flags, ok := recoverPattern(annotation.Params); ok {
-		statements.Item("if (!(", emitPatternTest(ctx, source, flags, vλl),
-			")) "+formats.FormatErrCall(pathExpr, errorsArr, expected, name, "pattern", "'pattern'"))
+		statements.Add("if (!(", emitPatternTest(ctx, source, flags, v), ")) ",
+			formats.FormatErrCall(path, errorsArr, expected, name, "pattern", "'pattern'"))
 	} else {
 		reportUnrecoveredPattern(ctx, annotation.Params)
 	}
@@ -113,9 +113,9 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 
 // emitPatternTest hoists the RegExp into the factory prologue, as the template-literal validate emitter does,
 // so it compiles once per factory rather than per validator call.
-func emitPatternTest(ctx formats.EmitContext, source, flags, vλl string) *codenode.Node {
+func emitPatternTest(ctx formats.EmitContext, source, flags string, v *codenode.Accessor) *codenode.Node {
 	regex := ctx.HoistConst("reFmt", codenode.Text("new RegExp("+jsquote.Double(source)+", "+jsquote.Double(flags)+")"))
-	return codenode.Wrap("", regex, ".test("+vλl+")")
+	return codenode.Code(regex, ".test(", v, ")")
 }
 
 // validatePatternSafety rejects a pattern a crafted input can make backtrack exponentially: the emitted

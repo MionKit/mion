@@ -21,12 +21,12 @@ func (nativeUrlEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("maxLength", "minLength", "pattern")
 }
 
-func (nativeUrlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
-	return namedPatternValidate(ctx, annotation, vλl+".href")
+func (nativeUrlEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
+	return namedPatternValidate(ctx, annotation, v.Member("href", true))
 }
 
-func (nativeUrlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
-	return namedPatternErrorsAs(ctx, annotation, vλl+".href", pathExpr, errorsArr, "URL", "nativeUrl")
+func (nativeUrlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+	return namedPatternErrorsAs(ctx, annotation, v.Member("href", true), path, errorsArr, "URL", "nativeUrl")
 }
 
 // ValidateParams: a URL object is never rewritten, so `transform` is refused.

@@ -39,7 +39,7 @@ func (stringFormatEmitter) ErrorKeys() []string {
 }
 
 // EmitValidateCheck returns the AND of every active format predicate, "" leaving the host its base-kind check.
-func (stringFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (stringFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -47,7 +47,7 @@ func (stringFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 	if len(params) == 0 {
 		return nil
 	}
-	return stringConditions(ctx, params, vλl)
+	return stringConditions(ctx, params, v)
 }
 
 // contentMediaTypeJSON is the one media type the parse check understands.
@@ -59,12 +59,12 @@ const contentMediaTypeJSON = "application/json"
 // `contentEncoding` says so, since per 2020-12 contentMediaType describes the DECODED content.
 // `atob` throws on malformed base64 and the try/catch turns that into `false`, so the decode doubles as the
 // encoding check.
-func jsonParseCheck(params map[string]any, vλl string) string {
+func jsonParseCheck(params map[string]any, v *codenode.Accessor) *codenode.Node {
 	decoded := "s"
 	if encoding, _ := params["contentEncoding"].(string); encoding == "base64" {
 		decoded = "atob(s)"
 	}
-	return "((s) => {try {JSON.parse(" + decoded + ");return true;} catch {return false;}})(" + vλl + ")"
+	return codenode.Wrap("((s) => {try {JSON.parse("+decoded+");return true;} catch {return false;}})(", v.Node(), ")")
 }
 
 // wantsJSONContent reports whether the params ask for the JSON parse check.
@@ -74,19 +74,19 @@ func wantsJSONContent(params map[string]any) bool {
 }
 
 // stringConditions also checks each domain / email part, as a sub-format over its own variable.
-func stringConditions(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
+func stringConditions(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	// Checked against the statically knowable sibling bounds, whether or not a pattern is present.
 	validateSampleBounds(ctx, params)
 	checkGenerator(ctx, params)
 	conditions := codenode.List{Separator: " && "}
 	// The content check leads: parse first, then the sibling string keywords.
 	if wantsJSONContent(params) {
-		conditions.Item(jsonParseCheck(params, vλl), nil, "")
+		conditions.Item("", jsonParseCheck(params, v), "")
 	}
-	addLengthConditions(&conditions, params, vλl, ctx)
+	addLengthConditions(&conditions, params, v, ctx)
 	// `isRegex` routes to the pure-fn engine: whether a string COMPILES as a regex is not something a pattern can ask.
 	if isRegex, _ := params["isRegex"].(bool); isRegex {
-		conditions.Item("", formats.PureFnAlias(ctx, purefnids.IsEcmaRegex), "("+vλl+")")
+		conditions.Add(formats.PureFnAlias(ctx, purefnids.IsEcmaRegex), "(", v, ")")
 	}
 	// `pattern` backs FormatAlpha / FormatNumeric and any FormatString carrying a registerFormatPattern result.
 	if source, flags, ok := recoverPattern(params); ok {
@@ -95,43 +95,43 @@ func stringConditions(ctx formats.EmitContext, params map[string]any, vλl strin
 		if samples := recoverSamples(params); len(samples) > 0 || !hasGenerator(params) {
 			validateSamples(ctx, source, flags, samples)
 		}
-		conditions.Item("", emitPatternTest(ctx, source, flags, vλl), "")
+		conditions.Item("", emitPatternTest(ctx, source, flags, v), "")
 	} else {
 		reportUnrecoveredPattern(ctx, params)
 	}
 	if val, flags, ok := formats.ReadCharParam(params, "allowedChars"); ok {
-		conditions.Item("", emitPatternTest(ctx, allowedCharsSource(val), flags, vλl), "")
+		conditions.Item("", emitPatternTest(ctx, allowedCharsSource(val), flags, v), "")
 	}
 	if val, flags, ok := formats.ReadCharParam(params, "disallowedChars"); ok {
-		conditions.Item("!", emitPatternTest(ctx, disallowedCharsSource(val), flags, vλl), "")
+		conditions.Item("!", emitPatternTest(ctx, disallowedCharsSource(val), flags, v), "")
 	}
 	if vals, flags, ok := readValuesParam(params, "allowedValues"); ok {
-		conditions.Item("", emitPatternTest(ctx, valuesSource(vals), flags, vλl), "")
+		conditions.Item("", emitPatternTest(ctx, valuesSource(vals), flags, v), "")
 	}
 	if vals, flags, ok := readValuesParam(params, "disallowedValues"); ok {
-		conditions.Item("!", emitPatternTest(ctx, valuesSource(vals), flags, vλl), "")
+		conditions.Item("!", emitPatternTest(ctx, valuesSource(vals), flags, v), "")
 	}
 	return conditions.Done()
 }
 
 // addLengthConditions counts CODE POINTS, JSON Schema's rule: '💩💩' is two, with a `.length` of 4.
 // The count is never above `.length` nor below half of it, so only a `.length` in [N, 2N] pays for the exact count.
-func addLengthConditions(conditions *codenode.List, params map[string]any, vλl string, ctx formats.EmitContext) {
+func addLengthConditions(conditions *codenode.List, params map[string]any, v *codenode.Accessor, ctx formats.EmitContext) {
 	codePointLength := func() *codenode.Node { return formats.PureFnAlias(ctx, purefnids.CodePointLength) }
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
-		conditions.Item("("+vλl+".length <= "+bound+" || ("+vλl+".length <= "+doubled+" && ", codePointLength(), "("+vλl+") <= "+bound+"))")
+		conditions.Add("(", v, ".length <= "+bound+" || (", v, ".length <= "+doubled+" && ", codePointLength(), "(", v, ") <= "+bound+"))")
 	}
 	if value, ok := formats.ReadNumberParam(params, "minLength"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
-		conditions.Item("("+vλl+".length >= "+bound+" && ("+vλl+".length >= "+doubled+" || ", codePointLength(), "("+vλl+") >= "+bound+"))")
+		conditions.Add("(", v, ".length >= "+bound+" && (", v, ".length >= "+doubled+" || ", codePointLength(), "(", v, ") >= "+bound+"))")
 	}
 	if value, ok := formats.ReadNumberParam(params, "length"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
-		conditions.Item("("+vλl+".length >= "+bound+" && "+vλl+".length <= "+doubled+" && ", codePointLength(), "("+vλl+") === "+bound+")")
+		conditions.Add("(", v, ".length >= "+bound+" && ", v, ".length <= "+doubled+" && ", codePointLength(), "(", v, ") === "+bound+")")
 	}
 }
 
@@ -182,33 +182,36 @@ func valuesSource(vals []string) string {
 }
 
 // addLengthErrors negates addLengthConditions and keeps its `.length` short-circuit.
-func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr, expected, fmtName, errorTypeExpr string) {
+func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName, errorTypeExpr string) {
 	if isRegex, _ := params["isRegex"].(bool); isRegex {
-		statements.Item("if (!", formats.PureFnAlias(ctx, purefnids.IsEcmaRegex), "("+vλl+")) "+
-			formatErrAs(expected, pathExpr, errorsArr, fmtName, "isRegex", "true", errorTypeExpr))
+		statements.Add("if (!", formats.PureFnAlias(ctx, purefnids.IsEcmaRegex), "(", v, ")) ",
+			formatErrAs(expected, path, errorsArr, fmtName, "isRegex", "true", errorTypeExpr))
 	}
 	// Lazy, like the validate twin: registering the alias for a bound that never reads it leaves an unused lookup.
 	codePointLength := func() *codenode.Node { return formats.PureFnAlias(ctx, purefnids.CodePointLength) }
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
-		statements.Item("if ("+vλl+".length > "+bound+" && ("+vλl+".length > "+doubled+" || ", codePointLength(), "("+vλl+") > "+bound+")) "+formatErrAs(expected, pathExpr, errorsArr, fmtName, "maxLength", bound, errorTypeExpr))
+		statements.Add("if (", v, ".length > "+bound+" && (", v, ".length > "+doubled+" || ", codePointLength(), "(", v, ") > "+bound+")) ",
+			formatErrAs(expected, path, errorsArr, fmtName, "maxLength", bound, errorTypeExpr))
 	}
 	if value, ok := formats.ReadNumberParam(params, "minLength"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
-		statements.Item("if ("+vλl+".length < "+bound+" || ("+vλl+".length < "+doubled+" && ", codePointLength(), "("+vλl+") < "+bound+")) "+formatErrAs(expected, pathExpr, errorsArr, fmtName, "minLength", bound, errorTypeExpr))
+		statements.Add("if (", v, ".length < "+bound+" || (", v, ".length < "+doubled+" && ", codePointLength(), "(", v, ") < "+bound+")) ",
+			formatErrAs(expected, path, errorsArr, fmtName, "minLength", bound, errorTypeExpr))
 	}
 	if value, ok := formats.ReadNumberParam(params, "length"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
-		statements.Item("if ("+vλl+".length < "+bound+" || "+vλl+".length > "+doubled+" || ", codePointLength(), "("+vλl+") !== "+bound+") "+formatErrAs(expected, pathExpr, errorsArr, fmtName, "length", bound, errorTypeExpr))
+		statements.Add("if (", v, ".length < "+bound+" || ", v, ".length > "+doubled+" || ", codePointLength(), "(", v, ") !== "+bound+") ",
+			formatErrAs(expected, path, errorsArr, fmtName, "length", bound, errorTypeExpr))
 	}
 }
 
 // EmitValidationErrorsCheck emits one `if (failed) er.push(…)` per active predicate, each pushing a
 // TypeFormatError shaped `{name: 'stringFormat', formatPath: [...pth, '<param>'], val: <bound>}`.
-func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -216,48 +219,48 @@ func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	if len(params) == 0 {
 		return nil
 	}
-	return stringErrorStatements(ctx, params, vλl, pathExpr, errorsArr, formatName, "")
+	return stringErrorStatements(ctx, params, v, path, errorsArr, formatName, "")
 }
 
 // stringErrorStatements takes fmtName and errorTypeExpr (a JS expression, or "") so the domain / email split can
 // reuse it and say WHICH PART of the value each error belongs to.
-func stringErrorStatements(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr, fmtName, errorTypeExpr string) *codenode.Node {
+func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName, errorTypeExpr string) *codenode.Node {
 	statements := codenode.List{Separator: ";"}
 	if wantsJSONContent(params) {
-		statements.Item("if (!("+jsonParseCheck(params, vλl)+")) "+
-			formatErrWithType(pathExpr, errorsArr, fmtName, "contentMediaType", strconv.Quote(contentMediaTypeJSON), errorTypeExpr), nil, "")
+		statements.Add("if (!(", jsonParseCheck(params, v), ")) ",
+			formatErrWithType(path, errorsArr, fmtName, "contentMediaType", strconv.Quote(contentMediaTypeJSON), errorTypeExpr))
 	}
-	addLengthErrors(&statements, ctx, params, vλl, pathExpr, errorsArr, "string", fmtName, errorTypeExpr)
-	failure := func(param, closing string) string {
-		return closing + formatErrWithType(pathExpr, errorsArr, fmtName, param, messageLiteral(params, param), errorTypeExpr)
+	addLengthErrors(&statements, ctx, params, v, path, errorsArr, "string", fmtName, errorTypeExpr)
+	failure := func(param string) *codenode.Node {
+		return formatErrWithType(path, errorsArr, fmtName, param, messageLiteral(params, param), errorTypeExpr)
 	}
 	if source, flags, ok := recoverPattern(params); ok {
-		statements.Item("if (!(", emitPatternTest(ctx, source, flags, vλl), failure("pattern", ")) "))
+		statements.Add("if (!(", emitPatternTest(ctx, source, flags, v), ")) ", failure("pattern"))
 	} else {
 		reportUnrecoveredPattern(ctx, params)
 	}
 	if val, flags, ok := formats.ReadCharParam(params, "allowedChars"); ok {
-		statements.Item("if (!(", emitPatternTest(ctx, allowedCharsSource(val), flags, vλl), failure("allowedChars", ")) "))
+		statements.Add("if (!(", emitPatternTest(ctx, allowedCharsSource(val), flags, v), ")) ", failure("allowedChars"))
 	}
 	if val, flags, ok := formats.ReadCharParam(params, "disallowedChars"); ok {
-		statements.Item("if (", emitPatternTest(ctx, disallowedCharsSource(val), flags, vλl), failure("disallowedChars", ") "))
+		statements.Add("if (", emitPatternTest(ctx, disallowedCharsSource(val), flags, v), ") ", failure("disallowedChars"))
 	}
 	if vals, flags, ok := readValuesParam(params, "allowedValues"); ok {
-		statements.Item("if (!(", emitPatternTest(ctx, valuesSource(vals), flags, vλl), failure("allowedValues", ")) "))
+		statements.Add("if (!(", emitPatternTest(ctx, valuesSource(vals), flags, v), ")) ", failure("allowedValues"))
 	}
 	if vals, flags, ok := readValuesParam(params, "disallowedValues"); ok {
-		statements.Item("if (", emitPatternTest(ctx, valuesSource(vals), flags, vλl), failure("disallowedValues", ") "))
+		statements.Add("if (", emitPatternTest(ctx, valuesSource(vals), flags, v), ") ", failure("disallowedValues"))
 	}
 	return statements.Done()
 }
 
 // EmitFormatTransform implements formats.FormatTransformer over the `transform` key; the shared chain lives in
 // formats.EmitStringTransform and "" is identity.
-func (stringFormatEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) string {
+func (stringFormatEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	return formats.EmitStringTransform(annotation.Params, vλl)
+	return formats.EmitStringTransform(annotation.Params, v)
 }
 
 // ValidateParams checks length mutual-exclusivity, bound ordering, the value-set caps, the single-complex-param

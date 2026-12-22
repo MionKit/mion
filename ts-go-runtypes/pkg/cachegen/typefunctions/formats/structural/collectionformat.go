@@ -52,13 +52,13 @@ func (collectionEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("maxItems", "minItems", "uniqueItems")
 }
 
-func (emitter collectionEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
-	return collectionValidateCheck(annotation, vλl, vλl+".size", emitter.uniquePureFn, ctx)
+func (emitter collectionEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
+	return collectionValidateCheck(annotation, v, v.Member("size", true), emitter.uniquePureFn, ctx)
 }
 
-func (emitter collectionEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string,
+func (emitter collectionEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string,
 	ctx formats.EmitContext) *codenode.Node {
-	return collectionErrorsCheck(annotation, vλl, vλl+".size", pathExpr, errorsArr, emitter.expected, emitter.name,
+	return collectionErrorsCheck(annotation, v, v.Member("size", true), path, errorsArr, emitter.expected, emitter.name,
 		emitter.uniquePureFn, ctx)
 }
 

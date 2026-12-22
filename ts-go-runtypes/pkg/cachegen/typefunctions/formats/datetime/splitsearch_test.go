@@ -53,14 +53,14 @@ func TestSplitSearch_CaseInsensitiveOnlyForALetter(t *testing.T) {
 		splitChar string
 		want      string
 	}{
-		{"T", "v.search(/[Tt]/)"},
-		{"t", "v.search(/[Tt]/)"},
-		{" ", `v.indexOf(" ")`},
-		{"_", `v.indexOf("_")`},
+		{"T", ".search(/[Tt]/)"},
+		{"t", ".search(/[Tt]/)"},
+		{" ", `.indexOf(" ")`},
+		{"_", `.indexOf("_")`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.splitChar, func(t *testing.T) {
-			if got := splitSearch("v", tc.splitChar); got != tc.want {
+			if got := splitSearch(tc.splitChar); got != tc.want {
 				t.Fatalf("splitSearch(%q) = %q, want %q", tc.splitChar, got, tc.want)
 			}
 		})
@@ -73,18 +73,18 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 		t.Run(splitChar, func(t *testing.T) {
 			params := map[string]any{"splitChar": splitChar}
 			annotation := dateTimeAnnotation(params)
-			want := splitSearch("v", splitChar)
+			want := "v" + splitSearch(splitChar)
 
-			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, "v", newSplitStubCtx()).Src()
+			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, inputV, newSplitStubCtx()).Src()
 			if !strings.Contains(validate, want) {
 				t.Fatalf("validate lane = %q, want it to locate the separator with %q", validate, want)
 			}
-			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, "v", "pth", "errs", newSplitStubCtx()).Src()
+			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, inputV, pathPth, "errs", newSplitStubCtx()).Src()
 			if !strings.Contains(errors, "const dtSplit="+want+";") {
 				t.Fatalf("error lane = %q, want it to locate the separator with %q", errors, want)
 			}
 			// The bug's exact shape: the error lane spelling out its own search.
-			if splitSearch("v", splitChar) != "v.indexOf("+strconv.Quote(splitChar)+")" &&
+			if want != "v.indexOf("+strconv.Quote(splitChar)+")" &&
 				strings.Contains(errors, "v.indexOf("+strconv.Quote(splitChar)+")") {
 				t.Fatalf("error lane = %q, still carries the case-sensitive indexOf", errors)
 			}
@@ -98,13 +98,13 @@ func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 		t.Run(splitChar, func(t *testing.T) {
 			params := map[string]any{"splitChar": splitChar, "min": "1963-06-19" + splitChar + "08:30:06"}
 			annotation := dateTimeAnnotation(params)
-			want := splitSearch("v", splitChar)
+			want := "v" + splitSearch(splitChar)
 
-			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, "v", newSplitStubCtx()).Src()
+			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, inputV, newSplitStubCtx()).Src()
 			if strings.Count(validate, want) != 2 {
 				t.Fatalf("validate lane = %q, want the structural check AND the bound key to split with %q", validate, want)
 			}
-			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, "v", "pth", "errs", newSplitStubCtx()).Src()
+			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, inputV, pathPth, "errs", newSplitStubCtx()).Src()
 			if strings.Count(errors, want) != 2 {
 				t.Fatalf("error lane = %q, want the structural check AND the bound key to split with %q", errors, want)
 			}
@@ -156,7 +156,7 @@ func TestDateTimeEpochMs_AcceptsALowercaseSeparator(t *testing.T) {
 // The default splitChar is 'T', so an annotation with no splitChar param reaches the same case-insensitive search.
 func TestDateTime_DefaultSplitCharSearchesBothCases(t *testing.T) {
 	annotation := dateTimeAnnotation(map[string]any{})
-	errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, "v", "pth", "errs", newSplitStubCtx()).Src()
+	errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, inputV, pathPth, "errs", newSplitStubCtx()).Src()
 	if !strings.Contains(errors, "const dtSplit=v.search(/[Tt]/);") {
 		t.Fatalf("error lane = %q, want the default separator search v.search(/[Tt]/)", errors)
 	}

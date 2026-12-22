@@ -61,7 +61,7 @@ func (timeEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []str
 	return validateMinMax(annotation.Params, timeKind, format)
 }
 
-func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -73,10 +73,10 @@ func (timeEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v�
 	if !ok {
 		return nil
 	}
-	return layoutValidate(ctx, annotation.Params, fnID, vλl, timeKind, format)
+	return layoutValidate(ctx, annotation.Params, fnID, v, timeKind, format)
 }
 
-func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -88,5 +88,5 @@ func (timeEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 	if !ok {
 		return nil
 	}
-	return layoutErrors(ctx, annotation.Params, fnID, vλl, pathExpr, errorsArr, "time", timeKind, format)
+	return layoutErrors(ctx, annotation.Params, fnID, v, path, errorsArr, "time", timeKind, format)
 }

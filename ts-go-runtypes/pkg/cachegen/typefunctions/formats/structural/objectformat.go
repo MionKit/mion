@@ -162,41 +162,41 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar strin
 }
 
 // hoistedWalkCall builds the closure once per factory, not per call; an IIFE without a context.
-func hoistedWalkCall(ctx formats.EmitContext, prefix string, body *codenode.Node, vλl string) *codenode.Node {
+func hoistedWalkCall(ctx formats.EmitContext, prefix string, body *codenode.Node, v *codenode.Accessor) *codenode.Node {
 	if fn := formats.HoistConst(ctx, prefix, codenode.Wrap("function(o){", body, "}")); fn != nil {
-		return codenode.Wrap("", fn, "("+vλl+")")
+		return codenode.Code(fn, "(", v, ")")
 	}
-	return codenode.Wrap("((o) => {", body, "})("+vλl+")")
+	return codenode.Code("((o) => {", body, "})(", v, ")")
 }
 
-func objectWalkCall(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
+func objectWalkCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	body := objectWalkBody(ctx, params, "o")
 	if body == nil {
 		return nil
 	}
-	return hoistedWalkCall(ctx, "okObj", body, vλl)
+	return hoistedWalkCall(ctx, "okObj", body, v)
 }
 
 // countWalkCall counts alone, so the errors lane reports each bound under its own keyword.
 // `for…in` allocates nothing, where `Object.keys(v).length` builds a throwaway array.
-func countWalkCall(ctx formats.EmitContext, vλl string) *codenode.Node {
-	return hoistedWalkCall(ctx, "cntObj", codenode.Text("let n = 0;for (const k in o) n++;return n"), vλl)
+func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
+	return hoistedWalkCall(ctx, "cntObj", codenode.Text("let n = 0;for (const k in o) n++;return n"), v)
 }
 
 // closedWalkCall hoists the allowed-key sweep alone, for the errors lane's closedness statement.
-func closedWalkCall(ctx formats.EmitContext, params map[string]any, keys []string, vλl string) *codenode.Node {
+func closedWalkCall(ctx formats.EmitContext, params map[string]any, keys []string, v *codenode.Accessor) *codenode.Node {
 	body := codenode.Wrap("for (const k in o) {if (!(", keyAllowTest(ctx, params, keys, "k"), ")) return false;}return true")
-	return hoistedWalkCall(ctx, "ckObj", body, vλl)
+	return hoistedWalkCall(ctx, "ckObj", body, v)
 }
 
-func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
-	return objectWalkCall(ctx, annotation.Params, vλl)
+	return objectWalkCall(ctx, annotation.Params, v)
 }
 
-func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
@@ -207,16 +207,16 @@ func (formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.F
 	// One hoisted count fn shared by both bounds, or the prologue would carry two identical functions.
 	var countCall *codenode.Node
 	if hasMin || hasMax {
-		countCall = countWalkCall(ctx, vλl)
+		countCall = countWalkCall(ctx, v)
 	}
 	if hasMin {
-		statements.Item("if (", countCall, " < "+formats.FormatNumber(minValue)+") "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
+		statements.Add("if (", countCall, " < "+formats.FormatNumber(minValue)+") ", formats.FormatErrCall(path, errorsArr, "object", formattedObjectName, "minProperties", formats.FormatNumber(minValue)))
 	}
 	if hasMax {
-		statements.Item("if (", countCall, " > "+formats.FormatNumber(maxValue)+") "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
+		statements.Add("if (", countCall, " > "+formats.FormatNumber(maxValue)+") ", formats.FormatErrCall(path, errorsArr, "object", formattedObjectName, "maxProperties", formats.FormatNumber(maxValue)))
 	}
 	if keys, ok := readClosedKeys(params); ok {
-		statements.Item("if (!(", closedWalkCall(ctx, params, keys, vλl), ")) "+formats.FormatErrCall(pathExpr, errorsArr, "object", formattedObjectName, "closed", "true"))
+		statements.Add("if (!(", closedWalkCall(ctx, params, keys, v), ")) ", formats.FormatErrCall(path, errorsArr, "object", formattedObjectName, "closed", "true"))
 	}
 	return statements.Done()
 }

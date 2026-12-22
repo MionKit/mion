@@ -69,58 +69,48 @@ func cardParamsLiteral(params map[string]any) string {
 
 // creditCardCheckExpr builds the boolean validate expression; isCreditCard returns the FAILURE MODE, so "valid"
 // is the empty string.
-func creditCardCheckExpr(params map[string]any, vλl string, ctx formats.EmitContext) *codenode.Node {
-	args := "(" + vλl + "," + cardParamsLiteral(params) + ")"
+func creditCardCheckExpr(params map[string]any, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
+	options := "," + cardParamsLiteral(params) + ")"
 	check := cardPureFnAlias(ctx, purefnids.IsCreditCard)
 	networks, ok := readCardNetworks(params)
 	if !ok || len(networks) == 0 {
-		return codenode.Wrap("", check, args+"===''")
+		return codenode.Code(check, "(", v, options+"===''")
 	}
-	var both codenode.Builder
-	both.Text("(")
-	both.Node(check)
-	both.Text(args, "==='' && ")
-	both.Node(cardPureFnAlias(ctx, purefnids.MatchesCardNetwork))
-	both.Text(args, ")")
-	return both.Done()
+	return codenode.Code("(", check, "(", v, options+"==='' && ", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options+")")
 }
 
-func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
-	return creditCardCheckExpr(annotation.Params, vλl, ctx)
+	return creditCardCheckExpr(annotation.Params, v, ctx)
 }
 
 // EmitValidationErrorsCheck: a card number has THREE ways to fail, so the error carries the mode in its
 // `errorType`: 'format' (not shaped like a card number), 'checksum' (the mistyped-digit case) or 'network'
 // (a good card, just not one this field takes).
 // One block with one local, so the mode is computed once; the network check is a boolean, so its mode is named here.
-func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
-	args := "(" + vλl + "," + cardParamsLiteral(annotation.Params) + ")"
+	options := "," + cardParamsLiteral(annotation.Params) + ")"
 	mode := ctx.NextLocalVar("ccMode")
 	// formatPath names the format itself: the failing sub-constraint is the shape or the checksum, not a param,
 	// and `errorType` is what says which.
-	baseErr := formats.FormatErrCallWith(pathExpr, errorsArr, "string", "creditCard", "creditCard",
+	baseErr := formats.FormatErrCallWith(path, errorsArr, "string", "creditCard", "creditCard",
 		mode, formats.FormatErrorTypeProp(mode))
 	var block codenode.Builder
-	block.Text("{const ", mode, "=")
-	block.Node(cardPureFnAlias(ctx, purefnids.IsCreditCard))
-	block.Text(args, ";if (", mode, "!=='') ", baseErr)
+	block.Add("{const "+mode+"=", cardPureFnAlias(ctx, purefnids.IsCreditCard), "(", v, options+";if ("+mode+"!=='') ", baseErr)
 
 	networks, ok := readCardNetworks(annotation.Params)
 	if !ok || len(networks) == 0 {
 		block.Text(";}")
 		return block.Done()
 	}
-	networkErr := formats.FormatErrCallWith(pathExpr, errorsArr, "string", "creditCard", "networks",
+	networkErr := formats.FormatErrCallWith(path, errorsArr, "string", "creditCard", "networks",
 		jsValueLiteral(networks), formats.FormatErrorTypeProp(jsquote.Double("network")))
-	block.Text(";else if (!")
-	block.Node(cardPureFnAlias(ctx, purefnids.MatchesCardNetwork))
-	block.Text(args, ") ", networkErr, ";}")
+	block.Add(";else if (!", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options+") ", networkErr, ";}")
 	return block.Done()
 }
 
@@ -129,15 +119,15 @@ func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 // the second is opt-in.
 // The strip runs FIRST so a later `trim` sees the stripped value, or a leading `-` could uncover a tab that only
 // a second pass would remove.
-func (creditCardEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) string {
+func (creditCardEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
 	transform := formats.ReadTransformParams(annotation.Params)
 	strip, _ := formats.ReadBoolParam(transform, "stripSeparators")
 	separators, hasSeparators := annotation.Params["separators"].(string)
 	if !strip || !hasSeparators || separators == "" {
-		return formats.EmitStringTransform(annotation.Params, vλl)
+		return formats.EmitStringTransform(annotation.Params, v)
 	}
 	// Deduped and sorted, so the same declaration emits the same regex whatever order it was spelled in.
 	seen := map[rune]bool{}
@@ -150,10 +140,7 @@ func (creditCardEmitter) EmitFormatTransform(annotation *reflection.FormatAnnota
 	}
 	sort.Strings(chars)
 	stripCall := ".replace(/[" + strings.Join(chars, "") + "]/g,'')"
-	if chained := formats.EmitStringTransformAfter(annotation.Params, vλl, stripCall); chained != "" {
-		return chained
-	}
-	return vλl + stripCall
+	return formats.EmitStringTransformAfter(annotation.Params, v, stripCall)
 }
 
 // ValidateParams: `networks` must be a non-empty list of known names, and `separators` a string with no digit,

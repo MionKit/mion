@@ -37,13 +37,13 @@ func mustNotContain(t *testing.T, lane, got string, unwanted string) {
 
 func TestEmailRfc_ValidateComparesTheModeAgainstEmpty(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := emailEmitter{}.EmitValidateCheck(annotationOf("email", map[string]any{"emailRfc": "ascii"}), "v", ctx).Src()
+	got := emailEmitter{}.EmitValidateCheck(annotationOf("email", map[string]any{"emailRfc": "ascii"}), inputV, ctx).Src()
 	mustContain(t, "validate", got, "isEmailAddress(v,{idn:false})===''")
 }
 
 func TestEmailRfc_ErrorsLaneReportsThePart(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", map[string]any{"emailRfc": "unicode"}), "v", "pth", "er", ctx).Src()
+	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", map[string]any{"emailRfc": "unicode"}), inputV, pathPth, "er", ctx).Src()
 	// One local holds the mode; the error carries it and keeps formatPath.
 	mustContain(t, "errors", got,
 		"const emMode0=isEmailAddress(v,{idn:true})",
@@ -56,7 +56,7 @@ func TestEmailRfc_ErrorsLaneReportsThePart(t *testing.T) {
 // the engine, and the single error still names the mode.
 func TestEmailRfc_LengthBoundFoldsInAsLength(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", map[string]any{"emailRfc": "ascii", "maxLength": 254.0}), "v", "pth", "er", ctx).Src()
+	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", map[string]any{"emailRfc": "ascii", "maxLength": 254.0}), inputV, pathPth, "er", ctx).Src()
 	mustContain(t, "errors", got, "? isEmailAddress(v,{idn:false}) : 'length'", "errorType:emMode0")
 }
 
@@ -68,7 +68,7 @@ func TestEmailParts_EachHalfNamesItself(t *testing.T) {
 		"localPart": map[string]any{"maxLength": 64.0},
 		"domain":    map[string]any{"maxLength": 253.0},
 	}
-	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", params), "v", "pth", "er", ctx).Src()
+	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", params), inputV, pathPth, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		`formatPath:['@'],val:'Email missing @ symbol',errorType:"format"`,
 		`name:'email',formatPath:['maxLength'],val:64,errorType:"localPart"`,
@@ -81,7 +81,7 @@ func TestEmailParts_EachHalfNamesItself(t *testing.T) {
 func TestEmailPattern_LeavesErrorTypeOff(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"pattern": map[string]any{"source": "^.+@.+$"}, "maxLength": 254.0}
-	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", params), "v", "pth", "er", ctx).Src()
+	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", params), inputV, pathPth, "er", ctx).Src()
 	mustNotContain(t, "errors", got, "errorType")
 }
 
@@ -89,13 +89,13 @@ func TestEmailPattern_LeavesErrorTypeOff(t *testing.T) {
 
 func TestDomainIdna_ValidateComparesTheModeAgainstEmpty(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := domainEmitter{}.EmitValidateCheck(annotationOf("domain", map[string]any{"idna": "ascii"}), "v", ctx).Src()
+	got := domainEmitter{}.EmitValidateCheck(annotationOf("domain", map[string]any{"idna": "ascii"}), inputV, ctx).Src()
 	mustContain(t, "validate", got, "isIdnHostname(v,{idn:false})===''")
 }
 
 func TestDomainIdna_ErrorsLaneReportsTheRule(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := domainEmitter{}.EmitValidationErrorsCheck(annotationOf("domain", map[string]any{"idna": "unicode", "maxLength": 253.0}), "v", "pth", "er", ctx).Src()
+	got := domainEmitter{}.EmitValidationErrorsCheck(annotationOf("domain", map[string]any{"idna": "unicode", "maxLength": 253.0}), inputV, pathPth, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		"const dnMode0=(",
 		"? isIdnHostname(v,{idn:true}) : 'length'",
@@ -112,7 +112,7 @@ func TestDomainParts_LabelsAndTldNameThemselves(t *testing.T) {
 		"tld":      map[string]any{"minLength": 2.0},
 		"maxParts": 4.0,
 	}
-	got := domainEmitter{}.EmitValidationErrorsCheck(annotationOf("domain", params), "v", "pth", "er", ctx).Src()
+	got := domainEmitter{}.EmitValidationErrorsCheck(annotationOf("domain", params), inputV, pathPth, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		`formatPath:['hyphen'],val:'name',errorType:"label"`,
 		`formatPath:['maxLength'],val:63,errorType:"label"`,
@@ -132,7 +132,7 @@ func TestEmailParts_NestedDomainKeepsLabelAndTld(t *testing.T) {
 			"tld":       map[string]any{"minLength": 2.0},
 		},
 	}
-	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", params), "v", "pth", "er", ctx).Src()
+	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", params), inputV, pathPth, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		`name:'domain',formatPath:['maxLength'],val:253}`,
 		`name:'domain',formatPath:['maxLength'],val:63,errorType:"label"`,
@@ -143,21 +143,21 @@ func TestEmailParts_NestedDomainKeepsLabelAndTld(t *testing.T) {
 
 func TestIp_ValidateComparesTheModeAgainstEmpty(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := ipEmitter{}.EmitValidateCheck(annotationOf("ip", map[string]any{"version": "any"}), "v", ctx).Src()
+	got := ipEmitter{}.EmitValidateCheck(annotationOf("ip", map[string]any{"version": "any"}), inputV, ctx).Src()
 	mustContain(t, "validate", got, "isIPV4(v,", "==='' || isIPV6(v,", "==='')")
 }
 
 // Without allowPort there is exactly one way to fail: no errorType, no local.
 func TestIp_NoPortLeavesErrorTypeOff(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": 4.0}), "v", "pth", "er", ctx).Src()
+	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": 4.0}), inputV, pathPth, "er", ctx).Src()
 	mustNotContain(t, "errors", got, "errorType")
 	mustContain(t, "errors", got, "if (!(isIPV4(v,", "formatPath:['version'],val:4}")
 }
 
 func TestIpWithPort_PinnedVersionReportsTheMode(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": 6.0, "allowPort": true}), "v", "pth", "er", ctx).Src()
+	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": 6.0, "allowPort": true}), inputV, pathPth, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		"const ipMode0=isIPV6(v,",
 		"if (ipMode0!=='')",
@@ -167,7 +167,7 @@ func TestIpWithPort_PinnedVersionReportsTheMode(t *testing.T) {
 // Under 'any' both parsers get a say; a 'port' from either wins.
 func TestIpWithPort_AnyVersionLetsPortWin(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": "any", "allowPort": true}), "v", "pth", "er", ctx).Src()
+	got := ipEmitter{}.EmitValidationErrorsCheck(annotationOf("ip", map[string]any{"version": "any", "allowPort": true}), inputV, pathPth, "er", ctx).Src()
 	mustContain(t, "errors", got,
 		"const ipMode40=isIPV4(v,",
 		"const ipMode60=ipMode40==='' ? '' : isIPV6(v,",
@@ -180,6 +180,6 @@ func TestIpWithPort_AnyVersionLetsPortWin(t *testing.T) {
 func TestUrl_LeavesErrorTypeOff(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"pattern": map[string]any{"source": "^https?://"}, "maxLength": 2048.0}
-	got := urlEmitter{}.EmitValidationErrorsCheck(annotationOf("url", params), "v", "pth", "er", ctx).Src()
+	got := urlEmitter{}.EmitValidationErrorsCheck(annotationOf("url", params), inputV, pathPth, "er", ctx).Src()
 	mustNotContain(t, "errors", got, "errorType")
 }

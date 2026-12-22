@@ -56,8 +56,8 @@ type EmitContext interface {
 // TypedUniqueItems is an OPTIONAL EmitContext capability: the scriptc typed uniqueItems check, or nil to keep the pure fn,
 // and the argument that pure fn then takes.
 type TypedUniqueItems interface {
-	TypedUniqueItemsCheck(vλl string) *codenode.Node
-	UniqueItemsHelperArg(vλl string) *codenode.Node
+	TypedUniqueItemsCheck(v *codenode.Accessor) *codenode.Node
+	UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Node
 }
 
 // Emitter is the per-format hook surface; nil from any emit method means "fall back to the base-kind emit".
@@ -70,12 +70,12 @@ type Emitter interface {
 	// the host RunType.
 	Kind() reflection.ReflectionKind
 
-	// EmitValidateCheck returns a JS expression (no `return`) that is true when `vλl` satisfies annotation.Params.
-	EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx EmitContext) *codenode.Node
+	// EmitValidateCheck returns a JS expression (no `return`) that is true when v satisfies annotation.Params.
+	EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx EmitContext) *codenode.Node
 
-	// EmitValidationErrorsCheck returns a JS statement pushing a TypeFormatError onto errorsArr for `vλl` at
-	// `pathExpr` when the value fails this format.
-	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx EmitContext) *codenode.Node
+	// EmitValidationErrorsCheck returns a JS statement pushing a TypeFormatError onto errorsArr for v at
+	// path when the value fails this format.
+	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx EmitContext) *codenode.Node
 
 	// ErrorKeys returns every formatPath key this format's errors can push, sorted, no duplicates.
 	// A test checks it both ways against what the errors check pushes over the format's samples.
@@ -93,9 +93,9 @@ type ParamValidator interface {
 // formatTransform RT-fn; a format that doesn't implement it is treated as identity.
 // Kept off the mandatory Emitter surface so adding a transform to one format forces no no-op method on the rest.
 type FormatTransformer interface {
-	// EmitFormatTransform returns a JS EXPRESSION transforming `vλl`, or "" for identity.
-	// The format emitter wraps a non-empty result as `vλl = <expr>`.
-	EmitFormatTransform(annotation *reflection.FormatAnnotation, vλl string, ctx EmitContext) string
+	// EmitFormatTransform returns a JS EXPRESSION transforming v, nil for identity.
+	// The format emitter wraps one as `v = <expr>`.
+	EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx EmitContext) *codenode.Node
 }
 
 var (

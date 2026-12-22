@@ -42,41 +42,35 @@ func ipVersion(params map[string]any) string {
 }
 
 // ipCall renders one parser call; the pure fns return the failure MODE, so "valid" is the empty string.
-func ipCall(ctx formats.EmitContext, fnID, vλl, literal string) *codenode.Node {
-	return codenode.Wrap("", formats.PureFnAlias(ctx, fnID), "("+vλl+","+literal+")")
+func ipCall(ctx formats.EmitContext, fnID string, v *codenode.Accessor, literal string) *codenode.Node {
+	return codenode.Code(formats.PureFnAlias(ctx, fnID), "(", v, ","+literal+")")
 }
 
 // ipCheckExpr builds the boolean validate expression: one call for v4/v6, both ORed for 'any'.
-func ipCheckExpr(params map[string]any, vλl string, ctx formats.EmitContext) *codenode.Node {
+func ipCheckExpr(params map[string]any, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	literal := jsParamsLiteral(params)
 	switch ipVersion(params) {
 	case "4":
-		return codenode.Wrap("", ipCall(ctx, purefnids.IsIPV4, vλl, literal), "===''")
+		return codenode.Wrap("", ipCall(ctx, purefnids.IsIPV4, v, literal), "===''")
 	case "6":
-		return codenode.Wrap("", ipCall(ctx, purefnids.IsIPV6, vλl, literal), "===''")
+		return codenode.Wrap("", ipCall(ctx, purefnids.IsIPV6, v, literal), "===''")
 	default:
-		var either codenode.Builder
-		either.Text("(")
-		either.Node(ipCall(ctx, purefnids.IsIPV4, vλl, literal))
-		either.Text("==='' || ")
-		either.Node(ipCall(ctx, purefnids.IsIPV6, vλl, literal))
-		either.Text("==='')")
-		return either.Done()
+		return codenode.Code("(", ipCall(ctx, purefnids.IsIPV4, v, literal), "==='' || ", ipCall(ctx, purefnids.IsIPV6, v, literal), "==='')")
 	}
 }
 
-func (ipEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (ipEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
-	return ipCheckExpr(annotation.Params, vλl, ctx)
+	return ipCheckExpr(annotation.Params, v, ctx)
 }
 
 // EmitValidationErrorsCheck: with `allowPort` an address has TWO ways to fail and the error names which in its
 // `errorType`, 'address' or 'port'. Without it there is one way to fail, so the field stays off.
 // Under `version: 'any'` a 'port' from either parser wins: the address half parsed under at least one version,
 // so the port is the one thing wrong.
-func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
@@ -87,38 +81,34 @@ func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotati
 		versionLiteral = version
 	}
 	if allowPort, _ := params["allowPort"].(bool); !allowPort {
-		return codenode.Wrap("if (!(", ipCheckExpr(params, vλl, ctx),
-			")) "+formats.FormatErrCall(pathExpr, errorsArr, "string", "ip", "version", versionLiteral))
+		return codenode.Code("if (!(", ipCheckExpr(params, v, ctx), ")) ",
+			formats.FormatErrCall(path, errorsArr, "string", "ip", "version", versionLiteral))
 	}
 	literal := jsParamsLiteral(params)
 	mode := ctx.NextLocalVar("ipMode")
-	errCall := formats.FormatErrCallWith(pathExpr, errorsArr, "string", "ip", "version", versionLiteral,
+	errCall := formats.FormatErrCallWith(path, errorsArr, "string", "ip", "version", versionLiteral,
 		formats.FormatErrorTypeProp(mode))
 	switch version {
 	case "4":
-		return codenode.Wrap("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV4, vλl, literal), ";if ("+mode+"!=='') "+errCall+";}")
+		return codenode.Code("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV4, v, literal), ";if ("+mode+"!=='') ", errCall, ";}")
 	case "6":
-		return codenode.Wrap("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV6, vλl, literal), ";if ("+mode+"!=='') "+errCall+";}")
+		return codenode.Code("{const "+mode+"=", ipCall(ctx, purefnids.IsIPV6, v, literal), ";if ("+mode+"!=='') ", errCall, ";}")
 	default:
 		mode4 := ctx.NextLocalVar("ipMode4")
 		mode6 := ctx.NextLocalVar("ipMode6")
-		var block codenode.Builder
-		block.Text("{const ", mode4, "=")
-		block.Node(ipCall(ctx, purefnids.IsIPV4, vλl, literal))
-		block.Text(";const ", mode6, "=", mode4, "==='' ? '' : ")
-		block.Node(ipCall(ctx, purefnids.IsIPV6, vλl, literal))
-		block.Text(";const ", mode, "=", mode4, "==='' || ", mode6, "==='' ? '' : ",
-			mode4, "==='port' || ", mode6, "==='port' ? 'port' : 'address';if (", mode, "!=='') ", errCall, ";}")
-		return block.Done()
+		return codenode.Code("{const "+mode4+"=", ipCall(ctx, purefnids.IsIPV4, v, literal),
+			";const "+mode6+"="+mode4+"==='' ? '' : ", ipCall(ctx, purefnids.IsIPV6, v, literal),
+			";const "+mode+"="+mode4+"==='' || "+mode6+"==='' ? '' : "+mode4+"==='port' || "+mode6+
+				"==='port' ? 'port' : 'address';if ("+mode+"!=='') ", errCall, ";}")
 	}
 }
 
 // EmitFormatTransform applies the declared `transform`; `{lowercase: true}` canonicalises IPv6 hex digits.
-func (ipEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) string {
+func (ipEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	return formats.EmitStringTransform(annotation.Params, vλl)
+	return formats.EmitStringTransform(annotation.Params, v)
 }
 
 // ValidateParams checks `version` is 4, 6 or 'any' when present, plus the shape of the `transform` block.

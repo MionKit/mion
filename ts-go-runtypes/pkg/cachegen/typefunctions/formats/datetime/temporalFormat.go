@@ -117,32 +117,32 @@ func hoistOrInline(ctx formats.EmitContext, prefix string, init *codenode.Node) 
 	return init
 }
 
-func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, vλl, bound, op string) *codenode.Node {
-	return codenode.Wrap("("+e.info.Builtin+".compare("+vλl+", ", e.temporalBoundExpr(ctx, bound), ") "+op+" 0)")
+func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, v *codenode.Accessor, bound, op string) *codenode.Node {
+	return codenode.Code("("+e.info.Builtin+".compare(", v, ", ", e.temporalBoundExpr(ctx, bound), ") "+op+" 0)")
 }
 
-func (e temporalFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (e temporalFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	checks := codenode.List{Separator: " && "}
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
-			checks.Item("", e.boundCompare(ctx, vλl, value, bound.op), "")
+			checks.Add(e.boundCompare(ctx, v, value, bound.op))
 		}
 	}
 	return checks.Done()
 }
 
-func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (e temporalFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	statements := codenode.List{Separator: ";"}
 	for _, bound := range temporalBoundOps {
 		if value, ok := stringParam(annotation.Params, bound.key); ok && value != "" {
-			statements.Item("if (!", e.boundCompare(ctx, vλl, value, bound.op),
-				") "+formats.FormatErrCall(pathExpr, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
+			statements.Add("if (!", e.boundCompare(ctx, v, value, bound.op), ") ",
+				formats.FormatErrCall(path, errorsArr, e.info.Builtin, e.info.FormatName, bound.key, strconv.Quote(value)))
 		}
 	}
 	return statements.Done()

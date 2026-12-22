@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
 // TransformParamsKey is the ONE params key every string-family format reads its value rewrite from.
@@ -22,42 +24,39 @@ func ReadTransformParams(params map[string]any) map[string]any {
 	return transform
 }
 
-// EmitStringTransform chains the params["transform"] rewrites onto vλl, "" when none is set (see stringTransformKeys for the order).
+// EmitStringTransform chains the params["transform"] rewrites onto v, nil when none is set (see stringTransformKeys for the order).
 // Every string-family FormatTransformer goes through here; creditcard.go prepends its separator strip.
-func EmitStringTransform(params map[string]any, vλl string) string {
-	return EmitStringTransformAfter(params, vλl, "")
+func EmitStringTransform(params map[string]any, v *codenode.Accessor) *codenode.Node {
+	return EmitStringTransformAfter(params, v, "")
 }
 
 // EmitStringTransformAfter is EmitStringTransform with a format-specific `prefix` chain applied FIRST, so the shared
 // trim / case steps see its output.
-func EmitStringTransformAfter(params map[string]any, vλl, prefix string) string {
+func EmitStringTransformAfter(params map[string]any, v *codenode.Accessor, prefix string) *codenode.Node {
 	transform := ReadTransformParams(params)
-	if transform == nil {
-		return ""
-	}
-	expr := vλl + prefix
+	calls := prefix
 	if search, replace, ok := readReplaceParam(transform, "replace"); ok {
-		expr += ".replace(" + search + ", " + replace + ")"
+		calls += ".replace(" + search + ", " + replace + ")"
 	}
 	if search, replace, ok := readReplaceParam(transform, "replaceAll"); ok {
-		expr += ".replaceAll(" + search + ", " + replace + ")"
+		calls += ".replaceAll(" + search + ", " + replace + ")"
 	}
 	if value, _ := ReadBoolParam(transform, "trim"); value {
-		expr += ".trim()"
+		calls += ".trim()"
 	}
 	if value, _ := ReadBoolParam(transform, "lowercase"); value {
-		expr += ".toLowerCase()"
+		calls += ".toLowerCase()"
 	}
 	if value, _ := ReadBoolParam(transform, "uppercase"); value {
-		expr += ".toUpperCase()"
+		calls += ".toUpperCase()"
 	}
 	if value, _ := ReadBoolParam(transform, "capitalize"); value {
-		expr = "(" + expr + ".charAt(0).toUpperCase() + " + expr + ".slice(1))"
+		return codenode.Code("(", v, calls+".charAt(0).toUpperCase() + ", v, calls+".slice(1))")
 	}
-	if expr == vλl {
-		return ""
+	if calls == "" {
+		return nil
 	}
-	return expr
+	return codenode.Wrap("", v.Node(), calls)
 }
 
 // readReplaceParam returns a replace / replaceAll entry's searchValue and replaceValue as quoted JS string literals.

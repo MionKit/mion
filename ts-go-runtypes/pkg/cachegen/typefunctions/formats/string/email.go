@@ -27,14 +27,14 @@ func (emailEmitter) ErrorKeys() []string {
 
 // Both lanes test decomposition before emailRfc, like domain.go: user-written keys beat a preset default.
 // ValidateParams rejects the pair, but format-invalid-params is a RuntimeError and the code still ships, so both lanes must agree.
-func (emailEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, vλl string, ctx formats.EmitContext) *codenode.Node {
+func (emailEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation != nil && emailHasParts(annotation.Params) {
-		return emailValidateExprFor(ctx, annotation.Params, vλl)
+		return emailValidateExprFor(ctx, annotation.Params, v)
 	}
 	if annotation != nil && emailHasRfc(annotation.Params) {
-		return emailRfcCheckExpr(ctx, annotation.Params, vλl)
+		return emailRfcCheckExpr(ctx, annotation.Params, v)
 	}
-	return namedPatternValidate(ctx, annotation, vλl)
+	return namedPatternValidate(ctx, annotation, v)
 }
 
 // ── RFC 5321 path ────────────────────────────────────────────────────
@@ -53,36 +53,36 @@ func emailRfcAllowsUnicode(params map[string]any) bool {
 }
 
 // emailRfcCall returns the failure MODE, so "valid" is the empty string.
-func emailRfcCall(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
-	return codenode.Wrap("", formats.PureFnAlias(ctx, purefnids.IsEmailAddress), "("+vλl+",{idn:"+jsBool(emailRfcAllowsUnicode(params))+"})")
+func emailRfcCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
+	return codenode.Code(formats.PureFnAlias(ctx, purefnids.IsEmailAddress), "(", v, ",{idn:"+jsBool(emailRfcAllowsUnicode(params))+"})")
 }
 
-func emailRfcCheckExpr(ctx formats.EmitContext, params map[string]any, vλl string) *codenode.Node {
+func emailRfcCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	conditions := codenode.List{Separator: " && "}
-	addLengthConditions(&conditions, params, vλl, ctx)
-	conditions.Item("", emailRfcCall(ctx, params, vλl), "===''")
+	addLengthConditions(&conditions, params, v, ctx)
+	conditions.Item("", emailRfcCall(ctx, params, v), "===''")
 	return conditions.Done()
 }
 
 // emailRfcErrorsBlock: the RFC path names WHICH PART is wrong in `errorType` ('format', 'localPart', 'domain',
 // 'addressLiteral'). One local, so the mode is computed once.
 // A failing length bound folds in as 'length' rather than running the engine at all, and formatPath stays ['emailRfc'].
-func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, vλl, pathExpr, errorsArr string) *codenode.Node {
+func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	mode := ctx.NextLocalVar("emMode")
-	init := modeWithinLength(ctx, params, vλl, emailRfcCall(ctx, params, vλl))
-	errCall := formats.FormatErrCallWith(pathExpr, errorsArr, "string", "email", "emailRfc",
+	init := modeWithinLength(ctx, params, v, emailRfcCall(ctx, params, v))
+	errCall := formats.FormatErrCallWith(path, errorsArr, "string", "email", "emailRfc",
 		strconv.Quote(params["emailRfc"].(string)), formats.FormatErrorTypeProp(mode))
-	return codenode.Wrap("{const "+mode+"=", init, ";if ("+mode+"!=='') "+errCall+";}")
+	return codenode.Code("{const "+mode+"=", init, ";if ("+mode+"!=='') ", errCall, ";}")
 }
 
-func (emailEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, vλl, pathExpr, errorsArr string, ctx formats.EmitContext) *codenode.Node {
+func (emailEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation != nil && emailHasParts(annotation.Params) {
-		return emailErrorsBlockFor(ctx, annotation.Params, vλl, pathExpr, errorsArr)
+		return emailErrorsBlockFor(ctx, annotation.Params, v, path, errorsArr)
 	}
 	if annotation != nil && emailHasRfc(annotation.Params) {
-		return emailRfcErrorsBlock(ctx, annotation.Params, vλl, pathExpr, errorsArr)
+		return emailRfcErrorsBlock(ctx, annotation.Params, v, path, errorsArr)
 	}
-	return namedPatternErrors(ctx, annotation, vλl, pathExpr, errorsArr, "email")
+	return namedPatternErrors(ctx, annotation, v, path, errorsArr, "email")
 }
 
 // emailHasParts reports whether the decomposition path applies; either sub-format alone signals it.
@@ -96,12 +96,13 @@ func emailHasParts(params map[string]any) bool {
 
 // emailValidateExprFor builds the decomposition validate IIFE: root length, split on the last '@', then the
 // localPart and domain halves. The bound `e` and the locals are arrow-scoped, so the fixed names cannot collide.
-func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, valExpr string) *codenode.Node {
+func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
 
-	rootConds := stringConditions(ctx, params, "e")
-	localPartConds := stringConditions(ctx, localPartParams, "localPart")
+	whole, localPart, domain := emailParts(v)
+	rootConds := stringConditions(ctx, params, whole)
+	localPartConds := stringConditions(ctx, localPartParams, localPart)
 
 	var b codenode.Builder
 	b.Text("((e) => {")
@@ -121,12 +122,18 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, valExp
 	}
 	if domainParams != nil {
 		b.Text("if (!(")
-		b.Node(domainSubCheckExpr(ctx, domainParams, "domain"))
+		b.Node(domainSubCheckExpr(ctx, domainParams, domain))
 		b.Text(")) return false;")
 	}
 	b.Text("return true;")
-	b.Text("})(" + valExpr + ")")
+	b.Add("})(", v, ")")
 	return b.Done()
+}
+
+// emailParts is the locals both decomposition blocks split v into.
+func emailParts(v *codenode.Accessor) (whole, localPart, domain *codenode.Accessor) {
+	whole = codenode.Element("e", v)
+	return whole, codenode.Element("localPart", whole), codenode.Element("domain", whole)
 }
 
 // emailErrorsBlockFor builds the decomposition validationErrors block.
@@ -134,22 +141,23 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, valExp
 // value that cannot be split, and reports 'format' in its `errorType`.
 // The local half names itself 'localPart'; the domain half needs no tag, its errors already carry the `domain`
 // format NAME. The whole-address bounds carry none, formatPath already names them.
-func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, valExpr, pathExpr, errorsArr string) *codenode.Node {
+func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
 
-	rootErrs := stringErrorStatements(ctx, params, "e", pathExpr, errorsArr, "email", "")
-	localPartErrs := stringErrorStatements(ctx, localPartParams, "localPart", pathExpr, errorsArr, "email", jsquote.Double("localPart"))
+	whole, localPart, domain := emailParts(v)
+	rootErrs := stringErrorStatements(ctx, params, whole, path, errorsArr, "email", "")
+	localPartErrs := stringErrorStatements(ctx, localPartParams, localPart, path, errorsArr, "email", jsquote.Double("localPart"))
 
 	var b codenode.Builder
-	b.Text("{const e = " + valExpr + ";")
+	b.Add("{const e = ", v, ";")
 	if rootErrs != nil {
 		b.Node(rootErrs)
 		b.Text(";")
 	}
 	b.Text("const atPos = e.lastIndexOf('@');")
-	b.Text("if (atPos === -1) " +
-		formatErrWithType(pathExpr, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")) + ";")
+	b.Add("if (atPos === -1) ",
+		formatErrWithType(path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
 	b.Text("else {")
 	b.Text("const localPart = e.substring(0, atPos);")
 	b.Text("const domain = e.substring(atPos + 1);")
@@ -158,7 +166,7 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, valExpr
 		b.Text(";")
 	}
 	if domainParams != nil {
-		b.Node(domainSubErrorsStmts(ctx, domainParams, "domain", pathExpr, errorsArr, ""))
+		b.Node(domainSubErrorsStmts(ctx, domainParams, domain, path, errorsArr, ""))
 		b.Text(";")
 	}
 	b.Text("}")
@@ -168,11 +176,11 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, valExpr
 
 // EmitFormatTransform applies only the declared `transform`: an email's local part is case-sensitive by the
 // letter of the RFC, so lowercasing is the field's decision, not the format's.
-func (emailEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, vλl string, _ formats.EmitContext) string {
+func (emailEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
-		return ""
+		return nil
 	}
-	return formats.EmitStringTransform(annotation.Params, vλl)
+	return formats.EmitStringTransform(annotation.Params, v)
 }
 
 func (emailEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {

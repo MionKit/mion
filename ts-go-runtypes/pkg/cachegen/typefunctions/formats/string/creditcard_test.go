@@ -71,7 +71,7 @@ func cardAnnotation(params map[string]any) *reflection.FormatAnnotation {
 // per-network prefix table to a call site that has no use for it.
 func TestCreditCard_NoNetworksSkipsTheNetworkTable(t *testing.T) {
 	ctx := newCardStubCtx()
-	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(map[string]any{}), "v", ctx).Src()
+	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(map[string]any{}), inputV, ctx).Src()
 
 	// isCreditCard returns the failure MODE, so "valid" is the empty string.
 	if got != "isCreditCard(v,{})===''" {
@@ -87,7 +87,7 @@ func TestCreditCard_NoNetworksSkipsTheNetworkTable(t *testing.T) {
 func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"networks": []any{"visa", "mastercard"}}
-	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), "v", ctx).Src()
+	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), inputV, ctx).Src()
 
 	for _, want := range []string{"isCreditCard(v,", "matchesCardNetwork(v,", `"visa"`, `"mastercard"`, " && "} {
 		if !strings.Contains(got, want) {
@@ -105,7 +105,7 @@ func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"separators": " -", "mockSamples": []any{"4111111111111111"}}
-	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), "v", ctx).Src()
+	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(params), inputV, ctx).Src()
 
 	if strings.Contains(got, "mockSamples") || strings.Contains(got, "4111111111111111") {
 		t.Errorf("emitted check must not carry mockSamples; got %q", got)
@@ -121,7 +121,7 @@ func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
 func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := creditCardEmitter{}.EmitValidationErrorsCheck(
-		cardAnnotation(map[string]any{"networks": []any{"amex"}}), "v", "pth", "er", ctx).Src()
+		cardAnnotation(map[string]any{"networks": []any{"amex"}}), inputV, pathPth, "er", ctx).Src()
 	for _, want := range []string{`'creditCard'`, `["amex"]`, `errorType:"network"`, "else if (!matchesCardNetwork"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("errors lane missing %q; got %q", want, got)
@@ -130,7 +130,7 @@ func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 
 	// The mode is computed ONCE into a local and used as both `val` and `type`.
 	anyCtx := newCardStubCtx()
-	anyGot := creditCardEmitter{}.EmitValidationErrorsCheck(cardAnnotation(map[string]any{}), "v", "pth", "er", anyCtx).Src()
+	anyGot := creditCardEmitter{}.EmitValidationErrorsCheck(cardAnnotation(map[string]any{}), inputV, pathPth, "er", anyCtx).Src()
 	for _, want := range []string{"const ccMode0=isCreditCard(", "val:ccMode0", "errorType:ccMode0"} {
 		if !strings.Contains(anyGot, want) {
 			t.Errorf("errors lane missing %q; got %q", want, anyGot)
@@ -159,28 +159,28 @@ func TestCreditCard_TransformIsOptIn(t *testing.T) {
 		// The OLD flat spelling is not a transform any more.
 		{"stripSeparators": true, "separators": " -"},
 	} {
-		if got := emitter.EmitFormatTransform(cardAnnotation(params), "v", nil); got != "" {
-			t.Errorf("params %v should emit no transform; got %q", params, got)
+		if got := emitter.EmitFormatTransform(cardAnnotation(params), inputV, nil); got != nil {
+			t.Errorf("params %v should emit no transform; got %q", params, got.Src())
 		}
 	}
 
-	got := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": " -"}), "v", nil)
+	got := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": " -"}), inputV, nil).Src()
 	// The dash is escaped so it cannot act as a range inside the class.
 	if got != `v.replace(/[ \-]/g,'')` {
 		t.Errorf("transform = %q, want a class over the declared separators", got)
 	}
 	// Same declaration spelled the other way round must emit the same regex.
-	other := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": "- "}), "v", nil)
+	other := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": strip(true), "separators": "- "}), inputV, nil).Src()
 	if other != got {
 		t.Errorf("separator order must not change the emitted regex: %q vs %q", got, other)
 	}
 	// The strip runs first, the shared string rewrites compose after it.
 	combined := emitter.EmitFormatTransform(cardAnnotation(map[string]any{
-		"transform": map[string]any{"trim": true, "stripSeparators": true}, "separators": " -"}), "v", nil)
+		"transform": map[string]any{"trim": true, "stripSeparators": true}, "separators": " -"}), inputV, nil).Src()
 	if combined != `v.replace(/[ \-]/g,'').trim()` {
 		t.Errorf("strip + trim = %q", combined)
 	}
-	trimOnly := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": map[string]any{"trim": true}}), "v", nil)
+	trimOnly := emitter.EmitFormatTransform(cardAnnotation(map[string]any{"transform": map[string]any{"trim": true}}), inputV, nil).Src()
 	if trimOnly != "v.trim()" {
 		t.Errorf("trim alone = %q", trimOnly)
 	}
