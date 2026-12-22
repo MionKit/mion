@@ -72,8 +72,8 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		{"no hoisted line", built(nil, textNode("function k1(v){return v}"), ClosureTypes{}),
 			"function g_k1(utl){function k1(v){return v}return k1}"},
 		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, textNode("function k1(v){return v}"),
-			ClosureTypes{Utl: textNode(": U"), Result: textNode(": R"), ReturnCast: textNode(" as R")}),
-			"function g_k1(utl: U): R{const a = 1;\nconst b = 2;function k1(v){return v}return k1 as R}"},
+			ClosureTypes{Utl: codenode.WordType("U"), Result: codenode.WordType("R"), ReturnCast: codenode.WordType("C")}),
+			"function g_k1(utl: U): R{const a = 1;\nconst b = 2;function k1(v){return v}return k1 as unknown as C}"},
 		{"delegate", delegate(constants.EmitBoth),
 			"function g_rj_s1(utl){const tf = utl.getRT('rjT_s1').fn;function rj_s1(v){let w;try{w = v;}" +
 				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return tf(w);}return rj_s1}"},

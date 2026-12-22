@@ -151,7 +151,9 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 	checkFacts(nodes, fail)
 	checkHoistedBodyEdges(nodes, fail)
 	checkTypeNames(nodes, fail)
+	checkRenders(root, fail)
 	if record != nil {
+		checkTypesOnNodes(record.walker, root, nodes, fail)
 		checkFrameEdges(record, fail)
 		checkGuardReads(record, fail)
 		checkHeadReads(record, fail)

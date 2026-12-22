@@ -15,7 +15,7 @@ var typedOutput = target.TypedOutput()
 
 // tsMark brackets a TS-only fragment in emitted text: JsText drops the whole span, TsText keeps its content.
 // jsquote escapes every C0 control, so a quoted user literal never carries the raw byte.
-const tsMark = "\x02"
+const tsMark = codenode.Mark
 
 // tsAnn marks text as TS-only; empty unless the walker renders typed output, so untyped output never holds a mark.
 func (w *Walker) tsAnn(text string) string {
@@ -93,52 +93,52 @@ func WireTypeRef(typeID string) string {
 	return constants.WireTypeRefPrefix + typeID
 }
 
-// typeSlot is the name a signature row leaves for the root to fill (typeRefs).
-type typeSlot uint8
+// rowType is a type a signature row says; typeRefs.typeOf gives it for one root.
+type rowType uint8
 
 const (
-	noSlot typeSlot = iota
-	rootValue
-	rootWire
-	rootCompact
-	// The encoder slots differ from the root's own names only under fixedTuples (placeholderRefs).
-	encoderInput
-	encoderWire
-	encoderCompact
+	noRow rowType = iota
+	rowAny
+	rowAnyList
+	rowUnknown
+	rowNever
+	rowUndefined
+	rowString
+	rowBoolean
+	rowStringOrUndefined
+	rowStringOrNull
+	rowSchemaDoc
+	rowErrorPath
+	rowErrorList
+	// The root's own names.
+	rowValue
+	rowIsValue
+	rowWire
+	rowCompact
+	// The encoder's differ from the root's own only under fixedTuples (placeholderRefs).
+	rowInput
+	rowEncodedWire
+	rowEncodedCompact
+	rowCount
 )
 
-// rowType prints text, name, after: the name is slot's, read per root, or runTypes, the same for every root.
-type rowType struct {
-	text     string
-	slot     typeSlot
-	runTypes codenode.TypeName
-	after    string
+type sigParam struct {
+	name     string
+	row      rowType
+	optional bool
+	rest     bool
 }
 
-var (
-	rowAny       = rowType{text: "any"}
-	rowUnknown   = rowType{text: "unknown"}
-	rowNever     = rowType{text: "never"}
-	rowUndefined = rowType{text: "undefined"}
-	rowString    = rowType{text: "string"}
-	rowErrorPath = rowType{runTypes: codenode.RTValidationErrorPathSegment, after: "[]"}
-	rowErrorList = rowType{runTypes: codenode.RTValidationError, after: "[]"}
-	rowValue     = rowType{slot: rootValue}
-	rowWire      = rowType{slot: rootWire}
-	rowCompact   = rowType{slot: rootCompact}
-	rowInput     = rowType{slot: encoderInput}
-)
-
 // anyRest are the further parameters of a lookup that types only the first.
-var anyRest = []rowType{{text: ", ...rest: any[]"}}
+var anyRest = []sigParam{{name: "rest", row: rowAnyList, rest: true}}
 
 // tsSignature is one family's typed fn shape.
 type tsSignature struct {
 	// param and input are the outer fn's first parameter; param is "" when it takes none.
 	param string
 	input rowType
-	// more is its further parameters, each comma first.
-	more []rowType
+	// more is its further parameters.
+	more []sigParam
 	// innerArgs types the inner declaration's parameters by position, matching the emitter's Args.
 	innerArgs []rowType
 	// optionalArgs makes the inner declaration's parameters optional.
@@ -148,38 +148,35 @@ type tsSignature struct {
 	// loose marks a transform family: its any-typed body cannot meet a precise result (a `never` one rejects even
 	// `any`), so the inner declaration returns `any` and the factory casts it to the outer fn type.
 	loose bool
-	// ctxFnAnn is a hoisted ctxFn's return annotation, "" for none.
-	ctxFnAnn string
+	// ctxFnResult is what a hoisted ctxFn returns, noRow for no annotation.
+	ctxFnResult rowType
 }
 
-var errorParams = []rowType{
-	{text: ", pth?: ", runTypes: codenode.RTValidationErrorPathSegment, after: "[]"},
-	{text: ", er?: ", runTypes: codenode.RTValidationError, after: "[]"},
-}
+var errorParams = []sigParam{{name: "pth", row: rowErrorPath, optional: true}, {name: "er", row: rowErrorList, optional: true}}
 
 var (
-	sigValidate      = tsSignature{param: "v", input: rowUnknown, innerArgs: []rowType{rowAny}, result: rowType{text: "v is ", slot: rootValue}}
-	sigValidateTyped = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowType{text: "boolean"}, ctxFnAnn: ": boolean"}
+	sigValidate      = tsSignature{param: "v", input: rowUnknown, innerArgs: []rowType{rowAny}, result: rowIsValue}
+	sigValidateTyped = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowBoolean, ctxFnResult: rowBoolean}
 	sigErrors        = tsSignature{param: "v", input: rowUnknown, more: errorParams,
 		innerArgs: []rowType{rowAny, rowErrorPath, rowErrorList}, result: rowErrorList}
 	sigErrorsTyped = tsSignature{param: "v", input: rowValue, more: errorParams,
-		innerArgs: []rowType{rowValue, rowErrorPath, rowErrorList}, result: rowErrorList, ctxFnAnn: ": any"}
+		innerArgs: []rowType{rowValue, rowErrorPath, rowErrorList}, result: rowErrorList, ctxFnResult: rowAny}
 	sigSameType      = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowValue}
 	sigToJson        = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowAny}, result: rowUnknown}
-	sigToJsonClone   = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowType{slot: encoderWire}}
-	sigToJsonCompact = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowType{slot: encoderCompact}}
+	sigToJsonClone   = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowEncodedWire}
+	sigToJsonCompact = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowEncodedCompact}
 	sigFromJson      = tsSignature{param: "v", input: rowUnknown, innerArgs: []rowType{rowAny}, result: rowValue, loose: true}
 	sigFromWire      = tsSignature{param: "v", input: rowWire, innerArgs: []rowType{rowWire}, result: rowValue}
 	sigFromCompact   = tsSignature{param: "v", input: rowCompact, innerArgs: []rowType{rowCompact}, result: rowValue}
-	sigEncoder       = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowType{text: "string | undefined"}}
-	sigEncoderLoose  = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowAny}, result: rowType{text: "string | undefined"}, loose: true}
+	sigEncoder       = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowStringOrUndefined}
+	sigEncoderLoose  = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowAny}, result: rowStringOrUndefined, loose: true}
 	sigDecoder       = tsSignature{param: "s", input: rowString, innerArgs: []rowType{rowString}, result: rowValue}
 	sigDecoderLoose  = tsSignature{param: "s", input: rowString, innerArgs: []rowType{rowString}, result: rowValue, loose: true}
 	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
 	// recursive-json-union-literal keeps it loose.
-	sigJsonSchema = tsSignature{innerArgs: []rowType{{text: "undefined"}}, optionalArgs: true, result: rowType{runTypes: codenode.JsonSchemaDoc},
+	sigJsonSchema = tsSignature{innerArgs: []rowType{rowUndefined}, optionalArgs: true, result: rowSchemaDoc,
 		loose: typedOutput.LooseJsonSchemaBuilder()}
-	sigClassName = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowType{text: "string | null"}}
+	sigClassName = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowStringOrNull}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
@@ -222,75 +219,95 @@ func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
 	return signatureFor(tag)
 }
 
-// typeRefs fills a signature's slots; its nodes are nil unless a root tuple takes a batch `null` (placeholderRefs).
+// typeRefs is the root a signature's rows are read for; its types are nil unless a root tuple takes a batch `null`
+// (placeholderRefs).
 type typeRefs struct {
 	id      string
-	input   *codenode.Node
-	wire    *codenode.Node
-	compact *codenode.Node
+	input   *codenode.TSType
+	wire    *codenode.TSType
+	compact *codenode.TSType
 }
 
 func refsOf(typeID string) typeRefs {
 	return typeRefs{id: typeID}
 }
 
-func (refs typeRefs) typeOf(row rowType) *codenode.Node {
-	var code codenode.Builder
-	refs.addType(&code, row)
-	return code.Done()
-}
+var (
+	typeAnyList           = typeAny.Array()
+	typeStringOrUndefined = codenode.UnionType(typeString, typeUndefined)
+	typeStringOrNull      = codenode.UnionType(typeString, typeNull)
+	typeSchemaDoc         = codenode.NameType(codenode.JsonSchemaDoc)
+	typeErrorPath         = codenode.NameType(codenode.RTValidationErrorPathSegment).Array()
+	typeErrorList         = codenode.NameType(codenode.RTValidationError).Array()
+)
 
-func (refs typeRefs) addType(code *codenode.Builder, row rowType) {
-	code.Text(row.text)
-	code.Node(refs.nameIn(row.slot))
-	code.Node(codenode.Named(row.runTypes))
-	code.Text(row.after)
-}
-
-func (refs typeRefs) nameIn(slot typeSlot) *codenode.Node {
-	switch slot {
-	case noSlot:
+// typeOf is nil for noRow.
+func (refs typeRefs) typeOf(row rowType) *codenode.TSType {
+	switch row {
+	case noRow:
 		return nil
-	case rootValue:
-		return codenode.Named(valueName(refs.id))
-	case rootWire:
-		return codenode.Named(codenode.TypeName{Module: codenode.WireType, ID: refs.id})
-	case rootCompact:
-		return codenode.Named(codenode.TypeName{Module: codenode.CompactType, ID: refs.id})
-	case encoderInput:
-		if refs.input == nil {
-			return refs.nameIn(rootValue)
+	case rowAny:
+		return typeAny
+	case rowAnyList:
+		return typeAnyList
+	case rowUnknown:
+		return typeUnknown
+	case rowNever:
+		return typeNever
+	case rowUndefined:
+		return typeUndefined
+	case rowString:
+		return typeString
+	case rowBoolean:
+		return typeBoolean
+	case rowStringOrUndefined:
+		return typeStringOrUndefined
+	case rowStringOrNull:
+		return typeStringOrNull
+	case rowSchemaDoc:
+		return typeSchemaDoc
+	case rowErrorPath:
+		return typeErrorPath
+	case rowErrorList:
+		return typeErrorList
+	case rowValue:
+		return codenode.NameType(valueName(refs.id))
+	case rowIsValue:
+		return codenode.PredicateType("v", refs.typeOf(rowValue))
+	case rowWire:
+		return codenode.NameType(codenode.TypeName{Module: codenode.WireType, ID: refs.id})
+	case rowCompact:
+		return codenode.NameType(codenode.TypeName{Module: codenode.CompactType, ID: refs.id})
+	case rowInput:
+		if refs.input != nil {
+			return refs.input
 		}
-		return refs.input
-	case encoderWire:
-		if refs.wire == nil {
-			return refs.nameIn(rootWire)
+		return refs.typeOf(rowValue)
+	case rowEncodedWire:
+		if refs.wire != nil {
+			return refs.wire
 		}
-		return refs.wire
-	case encoderCompact:
-		if refs.compact == nil {
-			return refs.nameIn(rootCompact)
+		return refs.typeOf(rowWire)
+	case rowEncodedCompact:
+		if refs.compact != nil {
+			return refs.compact
 		}
-		return refs.compact
+		return refs.typeOf(rowCompact)
 	}
 	panic("unreachable")
 }
 
-// fnType is the outer fn type as a TS-only span, such as `(v: T_<id>) => W_<id>`.
-func (sig tsSignature) fnType(before string, refs typeRefs, after string) *codenode.Node {
-	var code codenode.Builder
-	code.Text(tsMark, before, "(")
+// fnType is the outer fn type, such as `(v: T_<id>) => W_<id>`.
+func (sig tsSignature) fnType(refs typeRefs) *codenode.TSType {
+	var params []codenode.TSItem
 	if sig.param != "" {
-		code.Text(sig.param, ": ")
-		refs.addType(&code, sig.input)
+		params = make([]codenode.TSItem, 1, 1+len(sig.more))
+		params[0] = codenode.TSItem{Name: sig.param, Type: refs.typeOf(sig.input)}
 		for _, param := range sig.more {
-			refs.addType(&code, param)
+			params = append(params, codenode.TSItem{Name: param.name, Type: refs.typeOf(param.row), Optional: param.optional, Rest: param.rest})
 		}
 	}
-	code.Text(") => ")
-	refs.addType(&code, sig.result)
-	code.Text(after, tsMark)
-	return code.Done()
+	return codenode.FunctionType(refs.typeOf(sig.result), params...)
 }
 
 func TakesUnknown(tag string, typedInput bool) bool {
@@ -300,7 +317,7 @@ func TakesUnknown(tag string, typedInput bool) bool {
 
 func (sig tsSignature) innerArg(index int) (rowType, bool) {
 	if index >= len(sig.innerArgs) {
-		return rowType{}, false
+		return noRow, false
 	}
 	return sig.innerArgs[index], true
 }
@@ -312,19 +329,15 @@ func (sig tsSignature) innerResult() rowType {
 	return sig.result
 }
 
-func utlParamType(typed bool) *codenode.Node {
-	return tsSpanIf(typed, ": ", codenode.Named(codenode.RTUtils))
-}
-
 func closureTypes(typed bool, tag string, refs typeRefs, typedInput bool) ClosureTypes {
 	if !typed {
 		return ClosureTypes{}
 	}
-	types := ClosureTypes{Utl: utlParamType(true)}
+	types := ClosureTypes{Utl: typeRTUtils}
 	if sig, ok := signatureForVariant(tag, typedInput); ok {
-		types.Result = sig.fnType(": ", refs, "")
+		types.Result = sig.fnType(refs)
 		if sig.loose {
-			types.ReturnCast = sig.fnType(" as unknown as ", refs, "")
+			types.ReturnCast = types.Result
 		}
 	}
 	return types

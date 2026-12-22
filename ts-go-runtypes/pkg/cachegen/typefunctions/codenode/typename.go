@@ -137,6 +137,25 @@ func (names *NameList) nodeVisitor(node *Node) {
 	case KindDeclaration:
 		names.nodeVisitor(node.rare.declaration.value[0])
 		return
+	case KindAnnotation, KindCast, KindNonNull, KindTypeArguments:
+		if node.rare.typed.child != nil {
+			names.nodeVisitor(node.rare.typed.child)
+		}
+		names.typeVisitor(node.rare.typed.of)
+		return
+	case KindFunction:
+		function := node.rare.typed.function
+		for _, param := range function.Params {
+			if param.Local != nil {
+				names.nodeVisitor(&param.Local.node)
+			}
+			names.typeVisitor(param.Type)
+		}
+		names.typeVisitor(function.Result)
+		if function.Body != nil {
+			names.nodeVisitor(function.Body)
+		}
+		return
 	}
 	panic("unreachable")
 }
@@ -150,7 +169,9 @@ func (names *NameList) stepVisitor(accessor *Accessor) {
 		names.stepVisitor(accessor.base)
 		return
 	case StepView:
-		names.stepVisitor(accessor.base)
+		if !accessor.castHoldsBase() {
+			names.stepVisitor(accessor.base)
+		}
 		if accessor.cast != nil {
 			names.nodeVisitor(accessor.cast)
 		}

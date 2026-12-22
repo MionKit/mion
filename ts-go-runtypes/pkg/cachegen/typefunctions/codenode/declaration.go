@@ -9,8 +9,8 @@ type Declaration struct {
 	second *Node
 	value  [1]*Node
 	facts  rareFacts
-	// params and call are the lists PassPathLocals may add to, nil for a line that takes nothing.
-	params, call *Node
+	// call is the argument list of a hoisted function's one call, which PassPathLocals may add to; nil for a line it leaves alone.
+	call *Node
 }
 
 // Const is `const name = value`.
@@ -34,9 +34,9 @@ func (declaration *Declaration) newReference(name string) Node {
 	return Node{kind: KindReference, text: name, rare: &declaration.facts, end: endOf(name)}
 }
 
-// MayGrow hands over the `(…)` lists of a hoisted function and of its one call, before either is printed.
-func (declaration *Declaration) MayGrow(params, call *Node) {
-	declaration.params, declaration.call = params, call
+// MayGrow hands over the `(…)` list of the one call of a hoisted function, before either is printed.
+func (declaration *Declaration) MayGrow(call *Node) {
+	declaration.call = call
 }
 
 // Node prints the line, without its closing `;`.
@@ -87,8 +87,15 @@ func markVisitor(node *Node, mark bool) int {
 	}
 	node.reached = mark
 	switch node.kind {
-	case KindText, KindAccessor, KindPath, KindTypeName:
+	case KindText, KindAccessor, KindPath, KindTypeName, KindAnnotation, KindTypeArguments:
 		return 0
+	case KindCast, KindNonNull, KindFunction:
+		found := 0
+		node.rare.typed.anyChild(func(child *Node) bool {
+			found += markVisitor(child, mark)
+			return false
+		})
+		return found
 	case KindGlue:
 		found := 0
 		for _, piece := range node.glue.pieces {

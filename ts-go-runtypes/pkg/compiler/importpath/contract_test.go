@@ -60,13 +60,14 @@ func TestNoRegexpReadsCode(t *testing.T) {
 }
 
 // printCalls are the codenode calls giving a tree's text.
-var printCalls = map[string]bool{"Src": true, "Kept": true, "OwnText": true, "Reprint": true}
+var printCalls = map[string]bool{"Src": true, "Kept": true, "OwnText": true, "Reprint": true, "PrintAs": true}
 
 // printSites counts the prints in each function allowed to print a code tree.
 var printSites = map[string]int{
 	"../../cachegen/typefunctions/printclosure.go slots":            3, // the entry's factory, once per form it ships
 	"../../cachegen/typefunctions/codenode/codenode.go child":       1, // a node with a kept text or its own print
 	"../../cachegen/typefunctions/codenode/accessor.go Cast":        1, // the TS-only cast of an accessor, whose text is kept
+	"../../cachegen/typefunctions/codenode/accessor.go As":          1, // the same for a typed cast
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple": 1, // a slot's number, in a diagnostic
 }
 

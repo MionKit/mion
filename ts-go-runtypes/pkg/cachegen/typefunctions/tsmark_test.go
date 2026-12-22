@@ -457,8 +457,9 @@ func TestPlaceholderRefs_OnlyNullFreeRootTupleSlots(t *testing.T) {
 	}
 
 	got := refsFor(mixed, true)
-	if got.input.Src() != "[T_mix[0], null | T_mix[1]]" || got.wire.Src() != "[W_mix[0], null | W_mix[1]]" || got.compact.Src() != "[C_mix[0], null | C_mix[1]]" {
-		t.Errorf("mixed tuple: input %q, wire %q, compact %q", got.input.Src(), got.wire.Src(), got.compact.Src())
+	input, wire, compact := typeText(got.input), typeText(got.wire), typeText(got.compact)
+	if input != "[T_mix[0], null | T_mix[1]]" || wire != "[W_mix[0], null | W_mix[1]]" || compact != "[C_mix[0], null | C_mix[1]]" {
+		t.Errorf("mixed tuple: input %q, wire %q, compact %q", input, wire, compact)
 	}
 	if fn := fnTypeText("val", got, false); fn != "(v: unknown) => v is T_mix" {
 		t.Errorf("a validator keeps its own type, got %q", fn)

@@ -22,8 +22,8 @@ func (node *Node) PathOf() *Accessor {
 	return node.accessor
 }
 
-func pathText(accessor *Accessor) string {
-	var path pathWriter
+func pathText(accessor *Accessor, mode Mode) string {
+	path := pathWriter{mode: mode}
 	path.stepVisitor(accessor)
 	if path.fixed.Len() > 0 || path.code.Len() == 0 {
 		path.quote()
@@ -44,6 +44,7 @@ type pathWriter struct {
 	fixed      strings.Builder
 	locals     []*Accessor
 	onlyLocals bool
+	mode       Mode
 }
 
 func (path *pathWriter) text(parts ...string) {
@@ -108,17 +109,17 @@ func (path *pathWriter) stepVisitor(at *Accessor) {
 		}
 		if index.step == StepKey {
 			path.text(".")
-			path.read(index.node.text, index)
+			path.read(index.spelled(path.mode), index)
 			return
 		}
 		path.text("[")
-		path.read(index.node.text, index)
+		path.read(index.spelled(path.mode), index)
 		path.text("]")
 		return
 	case StepFromEnd:
 		path.stepVisitor(at.base)
 		path.text("[")
-		path.read(fromEnd(at.base, int(at.position)), at.base)
+		path.read(fromEnd(at.base.spelled(path.mode), int(at.position)), at.base)
 		path.text("]")
 		return
 	case StepUnwrap:
@@ -150,14 +151,14 @@ func (accessor *Accessor) replacement(name string) *Accessor {
 
 // PassPathLocals makes each local a hoisted function's paths read, and its scope lacks, a parameter its call passes.
 // declarations are in hoist order, so a function comes after those it calls.
-func PassPathLocals(declarations []*Declaration, annotation func(local *Accessor) string) {
+func PassPathLocals(declarations []*Declaration, typeOf func(local *Accessor) *TSType) {
 	type grown struct {
 		declaration *Declaration
 		added       []*Accessor
 	}
 	var functions []grown
 	for _, declaration := range declarations {
-		if declaration.params == nil {
+		if declaration.call == nil {
 			continue
 		}
 		reads := pathReads{}
@@ -178,12 +179,11 @@ func PassPathLocals(declarations []*Declaration, annotation func(local *Accessor
 	}
 	// Inserted last: a local passed in a call would read as one its caller has.
 	for _, function := range functions {
-		var params, args []any
+		var args []any
 		for _, local := range function.added {
-			params = append(params, ",", local, annotation(local))
+			function.declaration.value[0].addParam(Param{Local: local, Type: typeOf(local), Optional: true})
 			args = append(args, ",", local)
 		}
-		function.declaration.params.insert(params...)
 		function.declaration.call.insert(args...)
 	}
 }
@@ -196,7 +196,13 @@ type pathReads struct {
 
 func (reads *pathReads) nodeVisitor(node *Node) {
 	switch node.kind {
-	case KindText, KindAccessor, KindTypeName:
+	case KindText, KindAccessor, KindTypeName, KindAnnotation, KindTypeArguments:
+		return
+	case KindCast, KindNonNull, KindFunction:
+		node.rare.typed.anyChild(func(child *Node) bool {
+			reads.nodeVisitor(child)
+			return false
+		})
 		return
 	case KindPath:
 		reads.locals = node.accessor.AppendPathLocals(reads.locals)
@@ -223,8 +229,10 @@ func ReadsLocal(node *Node, local *Accessor) bool {
 		return false
 	}
 	switch node.kind {
-	case KindText, KindReference, KindPath, KindTypeName:
+	case KindText, KindReference, KindPath, KindTypeName, KindAnnotation, KindTypeArguments:
 		return false
+	case KindCast, KindNonNull, KindFunction:
+		return node.rare.typed.anyChild(func(child *Node) bool { return ReadsLocal(child, local) })
 	case KindAccessor:
 		return slices.ContainsFunc(node.accessor.AppendLocals(nil), func(read *Accessor) bool { return read.node.text == local.node.text })
 	case KindGlue:

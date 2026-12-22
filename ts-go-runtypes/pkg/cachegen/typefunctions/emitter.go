@@ -318,7 +318,7 @@ func rtLookup(typed bool, sig tsSignature, refs typeRefs, key string) *codenode.
 	if !typed {
 		return textNode("utl.getRT(" + quoteJS(key) + ")")
 	}
-	return codenode.Code("utl.getRT", sig.fnType("<", refs, ">"), "("+quoteJS(key)+")"+tsAnnIf(true, "!"))
+	return codenode.NonNull(codenode.Code("utl.getRT", codenode.TypeArguments(sig.fnType(refs)), "("+quoteJS(key)+")"))
 }
 
 // emitDepCall calls child childID's precompiled factory; a self-recursive call names the inner declaration directly.
@@ -381,12 +381,13 @@ func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 
 // pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.
 func pureFnFetch(typed bool, id string) *codenode.Node {
-	return codenode.Code("utl.getPureFn"+tsAnnIf(typed, "<"+entrymodules.PureFnBinding(id)+">")+"(", pureFnId(typed, id), ")"+tsAnnIf(typed, "!"))
+	ts := tsOnly(typed)
+	return ts.nonNull(codenode.Code("utl.getPureFn", ts.wordArgument(entrymodules.PureFnBinding(id)), "(", pureFnId(typed, id), ")"))
 }
 
 // pureFnId is id cast to the type a pure fn lookup takes.
 func pureFnId(typed bool, id string) *codenode.Node {
-	return codenode.Code(quoteJS(id), tsSpanIf(typed, " as ", codenode.Named(codenode.PureFnId)))
+	return tsOnly(typed).cast(textNode(quoteJS(id)), typePureFnId, 0)
 }
 
 // DiagSlot identifies a RT-throw / silent-skip site by its semantic shape rather than its per-family code,
@@ -497,7 +498,7 @@ func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 
 // nonNull asserts a read TypeScript may type as undefined, in typed output, once.
 func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
-	return v.NonNull(ctx.walker.tsAnn("!"))
+	return v.NonNull(ctx.walker != nil && ctx.walker.Typed)
 }
 
 // formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.

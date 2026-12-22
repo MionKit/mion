@@ -343,8 +343,11 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	}
 	var body RTCode
 	typedFn := func(param string, input, result rowType) RTCode {
-		return RTCode{Node: codenode.Code("function "+entryKey+"("+param, tsSpanIf(typed, ": ", refs.typeOf(input)), ")",
-			tsSpanIf(typed, ": ", refs.typeOf(result)), "{", body.Node, "}"), Type: CodeS}
+		function := codenode.FunctionCode{Name: entryKey, Params: []codenode.Param{{Name: param}}, Body: body.Node}
+		if typed {
+			function.Params[0].Type, function.Result = refs.typeOf(input), refs.typeOf(result)
+		}
+		return RTCode{Node: codenode.Function(function), Type: CodeS}
 	}
 	switch composite.OpName {
 	case "jsonEncoder":
