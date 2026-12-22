@@ -10,6 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -248,6 +249,7 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 		entry.Throw = rendered.throws
 		entry.Findings = rendered.findings
 		entry.Elided = rendered.elided
+		entry.TypeNames = rendered.typeNames
 		graph.Add(entry)
 		// An elided child is rendered for its findings only; pruning drops it from the output again.
 		return slices.Concat(rendered.deps, rendered.elided), true
@@ -572,6 +574,8 @@ type entryRender struct {
 	findings []diskcache.CachedDiagnostic
 	// elided are the children the noop gate left out of the body: queued for rendering, never linked as deps.
 	elided []string
+	// typeNames are the type module exports the typed text spells, empty untyped; persisted as TypeNames.
+	typeNames []codenode.TypeName
 }
 
 // renderEntryWithDeps compiles one RunType into its tuple tail and dependency hashes (see entryRender).
@@ -685,14 +689,14 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		}
 		if diskCacheable {
 			// A noop body emits no dep calls, so nothing is registered.
-			writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, nil, walker.elidedDependencies, walker.readNodes, nil, nil, true, walker.findings, opts)
+			writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, nil, walker.elidedDependencies, walker.readNodes, nil, nil, nil, true, walker.findings, opts)
 		}
 		return entryRender{args: args, isNoop: true, findings: walker.findings, elided: walker.elidedDependencies}
 	}
 	closure := newFactory(walker.FnName, compiled.declarations, compiled.inner, walker.ClosureTypes())
 	// `code` lets a consumer holding only serialized data rebuild the fn via `new Function('utl', code)`.
 	// A dep-less EmitCode entry ends at `code`; in EmitFunctions the live factory blocks the trim, so defaults become holes.
-	codeArg, createRTFnArg := closure.slots(opts.EmitMode)
+	codeArg, createRTFnArg, typeNames := closure.slots(opts.EmitMode)
 	deps := append([]string(nil), walker.RTDependencies...)
 	crossFamilyDeps := append([]string(nil), walker.CrossFamilyDeps...)
 	args := []string{
@@ -713,9 +717,9 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 	pureFnDeps := pureFnDepKeys(walker.PureFnDependencies)
 	if diskCacheable {
-		writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, deps, walker.elidedDependencies, walker.readNodes, crossFamilyDeps, pureFnDeps, false, walker.findings, opts)
+		writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, deps, walker.elidedDependencies, walker.readNodes, crossFamilyDeps, pureFnDeps, typeNames, false, walker.findings, opts)
 	}
-	return entryRender{args: args, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, findings: walker.findings, elided: walker.elidedDependencies}
+	return entryRender{args: args, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, findings: walker.findings, elided: walker.elidedDependencies, typeNames: typeNames}
 }
 
 // pureFnDepKeys projects the walker's recorded deps down to the pure-fn ids the SoftDeps / disk cache carry.
@@ -774,8 +778,12 @@ func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheMod
 		}
 	}
 	pureFnDeps := append([]string(nil), entry.PureFnRefs...)
+	typeNames, ok := liveTypeNames(entry.TypeNames, entry.NodeRefs)
+	if !ok {
+		return entryRender{}, false
+	}
 	replayCachedDiagnostics(runType, settings.Tag, entry.Diagnostics, opts)
-	return entryRender{args: entry.Args, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, isNoop: entry.IsNoop, findings: entry.Diagnostics, elided: elided}, true
+	return entryRender{args: entry.Args, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, isNoop: entry.IsNoop, findings: entry.Diagnostics, elided: elided, typeNames: typeNames}, true
 }
 
 // liveChildHashes fails when a child was re-hashed (collision extension) or removed: the cached body's baked hash is stale.
@@ -817,7 +825,7 @@ func splitNamespacedHash(namespaced string) (prefix string, bareHash string, ok 
 
 // writeCachedEntry persists the entry so a hit skips the walker yet rebuilds its cross-family edges and noop verdict.
 // Failures are logged and ignored (a read-only or full FS must not break the build); an unresolvable ref aborts the write.
-func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, args []string, deps []string, elided []string, readNodes []*reflection.RunType, crossFamilyDeps []string, pureFnDeps []string, isNoop bool, entryDiags []diskcache.CachedDiagnostic, opts RenderOpts) {
+func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, args []string, deps []string, elided []string, readNodes []*reflection.RunType, crossFamilyDeps []string, pureFnDeps []string, typeNames []codenode.TypeName, isNoop bool, entryDiags []diskcache.CachedDiagnostic, opts RenderOpts) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return
 	}
@@ -867,6 +875,10 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 			return
 		}
 	}
+	typeNameRefs, ok := cachedTypeNames(typeNames, nodeRefs)
+	if !ok {
+		return
+	}
 	entry := diskcache.RTEntry{
 		Format:          diskcache.FormatVersion,
 		StructuralID:    diskcache.StructuralText(structural),
@@ -875,6 +887,7 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 		ChildRefs:       childRefs,
 		ElidedRefs:      elidedRefs,
 		NodeRefs:        nodeRefs,
+		TypeNames:       typeNameRefs,
 		CrossFamilyRefs: crossFamilyRefs,
 		// Persisted verbatim, unlike the other refs; the drift check is purefnids.Has at both ends.
 		PureFnRefs: append([]string(nil), pureFnDeps...),
@@ -911,6 +924,37 @@ func nodeRefsLive(refs []diskcache.NodeRef, refTable map[string]*reflection.RunT
 		}
 	}
 	return true
+}
+
+// cachedTypeNames fails on a name liveTypeNames would refuse, so the reader never gets a record it cannot use.
+func cachedTypeNames(names []codenode.TypeName, nodeRefs []diskcache.NodeRef) ([]diskcache.TypeNameRef, bool) {
+	refs := make([]diskcache.TypeNameRef, 0, len(names))
+	for _, name := range names {
+		refs = append(refs, diskcache.TypeNameRef{Prefix: name.Module.Prefix(), Hash: name.ID})
+	}
+	_, ok := liveTypeNames(refs, nodeRefs)
+	return refs, ok
+}
+
+// liveTypeNames takes only names of nodeRefs' nodes, whose hashes the caller has checked: any other could name nothing,
+// or another type. A program with registered classes bypasses the cache, so a class's name is refused too.
+func liveTypeNames(refs []diskcache.TypeNameRef, nodeRefs []diskcache.NodeRef) ([]codenode.TypeName, bool) {
+	if len(refs) == 0 {
+		return nil, true
+	}
+	live := make(map[string]bool, len(nodeRefs))
+	for _, ref := range nodeRefs {
+		live[ref.Hash] = true
+	}
+	names := make([]codenode.TypeName, 0, len(refs))
+	for _, ref := range refs {
+		module, ok := codenode.ModuleOf(ref.Prefix)
+		if !ok || module == codenode.ClassData || module == codenode.ClassHandler || !live[ref.Hash] {
+			return nil, false
+		}
+		names = append(names, codenode.TypeName{Module: module, ID: ref.Hash})
+	}
+	return names, true
 }
 
 // cachedChildRefs fails on a child without innerPrefix or a structural id: it would break the read-time hash translation.

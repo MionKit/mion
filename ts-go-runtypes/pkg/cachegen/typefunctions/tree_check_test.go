@@ -150,6 +150,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 	}
 	checkFacts(nodes, fail)
 	checkHoistedBodyEdges(nodes, fail)
+	checkTypeNames(nodes, fail)
 	if record != nil {
 		checkFrameEdges(record, fail)
 		checkGuardReads(record, fail)

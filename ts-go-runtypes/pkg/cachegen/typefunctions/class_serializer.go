@@ -97,12 +97,17 @@ func scriptcClassReg(rt *reflection.RunType, ctx *EmitContext) (ClassRegistratio
 	return ctx.ClassRegistration(rt.ID)
 }
 
+// classHandler is a value: untyped output spells it too.
+func classHandler(rt *reflection.RunType) *codenode.Node {
+	return codenode.Named(codenode.TypeName{Module: codenode.ClassHandler, ID: rt.ID})
+}
+
 func classSerializeExpr(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
-	return codenode.Wrap(ClassHandlerRef(rt.ID)+".ser(", v.Node(), ")")
+	return codenode.Code(classHandler(rt), ".ser(", v, ")")
 }
 
 func classDeserializeExpr(rt *reflection.RunType, v RTCode) RTCode {
-	return wrapped(ClassHandlerRef(rt.ID)+".des(", v, ")", CodeE)
+	return expr(classHandler(rt), ".des(", v.Node, ")")
 }
 
 // classSerializerLookup returns the serializer's slot and the statement refreshing it when `utl.csEpoch()` moves:

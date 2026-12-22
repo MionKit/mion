@@ -1310,7 +1310,7 @@ func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 				walker.Profile = typedProfile(scriptcTarget)
 				code := compileText(walker).inner
 				ts := TsText(code)
-				want := "const _r: " + familyWireTypeRef(tag, id) + "={b:v.b};"
+				want := "const _r: " + codenode.Named(familyWireName(tag, id)).Src() + "={b:v.b};"
 				if reorders && !scriptcTarget && tag == "cj" {
 					want = "const _r: any={b:v.b as any};"
 				}

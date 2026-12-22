@@ -25,16 +25,16 @@ func newFactory(key string, lines []*codenode.Node, inner *codenode.Node, types 
 		body.Text(";")
 	}
 	body.Node(inner)
-	body.Text("return ", key, types.ReturnCast)
+	body.Add("return ", key, types.ReturnCast)
 	return factory{key: key, body: body.Done(), types: types}
 }
 
 func (fn factory) declaration() *codenode.Node {
-	return codenode.Wrap("function g_"+fn.key+"(utl"+fn.types.Utl+")"+fn.types.Result+"{", fn.body, "}")
+	return codenode.Code("function g_", fn.key, "(utl", fn.types.Utl, ")", fn.types.Result, "{", fn.body, "}")
 }
 
-// slots prints the factory once; only the text outlives this call.
-func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string) {
+// slots prints the factory once; only the text and the type names its module must import outlive this call.
+func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string, typeNames []codenode.TypeName) {
 	root := fn.body
 	codeArg = "undefined"
 	if mode.EmitsCode() {
@@ -45,6 +45,7 @@ func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string)
 		root = fn.declaration()
 		if mode.EmitsTypes() {
 			createRTFnArg = tsannotate.EmittedFunction(TsText(root.Src()))
+			typeNames = codenode.TypeNames(root)
 		} else {
 			createRTFnArg = JsText(root.Src())
 		}
@@ -52,7 +53,7 @@ func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string)
 	if factoryTreeHook != nil {
 		factoryTreeHook(fn.key, root)
 	}
-	return codeArg, createRTFnArg
+	return codeArg, createRTFnArg, typeNames
 }
 
 // factoryTreeHook sees each entry's factory tree, its body alone in emitMode code, before its drop; nil in production.
@@ -60,7 +61,7 @@ var factoryTreeHook func(key string, root *codenode.Node)
 
 // ClosureTypes are the factory's TS-only annotations, tsMark spans: the `utl` parameter type and the returned fn type.
 type ClosureTypes struct {
-	Utl        string
-	Result     string
-	ReturnCast string
+	Utl        *codenode.Node
+	Result     *codenode.Node
+	ReturnCast *codenode.Node
 }

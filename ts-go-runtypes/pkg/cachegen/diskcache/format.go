@@ -49,7 +49,8 @@ import "encoding/json"
 // compact optionals with no free marker): a v29 entry differs from a cold walk.
 // v31 adds NodeRefs: a v30 entry never checks its inlined nodes, so a first-sight TypeName change or a collision
 // placeholder replays a stale body.
-const FormatVersion = 31
+// v32 adds TypeNames: a v31 entry lists none of the types its typed text names, so its module imports none.
+const FormatVersion = 32
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
@@ -88,6 +89,13 @@ type NodeRef struct {
 	TypeName string `json:"name,omitempty"`
 }
 
+// TypeNameRef is one type module export the typed text spells, `T_<hash>`; its Hash is one of the entry's NodeRefs.
+type TypeNameRef struct {
+	// Prefix is constants.TypeRefPrefix or a sibling of it.
+	Prefix string `json:"prefix"`
+	Hash   string `json:"hash"`
+}
+
 // CrossFamilyRef is a cached body's dep with a FOREIGN family prefix, such as `val_<memberHash>` in a `pj` union.
 // Stored decomposed so a hit revalidates hash drift and rebuilds the dep; the explicit prefix lets any family round-trip.
 type CrossFamilyRef struct {
@@ -120,6 +128,8 @@ type RTEntry struct {
 	ElidedRefs []ChildRef `json:"elidedRefs,omitempty"`
 	// NodeRefs is every node the walk pushed or resolved, root first; a hit needs each one's live hash and TypeName unchanged.
 	NodeRefs []NodeRef `json:"nodeRefs,omitempty"`
+	// TypeNames are the type modules the typed text imports from, so a hit imports what a fresh walk would; empty untyped.
+	TypeNames []TypeNameRef `json:"typeNames,omitempty"`
 	// CrossFamilyRefs is one entry per cross-family edge the body reaches (walker.CrossFamilyDeps), so a hit rebuilds the crossFamilyDeps
 	// a fresh walk would produce; without it the demand-collection pass sees an empty set and misses the val_<member> roots.
 	CrossFamilyRefs []CrossFamilyRef `json:"crossFamilyRefs,omitempty"`

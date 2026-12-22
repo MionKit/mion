@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -406,11 +404,11 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		ann, initCast := cloneTypeAnn(typeRT, ctx, ": "), cloneObjectInitCast(typeRT, ctx)
 		// A loose index signature node keeps an untyped copy: its T has no signature to write keys into (see looseIndexSig).
 		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
-			ann, initCast = "", ""
+			ann, initCast = nil, nil
 		}
-		builder.add("const ", result, ann+" = {")
+		builder.add("const ", result, ann, " = {")
 		writeRequiredPropLiteralEntriesCode(&builder, props)
-		builder.text("}" + initCast + ";")
+		builder.add("}", initCast, ";")
 	default:
 		builder.add("const ", result, " = ", newObject, ";")
 	}
@@ -489,9 +487,9 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			hasRest = true
 			slice, itemType := tuple.RestSlice(v, resolved), ctx.ResolveRef(resolved.Child)
 			if itemType != nil && itemType.ID != "" {
-				slice = castSlice(slice, TypeRef(itemType.ID)+"[]", ctx)
+				slice = castSlice(slice, "", itemType, "[]", ctx)
 			}
-			parts = append(parts, expr("...", slice, ".map(function(", item, typedTargetAnn(itemType, ctx)+"){return ", elem.Node, "})"))
+			parts = append(parts, expr("...", slice, ".map(function(", item, typedTargetAnn(itemType, ctx), "){return ", elem.Node, "})"))
 			continue
 		}
 		idx := tuple.Index(resolved, v).Src()
@@ -640,7 +638,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	result := ctx.element("_c", v)
 	var builder codeBuilder
-	builder.add("const ", result, " = new "+ctor+ctx.walker.tsAnn("<"+typeArgs+">")+"();")
+	builder.add("const ", result, " = new "+ctor, ctx.walker.tsSpan("<", typeArgs, ">"), "();")
 	write := ".add("
 	if isMap {
 		write = ".set("
@@ -650,26 +648,26 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	return builder.done(CodeRB)
 }
 
-// iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, "" when a slot has no named type or the walk is untyped.
-func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) string {
+// iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, nil when a slot has no named type or the walk is untyped.
+func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if ctx.walker == nil || !ctx.walker.Typed {
-		return ""
+		return nil
 	}
-	refs := make([]string, 0, len(innerTypes))
+	refs := make([]*codenode.Node, 0, len(innerTypes))
 	for _, inner := range innerTypes {
 		resolved := ctx.ResolveRef(inner)
 		if resolved == nil || resolved.ID == "" {
-			return ""
+			return nil
 		}
-		refs = append(refs, TypeRef(resolved.ID))
+		refs = append(refs, ctx.walker.valueRef(resolved.ID))
 	}
-	return strings.Join(refs, ", ")
+	return codenode.Join(refs, ", ")
 }
 
 // setIterableItemType types item, what a `for…of` over a Map or Set reads, from the container's iterableTypeArgs.
-func setIterableItemType(isMap bool, typeArgs string, item *codenode.Accessor, ctx *EmitContext) {
-	if isMap && typeArgs != "" {
-		typeArgs = "[" + typeArgs + "]"
+func setIterableItemType(isMap bool, typeArgs *codenode.Node, item *codenode.Accessor, ctx *EmitContext) {
+	if isMap && typeArgs != nil {
+		typeArgs = codenode.Wrap("[", typeArgs, "]")
 	}
 	ctx.walker.setLocalVarType(item.Text(), typeArgs)
 }

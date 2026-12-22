@@ -74,12 +74,13 @@ func bindBareObjectWire(rt *reflection.RunType, wire *codenode.Accessor, layout 
 		return wire, nil
 	}
 	obj := ctx.element("obj", wire)
-	setWireLocalType(rt, obj, "Exclude<%s, string | number | boolean | null>", ctx)
-	ann := ""
-	if typeRef := wireTypeRefOf(rt, ctx); typeRef != "" {
-		ann = ctx.walker.tsAnn(": Exclude<" + typeRef + ", string | number | boolean | null>")
+	const before, after = "Exclude<", ", string | number | boolean | null>"
+	setWireLocalType(rt, obj, before, after, ctx)
+	var ann *codenode.Node
+	if name := ctx.walker.named(wireNameOf(rt, ctx)); name != nil {
+		ann = ctx.walker.tsSpan(": "+before, name, after)
 	}
-	return obj, codenode.Code("const ", obj, ann+" = ", wire, ";")
+	return obj, codenode.Code("const ", obj, ann, " = ", wire, ";")
 }
 
 // withMergedView marks view as a merged wire record while emit runs.
@@ -99,8 +100,8 @@ func requiredReadAccessor(v, accessor *codenode.Accessor, prop *reflection.RunTy
 		return accessor
 	}
 	if jsonKindsVisitor(prop, ctx, ctx.wireForm())&jsonNull != 0 {
-		if ref := wireTypeRefOf(prop, ctx); ref != "" {
-			return accessor.View("", ctx.walker.tsAnn(" as "+ref))
+		if wire := wireNameOf(prop, ctx); wire.ID != "" {
+			return accessor.Cast("", ctx.walker.tsSpan(" as ", ctx.walker.named(wire)))
 		}
 	}
 	return ctx.nonNull(accessor)
@@ -122,7 +123,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 	var body codeBuilder
 	result := ctx.element("ur", v)
 	label := ctx.NextLocalVar("ul")
-	body.add("let ", result, ctx.walker.tsAnn(": "+TypeRef(rt.ID))+";")
+	body.add("let ", result, ctx.walker.tsSpan(": ", ctx.walker.valueRef(rt.ID)), ";")
 	wire := bindUnionWire(v, ctx, &body)
 	body.text(label + ": {")
 	setResult := codenode.Wrap("", result.Node(), " = ")
@@ -165,7 +166,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 		}
 		if len(layout.ObjectMembers) > 0 {
 			obj := ctx.element("obj", wire.At(1))
-			setWireLocalType(rt, obj, "Extract<%s, [-1, object]>[1]", ctx)
+			setWireLocalType(rt, obj, "Extract<", ", [-1, object]>[1]", ctx)
 			arms, ok := objectArms(obj)
 			if !ok {
 				return wireRead{}, false
@@ -297,13 +298,13 @@ func narrowObjectMember(ctx *EmitContext, obj *codenode.Accessor, member FlatObj
 	if !layout.HasDiscriminant || len(layout.ObjectMembers) < 2 {
 		return obj, nil
 	}
-	typeRef := wireTypeRefOf(member.Resolved, ctx)
-	if typeRef == "" {
+	wire := wireNameOf(member.Resolved, ctx)
+	if wire.ID == "" {
 		return obj, nil
 	}
-	local := ctx.element("om", obj)
-	ctx.walker.setLocalVarType(local.Text(), typeRef)
-	return local, codenode.Code("const ", local, ctx.walker.tsAnn(": "+typeRef)+" = ", obj, ";")
+	local, memberType := ctx.element("om", obj), ctx.walker.named(wire)
+	ctx.walker.setLocalVarType(local.Text(), memberType)
+	return local, codenode.Code("const ", local, ctx.walker.tsSpan(": ", memberType), " = ", obj, ";")
 }
 
 // pairObjectArm refuses a non-object payload of a `[-1, value]` pair before an arm reads its discriminant.

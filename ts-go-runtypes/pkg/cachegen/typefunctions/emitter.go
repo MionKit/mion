@@ -293,11 +293,11 @@ func (ctx *EmitContext) AccessPath(extra *codenode.Node) (*codenode.Node, int) {
 func (ctx *EmitContext) registerRTLookup(childID string) *codenode.Node {
 	lookup := ctx.hoisted(childID)
 	if lookup == nil {
-		lookupType := KeyLookupType(childID)
-		if ctx.wireIsNever(KeyTypeID(childID)) {
-			lookupType = NeverWireLookupType(childID)
+		sig, known := lookupSignature(childID)
+		if known && ctx.walker.Typed && ctx.wireIsNever(KeyTypeID(childID)) {
+			sig = sig.neverWire()
 		}
-		lookup = ctx.hoist(childID, textNode("utl.getRT"+ctx.typeArgs(lookupType)+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!")))
+		lookup = ctx.hoist(childID, rtLookupAs(ctx.walker.Typed && known, sig, refsOf(KeyTypeID(childID)), childID))
 	}
 	// recordCrossFamilyDep drops the same-family lookups emitDepCall also sends through here; they stay in RTDependencies.
 	ctx.walker.recordCrossFamilyDep(childID)
@@ -314,12 +314,17 @@ func (ctx *EmitContext) wireIsNever(typeID string) bool {
 	return rt != nil && (rt.Kind == reflection.KindNever || nonDataOf(rt, ctx) != reflection.Data)
 }
 
-// typeArgs spells `<fnType>` as a TS-only type argument list, empty for an unknown type.
-func (ctx *EmitContext) typeArgs(fnType string) string {
-	if fnType == "" {
-		return ""
+// rtLookup is `utl.getRT<fn type>('key')!`, typed by key's own signature.
+func rtLookup(typed bool, key string) *codenode.Node {
+	sig, known := lookupSignature(key)
+	return rtLookupAs(typed && known, sig, refsOf(KeyTypeID(key)), key)
+}
+
+func rtLookupAs(typed bool, sig tsSignature, refs typeRefs, key string) *codenode.Node {
+	if !typed {
+		return textNode("utl.getRT(" + quoteJS(key) + ")")
 	}
-	return ctx.walker.tsAnn("<" + fnType + ">")
+	return codenode.Code("utl.getRT", sig.fnType("<", refs, ">"), "("+quoteJS(key)+")"+tsAnnIf(true, "!"))
 }
 
 // emitDepCall calls child childID's precompiled factory; a self-recursive call names the inner declaration directly.

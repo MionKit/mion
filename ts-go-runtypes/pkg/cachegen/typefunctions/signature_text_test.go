@@ -9,26 +9,44 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
+// fnTypeText is the outer fn type of family tag, "" for an unknown one.
+func fnTypeText(tag string, refs typeRefs, typedInput bool) string {
+	sig, ok := signatureForVariant(tag, typedInput)
+	if !ok {
+		return ""
+	}
+	return TsText(sig.fnType("", refs, "").Src())
+}
+
+// lookupTypeText is the type a lookup of key is given, "" for a key that is no type fn's.
+func lookupTypeText(key string) string {
+	sig, ok := lookupSignature(key)
+	if !ok {
+		return ""
+	}
+	return TsText(sig.fnType("", refsOf(KeyTypeID(key)), "").Src())
+}
+
 // signatureText is every type text a family writes for its root: fn type, inner arguments, inner result, factory cast,
 // and the dependency lookups, those equal to the fn type left out.
 func signatureText(tag, key string, typedInput bool) string {
 	refs := refsOf("abc1234")
-	parts := []string{fnTypeOf(tag, refs, typedInput)}
+	parts := []string{fnTypeText(tag, refs, typedInput)}
+	sig, _ := signatureForVariant(tag, typedInput)
 	var args []string
-	for index := range 4 {
-		if argType := innerArgType(tag, refs, typedInput, index); argType != "" {
-			args = append(args, paramAnnotation(argType))
-		}
+	for _, argType := range sig.innerArgs {
+		args = append(args, TsText((&Walker{Typed: true}).paramAnn(sig.optionalArgs, refs.typeOf(argType)).Src()))
 	}
-	types := closureTypesFor(true, tag, refs, typedInput)
-	if factoryType := TsText(types.Utl) + TsText(types.Result); factoryType != ": RTUtils: "+parts[0] {
+	types := closureTypes(true, tag, refs, typedInput)
+	if factoryType := TsText(types.Utl.Src()) + TsText(types.Result.Src()); factoryType != ": RTUtils: "+parts[0] {
 		parts = append(parts, "factory"+factoryType)
 	}
-	parts = append(parts, "takes "+strings.Join(args, ", "), "returns "+innerResultFor(tag, refs, typedInput))
-	if cast := TsText(types.ReturnCast); cast != "" {
+	parts = append(parts, "takes "+strings.Join(args, ", "), "returns "+refs.typeOf(sig.innerResult()).Src())
+	if cast := TsText(types.ReturnCast.Src()); cast != "" {
 		parts = append(parts, "cast"+cast)
 	}
-	lookup, neverWire := KeyLookupType(key), NeverWireLookupType(key)
+	lookupSig, _ := lookupSignature(key)
+	lookup, neverWire := lookupTypeText(key), TsText(lookupSig.neverWire().fnType("", refs, "").Src())
 	if lookup != parts[0] {
 		parts = append(parts, "lookup "+lookup)
 	}
@@ -87,7 +105,7 @@ func TestSignatureText_PlaceholderTuple(t *testing.T) {
 		"ruk":  "(v: T_tup) => T_tup",
 		"rjs":  "(v: unknown) => T_tup",
 	} {
-		if got := fnTypeOf(tag, refs, false); got != want {
+		if got := fnTypeText(tag, refs, false); got != want {
 			t.Errorf("%s = %q, want %q", tag, got, want)
 		}
 	}

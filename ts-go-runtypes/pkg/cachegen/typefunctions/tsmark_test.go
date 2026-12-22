@@ -73,8 +73,8 @@ var unknownInputTags = map[string]bool{
 	"rj": true, "cjr": true, "prm": true, "prmt": true, "prmk": true, "prc": true, "prck": true,
 }
 
-// TestKeyLookupType: every in-scope family's dep lookup is the child's own signature, never `any` or `...rest`.
-func TestKeyLookupType(t *testing.T) {
+// TestLookupSignature: every in-scope family's dep lookup is the child's own signature, never `any` or `...rest`.
+func TestLookupSignature(t *testing.T) {
 	expected := map[string]string{
 		"val":    "(v: unknown) => v is T_abc1234",
 		"val|I":  "(v: T_abc1234) => boolean",
@@ -99,7 +99,7 @@ func TestKeyLookupType(t *testing.T) {
 		if tag == "" {
 			continue
 		}
-		got := KeyLookupType(variant.FnHash + "_abc1234")
+		got := lookupTypeText(variant.FnHash + "_abc1234")
 		name := tag
 		if typedInput {
 			name += "|I"
@@ -107,20 +107,20 @@ func TestKeyLookupType(t *testing.T) {
 		if want, ok := expected[name]; ok {
 			seen[name] = true
 			if got != want {
-				t.Errorf("KeyLookupType(%s) = %q, want %q", name, got, want)
+				t.Errorf("the lookup of (%s) = %q, want %q", name, got, want)
 			}
 		}
 		if looseLookupTags[tag] || errorCollectorTags[tag] {
 			continue
 		}
-		if want := FnTypeFor(tag, typeID, typedInput); got != want {
-			t.Errorf("KeyLookupType(%s) = %q, not its own signature %q", name, got, want)
+		if want := fnTypeText(tag, refsOf(typeID), typedInput); got != want {
+			t.Errorf("the lookup of (%s) = %q, not its own signature %q", name, got, want)
 		}
 		if strings.Contains(got, "any") || strings.Contains(got, "...rest") {
-			t.Errorf("KeyLookupType(%s) = %q is untyped", name, got)
+			t.Errorf("the lookup of (%s) = %q is untyped", name, got)
 		}
 		if strings.Contains(got, "unknown") && (typedInput || !unknownInputTags[tag]) {
-			t.Errorf("KeyLookupType(%s) = %q takes unknown outside the unknown-input contract", name, got)
+			t.Errorf("the lookup of (%s) = %q takes unknown outside the unknown-input contract", name, got)
 		}
 	}
 	for name := range expected {
@@ -128,7 +128,7 @@ func TestKeyLookupType(t *testing.T) {
 			t.Errorf("no registry variant decodes to %s", name)
 		}
 	}
-	if got := KeyLookupType("@acme/app:x"); got != "" {
+	if got := lookupTypeText("@acme/app:x"); got != "" {
 		t.Errorf("a pure-fn key typed as %q", got)
 	}
 }
@@ -149,19 +149,6 @@ func TestTsSignature_InScopeRowsAreNotLoose(t *testing.T) {
 	}
 }
 
-// TestTypeRefsIn_IgnoresARefInsideACacheKey: found by the typed-emit fuzz lane, a noop encoder `tx9T_<id>` spells
-// `T_<id>` inside its own key and imported a type it never used (noUnusedLocals).
-func TestTypeRefsIn_IgnoresARefInsideACacheKey(t *testing.T) {
-	encoder, _ := operations.ByName("jsonEncoder")
-	key := operations.FnHashFor(encoder, nil, "clone", false) + "_abc1234"
-	if got := TypeRefsIn(key, nil, "'"+key+"','literal',,true"); len(got) != 0 {
-		t.Errorf("TypeRefsIn = %v, want none", got)
-	}
-	if got := TypeRefsIn(key, nil, "(v: T_abc1234) => string"); len(got) != 1 {
-		t.Errorf("TypeRefsIn = %v, want the root", got)
-	}
-}
-
 func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 	rt := &reflection.RunType{ID: "abc1234"}
 	for _, tc := range []struct {
@@ -176,11 +163,11 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		{"val", ValidateEmitter{}, ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag, options: tc.emitter.FamilyOptions()}}
-		got := TsText(cloneTypeAnn(rt, ctx, ": "))
+		got := TsText(cloneTypeAnn(rt, ctx, ": ").Src())
 		if got != tc.want {
 			t.Errorf("cloneTypeAnn(%q) = %q, want %q", tc.tag, got, tc.want)
 		}
-		if js := JsText(cloneTypeAnn(rt, ctx, ": ")); js != "" {
+		if js := JsText(cloneTypeAnn(rt, ctx, ": ").Src()); js != "" {
 			t.Errorf("cloneTypeAnn(%q) leaked into JS: %q", tc.tag, js)
 		}
 	}
@@ -354,16 +341,16 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 }
 
 func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
-	if got := FnTypeFor("val", "obj1", true); got != "(v: T_obj1) => boolean" {
-		t.Errorf("FnTypeFor(val, true) = %q", got)
+	if got := fnTypeText("val", refsOf("obj1"), true); got != "(v: T_obj1) => boolean" {
+		t.Errorf("the type of (val, true) = %q", got)
 	}
-	if got := FnTypeFor("verr", "obj1", true); got != "(v: T_obj1, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]" {
-		t.Errorf("FnTypeFor(verr, true) = %q", got)
+	if got := fnTypeText("verr", refsOf("obj1"), true); got != "(v: T_obj1, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]" {
+		t.Errorf("the type of (verr, true) = %q", got)
 	}
 	valOp, _ := operations.ByName("validate")
 	typedKey := operations.FnHashFor(valOp, []string{constants.TypedInputOption}, "", false) + "_obj1"
-	if got := KeyLookupType(typedKey); got != "(v: T_obj1) => boolean" {
-		t.Errorf("KeyLookupType(typedInput validate) = %q", got)
+	if got := lookupTypeText(typedKey); got != "(v: T_obj1) => boolean" {
+		t.Errorf("the lookup of (typedInput validate) = %q", got)
 	}
 	objRT := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
 	ctxWalker := NewWalker(objRT, typedKey, ValidateEmitter{})
@@ -381,7 +368,7 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 }
 
 // A compact walk casts to the compact wire C_<id>, never the clone W_<id>; a plain compact decode reads no wire type.
-func TestWireTypeRefOf_FollowsTheWalkWireForm(t *testing.T) {
+func TestWireNameOf_FollowsTheWalkWireForm(t *testing.T) {
 	pos1 := 1
 	objRT := &reflection.RunType{ID: "ob1", Kind: reflection.KindObjectLiteral}
 	restMember := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: objRT}
@@ -404,8 +391,8 @@ func TestWireTypeRefOf_FollowsTheWalkWireForm(t *testing.T) {
 		walker.Typed = true
 		walker.FixedTuples = true
 		ctx := &EmitContext{walker: walker}
-		if got := wireTypeRefOf(objRT, ctx); got != row.want {
-			t.Errorf("%s typedInput=%v: wireTypeRefOf = %q, want %q", row.tag, row.typedInput, got, row.want)
+		if got := codenode.Named(wireNameOf(objRT, ctx)).Src(); got != row.want {
+			t.Errorf("%s typedInput=%v: wireNameOf = %q, want %q", row.tag, row.typedInput, got, row.want)
 		}
 	}
 }
@@ -509,13 +496,13 @@ func TestPlaceholderRefs_OnlyNullFreeRootTupleSlots(t *testing.T) {
 	}
 
 	got := refsFor(mixed, true)
-	if got.input != "[T_mix[0], null | T_mix[1]]" || got.wire != "[W_mix[0], null | W_mix[1]]" || got.compact != "[C_mix[0], null | C_mix[1]]" {
-		t.Errorf("mixed tuple: input %q, wire %q, compact %q", got.input, got.wire, got.compact)
+	if got.input.Src() != "[T_mix[0], null | T_mix[1]]" || got.wire.Src() != "[W_mix[0], null | W_mix[1]]" || got.compact.Src() != "[C_mix[0], null | C_mix[1]]" {
+		t.Errorf("mixed tuple: input %q, wire %q, compact %q", got.input.Src(), got.wire.Src(), got.compact.Src())
 	}
-	if fn := fnTypeOf("val", got, false); fn != "(v: unknown) => v is T_mix" {
+	if fn := fnTypeText("val", got, false); fn != "(v: unknown) => v is T_mix" {
 		t.Errorf("a validator keeps its own type, got %q", fn)
 	}
-	if fn := fnTypeOf("jdCL", got, false); fn != "(s: string) => T_mix" {
+	if fn := fnTypeText("jdCL", got, false); fn != "(s: string) => T_mix" {
 		t.Errorf("a decoder keeps its own type, got %q", fn)
 	}
 	for name, refs := range map[string]typeRefs{
@@ -561,13 +548,27 @@ func TestRemoveUnknownKeys_DeepNonDataMemberFollowsTheProfile(t *testing.T) {
 }
 
 // A typed compact decoder reads C_<id>; a never-written child swaps that input for unknown, like the clone one.
-func TestNeverWireLookupType_CompactDecoder(t *testing.T) {
+func TestNeverWire_CompactDecoder(t *testing.T) {
 	op, _ := operations.ByName("compactFromJson")
 	key := operations.FnHashFor(op, []string{constants.TypedInputOption}, "", false) + "_obj1"
-	if got := KeyLookupType(key); got != "(v: C_obj1) => T_obj1" {
-		t.Fatalf("KeyLookupType(typed cjr) = %q", got)
+	if got := lookupTypeText(key); got != "(v: C_obj1) => T_obj1" {
+		t.Fatalf("the lookup of (typed cjr) = %q", got)
 	}
-	if got := NeverWireLookupType(key); got != "(v: unknown) => T_obj1" {
-		t.Errorf("NeverWireLookupType(typed cjr) = %q", got)
+	sig, _ := lookupSignature(key)
+	if got := TsText(sig.neverWire().fnType("", refsOf("obj1"), "").Src()); got != "(v: unknown) => T_obj1" {
+		t.Errorf("the never-wire lookup of (typed cjr) = %q", got)
+	}
+}
+
+// TestTypeRefsIn_IgnoresARefInsideACacheKey: found by the typed-emit fuzz lane, a noop encoder `tx9T_<id>` spells
+// `T_<id>` inside its own key and imported a type it never used (noUnusedLocals).
+func TestTypeRefsIn_IgnoresARefInsideACacheKey(t *testing.T) {
+	encoder, _ := operations.ByName("jsonEncoder")
+	key := operations.FnHashFor(encoder, nil, "clone", false) + "_abc1234"
+	if got := TypeRefsIn(key, nil, "'"+key+"','literal',,true"); len(got) != 0 {
+		t.Errorf("TypeRefsIn = %v, want none", got)
+	}
+	if got := TypeRefsIn(key, nil, "(v: T_abc1234) => string"); len(got) != 1 {
+		t.Errorf("TypeRefsIn = %v, want the root", got)
 	}
 }

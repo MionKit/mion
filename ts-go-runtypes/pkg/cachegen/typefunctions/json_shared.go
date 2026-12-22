@@ -1,8 +1,8 @@
 package typefunctions
 
 import (
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -79,41 +79,34 @@ func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
 	if tuple.MiddleRest() {
 		return refs
 	}
-	inputs := make([]string, 0, len(tuple.Slots))
-	wires := make([]string, 0, len(tuple.Slots))
-	placeholders := false
+	if !slices.ContainsFunc(tuple.Slots, func(slot wireTupleSlot) bool { return slot.BatchNull }) {
+		return refs
+	}
+	input := codenode.List{Separator: ", "}
+	wire, compact := codenode.List{Separator: ", "}, codenode.List{Separator: ", "}
 	for i, slot := range tuple.Slots {
 		member := slot.Member
-		input := TypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
-		// %X stands for the wire's own name, W_<id> or C_<id>: both index the same slots.
-		wire := "%X[" + strconv.Itoa(i) + "]"
-		takesNull := slot.BatchNull
-		if takesNull {
-			placeholders = true
-			input = "null | " + input
+		inputBefore, inputAfter := "", "["+strconv.Itoa(i)+"]"
+		wireBefore, wireAfter := "", inputAfter
+		if slot.BatchNull {
+			inputBefore, wireBefore = "null | ", "null | "
 		}
 		switch {
 		case i == restIndex:
-			input = "...(" + input + ")[]"
-			if takesNull {
-				wire = "(null | " + wire + "[number])[]"
+			inputBefore, inputAfter = "...("+inputBefore, inputAfter+")[]"
+			if slot.BatchNull {
+				wireBefore, wireAfter = "(null | ", wireAfter+"[number])[]"
 			}
 		case member.Optional:
-			input = "(" + input + ")?"
+			inputBefore, inputAfter = "("+inputBefore, inputAfter+")?"
 		}
-		if takesNull && i != restIndex {
-			wire = "null | " + wire
-		}
-		inputs = append(inputs, input)
-		wires = append(wires, wire)
+		input.Item(inputBefore, refs.nameIn(rootValue), inputAfter)
+		wire.Item(wireBefore, refs.nameIn(rootWire), wireAfter)
+		compact.Item(wireBefore, refs.nameIn(rootCompact), wireAfter)
 	}
-	if !placeholders {
-		return refs
-	}
-	refs.input = "[" + strings.Join(inputs, ", ") + "]"
-	wire := "[" + strings.Join(wires, ", ") + "]"
-	refs.wire = strings.ReplaceAll(wire, "%X", WireTypeRef(rt.ID))
-	refs.compact = strings.ReplaceAll(wire, "%X", CompactTypeRef(rt.ID))
+	refs.input = codenode.Wrap("[", input.Done(), "]")
+	refs.wire = codenode.Wrap("[", wire.Done(), "]")
+	refs.compact = codenode.Wrap("[", compact.Done(), "]")
 	return refs
 }
 
