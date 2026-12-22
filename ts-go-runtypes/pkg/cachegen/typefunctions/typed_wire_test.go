@@ -1218,7 +1218,7 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	}
 }
 
-// mixed-index-signature-write: remove-unknown-keys copies a mixed index signature object into an untyped `_r`.
+// mixed-index-signature-write: remove-unknown-keys copies a mixed index signature object into an `any` one.
 func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"num": {ID: "num", Kind: reflection.KindNumber},
@@ -1231,7 +1231,7 @@ func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
 	walker := newTypedWireTestWalker(refs["mix"], "ruk", RemoveUnknownKeysEmitter{}, refs)
 	walker.Profile = scriptcProfile()
 	code := compileText(walker).inner
-	if ts := TsText(code); !strings.Contains(ts, "const _r = {a:v.a}") {
+	if ts := TsText(code); !strings.Contains(ts, "const _r: any = {a:v.a}") {
 		t.Errorf("expected an untyped copy:\n%s", ts)
 	}
 	if js := JsText(code); !strings.Contains(js, "const _r = {a:v.a}") {

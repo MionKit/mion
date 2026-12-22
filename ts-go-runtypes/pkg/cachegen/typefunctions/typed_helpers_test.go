@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -84,6 +85,22 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 			if printed != want {
 				t.Errorf("%s (typed %v): %q, want %q", row.name, typed, printed, want)
 			}
+		}
+	}
+}
+
+// Only the unknown keys families write `any` themselves so far; the clone families leave it to the parser.
+func TestObjectCopy_TakesItsAnyFromTheCaller(t *testing.T) {
+	props := []safePropEmit{{name: "a", isSafeName: true, code: expr("1"), dropUndefined: true}}
+	walker := NewWalker(&reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral}, "pjs_o1", PrepareForJsonCloneEmitter{})
+	walker.FamilyTag, walker.Typed = "pjs", true
+	ctx := walker.getEmitContext(codenode.Argument("v"))
+	for want, copied := range map[string]RTCode{
+		"const _r={a:1};":      buildSafeObjectCloneCode(nil, props, ctx),
+		"const _r: any={a:1};": buildTypedObjectCloneCode(nil, copyType(nil, ctx), props, ctx),
+	} {
+		if got := TsText(copied.Node.Src()); !strings.HasPrefix(got, want) {
+			t.Errorf("%q, want it to start with %q", got, want)
 		}
 	}
 }

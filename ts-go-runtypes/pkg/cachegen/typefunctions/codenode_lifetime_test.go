@@ -245,7 +245,8 @@ var lifetimeRows = []lifetimeRow{
 var unknownKeysRootIDs = []string{"root", "partial", "rec", "acc", "accCopy", "uni", "map", "set"}
 
 var unknownKeysVariants = []lifetimeVariant{
-	{name: "plain", wants: []string{"Object.create(Object.getPrototypeOf(v))", "for (const s0 of Object.getOwnPropertySymbols(v))"}},
+	{name: "plain", wants: []string{"Object.create(Object.getPrototypeOf(v))", "for (const s0 of Object.getOwnPropertySymbols(v))",
+		"const _r\x02: any\x02 = {}", ".map(function(e0\x02?: any\x02){return "}},
 	{name: "ts", ts: true},
 	{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"__rtcs_acc.des(__rtcs_acc.ser(v))", "__rtcs_accCopy.des(ctxFn"}},
 }
