@@ -196,7 +196,7 @@ type pathReads struct {
 
 func (reads *pathReads) nodeVisitor(node *Node) {
 	switch node.kind {
-	case KindText, KindAccessor:
+	case KindText, KindAccessor, KindTypeName:
 		return
 	case KindPath:
 		reads.locals = node.accessor.AppendPathLocals(reads.locals)
@@ -223,7 +223,7 @@ func ReadsLocal(node *Node, local *Accessor) bool {
 		return false
 	}
 	switch node.kind {
-	case KindText, KindReference, KindPath:
+	case KindText, KindReference, KindPath, KindTypeName:
 		return false
 	case KindAccessor:
 		return slices.ContainsFunc(node.accessor.AppendLocals(nil), func(read *Accessor) bool { return read.node.text == local.node.text })

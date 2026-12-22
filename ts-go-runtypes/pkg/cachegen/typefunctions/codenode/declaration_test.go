@@ -92,6 +92,8 @@ type kindRow struct {
 	readsLocal bool
 	pathLocals []string
 	calls      int
+	// names is what TypeNames finds.
+	names []TypeName
 }
 
 // kindRows: a new kind fails the test until every walk and this table know it.
@@ -102,6 +104,7 @@ var kindRows = map[Kind]kindRow{
 	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1, calls: 1},
 	KindAccessor:    {build: func(*Declaration) *Node { return Element("el0", nil).Member("a", true).Node() }, text: "el0.a", readsLocal: true},
 	KindPath:        {build: func(*Declaration) *Node { return Path(Argument("v").Index(Counter("i0", 0))) }, text: "'$['+i0+']'", pathLocals: []string{"i0"}},
+	KindTypeName:    {build: func(*Declaration) *Node { return Named(TypeName{WireType, "ab"}) }, text: "W_ab", names: []TypeName{{WireType, "ab"}}},
 }
 
 func TestKindWalks_KnowEveryKind(t *testing.T) {
@@ -132,6 +135,9 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		reads.nodeVisitor(node)
 		if got := localNames(reads.locals); !slices.Equal(got, row.pathLocals) || len(reads.calls) != row.calls {
 			t.Errorf("kind %d's paths read %v and it calls %d lines, want %v and %d", kind, got, len(reads.calls), row.pathLocals, row.calls)
+		}
+		if got := TypeNames(node); !slices.Equal(got, row.names) {
+			t.Errorf("kind %d names %v, want %v", kind, got, row.names)
 		}
 		// Under a parent, so the printer's own switch writes it, not a kept print.
 		if got := Wrap("<", node, ">").Src(); got != "<"+row.text+">" {

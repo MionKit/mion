@@ -15,6 +15,8 @@ type Accessor struct {
 	base *Accessor
 	// index is what StepIndex reads at, or the value StepReplaced put in.
 	index *Accessor
+	// cast is the span a Cast adds after its base, as it may spell a type name.
+	cast *Node
 	// name is StepMember's and StepReplaced's property.
 	name     string
 	position int32
@@ -142,6 +144,16 @@ func (accessor *Accessor) View(before, after string) *Accessor {
 		return accessor
 	}
 	return newAccessor(before+accessor.node.text+after, StepView, accessor)
+}
+
+// Cast is View with a TS-only cast after the base, which may spell type names; no cast is the accessor itself.
+func (accessor *Accessor) Cast(before string, cast *Node) *Accessor {
+	if cast == nil {
+		return accessor
+	}
+	view := accessor.View(before, cast.Src())
+	view.cast = cast
+	return view
 }
 
 // NonNull asserts the value once: mark is the `!` as this walk writes it, "" for none.
