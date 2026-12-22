@@ -21,19 +21,46 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
-// StackItem is one frame per RunType the walker is inside; Vλl is snapshotted on push so popStack can
-// restore the parent's accessor.
+// currentAccessor is the accessor a frame, context or walker is at. Vλl is its text, for families that still build text.
+// It holds a node only while the walk runs: a popped frame, a returned context and a finished walker drop it.
+type currentAccessor struct {
+	Vλl string
+	// value is nil while only the text is known.
+	value *codenode.Accessor
+}
+
+func atAccessor(accessor *codenode.Accessor) currentAccessor {
+	if accessor == nil {
+		return currentAccessor{}
+	}
+	return currentAccessor{Vλl: accessor.Text(), value: accessor}
+}
+
+func atText(text string) currentAccessor {
+	return currentAccessor{Vλl: text}
+}
+
+// Accessor is the value every place that spells the accessor lists.
+func (current *currentAccessor) Accessor() *codenode.Accessor {
+	if current.value == nil {
+		current.value = codenode.Raw(current.Vλl)
+	}
+	return current.value
+}
+
+// StackItem is one frame per RunType the walker is inside; its accessor is snapshotted on push so popStack can
+// restore the parent's.
 //
-// ChildAccessor is the JS expression the NEXT pushStack adopts as the child's Vλl, set by a collection
-// emitter before each CompileChild so the child inherits the right subscript / property expression.
+// child is what the NEXT pushStack adopts as the child's accessor, set by a collection emitter before each
+// CompileChild so the child inherits the right subscript / property expression.
 //
 // ChildPathLiteral is the same idea for validationErrors path tracking, and is empty for kinds that
 // contribute no path segment. PathLiteral is its snapshot at pushStack time, which AccessPathLiteral joins
 // across frames into a `[seg1, seg2, …]` literal.
 type StackItem struct {
-	Vλl              string
+	currentAccessor
 	RT               *reflection.RunType
-	ChildAccessor    string
+	child            currentAccessor
 	ChildPathLiteral string
 	PathLiteral      string
 }
@@ -97,9 +124,11 @@ type Walker struct {
 	CircularSkeleton *CircularSkeleton
 	// options is Emitter.FamilyOptions, copied once by NewWalker; a bare probe walker has none.
 	options FamilyOptions
-	// Vλl is the current value-accessor expression, recomputed on every pushStack
-	// from the live frames: "v" at an atomic root, "v.foo" or "v[i0]" at a member.
-	Vλl string
+	// The current value accessor, recomputed on every pushStack from the live
+	// frames: "v" at an atomic root, "v.foo" or "v[i0]" at a member.
+	currentAccessor
+	// arguments are the emitter's Args as accessors, built on first use and dropped with the walk's nodes.
+	arguments []*codenode.Accessor
 	// Stack is the live traversal stack: the root is pushed on Compile entry, and
 	// emitters push more frames through EmitContext.CompileChild.
 	Stack []StackItem
@@ -275,17 +304,18 @@ func (w *Walker) factsStore(kind factKind, id string, verdict bool) {
 
 // getEmitContext pops a recycled EmitContext (or allocates one) primed
 // with the current value accessor.
-func (w *Walker) getEmitContext(accessor string) *EmitContext {
+func (w *Walker) getEmitContext(current currentAccessor) *EmitContext {
 	if n := len(w.ctxPool); n > 0 {
 		ctx := w.ctxPool[n-1]
 		w.ctxPool = w.ctxPool[:n-1]
-		ctx.Vλl = accessor
+		ctx.currentAccessor = current
 		return ctx
 	}
-	return &EmitContext{Vλl: accessor, walker: w}
+	return &EmitContext{currentAccessor: current, walker: w}
 }
 
 func (w *Walker) putEmitContext(ctx *EmitContext) {
+	ctx.currentAccessor = currentAccessor{}
 	w.ctxPool = append(w.ctxPool, ctx)
 }
 
@@ -327,8 +357,8 @@ func (w *Walker) throwProvenance() []diagnostics.Site {
 	return w.rootProvenance
 }
 
-// NewWalker primes a Walker for the given RunType + Emitter pair. Vλl starts at the first arg's Name, the
-// base value accessor, and pushStack refreshes it on every descent.
+// NewWalker primes a Walker for the given RunType + Emitter pair. The accessor starts at the first arg, and
+// pushStack refreshes it on every descent.
 func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 	args := emitter.Args()
 	if len(args) == 0 {
@@ -347,7 +377,7 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 		RTFnHash:           rtFnHash,
 		Emitter:            emitter,
 		options:            emitter.FamilyOptions(),
-		Vλl:                args[0].Name,
+		currentAccessor:    atText(args[0].Name),
 		RTDependencies:     []string{},
 		PureFnDependencies: []protocol.PureFnDep{},
 		CrossFamilyDeps:    []string{},
@@ -381,13 +411,23 @@ func (w *Walker) setLocalVarType(name, tsType string) {
 	w.localVarTypes[name] = tsType
 }
 
+// argument is the emitter's Args()[i].
+func (w *Walker) argument(i int) *codenode.Accessor {
+	if w.arguments == nil {
+		for _, arg := range w.Emitter.Args() {
+			w.arguments = append(w.arguments, codenode.Argument(arg.Name))
+		}
+	}
+	return w.arguments[i]
+}
+
 // setChildAccessor records the accessor for the next pushStack. It persists on the caller's frame until the
 // next call, so a parent can iterate children, setting the accessor before each CompileChild.
-func (w *Walker) setChildAccessor(accessor string) {
+func (w *Walker) setChildAccessor(child currentAccessor) {
 	if len(w.Stack) == 0 {
 		return
 	}
-	w.Stack[len(w.Stack)-1].ChildAccessor = accessor
+	w.Stack[len(w.Stack)-1].child = child
 }
 
 // setChildPathLiteral records the path-literal contribution for the next pushStack. Symmetric with
@@ -499,6 +539,8 @@ func (w *Walker) Compile() compiledFn {
 func (w *Walker) dropNodes() {
 	w.result = RTCode{}
 	w.declarations = declarations{}
+	w.arguments = nil
+	w.currentAccessor = atText(w.Emitter.Args()[0].Name)
 }
 
 // parsePathHook lets the tree check see each printed piece resolveParsePaths turns into text; nil in production.
@@ -586,7 +628,7 @@ func (ClassSerializerRegEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenod
 }
 
 func (w *Walker) circularGuard() *codenode.Node {
-	ctx := w.getEmitContext(w.Vλl)
+	ctx := w.getEmitContext(w.currentAccessor)
 	defer w.putEmitContext(ctx)
 	findCycle := ctx.UsePureFn(purefnids.FindCycle)
 	return w.Emitter.EmitCircularGuard(findCycle, ctx.hoistOnce(circularSkeletonConst, w.CircularSkeleton.JSLiteral()))
@@ -679,7 +721,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		// A child proven to be the family identity composes as empty code, which also folds circular identity bodies.
 		// An override child skips the gate: its body is the user's contract, not the structural identity.
 		if !overrideChild && !w.disableNoopElision {
-			emitCtx := w.getEmitContext(w.Vλl)
+			emitCtx := w.getEmitContext(w.currentAccessor)
 			childIsNoop := w.Emitter.IsNoopType(rt, emitCtx)
 			w.putEmitContext(emitCtx)
 			if childIsNoop {
@@ -692,7 +734,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		}
 		// InnerPrefix namespaces childID to match JS cache keys (empty in unit-test walkers).
 		childID := w.InnerPrefix + rt.ID
-		emitCtx := w.getEmitContext(w.Vλl)
+		emitCtx := w.getEmitContext(w.currentAccessor)
 		callCode := w.Emitter.EmitDependencyCall(rt, childID, emitCtx)
 		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
 		w.UpdateDependencies(childID, false)
@@ -704,7 +746,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		w.putEmitContext(emitCtx)
 		return RTCode{Node: callCode, Type: CodeE}
 	}
-	emitCtx := w.getEmitContext(w.Vλl)
+	emitCtx := w.getEmitContext(w.currentAccessor)
 	var result RTCode
 	// Read per node: the loose fallback turns the typed option off for the subtree it renders plain.
 	switch typed := w.TypedInput(); {
@@ -734,19 +776,19 @@ func (w *Walker) inlineWouldCycle(id string) bool {
 	return false
 }
 
-// pushStack snapshots the current Vλl onto a new stack frame; getStackVλl computes the descendant accessor
+// pushStack snapshots the current accessor onto a new stack frame; nextAccessor computes the descendant's
 // from the pre-push stack, which for an atomic root is the function's first argument.
 func (w *Walker) pushStack(newChild *reflection.RunType) {
 	if len(w.Stack) == 0 && newChild != w.RootType {
 		panic("typefns: rootType must be the first item pushed onto the stack")
 	}
-	w.Vλl = w.getStackVλl()
+	w.currentAccessor = w.nextAccessor()
 	w.noteRead(newChild)
 	pathLit := ""
 	if len(w.Stack) > 0 {
 		pathLit = w.Stack[len(w.Stack)-1].ChildPathLiteral
 	}
-	w.Stack = append(w.Stack, StackItem{Vλl: w.Vλl, RT: newChild, PathLiteral: pathLit})
+	w.Stack = append(w.Stack, StackItem{currentAccessor: w.currentAccessor, RT: newChild, PathLiteral: pathLit})
 }
 
 // noteRead records a node whose id or TypeName the emitted text may spell; a synthetic node outside RefTable
@@ -762,7 +804,8 @@ func (w *Walker) noteRead(node *reflection.RunType) {
 	w.readNodes = append(w.readNodes, node)
 }
 
-// popStack keeps the last non-empty code, the root's, as the body, and restores Vλl to the parent frame's snapshot.
+// popStack keeps the last non-empty code, the root's, as the body, and restores the parent frame's accessor.
+// The popped slot is emptied: the array behind Stack outlives the walk.
 func (w *Walker) popStack(result RTCode) {
 	if !result.IsEmpty() {
 		w.result = result
@@ -773,11 +816,12 @@ func (w *Walker) popStack(result RTCode) {
 	if len(w.Stack) == 0 {
 		return
 	}
+	w.Stack[len(w.Stack)-1] = StackItem{}
 	w.Stack = w.Stack[:len(w.Stack)-1]
 	if parent := w.peekStack(); parent != nil {
-		w.Vλl = parent.Vλl
+		w.currentAccessor = parent.currentAccessor
 	} else {
-		w.Vλl = w.Emitter.Args()[0].Name
+		w.currentAccessor = atAccessor(w.argument(0))
 	}
 }
 
@@ -790,19 +834,19 @@ func (w *Walker) inlineFrame(child *reflection.RunType, visit func()) {
 
 // looseFrame renders emit as the plain variant over the `any` local tmp.
 func (w *Walker) looseFrame(tmp string, emit func() RTCode) RTCode {
-	prevVλl, prevFrameVλl, typed := w.Vλl, "", w.TypedInput()
-	w.Vλl = tmp
-	if len(w.Stack) > 0 {
-		prevFrameVλl, w.Stack[len(w.Stack)-1].Vλl = w.Stack[len(w.Stack)-1].Vλl, tmp
+	previous, previousFrame, typed := w.currentAccessor, currentAccessor{}, w.TypedInput()
+	w.currentAccessor = atText(tmp)
+	if frame := w.peekStack(); frame != nil {
+		previousFrame, frame.currentAccessor = frame.currentAccessor, w.currentAccessor
 	}
 	if typed {
 		w.VariantOptions[constants.TypedInputOption] = false
 	}
 	result := emit()
-	w.Vλl = prevVλl
-	// Re-indexed after emit: a push inside it can move Stack to a new array.
-	if len(w.Stack) > 0 {
-		w.Stack[len(w.Stack)-1].Vλl = prevFrameVλl
+	w.currentAccessor = previous
+	// Read again after emit: a push inside it can move Stack to a new array.
+	if frame := w.peekStack(); frame != nil {
+		frame.currentAccessor = previousFrame
 	}
 	if typed {
 		w.VariantOptions[constants.TypedInputOption] = true
@@ -821,17 +865,17 @@ func (w *Walker) peekStack() *StackItem {
 	return &w.Stack[len(w.Stack)-1]
 }
 
-// getStackVλl computes the child accessor for the next pushStack: the parent's ChildAccessor when a member
-// kind set one before CompileChild, otherwise the parent's own Vλl, or the first arg's name on an empty stack.
-func (w *Walker) getStackVλl() string {
+// nextAccessor is the accessor of the next pushStack: the parent's child accessor when a member kind set one
+// before CompileChild, otherwise the parent's own, or the first arg on an empty stack.
+func (w *Walker) nextAccessor() currentAccessor {
 	if len(w.Stack) == 0 {
-		return w.Emitter.Args()[0].Name
+		return atAccessor(w.argument(0))
 	}
 	parent := &w.Stack[len(w.Stack)-1]
-	if parent.ChildAccessor != "" {
-		return parent.ChildAccessor
+	if parent.child.Vλl != "" {
+		return parent.child
 	}
-	return parent.Vλl
+	return parent.currentAccessor
 }
 
 // TypedInput reports whether this walk compiles a `{typedInput: true}` validator.
@@ -1047,7 +1091,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	if isRoot {
 		switch childCT {
 		case CodeE:
-			return RTCode{Node: codenode.Return(child.Node, codenode.Argument(w.Emitter.Args()[0].Name)), Type: childCT}
+			return RTCode{Node: codenode.Return(child.Node, w.argument(0)), Type: childCT}
 		case CodeS:
 			return wrapCode(childCT, "", child, fullStop(child)+" return "+w.returnName())
 		case CodeRB:

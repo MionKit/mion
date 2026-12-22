@@ -110,7 +110,7 @@ func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 	t.Cleanup(func() { spelledFamilies = saved })
 	build := func(spelling any) (*Walker, *codenode.Node) {
 		walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter, localVarCounters: map[string]int{}}
-		counter := walker.getEmitContext("v").counter("i")
+		counter := walker.getEmitContext(atText("v")).counter("i")
 		if spelling == nil {
 			spelling = counter
 		}

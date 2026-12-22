@@ -228,9 +228,9 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *
 		panic("validate: unresolvable contains child — dropping it would silently weaken validation")
 	}
 	loop := containsLoop(ctx, rt)
-	ctx.SetChildAccessor(loop.itemExpr)
+	ctx.SetChildAccessorText(loop.itemExpr)
 	childRT := ctx.CompileChild(containsCheck.Child, CodeE)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type != CodeE {
 		panic("validate: contains child did not compile to a boolean expression — dropping it would silently weaken validation")
 	}
@@ -316,9 +316,9 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 	// Hoist the key regex into the factory prologue — compiled once per factory, not per call.
 	keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
 	kVar := ctx.NextLocalVar("pk")
-	ctx.SetChildAccessor(ctx.Vλl + "[" + kVar + "]")
+	ctx.SetChildAccessorText(ctx.Vλl + "[" + kVar + "]")
 	childRT := ctx.CompileChild(patternProp.Value, CodeE)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type != CodeE {
 		panic("validate: patternProperties value child did not compile to a boolean expression")
 	}
@@ -343,9 +343,9 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 		panic("validate: unresolvable propertyNames child — dropping it would silently weaken validation")
 	}
 	kVar := ctx.NextLocalVar("pk")
-	ctx.SetChildAccessor(kVar)
+	ctx.SetChildAccessorText(kVar)
 	childRT := ctx.CompileChild(propNames, CodeE)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type != CodeE {
 		panic("validate: propertyNames child did not compile to a boolean expression")
 	}
@@ -482,10 +482,10 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		}
 		iVar := ctx.NextLocalVar("i")
 		resVar := ctx.NextLocalVar("res")
-		ctx.SetChildAccessor(v + "[" + iVar + "]")
+		ctx.SetChildAccessorText(v + "[" + iVar + "]")
 		childRT := ctx.CompileChild(rt.Child, CodeE)
 		// Reset the accessor so a later sibling push starts from the parent's Vλl rather than the stale subscript.
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
@@ -606,9 +606,9 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		if ctx.TypedInput() {
 			item = castTS(resolved, "", item, ctx)
 		}
-		ctx.SetChildAccessor(item)
+		ctx.SetChildAccessorText(item)
 		childRT := ctx.CompileChild(rt.Child, CodeE)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
@@ -624,9 +624,9 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		return RTCode{Node: codenode.ReturnTrueBlock(head.done(CodeS).Node), Type: CodeRB}
 	}
 	accessor := v + "[" + parentTuple(ctx).Index(rt, v) + "]"
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeE)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -652,8 +652,8 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	// Multi-member typedInput unions cannot narrow `v` to each arm's properties or child dep.
 	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
 	if castUnionAccessor {
-		ctx.SetChildAccessor("(" + v + ctx.walker.tsAnn(" as any") + ")")
-		defer ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("(" + v + ctx.walker.tsAnn(" as any") + ")")
+		defer ctx.SetChildAccessorText("")
 	}
 	var simpleChecks []RTCode
 	var objectChecks []RTCode
@@ -747,9 +747,9 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	if keyType != nil {
 		keyVar := ctx.NextLocalVar("k")
 		setTypeLocal(keyType, keyVar, ctx)
-		ctx.SetChildAccessor(keyVar)
+		ctx.SetChildAccessorText(keyVar)
 		keyRT := ctx.CompileChild(keyType, CodeE)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if keyRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
@@ -768,9 +768,9 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	if valueType != nil {
 		valVar := ctx.NextLocalVar("val")
 		setTypeLocal(valueType, valVar, ctx)
-		ctx.SetChildAccessor(valVar)
+		ctx.SetChildAccessorText(valVar)
 		valRT := ctx.CompileChild(valueType, CodeE)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if valRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
@@ -796,9 +796,9 @@ func emitSetValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	body.text("if (!(", v, " instanceof Set)) return false;\n")
 	body.text("for (const ", itemVar, " of ", v, ".values()) {\n")
 	if itemType != nil {
-		ctx.SetChildAccessor(itemVar)
+		ctx.SetChildAccessorText(itemVar)
 		itemRT := ctx.CompileChild(itemType, CodeE)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if itemRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
@@ -1105,9 +1105,9 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v string) RT
 		return RTCode{Type: CodeE}
 	}
 	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeE)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		// Not directly stripped (caught above): a value DataOnly keeps as unrepresentable (symbol[]) fails the object.
 		return RTCode{Type: CodeNS}
@@ -1156,9 +1156,9 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 	arms := make([]validateArm, 0, len(ordered))
 	for _, sig := range ordered {
 		guard := indexSignatureKeyGuard(sig, ctx, keyVar)
-		ctx.SetChildAccessor(v + "[" + keyVar + "]")
+		ctx.SetChildAccessorText(v + "[" + keyVar + "]")
 		childRT := ctx.CompileChild(sig.Child, CodeE)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}

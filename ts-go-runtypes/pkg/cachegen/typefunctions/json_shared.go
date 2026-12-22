@@ -164,9 +164,9 @@ func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start, end 
 func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, start, end string, skipNull bool) RTCode {
 	iVar := ctx.NextLocalVar("i")
 	item := v + "[" + iVar + "]"
-	ctx.SetChildAccessor(item)
+	ctx.SetChildAccessorText(item)
 	childRT := ctx.CompileChild(child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}

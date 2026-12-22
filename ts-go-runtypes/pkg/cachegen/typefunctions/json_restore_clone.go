@@ -96,9 +96,9 @@ func (RestoreFromJsonCloneEmitter) EmitConstraints(_ *reflection.RunType, _ *Emi
 // restoreChildRead compiles non-noop restores into a fresh local so accessor is never mutated.
 func restoreChildRead(childRef *reflection.RunType, accessor string, ctx *EmitContext) (wireRead, bool) {
 	tmpVar := ctx.NextLocalVar("p")
-	ctx.SetChildAccessor(tmpVar)
+	ctx.SetChildAccessorText(tmpVar)
 	childRT := ctx.CompileChild(childRef, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return wireRead{}, false
 	}
@@ -240,9 +240,9 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		return RTCode{Type: CodeS}
 	}
 	elemVar := ctx.NextLocalVar("el")
-	ctx.SetChildAccessor(elemVar)
+	ctx.SetChildAccessorText(elemVar)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -339,9 +339,9 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			continue
 		}
 		tmpVar := ctx.NextLocalVar("el")
-		ctx.SetChildAccessor(tmpVar)
+		ctx.SetChildAccessorText(tmpVar)
 		childRT := ctx.CompileChild(member.Child, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}

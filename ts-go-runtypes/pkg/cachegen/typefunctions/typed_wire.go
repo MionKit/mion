@@ -168,10 +168,10 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 // emitTypedWireLooseFallbackCode routes walker/stack Vλl to a temporary any local so child dep calls assign back to u.
 func emitTypedWireLooseFallbackCode(v string, ctx *EmitContext, emit func(tmp string) RTCode) (wireRead, bool) {
 	uVar := ctx.NextLocalVar("u")
-	prevCtx := ctx.Vλl
-	ctx.Vλl = uVar
+	previous := ctx.currentAccessor
+	ctx.currentAccessor = atText(uVar)
 	rtCode := ctx.walker.looseFrame(uVar, func() RTCode { return emit(uVar) })
-	ctx.Vλl = prevCtx
+	ctx.currentAccessor = previous
 	if rtCode.Type == CodeNS {
 		return wireRead{}, false
 	}
@@ -534,8 +534,8 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 		target = resVar
 		read.value = textExpr(resVar)
 	}
-	prev := ctx.Vλl
-	ctx.Vλl = target
+	previous := ctx.currentAccessor
+	ctx.currentAccessor = atText(target)
 	if rt.FormatAnnotation != nil {
 		if check := parseFormatCheck(rt, ctx, target); check != nil {
 			post.text("if (!(")
@@ -555,7 +555,7 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	for _, propNames := range rt.PropNames {
 		post.code(emitParsePropNamesCheck(ctx, propNames))
 	}
-	ctx.Vλl = prev
+	ctx.currentAccessor = previous
 	return wireRead{prologue: post.nodes.Done(), value: read.value}, true
 }
 
@@ -1073,10 +1073,10 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 	body.code(optWrites.done(CodeS))
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
-		prev := ctx.Vλl
-		ctx.Vλl = v
+		previous := ctx.currentAccessor
+		ctx.currentAccessor = atText(v)
 		body.code(around("if (!(", strictWireKeyAssertion(rt, ctx), ")) "+throwInvalidAt("never", v), CodeS))
-		ctx.Vλl = prev
+		ctx.currentAccessor = previous
 	}
 	return wireRead{prologue: body.nodes.Done(), value: textExpr(rVar)}, true
 }

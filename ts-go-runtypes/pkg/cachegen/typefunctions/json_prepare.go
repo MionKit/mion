@@ -288,9 +288,9 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v stri
 	if wireShapeOf(resolved, ctx) == wireAbsent {
 		return RTCode{Node: textNode("delete " + accessor), Type: CodeS}
 	}
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -350,9 +350,9 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 			arms = append(arms, mutateArm{sig: sig, code: RTCode{Node: textNode("delete " + v + "[" + keyVar + "];"), Type: CodeS}})
 			continue
 		}
-		ctx.SetChildAccessor(v + "[" + keyVar + "]")
+		ctx.SetChildAccessorText(v + "[" + keyVar + "]")
 		childRT := ctx.CompileChild(sig.Child, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
@@ -452,9 +452,9 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 		}
 		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", accessor+".length", placeholder)
 	}
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -506,7 +506,7 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 	if !isInlinableLeafValidateKind(member) {
 		return nil
 	}
-	sub := &EmitContext{Vλl: v, walker: ctx.walker}
+	sub := &EmitContext{currentAccessor: atText(v), walker: ctx.walker}
 	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
 	// Empty / CodeNS is unsupported, a constant `true` / `false` discriminates nothing: both go to the cache path's `?? true` noop.
 	switch rt.Node.Value() {
@@ -605,9 +605,9 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 		if isMap {
 			accessor = entryVar + "[" + strconv.Itoa(i) + "]"
 		}
-		ctx.SetChildAccessor(accessor)
+		ctx.SetChildAccessorText(accessor)
 		childRT := ctx.CompileChild(innerType, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}

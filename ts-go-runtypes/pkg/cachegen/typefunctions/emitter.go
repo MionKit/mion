@@ -96,9 +96,9 @@ func returnsInputNoop(root codenode.Value) (*codenode.Node, bool) {
 }
 
 // EmitContext keeps emitters off the Walker, so the interface stays stable and emitters out of traversal state.
-// Vλl is a snapshot: CompileChild pops back to this frame before returning, so it holds for EmitVisitor and EmitConstraints.
+// The accessor is a snapshot: CompileChild pops back to this frame before returning, so it holds for EmitVisitor and EmitConstraints.
 type EmitContext struct {
-	Vλl    string
+	currentAccessor
 	walker *Walker
 	// formatNode is the node whose format check is being emitted, for the checks that read its item types.
 	formatNode *reflection.RunType
@@ -254,11 +254,16 @@ func (ctx *EmitContext) element(prefix string, of *codenode.Accessor) *codenode.
 	return ctx.walker.built(codenode.Element(ctx.NextLocalVar(prefix), of))
 }
 
-// SetChildAccessor records the value-accessor the next pushStack uses as the child's Vλl, for collection
-// emitters pointing a child frame at a subscript or property expression instead of the parent's own Vλl.
-// The accessor stays attached to the parent frame, so the parent can call it again for its next child.
-func (ctx *EmitContext) SetChildAccessor(accessor string) {
-	ctx.walker.setChildAccessor(accessor)
+// SetChildAccessor records the accessor the next pushStack gives the child, for collection emitters pointing a child
+// frame at an item or member instead of the parent's own accessor; nil goes back to the parent's own.
+// It stays attached to the parent frame, so the parent can call it again for its next child.
+func (ctx *EmitContext) SetChildAccessor(accessor *codenode.Accessor) {
+	ctx.walker.setChildAccessor(atAccessor(accessor))
+}
+
+// SetChildAccessorText is SetChildAccessor for a family that still builds its accessors as text; "" goes back.
+func (ctx *EmitContext) SetChildAccessorText(accessor string) {
+	ctx.walker.setChildAccessor(atText(accessor))
 }
 
 // SetChildPathLiteral records the path-literal the next pushStack frame inherits. Symmetric with

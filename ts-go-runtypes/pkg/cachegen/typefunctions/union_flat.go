@@ -192,9 +192,9 @@ func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discA
 
 func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
-		ctx.SetChildAccessor(accessor)
+		ctx.SetChildAccessorText(accessor)
 		jc := ctx.CompileChild(mp.Candidates[0].ChildRef, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}
@@ -206,9 +206,9 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor string, ctx
 	var arms []RTCode
 	transforms := false
 	for i, cand := range mp.Candidates {
-		ctx.SetChildAccessor(accessor)
+		ctx.SetChildAccessorText(accessor)
 		jc := ctx.CompileChild(cand.ChildRef, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}
@@ -414,9 +414,9 @@ func (layout FlatLayout) wireDiscAccessor(v string) string {
 // rebuildRaw (rjs): a raw candidate is rebuilt too, to drop undeclared keys.
 func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor string, ctx *EmitContext, rebuildRaw bool) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
-		ctx.SetChildAccessor(accessor)
+		ctx.SetChildAccessorText(accessor)
 		jc := ctx.CompileChild(mp.Candidates[0].ChildRef, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}
@@ -426,9 +426,9 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor string, ctx
 		subDecVar := ""
 		var tagged []RTCode
 		for i, cand := range mp.Candidates {
-			ctx.SetChildAccessor(accessor)
+			ctx.SetChildAccessorText(accessor)
 			jc := ctx.CompileChild(cand.ChildRef, CodeS)
-			ctx.SetChildAccessor("")
+			ctx.SetChildAccessorText("")
 			if jc.Type == CodeNS {
 				return RTCode{}, false
 			}
@@ -450,9 +450,9 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor string, ctx
 		if cand.Arm.class == decodeRaw && !rebuildRaw {
 			continue
 		}
-		ctx.SetChildAccessor(accessor)
+		ctx.SetChildAccessorText(accessor)
 		jc := ctx.CompileChild(cand.ChildRef, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if jc.Type == CodeNS {
 			return RTCode{}, false
 		}

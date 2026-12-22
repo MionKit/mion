@@ -180,9 +180,9 @@ func propertyRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v str
 		// JSON dropped the key of an undefined value: the required key comes back, as the clone restore writes it.
 		return RTCode{Node: textNode(accessor + " = " + requiredAnyRead(rt.Name, v, accessor) + ";"), Type: CodeS}
 	}
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -287,9 +287,9 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 		}
 		return emitElementLoop(rt.Child, ctx, accessor, "0", accessor+".length")
 	}
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
 	}
@@ -328,9 +328,9 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 		if isMap {
 			accessor = v + "[" + indexVar + "][" + strconv.Itoa(i) + "]"
 		}
-		ctx.SetChildAccessor(accessor)
+		ctx.SetChildAccessorText(accessor)
 		childRT := ctx.CompileChild(innerType, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}

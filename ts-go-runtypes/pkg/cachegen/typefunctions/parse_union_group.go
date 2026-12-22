@@ -314,10 +314,10 @@ func emitParseBase(rt *reflection.RunType, ctx *EmitContext, v string, strategy 
 	if rt == nil {
 		return RTCode{Type: CodeNS}
 	}
-	savedV := ctx.Vλl
-	ctx.Vλl = v
+	saved := ctx.currentAccessor
+	ctx.currentAccessor = atText(v)
 	code := ParseEmitter{strategy: strategy, baseOnly: true}.EmitVisitor(rt, ctx, CodeS)
-	ctx.Vλl = savedV
+	ctx.currentAccessor = saved
 	return code
 }
 
@@ -557,17 +557,16 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, contai
 		return cond
 	}
 	paramName := ctx.NextLocalVar("x")
-	savedV := ctx.Vλl
-	ctx.Vλl = paramName
+	saved := ctx.currentAccessor
+	ctx.currentAccessor = atText(paramName)
 	loop := containsLoop(ctx, rt)
-	ctx.Vλl = savedV
+	ctx.currentAccessor = saved
 
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.itemExpr)
 	if noop {
-		savedV = ctx.Vλl
-		ctx.Vλl = targetExpr
+		ctx.currentAccessor = atText(targetExpr)
 		directLoop := containsLoop(ctx, rt)
-		ctx.Vλl = savedV
+		ctx.currentAccessor = saved
 		return textNode(boundsOK(directLoop.countExpr))
 	}
 	if !supported {
