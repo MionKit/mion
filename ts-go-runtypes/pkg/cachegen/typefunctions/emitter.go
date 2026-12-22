@@ -507,7 +507,6 @@ func (ctx *EmitContext) declared(local *codenode.Accessor, body *codenode.Node) 
 	return local.Node()
 }
 
-// unread is asked in typed output only.
 func (ctx *EmitContext) unread(local *codenode.Accessor, body *codenode.Node) bool {
 	return bool(ctx.walker.ts()) && !codenode.ReadsLocal(body, local)
 }

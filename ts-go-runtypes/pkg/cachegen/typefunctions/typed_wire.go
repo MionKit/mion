@@ -133,7 +133,7 @@ func (ctx *EmitContext) wireName(typeID string) codenode.TypeName {
 	return familyWireName(ctx.walker.FamilyTag, typeID)
 }
 
-// wireType is rt's wire type, nil in untyped output.
+// wireType is nil in untyped output.
 func (ctx *EmitContext) wireType(rt *reflection.RunType) *codenode.TSType {
 	return ctx.walker.ts().name(ctx.wireName(rt.ID))
 }
@@ -1113,7 +1113,7 @@ func asTypeOfCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode 
 	return RTCode{Node: codenode.Cast(expr.Node, ctx.valueType(rt), 0), Type: expr.Type}
 }
 
-// asWireCode is asTypeOfCode for rt's wire type.
+// Mirrors asTypeOfCode.
 func asWireCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode {
 	return RTCode{Node: codenode.Cast(expr.Node, ctx.wireType(rt), 0), Type: expr.Type}
 }

@@ -291,7 +291,6 @@ func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	return nil
 }
 
-// copyType is the type a copy is built as, `any` for one with no type of its own.
 func copyType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	if of := cloneType(rt, ctx); of != nil {
 		return of
@@ -299,13 +298,12 @@ func copyType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	return ctx.AnyType()
 }
 
-// emptyCopy is `any`, since TypeScript would type `{}` with no keys to fill.
+// TypeScript would type a bare `{}` with no keys to fill.
 func emptyCopy(ctx *EmitContext) *codenode.Node {
 	return codenode.Code(codenode.Annotation(ctx.AnyType(), false), " = {}")
 }
 
-// indexedCopyStart is an index signature copy with its required props.
-// A loose one is `any`: its type has no signature to write keys into (see looseIndexSig).
+// A loose copy is `any`: its type has no signature to write keys into (see looseIndexSig).
 func indexedCopyStart(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) *codenode.Node {
 	of, literal := ctx.AnyType(), requiredPropLiteral(props)
 	if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
@@ -462,7 +460,6 @@ func writePropAssignmentsCode(builder *codeBuilder, result *codenode.Accessor, p
 }
 
 // buildSafeObjectCloneCode assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
-// rt types the accumulator, if one is needed.
 func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
@@ -772,7 +769,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	return expr(slice, ".map(", itemFunction(item, itemType, elem.Node, ctx), ")"), true
 }
 
-// nullOrWire is ref's wire type with the `null` a batch slot writes.
+// A BatchNull slot also writes `null`.
 func nullOrWire(ref *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	return codenode.UnionType(typeNull, ctx.walker.ts().name(wireNameOf(ref, ctx)))
 }
@@ -921,7 +918,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	return body.done(CodeRB)
 }
 
-// encodedCode types a union's `[index, value]` pair as the union's own wire type.
+// pair is a union's `[index, value]`.
 func encodedCode(rt *reflection.RunType, pair RTCode, ctx *EmitContext) RTCode {
 	if ctx.walker == nil || !ctx.walker.typedEncode() {
 		return pair
