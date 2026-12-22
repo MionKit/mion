@@ -152,7 +152,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 	}
 }
 
-// A hoisted function's loop variable is typed by what it is, whatever its name.
+// By its kind, never by its name.
 func TestCtxFnParams_TypedByWhatTheLocalIs(t *testing.T) {
 	position0, position1 := 0, 1
 	keyedBy := func(id, indexID string) *reflection.RunType {

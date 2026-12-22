@@ -575,7 +575,6 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	}
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.
 	if isRestTupleMember(rt) {
-		// An array loop whose start index is the parent tuple's position.
 		index := ctx.counterFrom("i", positionOf(rt))
 		resVar := ctx.NextLocalVar("r")
 		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
@@ -590,7 +589,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 			return RTCode{Type: CodeNS}
 		}
 		if childRT.IsEmpty() {
-			// Non-validatable element type — accept any length without per-element checks.
+			// Non-validatable element type: any length passes.
 			return RTCode{Type: CodeE}
 		}
 		head := codenode.Code("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", parentTuple(ctx).RestEnd(v), "; ", index,

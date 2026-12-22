@@ -67,7 +67,7 @@ func bindWireLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitC
 }
 
 // setWireLocalType types local, a possible hoisted context fn param, as ref's wire type put in position's `%s`.
-// A ref with no wire name leaves the param to its kind.
+// A ref with no wire name leaves the param to localKindType.
 func setWireLocalType(ref *reflection.RunType, local *codenode.Accessor, position string, ctx *EmitContext) {
 	if typeRef := wireTypeRefOf(ref, ctx); typeRef != "" {
 		ctx.walker.setLocalVarType(local.Text(), strings.Replace(position, "%s", typeRef, 1))

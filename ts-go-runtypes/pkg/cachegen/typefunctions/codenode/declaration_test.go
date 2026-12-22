@@ -88,7 +88,7 @@ type kindRow struct {
 	text     string
 	children int
 	reaches  int
-	// readsV is what ReadsLocal answers for the local el0; pathLocals and calls are what pathReads collects.
+	// readsLocal is ReadsLocal's answer for el0; pathLocals and calls are what pathReads collects.
 	readsLocal bool
 	pathLocals []string
 	calls      int

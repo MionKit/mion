@@ -150,7 +150,7 @@ func TestParsePaths_PositionalObjectWithSubWrappedFirstSlot(t *testing.T) {
 	}
 }
 
-// Each value here is rebuilt or renamed before it is checked, and its error still names where the wire holds it.
+// Each value is rebuilt or renamed before its check, yet its error names where the wire holds it.
 func TestParsePaths_ValuesTheCodeRebuildsKeepTheirPath(t *testing.T) {
 	for _, row := range []struct {
 		name, familyKey, id string

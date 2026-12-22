@@ -1043,7 +1043,7 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 	return callNode
 }
 
-// addedParamAnn types a loop variable a hoisted function takes only for its paths. A loop past 0 gives `any`.
+// addedParamAnn types a local a hoisted function takes only for its paths; `any` past 0 just keeps the output unchanged.
 func addedParamAnn(local *codenode.Accessor) string {
 	paramType := localKindType(local)
 	if local.Step() == codenode.StepCounter && local.Start() != 0 {
@@ -1052,7 +1052,6 @@ func addedParamAnn(local *codenode.Accessor) string {
 	return tsAnnIf(true, "?: "+cmp.Or(paramType, "any"))
 }
 
-// localKindType is the type a loop variable has by what it is, "" for any other local.
 func localKindType(local *codenode.Accessor) string {
 	switch local.Step() {
 	case codenode.StepCounter:

@@ -45,8 +45,8 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 	return local, rtCode, rtCode.Type != CodeNS
 }
 
-// emitSubWrapUnwrap sets target to read, or to its value when read is a `[subIdx, value]` pair. A throw past here names
-// read.At(1): no arm is tried on a value that was no pair.
+// emitSubWrapUnwrap sets target to read, or to its value when read is a `[subIdx, value]` pair.
+// Later throws name read.At(1): no arm is tried on a bare value.
 func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, read, target *codenode.Accessor, present *codenode.Node) *codenode.Node {
 	wrap := ctx.element("sw", read)
 	index := wrap.At(0)
