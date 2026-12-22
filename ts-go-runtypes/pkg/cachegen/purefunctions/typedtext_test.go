@@ -12,8 +12,6 @@ import (
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -122,47 +120,34 @@ export const push = registerPureFnFactory(function () {
 	}
 }
 
-// runTypesImports are the run-types types the entry's typed module imports.
-func runTypesImports(t *testing.T, entry Entry) string {
-	t.Helper()
-	graph := CollectEntries([]Entry{entry}, constants.EmitTS)
-	graph.AddMissingStubs(nil)
-	modules, err := entrymodules.RenderGrouped(graph, nil, true, importpath.VirtualModules)
-	if err != nil {
-		t.Fatal(err)
-	}
-	module := modules[entrymodules.ModuleName(entry.ID, entrymodules.KindPureFn)]
-	var names []string
-	for _, line := range strings.Split(module, "\n") {
-		if list, isImport := strings.CutPrefix(line, "import type {"); isImport {
-			list, _, _ = strings.Cut(list, "}")
-			names = append(names, list)
-		}
-	}
-	return strings.Join(names, ", ")
-}
-
-// A typed module imports a run-types type where the author's type is that one, never where text spells its name.
-func TestTypedCode_ImportsTheRunTypesTypesItNames(t *testing.T) {
+// A pure fn records a run-types type where the author's type is that one, never where text spells its name.
+func TestTypedCode_RecordsTheRunTypesTypesItNames(t *testing.T) {
 	for name, tc := range map[string]struct{ source, want string }{
-		"no parameter, no RTUtils": {"export const f = registerPureFnFactory(function () { return (a: string): boolean => !!a; });", "PureFnEntry"},
-		"the factory's utl":        {"export const f = registerPureFnFactory(function (utl: RTUtils) { return (a: string): boolean => !!a; });", "PureFnEntry, RTUtils"},
+		"no parameter, no RTUtils": {"export const f = registerPureFnFactory(function () { return (a: string): boolean => !!a; });", ""},
+		"the factory's utl":        {"export const f = registerPureFnFactory(function (utl: RTUtils) { return (a: string): boolean => !!a; });", "RTUtils"},
 		"a fetched id": {"export const base = registerPureFn((a: string): boolean => !!a);\n" +
-			"export const f = registerPureFnFactory(function (utl: RTUtils) { const fn = utl.getPureFn(base); return (a: string): boolean => fn(a); });", "PureFnEntry, PureFnId, RTUtils"},
-		"a copied type's own names":       {"interface Local { err: RTValidationError }\nexport const f = registerPureFn(function (a: string): boolean { const all: Local[] = []; return all.length > 0; });", "RTValidationError, PureFnEntry"},
-		"the signature alone":             {"export const f = registerPureFn((a: RTValidationError): boolean => !!a);", "RTValidationError, PureFnEntry"},
-		"names as text":                   {"export const f = registerPureFn((RTUtils: {JsonSchemaDoc: 'FnTypeEntry'}): boolean => RTUtils.JsonSchemaDoc === 'FnTypeEntry');", "PureFnEntry"},
-		"a namespace's member":            {"namespace ns { export type RTUtils = string }\nexport const f = registerPureFn((a: ns.RTUtils): boolean => !!a);", "PureFnEntry"},
-		"the user's own type":             {"interface JsonSchemaDoc { a: 1 }\nexport const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
-		"a type that resolves to nothing": {"export const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
+			"export const f = registerPureFnFactory(function (utl: RTUtils) { const fn = utl.getPureFn(base); return (a: string): boolean => fn(a); });", "PureFnId, RTUtils"},
+		"a copied type's own names": {"interface Local { err: RTValidationError }\nexport const f = registerPureFn(function (a: string): boolean { const all: Local[] = []; return all.length > 0; });", "RTValidationError"},
+		"the signature alone":       {"export const f = registerPureFn((a: RTValidationError): boolean => !!a);", "RTValidationError"},
+		"an inline registration, whose id alone is written": {"interface Local { err: RTValidationError }\n" +
+			"export const f = registerPureFnFactory(function (utl: RTUtils) { const fn = utl.getPureFn(registerPureFn((e: Local): boolean => !!e.err, '@acme/app:vDfBCxWSIi')); return (a: string): boolean => !!a && !!fn; });", "PureFnId, RTUtils"},
+		"names as text":                   {"export const f = registerPureFn((RTUtils: {JsonSchemaDoc: 'FnTypeEntry'}): boolean => RTUtils.JsonSchemaDoc === 'FnTypeEntry');", ""},
+		"a namespace's member":            {"namespace ns { export type RTUtils = string }\nexport const f = registerPureFn((a: ns.RTUtils): boolean => !!a);", ""},
+		"the user's own type":             {"interface JsonSchemaDoc { a: 1 }\nexport const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", ""},
+		"a type that resolves to nothing": {"export const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", ""},
 		// The type check reports the import; the module keeps the name as written.
-		"an import that resolves to nothing": {"import type {JsonSchemaDoc} from './gone.ts';\nexport const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
+		"an import that resolves to nothing": {"import type {JsonSchemaDoc} from './gone.ts';\nexport const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entry := typedEntry(t, map[string]string{"a.ts": "import {registerPureFn, registerPureFnFactory, type RTUtils} from '@mionjs/run-types/runtime';\n" +
 				"import type {RTValidationError} from '@mionjs/run-types';\n" + tc.source}, "f")
-			if got := runTypesImports(t, entry); got != tc.want {
-				t.Errorf("imports %q, want %q:\n%s\n%+v", got, tc.want, entry.TypedCode, entry.Signature)
+			var names []string
+			for _, name := range CollectEntries([]Entry{entry}, constants.EmitTS)[entry.Key()].TypeNames {
+				names = append(names, name.ID)
+			}
+			slices.Sort(names)
+			if got := strings.Join(names, ", "); got != tc.want {
+				t.Errorf("records %q, want %q:\n%s\n%+v", got, tc.want, entry.TypedCode, entry.Signature)
 			}
 		})
 	}
