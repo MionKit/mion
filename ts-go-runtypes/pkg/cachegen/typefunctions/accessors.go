@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -141,15 +140,4 @@ func positionOf(rt *reflection.RunType) int {
 		return 0
 	}
 	return *rt.Position
-}
-
-func joinAnd(parts []string) string {
-	out := parts[:0]
-	for _, part := range parts {
-		if part == "" {
-			continue
-		}
-		out = append(out, part)
-	}
-	return strings.Join(out, " && ")
 }

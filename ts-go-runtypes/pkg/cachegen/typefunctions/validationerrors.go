@@ -674,22 +674,6 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 	return body.done(CodeS)
 }
 
-// rtTypeNameForKind returns the kindname used for the `expected` field of an RTValidationError, for the callers that hold
-// no RunType: a function-flavoured kind maps to its concrete name.
-func rtTypeNameForKind(kind reflection.ReflectionKind) string {
-	switch kind {
-	case reflection.KindFunction:
-		return "function"
-	case reflection.KindMethod:
-		return "method"
-	case reflection.KindMethodSignature:
-		return "methodSignature"
-	case reflection.KindCallSignature:
-		return "callSignature"
-	}
-	return ""
-}
-
 // emitTupleValidationErrors records one 'tuple' error on a shape mismatch, else runs each member's own error code.
 // An empty tuple accepts only the empty array; a rest-bearing tuple skips the upper-length bound, and the rest member's own
 // emit loops the elements with the loop counter as the path.
