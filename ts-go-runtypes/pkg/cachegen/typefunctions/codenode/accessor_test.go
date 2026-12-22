@@ -74,6 +74,16 @@ func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 	}
 }
 
+// TestReadsLocal_ComparesWholeNames: k10, a member, a quoted key and a string that hold `k1` are no read of it.
+func TestReadsLocal_ComparesWholeNames(t *testing.T) {
+	check := Code(Element("k10", nil), " === 'k1' || ", Argument("v").Member("k1", true), " || ", Argument("v").Member("k1", false))
+	for name, want := range map[string]bool{"k1": false, "k10": true, "v": false} {
+		if got := ReadsLocal(check, Element(name, nil)); got != want {
+			t.Errorf("%q reads %s = %v, want %v", check.Src(), name, got, want)
+		}
+	}
+}
+
 func TestAccessor_IsOneAllocationAndItsText(t *testing.T) {
 	base, counter := Argument("v"), Counter("i0", 0)
 	var kept *Accessor
