@@ -33,8 +33,8 @@ they read. Six kinds of decisions still look at the printed text of an accessor 
 already knew:
 
 - **Is the local read?** (dead-binding checks) A container writes `const el0 = v[i0];` only when the child's code
-  names `el0`. Today: `strings.Contains(prologue+expr, elVar)` in the typed wire walks (parse and typed restore), the
-  same on a whole union arm (`bindBarePayload`, `bindArmPayload`), and the word-bounded `spellsIdentifier` on the
+  names `el0`. Today: a substring test on the print in the typed wire walks (parse and typed restore, `spellsLocal`), the
+  same on a whole union arm (`bindArmPayload`), and the word-bounded `spellsIdentifier` on the
   Map key and value checks of validate and validation errors.
 - **Is the expression a plain path?** `brandValue` (typed wire) casts a branded child with `x as T_id` when `x` matches
   the `plainPath` regex, else with TS-only parentheses `(x as T_id)`.
@@ -72,7 +72,7 @@ and writes no `const el0 = v[i0];`. Output must stay exactly that.
 
 | Decision | Sites |
 | --- | --- |
-| Local read, substring | typed wire: array restore, Set restore, tuple slot (default, optional, rest: shared tuple build), array parse, Set parse, Map parse key and value, index signature loop (10); typed union: `bindBarePayload`, `bindArmPayload` (2 helpers, 4 calls) |
+| Local read, substring | typed wire: array restore, Set restore, tuple slot (default, optional, rest: shared tuple build), array parse, Set parse, Map parse key and value, index signature loop (10); typed union: `bindArmPayload` (1 helper, 4 calls); all through `spellsLocal` |
 | Local read, word-bounded | validate Map key and value, validation errors Map key and value (4, through `spellsIdentifier`) |
 | Plain path | `brandValue` (1, the `plainPath` regex) |
 | Bare name | post-constraint `res` binding, `bindUnionWire`, typed union prepare (3, `isSimpleIdentifier`) |

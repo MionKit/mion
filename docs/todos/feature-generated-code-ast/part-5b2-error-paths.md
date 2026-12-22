@@ -261,7 +261,7 @@ scriptc workaround moves; no docs page describes error paths' construction.
   drop names that are params or declared inside the body (loop heads, local declarations); dedupe keeping the first.
   They are appended to the declaration's params (`id` + marked `?: number|string|any`), and every call reference to
   that declaration prints them as extra args. No fixpoint, no text surgery.
-- **Gone**: `pathPlaceholder`, `pathOpen` / `pathClose`, the walker's and the package's `resolveParsePaths`,
+- **Gone**: `addPath`, `pathOpen` / `pathClose`, the walker's and the package's `resolveParsePaths`,
   `pathExpr`, `pathPieces`, the unwrap counters, `collectBindings`, `collectMemberBindings`, all seven regexes,
   `passPathReads`, `ctxFnDef`, `ctxFnScope`, `addParam`, `addCallArg`, `stripAccessorNoise`, `firstMember`,
   `bracketPiece`, `unquoteJS`, `matchingParen` / `matchingBracket` / `matchingPair` / `skipQuoted`,

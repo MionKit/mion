@@ -451,6 +451,33 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5b1a: `jsonKindsGuard` writes `if (true)` for a union member that takes every JSON kind; why: write the body alone.
 - 5b1a: `typedObjectArms` builds a union's atomic exclusion (`!Array.isArray(v) && !(v instanceof Date)`) on a made-up
   `v`, only to learn whether one exists, then drops it; why: ask the layout once and keep the answer.
+- 5b1b: the keyed clone writes `_r['a'] = …` in an object with an index signature and `_r.a = …` in a plain one; why:
+  one spelling, 3 bytes per key.
+- 5b1b: the clone restore's index loop ends its last catch-all arm with `; continue;`; why: nothing follows it, 10 bytes
+  per loop.
+- 5b1b: a Set with nothing to restore, `v = Array.isArray(v) ? new Set(v) : v`; why: `if (Array.isArray(v)) v = new Set(v)`
+  writes nothing for a value that stays.
+- 5b1b: the union clone's object arm builds then returns, `const _r=[-1, _o];return _r;`; why: return the array.
+- 5b1b: a typed tuple with a rest in the short form asks for every fixed slot, optional ones too: `if (v.length < 1)
+  throw …`, then `if (0 < v.length && …)` for `[Date?, ...Date[]]` (`emitTypedWireTupleBuildCode`); why: only Go tests
+  reach it, a real build decodes that tuple untyped (`untypedSpreadWire`), so the branch and its wrong limit can go.
+- 5b1b: `emitParseContainsPredicate` builds a loop over its parameter, then a second one over the value for a child with
+  no check, and drops the first; why: ask whether the child has a check first, one loop less to build.
+- 5b1b: the clone restore and parse of a tuple take an `el` local for a slot that needs no work; why: name only what is
+  read, so the numbers have no gaps and less is built.
+- 5b1b: parse checks a number twice with one error, `typeof v !== 'number'` then `!Number.isFinite(v)`; why: the second
+  alone refuses both.
+- 5b1b: a typed optional tuple slot is read twice, `const el0 = v[1]; … const el1 = el0`; why: one local.
+- 5b1b: a typed Map parse binds the entry, then its key and value again (`me0`, `mk0`, `mv0`); why: read the pair once.
+- 5b1b: a typed tagged union reads `uw0[0]` into `idx0`, then tests `uw0[0] === 1` per arm; why: test the local.
+- 5b1b: parse compiles index arms it never writes; why: [the todo](../parse-compile-only-written-arms.md) says how, less
+  work per type and the parse families can join `lostFrameFamilies`.
+- 5b1b: a tagged union arm tests again what chose it, `case 'a': {let el0 = u0;if (!(typeof el0 === 'object' && …`
+  (parse); why: the switch already read the tag, one check less per decode.
+- 5b1b: parse reads `el0.kind` again after the switch on it matched the literal; why: write the literal.
+- 5b1b: a grouped union check has extra parentheses, `(((ctxFn0(el0))) || …)`; why: four bytes per member.
+- 5b1b: the plain and the compact clone encode Map and Set with two near-equal functions
+  (`emitNativeIterablePrepareForJsonClone`, `emitNativeIterableCompactForJson`); why: one function, one place to fix.
 
 ## Parts
 
