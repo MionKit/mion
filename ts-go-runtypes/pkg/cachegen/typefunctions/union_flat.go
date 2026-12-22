@@ -347,7 +347,7 @@ func pairedUnionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		}
 		arms = append(arms, pairedArm{index: m.OriginalIndex, body: fullStopCode(restoreRT)})
 	}
-	dec := ctx.element("dec", v)
+	dec := ctx.element("dec", v.At(0))
 	clauses := make([]RTCode, 0, len(arms))
 	for _, arm := range arms {
 		if arm.index < 0 {
@@ -358,7 +358,7 @@ func pairedUnionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 	}
 	return statements("if (Array.isArray(", v, ") && ", v, ".length === 2) {const ", dec, " = ", v.At(0), "; ", v, " = ", v.At(1), ";",
 		joinedCodes(clauses, " else ").Node,
-		" else {", unionIndexThrow(dec), "}}", unionDecodeThrow(v.BeforeUnwrap(dec)))
+		" else {", unionIndexThrow(dec), "}}", unionDecodeThrow(v))
 }
 
 // wireObjectGuard tests that v is the merged object as the wire holds it.
@@ -410,14 +410,14 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.A
 				return RTCode{}, false
 			}
 			if sub == nil {
-				sub = ctx.element("sub", accessor)
+				sub = ctx.element("sub", accessor.At(0))
 			}
 			tagged = append(tagged, statements("if (", sub, " === "+strconv.Itoa(i)+") {", fullStopCode(jc).Node, "}"))
 		}
 		first := accessor.At(0)
 		return statements("if (Array.isArray(", accessor, ") && ", accessor, ".length === 2 && typeof ", first, " === 'number') {const ", sub, " = ",
 			first, "; ", accessor, " = ", accessor.At(1), ";", joinedCodes(tagged, " else ").Node,
-			unionDecodeThrow(sub), "}", unionDecodeThrow(accessor.BeforeUnwrap(sub))), true
+			unionDecodeThrow(sub), "}", unionDecodeThrow(accessor)), true
 	}
 	useDisc := discAccessor != nil && mp.hasDiscDispatch()
 	var bare []RTCode

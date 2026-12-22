@@ -226,11 +226,7 @@ func throwBadKeyAt(keyType *reflection.RunType, at *codenode.Accessor) *codenode
 	if keyType.FormatAnnotation != nil {
 		expected = keyType.FormatAnnotation.Name
 	}
-	var throw codenode.Builder
-	throw.Text("throw utl.invalid(", jsquote.Single(expected), ",")
-	addPath(&throw, at)
-	throw.Text(",'string');")
-	return throw.Done()
+	return codenode.Code("throw utl.invalid("+jsquote.Single(expected)+",", codenode.Path(at), ",'string');")
 }
 
 func throwUnlessType(typeName string, v *codenode.Accessor) *codenode.Node {
@@ -714,7 +710,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 		write.letChild(item, v.Index(index), childRT)
 		write.add(result.Index(index), " = ", item, ";")
 	}
-	loop := countLoop(index, "0", lengthOf(v), write.done(CodeS)).Node
+	loop := countLoop(index, lengthOf(v), write.done(CodeS)).Node
 	if mutate {
 		return statements(throwUnlessArray("array", v), loop)
 	}
@@ -810,11 +806,13 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		return statements(check, ifInLength(target, " = undefined;").Node), true
 	}
 	if slot.Role == slotRest {
-		index := ctx.counter("i")
-		src, start, end := v, positionStr(member), tuple.RestEnd(v)
+		src, start, end := v, positionOf(member), tuple.RestEnd(v)
+		if reshaped {
+			src, start, end = rest, 0, lengthOf(rest)
+		}
+		index := ctx.counterFrom("i", start)
 		restTarget := result.Index(index).Node()
 		if reshaped {
-			src, start, end = rest, "0", lengthOf(rest)
 			restTarget = rest.Index(index).Node()
 			if !mutate {
 				restTarget = codenode.Code(result, "[", position, " + ", index, "]")
@@ -834,7 +832,7 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 			write.letChild(item, src.Index(index), childRT)
 			write.add(restTarget, " = ", item, ";")
 		}
-		return countLoop(index, start, end, write.done(CodeS)), true
+		return countLoop(index, end, write.done(CodeS)), true
 	}
 
 	item, childRT, ok := compileChild(ctx, member.Child, "el", read)
@@ -879,7 +877,7 @@ func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 		fill.letChild(item, v.Index(index), childRT)
 		fill.add(result, ".add(", item, ");")
 	}
-	return statements(throwUnlessArray("array", v), "const ", result, " = new Set();", countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
+	return statements(throwUnlessArray("array", v), "const ", result, " = new Set();", countLoop(index, lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
 }
 
 func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, compileChild parseChildCompiler) RTCode {
@@ -908,7 +906,7 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 		value = valueLocal
 	}
 	fill.add(result, ".set(", key, ", ", value, ");")
-	return statements(throwUnlessArray("array", v), "const ", result, " = new Map();", countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
+	return statements(throwUnlessArray("array", v), "const ", result, " = new Map();", countLoop(index, lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
 }
 
 func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

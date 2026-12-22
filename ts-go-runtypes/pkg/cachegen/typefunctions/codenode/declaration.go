@@ -9,6 +9,8 @@ type Declaration struct {
 	second *Node
 	value  [1]*Node
 	facts  rareFacts
+	// params and call are the lists PassPathLocals may add to, nil for a line that takes nothing.
+	params, call *Node
 }
 
 // Const is `const name = value`.
@@ -30,6 +32,11 @@ func LetPair(name, second string, value *Node) *Declaration {
 
 func (declaration *Declaration) newReference(name string) Node {
 	return Node{kind: KindReference, text: name, rare: &declaration.facts, end: endOf(name)}
+}
+
+// MayGrow hands over the `(…)` lists of a hoisted function and of its one call, before either is printed.
+func (declaration *Declaration) MayGrow(params, call *Node) {
+	declaration.params, declaration.call = params, call
 }
 
 // Node prints the line, without its closing `;`.
@@ -80,7 +87,7 @@ func markVisitor(node *Node, mark bool) int {
 	}
 	node.reached = mark
 	switch node.kind {
-	case KindText, KindAccessor:
+	case KindText, KindAccessor, KindPath:
 		return 0
 	case KindGlue:
 		found := 0

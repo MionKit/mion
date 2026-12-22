@@ -42,7 +42,7 @@ func respell(accessor *codenode.Accessor) string {
 		return base + "[" + accessor.Item().Text() + "]"
 	case codenode.StepFromEnd:
 		return base + "[(" + base + ".length - " + strconv.Itoa(accessor.Position()) + ")]"
-	case codenode.StepUnwrap, codenode.StepBeforeUnwrap:
+	case codenode.StepUnwrap, codenode.StepReplaced:
 		return base
 	case codenode.StepView:
 		// A view's surrounding text is no fact: only its base is checked.
@@ -67,8 +67,55 @@ func checkAccessors(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	}
 }
 
+// checkPathLocals: a function has every local its error paths read and its calls pass on, or the throw itself fails at
+// run time.
+func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+	hoisted := map[*codenode.Node]bool{}
+	for _, node := range nodes {
+		declaration, value := node.Declaration(), node.Children()
+		if declaration != nil && len(value) == 1 && strings.HasPrefix(value[0].Kept(), "function(") {
+			hoisted[declaration.Reference()] = true
+		}
+	}
+	for _, node := range nodes {
+		// The factory's own children are its lines, checked one by one, and the inner function.
+		if node == root || node.Declaration() == nil && !slices.Contains(root.Children(), node) {
+			continue
+		}
+		has, needs := map[string]bool{}, map[string]*codenode.Node{}
+		var visit func(node *codenode.Node, isPassed bool)
+		visit = func(node *codenode.Node, isPassed bool) {
+			if at := node.PathOf(); at != nil {
+				for _, local := range at.AppendPathLocals(nil) {
+					needs[local.Text()] = node
+				}
+			}
+			if accessor := node.Accessor(); accessor != nil {
+				for _, local := range accessor.AppendLocals(nil) {
+					if isPassed {
+						needs[local.Text()] = node
+					} else {
+						has[local.Text()] = true
+					}
+				}
+			}
+			children := node.Children()
+			// An argument that is a local spells it whether the function has it or not.
+			isCall := len(children) > 0 && hoisted[children[0]]
+			for _, child := range children {
+				visit(child, isCall)
+			}
+		}
+		visit(node, false)
+		for name, reader := range needs {
+			if !has[name] {
+				fail(reader, fmt.Sprintf("a path or a call reads %s, which its function does not have", name))
+			}
+		}
+	}
+}
+
 // checkSpelledLocals: a node's own text never spells a local, so a walk over the leaves finds every read.
-// A piece with its parse paths resolved is one text leaf: the tree it was made from is checked in its place.
 func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	if len(record.locals) == 0 {
 		return
@@ -78,9 +125,6 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 		locals[local.Text()] = true
 	}
 	for _, node := range nodes {
-		if slices.Contains(record.resolved, node) {
-			continue
-		}
 		for _, name := range namesSpelledIn(codenode.OwnText(node)) {
 			if locals[name] {
 				fail(node, fmt.Sprintf("a text spells the local %s", name))
@@ -89,7 +133,7 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 	}
 }
 
-// namesSpelledIn is identifiersIn without object keys: in `{p1:v.p1}` the property `p1` is no read of a local `p1`.
+// namesSpelledIn lists the names text reads, without object keys: in `{p1:v.p1}` the property `p1` is no read of a local `p1`.
 func namesSpelledIn(text string) []string {
 	var names []string
 	tokens := scanner.NewScanner()
@@ -136,4 +180,31 @@ func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 	checkFactoryTree(walker.FnName, listed)
 	walker, text := build("i0")
 	expectTreeCheckPanicFor(t, walker.FnName, text, "a text spells the local i0")
+}
+
+func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
+	v, index := codenode.Argument("v"), codenode.Counter("i0", 0)
+	throw := throwInvalidAt("string", codenode.Element("el0", v.Index(index)))
+	lacks := codenode.Const("ctxFn0", codenode.Code("function(", codenode.Element("el0", nil), "){", throw, "}"))
+	has := codenode.Const("ctxFn0", codenode.Code("function(", index, "){", throw, "}"))
+	passes := codenode.Const("ctxFn1", codenode.Code("function(v){", codenode.Code(has.Reference(), "(", index, ")"), "}"))
+	loop := func(line *codenode.Declaration) *codenode.Node {
+		return codenode.Code("function broken(v){for (let ", index, " = 0;;) {", codenode.Code(line.Reference(), "(v)"), "}}")
+	}
+	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("parseClone").Emitter}
+	for _, row := range []struct {
+		name  string
+		lines []*codenode.Node
+		inner *codenode.Node
+	}{
+		{"a hoisted function's path", []*codenode.Node{lacks.Node()}, loop(lacks)},
+		{"the inner function's path", []*codenode.Node{lacks.Node()}, codenode.Code("function broken(", codenode.Element("el0", nil), "){", throw, "}")},
+		{"what a hoisted function passes on", []*codenode.Node{has.Node(), passes.Node()}, loop(passes)},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			recordLocal(walker, index)
+			factory := newFactory("broken", row.lines, row.inner, ClosureTypes{}).declaration()
+			expectTreeCheckPanicFor(t, walker.FnName, factory, "reads i0, which its function does not have")
+		})
+	}
 }

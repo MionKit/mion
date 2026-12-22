@@ -373,7 +373,8 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	}
 	ordered := orderIndexSignatures(nonSymbolSigs, ctx)
 	var arms []indexArm
-	key, symbolKey := ctx.key("k", v), ctx.key("s", v)
+	// A symbol comes from a list of the object's symbols, so it is no for-in key.
+	key, symbolKey := ctx.key("k", v), ctx.element("s", nil)
 	compileSigCode := func(sig *reflection.RunType, accessor *codenode.Accessor) (RTCode, bool) {
 		if slot, opaque := sharedValueSlot(ctx.ResolveRef(sig.Child), ctx); opaque {
 			if !emitter.shareOrRefuse(slot, "index signature values", sig, ctx) {
@@ -450,7 +451,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 	if rt.Child == nil {
 		return expr(v, ".slice()")
 	}
-	item := ctx.element("e", v)
+	item := ctx.element("e", nil)
 	elem, ok := emitter.elementCode(rt.Child, item, "array elements", ctx)
 	if !ok {
 		return RTCode{Type: CodeNS}
@@ -478,7 +479,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			continue
 		}
 		if isRestTupleMember(resolved) {
-			item := ctx.element("e", v)
+			item := ctx.element("e", nil)
 			elem, ok := emitter.elementCode(resolved.Child, item, "tuple elements", ctx)
 			if !ok {
 				return RTCode{Type: CodeNS}
@@ -610,15 +611,9 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		where = []string{"Map keys", "Map values"}
 	}
 	innerTypes := iterableInnerTypes(rt, ctx)
-	entry := ctx.element("e", v)
+	entry := ctx.element("e", nil)
 	typeArgs := iterableTypeArgs(innerTypes, ctx)
-	if typeArgs != "" {
-		entryType := typeArgs
-		if isMap {
-			entryType = "[" + typeArgs + "]"
-		}
-		ctx.walker.setLocalVarType(entry.Text(), entryType)
-	}
+	setIterableItemType(isMap, typeArgs, entry, ctx)
 	var entryParts []RTCode
 	anyTransform := false
 	for i, innerType := range innerTypes {
@@ -670,6 +665,14 @@ func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) string
 		refs = append(refs, TypeRef(resolved.ID))
 	}
 	return strings.Join(refs, ", ")
+}
+
+// setIterableItemType types item, what a `for…of` over a Map or Set reads, from the container's iterableTypeArgs.
+func setIterableItemType(isMap bool, typeArgs string, item *codenode.Accessor, ctx *EmitContext) {
+	if isMap && typeArgs != "" {
+		typeArgs = "[" + typeArgs + "]"
+	}
+	ctx.walker.setLocalVarType(item.Text(), typeArgs)
 }
 
 // isNoopForRemoveUnknownKeys must mirror the EmitVisitor arms, or the noop fastpath shares a mutable position.

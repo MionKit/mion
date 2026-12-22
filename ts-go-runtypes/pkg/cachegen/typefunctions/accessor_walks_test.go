@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -88,7 +89,9 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"function(v: W_dates,el0: W_date,i0?: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(v,el0,i0);"}},
 		{familyKey: "restoreFromJsonClone", id: "optRest", typed: true, wants: []string{
 			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(v,el1);}",
-			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}"}, never: "if (v.length"},
+			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}",
+			// It counts from 1, so its parameter stays any.
+			",i0?: any)"}, never: "if (v.length"},
 		{familyKey: "restoreFromJsonClone", id: "numRec", typed: true, wants: []string{
 			"const el0 = v[k0 as '${number}']!;r0[k0 as '${number}'] = ctxFn0(v,el0,k0); continue;",
 			"(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
@@ -103,6 +106,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		{familyKey: "parseClone", id: "mergedPair", wants: []string{
 			"const sw0 = v.u;", "throw utl.invalid('union','$.u[0]',utl.kindOf(sw0[0]));sub0 = sw0[0];src0.u = sw0[1];",
 			"let el1 = el0.u;if (typeof el1 !== 'string') throw utl.invalid('string','$.u[1]',utl.kindOf(el1));"}},
+		{familyKey: "parseMutate", id: "mergedPair", wants: []string{"'$.u[1]'"}},
 		{familyKey: "parseClone", id: "keyed", wants: []string{"throw utl.invalid('string','$.'+pk0,'string');"}},
 		{familyKey: "parseClone", id: "node", wants: []string{"try{el2 = w_node(el2);}catch(de0){throw utl.atPath(de0,'$.next['+i0+']');}"}},
 		{familyKey: "parseClone", id: "hasEither", typed: true, wants: []string{
@@ -143,6 +147,54 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			}
 			if row.never != "" && strings.Contains(text, row.never) {
 				t.Errorf("%q must not be in:\n%s", row.never, text)
+			}
+		})
+	}
+}
+
+// A hoisted function's loop variable is typed by what it is, whatever its name.
+func TestCtxFnParams_TypedByWhatTheLocalIs(t *testing.T) {
+	position0, position1 := 0, 1
+	keyedBy := func(id, indexID string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef(indexID)}}
+	}
+	withContains := func(rt *reflection.RunType, child string) *reflection.RunType {
+		rt.Kind = reflection.KindClass
+		rt.Contains = []*reflection.ContainsCheck{{Child: makeRef(child), Min: 1, Max: -1}}
+		return rt
+	}
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString}, {ID: "sym", Kind: reflection.KindSymbol}, {ID: "num", Kind: reflection.KindNumber},
+		{ID: "numByStr", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("num")},
+		keyedBy("rec", "numByStr"),
+		{ID: "recBySym", Kind: reflection.KindIndexSignature, Index: makeRef("sym"), Child: makeRef("rec")},
+		{ID: "recByStr", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("rec")},
+		{ID: "bySymbol", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("recByStr"), makeRef("recBySym")}},
+		keyedBy("byString", "recByStr"),
+		{ID: "recs", Kind: reflection.KindArray, Child: makeRef("rec")},
+		{ID: "si", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &position0, Child: makeRef("rec")},
+		withContains(&reflection.RunType{ID: "set", SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{makeRef("si")}}, "rec"),
+		{ID: "mk", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Name: "key", Position: &position0, Child: makeRef("str")},
+		{ID: "mv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &position1, Child: makeRef("rec")},
+		{ID: "t0", Kind: reflection.KindTupleMember, Position: &position0, Child: makeRef("str")},
+		{ID: "t1", Kind: reflection.KindTupleMember, Position: &position1, Child: makeRef("rec")},
+		{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("t0"), makeRef("t1")}},
+		withContains(&reflection.RunType{ID: "map", SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{makeRef("mk"), makeRef("mv")}}, "pair"),
+	}
+	for _, row := range []struct{ name, familyKey, id, want string }{
+		{"a counter", "validate", "recs", "(v: T_recs,i0: number)"},
+		{"a for-in key", "validate", "byString", "(v: T_byString,k0: string)"},
+		{"a symbol, no for-in key", "removeUnknownKeys", "bySymbol", ",s0)"},
+		{"a Set's item", "validate", "set", ",ci0: T_rec)"},
+		{"a Map's entry", "validate", "map", ",ci0: [T_str, T_rec])"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			spec := FamilyByKey(row.familyKey)
+			walker := lifetimeWalker(protocol.Dump{RunTypes: nodes}, row.familyKey, row.id)
+			walker.FamilyTag, walker.Typed = spec.Settings.Tag, true
+			walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+			if text := TsText(compileText(walker).lineList()); !strings.Contains(text, row.want) {
+				t.Errorf("missing %s in:\n%s", row.want, text)
 			}
 		})
 	}

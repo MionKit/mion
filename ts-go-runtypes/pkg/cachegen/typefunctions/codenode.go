@@ -1,6 +1,8 @@
 package typefunctions
 
 import (
+	"strconv"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
@@ -117,8 +119,8 @@ func ifCode(guard *codenode.Node, before string, body RTCode, after string) RTCo
 }
 
 // countLoop is `for (let i = start; i < end; i++) {body}`.
-func countLoop(index *codenode.Accessor, start string, end *codenode.Node, body RTCode) RTCode {
-	return statements("for (let ", index, " = "+start+"; ", index, " < ", end, "; ", index, "++) {", body.Node, "}")
+func countLoop(index *codenode.Accessor, end *codenode.Node, body RTCode) RTCode {
+	return statements("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", end, "; ", index, "++) {", body.Node, "}")
 }
 
 // allOf joins the conditions there are, nil for none.

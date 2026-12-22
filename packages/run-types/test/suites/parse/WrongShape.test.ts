@@ -6,6 +6,7 @@ import {
   isParseValidationError,
   PARSE_VALIDATION_ERROR_PREFIX,
 } from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
 import {shapeSample, validShapeJson, wrongShapeCases, type Shape, type WrongShapeCase} from './wrongShapeCases.ts';
 
 function caught(fn: () => unknown): unknown {
@@ -93,5 +94,27 @@ describe('wrong-shape JSON: a short parse error with expected, path and got', ()
     expect((atArray as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: expected number at $.leaves[1].n, got string`);
     const atMap = caught(() => parse('{"leaves":[],"byName":[["a",{"n":null}]]}'));
     expect((atMap as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: expected number at $.byName[0][1].n, got null`);
+  });
+
+  it('a value the parser just built keeps its wire path (static and reflection)', () => {
+    interface Built {
+      few: TF.FormattedArray<Date[], {maxItems: 1}>;
+      late: TF.Date<{min: '2020-01-01T00:00:00Z'}>;
+      extra: TF.FormattedObject<Record<string, unknown>, {patternProperties: {'^o_': Record<string, number>}}>;
+    }
+    const at = '2026-01-01T00:00:00.000Z';
+    const sample: Built = {few: [new Date(at)], late: new Date(at), extra: {o_1: {a: 1}}};
+    const parseStatic = createJsonParseFn<Built>();
+    const parseReflect = createJsonParseFn(sample);
+    for (const parse of [parseStatic, parseReflect]) {
+      expect(parse(`{"few":["${at}"],"late":"${at}","extra":{"o_1":{"a":1}}}`)).toEqual(sample);
+      for (const [json, message] of [
+        [`{"few":["${at}","${at}"],"late":"${at}","extra":{}}`, 'expected formattedArray at $.few, got array'],
+        ['{"few":[],"late":"2019-01-01T00:00:00.000Z","extra":{}}', 'expected nativeDate at $.late, got object'],
+        [`{"few":[],"late":"${at}","extra":{"o_1":5}}`, 'expected object at $.extra.o_1, got number'],
+      ]) {
+        expect((caught(() => parse(json!)) as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: ${message}`);
+      }
+    }
   });
 });

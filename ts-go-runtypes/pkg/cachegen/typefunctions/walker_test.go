@@ -178,7 +178,7 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 
 func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	w := newTestWalker()
-	counter := codenode.Counter(w.nextLocalVar("i"))
+	counter := codenode.Counter(w.nextLocalVar("i"), 0)
 	w.accessor = codenode.Argument("v").Index(counter).Member("name", true)
 	out := w.wrapAsCtxFn(textBlock("for (const k0 in v[i0]) { if (!v[i0][k0]) return false; } return true;"))
 	if out.Type != CodeE {

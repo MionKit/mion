@@ -62,7 +62,7 @@ func typedUniqueArray(ctx *EmitContext, v *codenode.Accessor, item *reflection.R
 	if item == nil {
 		return nil
 	}
-	param := ctx.element("uk", v)
+	param := ctx.element("uk", nil)
 	key, ok := newUniqueKeyGen(ctx).key(item, param)
 	if !ok {
 		return nil
@@ -79,7 +79,7 @@ func typedUniqueSet(ctx *EmitContext, v *codenode.Accessor, member *reflection.R
 	if member == nil {
 		return nil
 	}
-	param := ctx.element("uk", v)
+	param := ctx.element("uk", nil)
 	key, ok := newUniqueKeyGen(ctx).key(member, param)
 	if !ok {
 		return nil
@@ -95,7 +95,7 @@ func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *
 	if keyType == nil || valueType == nil {
 		return nil
 	}
-	keyParam, valueParam := ctx.element("uk", v), ctx.element("uv", v)
+	keyParam, valueParam := ctx.element("uk", nil), ctx.element("uv", nil)
 	gen := newUniqueKeyGen(ctx)
 	keyKey, keyOk := gen.key(keyType, keyParam)
 	if keyOk && keyKey.atomic {
@@ -210,7 +210,7 @@ func (gen *uniqueKeyGen) keyAtomicUnion(rt *reflection.RunType, value *codenode.
 }
 
 func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
-	param := gen.ctx.element("uk", value)
+	param := gen.ctx.element("uk", nil)
 	gen.visiting[rt.ID] = true
 	itemKey, ok := gen.key(rt.Child, param)
 	delete(gen.visiting, rt.ID)
@@ -293,7 +293,7 @@ func (gen *uniqueKeyGen) keyClass(rt *reflection.RunType, value *codenode.Access
 
 func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
 	member := gen.ctx.ResolveRef(setItemType(rt, gen.ctx))
-	param := gen.ctx.element("uk", value)
+	param := gen.ctx.element("uk", nil)
 	gen.visiting[rt.ID] = true
 	memberKey, ok := gen.key(member, param)
 	delete(gen.visiting, rt.ID)
@@ -309,7 +309,7 @@ func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value *codenode.Accessor
 func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
 	keyType, valueType := mapKeyValueTypes(rt, gen.ctx)
 	keyType, valueType = gen.ctx.ResolveRef(keyType), gen.ctx.ResolveRef(valueType)
-	keyParam, valueParam := gen.ctx.element("uk", value), gen.ctx.element("uv", value)
+	keyParam, valueParam := gen.ctx.element("uk", nil), gen.ctx.element("uv", nil)
 	gen.visiting[rt.ID] = true
 	keyKey, keyOk := gen.key(keyType, keyParam)
 	valueKey, valueOk := gen.key(valueType, valueParam)

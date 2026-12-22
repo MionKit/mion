@@ -370,7 +370,7 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	ctxWalker.FamilyTag = "val"
 	ctxWalker.Typed = true
 	ctxWalker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	ctxWalker.createFnInContext(textBlock("return true;"), []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0")}, []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0")})
+	ctxWalker.createFnInContext(textBlock("return true;"), []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0", 0)}, []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0", 0)})
 	ctxCode := declaredLines(ctxWalker)
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
 		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)

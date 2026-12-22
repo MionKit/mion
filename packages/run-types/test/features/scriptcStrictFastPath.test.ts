@@ -404,6 +404,30 @@ describe('scriptc strict typed fast path', () => {
     }
   });
 
+  it('a wrong member of a tagged object beside a string is named by its wire path on static <T>() and reflection (val) forms', () => {
+    interface Drawing {
+      figure: string | {kind: 'circle'; r: number; at: Date} | {kind: 'square'; side: number; at: Date};
+    }
+    const at = '2026-01-01T00:00:00.000Z';
+    const sample: Drawing = {figure: {kind: 'circle', r: 1, at: new Date(at)}};
+    const parseStatic = createJsonParseFn<Drawing>();
+    const parseReflect = createJsonParseFn(sample);
+    // A Date that is a string, but no date: native reports any other mismatch before the generated code runs.
+    const wrongWires = ['{"figure":{"kind":"circle","r":1,"at":"never"}}', '{"figure":{"kind":"square","side":1,"at":"never"}}'];
+    for (const run of [parseStatic, parseReflect]) {
+      expect(run(`{"figure":{"kind":"circle","r":1,"at":"${at}"}}`)).toStrictEqual(sample);
+      for (const wrong of wrongWires) {
+        let err: unknown = undefined;
+        try {
+          run(wrong);
+        } catch (e) {
+          err = e;
+        }
+        expect((err as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: expected date at $.figure.at, got string`);
+      }
+    }
+  });
+
   // A compact union of objects sends one merged wire, so its walk stays untyped: only a scalar union here.
   it('compact encode, decode and parse round-trip typed on static <T>() and reflection (val) forms', () => {
     interface Item {

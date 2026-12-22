@@ -629,7 +629,7 @@ func arrayPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	if isExtraProof(resolvedChild, ctx) {
 		return RTCode{Type: CodeS}
 	}
-	item := ctx.element("e", v)
+	item := ctx.element("e", nil)
 	elemAnn := ""
 	if resolvedChild != nil && resolvedChild.ID != "" && ctx.walker != nil {
 		elemType := TypeRef(resolvedChild.ID)
@@ -703,7 +703,7 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 			continue
 		}
 		if slot.Role == slotRest {
-			item := ctx.element("e", v)
+			item := ctx.element("e", nil)
 			elem, ok := safeChildCode(member.Child, item, ctx)
 			if !ok {
 				return RTCode{Type: CodeNS}
@@ -763,7 +763,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 			slice = castSlice(slice, sliceType, ctx)
 		}
 	}
-	item := ctx.element("e", v)
+	item := ctx.element("e", nil)
 	elem, ok := safeChildCode(member.Child, item, ctx)
 	if !ok {
 		return RTCode{Type: CodeNS}, false
@@ -1168,7 +1168,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codeno
 func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
-	entry := ctx.element("e", v)
+	entry := ctx.element("e", nil)
 	result := ctx.element("a", v)
 	arrAnn := cloneTypeAnn(rt, ctx, ": ")
 	allCompat := true

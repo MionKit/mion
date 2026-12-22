@@ -39,7 +39,7 @@ func identityRead(accessor *codenode.Accessor) wireRead {
 
 // spellsLocal reports that the read's code uses local, so the caller must bind it.
 func (read wireRead) spellsLocal(local *codenode.Accessor) bool {
-	return strings.Contains(read.prologue.Src()+read.value.Src(), local.Text())
+	return codenode.ReadsLocal(read.prologue, local) || codenode.ReadsLocal(read.value.Node, local)
 }
 
 func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
@@ -67,7 +67,7 @@ func bindWireLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitC
 }
 
 // setWireLocalType types local, a possible hoisted context fn param, as ref's wire type put in position's `%s`.
-// A ref with no wire name leaves the param to ctxFnLocalParamType.
+// A ref with no wire name leaves the param to its kind.
 func setWireLocalType(ref *reflection.RunType, local *codenode.Accessor, position string, ctx *EmitContext) {
 	if typeRef := wireTypeRefOf(ref, ctx); typeRef != "" {
 		ctx.walker.setLocalVarType(local.Text(), strings.Replace(position, "%s", typeRef, 1))
@@ -147,7 +147,7 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 		return value
 	}
 	cast := " as " + TypeRef(resolved.ID)
-	if plainPath.MatchString(value.Src()) {
+	if accessor := value.Node.Accessor(); accessor != nil && plainPath.MatchString(accessor.Text()) {
 		return withEnd(value, ctx.walker.tsAnn(cast))
 	}
 	if ctx.walker.Typed {
@@ -359,7 +359,7 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
 	}
-	item := ctx.element("el", v)
+	item := ctx.element("el", nil)
 	itemCast := bindWireLocal(rt.Child, item, ctx)
 	value, ok := safeChildCode(rt.Child, item, ctx)
 	if !ok {
@@ -370,6 +370,7 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 	}
 	result := ctx.element("a", v)
 	index := ctx.counter("i")
+	item.Bind(v.Index(index))
 	read := wireRead{value: value}
 	var fill codeBuilder
 	if read.spellsLocal(item) {
@@ -377,7 +378,7 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 	}
 	fill.writeRead(read, codenode.Code(result.Index(index), " = "), rt.Child, ";", ctx)
 	return RTCode{Node: codenode.Code("if (", isArray(v), ") {const ", result, typedArrayTargetAnn(rt, ctx)+" = new Array(", v, ".length);",
-		countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node, "return ", result, ";}", throwInvalidAt("array", v)), Type: CodeRB}
+		countLoop(index, lengthOf(v), fill.done(CodeS)).Node, "return ", result, ";}", throwInvalidAt("array", v)), Type: CodeRB}
 }
 
 func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -385,7 +386,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 	innerTypes := iterableInnerTypes(rt, ctx)
 	index := ctx.counter("e")
 	if isMap {
-		entry := ctx.element("me", v)
+		entry := ctx.element("me", v.Index(index))
 		setWireLocalType(rt, entry, "%s[number]", ctx)
 		key, value := identityExpr(entry.At(0)), identityExpr(entry.At(1))
 		if len(innerTypes) > 0 && innerTypes[0] != nil {
@@ -409,7 +410,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 		fill.writeRead(wireRead{value: value}, "", innerTypeAt(innerTypes, 1), ");", ctx)
 		return typedIterableRestore(rt, ctx, v, index, result, "Map", fill.done(CodeS))
 	}
-	item := ctx.element("el", v)
+	item := ctx.element("el", v.Index(index))
 	itemCast := ""
 	read := identityRead(item)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
@@ -436,7 +437,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 // typedIterableRestore fills a new Map or Set, held by result, from every item of v.
 func typedIterableRestore(rt *reflection.RunType, ctx *EmitContext, v, index, result *codenode.Accessor, class string, fill RTCode) RTCode {
 	return RTCode{Node: codenode.Code("if (", isArray(v), ") {const ", result, typedTargetAnn(rt, ctx)+" = new "+class+"();",
-		countLoop(index, "0", lengthOf(v), fill).Node, "return ", result, ";}", throwInvalidAt("array", v)), Type: CodeRB}
+		countLoop(index, lengthOf(v), fill).Node, "return ", result, ";}", throwInvalidAt("array", v)), Type: CodeRB}
 }
 
 // emitTypedWireParse emits non-mutating W_<id> -> T_<id> parseClone bodies so v stays statically typed.
@@ -496,10 +497,11 @@ func emitTypedWireParseExpr(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	if !ok {
 		return wireRead{}, false
 	}
-	return applyTypedWireParsePostConstraints(rt, ctx, read)
+	return applyTypedWireParsePostConstraints(rt, ctx, v, read)
 }
 
-func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, read wireRead) (wireRead, bool) {
+// applyTypedWireParsePostConstraints checks what read built from v.
+func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, read wireRead) (wireRead, bool) {
 	needsPost := rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0
 	if !needsPost {
 		return read, true
@@ -508,7 +510,7 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	post.node(read.prologue)
 	target := read.value.Node.Accessor()
 	if target == nil || !isSimpleIdentifier(target.Text()) {
-		target = ctx.element("res", target)
+		target = ctx.element("res", v)
 		post.add("const ", target, " = ", read.value.Node, ";")
 		read.value = identityExpr(target)
 	}
@@ -769,8 +771,12 @@ func emitTypedWireTupleOptional(tuple wireTupleModel, slot wireTupleSlot, ctx *E
 
 // emitTypedWireTupleRest: the fixed wire nests rest items in its last slot; the plain wire inlines them.
 func emitTypedWireTupleRest(tuple wireTupleModel, member *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, child typedChildReader) (*codenode.Node, *codenode.Accessor, bool, bool) {
-	index := ctx.counter("i")
-	item := ctx.element("el", v)
+	list, start, end := v, positionOf(member), tuple.RestEnd(v)
+	if tuple.Fixed {
+		list, start = tuple.Read(member, v), 0
+	}
+	index := ctx.counterFrom("i", start)
+	item := ctx.element("el", list.Index(index))
 	itemCast := bindWireLocal(member.Child, item, ctx)
 	read, ok := child(ctx, member.Child, item)
 	if !ok {
@@ -782,18 +788,17 @@ func emitTypedWireTupleRest(tuple wireTupleModel, member *reflection.RunType, ct
 		arrAnn = ctx.walker.tsAnn(": " + TypeRef(resolved.ID) + "[]")
 	}
 	var body, fill codeBuilder
-	src, start, end := v, positionStr(member), tuple.RestEnd(v)
 	if tuple.Fixed {
-		src = ctx.element("rest", tuple.Read(member, v))
-		body.add("const ", src, " = ", tuple.Read(member, v), ";")
-		body.throwTupleWireError(codenode.Wrap("!", isArray(src), ""), ctx)
-		start, end = "0", lengthOf(src)
+		rest := ctx.element("rest", list)
+		body.add("const ", rest, " = ", list, ";")
+		body.throwTupleWireError(codenode.Wrap("!", isArray(rest), ""), ctx)
+		list, end = rest, lengthOf(rest)
 	}
 	if read.spellsLocal(item) {
-		fill.add("const ", item, " = ", src.Index(index), itemCast+";")
+		fill.add("const ", item, " = ", list.Index(index), itemCast+";")
 	}
 	fill.writeRead(read, codenode.Code(result, ".push("), member.Child, ");", ctx)
-	body.add("const ", result, arrAnn+" = [];", countLoop(index, start, end, fill.done(CodeS)).Node)
+	body.add("const ", result, arrAnn+" = [];", countLoop(index, end, fill.done(CodeS)).Node)
 	return body.nodes.Done(), result, read.prologue != nil || !isIdentityOf(ctx, read.value, item), true
 }
 
@@ -1047,7 +1052,7 @@ func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		fill.writeRead(read, codenode.Code(result.Index(index), " = "), rt.Child, ";", ctx)
 	}
 	return checkedRead(codenode.Code(throwUnlessArray("array", v), "const ", result, typedArrayTargetAnn(rt, ctx)+" = new Array(", v, ".length);",
-		countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
+		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 
 func emitTypedWireSetParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
@@ -1071,7 +1076,7 @@ func emitTypedWireSetParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	fill.writeRead(read, codenode.Code(result, ".add("), innerTypeAt(innerTypes, 0), ");", ctx)
 	return checkedRead(codenode.Code(throwUnlessArray("array", v), "const ", result, typedTargetAnn(rt, ctx)+" = new Set();",
-		countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
+		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 
 func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
@@ -1111,7 +1116,7 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	fill.add(value.prologue, result, ".set(", brandValue(innerTypeAt(innerTypes, 0), key.value, ctx).Node, ",",
 		brandValue(innerTypeAt(innerTypes, 1), value.value, ctx).Node, ");")
 	return checkedRead(codenode.Code(throwUnlessArray("array", v), "const ", result, typedTargetAnn(rt, ctx)+" = new Map();",
-		countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
+		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 
 // asTypeOfCode casts a whole value expr to rt's T_<id> in TS only, with no parens: JS keeps expr byte for byte.
@@ -1144,7 +1149,7 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 	}
 	var guarded, catchAll, synthetic []arm
 	for _, sig := range signatures {
-		local := ctx.element("el", v)
+		local := ctx.element("el", v.Index(key))
 		bindWireLocal(sig.Child, local, ctx)
 		var read wireRead
 		var ok bool

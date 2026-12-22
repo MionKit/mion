@@ -436,6 +436,17 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectUnionAt(() => createRestoreFromJsonFn({v: 1n} as SubWrapNamedV)({v: 5}), '$.v', 'number');
   });
 
+  // Compact writes an object as an array, so the path of a bad value is its slot, never a key the wire does not have.
+  it('a compact union member error points at the wire slot (static)', () => {
+    const encode = createJsonEncoderFn<Trips>(undefined, {strategy: 'compact'});
+    expectBadSlotNamed(encode, createParseFn<Trips>(undefined, {strategy: 'compact'}));
+  });
+
+  it('a compact union member error points at the wire slot (reflection)', () => {
+    const sample = {trips: []} as Trips;
+    expectBadSlotNamed(createJsonEncoderFn(sample, {strategy: 'compact'}), createParseFn(sample, {strategy: 'compact'}));
+  });
+
   it('nested unions decode inner and outer pairs cleanly (static)', () => {
     const enc = createJsonEncoderFn<NestedUnion>();
     const parse = createParseFn<NestedUnion>();
@@ -907,3 +918,23 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 });
+
+type Trips = {trips: ({kind: 'flight'; seats: number; at: Date} | {kind: 'hotel'; nights: number; from: Date})[]};
+
+function expectBadSlotNamed(encode: (value: Trips) => string | undefined, parse: (wire: unknown) => Trips) {
+  const at = new Date('2026-01-01T00:00:00.000Z');
+  const good: Trips = {
+    trips: [
+      {kind: 'hotel', nights: 2, from: at},
+      {kind: 'flight', seats: 1, at},
+    ],
+  };
+  const text = encode(good)!;
+  expect(parse(JSON.parse(text))).toEqual(good);
+  const wire = JSON.parse(text) as unknown[][][];
+  const flight = wire[0][1];
+  const slot = flight.indexOf(at.toISOString());
+  expect(slot).toBeGreaterThan(0);
+  flight[slot] = 'no date';
+  expect(() => parse(wire)).toThrow(`expected date at $[0][1][${slot}], got string`);
+}

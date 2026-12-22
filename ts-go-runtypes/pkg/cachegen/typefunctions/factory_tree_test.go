@@ -107,12 +107,12 @@ func lifetimeWalker(dump protocol.Dump, familyKey, id string) *Walker {
 	return walker
 }
 
-// A factory reaches the very nodes the walk built; only a piece the parse path pass rewrote is a text leaf.
+// A factory reaches the very nodes the walk built.
 func TestFactory_ReachesEveryPart(t *testing.T) {
 	for _, row := range []struct {
 		familyKey, id  string
 		rejectCircular bool
-		// typedInput writes throw paths.
+		// typedInput writes throw paths, some in hoisted functions.
 		typedInput bool
 	}{
 		{familyKey: "validate", id: "root"},
@@ -126,15 +126,6 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 				walker.RejectCircular = true
 				walker.CircularSkeleton = buildCircularSkeleton(walker.RootType, walker.RefTable, false, false)
 			}
-			var built []*codenode.Declaration
-			var rewritten []*codenode.Node
-			pathHook := parsePathHook
-			parsePathHook = func(hooked *Walker, piece, resolved *codenode.Node) {
-				built = hooked.declarations.ordered
-				rewritten = append(rewritten, piece)
-				pathHook(hooked, piece, resolved)
-			}
-			defer func() { parsePathHook = pathHook }()
 			compiled := walker.Compile()
 			root := newFactory(walker.FnName, compiled.declarations, compiled.inner, walker.ClosureTypes()).declaration()
 			root.Src()
@@ -144,21 +135,16 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 					t.Errorf("the factory does not reach %q", preview(part.Src()))
 				}
 			}
-			originals, leaves := 0, 0
+			if len(compiled.declarations) == 0 {
+				t.Error("no hoisted line")
+			}
 			for _, line := range compiled.declarations {
-				if line.Declaration() != nil {
-					originals++
-				} else if leaves++; len(line.Children()) > 0 {
-					t.Errorf("a rewritten line is a tree: %q", preview(line.Src()))
+				if line.Declaration() == nil {
+					t.Errorf("a line is no declaration: %q", preview(line.Src()))
 				}
 			}
-			for _, declaration := range built {
-				if node := declaration.Node(); slices.Contains(rewritten, node) && slices.Contains(nodes, node) {
-					t.Errorf("the factory reaches a line the path pass replaced: %q", preview(node.Kept()))
-				}
-			}
-			if originals == 0 || (leaves > 0) != row.typedInput {
-				t.Errorf("%d lines are the nodes built, %d are text; want some built, text only for a throw path", originals, leaves)
+			if paths := slices.ContainsFunc(nodes, func(node *codenode.Node) bool { return node.PathOf() != nil }); paths != row.typedInput {
+				t.Errorf("the factory's tree holds a path: %v, want %v", paths, row.typedInput)
 			}
 			if row.rejectCircular && !slices.Contains(referencesIn(compiled.inner), circularSkeletonConst) {
 				t.Errorf("the circular guard is not in the inner fn's tree: %v", referencesIn(compiled.inner))
@@ -209,13 +195,9 @@ func TestCompile_DependencyCallReferencesItsLookup(t *testing.T) {
 			}
 			walker.RefTable = refTable
 			walker.VariantOptions = map[string]bool{constants.TypedInputOption: row.typedInput}
-			// A piece the path pass turned into text shows its references only as the tree it was.
-			pathHook := parsePathHook
-			defer func() { parsePathHook = pathHook }()
-			parsePathHook = func(_ *Walker, piece, _ *codenode.Node) { references = append(references, referencesIn(piece)...) }
 			compiled := walker.Compile()
 			root := newFactory(fnName, compiled.declarations, compiled.inner, ClosureTypes{}).declaration()
-			return JsText(root.Src()), append(references, referencesIn(root)...)
+			return JsText(root.Src()), referencesIn(root)
 		}
 		text, references := compile("root", "parent")
 		if !strings.Contains(text, row.want) || !slices.Contains(references, "node") {

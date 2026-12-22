@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"cmp"
 	"fmt"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
@@ -101,8 +102,6 @@ type Walker struct {
 	Profile target.Profile
 	// mergedViews: merged wire record locals; the record marks a member's required prop optional, so reads add `!`.
 	mergedViews map[*codenode.Accessor]bool
-	// parseOrigins: objects built empty from positional slots, to the array they came from (resolveParsePaths).
-	parseOrigins map[string]string
 	// CrossFamilyDeps are lookups of another family's entries (a serializer asks a validator which union member a value is).
 	// Same-family lookups go to RTDependencies only.
 	CrossFamilyDeps []string
@@ -422,11 +421,11 @@ func (w *Walker) Compile() compiledFn {
 		isNoop = false
 	}
 	reached := codenode.Reached(w.declarations.ordered, body)
+	codenode.PassPathLocals(reached, addedParamAnn)
 	lines := make([]*codenode.Node, len(reached))
 	for i, declaration := range reached {
 		lines[i] = declaration.Node()
 	}
-	body, lines = w.resolveParsePaths(body, lines)
 	inner := codenode.Wrap("function "+w.FnName+"("+w.argsList(true)+")"+w.innerResultAnn()+"{", body, "}")
 	return compiledFn{inner: inner, declarations: lines, isNoop: isNoop}
 }
@@ -438,9 +437,6 @@ func (w *Walker) dropNodes() {
 	w.arguments = nil
 	w.accessor = nil
 }
-
-// parsePathHook lets the tree check see each printed piece resolveParsePaths turns into text; nil in production.
-var parsePathHook func(walker *Walker, piece, resolved *codenode.Node)
 
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
@@ -456,36 +452,6 @@ var localHook func(walker *Walker, local *codenode.Accessor)
 
 // identityReadHook lets the tree check test each identity read against the print; nil in production.
 var identityReadHook func(walker *Walker, code *codenode.Node, accessor *codenode.Accessor)
-
-// resolveParsePaths takes the body and its context fns together, as they share local names.
-// It works on text, so a piece it rewrites is a text leaf from here on.
-func (w *Walker) resolveParsePaths(body *codenode.Node, declarations []*codenode.Node) (*codenode.Node, []*codenode.Node) {
-	if !w.options.prefixesDepPath {
-		return body, declarations
-	}
-	pieces := append([]*codenode.Node{body}, declarations...)
-	sources := make([]string, len(pieces))
-	hasPath := false
-	for i, piece := range pieces {
-		sources[i] = piece.Src()
-		hasPath = hasPath || strings.Contains(sources[i], pathOpen)
-	}
-	if !hasPath {
-		return body, declarations
-	}
-	texts, rewritten := resolvePathPieces(sources, w.Emitter.Args()[0].Name, w.parseOrigins)
-	for i, text := range texts {
-		if !rewritten[i] {
-			continue
-		}
-		resolved := textNode(text)
-		if parsePathHook != nil {
-			parsePathHook(w, pieces[i], resolved)
-		}
-		pieces[i] = resolved
-	}
-	return pieces[0], pieces[1:]
-}
 
 // circularSkeletonConst names the closure-hoisted skeleton the guard walks.
 const circularSkeletonConst = "cyP"
@@ -1039,18 +1005,21 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 		sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
 		retAnn = sig.ctxFnAnn
 	}
-	var fn codenode.Builder
-	fn.Text("function(")
+	var paramList codenode.Builder
+	paramList.Text("(")
 	for i, param := range params {
 		if i > 0 {
-			fn.Text(",")
+			paramList.Text(",")
 		}
-		fn.Add(param)
+		paramList.Add(param)
 		if typesParams {
-			fn.Text(w.ctxFnParamAnn(param.Text(), refs))
+			paramList.Node(textNode(w.ctxFnParamAnn(param, refs)))
 		}
 	}
-	fn.Text(")", w.tsAnn(retAnn), "{")
+	paramList.Text(")")
+	paramsNode := paramList.Done()
+	var fn codenode.Builder
+	fn.Add("function", paramsNode, w.tsAnn(retAnn)+"{")
 	if body.Type != CodeRB {
 		fn.Text("return ")
 	}
@@ -1067,11 +1036,39 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 		call.Add(arg)
 	}
 	call.Text(")")
-	return call.Done()
+	callNode := call.Done()
+	if w.options.prefixesDepPath {
+		declared.MayGrow(paramsNode, callNode)
+	}
+	return callNode
 }
 
-// ctxFnParamAnn is the emitter argument's type, else the one recorded for the local, else the one its name implies.
-func (w *Walker) ctxFnParamAnn(param string, refs typeRefs) string {
+// addedParamAnn types a loop variable a hoisted function takes only for its paths. A loop past 0 gives `any`.
+func addedParamAnn(local *codenode.Accessor) string {
+	paramType := localKindType(local)
+	if local.Step() == codenode.StepCounter && local.Start() != 0 {
+		paramType = ""
+	}
+	return tsAnnIf(true, "?: "+cmp.Or(paramType, "any"))
+}
+
+// localKindType is the type a loop variable has by what it is, "" for any other local.
+func localKindType(local *codenode.Accessor) string {
+	switch local.Step() {
+	case codenode.StepCounter:
+		return "number"
+	case codenode.StepKey:
+		return "string"
+	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepPosition, codenode.StepIndex,
+		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepView:
+		return ""
+	}
+	panic("unreachable")
+}
+
+// ctxFnParamAnn is the emitter argument's type, else the one recorded for the local, else its kind's.
+func (w *Walker) ctxFnParamAnn(local *codenode.Accessor, refs typeRefs) string {
+	param := local.Text()
 	paramType := ""
 	for i, arg := range w.Emitter.Args() {
 		if arg.Name == param {
@@ -1083,28 +1080,12 @@ func (w *Walker) ctxFnParamAnn(param string, refs typeRefs) string {
 		paramType = w.localVarTypes[param]
 	}
 	if paramType == "" {
-		paramType = ctxFnLocalParamType(param)
+		paramType = localKindType(local)
 	}
 	if paramType == "" {
 		return ""
 	}
 	return w.tsAnn(paramAnnotation(paramType))
-}
-
-// ctxFnLocalParamType types a walker-allocated local captured by a typedInput ctxFn.
-func ctxFnLocalParamType(name string) string {
-	split := len(name)
-	for split > 0 && name[split-1] >= '0' && name[split-1] <= '9' {
-		split--
-	}
-	switch name[:split] {
-	case "i", "ci":
-		return "number"
-	case "k", "pk":
-		return "string"
-	default:
-		return ""
-	}
 }
 
 // wrapAsCtxFn is tier 3 of the dispatch ladder.

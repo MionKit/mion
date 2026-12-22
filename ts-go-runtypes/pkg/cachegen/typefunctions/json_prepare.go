@@ -141,7 +141,7 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		if rt.Child == nil {
 			return RTCode{Type: CodeS}
 		}
-		return emitElementLoop(rt.Child, ctx, v, "0", lengthOf(v))
+		return emitElementLoop(rt.Child, ctx, v, 0, lengthOf(v))
 
 	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindInfer, reflection.KindRef:
@@ -436,9 +436,9 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *
 	placeholder := ctx.InRootTuple() && slot.BatchNull
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoopSkipping(rt.Child, ctx, v, positionStr(rt), tuple.RestEnd(v), placeholder)
+			return emitElementLoopSkipping(rt.Child, ctx, v, positionOf(rt), tuple.RestEnd(v), placeholder)
 		}
-		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", lengthOf(accessor), placeholder)
+		return emitElementLoopSkipping(rt.Child, ctx, accessor, 0, lengthOf(accessor), placeholder)
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
@@ -576,7 +576,7 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
 
-	entry := ctx.element("e", v)
+	entry := ctx.element("e", nil)
 	var childCodes []RTCode
 	for i, innerType := range innerTypes {
 		if innerType == nil {

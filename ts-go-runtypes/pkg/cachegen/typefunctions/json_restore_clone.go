@@ -1,8 +1,6 @@
 package typefunctions
 
 import (
-	"strconv"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -235,7 +233,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
 	}
-	item := ctx.element("el", v)
+	item := ctx.element("el", nil)
 	ctx.SetChildAccessor(item)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor(nil)
@@ -247,11 +245,12 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	result := ctx.element("a", v)
 	index := ctx.counter("i")
+	item.Bind(v.Index(index))
 	var body codeBuilder
 	body.letChild(item, v.Index(index), childRT)
 	body.add(result.Index(index), " = ", item, ";")
 	return guardedCode(isArray(v), statements("const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", v, ".length);",
-		countLoop(index, "0", lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
+		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
 }
 
 func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -280,7 +279,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 		body := statements("if (!Array.isArray(", item, ") || ", item, ".length !== 2) {"+okVar+" = false; break;}",
 			keyRead.prologue, valRead.prologue, result, ".set(", keyRead.value.Node, ",", valRead.value.Node, ");")
 		return guardedCode(isArray(v), statements("let "+okVar+" = true;const ", result, " = new Map();",
-			countLoop(index, "0", lengthOf(v), body).Node, "if ("+okVar+") {", v, " = ", result, ";}"), CodeS)
+			countLoop(index, lengthOf(v), body).Node, "if ("+okVar+") {", v, " = ", result, ";}"), CodeS)
 	}
 	itemRead := identityRead(item)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
@@ -297,7 +296,7 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 	var body codeBuilder
 	body.writeRead(itemRead, codenode.Code(result, ".add("), nil, ");", ctx)
 	return guardedCode(isArray(v), statements("const ", result, " = new Set();",
-		countLoop(index, "0", lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
+		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
 }
 
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -324,7 +323,11 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			continue
 		}
 		accessor := tuple.Read(member, v)
-		local := ctx.element("el", accessor)
+		holds := accessor
+		if slot.Role == slotRest {
+			holds = nil // one item, bound once its loop is named
+		}
+		local := ctx.element("el", holds)
 		ctx.SetChildAccessor(local)
 		childRT := ctx.CompileChild(member.Child, CodeS)
 		ctx.SetChildAccessor(nil)
@@ -358,11 +361,12 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	body.add("const ", result, " = [];")
 	for _, plan := range plans {
 		if plan.rest {
-			index := ctx.counter("i")
-			src, start, end := v, strconv.Itoa(tuple.RestIndex), tuple.RestEnd(v)
+			src, start, end := v, tuple.RestIndex, tuple.RestEnd(v)
 			if tuple.Fixed {
-				src, start, end = plan.accessor, "0", lengthOf(plan.accessor)
+				src, start, end = plan.accessor, 0, lengthOf(plan.accessor)
 			}
+			index := ctx.counterFrom("i", start)
+			plan.local.Bind(src.Index(index))
 			var push codeBuilder
 			if !plan.restores {
 				push.add(result, ".push(", src.Index(index), ");")
@@ -370,7 +374,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 				push.letChild(plan.local, src.Index(index), plan.childCode)
 				push.add(result, ".push(", plan.local, ");")
 			}
-			body.code(countLoop(index, start, end, push.done(CodeS)))
+			body.code(countLoop(index, end, push.done(CodeS)))
 			continue
 		}
 		accessor := plan.accessor
@@ -405,8 +409,8 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	// Keep trailing extra items on non-reshaped tuples so validation sees the wrong length.
 	if !reshaped && tuple.RestIndex < 0 {
-		index := ctx.counter("i")
-		body.code(countLoop(index, strconv.Itoa(len(tuple.Slots)), lengthOf(v), statements(result, ".push(", v.Index(index), ");")))
+		index := ctx.counterFrom("i", len(tuple.Slots))
+		body.code(countLoop(index, lengthOf(v), statements(result, ".push(", v.Index(index), ");")))
 	}
 	body.add(v, " = ", result, ";")
 	return guardedCode(tupleDecodable(tuple, v), body.done(CodeS), CodeS)
