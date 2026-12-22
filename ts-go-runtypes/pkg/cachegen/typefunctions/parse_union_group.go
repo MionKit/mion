@@ -544,7 +544,8 @@ func hoistEveryFn(ctx *EmitContext, paramName, loop string, check *codenode.Node
 }
 
 func hoistBoolPredicateFn(ctx *EmitContext, paramName string, body RTCode, targetExpr string) *codenode.Node {
-	return ctx.walker.createFnInContext(body, []string{paramName + ctx.walker.tsAnn(": any")}, []string{targetExpr})
+	param := codenode.Raw(paramName).View("", ctx.walker.tsAnn(": any"))
+	return ctx.walker.createFnInContext(body, []*codenode.Accessor{param}, []*codenode.Accessor{codenode.Raw(targetExpr)})
 }
 
 func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck, targetExpr string) *codenode.Node {

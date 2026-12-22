@@ -555,6 +555,10 @@ var guardReadHook func(walker *Walker, code *codenode.Node, condition string)
 // headReadHook lets the tree check test each return true head read against the print; nil in production.
 var headReadHook func(walker *Walker, block *codenode.Node)
 
+// ctxFnParamsHook lets the tree check compare a context function's parameters with a scan of the accessor's text; nil in
+// production.
+var ctxFnParamsHook func(walker *Walker, accessor *codenode.Accessor, params []*codenode.Accessor)
+
 // localHook lets the tree check know every accessor local the walk allocates; nil in production.
 var localHook func(walker *Walker, local *codenode.Accessor)
 
@@ -1136,47 +1140,68 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 
 // Hoists a block to a closure created once per factory instead of a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
-func (w *Walker) createFnInContext(body RTCode, params, args []string) *codenode.Node {
+func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
-	prefix := ""
-	if body.Type != CodeRB {
-		prefix = "return "
-	}
-	renderedParams := params
-	retAnn := ": any"
 	firstArgType := ""
 	if w.RootType != nil && !w.useLooseInner() {
 		firstArgType = innerArgType(w.FamilyTag, w.sigRefs(), w.TypedInput(), 0)
 	}
-	if firstArgType != "" && firstArgType != "any" {
-		renderedParams = make([]string, len(params))
-		emitterArgs := w.Emitter.Args()
-		for i, param := range params {
-			paramType := ""
-			for argIdx, arg := range emitterArgs {
-				if arg.Name == param {
-					paramType = innerArgType(w.FamilyTag, w.sigRefs(), w.TypedInput(), argIdx)
-					break
-				}
-			}
-			if paramType == "" && w.localVarTypes != nil {
-				paramType = w.localVarTypes[param]
-			}
-			if paramType == "" {
-				paramType = ctxFnLocalParamType(param)
-			}
-			if paramType != "" {
-				renderedParams[i] = param + w.tsAnn(paramAnnotation(paramType))
-			} else {
-				renderedParams[i] = param
-			}
-		}
+	typesParams := firstArgType != "" && firstArgType != "any"
+	retAnn := ": any"
+	if typesParams {
 		sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
 		retAnn = sig.ctxFnAnn
 	}
-	fn := codenode.Wrap("function("+strings.Join(renderedParams, ",")+")"+w.tsAnn(retAnn)+"{"+prefix, body.Node, "}")
-	declared := w.declarations.add(codenode.Const(name, fn))
-	return codenode.Wrap("", declared.Reference(), "("+strings.Join(args, ",")+")")
+	var fn codenode.Builder
+	fn.Text("function(")
+	for i, param := range params {
+		if i > 0 {
+			fn.Text(",")
+		}
+		fn.Add(param)
+		if typesParams {
+			fn.Text(w.ctxFnParamAnn(param.Text()))
+		}
+	}
+	fn.Text(")", w.tsAnn(retAnn), "{")
+	if body.Type != CodeRB {
+		fn.Text("return ")
+	}
+	fn.Node(body.Node)
+	fn.Text("}")
+	declared := w.declarations.add(codenode.Const(name, fn.Done()))
+	var call codenode.Builder
+	call.Node(declared.Reference())
+	call.Text("(")
+	for i, arg := range args {
+		if i > 0 {
+			call.Text(",")
+		}
+		call.Add(arg)
+	}
+	call.Text(")")
+	return call.Done()
+}
+
+// ctxFnParamAnn is the emitter argument's type, else the one recorded for the local, else the one its name implies.
+func (w *Walker) ctxFnParamAnn(param string) string {
+	paramType := ""
+	for i, arg := range w.Emitter.Args() {
+		if arg.Name == param {
+			paramType = innerArgType(w.FamilyTag, w.sigRefs(), w.TypedInput(), i)
+			break
+		}
+	}
+	if paramType == "" {
+		paramType = w.localVarTypes[param]
+	}
+	if paramType == "" {
+		paramType = ctxFnLocalParamType(param)
+	}
+	if paramType == "" {
+		return ""
+	}
+	return w.tsAnn(paramAnnotation(paramType))
 }
 
 // ctxFnLocalParamType types a walker-allocated local captured by a typedInput ctxFn.
@@ -1196,28 +1221,26 @@ func ctxFnLocalParamType(name string) string {
 }
 
 // wrapAsCtxFn hoists an inline child's statement/return-block into a context function and returns the call
-// expression, tier 3 of the dispatch ladder. Params are the emitter's own Args plus any walker-allocated
-// loop counters free in the current accessor; over-passing a name the body never reads is harmless.
+// expression, tier 3 of the dispatch ladder.
 func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	if child.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
-	params := w.ctxFnParamsFor(w.Vλl)
+	params := w.ctxFnParams(w.Accessor())
 	return RTCode{Node: w.createFnInContext(child, params, params), Type: CodeE}
 }
 
-// ctxFnParamsFor derives the parameter list for a context function whose body was emitted against accessor:
-// the emitter's Args plus the walker-allocated loop counters free in it. Same-named params shadow the
-// enclosing bindings, so the args list is the params list.
-func (w *Walker) ctxFnParamsFor(accessor string) []string {
-	params := make([]string, 0, 4)
-	for _, arg := range w.Emitter.Args() {
-		params = append(params, arg.Name)
+// ctxFnParams are the parameters of a context function whose body reads accessor, and the arguments of its call:
+// the emitter's Args, then the locals accessor spells. Passing one the body never reads is harmless.
+func (w *Walker) ctxFnParams(accessor *codenode.Accessor) []*codenode.Accessor {
+	args := w.Emitter.Args()
+	params := make([]*codenode.Accessor, len(args), len(args)+1)
+	for i := range args {
+		params[i] = w.argument(i)
 	}
-	for _, local := range w.scanLocals(accessor) {
-		if !slices.Contains(params, local.Text()) {
-			params = append(params, local.Text())
-		}
+	params = accessor.AppendLocals(params, w.scanLocals)
+	if ctxFnParamsHook != nil {
+		ctxFnParamsHook(w, accessor, params)
 	}
 	return params
 }

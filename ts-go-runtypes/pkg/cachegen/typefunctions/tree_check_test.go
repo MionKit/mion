@@ -22,6 +22,7 @@ func TestMain(m *testing.M) {
 	headReadHook = recordHeadRead
 	identityReadHook = recordIdentityRead
 	localHook = recordLocal
+	ctxFnParamsHook = checkCtxFnParams
 	os.Exit(m.Run())
 }
 
@@ -479,7 +480,7 @@ func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {
 
 func TestTreeCheck_FailsOnAHoistedBodyWithEdgeWhitespace(t *testing.T) {
 	walker := newTestWalker()
-	call := walker.createFnInContext(textBlock("return v; "), []string{"v"}, []string{"v"})
+	call := walker.createFnInContext(textBlock("return v; "), rawAccessors("v"), rawAccessors("v"))
 	expectTreeCheckPanic(t, codenode.Wrap("", call.Children()[0].Declaration().Node(), ";"),
 		`a hoisted body starts or ends with whitespace, at node "return v; "`)
 }

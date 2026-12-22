@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -120,7 +121,7 @@ func TestAddPureFnDependency_DifferentIDsAreDistinctEntries(t *testing.T) {
 
 func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 	w := newTestWalker()
-	call := w.createFnInContext(textStatements("doThing(v)"), []string{"v"}, []string{"v"})
+	call := w.createFnInContext(textStatements("doThing(v)"), rawAccessors("v"), rawAccessors("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
@@ -133,7 +134,7 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 	w := newTestWalker()
 	body := "if (x) return 1; return 2;"
-	call := w.createFnInContext(textBlock(body), []string{"v"}, []string{"v"})
+	call := w.createFnInContext(textBlock(body), rawAccessors("v"), rawAccessors("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
@@ -149,8 +150,8 @@ func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 
 func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 	w := newTestWalker()
-	first := w.createFnInContext(textStatements("inner(v)"), []string{"v"}, []string{"v"})
-	second := w.createFnInContext(around("if (ok(v)) return ", first, "; return false;", CodeRB), []string{"v"}, []string{"v"})
+	first := w.createFnInContext(textStatements("inner(v)"), rawAccessors("v"), rawAccessors("v"))
+	second := w.createFnInContext(around("if (ok(v)) return ", first, "; return false;", CodeRB), rawAccessors("v"), rawAccessors("v"))
 	if first.Src() != "ctxFn0(v)" || second.Src() != "ctxFn1(v)" {
 		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first.Src(), second.Src())
 	}
@@ -164,8 +165,8 @@ func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 
 func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	w := newTestWalker()
-	loopVar := w.nextLocalVar("i") // i0 — an allocated enclosing loop counter
-	w.currentAccessor = atText("v[" + loopVar + "].name")
+	counter := codenode.Counter(w.nextLocalVar("i"))
+	w.currentAccessor = atAccessor(codenode.Argument("v").Index(counter).Member("name", true))
 	out := w.wrapAsCtxFn(textBlock("for (const k0 in v[i0]) { if (!v[i0][k0]) return false; } return true;"))
 	if out.Type != CodeE {
 		t.Fatalf("wrapAsCtxFn must return a CodeE call, got %q", out.Type)
