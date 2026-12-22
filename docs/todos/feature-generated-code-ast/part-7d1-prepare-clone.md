@@ -10,8 +10,9 @@ created: 2026-12-20
 
 ## Size
 
-`complex`: one PR in `cachegen/typefunctions`, the densest family file: about 27 TypeScript spans in the prepare clone
-file, one stored local type, three shared helpers (one in the index key helpers), and the loose accumulator `any`.
+`complex`: one PR in `cachegen/typefunctions`, the densest family file: about 14 TypeScript spans in the prepare clone
+file, one stored local type, two shared helpers (one in the index key helpers), the loose accumulator `any` and `_` on
+unread names.
 No new abstraction. The umbrella's 7d (JSON clone) is split
 in two by size, as phase A split it (3c1, 3c2): prepare here, restore with the typed-wire builders in 7d2.
 
@@ -20,7 +21,7 @@ in two by size, as phase A split it (3c1, 3c2): prepare here, restore with the t
 Part 7d1 of the `feature-generated-code-ast` umbrella, phase C: the prepare half of the umbrella's 7d.
 
 - Waits for part 6 and 7a (7a converts the clone accumulator helpers `cloneTypeAnn` and `buildSafeObjectCloneCode`,
-  `castTS`, `indexKey` / `indexRead`, and the wire tuple model's item cast, all in or beside this family's file).
+  `castTS`, `indexKey`, and the wire tuple model's item cast, all in or beside this family's file).
 - Order: 7a → 7h → 7d1 → 7d2 → 7f, then 8a → 8b. 7h may run beside it (no shared source file).
 - Must not run beside part 6, 7a, 7d2 (the typed-wire helpers file holds the walk's wire type ref and `rawKeyCopy`'s
   other caller), 7f (compact encode calls this file's helpers), 8a, 8b.
@@ -39,25 +40,24 @@ locals, tuple slices `(v.slice(1) as T_x[number][])`, index signature records `{
 
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list (part 6's todo, Design and "The
 per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `asTypeOfCode`,
-`typedTargetAnn`, `indexKey`, `indexRead`, `classRebuild`, with string wrappers this family still calls until this
+`typedTargetAnn`, `indexKey`, `classRebuild`, with string wrappers this family still calls until this
 part. 5a2 gave accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
 
-Prepare clone file, 31 `tsAnn` calls (part 6's sizing hint counted 23 at eff0b4c on another method; the AST count is
-per call), less the 4 inside `cloneTypeAnn` and `buildSafeObjectCloneCode` that 7a converts: about 27, in these places:
+Prepare clone file, 18 calls, less the 4 inside `cloneTypeAnn` and `buildSafeObjectCloneCode` that 7a converts: 14, in
+the places below. The counts per builder are main's before 5b1; the `!` rows are typed already, since `ctx.nonNull` is
+(part 6).
 
 | Builder | Spans | Shapes |
 | --- | --- | --- |
 | literal prepare | 1 | ` as W_x` |
-| safe member read (`safeMemberCode`, shared with compact encode) | 1 | `!` |
 | array prepare | 1 + stored local type | `: <elem type>` on the element local |
 | tuple prepare | 1 | ` as null \| T_x` |
 | short tuple | 4 | `: T_x` element, `(slice as T_x[])` |
 | rest slice | 6 | `: elem`, `(slice as T_x[number][])`, `(…) as null \| T_x` |
 | index signature | 1 | `: {[k: string\|number]: W_x}` |
-| union layout | 9 | `(v as T_a)`, ` as W_u` (2), `(v as object \| null)`, discriminant `!`, `(v as any)` |
-| merged object literal | 1 | `!` |
+| union layout | 9 | `(v as T_a)`, ` as W_u` (2), `(v as object \| null)`, `(v as any)` |
 | merged member accumulator | 2 | `: Extract<W_u, [-1, unknown]>[1]`, `: W_u` |
 
 Plus about 7 types inside those spans built as text around a type name leaf (`T_x[]`, `null | T_x`), which
@@ -65,7 +65,6 @@ become model values (array, union, index).
 
 Shared helpers this part reaches first:
 
-- `safeMemberCode` (1 span): also called by compact encode (part 7f): wrapper until then.
 - `rawKeyCopy` in the index key helpers (2 spans: `(dst as unknown as Record<string, unknown>)`): also called by the
   typed restore index loop (7d2): wrapper until then.
 - the walk's wire type ref (`ctx.wireRef`, in the typed-wire file): returns a type name leaf today, a module type value
@@ -73,19 +72,15 @@ Shared helpers this part reaches first:
 
 Body-level `any`s (the deleted scratch measurement described in part 7a's Context): `: any` on the `const _r`
 accumulator of a loose prepare clone body (4 over that fixture). The object prepare path empties the accumulator
-annotation under the loose index-signature gate. No closure parameter insertions measured.
-
-### The discriminant `!` read
-
-The union arm adds a TypeScript-only `!` to the discriminant read with `ctx.nonNull(v)`, which returns a value already
-asserted as it is (`Accessor.NonNull`, 5a2). Here, the added `!` becomes the non-null
-construct around the read, decided by that same fact (part 6: "If 5a2's trailing `!` fact prints a marked `!`, it
-becomes the non-null construct"). Re-check in stage 1 that no text read is left there.
+annotation under the loose index-signature gate. The comparison corpus (part 6) also shows `_` on a loop variable or a
+closure parameter nothing reads: `for (const e0 of v)`, `function(e0: T_x)`.
 
 ## Blockers
 
-- **`Extract<W_u, [-1, unknown]>[1]`** is `codenode.GenericType("Extract", wire, TupleType(NumberType(-1), unknown)).At(1)`:
-  part 6 has the number literal kind.
+- **`Extract<W_u, [-1, unknown]>[1]`** needs a number literal. Solution: part 6 has the kind.
+  `codenode.GenericType("Extract", wire, tuple).At(1)`, with `tuple` built as
+  `codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: typeUnknown})`.
+- **`{[k: string]: W_x}`** is an object type whose one member is named `[k: string]`: `codenode.ObjectType`.
 - **Mark grouping.** The short tuple and rest slice casts write three spans (`(`, ` as T)`, `)`); one cast construct
   with TypeScript-only parentheses prints two. Same text after the split; allowed by part 6 while `factory.slots` is the only
   reader of marked text (stage 1 re-checks).
@@ -105,19 +100,18 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 
 - Every prepare clone span is a construct holding a model value; no type is concatenated as text.
 - The array element's stored local type is a typed value.
-- `safeMemberCode`, `rawKeyCopy` and the walk's wire type ref have typed forms; their string forms stay as wrappers for
-  7d2 and 7f.
-- The loose accumulator writes its `any`.
+- `rawKeyCopy` and the walk's wire type ref have typed forms.
+- The loose accumulator writes its `any`, unread names their `_`.
 - `prepareForJsonClone` is on the "types on nodes" list.
 
 ### Stages
 
-1. **Spec check.** Re-count, re-measure the body-level `any`s on the corpus shapes, check
-   the discriminant `!` reads 5a2's fact. Fold differences in.
-2. **Shared helpers.** `safeMemberCode`, `rawKeyCopy`, the wire type ref: typed forms and wrappers.
+1. **Spec check.** Re-count, re-measure the body-level `any`s on the corpus shapes. Fold differences
+   in.
+2. **Shared helpers.** `rawKeyCopy`, the wire type ref: typed forms and wrappers.
 3. **Literal, array, tuple, rest, index signature builders.** Constructs, typed element local type.
 4. **Union layout and merged member builders.** Constructs.
-5. **Loose accumulator `any`; list the row.**
+5. **Loose accumulator `any`, `_` on unread names; list the row.**
 6. **Proof.** Seen failing once with a span put back; the comparison tool full run after the final rebase.
 
 ## Tests
@@ -143,7 +137,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 ## Out of scope
 
 - Restore clone, the typed restore walk and the typed-wire builders: part 7d2.
-- Compact encode's own call sites of `safeMemberCode` and `cloneTypeAnn`: part 7f.
+- Compact encode's own call sites of `cloneTypeAnn`: part 7f.
 - Unknown keys (which shares the clone accumulator helpers): part 7a.
 - The factory and function level (`_utl`, `_v`, the inner function's parameters), deleting
   `tsannotate.EmittedFunction`: part 8a. `tsMark` and the text tools: part 8b.
