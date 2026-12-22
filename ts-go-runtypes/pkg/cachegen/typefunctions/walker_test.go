@@ -121,7 +121,7 @@ func TestAddPureFnDependency_DifferentIDsAreDistinctEntries(t *testing.T) {
 
 func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 	w := newTestWalker()
-	call := w.createFnInContext(textStatements("doThing(v)"), argumentList("v"), argumentList("v"))
+	call := w.createFnInContext(statements("doThing(v)"), argumentList("v"), argumentList("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
@@ -150,7 +150,7 @@ func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 
 func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 	w := newTestWalker()
-	first := w.createFnInContext(textStatements("inner(v)"), argumentList("v"), argumentList("v"))
+	first := w.createFnInContext(statements("inner(v)"), argumentList("v"), argumentList("v"))
 	second := w.createFnInContext(around("if (ok(v)) return ", first, "; return false;", CodeRB), argumentList("v"), argumentList("v"))
 	if first.Src() != "ctxFn0(v)" || second.Src() != "ctxFn1(v)" {
 		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first.Src(), second.Src())
@@ -169,7 +169,7 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 		w := newTestWalker()
 		w.RefTable = map[string]*reflection.RunType{w.RootType.ID: w.RootType}
 		w.Typed = typed
-		w.createFnInContext(textStatements("inner(v)"), argumentList("v"), argumentList("v"))
+		w.createFnInContext(statements("inner(v)"), argumentList("v"), argumentList("v"))
 		if resolved := len(w.readNodes) > 0; resolved != typed {
 			t.Errorf("typed %v: types worked out = %v, want %v", typed, resolved, typed)
 		}
@@ -219,7 +219,7 @@ func TestWrapAsCtxFn_IgnoresQuotedKeyThatSpellsAllocatedCounter(t *testing.T) {
 
 func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {
 	w := newTestWalker()
-	out := w.wrapAsCtxFn(textStatements(""))
+	out := w.wrapAsCtxFn(statements(""))
 	if !out.IsEmpty() || out.Type != CodeE {
 		t.Fatalf("empty block must produce no call and no hoisted line: %+v", out)
 	}
@@ -355,6 +355,11 @@ func TestCtxFnParams_QuotedKeyIsNeverALocal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// textBlock is a return block written whole, with no child.
+func textBlock(text string) RTCode {
+	return RTCode{Node: textNode(text), Type: CodeRB}
 }
 
 func argumentList(name string) []*codenode.Accessor {

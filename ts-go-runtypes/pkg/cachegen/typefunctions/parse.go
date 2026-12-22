@@ -237,8 +237,8 @@ func throwUnlessType(typeName string, v *codenode.Accessor) *codenode.Node {
 	return codenode.Code("if (typeof ", v, " !== '"+typeName+"') ", throwInvalidAt(typeName, v))
 }
 
-func throwUnlessArray(v *codenode.Accessor) *codenode.Node {
-	return codenode.Code("if (!", isArray(v), ") ", throwInvalidAt("array", v))
+func throwUnlessArray(expected string, v *codenode.Accessor) *codenode.Node {
+	return codenode.Code("if (!", isArray(v), ") ", throwInvalidAt(expected, v))
 }
 
 func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
@@ -341,9 +341,9 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	}
 	switch rt.SubKind {
 	case reflection.SubKindDate:
-		dVar := ctx.NextLocalVar("d")
-		return statements(throwUnlessType("string", v), "const "+dVar+" = new Date(", v, ");if (Number.isNaN("+dVar+".getTime())) ",
-			throwInvalidAt("date", v), v, " = "+dVar+";")
+		date := ctx.element("d", v)
+		return statements(throwUnlessType("string", v), "const ", date, " = new Date(", v, ");if (Number.isNaN(", date, ".getTime())) ",
+			throwInvalidAt("date", v), v, " = ", date, ";")
 	case reflection.SubKindUrl:
 		return statements(throwUnlessType("string", v), v, " = new URL(", v, ");")
 	case reflection.SubKindSet:
@@ -707,7 +707,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	var write codeBuilder
 	if childRT.IsEmpty() {
 		if mutate {
-			return statements(throwUnlessArray(v))
+			return statements(throwUnlessArray("array", v))
 		}
 		write.add(result.Index(index), " = ", v.Index(index), ";")
 	} else {
@@ -716,15 +716,15 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	}
 	loop := countLoop(index, "0", lengthOf(v), write.done(CodeS)).Node
 	if mutate {
-		return statements(throwUnlessArray(v), loop)
+		return statements(throwUnlessArray("array", v), loop)
 	}
-	return statements(throwUnlessArray(v), "const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", v, ".length);", loop, v, " = ", result, ";")
+	return statements(throwUnlessArray("array", v), "const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", v, ".length);", loop, v, " = ", result, ";")
 }
 
 func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	mutate := strategy == parseStrategyMutate
 	var body codeBuilder
-	body.node(throwUnlessArray(v))
+	body.node(throwUnlessArray("array", v))
 	if len(rt.Children) == 0 {
 		body.add("if (", v, ".length !== 0) ", throwInvalidAt("tuple", v))
 		if !mutate {
@@ -741,34 +741,30 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	}
 
 	var rest *codenode.Accessor
-	newArray := func(length ...any) {
-		if !mutate {
-			body.add("const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(")
-			body.add(length...)
-			body.text(");")
-		}
-	}
-	if reshaped {
+	length := lengthOf(v)
+	switch {
+	case reshaped:
 		body.throwTupleWireError(tuple.FixedLengthFails(v), ctx)
+		length = textNode(strconv.Itoa(len(tuple.Slots)))
 		if restIndex >= 0 {
 			rest = ctx.element("rest", v.At(restIndex))
 			body.add("const ", rest, " = ", v.At(restIndex), ";")
-			newArray(strconv.Itoa(len(tuple.Slots)-1)+" + ", rest, ".length")
-		} else {
-			newArray(strconv.Itoa(len(tuple.Slots)))
+			length = codenode.Wrap(strconv.Itoa(len(tuple.Slots)-1)+" + ", rest.Node(), ".length")
 		}
-	} else {
-		if restIndex < 0 {
-			// A short array of required members is a wrong tuple, as the typed body and scriptc report it.
-			badLength := ".length > " + strconv.Itoa(len(rt.Children))
-			if tuple.AllRequired() {
-				badLength = ".length !== " + strconv.Itoa(len(tuple.Slots))
-			}
-			body.add("if (", v, badLength+") ", throwInvalidAt("tuple", v))
-		} else if lengthFails := tuple.LengthFails(v); lengthFails != nil {
+	case restIndex < 0:
+		// A short array of required members is a wrong tuple, as the typed body and scriptc report it.
+		badLength := ".length > " + strconv.Itoa(len(rt.Children))
+		if tuple.AllRequired() {
+			badLength = ".length !== " + strconv.Itoa(len(tuple.Slots))
+		}
+		body.add("if (", v, badLength+") ", throwInvalidAt("tuple", v))
+	default:
+		if lengthFails := tuple.LengthFails(v); lengthFails != nil {
 			body.add("if (", lengthFails, ") ", throwInvalidAt("tuple", v))
 		}
-		newArray(v, ".length")
+	}
+	if !mutate {
+		body.add("const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", length, ");")
 	}
 
 	for _, slot := range tuple.Slots {
@@ -791,14 +787,14 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 
 func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx *EmitContext, v, result, rest *codenode.Accessor, reshaped, mutate bool, compileChild parseChildCompiler) (RTCode, bool) {
 	member := slot.Member
-	at, read := tuple.Index(member, v), tuple.Read(member, v)
+	position, read := tuple.Index(member, v), tuple.Read(member, v)
 	// target is written at the position read: result has v's length.
-	target := codenode.Code(result, "[", at, "]")
+	target := codenode.Code(result, "[", position, "]")
 	ifInLength := func(body ...any) RTCode {
 		if reshaped {
 			return statements(body...)
 		}
-		return statements("if (", at, " < ", v, ".length) {", codenode.Code(body...), "}")
+		return statements("if (", position, " < ", v, ".length) {", codenode.Code(body...), "}")
 	}
 	if member.Child == nil {
 		if mutate {
@@ -815,9 +811,14 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 	}
 	if slot.Role == slotRest {
 		index := ctx.counter("i")
-		src, start, end := v, at, tuple.RestEnd(v)
+		src, start, end := v, positionStr(member), tuple.RestEnd(v)
+		restTarget := result.Index(index).Node()
 		if reshaped {
-			src, start, end = rest, textNode("0"), lengthOf(rest)
+			src, start, end = rest, "0", lengthOf(rest)
+			restTarget = rest.Index(index).Node()
+			if !mutate {
+				restTarget = codenode.Code(result, "[", position, " + ", index, "]")
+			}
 		}
 		item, childRT, ok := compileChild(ctx, member.Child, "el", src.Index(index))
 		if !ok {
@@ -826,23 +827,14 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 		if mutate && childRT.IsEmpty() {
 			return RTCode{Type: CodeS}, true
 		}
-		restTarget := result.Index(index).Node()
-		if reshaped {
-			if mutate {
-				restTarget = rest.Index(index).Node()
-			} else {
-				restTarget = codenode.Code(result, "[", at, " + ", index, "]")
-			}
-		}
-		var loop codeBuilder
-		loop.add("for (let ", index, " = ", start, "; ", index, " < ", end, "; ", index, "++) {")
+		var write codeBuilder
 		if childRT.IsEmpty() {
-			loop.add(restTarget, " = ", src.Index(index), ";}")
+			write.add(restTarget, " = ", src.Index(index), ";")
 		} else {
-			loop.letChild(item, src.Index(index), childRT)
-			loop.add(restTarget, " = ", item, ";}")
+			write.letChild(item, src.Index(index), childRT)
+			write.add(restTarget, " = ", item, ";")
 		}
-		return loop.done(CodeS), true
+		return countLoop(index, start, end, write.done(CodeS)), true
 	}
 
 	item, childRT, ok := compileChild(ctx, member.Child, "el", read)
@@ -874,25 +866,25 @@ func emitTupleMemberSlotParseWith(tuple wireTupleModel, slot wireTupleSlot, ctx 
 
 func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, compileChild parseChildCompiler) RTCode {
 	itemType := setItemType(rt, ctx)
-	sVar := ctx.NextLocalVar("s")
+	result := ctx.element("s", v)
 	index := ctx.counter("i")
 	item, childRT, ok := compileChild(ctx, itemType, "el", v.Index(index))
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
-	var add codeBuilder
+	var fill codeBuilder
 	if childRT.IsEmpty() {
-		add.add(sVar+".add(", v.Index(index), ");")
+		fill.add(result, ".add(", v.Index(index), ");")
 	} else {
-		add.letChild(item, v.Index(index), childRT)
-		add.add(sVar+".add(", item, ");")
+		fill.letChild(item, v.Index(index), childRT)
+		fill.add(result, ".add(", item, ");")
 	}
-	return statements(throwUnlessArray(v), "const "+sVar+" = new Set();", countLoop(index, "0", lengthOf(v), add.done(CodeS)).Node, v, " = "+sVar+";")
+	return statements(throwUnlessArray("array", v), "const ", result, " = new Set();", countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
 }
 
 func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, compileChild parseChildCompiler) RTCode {
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
-	mVar := ctx.NextLocalVar("m")
+	result := ctx.element("m", v)
 	index := ctx.counter("i")
 	entry := ctx.element("e", v.Index(index))
 	key, value := entry.At(0), entry.At(1)
@@ -905,18 +897,18 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor
 		return RTCode{Type: CodeNS}
 	}
 
-	var set codeBuilder
-	set.add("const ", entry, " = ", v.Index(index), ";", throwUnlessArray(entry), "if (", entry, ".length !== 2) ", throwInvalidAt("tuple", entry))
+	var fill codeBuilder
+	fill.add("const ", entry, " = ", v.Index(index), ";", throwUnlessArray("array", entry), "if (", entry, ".length !== 2) ", throwInvalidAt("tuple", entry))
 	if !keyRT.IsEmpty() {
-		set.letChild(keyLocal, key, keyRT)
+		fill.letChild(keyLocal, key, keyRT)
 		key = keyLocal
 	}
 	if !valRT.IsEmpty() {
-		set.letChild(valueLocal, value, valRT)
+		fill.letChild(valueLocal, value, valRT)
 		value = valueLocal
 	}
-	set.add(mVar+".set(", key, ", ", value, ");")
-	return statements(throwUnlessArray(v), "const "+mVar+" = new Map();", countLoop(index, "0", lengthOf(v), set.done(CodeS)).Node, v, " = "+mVar+";")
+	fill.add(result, ".set(", key, ", ", value, ");")
+	return statements(throwUnlessArray("array", v), "const ", result, " = new Map();", countLoop(index, "0", lengthOf(v), fill.done(CodeS)).Node, v, " = ", result, ";")
 }
 
 func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -946,15 +938,7 @@ func emitEnumParse(rt *reflection.RunType, v *codenode.Accessor) RTCode {
 	if len(rt.Values) == 0 {
 		return statements(throwInvalidAt("enum", v))
 	}
-	matches := codenode.List{Separator: " || "}
-	for _, item := range rt.Values {
-		lit, err := jsLiteralFromAny(item)
-		if err != nil {
-			panic(fmt.Sprintf("typefns: parse enum emit: %v", err))
-		}
-		matches.Item("", v.Node(), " === "+lit)
-	}
-	return statements("if (!(", matches.Done(), ")) ", throwInvalidAt("enum", v))
+	return statements("if (!(", enumCheck(rt, v), ")) ", throwInvalidAt("enum", v))
 }
 
 func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

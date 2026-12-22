@@ -76,5 +76,5 @@ func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v
 	}
 	body.add("const ", result, restoreShapeTypeAnn(rt, ctx, true)+" = {", joinedCodes(reqEntries, ",").Node, "}"+restoreShapeInitCast(rt, ctx, true)+";",
 		optWrites.done(CodeS).Node)
-	return wireRead{prologue: body.nodes.Done(), value: identityExpr(result)}, true
+	return checkedRead(body.nodes.Done(), identityExpr(result))
 }

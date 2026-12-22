@@ -366,11 +366,6 @@ func popPath(pthArg string, count int, sep string) string {
 	return strings.Join(pops, sep)
 }
 
-// CreateFnInContext is Walker.createFnInContext for emitters that hand-build statement blocks in expression position.
-func (ctx *EmitContext) CreateFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
-	return ctx.walker.createFnInContext(body, params, args)
-}
-
 // AddPureFnDependency records that the emitted body reaches the pure fn `id` names. The walker forwards
 // each dependency to the resolver's integrity check; see Walker.AddPureFnDependency for the contract.
 func (ctx *EmitContext) AddPureFnDependency(id string) {

@@ -565,7 +565,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		read := v
 		if ctx.Profile().TypedUnionArms() {
 			// A guarded member reads through its own type: the validator lookup's `?.` does not narrow.
-			read = castTS(m.Resolved, "", v, ctx)
+			read = castTS(m.Resolved, v, ctx)
 		}
 		member, ok := emitter.elementCode(m.Ref, read, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
 		if !ok {
@@ -644,15 +644,15 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	if !anyTransform || len(entryParts) == 0 {
 		return expr("new "+ctor+"(", v, ")")
 	}
-	outVar := ctx.NextLocalVar("_c")
+	result := ctx.element("_c", v)
 	var builder codeBuilder
-	builder.text("const " + outVar + " = new " + ctor + ctx.walker.tsAnn("<"+typeArgs+">") + "();")
+	builder.add("const ", result, " = new "+ctor+ctx.walker.tsAnn("<"+typeArgs+">")+"();")
 	write := ".add("
 	if isMap {
 		write = ".set("
 	}
 	// A Map entry is its key and value parts, a Set entry its one part.
-	builder.add("for (const ", entry, " of ", v, ") "+outVar+write, joinedCodes(entryParts, ",").Node, ");return "+outVar+";")
+	builder.add("for (const ", entry, " of ", v, ") ", result, write, joinedCodes(entryParts, ",").Node, ");return ", result, ";")
 	return builder.done(CodeRB)
 }
 
