@@ -43,8 +43,8 @@ Starting points on main (verify and complete in part 1):
   without typed arms, `looseIndexSig`, compact object unions, registry-serialized classes, ...). Every predicate is
   a node kind with no typed form yet.
 - `typed_wire.go` `emitTypedWireLooseFallbackCode`; wire printers returning `"any"` (`json_wire_type.go`,
-  `json_compact_wire_type.go`); `ctxFnLocalParamType` (`walker.go`); `paramType = "any"` in `json_composite.go` and
-  `parse_path.go`; `module.go`; `parse_union_group.go`; `tsmark.go`.
+  `json_compact_wire_type.go`); `addedParamAnn` (`walker.go`); `paramType = "any"` in `json_composite.go`; `module.go`;
+  `parse_union_group.go`; `tsmark.go`.
 - Per-node emitters writing `(v as any).x`, `u0: any` locals, untyped `{}` / `[]` literals and `v?: any` inlined
   functions (object unions, merged props, sub-wrapped props: see the evidence below).
 

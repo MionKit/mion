@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -10,22 +11,32 @@ created: 2026-12-20
 
 ## Size
 
-complex: it crosses every family that throws a parse error or wraps a dependency call (parse, the three JSON
-restores, the union helpers they share), turns about 120 throw sites and about 40 loop heads into value-based
-builders, adds the hoisted function's extra parameters as a tree walk, and deletes the text pass that is 45% of the
-render benchmark. No new abstraction: it reads the accessor values the 5b1 pieces build.
+`complex`, and it stayed so. It crosses every family that throws a parse error or wraps a dependency call (parse, the
+three JSON restores, the union helpers they share), gives every loop counter its start and every local a path can
+reach its exact source, adds the hoisted function's extra parameters as a walk of its nodes, and deletes the text pass that is 45% of
+the render benchmark.
 
 ## Status
 
 Umbrella part 5b2 (phase B). Waits for parts 4, 5a1, 5c1 and both 5b1 pieces (5b1a, 5b1b).
 Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e. Must not
-run beside any 5b1 piece or 5a2 (same files: the typed walks, the union helpers, `emitter.go`, the walker). The seams
-below follow the value design written in [part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md) (C25, C31). Re-read the merged 5b1
-pieces first and fold any difference into this plan before building.
+run beside any 5b1 piece or 5a2 (same files: the typed walks, the union helpers, `emitter.go`, the walker). It
+follows the value design written in
+[part 5b1a](part-5b1a-accessor-values-walker-validate-json.md) (C25, C31).
 
-Also waits for the separate fix of the wrong merged-prop path (`'$.a[1]'` printed for `'$.a'`, a missing
-before-unwrap marker, C28): it is live on main and is fixed on main by its own PR before this part; this part keeps
-that fix's test green.
+## Todo check
+
+Checked against main at 84ac8b4. Same scope, size and order. What differed from the plan as first written, all folded in
+below:
+
+- The wrong merged-prop path (`'$.a[1]'`, C28) and the wrong positional origin (`$[1][0]` for `$[1]`) were both already
+  right on main, each by a patch inside the text pass. Their tests stay, the patches are replaced by values.
+- A path cannot be final text when its throw is built: three emitters name their loop counter after the child is built.
+  Naming it earlier renumbers locals, so the output changes. The path is written on first print instead, by a walk that
+  only reads the value.
+- The typed wire walks printed a child during the build to ask whether it reads a local. A node keeps its print, so an
+  inner path would freeze too early: that check (`spellsLocal`, planned in 5a2) moved here.
+- The step for "read before the unwrap" had one reader, the text pass: a value before an unwrap is just the value.
 
 ## Problem
 
@@ -73,16 +84,16 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
     or `for (const id in ` (string), else any. `addCallArg` appends `id` to every call of that function in the body
     and in every other item, and adds `id` to that item's reads, so callers pass it on.
   - The mark around the extra param's type is written unconditionally (raw `tsMark`, not `tsAnn`), as today.
-- **What the 5b1 pieces give this part (C25, [part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md)).** Each accessor value is built
-  once where the emitter writes it, never changes, prints as a shared leaf with its text set when built. Kinds:
-  argument; local (a `NextLocalVar` name, with its kind: index counter, for-in key or element, and its binding);
-  member (`.name` or `['name']`); index (`[3]` or `[i0]`); unwrap (same text as its base, adds a `[1]` path step; a
-  "read before unwrap" variant replaces the `#before:` marker); TS-only view (`!`, ` as T`, parens: no path step).
-  Each value knows its text and the locals it reads, left to right. Hoisted ctx fns are 5c1 declaration nodes whose
-  params are values; calls are reference nodes. 5b1b makes the throw builders and the dependency path wrapper take
-  values while still printing today's placeholder from the value's text (with the before-unwrap reader where the site
-  had a marker), so the text pass keeps working until this part. 5b1b makes every hoisted function take its params
-  from a value and moves `identifiersIn` beside the parse path pass, its last caller; this part deletes
+- **What the 5b1 pieces give this part (C25, [part 5b1a](part-5b1a-accessor-values-walker-validate-json.md)).** Each
+  accessor value is built once where the emitter writes it, never changes, prints as a shared leaf with its text set
+  when built. Kinds: argument; local (a `NextLocalVar` name, with its kind: index counter, for-in key or element, and
+  its binding); member (`.name` or `['name']`); index (`[3]` or `[i0]`); unwrap (same text as its base, adds a `[1]`
+  path step; a "read before unwrap" variant replaces the `#before:` marker); TS-only view (`!`, ` as T`, parens: no
+  path step). Each value knows its text and the locals it reads, left to right. Hoisted ctx fns are 5c1 declaration
+  nodes whose params are values; calls are reference nodes. 5b1b makes the throw builders and the dependency path
+  wrapper take values while still printing today's placeholder from the value's text (with the before-unwrap reader
+  where the site had a marker), so the text pass keeps working until this part. 5b1b makes every hoisted function take
+  its params from a value and moves `identifiersIn` beside the parse path pass, its last caller; this part deletes
   `identifiersIn` (C31). The param type prefix rule (`ctxFnLocalParamType`) is still there after 5b1b: this part
   replaces it (C31).
 - **What 5c1's factory stages left for this part (C29):** pieces the parse path pass rewrote go under the factory as text leaves
@@ -98,14 +109,14 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   except paths the text pass gets wrong today: corrected known paths and corrected unknown paths are accepted, each
   named in the PR (C15, C28).
 - C28: the merged-prop `'$.a[1]'` path is fixed on main by its own PR before this part (missing before-unwrap
-  marker); this part keeps its test green. The loop counter `number` / `any` quirk stays for part 7f.
+  marker); this part keeps its test green. The loop counter `number` / `any` quirk stays, on the umbrella's kept list.
 - C29: the text-leaf fallback for pieces the parse path pass rewrote (5c1) goes with the pass, in this part.
 - 5b1a (coordinator, 2026-12-22): the validation errors path is already a node listing the locals it spells
   (`[...pth,'arr',i0]`), built from the walker frames' path data and taken by the format methods. Start from that
   node; it stays on that data, no value steps needed.
 - C31: `identifiersIn` and the `ctxFnLocalParamType` prefix rule go here; param types come from local kinds.
-- C15: path steps on values; throws and the dependency path wrapper print `'$.arr['+i0+']'` at build and list the
-  loop variables they read; loop emitters declare loop variables with their kind; hoisted functions get extra params
+- C15: path steps on values; throws and the dependency path wrapper hold the value, and their path is written on first
+  print by a walk that only reads it; loop emitters declare loop variables with their kind; hoisted functions get extra params
   by walking their body; `parse_path.go` goes except the throw builders; `addParam`, `addCallArg`, `ctxFnDef`,
   `ctxFnScope`, `collectBindings` and its regexes, `passPathReads`, `resolveParsePaths` go. 5b2 measures with part 2's
   protocol.
@@ -172,64 +183,53 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 
 ## Blockers
 
-- **Byte identity of every path.** The new printer must give the same string as `pathExpr` for every value: folded
+- **Byte identity of every path.** The new printer must give the same string as the old one for every value: folded
   static parts through `jsquote.Single`, `'$'` alone, a trailing for-in key with no closing quote pair
   (`'$.index.'+k0`), a trailing counter closing with `']'`, the tail-tuple expression in parens. Solution: one printer
-  over the value walk, unit tests on each shape, the cross-check (Tests) over every fixture, the comparison tool at
-  the end. A key prints from the raw property name (`.` + name, escaped once by the fold); today's
-  unquote-then-requote round trip gives the same text for what `jsquote` writes (the test's invalid `\u12` input is
-  not something an emitter writes; drop that half of the case).
+  over the value walk, unit tests on each shape, main's output compared with the branch's over the whole Go suite, and
+  the comparison tool. A key prints from the raw property name, escaped once.
 - **What a rebuilt or copied object stands for.** A union arm hands its member child `let el0 = src0`, where `src0` is
   `{...obj0}`, `obj0` itself (mutate), or `{}` filled from positional slots, and some members were replaced by a
-  sub-wrap's `[1]`. The 5b1a kinds have no "object whose members came from elsewhere". Solution: a local's binding may
-  be a **rebuilt object**: a base value (where the whole object stands) plus a map from member name to the value that
-  member was copied from. A member step on it (or on a local bound to it) takes the mapped value's path; any other
-  member falls through to the base. Positional: base = the wire array `obj0` (not the first slot's array: that fixes
-  the wrong origin), each slot mapped to `obj0[i]`, a sub-wrapped one to `sw0[1]` (`sw0` bound to `obj0[i]`). Copy:
-  base = `obj0`, sub-wrapped members mapped to `sw0[1]`. Mutate: the same map on `obj0`. Rejected: keep a text fact
-  "obj.key was assigned X" on the walker (the hand-passed record the owner rejected).
+  sub-wrap's `[1]`. The 5b1a kinds have no "object whose members came from elsewhere". Solution: a step **replaced**
+  on the accessor: the same object, its member `name` now comes from another value. A member step on it (or on a local
+  bound to it) takes that value's path, any other member falls through to the base. Positional: base = the wire array
+  `obj0`, each slot replaced by `obj0[i]`, a sub-wrapped one by its pair's `[1]`. Copy: base = `obj0`, sub-wrapped
+  members replaced. Mutate: the same on `obj0`. Rejected: keep a text fact "obj.key was assigned X" on the walker (the
+  hand-passed record the owner rejected).
 - **Built results.** A typed walk's post-constraints read `a0`, `d0`, `r0`, `res0`: values built from the input, not
-  read from it. Solution: a local's binding may be **built from** a value: its path is that value's path, a member or
-  key step on it adds `.name` / `.`+k. The typed walk's post-constraint step binds its target that way (the input it
-  parsed). This is the C15 correction (unknown → right path). Rejected: print the input value's text in `kindOf` too
-  (changes what is reported: the check is on the built value).
+  read from it. Solution: the local's base is the value it was built from: its path is that value's path, a member or
+  key step on it adds `.name` / `.`+k. This is the C15 correction (unknown → right path). Rejected: print the input
+  value's text in `kindOf` too (changes what is reported: the check is on the built value).
 - **Annotations break today's binding scan, not values.** The typed union's `obj0: Exclude<…, …>` comma and every
   cast or `!` are TS-only views with no path step. No special case.
-- **Cold throws after an in-place unwrap.** Solution: they take the read-before-unwrap value (5b1b gives it for the
-  paired union restore). The merged-prop cold throw takes it too, which keeps the `$.a` the C28 fix brings (Facts).
-  Children compiled inside the unwrap get the unwrapped value as their child accessor (5b1b sets it).
+- **Cold throws after an in-place unwrap.** Solution: they take the value itself, children compiled inside the unwrap take
+  the unwrapped one (5b1b sets it).
 - **Extra params must match today exactly** (names, order, types). Today's order, followed through the fixpoint:
   first the function's own path reads in text order (each dynamic step's read locals, left to right), then what its
   callees added, callee by callee in hoist order (inner functions are always hoisted before the functions that call
   them, so one pass is enough), skipping names already added, the function's params and names its body declares.
-  Solution: compute this once when the function is hoisted (Design). Rejected: "extra params = the hoisted
-  accessor's loop variables": not exact. A loop declared inside the body adds nothing (the for-in key test), a loop
-  variable no path reads adds nothing today, and a path through a local bound in an outer function reads a counter
-  the accessor never names.
+  Solution: compute this once, at the end of `Compile`, before anything prints
+  (Design). Rejected: "extra params = the hoisted accessor's loop variables": not exact. A loop declared inside the body
+  adds nothing, a loop variable no path reads adds nothing, and a path through a local bound in an outer function reads a
+  counter the accessor never names.
 - **Param types.** for-in key → `string`; index counter → `number` only when its loop starts at the literal `0`,
-  else `any` (the quirk); any other local (a tail-tuple expression's `el0`) → `any`. Solution: the loop head records
-  its start when it declares its counter; the local kinds 5b1a records say counter or key. Keep the quirk for byte
-  identity; typing those `number` is a typed-output change for part 7f (parse types). The same local kinds also give
-  the ctx fn param types the prefix rule (`ctxFnLocalParamType`: `i`, `ci` → number; `k`, `pk` → string) gives
-  today: a counter local → `number`, a for-in key → `string`, the rest as recorded (`setLocalVarType`) or `any`. The
-  prefix rule goes (C31). Re-check in the spec check that the kind answer equals the prefix answer on every local
-  the walks allocate (a test-only twin check in review, as for paths); a difference is a typed-output change to
-  name in the PR, or to keep with a recorded type when the old answer was right.
+  else `any` (the quirk); any other local (a tail-tuple expression's `el0`) → `any`. Solution: a counter
+  records its start when it is made. The other hoisted parameters get their type by what the local is: a counter
+  `number`, a for-in key `string`, the rest as recorded (`setLocalVarType`) or `any`. The rule that read the name's prefix
+  goes (C31).
 - **A throw pasted as text is invisible.** After part 4 a throw string glued into a builder's text piece would hide
   its path reads from the walk, and the hoisted function would miss a param (a `ReferenceError` at runtime, a TS
-  "cannot find name"). Solution: every throw and dependency path wrapper is a node listed as a child (5b1b makes them
-  take values; this part makes sure each is listed), and a test compares, per hoisted body, the count of
-  `utl.invalid(` / `utl.atPath(` in its print with the path nodes the walk found.
-- **The declaration print-then-patch step (5c1).** Solution: it goes; declarations print once at the end as every
-  other node, extra params already on the declaration.
+  "cannot find name"). Solution: every throw and dependency path wrapper is a node listed as a child, and the tree
+  check refuses a path that reads a loop variable its function does not have.
+- **The declaration print-then-patch step (5c1).** Solution: it goes; the extra params are added to the parameter
+  list and to the one call before the first print. A list already printed panics.
 - **Unconditional mark on the extra param type.** Solution: the extra param prints its `?: T` inside a TS-only mark
-  whether or not the walker is typed, as `addParam` does; the comparison tool proves both emit modes.
+  whether or not the walker is typed, as before; the comparison tool proves both emit modes.
 - **Speed.** Not a risk: this removes work. Measured (Tests).
 
-No other blocker found. Checked: no marker API change (no paired `getRunTypeId` tests); no kind switch changes (the
-visitor rule is untouched; the path printer switches on 5b1a's value kinds, one switch listing every kind, no
-default, `panic("unreachable")` after it); disk caches store rendered text only, so no `FormatVersion` change; no
-scriptc workaround moves; no docs page describes error paths' construction.
+No other blocker found. Checked: no marker API change (no paired `getRunTypeId` tests); the new node kind has its line
+in every node switch, and the path walk is one switch over the steps; disk caches store rendered text only, so no
+`FormatVersion` change; no scriptc workaround moves; no docs page describes error paths' construction.
 
 ## Design
 
@@ -240,60 +240,48 @@ scriptc workaround moves; no docs page describes error paths' construction.
   - member → base path + `.name` (raw name);
   - fixed index → base path + `[n]`;
   - index by a local → a dynamic step on that local: `.`+k for a for-in key, `[`+i+`]` otherwise; reads that local;
-  - index by an expression (tail tuple) → dynamic step printing the expression's text in brackets; reads its locals;
-  - unwrap → base path + `[1]`; read-before-unwrap → base path, no step;
+  - index by an expression (tail tuple) → dynamic step printing the expression's text in brackets;
+  - unwrap → base path + `[1]`;
+  - replaced → the object's path; the member step after it takes the path of the value put in;
   - TS-only view → base path, no step;
-  - local → the path of its binding: an accessor value (follow it), a rebuilt object (its base, with the member map
-    consulted by the next member step), or built from a value (that value's path).
-  Every value has a root, so `undefined` cannot print. If a 5b1 piece kept an "unknown" answer for some value kind,
-  this part removes it: a value with no root is a build-time panic naming the site, caught by the fixtures.
-- **The printer** folds consecutive static steps into one `jsquote.Single` string and joins with `+`, giving exactly
-  `pathExpr`'s text, and returns the dynamic reads in order.
-- **Throw nodes**: `throwInvalidAt(expected, value)` and its siblings (union index, union cold, bad key) build a leaf
-  whose text is final at build (`throw utl.invalid('object','$.arr['+i0+']',utl.kindOf(el0));`) and that lists the
-  locals its path reads. The dependency path wrapper does the same for its `utl.atPath(de0,…)`. These builders stay
-  (in `parse_path.go` or beside the value type); everything else in `parse_path.go` goes.
-- **Loop heads** declare their variable through one helper per kind (counter with its start, for-in key); the local
-  value 5b1a hands out records the kind and, for a counter, whether it starts at `0`. The head is a node that names
-  what it declares, so a walk sees the declaration.
-- **Hoisted function extra params**, computed once when the ctx fn is hoisted, by walking its body node: collect the
-  path reads of every throw and wrapper node in print order, then each called ctx fn's extra params in hoist order;
-  drop names that are params or declared inside the body (loop heads, local declarations); dedupe keeping the first.
-  They are appended to the declaration's params (`id` + marked `?: number|string|any`), and every call reference to
-  that declaration prints them as extra args. No fixpoint, no text surgery.
-- **Gone**: `addPath`, `pathOpen` / `pathClose`, the walker's and the package's `resolveParsePaths`,
-  `pathExpr`, `pathPieces`, the unwrap counters, `collectBindings`, `collectMemberBindings`, all seven regexes,
-  `passPathReads`, `ctxFnDef`, `ctxFnScope`, `addParam`, `addCallArg`, `stripAccessorNoise`, `firstMember`,
-  `bracketPiece`, `unquoteJS`, `matchingParen` / `matchingBracket` / `matchingPair` / `skipQuoted`,
-  `initializerStart`, `statementEnd`, `identifiersIn`, `ctxFnLocalParamType`; 5c1's print-then-patch of
-  declarations; the spelling check's skip for the text leaf that holds resolved paths (5b1b: `'$.arr['+i0+']'` spells
-  a local on purpose there), so the check covers every leaf; 5c1's text-leaf fallback for rewritten pieces (every factory child is now a node); `Compile` no
-  longer rewrites `w.Code` or the declaration texts after `Finalize`.
+  - local → the path of what it holds.
+  Every value a throw names has a root: one without panics, so `undefined` cannot print.
+- **The printer** folds consecutive static steps into one `jsquote.Single` string and joins with `+`, giving the old
+  pass's text; a second walk lists the loop variables read, in order.
+- **Path leaf** (`codenode.Path(at)`, kind `KindPath`): a leaf that holds only the value. Its text is written on first
+  print, with no decision left to that moment. `throwInvalidAt` and its siblings and the dependency path wrapper glue it.
+- **Loop heads** take a counter that knows its start. The three loops that name their counter after the child is built
+  give the item its source then (`Accessor.Bind`, once, else it panics).
+- **Hoisted function extra params** (`codenode.PassPathLocals`), once, at the end of `Compile`, only in the families whose
+  errors carry a path. Per hoisted function in hoist order: the loop variables its paths read in print order, then those
+  its callees gained, minus every local its own code already spells. They go to the end of its parameter list
+  (`id` + marked `?: number|string|any`) and of its one call. All are computed first, then added. No fixpoint, no text
+  surgery.
+- **Reads without printing** (`codenode.ReadsLocal(node, local)`): the typed wire walks and the union arms ask the nodes
+  whether a local is read. `brandValue` asks the plain path regex only about an accessor leaf.
+- **Gone**: the before-unwrap step, `Walker.parseOrigins`, `addPath`, `pathOpen` / `pathClose`, the walker's and the
+  package's `resolveParsePaths`, `pathExpr`, `pathPieces`, the unwrap counters, `collectBindings`,
+  `collectMemberBindings`, all seven regexes, `passPathReads`, `ctxFnDef`, `ctxFnScope`, `addParam`, `addCallArg`,
+  `stripAccessorNoise`, `firstMember`, `bracketPiece`, `unquoteJS`, `matchingParen` / `matchingBracket` /
+  `matchingPair` / `skipQuoted`, `initializerStart`, `statementEnd`, `identifiersIn`, `ctxFnLocalParamType`; 5c1's
+  print-then-patch of declarations; the spelling check's skip for the text leaf that holds resolved paths (so the
+  check covers every leaf); 5c1's text-leaf fallback for rewritten pieces (every factory child is now a node);
+  `Compile` no longer rewrites printed text after `Finalize`.
 
-### Stages (commits; each leaves the tree green)
+### Stages
 
-1. **Spec check** on the merged main: the 5b1 value kinds and where a local's binding lives, every throw and wrapper
-   site takes a value and is a listed child, every loop head in the path families, the before-unwrap sites, the 5c1
-   print-then-patch step, 5c1's text-leaf fallback, the C28 fix and its test. Re-run the unknown-path and wrong-path
-   counts on the comparison tool's output. Fold differences in.
-2. **Path printer and value additions**: rebuilt-object and built-from bindings, counter start, the printer, unit
-   tests on every shape (Tests). No output change yet.
-3. **Cross-check harness (review only)**: today's pass moves to a test file; a test hook, nil in production, records
-   for each throw and wrapper its value and printed path; the test renders every Go fixture in every family and emit
-   mode, runs the old pass on the final text with the placeholders 5b1b still prints, and asserts the two paths agree
-   except the listed corrections. Same for extra params: the old `passPathReads` result against the new list.
-4. **Sites switch to printed paths**: throws, wrappers and union copies / built results bind as designed; loop heads
-   declare kinds; ctx fn param types from local kinds. Then the hoisted extra params from the walk; the
-   print-then-patch step, the text-leaf fallback and the text pass go.
-5. **Delete** the dead code above, the spelling check's skip for the resolved path leaf included; `parse_path_test` becomes value unit tests plus the render tests kept.
-6. **Measure** (Tests), run the comparison tool after the final rebase, name every changed path in the PR.
-7. **Before merge**: delete the cross-check harness and the old pass from the test files.
+Every site had to switch at once: a throw holding a path leaf prints no placeholder for the old pass, and the old pass
+turns the tree into text. So the stages share one commit.
+
+1. Path leaf, the new steps, exact sources, unit tests.
+2. Sites switch, extra parameters by the walk, the text pass goes.
+3. Main's output against the branch's, function by function over the Go suite; then the comparison tool.
+4. Measure.
 
 ## Tests
 
-- **Value unit tests** (Go, replacing the text cases): each `parse_path_test` union case rebuilt from 5b1a helpers
-  plus the new bindings, same expected path; argument only `'$'`; for-in key last `'$.index.'+k0`; counter
-  `'$.arr['+i0+']'`; tail tuple `'$['+(v.length - 2)+']'`; escaped key; read-before-unwrap; built-from with a key
+- **Value unit tests** (Go, replacing the text cases): one row per step, plus the rebuilt object cases; argument only `'$'`; for-in key last `'$.index.'+k0`; counter
+  `'$.arr['+i0+']'`; tail tuple `'$['+(v.length - 2)+']'`; escaped key; built-from with a key
   (`'$.'+pk0`); TS-only views add nothing; the dynamic reads returned in order; the positional rebuilt object whose
   first slot is sub-wrapped resolves to `'$[1]'`, not `'$[1][0]'` (the confirmed wrong origin).
 - **Extra params** (Go, replacing `TestPassPathReads_ThreadsThroughNestedCallers`): a callee reading `i0` gets
@@ -303,17 +291,16 @@ scriptc workaround moves; no docs page describes error paths' construction.
   for-in key staying local, restore dependency calls prefixing the path. Add: the corrected paths (post-constraint on
   a built result, typed discriminated union members), the C28 fix's merged-prop `'$.a'` test kept green, and no
   `undefined` path over every fixture.
-- **Param types from kinds**: a counter, a for-in key and an element local hoisted as ctx fn params get today's
-  types in typed output (`number`, `string`, the recorded type or `any`).
-- **Factory children are nodes**: a parse-family factory with a throw path has no text leaf under it.
-- **Walk sees every path**: per hoisted body, the printed count of `utl.invalid(` / `utl.atPath(` equals the path
-  nodes the walk found.
-- **Lifetime and tree check** rows unchanged (throw nodes are plain leaves).
+- **Param types**: a counter, a for-in key, a symbol, a Set item and a Map entry hoisted as parameters.
+- **Tree check**: in every function the Go suite compiles, a path reads, and a call passes on, only locals its function
+  has.
+- **Runtime** (JS): each corrected shape of the Result table, both call shapes. Not the object beside scalars: node says
+  `union` there, only the scriptc target names the member.
 - **Measurement**, part 2's protocol (umbrella speed trial): base = main, head = the PR tip, 10 rounds of
   `BenchmarkRender|BenchmarkRenderParallel|BenchmarkScanWithCaches|BenchmarkScan_ColdCache|BenchmarkScan_WarmCache`
   with `-test.benchmem`, compared with benchstat; cold `mion compile` of `packages/run-types` in `code` and `ts`, 5
   rounds each, peak RSS. Expected: `BenchmarkRender/all` time down by about 45%, allocations down; suite build about
-  0.9% (`code`) / 0.5% (`ts`) less CPU. Record the numbers in the umbrella's speed findings.
+  0.9% (`code`) / 0.5% (`ts`) less CPU.
 - The scriptc strict lane and the generated-code oracle run unchanged.
 
 ## Docs
@@ -323,12 +310,12 @@ existing error reference already says.
 
 ## Out of scope
 
-- Plain path, trailing `!`, binding-use checks, `isSimpleIdentifier`, the `depValExpr` `]` check: part 5a2.
+- Plain path, trailing `!`, the Map checks' local reads, `isSimpleIdentifier`, the `depValExpr` `]` check: part 5a2.
 - Ctx fn params from the value: 5b1a and 5b1b. This part deletes only
   `identifiersIn` and the prefix rule.
 - The merged-prop `'$.a[1]'` fix: its own PR on main, before this part (C28).
 - Liveness of hoisted lines, reference nodes for hoisted names: 5c1. Type module names: 5c2.
-- Typing an extra param `number` when its counter does not start at `0`: part 7f.
+- Typing an extra param `number` when its counter does not start at `0`: the umbrella's kept list.
 - Typed nodes and the render mode: part 6.
 
 ## Limits
@@ -339,16 +326,14 @@ existing error reference already says.
 
 ## Decided (coordinator, owner delegated, C28)
 
-Corrected known paths (such as the confirmed positional origin, `$[1][0]` → `$[1]`) and corrected unknown paths are
-accepted, each named in the PR. The merged-prop `'$.a[1]'` path is fixed on main by its own PR before this part, so it
-is not one of this part's changes.
+Corrected known paths and corrected unknown paths are accepted, each named in the PR. The merged-prop `'$.a[1]'` path was
+fixed on main before this part. The compact union slot (Result, last row) was found during the build and accepted then.
 
 ## Done when
 
-- No placeholder, no regex and no text read is left in the path code; the items listed under Gone are deleted, and
-  the cross-check harness is deleted before merge.
-- Throws and dependency wrappers print their path at build; hoisted functions get their extra params from a walk
-  of their body; loop heads declare their variables with their kind; ctx fn param types come from local kinds.
+- No placeholder, no regex and no text read is left in the path code; the items listed under Gone are deleted.
+- Throws and dependency wrappers hold the value; hoisted functions get their extra params from a walk of their nodes;
+  parameter types come from what the local is.
 - `identifiersIn`, `ctxFnLocalParamType` and 5c1's text-leaf fallback are gone; every factory child is a node.
 - The positional rebuilt object with a sub-wrapped first slot resolves to `$[1]` (path builder unit test); the C28
   merged-prop fix's test stays green.
@@ -357,3 +342,51 @@ is not one of this part's changes.
 - Part 2's measurement recorded, `BenchmarkRender/all` showing the pass's share gone.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Result
+
+Shipped as designed. The paths that changed, all wrong or unknown before (`P` is the path of the value parsed):
+
+| Shape | Before | After |
+| --- | --- | --- |
+| a check on a value just built: array, Set, Map, Date, `URL`, `Temporal`, `BigInt`, object | `undefined` | `P`, such as `'$.joined'` |
+| a pattern key check on a rebuilt object | `undefined` | `'$.'+pk0` |
+| a tagged union member, typed restore and parse | `undefined` | `P`, `P.kind`, `P.at` |
+| an object beside scalars in a typed union | `undefined` | `P`, `P.a` |
+| compact parse of an object union, a slot read through a second name | `'$.at'`, `'$[1].kind'` | `'$[0]'`, `'$[1][0]'` |
+
+The last one was not in the plan. Compact writes an object as an array, so the wire has no `at`; the same slot read
+directly already printed `'$[0]'`.
+
+Found on the way:
+
+- The item a Set or Map `contains` check hands to a hoisted function was typed `number`, only because its name starts
+  with `ci`. It has the item's type now. Neither the Go suite nor the corpus reaches it.
+- The symbol local of the clone was made as a for-in key. It is a plain value now, so a hoisted parameter keeps its type.
+- A counter named `e0`, handed to a hoisted function, had no type and is `number` now. Nothing reaches it.
+- Two rest loops of validate and the grouped union start past 0, but their counter said 0. It says where it starts now.
+
+Proof:
+
+- **Whole output** (`pnpm miondevx core output-compare`, base 84ac8b4, all 32 runs): 166 files differ in 21 runs, 264
+  throws that had no path and 850 compact slots. All are the shapes above, 0 changed outside a path, and the warm runs
+  match the cold ones.
+- **Go suite, main's output against the branch's**, every finished function: 41,151 compared, 479 with a changed path, all
+  of the shapes above, 0 changed outside a path. This took the place of the planned copy of the old pass in the tests: it
+  asks the same question and leaves nothing to delete.
+- **Lost frames**, every family included: 248 in 71 functions on both sides, the same count in each function.
+  `lostFrameFamilies` is unchanged.
+- **Time and memory**, main against the branch, 10 interleaved rounds (Xeon @ 2.30 GHz, 4 cores, go1.27.5), all p < 0.001:
+
+  | Benchmark | Time | B/op | allocs/op |
+  | --- | --- | --- | --- |
+  | `Render/all` | 15.4 → 4.2 ms, -72.8% | -7.7% | -6.4% |
+  | `RenderParallel/all` | 15.4 → 3.4 ms, -77.8% | -7.7% | -6.2% |
+  | `ScanWithCaches/large` | 17.2 → 5.9 ms, -65.8% | -6.6% | -6.1% |
+
+  `ScanWithCaches/object` is 14.9% faster and `/union` 7.7%, `/atomic` is flat. `Scan_ColdCache` and `Scan_WarmCache` show
+  no significant change (p ≥ 0.28), same memory. `validate-ms/op` read +6.6% (p = 0.03) in that run; 20 longer rounds gave no
+  significant change (p = 0.12), and with the collector off it leans down (p = 0.16): the collector now lands on a run
+  four times shorter.
+- **Cold build** of `packages/run-types`, medians of 5: `code` 12.9 → 12.1 s, peak RSS 2,925 → 2,829 MB; `ts` 38.1 →
+  36.2 s, 6,570 → 6,472 MB. Within noise.
