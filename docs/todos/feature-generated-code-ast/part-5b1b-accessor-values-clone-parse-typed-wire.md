@@ -21,7 +21,7 @@ work, kept as one PR by the owner's choice (C37). One area (`cachegen/typefuncti
   paths through) to take values; the `#before:` text marker becomes a value;
 - converts the typed wire walks (about 1,650 lines over three files, about 55 local allocations, about 52 throw
   sites, about 150 places that spell an accessor), their expression becoming a node where it spells a value;
-- deletes every transition piece 5b1a built (raw values, the context's text mirror, the bridge node, the twin check,
+- deletes every transition piece 5b1a built (raw values, the context's text mirror, the twin check,
   the remaining string forms).
 
 It can stay one PR because every family stage follows 5b1a's recipe, each commit green with the same output, and the
@@ -30,7 +30,7 @@ deletions come last. Output stays byte for byte the same.
 ## Status
 
 Part 5b1b of the `feature-generated-code-ast` umbrella, phase B; the second and last 5b1 PR (C25, C37). The value
-design, the transition pieces (raw value, text mirror, bridge node, twin check, spelling check) and the rules are
+design, the transition pieces (raw value, text mirror, twin check, spelling check) and the rules are
 written once in `part-5b1a-accessor-values-walker-validate-json.md`: read its "The value design" and "Blockers"
 first.
 
@@ -84,7 +84,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Facts measured on main
 - **The clone primitive** (`safeChildCode`, in the prepare clone file): sets the child accessor, compiles the child,
   returns the accessor itself for a noop child, hoists a statement-shaped child into a context function with
   `CtxFnParams(accessor)`, else returns the child's expression. Callers: prepare clone (11), remove unknown keys (3),
-  the compact encode (1; converted in 5b1a, it passes text through the bridge).
+  the compact encode (1; converted in 5b1a, it passes the value's text).
 - **Prepare clone hoists** (`json_prepare_clone.go`): the primitive's hoist plus four more (merged union object
   builder, union dispatch arms, tagged pair builder, candidate dispatch), each `CtxFnParams` + `CreateFnInContext`
   with a string body. Fixed names inside bodies (`_o`, `_r`) are not accessors.
@@ -110,7 +110,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Facts measured on main
   marker: `beforeUnwrap = "#before:"`, written by one site (the flat union tagged decode), cut by `invalidAt` (for
   the `kindOf` argument) and by the parse path pass (`pathExpr`, 5b2's).
 - **Throw call sites:** parse about 45, parse unions about 13, parse union group 2, flat union files 9 (converted to
-  values in 5b1a, throws through the bridge), typed wire files about 52.
+  values in 5b1a, throws given text), typed wire files about 52.
 - **Parse accessors:** properties (member builder), index signatures and pattern properties (`for (const k0 in v)`,
   `v[k0]`), tuple slots via the tuple model's index, Map and Set entries, the propertyNames key check, the format
   check (`parseFormatCheck`, passes a raw value to the format since 5b1a), the validate-backed match
@@ -145,7 +145,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Facts measured on main
   signature read (`indexRead`, and its wire twin `wireIndexRead`), the tuple index and item cast, the inherited-name
   read, the string `looseFrame` temporary.
 - **Transition pieces in place** before the typed wire stage: the raw kind (and `isAllocatedLocal`, its only user),
-  the context's text mirror and its last readers (these files), the bridge node, the twin check (test-only), the
+  the context's text mirror and its last readers (these files), the twin check (test-only), the
   string forms above. `identifiersIn` has two callers: the raw kind and the parse path pass (`parse_path.go`, 5b2's).
 
 ### Decisions that bind this part
@@ -188,8 +188,8 @@ Clone and unknown keys:
    then a TS-only `!` view; `rawKeyCopy` wraps the object in a TS-only cast view; the tuple item cast wraps a
    from-the-end index read in a cast view. Solution: value forms built from the view and index helpers; string forms
    stay for parse and typed wire until their stages, then go (stages 11 and 15).
-5. **The compact encode's bridge.** Converting the clone primitive converts that call too (5b1a's family, after its
-   PR: allowed); its bridge goes.
+5. **The compact encode's clone call.** Converting the clone primitive converts that call too (5b1a's family, after
+   its PR: allowed).
 
 Parse:
 
@@ -198,8 +198,8 @@ Parse:
    in `kindOf(…)`. For a read-before-unwrap value the placeholder writes base, the marker text, then the unwrap's tag
    local, and `kindOf` gets the base: the same bytes, no string cut. The marker constant stays only for the parse
    path pass (5b2 deletes it with the pass).
-7. **The flat union files are 5b1a's.** Their nine throw sites are converted here (after 5b1a, so allowed): the
-   bridge goes; the tagged decode site passes the read-before-unwrap value built from 5b1a's unwrap.
+7. **The flat union files are 5b1a's.** Their nine throw sites are converted here (after 5b1a, so allowed): they
+   pass values; the tagged decode site passes the read-before-unwrap value built from 5b1a's unwrap.
 8. **Typed wire throws** keep the string forms until the typed wire stage: one-line wrappers that wrap their input in
    a raw value (C2), deleted in stage 15.
 9. **The explicit-parameter hoist.** Its parameter is a new local value (element kind, bound to the target value, its
@@ -216,14 +216,14 @@ Typed wire and the end of the transition:
     5a2's tree answer is wrong. Solution: the pair's expression becomes a node: a value leaf when it is a local or the
     given accessor, a node listing the value when it is a call or constructor over it, plain text only for
     `undefined`. Text compares and checks that 5a1 / 5a2 own keep reading its print until their parts. Rejected:
-    leaving it to 5a2 (the bridge would have to survive this part, and 5b2 walks hoisted bodies before 5a2).
+    leaving it to 5a2 (5b2 walks hoisted bodies before 5a2).
 13. **Merged views keyed by name.** Solution: the map keys by the local value, not its printed name (same answers:
     one value per local). Rejected: a flag on every value (a fact only this walk needs).
 14. **Deleting the mirror** needs every context accessor reader converted. Re-check: after the typed wire stages,
     find references of the mirror field: none outside the setter; then it goes, and the context holds only the value.
 15. **Deleting the raw kind** needs every value producer converted. Solution: run the spelling check and the twin
     check over the full Go suite with every family row on, then delete the raw constructor, `isAllocatedLocal`, the
-    bridge, the twin check and every string form; the build proves nothing calls them.
+    twin check and every string form; the build proves nothing calls them.
 16. **The loose fallback.** `looseFrame` and the typed loose fallback point the accessor at a temporary `u0`: they
     take the local value (element kind, bound to the accessor it stands in for). The temporary's param type stays
     today's (`setLocalVarType`).
@@ -258,7 +258,7 @@ same text; scriptc typed output unchanged (the comparison tool covers `ts` mode 
 - **Typed wire:** the walks take values at their entry points and in every builder; locals are values; throw, index
   and tuple helpers are called in value form; merged views are keyed by value; the loose fallback uses a local value;
   the pair's expression is a node where it spells a value.
-- **The emit context holds only the value;** no raw value, no bridge, no twin check, no string form of the setter, the
+- **The emit context holds only the value;** no raw value, no twin check, no string form of the setter, the
   dependency call, `containsLoop`, the throw builders, the index and tuple helpers, the inherited-name read, the loose
   frame, and parse's format call takes no raw value.
 - `identifiersIn` remains only beside the parse path pass (5b2 deletes it); the param type prefix rule remains (5b2).
@@ -266,7 +266,7 @@ same text; scriptc typed output unchanged (the comparison tool covers `ts` mode 
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. **Spec check** on the merged main: re-count the sites per file (throw sites included); re-check what 5b1a left as
-   wrappers and bridges, the marker's writers and readers; list every transition piece and string form still alive
+   wrappers, the marker's writers and readers; list every transition piece and string form still alive
    and its callers. Fold differences into this todo.
 
 Clone and unknown keys:
@@ -293,8 +293,9 @@ Typed wire and the end of the transition:
     builders, compact build; locals as values; throw, index and tuple helpers called in value form; merged views
     keyed by value; the loose fallback with a local value.
 13. **The expression is a node** where it spells a value.
-14. **Spelling check total:** every family row on; twin check over the full Go suite, last run.
-15. **Delete** the raw kind, `isAllocatedLocal`, the mirror, the bridge, the twin check and every remaining string
+14. **Spelling check total:** every family row on, the three 5b1a left off included (`restoreFromJsonMutate`,
+    `compactForJson`, `compactFromJson`: their trees held the text of the union throws and the clone helpers); twin check over the full Go suite, last run.
+15. **Delete** the raw kind, `isAllocatedLocal`, the mirror, the twin check and every remaining string
     form (throw builders, index signature read, tuple helpers, inherited-name read, loose frame); move `identifiersIn`
     beside the parse path pass.
 
@@ -389,9 +390,10 @@ None new: output is byte-identical; the comparison tool and the existing parse p
   cuts no string.
 - The clone, unknown keys, parse and typed wire families build and spell every accessor only through values; the
   typed wire expression is a node where it spells one.
-- No raw value, bridge node, text mirror, twin check, `isAllocatedLocal` or string form listed above is left, with no
+- No raw value, text mirror, twin check, `isAllocatedLocal` or string form listed above is left, with no
   alias or comment naming them; `identifiersIn` lives only beside the parse path pass.
-- The spelling check covers every family and passes; the twin check found no disagreement before its deletion; the
+- The spelling check covers every family and passes, `restoreFromJsonMutate`, `compactForJson` and
+  `compactFromJson` included; the twin check found no disagreement before its deletion; the
   C26 fix's tests pass.
 - The comparison tool says `SAME` after the final rebase; its summary is in the PR; all Go and JS tests pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
