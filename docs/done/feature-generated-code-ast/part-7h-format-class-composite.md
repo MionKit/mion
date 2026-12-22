@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -15,6 +16,8 @@ them outside the walker (the `h/` class handler module and the JSON composite).
 Merged from the umbrella's 7h (format transform), 7j (class handler and serializer)
 and 7k (JSON composite) under the owner's balance rule (O1): format transform alone is four spans and
 `classSerializerReg` none, too small for their own review; the same three were merged in phase A (part 3g).
+
+Final size: `complex`, as planned: three places, no new construct.
 
 ## Status
 
@@ -102,8 +105,8 @@ O1, C2 / C16 (shared helpers and wrappers), C23 (body-level `any`s per 7x). Outp
   `codenode.AbstractConstructorType` (`abstract new (...args: never[]) => T`) and `codenode.ObjectType` with named,
   optional members (C32).
 - **`typesOnNodes` lists walker families, and a composite has no walker.** Solution: the composite tree test
-  (`json_composite_tree_test.go`) runs `checkNoMarkedText` over each composite's tree. Its `_utl` is part 8a's, like
-  every factory's.
+  (`json_composite_tree_test.go`) runs a listed family's checks (`checkTypesAreNodes`) over each typed composite's
+  tree. Its `_utl` is part 8a's, like every factory's.
 - **The `h/` module needs a type as text.** Solution: `codenode.PrintAs(codenode.Annotation(of, false), codenode.TS)`
   gives `: T` and the names it wrote, which feed the module's `NameList`; count the call in `TestPrintSites`.
 
@@ -116,9 +119,9 @@ type printer reports the same names).
 ### End state
 
 - Format transform's string arm is constructs; the row is on the "types on nodes" list.
-- The `classSerializerReg` row is on the list, with a test that builds one typed (none did in part 6).
+- The `classSerializerReg` row is on the list, with a test of its typed text.
 - The `h/` module's types are model values printed by the type printer; no type text is concatenated by hand there.
-- The composite's spans are constructs, and its tree test checks that no marked text is left.
+- The composite's spans are constructs, and its tree test runs the checks of a listed family.
 
 ### Stages
 
