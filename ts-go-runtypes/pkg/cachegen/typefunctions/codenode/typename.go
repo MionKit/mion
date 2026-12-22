@@ -39,6 +39,16 @@ func (module TypeModule) Prefix() string {
 	panic("unreachable")
 }
 
+// ModuleOf is the module whose exports start with prefix.
+func ModuleOf(prefix string) (TypeModule, bool) {
+	for module := range typeModuleCount {
+		if module.Prefix() == prefix {
+			return module, true
+		}
+	}
+	return 0, false
+}
+
 // TypeName is a type module's export: its module and the runtype id; no id is no name.
 type TypeName struct {
 	Module TypeModule

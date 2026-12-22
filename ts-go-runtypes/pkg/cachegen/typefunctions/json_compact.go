@@ -232,7 +232,7 @@ func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, 
 	result := ctx.element("a", v)
 	arrAnn := cloneTypeAnn(rt, ctx, ": ")
 	var body codeBuilder
-	body.add("const ", result, arrAnn+" = [];for (const ", entry, " of ", v, ") ", result, ".push(")
+	body.add("const ", result, arrAnn, " = [];for (const ", entry, " of ", v, ") ", result, ".push(")
 	switch {
 	case allIdentity:
 		body.add(entry)

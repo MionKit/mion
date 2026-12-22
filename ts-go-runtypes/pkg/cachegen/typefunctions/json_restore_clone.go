@@ -142,34 +142,34 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 	return true
 }
 
-func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
+func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	return restoreShapeTypeAnn(rt, ctx, false)
 }
 
-func restoreShapeTypeAnn(rt *reflection.RunType, ctx *EmitContext, records bool) string {
+func restoreShapeTypeAnn(rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
 	if !canTypeRestoreShape(rt, ctx, records) || looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-		return ""
+		return nil
 	}
-	return ctx.walker.tsAnn(": " + restoreObjectTypeRef(rt, ctx))
+	return ctx.walker.tsSpan(": ", restoreObjectRef(rt, ctx))
 }
 
-func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
+func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	return restoreShapeInitCast(rt, ctx, false)
 }
 
-func restoreShapeInitCast(rt *reflection.RunType, ctx *EmitContext, records bool) string {
+func restoreShapeInitCast(rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
 	if !canTypeRestoreShape(rt, ctx, records) || !hasOptionalInheritedProp(rt, ctx) {
-		return ""
+		return nil
 	}
-	return ctx.walker.tsAnn(" as unknown as " + restoreObjectTypeRef(rt, ctx))
+	return ctx.walker.tsSpan(" as unknown as ", restoreObjectRef(rt, ctx))
 }
 
-// restoreObjectTypeRef types a registered class as its data shape D_<id>, since its handler builds the instance.
-func restoreObjectTypeRef(rt *reflection.RunType, ctx *EmitContext) string {
+// restoreObjectRef types a registered class as its data shape D_<id>, since its handler builds the instance.
+func restoreObjectRef(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if _, ok := scriptcClassReg(rt, ctx); ok {
-		return ClassDataRef(rt.ID)
+		return ctx.walker.named(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
 	}
-	return TypeRef(rt.ID)
+	return ctx.walker.valueRef(rt.ID)
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -214,7 +214,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 
 	var restore codeBuilder
 	restore.add("if (", restoreObjectGuard(v), ") {", reqPrologue.done(CodeS).Node,
-		"const ", result, restoreObjectTypeAnn(rt, ctx)+" = {", joinedCodes(reqEntries, ",").Node, "}"+restoreObjectInitCast(rt, ctx)+";")
+		"const ", result, restoreObjectTypeAnn(rt, ctx), " = {", joinedCodes(reqEntries, ",").Node, "}", restoreObjectInitCast(rt, ctx), ";")
 
 	if signatures := liveIndexSignatures(rt, ctx); len(signatures) > 0 {
 		key := ctx.key("k", v)

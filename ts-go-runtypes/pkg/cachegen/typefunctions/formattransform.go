@@ -59,7 +59,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		read := v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as string)"))
 		if transformed := formatTransformExpr(rt, read); transformed != nil {
 			// A transform returns a plain string; cast it back to the member's branded type.
-			return expr(v, " = ", ctx.walker.tsAnn("("), transformed, ctx.walker.tsAnn(") as "+TypeRef(rt.ID)))
+			return expr(v, " = ", ctx.walker.tsAnn("("), transformed, ctx.walker.tsSpan(") as ", ctx.walker.valueRef(rt.ID)))
 		}
 		return RTCode{Type: CodeS}
 

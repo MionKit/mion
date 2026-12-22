@@ -468,8 +468,8 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, expr(value), ctx), "", CodeE))
 	}
 	if singlePass {
-		body.add(reqPrologue.done(CodeS).Node, "const ", result, restoreObjectTypeAnn(rt, ctx)+" = {", joinedCodes(reqEntries, ",").Node,
-			"}"+restoreObjectInitCast(rt, ctx)+";", optWrites.done(CodeS).Node)
+		body.add(reqPrologue.done(CodeS).Node, "const ", result, restoreObjectTypeAnn(rt, ctx), " = {", joinedCodes(reqEntries, ",").Node,
+			"}", restoreObjectInitCast(rt, ctx), ";", optWrites.done(CodeS).Node)
 	}
 	body.add(v, " = ", result, ";")
 	return body.done(CodeS)
@@ -582,8 +582,8 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	}
 
 	if singlePass {
-		body.add(reqPrologue.done(CodeS).Node, "const ", result, restoreObjectTypeAnn(rt, ctx)+" = {", joinedCodes(reqEntries, ",").Node,
-			"}"+restoreObjectInitCast(rt, ctx)+";", optWrites.done(CodeS).Node)
+		body.add(reqPrologue.done(CodeS).Node, "const ", result, restoreObjectTypeAnn(rt, ctx), " = {", joinedCodes(reqEntries, ",").Node,
+			"}", restoreObjectInitCast(rt, ctx), ";", optWrites.done(CodeS).Node)
 	}
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {

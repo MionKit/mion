@@ -169,8 +169,9 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	// The (id, tag) cache key cannot tell a cast body from a plain one, so only plain ones disk-cache.
 	cacheable := !guarded && len(optionNames) == 0 && len(opts.ClassRegistrations) == 0 && !castStringify
 	if cacheable {
-		if cachedArgs, ok := tryReadCachedCompositeEntry(runType, tag, refTable, opts); ok {
-			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(cachedArgs), SoftDeps: deps}
+		if cached, ok := tryReadCachedCompositeEntry(runType, tag, refTable, opts); ok {
+			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(cached.args), SoftDeps: deps,
+				TypeNames: cached.typeNames}
 		}
 	}
 
@@ -185,8 +186,8 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 
 	refs := placeholderRefs(runType, &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, RefTable: refTable}})
 	lines, innerFn := jsonCompositeBody(composite, refs, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
-	closure := newFactory(entryKey, lines, innerFn.Node, closureTypesFor(typed, tag, refs, false))
-	codeArg, createRTFnArg := closure.slots(opts.EmitMode)
+	closure := newFactory(entryKey, lines, innerFn.Node, closureTypes(typed, tag, refs, false))
+	codeArg, createRTFnArg, typeNames := closure.slots(opts.EmitMode)
 	args := []string{
 		quoteJS(entryKey),
 		quoteJS(rtTypeName(runType)),
@@ -197,10 +198,10 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		createRTFnArg,
 	}
 	if cacheable {
-		writeCachedCompositeEntry(runType, tag, args, opts)
+		writeCachedCompositeEntry(runType, tag, args, typeNames, opts)
 	}
 	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(args),
-		SoftDeps: softDeps}
+		SoftDeps: softDeps, TypeNames: typeNames}
 }
 
 func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []string, id string) bool {
@@ -262,29 +263,29 @@ func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflectio
 func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (lines []*codenode.Node, innerFn RTCode) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	id := refs.id
-	declare := func(name, value string) *codenode.Node {
-		declared := codenode.Const(name, textNode(value))
+	declare := func(name string, value *codenode.Node) *codenode.Node {
+		declared := codenode.Const(name, value)
 		lines = append(lines, declared.Node())
 		return declared.Reference()
 	}
 	sig, _ := signatureFor(tag)
 	typedThrow := throwRoot && !sig.loose
-	decodeResult := innerResult(tag, id)
+	decodeResult := sig.innerResult()
 	if typedThrow {
-		decodeResult = "never"
+		decodeResult = rowNever
 	}
 	resolve := func(name, primOp string, opts []string) *codenode.Node {
 		key := operations.VariantHash(primOp, opts) + "_" + id
-		lookupType := keyLookupTypeOf(key, refs)
+		lookup, _ := lookupSignature(key)
 		if typedThrow {
-			lookupType = lookupType[:strings.LastIndex(lookupType, " => ")] + " => never"
+			lookup.result = rowNever
 		} else if voidRoot {
 			// scriptc refuses to read a void-typed call's result; a void root's primitives return undefined.
-			lookupType = lookupType[:strings.LastIndex(lookupType, " => ")] + " => undefined"
+			lookup.result = rowUndefined
 		} else if !hasWire && (primOp == "prepareForJsonClone" || primOp == "compactForJson") && !wrapRoot {
-			lookupType = "(v: any, ...rest: any[]) => unknown"
+			lookup.input, lookup.more, lookup.result = rowAny, anyRest, rowUnknown
 		}
-		return declare(name, "utl.getRT"+tsAnnIf(typed, "<"+lookupType+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
+		return declare(name, codenode.Wrap("", rtLookupAs(typed, lookup, refs, key), ".fn"))
 	}
 	text := func(code string, codeType CodeType) RTCode {
 		return RTCode{Node: textNode(code), Type: codeType}
@@ -320,10 +321,11 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		if !hasWire {
 			return looseRead(untypedVar, primOp)
 		}
-		wireType := familyWireTypeRef(tag, id)
-		parsed := "let w" + tsAnnIf(typed, ": "+wireType) + ";try{w = JSON.parse(s)" + tsAnnIf(typed, " as "+wireType) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"
+		wireType := codenode.Named(familyWireName(tag, id))
 		// A noop primitive leaves no deps, so the composite is already the native-JSON noop and never gets here.
-		return around(parsed+"return ", resolve(typedVar, primOp, typedWireOptions(optionNames)), "(w);", CodeRB)
+		return RTCode{Node: codenode.Code("let w", tsSpanIf(typed, ": ", wireType), ";try{w = JSON.parse(s)", tsSpanIf(typed, " as ", wireType),
+			";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
+			resolve(typedVar, primOp, typedWireOptions(optionNames)), "(w);"), Type: CodeRB}
 	}
 
 	// The `unknown` cast dodges SC3001: scriptc won't stringify a type an optional function field was upcast into.
@@ -340,6 +342,10 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		return ret.done(CodeRB)
 	}
 	var body RTCode
+	typedFn := func(param string, input, result rowType) RTCode {
+		return RTCode{Node: codenode.Code("function "+entryKey+"("+param, tsSpanIf(typed, ": ", refs.typeOf(input)), ")",
+			tsSpanIf(typed, ": ", refs.typeOf(result)), "{", body.Node, "}"), Type: CodeS}
+	}
 	switch composite.OpName {
 	case "jsonEncoder":
 		switch composite.Strategy {
@@ -355,19 +361,19 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		if circularSkeletonJS != "" {
 			var guarded codeBuilder
 			guarded.text("const cyR=")
-			guarded.node(declare(circularGuardFnAlias, pureFnFetch(typed, purefnids.FindCycle)+tsAnnIf(typed, "!")))
+			guarded.node(declare(circularGuardFnAlias, textNode(pureFnFetch(typed, purefnids.FindCycle)+tsAnnIf(typed, "!"))))
 			guarded.text("(v,")
-			guarded.node(declare(circularSkeletonConst, circularSkeletonJS))
+			guarded.node(declare(circularSkeletonConst, textNode(circularSkeletonJS)))
 			guarded.text(");if(cyR)throw utl.circularError(cyR);")
 			guarded.code(body)
 			body = guarded.done(CodeRB)
 		}
-		paramType := innerArgType(tag, refs, false, 0)
+		paramType, _ := sig.innerArg(0)
 		// Loose root: a typed root is copied, breaking the identity cycle guard (guard: serialization/CircularGuard).
 		if circularSkeletonJS != "" || (!hasWire && !wrapRoot && !typedThrow) {
-			paramType = "any"
+			paramType = rowAny
 		}
-		innerFn = wrapped("function "+entryKey+"(v"+tsAnnIf(typed, ": "+paramType)+")"+tsAnnIf(typed, ": "+innerResult(tag, id))+"{", body, "}", CodeS)
+		innerFn = typedFn("v", paramType, sig.innerResult())
 	case "jsonDecoder":
 		switch composite.Strategy {
 		case "clone":
@@ -379,7 +385,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 			// Inverse of compactForJson: rebuild the keyed object from the positional array JSON.parse produced.
 			body = typedParseBody("cjrTypedFn", "cjrFn", "compactFromJson")
 		}
-		innerFn = wrapped("function "+entryKey+"(s"+tsAnnIf(typed, ": string")+")"+tsAnnIf(typed, ": "+decodeResult)+"{", body, "}", CodeS)
+		innerFn = typedFn("s", rowString, decodeResult)
 	default:
 		if strings.HasPrefix(composite.OpName, "jsonParse") {
 			tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
@@ -392,7 +398,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 					}
 				}
 			}
-			innerFn = wrapped("function "+entryKey+"(s"+tsAnnIf(typed, ": string")+")"+tsAnnIf(typed, ": "+decodeResult)+"{", body, "}", CodeS)
+			innerFn = typedFn("s", rowString, decodeResult)
 		}
 	}
 	return lines, innerFn
@@ -400,27 +406,31 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 
 // tryReadCachedCompositeEntry: the composite references only entries sharing runType.ID, so the root's NodeRef alone
 // proves the baked names and typeName still valid.
-func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, refTable map[string]*reflection.RunType, opts RenderOpts) ([]string, bool) {
+func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, refTable map[string]*reflection.RunType, opts RenderOpts) (entryRender, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
-		return nil, false
+		return entryRender{}, false
 	}
 	expectedStructural := opts.Lookup.StructuralForHash(runType.ID)
 	if expectedStructural == "" {
-		return nil, false
+		return entryRender{}, false
 	}
 	entry, ok, err := opts.Store.ReadRT(runType.ID, tag)
 	if err != nil || !ok || entry == nil || len(entry.Args) == 0 {
-		return nil, false
+		return entryRender{}, false
 	}
 	if string(entry.StructuralID) != expectedStructural || !nodeRefsLive(entry.NodeRefs, refTable, opts) {
-		return nil, false
+		return entryRender{}, false
 	}
-	return entry.Args, true
+	typeNames, ok := liveTypeNames(entry.TypeNames, entry.NodeRefs)
+	if !ok {
+		return entryRender{}, false
+	}
+	return entryRender{args: entry.Args, typeNames: typeNames}, true
 }
 
 // writeCachedCompositeEntry persists a composite tuple tail under its per-strategy tag so repeat builds skip re-rendering.
 // Best-effort: failures are swallowed, writeCachedEntry already logs FS misconfigurations on the primitive path.
-func writeCachedCompositeEntry(runType *reflection.RunType, tag string, args []string, opts RenderOpts) {
+func writeCachedCompositeEntry(runType *reflection.RunType, tag string, args []string, typeNames []codenode.TypeName, opts RenderOpts) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return
 	}
@@ -432,11 +442,16 @@ func writeCachedCompositeEntry(runType *reflection.RunType, tag string, args []s
 	if !ok {
 		return
 	}
+	typeNameRefs, ok := cachedTypeNames(typeNames, nodeRefs)
+	if !ok {
+		return
+	}
 	entry := diskcache.RTEntry{
 		Format:       diskcache.FormatVersion,
 		StructuralID: diskcache.StructuralText(structural),
 		Args:         args,
 		NodeRefs:     nodeRefs,
+		TypeNames:    typeNameRefs,
 	}
 	_ = opts.Store.WriteRT(runType.ID, tag, entry)
 }

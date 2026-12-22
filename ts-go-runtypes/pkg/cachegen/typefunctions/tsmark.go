@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -27,6 +28,39 @@ func tsAnnIf(typed bool, text string) string {
 		return ""
 	}
 	return tsMark + text + tsMark
+}
+
+// tsSpan is tsAnn for a span that spells a type name: parts are codenode.Code's, untyped output gets no node.
+func (w *Walker) tsSpan(parts ...any) *codenode.Node {
+	return tsSpanIf(w != nil && w.Typed, parts...)
+}
+
+func tsSpanIf(typed bool, parts ...any) *codenode.Node {
+	if !typed {
+		return nil
+	}
+	var span codenode.Builder
+	span.Text(tsMark)
+	span.Add(parts...)
+	span.Text(tsMark)
+	return span.Done()
+}
+
+// named is name's leaf, for a tsSpan; nil outside typed output, which spells none.
+func (w *Walker) named(name codenode.TypeName) *codenode.Node {
+	if w == nil || !w.Typed {
+		return nil
+	}
+	return codenode.Named(name)
+}
+
+// valueRef is typeID's T_<id> leaf, as named.
+func (w *Walker) valueRef(typeID string) *codenode.Node {
+	return w.named(valueName(typeID))
+}
+
+func valueName(typeID string) codenode.TypeName {
+	return codenode.TypeName{Module: codenode.ValueType, ID: typeID}
 }
 
 // JsText drops every marked span, giving back the plain JS the code slot ships.
@@ -57,11 +91,6 @@ func TypeRef(typeID string) string {
 // WireTypeRef is the name a typed module gives the JSON wire type of runtype id.
 func WireTypeRef(typeID string) string {
 	return constants.WireTypeRefPrefix + typeID
-}
-
-// CompactTypeRef is the name a typed module gives the compact JSON wire type of runtype id.
-func CompactTypeRef(typeID string) string {
-	return constants.CompactTypeRefPrefix + typeID
 }
 
 // TypeRefsIn lists the type ids a typed entry's text names: its own, its deps', and any inlined T_<id> locals.
@@ -126,15 +155,56 @@ func spellsIdentifier(text, name string) bool {
 	}
 }
 
-// tsSignature is one family's typed fn shape; `%T` stands for the root's TypeRef, `%W` / `%C` for its WireTypeRef /
-// CompactTypeRef, and an encoder's `%I` / `%O` / `%P` for its input, clone wire and compact wire (typeRefs).
+// typeSlot is the name a signature row leaves for the root to fill (typeRefs).
+type typeSlot uint8
+
+const (
+	noSlot typeSlot = iota
+	rootValue
+	rootWire
+	rootCompact
+	// The encoder slots differ from the root's own names only under fixedTuples (placeholderRefs).
+	encoderInput
+	encoderWire
+	encoderCompact
+)
+
+// rowType is one type of a signature row: its text, then its slot's name.
+type rowType struct {
+	text string
+	slot typeSlot
+}
+
+var (
+	rowAny       = rowType{text: "any"}
+	rowUnknown   = rowType{text: "unknown"}
+	rowNever     = rowType{text: "never"}
+	rowUndefined = rowType{text: "undefined"}
+	rowString    = rowType{text: "string"}
+	rowErrorPath = rowType{text: "RTValidationErrorPathSegment[]"}
+	rowErrorList = rowType{text: "RTValidationError[]"}
+	rowValue     = rowType{slot: rootValue}
+	rowWire      = rowType{slot: rootWire}
+	rowCompact   = rowType{slot: rootCompact}
+	rowInput     = rowType{slot: encoderInput}
+)
+
+// anyRest are the further parameters of a lookup that types only the first.
+const anyRest = ", ...rest: any[]"
+
+// tsSignature is one family's typed fn shape.
 type tsSignature struct {
-	// params is the outer parameter list, as callers see the fn.
-	params string
+	// param and input are the outer fn's first parameter, as callers see it; param is "" for a fn that takes none.
+	param string
+	input rowType
+	// more is its further parameters, comma first.
+	more string
 	// innerArgs types the inner declaration's parameters by position, matching the emitter's Args.
-	innerArgs []string
+	innerArgs []rowType
+	// optionalArgs makes the inner declaration's parameters optional.
+	optionalArgs bool
 	// result is the outer fn type's return type.
-	result string
+	result rowType
 	// loose marks a transform family: its any-typed body cannot meet a precise result (a `never` one rejects even
 	// `any`), so the inner declaration returns `any` and the factory casts it to the outer fn type.
 	loose bool
@@ -142,35 +212,31 @@ type tsSignature struct {
 	ctxFnAnn string
 }
 
+const errorParams = ", pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]"
+
 var (
-	sigValidate      = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "v is %T"}
-	sigValidateTyped = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "boolean", ctxFnAnn: ": boolean"}
-	sigErrors        = tsSignature{
-		params:    "(v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[])",
-		innerArgs: []string{"any", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
-		result:    "RTValidationError[]",
-	}
-	sigErrorsTyped = tsSignature{
-		params:    "(v: %T, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[])",
-		innerArgs: []string{"%T", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
-		result:    "RTValidationError[]",
-		ctxFnAnn:  ": any",
-	}
-	sigSameType      = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
-	sigToJson        = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "unknown"}
-	sigToJsonClone   = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "%O"}
-	sigToJsonCompact = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "%P"}
-	sigFromJson      = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
-	sigFromWire      = tsSignature{params: "(v: %W)", innerArgs: []string{"%W"}, result: "%T"}
-	sigFromCompact   = tsSignature{params: "(v: %C)", innerArgs: []string{"%C"}, result: "%T"}
-	sigEncoder       = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "string | undefined"}
-	sigEncoderLoose  = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
-	sigDecoder       = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
-	sigDecoderLoose  = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
+	sigValidate      = tsSignature{param: "v", input: rowUnknown, innerArgs: []rowType{rowAny}, result: rowType{text: "v is ", slot: rootValue}}
+	sigValidateTyped = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowType{text: "boolean"}, ctxFnAnn: ": boolean"}
+	sigErrors        = tsSignature{param: "v", input: rowUnknown, more: errorParams,
+		innerArgs: []rowType{rowAny, rowErrorPath, rowErrorList}, result: rowErrorList}
+	sigErrorsTyped = tsSignature{param: "v", input: rowValue, more: errorParams,
+		innerArgs: []rowType{rowValue, rowErrorPath, rowErrorList}, result: rowErrorList, ctxFnAnn: ": any"}
+	sigSameType      = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowValue}
+	sigToJson        = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowAny}, result: rowUnknown}
+	sigToJsonClone   = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowType{slot: encoderWire}}
+	sigToJsonCompact = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowType{slot: encoderCompact}}
+	sigFromJson      = tsSignature{param: "v", input: rowUnknown, innerArgs: []rowType{rowAny}, result: rowValue, loose: true}
+	sigFromWire      = tsSignature{param: "v", input: rowWire, innerArgs: []rowType{rowWire}, result: rowValue}
+	sigFromCompact   = tsSignature{param: "v", input: rowCompact, innerArgs: []rowType{rowCompact}, result: rowValue}
+	sigEncoder       = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowInput}, result: rowType{text: "string | undefined"}}
+	sigEncoderLoose  = tsSignature{param: "v", input: rowInput, innerArgs: []rowType{rowAny}, result: rowType{text: "string | undefined"}, loose: true}
+	sigDecoder       = tsSignature{param: "s", input: rowString, innerArgs: []rowType{rowString}, result: rowValue}
+	sigDecoderLoose  = tsSignature{param: "s", input: rowString, innerArgs: []rowType{rowString}, result: rowValue, loose: true}
 	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
 	// recursive-json-union-literal keeps it loose.
-	sigJsonSchema = tsSignature{params: "()", innerArgs: []string{"?undefined"}, result: "JsonSchemaDoc", loose: typedOutput.LooseJsonSchemaBuilder()}
-	sigClassName  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | null"}
+	sigJsonSchema = tsSignature{innerArgs: []rowType{{text: "undefined"}}, optionalArgs: true, result: rowType{text: "JsonSchemaDoc"},
+		loose: typedOutput.LooseJsonSchemaBuilder()}
+	sigClassName = tsSignature{param: "v", input: rowValue, innerArgs: []rowType{rowValue}, result: rowType{text: "string | null"}}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
@@ -213,99 +279,109 @@ func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
 	return signatureFor(tag)
 }
 
-// typeRefs fills a signature's placeholders: an encoder's input and wires differ from T_<id> / W_<id> / C_<id> only
-// under fixedTuples, where a root tuple slot takes a batch `null` placeholder (placeholderRefs).
+// typeRefs fills a signature's slots: an encoder's input and wires differ from T_<id> / W_<id> / C_<id> only
+// under fixedTuples, where a root tuple slot takes a batch `null` placeholder (placeholderRefs); nil is no difference.
 type typeRefs struct {
 	id      string
-	input   string
-	wire    string
-	compact string
+	input   *codenode.Node
+	wire    *codenode.Node
+	compact *codenode.Node
 }
 
 func refsOf(typeID string) typeRefs {
-	return typeRefs{id: typeID, input: TypeRef(typeID), wire: WireTypeRef(typeID), compact: CompactTypeRef(typeID)}
+	return typeRefs{id: typeID}
 }
 
-func withRefs(text string, refs typeRefs) string {
-	text = strings.ReplaceAll(text, "%T", TypeRef(refs.id))
-	text = strings.ReplaceAll(text, "%W", WireTypeRef(refs.id))
-	text = strings.ReplaceAll(text, "%C", CompactTypeRef(refs.id))
-	text = strings.ReplaceAll(text, "%I", refs.input)
-	text = strings.ReplaceAll(text, "%P", refs.compact)
-	return strings.ReplaceAll(text, "%O", refs.wire)
+func (refs typeRefs) typeOf(row rowType) *codenode.Node {
+	var code codenode.Builder
+	refs.addType(&code, row)
+	return code.Done()
 }
 
-// FnType is the outer fn type of family tag over typeID, empty for an unknown tag.
-func FnType(tag, typeID string) string {
-	return FnTypeFor(tag, typeID, false)
+func (refs typeRefs) addType(code *codenode.Builder, row rowType) {
+	code.Text(row.text)
+	code.Node(refs.nameIn(row.slot))
 }
 
-// FnTypeFor is FnType parameterized by whether the validator uses typedInput.
-func FnTypeFor(tag, typeID string, typedInput bool) string {
-	return fnTypeOf(tag, refsOf(typeID), typedInput)
+func (refs typeRefs) nameIn(slot typeSlot) *codenode.Node {
+	switch slot {
+	case noSlot:
+		return nil
+	case rootValue:
+		return codenode.Named(valueName(refs.id))
+	case rootWire:
+		return codenode.Named(codenode.TypeName{Module: codenode.WireType, ID: refs.id})
+	case rootCompact:
+		return codenode.Named(codenode.TypeName{Module: codenode.CompactType, ID: refs.id})
+	case encoderInput:
+		if refs.input == nil {
+			return refs.nameIn(rootValue)
+		}
+		return refs.input
+	case encoderWire:
+		if refs.wire == nil {
+			return refs.nameIn(rootWire)
+		}
+		return refs.wire
+	case encoderCompact:
+		if refs.compact == nil {
+			return refs.nameIn(rootCompact)
+		}
+		return refs.compact
+	}
+	panic("unreachable")
 }
 
-func fnTypeOf(tag string, refs typeRefs, typedInput bool) string {
+// fnType is a typed span of the outer fn type, `(v: T_<id>) => W_<id>`, between before and after.
+func (sig tsSignature) fnType(before string, refs typeRefs, after string) *codenode.Node {
+	var code codenode.Builder
+	code.Text(tsMark, before, "(")
+	if sig.param != "" {
+		code.Text(sig.param, ": ")
+		refs.addType(&code, sig.input)
+		code.Text(sig.more)
+	}
+	code.Text(") => ")
+	refs.addType(&code, sig.result)
+	code.Text(after, tsMark)
+	return code.Done()
+}
+
+// TakesUnknown reports the fn of family tag reads an untyped value.
+func TakesUnknown(tag string, typedInput bool) bool {
 	sig, ok := signatureForVariant(tag, typedInput)
-	if !ok {
-		return ""
-	}
-	return withRefs(sig.params+" => "+sig.result, refs)
+	return ok && sig.input == rowUnknown
 }
 
-// innerArgType types the inner declaration's argument at index, empty past the signature's list.
-func innerArgType(tag string, refs typeRefs, typedInput bool, index int) string {
-	sig, ok := signatureForVariant(tag, typedInput)
-	if !ok || index >= len(sig.innerArgs) {
-		return ""
+// innerArg is the inner declaration's argument type at index, false past the signature's list.
+func (sig tsSignature) innerArg(index int) (rowType, bool) {
+	if index >= len(sig.innerArgs) {
+		return rowType{}, false
 	}
-	return withRefs(sig.innerArgs[index], refs)
+	return sig.innerArgs[index], true
 }
 
-// paramAnnotation turns a `?` prefix on argType into an optional parameter.
-func paramAnnotation(argType string) string {
-	if optional, ok := strings.CutPrefix(argType, "?"); ok {
-		return "?: " + optional
-	}
-	return ": " + argType
-}
-
-// innerResult is the inner declaration's return type over typeID, empty for an unknown tag.
-func innerResult(tag, typeID string) string {
-	return innerResultFor(tag, refsOf(typeID), false)
-}
-
-func innerResultFor(tag string, refs typeRefs, typedInput bool) string {
-	sig, ok := signatureForVariant(tag, typedInput)
-	if !ok {
-		return ""
-	}
+// innerResult is the inner declaration's return type.
+func (sig tsSignature) innerResult() rowType {
 	if sig.loose {
-		return "any"
+		return rowAny
 	}
-	return withRefs(sig.result, refs)
+	return sig.result
 }
 
-// closureTypes is the factory's typed `utl` parameter, return type and inner-fn cast for family tag over typeID.
-func closureTypes(typed bool, tag, typeID string) ClosureTypes {
-	return closureTypesFor(typed, tag, refsOf(typeID), false)
-}
-
-func closureTypesFor(typed bool, tag string, refs typeRefs, typedInput bool) ClosureTypes {
-	types := ClosureTypes{Utl: tsAnnIf(typed, ": RTUtils")}
-	if fnType := fnTypeOf(tag, refs, typedInput); fnType != "" {
-		types.Result = tsAnnIf(typed, ": "+fnType)
-		types.ReturnCast = tsAnnIf(typed, returnCast(tag, refs, typedInput))
+// closureTypes are the factory's typed `utl` parameter, return type and inner-fn cast; an unknown family types `utl` alone.
+func closureTypes(typed bool, tag string, refs typeRefs, typedInput bool) ClosureTypes {
+	if !typed {
+		return ClosureTypes{}
+	}
+	types := ClosureTypes{Utl: textNode(tsAnnIf(true, ": RTUtils"))}
+	if sig, ok := signatureForVariant(tag, typedInput); ok {
+		types.Result = sig.fnType(": ", refs, "")
+		if sig.loose {
+			types.ReturnCast = sig.fnType(" as unknown as ", refs, "")
+		}
 	}
 	return types
-}
-
-// returnCast is the TS-only cast a loose family's factory applies to the inner fn it returns, empty otherwise.
-func returnCast(tag string, refs typeRefs, typedInput bool) string {
-	if sig, ok := signatureForVariant(tag, typedInput); ok && sig.loose {
-		return " as unknown as " + fnTypeOf(tag, refs, typedInput)
-	}
-	return ""
 }
 
 // keyFamily decodes a `<fnHash>_<typeId>` cache key, empty for any other key.
@@ -335,45 +411,25 @@ var looseLookupTags = map[string]bool{
 // Untyped `pth` / `er` (typed-array-copied-into-untyped-call; guards: overrides, validationErrorPaths, nested_order bench).
 var errorCollectorTags = map[string]bool{"verr": true, "vest": true, "veuk": true}
 
-// KeyLookupType types a dep lookup with the child's own signature so scriptc keeps nested deps on its static tier.
-func KeyLookupType(key string) string {
-	_, typeID, _ := keyFamily(key)
-	return keyLookupTypeOf(key, refsOf(typeID))
-}
-
-// keyLookupTypeOf is KeyLookupType with the encoder input and wire of the key's own type.
-func keyLookupTypeOf(key string, refs typeRefs) string {
+// lookupSignature types a dep lookup with the child's own signature so scriptc keeps nested deps on its static tier.
+func lookupSignature(key string) (tsSignature, bool) {
 	tag, _, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
-	if !ok {
-		return ""
-	}
 	if looseLookupTags[tag] {
-		return "(v: any, ...rest: any[]) => " + withRefs(sig.result, refs)
+		sig.param, sig.input, sig.more = "v", rowAny, anyRest
+	} else if typedOutput.UntypedErrorCollectors() && errorCollectorTags[tag] {
+		sig.more = anyRest
 	}
-	if typedOutput.UntypedErrorCollectors() && errorCollectorTags[tag] {
-		input := "unknown"
-		if typedInput {
-			input = "%T"
-		}
-		return withRefs("(v: "+input+", ...rest: any[]) => "+sig.result, refs)
-	}
-	return withRefs(sig.params+" => "+sig.result, refs)
+	return sig, ok
 }
 
-// NeverWireLookupType is KeyLookupType for a child no value is ever written to (wireIsNever): its wire input becomes
-// unknown, which takes whatever the caller read, and scriptc keeps the caller on its static tier, where `any` would not.
-func NeverWireLookupType(key string) string {
-	tag, typeID, typedInput := keyFamily(key)
-	sig, ok := signatureForVariant(tag, typedInput)
-	rest, readsWire := strings.CutPrefix(sig.params, "(v: %W")
-	if !readsWire {
-		rest, readsWire = strings.CutPrefix(sig.params, "(v: %C")
+// neverWire is the lookup of a child no value is ever written to (wireIsNever): its wire input becomes unknown, which
+// takes whatever the caller read, and scriptc keeps the caller on its static tier, where `any` would not.
+func (sig tsSignature) neverWire() tsSignature {
+	if sig.input == rowWire || sig.input == rowCompact {
+		sig.input = rowUnknown
 	}
-	if !ok || !readsWire {
-		return KeyLookupType(key)
-	}
-	return withRefs("(v: unknown"+rest+" => "+sig.result, refsOf(typeID))
+	return sig
 }
 
 // compactWireTags are the families that read or write the compact wire, so their wire type is C_<id>.
@@ -389,12 +445,12 @@ func familyWireForm(tag string) wireForm {
 	return wireKeyed
 }
 
-// familyWireTypeRef names typeID's wire type in tag's wire form: W_<id> or C_<id>.
-func familyWireTypeRef(tag, typeID string) string {
+// familyWireName names typeID's wire type in tag's wire form: W_<id> or C_<id>.
+func familyWireName(tag, typeID string) codenode.TypeName {
 	if familyWireForm(tag) == wireCompact {
-		return CompactTypeRef(typeID)
+		return codenode.TypeName{Module: codenode.CompactType, ID: typeID}
 	}
-	return WireTypeRef(typeID)
+	return codenode.TypeName{Module: codenode.WireType, ID: typeID}
 }
 
 // KeyTypeID is the runtype id a `<fnHash>_<typeId>` cache key names, empty for any other key.

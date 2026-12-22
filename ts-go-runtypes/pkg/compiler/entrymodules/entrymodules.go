@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -94,6 +95,8 @@ type Entry struct {
 	Module string
 	// Export, when set, is the export name's basename in place of the Key's.
 	Export string
+	// TypeNames are the type module exports a KindTypeFn's typed text spells; the resolver turns them into the imports below.
+	TypeNames []codenode.TypeName
 	// TypeImports are the type ids whose type modules this entry's typed text names, imported type-only.
 	TypeImports []string
 	// WireTypeImports are the type ids whose JSON wire type modules (`w/<id>`) this entry names, imported type-only.

@@ -77,7 +77,8 @@ type Walker struct {
 	Stack []StackItem
 	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
 	localVarCounters map[string]int
-	localVarTypes    map[string]string
+	// localVarTypes types locals a hoisted function may take; dropped with the walk's nodes.
+	localVarTypes map[string]*codenode.Node
 	// The root's body, the last non-empty frame result; Compile hands it on and drops it.
 	result RTCode
 	// declarations are the lines hoisted so far; Compile keeps those the body reaches.
@@ -311,12 +312,12 @@ func (w *Walker) built(local *codenode.Accessor) *codenode.Accessor {
 	return local
 }
 
-func (w *Walker) setLocalVarType(name, tsType string) {
-	if w == nil || name == "" || tsType == "" {
+func (w *Walker) setLocalVarType(name string, tsType *codenode.Node) {
+	if w == nil || name == "" || tsType == nil {
 		return
 	}
 	if w.localVarTypes == nil {
-		w.localVarTypes = map[string]string{}
+		w.localVarTypes = map[string]*codenode.Node{}
 	}
 	w.localVarTypes[name] = tsType
 }
@@ -426,7 +427,7 @@ func (w *Walker) Compile() compiledFn {
 	for i, declaration := range reached {
 		lines[i] = declaration.Node()
 	}
-	inner := codenode.Wrap("function "+w.FnName+"("+w.argsList(true)+")"+w.innerResultAnn()+"{", body, "}")
+	inner := codenode.Code("function "+w.FnName+"(", w.argsList(), ")", w.innerResultAnn(), "{", body, "}")
 	return compiledFn{inner: inner, declarations: lines, isNoop: isNoop}
 }
 
@@ -434,6 +435,7 @@ func (w *Walker) Compile() compiledFn {
 func (w *Walker) dropNodes() {
 	w.result = RTCode{}
 	w.declarations = declarations{}
+	w.localVarTypes = nil
 	w.arguments = nil
 	w.accessor = nil
 }
@@ -851,30 +853,39 @@ func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
 	return kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindBigInt || kind == reflection.KindBoolean
 }
 
-// argsList renders the function's parameter list; includeDefaults spells `name=defaultValue` for a
-// parameter that declares a default.
-func (w *Walker) argsList(includeDefaults bool) string {
+// argsList is the inner declaration's parameter list, defaults included.
+func (w *Walker) argsList() *codenode.Node {
 	args := w.Emitter.Args()
-	refs := w.sigRefs()
-	typedInput := w.TypedInput()
-	loose := w.useLooseInner()
-	parts := make([]string, 0, len(args))
+	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
+	var refs typeRefs
+	loose := false
+	if w.Typed {
+		refs, loose = w.sigRefs(), w.useLooseInner()
+	}
+	var list codenode.Builder
 	for index, arg := range args {
-		name := arg.Name
-		argType := innerArgType(w.FamilyTag, refs, typedInput, index)
-		if loose && index == 0 {
-			argType = "any"
+		if index > 0 {
+			list.Text(",")
 		}
-		if argType != "" {
-			name += w.tsAnn(paramAnnotation(argType))
+		list.Text(arg.Name)
+		if argType, ok := sig.innerArg(index); ok && w.Typed {
+			if loose && index == 0 {
+				argType = rowAny
+			}
+			list.Node(w.paramAnn(sig.optionalArgs, refs.typeOf(argType)))
 		}
-		if includeDefaults && arg.Default != "" {
-			parts = append(parts, name+"="+arg.Default)
-		} else {
-			parts = append(parts, name)
+		if arg.Default != "" {
+			list.Text("=", arg.Default)
 		}
 	}
-	return strings.Join(parts, ",")
+	return list.Done()
+}
+
+func (w *Walker) paramAnn(optional bool, paramType *codenode.Node) *codenode.Node {
+	if optional {
+		return w.tsSpan("?: ", paramType)
+	}
+	return w.tsSpan(": ", paramType)
 }
 
 // registrySerializedClass: off static class handlers, a class whose `serialize` writes W_ still keeps the run-time
@@ -887,22 +898,21 @@ func (w *Walker) registrySerializedClass(node *reflection.RunType) bool {
 	return ok
 }
 
-// innerResultAnn is the inner declaration's return-type annotation, empty unless typed.
-func (w *Walker) innerResultAnn() string {
-	if w.RootType == nil {
-		return ""
+// innerResultAnn is the inner declaration's return-type annotation, nil unless typed.
+func (w *Walker) innerResultAnn() *codenode.Node {
+	if w.RootType == nil || !w.Typed {
+		return nil
 	}
-	if w.useLooseInner() {
-		return w.tsAnn(": any")
+	sig, ok := signatureForVariant(w.FamilyTag, w.TypedInput())
+	switch {
+	case w.useLooseInner():
+		return w.tsSpan(": any")
+	case w.returnsRegisteredClass():
+		return w.tsSpan(": ", w.valueRef(w.RootType.ID))
+	case !ok:
+		return nil
 	}
-	if w.returnsRegisteredClass() {
-		return w.tsAnn(": " + TypeRef(w.RootType.ID))
-	}
-	result := innerResultFor(w.FamilyTag, w.sigRefs(), w.TypedInput())
-	if result == "" {
-		return ""
-	}
-	return w.tsAnn(": " + result)
+	return w.tsSpan(": ", w.sigRefs().typeOf(sig.innerResult()))
 }
 
 // returnsRegisteredClass marks a loose decoder whose class root returns T_<id>: an `any` instance hits the dynamic tier.
@@ -914,18 +924,19 @@ func (w *Walker) returnsRegisteredClass() bool {
 		return false
 	}
 	sig, ok := signatureForVariant(w.FamilyTag, w.TypedInput())
-	return ok && sig.loose && innerResultFor(w.FamilyTag, refsOf(w.RootType.ID), true) == TypeRef(w.RootType.ID)
+	typedSig, _ := signatureForVariant(w.FamilyTag, true)
+	return ok && sig.loose && typedSig.innerResult() == rowValue
 }
 
 // ClosureTypes is the factory's typed parameter and return annotations, empty unless typed.
 func (w *Walker) ClosureTypes() ClosureTypes {
-	if w.RootType == nil {
+	if w.RootType == nil || !w.Typed {
 		return ClosureTypes{}
 	}
 	refs := w.sigRefs()
-	types := closureTypesFor(w.Typed, w.FamilyTag, refs, w.TypedInput())
-	if w.useLooseInner() && types.ReturnCast == "" {
-		types.ReturnCast = tsAnnIf(w.Typed, " as unknown as "+fnTypeOf(w.FamilyTag, refs, w.TypedInput()))
+	types := closureTypes(true, w.FamilyTag, refs, w.TypedInput())
+	if sig, ok := signatureForVariant(w.FamilyTag, w.TypedInput()); ok && types.ReturnCast == nil && w.useLooseInner() {
+		types.ReturnCast = sig.fnType(" as unknown as ", refs, "")
 	}
 	return types
 }
@@ -994,16 +1005,12 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
 	var refs typeRefs
-	typesParams := false
+	typesParams, retAnn := false, ": any"
 	if w.Typed && w.RootType != nil && !w.useLooseInner() {
-		refs = w.sigRefs()
-		firstArgType := innerArgType(w.FamilyTag, refs, w.TypedInput(), 0)
-		typesParams = firstArgType != "" && firstArgType != "any"
-	}
-	retAnn := ": any"
-	if typesParams {
 		sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
-		retAnn = sig.ctxFnAnn
+		if firstArg, ok := sig.innerArg(0); ok && firstArg != rowAny {
+			refs, typesParams, retAnn = w.sigRefs(), true, sig.ctxFnAnn
+		}
 	}
 	var paramList codenode.Builder
 	paramList.Text("(")
@@ -1013,7 +1020,7 @@ func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accesso
 		}
 		paramList.Add(param)
 		if typesParams {
-			paramList.Node(textNode(w.ctxFnParamAnn(param, refs)))
+			paramList.Node(w.ctxFnParamAnn(param, refs))
 		}
 	}
 	paramList.Text(")")
@@ -1066,25 +1073,26 @@ func localKindType(local *codenode.Accessor) string {
 }
 
 // ctxFnParamAnn is the emitter argument's type, else the one recorded for the local, else its kind's.
-func (w *Walker) ctxFnParamAnn(local *codenode.Accessor, refs typeRefs) string {
+func (w *Walker) ctxFnParamAnn(local *codenode.Accessor, refs typeRefs) *codenode.Node {
 	param := local.Text()
-	paramType := ""
+	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
 	for i, arg := range w.Emitter.Args() {
-		if arg.Name == param {
-			paramType = innerArgType(w.FamilyTag, refs, w.TypedInput(), i)
-			break
+		if arg.Name != param {
+			continue
 		}
+		if argType, ok := sig.innerArg(i); ok {
+			return w.paramAnn(sig.optionalArgs, refs.typeOf(argType))
+		}
+		break
 	}
-	if paramType == "" {
-		paramType = w.localVarTypes[param]
+	paramType := w.localVarTypes[param]
+	if paramType == nil {
+		paramType = textNode(localKindType(local))
 	}
-	if paramType == "" {
-		paramType = localKindType(local)
+	if paramType == nil {
+		return nil
 	}
-	if paramType == "" {
-		return ""
-	}
-	return w.tsAnn(paramAnnotation(paramType))
+	return w.paramAnn(false, paramType)
 }
 
 // wrapAsCtxFn is tier 3 of the dispatch ladder.

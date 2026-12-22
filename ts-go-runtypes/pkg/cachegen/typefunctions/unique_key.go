@@ -47,12 +47,12 @@ func (ctx *EmitContext) UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Nod
 		return v.Node()
 	}
 	ann := ctx.walker.tsAnn
-	srcType := ann(": " + TypeRef(ctx.formatNode.ID))
+	srcType := ctx.walker.tsSpan(": ", ctx.walker.valueRef(ctx.formatNode.ID))
 	switch ctx.formatNode.SubKind {
 	case reflection.SubKindSet:
-		return codenode.Wrap("((src"+srcType+") => {const copy = new Set"+ann("<unknown>")+"();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
+		return codenode.Code("((src", srcType, ") => {const copy = new Set"+ann("<unknown>")+"();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
 	case reflection.SubKindMap:
-		return codenode.Wrap("((src"+srcType+") => {const copy = new Map"+ann("<unknown, unknown>")+"();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
+		return codenode.Code("((src", srcType, ") => {const copy = new Map"+ann("<unknown, unknown>")+"();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
 	}
 	return v.Node()
 }
@@ -70,7 +70,7 @@ func typedUniqueArray(ctx *EmitContext, v *codenode.Accessor, item *reflection.R
 	if key.atomic {
 		return codenode.Code("new Set(", v, ").size === ", v, ".length")
 	}
-	return codenode.Code("new Set(", v, ".map((", param, typeAnn(ctx, item)+") => ", constantKey(key.expr), ")).size === ", v, ".length")
+	return codenode.Code("new Set(", v, ".map((", param, typeAnn(ctx, item), ") => ", constantKey(key.expr), ")).size === ", v, ".length")
 }
 
 // typedUniqueSet: primitive members are unique by construction, as the pure fn assumes.
@@ -87,7 +87,7 @@ func typedUniqueSet(ctx *EmitContext, v *codenode.Accessor, member *reflection.R
 	if key.atomic {
 		return codenode.True()
 	}
-	return codenode.Code("new Set(Array.from(", v, ", (", param, typeAnn(ctx, member)+") => ", constantKey(key.expr), ")).size === ", v, ".size")
+	return codenode.Code("new Set(Array.from(", v, ", (", param, typeAnn(ctx, member), ") => ", constantKey(key.expr), ")).size === ", v, ".size")
 }
 
 // typedUniqueMap: a primitive key makes its pair unique by construction; an object key keys the whole pair.
@@ -105,9 +105,8 @@ func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *
 	if !keyOk || !valueOk {
 		return nil
 	}
-	pairType := ctx.walker.tsAnn(": [" + TypeRef(keyType.ID) + ", " + TypeRef(valueType.ID) + "]")
 	var check codenode.Builder
-	check.Add("new Set(Array.from(", v, ", ([", keyParam, ", ", valueParam, "]"+pairType+") => ", constantKey(keyKey.expr))
+	check.Add("new Set(Array.from(", v, ", ([", keyParam, ", ", valueParam, "]", pairAnn(ctx, keyType, valueType), ") => ", constantKey(keyKey.expr))
 	if valueKey.expr != nil {
 		check.Add(" + '|' + ", valueKey.expr)
 	}
@@ -116,8 +115,13 @@ func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *
 }
 
 // typeAnn types a key callback's parameter: emitted TS types every untyped parameter `any`, which scriptc runs dynamic.
-func typeAnn(ctx *EmitContext, rt *reflection.RunType) string {
-	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
+func typeAnn(ctx *EmitContext, rt *reflection.RunType) *codenode.Node {
+	return ctx.walker.tsSpan(": ", ctx.walker.valueRef(rt.ID))
+}
+
+// pairAnn is typeAnn for a Map callback's `[key, value]`.
+func pairAnn(ctx *EmitContext, keyType, valueType *reflection.RunType) *codenode.Node {
+	return ctx.walker.tsSpan(": [", ctx.walker.valueRef(keyType.ID), ", ", ctx.walker.valueRef(valueType.ID), "]")
 }
 
 // constantKey stands in for a key that never varies: every value of the type is the same entry.
@@ -220,7 +224,7 @@ func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value *codenode.Access
 	if itemKey.expr == nil {
 		return codenode.Wrap("String(", value.Node(), ".length)"), true
 	}
-	return codenode.Code("'[' + ", value, ".map((", param, typeAnn(gen.ctx, gen.ctx.ResolveRef(rt.Child))+") => ", itemKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'[' + ", value, ".map((", param, typeAnn(gen.ctx, gen.ctx.ResolveRef(rt.Child)), ") => ", itemKey.expr, ").join(',') + ']'"), true
 }
 
 // keyTuple keys a fixed tuple slot by slot; an optional or rest slot keeps the pure fn.
@@ -303,7 +307,7 @@ func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value *codenode.Accessor
 	if memberKey.expr == nil {
 		return codenode.Wrap("String(", value.Node(), ".size)"), true
 	}
-	return codenode.Code("'[' + Array.from(", value, ", (", param, typeAnn(gen.ctx, member)+") => ", memberKey.expr, ").join(',') + ']'"), true
+	return codenode.Code("'[' + Array.from(", value, ", (", param, typeAnn(gen.ctx, member), ") => ", memberKey.expr, ").join(',') + ']'"), true
 }
 
 func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value *codenode.Accessor) (*codenode.Node, bool) {
@@ -321,8 +325,7 @@ func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value *codenode.Accessor
 	if pair == nil {
 		return codenode.Wrap("String(", value.Node(), ".size)"), true
 	}
-	pairType := gen.ctx.walker.tsAnn(": [" + TypeRef(keyType.ID) + ", " + TypeRef(valueType.ID) + "]")
-	return codenode.Code("'[' + Array.from(", value, ", ([", keyParam, ", ", valueParam, "]"+pairType+") => ", pair, ").join(',') + ']'"), true
+	return codenode.Code("'[' + Array.from(", value, ", ([", keyParam, ", ", valueParam, "]", pairAnn(gen.ctx, keyType, valueType), ") => ", pair, ").join(',') + ']'"), true
 }
 
 // joinKeyParts skips missing parts: a one-value slot adds nothing to the key.

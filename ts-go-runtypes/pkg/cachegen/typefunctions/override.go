@@ -66,26 +66,26 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 // trivial to re-derive under a content-addressed cfn key.
 func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, opts RenderOpts) *entrymodules.Entry {
 	typed := opts.EmitMode.EmitsTypes()
-	fnType := FnType(tag, runType.ID)
 	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.
-	sig, _ := signatureFor(tag)
+	sig, known := signatureFor(tag)
+	refs := refsOf(runType.ID)
 	params, args := "(v"+tsAnnIf(typed, ": any")+")"+tsAnnIf(typed, ": any"), "(v)"
 	if len(sig.innerArgs) == 3 {
 		params = "(v" + tsAnnIf(typed, ": any") + ", pth" + tsAnnIf(typed, "?: any") + ", er" + tsAnnIf(typed, "?: any") + ")" + tsAnnIf(typed, ": any")
 		args = "(v, pth, er)"
 	}
-	castSuffix := ""
-	if fnType != "" {
-		castSuffix = tsAnnIf(typed, " as unknown as "+fnType)
+	var cast *codenode.Node
+	if typed && known {
+		cast = sig.fnType(" as unknown as ", refs, "")
 	}
 	fetch := codenode.Const("f", textNode("utl.usePureFn("+quoteJS(cfnKey)+tsAnnIf(typed, " as PureFnId")+")"))
 	var body codenode.Builder
 	body.Node(fetch.Node())
 	body.Text(";return (", params, " => ")
 	body.Node(fetch.Reference())
-	body.Text(args, ")", castSuffix)
-	redirect := factory{key: entryKey, body: body.Done(), types: closureTypes(typed, tag, runType.ID)}
-	codeArg, createRTFnArg := redirect.slots(opts.EmitMode)
+	body.Add(args, ")", cast)
+	redirect := factory{key: entryKey, body: body.Done(), types: closureTypes(typed, tag, refs, false)}
+	codeArg, createRTFnArg, typeNames := redirect.slots(opts.EmitMode)
 	entryArgs := holeifyArgs([]string{
 		quoteJS(entryKey),
 		quoteJS(rtTypeName(runType)),
@@ -102,6 +102,7 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 		Args:      entryArgs,
 		SoftDeps:  []string{cfnKey},
 		IsNoop:    false,
+		TypeNames: typeNames,
 	}
 }
 

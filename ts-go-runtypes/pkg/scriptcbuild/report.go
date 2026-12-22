@@ -196,7 +196,7 @@ func rootHint(code, rootKey string) string {
 	switch {
 	case variant.Op.SupportsTypedInput() && !slices.Contains(variant.Options, constants.TypedInputOption):
 		return " This validator takes `unknown` input: pass `{typedInput: true}` to check a value already typed as `T`."
-	case strings.HasPrefix(typefunctions.FnType(variant.Op.FamilyTag, "id"), "(v: unknown)"):
+	case typefunctions.TakesUnknown(variant.Op.FamilyTag, false):
 		return " This function takes `unknown` input: read JSON with `createJsonParseFn<T>()` or `createJsonDecoderFn<T>()`."
 	}
 	return ""

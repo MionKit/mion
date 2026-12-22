@@ -33,17 +33,17 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, typedKey string) entryRender {
 	typed := opts.EmitMode.EmitsTypes()
 	ann := func(text string) string { return tsAnnIf(typed, text) }
-	wire := familyWireTypeRef(settings.Tag, runType.ID)
-	typedFn := codenode.Const("tf", textNode("utl.getRT"+ann("<"+KeyLookupType(typedKey)+">")+"("+quoteJS(typedKey)+")"+ann("!")+".fn"))
+	named := (&Walker{Typed: typed}).named
+	wire, value := named(familyWireName(settings.Tag, runType.ID)), named(valueName(runType.ID))
+	typedFn := codenode.Const("tf", codenode.Code(rtLookup(typed, typedKey), ".fn"))
 	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
 	// The typed sibling returns T_<id>, so no `any` result or cast here.
-	innerFn := codenode.Wrap("function "+innerName+"(v"+ann(": unknown")+")"+ann(": "+TypeRef(runType.ID))+"{"+
-		"let w"+ann(": "+wire)+";"+
-		"try{w = v"+ann(" as "+wire)+";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"+
-		"return ", typedFn.Reference(), "(w);}")
-	types := ClosureTypes{Utl: ann(": RTUtils"), Result: ann(": (v: unknown) => " + TypeRef(runType.ID))}
+	innerFn := codenode.Code("function "+innerName+"(v"+ann(": unknown")+")", tsSpanIf(typed, ": ", value), "{let w", tsSpanIf(typed, ": ", wire),
+		";try{w = v", tsSpanIf(typed, " as ", wire), ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
+		typedFn.Reference(), "(w);}")
+	types := ClosureTypes{Utl: textNode(ann(": RTUtils")), Result: tsSpanIf(typed, ": (v: unknown) => ", value)}
 	delegate := newFactory(innerName, []*codenode.Node{typedFn.Node()}, innerFn, types)
-	codeArg, createRTFnArg := delegate.slots(opts.EmitMode)
+	codeArg, createRTFnArg, typeNames := delegate.slots(opts.EmitMode)
 	deps := []string{typedKey}
 	args := []string{
 		quoteJS(innerName),
@@ -54,5 +54,5 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 		pureFnDepsJS(nil),
 		createRTFnArg,
 	}
-	return entryRender{args: args, deps: deps}
+	return entryRender{args: args, deps: deps, typeNames: typeNames}
 }

@@ -76,7 +76,7 @@ func TestTypeModuleNames_PrintedNames(t *testing.T) {
 		resp, ids := typeModuleNamesScan(t, fixedTuples)
 		valueName := func(name string) string { return typefunctions.TypeRef(ids[name]) }
 		wireName := func(name string) string { return typefunctions.WireTypeRef(ids[name]) }
-		compactName := func(name string) string { return typefunctions.CompactTypeRef(ids[name]) }
+		compactName := func(name string) string { return constants.CompactTypeRefPrefix + ids[name] }
 		module := func(dir, name string) string { return resp.EntryModules[dir+"/"+ids[name]] }
 		assertContains(t, module("t", "arms"), "export type "+valueName("arms")+" = Date | "+valueName("obj")+" | string;\n")
 		assertContains(t, module("t", "mapArms"), "export type "+valueName("mapArms")+" = Map<string, 1> | Map<string, "+valueName("obj")+">;\n")

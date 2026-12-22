@@ -168,7 +168,8 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 	for _, typed := range []bool{true, false} {
 		w := newTestWalker()
 		w.RefTable = map[string]*reflection.RunType{w.RootType.ID: w.RootType}
-		w.Typed = typed
+		w.Typed, w.FamilyTag = typed, "val"
+		w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
 		w.createFnInContext(statements("inner(v)"), argumentList("v"), argumentList("v"))
 		if resolved := len(w.readNodes) > 0; resolved != typed {
 			t.Errorf("typed %v: types worked out = %v, want %v", typed, resolved, typed)
