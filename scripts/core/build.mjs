@@ -75,8 +75,8 @@ const PLUGIN_PKG_DIR = join(REPO_ROOT, 'packages/devtools');
 // strong signal that declaration emit was interrupted. markers.d.ts in particular
 // is the file the Go marker scanner needs to resolve InjectRunTypeId.
 const MARKER_SENTINELS = [join(MARKER_PKG_DIR, 'dist/index.d.ts'), join(MARKER_PKG_DIR, 'dist/markers.d.ts'), join(MARKER_PKG_DIR, 'dist/createRTFunctions.d.ts')];
-// The Go file writing dist/mion-pure-fns/index.json: a dist older than it lacks what the compiler reads there.
-const MARKER_INDEX_WRITERS = [join(REPO_ROOT, 'ts-go-runtypes/pkg/cachegen/purefnindex/artifact.go')];
+// The Go files deciding dist/mion-pure-fns/index.json: a dist older than them lacks what the compiler reads there.
+const MARKER_INDEX_WRITERS = ['purefnindex/artifact.go', 'purefunctions/signature.go'].map((file) => join(REPO_ROOT, 'ts-go-runtypes/pkg/cachegen', file));
 // One sentinel per surface the merged package now emits: the shared root, the
 // mion vite preset, and the lint plugin the root eslint config loads through node.
 const PLUGIN_SENTINELS = [
@@ -254,7 +254,7 @@ const checkLinuxExtract = (opts) => checkLinuxCopy({hostBin: EXTRACT_BIN, check:
 // True ("stale") if ANY of: the dist dir is missing, any sentinel file is missing,
 // any .d.ts.map in dist/ has no matching .d.ts sibling (partial emit), or any file
 // under src/, or any of compilerSources, is newer than the dist sentinel index file.
-function distIsStale(distDir, srcDir, sentinels, compilerSources) {
+export function distIsStale(distDir, srcDir, sentinels, compilerSources) {
   if (!existsSync(distDir)) return true;
   for (const s of sentinels) if (!existsSync(s)) return true;
   // Orphan .d.ts.map → broken emit, the exact failure mode we keep hitting.
@@ -323,7 +323,9 @@ function runTarget(target, opts) {
     case 'digest': return checkCodeDigest(opts);
     case 'linux-go': return checkLinuxGo(opts);
     case 'linux-extract': return checkLinuxExtract(opts);
-    case 'marker-dist': return checkMarkerDist();
+    // Its build runs mion-bin/mion: an old one writes an old index into a dist that then looks fresh. The stamp will do,
+    // so the website's asset step still needs no Go.
+    case 'marker-dist': checkGo({trustStamp: true}); return checkMarkerDist();
     case 'plugin-dist': return checkPluginDist();
     case 'uws': return checkUws();
     case 'all': checkGo(opts); checkExtract(opts); checkCodeDigest(opts); checkMarkerDist(); checkPluginDist(); checkUws(); return;
