@@ -443,15 +443,6 @@ func (builder *Builder) Node(child *Node) {
 	builder.pieces = append(builder.pieces, piece{text: builder.pending.take(), child: child})
 }
 
-// Inline is Node, but a text leaf joins the text around it; for a node no walk over the tree has to find.
-func (builder *Builder) Inline(child *Node) {
-	if child != nil && child.kind == KindText {
-		builder.pending.add(child.text)
-		return
-	}
-	builder.Node(child)
-}
-
 // Done: a node printing exactly its one child is that child, so the child's facts hold.
 func (builder *Builder) Done() *Node {
 	last, pieces := builder.pending.take(), builder.pieces
