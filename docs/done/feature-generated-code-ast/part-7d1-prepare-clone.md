@@ -119,7 +119,7 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 3. **Literal, array, tuple, rest, index signature builders.** Constructs; `castSlice` goes.
 4. **Union layout and merged member builders.** Constructs; `encodedCast` and `wireRef` go.
 5. **The `any` and `_` left; list the row.**
-6. **Proof.** 26 planted mistakes, each seen failing (tried once in overlays, listed in the PR); the comparison tool full
+6. **Proof.** 29 planted mistakes, each seen failing (tried once in overlays, listed in the PR); the comparison tool full
    run after the final rebase.
 
 ## Tests
@@ -130,9 +130,9 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
   `const _o: Extract<W_us, [-1, unknown]>[1]=…`), `TestRenderTypedDepLookups_NestedContainers`, union flat tests.
 - New: each converted shared helper writes its type in typed output only (`typed_helpers_test.go`), each form of `any`
   and `_` has a row, in `typed_bodies_test.go` or in the tests below.
-- Three tests read the text before the parser adds its `any`, so they expect the written one now:
-  `TestProfile_FixedWorkaroundLeavesTheEmit`, `TestTypedWire_LooseIndexSigBuildsUntypedTarget` and the object copy test in
-  `typed_helpers_test.go`.
+- Three tests read the text before the parser adds its `any`, so their wording changes: `TestProfile_FixedWorkaroundLeavesTheEmit`
+  and `TestTypedWire_LooseIndexSigBuildsUntypedTarget` look for the wire type's name, not for any type, and the object copy
+  test in `typed_helpers_test.go` expects the written `any`.
 - The "types on nodes" check covers `pjs`; seen failing. The lifetime rows pin the family's own `any`, and a Set whose
   item nothing reads.
 - Go and JS suites as usual; the comparison tool, full run after the final rebase, `SAME` in every emit mode and
