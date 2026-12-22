@@ -449,6 +449,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5b1a: a check repeats a long read, `v.a.b[i0].length >= 2 && v.a.b[i0].length <= 5`; why: read it once into a local,
   less code and fewer lookups.
 - 5b1a: `jsonKindsGuard` writes `if (true)` for a union member that takes every JSON kind; why: write the body alone.
+- 5b1a: `typedObjectArms` builds a union's atomic exclusion (`!Array.isArray(v) && !(v instanceof Date)`) on a made-up
+  `v`, only to learn whether one exists, then drops it; why: ask the layout once and keep the answer.
 
 ## Parts
 
