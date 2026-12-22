@@ -16,7 +16,8 @@ packages (the module renderer, the type function emitters, the disk cache, the p
 package artifact), but each change is the same move: record the name where it is written. The mechanism comes from
 5c2; this part adds one kind of name to it. Kept its own part after 5c2 (coordinator C17); see Status.
 
-Final size: `medium`, as planned: one move in five packages, no new node kind, one list type for text with no tree.
+Final size: `medium`, as planned: one move in seven packages plus the build script's stale check, no new node
+kind, one list type for text with no tree.
 
 ## Status
 
@@ -118,8 +119,8 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
 - An index row holds a signature in every emit mode, so the new field shows in the index of 13 of the 32 comparison
   runs. The coordinator accepted that one output difference: the comparison lists only those index files, and they are
   byte equal once the field is taken out.
-- `RuntimeTypeNames()` (the table as a set) has a second user: the pure fn type copier and signature reader decide
-  with it which names stay bare. It stays.
+- The table has a second user: the pure fn type copier and signature reader decide with it which names stay bare,
+  through `RuntimeTypeName`; the copier also reserves the whole list (`RuntimeTypeNames`).
 - Output order of the header does not depend on the scan: lines follow the table, names follow the table. So a
   record with the same set gives the same bytes.
 
@@ -127,9 +128,9 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
 
 - The umbrella's table: `withTypedHeader` and `identifierRE` are replaced by "reference nodes, as for type modules;
   the module renderer adds the names it writes itself".
-- Phase B rule: output byte for byte the same, proven by the part 1 comparison tool after the final rebase. The one
-  allowed difference is the loose scan's bug: a module that imported a name it never uses as a type loses that
-  name (see Blockers).
+- Phase B rule: output byte for byte the same, proven by the part 1 comparison tool after the final rebase. Two
+  allowed differences: the new field in the pure fn index, and the loose scan's bug, a module that imported a name it
+  never uses as a type loses that name (see Blockers).
 - Passing facts down by hand (merging a list at every glue line) was rejected by the owner (2026-12-19): the facts
   sit on nodes, and the render collects them.
 - Factory-level text (the closure wrapper, the cfn redirect, the typed delegate) stays text through phase A
@@ -175,7 +176,7 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
   a type position would lose an unused import. Expected: none in the comparison corpus (the run-types tests that
   name these types do so in pure fn types and in test code, both real uses). Solution (C17): any comparison
   difference must be only a removed unused import name the word scan added; each is listed in the PR with why it
-  was unused. Nothing else may change: anything else is a bug in the record.
+  was unused. Apart from the index field nothing else may change: anything else is a bug in the record.
 
 No other blocker found. Checked: the header's bytes depend only on the name set; untyped output never calls the
 header; the renderer knows every name it writes; no marker API change (no paired `getRunTypeId` tests); no visitor
@@ -211,17 +212,13 @@ or kind switch changes; the type copier and signature reader already decide each
 
 1. **Spec check.** Every fact in Context on merged main after 5c2: the writing sites, 5c2's reference kind
    and record, the cache record, the artifact format. Done, folded in above.
-2. **Names as values, record on the entry, header from the record, scan kept as a check.** The table becomes typed
-   values; the entry gains its field; the renderer adds its own names; the header reads the union of record and
-   scan, and a test-only hook fails when the scan finds a name the record lacks in a type position (so every
-   missing writer shows up before the scan goes).
-3. **Type function writers record.** Signature rows list their names; factory builders record; body casts and
+2. **Names as values, record on the entry, header from the record, scan gone.** The table becomes typed values; the
+   entry gains its field; the renderer adds its own names; the header reads only the record; the word scan is deleted.
+3. **Type function writers record.** Signature rows hold their names in slots; factory builders record; body casts and
    lookups become references through 5c2's node. The cache record stores and rebuilds the names (format bump).
 4. **Pure fn and class handler writers record.** Extraction, typed factory, artifact row (C17),
    class handler body.
-5. **Scan gone.** The header reads only the record. `identifierRE`, the word scan and the union step are deleted;
-   nothing names them afterward.
-6. **Proof.** The transitional scan test (below) is deleted before merge; the comparison tool after the final
+5. **Proof.** The old scan beside the record in a throwaway build outside the repo; the comparison tool after the final
    rebase.
 
 ## Tests
@@ -233,12 +230,11 @@ or kind switch changes; the type copier and signature reader already decide each
   a schema fn imports `JsonSchemaDoc`; a fn calling a pure fn imports `PureFnId`; a redirect entry imports
   `PureFnId`; a typed delegate imports `RTUtils`; a missing stub `MissingEntry`; a footer module `RTUtils`; a typed
   pure fn whose own types name a run-types type imports it; a pure fn with no parameters does not import `RTUtils`.
-  Existing typed module tests keep passing unchanged.
-- **Dropped text drops its names** (Go): an elided child's lookup of a validation errors fn adds no import to a
-  module that otherwise names none.
-- **Signature rows match their text** (Go): for every signature row, the run-types names its texts spell equal its
-  listed names (a test-only check over the table's own constants; it may spell words since it reads mion's static
-  table, not generated code). Seen failing with one name dropped from a row.
+  Existing typed module tests keep their expected output; their hand-built entries now state their names.
+- **Dropped text drops its names** (Go): a hoisted line nothing uses leaves the tree, and its names with it (no real
+  module loses its only `RTValidationError` that way: only an errors fn looks up an errors fn).
+- **Signature rows spell names in slots** (Go): in every signature row no run-types name is written as text, each goes
+  through its slot. Seen failing with one name put back in a row's text.
 - **Warm equals cold** (Go): a fn entry read back from the disk cache, and a JSON composite entry, render the same
   header as when fresh.
 - **Artifact round trip** (Go): an index row written for a typed pure fn naming `RTValidationError` reads back
@@ -246,12 +242,11 @@ or kind switch changes; the type copier and signature reader already decide each
   shipped sources, else ships untyped (C17).
 - **Contract tests** (Go, permanent, this is the last phase B part): no non-test file under `cachegen` or `compiler`
   imports `regexp`, save the pure function id hash and the npm package name check; and only the listed places turn a
-  code tree into text, so no code can print a tree and read it back.
-- **Transitional proof** (Go, deleted before merge, the umbrella's pattern for 5c2): keep the old scan in a test
-  only, run it over every typed module the resolver fixtures render, assert the record equals the scan's set except
-  names the scan found outside type positions; list those in the PR.
+  code tree into text. One of them is still parsed after printing (the typed factory, until phase C).
+- **Transitional proof** (outside the repo, as for 5c2): the old scan beside the record over every typed module the Go
+  suite and the corpus render, cold and warm; names the scan found outside type positions are listed in the PR.
 - JS suites on a bootstrapped host (`pnpm test`), the scriptc strict lane, and the comparison tool's full run after
-  the final rebase: `SAME`, warm equal to cold, or only the listed unused import removals.
+  the final rebase: warm equal to cold, and nothing different but the new index field (and any listed unused import removal).
 - No marker API change: no paired `getRunTypeId` tests. Run the add-diagnostic checklist before editing
   `typefunctions/`.
 
@@ -280,8 +275,6 @@ names to its key pool so the loose case is reached.
 
 - A package built by an older compiler gives no record for its pure fns' typed code: the typed body comes from its
   shipped sources, else it ships untyped (C17).
-- Until phase C, the names in signatures are recorded from a hand-kept list per signature row; the row test keeps
-  them in step.
 
 ## Done when
 
@@ -292,8 +285,8 @@ names to its key pool so the loose case is reached.
 - A warm build imports exactly what a cold one does; the cache format version and its history line are updated.
 - Every typed pure fn artifact row carries its names (an empty list included), no artifact format bump; older rows
   take the shipped-sources fallback, else ship untyped (C17).
-- The transitional scan test was run and deleted; the comparison tool's full run after the final rebase is `SAME`
-  (or lists only unused import removals), summary in the PR description; all Go and JS tests and the scriptc
+- The old scan ran beside the record outside the repo; the comparison tool's full run after the final rebase shows only
+  the new index field (and any listed unused import removal), summary in the PR description; all Go and JS tests and the scriptc
   strict lane pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
