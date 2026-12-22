@@ -185,8 +185,8 @@ func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	if out.Type != CodeE {
 		t.Fatalf("wrapAsCtxFn must return a CodeE call, got %q", out.Type)
 	}
-	if out.Src() != "ctxFn0(v,i0)" {
-		t.Fatalf("call must pass the family arg + the allocated counter: %q", out.Src())
+	if out.Node.Src() != "ctxFn0(v,i0)" {
+		t.Fatalf("call must pass the family arg + the allocated counter: %q", out.Node.Src())
 	}
 	if lines := declaredLines(w); !strings.Contains(lines, "const ctxFn0 = function(v,i0){for (const k0 in v[i0])") {
 		t.Fatalf("ctxFn params must mirror the call args by name:\n%s", lines)
@@ -198,14 +198,14 @@ func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 	// No `i` is allocated in this walk: a property merely NAMED i0 must not become a parameter.
 	w.accessor = codenode.Argument("v").Member("i0", true)
 	out := w.wrapAsCtxFn(textBlock("return !!v.i0;"))
-	if out.Src() != "ctxFn0(v)" {
-		t.Fatalf("dot-property i0 must not be a param: %q", out.Src())
+	if out.Node.Src() != "ctxFn0(v)" {
+		t.Fatalf("dot-property i0 must not be a param: %q", out.Node.Src())
 	}
 	w2 := newTestWalker()
 	w2.accessor = codenode.Argument("v").Member("i0", false)
 	out2 := w2.wrapAsCtxFn(textBlock("return !!v['i0'];"))
-	if out2.Src() != "ctxFn0(v)" {
-		t.Fatalf("unallocated bracket-key i0 must not be a param: %q", out2.Src())
+	if out2.Node.Src() != "ctxFn0(v)" {
+		t.Fatalf("unallocated bracket-key i0 must not be a param: %q", out2.Node.Src())
 	}
 }
 
@@ -213,8 +213,8 @@ func TestWrapAsCtxFn_IgnoresQuotedKeyThatSpellsAllocatedCounter(t *testing.T) {
 	w := newTestWalker()
 	w.nextLocalVar("i") // i0 is allocated, but only the quoted key spells it
 	w.accessor = codenode.Argument("v").Member("q-i0", false)
-	if out := w.wrapAsCtxFn(textBlock("return !!v['q-i0'];")); out.Src() != "ctxFn0(v)" {
-		t.Fatalf("a quoted key must not be a param: %q", out.Src())
+	if out := w.wrapAsCtxFn(textBlock("return !!v['q-i0'];")); out.Node.Src() != "ctxFn0(v)" {
+		t.Fatalf("a quoted key must not be a param: %q", out.Node.Src())
 	}
 }
 
@@ -257,12 +257,12 @@ func TestJoinStatementCodes_NoSecondSemicolon(t *testing.T) {
 		{[]string{"a;", "b;"}, "a;b;"},
 	}
 	for _, row := range cases {
-		if got := joinStatementCodes(textCodes(row.parts)...).Src(); got != row.want {
+		if got := joinStatementCodes(textCodes(row.parts)...).Node.Src(); got != row.want {
 			t.Errorf("joinStatementCodes(%q) = %q, want %q", row.parts, got, row.want)
 		}
 	}
 	for code, want := range map[string]string{"": ";", "a": "a;", "a;": "a;", "a}": "a};"} {
-		if got := endStatementCode(RTCode{Node: textNode(code)}).Src(); got != want {
+		if got := endStatementCode(RTCode{Node: textNode(code)}).Node.Src(); got != want {
 			t.Errorf("endStatementCode(%q) = %q, want %q", code, got, want)
 		}
 	}

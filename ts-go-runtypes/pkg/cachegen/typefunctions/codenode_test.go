@@ -57,7 +57,7 @@ func TestStatementEndCodes_SameTextAsTheStringSteps(t *testing.T) {
 			{"endStatementCode", endStatementCode(child), row.endStatement},
 			{"fullStopCode", fullStopCode(child), row.fullStop},
 		} {
-			if got := step.got.Src(); got != step.want {
+			if got := step.got.Node.Src(); got != step.want {
 				t.Errorf("%s(%q) = %q, want %q", step.name, row.code, got, step.want)
 			}
 			if step.got.Type != CodeS {

@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/hashid"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
@@ -48,7 +49,7 @@ func (ctx *resolveCtx) signatureOf(fnNode *ast.Node, wrap bool) (*entrymodules.T
 	if failure != nil {
 		return nil, failure
 	}
-	return &entrymodules.TypedPureFn{Sig: sig, PublicSig: publicSig, Imports: reader.imports}, nil
+	return &entrymodules.TypedPureFn{Sig: sig, PublicSig: publicSig, Imports: reader.imports, TypeNames: reader.typeNames.All()}, nil
 }
 
 func registeredFns(fnNode *ast.Node, wrap bool) ([]*ast.Node, *signatureFailure) {
@@ -173,6 +174,8 @@ type signatureReader struct {
 	factory *ast.Node
 	imports []entrymodules.TypeImport
 	aliases map[string]bool
+	// typeNames are the run-types types the signature spells, the same in both writes.
+	typeNames codenode.NameList
 	// public writes PublicSig: each type through its public entry's alias.
 	public bool
 }
@@ -320,8 +323,8 @@ func (reader *signatureReader) qualified(fn, root *ast.Node) (string, *signature
 		return "", nil
 	}
 	// The module imports run-types' own public names by their real name, so a renamed import is written by it.
-	if publicRunTypesNames[symbol.Name] && len(symbol.Declarations) > 0 && marker.DeclaringModuleOfNode(symbol.Declarations[0], reader.ctx.markerOpts.FS) == marker.DefaultModule {
-		return symbol.Name, nil
+	if name, public := publicRunTypesName(symbol, reader.ctx.markerOpts.FS); public {
+		return reader.typeNames.Spell(name), nil
 	}
 	name := root.Text()
 	if len(symbol.Declarations) == 0 {

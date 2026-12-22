@@ -2,6 +2,7 @@ package purefunctions
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/tspath"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -47,6 +49,14 @@ func TestSignatureOf_WritesTheRegisteredFnsType(t *testing.T) {
 		entry := signatureEntry(t, map[string]string{"a.ts": tc.source})
 		if entry.Signature == nil || entry.Signature.Sig != tc.sig || len(entry.Signature.Imports) != 0 {
 			t.Errorf("%s: %+v", tc.name, entry.Signature)
+			continue
+		}
+		var want []codenode.TypeName
+		if strings.HasPrefix(tc.name, "run-types names") {
+			want = []codenode.TypeName{codenode.PureFnId}
+		}
+		if !slices.Equal(entry.Signature.TypeNames, want) {
+			t.Errorf("%s: the signature names %v, want %v", tc.name, entry.Signature.TypeNames, want)
 		}
 	}
 }

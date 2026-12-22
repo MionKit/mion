@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -51,6 +52,36 @@ func signatureText(tag, key string, typedInput bool) string {
 		parts = append(parts, "never wire "+neverWire)
 	}
 	return strings.Join(parts, " | ")
+}
+
+// A row spells each type name through its slot: one written as text gets no import.
+func TestSignatureRows_SpellNamesInTheirSlots(t *testing.T) {
+	seen := map[codenode.TypeName]bool{}
+	for tag := range familySignatures {
+		for _, typedInput := range []bool{false, true} {
+			sig, _ := signatureForVariant(tag, typedInput)
+			types := closureTypes(true, tag, refsOf("ab"), typedInput)
+			rows := []*codenode.Node{types.Utl, types.Result, types.ReturnCast}
+			for _, argType := range sig.innerArgs {
+				rows = append(rows, refsOf("ab").typeOf(argType))
+			}
+			for _, row := range rows {
+				if row == nil {
+					continue
+				}
+				nodes, _ := walkTree(row)
+				checkTypeNames(nodes, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", tag, problem) })
+				for _, name := range codenode.TypeNames(row) {
+					seen[name] = true
+				}
+			}
+		}
+	}
+	for _, name := range []codenode.TypeName{codenode.RTUtils, codenode.RTValidationError, codenode.RTValidationErrorPathSegment, codenode.JsonSchemaDoc} {
+		if !seen[name] {
+			t.Errorf("no row names %s", name.ID)
+		}
+	}
 }
 
 func TestSignatureText_EveryFamily(t *testing.T) {

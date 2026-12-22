@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -29,6 +30,8 @@ type Entry struct {
 	Code        string
 	// TypedCode is Code with the author's types kept (typedtext.go), for typed modules; empty unless the cache is typed.
 	TypedCode string
+	// TypedCodeNames are the run-types types TypedCode spells.
+	TypedCodeNames []codenode.TypeName
 	// Signature is the registered fn's written type, nil when it has none; typed callers fetch the fn by it.
 	Signature *entrymodules.TypedPureFn
 	// PureFnDependencies is the sorted, deduped list of pure-fn ids this factory reaches
@@ -515,8 +518,9 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 	}
 	var typedCode string
 	var copied []string
+	var typedCodeNames []codenode.TypeName
 	if ctx.typed {
-		typedCode, copied = typedPureFnCode(ctx.typeChecker, ctx.markerOpts.FS, sourceFile, fnNode, wrap, typedLowerings(lowerings))
+		typedCode, copied, typedCodeNames = typedPureFnCode(ctx.typeChecker, ctx.markerOpts.FS, sourceFile, fnNode, wrap, lowerings)
 	}
 	if len(copied) > diagnostics.MaxCopiedTypes && !purefnids.Has(id) {
 		diags = append(diags, diagnostics.New(diagnostics.CodePureFnTooManyCopiedTypes, siteFromNode(sourceFile, call),
@@ -533,6 +537,7 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 		ParamNames:         paramNames,
 		Code:               code,
 		TypedCode:          typedCode,
+		TypedCodeNames:     typedCodeNames,
 		PureFnDependencies: pureFnDependencies,
 		FactoryArgStart:    fnArg.Pos(),
 		FactoryArgEnd:      fnArg.End(),

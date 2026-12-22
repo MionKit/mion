@@ -18,7 +18,7 @@ func expectListsEvery(t *testing.T, node *codenode.Node, codes ...RTCode) {
 	t.Helper()
 	for _, code := range codes {
 		if !listsChild(node, code.Node) {
-			t.Fatalf("node %q does not list child %q", node.Src(), code.Src())
+			t.Fatalf("node %q does not list child %q", node.Src(), code.Node.Src())
 		}
 	}
 }
@@ -56,8 +56,8 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 	var code codeBuilder
 	writeRequiredPropLiteralEntriesCode(&code, props)
 	entries := code.done(CodeS)
-	if want := "id:new Date(v.id.getTime()),'first name':v['first name'],raw:v.raw"; entries.Src() != want {
-		t.Fatalf("required entries: %q, want %q", entries.Src(), want)
+	if want := "id:new Date(v.id.getTime()),'first name':v['first name'],raw:v.raw"; entries.Node.Src() != want {
+		t.Fatalf("required entries: %q, want %q", entries.Node.Src(), want)
 	}
 	expectListsEvery(t, entries.Node, propCodes(props, required)...)
 
@@ -72,8 +72,8 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 		var code codeBuilder
 		writePropAssignmentsCode(&code, codenode.Element("_r", nil), props, optionalOnly)
 		assignments := code.done(CodeS)
-		if assignments.Src() != want {
-			t.Fatalf("assignments (optionalOnly %v): %q, want %q", optionalOnly, assignments.Src(), want)
+		if assignments.Node.Src() != want {
+			t.Fatalf("assignments (optionalOnly %v): %q, want %q", optionalOnly, assignments.Node.Src(), want)
 		}
 		if optionalOnly {
 			expectListsEvery(t, assignments.Node, propCodes(props, optional)...)
@@ -94,8 +94,8 @@ func TestSafeCloneWriters_ListTheirChildren(t *testing.T) {
 		var code codeBuilder
 		writeGuardedArmCode(&code, codenode.Element("_r", nil), tc.arm)
 		written := code.done(CodeS)
-		if written.Src() != tc.want {
-			t.Fatalf("guarded arm: %q, want %q", written.Src(), tc.want)
+		if written.Node.Src() != tc.want {
+			t.Fatalf("guarded arm: %q, want %q", written.Node.Src(), tc.want)
 		}
 		if !tc.arm.absent {
 			expectListsEvery(t, written.Node, tc.arm.value)
@@ -129,8 +129,8 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 			walker.Typed = typed
 			clone := buildSafeObjectCloneCode(object, props, walker.getEmitContext(codenode.Argument("v")))
 			want := strings.ReplaceAll(tc.want, "<ann>", ann)
-			if TsText(clone.Src()) != want || clone.Type != tc.codeType {
-				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, TsText(clone.Src()), tc.codeType, want)
+			if TsText(clone.Node.Src()) != want || clone.Type != tc.codeType {
+				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, TsText(clone.Node.Src()), tc.codeType, want)
 			}
 			expectListsEvery(t, clone.Node, propCodes(props, everyProp)...)
 		}
@@ -151,8 +151,8 @@ func TestAsTypeOfCodeAndClassDeserializeExpr_ListTheirChild(t *testing.T) {
 			if typed && rt.ID != "" {
 				want += tsAnnIf(true, " as T_tup")
 			}
-			if cast.Src() != want {
-				t.Fatalf("asTypeOfCode (typed %v, id %q): %q, want %q", typed, rt.ID, cast.Src(), want)
+			if cast.Node.Src() != want {
+				t.Fatalf("asTypeOfCode (typed %v, id %q): %q, want %q", typed, rt.ID, cast.Node.Src(), want)
 			}
 			if cast.Node != expr.Node {
 				expectListsEvery(t, cast.Node, expr)
@@ -161,8 +161,8 @@ func TestAsTypeOfCodeAndClassDeserializeExpr_ListTheirChild(t *testing.T) {
 	}
 	call := childCode("ctxFn0(v)")
 	des := classDeserializeExpr(class, call)
-	if want := ClassHandlerRef(class.ID) + ".des(ctxFn0(v))"; des.Src() != want || des.Type != CodeE {
-		t.Fatalf("classDeserialize: %s %q, want %q", des.Type, des.Src(), want)
+	if want := ClassHandlerRef(class.ID) + ".des(ctxFn0(v))"; des.Node.Src() != want || des.Type != CodeE {
+		t.Fatalf("classDeserialize: %s %q, want %q", des.Type, des.Node.Src(), want)
 	}
 	expectListsEvery(t, des.Node, call)
 }
@@ -207,19 +207,19 @@ func safeChildCodeIn(childID string) (RTCode, bool, *codenode.Node) {
 
 func TestSafeChildCode_ListsTheChildsOwnNode(t *testing.T) {
 	code, _, _ := safeChildCodeIn("str")
-	if code.Src() != "v.a" || code.Node == nil {
-		t.Fatalf("empty child: %q, node %v, want the accessor as a node", code.Src(), code.Node)
+	if code.Node.Src() != "v.a" || code.Node == nil {
+		t.Fatalf("empty child: %q, node %v, want the accessor as a node", code.Node.Src(), code.Node)
 	}
 	code, _, popped := safeChildCodeIn("dat")
 	if code.Node == nil || code.Node != popped {
-		t.Fatalf("expression child: %q is not the child's own node", code.Src())
+		t.Fatalf("expression child: %q is not the child's own node", code.Node.Src())
 	}
 	code, _, _ = safeChildCodeIn("block")
-	if !strings.HasPrefix(code.Src(), "ctxFn0(") || code.Type != CodeE {
-		t.Fatalf("block child: %s %q, want a hoisted call", code.Type, code.Src())
+	if !strings.HasPrefix(code.Node.Src(), "ctxFn0(") || code.Type != CodeE {
+		t.Fatalf("block child: %s %q, want a hoisted call", code.Type, code.Node.Src())
 	}
 	if code, ok, _ := safeChildCodeIn("objUnion"); ok || code.Type != CodeNS || !code.IsEmpty() {
-		t.Fatalf("unsupported child: ok %v, %s %q", ok, code.Type, code.Src())
+		t.Fatalf("unsupported child: ok %v, %s %q", ok, code.Type, code.Node.Src())
 	}
 }
 
@@ -250,14 +250,14 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 			}
 		}
 		code, ok := safeMemberCode(makeRef(tc.childID), codenode.Argument("v").Member("a", true), tc.optional, walker.getEmitContext(codenode.Argument("v")))
-		if !ok || TsText(code.Src()) != tc.want || code.Node == nil {
-			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, TsText(code.Src()), ok, code.Node, tc.want)
+		if !ok || TsText(code.Node.Src()) != tc.want || code.Node == nil {
+			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, TsText(code.Node.Src()), ok, code.Node, tc.want)
 		}
 		if tc.childID == "dat" && code.Node != popped {
-			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, TsText(code.Src()))
+			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, TsText(code.Node.Src()))
 		}
 		if tc.childID == "str" && !code.Node.Spells(codenode.Argument("v").Member("a", true)) {
-			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, TsText(code.Src()))
+			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, TsText(code.Node.Src()))
 		}
 	}
 }
@@ -300,8 +300,8 @@ func TestClassSafeCloneCode_ListsTheStructuralClone(t *testing.T) {
 			walker.ClassRegistrations = map[string]ClassRegistration{"acc": *tc.registration}
 		}
 		got := classSafeCloneCode(class, walker.getEmitContext(codenode.Argument("v")), codenode.Argument("v"), structural)
-		if got.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
-			t.Fatalf("%s: %s %q, want %q", tc.name, got.Type, got.Src(), tc.want)
+		if got.Node.Src() != tc.want || (tc.passesThrough && got.Type != structural.Type) {
+			t.Fatalf("%s: %s %q, want %q", tc.name, got.Type, got.Node.Src(), tc.want)
 		}
 		if got.IsEmpty() {
 			continue
@@ -333,7 +333,7 @@ func TestUnionPrepareForJsonCloneCode_ClassMemberListedInBothArms(t *testing.T) 
 	ctx := walker.getEmitContext(codenode.Argument("v"))
 	code := unionPrepareForJsonCloneCode(union, ctx, ctx.Accessor(), wireUnionOf(union, ctx, wireKeyed))
 	if code.Type != CodeRB || code.Node == nil {
-		t.Fatalf("union body: %s %q, want a block node", code.Type, code.Src())
+		t.Fatalf("union body: %s %q, want a block node", code.Type, code.Node.Src())
 	}
 	// The body lists the joined clauses; each clause lists its member's return.
 	listed := map[*codenode.Node]int{}
@@ -349,5 +349,5 @@ func TestUnionPrepareForJsonCloneCode_ClassMemberListedInBothArms(t *testing.T) 
 			return
 		}
 	}
-	t.Fatalf("want the class clone listed in both arms of:\n%s", code.Src())
+	t.Fatalf("want the class clone listed in both arms of:\n%s", code.Node.Src())
 }

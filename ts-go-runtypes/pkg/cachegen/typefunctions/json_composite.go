@@ -361,7 +361,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		if circularSkeletonJS != "" {
 			var guarded codeBuilder
 			guarded.text("const cyR=")
-			guarded.node(declare(circularGuardFnAlias, textNode(pureFnFetch(typed, purefnids.FindCycle)+tsAnnIf(typed, "!"))))
+			guarded.node(declare(circularGuardFnAlias, pureFnFetch(typed, purefnids.FindCycle)))
 			guarded.text("(v,")
 			guarded.node(declare(circularSkeletonConst, textNode(circularSkeletonJS)))
 			guarded.text(");if(cyR)throw utl.circularError(cyR);")

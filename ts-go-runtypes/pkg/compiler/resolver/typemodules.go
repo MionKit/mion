@@ -97,10 +97,12 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			continue
 		}
 		registration := opts.ClassRegistrations[typeID]
+		body, names := typefunctions.ClassHandlerModuleBody(node, resolve, registration)
 		handler := &entrymodules.Entry{
 			Key: entrymodules.ClassHandlerDeclKey(typeID), Kind: entrymodules.KindTypeDecl,
 			TypeImports: []string{typeID},
-			ModuleBody:  typefunctions.ClassHandlerModuleBody(node, resolve, registration),
+			ModuleBody:  body,
+			TypeNames:   names,
 		}
 		if registration.HasSerialize {
 			handler.WireTypeImports = []string{typeID}
@@ -160,6 +162,9 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				if registered {
 					entry.HandlerImports = append(entry.HandlerImports, id)
 				}
+				continue
+			case codenode.RunTypesType:
+				// The module renderer imports it.
 				continue
 			}
 			panic("unreachable")

@@ -17,7 +17,7 @@ package entrymodules
 
 import (
 	"fmt"
-	"regexp"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -95,7 +95,8 @@ type Entry struct {
 	Module string
 	// Export, when set, is the export name's basename in place of the Key's.
 	Export string
-	// TypeNames are a KindTypeFn's type names; the resolver turns them into the imports below.
+	// TypeNames are the type names the entry's own typed text spells (emitMode ts). The module imports the run-types ones
+	// from run-types; the resolver turns a KindTypeFn's others into the imports below.
 	TypeNames []codenode.TypeName
 	// TypeImports are the type ids whose type modules this entry's typed text names, imported type-only.
 	TypeImports []string
@@ -126,6 +127,8 @@ type TypedPureFn struct {
 	// PublicSig is Sig with each type read through its Public entry's alias, the text a published artifact ships.
 	PublicSig string
 	Imports   []TypeImport
+	// TypeNames are the run-types types Sig and PublicSig spell.
+	TypeNames []codenode.TypeName
 }
 
 // TypeImport is `import type * as <Alias> from '<Target>'`: the module declaring a type Sig names.
@@ -580,10 +583,11 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 		return renderTypeDecl(entry, spell), nil
 	}
 
+	var names codenode.NameList
 	// A missing stub carries just the key; its deps / ini head slots are JS array holes.
 	if entry.Kind == KindMissing {
-		body.WriteString(missingExport(entry, typed))
-		return withTypedHeader(body.String(), nil, typed), nil
+		body.WriteString(missingExport(entry, &names, typed))
+		return withTypedHeader(body.String(), &names, nil, typed), nil
 	}
 	ambient := ambientLines(entry.Ambient)
 
@@ -615,7 +619,7 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 	// tuples; imported bindings are touched only inside deps().
 	iniSlot := ""
 	if entry.InitBody != "" {
-		body.WriteString("function ini" + iniParams(typed) + "\n")
+		body.WriteString("function ini" + iniParams(&names, typed) + "\n")
 		body.WriteString(entry.InitBody)
 		if !strings.HasSuffix(entry.InitBody, "\n") {
 			body.WriteByte('\n')
@@ -624,12 +628,12 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 		iniSlot = "ini"
 	}
 
-	export, err := entryExport(entry, ExportName(entry), depsSlot, iniSlot, typed)
+	export, err := entryExport(entry, ExportName(entry), depsSlot, iniSlot, &names, typed)
 	if err != nil {
 		return "", err
 	}
 	body.WriteString(export)
-	return withTypedHeader(body.String(), ambient, typed), nil
+	return withTypedHeader(body.String(), &names, ambient, typed), nil
 }
 
 // facadeHoistMin is where hoisting the facades' identical deps thunk into one shared local starts paying
@@ -665,6 +669,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 
 	var imports strings.Builder
 	var body strings.Builder
+	var names codenode.NameList
 	imported := make(map[string]bool)
 	memberEntries := make([]*Entry, len(members))
 	for i, key := range members {
@@ -681,7 +686,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		handlerImports = append(handlerImports, entry.HandlerImports...)
 		ambient = append(ambient, entry.Ambient...)
 		if entry.Kind == KindMissing {
-			body.WriteString(missingExport(entry, typed))
+			body.WriteString(missingExport(entry, &names, typed))
 			continue
 		}
 		deps, err := directDeps(graph, entry, order)
@@ -695,7 +700,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		iniSlot := ""
 		if entry.InitBody != "" {
 			iniName := "ini" + strconv.Itoa(memberIndex)
-			body.WriteString("function " + iniName + iniParams(typed) + "\n")
+			body.WriteString("function " + iniName + iniParams(&names, typed) + "\n")
 			body.WriteString(entry.InitBody)
 			if !strings.HasSuffix(entry.InitBody, "\n") {
 				body.WriteByte('\n')
@@ -716,7 +721,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 			}
 			depsSlot = facadeThunkLocal
 		}
-		export, err := entryExport(entry, exportName, depsSlot, iniSlot, typed)
+		export, err := entryExport(entry, exportName, depsSlot, iniSlot, &names, typed)
 		if err != nil {
 			return "", err
 		}
@@ -724,7 +729,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 	}
 	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, compactTypeImports, typed, spell)+
 		classImportLines(graph, dataTypeImports, handlerImports, typed, spell)+pureFnTypeImportLines(memberEntries, typed, spell)+body.String(),
-		ambientLines(ambient), typed), nil
+		&names, ambientLines(ambient), typed), nil
 }
 
 // kindSlot renders tuple slot 0: the numeric kind, or the quoted family tag for a type-fn entry.
@@ -748,15 +753,15 @@ func kindSlot(entry *Entry) (string, error) {
 }
 
 // iniParams opens a runtype footer fn: its parameter list and the `c` lookup shorthand, typed in emitMode ts.
-func iniParams(typed bool) string {
+func iniParams(names *codenode.NameList, typed bool) string {
 	if typed {
-		return "(rtu: RTUtils){const c=(id: string)=>rtu.useRunType(id);"
+		return "(rtu: " + names.Spell(codenode.RTUtils) + "){const c=(id: string)=>rtu.useRunType(id);"
 	}
 	return "(rtu){const c=(id)=>rtu.useRunType(id);"
 }
 
-// entryExport writes one entry's export: a tuple, or an object in emitMode ts.
-func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool) (string, error) {
+// entryExport writes one entry's export: a tuple, or an object in emitMode ts, whose type names go to names.
+func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, names *codenode.NameList, typed bool) (string, error) {
 	slot0, err := kindSlot(entry)
 	if err != nil {
 		return "", err
@@ -766,7 +771,8 @@ func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool)
 		if err != nil {
 			return "", err
 		}
-		return pureFnTypeExport(entry, exportName) + "export const " + exportName + ": " + entryTypes[entry.Kind] + "=" + object + ";\n", nil
+		addRunTypesNames(names, entry.TypeNames)
+		return pureFnTypeExport(entry, exportName) + "export const " + exportName + ": " + names.Spell(entryTypes[entry.Kind]) + "=" + object + ";\n", nil
 	}
 	var out strings.Builder
 	out.WriteString("export const " + exportName + "=[" + slot0 + "," + depsSlot + "," + iniSlot)
@@ -835,10 +841,10 @@ func (entry *Entry) ArgsText() string {
 	return text + ",[" + strings.Join(rows, ",\n") + "],[" + strings.Join(rels, ",") + "]"
 }
 
-func missingExport(entry *Entry, typed bool) string {
+func missingExport(entry *Entry, names *codenode.NameList, typed bool) string {
 	kind := strconv.Itoa(int(KindMissing))
 	if typed {
-		export := "export const " + ExportName(entry) + ": " + entryTypes[KindMissing] + "={entryKind:" + kind + ",key:" + jsquote.Single(entry.Key) + "};\n"
+		export := "export const " + ExportName(entry) + ": " + names.Spell(entryTypes[KindMissing]) + "={entryKind:" + kind + ",key:" + jsquote.Single(entry.Key) + "};\n"
 		// A typed caller fetches a pure fn by its same-name type.
 		if strings.Contains(entry.Key, constants.PureFnHashPrefix) {
 			export = "export type " + ExportName(entry) + " = " + untypedPureFn + ";\n" + export
@@ -849,13 +855,13 @@ func missingExport(entry *Entry, typed bool) string {
 }
 
 // entryTypes names the object type each kind's export has in emitMode ts.
-var entryTypes = map[Kind]string{
-	KindRunType:       "RunTypeEntry",
-	KindTypeFn:        "FnTypeEntry",
-	KindPureFn:        "PureFnEntry",
-	KindMissing:       "MissingEntry",
-	KindRunTypeBundle: "RunTypeBundleEntry",
-	KindRunTypeFacade: "RunTypeFacadeEntry",
+var entryTypes = map[Kind]codenode.TypeName{
+	KindRunType:       codenode.RunTypeEntry,
+	KindTypeFn:        codenode.FnTypeEntry,
+	KindPureFn:        codenode.PureFnEntry,
+	KindMissing:       codenode.MissingEntry,
+	KindRunTypeBundle: codenode.RunTypeBundleEntry,
+	KindRunTypeFacade: codenode.RunTypeFacadeEntry,
 }
 
 // The member names of each kind's slots from slot 3 on, in slot order. ⚠️ Mirrors the key arrays in
@@ -980,41 +986,54 @@ func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf f
 // runtimeTypeModules lists, per module, the run-types types generated text may name.
 var runtimeTypeModules = []struct {
 	module string
-	names  []string
+	names  []codenode.TypeName
 }{
-	{marker.DefaultModule, []string{"RTValidationError", "RTValidationErrorPathSegment"}},
-	{marker.DefaultModule + "/runtime", []string{"FnTypeEntry", "JsonSchemaDoc", "MissingEntry", "PureFnEntry", "PureFnId", "RTUtils", "RunTypeBundleEntry",
-		"RunTypeEntry", "RunTypeFacadeEntry"}},
+	{marker.DefaultModule, []codenode.TypeName{codenode.RTValidationError, codenode.RTValidationErrorPathSegment}},
+	{marker.DefaultModule + "/runtime", []codenode.TypeName{codenode.FnTypeEntry, codenode.JsonSchemaDoc, codenode.MissingEntry, codenode.PureFnEntry,
+		codenode.PureFnId, codenode.RTUtils, codenode.RunTypeBundleEntry, codenode.RunTypeEntry, codenode.RunTypeFacadeEntry}},
 }
 
-// RuntimeTypeNames is every run-types type a typed module imports by name.
-func RuntimeTypeNames() map[string]bool {
-	names := map[string]bool{}
+var runtimeTypes = func() map[string]codenode.TypeName {
+	names := map[string]codenode.TypeName{}
 	for _, module := range runtimeTypeModules {
 		for _, name := range module.names {
-			names[name] = true
+			names[name.ID] = name
 		}
 	}
 	return names
+}()
+
+// RuntimeTypeNames is every run-types type a typed module imports by name.
+func RuntimeTypeNames() []codenode.TypeName {
+	return slices.Collect(maps.Values(runtimeTypes))
 }
 
-var identifierRE = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
+// RuntimeTypeName is the run-types type a typed module imports as spelled.
+func RuntimeTypeName(spelled string) (codenode.TypeName, bool) {
+	name, ok := runtimeTypes[spelled]
+	return name, ok
+}
 
-// withTypedHeader prepends the type-only imports of the run-types types source names, plus extra lines, in emitMode ts.
-func withTypedHeader(source string, extra []string, typed bool) string {
+// addRunTypesNames leaves the other names to the type module imports.
+func addRunTypesNames(names *codenode.NameList, entryNames []codenode.TypeName) {
+	for _, name := range entryNames {
+		if name.Module == codenode.RunTypesType {
+			names.Add(name)
+		}
+	}
+}
+
+// withTypedHeader prepends the type-only imports of the run-types types source spells, plus extra lines, in emitMode ts.
+func withTypedHeader(source string, used *codenode.NameList, extra []string, typed bool) string {
 	if !typed {
 		return source
-	}
-	used := map[string]bool{}
-	for _, name := range identifierRE.FindAllString(source, -1) {
-		used[name] = true
 	}
 	var header strings.Builder
 	for _, module := range runtimeTypeModules {
 		var names []string
 		for _, name := range module.names {
-			if used[name] {
-				names = append(names, name)
+			if slices.Contains(used.All(), name) {
+				names = append(names, name.ID)
 			}
 		}
 		if len(names) > 0 {
@@ -1059,7 +1078,9 @@ func renderTypeDecl(entry *Entry, spell importpath.Speller) string {
 		body.WriteString(line + "\n")
 	}
 	if entry.ModuleBody != "" {
-		return withTypedHeader(body.String()+entry.ModuleBody, nil, true)
+		var names codenode.NameList
+		addRunTypesNames(&names, entry.TypeNames)
+		return withTypedHeader(body.String()+entry.ModuleBody, &names, nil, true)
 	}
 	if entry.TypeDoc != "" {
 		body.WriteString("/** " + strings.ReplaceAll(entry.TypeDoc, "*/", "*\\/") + " */\n")

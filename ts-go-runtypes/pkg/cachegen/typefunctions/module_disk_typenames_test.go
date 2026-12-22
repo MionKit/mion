@@ -23,7 +23,7 @@ func restoreEntry(root string, mode constants.EmitMode) ([]codenode.TypeName, st
 }
 
 func TestDiskCache_TypeNamesReplayAsWritten(t *testing.T) {
-	want := []codenode.TypeName{{Module: codenode.ValueType, ID: "obj1"}}
+	want := []codenode.TypeName{codenode.RTUtils, {Module: codenode.ValueType, ID: "obj1"}}
 	root := t.TempDir()
 	for _, pass := range []string{"cold", "warm"} {
 		names, _ := restoreEntry(root, constants.EmitTS)
@@ -45,11 +45,14 @@ func TestDiskCache_TypeNameRecordEdited(t *testing.T) {
 	}{
 		"unchanged":            {func(*diskcache.RTEntry) {}, true},
 		"node refs reordered":  {func(entry *diskcache.RTEntry) { slices.Reverse(entry.NodeRefs) }, true},
-		"a prefix of no kind":  {func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = "X_" }, false},
-		"a class data prefix":  {func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = constants.ClassDataRefPrefix }, false},
-		"a class handler":      {func(entry *diskcache.RTEntry) { entry.TypeNames[0].Prefix = constants.ClassHandlerRefPrefix }, false},
-		"a hash never read":    {func(entry *diskcache.RTEntry) { entry.TypeNames[0].Hash = "other" }, false},
-		"an empty hash":        {func(entry *diskcache.RTEntry) { entry.TypeNames[0].Hash = "" }, false},
+		"a prefix of no kind":  {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = "X_" }, false},
+		"a class data prefix":  {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = constants.ClassDataRefPrefix }, false},
+		"a class handler":      {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = constants.ClassHandlerRefPrefix }, false},
+		"a hash never read":    {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Hash = "other" }, false},
+		"an empty hash":        {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Hash = "" }, false},
+		"no run-types name":    {func(entry *diskcache.RTEntry) { entry.TypeNames[0].Hash = "RTUtil" }, false},
+		"an empty name":        {func(entry *diskcache.RTEntry) { entry.TypeNames[0].Hash = "" }, false},
+		"a hash as a name":     {func(entry *diskcache.RTEntry) { entry.TypeNames[1].Prefix = "" }, false},
 		"its node ref dropped": {func(entry *diskcache.RTEntry) { entry.NodeRefs = nil }, false},
 	} {
 		t.Run(name, func(t *testing.T) {

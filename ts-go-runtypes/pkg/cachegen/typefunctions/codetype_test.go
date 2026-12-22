@@ -24,8 +24,8 @@ func TestRTCode_HasNoThrowMessageChannel(t *testing.T) {
 func TestRTCode_Readers(t *testing.T) {
 	node := RTCode{Node: textNode("b"), Type: CodeE}
 	empty := RTCode{Type: CodeE}
-	if node.Src() != "b" || empty.Src() != "" {
-		t.Fatalf("Src = %q / %q", node.Src(), empty.Src())
+	if node.Node.Src() != "b" || empty.Node.Src() != "" {
+		t.Fatalf("Src = %q / %q", node.Node.Src(), empty.Node.Src())
 	}
 	if node.IsEmpty() || !empty.IsEmpty() {
 		t.Fatal("IsEmpty must be true only with no node")

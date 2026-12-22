@@ -10,8 +10,9 @@ import (
 )
 
 // ClassHandlerModuleBody renders a scriptc-registered class's `h/<id>` module, the rewritten registration's target.
+// It also returns the run-types types the module names.
 // Handlers live in typed module slots, never an untyped registry, so scriptc keeps every call static.
-func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *reflection.RunType, registration ClassRegistration) string {
+func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *reflection.RunType, registration ClassRegistration) (string, []codenode.TypeName) {
 	typeID := node.ID
 	valueType, wireType := TypeRef(typeID), WireTypeRef(typeID)
 	input := ClassDataRef(typeID)
@@ -29,6 +30,7 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 		rebuildProblem = "its serialize writes a custom wire that only a deserialize can read back"
 	}
 	var body strings.Builder
+	var names codenode.NameList
 	if registration.HasSerialize {
 		body.WriteString("let ser_" + typeID + ": (" + serializeFn + ") | undefined = undefined;\n")
 	}
@@ -55,7 +57,7 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	if !registration.HasSerialize && !registration.HasDeserialize {
 		handlerParam = "handler?: {" + strings.Join(handlerFields, "; ") + "}"
 	}
-	body.WriteString("export function " + ClassRegisterRef(typeID) + "(" + clsParam + ", " + handlerParam + ", _id?: FnTypeEntry | string): void {\n")
+	body.WriteString("export function " + ClassRegisterRef(typeID) + "(" + clsParam + ", " + handlerParam + ", _id?: " + names.Spell(codenode.FnTypeEntry) + " | string): void {\n")
 	if registration.HasSerialize {
 		body.WriteString("  ser_" + typeID + " = handler.serialize;\n")
 	}
@@ -103,7 +105,7 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	body.WriteString("    const deserialize = des_" + typeID + ";\n")
 	body.WriteString("    if (!deserialize) throw new Error(" + notRegistered + ");\n")
 	body.WriteString("    return deserialize(data);\n  },\n};\n")
-	return body.String()
+	return body.String(), names.All()
 }
 
 // ClassRegisterRef names the typed register function a registration call is rewritten to.

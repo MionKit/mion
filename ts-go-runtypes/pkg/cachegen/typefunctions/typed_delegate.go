@@ -40,7 +40,7 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 	innerFn := codenode.Code("function "+innerName+"(v"+walker.tsAnn(": unknown")+")", walker.tsSpan(": ", value), "{let w", walker.tsSpan(": ", wire),
 		";try{w = v", walker.tsSpan(" as ", wire), ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
 		typedFn.Reference(), "(w);}")
-	types := ClosureTypes{Utl: textNode(walker.tsAnn(": RTUtils")), Result: walker.tsSpan(": (v: unknown) => ", value)}
+	types := ClosureTypes{Utl: utlParamType(walker.Typed), Result: walker.tsSpan(": (v: unknown) => ", value)}
 	delegate := newFactory(innerName, []*codenode.Node{typedFn.Node()}, innerFn, types)
 	codeArg, createRTFnArg, typeNames := delegate.slots(opts.EmitMode)
 	deps := []string{typedKey}

@@ -2,18 +2,20 @@ package purefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/tsannotate"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
 // createPureFnTS ships the author's typed text when there is one, the factory's first parameter being RTUtils by contract.
 // The author's types already check (an implicit any is typed `any` in typedtext.go), so only `_` prefixes go in.
-func createPureFnTS(code, typedCode string, paramNames []string) string {
+// names takes the type it writes.
+func createPureFnTS(code, typedCode string, paramNames []string, names *codenode.NameList) string {
 	if typedCode == "" {
 		return tsannotate.Function(createPureFnJS(code, paramNames))
 	}
 	params := append([]string(nil), paramNames...)
 	if len(params) > 0 {
-		params[0] += ": RTUtils"
+		params[0] += ": " + names.Spell(codenode.RTUtils)
 	}
 	return tsannotate.TypedFunction(createPureFnJS(typedCode, params))
 }

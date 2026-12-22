@@ -376,12 +376,20 @@ func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 	if fn := ctx.hoisted(alias); fn != nil {
 		return fn
 	}
-	return ctx.hoist(alias, textNode(pureFnFetch(ctx.walker.Typed, id)+ctx.walker.tsAnn("!")))
+	return ctx.hoist(alias, pureFnFetch(ctx.walker.Typed, id))
 }
 
 // pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.
-func pureFnFetch(typed bool, id string) string {
-	return "utl.getPureFn" + tsAnnIf(typed, "<"+entrymodules.PureFnBinding(id)+">") + "(" + quoteJS(id) + tsAnnIf(typed, " as PureFnId") + ")"
+func pureFnFetch(typed bool, id string) *codenode.Node {
+	return pureFnId("utl.getPureFn"+tsAnnIf(typed, "<"+entrymodules.PureFnBinding(id)+">")+"(", typed, id, ")"+tsAnnIf(typed, "!"))
+}
+
+// pureFnId writes id between before and after, cast to the type a pure fn lookup takes.
+func pureFnId(before string, typed bool, id, after string) *codenode.Node {
+	if !typed {
+		return textNode(before + quoteJS(id) + after)
+	}
+	return codenode.Wrap(before+quoteJS(id)+tsMark+" as ", codenode.Named(codenode.PureFnId), tsMark+after)
 }
 
 // DiagSlot identifies a RT-throw / silent-skip site by its semantic shape rather than its per-family code,

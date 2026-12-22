@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/importpath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
@@ -103,7 +104,7 @@ func TestEntryExport_ObjectPerKind(t *testing.T) {
 		{"facade", &Entry{Key: "abc", Kind: KindRunTypeFacade, Args: []string{"'abc'"}}, "()=>[__rt_runtypes]", "",
 			"export const N: RunTypeFacadeEntry={entryKind:5,deps:()=>[__rt_runtypes],key:'abc'};\n"},
 	} {
-		got, err := entryExport(tc.entry, "N", tc.deps, tc.ini, true)
+		got, err := entryExport(tc.entry, "N", tc.deps, tc.ini, new(codenode.NameList), true)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
@@ -111,11 +112,11 @@ func TestEntryExport_ObjectPerKind(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", tc.name, got, tc.want)
 		}
 	}
-	missing := missingExport(&Entry{Key: "gone", Kind: KindMissing}, true)
+	missing := missingExport(&Entry{Key: "gone", Kind: KindMissing}, new(codenode.NameList), true)
 	if want := "export const " + ExportName(&Entry{Key: "gone", Kind: KindMissing}) + ": MissingEntry={entryKind:3,key:'gone'};\n"; missing != want {
 		t.Errorf("missing:\n got %s\nwant %s", missing, want)
 	}
-	if _, err := entryExport(&Entry{Key: "ns:f", Kind: KindPureFn, Args: make([]string, len(PureFnKeys)+1)}, "N", "", "", true); err == nil {
+	if _, err := entryExport(&Entry{Key: "ns:f", Kind: KindPureFn, Args: make([]string, len(PureFnKeys)+1)}, "N", "", "", new(codenode.NameList), true); err == nil {
 		t.Error("a slot past the last member name rendered")
 	}
 }
