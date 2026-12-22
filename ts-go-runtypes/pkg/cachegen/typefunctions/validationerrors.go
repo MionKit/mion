@@ -689,7 +689,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 			return RTCode{Type: CodeNS}
 		}
 		// A check that never reads the key (a `never` key reports without looking) leaves no dead binding.
-		if spellsIdentifier(keyRT.Src(), key.Text()) {
+		if codenode.ReadsLocal(keyRT.Node, key) {
 			inner.add("const ", key, " = ", entry.At(0), ";")
 		}
 		// A dep-call envelope `(pth.push(...), <call>, pth.pop())` has no `;`: without one the next `const` lexes as a call.
@@ -705,7 +705,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		if valRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		if spellsIdentifier(valRT.Src(), value.Text()) {
+		if codenode.ReadsLocal(valRT.Node, value) {
 			inner.add("const ", value, " = ", entry.At(1), ";")
 		}
 		inner.code(fullStopCode(valRT))
