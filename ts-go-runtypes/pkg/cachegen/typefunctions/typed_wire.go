@@ -123,15 +123,6 @@ func (ctx *EmitContext) wireTypeRef(typeID string) string {
 	return familyWireTypeRef(ctx.walker.FamilyTag, typeID)
 }
 
-// asWire casts expr to ref's wire type in TS only; JS keeps expr byte for byte.
-func asWire(ref *reflection.RunType, expr string, ctx *EmitContext) string {
-	typeRef := wireTypeRefOf(ref, ctx)
-	if typeRef == "" {
-		return expr
-	}
-	return expr + ctx.walker.tsAnn(" as "+typeRef)
-}
-
 // isBrandedPrimitive is a collapsed `string & {brand}`: its wire form is the bare primitive, not its T_<id>.
 func isBrandedPrimitive(rt *reflection.RunType) bool {
 	return rt != nil && rt.ID != "" && len(rt.TypeMeta) > 0

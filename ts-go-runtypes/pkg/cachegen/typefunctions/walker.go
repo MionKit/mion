@@ -382,7 +382,6 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 		CrossFamilyDeps:    []string{},
 		localVarCounters:   map[string]int{},
 	}
-	walker.inlineCtx = InlineContext{walker: walker}
 	return walker
 }
 

@@ -226,10 +226,6 @@ func refsOf(typeID string) typeRefs {
 	return typeRefs{id: typeID, input: TypeRef(typeID), wire: WireTypeRef(typeID), compact: CompactTypeRef(typeID)}
 }
 
-func withType(text, typeID string) string {
-	return withRefs(text, refsOf(typeID))
-}
-
 func withRefs(text string, refs typeRefs) string {
 	text = strings.ReplaceAll(text, "%T", TypeRef(refs.id))
 	text = strings.ReplaceAll(text, "%W", WireTypeRef(refs.id))

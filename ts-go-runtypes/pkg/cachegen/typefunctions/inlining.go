@@ -11,16 +11,6 @@ type InlineContext struct {
 	// InlineAllInternal is RenderOpts.InlineMode == allInternal: EVERY non-circular node inlines into its
 	// parent, names ignored. Default mode applies the per-kind name rules of DefaultIsRTInlined instead.
 	InlineAllInternal bool
-	walker            *Walker
-}
-
-// StackDepth reports how deep the walker is in the traversal. The Walker applies its own `depth > 1` gate
-// at the dispatch site, so most predicates never need it.
-func (ctx *InlineContext) StackDepth() int {
-	if ctx.walker == nil {
-		return 0
-	}
-	return len(ctx.walker.Stack)
 }
 
 // DefaultIsRTInlined is the shared default predicate every Emitter can delegate to. Externality is purely a
