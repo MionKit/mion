@@ -191,7 +191,7 @@ The accessor value (5b1a) answers four facts from its steps, no text read:
 A step that prints nothing in the current mode does not count for any fact, so each fact follows what is printed.
 
 Every binding-use site asks the child's tree "do you read this local" (the 5b1 values' reads, walked over the prologue
-node and the expression). The two union helpers take the arm node instead of its text. `spellsIdentifier` loses its
+node and the expression). The union helper asks the arm's node. `spellsIdentifier` loses its
 Map callers; its last caller (the type-ref scan) goes with 5c2, which deletes it.
 
 Gone in this part: `plainPath`, `isSimpleIdentifier`, the `]` and `!` suffix checks, every
@@ -207,7 +207,7 @@ value where the 5b1 pieces left it text (a call or constructor built from a valu
    at its source (Blocker 2).
 3. **Facts on the value**: add the four facts; switch `brandValue`, the post-constraint binding, `bindUnionWire`,
    the union prepare and `depValExpr`; delete `plainPath` and `isSimpleIdentifier`.
-4. **Binding-use sites**: switch the ten typed wire sites, the two union helpers and the four Map arms to the tree
+4. **Binding-use sites**: switch the ten typed wire sites, the one union helper and the four Map arms to the tree
    answer.
 5. **Clean up**: delete the twin check and the old helpers' test copies; comparison tool after the final rebase,
    every emit mode and target; no diff.
