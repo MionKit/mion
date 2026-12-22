@@ -21,7 +21,7 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phase B (5a1 to 5f), part 6 and part 7a are done; parts 7h to 7f and 8 are planned and follow part 6's recipe. From 2026-12-20 the owner is away and the coordinator
+folder); phase B (5a1 to 5f), part 6 and parts 7a and 7d1 are done; parts 7h, 7d2, 7f and 8 are planned and follow part 6's recipe. From 2026-12-20 the owner is away and the coordinator
 supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
 Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
 for phase B.
@@ -545,12 +545,28 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   alone is enough.
 - 7a: `asTypeOfCode` casts with no parentheses, `v as T_x`, so each caller must know nothing is glued after it; why:
   the node could add them where its parent needs them.
-- 7a: `castSlice` takes its type as text and writes marks, for three prepare clone calls (one starts a type with
-  `(null | `); why: part 7d1 makes it a type.
-- 7a: the object copy gets the `any` of a loose body from its caller (`copyType`), so only unknown keys writes it
-  while the clone families leave it to the parser; why: once all write it, the helper decides alone.
 - 7a: the formats packages ask their context for `any` in typed output (`EmitContext.AnyType`), since they cannot
   see the output mode; why: with real types in place of each `any` the method goes.
+- 7d1: a function hoisted from a short tuple's rest item takes `e0: any`, one hoisted from an array item takes
+  `e0: T_x` (only the array arm calls `setTypeLocal`); why: store the rest item's type too, and the copy stays typed.
+- 7d1: the raw copy of an unmatched key casts both sides on every pass,
+  `(_r as unknown as Record<string, unknown>)[k0] = …`, even when `_r` is `any` (`rawKeyCopy`); why: one typed view
+  before the loop, or no cast on an `any`.
+- 7d1: a merged union object is typed `Extract<W_u, [-1, unknown]>[1]` (`memberArmAccumulator`); why: a named wire type
+  for it is less text and less work for the compiler.
+- 7d1: a batch null is cast in two shapes, one with real parentheses for a slot, one with TypeScript-only ones for a
+  rest item (`nullOrWire`'s two callers), and the slice spells `(null | T_x)[]` again; why: one helper, and one named
+  type per tuple.
+- 7d1: a Set or Map whose items copy to a constant loops with an unread name, `for (const _e0 of v) a0.push(null)`; why:
+  fill an array of `v.size`, and the `_` goes with the loop.
+- 7d1: an array of such items maps with an unread parameter, `v.map(function(_e0: T_x){return null})`; why: a function
+  with no parameter.
+- 7d1: `asWireCode` casts with no parentheses, `x as W_x`, as `asTypeOfCode` does; why: the node could add them where its
+  parent needs them.
+- 7d1: the merged union arm reads `(v as any)` for every member, though its body is loose already
+  (`unionPrepareForJsonCloneCode`); why: read it once into an `any` local.
+- 7d1: an index signature on its own spells its record, `const _r: {[k: string]: W_x} = {}`; why: name the wire type of
+  the record once, as an object's is.
 
 ## Parts
 
@@ -652,7 +668,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
      [part-7a](../../done/feature-generated-code-ast/part-7a-validate-keyed-unknown-keys.md)
    - 7h. format transform, class handler module and serializer card, JSON composite. open:
      `part-7h-format-class-composite.md`
-   - 7d1. JSON clone, prepare side. open: `part-7d1-prepare-clone.md`
+   - 7d1. JSON clone, prepare side. done,
+     [part-7d1](../../done/feature-generated-code-ast/part-7d1-prepare-clone.md)
    - 7d2. JSON clone, restore side, with the typed-wire builders. open: `part-7d2-restore-clone.md`
    - 7f. parse and JSON compact. open: `part-7f-parse-and-compact.md`
 8. Text tools gone, two PRs in order:
