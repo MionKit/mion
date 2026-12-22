@@ -107,6 +107,21 @@ func namesSpelledIn(text string) []string {
 	return names
 }
 
+func TestNamesSpelledIn_SkipsObjectKeysAndMembers(t *testing.T) {
+	for text, want := range map[string]string{
+		"p1:_":              "_",
+		"{a:_,p1:p2}":       "_ p2",
+		"_.p1 + _?.p2":      "_ _",
+		"f(p1, 'p2')":       "f p1",
+		"_ ? p1 : p2":       "_ p1 p2",
+		"const p1: any = _": "p1 _",
+	} {
+		if got := strings.Join(namesSpelledIn(text), " "); got != want {
+			t.Errorf("%s: spells %q, want %q", text, got, want)
+		}
+	}
+}
+
 func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 	build := func(spelling any) (*Walker, *codenode.Node) {
 		walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter, localVarCounters: map[string]int{}}
