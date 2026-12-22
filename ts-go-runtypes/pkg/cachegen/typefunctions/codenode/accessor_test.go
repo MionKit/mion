@@ -100,6 +100,15 @@ func TestSpells_ComparesTheAccessorNotAnyText(t *testing.T) {
 			t.Errorf("%q spells v.a", node.Src())
 		}
 	}
+	v := Argument("v")
+	for _, pair := range [][2]*Accessor{
+		{v, Argument("u")}, {field, v.Member("b", true)}, {v.At(0), v.At(1)}, {v.FromEnd(1), v.FromEnd(2)},
+		{v.View("", "!"), v.View("(", ")")}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0")), v.Index(Counter("i1"))},
+	} {
+		if pair[0].Node().Spells(pair[1]) || pair[1].Node().Spells(pair[0]) {
+			t.Errorf("%q spells %q", pair[0].Text(), pair[1].Text())
+		}
+	}
 }
 
 // TestSpells_TellsValuesWithOnePrintApart: a parent keeps the child unchanged on a yes, so a yes must mean the same value.
