@@ -24,7 +24,7 @@ const (
 	typeModuleCount
 )
 
-// The run-types types generated text names, spelled here only; entrymodules lists the module exporting each.
+// Spelled here only; entrymodules' runtimeTypeModules lists the module exporting each.
 var (
 	RTValidationError            = TypeName{RunTypesType, "RTValidationError"}
 	RTValidationErrorPathSegment = TypeName{RunTypesType, "RTValidationErrorPathSegment"}
@@ -57,7 +57,7 @@ func (module TypeModule) Prefix() string {
 	panic("unreachable")
 }
 
-// ModuleOf answers RunTypesType for "", which any word has: only entrymodules.RuntimeTypeName tells one of its names.
+// ModuleOf answers RunTypesType for "", so for any plain word: confirm it with entrymodules.RuntimeTypeName.
 func ModuleOf(prefix string) (TypeModule, bool) {
 	for module := range typeModuleCount {
 		if module.Prefix() == prefix {
@@ -97,7 +97,7 @@ func TypeNames(root *Node) []TypeName {
 	return names.found
 }
 
-// NameList records type names once each, in the order first added: TypeNames for text built without a tree.
+// NameList is TypeNames for text built without a tree: each name once, in the order first added.
 type NameList struct {
 	found []TypeName
 }
@@ -110,7 +110,6 @@ func (names *NameList) Add(added ...TypeName) {
 	}
 }
 
-// Spell records name and returns its text.
 func (names *NameList) Spell(name TypeName) string {
 	names.Add(name)
 	return name.text()

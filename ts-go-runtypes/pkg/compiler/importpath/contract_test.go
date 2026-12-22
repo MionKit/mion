@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// eachSource parses every file of the packages writing and rewriting code, tests aside.
+// eachSource parses the packages writing and rewriting code, tests aside.
 func eachSource(t *testing.T, mode parser.Mode, visit func(path string, file *ast.File)) {
 	t.Helper()
 	for _, dir := range []string{"../../cachegen", ".."} {
@@ -32,13 +32,13 @@ func eachSource(t *testing.T, mode parser.Mode, visit func(path string, file *as
 	}
 }
 
-// regexpFiles are the only files of the compiler importing regexp; neither looks for anything in generated code.
+// regexpFiles may import regexp: neither reads generated code.
 var regexpFiles = map[string]string{
 	"../../cachegen/purefunctions/hash.go": "evens out the spaces of an author's body before its hash",
 	"../marker/marker.go":                  "checks a package name",
 }
 
-// TestNoRegexpReadsCode pins that no code is matched as text: imports come from recorded names, import paths from data.
+// No code is matched as text: imports come from recorded names, import paths from data.
 func TestNoRegexpReadsCode(t *testing.T) {
 	importing := map[string]bool{}
 	eachSource(t, parser.ImportsOnly, func(path string, file *ast.File) {
@@ -59,10 +59,10 @@ func TestNoRegexpReadsCode(t *testing.T) {
 	}
 }
 
-// printCalls are the methods of a code tree's node giving its text.
+// printCalls are the codenode calls giving a tree's text.
 var printCalls = map[string]bool{"Src": true, "Kept": true, "OwnText": true, "Reprint": true}
 
-// printSites are the functions printing a code tree, with how many prints each holds.
+// printSites counts the prints in each function allowed to print a code tree.
 var printSites = map[string]int{
 	"../../cachegen/typefunctions/printclosure.go slots":            3, // the entry's factory, once per form it ships
 	"../../cachegen/typefunctions/codenode/codenode.go child":       1, // a node with a kept text or its own print
@@ -70,7 +70,7 @@ var printSites = map[string]int{
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple": 1, // a slot's number, in a diagnostic
 }
 
-// TestPrintSites pins where a tree becomes text: a print anywhere else gives code to read back, which the tree answers.
+// A print anywhere else gives code to read back, which the tree already answers.
 func TestPrintSites(t *testing.T) {
 	found := map[string]int{}
 	eachSource(t, 0, func(path string, file *ast.File) {

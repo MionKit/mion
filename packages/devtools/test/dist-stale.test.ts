@@ -1,4 +1,3 @@
-// scripts/core/build.mjs decides from file times whether a package's dist needs a rebuild.
 import {mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';

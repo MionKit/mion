@@ -766,7 +766,7 @@ const WEIRD_KEYS = [
   'caf\u00e9',
   '$dollar',
   "'); rt_injected_marker(); ('",
-  // A run-types type a typed module imports, one per module it comes from: as a key it is no import.
+  // One imported type name per run-types module: as a key it must import nothing.
   'RTUtils',
   'RTValidationError',
 ];

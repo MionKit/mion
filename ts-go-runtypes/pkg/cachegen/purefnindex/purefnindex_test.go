@@ -1118,8 +1118,7 @@ func TestShippedSources_ADifferentBodyStaysLoose(t *testing.T) {
 	}
 }
 
-// TestShippedSources_AnOlderIndexIsTypedFromTheSources: rows with no list of run-types types get body and signature from
-// the shipped src, else stay loose.
+// Rows with no RunTypesNames list are typed from the shipped src, else stay loose.
 func TestShippedSources_AnOlderIndexIsTypedFromTheSources(t *testing.T) {
 	for _, withSrc := range []bool{true, false} {
 		overlay, root := shippedRunTypes(t, func(rel, content string) string {

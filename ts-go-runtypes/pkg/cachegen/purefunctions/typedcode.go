@@ -8,7 +8,6 @@ import (
 
 // createPureFnTS ships the author's typed text when there is one, the factory's first parameter being RTUtils by contract.
 // The author's types already check (an implicit any is typed `any` in typedtext.go), so only `_` prefixes go in.
-// names takes the type it writes.
 func createPureFnTS(code, typedCode string, paramNames []string, names *codenode.NameList) string {
 	if typedCode == "" {
 		return tsannotate.Function(createPureFnJS(code, paramNames))

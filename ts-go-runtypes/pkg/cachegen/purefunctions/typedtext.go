@@ -20,7 +20,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 )
 
-// publicRunTypesName is symbol's name when it is a run-types type the generated module imports under that name.
+// publicRunTypesName answers only for run-types' own type, never a user's type of the same name.
 func publicRunTypesName(symbol *ast.Symbol, fs vfspkg.FS) (codenode.TypeName, bool) {
 	name, public := entrymodules.RuntimeTypeName(symbol.Name)
 	if !public || len(symbol.Declarations) == 0 || marker.DeclaringModuleOfNode(symbol.Declarations[0], fs) != marker.DefaultModule {
@@ -92,8 +92,7 @@ func (copier *typeCopier) typedLowerings(lowerings []textRange) []textRange {
 	return out
 }
 
-// typedPureFnCode is pureFnCode with the types kept, empty without a checker; copied feeds purefn-too-many-copied-types,
-// typeNames are the run-types types text spells.
+// typedPureFnCode is pureFnCode with the types kept, empty without a checker; copied feeds purefn-too-many-copied-types.
 func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, lowerings []textRange) (text string, copied []string, typeNames []codenode.TypeName) {
 	if typeChecker == nil {
 		return "", nil, nil
@@ -138,8 +137,7 @@ func (copier *typeCopier) render(sourceFile *ast.SourceFile, node *ast.Node, ext
 	return spliceRanges(sourceFile.Text()[node.Pos():node.End()], ranges, node.Pos())
 }
 
-// visitTypeNames finds the type names a rendered span holds; a node an arm replaced whole keeps no child range, and one
-// inside a gone range is not rendered.
+// visitTypeNames skips gone ranges, whose names are never rendered; a node an arm replaced whole keeps no child range.
 func (copier *typeCopier) visitTypeNames(sourceFile *ast.SourceFile, root, node *ast.Node, gone []textRange, ranges *[]textRange) {
 	if slices.ContainsFunc(gone, func(span textRange) bool { return span.Start <= node.Pos() && node.End() <= span.End }) {
 		return

@@ -180,7 +180,6 @@ func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
 	}
 }
 
-// typedSlugify is slugify with a typed body and a signature, each spelling a run-types type of its own.
 func typedSlugify() purefunctions.Entry {
 	entry := slugifyEntry
 	entry.TypedCode = "return (s: string, errs: RTValidationError[]) => s;"
@@ -200,8 +199,7 @@ func onlyRow(t *testing.T, entry purefunctions.Entry) (ArtifactIndexRow, string)
 	return index.PureFns[0], text
 }
 
-// TestArtifactRow_SaysWhichRunTypesTypesItSpells: a consumer imports from the row's list, so it holds the names its text
-// spells, and says "none" apart from saying nothing.
+// A consumer imports from the row's list: an empty one says "none", a missing one "unknown".
 func TestArtifactRow_SaysWhichRunTypesTypesItSpells(t *testing.T) {
 	row, _ := onlyRow(t, typedSlugify())
 	if want := []string{"JsonSchemaDoc", "PureFnId", "RTValidationError"}; !slices.Equal(row.RunTypesNames, want) {
@@ -225,7 +223,7 @@ func TestArtifactRow_SaysWhichRunTypesTypesItSpells(t *testing.T) {
 	}
 }
 
-// TestPackageIndex_TakesTypesFromTheBuildThatListsThem: two builds of one package may come from two compilers.
+// Two builds of one package may come from two compilers.
 func TestPackageIndex_TakesTypesFromTheBuildThatListsThem(t *testing.T) {
 	row, _ := onlyRow(t, typedSlugify())
 	older := row
@@ -241,7 +239,7 @@ func TestPackageIndex_TakesTypesFromTheBuildThatListsThem(t *testing.T) {
 	}
 }
 
-// TestArtifactRow_WithoutAKnownListReadsUntyped: types whose imports are unknown are not served.
+// Types whose imports are unknown are not served.
 func TestArtifactRow_WithoutAKnownListReadsUntyped(t *testing.T) {
 	for title, runTypesNames := range map[string][]string{"an older compiler's row": nil, "a newer compiler's name": {"PureFnId", "RunType"}, "an empty name": {""}} {
 		row, _ := onlyRow(t, typedSlugify())

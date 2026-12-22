@@ -23,7 +23,6 @@ registerClassSerializer<Point>(Point, {deserialize: (data) => Object.assign(new 
 export interface Node { name: string; when: Date; mail: Email; tags: Set<string>; at: Point; next?: Node }
 `
 
-// expectEveryModuleImportsItsNames: each module of a typed scan, whatever its kind, imports the run-types types it spells.
 func expectEveryModuleImportsItsNames(t *testing.T, use string) {
 	t.Helper()
 	for _, moduleMode := range []string{constants.ModuleModeDefault, constants.ModuleModeAllSingle} {
@@ -67,7 +66,6 @@ func TestRunTypesImports_EveryModule_Value(t *testing.T) {
 `)
 }
 
-// expectNamesAsTextImportNothing: a member, a literal or a type of the user spelling a run-types type imports nothing.
 func expectNamesAsTextImportNothing(t *testing.T, use string) {
 	t.Helper()
 	resp := scanFilesWith(t, map[string]string{"entry.ts": `import {createValidateFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';
