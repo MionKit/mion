@@ -45,6 +45,8 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 	return local, rtCode, rtCode.Type != CodeNS
 }
 
+// emitSubWrapUnwrap sets target to read, or to its value when read is a `[subIdx, value]` pair. A throw past here names
+// read.At(1): no arm is tried on a value that was no pair.
 func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, read, target *codenode.Accessor, present *codenode.Node) *codenode.Node {
 	wrap := ctx.element("sw", read)
 	index := wrap.At(0)
@@ -79,17 +81,12 @@ func collectParseSubWrapSlots(ctx *EmitContext, layout FlatLayout) []parseSubWra
 }
 
 func emitUnpackPositionalMerged(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout) (*codenode.Node, *codenode.Accessor, []parseSubWrapSlot) {
-	src := ctx.element("src", obj)
+	src, holds := ctx.element("src", nil), obj
 	subSlots := collectParseSubWrapSlots(ctx, layout)
 	subByName := map[string]parseSubWrapSlot{}
 	for _, slot := range subSlots {
 		subByName[slot.mp.Name] = slot
 	}
-	// A sub-wrapped slot is read through its own local, which the path resolver would take for the slots' array.
-	if ctx.walker.parseOrigins == nil {
-		ctx.walker.parseOrigins = map[string]string{}
-	}
-	ctx.walker.parseOrigins[src.Text()] = obj.Text()
 	var body codenode.Builder
 	body.Add("const ", src, " = {};")
 	for i, mp := range layout.MergedProps {
@@ -97,14 +94,17 @@ func emitUnpackPositionalMerged(ctx *EmitContext, obj *codenode.Accessor, layout
 		present := codenode.Code(read, " !== undefined && ", read, " !== "+mp.Placeholder)
 		if slot, hasSub := subByName[mp.Name]; hasSub {
 			body.Add(emitSubWrapUnwrap(ctx, slot, read, target, present))
+			holds = holds.Replaced(mp.Name, read.At(1))
 			continue
 		}
+		holds = holds.Replaced(mp.Name, read)
 		if mp.Required {
 			body.Add(target, " = ", read, ";")
 		} else {
 			body.Add("if (", present, ") {", target, " = ", read, ";}")
 		}
 	}
+	src.Bind(holds)
 	return body.Done(), src, subSlots
 }
 
@@ -239,17 +239,22 @@ func emitKeyedSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLay
 	if len(subSlots) == 0 {
 		return nil, obj, nil
 	}
-	src = obj
+	src, holds := obj, obj
 	var body codenode.Builder
 	if strategy != parseStrategyMutate {
 		// Avoid mutating the caller's object while unwrapping.
-		src = ctx.element("src", obj)
+		src = ctx.element("src", nil)
 		body.Add("const ", src, " = {...", obj, "};")
 	}
 	for _, slot := range subSlots {
 		read, target := obj.Member(slot.mp.Name, slot.mp.IsSafeName), src.Member(slot.mp.Name, slot.mp.IsSafeName)
 		body.Add(emitSubWrapUnwrap(ctx, slot, read, target, namedPropertyPresenceTest(slot.mp.Name, obj, read)))
+		holds = holds.Replaced(slot.mp.Name, read.At(1))
 	}
+	if strategy == parseStrategyMutate {
+		return body.Done(), holds, subSlots
+	}
+	src.Bind(holds)
 	return body.Done(), src, subSlots
 }
 

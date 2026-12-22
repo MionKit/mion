@@ -2,7 +2,6 @@ package codenode
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"unsafe"
 )
@@ -13,14 +12,6 @@ func TestAccessor_StaysInThe96ByteSizeClass(t *testing.T) {
 	}
 }
 
-func localsOf(accessor *Accessor) []string {
-	var names []string
-	for _, local := range accessor.AppendLocals(nil) {
-		names = append(names, local.Text())
-	}
-	return names
-}
-
 // accessorRows has a row per step: what it prints and the locals it spells.
 var accessorRows = []struct {
 	step   Step
@@ -29,10 +20,10 @@ var accessorRows = []struct {
 	locals []string
 }{
 	{StepArgument, func() *Accessor { return Argument("v") }, "v", nil},
-	{StepCounter, func() *Accessor { return Counter("i0") }, "i0", []string{"i0"}},
+	{StepCounter, func() *Accessor { return Counter("i0", 0) }, "i0", []string{"i0"}},
 	{StepKey, func() *Accessor { return Key("k0", Argument("v")) }, "k0", []string{"k0"}},
 	// What a local was taken from is not a read of it.
-	{StepElement, func() *Accessor { return Element("el0", Argument("v").Index(Counter("i0"))) }, "el0", []string{"el0"}},
+	{StepElement, func() *Accessor { return Element("el0", Argument("v").Index(Counter("i0", 0))) }, "el0", []string{"el0"}},
 	{StepMember, func() *Accessor { return Argument("v").Member("a", true) }, "v.a", nil},
 	{StepMember, func() *Accessor { return Argument("v").Member("a b", false) }, "v['a b']", nil},
 	{StepMember, func() *Accessor { return Argument("v").Member("", true) }, "v['']", nil},
@@ -40,16 +31,16 @@ var accessorRows = []struct {
 	{StepMember, func() *Accessor { return Argument("v").Member("q-i0", false) }, "v['q-i0']", nil},
 	{StepMember, func() *Accessor { return Element("me0", nil).At(1).Member("i0", true) }, "me0[1].i0", []string{"me0"}},
 	{StepPosition, func() *Accessor { return Argument("v").At(0) }, "v[0]", nil},
-	{StepIndex, func() *Accessor { return Element("el0", nil).Index(Counter("i1")) }, "el0[i1]", []string{"el0", "i1"}},
+	{StepIndex, func() *Accessor { return Element("el0", nil).Index(Counter("i1", 0)) }, "el0[i1]", []string{"el0", "i1"}},
 	{StepIndex, func() *Accessor {
-		item := Counter("i0")
+		item := Counter("i0", 0)
 		return Argument("v").Index(item).Index(item)
 	}, "v[i0][i0]", []string{"i0"}},
 	{StepIndex, func() *Accessor { return Argument("v").Index(Key("k0", nil).View("", " as T")) }, "v[k0 as T]", []string{"k0"}},
 	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[(el0.length - 2)]", []string{"el0"}},
-	{StepUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0")).Unwrapped() }, "v[i0]", []string{"i0"}},
-	// Its reader is a note for the error path, no read.
-	{StepBeforeUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0")).BeforeUnwrap(Element("dec0", nil)) }, "v[i0]", []string{"i0"}},
+	{StepUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0", 0)).Unwrapped() }, "v[i0]", []string{"i0"}},
+	// The value put in is not spelled.
+	{StepReplaced, func() *Accessor { return Element("src0", nil).Replaced("a", Element("sw0", nil).At(1)) }, "src0", []string{"src0"}},
 	{StepView, func() *Accessor { return Element("el0", nil).View("(", " as any)") }, "(el0 as any)", []string{"el0"}},
 }
 
@@ -64,8 +55,13 @@ func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 		if accessor.Text() != row.text || accessor.Node().Src() != row.text {
 			t.Errorf("printed %q, want %q", accessor.Text(), row.text)
 		}
-		if got := localsOf(accessor); !slices.Equal(got, row.locals) {
+		if got := localNames(accessor.AppendLocals(nil)); !slices.Equal(got, row.locals) {
 			t.Errorf("%q spells the locals %v, want %v", row.text, got, row.locals)
+		}
+		for _, name := range []string{"i0", "i1", "k0", "el0", "me0", "src0", "sw0"} {
+			if got, want := ReadsLocal(accessor.Node(), Element(name, nil)), slices.Contains(row.locals, name); got != want {
+				t.Errorf("%q reads %s = %v, want %v", row.text, name, got, want)
+			}
 		}
 		if accessor.Node().Accessor() != accessor || accessor.Node().kind != KindAccessor {
 			t.Errorf("%q: its leaf does not lead back to it", row.text)
@@ -79,7 +75,7 @@ func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 }
 
 func TestAccessor_IsOneAllocationAndItsText(t *testing.T) {
-	base, counter := Argument("v"), Counter("i0")
+	base, counter := Argument("v"), Counter("i0", 0)
 	var kept *Accessor
 	if allocs := testing.AllocsPerRun(100, func() { kept = base.Index(counter) }); allocs != 2 {
 		t.Errorf("an accessor allocates %v times, want 2", allocs)
@@ -103,7 +99,7 @@ func TestSpells_ComparesTheAccessorNotAnyText(t *testing.T) {
 	v := Argument("v")
 	for _, pair := range [][2]*Accessor{
 		{v, Argument("u")}, {field, v.Member("b", true)}, {v.At(0), v.At(1)}, {v.FromEnd(1), v.FromEnd(2)},
-		{v.View("", "!"), v.View("(", ")")}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0")), v.Index(Counter("i1"))},
+		{v.View("", "!"), v.View("(", ")")}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0", 0)), v.Index(Counter("i1", 0))},
 	} {
 		if pair[0].Node().Spells(pair[1]) || pair[1].Node().Spells(pair[0]) {
 			t.Errorf("%q spells %q", pair[0].Text(), pair[1].Text())
@@ -113,20 +109,22 @@ func TestSpells_ComparesTheAccessorNotAnyText(t *testing.T) {
 
 // TestSpells_TellsValuesWithOnePrintApart: a parent keeps the child unchanged on a yes, so a yes must mean the same value.
 func TestSpells_TellsValuesWithOnePrintApart(t *testing.T) {
-	v, counter, key := Argument("v"), Counter("i0"), Key("i0", nil)
+	v, counter, key := Argument("v"), Counter("i0", 0), Key("i0", nil)
 	item := v.Index(counter)
 	for _, row := range []struct {
 		name          string
 		spelled, read *Accessor
 		want          bool
 	}{
-		{"built twice", v.Member("a", true).Index(Counter("i0")), Argument("v").Member("a", true).Index(counter), true},
+		{"built twice", v.Member("a", true).Index(Counter("i0", 0)), Argument("v").Member("a", true).Index(counter), true},
 		{"a local taken from another value", Element("el0", v), Element("el0", nil), true},
 		{"a view built twice", v.View("", "!"), Argument("v").View("", "!"), true},
 		{"after an unwrap", item.Unwrapped(), item, false},
 		{"unwrapped once and twice", item.Unwrapped(), item.Unwrapped().Unwrapped(), false},
 		{"a member of the unwrapped value", item.Unwrapped().Member("a", true), item.Member("a", true), false},
-		{"before unwraps read by two locals", item.BeforeUnwrap(Element("dec0", nil)), item.BeforeUnwrap(Element("sub0", nil)), false},
+		{"a member replaced", item.Replaced("a", v), item, false},
+		{"replaced by two values", item.Replaced("a", v.At(0)), item.Replaced("a", v.At(1)), false},
+		{"two members replaced", item.Replaced("a", v), item.Replaced("b", v), false},
 		{"a counter and a key", v.Index(counter), v.Index(key), false},
 		{"views of two values", item.View("(", ")"), item.Unwrapped().View("(", ")"), false},
 	} {
@@ -152,12 +150,7 @@ func TestCode_GluesPartsInOrder(t *testing.T) {
 	if Code(v) != v.Node() {
 		t.Error("a lone accessor is wrapped in a new node")
 	}
-	defer func() {
-		if problem, _ := recover().(string); !strings.Contains(problem, "a part is") {
-			t.Errorf("an int part panics with %q", problem)
-		}
-	}()
-	Code(1)
+	expectPanic(t, "a part is", func() { Code(1) })
 }
 
 func TestList_AddsPartsBetweenSeparators(t *testing.T) {

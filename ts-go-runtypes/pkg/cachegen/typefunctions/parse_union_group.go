@@ -436,7 +436,7 @@ func emitClassPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		if !hasAnyParsePostConstraints(itemType, ctx) {
 			return nil, true
 		}
-		item := ctx.element("el", target)
+		item := ctx.element("el", nil)
 		childPred, ok := emitPostConstraintPredicate(itemType, ctx, item)
 		if !ok {
 			return nil, false
@@ -451,7 +451,7 @@ func emitClassPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		if !hasAnyParsePostConstraints(keyType, ctx) && !hasAnyParsePostConstraints(valType, ctx) {
 			return nil, true
 		}
-		entry := ctx.element("e", target)
+		entry := ctx.element("e", nil)
 		checks := codenode.List{Separator: " && "}
 		if hasAnyParsePostConstraints(keyType, ctx) {
 			keyPred, ok := emitPostConstraintPredicate(keyType, ctx, entry.At(0))
@@ -508,7 +508,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		}
 		if isRestTupleMember(member) {
 			param := ctx.element("x", target)
-			index := ctx.counter("i")
+			index := ctx.counterFrom("i", positionOf(member))
 			childPred, ok := emitPostConstraintPredicate(member.Child, ctx, param.Index(index))
 			if !ok {
 				return nil, false
@@ -516,7 +516,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			if childPred == nil {
 				continue
 			}
-			loop := codenode.Code("for (let ", index, " = "+positionStr(member)+"; ", index, " < ", tuple.RestEnd(param), "; ", index, "++)")
+			loop := codenode.Code("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", tuple.RestEnd(param), "; ", index, "++)")
 			checks.Item("", hoistEveryFn(ctx, param, loop, childPred, target), "")
 			continue
 		}

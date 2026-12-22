@@ -131,7 +131,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		if rt.Child == nil {
 			return RTCode{Type: CodeS}
 		}
-		return emitElementLoop(rt.Child, ctx, v, "0", lengthOf(v))
+		return emitElementLoop(rt.Child, ctx, v, 0, lengthOf(v))
 
 	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest,
 		reflection.KindInfer, reflection.KindRef:
@@ -250,7 +250,7 @@ func (builder *codeBuilder) throwTupleWireError(refused *codenode.Node, ctx *Emi
 
 // unfoldTupleRest loops rather than `push(...items)`: spreading a long rest would pass the engine's argument limit.
 func unfoldTupleRest(v *codenode.Accessor, ctx *EmitContext) RTCode {
-	rest := ctx.element("t", v)
+	rest := ctx.element("t", v.FromEnd(1))
 	index := ctx.counter("i")
 	return statements("const ", rest, " = ", v, ".pop();for (let ", index, " = 0; ", index, " < ", rest, ".length; ", index, "++) ",
 		v, ".push(", rest.Index(index), ")")
@@ -271,9 +271,9 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoop(rt.Child, ctx, v, positionStr(rt), tuple.RestEnd(v))
+			return emitElementLoop(rt.Child, ctx, v, positionOf(rt), tuple.RestEnd(v))
 		}
-		return emitElementLoop(rt.Child, ctx, accessor, "0", lengthOf(accessor))
+		return emitElementLoop(rt.Child, ctx, accessor, 0, lengthOf(accessor))
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
@@ -336,7 +336,7 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	if len(childCodes) == 0 {
 		return statements(v, " = Array.isArray(", v, ") ? new Set(", v, ") : ", v)
 	}
-	body := statements(countLoop(index, "0", lengthOf(v), joinStatementCodes(childCodes...)).Node, " ", v, " = new Set(", v, ")")
+	body := statements(countLoop(index, lengthOf(v), joinStatementCodes(childCodes...)).Node, " ", v, " = new Set(", v, ")")
 	return guardedCode(isArray(v), body, CodeS)
 }
 

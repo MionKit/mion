@@ -792,6 +792,7 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 			"const ctxFn0 = function(v: W_ud,om0: W_ma){",
 			"if (obj0.k === 'a') {const om0: W_ma = obj0;",
 			"const r0: T_ma = {k:om0.k,x:ctxFn0(v,om0)};return r0;",
+			"utl.invalid('string','$.x',",
 		}},
 		{"uc", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
 			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",

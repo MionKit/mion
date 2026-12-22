@@ -88,15 +88,20 @@ type kindRow struct {
 	text     string
 	children int
 	reaches  int
+	// readsV is what ReadsLocal answers for the local el0; pathLocals and calls are what pathReads collects.
+	readsLocal bool
+	pathLocals []string
+	calls      int
 }
 
 // kindRows: a new kind fails the test until every walk and this table know it.
 var kindRows = map[Kind]kindRow{
 	KindText:        {build: func(*Declaration) *Node { return Text("x") }, text: "x"},
-	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1},
+	KindGlue:        {build: func(declaration *Declaration) *Node { return Wrap("(", declaration.Reference(), ")") }, text: "(name)", children: 1, reaches: 1, calls: 1},
 	KindDeclaration: {build: func(declaration *Declaration) *Node { return declaration.Node() }, text: "const name = 1", children: 1, reaches: 1},
-	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1},
-	KindAccessor:    {build: func(*Declaration) *Node { return Argument("v").Member("a", true).Node() }, text: "v.a"},
+	KindReference:   {build: func(declaration *Declaration) *Node { return declaration.Reference() }, text: "name", reaches: 1, calls: 1},
+	KindAccessor:    {build: func(*Declaration) *Node { return Element("el0", nil).Member("a", true).Node() }, text: "el0.a", readsLocal: true},
+	KindPath:        {build: func(*Declaration) *Node { return Path(Argument("v").Index(Counter("i0", 0))) }, text: "'$['+i0+']'", pathLocals: []string{"i0"}},
 }
 
 func TestKindWalks_KnowEveryKind(t *testing.T) {
@@ -119,6 +124,14 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		}
 		if got, want := SameBuild(node, row.build(Const("name", Text("1")))), kind != KindDeclaration; got != want {
 			t.Errorf("kind %d built twice compares as %v, want %v", kind, got, want)
+		}
+		if got := ReadsLocal(node, Element("el0", nil)); got != row.readsLocal {
+			t.Errorf("kind %d reads el0 = %v, want %v", kind, got, row.readsLocal)
+		}
+		var reads pathReads
+		reads.nodeVisitor(node)
+		if got := localNames(reads.locals); !slices.Equal(got, row.pathLocals) || len(reads.calls) != row.calls {
+			t.Errorf("kind %d's paths read %v and it calls %d lines, want %v and %d", kind, got, len(reads.calls), row.pathLocals, row.calls)
 		}
 		// Under a parent, so the printer's own switch writes it, not a kept print.
 		if got := Wrap("<", node, ">").Src(); got != "<"+row.text+">" {

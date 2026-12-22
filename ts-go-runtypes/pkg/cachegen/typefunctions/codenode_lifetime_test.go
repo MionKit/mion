@@ -807,7 +807,7 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 	savedTreeHook := factoryTreeHook
 	var unlisted []string
 	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
+		unlisted = append(unlisted, unlistedBuildPrints(root)...)
 		savedTreeHook(fnKey, root)
 	}
 	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
@@ -858,7 +858,7 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 	savedTreeHook := factoryTreeHook
 	var unlisted []string
 	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
+		unlisted = append(unlisted, unlistedBuildPrints(root)...)
 		savedTreeHook(fnKey, root)
 	}
 	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
@@ -933,7 +933,7 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 	savedTreeHook := factoryTreeHook
 	var unlisted []string
 	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		unlisted = append(unlisted, unlistedBuildPrints(fnKey, root)...)
+		unlisted = append(unlisted, unlistedBuildPrints(root)...)
 		savedTreeHook(fnKey, root)
 	}
 	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
@@ -972,8 +972,8 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 }
 
 // unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, a paste), missing from the tree.
-func unlistedBuildPrints(fnKey string, root *codenode.Node) []string {
-	nodes, _ := walkTree(append(poppedFrames[fnKey].rewritten, root)...)
+func unlistedBuildPrints(root *codenode.Node) []string {
+	nodes, _ := walkTree(root)
 	var unlisted []string
 	for node, parent := range treeTrace.printedBy {
 		if parent == nil && len(node.Children()) > 0 && !slices.Contains(nodes, node) {

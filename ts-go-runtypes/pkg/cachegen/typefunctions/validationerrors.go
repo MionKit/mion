@@ -348,7 +348,7 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 		}
 		// A child with no body (a KindAny element) reduces to the bare array guard.
 		if !childRT.IsEmpty() {
-			childRT = countLoop(index, "0", lengthOf(v), childRT)
+			childRT = countLoop(index, lengthOf(v), childRT)
 		}
 		return errElse(ctx, codenode.Code("!Array.isArray(", v, ")"), "array", childRT)
 
@@ -673,13 +673,13 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *code
 // pointer that survives a non-PropertyKey Map key, and the one value Standard Schema's getDotPath can read.
 func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
-	entry := ctx.element("entry", v)
+	entry := ctx.element("entry", nil)
 	index := ctx.counter("i")
 	// The guard's error call is written after the children compile, so its pure fn registers after theirs.
 	var inner codeBuilder
 	inner.add("let ", index, " = 0; for (const ", entry, " of ", v, ".entries()) {")
 	if keyType != nil {
-		key := ctx.element("k", entry)
+		key := ctx.element("k", entry.At(0))
 		ctx.SetChildAccessor(key)
 		ctx.SetChildSegment(codenode.Wrap("{key:", index.Node(), ",failed:'mapKey'}"))
 		keyRT := ctx.CompileChild(keyType, CodeS)
@@ -696,7 +696,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		inner.code(fullStopCode(keyRT))
 	}
 	if valueType != nil {
-		value := ctx.element("val", entry)
+		value := ctx.element("val", entry.At(1))
 		ctx.SetChildAccessor(value)
 		ctx.SetChildSegment(codenode.Wrap("{key:", index.Node(), ",failed:'mapValue'}"))
 		valRT := ctx.CompileChild(valueType, CodeS)
@@ -749,7 +749,7 @@ func emitUnionValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *code
 // emitSetValidationErrors' path segment is {key: <iteration index>, failed: 'setKey'}: a Set item is data, not an address.
 func emitSetValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	itemType := setItemType(rt, ctx)
-	item := ctx.element("item", v)
+	item := ctx.element("item", nil)
 	index := ctx.counter("i")
 	// The guard's error call is written after the item compiles, as in the Map arm.
 	var inner codeBuilder
@@ -780,7 +780,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 		return statements("if (", tuple.Read(rt, v), " !== undefined) ", callRTErr(ctx, "undefined", tuple.Index(rt, v)))
 	}
 	if isRestTupleMember(rt) {
-		index := ctx.counter("i")
+		index := ctx.counterFrom("i", positionOf(rt))
 		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
 		item := v.Index(index)
 		if ctx.TypedInput() {
@@ -797,7 +797,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 		if childRT.IsEmpty() {
 			return RTCode{Type: CodeS}
 		}
-		return countLoop(index, positionStr(rt), parentTuple(ctx).RestEnd(v), childRT)
+		return countLoop(index, parentTuple(ctx).RestEnd(v), childRT)
 	}
 	tuple := parentTuple(ctx)
 	accessor := tuple.Read(rt, v)

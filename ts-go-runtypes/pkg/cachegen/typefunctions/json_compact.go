@@ -209,7 +209,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
-	entry := ctx.element("e", v)
+	entry := ctx.element("e", nil)
 	entryCodes := make([]RTCode, 0, len(innerTypes))
 	allIdentity := true
 	for i, innerType := range innerTypes {

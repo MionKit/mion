@@ -16,7 +16,7 @@ type Node struct {
 	text string
 	glue *glue
 	rare *rareFacts
-	// accessor is the one an accessor leaf spells.
+	// accessor is the one an accessor leaf spells, or a path leaf names.
 	accessor *Accessor
 	end      End
 	value    Value
@@ -38,6 +38,8 @@ const (
 	KindReference
 	// KindAccessor is a leaf spelling a value of the walked input.
 	KindAccessor
+	// KindPath is a leaf spelling where a value of the walked input sits.
+	KindPath
 	kindCount
 )
 
@@ -195,6 +197,8 @@ func SameBuild(one, other *Node) bool {
 	switch one.kind {
 	case KindText, KindReference, KindAccessor:
 		return one.text == other.text
+	case KindPath:
+		return one.accessor.same(other.accessor)
 	case KindGlue:
 		if one.printsItself() || other.printsItself() || one.glue.last != other.glue.last || len(one.glue.pieces) != len(other.glue.pieces) {
 			return false
@@ -278,6 +282,12 @@ func (out *printer) nodeVisitor(node *Node) {
 	case KindText, KindReference, KindAccessor:
 		out.write(node.text)
 		return
+	case KindPath:
+		if node.text == "" {
+			node.text = pathText(node.accessor)
+		}
+		out.write(node.text)
+		return
 	case KindGlue:
 		for _, piece := range node.glue.pieces {
 			out.write(piece.text)
@@ -310,7 +320,7 @@ func (node *Node) Children() []*Node {
 		return nil
 	}
 	switch node.kind {
-	case KindText, KindReference, KindAccessor:
+	case KindText, KindReference, KindAccessor, KindPath:
 		return nil
 	case KindGlue:
 		children := make([]*Node, len(node.glue.pieces))
@@ -334,7 +344,7 @@ func OwnText(node *Node) string {
 	switch node.kind {
 	case KindText:
 		return node.text
-	case KindReference, KindAccessor, KindDeclaration:
+	case KindReference, KindAccessor, KindPath, KindDeclaration:
 		return ""
 	case KindGlue:
 	}
@@ -349,8 +359,12 @@ func OwnText(node *Node) string {
 
 // Reprint re-runs node's own print, each listed child replaying its kept print as a first print; for the tree check only.
 func Reprint(node *Node) string {
-	if node.kind == KindText || node.kind == KindReference || node.kind == KindAccessor {
+	switch node.kind {
+	case KindText, KindReference, KindAccessor:
 		return node.text
+	case KindPath:
+		return pathText(node.accessor)
+	case KindGlue, KindDeclaration:
 	}
 	type savedChild struct {
 		rare *rareFacts
@@ -376,6 +390,17 @@ func Reprint(node *Node) string {
 type Builder struct {
 	pending pendingText
 	pieces  []piece
+}
+
+// insert adds parts before the `)` that closes a list. A list already printed would keep a print without them.
+func (node *Node) insert(parts ...any) {
+	if node.kind != KindGlue || node.glue.last != ")" || node.text != "" {
+		panic("codenode: insert takes an unprinted list, closed by its own `)`")
+	}
+	builder := Builder{pieces: node.glue.pieces}
+	builder.Add(parts...)
+	node.glue.last = builder.pending.take() + node.glue.last
+	node.glue.pieces = builder.pieces
 }
 
 // pendingText copies nothing while it holds one part, the usual case.

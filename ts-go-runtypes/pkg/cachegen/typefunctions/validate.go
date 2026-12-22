@@ -304,7 +304,8 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
 		if rt.SubKind == reflection.SubKindMap {
 			expected = "map"
 		}
-		item := ctx.element("ci", v)
+		item := ctx.element("ci", nil)
+		setIterableItemType(rt.SubKind == reflection.SubKindMap, iterableTypeArgs(iterableInnerTypes(rt, ctx), ctx), item, ctx)
 		return containsIteration{
 			head:     codenode.Code("for (const ", item, " of ", v, ") "),
 			item:     item,
@@ -575,7 +576,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.
 	if isRestTupleMember(rt) {
 		// An array loop whose start index is the parent tuple's position.
-		index := ctx.counter("i")
+		index := ctx.counterFrom("i", positionOf(rt))
 		resVar := ctx.NextLocalVar("r")
 		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
 		item := v.Index(index)
@@ -592,7 +593,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 			// Non-validatable element type — accept any length without per-element checks.
 			return RTCode{Type: CodeE}
 		}
-		head := codenode.Code("for (let ", index, " = "+positionStr(rt)+"; ", index, " < ", parentTuple(ctx).RestEnd(v), "; ", index,
+		head := codenode.Code("for (let ", index, " = "+strconv.Itoa(index.Start())+"; ", index, " < ", parentTuple(ctx).RestEnd(v), "; ", index,
 			"++) {\nconst "+resVar+" = ", childRT.Node, ";\nif (!("+resVar+")) return false;\n}\n")
 		return RTCode{Node: codenode.ReturnTrueBlock(head), Type: CodeRB}
 	}
@@ -706,11 +707,11 @@ func unionNeedsAnyCast(children []*reflection.RunType, ctx *EmitContext) bool {
 // emitMapValidate reaches K and V through the serializer's KindParameter wrappers (SubKindMapKey / SubKindMapValue).
 func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
-	entry := ctx.element("entry", v)
+	entry := ctx.element("entry", nil)
 	var body codeBuilder
 	body.add("if (!(", v, " instanceof Map)) return false;\nfor (const ", entry, " of ", v, ".entries()) {\n")
 	if keyType != nil {
-		key := ctx.element("k", entry)
+		key := ctx.element("k", entry.At(0))
 		setTypeLocal(keyType, key, ctx)
 		ctx.SetChildAccessor(key)
 		keyRT := ctx.CompileChild(keyType, CodeE)
@@ -731,7 +732,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 		}
 	}
 	if valueType != nil {
-		value := ctx.element("val", entry)
+		value := ctx.element("val", entry.At(1))
 		setTypeLocal(valueType, value, ctx)
 		ctx.SetChildAccessor(value)
 		valRT := ctx.CompileChild(valueType, CodeE)
@@ -756,7 +757,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 // emitSetValidate reaches the item type through one wrapper (SubKindSetItem), as emitMapValidate does.
 func emitSetValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	itemType := setItemType(rt, ctx)
-	item := ctx.element("item", v)
+	item := ctx.element("item", nil)
 	var body codeBuilder
 	body.add("if (!(", v, " instanceof Set)) return false;\nfor (const ", item, " of ", v, ".values()) {\n")
 	if itemType != nil {

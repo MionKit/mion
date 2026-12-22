@@ -156,13 +156,13 @@ func (walk *acceptsNullWalk) acceptsNullVisitor(rt *reflection.RunType) bool {
 }
 
 // emitElementLoop is the in-place walk prepare / restore / compact-restore share for arrays and rest tuple items.
-func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, start string, end *codenode.Node) RTCode {
+func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, start int, end *codenode.Node) RTCode {
 	return emitElementLoopSkipping(child, ctx, v, start, end, false)
 }
 
 // emitElementLoopSkipping is emitElementLoop that leaves a `null` item alone when skipNull is set.
-func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, start string, end *codenode.Node, skipNull bool) RTCode {
-	index := ctx.counter("i")
+func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, start int, end *codenode.Node, skipNull bool) RTCode {
+	index := ctx.counterFrom("i", start)
 	item := v.Index(index)
 	ctx.SetChildAccessor(item)
 	childRT := ctx.CompileChild(child, CodeS)
@@ -177,5 +177,5 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v *cod
 		childRT = statements("if (", item, " !== null) {", childRT.Node, "}")
 	}
 	// Array.isArray first: the bound reads `.length`, so `{"length": 1e9}` would loop a billion times.
-	return guardedCode(isArray(v), countLoop(index, start, end, childRT), CodeS)
+	return guardedCode(isArray(v), countLoop(index, end, childRT), CodeS)
 }

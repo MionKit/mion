@@ -17,7 +17,6 @@ func TestMain(m *testing.M) {
 	codenode.FirstPrintHook = traceFirstPrint
 	factoryTreeHook = checkFactoryTree
 	framePopHook = recordPoppedFrame
-	parsePathHook = recordRewrittenPiece
 	guardReadHook = recordGuardRead
 	headReadHook = recordHeadRead
 	identityReadHook = recordIdentityRead
@@ -59,13 +58,9 @@ var lostFrameFamilies = []string{"validate", "validateStrict", "validateUnionKey
 // poppedFrames is by function key: a check deletes its entry, a new walker replaces one whose walk built no factory.
 var poppedFrames = map[string]*poppedFrameRecord{}
 
-// rewritten are the trees the parse path pass turned into text: the factory reaches their print, not their nodes.
-// resolved are the text leaves it made of them.
 type poppedFrameRecord struct {
 	walker        *Walker
 	frames        []*codenode.Node
-	rewritten     []*codenode.Node
-	resolved      []*codenode.Node
 	guardReads    []guardRead
 	headReads     []*codenode.Node
 	identityReads []accessorRead
@@ -100,12 +95,6 @@ func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
 	}
 }
 
-func recordRewrittenPiece(walker *Walker, piece, resolved *codenode.Node) {
-	record := frameRecordFor(walker)
-	record.rewritten = append(record.rewritten, piece)
-	record.resolved = append(record.resolved, resolved)
-}
-
 func recordGuardRead(walker *Walker, code, condition *codenode.Node) {
 	record := frameRecordFor(walker)
 	record.guardReads = append(record.guardReads, guardRead{code: code, condition: condition})
@@ -131,11 +120,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 	defer resetTreeTrace()
 	record := poppedFrames[fnKey]
 	delete(poppedFrames, fnKey)
-	roots := []*codenode.Node{root}
-	if record != nil {
-		roots = append(roots, record.rewritten...)
-	}
-	nodes, depths := walkTree(roots...)
+	nodes, depths := walkTree(root)
 	if lifetimeWatch != nil {
 		lifetimeWatch.watchNodes(fnKey, nodes, depths)
 	}
@@ -171,6 +156,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		checkHeadReads(record, fail)
 		checkIdentityReads(record, fail)
 		checkAccessors(nodes, fail)
+		checkPathLocals(root, nodes, fail)
 		checkSpelledLocals(record, nodes, fail)
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
@@ -360,7 +346,7 @@ func listsChild(parent, child *codenode.Node) bool {
 	return false
 }
 
-func walkTree(roots ...*codenode.Node) ([]*codenode.Node, []int) {
+func walkTree(root *codenode.Node) ([]*codenode.Node, []int) {
 	var nodes []*codenode.Node
 	var depths []int
 	seen := map[*codenode.Node]bool{}
@@ -376,9 +362,7 @@ func walkTree(roots ...*codenode.Node) ([]*codenode.Node, []int) {
 			visit(child, depth+1)
 		}
 	}
-	for _, root := range roots {
-		visit(root, 0)
-	}
+	visit(root, 0)
 	return nodes, depths
 }
 

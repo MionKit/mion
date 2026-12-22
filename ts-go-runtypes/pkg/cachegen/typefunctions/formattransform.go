@@ -174,7 +174,7 @@ func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
-	return countLoop(index, "0", lengthOf(v), childRT)
+	return countLoop(index, lengthOf(v), childRT)
 }
 
 func emitTupleFormat(rt *reflection.RunType, ctx *EmitContext) RTCode {
@@ -194,14 +194,14 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		return RTCode{Type: CodeS}
 	}
 	if isRestTupleMember(rt) {
-		index := ctx.counter("i")
+		index := ctx.counterFrom("i", positionOf(rt))
 		ctx.SetChildAccessor(loopElement(v, index, ctx))
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor(nil)
 		if childRT.IsEmpty() {
 			return RTCode{Type: CodeS}
 		}
-		return countLoop(index, positionStr(rt), parentTuple(ctx).RestEnd(v), childRT)
+		return countLoop(index, parentTuple(ctx).RestEnd(v), childRT)
 	}
 	accessor := parentTuple(ctx).Read(rt, v)
 	ctx.SetChildAccessor(accessor)

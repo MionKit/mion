@@ -236,7 +236,12 @@ func (ctx *EmitContext) NextLocalVar(prefix string) string {
 
 // counter allocates a loop's index local.
 func (ctx *EmitContext) counter(prefix string) *codenode.Accessor {
-	return ctx.walker.built(codenode.Counter(ctx.NextLocalVar(prefix)))
+	return ctx.counterFrom(prefix, 0)
+}
+
+// counterFrom is counter for a loop that starts at start.
+func (ctx *EmitContext) counterFrom(prefix string, start int) *codenode.Accessor {
+	return ctx.walker.built(codenode.Counter(ctx.NextLocalVar(prefix), start))
 }
 
 // key allocates a for-in loop's key local over of.
@@ -244,7 +249,7 @@ func (ctx *EmitContext) key(prefix string, of *codenode.Accessor) *codenode.Acce
 	return ctx.walker.built(codenode.Key(ctx.NextLocalVar(prefix), of))
 }
 
-// element allocates a local holding a value of the input, taken from of.
+// element allocates a local holding of or built from it; nil when not known, or bound later (Bind).
 func (ctx *EmitContext) element(prefix string, of *codenode.Accessor) *codenode.Accessor {
 	return ctx.walker.built(codenode.Element(ctx.NextLocalVar(prefix), of))
 }

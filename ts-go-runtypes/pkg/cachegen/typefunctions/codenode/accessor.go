@@ -6,14 +6,15 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
-// Accessor is a value of the walked input as the code spells it: `v`, `v.arr[i0]`, `el0`. Immutable.
+// Accessor is a value of the walked input as the code spells it: `v`, `v.arr[i0]`, `el0`. Immutable but for one Bind.
 // Every place that spells it shares its leaf node, so a walk over the tree finds which locals the code reads.
 type Accessor struct {
 	node Node
-	// base is what it is read from; for a key or element, what it was taken from (nil: not known).
+	// base is what it is read from: for an element, the value it holds; for a key, the object (nil: not known).
 	base *Accessor
-	// index is what StepIndex reads at, or the reader of StepBeforeUnwrap.
-	index    *Accessor
+	// index is what StepIndex reads at, or the value StepReplaced put in.
+	index *Accessor
+	// name is StepMember's and StepReplaced's property, or where StepCounter starts.
 	name     string
 	position int32
 	step     Step
@@ -42,8 +43,8 @@ const (
 	StepFromEnd
 	// StepUnwrap spells its base, after an in-place `base = base[1]`.
 	StepUnwrap
-	// StepBeforeUnwrap spells its base, as it was before that in-place unwrap.
-	StepBeforeUnwrap
+	// StepReplaced spells its base, an object whose member the code since set to another value.
+	StepReplaced
 	// StepView is fixed text around its base that reads the same value: a TS-only `!` or cast, parentheses.
 	StepView
 	stepCount
@@ -57,11 +58,24 @@ func newAccessor(text string, step Step, base *Accessor) *Accessor {
 
 func Argument(name string) *Accessor { return newAccessor(name, StepArgument, nil) }
 
-func Counter(name string) *Accessor { return newAccessor(name, StepCounter, nil) }
+// Counter counts from start.
+func Counter(name string, start int) *Accessor {
+	counter := newAccessor(name, StepCounter, nil)
+	counter.position = int32(start)
+	return counter
+}
 
 func Key(name string, of *Accessor) *Accessor { return newAccessor(name, StepKey, of) }
 
 func Element(name string, of *Accessor) *Accessor { return newAccessor(name, StepElement, of) }
+
+// Bind says what an element holds, once, where that is only known after the code reading it is built.
+func (accessor *Accessor) Bind(to *Accessor) {
+	if accessor.step != StepElement || accessor.base != nil {
+		panic("codenode: only an element bound to nothing yet can be bound: " + accessor.node.text)
+	}
+	accessor.base = to
+}
 
 // Member is `.name`, or `['name']` for a name that is no identifier.
 func (accessor *Accessor) Member(name string, safe bool) *Accessor {
@@ -94,11 +108,14 @@ func (accessor *Accessor) Index(index *Accessor) *Accessor {
 
 // FromEnd counts back from the length: 1 is the last item.
 func (accessor *Accessor) FromEnd(back int) *Accessor {
-	base := accessor.node.text
-	item := newAccessor(base+"[("+base+".length - "+strconv.Itoa(back)+")]", StepFromEnd, accessor)
+	item := newAccessor(accessor.node.text+"["+fromEnd(accessor, back)+"]", StepFromEnd, accessor)
 	item.position = int32(back)
 	item.brackets = true
 	return item
+}
+
+func fromEnd(base *Accessor, back int) string {
+	return "(" + base.node.text + ".length - " + strconv.Itoa(back) + ")"
 }
 
 // Unwrapped is the accessor after the code replaced it in place by its item 1.
@@ -108,12 +125,13 @@ func (accessor *Accessor) Unwrapped() *Accessor {
 	return unwrapped
 }
 
-// BeforeUnwrap is the accessor as it was when reader took its item 0, before the in-place unwrap.
-func (accessor *Accessor) BeforeUnwrap(reader *Accessor) *Accessor {
-	before := newAccessor(accessor.node.text, StepBeforeUnwrap, accessor)
-	before.index = reader
-	before.brackets = accessor.brackets
-	return before
+// Replaced is the object after the code set its member name to value.
+func (accessor *Accessor) Replaced(name string, value *Accessor) *Accessor {
+	replaced := newAccessor(accessor.node.text, StepReplaced, accessor)
+	replaced.name = name
+	replaced.index = value
+	replaced.brackets = accessor.brackets
+	return replaced
 }
 
 // View is the same value inside fixed text; no text is the accessor itself.
@@ -132,11 +150,19 @@ func (accessor *Accessor) Step() Step { return accessor.step }
 
 func (accessor *Accessor) Base() *Accessor { return accessor.base }
 
-// Item is what StepIndex reads at, or StepBeforeUnwrap's reader, else nil.
+// Item is what StepIndex reads at, or the value StepReplaced put in, else nil.
 func (accessor *Accessor) Item() *Accessor { return accessor.index }
 
-// Name is StepMember's property name.
+// Name is StepMember's and StepReplaced's property name.
 func (accessor *Accessor) Name() string { return accessor.name }
+
+// Start is where a counter's loop starts.
+func (accessor *Accessor) Start() int {
+	if accessor.step != StepCounter {
+		panic("codenode: only a counter starts: " + accessor.node.text)
+	}
+	return int(accessor.position)
+}
 
 // Position is StepPosition's index, or how far StepFromEnd counts back.
 func (accessor *Accessor) Position() int { return int(accessor.position) }
@@ -152,7 +178,7 @@ func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 		return into
 	case StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
-	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepBeforeUnwrap, StepView:
+	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepView:
 		return accessor.base.AppendLocals(into)
 	case StepIndex:
 		return accessor.index.AppendLocals(accessor.base.AppendLocals(into))
@@ -171,7 +197,7 @@ func appendNew(into []*Accessor, local *Accessor) []*Accessor {
 
 // Accessor is the one a leaf spells, else nil.
 func (node *Node) Accessor() *Accessor {
-	if node == nil {
+	if node == nil || node.kind != KindAccessor {
 		return nil
 	}
 	return node.accessor
@@ -198,7 +224,7 @@ func (accessor *Accessor) same(other *Accessor) bool {
 			if accessor.node.text != other.node.text {
 				return false
 			}
-		case StepIndex, StepBeforeUnwrap:
+		case StepIndex, StepReplaced:
 			if !accessor.index.same(other.index) {
 				return false
 			}
