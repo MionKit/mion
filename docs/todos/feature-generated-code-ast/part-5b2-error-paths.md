@@ -100,6 +100,9 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 - C28: the merged-prop `'$.a[1]'` path is fixed on main by its own PR before this part (missing before-unwrap
   marker); this part keeps its test green. The loop counter `number` / `any` quirk stays for part 7f.
 - C29: the text-leaf fallback for pieces the parse path pass rewrote (5c1) goes with the pass, in this part.
+- 5b1a (coordinator, 2026-12-22): the validation errors path is already a node listing the locals it spells
+  (`[...pth,'arr',i0]`), built from the walker frames' path data and taken by the format methods. Start from that
+  node; it stays on that data, no value steps needed.
 - C31: `identifiersIn` and the `ctxFnLocalParamType` prefix rule go here; param types come from local kinds.
 - C15: path steps on values; throws and the dependency path wrapper print `'$.arr['+i0+']'` at build and list the
   loop variables they read; loop emitters declare loop variables with their kind; hoisted functions get extra params
