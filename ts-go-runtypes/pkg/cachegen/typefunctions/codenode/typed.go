@@ -14,7 +14,7 @@ type typedCode struct {
 	optional bool
 }
 
-// CastForm is how a cast is written; zero is ` as T` alone.
+// CastForm zero is ` as T` alone.
 type CastForm uint8
 
 const (
@@ -54,7 +54,7 @@ type typedNode struct {
 	typed typedCode
 }
 
-// Its end is never read off the type or the child: a marked print ends in a mark.
+// newTyped sets no end: a marked print ends in a mark, or in the unread name.
 func newTyped(kind Kind, typed typedCode) *Node {
 	construct := &typedNode{typed: typed}
 	construct.facts.typed = &construct.typed
@@ -62,7 +62,7 @@ func newTyped(kind Kind, typed typedCode) *Node {
 	return &construct.node
 }
 
-// Annotation is `: T`, or `?: T`, after the name or the parameter list it types; no type is no node.
+// Annotation is `: T` or `?: T`, after the name or parameter list it types.
 func Annotation(of *TSType, optional bool) *Node {
 	if of == nil {
 		return nil
@@ -70,7 +70,7 @@ func Annotation(of *TSType, optional bool) *Node {
 	return newTyped(KindAnnotation, typedCode{of: of, optional: optional})
 }
 
-// Cast is child cast to of; no type is child itself. A value of the walk takes Accessor.As, which keeps it a value.
+// Cast is for any code but a value of the walk, which takes Accessor.As to stay a value.
 func Cast(child *Node, of *TSType, form CastForm) *Node {
 	if child == nil || of == nil {
 		return child
@@ -218,7 +218,7 @@ func (out *printer) function(function *FunctionCode) {
 	out.write("}")
 }
 
-// anyChild asks visit about each node a construct prints, a type's code nodes included, in print order, until one says yes.
+// anyChild visits each node a construct prints, a type's code nodes included, in print order, until visit says yes.
 func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
 	if typed.child != nil && visit(typed.child) || typed.of.anyCode(visit) {
 		return true
@@ -240,7 +240,7 @@ func (typed *typedCode) same(other *typedCode) bool {
 		sameType(typed.of, other.of) && SameBuild(typed.child, other.child)
 }
 
-// addParam gives a hoisted function one more parameter; one already printed would keep a print without it.
+// addParam refuses a printed function: it would keep a print without the parameter.
 func (node *Node) addParam(param Param) {
 	if node.kind != KindFunction || node.text != "" {
 		panic("codenode: addParam takes an unprinted function")

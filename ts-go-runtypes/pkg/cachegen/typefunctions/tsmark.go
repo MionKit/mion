@@ -161,8 +161,7 @@ type tsSignature struct {
 	optionalArgs bool
 	// result is the outer fn type's return type.
 	result rowType
-	// loose marks a transform family: its any-typed body cannot meet a precise result (a `never` one rejects even
-	// `any`), so the inner declaration returns `any` and the factory casts it to the outer fn type.
+	// loose: the any-typed body cannot meet a precise result (`never` rejects even `any`), so it returns `any` and is cast.
 	loose bool
 	// ctxFnResult is what a hoisted ctxFn returns, noRow for no annotation.
 	ctxFnResult rowType
@@ -235,8 +234,8 @@ func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
 	return signatureFor(tag)
 }
 
-// typeRefs is the root a signature's rows are read for; its types are nil unless a root tuple takes a batch `null`
-// (placeholderRefs).
+// typeRefs is the root a signature's rows are read for.
+// Types are nil unless a root tuple takes a batch `null` (placeholderRefs).
 type typeRefs struct {
 	id      string
 	input   *codenode.TSType

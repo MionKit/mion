@@ -98,7 +98,7 @@ func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 	}
 }
 
-// TestRenderFormatTransform_ReadonlyStaysLoose: TS refuses a write to a readonly member or array, so that body keeps `v: any`.
+// TestRenderFormatTransform_ReadonlyStaysLoose: TS refuses writes to a readonly member or array, so `v` stays `any`.
 func TestRenderFormatTransform_ReadonlyStaysLoose(t *testing.T) {
 	lower := &reflection.RunType{ID: "lower", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat",
 		Params: map[string]any{"transform": map[string]any{"lowercase": true}}}}

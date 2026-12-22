@@ -12,8 +12,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// checkRenders: the JS and the TS print of a tree are the two halves of its kept print, and the TS print writes just the
-// type names the tree records. Text a family still marks itself is split in both.
+// checkRenders: the JS and TS prints are the kept print's two halves; the TS one writes just the recorded type names.
+// Text a family still marks itself is split in both.
 func checkRenders(root *codenode.Node, fail func(*codenode.Node, string)) {
 	kept := root.Src()
 	js, _ := codenode.PrintAs(root, codenode.JS)
@@ -37,8 +37,8 @@ func firstDifference(got, want string) string {
 	return fmt.Sprintf("%q, want %q", preview(got[at:]), preview(want[at:]))
 }
 
-// typesOnNodes are the families whose bodies write every type as a typed node: no marked text, and no binding left for
-// tsannotate to type. A family joins in the change that moves its last one.
+// typesOnNodes are the families writing every type as a node: no marked text, no binding left for tsannotate to type.
+// A family joins in the change that moves its last one.
 var typesOnNodes = []string{"jsonSchema"}
 
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
@@ -69,7 +69,6 @@ func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.No
 	}
 }
 
-// checkNoMarkedText fails on a type still written as marked text.
 func checkNoMarkedText(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
 		text := codenode.OwnText(node)
@@ -82,7 +81,6 @@ func checkNoMarkedText(nodes []*codenode.Node, fail func(*codenode.Node, string)
 	}
 }
 
-// The sites every family shares write each type as a node.
 func TestSharedSites_WriteNoMarkedText(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	walker := NewWalker(str, "val_s1", FamilyByKey("validate").Emitter)

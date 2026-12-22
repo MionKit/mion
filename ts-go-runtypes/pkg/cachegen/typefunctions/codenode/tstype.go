@@ -6,7 +6,7 @@ import (
 )
 
 // TSType is a TypeScript type as data, immutable and shared freely; nil is no type.
-// Every constructor given a nil type returns nil, so a type an untyped walk never names builds nothing around it.
+// Every constructor given a nil type returns nil, so an untyped walk builds no types.
 type TSType struct {
 	kind TSKind
 	// module is TSName's; text is then its id.
@@ -18,7 +18,7 @@ type TSType struct {
 	code  *Node
 }
 
-// TSItem is a union's arm, a tuple's slot, a generic's argument, or a function's named parameter or an object's member.
+// TSItem is a union arm, tuple slot, generic argument, function parameter or object member.
 type TSItem struct {
 	Name     string
 	Type     *TSType
@@ -76,12 +76,10 @@ func CodeType(node *Node) *TSType {
 	return &TSType{kind: TSCode, code: node}
 }
 
-// At is `T[position]`.
 func (of *TSType) At(position int) *TSType {
 	return composedAround(TSSuffix, "["+strconv.Itoa(position)+"]", nil, of)
 }
 
-// Items is `T[number]`.
 func (of *TSType) Items() *TSType { return composedAround(TSSuffix, "[number]", nil, of) }
 
 func (of *TSType) Array() *TSType { return composedAround(TSSuffix, "[]", nil, of) }
@@ -250,7 +248,7 @@ func (names *NameList) typeVisitor(of *TSType) {
 	panic("unreachable")
 }
 
-// anyCode asks visit about each code node in the type, in print order, until one says yes.
+// anyCode visits each code node in print order, until visit says yes.
 func (of *TSType) anyCode(visit func(code *Node) bool) bool {
 	if of == nil {
 		return false

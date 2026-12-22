@@ -141,7 +141,6 @@ var kindRows = map[Kind]kindRow{
 
 var typeA = NameType(TypeName{ValueType, "a"})
 
-// readsEverything names a declaration, a local and a path.
 func readsEverything(declaration *Declaration) *Node {
 	return Code(declaration.Reference(), "(", Element("el0", nil), ",", Path(Argument("v").Index(Counter("i0", 0))), ")")
 }

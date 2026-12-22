@@ -353,12 +353,12 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	case "jsonEncoder":
 		switch composite.Strategy {
 		case "clone":
-			// prepareForJsonClone builds a NEW value from the declared shape, so undeclared keys are dropped with no strip pass.
+			// Builds a new value from the declared shape, so undeclared keys are dropped with no strip pass.
 			body = encode("pjsFn", "prepareForJsonClone")
 		case "mutate":
 			body = encode("pjFn", "prepareForJsonMutate")
 		case "compact":
-			// compactForJson emits declared props by position with no key names, so it strips undeclared keys like `clone`.
+			// Emits declared props by position, so it drops undeclared keys like `clone`.
 			body = encode("cjFn", "compactForJson")
 		}
 		if circularSkeletonJS != "" {
@@ -385,7 +385,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		case "mutate":
 			body = looseRead("rjFn", "restoreFromJsonMutate")
 		case "compact":
-			// Inverse of compactForJson: rebuild the keyed object from the positional array JSON.parse produced.
+			// Inverse of compactForJson: the parsed array is positional.
 			body = typedParseBody("cjrTypedFn", "cjrFn", "compactFromJson")
 		}
 		innerFn = typedFn("s", rowString, decodeResult)

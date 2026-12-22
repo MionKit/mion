@@ -229,8 +229,6 @@ export const isUser = createValidateFn<User>(undefined, {typedInput: true});
 	}
 }
 
-// TestReport_JsonParseCallReportedOnce: createJsonParseFn roots its JSON parse and the parse it runs at one call; a
-// finding in the inner parse is reported once there, without the hint to use the function the call already uses.
 func TestRootHint_NamesTheTypedEntry(t *testing.T) {
 	const dynamicTier = "SC6101"
 	hints := map[string]int{}
@@ -259,6 +257,7 @@ func TestRootHint_NamesTheTypedEntry(t *testing.T) {
 	}
 }
 
+// createJsonParseFn roots two parses at one call: an inner finding shows once, without the hint to use that function.
 func TestReport_JsonParseCallReportedOnce(t *testing.T) {
 	source := `import {createJsonParseFn} from '@mionjs/run-types';
 interface User { id: number; name: string }

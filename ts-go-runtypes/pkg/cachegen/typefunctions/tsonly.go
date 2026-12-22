@@ -2,7 +2,7 @@ package typefunctions
 
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 
-// Types every body may name, shared: a type is immutable and holds no node.
+// Shared by every body: immutable, and none holds a node.
 var (
 	typeAny       = codenode.WordType("any")
 	typeUnknown   = codenode.WordType("unknown")
@@ -21,7 +21,7 @@ type tsOnly bool
 
 func (w *Walker) ts() tsOnly { return w != nil && tsOnly(w.Typed) }
 
-// only is of, nil in untyped output; every codenode constructor takes a nil type as nothing to write.
+// only: every codenode constructor takes a nil type as nothing to write.
 func (ts tsOnly) only(of *codenode.TSType) *codenode.TSType {
 	if !ts {
 		return nil

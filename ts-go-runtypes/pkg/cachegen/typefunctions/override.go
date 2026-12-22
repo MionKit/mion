@@ -58,12 +58,10 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 	return runType.Overrides[opKey]
 }
 
-// buildRedirectEntry renders the cfn-redirect entry for an overridden (family, type): a KindTypeFn entry
-// whose factory returns the user's custom pure function instead of the Go-emitted structural body. That
-// module rides SoftDeps so initFromTuple registers it before the redirect materializes, and usePureFn (not
-// getPureFn) throws on a missing module, so an emitter bug fails loudly instead of degrading to the family
-// identity. Mirrors collectJsonCompositeEntry's arg assembly; the redirect is never disk-cached, being
-// trivial to re-derive under a content-addressed cfn key.
+// buildRedirectEntry mirrors collectJsonCompositeEntry's arg assembly.
+// SoftDeps makes initFromTuple register the custom function's module before the redirect materializes.
+// usePureFn, not getPureFn, throws on a missing module, so an emitter bug never degrades to the family identity.
+// Never disk-cached: trivial to re-derive under a content-addressed cfn key.
 func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, opts RenderOpts) *entrymodules.Entry {
 	typed := opts.EmitMode.EmitsTypes()
 	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.

@@ -9,7 +9,7 @@ type Declaration struct {
 	second *Node
 	value  [1]*Node
 	facts  rareFacts
-	// call is the argument list of a hoisted function's one call, which PassPathLocals may add to; nil for a line it leaves alone.
+	// call is a hoisted function's one call, whose arguments PassPathLocals may extend; nil for a line it leaves alone.
 	call *Node
 }
 
@@ -34,7 +34,7 @@ func (declaration *Declaration) newReference(name string) Node {
 	return Node{kind: KindReference, text: name, rare: &declaration.facts, end: endOf(name)}
 }
 
-// MayGrow hands over the `(…)` list of the one call of a hoisted function, before either is printed.
+// MayGrow hands over the one call of a hoisted function, before either is printed.
 func (declaration *Declaration) MayGrow(call *Node) {
 	declaration.call = call
 }
