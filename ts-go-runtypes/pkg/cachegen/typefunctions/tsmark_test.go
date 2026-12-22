@@ -172,14 +172,19 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 			{Child: dateRT},
 		},
 	}
+	setUnnamedRT := &reflection.RunType{ID: "set2", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{
+		{Child: &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}}}
 	for _, tc := range []struct {
 		name string
 		rt   *reflection.RunType
 		want string
+		// ctor has no type arguments at all when one of them has no name: `<>` is not TypeScript.
+		ctor string
 	}{
-		{"Map", mapRT, ".set("},
-		{"MapNilKey", mapNilKeyRT, ".set(e0[0],"},
-		{"Set", setRT, ".add("},
+		{"Map", mapRT, ".set(", "new Map<T_s1, T_d1>()"},
+		{"MapNilKey", mapNilKeyRT, ".set(e0[0],", "new Map()"},
+		{"Set", setRT, ".add(", "new Set<T_d1>()"},
+		{"SetUnnamedItem", setUnnamedRT, ".add(", "new Set()"},
 	} {
 		walker := NewWalker(tc.rt, "ruk_"+tc.rt.ID, RemoveUnknownKeysEmitter{})
 		walker.FamilyTag = "ruk"
@@ -188,6 +193,9 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		got := TsText(innerFnDecl)
 		if !strings.Contains(got, "for (const ") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want for-of loop with %q", tc.name, got, tc.want)
+		}
+		if !strings.Contains(got, tc.ctor) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.ctor)
 		}
 		if strings.Contains(got, "Array.from(") {
 			t.Errorf("%s: emitted Array.from in %q", tc.name, got)
