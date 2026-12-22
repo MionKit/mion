@@ -220,7 +220,7 @@ in the PR, as C17 allows for 5e's word scan. Expected count: zero.
 - **TypeScript spans with a name are nodes.** A node form of `tsAnn` glues text pieces and child nodes between the two
   marks, and returns no node in an untyped walk (so nothing is collected there, as today nothing is printed). Each of
   the ~45 writers builds its span with the name as a child. Helpers that return a span with a name
-  (`typedTargetAnn`, `bindWireLocal`, `wireTypeRefOf`, `asWire`, `restoreObjectTypeRef`, `iterableTypeArgs`, …)
+  (`typedTargetAnn`, `bindWireLocal`, `wireTypeRefOf`, `restoreObjectTypeRef`, `iterableTypeArgs`, …)
   return nodes; callers glue them as children. Spans with no module name (`: any`, `!`, `: RTUtils`) may stay text.
 - **Signatures as pieces.** Each `familySignatures` row is written as a short list of pieces (text, or a slot: root
   value, root wire, root compact, encoder input, clone wire, compact wire). The fill walks the pieces and returns a

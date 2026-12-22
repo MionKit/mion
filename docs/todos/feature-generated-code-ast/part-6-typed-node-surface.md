@@ -288,7 +288,7 @@ the plain child or no node):
 - Each signature row holds typed values: outer parameters, inner argument types by position, the result (a type or
   a predicate), `loose`, the ctx fn return type. The `%` stand-ins become slots (root type, wire, compact, encoder
   input, clone wire, compact wire), filled from typed refs (the root's module types, or `placeholderRefs`' typed
-  tuples under `fixedTuples`). `withRefs`, `withType` and every `%` template are gone.
+  tuples under `fixedTuples`). `withRefs` and every `%` template are gone.
 - `FnType`, `KeyLookupType`, `NeverWireLookupType`, `innerArgType`, `innerResultFor`, `closureTypesFor`,
   `returnCast` return typed values. Callers that still build text (the `ClosureTypes` of `newFactory`,
   `override.go`, `typed_delegate.go`, `json_composite.go`) print them through the type printer into today's marked
@@ -377,7 +377,7 @@ first carries them; the 7x planning picks which.
    Then the typed constructs as node kinds with their render rows, walker-gated constructors, their coverage rows,
    and their rows in 5c2's collection. The tree check's import comparison.
 4. **Typed signatures**: rows and refs typed, `placeholderRefs` without the stand-in, the readers return typed values
-   (text wrappers for the factory-level callers), `withRefs` / `withType` gone, `NeverWireLookupType` and
+   (text wrappers for the factory-level callers), `withRefs` gone, `NeverWireLookupType` and
    `scriptcbuild`'s hint read fields. Signature tests updated to the typed rows, expected strings unchanged.
 5. **Shared typed nodes**: the inner function and ctx fn declarations as function nodes, the typed local variable map
    (string setter as wrapper), the dependency lookup and pure fn fetch as typed constructs. The test-only "types on
@@ -479,7 +479,7 @@ itself an oracle over every tree the package tests build (marked render split vs
 - The type model exists with its printer and module walk, both visitors, with a coverage test seen failing with a
   row removed; the typed constructs (annotation, cast, non-null, type arguments, function) are built only on typed
   walkers.
-- The signature table, lookups and refs are typed; `withRefs`, `withType` and every `%` template are gone; no read of
+- The signature table, lookups and refs are typed; `withRefs` and every `%` template are gone; no read of
   printed type text remains in `NeverWireLookupType` or `scriptcbuild`.
 - The inner function and ctx fn declarations, the dependency lookup and the pure fn fetch are typed nodes; the local
   variable map is typed, its string setter a wrapper.

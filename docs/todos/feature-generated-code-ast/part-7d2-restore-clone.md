@@ -70,7 +70,6 @@ for 7f): about 11 spans and 2 stored local types:
 | wire local binding | 1 + stored type | ` as W_x` |
 | wire local type by position | stored type | a position builder (`W_x[0]`, `W_x[number]`) |
 | wire index read | 1 | ` as W_x[…]` |
-| `asWire` | 1 | ` as W_x` (no caller found on main: re-check, delete if dead) |
 | `brandValue` | 3 | ` as T_brand`, `(e as unknown as T_brand)` |
 | loose fallback | 1 | `: any` on the fallback local |
 | tuple build / optional slot / rest | 3 | `: any`, `: T_x \| undefined`, `: T_x[]` |
@@ -119,7 +118,7 @@ wrapper's `classRebuild` is typed by 7a.
 ### Stages
 
 1. **Spec check.** Re-count the inventory, re-measure body-level `any`s on the corpus shapes, check the pair shape
-   the builders return, check `asWire`'s callers. Fold differences in.
+   the builders return. Fold differences in.
 2. **Typed-wire builders.** Typed forms and wrappers, typed stored local types; the string setter goes when its last
    caller does.
 3. **Restore object helpers and the array result.** Typed forms, the `any` answer, wrappers for compact and parse.

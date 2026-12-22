@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-21
 ---
 
@@ -25,6 +26,8 @@ one recorder in the resolver), but it:
 
 It can stay one PR because the infrastructure stages come first and every family stage after them is the same
 recipe, each commit green with the same output. Output stays byte for byte the same.
+
+Final: `complex`, past it as planned. What shipped differently is in Result, at the end.
 
 ## Status
 
@@ -488,3 +491,34 @@ None new: output is byte-identical; the comparison tool and the twin check are t
 - The comparison tool says `SAME` after the final rebase; its summary is in the PR; all Go and JS tests pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Result
+
+Shipped as designed, except:
+
+- **Commits.** Stages 6 to 12 landed as one conversion commit: the families share helpers whose parameters change type,
+  so none of them builds alone.
+- **`Accessor` is 96 bytes, `Node` stays 48.** The fact a glued node with its own print needs moved to the node's rare
+  facts, and the walker builds an argument value the first time it is asked for.
+- **A guard is a node.** The class and wire guards the main families share return nodes, so a guard lists the value it
+  tests; two guards are equal when they are built from the same pieces.
+- **`accessorOf(text)`** gives a text family the context's own value when the text spells it, else a raw value. It goes
+  with the raw kind (5b1b).
+- **The unwrap throws of the flat unions** still get text, as planned.
+
+Found on the way, fixed here in their own commits:
+
+- The JSON content check with base64 wrote `s` over its own code when the checked value's name starts a word in it
+  (`stob(a)` for `atob(a)`). Reached only by a value named so, which no walk builds today; a test pins it.
+- Untyped output worked out the TypeScript type of every hoisted parameter, then dropped it.
+- Five helpers had no caller.
+
+Proof:
+
+- **Tree checks over the Go suite:** every accessor prints what its steps say, every hoisted function takes the parameters
+  a scan of its text finds, and no text of the eight checked families spells a local. Each check was seen failing.
+- **Values are freed:** taking out any one of the four clearing steps (popped frame, pooled context, arguments, current
+  value) leaves over 160 trees reachable in the lifetime test.
+- **Formats:** every registered format, over every sample, lists the value and the path it was given.
+
+@@NUMBERS@@

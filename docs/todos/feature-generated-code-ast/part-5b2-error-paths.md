@@ -81,8 +81,8 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   Each value knows its text and the locals it reads, left to right. Hoisted ctx fns are 5c1 declaration nodes whose
   params are values; calls are reference nodes. 5b1b makes the throw builders and the dependency path wrapper take
   values while still printing today's placeholder from the value's text (with the before-unwrap reader where the site
-  had a marker), so the text pass keeps working until this part. 5b1b deletes `CtxFnParams` and
-  `ctxFnParamsFor` and moves `identifiersIn` beside the parse path pass, its last caller; this part deletes
+  had a marker), so the text pass keeps working until this part. 5b1b deletes `CtxFnParams`
+  and moves `identifiersIn` beside the parse path pass, its last caller; this part deletes
   `identifiersIn` (C31). The param type prefix rule (`ctxFnLocalParamType`) is still there after 5b1b: this part
   replaces it (C31).
 - **What 5c1's factory stages left for this part (C29):** pieces the parse path pass rewrote go under the factory as text leaves
@@ -323,7 +323,7 @@ existing error reference already says.
 ## Out of scope
 
 - Plain path, trailing `!`, binding-use checks, `isSimpleIdentifier`, the `depValExpr` `]` check: part 5a2.
-- Ctx fn params from the value: 5b1a and 5b1b; `CtxFnParams` and `ctxFnParamsFor` (5b1b). This part deletes only
+- Ctx fn params from the value: 5b1a and 5b1b; `CtxFnParams` (5b1b). This part deletes only
   `identifiersIn` and the prefix rule.
 - The merged-prop `'$.a[1]'` fix: its own PR on main, before this part (C28).
 - Liveness of hoisted lines, reference nodes for hoisted names: 5c1. Type module names: 5c2.
