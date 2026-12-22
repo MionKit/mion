@@ -2,8 +2,9 @@
 type: chore
 spec: full-plan
 size: medium
-status: open
+status: done
 created: 2026-12-20
+final-size: medium
 ---
 
 # Generated code as nodes, part 5e: a typed module's run-types imports come from a record, not a word scan
@@ -14,6 +15,8 @@ created: 2026-12-20
 packages (the module renderer, the type function emitters, the disk cache, the pure function extraction and its
 package artifact), but each change is the same move: record the name where it is written. The mechanism comes from
 5c2; this part adds one kind of name to it. Kept its own part after 5c2 (coordinator C17); see Status.
+
+Final size: `medium`, as planned: one move in five packages, no new node kind, one list type for text with no tree.
 
 ## Status
 
@@ -29,6 +32,19 @@ cache). Plan written against that state at eff0b4c; every fact below checked aga
   one-part-at-a-time order covers the phase B ones; 5d and 5f run beside part 3, so they land long before this
   part.
 - Kept its own `medium` part after 5c2, not folded into it (coordinator C17).
+
+What the build changed against the plan:
+
+- **No scan kept beside the record on the way.** The old scan ran beside the finished record in a throwaway build outside
+  the repo instead (as 5c2 did), over the Go suite and the corpus, so nothing had to be added and then deleted.
+- **Signature rows hold the name in a slot**, not in a list beside the text, so no test compares a row with a list. The
+  tree check fails when a name is written as text.
+- **Text with no tree** (pure fn typed text, the module renderer, the class handler module) records through one small
+  list, `codenode.NameList`: the call that spells a name is the call that records it.
+- **An import the checker cannot resolve** no longer counts as a run-types name by its spelling. Before, a user's
+  `import type {JsonSchemaDoc} from './gone.ts'` in a pure fn made its module import run-types' own. 0 in the corpus.
+- **A stale run-types build**: the build script did not see a change of the package index writer, fixed here.
+- **Contract tests**: `TestNoRegexpReadsCode` and `TestPrintSites`; neither lists a deleted name.
 
 ## Problem
 

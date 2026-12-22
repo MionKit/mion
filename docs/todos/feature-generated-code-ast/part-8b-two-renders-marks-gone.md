@@ -52,7 +52,7 @@ nothing scans emitted text.
 ### Kept prints
 
 Today the node `Src()` is called on keeps its print, so a build-time read and the final print share one walk. Phase B removed the
-build-time reads (part 4's contract test lists any left). Rendering twice with kept text would keep two strings per
+build-time reads (`TestPrintSites` lists any left). Rendering twice with kept text would keep two strings per
 node; rendering unkept walks the tree twice. Part 6 left the choice to this part "on measured numbers".
 
 ## Blockers
@@ -77,10 +77,10 @@ node; rendering unkept walks the tree twice. Part 6 left the choice to this part
   remain the oracles.
 - **Leftover wrappers and the raw type kind.** Each 7x deleted the wrappers with no caller left (C16). Solution: stage
   1 lists what is left; this part deletes it all, the raw type kind included (its coverage row with it).
-- **Nothing may come back.** The umbrella's contract test (non-test code in `typefunctions`, `compiler/entrymodules`,
-  `compiler/resolver` must not import `regexp`, nor bring back a helper from the phase B table) is added by the last
-  phase B part. Solution: this part adds part 8's helpers to its list: the mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`,
-  `tsSpanIf`, `JsText`, `TsText`, `tsannotate.EmittedFunction`, the marked render mode.
+- **Nothing may come back.** Two contract tests stand since the last phase B part: `TestNoRegexpReadsCode` (who may import
+  `regexp`) and `TestPrintSites` (where a tree becomes text). Solution: this part lowers the counts of `TestPrintSites` to
+  the print point's two renders, so a new print, and with it any text to read back, fails a test. No test lists a deleted
+  name.
 
 None other found. Checked: the disk cache stores rendered args text, unchanged (no `FormatVersion` bump); the
 composite, the delegate and the redirect use the same print point (5c1); the always-throw entry has no factory.
@@ -95,7 +95,7 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
 - Gone, with no alias: the mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode, the raw type kind, every
   string wrapper of a typed helper, the tree check's equivalence check and the "types on nodes" list (every family is
   typed; nothing left to list), the comments that describe the marks.
-- The contract test names part 8's helpers.
+- `TestPrintSites` allows the print point's two renders and nothing else new.
 
 ### Stages
 
@@ -106,7 +106,7 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
    tool full run here.
 4. **Tests** move to mode renders.
 5. **Delete** the marked mode, the mark byte and the text tools, the raw kind, wrappers, the equivalence check and the
-   list; restate comments; extend the contract test.
+   list; restate comments; lower the counts of `TestPrintSites`.
 6. **Proof.** The comparison tool full run after the final rebase; the benchmark table in the PR.
 
 ## Tests
@@ -114,7 +114,7 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
 - Every existing Go test passes with its expected strings, reading mode renders instead of split marked text.
 - The node and type coverage tests lose the marked mode and the raw type rows; seen failing with a row removed.
 - The lifetime test: the tree is freed after each entry render, with both renders done.
-- The contract test fails when one of part 8's helpers comes back (seen failing once with a stub reintroduced).
+- `TestPrintSites` fails when a tree is printed anywhere else (seen failing once with a print added).
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
 - The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
 - The scriptc suites (full run and `--fixed-tuples`) pass with no skip count or pin raised.
@@ -142,7 +142,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 - Production renders each factory tree as JS and as TypeScript; no marked string exists.
 - The mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode, the raw type kind and every typed-helper
-  string wrapper are gone; the contract test names them.
+  string wrapper are gone; no test, comment or doc names them.
 - The benchmark table and the keeping choice are in the PR.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
   cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.

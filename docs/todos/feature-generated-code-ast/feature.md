@@ -294,7 +294,7 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | the scans of the finished text for type module names (gone in 5c2) | type name leaves; the names gathered at print and stored in the disk cache |
 | about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` (gone in 5a2) | node fields |
 | `formats.ScanErrorKeys` (`formats/errorkeys.go`) | each format declares its error keys; a test checks they match what it emits |
-| `withTypedHeader`, `identifierRE` (`compiler/entrymodules/entrymodules.go`): collects every word of the finished module to pick the run-types imports (`RTUtils`, `FnTypeEntry`, …) | reference nodes, as for type modules; the module renderer adds the names it writes itself |
+| the word scan of a finished typed module for its run-types imports (`RTUtils`, `FnTypeEntry`, …; gone in 5e) | the same name leaves, gathered with the type modules' names; the module renderer, the pure fns and the class handler module, which have no tree, record each name where they write it |
 | `compiler/resolver/relimports.go`: five regexes swap placeholder paths (`rtmod:`, `rtrpc:`, `rtapi:`, `rtsrc:`) for real ones | imports kept as data, the path spelled when the file is written |
 
 Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsSpan` and `tsannotate.EmittedFunction`.
@@ -303,8 +303,8 @@ and `purefunctions/typedtext.go` stay, except the two text searches below.
 
 More on three of them:
 
-- **The word scan for imports is loose.** A property or string that spells one of those names adds an import nothing
-  uses, which fails `noUnusedLocals`.
+- **The word scan for imports was loose** (gone in 5e). A property or string that spelled one of those names added an
+  import nothing uses, which fails `noUnusedLocals`.
 - **Import paths have two kinds of target.**
   - Files mion generates (type, function, rpc, api and pure fn modules). The same module is also served with its
     placeholder paths, so its imports must stay data until the place it is written to is known.
@@ -357,7 +357,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   span in untyped mode, a pruned declaration, an elided child) never adds an import. An unused type-only import fails
   `noUnusedLocals`.
 - **Cache**: `diskcache.RTEntry` (`diskcache/format.go`) stores the rendered text and, beside `ChildRefs` /
-  `PureFnRefs`, the type names it spells (`TypeNames`, since 5c2). A warm build must import exactly what a cold one
+  `PureFnRefs`, the type names it spells (`TypeNames`, since 5c2; the run-types ones since 5e). A warm build must import exactly what a cold one
   does.
 - **Where type text comes from**: body annotations and the `W_` / `T_` module declarations read the same wire model
   (`wire_model.go`), so they agree. Keep that: a node's type names a module (`W_x`, narrowed by position like
@@ -381,7 +381,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   rule.
 - **Proof the new import record is complete** (part 5c2): while it was built, the old scanner ran beside it over
   every emitted entry, outside the repo. The tree check keeps it complete: no text may spell a type module name, only
-  its leaf.
+  its leaf. 5e did the same for the run-types names, which the check covers too.
 
 ### Kept for the optimising phase
 
@@ -509,6 +509,20 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   `function(obj0: Exclude<W_x, string | number | boolean | null>)`; why: name the narrowed type once, less text per function.
 - 5c2: a mutate family's lookup is typed `(v: any, ...rest: any[]) => T_x` though every call passes one value
   (`lookupSignature`); why: drop the rest.
+- 5e: `: RTUtils`, ` as PureFnId` and each run-types type in a signature are a small node of their own between two marks
+  (`utlParamType`, `pureFnId`, the slots of `rowType`); why: a parameter's type as a field needs no marks and no node.
+- 5e: every pure fn id is cast where it is written, `utl.getPureFn<…>('x' as PureFnId)`; why: the lookup is already typed by
+  the fn, so an overload taking a plain string drops the cast and its import.
+- 5e: a typed factory says twice what it takes, `const __rt_x: FnTypeEntry={…,createRTFn:function g_x(utl: RTUtils)…`; why:
+  the entry's type already gives `utl` its type.
+- 5e: a class handler's register function takes an argument it never reads, `_id?: FnTypeEntry | string`
+  (`ClassHandlerModuleBody`); why: a narrower type needs no import in the module.
+- 5e: a pure fn module says the fn's types twice, in `export type <binding> = (a: string) => boolean` and in the typed body;
+  why: one of the two could be read off the other.
+- 5e: a package's pure fn index writes `"runTypesNames": []` on every typed row that names none, 564 of 629 rows of the
+  comparison corpus; why: an index that says once which compiler wrote it could leave the empty ones out.
+- 5e: the pure fn typed text, the module renderer and the class handler module record names in a list beside their text
+  (`codenode.NameList`); why: with those texts as nodes the tree is the only record.
 
 ## Parts
 
@@ -587,7 +601,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
      (`FormatVersion` up once); the text scanners go; the signatures become nodes. After 5a2. `complex`. done,
      [part-5c2](../../done/feature-generated-code-ast/part-5c2-type-name-references.md)
    - 5e. The run-types imports of a typed module come from a record; the word scan in `withTypedHeader` goes. After
-     5c2, last in phase B. `medium`. open: `part-5e-typed-module-imports.md`
+     5c2, last in phase B. `medium`. done,
+     [part-5e](../../done/feature-generated-code-ast/part-5e-typed-module-imports.md)
    - 5d. Formats declare their error keys, the generator reads them; types copied from a developer's pure
      function are judged on the AST (the former 5g, decision C18); the published signature is written when read
      (C24, C35). Independent of every part; built beside part 3 once 3h is merged. `complex`.
@@ -648,10 +663,9 @@ None: part 0 makes output match the written type, and the rest keeps output and 
 
 - Every emitter returns nodes and the join pass is a plain `root.Src()`.
 - A user string or property name is generated exactly as written, in every family and emit mode.
-- Nothing reads generated text back: no placeholder, no regex, no `strings` search on emitted code, no re-parse. A
-  contract test fails when non-test code in `typefunctions` (its `formats` included), `compiler/entrymodules` or
-  `compiler/resolver` imports `regexp`, or when a helper from the phase B findings table, or from part 8, comes back. In
-  `purefunctions` only the id hash may import it.
+- Nothing reads generated text back: no placeholder, no regex, no `strings` search on emitted code, no re-parse. Two
+  contract tests keep it so: no non-test file under `cachegen` or `compiler` imports `regexp`, save the pure fn id hash
+  and the package name check, and a tree is printed only at the listed places, so there is no text to read back.
 - A developer's file is only changed at the places mion edits: no search and replace over its text.
 - No emitter writes TypeScript text by hand; types are node fields.
 - No scan, rewrite or re-parse of emitted text decides a type or an import.
