@@ -13,12 +13,15 @@ import (
 // checkTypeNames fails on a type name spelled as text, which gets no import.
 func checkTypeNames(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
-		text := codenode.OwnText(node)
+		text, recorded := codenode.OwnText(node), codenode.TypeNames(node)
 		if accessor := node.Accessor(); accessor != nil {
 			text = accessor.Text()
+		} else if len(recorded) != 1 || text != recorded[0].Module.Prefix()+recorded[0].ID {
+			// No type name itself, so the names its children record are not in its own text.
+			recorded = nil
 		}
 		for _, name := range namesSpelledIn(text) {
-			if typeName, ok := typeNameOf(name); ok && !slices.Contains(codenode.TypeNames(node), typeName) {
+			if typeName, ok := typeNameOf(name); ok && !slices.Contains(recorded, typeName) {
 				fail(node, fmt.Sprintf("a text spells the type name %s", name))
 			}
 		}
@@ -50,5 +53,7 @@ func TestTreeCheck_FailsOnATypeNameSpelledAsText(t *testing.T) {
 	runTypes := codenode.Code("function g(utl", utlParamType(true), "){return v.PureFnId === 'JsonSchemaDoc'}")
 	runTypes.Src()
 	checkFactoryTree("broken", runTypes)
+	// The same name on a neighbour does not record the one written as text.
+	expectTreeCheckPanic(t, codenode.Code(walker.tsAnn(": T_ab"), walker.tsSpan(" & ", name)), "a text spells the type name T_ab")
 	expectTreeCheckPanic(t, codenode.Code("function g(utl", walker.tsAnn(": RTUtils"), "){", v, "}"), "a text spells the type name RTUtils")
 }
