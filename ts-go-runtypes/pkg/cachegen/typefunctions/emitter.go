@@ -298,7 +298,7 @@ func (ctx *EmitContext) AccessPath(extra *codenode.Node) (*codenode.Node, int) {
 			joined.Text(",")
 		}
 		count++
-		joined.Inline(segment)
+		joined.Node(segment)
 	}
 	for i := range ctx.walker.Stack {
 		add(ctx.walker.Stack[i].segment)
@@ -370,13 +370,7 @@ func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
 	if length == 0 {
 		return call
 	}
-	var tracked codenode.Builder
-	tracked.Text("(", pthArg, ".push(")
-	tracked.Inline(path)
-	tracked.Text("),")
-	tracked.Node(call)
-	tracked.Text(",", popPath(pthArg, length, ","), ")")
-	return tracked.Done()
+	return codenode.Code("("+pthArg+".push(", path, "),", call, ","+popPath(pthArg, length, ",")+")")
 }
 
 // popPath unwinds count segments with one pop() each, joined by sep: splice(-N) would allocate the removed items on every call.

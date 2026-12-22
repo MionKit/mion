@@ -160,13 +160,7 @@ func wrapFormatCheckPath(ctx *EmitContext, check RTCode) RTCode {
 		return check
 	}
 	pthArg := ctx.ArgName("pλth")
-	var tracked codeBuilder
-	tracked.text(pthArg, ".push(")
-	tracked.nodes.Inline(path)
-	tracked.text(");")
-	tracked.code(check)
-	tracked.text(missingEnd(check), popPath(pthArg, length, ";"))
-	return tracked.done(CodeS)
+	return statements(pthArg+".push(", path, ");", check.Node, missingEnd(check)+popPath(pthArg, length, ";"))
 }
 
 // baseKindGuard returns an expression that is true when v matches the base kind, gating format-specific error checks so
@@ -402,9 +396,7 @@ func callRTErr(ctx *EmitContext, expected string, extra *codenode.Node) *codenod
 	call.Node(ctx.UsePureFn(purefnids.NewRunTypeErr))
 	call.Text("(", ctx.ArgName("pλth"), ",", ctx.ArgName("εrr"), ",", quoteJS(expected))
 	if path, length := ctx.AccessPath(extra); length > 0 {
-		call.Text(",[")
-		call.Inline(path)
-		call.Text("]")
+		call.Add(",[", path, "]")
 	}
 	call.Text(")")
 	return call.Done()
