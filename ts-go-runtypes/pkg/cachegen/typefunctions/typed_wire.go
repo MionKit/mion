@@ -671,7 +671,9 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v *co
 	case fixed:
 		body.throwTupleWireError(badLength("!== "+count), ctx)
 	case restIndex >= 0:
-		body.add("if (", badLength("< "+strconv.Itoa(len(slots)-1)), ") ", throwInvalidAt("tuple", v))
+		if required := tuple.Required(); required > 0 {
+			body.add("if (", badLength("< "+strconv.Itoa(required)), ") ", throwInvalidAt("tuple", v))
+		}
 	case tuple.AllRequired() || len(slots) == 0:
 		body.add("if (", badLength("!== "+count), ") ", throwInvalidAt("tuple", v))
 	default:

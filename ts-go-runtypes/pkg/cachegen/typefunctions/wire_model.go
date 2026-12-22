@@ -681,13 +681,18 @@ func (model wireTupleModel) LengthFails(v *codenode.Accessor) *codenode.Node {
 	if model.Tail() == 0 {
 		return nil
 	}
+	return codenode.Wrap("", v.Node(), ".length < "+strconv.Itoa(model.Required()))
+}
+
+// Required counts the slots a value must fill: no optional one, no rest.
+func (model wireTupleModel) Required() int {
 	required := 0
 	for _, slot := range model.Slots {
 		if !slot.Member.Optional && !isRestTupleMember(slot.Member) {
 			required++
 		}
 	}
-	return codenode.Wrap("", v.Node(), ".length < "+strconv.Itoa(required))
+	return required
 }
 
 // FixedLengthFails is the JS test that v is not the fixed-length wire form: every slot, a rest as one array.
