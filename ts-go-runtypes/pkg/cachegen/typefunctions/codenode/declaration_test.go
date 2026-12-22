@@ -117,6 +117,9 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		if got := len(node.Children()); got != row.children {
 			t.Errorf("kind %d lists %d children, want %d", kind, got, row.children)
 		}
+		if got, want := SameBuild(node, row.build(Const("name", Text("1")))), kind != KindDeclaration; got != want {
+			t.Errorf("kind %d built twice compares as %v, want %v", kind, got, want)
+		}
 		// Under a parent, so the printer's own switch writes it, not a kept print.
 		if got := Wrap("<", node, ">").Src(); got != "<"+row.text+">" {
 			t.Errorf("kind %d prints %q, want %q", kind, got, row.text)
