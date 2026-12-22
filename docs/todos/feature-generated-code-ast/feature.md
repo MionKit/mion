@@ -112,8 +112,8 @@ tree prints both. Nothing else forces text to be searched or patched.
   - **A use of a context item or a type module is a reference node.** Live context items and imports come from the
     references in the printed tree. Code built and then dropped drops its references with it, which a record kept
     on the walker could not do.
-  - **Facts a parent reads are node fields**: noop, ends with a statement, guard kept apart from the body, plain
-    path, trailing `!`.
+  - **Facts a parent reads are node fields**: noop, ends with a statement, guard kept apart from the body, direct
+    read, trailing `!`.
 
 ### Decisions for the second wave (2026-12-20)
 
@@ -138,7 +138,7 @@ Coordinator decisions:
 - C8. jsonSchema family: converted in 3g (with class serializer reg), not in part 4.
 - C9. The tree check hook taking a name string instead of a walker: done in 3g.
 - C10. A part's PR runs the output comparison tool after its final rebase; main now carries ts-go-runtypes/patches (mion-0001), so main is a valid base again.
-- C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and the full-stop check read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded go), after part 4. 5a2 accessor facts (plainPath, trailing `!`, binding-use checks replacing strings.Contains(…, elVar), spellsIdentifier, depValExpr `]` check, isSimpleIdentifier), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim is C38's.
+- C11. Part 5a splits (coordinator, owner delegated supervision 2026-12-20): 5a1 statement-shape fields on the node (end kind, identity, constant true/false, guard apart from body; join twins and the full-stop check read the field; TrimSpace on children, Finalize noop text checks, child-equals-accessor compares, union guard strip, allGuarded go), after part 4. 5a2 accessor facts (direct read, bare name, trailing `!`, `depValExpr`'s `]`, the binding-use checks on Map keys and values), after 5b, not beside 5b. A plain text leaf records its end fact when built, from the last byte of the text the builder itself was given (never a child's print), checked only in codenode.go. formats/string/domain.go's own joinStatements is not a 5a site. The wrapAsCtxFn trim is C38's.
 - C12. Part 5c splits: 5c1 hoisted declarations become declaration + reference nodes (the scan of the body text for used names goes; after part 4 and 5a1; not beside 5b; 5c1 lands before 5b and adds the declaration/reference node kinds 5b reuses). 5c2 type module names become reference nodes collected at render, stored in both disk caches (FormatVersion up once), addTypeModules reads them, the five *RefsIn scanners go; after 5c1; 5e after 5c2. 5c2 stays in phase B (not moved to phase C).
 - C13. Pasted children: every build-time "print a child and paste it as text" left after part 4 is turned into a listed child by the part that removes the text read behind it (mostly 5a1). 5c1 starts with a check that no paste is left on any path it relies on (a test asserting the tree reaches every child), and lists any remaining ones itself.
 - C14. Order for phase B: 5a1 -> 5c1 -> 5b -> 5a2 -> 5c2 -> 5e. 5d, 5f, 5g are independent (may run beside phase A/B parts when they share no files). The order is now C37's.
@@ -201,7 +201,6 @@ Measured on main at 4b9c4b8, paths under `ts-go-runtypes/pkg/cachegen/typefuncti
   - The liveness scan keeps only the hoisted declarations whose names appear in the body text.
   - About 22 checks on a child's text: `strings.HasSuffix(code, ";")`, `strings.Contains(code, elVar)`, guard
     stripping in `union_flat.go:364`, noop detection in each emitter's `Finalize` (`"return true"` and friends).
-  - `json_prepare_clone.go:947` reads `TsText(v)` to decide on a `!`.
 - One string holds both outputs today: TypeScript-only spans are wrapped in `tsMark` (`tsmark.go:17`), and
   the factory print strips them for the JS `code` string and keeps them for the typed `createRTFn`. The
   first step keeps this: a node's text may hold the marks, and the join pass returns the same string as today.
@@ -293,8 +292,7 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | that pass's extra parameters for hoisted functions (gone in 5b2) | a walk of the hoisted function's nodes for the loop variables its paths read |
 | the scan of the body text for the hoisted lines in use (`walker.go`) | reference nodes |
 | `TypeRefsIn`, `WireTypeRefsIn` (`tsmark.go`), `ClassHandlerRefsIn`, `ClassDataRefsIn` (`class_serializer.go`) | reference nodes; the collected names stored in the disk cache |
-| about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` | node fields |
-| `plainPath` regex (`typed_wire.go`) | accessor node |
+| about 22 checks on a child's text (`HasSuffix(code, ";")`, `Contains(code, elVar)`, guard stripping in `union_flat.go`, noop detection in each `Finalize`), `TsText(v)` in `json_prepare_clone.go` (gone in 5a2) | node fields |
 | `formats.ScanErrorKeys` (`formats/errorkeys.go`) | each format declares its error keys; a test checks they match what it emits |
 | `withTypedHeader`, `identifierRE` (`compiler/entrymodules/entrymodules.go`): collects every word of the finished module to pick the run-types imports (`RTUtils`, `FnTypeEntry`, …) | reference nodes, as for type modules; the module renderer adds the names it writes itself |
 | `compiler/resolver/relimports.go`: five regexes swap placeholder paths (`rtmod:`, `rtrpc:`, `rtapi:`, `rtsrc:`) for real ones | imports kept as data, the path spelled when the file is written |
@@ -380,8 +378,6 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   dependency lookup for the mutate families (`looseLookupTags` `:332`) and for the error collectors under a scriptc
   workaround (`errorCollectorTags` `:337`). Under `fixedTuples` an encoder's input and wires differ from
   `T_` / `W_` / `C_` (`placeholderRefs`, `json_shared.go:68`). Each stays a typed choice made when the node is built.
-- **Decisions read from emitted type text**: `json_prepare_clone.go:947` checks `TsText(v)` for a trailing `!`. With
-  typed nodes that is a node field.
 - **scriptc workarounds** read a `Profile` capability, never the target or the emit mode
   ([typefunctions/AGENTS.md](../../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md)). Node types follow the same
   rule.
@@ -488,6 +484,20 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   there, so less text to build.
 - 5b2: every throw spells its whole path, `utl.invalid('string','$.a.b.name',…)`; why: throws of one object repeat the
   parent's path, a shared start is less code per type.
+- 5a2: validate of a Map writes `const rk0 = true;` then `if (!(rk0)) return false;` for a key or value that takes
+  anything; why: nothing to test, so write nothing, two statements less per entry.
+- 5a2: validate of a Map binds each check to a name and tests it once (`rk0`, `rv0`); why: test the check itself, one
+  local less per key and per value.
+- 5a2: validation errors of a `Map<any, any>` loops only to count, `for (const entry0 of v.entries()) {i0++;}`; why: drop
+  the loop, it reports nothing.
+- 5a2: a branded read with brackets inside brackets is cast in parentheses, `(v['a]b'] as T_id)` and
+  `(v[0][(v[0].length - 1)] as T_id)` (`isDirectRead`); why: TypeScript needs none, so the answer becomes "no cast and no
+  `!` in it" and the walk loses its flag.
+- 5a2: the typed union prepare repeats a cast read, `(v as T_ob).may!`, in every test of a member; why: read it once
+  into a local, which narrows, so no cast and no `!`.
+- 5a2: typed parse checks a formatted value's type on the read, then names it,
+  `if (typeof v.a !== 'string') …;const res0 = v.a;` (`applyTypedWireParsePostConstraints`); why: name it first, one read
+  less per value.
 
 ## Parts
 
@@ -559,8 +569,9 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
    - 5b2. Error paths built from accessor values, the loop variables a hoisted function's paths read, parameter types by
      what the local is; the parse path pass goes. After 5b1b and the C28 fix. `complex`.
      done, [part-5b2](../../done/feature-generated-code-ast/part-5b2-error-paths.md)
-   - 5a2. Accessor facts: plain path, trailing `!`, binding use, `depValExpr`'s `]`, bare name; `plainPath` and
-     `isSimpleIdentifier` go. After 5b2. `medium`. open: `part-5a2-accessor-facts.md`
+   - 5a2. Facts about values: a value answers whether it is a bare name, a direct read, read in brackets or already
+     asserted, and the Map checks ask the nodes what they read; no text check on a value is left. After 5b2. `medium`.
+     done, [part-5a2](../../done/feature-generated-code-ast/part-5a2-accessor-facts.md)
    - 5c2. Type module names are reference nodes collected at render and stored in both disk caches
      (`FormatVersion` up once); the `*RefsIn` scanners go; the signatures become nodes. After 5a2. `complex`. open:
      `part-5c2-type-name-references.md`

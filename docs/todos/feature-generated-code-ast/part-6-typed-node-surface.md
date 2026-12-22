@@ -68,7 +68,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
   parameters come from those values (5b1a, 5b1b) with types from the local kinds (5b2), uses of context items as
   reference nodes (5c1) and of type modules as reference nodes collected from the printed tree and stored
   in the disk cache (5c2), and fields a parent reads (5a1: noop, ends with a statement, guard apart from body; 5a2:
-  plain path, trailing `!`). The exact shape (a kind field, extra struct fields, separate node types)
+  direct read, trailing `!`). The exact shape (a kind field, extra struct fields, separate node types)
   is phase B's call and is not known while this todo is written; stage 1 re-checks it.
 - **The production print** happens once per entry, in `factory.slots` (`printclosure.go`), and the tree is dropped
   right after (the lifetime rule, tested with weak pointers). The circular guard, the inner function, the hoisted
@@ -178,8 +178,7 @@ output unchanged: this is what lets families take those over one at a time.
   untyped walker the constructor returns the plain child, or no node, the same answer `tsAnn` gives (`""`).
 - **Mark grouping.** `tsAnn("(") + v + tsAnn(" as T") + tsAnn(")")` writes three spans; a cast node may write two.
   After the split the text is the same. Solution: allowed, as long as nothing reads marked text in between. Stage 1
-  re-checks that `JsText` / `TsText` / `tsMark` have no reader left but `factory.slots` (phase B removes
-  `json_prepare_clone`'s `TsText(v)`); a reader still there keeps today's
+  re-checks that `JsText` / `TsText` / `tsMark` have no reader left but `factory.slots`; a reader still there keeps today's
   grouping for the spans it reads, and the recipe says so.
 - **Type imports must stay complete.** After 5c2, the type modules a typed function imports come from what the tree
   records, stored in the disk cache. A type held in a typed node's field is not a child node, so a plain walk of

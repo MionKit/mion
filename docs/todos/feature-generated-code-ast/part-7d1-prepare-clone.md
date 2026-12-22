@@ -77,9 +77,8 @@ annotation under the loose index-signature gate. No closure parameter insertions
 
 ### The discriminant `!` read
 
-Today the union arm decides whether to add a TypeScript-only `!` to the discriminant read by checking whether the
-typed text of the accessor already ends in `!` (`TsText(v)` suffix check; the umbrella's phase C findings name it).
-5a2 replaced that read with the accessor value's trailing `!` fact. Here, the added `!` becomes the non-null
+The union arm adds a TypeScript-only `!` to the discriminant read with `ctx.nonNull(v)`, which returns a value already
+asserted as it is (`Accessor.NonNull`, 5a2). Here, the added `!` becomes the non-null
 construct around the read, decided by that same fact (part 6: "If 5a2's trailing `!` fact prints a marked `!`, it
 becomes the non-null construct"). Re-check in stage 1 that no text read is left there.
 
