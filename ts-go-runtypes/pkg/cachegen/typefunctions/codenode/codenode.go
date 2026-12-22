@@ -470,6 +470,11 @@ func (node *Node) FunctionBody() (body *Node, returns bool) {
 	return function.Body, function.Returns
 }
 
+// CastsValue reports a cast Accessor.As built, which its value keeps and no parent lists; for the tree check only.
+func (node *Node) CastsValue() bool {
+	return node.kind == KindCast && node.rare.typed.child.kind == KindAccessor
+}
+
 // Reprint re-runs node's own print, its children replaying their kept prints as first prints; for the tree check only.
 func Reprint(node *Node) string {
 	switch node.kind {

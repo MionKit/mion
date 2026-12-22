@@ -225,7 +225,7 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 // indexKey casts a number-keyed record's for-in string key to a numeric key type in TS only.
 func indexKey(sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
 	if ctx.walker != nil && indexSignatureTier(sig, ctx) == 1 {
-		return key.View("", ctx.walker.tsAnn(" as `${number}`"))
+		return key.As(ctx.walker.ts().only(typeNumberKey), 0)
 	}
 	return key
 }

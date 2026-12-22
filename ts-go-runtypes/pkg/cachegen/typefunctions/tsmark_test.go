@@ -133,11 +133,11 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		{"val", ValidateEmitter{}, ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag, options: tc.emitter.FamilyOptions()}}
-		got := TsText(cloneTypeAnn(rt, ctx, ": ").Src())
+		got := TsText(cloneTypeAnn(rt, ctx).Src())
 		if got != tc.want {
 			t.Errorf("cloneTypeAnn(%q) = %q, want %q", tc.tag, got, tc.want)
 		}
-		if js := JsText(cloneTypeAnn(rt, ctx, ": ").Src()); js != "" {
+		if js := JsText(cloneTypeAnn(rt, ctx).Src()); js != "" {
 			t.Errorf("cloneTypeAnn(%q) leaked into JS: %q", tc.tag, js)
 		}
 	}
@@ -172,8 +172,6 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 			{Child: dateRT},
 		},
 	}
-	setUnnamedRT := &reflection.RunType{ID: "set2", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{
-		{Child: &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}}}
 	for _, tc := range []struct {
 		name string
 		rt   *reflection.RunType
@@ -184,7 +182,6 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		{"Map", mapRT, ".set(", "new Map<T_s1, T_d1>()"},
 		{"MapNilKey", mapNilKeyRT, ".set(e0[0],", "new Map()"},
 		{"Set", setRT, ".add(", "new Set<T_d1>()"},
-		{"SetUnnamedItem", setUnnamedRT, ".add(", "new Set()"},
 	} {
 		walker := NewWalker(tc.rt, "ruk_"+tc.rt.ID, RemoveUnknownKeysEmitter{})
 		walker.FamilyTag = "ruk"

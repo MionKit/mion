@@ -14,6 +14,7 @@ var (
 	typeBoolean   = codenode.WordType("boolean")
 	typeRTUtils   = codenode.NameType(codenode.RTUtils)
 	typePureFnId  = codenode.NameType(codenode.PureFnId)
+	typeNumberKey = codenode.WordType("`${number}`")
 )
 
 // tsOnly says the output is typed. In untyped output each method gives back what it was handed, or no type.
@@ -27,6 +28,14 @@ func (ts tsOnly) only(of *codenode.TSType) *codenode.TSType {
 		return nil
 	}
 	return of
+}
+
+// name is nil for a type with no id too.
+func (ts tsOnly) name(name codenode.TypeName) *codenode.TSType {
+	if !ts {
+		return nil
+	}
+	return codenode.NameType(name)
 }
 
 func (ts tsOnly) nonNull(child *codenode.Node) *codenode.Node {

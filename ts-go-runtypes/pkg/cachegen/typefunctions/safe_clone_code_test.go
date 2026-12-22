@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -132,7 +133,13 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 			if TsText(clone.Node.Src()) != want || clone.Type != tc.codeType {
 				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, TsText(clone.Node.Src()), tc.codeType, want)
 			}
-			expectListsEvery(t, clone.Node, propCodes(props, everyProp)...)
+			// The required ones are under the object literal, which a cast may hold.
+			nodes, _ := walkTree(clone.Node)
+			for _, prop := range props {
+				if !slices.Contains(nodes, prop.code.Node) {
+					t.Errorf("%s (typed %v): the tree does not reach %q", tc.name, typed, prop.code.Node.Src())
+				}
+			}
 		}
 	}
 }

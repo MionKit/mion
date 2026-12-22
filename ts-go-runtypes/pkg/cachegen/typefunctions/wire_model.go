@@ -334,7 +334,7 @@ func untypedKindsGuard(ctx *EmitContext, kinds jsonKinds, v *codenode.Accessor) 
 	if ctx.walker == nil || ctx.TypedInput() || kinds&jsonArray == 0 {
 		return jsonKindsGuard(kinds, v)
 	}
-	return jsonKindsGuard(kinds, v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as unknown)")))
+	return jsonKindsGuard(kinds, v.As(ctx.walker.ts().only(typeUnknown), codenode.InParens))
 }
 
 // jsonKindsGuard is the JS test that v's JSON value is one of kinds.
