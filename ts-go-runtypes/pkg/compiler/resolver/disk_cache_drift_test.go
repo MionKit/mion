@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -163,28 +162,28 @@ func TestDiskCacheDrift_CollisionPlaceholder_Value(t *testing.T) {
 	})
 }
 
-// Every type name a cached entry spells must be a NodeRef, or a hit could replay a name whose type moved.
-func TestDiskCacheDrift_EveryNamedTypeIsANodeRef(t *testing.T) {
+// Every type name a cached entry's text spells is in its record, and a NodeRef, or a hit could replay a name whose type moved.
+func TestDiskCacheDrift_EveryNamedTypeIsRecordedAndANodeRef(t *testing.T) {
 	cacheDir := t.TempDir()
 	driftScan(t, typedEmitSource, cacheDir, constants.EmitTS, 0)
 	driftScan(t, driftImports+driftUses, cacheDir, constants.EmitTS, 0)
 	checked := 0
 	walkCacheEntries(t, cacheDir, func(path string, entry diskcache.RTEntry) {
-		hashes := map[string]bool{}
+		var nodeHashes, recorded []string
 		for _, ref := range entry.NodeRefs {
-			hashes[ref.Hash] = true
+			nodeHashes = append(nodeHashes, ref.Hash)
 		}
-		text := typefunctions.TsText(strings.Join(entry.Args, ","))
-		named := append(append(append(append(typefunctions.TypeRefsIn("", nil, text),
-			typefunctions.WireTypeRefsIn(text)...),
-			typefunctions.CompactTypeRefsIn(text)...),
-			typefunctions.ClassHandlerRefsIn(text)...),
-			typefunctions.ClassDataRefsIn(text)...)
-		for _, id := range named {
-			checked++
-			if !hashes[id] {
-				t.Errorf("%s names type %s, which is not among its NodeRefs %v", path, id, entry.NodeRefs)
+		for _, ref := range entry.TypeNames {
+			recorded = append(recorded, ref.Prefix+ref.Hash)
+			if !slices.Contains(nodeHashes, ref.Hash) {
+				t.Errorf("%s names type %s, which is not among its NodeRefs %v", path, ref.Hash, entry.NodeRefs)
 			}
+		}
+		slices.Sort(recorded)
+		spelled := slices.Sorted(maps.Keys(parseModuleNames("export const factory = " + entry.Args[len(entry.Args)-1]).used))
+		checked += len(spelled)
+		if !slices.Equal(recorded, spelled) {
+			t.Errorf("%s records the names %v, its text spells %v", path, recorded, spelled)
 		}
 	})
 	if checked == 0 {

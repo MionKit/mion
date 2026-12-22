@@ -1114,11 +1114,3 @@ func (w *Walker) ctxFnParams(accessor *codenode.Accessor) []*codenode.Accessor {
 	}
 	return accessor.AppendLocals(params)
 }
-
-func isIdentStart(ch byte) bool {
-	return ch == '_' || ch == '$' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
-}
-
-func isIdentPart(ch byte) bool {
-	return isIdentStart(ch) || (ch >= '0' && ch <= '9')
-}

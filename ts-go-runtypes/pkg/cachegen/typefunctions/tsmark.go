@@ -93,68 +93,6 @@ func WireTypeRef(typeID string) string {
 	return constants.WireTypeRefPrefix + typeID
 }
 
-// TypeRefsIn lists the type ids a typed entry's text names: its own, its deps', and any inlined T_<id> locals.
-func TypeRefsIn(key string, deps []string, text string) []string {
-	ids := prefixedRefsIn(text, constants.TypeRefPrefix)
-	for _, candidate := range append([]string{key}, deps...) {
-		typeID := KeyTypeID(candidate)
-		if typeID != "" && !slices.Contains(ids, typeID) && spellsIdentifier(text, TypeRef(typeID)) {
-			ids = append(ids, typeID)
-		}
-	}
-	return ids
-}
-
-// WireTypeRefsIn lists the type ids whose JSON wire type `W_<id>` text names as a standalone identifier.
-func WireTypeRefsIn(text string) []string {
-	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
-}
-
-// CompactTypeRefsIn lists the type ids whose compact JSON wire type `C_<id>` text names as a standalone identifier.
-func CompactTypeRefsIn(text string) []string {
-	return prefixedRefsIn(text, constants.CompactTypeRefPrefix)
-}
-
-func prefixedRefsIn(text, prefix string) []string {
-	var ids []string
-	for offset := 0; ; {
-		index := strings.Index(text[offset:], prefix)
-		if index < 0 {
-			return ids
-		}
-		start := offset + index
-		if start > 0 && isIdentPart(text[start-1]) {
-			offset = start + len(prefix)
-			continue
-		}
-		end := start + len(prefix)
-		for end < len(text) && isIdentPart(text[end]) {
-			end++
-		}
-		id := text[start+len(prefix) : end]
-		if id != "" && !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-		offset = end
-	}
-}
-
-// spellsIdentifier reports name standing alone in text, not as part of a longer identifier on either side.
-func spellsIdentifier(text, name string) bool {
-	for offset := 0; ; {
-		index := strings.Index(text[offset:], name)
-		if index < 0 {
-			return false
-		}
-		start := offset + index
-		end := start + len(name)
-		if (start == 0 || !isIdentPart(text[start-1])) && (end == len(text) || !isIdentPart(text[end])) {
-			return true
-		}
-		offset = end
-	}
-}
-
 // typeSlot is the name a signature row leaves for the root to fill (typeRefs).
 type typeSlot uint8
 
