@@ -40,8 +40,8 @@ locals, tuple slices `(v.slice(1) as T_x[number][])`, index signature records `{
 
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list (part 6's todo, Design and "The
 per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `asTypeOfCode`,
-`typedTargetAnn`, `indexKey`, `classRebuild`, with string wrappers this family still calls until this
-part. 5a2 gave accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
+`typedTargetAnn`, `indexKey`, `classRebuild`, changed in place, so this family already calls them. `castSlice` still
+takes its type as text and writes marks, for this family's three calls. 5a2 gave accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
 
@@ -86,8 +86,8 @@ closure parameter nothing reads: `for (const e0 of v)`, `function(e0: T_x)`.
   reader of marked text (stage 1 re-checks).
 - **Shared helpers with later callers** (compact encode, typed restore walk): the recipe's wrappers (C2 / C16).
 - **The loose accumulator.** Under the loose gate the accumulator has no annotation today and the parser adds
-  `: any`. Solution: the converted object prepare passes 7a's typed `cloneTypeAnn` its loose answer (`any`), so the
-  node writes it. Re-check that every loose path that leaves `_r` bare is covered.
+  `: any`. Solution: the converted object prepare builds its copy with 7a's `buildTypedObjectCloneCode` and
+  `copyType`, which answers `any` there, so the node writes it. Re-check that every loose path that leaves `_r` bare is covered.
 - **Typed choices stay where they are**: the keyed-write-order dynamic accumulator (7a's typed `buildSafeObjectCloneCode`),
   the cast-typeof-operand capability (`CastsTypeofOperand`), the fixed-tuples null slots. They pick typed values.
 
