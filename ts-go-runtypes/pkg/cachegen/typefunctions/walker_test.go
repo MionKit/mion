@@ -163,6 +163,19 @@ func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 	}
 }
 
+// An untyped function prints no parameter type, so building one resolves no type for it.
+func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
+	for _, typed := range []bool{true, false} {
+		w := newTestWalker()
+		w.RefTable = map[string]*reflection.RunType{w.RootType.ID: w.RootType}
+		w.Typed = typed
+		w.createFnInContext(textStatements("inner(v)"), rawAccessors("v"), rawAccessors("v"))
+		if resolved := len(w.readNodes) > 0; resolved != typed {
+			t.Errorf("typed %v: types worked out = %v, want %v", typed, resolved, typed)
+		}
+	}
+}
+
 func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	w := newTestWalker()
 	counter := codenode.Counter(w.nextLocalVar("i"))
@@ -183,13 +196,13 @@ func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 	w := newTestWalker()
 	// No `i` allocations this walk: a property merely NAMED i0 (dot or
 	// bracket-quoted) must not become a parameter.
-	w.currentAccessor = atText("v.i0")
+	w.currentAccessor = atAccessor(codenode.Argument("v").Member("i0", true))
 	out := w.wrapAsCtxFn(textBlock("return !!v.i0;"))
 	if out.Src() != "ctxFn0(v)" {
 		t.Fatalf("dot-property i0 must not be a param: %q", out.Src())
 	}
 	w2 := newTestWalker()
-	w2.currentAccessor = atText("v['i0']")
+	w2.currentAccessor = atAccessor(codenode.Argument("v").Member("i0", false))
 	out2 := w2.wrapAsCtxFn(textBlock("return !!v['i0'];"))
 	if out2.Src() != "ctxFn0(v)" {
 		t.Fatalf("unallocated bracket-key i0 must not be a param: %q", out2.Src())
@@ -199,7 +212,7 @@ func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 func TestWrapAsCtxFn_IgnoresQuotedKeyThatSpellsAllocatedCounter(t *testing.T) {
 	w := newTestWalker()
 	w.nextLocalVar("i") // i0 is allocated, but only the quoted key spells it
-	w.currentAccessor = atText("v['q-i0']")
+	w.currentAccessor = atAccessor(codenode.Argument("v").Member("q-i0", false))
 	if out := w.wrapAsCtxFn(textBlock("return !!v['q-i0'];")); out.Src() != "ctxFn0(v)" {
 		t.Fatalf("a quoted key must not be a param: %q", out.Src())
 	}
