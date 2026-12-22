@@ -91,7 +91,7 @@ var lifetimeRows = []lifetimeRow{
 	},
 	{
 		familyKeys:  []string{"formatTransform"},
-		variants:    []lifetimeVariant{{name: "plain"}, {name: "scriptc", scriptc: true, wants: []string{"as T_lower"}}},
+		variants:    []lifetimeVariant{{name: "plain"}, {name: "ts", ts: true}, {name: "scriptc", scriptc: true, wants: []string{"as T_lower"}}},
 		dump:        formatTransformDump,
 		rootIDs:     []string{"root"},
 		walkerDepth: 8,
