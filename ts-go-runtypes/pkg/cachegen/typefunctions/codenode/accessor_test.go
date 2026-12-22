@@ -86,7 +86,7 @@ func TestAccessor_IsOneAllocationAndItsText(t *testing.T) {
 	}
 }
 
-// TestAccessor_AnswersFromItsSteps has a row per step, and per way a step hides its base's.
+// TestAccessor_AnswersFromItsSteps also has a row per way a step hides its base's answer.
 func TestAccessor_AnswersFromItsSteps(t *testing.T) {
 	v, counter, key := Argument("v"), Counter("i0", 0), Key("k0", nil)
 	field, item := v.Member("a", true), v.Index(counter)

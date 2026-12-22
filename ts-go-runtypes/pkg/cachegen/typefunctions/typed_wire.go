@@ -497,7 +497,6 @@ func emitTypedWireParseExpr(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	return applyTypedWireParsePostConstraints(rt, ctx, v, read)
 }
 
-// applyTypedWireParsePostConstraints checks what read built from v.
 func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, read wireRead) (wireRead, bool) {
 	needsPost := rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0
 	if !needsPost {

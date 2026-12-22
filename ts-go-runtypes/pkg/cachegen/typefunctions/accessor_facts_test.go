@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// factContext is a typed-input walk under way: v is an argument, i0 and k0 are its first counter and key.
+// factContext is a typed-input walk whose first counter prints i0 and first key k0.
 func factContext(refTable map[string]*reflection.RunType) (ctx *EmitContext, v, counter, key *codenode.Accessor) {
 	walker := newTypedWireTestWalker(&reflection.RunType{ID: "root", Kind: reflection.KindAny}, "prs", ParseEmitter{strategy: parseStrategyClone}, refTable)
 	v = codenode.Argument("v")
@@ -42,7 +42,6 @@ func TestMapChecks_BindOnlyWhatTheCheckReads(t *testing.T) {
 	}
 }
 
-// TestBrandValue_CastsAReadBareAndTheRestInParens has a row per kind of value, each with its exact typed text.
 func TestBrandValue_CastsAReadBareAndTheRestInParens(t *testing.T) {
 	brand := &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}}
 	ctx, v, counter, key := factContext(refTableOf(brand))
@@ -73,7 +72,7 @@ func TestBrandValue_CastsAReadBareAndTheRestInParens(t *testing.T) {
 	}
 }
 
-// TestBindUnionWire_BindsAllButAName: TypeScript narrows a name as it is, everything else gets a local.
+// TestBindUnionWire_BindsAllButAName: TypeScript narrows a name as it is.
 func TestBindUnionWire_BindsAllButAName(t *testing.T) {
 	ctx, v, _, key := factContext(nil)
 	field := v.Member("a", true)

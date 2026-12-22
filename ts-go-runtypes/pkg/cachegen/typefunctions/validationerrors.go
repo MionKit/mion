@@ -688,7 +688,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		if keyRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		// A check that never reads the key (a `never` key reports without looking) leaves no dead binding.
+		// A `never` key's check does not read it, so a `const` would be dead.
 		if codenode.ReadsLocal(keyRT.Node, key) {
 			inner.add("const ", key, " = ", entry.At(0), ";")
 		}
