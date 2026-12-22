@@ -60,11 +60,11 @@ const contentMediaTypeJSON = "application/json"
 // `atob` throws on malformed base64 and the try/catch turns that into `false`, so the decode doubles as the
 // encoding check.
 func jsonParseCheck(params map[string]any, vλl string) string {
-	decoded := vλl
+	decoded := "s"
 	if encoding, _ := params["contentEncoding"].(string); encoding == "base64" {
-		decoded = "atob(" + vλl + ")"
+		decoded = "atob(s)"
 	}
-	return "((s) => {try {JSON.parse(" + strings.Replace(decoded, vλl, "s", 1) + ");return true;} catch {return false;}})(" + vλl + ")"
+	return "((s) => {try {JSON.parse(" + decoded + ");return true;} catch {return false;}})(" + vλl + ")"
 }
 
 // wantsJSONContent reports whether the params ask for the JSON parse check.
