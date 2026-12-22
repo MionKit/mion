@@ -27,6 +27,29 @@ fields, same cache record), the cache fix (same record). 5d and 5f share no file
 Planned on main at eff0b4c, against the state the earlier parts leave (their todos in this folder). Every fact below
 was measured on that main and must be re-checked in stage 1.
 
+## Todo check (main at 9a641e4)
+
+Every fact below was checked again after 5a2 merged. Scope, size and decisions stay; these change the edit list.
+
+- **Names also sit in values.** Three of the 14 `Accessor.View` calls carry a type name: `castTS` (`(v as T_x)`),
+  the read of a typed record's index and of a merged union member (` as W_x`). A value is one flat text leaf, so the
+  value holds its cast's node, and the walk follows the steps a value spells, as `AppendLocals` does.
+- **Writers, counted with gopls:** the five name helpers have 56 production uses: 47 write into a function, 7 write a
+  type module or the class handler module (they stay text), one belongs to a scanner, one compares a result type.
+- **A signature row needs no list of pieces.** Each of its types is fixed text plus at most one name at its end
+  (`v is ` + the root's type), so a row type is a text and a slot.
+- **More questions asked of type text than listed**, all answered by the row now: does a loose decoder return its
+  class (a compare of result texts), is the first argument `any` (hoisted functions), is an argument optional (a `?`
+  prefix), what does a composite's lookup return (a cut at the last ` => `, which 7h had).
+- **`isIdentPart` and `isIdentStart`** serve only the scanners, so they go too.
+- **The cache record holds prefix + hash per name.** `NodeRefs` already stores the structural id and hash of every
+  node a body names and checks them on a hit, so a second structural id would repeat it. A name whose hash is not
+  one of the entry's `NodeRefs` is not written, and is a miss when read. So is a class name: a program with registered
+  classes never uses these caches.
+- **The proof runs outside the repo**, as a Go build overlay (as in 5a2), over the Go suite and the comparison corpus.
+  What stays in the repo is a check in the test hook every factory goes through: no text of a node or a value may
+  spell a type module name.
+
 ## Problem
 
 In typed output (emit mode `ts`) each type function names type modules: `T_<id>` (value type), `W_<id>` (JSON wire),
