@@ -214,7 +214,6 @@ func coveredBySymbolSig(member, symbolSig *reflection.RunType, ctx *EmitContext)
 	return memberType != nil && sigType != nil && memberType.ID == sigType.ID
 }
 
-// emitObject rebuilds an object literal or a class instance from its declared members.
 func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, asClass bool) RTCode {
 	if asClass && hasFlag(rt.Flags, reflection.FlagPrivateFields) {
 		refuseWith(rt, ctx)
@@ -337,17 +336,17 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		return emitter.buildIndexObject(typeRT, v, newObject, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
 	}
 	if len(props) == 0 {
-		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
+		// The exact shape is `{}` whatever v holds.
 		return RTCode{Node: textNode("return {}"), Type: CodeRB}
 	}
 	cloneRT := rt
 	if hasOmittedProp {
-		// T_<id> omits methods and non-data properties, so annotating _r with T_<id> triggers TS2353/TS7053.
+		// T_<id> omits methods and non-data properties: `_r: T_<id>` triggers TS2353/TS7053.
 		cloneRT = nil
 	}
 	clone := buildSafeObjectCloneCode(cloneRT, props, ctx)
 	if clone.Type == CodeRB {
-		// The mixed-optionality accumulator self-returns, so splice it directly as the body.
+		// The mixed-optionality accumulator already returns.
 		return clone
 	}
 	return wrapped("return ", clone, "", CodeRB)

@@ -483,7 +483,7 @@ func (ctx *EmitContext) TypedInput() bool {
 	return ctx.walker != nil && ctx.walker.TypedInput()
 }
 
-// depValExpr asserts indexed elements non-null under typedInput for noUncheckedIndexedAccess.
+// depValExpr satisfies noUncheckedIndexedAccess.
 func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 	if ctx.TypedInput() && v.InBrackets() {
 		return ctx.nonNull(v)
@@ -491,7 +491,7 @@ func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 	return v
 }
 
-// nonNull asserts v in typed output, once.
+// nonNull asserts a read TypeScript may type as undefined, in typed output, once.
 func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
 	return v.NonNull(ctx.walker.tsAnn("!"))
 }

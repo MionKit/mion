@@ -162,7 +162,6 @@ func emitPropertyFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	return childRT
 }
 
-// emitArrayFormat loops `v[i]` and applies the element transform; empty child code collapses the loop away.
 func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
@@ -185,7 +184,6 @@ func emitTupleFormat(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	return joinStatementCodes(members...)
 }
 
-// emitTupleMemberFormat sets the positional accessor `v[i]`, or a rest loop, and applies the transform.
 func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}

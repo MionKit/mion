@@ -194,7 +194,7 @@ func (accessor *Accessor) IsName() bool {
 }
 
 // IsDirectRead reports a name and plain reads from it, which takes ` as T` with no parentheses.
-// Brackets inside brackets say no, though TypeScript needs no parentheses there: it keeps the output unchanged.
+// Brackets inside brackets need none either: saying no only keeps the generated text stable.
 func (accessor *Accessor) IsDirectRead() bool { return accessor.isDirectRead(false) }
 
 func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
@@ -219,7 +219,7 @@ func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
 	panic("unreachable")
 }
 
-// AppendLocals adds the locals the accessor spells to into, left to right, skipping those already there.
+// AppendLocals adds the locals the accessor spells, left to right.
 // A local is its own only read, never what it was taken from.
 func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	switch accessor.step {

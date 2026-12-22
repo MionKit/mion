@@ -889,7 +889,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			exclusion, _ := layout.atomicExclusion(v)
 			discV, typeofV := v, v
 			if !v.IsName() {
-				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
+				// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a `!`.
 				if ctx.Profile().CastsTypeofOperand() {
 					typeofV = v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as object | null)"))
 				}
@@ -949,7 +949,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 		accessor := vObj.Member(mp.Name, mp.IsSafeName)
 		valueAccessor := accessor
 		if member != nil && optional {
-			// A cast member read never narrows, so the guarded optional value needs a TS-only `!`.
+			// A cast member read never narrows, even behind its presence guard.
 			valueAccessor = ctx.nonNull(accessor)
 		}
 		propCode, ok := emitMergedPropPrepareSafe(mp, valueAccessor, discAccessor, ctx)
