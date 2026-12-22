@@ -4,12 +4,10 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// InlineContext is the input to an Emitter.IsRTInlined call. The fields stay explicit so a per-fn predicate
-// never reaches back into the Walker; when adding one, prefer a field here over poking at walker internals.
+// InlineContext carries all an IsRTInlined predicate may read: add a field here rather than reaching into the Walker.
 type InlineContext struct {
 	RT *reflection.RunType
-	// InlineAllInternal is RenderOpts.InlineMode == allInternal: EVERY non-circular node inlines into its
-	// parent, names ignored. Default mode applies the per-kind name rules of DefaultIsRTInlined instead.
+	// InlineAllInternal inlines EVERY non-circular node, names ignored; else the name rules of DefaultIsRTInlined apply.
 	InlineAllInternal bool
 }
 

@@ -156,7 +156,6 @@ func (walk *acceptsNullWalk) acceptsNullVisitor(rt *reflection.RunType) bool {
 }
 
 // emitElementLoop is the in-place walk prepare / restore / compact-restore share for arrays and rest tuple items.
-// A CodeNS child propagates so the walker latches the unsupported leaf.
 func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, start string, end *codenode.Node) RTCode {
 	return emitElementLoopSkipping(child, ctx, v, start, end, false)
 }
@@ -177,7 +176,6 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v *cod
 	if skipNull {
 		childRT = statements("if (", item, " !== null) {", childRT.Node, "}")
 	}
-	// Array.isArray first: the bound reads the value's `.length`, so `{"length": 1e9}` would loop a billion times.
-	// A non-array is left untouched for the check that follows to refuse.
+	// Array.isArray first: the bound reads `.length`, so `{"length": 1e9}` would loop a billion times.
 	return guardedCode(isArray(v), countLoop(index, start, end, childRT), CodeS)
 }

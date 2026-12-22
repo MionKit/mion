@@ -11,9 +11,7 @@ func transformParams(block map[string]any) map[string]any {
 	return map[string]any{"maxLength": float64(8), TransformParamsKey: block}
 }
 
-// TestEmitStringTransform_OrderAndIdentity — the chain follows the documented
-// order (trim, replace, replaceAll, lowercase, uppercase, capitalize) and an
-// empty or absent block is identity.
+// The chain follows stringTransformKeys order; an empty or absent block is identity.
 func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
 	if got := EmitStringTransform(map[string]any{"maxLength": float64(8)}, codenode.Argument("v")); got != nil {
 		t.Errorf("no transform block must be identity; got %q", got.Src())
@@ -24,7 +22,7 @@ func TestEmitStringTransform_OrderAndIdentity(t *testing.T) {
 	if got := EmitStringTransform(transformParams(map[string]any{"trim": false, "lowercase": false}), codenode.Argument("v")); got != nil {
 		t.Errorf("false flags must be identity; got %q", got.Src())
 	}
-	// The OLD flat spelling is not read any more.
+	// Flags outside `transform` are not read.
 	if got := EmitStringTransform(map[string]any{"trim": true, "lowercase": true}, codenode.Argument("v")); got != nil {
 		t.Errorf("flat flags must be ignored; got %q", got.Src())
 	}

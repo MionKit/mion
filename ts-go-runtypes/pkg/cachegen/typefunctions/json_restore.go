@@ -35,8 +35,7 @@ func (RestoreFromJsonEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor arms mirror each kind's emitRestoreFromJson; converting arms leave non-wire forms to validate.
-// A bare expression (`BigInt(v)`) becomes `v = BigInt(v)`, so v is mutated before the trailing `return v`.
+// EmitVisitor's converting arms leave non-wire forms to validate, and rebind v (`v = BigInt(v)`) before `return v`.
 // The restore clone family calls it too.
 func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
@@ -49,15 +48,14 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		reflection.KindNull,
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindObject, reflection.KindEnum:
-		// AtomicRunType default — noop.
 		return RTCode{Type: CodeS}
 
 	case reflection.KindNever:
-		// (ref: nodes/atomic/never.ts) — a never type cannot be decoded from JSON.
+		// A never type cannot be decoded from JSON.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindUndefined, reflection.KindVoid:
-		// JSON has no undefined, so the parsed input may be null or missing; force-rebind (ref: nodes/atomic/undefined.ts).
+		// JSON has no undefined, so the parsed input may be null or missing.
 		return undefinedAssign(v, ctx)
 
 	case reflection.KindBigInt:
@@ -68,8 +66,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindRegexp:
-		// Unsupported — a RegExp is a pattern the receiver would run, not data;
-		// it is dropped from the wire like a function (DataOnly strips it).
+		// Unsupported: a RegExp is a pattern the receiver would run, not data; DataOnly strips it like a function.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindClass:
@@ -87,13 +84,13 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreFromJson(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
-			// (ref: nodes/native/nonSerializable.ts) — RT compilation is disabled for non-serializable types.
+			// RT compilation is disabled for non-serializable types.
 			return RTCode{Type: CodeNS}
 		}
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindPromise:
-		// (ref: nodes/native/promise.ts) — a Promise is non-serializable, same as on the prepare side.
+		// A Promise is non-serializable, same as on the prepare side.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindObjectLiteral:
@@ -113,7 +110,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindFunction, reflection.KindMethod,
 		reflection.KindMethodSignature, reflection.KindCallSignature:
-		// (ref: nodes/function/function.ts) — a function has no restore; params and return are compiled separately.
+		// A function has no restore; params and return are compiled separately.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindUnion:
@@ -156,7 +153,6 @@ func literalRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *cod
 		// Nothing is encoded, so there is no wire form to restore.
 		return RTCode{Type: CodeNS}
 	}
-	// Primitive literal — noop.
 	return RTCode{Type: CodeS}
 }
 
@@ -252,8 +248,7 @@ func (builder *codeBuilder) throwTupleWireError(refused *codenode.Node, ctx *Emi
 		ctx.hoistOnce("tupWireErr", "'[mion] Can not json decode tuple: not its fixed-length wire form'"), ");")
 }
 
-// unfoldTupleRest puts the last slot's rest items back in its place. A loop, not `push(...items)`: spreading a long
-// rest would pass the engine's argument limit.
+// unfoldTupleRest loops rather than `push(...items)`: spreading a long rest would pass the engine's argument limit.
 func unfoldTupleRest(v *codenode.Accessor, ctx *EmitContext) RTCode {
 	rest := ctx.element("t", v)
 	index := ctx.counter("i")
@@ -261,9 +256,8 @@ func unfoldTupleRest(v *codenode.Accessor, ctx *EmitContext) RTCode {
 		v, ".push(", rest.Index(index), ")")
 }
 
-// tupleMemberRestoreFromJsonCode turns an optional slot's `null` back into `undefined`; a rest member restores its
-// items. In the fixedTuples wire the optional slot holds the absent marker and the rest items their slot's array,
-// which emitTupleRestoreFromJson then unfolds.
+// tupleMemberRestoreFromJsonCode turns an optional slot's `null` back into `undefined`.
+// In the fixedTuples wire that slot holds the absent marker, and emitTupleRestoreFromJson unfolds the rest slot's array.
 func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeS}
@@ -271,8 +265,7 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 	if resolved := ctx.ResolveRef(rt.Child); resolved == nil {
 		return RTCode{Type: CodeS}
 	}
-	// A function-typed slot falls through to CompileChild so its CodeNS reaches the renderer as an alwaysThrow; restoring
-	// it to `undefined` would hide the unsupported shape.
+	// A function-typed slot stays CodeNS (alwaysThrow): restoring it to `undefined` would hide the unsupported shape.
 	tuple := parentTuple(ctx)
 	accessor := tuple.Read(rt, v)
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
@@ -303,8 +296,7 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 	return childRT
 }
 
-// emitNativeIterableRestoreFromJson walks the array wire form, applies each child's restore, then rebuilds the Map / Set.
-// The loop counter is an INDEX, not an entry: the array form is accessed by length (Set: v[e0], Map: v[e0][0] and [1]).
+// emitNativeIterableRestoreFromJson loops by INDEX, not entry: the wire is an array (Set: v[e0], Map: v[e0][0] and [1]).
 func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
@@ -348,8 +340,7 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	return guardedCode(isArray(v), body, CodeS)
 }
 
-// EmitDependencyCall has the parent frame capture the call's return, so a `v = new Date(v)` rebind inside the inner
-// function reaches the caller. Full rationale on PrepareForJsonEmitter.EmitDependencyCall.
+// EmitDependencyCall captures the return, as explained on PrepareForJsonEmitter.EmitDependencyCall.
 func (RestoreFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepAssign(childID)
 }
@@ -359,8 +350,7 @@ func (RestoreFromJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, boo
 	return returnsInputNoop(root)
 }
 
-// restoreFromString is `v = typeof v === 'string' ? open…v) : v`. `new URL` and Temporal's `from` throw on a bad string;
-// a decoder may throw on bad input.
+// restoreFromString: `new URL` and Temporal's `from` throw on a bad string, as a decoder may on bad input.
 func restoreFromString(v *codenode.Accessor, open string) RTCode {
 	return expr(v, " = typeof ", v, " === 'string' ? "+open, v, ") : ", v)
 }

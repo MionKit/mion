@@ -135,13 +135,8 @@ func (builder *codeBuilder) whenSerializes(slot *codenode.Node) {
 	builder.text(".serialize) ")
 }
 
-// wrapPrepareWithClassSerializer wraps the structural prepareForJson body (mutate-in-place `pj`) in a
-// runtime registry branch:
-//
-//	if (cs_<id> && cs_<id>.serialize) { v = cs_<id>.serialize(v) } else { <structural> }
-//
-// Anonymous classes return the structural body unchanged. CodeNS propagates: the registry cannot rescue a
-// structurally un-encodable shape, since the fallback IS the structural behaviour.
+// wrapPrepareWithClassSerializer lets the class's registered `serialize` replace the structural prepareForJson body.
+// CodeNS propagates: the fallback is the structural body, so the registry cannot rescue an un-encodable shape.
 func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
@@ -204,8 +199,7 @@ func classSafeCloneCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	return wrap.done(CodeRB)
 }
 
-// classRestoreCode gates the structural restoreFromJsonMutate body (`rj`, rebinds `v`) on the registry.
-// A custom `serialize` owns the wire, maybe not the declared props, so its decode skips the structural recurse.
+// classRestoreCode: a custom `serialize` owns the wire, maybe not the declared props, so its decode skips the recurse.
 func classRestoreCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
@@ -243,8 +237,7 @@ func (builder *codeBuilder) structuralUnlessSerialize(slot *codenode.Node, struc
 	builder.text("}")
 }
 
-// classRebuild rebinds v to the class instance.
-// Named writes only: a computed-key write makes every scriptc class method dynamic (computed-write-class-dispatch).
+// classRebuild writes by name: a computed-key write makes every scriptc method dynamic (computed-write-class-dispatch).
 func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContext, slot *codenode.Node, v *codenode.Accessor) {
 	instance := ctx.NextLocalVar("ci")
 	builder.add("if (", slot, ".deserialize) ", v, " = ", slot, ".deserialize(", v, "); else {const ", instance, ctx.walker.tsAnn(": any"),

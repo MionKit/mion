@@ -39,8 +39,7 @@ func pureFnDepsJS(deps []protocol.PureFnDep) string {
 	return "[" + strings.Join(parts, ",") + "]"
 }
 
-// objectGuard wraps inner in the non-null-object guard shared across the union / serialization emitters,
-// and yields the bare null-safe object check when inner is empty.
+// objectGuard is the non-null-object guard, alone when inner is nil.
 func objectGuard(value *codenode.Accessor, inner *codenode.Node) *codenode.Node {
 	return objectGuardOf(value, value, inner)
 }

@@ -31,9 +31,8 @@ func (numberFormatEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("gt", "integer", "lt", "max", "min", "multipleOf")
 }
 
-// EmitValidateCheck returns the AND of every active number predicate, in the order integer, max, min, lt, gt,
-// multipleOf. "" leaves the host its base Number.isFinite check.
-// The `float` tag deliberately emits nothing: whole values are legal floats.
+// EmitValidateCheck returns nil with no active param, leaving the host its base Number.isFinite check.
+// `float` deliberately emits nothing: whole values are legal floats.
 func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
@@ -54,9 +53,7 @@ func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 	return checks.Done()
 }
 
-// EmitValidationErrorsCheck emits one `if (failed) <push error>` per active predicate, in the same order as
-// EmitValidateCheck; integer tags the error `val` with `true`, the other params with the bound.
-// `float` never produces an error.
+// EmitValidationErrorsCheck keeps EmitValidateCheck's order; `float` never produces an error.
 func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
@@ -155,7 +152,7 @@ func multipleOfTolerance(params map[string]any) float64 {
 
 // multipleOfCondition keeps the exact modulo for a WHOLE step: cheaper, and right past 2^53 where every double is whole.
 // A FRACTIONAL step cannot (`0.0075 % 0.0001` is 9.99e-5), so its tolerance is relative to the quotient.
-// An overflowing quotient ends in NaN, which fails the comparison, so the value is rejected instead of raising.
+// An overflowing quotient ends in NaN, so the value is rejected instead of raising.
 // MIRROR of isMultipleOf in packages/run-types/src/mocking/isMultipleOf.ts.
 func multipleOfCondition(v *codenode.Accessor, step, tolerance float64) *codenode.Node {
 	literal := formats.FormatNumber(step)

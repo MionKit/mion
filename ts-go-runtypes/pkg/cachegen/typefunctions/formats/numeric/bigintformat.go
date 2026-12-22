@@ -30,8 +30,7 @@ func (bigintFormatEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("gt", "lt", "max", "min", "multipleOf")
 }
 
-// EmitValidateCheck returns the AND of every active bigint predicate, in the order max, min, lt, gt, multipleOf.
-// "" leaves the host its base `typeof v === 'bigint'`.
+// EmitValidateCheck returns nil with no active param, leaving the host its base `typeof v === 'bigint'`.
 func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
@@ -49,7 +48,7 @@ func (bigintFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 	return checks.Done()
 }
 
-// numericBounds is the bound params in emit order, with the operator that passes and the one that fails.
+// numericBounds is in emit order.
 var numericBounds = []struct{ key, passes, fails string }{
 	{"max", " <= ", " > "},
 	{"min", " >= ", " < "},
@@ -57,8 +56,7 @@ var numericBounds = []struct{ key, passes, fails string }{
 	{"gt", " > ", " <= "},
 }
 
-// EmitValidationErrorsCheck emits one `if (failed) <push error>` per active predicate, in the same order as
-// EmitValidateCheck; the error `val` carries the bigint literal.
+// EmitValidationErrorsCheck keeps EmitValidateCheck's order; the error `val` carries the bigint literal.
 func (bigintFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil

@@ -31,7 +31,7 @@ func foldedSeparator(splitChar string) (upper, lower string, folded bool) {
 	return upper, lower, upper != lower
 }
 
-// splitSearch is the separator search on a value every lane must use, or a lowercase separator passes one lane and fails another.
+// splitSearch is the one separator search every lane uses, or a lowercase separator passes one lane and fails another.
 func splitSearch(splitChar string) string {
 	upper, lower, folded := foldedSeparator(splitChar)
 	if !folded {

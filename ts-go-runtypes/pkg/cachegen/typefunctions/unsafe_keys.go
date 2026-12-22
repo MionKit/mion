@@ -11,9 +11,8 @@ import (
 // UnsafeKeyMessage prefixes the error for an UnsafePropertyNames wire key; JS UNSAFE_PROPERTY_NAME_MESSAGE must match.
 const UnsafeKeyMessage = "[mion] Unsafe property name: "
 
-// unsafeKeyCheck renders the JS condition true for a wire key no decoder, validator or rebuilding encoder
-// accepts. Grouped by length, and the length is compared first, so a key of another length costs one integer
-// compare and no string compare.
+// unsafeKeyCheck is true for a key no decoder, validator or rebuilding encoder accepts.
+// Length is compared first, so a key of another length costs one integer compare and no string compare.
 func unsafeKeyCheck(key *codenode.Accessor) *codenode.Node {
 	byLen := map[int][]string{}
 	var lens []int

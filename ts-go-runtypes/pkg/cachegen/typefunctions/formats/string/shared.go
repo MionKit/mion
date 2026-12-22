@@ -10,8 +10,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
-// formatErrWithType is FormatErrCall plus an OPTIONAL `errorType`, "" leaving the field off.
-// The composite formats (domain / email) use it to say WHICH PART of the value a sub-constraint error belongs to.
+// formatErrWithType is FormatErrCall plus an OPTIONAL `errorType`, "" leaving it off.
+// The composite formats (domain / email) use it to say WHICH PART of the value failed.
 func formatErrWithType(path *codenode.Node, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr string) *codenode.Node {
 	return formatErrAs("string", path, errorsArr, fmtName, paramName, paramValLiteral, errorTypeExpr)
 }

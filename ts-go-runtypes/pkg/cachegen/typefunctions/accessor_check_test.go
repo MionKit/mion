@@ -49,7 +49,7 @@ func respell(accessor *codenode.Accessor) string {
 	case codenode.StepUnwrap:
 		return base
 	case codenode.StepView:
-		// The text around a view's base is no fact: only the base is checked.
+		// A view's surrounding text is no fact: only its base is checked.
 		if !strings.Contains(accessor.Text(), base) {
 			return "a view that does not hold " + base
 		}

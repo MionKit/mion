@@ -71,8 +71,7 @@ func samplesFromValue(raw any) []string {
 	return nil
 }
 
-// namedPatternValidate is the validate body for a pattern format (domain / email / url): the AND of the length
-// bounds and the regex test, plus build-time mockSample validation.
+// namedPatternValidate also validates the mockSamples at build time.
 func namedPatternValidate(ctx formats.EmitContext, annotation *reflection.FormatAnnotation, v *codenode.Accessor) *codenode.Node {
 	if annotation == nil {
 		return nil
@@ -111,8 +110,7 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 	return statements.Done()
 }
 
-// emitPatternTest hoists the RegExp into the factory prologue, as the template-literal validate emitter does,
-// so it compiles once per factory rather than per validator call.
+// emitPatternTest hoists the RegExp, so it compiles once per factory, not per validator call.
 func emitPatternTest(ctx formats.EmitContext, source, flags string, v *codenode.Accessor) *codenode.Node {
 	regex := ctx.HoistConst("reFmt", codenode.Text("new RegExp("+jsquote.Double(source)+", "+jsquote.Double(flags)+")"))
 	return codenode.Code(regex, ".test(", v, ")")

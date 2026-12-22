@@ -72,7 +72,7 @@ func TestSplitSearch_CaseInsensitiveOnlyForALetter(t *testing.T) {
 	}
 }
 
-// THE regression: a value the validate lane accepts must not draw an error from the error lane.
+// A value the validate lane accepts must not draw an error from the error lane.
 func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 	for _, splitChar := range []string{"T", "t", " ", "_"} {
 		t.Run(splitChar, func(t *testing.T) {
@@ -88,7 +88,7 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 			if !strings.Contains(errors, "const dtSplit="+want+";") {
 				t.Fatalf("error lane = %q, want it to locate the separator with %q", errors, want)
 			}
-			// The bug's exact shape: the error lane spelling out its own search.
+			// The error lane must not spell out its own search.
 			if want != "v.indexOf("+strconv.Quote(splitChar)+")" &&
 				strings.Contains(errors, "v.indexOf("+strconv.Quote(splitChar)+")") {
 				t.Fatalf("error lane = %q, still carries the case-sensitive indexOf", errors)
@@ -97,7 +97,7 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 	}
 }
 
-// The third lane: valueKeyExpr splits too, so a case-sensitive search there rejects a lowercase separator under any bound.
+// valueKeyExpr splits too: a case-sensitive search there rejects a lowercase separator under any bound.
 func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 	for _, splitChar := range []string{"T", "t", " ", "_"} {
 		t.Run(splitChar, func(t *testing.T) {

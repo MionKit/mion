@@ -8,10 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TestBaseKindGuard_ClassSubKinds — the errors lane gates a format's check on
-// the base kind so a wrong-kind value reports only the base error. Every class
-// used to take the Date guard, which silently hid the Map / Set size checks
-// (`v instanceof Date` is never true for a Map).
+// A format's check is gated on its own base kind: under a Date guard the Map / Set size checks would never run.
 func TestBaseKindGuard_ClassSubKinds(t *testing.T) {
 	cases := []struct {
 		name    string

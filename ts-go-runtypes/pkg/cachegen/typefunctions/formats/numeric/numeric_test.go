@@ -38,8 +38,6 @@ func TestBigIntParam_StripsTrailingN(t *testing.T) {
 	}
 }
 
-// TestBigIntValidate_EmitsBigintLiterals checks the validate comparison uses
-// `n`-suffixed literals and the modulo uses `=== 0n`.
 func TestBigIntValidate_EmitsBigintLiterals(t *testing.T) {
 	emitter := bigintFormatEmitter{}
 	got := emitter.EmitValidateCheck(annotation(bigintFormatName, map[string]any{"max": "100n", "multipleOf": "5n"}), checkedValue, nil).Src()
@@ -62,8 +60,6 @@ func TestNumberValidate_FloatIsAnnotationOnly(t *testing.T) {
 	}
 }
 
-// TestNumberValidate_IntegerAndMultipleOf checks integer + multipleOf emit
-// the right predicates and the validationErrors `val` for integer is `true`.
 func TestNumberValidate_IntegerAndMultipleOf(t *testing.T) {
 	emitter := numberFormatEmitter{}
 	params := map[string]any{"integer": true, "multipleOf": 5.0}
@@ -173,7 +169,7 @@ func TestValidateParams(t *testing.T) {
 	}
 }
 
-// TestNumberFormat_IsCurrencyEcho: isCurrency adds no predicate; its errors carry it so a message can show the bound as money.
+// TestNumberFormat_IsCurrencyEcho: isCurrency adds no predicate; its errors carry it so a message can show money.
 func TestNumberFormat_IsCurrencyEcho(t *testing.T) {
 	emitter := numberFormatEmitter{}
 	plain := map[string]any{"max": 100.0}

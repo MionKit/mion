@@ -42,8 +42,7 @@ func TestUnsafeKeys_GuardTextIsOneSourceOfTruth(t *testing.T) {
 			t.Errorf("guard must compare against %q, got %s", name, check)
 		}
 	}
-	// The two names the guard must NOT cost a compare for: both land as plain
-	// own keys, so a record carries them like any other key.
+	// Both land as plain own keys, so the guard must NOT cost a compare for them.
 	for _, ordinary := range []string{"prototype", "constructor"} {
 		if strings.Contains(check, "'"+ordinary+"'") {
 			t.Errorf("%q is an ordinary data key and must not be in the guard, got %s", ordinary, check)
@@ -154,11 +153,8 @@ func TestUnsafeKeys_PrototypeAndConstructorAreOrdinaryDeclaredNames(t *testing.T
 	}
 }
 
-// Every object inherits `constructor` from Object.prototype, so an absent own
-// key answers that function and a plain `!== undefined` test would call the
-// member present. Each family that tests presence uses the own-enumerability
-// check, alone or ANDed onto the cheap test. `prototype` is NOT inherited
-// (`({}).prototype` is undefined), so it keeps the cheap test.
+// Every object inherits `constructor`, so `!== undefined` alone would call an absent key present.
+// `prototype` is NOT inherited (`({}).prototype` is undefined), so it keeps the cheap test.
 func TestUnsafeKeys_DeclaredConstructorUsesTheOwnEnumerabilityTest(t *testing.T) {
 	guard := propertyIsEnumerableGuard(codenode.Argument("v"), "constructor").Src()
 	for _, fam := range allSerdeFamilies {
@@ -170,8 +166,7 @@ func TestUnsafeKeys_DeclaredConstructorUsesTheOwnEnumerabilityTest(t *testing.T)
 			t.Errorf("[%s] `prototype` is not inherited and must keep the cheap presence test; got:\n%s", fam, plain)
 		}
 	}
-	// Presence without a value check: `in` walks the prototype chain too, so a
-	// REQUIRED `constructor: unknown` needs the same own-key test.
+	// `in` walks the prototype chain too, so a REQUIRED `constructor: unknown` needs the same own-key test.
 	unknown := &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}
 	prop := &reflection.RunType{ID: "pp", Kind: reflection.KindPropertySignature, Name: "constructor", IsSafeName: true, Child: makeRef("unk")}
 	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pp")}}
@@ -229,11 +224,8 @@ func TestUnsafeKeys_DeclaredUnsafeNameOneContainerDeeperStillDrops(t *testing.T)
 	}
 }
 
-// A decoder over a Record whose values need no rebuild still ships the key
-// loop with the prototype-name refusal, on both decode roads, and its entry
-// is NOT the noop short form: an entry claiming noop while carrying that
-// guard would be elided by the composite and the guard lost. The encode
-// roads over the same type stay noop (nothing to rebuild, no key written).
+// A decoder ships the key guard even when no value needs a rebuild, and its entry must not be the noop short form:
+// the composite would elide it and lose the guard. The encode side writes no key, so it stays noop.
 func TestUnsafeKeys_DecoderGuardShipsForANoopValueType(t *testing.T) {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	key := &reflection.RunType{ID: "key", Kind: reflection.KindString}

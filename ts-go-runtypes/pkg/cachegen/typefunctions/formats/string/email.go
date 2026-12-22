@@ -26,7 +26,7 @@ func (emailEmitter) ErrorKeys() []string {
 }
 
 // Both lanes test decomposition before emailRfc, like domain.go: user-written keys beat a preset default.
-// ValidateParams rejects the pair, but format-invalid-params is a RuntimeError and the code still ships, so both lanes must agree.
+// ValidateParams rejects the pair, but only as a RuntimeError: the code still ships, so both lanes must agree.
 func (emailEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation != nil && emailHasParts(annotation.Params) {
 		return emailValidateExprFor(ctx, annotation.Params, v)
@@ -64,9 +64,8 @@ func emailRfcCheckExpr(ctx formats.EmitContext, params map[string]any, v *codeno
 	return conditions.Done()
 }
 
-// emailRfcErrorsBlock: the RFC path names WHICH PART is wrong in `errorType` ('format', 'localPart', 'domain',
-// 'addressLiteral'). One local, so the mode is computed once.
-// A failing length bound folds in as 'length' rather than running the engine at all, and formatPath stays ['emailRfc'].
+// emailRfcErrorsBlock names the wrong part in `errorType`: 'format', 'localPart', 'domain' or 'addressLiteral'.
+// A failing length bound is 'length' without running the engine; formatPath stays ['emailRfc'].
 func emailRfcErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	mode := ctx.NextLocalVar("emMode")
 	init := modeWithinLength(ctx, params, v, emailRfcCall(ctx, params, v))
@@ -94,8 +93,7 @@ func emailHasParts(params map[string]any) bool {
 	return ok
 }
 
-// emailValidateExprFor builds the decomposition validate IIFE: root length, split on the last '@', then the
-// localPart and domain halves. The bound `e` and the locals are arrow-scoped, so the fixed names cannot collide.
+// emailValidateExprFor is an IIFE: arrow-scoped locals cannot collide.
 func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
@@ -136,11 +134,9 @@ func emailParts(v *codenode.Accessor) (whole, localPart, domain *codenode.Access
 	return whole, codenode.Element("localPart", whole), codenode.Element("domain", whole)
 }
 
-// emailErrorsBlockFor builds the decomposition validationErrors block.
-// A missing '@' skips the part checks, which would otherwise report spurious localPart / domain errors over a
-// value that cannot be split, and reports 'format' in its `errorType`.
-// The local half names itself 'localPart'; the domain half needs no tag, its errors already carry the `domain`
-// format NAME. The whole-address bounds carry none, formatPath already names them.
+// emailErrorsBlockFor: a missing '@' skips the part checks, which would report spurious errors on an unsplittable value.
+// The domain half needs no `errorType`, its errors carry the `domain` format name; the whole-address bounds are named
+// by formatPath.
 func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
@@ -174,8 +170,7 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 	return b.Done()
 }
 
-// EmitFormatTransform applies only the declared `transform`: an email's local part is case-sensitive by the
-// letter of the RFC, so lowercasing is the field's decision, not the format's.
+// EmitFormatTransform: an RFC local part is case-sensitive, so lowercasing is the field's decision, not the format's.
 func (emailEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil

@@ -547,8 +547,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 		}
 		return walk.check.Visit(rt.Child)
 
-	// Everything else mirrors the emitter's identity default arm (number / boolean / union / intersection /
-	// enum / literal / index signature / function kinds / …), which emits no transform.
+	// The emitter's identity default arm: no transform.
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
 		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
@@ -895,12 +894,10 @@ func unionMemberHidesKey(resolved *reflection.RunType, ctx *EmitContext) bool {
 	return !atomicMemberExtraProof(resolved, ctx)
 }
 
-// NoopPredicateAgreement is the corpus-test surface, not part of the render pipeline: it returns the emitter
-// predicate's verdict for rt beside the GROUND TRUTH from compiling rt with the dispatch gate disabled and
-// allInternal inlining, so nothing externalizes but true cycles and Finalize's shape check sees the whole
-// body. comparable is false when the emitter does not support rt, and an unsupported
-// compile reports groundTruth=false, an alwaysThrow entry not being the identity. Callers assert the
-// soundness direction: verdict ⇒ groundTruth.
+// NoopPredicateAgreement is for the corpus test only: the predicate's verdict beside the GROUND TRUTH, a compile with
+// the dispatch gate off and allInternal inlining, so only true cycles externalize and Finalize sees the whole body.
+// comparable is false when the emitter does not support rt; an unsupported compile is groundTruth=false, as an
+// alwaysThrow entry is not the identity. Callers assert verdict ⇒ groundTruth.
 func NoopPredicateAgreement(emitter Emitter, rt *reflection.RunType, refTable map[string]*reflection.RunType, facts *FactsTable, fixedTuples bool) (verdict bool, groundTruth bool, comparable bool) {
 	if rt == nil || !emitter.Supports(rt) {
 		return false, false, false

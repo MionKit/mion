@@ -13,8 +13,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// numberBaseCheck returns the base `number` guard for a numberMode: isFinite (default), typeof (accepts NaN / Infinity), notNaN.
-// The notNaN form is parenthesized so it composes when AND/OR-chained; shared with validationerrors.go so the two stay in lockstep.
+// numberBaseCheck is shared with validationerrors.go so the two stay in lockstep.
+// The typeof mode accepts NaN / Infinity; the notNaN form is parenthesized so it composes when AND/OR-chained.
 func numberBaseCheck(numberMode string, v *codenode.Accessor) *codenode.Node {
 	switch numberMode {
 	case constants.NumberModeTypeof:
@@ -226,8 +226,7 @@ func andSplice(base, check RTCode) RTCode {
 	return andChain([]RTCode{base, check})
 }
 
-// emitContainsCount counts the items matching one ContainsCheck's child and asserts Min ≤ count (≤ Max when bounded).
-// The child compiles through CompileChild with an element accessor, so a heavy child arrives as a call expression.
+// emitContainsCount counts the items matching one ContainsCheck's child; a negative Max means unbounded.
 func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) RTCode {
 	boundsOver := func(count *codenode.Node) *codenode.Node {
 		atLeast := " >= " + formats.FormatNumber(containsCheck.Min)
@@ -289,9 +288,8 @@ func structuralWrapperName(rt *reflection.RunType) string {
 	return "FormattedArray"
 }
 
-// containsIteration is how a contains check walks its base: an index loop over an array / tuple, `for…of` over a Set or Map.
-// A Map needs no separate head: its default iterator yields `[key, value]`, which IS its entry, so a Map's contains child
-// is a TUPLE compiled against the same loop variable.
+// containsIteration is how a contains check walks its base.
+// A Map's default iterator yields `[key, value]`, so its contains child is a TUPLE on the same loop variable.
 type containsIteration struct {
 	head, count *codenode.Node
 	item        *codenode.Accessor
@@ -323,8 +321,7 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
 	}
 }
 
-// emitPatternPropCheck: keys matching the entry's source must have values validating against the entry's value child.
-// The value child compiles against a walker-allocated key accessor, so a hoisted child still sees it.
+// emitPatternPropCheck compiles the value child against a walker-allocated key, so a hoisted child still sees it.
 func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) RTCode {
 	if ctx.ResolveRef(patternProp.Value) == nil {
 		panic("validate: unresolvable patternProperties value child — dropping it would silently weaken validation")
@@ -341,14 +338,13 @@ func emitPatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropC
 	if childRT.IsEmpty() {
 		return RTCode{Node: codenode.True(), Type: CodeE}
 	}
-	// `for…in` rather than `for…of Object.keys(v)`: the same enumeration the index-signature loop uses, with no key array per call.
-	// The loop stays an IIFE rather than a prologue function because the value child compiled against `v[<key>]` and closes over v.
+	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
+	// An IIFE, not a prologue function: the value child reads `v[<key>]`, so it closes over v.
 	return expr("((() => {for (const ", key, " in ", ctx.Accessor(), ") {if (", keyRegex, ".test(", key, ") && !(",
 		childRT.Node, ")) return false;}return true;})())")
 }
 
-// emitPropNamesCheck: every key validates (as a string) against the child.
-// The child compiles against the KEY, never `v[key]`, so the whole sweep hoists into the factory prologue and allocates nothing per call.
+// emitPropNamesCheck compiles the child against the KEY, never `v[key]`, so the whole sweep hoists into the prologue.
 func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
 	if ctx.ResolveRef(propNames) == nil {
 		panic("validate: unresolvable propertyNames child — dropping it would silently weaken validation")
@@ -368,7 +364,6 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 	return expr(sweep, "(", ctx.Accessor(), ")")
 }
 
-// EmitVisitor arms mirror the reference's `emitIsType` per node.
 // JS strings are single-quoted to keep the JSON envelope's escape budget small.
 // A kind Supports rejects can still arrive as a child; it takes the CodeNS arm.
 func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
@@ -381,8 +376,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		return RTCode{Node: typeofCheck(v, "string"), Type: CodeE}
 
 	case reflection.KindNumber:
-		// Default `Number.isFinite` rejects Infinity / -Infinity / NaN and non-numbers without coercion; the numberMode
-		// ValidateOption swaps in the looser typeof / notNaN checks to align with other libraries.
+		// The default isFinite rejects NaN and Infinity; numberMode loosens that to align with other libraries.
 		return RTCode{Node: numberBaseCheck(ctx.NumberMode(), v), Type: CodeE}
 
 	case reflection.KindBoolean:
@@ -393,8 +387,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		return RTCode{Node: typeofCheck(v, "bigint"), Type: CodeE}
 
 	case reflection.KindSymbol:
-		// Unsupported — `typeof v === 'symbol'` accepts ANY symbol, and symbol identity is not comparable across realms or
-		// round-trips, so the validator would give no useful guarantee.
+		// Unsupported: `typeof v === 'symbol'` accepts ANY symbol, and identity is not comparable across realms or round-trips.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindNull:
@@ -409,8 +402,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		return expr(v, " === undefined")
 
 	case reflection.KindAny, reflection.KindUnknown:
-		// The reference emits an empty body at root nest level; `true` plus Finalize's noop collapse is equivalent — the renderer
-		// skips the factory and consumers fall back to a trivial `() => true`.
+		// Finalize collapses `true` to a noop: the renderer skips the factory and consumers fall back to `() => true`.
 		if ctx.IsRoot() {
 			ctx.EmitDiagnosticSlot(SlotRootAnyUnknown)
 		}
@@ -430,8 +422,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 	case reflection.KindClass:
 		if rt.SubKind == reflection.SubKindDate {
 			// Rejects Invalid Date (`new Date('xx')`, whose getTime() is NaN).
-			// Date is encoded as KindClass + SubKindDate, so the entry carries every Date prototype method as a Child; this leaf emit
-			// IGNORES them, and every other rt fn has the same SubKindDate branch inside its KindClass arm.
+			// The entry carries every Date prototype method as a Child; this leaf emit IGNORES them, as every other rt fn does.
 			return expr("(", v, " instanceof Date && !isNaN(", ctx.depValExpr(v), ".getTime()))")
 		}
 		if rt.SubKind == reflection.SubKindUrl {
@@ -449,15 +440,13 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 			return emitSetValidate(rt, ctx, v)
 		}
 		if rt.SubKind == reflection.SubKindNonSerializable {
-			// The reference throws from emitIsType; the CodeNS sentinel makes the renderer emit a throw-factory instead, so the throw
-			// surfaces at createValidateFn()-call time.
+			// CodeNS makes the renderer emit a throw-factory, so the throw surfaces when createValidateFn() is called.
 			return RTCode{Type: CodeNS}
 		}
 		if rt.SubKind != reflection.SubKindNone {
 			// Unknown future subkind — keep the silent-skip path.
 			return RTCode{Type: CodeNS}
 		}
-		// Plain user class — fall through to the shared object emit.
 		return emitObjectValidate(rt, ctx, v)
 
 	case reflection.KindPromise:
@@ -465,7 +454,7 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindEnum:
-		// Mixed enums carry mixed value types (numeric reverse-mapped plus string-enum values), so each entry goes through jsLiteralFromAny.
+		// Mixed enums hold numeric reverse-mapped and string values, so each entry goes through jsLiteralFromAny.
 		if len(rt.Values) == 0 {
 			return RTCode{Node: codenode.False(), Type: CodeE}
 		}
@@ -484,7 +473,6 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		resVar := ctx.NextLocalVar("res")
 		ctx.SetChildAccessor(v.Index(index))
 		childRT := ctx.CompileChild(rt.Child, CodeE)
-		// Reset the accessor so a later sibling push starts from the parent's own rather than the stale subscript.
 		ctx.SetChildAccessor(nil)
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
@@ -499,12 +487,10 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		return body.done(CodeRB)
 
 	case reflection.KindObjectLiteral:
-		// KindClass non-Date lands in the same function via the arm above.
-		// Method-shaped and static children are dropped, as is a Property whose wrapped value is function-flavoured.
 		return emitObjectValidate(rt, ctx, v)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		// Skips entirely when the wrapped child is function-flavoured (the reference's member.skipRT()).
+		// Skips entirely when the wrapped child is function-flavoured.
 		return emitPropertyValidate(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
@@ -516,20 +502,16 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindTuple:
-		// CodeRB rather than the reference's expression chain: a rest member's for-loop mixed into `a && b` is invalid JS, and RB
-		// lets each member's emit stay in whatever shape is natural.
+		// CodeRB: a rest member's for-loop inside `a && b` is invalid JS.
 		return emitTupleValidate(rt, ctx, v)
 
 	case reflection.KindTupleMember:
 		return emitTupleMemberValidate(rt, ctx, v)
 
 	case reflection.KindUnion:
-		// Object arms share a single `typeof === 'object' && !== null` guard so a null input cannot crash inside a property access.
 		return emitUnionValidate(rt, ctx, v)
 
 	case reflection.KindTemplateLiteral:
-		// The template literal compiles to an anchored regex at RT-build time, hoisted into the closure prologue so it is built
-		// once per factory rather than per call.
 		return emitTemplateLiteralValidate(rt, ctx, v)
 
 	case reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
@@ -540,8 +522,6 @@ func (ValidateEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ C
 	panic("unreachable")
 }
 
-// emitTupleValidate handles KindTuple, composing a CodeRB body.
-// Non-rest members arrive as expressions and get a result-var + bail-if-false pair; a rest member's for-loop is embedded directly.
 func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if len(rt.Children) == 0 {
 		// Empty tuple: kept as an expression since it is noop-free.
@@ -561,7 +541,7 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		}
 		childRT := ctx.CompileChild(child, expectedType)
 		if childRT.Type == CodeNS {
-			// The whole tuple is unvalidatable. Walker already latched IsUnsupported; propagating keeps the parent's chain consistent.
+			// The walker already latched IsUnsupported.
 			return RTCode{Type: CodeNS}
 		}
 		if childRT.IsEmpty() {
@@ -594,7 +574,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	}
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.
 	if isRestTupleMember(rt) {
-		// Mirrors RestParamsRunType: an array loop whose start index is the parent tuple's position.
+		// An array loop whose start index is the parent tuple's position.
 		index := ctx.counter("i")
 		resVar := ctx.NextLocalVar("r")
 		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
@@ -632,15 +612,13 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	return wrapped("(", childRT, ")", CodeE)
 }
 
-// emitUnionValidate OR-chains the safe-ordered children (SafeUnionChildren when populated, else Children), with the object
-// arms behind one shared `typeof === 'object' && !== null` guard so a null input cannot crash inside a property access.
-// All-optional object members get the property-presence gate from looseCheckGate (json_prepare.go); without it `{c: 'foo'}`
-// would match `{a?: string; b?: string}`, which TS's weak-type rules reject.
+// emitUnionValidate puts the object arms behind one shared null guard, so a null input cannot crash a property access.
+// Without looseCheckGate (json_prepare.go) `{c: 'foo'}` would match `{a?: string; b?: string}`, which TS rejects.
 func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
-	// Strip the DataOnly members (symbol / function-like / Promise / non-serializable / never) so `Date | symbol` validates as
-	// `Date`. An all-stripped union keeps its members and falls through to CodeNS below, rendering the alwaysThrow factory.
+	// `Date | symbol` validates as `Date`. An all-stripped union keeps its members and falls through to CodeNS below,
+	// rendering the alwaysThrow factory.
 	children := dataOnlyUnionMembers(rt, ctx)
-	// The validateUnionKeys families only; see validate_union_keys.go for why the splice lands here and not on the object arm.
+	// The validateUnionKeys families only; validate_union_keys.go says why the splice lands here, not on the object arm.
 	checkMemberKeys := ctx.ChecksUnionMemberKeys() && unionChecksMemberKeys(children, ctx)
 	// Multi-member typedInput unions cannot narrow `v` to each arm's properties or child dep.
 	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
@@ -667,8 +645,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		if gate := looseCheckGate(resolved, ctx, v); gate != nil {
 			childCode = expr("(", childCode.Node, " && ", gate, ")")
 		}
-		// LAST in the arm: the key-count compare is only sound once every declared property was verified present, which the
-		// expression to its left just did. The arm may be an inline body or a dep call; the assertion works on either.
+		// LAST in the arm: the key count is only sound once every declared property was verified present.
 		if checkMemberKeys {
 			if assertion := unionMemberKeyAssertion(resolved, ctx); assertion != nil {
 				childCode = andChain([]RTCode{childCode, {Node: assertion, Type: CodeE}})
@@ -692,9 +669,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		chain.code(check)
 	}
 	if len(objectChecks) > 0 {
-		// The object arms come back WITHOUT their own leading `typeof === 'object' && !== null` term: emitObjectValidate drops it
-		// under a union, since this shared guard already short-circuits null before any child runs.
-		// Array / tuple / index-sig / Date / Map / Set arms are opaque calls with no such prefix, so they are unaffected.
+		// emitObjectValidate drops its own `typeof` object term under a union, since this shared guard already rejects null.
 		if len(simpleChecks) > 0 {
 			chain.text(" || ")
 		}
@@ -728,9 +703,7 @@ func unionNeedsAnyCast(children []*reflection.RunType, ctx *EmitContext) bool {
 	return nonNullish > 1 && hasComplex
 }
 
-// emitMapValidate handles `Map<K, V>` (KindClass + SubKindMap): it reaches through the serializer's KindParameter wrappers
-// (SubKindMapKey / SubKindMapValue) to the K/V types and validates each pair over `v.entries()`.
-// A key or value type with no validator (KindAny) collapses its own arm and only the surviving side runs.
+// emitMapValidate reaches K and V through the serializer's KindParameter wrappers (SubKindMapKey / SubKindMapValue).
 func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
 	entry := ctx.element("entry", v)
@@ -780,7 +753,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	return body.done(CodeRB)
 }
 
-// emitSetValidate handles `Set<T>` (KindClass + SubKindSet): same pattern as Map with one wrapper (SubKindSetItem) and `.values()`.
+// emitSetValidate reaches the item type through one wrapper (SubKindSetItem), as emitMapValidate does.
 func emitSetValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	itemType := setItemType(rt, ctx)
 	item := ctx.element("item", v)
@@ -951,9 +924,6 @@ func escapeRegex(s string) string {
 	return b.String()
 }
 
-// emitObjectValidate emits the object-shape AND-chain for KindObjectLiteral / KindClass, with the all-optional array /
-// native-object rejection; a callable interface returns CodeNS.
-// Method-shaped and static children are dropped; a child that returns CodeNS propagates it and the whole factory is skipped.
 func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	// A callable interface is function-like, which DataOnly strips at every position, the root included.
 	if objectCallSignatureChild(rt, ctx) != nil {
@@ -962,7 +932,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	parts := []RTCode{expr("typeof ", v, " === 'object' && ", v, " !== null")}
 	allOptional := true
 	hasContributingChild := false
-	// Set by the loop below when a REQUIRED, CONTRIBUTING property has a name no array can supply — see objectNeedsBrandGuard.
+	// Set when a REQUIRED, CONTRIBUTING property has a name no array can supply; see objectNeedsBrandGuard.
 	hasArrayProofRequiredProp := false
 	hasIndexSig := false
 	var indexSigs []*reflection.RunType
@@ -987,8 +957,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 		}
 		childRT := ctx.CompileChild(child, CodeE)
 		if childRT.Type == CodeNS {
-			// A required child that can't be validated makes the whole object unvalidatable. Walker already latched IsUnsupported, so
-			// the remaining CompileChild calls would short-circuit anyway; exit early to skip the unused sibling work.
+			// The walker already latched IsUnsupported, so the siblings' compiles would be unused work.
 			return RTCode{Type: CodeNS}
 		}
 		if childRT.IsEmpty() {
@@ -1014,24 +983,20 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 			parts = append(parts, ctx.AsExpression(idxRT))
 		}
 	}
-	// Arrays *are* objects in JS, so a shape with nothing required — all-optional, empty, index-signature-only — passes the bare
-	// `typeof === 'object' && !== null` and needs the explicit brand guard to reject arrays, Date, Map, Set.
-	// An index-signature object needs it too: a for-in over a Map / Set / Date / empty array enumerates no own string keys, so
-	// the per-key value check is vacuously satisfied. That over-acceptance corrupts a union's merged-prop dispatch — a Map value
-	// matches an earlier `Record` candidate and is then encoded as `{}` on every serialization lane.
+	// A shape with nothing required (all-optional, empty, index-signature-only) also accepts arrays, Date, Map and Set:
+	// a for-in over a Map / Set / Date / empty array finds no own string key, so an index signature checks nothing.
+	// In a union a Map would then match an earlier `Record` candidate and be encoded as `{}`.
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasIndexSig, hasArrayProofRequiredProp) {
 		guard := expr("(!Array.isArray(", v, ") && Object.prototype.toString.call(", v, ") === '[object Object]')")
 		// Insert AFTER the typeof guard so null / non-objects still short-circuit first.
 		parts = append(parts[:1], append([]RTCode{guard}, parts[1:]...)...)
 	}
-	// Fused (`checkUnknowns`) families only. WHETHER to emit it is emitsUnknownKeyCheck's call, shared with
-	// emitObjectValidationErrors so the validator and its error twin can never disagree about a node.
-	// Appended LAST on purpose: the O(1) key-count compare is only sound once every property check above it has passed.
+	// emitObjectValidationErrors makes the same emitsUnknownKeyCheck call, so the validator and its error twin agree.
+	// LAST on purpose: the O(1) key count is only sound once every property check above it has passed.
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
 		parts = append(parts, RTCode{Node: strictObjectKeyAssertion(rt, ctx), Type: CodeE})
 	}
-	// Under a union, emitUnionValidate emits one shared `typeof v === 'object' && v !== null` guard, so dropping parts[0] here
-	// just trims the OR-chain; the brand guard and every property check survive as the arm's own checks.
+	// emitUnionValidate's shared guard covers parts[0]; the brand guard and property checks stay as the arm's own.
 	// len(parts) > 1 is defensive against emitting "()".
 	if len(parts) > 1 && ctx.ParentIsUnion() {
 		return andChain(parts[1:])
@@ -1080,8 +1045,6 @@ func memberIsOptional(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// emitPropertyValidate handles KindProperty / KindPropertySignature, setting the accessor (`v.<name>`, or `v["name"]` for
-// unsafe names) for the wrapped child. Returns empty code for a function-flavoured child so the parent's AND chain drops the slot.
 func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
 		return RTCode{Type: CodeE}
@@ -1102,9 +1065,8 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 		// Not directly stripped (caught above): a value DataOnly keeps as unrepresentable (symbol[]) fails the object.
 		return RTCode{Type: CodeNS}
 	}
-	// A REQUIRED member whose type imposes NO value check (`unknown` / `any`) still imposes PRESENCE: `{}` is not assignable to
-	// `{foo: unknown}`. Dropping the slot would silently make the member optional and break looseCheckGate's "one required prop
-	// already enforces presence" shortcut. An OPTIONAL noop member asserts nothing, so it leaves the chain as before.
+	// A REQUIRED `unknown` / `any` member still imposes PRESENCE: `{}` is not assignable to `{foo: unknown}`.
+	// Dropping it would break looseCheckGate's "one required prop already enforces presence" shortcut.
 	if childRT.IsEmpty() || isNoopForValidate(rt.Child, ctx) {
 		if rt.Optional {
 			return RTCode{Type: CodeE}
@@ -1219,8 +1181,8 @@ func (ValidateEmitter) EmitDependencyCall(rt *reflection.RunType, childID string
 	return ctx.emitDepCall(childID, ctx.depValExpr(ctx.Accessor()))
 }
 
-// emitLiteral branches on the runtime shape of rt.Literal as the Go serializer encodes it (pkg/cachegen/runtype/serialize.go):
-// Flags=["bigint"] with a decimal string, Flags=["symbol"] with {"symbol": name}, or a plain bool / int64 / float64 / string.
+// emitLiteral reads rt.Literal as pkg/cachegen/runtype/serialize.go encodes it: Flags=["bigint"] with a decimal string,
+// Flags=["symbol"] with {"symbol": name}, or a plain bool / int64 / float64 / string.
 func emitLiteral(rt *reflection.RunType, v *codenode.Accessor) RTCode {
 	flagSet := make(map[string]bool, len(rt.Flags))
 	for _, flag := range rt.Flags {

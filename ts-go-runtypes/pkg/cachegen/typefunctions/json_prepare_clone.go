@@ -43,9 +43,7 @@ func (PrepareForJsonCloneEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitDependencyCall emits the bare `<hash>.fn(v)` expression, not the mutating sibling's
-// `v = <hash>.fn(v)` statement: a clone emit MUST NEVER mutate the input, and the parent consumes
-// the call as an expression slot (`{inner: <hash>.fn(v.inner)}`).
+// EmitDependencyCall is a bare expression, never `v = <call>`: a clone emit MUST NEVER mutate the input.
 func (PrepareForJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Accessor())
 }
@@ -258,8 +256,8 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v s
 			// An any or unknown value may be undefined, whose key JSON drops: the clone drops it too, in place.
 			dropUndefined: !resolved.Optional && holdsAnyValue(resolved.Child, ctx),
 		}
-		// Guarded members (lib-global-inherited / `@nonEnumerable`) are projected Optional, so they take the guarded write.
-		// A value carrying the prop non-enumerably omits the key, as native `JSON.stringify` does.
+		// A guarded (lib-global-inherited / `@nonEnumerable`) member is projected Optional, so it takes the guarded write:
+		// held non-enumerably, it omits its key as native `JSON.stringify` does.
 		if member.EnumGuard {
 			prop.ownGuard = propertyIsEnumerableGuard(ctx.accessorOf(v), resolved.Name)
 		}
@@ -1051,8 +1049,8 @@ func hoistCloneBody(body RTCode, accessor string, ctx *EmitContext) RTCode {
 	return RTCode{Node: ctx.CreateFnInContext(body, params, params), Type: CodeE}
 }
 
-// mergedPropDiscGuard keeps a key some member declares stripped only on the members whose declaration survives, told
-// by the discriminant: the stripped member's wire type lacks the key, yet its value may pass a surviving codec's check.
+// mergedPropDiscGuard writes a key only for the members whose declaration survives, told by the discriminant:
+// a stripped member's wire type lacks the key, yet its value may pass a surviving codec's check.
 // Nil when every member writes it or there is no discriminant.
 func mergedPropDiscGuard(layout FlatLayout, mp FlatMergedProp, discAccessor *codenode.Accessor) *codenode.Node {
 	if discAccessor == nil {

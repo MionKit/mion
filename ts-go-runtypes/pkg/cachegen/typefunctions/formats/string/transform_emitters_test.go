@@ -8,10 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TestNamedFormats_TransformIsOptIn — email / domain / url / ip used to
-// lowercase unconditionally, with nothing in the type saying so. Now they are
-// identity until the type declares `transform: {lowercase: true}`, the same
-// `transform` key every string-family format reads.
+// A named format rewrites nothing until its type declares `transform`.
 func TestNamedFormats_TransformIsOptIn(t *testing.T) {
 	emitters := map[string]formats.FormatTransformer{
 		"email":        emailEmitter{},

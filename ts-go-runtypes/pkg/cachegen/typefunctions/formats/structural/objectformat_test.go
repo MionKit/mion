@@ -85,10 +85,7 @@ func keyList(keys ...string) []any {
 	return out
 }
 
-// TestFormattedObject_ClosedWalkIsAllocationFree pins the whole point of the
-// emitted shape: ONE hoisted `for…in` sweep with early returns, and none of
-// the per-key allocations the previous `Object.keys(v).every(cb)` form paid
-// (a key array, a callback, and a fresh `[…]` literal per key).
+// The closed check must allocate nothing per key: no key array, no callback, no `[…]` literal.
 func TestFormattedObject_ClosedWalkIsAllocationFree(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
@@ -111,9 +108,7 @@ func TestFormattedObject_ClosedWalkIsAllocationFree(t *testing.T) {
 	}
 }
 
-// TestFormattedObject_ClosedPatternsHoistTheRegex is the regression this change
-// exists for: the pattern regex used to be constructed INSIDE the per-key
-// callback, so it recompiled once per key per call.
+// A pattern regex built inside the walk would recompile once per key per call.
 func TestFormattedObject_ClosedPatternsHoistTheRegex(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
@@ -124,8 +119,7 @@ func TestFormattedObject_ClosedPatternsHoistTheRegex(t *testing.T) {
 	if !strings.Contains(prologue, `const reObj0 = new RegExp("^col_")`) {
 		t.Fatalf("pattern regex must hoist into the prologue; got %q", prologue)
 	}
-	// Exactly one construction — inside the loop body there must be only a
-	// reference to the hoisted var.
+	// The loop body may only reference the hoisted var.
 	if count := strings.Count(prologue, "new RegExp"); count != 1 {
 		t.Errorf("regex constructed %d times, want exactly 1: %q", count, prologue)
 	}
@@ -135,9 +129,7 @@ func TestFormattedObject_ClosedPatternsHoistTheRegex(t *testing.T) {
 	}
 }
 
-// TestFormattedObject_LargeKeyListUsesHoistedSet — above the identity-chain
-// threshold the allowed-key test switches to a prologue Set, matching the
-// index-signature sibling-skip idiom (unknownkeys_shared.go).
+// Above identityChainMaxKeys the test uses a hoisted Set, as the index-signature sibling skip does (unknownkeys_shared.go).
 func TestFormattedObject_LargeKeyListUsesHoistedSet(t *testing.T) {
 	keys := make([]string, 0, identityChainMaxKeys+1)
 	for i := 0; i <= identityChainMaxKeys; i++ {
@@ -156,9 +148,6 @@ func TestFormattedObject_LargeKeyListUsesHoistedSet(t *testing.T) {
 	}
 }
 
-// TestFormattedObject_BoundsShareTheClosedWalk — minProperties / maxProperties /
-// closed used to emit one independent `Object.keys(v)` allocation EACH. They
-// now ride the same single sweep.
 func TestFormattedObject_BoundsShareTheClosedWalk(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
@@ -177,8 +166,7 @@ func TestFormattedObject_BoundsShareTheClosedWalk(t *testing.T) {
 	}
 }
 
-// TestFormattedObject_NoAllowedKeysRejectsEveryKey — a bare
-// `additionalProperties: false` with no `properties` admits only `{}`.
+// A bare `additionalProperties: false` with no `properties` admits only `{}`.
 func TestFormattedObject_NoAllowedKeysRejectsEveryKey(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
@@ -189,9 +177,7 @@ func TestFormattedObject_NoAllowedKeysRejectsEveryKey(t *testing.T) {
 	}
 }
 
-// TestFormattedObject_ErrorsLaneAttributesEachKeyword — the errors lane keeps one
-// statement per keyword so each failure reports under its own name, and shares
-// a single hoisted count fn between the two bounds.
+// One statement per keyword, so each failure reports under its own name; the bounds share one hoisted count fn.
 func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
@@ -211,8 +197,7 @@ func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 	}
 }
 
-// TestFormattedObject_NoContextStillEmits — direct emitter callers pass no
-// context; the same sweep runs as an IIFE rather than panicking.
+// Direct emitter callers pass no context: the sweep runs as an IIFE rather than panicking.
 func TestFormattedObject_NoContextStillEmits(t *testing.T) {
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
 	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("a")}), checkedValue, nil).Src()
@@ -221,8 +206,6 @@ func TestFormattedObject_NoContextStillEmits(t *testing.T) {
 	}
 }
 
-// TestFormattedObject_EmptyAnnotationEmitsNothing keeps the no-keyword case free
-// of a pointless prologue entry.
 func TestFormattedObject_EmptyAnnotationEmitsNothing(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}

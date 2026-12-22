@@ -576,7 +576,7 @@ type entryRender struct {
 
 // renderEntryWithDeps compiles one RunType into its tuple tail and dependency hashes (see entryRender).
 // `g_<key>` is only the closure's printed name, so stack traces show the same identity.
-// The disk entry is tried first; a stale structural id, hash or TypeName is a miss, and cache errors never fail the build.
+// A stale structural id, hash or TypeName is a disk-cache miss, and cache errors never fail the build.
 func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheModuleSettings, emitter Emitter, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts, variantSuffix string, variantOptions []string, rejectCircular bool) entryRender {
 	innerName := variantKey(settings, variantSuffix, variantOptions, runType.ID, rejectCircular)
 
@@ -598,7 +598,6 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.inlineCtx.InlineAllInternal = opts.InlineMode.AllInternal()
 	walker.RefTable = refTable
 	walker.facts = opts.Facts
-	// InnerPrefix namespaces child cache keys consistently with the tuple's key slot (innerName below).
 	// typedInput propagates to same-family children so nested named structs stay on scriptc's flat-struct path.
 	walker.InnerPrefix = innerPrefix
 	if slices.Contains(variantOptions, constants.TypedInputOption) {
@@ -659,8 +658,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		}
 		return entryRender{args: alwaysThrowArgs(runType, innerName, diagCode, diagArgs, provenance), throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: diagArgs}, findings: walker.findings}
 	}
-	// The noop verdict comes from the type-graph predicate, never the emitted text; the compiled shape is a tripwire.
-	// A predicate claiming identity over a live body would swap a real transform for the noop: silent data corruption.
+	// The noop verdict comes from the type-graph predicate; the compiled shape is only a tripwire:
+	// a predicate claiming identity over a live body would swap a real transform for the noop, silently corrupting data.
 	isNoop := compiled.isNoop
 	if circularSkeleton != nil {
 		// The guard prologue must run, so an armed entry never collapses to the noop.
@@ -691,9 +690,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		return entryRender{args: args, isNoop: true, findings: walker.findings, elided: walker.elidedDependencies}
 	}
 	closure := newFactory(walker.FnName, compiled.declarations, compiled.inner, walker.ClosureTypes())
-	// `code` is the factory body, so a consumer holding only serialized data can rebuild it via `new Function('utl', code)`.
+	// `code` lets a consumer holding only serialized data rebuild the fn via `new Function('utl', code)`.
 	// A dep-less EmitCode entry ends at `code`; in EmitFunctions the live factory blocks the trim, so defaults become holes.
-	// The key is namespaced, so the JS cache slot differs from the same runtype's other-family entries.
 	codeArg, createRTFnArg := closure.slots(opts.EmitMode)
 	deps := append([]string(nil), walker.RTDependencies...)
 	crossFamilyDeps := append([]string(nil), walker.CrossFamilyDeps...)

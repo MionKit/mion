@@ -338,8 +338,7 @@ func (layout FlatLayout) mergedDecodeClass(ctx *EmitContext, form wireForm) stri
 	return decodeRaw
 }
 
-// atomicStructuralGuard is the JS boolean that selects an atomic member by its STRUCTURAL shape.
-// Every non-class atomic member uses it, and a class atomic member uses it after its instance-identity arm.
+// atomicStructuralGuard selects an atomic member by its STRUCTURAL shape; a class tries its exact constructor first.
 func atomicStructuralGuard(resolved *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	validateExpr := unionMemberValidateCheck(resolved, ctx, v)
 	if isObjectLikeKind(resolved.Kind) {
@@ -354,20 +353,16 @@ type atomicDispatchArm struct {
 	Guard  *codenode.Node
 }
 
-// atomicEncodeDispatch returns the class-serializer lookup prologue and the ORDERED atomic-member encode
-// arms every flat JSON encoder shares. The order is what makes class reconstruction sound:
+// atomicEncodeDispatch returns the class lookup prologue and the atomic arms every flat JSON encoder shares, in this order:
 //
-//  1. Class members by EXACT constructor: precise even for two same-shape classes, independent of member
-//     order (the checker's, not the source's), and skipped when the class is unregistered or under scriptc.
-//  2. Non-class atomic members by their structural guard.
-//  3. Class members by their STRUCTURAL guard, the fallback for an unregistered class, a subclass instance
-//     or a plain object of that shape (two same-shape classes fall to the first, harmless: a structural
-//     decode rebuilds the declared class either way).
+//  1. Class members by EXACT constructor: precise even for two same-shape classes, whatever the checker's member order.
+//     Skipped when the class is unregistered or under scriptc.
+//  2. Non-class members by structural guard.
+//  3. Class members by structural guard: an unregistered class, a subclass instance or a plain object of that shape.
+//     Two same-shape classes fall to the first, harmless as a structural decode rebuilds the declared class.
 //
-// There is deliberately NO `instanceof` arm: a subclass instance is not the declared class, so it takes the
-// structural road and its undeclared keys stay the unknown-keys machinery's business.
-// A class member therefore appears in TWO arms selecting the SAME OriginalIndex, so each encoder compiles
-// that member's body once and renders it in both.
+// NO `instanceof` arm on purpose: a subclass instance is not the declared class, and its undeclared keys belong to the
+// unknown-keys machinery. A class member's TWO arms share one OriginalIndex, so encoders compile its body once.
 func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitContext) (prologue RTCode, arms []atomicDispatchArm) {
 	var lookups []RTCode
 	seen := make(map[*codenode.Node]bool)
@@ -735,7 +730,7 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 	if len(layout.ObjectMembers) > 1 && !layout.HasDiscriminant {
 		return false
 	}
-	// Asked before the walk starts, so there is no value yet: only whether a test exists counts.
+	// There is no value before the walk starts: only whether a test exists counts.
 	if _, ok := layout.atomicExclusion(codenode.Argument("v")); !ok {
 		return false
 	}

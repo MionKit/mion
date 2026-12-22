@@ -29,10 +29,8 @@ func unionIndexThrow(accessor string) string {
 	return "throw utl.invalid(typeof " + accessor + " === 'number' ? 'union' : 'number'," + pathPlaceholder(accessor) + ",utl.kindOf(" + accessor + "));"
 }
 
-// discCandidateGuard returns the JS boolean that selects `cand` by the union discriminant value.
-// It replaces the per-value `validate` check when the layout has a usable discriminant (mp.hasDiscDispatch):
-// the discriminant survives a round-trip, so the sub-index is byte-stable even for a value whose prop
-// normalises to a shape that would re-classify under the validate path.
+// discCandidateGuard selects `cand` by the union discriminant, not by validate: the discriminant survives a round-trip,
+// so the sub-index is stable even for a prop value that would re-classify once normalised.
 func discCandidateGuard(discAccessor *codenode.Accessor, cand FlatPropCandidate) *codenode.Node {
 	checks := codenode.List{Separator: " || "}
 	for _, value := range cand.DiscValues {
@@ -44,11 +42,8 @@ func discCandidateGuard(discAccessor *codenode.Accessor, cand FlatPropCandidate)
 	return codenode.Wrap("(", checks.Done(), ")")
 }
 
-// mergedPropSurvivingGuard returns a JS boolean true iff `accessor`'s value matches one of the merged
-// prop's SURVIVING candidates, i.e. belongs to a member where this prop was NOT DataOnly-stripped.
-// Used only when mp.HasStrippedCandidate: a value from a stripped member still carries the key with a
-// foreign type, so the encode applies the surviving codec only under this guard and DROPS the key
-// otherwise (G3 / G4).
+// mergedPropSurvivingGuard is true when the value matches a candidate that DataOnly did NOT strip.
+// A stripped member's value still carries the key with a foreign type, so the encode drops the key otherwise (G3 / G4).
 func mergedPropSurvivingGuard(mp FlatMergedProp, accessor *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	checks := codenode.List{Separator: " || "}
 	for _, cand := range mp.Candidates {
@@ -65,21 +60,18 @@ func mergedPropSurvivingGuard(mp FlatMergedProp, accessor *codenode.Accessor, ct
 
 // --- prepareForJson encode ---------------------------------------------------
 
-// emitUnionPrepareForJsonFlat is the flat-union encode, mutating v; every member is wrapped `[index, v]` when the
-// union needs the discriminator.
+// emitUnionPrepareForJsonFlat is the flat-union encode, mutating v.
 func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	layout := wireUnionOf(rt, ctx, wireKeyed)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	// Round-trips raw: no transform to apply, no pair, identity. Broader than atomicOnlyJsonIdentity,
-	// since mutate never strips, so a JSON-compatible object member also passes through untouched.
+	// Broader than atomicOnlyJsonIdentity: mutate never strips, so a JSON-compatible object member passes through too.
 	if layout.RoundTripsRaw {
 		return RTCode{Type: CodeS}
 	}
 
-	// A class member's arm appears twice (identity + structural) selecting the same OriginalIndex, so
-	// compile each member's body exactly once (atomicEncodeDispatch).
+	// A class member appears in two arms (atomicEncodeDispatch), so compile each member's body once.
 	prologue, arms := layout.atomicEncodeDispatch(v, ctx)
 	bodyByIndex := make(map[int]RTCode, len(layout.AtomicMembers))
 	for _, m := range layout.AtomicMembers {
@@ -168,12 +160,8 @@ func emitUnionAccessorCopy(layout FlatLayout, v *codenode.Accessor, ctx *EmitCon
 	return codenode.Code("if (", tests.Done(), ") ", emitAccessorCopy(members, v))
 }
 
-// emitMergedPropPrepare returns the inline JS body that transforms one merged property's value, or
-// ("", true) when no transform is required.
-// Multi-candidate props run the matching candidate's transform, every candidate wrapped `[subIdx, value]` when the
-// prop needs the discriminator.
-// Under mp.HasStrippedCandidate the surviving codec runs only for a matching value; a value from a
-// stripped member is `delete`d instead, matching its DataOnly projection (G3 / G4).
+// emitMergedPropPrepare returns empty code when no transform is required; ok is false for an unsupported candidate.
+// Under mp.HasStrippedCandidate a stripped member's value is `delete`d, matching its DataOnly projection (G3 / G4).
 func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discAccessor *codenode.Accessor, ctx *EmitContext) (RTCode, bool) {
 	base, ok := mergedPropPrepareBody(mp, accessor, discAccessor, ctx)
 	if !ok {
@@ -197,8 +185,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		}
 		return jc, true
 	}
-	// With a usable discriminant, gate each arm by the discriminant value, stable across a round-trip,
-	// instead of re-validating the prop value.
+	// The discriminant is stable across a round-trip, so it gates the arms instead of re-validating the prop value.
 	useDisc := discAccessor != nil && mp.hasDiscDispatch()
 	var arms []RTCode
 	transforms := false
@@ -237,8 +224,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.A
 
 // --- restoreFromJsonMutate decode --------------------------------------------------
 
-// emitUnionRestoreFromJsonFlat is the decode side of the flat-union wire shape: identity when every member
-// round-trips raw, else unionRestoreCode.
+// emitUnionRestoreFromJsonFlat is the decode side of the flat-union wire shape.
 func emitUnionRestoreFromJsonFlat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	return emitUnionRestoreFromJsonFlatLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
@@ -254,12 +240,11 @@ func emitUnionRestoreFromJsonFlatLayout(rt *reflection.RunType, ctx *EmitContext
 	return unionRestoreCode(ctx, v, layout, emitMergedPropsInPlace, false)
 }
 
-// unionObjectArmCode builds a union decoder's object branch: rj restores merged props in place (emitMergedPropsInPlace),
-// rjs rebuilds the object (emitMergedPropsRebuild, or emitMergedPropsOpenRebuild with an index signature member).
+// unionObjectArmCode builds a union decoder's object branch: rj in place (emitMergedPropsInPlace), rjs by rebuild
+// (emitMergedPropsRebuild, or emitMergedPropsOpenRebuild with an index signature member).
 type unionObjectArmCode func(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) (RTCode, bool)
 
-// emitMergedPropsInPlace restores each defined merged prop where it sits; Required props skip the
-// `=== undefined` guard, matching the encoder in emitUnionPrepareForJsonFlat.
+// emitMergedPropsInPlace skips the presence guard on Required props, matching emitUnionPrepareForJsonFlat.
 func emitMergedPropsInPlace(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) (RTCode, bool) {
 	var propParts []RTCode
 	for _, mp := range layout.MergedProps {
@@ -280,13 +265,12 @@ func emitMergedPropsInPlace(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 	return joinStatementCodes(propParts...), true
 }
 
-// unionRestoreCode decodes the union wire: every member's `[index, value]` pair by its index, or each bare member by
-// its JSON kind, unique among the members (needsDiscriminator). The wire is untrusted, so a pair is shape-checked
-// before the unwrap (reflection.MustValidateJson lists KindUnion for that reason), an unknown index throws the typed
-// `[mion]` error, and a non-pair throws too: leaving it would let validate accept it through a member it never encoded
-// as. A bare value no member writes is left for validate.
-// rebuildRaw (rjs): a raw merged object is rebuilt too, to drop undeclared keys, so a raw member sharing its JSON
-// kind keeps its own clause, by the encoder's guard, ahead of the rebuild.
+// unionRestoreCode decodes `[index, value]` pairs by index, or bare members by JSON kind, unique among them
+// (needsDiscriminator). The wire is untrusted (reflection.MustValidateJson lists KindUnion for that reason): an unknown
+// index throws, and a non-pair throws too, or validate would accept it through a member it never encoded as.
+// A bare value no member writes is left for validate.
+// rebuildRaw (rjs) rebuilds a raw merged object too, to drop undeclared keys, so a raw member sharing its JSON kind
+// keeps its own clause ahead of it.
 func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout, objectArm unionObjectArmCode, rebuildRaw bool) RTCode {
 	if layout.NeedsDiscriminator {
 		return pairedUnionRestoreCode(ctx, v, layout, objectArm, rebuildRaw)
@@ -313,9 +297,8 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 			return RTCode{Type: CodeNS}
 		}
 		if raw {
-			// rjs: a raw member still rebuilds inside (dropping undeclared keys), picked by the encoder's guard since
-			// raw members may share a JSON kind; with nothing to rebuild it only shadows the merged object's rebuild.
-			// An empty one beside a raw member of its kind keeps the encoder's order (`unknown[]` before `{x}[]`).
+			// rjs: a raw member still rebuilds inside, picked by the encoder's guard since raw members may share a JSON kind.
+			// An empty one still ships beside a member of its kind, to keep the encoder's order (`unknown[]` before `{x}[]`).
 			sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
 			if !code.IsEmpty() || sharesObjectKind || layout.rawAtomicKindShared(m) {
 				shadows = append(shadows, ifCode(atomicStructuralGuard(m.Resolved, ctx, v), "{", fullStopCode(code), "}"))
@@ -402,9 +385,9 @@ func (layout FlatLayout) wireDiscAccessor(v *codenode.Accessor) *codenode.Access
 	return nil
 }
 
-// mergedPropRestoreCode is the decode-side mirror of emitMergedPropPrepare: `[subIdx, value]` candidates by their
-// index, bare ones by the discriminant, else by their JSON kind, unique among the candidates (needsDiscriminator).
-// rebuildRaw (rjs): a raw candidate is rebuilt too, to drop undeclared keys.
+// mergedPropRestoreCode mirrors emitMergedPropPrepare: `[subIdx, value]` candidates by index, bare ones by the
+// discriminant, else by JSON kind, unique among the candidates (needsDiscriminator).
+// rebuildRaw (rjs) rebuilds a raw candidate too, to drop undeclared keys.
 func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.Accessor, ctx *EmitContext, rebuildRaw bool) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
 		ctx.SetChildAccessor(accessor)
@@ -452,7 +435,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		switch {
 		case cand.Resolved == nil:
 		case !useDisc && cand.Arm.class == decodeRaw && mp.rawKindShared(i):
-			// Two raw candidates share a JSON kind: pick by validate in the encoder's order, an empty body included
+			// Two raw candidates share a JSON kind: validate in the encoder's order, an empty body included
 			// (`object` must win before `{x: string}` drops its extra keys); none passing keeps the value.
 			bare = append(bare, ifCode(atomicStructuralGuard(cand.Resolved, ctx, accessor), "{", body, "}"))
 		case body.IsEmpty():

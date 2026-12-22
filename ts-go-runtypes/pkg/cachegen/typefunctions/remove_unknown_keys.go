@@ -49,8 +49,7 @@ func (RemoveUnknownKeysEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitDependencyCall is an expression, never a mutation statement: the child factory RETURNS the cloned
-// value and the parent composes it into an expression slot, mirroring PrepareForJsonCloneEmitter.
+// EmitDependencyCall is an expression, never a mutation: the child factory RETURNS the clone.
 func (RemoveUnknownKeysEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Accessor())
 }
@@ -533,7 +532,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 	}
 	literal := wrapped("[", joinedCodes(parts, ","), "]", CodeE)
 	if hasOptional {
-		// The literal always has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
+		// The literal has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
 		return asTypeOfCode(rt, withEnd(literal, ".slice(0, "+v+".length)"), ctx)
 	}

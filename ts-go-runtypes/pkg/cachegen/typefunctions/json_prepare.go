@@ -38,8 +38,7 @@ func (PrepareForJsonEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor: a non-noop atomic returns CodeE as `v = <expr>`, so the statement wrap really mutates v before `return v`.
-// Unsupported kinds emit CodeNS: the walker latches IsUnsupported and skips this entry's factory.
+// EmitVisitor returns a converting atomic as `v = <expr>`, so v is mutated before the trailing `return v`.
 func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
@@ -63,13 +62,11 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return expr(v, " = ", v, ".toString()")
 
 	case reflection.KindSymbol:
-		// Unsupported — symbol identity does not survive a JSON round-trip
-		// (Symbol("x") !== Symbol("x")), so a description-only encoding is lossy by construction.
+		// Unsupported: symbol identity does not survive JSON (Symbol("x") !== Symbol("x")), so a description is lossy.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindRegexp:
-		// Unsupported — a RegExp is a pattern the receiver would run, not data;
-		// it is dropped from the wire like a function (DataOnly strips it).
+		// Unsupported: a RegExp is a pattern the receiver would run, not data; DataOnly strips it like a function.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindUndefined, reflection.KindVoid:
@@ -80,8 +77,7 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return expr(v, " = null")
 
 	case reflection.KindClass:
-		// Date needs no transform (it has its own toJSON()); Map / Set materialise their iterable
-		// contents into an Array so JSON.stringify has a serializable form.
+		// Date has its own toJSON(); Map / Set become an Array, which JSON.stringify can write.
 		if reflection.IsTemporalSubKind(rt.SubKind) {
 			// Like Date: no-op — JSON.stringify invokes the type's toJSON().
 			return RTCode{Type: CodeS}
@@ -126,8 +122,8 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindUnion:
-		// Flat-union wire shape (union_flat.go): object members merge so encode skips the per-member validate walk;
-		// all members pair as `[index, value]` when two decode one JSON kind differently.
+		// Object members merge so encode skips the per-member validate walk (union_flat.go).
+		// All members pair as `[index, value]` when two decode one JSON kind differently.
 		return emitUnionPrepareForJsonFlat(rt, ctx, v)
 
 	case reflection.KindIntersection:
@@ -135,7 +131,6 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return RTCode{Type: CodeS}
 
 	case reflection.KindTemplateLiteral:
-		// String-flavoured at runtime — noop.
 		return RTCode{Type: CodeS}
 
 	case reflection.KindLiteral:
@@ -143,8 +138,6 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return emitLiteralPrepareForJson(rt, v)
 
 	case reflection.KindArray:
-		// The child's emit owns the per-element mutation (a bigint child returns
-		// `v[i0] = v[i0].toString()`); see emitElementLoop for the empty / CodeNS child rules.
 		if rt.Child == nil {
 			return RTCode{Type: CodeS}
 		}
@@ -275,8 +268,7 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *cod
 		return RTCode{Type: CodeS}
 	}
 	if strippedPropertyDrop(resolved, rt.Name, ctx) {
-		// A dropped value JSON.stringify would still write must be `delete`d; a name dropped as a symbol key or an
-		// unsafe name never reaches the output.
+		// JSON.stringify would still write this dropped value; a symbol key or an unsafe name never reaches the output.
 		if !isStrippedPropertyName(rt.Name) && isStrippedUnionMember(resolved, ctx) && jsonStringifyLeaks(resolved, ctx.ResolveRef) {
 			return statements("delete ", v.Member(rt.Name, rt.IsSafeName))
 		}
@@ -403,8 +395,8 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 	return body.done(CodeS)
 }
 
-// emitTuplePrepareForJson, in the fixedTuples wire, folds the rest first so every member then sits at its JSON
-// position. Not idempotent then: a second run nests the rest again.
+// emitTuplePrepareForJson folds the rest first in the fixedTuples wire, so every member sits at its JSON position.
+// Not idempotent then: a second run nests the rest again.
 func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Type: CodeS}
@@ -423,8 +415,7 @@ func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	return joinStatementCodes(parts...)
 }
 
-// foldTupleRest moves the rest items of the flat value into one array at restIndex. A trailing rest past a short
-// value leaves holes before it, which the optional members' marker fill closes.
+// foldTupleRest: a trailing rest past a short value leaves holes, which the optional members' marker fill closes.
 func foldTupleRest(v *codenode.Accessor, restIndex int) RTCode {
 	return statements(v.At(restIndex), " = ", v, ".splice("+strconv.Itoa(restIndex)+")")
 }
@@ -438,8 +429,7 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *
 	if resolved := ctx.ResolveRef(rt.Child); resolved == nil {
 		return RTCode{Type: CodeS}
 	}
-	// Function-typed tuple slots fall through to CompileChild and latch as unsupported: tuple slots
-	// are positional (no absorb), so dropping one silently would emit a lossy codec.
+	// A function-typed slot compiles to CodeNS: slots are positional, so dropping one silently would be lossy.
 	tuple := parentTuple(ctx)
 	accessor := tuple.Read(rt, v)
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
@@ -477,18 +467,11 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *
 	return childRT
 }
 
-// unionMemberValidateCheck returns a JS expression testing whether `v` satisfies `member`'s type,
-// through a cross-fn lookup into the validate cache; the `?.fn(v) ?? true` fallback covers noop
-// kinds (any / unknown) whose validate factory does not exist and which always pass.
-// An all-optional object member (a TS weak type) has no required prop to fail on, so its bare
-// validate would match ANY object (`{c: 1n}` dispatching to the `{d?: string}` arm); looseCheckGate
-// adds the property-presence gate TypeScript's weak-type rule actually requires.
+// unionMemberValidateCheck falls back to `?? true` for noop kinds (any / unknown), which have no validate factory.
+// looseCheckGate is ANDed on, or an all-optional member would match ANY object (`{c: 1n}` as `{d?: string}`).
 func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-	// Fast path: a SIMPLE leaf-atomic member inlines its check instead of calling the cross-family
-	// `val_<member>` cache entry. The inlined expression comes from the same ValidateEmitter, so it
-	// is byte-identical to that entry's `fn` body, but it costs no getRT lookup, no cross-family
-	// SoftDep edge and no `?.fn(v) ?? true` call, and lets `val_<member>` be elided when nothing
-	// else demands it. Leaf kinds are never object-like, so looseCheckGate never applies to them.
+	// A leaf member inlines the very check its `val_<member>` entry holds: no getRT lookup, no cross-family SoftDep edge,
+	// and the entry can be elided. Leaf kinds are never object-like, so looseCheckGate never applies to them.
 	if inlined := tryInlineLeafValidateCheck(member, ctx, v); inlined != nil {
 		return codenode.Wrap("(", inlined, ")")
 	}
@@ -500,15 +483,15 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v *c
 	return codenode.Code("((", lookup, "?.fn(", v, ") ?? true) && ", gate, ")")
 }
 
-// tryInlineLeafValidateCheck returns member's validate as one expression; nil sends the caller to the cache path.
-// EmitVisitor alone on a throwaway context is safe ONLY because gated leaves read just `ctx.Accessor()`, never the walker.
+// tryInlineLeafValidateCheck returns nil to send the caller to the cache path.
+// A throwaway context is safe ONLY because gated leaves read just `ctx.Accessor()`, never the walker.
 func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	if !isInlinableLeafValidateKind(member) {
 		return nil
 	}
 	sub := &EmitContext{currentAccessor: atAccessor(v), walker: ctx.walker}
 	rt := ValidateEmitter{}.EmitVisitor(member, sub, CodeE)
-	// Empty / CodeNS is unsupported, a constant `true` / `false` discriminates nothing: both go to the cache path's `?? true` noop.
+	// Empty / CodeNS is unsupported and a constant discriminates nothing: both go to the cache path's `?? true` noop.
 	switch rt.Node.Value() {
 	case codenode.ValueEmpty, codenode.ValueTrue, codenode.ValueFalse:
 		return nil
@@ -552,9 +535,7 @@ func isInlinableLeafValidateKind(member *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-// looseCheckGate returns the extra property-presence gate for an all-optional object-like union
-// member, nil when none is needed. It encodes TS's weak-type rule: a value matches an all-optional
-// shape only if one of its declared props is present OR the value is the empty object.
+// looseCheckGate is TS's weak-type rule for an all-optional shape: a declared prop is present OR the value is `{}`.
 func looseCheckGate(member *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	if member.Kind != reflection.KindObjectLiteral && member.Kind != reflection.KindClass {
 		return nil
@@ -590,8 +571,7 @@ func looseCheckGate(member *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	return gate.Done()
 }
 
-// emitNativeIterablePrepareForJson rebinds v to a fresh array so JSON.stringify sees the Map / Set as an array.
-// A Set's loop binding is the element, a Map's the [key, value] tuple, so its children read e0[0] and e0[1].
+// emitNativeIterablePrepareForJson: a Set's loop binding is the element, a Map's the [key, value] tuple.
 func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
@@ -626,11 +606,9 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 		endStatementCode(joinStatementCodes(childCodes...)).Node, resVar+".push(", entry, ")} ", v, " = "+resVar)
 }
 
-// EmitDependencyCall wraps the call as `<vλl> = <childHash>.fn(<vλl>)`: the child rebinds its own
-// local, so the caller must capture the return to see the transform (`v[i0]` in the parent's frame
-// does not auto-update). For a nested compound the child mutates in place and returns the same
-// reference, making the assignment a same-ref no-op, but keeping ONE shape lets the array emit
-// treat dep-call children exactly like inline atomic ones. Self-recursive calls drop the `.fn`.
+// EmitDependencyCall assigns the return to the accessor: the child rebinds its own local, which the caller never sees.
+// A nested compound mutates in place, so the assignment is a no-op there, but ONE shape lets the array emit treat
+// dep-call children like inline atomic ones.
 func (PrepareForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepAssign(childID)
 }
@@ -641,8 +619,7 @@ func (PrepareForJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool
 	return returnsInputNoop(root)
 }
 
-// undefinedAssign clears accessor in place; at the root the value is the returned parameter itself, so a bare
-// `undefined` returns the same thing without a write-only parameter.
+// undefinedAssign returns a bare `undefined` at the root: assigning there would leave a write-only parameter.
 func undefinedAssign(accessor *codenode.Accessor, ctx *EmitContext) RTCode {
 	if ctx.IsRoot() {
 		return textExpr("undefined")

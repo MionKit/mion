@@ -27,8 +27,7 @@ func (CompactForJsonEmitter) IsRTInlined(ctx *InlineContext) bool {
 	return DefaultIsRTInlined(ctx)
 }
 
-// EmitDependencyCall is prepareForJsonClone's value-expression dep call, the compact encode never mutating its input.
-// The walker namespaces childID into the `cj` family, so a nested dep call resolves the child's compact entry.
+// EmitDependencyCall is a value expression, as in prepareForJsonClone: the compact encode never mutates its input.
 func (CompactForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepCall(childID, ctx.Accessor())
 }
@@ -189,8 +188,8 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 		}
 		switch {
 		case slot.nonEnumerable:
-			// A guarded (lib-global-inherited / `@nonEnumerable`) property holds its value only when it is own-enumerable on
-			// v (`JSON.stringify` semantics), else the placeholder the decoder maps back to absent.
+			// A guarded (lib-global-inherited / `@nonEnumerable`) property counts only when own-enumerable (`JSON.stringify`
+			// semantics), else it takes the placeholder the decoder maps back to absent.
 			array.add("(!", propertyIsEnumerableGuard(v, slot.name), " || ", accessor, " === undefined ? "+slot.placeholder+" : ")
 		case slot.optional:
 			// Absent optional takes the placeholder compactFromJson maps back to absent, keeping positions aligned.
@@ -205,8 +204,8 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 	return array.done(CodeE)
 }
 
-// emitNativeIterableCompactForJson mirrors emitNativeIterablePrepareForJsonClone minus its JSON-compatible fast path:
-// compact positionalizes nested object elements, so only `allIdentity` skips the per-entry encode.
+// emitNativeIterableCompactForJson lacks emitNativeIterablePrepareForJsonClone's JSON-compatible fast path:
+// compact makes nested objects positional, so only `allIdentity` skips the per-entry encode.
 func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
