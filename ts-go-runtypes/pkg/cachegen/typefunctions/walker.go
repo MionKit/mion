@@ -1059,7 +1059,7 @@ func localKindType(local *codenode.Accessor) string {
 	case codenode.StepKey:
 		return "string"
 	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepPosition, codenode.StepIndex,
-		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepView:
+		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepView, codenode.StepNonNull:
 		return ""
 	}
 	panic("unreachable")

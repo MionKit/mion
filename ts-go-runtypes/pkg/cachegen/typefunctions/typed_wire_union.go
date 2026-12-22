@@ -103,7 +103,7 @@ func requiredReadAccessor(v, accessor *codenode.Accessor, prop *reflection.RunTy
 			return accessor.View("", ctx.walker.tsAnn(" as "+ref))
 		}
 	}
-	return accessor.View("", ctx.walker.tsAnn("!"))
+	return ctx.nonNull(accessor)
 }
 
 // bindUnionWire names a non-identifier wire once: TS narrows `x[0] === n` only on a stable reference.

@@ -486,9 +486,14 @@ func (ctx *EmitContext) TypedInput() bool {
 // depValExpr asserts indexed elements non-null under typedInput for noUncheckedIndexedAccess.
 func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 	if ctx.TypedInput() && v.InBrackets() {
-		return v.View("", ctx.walker.tsAnn("!"))
+		return ctx.nonNull(v)
 	}
 	return v
+}
+
+// nonNull asserts v in typed output, once.
+func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
+	return v.NonNull(ctx.walker.tsAnn("!"))
 }
 
 // formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.

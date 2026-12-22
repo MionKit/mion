@@ -44,6 +44,8 @@ func respell(accessor *codenode.Accessor) string {
 		return base + "[(" + base + ".length - " + strconv.Itoa(accessor.Position()) + ")]"
 	case codenode.StepUnwrap, codenode.StepReplaced:
 		return base
+	case codenode.StepNonNull:
+		return base + (&Walker{Typed: true}).tsAnn("!")
 	case codenode.StepView:
 		// A view's surrounding text is no fact: only its base is checked.
 		if !strings.Contains(accessor.Text(), base) {

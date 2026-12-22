@@ -405,7 +405,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 		}
 		result := ctx.element("m", v)
 		var fill codeBuilder
-		fill.add("const ", entry, " = ", v.Index(index), ctx.walker.tsAnn("!")+";", throwUnlessArray("array", entry), "if (", entry, ".length !== 2) ", throwInvalidAt("tuple", entry))
+		fill.add("const ", entry, " = ", ctx.nonNull(v.Index(index)), ";", throwUnlessArray("array", entry), "if (", entry, ".length !== 2) ", throwInvalidAt("tuple", entry))
 		fill.writeRead(wireRead{value: key}, codenode.Code(result, ".set("), innerTypeAt(innerTypes, 0), ",", ctx)
 		fill.writeRead(wireRead{value: value}, "", innerTypeAt(innerTypes, 1), ");", ctx)
 		return typedIterableRestore(rt, ctx, v, index, result, "Map", fill.done(CodeS))
@@ -1105,7 +1105,7 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		}
 	}
 	var fill codeBuilder
-	fill.add("const ", entry, " = ", v.Index(index), ctx.walker.tsAnn("!")+";", throwUnlessArray("array", entry), "if (", entry, ".length !== 2) ", throwInvalidAt("tuple", entry))
+	fill.add("const ", entry, " = ", ctx.nonNull(v.Index(index)), ";", throwUnlessArray("array", entry), "if (", entry, ".length !== 2) ", throwInvalidAt("tuple", entry))
 	if key.spellsLocal(keyLocal) {
 		fill.add("const ", keyLocal, " = ", entry.At(0), ";")
 	}
