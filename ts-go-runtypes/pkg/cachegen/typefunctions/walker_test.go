@@ -121,7 +121,7 @@ func TestAddPureFnDependency_DifferentIDsAreDistinctEntries(t *testing.T) {
 
 func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 	w := newTestWalker()
-	call := w.createFnInContext(textStatements("doThing(v)"), rawAccessors("v"), rawAccessors("v"))
+	call := w.createFnInContext(textStatements("doThing(v)"), argumentList("v"), argumentList("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
@@ -134,7 +134,7 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 	w := newTestWalker()
 	body := "if (x) return 1; return 2;"
-	call := w.createFnInContext(textBlock(body), rawAccessors("v"), rawAccessors("v"))
+	call := w.createFnInContext(textBlock(body), argumentList("v"), argumentList("v"))
 	if call.Src() != "ctxFn0(v)" {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
@@ -150,8 +150,8 @@ func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 
 func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 	w := newTestWalker()
-	first := w.createFnInContext(textStatements("inner(v)"), rawAccessors("v"), rawAccessors("v"))
-	second := w.createFnInContext(around("if (ok(v)) return ", first, "; return false;", CodeRB), rawAccessors("v"), rawAccessors("v"))
+	first := w.createFnInContext(textStatements("inner(v)"), argumentList("v"), argumentList("v"))
+	second := w.createFnInContext(around("if (ok(v)) return ", first, "; return false;", CodeRB), argumentList("v"), argumentList("v"))
 	if first.Src() != "ctxFn0(v)" || second.Src() != "ctxFn1(v)" {
 		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first.Src(), second.Src())
 	}
@@ -169,7 +169,7 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 		w := newTestWalker()
 		w.RefTable = map[string]*reflection.RunType{w.RootType.ID: w.RootType}
 		w.Typed = typed
-		w.createFnInContext(textStatements("inner(v)"), rawAccessors("v"), rawAccessors("v"))
+		w.createFnInContext(textStatements("inner(v)"), argumentList("v"), argumentList("v"))
 		if resolved := len(w.readNodes) > 0; resolved != typed {
 			t.Errorf("typed %v: types worked out = %v, want %v", typed, resolved, typed)
 		}
@@ -179,7 +179,7 @@ func TestCreateFnInContext_WorksOutTypesForTypedOutputOnly(t *testing.T) {
 func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	w := newTestWalker()
 	counter := codenode.Counter(w.nextLocalVar("i"))
-	w.currentAccessor = atAccessor(codenode.Argument("v").Index(counter).Member("name", true))
+	w.accessor = codenode.Argument("v").Index(counter).Member("name", true)
 	out := w.wrapAsCtxFn(textBlock("for (const k0 in v[i0]) { if (!v[i0][k0]) return false; } return true;"))
 	if out.Type != CodeE {
 		t.Fatalf("wrapAsCtxFn must return a CodeE call, got %q", out.Type)
@@ -195,13 +195,13 @@ func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 	w := newTestWalker()
 	// No `i` is allocated in this walk: a property merely NAMED i0 must not become a parameter.
-	w.currentAccessor = atAccessor(codenode.Argument("v").Member("i0", true))
+	w.accessor = codenode.Argument("v").Member("i0", true)
 	out := w.wrapAsCtxFn(textBlock("return !!v.i0;"))
 	if out.Src() != "ctxFn0(v)" {
 		t.Fatalf("dot-property i0 must not be a param: %q", out.Src())
 	}
 	w2 := newTestWalker()
-	w2.currentAccessor = atAccessor(codenode.Argument("v").Member("i0", false))
+	w2.accessor = codenode.Argument("v").Member("i0", false)
 	out2 := w2.wrapAsCtxFn(textBlock("return !!v['i0'];"))
 	if out2.Src() != "ctxFn0(v)" {
 		t.Fatalf("unallocated bracket-key i0 must not be a param: %q", out2.Src())
@@ -211,7 +211,7 @@ func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 func TestWrapAsCtxFn_IgnoresQuotedKeyThatSpellsAllocatedCounter(t *testing.T) {
 	w := newTestWalker()
 	w.nextLocalVar("i") // i0 is allocated, but only the quoted key spells it
-	w.currentAccessor = atAccessor(codenode.Argument("v").Member("q-i0", false))
+	w.accessor = codenode.Argument("v").Member("q-i0", false)
 	if out := w.wrapAsCtxFn(textBlock("return !!v['q-i0'];")); out.Src() != "ctxFn0(v)" {
 		t.Fatalf("a quoted key must not be a param: %q", out.Src())
 	}
@@ -355,4 +355,8 @@ func TestCtxFnParams_QuotedKeyIsNeverALocal(t *testing.T) {
 			}
 		})
 	}
+}
+
+func argumentList(name string) []*codenode.Accessor {
+	return []*codenode.Accessor{codenode.Argument(name)}
 }

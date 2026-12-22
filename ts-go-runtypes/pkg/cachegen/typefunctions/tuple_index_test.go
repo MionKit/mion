@@ -33,7 +33,7 @@ func TestTupleModel_MiddleRestReadsTheTailFromTheEnd(t *testing.T) {
 		{model.Index(members[2], v).Src(), "(v.length - 2)"},
 		{model.Index(members[3], v).Src(), "(v.length - 1)"},
 		{model.RestEnd(v).Src(), "v.length - 2"},
-		{model.RestSlice(codenode.Raw("v"), members[1]).Src(), "v.slice(1, -2)"},
+		{model.RestSlice(codenode.Argument("v"), members[1]).Src(), "v.slice(1, -2)"},
 		{model.LengthFails(v).Src(), "v.length < 3"},
 	}
 	for index, testCase := range cases {
@@ -51,7 +51,7 @@ func TestTupleModel_TrailingRestKeepsDeclaredPositions(t *testing.T) {
 	cases := []struct{ got, want string }{
 		{trailing.Index(trailingMembers[0], v).Src(), "0"},
 		{trailing.RestEnd(v).Src(), "v.length"},
-		{trailing.RestSlice(codenode.Raw("v"), trailingMembers[1]).Src(), "v.slice(1)"},
+		{trailing.RestSlice(codenode.Argument("v"), trailingMembers[1]).Src(), "v.slice(1)"},
 		{trailing.LengthFails(v).Src(), ""},
 		{plain.Index(plainMembers[1], v).Src(), "1"},
 		{plain.LengthFails(v).Src(), "v.length > 2"},

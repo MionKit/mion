@@ -22,7 +22,6 @@ func TestMain(m *testing.M) {
 	headReadHook = recordHeadRead
 	identityReadHook = recordIdentityRead
 	localHook = recordLocal
-	ctxFnParamsHook = checkCtxFnParams
 	os.Exit(m.Run())
 }
 
@@ -69,18 +68,19 @@ type poppedFrameRecord struct {
 	resolved      []*codenode.Node
 	guardReads    []guardRead
 	headReads     []*codenode.Node
-	identityReads []factRead
+	identityReads []accessorRead
 	locals        []*codenode.Accessor
 }
 
-// factRead is one build-time fact read: is code the block under text (guard read), or text unchanged (identity read)?
+// guardRead is one build-time question: is code the block under condition?
 type guardRead struct {
 	code, condition *codenode.Node
 }
 
-type factRead struct {
-	code *codenode.Node
-	text string
+// accessorRead is one build-time question: is code the accessor, unchanged?
+type accessorRead struct {
+	code     *codenode.Node
+	accessor *codenode.Accessor
 }
 
 func frameRecordFor(walker *Walker) *poppedFrameRecord {
@@ -113,7 +113,7 @@ func recordGuardRead(walker *Walker, code, condition *codenode.Node) {
 
 func recordIdentityRead(walker *Walker, code *codenode.Node, accessor *codenode.Accessor) {
 	record := frameRecordFor(walker)
-	record.identityReads = append(record.identityReads, factRead{code: code, text: accessor.Text()})
+	record.identityReads = append(record.identityReads, accessorRead{code: code, accessor: accessor})
 }
 
 func recordHeadRead(walker *Walker, block *codenode.Node) {
@@ -170,7 +170,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		checkGuardReads(record, fail)
 		checkHeadReads(record, fail)
 		checkIdentityReads(record, fail)
-		checkAccessors(record.walker, nodes, fail)
+		checkAccessors(nodes, fail)
 		checkSpelledLocals(record, nodes, fail)
 	}
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
@@ -305,9 +305,9 @@ func checkIdentityReads(record *poppedFrameRecord, fail func(*codenode.Node, str
 		if printed == "" {
 			continue // dropped unprinted: its answer cannot reach the output
 		}
-		fromFacts := read.code.Spells(codenode.Raw(read.text))
-		if fromPrint := printed == read.text; fromFacts != fromPrint {
-			fail(read.code, fmt.Sprintf("identity read of %q answers %v, but the print says %v", read.text, fromFacts, fromPrint))
+		fromFacts := read.code.Spells(read.accessor)
+		if fromPrint := printed == read.accessor.Text(); fromFacts != fromPrint {
+			fail(read.code, fmt.Sprintf("identity read of %q answers %v, but the print says %v", read.accessor.Text(), fromFacts, fromPrint))
 		}
 	}
 }
@@ -487,7 +487,7 @@ func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {
 
 func TestTreeCheck_FailsOnAHoistedBodyWithEdgeWhitespace(t *testing.T) {
 	walker := newTestWalker()
-	call := walker.createFnInContext(textBlock("return v; "), rawAccessors("v"), rawAccessors("v"))
+	call := walker.createFnInContext(textBlock("return v; "), argumentList("v"), argumentList("v"))
 	expectTreeCheckPanic(t, codenode.Wrap("", call.Children()[0].Declaration().Node(), ";"),
 		`a hoisted body starts or ends with whitespace, at node "return v; "`)
 }
@@ -526,7 +526,7 @@ func TestTreeCheck_FailsOnAReturnBlockBuiltAsPlainText(t *testing.T) {
 func TestTreeCheck_FailsOnAnIdentityBuiltAsPlainText(t *testing.T) {
 	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter}
 	read := textNode("v.a")
-	recordIdentityRead(walker, read, codenode.Raw("v.a"))
+	recordIdentityRead(walker, read, codenode.Argument("v").Member("a", true))
 	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("(", read, ")"),
 		`identity read of "v.a" answers false, but the print says true, at node "v.a"`)
 }
