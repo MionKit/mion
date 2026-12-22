@@ -21,6 +21,8 @@ type Node struct {
 	end      End
 	value    Value
 	kind     Kind
+	// module is a type name leaf's.
+	module TypeModule
 	// reached is Reached's mark, false outside it.
 	reached bool
 }
@@ -40,6 +42,8 @@ const (
 	KindAccessor
 	// KindPath is a leaf spelling where a value of the walked input sits.
 	KindPath
+	// KindTypeName is a leaf spelling a type module's export, which the printed module must import.
+	KindTypeName
 	kindCount
 )
 
@@ -195,7 +199,7 @@ func SameBuild(one, other *Node) bool {
 		return false
 	}
 	switch one.kind {
-	case KindText, KindReference, KindAccessor:
+	case KindText, KindReference, KindAccessor, KindTypeName:
 		return one.text == other.text
 	case KindPath:
 		return one.accessor.same(other.accessor)
@@ -279,7 +283,7 @@ func (out *printer) child(node *Node) {
 
 func (out *printer) nodeVisitor(node *Node) {
 	switch node.kind {
-	case KindText, KindReference, KindAccessor:
+	case KindText, KindReference, KindAccessor, KindTypeName:
 		out.write(node.text)
 		return
 	case KindPath:
@@ -320,7 +324,7 @@ func (node *Node) Children() []*Node {
 		return nil
 	}
 	switch node.kind {
-	case KindText, KindReference, KindAccessor, KindPath:
+	case KindText, KindReference, KindAccessor, KindPath, KindTypeName:
 		return nil
 	case KindGlue:
 		children := make([]*Node, len(node.glue.pieces))
@@ -344,7 +348,7 @@ func OwnText(node *Node) string {
 	switch node.kind {
 	case KindText:
 		return node.text
-	case KindReference, KindAccessor, KindPath, KindDeclaration:
+	case KindReference, KindAccessor, KindPath, KindDeclaration, KindTypeName:
 		return ""
 	case KindGlue:
 	}
@@ -360,7 +364,7 @@ func OwnText(node *Node) string {
 // Reprint re-runs node's own print, each listed child replaying its kept print as a first print; for the tree check only.
 func Reprint(node *Node) string {
 	switch node.kind {
-	case KindText, KindReference, KindAccessor:
+	case KindText, KindReference, KindAccessor, KindTypeName:
 		return node.text
 	case KindPath:
 		return pathText(node.accessor)
