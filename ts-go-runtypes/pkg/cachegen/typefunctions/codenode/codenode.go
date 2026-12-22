@@ -2,7 +2,10 @@
 // It imports nothing from typefunctions, so the format emitters can build nodes too.
 package codenode
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
 // The node Src is called on keeps its print, so a parent printed later reuses it; the nodes under it keep none.
@@ -414,6 +417,13 @@ func (builder *Builder) Text(parts ...string) {
 
 // Add glues parts in order: a string is text, an accessor its leaf, a node a child; no node adds nothing.
 func (builder *Builder) Add(parts ...any) {
+	children := 0
+	for _, part := range parts {
+		if _, isText := part.(string); !isText {
+			children++
+		}
+	}
+	builder.pieces = slices.Grow(builder.pieces, children)
 	for _, part := range parts {
 		switch part := part.(type) {
 		case string:
@@ -472,7 +482,6 @@ func (glued *gluedNode) finish() *Node {
 
 // Code is the parts in order, see Builder.Add.
 func Code(parts ...any) *Node {
-	var builder Builder
 	children, last := 0, 0
 	for i, part := range parts {
 		if _, isText := part.(string); !isText {
@@ -485,7 +494,7 @@ func Code(parts ...any) *Node {
 		after.Add(parts[last+1:]...)
 		return Wrap(before.pending.take(), nodeOf(parts[last]), after.pending.take())
 	}
-	builder.pieces = make([]piece, 0, children)
+	var builder Builder
 	builder.Add(parts...)
 	return builder.Done()
 }
