@@ -42,7 +42,7 @@ func firstDifference(got, want string) string {
 // A family joins in the change that moves its last one.
 var typesOnNodes = []string{"jsonSchema", "validate", "validateStrict", "validateUnionKeys",
 	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys",
-	"prepareForJsonMutate", "restoreFromJsonMutate"}
+	"prepareForJsonMutate", "restoreFromJsonMutate", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse"}
 
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	if !walker.Typed {

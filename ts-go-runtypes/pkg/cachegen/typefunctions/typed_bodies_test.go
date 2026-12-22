@@ -89,3 +89,26 @@ func TestKeyedPrepare_WritesTheAnyOfItsEmptyList(t *testing.T) {
 		{"Map", collectionOf("m1", reflection.SubKindMap, date, big), "prepareForJsonMutate", "const ml0: any[] = []; for (", "const ml0 = []; for ("},
 	})
 }
+
+func TestUnknownKeysCopies_WriteTheirAny(t *testing.T) {
+	str, date := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	object := func(id string, members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: members}
+	}
+	optional := &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Optional: true, Child: str}
+	method := &reflection.RunType{Kind: reflection.KindMethodSignature, Name: "greet", IsSafeName: true}
+	index := &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: date}
+	tuple := &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: date}}}
+	class := &reflection.RunType{ID: "c1", Kind: reflection.KindClass, TypeName: "Acc", Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "opt", IsSafeName: true, Optional: true, Child: str}}}
+	expectTypedBodies(t, nil, []typedBodyRow{
+		{"array item", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "removeUnknownKeys",
+			"v.map(function(e0?: any){return new Date(", "v.map(function(e0){return new Date("},
+		{"rest item", tuple, "removeUnknownKeys", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1){return ", "...v.slice(0).map(function(e0){return "},
+		{"copy with a shared method", object("o1", optional, method), "removeUnknownKeys", "const _r: any={", "const _r={"},
+		{"copy of its own type", object("o2", optional), "removeUnknownKeys", "const _r: T_o2={", "const _r={"},
+		{"index signature", object("o3", index), "removeUnknownKeys", "const _r: any = {};", "const _r = {};"},
+		{"class", class, "removeUnknownKeys", "const _r = Object.create(", "const _r = Object.create("},
+	})
+}
