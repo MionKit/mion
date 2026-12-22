@@ -155,6 +155,8 @@ func TestTypedCode_ImportsTheRunTypesTypesItNames(t *testing.T) {
 		"a namespace's member":            {"namespace ns { export type RTUtils = string }\nexport const f = registerPureFn((a: ns.RTUtils): boolean => !!a);", "PureFnEntry"},
 		"the user's own type":             {"interface JsonSchemaDoc { a: 1 }\nexport const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
 		"a type that resolves to nothing": {"export const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
+		// The type check reports the import; the module keeps the name as written.
+		"an import that resolves to nothing": {"import type {JsonSchemaDoc} from './gone.ts';\nexport const f = registerPureFn((a: JsonSchemaDoc): boolean => !!a);", "PureFnEntry"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entry := typedEntry(t, map[string]string{"a.ts": "import {registerPureFn, registerPureFnFactory, type RTUtils} from '@mionjs/run-types/runtime';\n" +
