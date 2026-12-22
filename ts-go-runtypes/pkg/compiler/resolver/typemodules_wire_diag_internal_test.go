@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -133,6 +134,29 @@ func TestAddTypeModules_CompactRegisteredClasses(t *testing.T) {
 	} {
 		if entry := graph[key]; entry == nil || entry.TypeText != want {
 			t.Errorf("%s = %+v, want %q", key, entry, want)
+		}
+	}
+}
+
+// TestAddTypeModules_ClassHandlerImportsItsNames: the names a handler module lists are the type modules it imports.
+func TestAddTypeModules_ClassHandlerImportsItsNames(t *testing.T) {
+	class := &reflection.RunType{ID: "point", Kind: reflection.KindClass, TypeName: "Point", ClassRef: &reflection.ClassRef{Name: "Point"}}
+	resolve := func(string) *reflection.RunType { return class }
+	for _, registration := range []typefunctions.ClassRegistration{
+		{}, {HasDeserialize: true}, {HasSerialize: true}, {HasSerialize: true, SerializeOptional: true, HasDeserialize: true},
+	} {
+		graph := entrymodules.Graph{}
+		addTypeModules(graph, resolve, typefunctions.RenderOpts{ClassRegistrations: map[string]typefunctions.ClassRegistration{"point": registration}})
+		handler := graph[entrymodules.ClassHandlerDeclKey("point")]
+		listed := map[codenode.TypeModule][]string{}
+		for _, name := range handler.TypeNames {
+			listed[name.Module] = append(listed[name.Module], name.ID)
+		}
+		for module, imported := range map[codenode.TypeModule][]string{codenode.ValueType: handler.TypeImports, codenode.WireType: handler.WireTypeImports,
+			codenode.CompactType: handler.CompactTypeImports, codenode.ClassData: handler.DataTypeImports, codenode.ClassHandler: handler.HandlerImports} {
+			if !slices.Equal(listed[module], imported) {
+				t.Errorf("%+v: module %v lists %v, but imports %v", registration, module, listed[module], imported)
+			}
 		}
 	}
 }

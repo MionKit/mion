@@ -10,17 +10,18 @@ import (
 )
 
 // ClassHandlerModuleBody renders a scriptc-registered class's `h/<id>` module, the rewritten registration's target.
-// It also returns the run-types types the module names.
+// It also returns the type names the module writes.
 // Handlers live in typed module slots, never an untyped registry, so scriptc keeps every call static.
 func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *reflection.RunType, registration ClassRegistration) (string, []codenode.TypeName) {
 	typeID := node.ID
-	valueType, wireType := TypeRef(typeID), WireTypeRef(typeID)
-	input := ClassDataRef(typeID)
-	if registration.HasSerialize {
-		input = wireType
+	value := codenode.NameType(valueName(typeID))
+	wire := codenode.NameType(codenode.TypeName{Module: codenode.WireType, ID: typeID})
+	input := wire
+	if !registration.HasSerialize {
+		input = codenode.NameType(codenode.TypeName{Module: codenode.ClassData, ID: typeID})
 	}
-	serializeFn := "(v: " + valueType + ") => " + wireType
-	deserializeFn := "(data: " + input + ") => " + valueType
+	serializeFn := codenode.FunctionType(wire, codenode.TSItem{Name: "v", Type: value})
+	deserializeFn := codenode.FunctionType(value, codenode.TSItem{Name: "data", Type: input})
 	className := userClassName(node)
 	if className == "" {
 		className = typeID
@@ -31,33 +32,32 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	}
 	var body strings.Builder
 	var names codenode.NameList
-	if registration.HasSerialize {
-		body.WriteString("let ser_" + typeID + ": (" + serializeFn + ") | undefined = undefined;\n")
+	// typed is name with its type, `name: T`.
+	typed := func(name string, of *codenode.TSType, optional bool) string {
+		annotation, spelled := codenode.PrintAs(codenode.Annotation(of, optional), codenode.TS)
+		names.Add(spelled...)
+		return name + annotation
 	}
-	body.WriteString("let des_" + typeID + ": (" + deserializeFn + ") | undefined = undefined;\n")
+	slot := func(name string, handler *codenode.TSType) {
+		body.WriteString("let " + typed(name+typeID, codenode.UnionType(handler.Parens(), typeUndefined), false) + " = undefined;\n")
+	}
+	if registration.HasSerialize {
+		slot("ser_", serializeFn)
+	}
+	slot("des_", deserializeFn)
 
-	clsParam := "_cls: abstract new (...args: never[]) => " + valueType
+	clsParam := typed("_cls", codenode.AbstractConstructorType(value, codenode.TSItem{Name: "args", Type: typeNever.Array(), Rest: true}), false)
 	if !registration.HasDeserialize && rebuildProblem == "" {
-		clsParam = "cls: new () => " + valueType
+		clsParam = typed("cls", codenode.ConstructorType(value), false)
 	}
-	var handlerFields []string
+	var handler []codenode.TSItem
 	if registration.HasSerialize {
-		serializeField := "serialize: "
-		if registration.SerializeOptional {
-			serializeField = "serialize?: "
-		}
-		handlerFields = append(handlerFields, serializeField+serializeFn)
+		handler = append(handler, codenode.TSItem{Name: "serialize", Type: serializeFn, Optional: registration.SerializeOptional})
 	}
-	if registration.HasDeserialize {
-		handlerFields = append(handlerFields, "deserialize: "+deserializeFn)
-	} else {
-		handlerFields = append(handlerFields, "deserialize?: "+deserializeFn)
-	}
-	handlerParam := "handler: {" + strings.Join(handlerFields, "; ") + "}"
-	if !registration.HasSerialize && !registration.HasDeserialize {
-		handlerParam = "handler?: {" + strings.Join(handlerFields, "; ") + "}"
-	}
-	body.WriteString("export function " + ClassRegisterRef(typeID) + "(" + clsParam + ", " + handlerParam + ", _id?: " + names.Spell(codenode.FnTypeEntry) + " | string): void {\n")
+	handler = append(handler, codenode.TSItem{Name: "deserialize", Type: deserializeFn, Optional: !registration.HasDeserialize})
+	handlerParam := typed("handler", codenode.ObjectType(handler...), !registration.HasSerialize && !registration.HasDeserialize)
+	idParam := typed("_id", codenode.UnionType(codenode.NameType(codenode.FnTypeEntry), typeString), true)
+	body.WriteString("export function " + ClassRegisterRef(typeID) + "(" + clsParam + ", " + handlerParam + ", " + idParam + ")" + typed("", typeVoid, false) + " {\n")
 	if registration.HasSerialize {
 		body.WriteString("  ser_" + typeID + " = handler.serialize;\n")
 	}
@@ -68,12 +68,12 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 		body.WriteString("  des_" + typeID + " = handler?.deserialize;\n")
 	default:
 		body.WriteString("  const deserialize = handler?.deserialize;\n")
-		body.WriteString("  des_" + typeID + " = deserialize ? deserialize : (data: " + input + "): " + valueType + " => {\n")
+		body.WriteString("  des_" + typeID + " = deserialize ? deserialize : (" + typed("data", input, false) + ")" + typed("", value, false) + " => {\n")
 		// The runtime registry's newClassInstance error, with the original error as its cause.
 		failed := quoteJS("[data-class-constructor-failed] Cannot reconstruct class \"" + className + "\": the automatic `new " + className + "()` failed, " +
 			"so its constructor needs arguments. Register a `deserialize` handler: " +
 			"registerClassSerializer(" + className + ", {deserialize: (data) => new " + className + "(/* … */)}). The original error is the cause.")
-		body.WriteString("    let instance: " + valueType + ";\n")
+		body.WriteString("    let " + typed("instance", value, false) + ";\n")
 		body.WriteString("    try {\n      instance = new cls();\n    } catch (err) {\n")
 		body.WriteString("      throw new Error(" + failed + ", {cause: err});\n    }\n")
 		for _, key := range keys {
@@ -96,12 +96,12 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 		if registration.SerializeOptional {
 			noSerialize = quoteJS("registerClassSerializer(" + className + ") ran without the serialize its handler type declares; under target scriptc pass one or drop it from the type")
 		}
-		body.WriteString("  ser(v: " + valueType + "): " + wireType + " {\n")
+		body.WriteString("  ser(" + typed("v", value, false) + ")" + typed("", wire, false) + " {\n")
 		body.WriteString("    const serialize = ser_" + typeID + ";\n")
 		body.WriteString("    if (!serialize) throw new Error(" + noSerialize + ");\n")
 		body.WriteString("    return serialize(v);\n  },\n")
 	}
-	body.WriteString("  des(data: " + input + "): " + valueType + " {\n")
+	body.WriteString("  des(" + typed("data", input, false) + ")" + typed("", value, false) + " {\n")
 	body.WriteString("    const deserialize = des_" + typeID + ";\n")
 	body.WriteString("    if (!deserialize) throw new Error(" + notRegistered + ");\n")
 	body.WriteString("    return deserialize(data);\n  },\n};\n")

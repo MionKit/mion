@@ -9,6 +9,7 @@ var (
 	typeUnknown       = codenode.WordType("unknown")
 	typeNever         = codenode.WordType("never")
 	typeUndefined     = codenode.WordType("undefined")
+	typeVoid          = codenode.WordType("void")
 	typeNull          = codenode.WordType("null")
 	typeString        = codenode.WordType("string")
 	typeNumber        = codenode.WordType("number")
