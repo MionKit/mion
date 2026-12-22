@@ -602,7 +602,7 @@ func emitNativeIterablePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	}
 
 	resVar := ctx.NextLocalVar("ml")
-	return statements("const "+resVar+" = []; for (let ", entry, " of ", v, ") {",
+	return statements("const "+resVar, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), " = []; for (let ", entry, " of ", v, ") {",
 		endStatementCode(joinStatementCodes(childCodes...)).Node, resVar+".push(", entry, ")} ", v, " = "+resVar)
 }
 
