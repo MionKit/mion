@@ -37,7 +37,7 @@ func firstDifference(got, want string) string {
 	return fmt.Sprintf("%q, want %q", preview(got[at:]), preview(want[at:]))
 }
 
-// typesOnNodes are the families writing every type from the type model; one joins in the change that moves its last type.
+// typesOnNodes: a family joins in the change that writes its last type from the type model.
 var typesOnNodes = []string{"jsonSchema", "validate", "validateStrict", "validateUnionKeys",
 	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys",
 	"prepareForJsonMutate", "restoreFromJsonMutate", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse",
@@ -56,7 +56,7 @@ func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.No
 	checkTypesAreNodes(root, nodes, fail)
 }
 
-// checkTypesAreNodes: a typed tree spells each type from the type model, and leaves tsannotate no binding to type.
+// checkTypesAreNodes takes a typed tree: tsannotate must find no binding left to type.
 func checkTypesAreNodes(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	checkNoMarkedText(nodes, fail)
 	for _, node := range nodes {

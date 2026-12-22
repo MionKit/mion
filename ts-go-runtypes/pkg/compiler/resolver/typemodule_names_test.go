@@ -98,7 +98,6 @@ func TestTypeModuleNames_PrintedNames(t *testing.T) {
 	}
 }
 
-// TestTypeModuleNames_ImportsAreTheNamesUsed: each module imports exactly the names it uses, sorted by id per kind.
 func TestTypeModuleNames_ImportsAreTheNamesUsed(t *testing.T) {
 	short, _ := typeModuleNamesScan(t, false)
 	fixed, _ := typeModuleNamesScan(t, true)

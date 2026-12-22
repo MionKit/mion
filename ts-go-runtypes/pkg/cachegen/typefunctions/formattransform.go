@@ -48,7 +48,7 @@ func (FormatTransformEmitter) ReturnName() string {
 	return "v"
 }
 
-// EmitVisitor: only format-branded strings transform; the rest is identity (empty CodeS, Finalize makes it `return v`).
+// EmitVisitor: identity is an empty CodeS, which Finalize makes `return v`.
 func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeS}
@@ -58,7 +58,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	case reflection.KindString:
 		read := v.As(ctx.walker.ts().only(typeString), codenode.InParens)
 		if transformed := formatTransformExpr(rt, read); transformed != nil {
-			// A transform returns a plain string; cast it back to the member's branded type.
+			// A transform returns a plain string, not the branded type.
 			return expr(v, " = ", codenode.Cast(transformed, ctx.walker.ts().name(valueName(rt.ID)), codenode.GroupsChild))
 		}
 		return RTCode{Type: CodeS}
@@ -67,7 +67,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return emitObjectFormat(rt, ctx, v)
 
 	case reflection.KindClass:
-		// Date / Map / Set / native classes carry no string-format children to transform.
+		// Out of scope: Date, Map, Set and native classes pass through unchanged.
 		if rt.SubKind == reflection.SubKindNone {
 			return emitObjectFormat(rt, ctx, v)
 		}

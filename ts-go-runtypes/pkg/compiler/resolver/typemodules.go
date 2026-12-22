@@ -72,7 +72,7 @@ func (printer *wirePrinter) printable(typeID string) bool {
 	return printer.allReachable(typeID, func(string, wireResult) bool { return true })
 }
 
-// addTypeModules adds t/<id>, w/<id> and c/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
+// addTypeModules adds each referenced id's type modules; type-only imports may cycle, so they skip deps.
 func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
 	printer := convert.NewTypeModulePrinter(resolve)
 	wires := newWirePrinter(resolve, typefunctions.NewCloneWireTypePrinter(resolve, opts, constants.WireTypeRefPrefix).Text)
@@ -82,7 +82,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	compactsAsWire := newWirePrinter(resolve, typefunctions.NewCompactWireTypePrinter(resolve, opts, constants.WireTypeRefPrefix).Text)
 
 	var typeQueue, wireQueue, compactQueue, dataQueue []string
-	// Each unprintable id is reported once, however many functions name it.
+	// Many functions may name one unprintable id.
 	unprintable := map[string]bool{}
 	report := func(code, typeID string, node *reflection.RunType) {
 		if !unprintable[code+typeID] {
@@ -90,7 +90,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			reportUnprintable(code, typeID, node, opts.DiagSink)
 		}
 	}
-	// A registered class's handler module is imported by its rewritten registration call, whatever codecs exist.
+	// The rewritten registration call imports the handler module, whatever codecs exist.
 	for _, typeID := range slices.Sorted(maps.Keys(opts.ClassRegistrations)) {
 		node := resolve(typeID)
 		if node == nil {
@@ -184,7 +184,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		}
 	}
 
-	// wireEqualsValue: every wire module reachable from rootID prints its value type, so W_<id> = T_<id>.
+	// W_<id> may alias T_<id> only when every reachable wire prints its value type.
 	wireEqualsValue := func(rootID string) bool {
 		return wiresAsValue.allReachable(rootID, func(typeID string, wire wireResult) bool {
 			if _, registered := opts.ClassRegistrations[typeID]; registered {
@@ -196,7 +196,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		})
 	}
 
-	// compactEqualsWire: every compact module reachable from rootID prints the clone wire, so C_<id> = W_<id>.
+	// C_<id> may alias W_<id> only when every reachable compact prints the clone wire.
 	compactEqualsWire := func(rootID string) bool {
 		return compactsAsWire.allReachable(rootID, func(typeID string, compact wireResult) bool {
 			if _, registered := opts.ClassRegistrations[typeID]; registered {
@@ -265,7 +265,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		graph.Add(entry)
 	}
 
-	// A registered class's data type: its declared properties as decode restores them, what `deserialize` receives.
+	// The data type is the declared properties as decode restores them, what `deserialize` receives.
 	for _, typeID := range dataQueue {
 		key := entrymodules.ClassDataDeclKey(typeID)
 		if graph[key] != nil {
