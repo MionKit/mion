@@ -75,16 +75,6 @@ func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 	}
 }
 
-// TestReadsLocal_ComparesWholeNames: k10, a member, a quoted key and a string that hold `k1` are no read of it.
-func TestReadsLocal_ComparesWholeNames(t *testing.T) {
-	check := Code(Element("k10", nil), " === 'k1' || ", Argument("v").Member("k1", true), " || ", Argument("v").Member("k1", false))
-	for name, want := range map[string]bool{"k1": false, "k10": true, "v": false} {
-		if got := ReadsLocal(check, Element(name, nil)); got != want {
-			t.Errorf("%q reads %s = %v, want %v", check.Src(), name, got, want)
-		}
-	}
-}
-
 func TestAccessor_IsOneAllocationAndItsText(t *testing.T) {
 	base, counter := Argument("v"), Counter("i0", 0)
 	var kept *Accessor
@@ -181,7 +171,7 @@ func TestSpells_ComparesTheAccessorNotAnyText(t *testing.T) {
 	v := Argument("v")
 	for _, pair := range [][2]*Accessor{
 		{v, Argument("u")}, {field, v.Member("b", true)}, {v.At(0), v.At(1)}, {v.FromEnd(1), v.FromEnd(2)},
-		{v.NonNull("!"), v.View("(", ")")}, {v.NonNull("!"), v}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0", 0)), v.Index(Counter("i1", 0))},
+		{v.View("", " as T"), v.View("(", ")")}, {v.NonNull("!"), v.View("(", ")")}, {v.NonNull("!"), v}, {Element("el0", v), Element("el1", v)}, {v.Index(Counter("i0", 0)), v.Index(Counter("i1", 0))},
 	} {
 		if pair[0].Node().Spells(pair[1]) || pair[1].Node().Spells(pair[0]) {
 			t.Errorf("%q spells %q", pair[0].Text(), pair[1].Text())

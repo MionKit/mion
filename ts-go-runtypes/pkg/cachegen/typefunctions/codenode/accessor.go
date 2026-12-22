@@ -146,22 +146,18 @@ func (accessor *Accessor) View(before, after string) *Accessor {
 
 // NonNull asserts the value once: mark is the `!` as this walk writes it, "" for none.
 func (accessor *Accessor) NonNull(mark string) *Accessor {
-	if mark == "" || accessor.endsNonNull() {
+	if mark == "" || accessor.printed().step == StepNonNull {
 		return accessor
 	}
 	return newAccessor(accessor.node.text+mark, StepNonNull, accessor)
 }
 
-func (accessor *Accessor) endsNonNull() bool {
-	switch accessor.step {
-	case StepNonNull:
-		return true
-	case StepUnwrap, StepReplaced:
-		return accessor.base.endsNonNull()
-	case StepArgument, StepCounter, StepKey, StepElement, StepMember, StepPosition, StepIndex, StepFromEnd, StepView:
-		return false
+// printed skips the steps that spell their base.
+func (accessor *Accessor) printed() *Accessor {
+	for accessor.step == StepUnwrap || accessor.step == StepReplaced {
+		accessor = accessor.base
 	}
-	panic("unreachable")
+	return accessor
 }
 
 func (accessor *Accessor) Node() *Node { return &accessor.node }
@@ -193,15 +189,8 @@ func (accessor *Accessor) InBrackets() bool { return accessor.brackets }
 
 // IsName reports the accessor prints one bare name.
 func (accessor *Accessor) IsName() bool {
-	switch accessor.step {
-	case StepArgument, StepCounter, StepKey, StepElement:
-		return true
-	case StepUnwrap, StepReplaced:
-		return accessor.base.IsName()
-	case StepMember, StepPosition, StepIndex, StepFromEnd, StepView, StepNonNull:
-		return false
-	}
-	panic("unreachable")
+	step := accessor.printed().step
+	return step == StepArgument || step == StepCounter || step == StepKey || step == StepElement
 }
 
 // IsDirectRead reports a name and plain reads from it, which takes ` as T` with no parentheses.
