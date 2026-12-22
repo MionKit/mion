@@ -471,12 +471,8 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 	return body.done(CodeS), true
 }
 
-// emitUnionRestoreFromJsonClone gates the union decode the way the CLONE ENCODER does, not the way the plain restore
-// does: restoreFromJsonMutate is identity without an envelope, and a union of plain objects never envelopes, so identity
-// would strip nothing in the commonest case. Mirroring prepareForJsonClone's atomicOnlyJsonIdentity() gate keeps the pair
-// agreed on the wire and the key set.
-// The layout is buildFlatLayout UNWIDENED: rjs reads exactly what pjs writes, so widening would make the decoder expect
-// an envelope the encoder never wrote (compact widens because it changes the wire).
+// emitUnionRestoreFromJsonClone shares the clone encoder's gate: restoreFromJsonMutate's would keep undeclared keys.
+// The layout is that encoder's keyed one: compact's may expect an envelope it never wrote.
 func emitUnionRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
@@ -487,7 +483,7 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	// Every member is a JSON-identity atomic: nothing to unwrap and no declared object shape to rebuild.
+	// Nothing to unwrap and no object shape to rebuild.
 	if layout.atomicOnlyJsonIdentity() {
 		return RTCode{Type: CodeS}
 	}

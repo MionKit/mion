@@ -69,7 +69,7 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return expr(v, ".toString()")
 
 	case reflection.KindRegexp:
-		// Unsupported: a RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
+		// A RegExp is a pattern the receiver would run, not data, so it is dropped like a function.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindUndefined, reflection.KindVoid:

@@ -12,7 +12,7 @@ type Accessor struct {
 	node Node
 	// base is what it is read from; for a key or element, what it was taken from (nil: not known).
 	base *Accessor
-	// index is what StepIndex reads at, or the local StepBeforeUnwrap's unwrap filled.
+	// index is what StepIndex reads at, or the reader of StepBeforeUnwrap.
 	index    *Accessor
 	name     string
 	position int32
@@ -108,7 +108,7 @@ func (accessor *Accessor) Unwrapped() *Accessor {
 	return unwrapped
 }
 
-// BeforeUnwrap is the accessor as reader read its item 0, just before the code unwrapped it in place.
+// BeforeUnwrap is the accessor as it was when reader took its item 0, before the in-place unwrap.
 func (accessor *Accessor) BeforeUnwrap(reader *Accessor) *Accessor {
 	before := newAccessor(accessor.node.text, StepBeforeUnwrap, accessor)
 	before.index = reader
@@ -183,8 +183,7 @@ func (node *Node) Spells(accessor *Accessor) bool {
 	return spelled != nil && spelled.same(accessor)
 }
 
-// same reports two accessors are the same value, built by the same steps. A local is its name alone: names are unique in
-// a walk.
+// same: built by the same steps means the same value; a local is its name alone, unique in a walk.
 func (accessor *Accessor) same(other *Accessor) bool {
 	for accessor != other {
 		if accessor == nil || other == nil || accessor.step != other.step ||

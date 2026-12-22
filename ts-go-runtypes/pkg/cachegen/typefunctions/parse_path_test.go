@@ -109,8 +109,7 @@ func TestParsePaths_ForInKeyIsDotKeyAndStaysLocal(t *testing.T) {
 	}
 }
 
-// TestParsePaths_UnionMemberCopiesKeepThePath: an enveloped union member read through a shallow copy `{...obj}` or an
-// object built empty from positional slots still names where each value came from.
+// TestParsePaths_UnionMemberCopiesKeepThePath: a member read through a copy (`{...obj}` or slots) names its source.
 func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
 	cases := []struct {
 		name, code, want string

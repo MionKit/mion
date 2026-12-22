@@ -84,7 +84,7 @@ func TestStatementShape_ValidateTupleEmbedsTheRestLoop(t *testing.T) {
 			"for (let i0 = 1; i0 < v.length; i0++) {\nconst r1 = (v[i0] instanceof Date && !isNaN(v[i0].getTime()));\nif (!(r1)) return false;\n}\n\nreturn true}")
 }
 
-// An enum with no values validates to a constant `false`: no discriminating power, so the union dispatch does not inline it.
+// An enum with no values validates to a constant `false`, which discriminates nothing, so it is not inlined.
 func TestStatementShape_InlineLeafRefusesAConstant(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	ctx := &EmitContext{accessor: codenode.Argument("v"), walker: NewWalker(str, "pin", ValidateEmitter{})}

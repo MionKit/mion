@@ -894,10 +894,9 @@ func unionMemberHidesKey(resolved *reflection.RunType, ctx *EmitContext) bool {
 	return !atomicMemberExtraProof(resolved, ctx)
 }
 
-// NoopPredicateAgreement is for the corpus test only: the predicate's verdict beside the GROUND TRUTH, a compile with
-// the dispatch gate off and allInternal inlining, so only true cycles externalize and Finalize sees the whole body.
-// comparable is false when the emitter does not support rt; an unsupported compile is groundTruth=false, as an
-// alwaysThrow entry is not the identity. Callers assert verdict ⇒ groundTruth.
+// NoopPredicateAgreement is for the corpus test only; callers assert verdict ⇒ groundTruth.
+// groundTruth is a compile with the noop gate off and all but true cycles inlined, so Finalize sees the whole body.
+// An unsupported compile is groundTruth=false, as an alwaysThrow entry is not the identity.
 func NoopPredicateAgreement(emitter Emitter, rt *reflection.RunType, refTable map[string]*reflection.RunType, facts *FactsTable, fixedTuples bool) (verdict bool, groundTruth bool, comparable bool) {
 	if rt == nil || !emitter.Supports(rt) {
 		return false, false, false

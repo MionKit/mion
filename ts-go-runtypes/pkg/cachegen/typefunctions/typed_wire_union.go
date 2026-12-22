@@ -68,8 +68,7 @@ func typedBareArmGuard(member FlatAtomic, ctx *EmitContext, wire *codenode.Acces
 	return jsonKindsGuard(member.Arm.kinds, wire)
 }
 
-// bindBareObjectWire binds the bare object members' wire beside scalar members to a local typed without the scalars:
-// scriptc reads no field of a union that still holds one.
+// bindBareObjectWire types the object members' wire without the scalars: scriptc reads no field of a union holding one.
 func bindBareObjectWire(rt *reflection.RunType, wire *codenode.Accessor, layout FlatLayout, ctx *EmitContext) (*codenode.Accessor, *codenode.Node) {
 	if len(layout.AtomicMembers) == 0 {
 		return wire, nil
@@ -93,8 +92,8 @@ func withMergedView[Result any](ctx *EmitContext, view *codenode.Accessor, emit 
 	return emit()
 }
 
-// requiredReadAccessor reads a required member prop; off a merged record view it adds a TS-only `!`, or a cast to the
-// prop's wire type when that may be `null`, as scriptc throws on a non-null assertion past a `null`.
+// requiredReadAccessor adds a TS-only `!` off a merged record view, or a wire type cast when the prop may be `null`:
+// scriptc throws on a non-null assertion past a `null`.
 func requiredReadAccessor(v, accessor *codenode.Accessor, prop *reflection.RunType, ctx *EmitContext) *codenode.Accessor {
 	if ctx.walker == nil || !ctx.walker.mergedViews[v] {
 		return accessor
@@ -209,7 +208,6 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 // emitTypedWireUnionRestoreArms returns each member from its own arm: bare by their test, `[index, value]` pairs by index.
 func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) RTCode {
 	if layout.RoundTripsRaw {
-		// The wire round-trips raw, so it already is the value.
 		return RTCode{Type: CodeS}
 	}
 	var body codeBuilder
@@ -293,8 +291,8 @@ func typedObjectRestoreArms(ctx *EmitContext, obj *codenode.Accessor, layout Fla
 	})
 }
 
-// narrowObjectMember binds a discriminated member's wire to a local of the member's own wire type: a hoisted
-// context fn takes it as a param, and scriptc reads no member-only field off the whole object union.
+// narrowObjectMember gives a discriminated member's wire a local of its own type, which a hoisted context fn takes.
+// Scriptc reads no member-only field off the whole object union.
 func narrowObjectMember(ctx *EmitContext, obj *codenode.Accessor, member FlatObject, layout FlatLayout) (*codenode.Accessor, *codenode.Node) {
 	if !layout.HasDiscriminant || len(layout.ObjectMembers) < 2 {
 		return obj, nil
@@ -308,8 +306,7 @@ func narrowObjectMember(ctx *EmitContext, obj *codenode.Accessor, member FlatObj
 	return local, codenode.Code("const ", local, ctx.walker.tsAnn(": "+typeRef)+" = ", obj, ";")
 }
 
-// pairObjectArm runs arms over the object payload of a `[-1, value]` pair, refusing any other payload before an arm
-// reads its discriminant.
+// pairObjectArm refuses a non-object payload of a `[-1, value]` pair before an arm reads its discriminant.
 func pairObjectArm(wire, obj *codenode.Accessor, arms RTCode) *codenode.Node {
 	return codenode.Code("if (", wire.At(0), " === -1) {", unionPairLengthCheck(wire), "const ", obj, " = ", wire.At(1), ";",
 		"if (!(", unknownKeysObjectGuard(obj), ")) ", throwInvalidAt("object", obj), arms.Node, throwInvalidAt("union", obj), "}")
@@ -327,8 +324,7 @@ func restoreArmReturnCode(code RTCode, v *codenode.Accessor) RTCode {
 	}
 }
 
-// rawArmValue is what a bare raw arm returns: the literal for a null-only arm, as scriptc does not narrow the wire to
-// null on `=== null`, else the wire itself.
+// rawArmValue is the literal for a null-only arm: scriptc does not narrow the wire to null on `=== null`.
 func rawArmValue(member FlatAtomic, wire *codenode.Accessor) RTCode {
 	if member.Arm.kinds == jsonNull {
 		return textExpr("null")
@@ -336,8 +332,7 @@ func rawArmValue(member FlatAtomic, wire *codenode.Accessor) RTCode {
 	return identityExpr(wire)
 }
 
-// unionPairLengthCheck refuses a pair that is not two items, read inside a narrowed arm: scriptc reads no `length`
-// on a tuple union.
+// unionPairLengthCheck belongs inside a narrowed arm: scriptc reads no `length` on a tuple union.
 func unionPairLengthCheck(wire *codenode.Accessor) *codenode.Node {
 	return codenode.Code("if (", wire, ".length !== 2) ", throwInvalidAt("union", wire))
 }

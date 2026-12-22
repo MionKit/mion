@@ -33,7 +33,6 @@ func leafRead(check RTCode, v *codenode.Accessor) (wireRead, bool) {
 	return checkedRead(check.Node, identityExpr(v))
 }
 
-// identityRead reads accessor as it is.
 func identityRead(accessor *codenode.Accessor) wireRead {
 	return wireRead{value: identityExpr(accessor)}
 }
@@ -75,7 +74,7 @@ func setWireLocalType(ref *reflection.RunType, local *codenode.Accessor, positio
 	}
 }
 
-// setTypeLocal types local, a local a hoisted context fn may take as a param, as ref's T_<id>.
+// setTypeLocal types local, a possible hoisted context fn param, as ref's T_<id>.
 func setTypeLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitContext) {
 	if resolved := ctx.ResolveRef(ref); resolved != nil && resolved.ID != "" {
 		ctx.walker.setLocalVarType(local.Text(), TypeRef(resolved.ID))
@@ -98,8 +97,7 @@ func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 	return ctx.wireTypeRef(resolved.ID)
 }
 
-// wireIndexRead reads a wire value the for-in walk yielded. A value that may be `null` is cast to its wire type, as
-// scriptc throws on a non-null assertion past a `null`.
+// wireIndexRead casts a value that may be `null` to its wire type: scriptc throws on a non-null assertion past a `null`.
 func wireIndexRead(obj *codenode.Accessor, sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
 	if jsonKindsVisitor(sig.Child, ctx, ctx.wireForm())&jsonNull != 0 {
 		if ref := wireTypeRefOf(sig.Child, ctx); ref != "" {
@@ -158,7 +156,7 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 	return value
 }
 
-// emitTypedWireLooseFallbackCode routes the walker and its frame to a temporary any local so child dep calls assign back to u.
+// emitTypedWireLooseFallbackCode points the walker and its frame at an any local, so child dep calls assign back to it.
 func emitTypedWireLooseFallbackCode(v *codenode.Accessor, ctx *EmitContext, emit func(tmp *codenode.Accessor) RTCode) (wireRead, bool) {
 	tmp := ctx.element("u", v)
 	previous := ctx.accessor
@@ -621,7 +619,6 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	panic("unreachable")
 }
 
-// typedChildReader reads one child of a typed wire value.
 type typedChildReader func(ctx *EmitContext, child *reflection.RunType, accessor *codenode.Accessor) (wireRead, bool)
 
 func emitTypedWireTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
@@ -875,7 +872,7 @@ func (ctx *EmitContext) typedParseStrategy() parseStrategy {
 	return parseStrategyClone
 }
 
-// wireVar names the wire string the error reports, since biVar holds the converted bigint.
+// wire is the string the error reports: value is already the converted bigint.
 func literalBigIntCheck(rt *reflection.RunType, value, wire *codenode.Accessor) *codenode.Node {
 	decimal, ok := rt.Literal.(string)
 	if !ok || !IsDecimalInteger(decimal) {

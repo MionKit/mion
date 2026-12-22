@@ -25,21 +25,15 @@ type ArgSpec struct {
 // and its FamilyOptions, zero Walker edits. No optional methods, so a missing hook fails to compile.
 // The Walker runs EmitVisitor, then EmitConstraints, on each inlined node.
 type Emitter interface {
-	// Args returns the inner function's parameter list. The first entry's Name is
-	// the base value accessor, which the Walker uses as the root frame's.
+	// Args returns the inner function's parameters; the first one is the root frame's accessor.
 	Args() []ArgSpec
 
 	// Supports gates only the top level, so the renderer skips rt instead of letting EmitVisitor panic.
 	// Children are NOT gated: an unhandled child kind should panic loudly so the bug surfaces at compile time.
 	Supports(rt *reflection.RunType) bool
 
-	// IsRTInlined answers the intrinsic "is rt cheap enough to inline?" question.
-	// The walker adds its own depth gate (dependency calls only past depth 1, so
-	// the root always inlines).
-	//
-	// `DefaultIsRTInlined` (inlining.go) is the shared answer every emitter
-	// delegates to unless it needs different rules. Per-fn override is CAPABILITY,
-	// not policy: share unless you have a concrete reason to diverge.
+	// IsRTInlined answers whether rt is cheap enough to inline; the walker adds its depth gate, so the root always inlines.
+	// Delegate to `DefaultIsRTInlined` (inlining.go) unless the family needs different rules.
 	IsRTInlined(ctx *InlineContext) bool
 
 	// EmitVisitor is the family's one kind switch, run once per inlined node.
@@ -80,9 +74,7 @@ type Emitter interface {
 	// FamilyOptions is what the family's walk reads to pick a variant of its output; the walker copies it once.
 	FamilyOptions() FamilyOptions
 
-	// ReturnName is the identifier the walker appends as `… return <ReturnName>`
-	// after a statement-shaped body: the first arg's Name for most families, and
-	// `er` for validationErrors, whose accumulator is the third arg.
+	// ReturnName is what the walker returns after a statement-shaped body: the first arg, or `er` for validationErrors.
 	ReturnName() string
 }
 
