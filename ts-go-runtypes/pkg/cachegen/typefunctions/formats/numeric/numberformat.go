@@ -43,17 +43,10 @@ func (numberFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 	if value, ok := formats.ReadBoolParam(params, "integer"); ok && value {
 		checks.Add("Number.isInteger(", v, ")")
 	}
-	if value, ok := formats.ReadNumberParam(params, "max"); ok {
-		checks.Add(v, " <= "+formats.FormatNumber(value))
-	}
-	if value, ok := formats.ReadNumberParam(params, "min"); ok {
-		checks.Add(v, " >= "+formats.FormatNumber(value))
-	}
-	if value, ok := formats.ReadNumberParam(params, "lt"); ok {
-		checks.Add(v, " < "+formats.FormatNumber(value))
-	}
-	if value, ok := formats.ReadNumberParam(params, "gt"); ok {
-		checks.Add(v, " > "+formats.FormatNumber(value))
+	for _, bound := range numericBounds {
+		if value, ok := formats.ReadNumberParam(params, bound.key); ok {
+			checks.Add(v, bound.passes+formats.FormatNumber(value))
+		}
 	}
 	if value, ok := formats.ReadNumberParam(params, "multipleOf"); ok {
 		checks.Add(multipleOfCondition(v, value, multipleOfTolerance(params)))
@@ -81,17 +74,11 @@ func (numberFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	if value, ok := formats.ReadBoolParam(params, "integer"); ok && value {
 		statements.Add("if (!Number.isInteger(", v, ")) ", errCall("integer", "true"))
 	}
-	if value, ok := formats.ReadNumberParam(params, "max"); ok {
-		statements.Add("if (", v, " > "+formats.FormatNumber(value)+") ", errCall("max", formats.FormatNumber(value)))
-	}
-	if value, ok := formats.ReadNumberParam(params, "min"); ok {
-		statements.Add("if (", v, " < "+formats.FormatNumber(value)+") ", errCall("min", formats.FormatNumber(value)))
-	}
-	if value, ok := formats.ReadNumberParam(params, "lt"); ok {
-		statements.Add("if (", v, " >= "+formats.FormatNumber(value)+") ", errCall("lt", formats.FormatNumber(value)))
-	}
-	if value, ok := formats.ReadNumberParam(params, "gt"); ok {
-		statements.Add("if (", v, " <= "+formats.FormatNumber(value)+") ", errCall("gt", formats.FormatNumber(value)))
+	for _, bound := range numericBounds {
+		if value, ok := formats.ReadNumberParam(params, bound.key); ok {
+			literal := formats.FormatNumber(value)
+			statements.Add("if (", v, bound.fails+literal+") ", errCall(bound.key, literal))
+		}
 	}
 	if value, ok := formats.ReadNumberParam(params, "multipleOf"); ok {
 		statements.Add("if (!", multipleOfCondition(v, value, multipleOfTolerance(params)), ") ", errCall("multipleOf", formats.FormatNumber(value)))

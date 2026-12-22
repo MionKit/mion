@@ -285,10 +285,26 @@ func (ctx *EmitContext) SetChildSegment(segment *codenode.Node) {
 	ctx.walker.setChildSegment(segment)
 }
 
-// AccessPath is the current stack's path segments with extra last, comma separated and with no brackets, and their
-// count. An empty path is nil, so the caller omits the argument.
+// AccessPath joins the current stack's path segments and extra with commas, outermost first with no brackets, and
+// counts them. An empty path is nil, so the caller omits the argument.
 func (ctx *EmitContext) AccessPath(extra *codenode.Node) (*codenode.Node, int) {
-	return ctx.walker.pathSegments(extra)
+	var joined codenode.Builder
+	count := 0
+	add := func(segment *codenode.Node) {
+		if segment == nil {
+			return
+		}
+		if count > 0 {
+			joined.Text(",")
+		}
+		count++
+		joined.Inline(segment)
+	}
+	for i := range ctx.walker.Stack {
+		add(ctx.walker.Stack[i].segment)
+	}
+	add(extra)
+	return joined.Done(), count
 }
 
 // registerRTLookup hoists `const <childID> = utl.getRT('<childID>')` once.

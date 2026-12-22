@@ -159,8 +159,6 @@ func Glue(print func() string, children ...*Node) *Node {
 	return &Node{kind: KindGlue, glue: &glue{pieces: pieces}, rare: &rareFacts{print: print}}
 }
 
-func (node *Node) Kind() Kind { return node.kind }
-
 func (node *Node) End() End {
 	if node == nil {
 		return EndOther
@@ -329,15 +327,19 @@ func (node *Node) Kept() string {
 	return node.text
 }
 
-// OwnText is the text node writes itself, with a placeholder name for each child; for the tree check only.
-func OwnText(node *Node, placeholder string) string {
-	if node.kind != KindGlue {
+// OwnText is the text node writes itself, with `_` for each child; for the tree check only.
+func OwnText(node *Node) string {
+	switch node.kind {
+	case KindText:
+		return node.text
+	case KindReference, KindAccessor, KindDeclaration:
 		return ""
+	case KindGlue:
 	}
 	var own strings.Builder
 	for _, piece := range node.glue.pieces {
 		own.WriteString(piece.text)
-		own.WriteString(placeholder)
+		own.WriteString("_")
 	}
 	own.WriteString(node.glue.last)
 	return own.String()
@@ -536,10 +538,7 @@ func (list *List) Item(before string, child *Node, after string) {
 	if before == "" && child == nil && after == "" {
 		return
 	}
-	if list.started {
-		list.builder.Text(list.Separator)
-	}
-	list.started = true
+	list.separate()
 	list.builder.Text(before)
 	list.builder.Node(child)
 	list.builder.Text(after)
@@ -547,11 +546,15 @@ func (list *List) Item(before string, child *Node, after string) {
 
 // Add is Item over any parts, see Builder.Add.
 func (list *List) Add(parts ...any) {
+	list.separate()
+	list.builder.Add(parts...)
+}
+
+func (list *List) separate() {
 	if list.started {
 		list.builder.Text(list.Separator)
 	}
 	list.started = true
-	list.builder.Add(parts...)
 }
 
 func (list *List) Done() *Node {

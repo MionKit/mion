@@ -11,6 +11,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
+var (
+	checkedValue = codenode.Argument("v")
+	errorPath    = codenode.Argument("pth").Node()
+)
+
 // Pins the dateTime separator search in every emitted lane: the error lane once spelled its own
 // .indexOf("T"), so RFC 3339's `1963-06-19t08:30:06z` validated true and still drew a splitChar error.
 // JS twin: packages/run-types/test/features/datetime-splitchar-lane-disagreement.test.ts.
@@ -75,11 +80,11 @@ func TestDateTime_BothLanesUseTheSameSeparatorSearch(t *testing.T) {
 			annotation := dateTimeAnnotation(params)
 			want := "v" + splitSearch(splitChar)
 
-			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, inputV, newSplitStubCtx()).Src()
+			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, newSplitStubCtx()).Src()
 			if !strings.Contains(validate, want) {
 				t.Fatalf("validate lane = %q, want it to locate the separator with %q", validate, want)
 			}
-			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, inputV, pathPth, "errs", newSplitStubCtx()).Src()
+			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
 			if !strings.Contains(errors, "const dtSplit="+want+";") {
 				t.Fatalf("error lane = %q, want it to locate the separator with %q", errors, want)
 			}
@@ -100,11 +105,11 @@ func TestDateTime_BoundKeyUsesTheSameSeparatorSearch(t *testing.T) {
 			annotation := dateTimeAnnotation(params)
 			want := "v" + splitSearch(splitChar)
 
-			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, inputV, newSplitStubCtx()).Src()
+			validate := dateTimeEmitter{}.EmitValidateCheck(annotation, checkedValue, newSplitStubCtx()).Src()
 			if strings.Count(validate, want) != 2 {
 				t.Fatalf("validate lane = %q, want the structural check AND the bound key to split with %q", validate, want)
 			}
-			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, inputV, pathPth, "errs", newSplitStubCtx()).Src()
+			errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
 			if strings.Count(errors, want) != 2 {
 				t.Fatalf("error lane = %q, want the structural check AND the bound key to split with %q", errors, want)
 			}
@@ -156,7 +161,7 @@ func TestDateTimeEpochMs_AcceptsALowercaseSeparator(t *testing.T) {
 // The default splitChar is 'T', so an annotation with no splitChar param reaches the same case-insensitive search.
 func TestDateTime_DefaultSplitCharSearchesBothCases(t *testing.T) {
 	annotation := dateTimeAnnotation(map[string]any{})
-	errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, inputV, pathPth, "errs", newSplitStubCtx()).Src()
+	errors := dateTimeEmitter{}.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "errs", newSplitStubCtx()).Src()
 	if !strings.Contains(errors, "const dtSplit=v.search(/[Tt]/);") {
 		t.Fatalf("error lane = %q, want the default separator search v.search(/[Tt]/)", errors)
 	}

@@ -71,7 +71,7 @@ func TestAccessor_PrintsItsStepsAndListsItsLocals(t *testing.T) {
 		if got := localsOf(accessor, scan); !slices.Equal(got, row.locals) {
 			t.Errorf("%q spells the locals %v, want %v", row.text, got, row.locals)
 		}
-		if accessor.Node().Accessor() != accessor || accessor.Node().Kind() != KindAccessor {
+		if accessor.Node().Accessor() != accessor || accessor.Node().kind != KindAccessor {
 			t.Errorf("%q: its leaf does not lead back to it", row.text)
 		}
 	}
@@ -113,8 +113,8 @@ func TestCode_GluesPartsInOrder(t *testing.T) {
 		t.Errorf("printed %q with %d children", check.Src(), len(check.Children()))
 	}
 	var none *Node
-	if got := Code("a", none, "b", "c"); got.Src() != "abc" || got.Kind() != KindText {
-		t.Errorf("missing nodes and text parts make %q of kind %d, want one text", got.Src(), got.Kind())
+	if got := Code("a", none, "b", "c"); got.Src() != "abc" || got.kind != KindText {
+		t.Errorf("missing nodes and text parts make %q of kind %d, want one text", got.Src(), got.kind)
 	}
 	if Code(v) != v.Node() {
 		t.Error("a lone accessor is wrapped in a new node")

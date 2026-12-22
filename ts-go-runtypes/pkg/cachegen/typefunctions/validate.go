@@ -318,7 +318,7 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
 	return containsIteration{
 		head:     codenode.Code("for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) "),
 		item:     v.Index(index),
-		count:    codenode.Wrap("", v.Node(), ".length"),
+		count:    lengthOf(v),
 		expected: "array",
 	}
 }

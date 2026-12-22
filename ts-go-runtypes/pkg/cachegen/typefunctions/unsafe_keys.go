@@ -24,27 +24,19 @@ func unsafeKeyCheck(key *codenode.Accessor) *codenode.Node {
 		byLen[len(name)] = append(byLen[len(name)], name)
 	}
 	sort.Ints(lens)
-	var check codenode.Builder
-	for i, length := range lens {
-		if i > 0 {
-			check.Text(" || ")
+	groups := codenode.List{Separator: " || "}
+	for _, length := range lens {
+		names := codenode.List{Separator: " || "}
+		for _, name := range byLen[length] {
+			names.Add(key, " === "+quoteJS(name))
 		}
-		check.Add("(", key, ".length === ", strconv.Itoa(length), " && ")
+		group := names.Done()
 		if len(byLen[length]) > 1 {
-			check.Text("(")
+			group = codenode.Wrap("(", group, ")")
 		}
-		for j, name := range byLen[length] {
-			if j > 0 {
-				check.Text(" || ")
-			}
-			check.Add(key, " === ", quoteJS(name))
-		}
-		if len(byLen[length]) > 1 {
-			check.Text(")")
-		}
-		check.Text(")")
+		groups.Add("(", key, ".length === "+strconv.Itoa(length)+" && ", group, ")")
 	}
-	return check.Done()
+	return groups.Done()
 }
 
 // unsafeKeyThrow: the decoder rule — refuse the key at decode time, naming it.

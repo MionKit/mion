@@ -12,6 +12,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
+var (
+	checkedValue = codenode.Argument("v")
+	errorPath    = codenode.Argument("pth").Node()
+)
+
 // stubCtx is a minimal formats.EmitContext for direct emitter tests: it records
 // the prologue items the emitter hoists so the tests can assert on them, and
 // hands out collision-free local names the way the walker does.
@@ -87,7 +92,7 @@ func keyList(keys ...string) []any {
 func TestFormattedObject_ClosedWalkIsAllocationFree(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("id", "name")}), inputV, ctx).Src()
+	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("id", "name")}), checkedValue, ctx).Src()
 
 	if got != "okObj0(v)" {
 		t.Fatalf("check = %q, want a call to the hoisted walk fn", got)
@@ -113,7 +118,7 @@ func TestFormattedObject_ClosedPatternsHoistTheRegex(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
 	params := map[string]any{"closed": keyList("id"), "closedPatterns": keyList("^col_")}
-	emitter.EmitValidateCheck(objAnnotation(params), inputV, ctx)
+	emitter.EmitValidateCheck(objAnnotation(params), checkedValue, ctx)
 
 	prologue := ctx.prologue()
 	if !strings.Contains(prologue, `const reObj0 = new RegExp("^col_")`) {
@@ -140,7 +145,7 @@ func TestFormattedObject_LargeKeyListUsesHoistedSet(t *testing.T) {
 	}
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList(keys...)}), inputV, ctx)
+	emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList(keys...)}), checkedValue, ctx)
 
 	prologue := ctx.prologue()
 	if !strings.Contains(prologue, "new Set(") {
@@ -158,7 +163,7 @@ func TestFormattedObject_BoundsShareTheClosedWalk(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
 	params := map[string]any{"minProperties": 1.0, "maxProperties": 3.0, "closed": keyList("a")}
-	emitter.EmitValidateCheck(objAnnotation(params), inputV, ctx)
+	emitter.EmitValidateCheck(objAnnotation(params), checkedValue, ctx)
 
 	walk := ctx.items["okObj0"]
 	if count := strings.Count(walk, "for (const k in"); count != 1 {
@@ -177,7 +182,7 @@ func TestFormattedObject_BoundsShareTheClosedWalk(t *testing.T) {
 func TestFormattedObject_NoAllowedKeysRejectsEveryKey(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": []any{}}), inputV, ctx)
+	emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": []any{}}), checkedValue, ctx)
 
 	if !strings.Contains(ctx.items["okObj0"], "if (!(false)) return false") {
 		t.Errorf("every key must be additional; got %q", ctx.items["okObj0"])
@@ -191,7 +196,7 @@ func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
 	params := map[string]any{"minProperties": 1.0, "maxProperties": 3.0, "closed": keyList("a")}
-	got := emitter.EmitValidationErrorsCheck(objAnnotation(params), inputV, pathPth, "er", ctx).Src()
+	got := emitter.EmitValidationErrorsCheck(objAnnotation(params), checkedValue, errorPath, "er", ctx).Src()
 
 	for _, keyword := range []string{"minProperties", "maxProperties", "closed"} {
 		if !strings.Contains(got, "'"+keyword+"'") {
@@ -210,7 +215,7 @@ func TestFormattedObject_ErrorsLaneAttributesEachKeyword(t *testing.T) {
 // context; the same sweep runs as an IIFE rather than panicking.
 func TestFormattedObject_NoContextStillEmits(t *testing.T) {
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("a")}), inputV, nil).Src()
+	got := emitter.EmitValidateCheck(objAnnotation(map[string]any{"closed": keyList("a")}), checkedValue, nil).Src()
 	if !strings.Contains(got, "for (const k in o)") || !strings.HasSuffix(got, "(v)") {
 		t.Errorf("context-free emit must still produce the sweep; got %q", got)
 	}
@@ -221,7 +226,7 @@ func TestFormattedObject_NoContextStillEmits(t *testing.T) {
 func TestFormattedObject_EmptyAnnotationEmitsNothing(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedObjectEmitter{kind: reflection.KindObjectLiteral}
-	if got := emitter.EmitValidateCheck(objAnnotation(map[string]any{}), inputV, ctx).Src(); got != "" {
+	if got := emitter.EmitValidateCheck(objAnnotation(map[string]any{}), checkedValue, ctx).Src(); got != "" {
 		t.Errorf("no keywords should emit no check; got %q", got)
 	}
 	if len(ctx.order) != 0 {

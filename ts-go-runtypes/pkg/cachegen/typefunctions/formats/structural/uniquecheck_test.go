@@ -38,10 +38,10 @@ func TestStructuralFormats_UniqueCheckIsAChild(t *testing.T) {
 		annotation := tc.annotation(map[string]any{"maxItems": 3.0, "uniqueItems": true})
 		check := codenode.Glue(func() string { return "typedCheck(v)" })
 		ctx := typedScratch{ScratchEmitContext: formats.NewScratchEmitContext(), check: check}
-		if node := emitter.EmitValidateCheck(annotation, inputV, ctx); !slices.Contains(node.Children(), check) {
+		if node := emitter.EmitValidateCheck(annotation, checkedValue, ctx); !slices.Contains(node.Children(), check) {
 			t.Errorf("%s validate: the unique check is not a child of %q", tc.name, node.Src())
 		}
-		if node := emitter.EmitValidationErrorsCheck(annotation, inputV, pathPth, "er", ctx); !slices.Contains(node.Children(), check) {
+		if node := emitter.EmitValidationErrorsCheck(annotation, checkedValue, errorPath, "er", ctx); !slices.Contains(node.Children(), check) {
 			t.Errorf("%s errors: the unique check is not a child of %q", tc.name, node.Src())
 		}
 	}
