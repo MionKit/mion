@@ -439,28 +439,6 @@ func (w *Walker) setChildSegment(segment *codenode.Node) {
 	w.Stack[len(w.Stack)-1].childSegment = segment
 }
 
-// pathSegments joins the current stack's path segments and extra with commas, outermost first, and counts them.
-// Segments with no local in them print as one text.
-func (w *Walker) pathSegments(extra *codenode.Node) (*codenode.Node, int) {
-	var joined codenode.Builder
-	count := 0
-	add := func(segment *codenode.Node) {
-		if segment == nil {
-			return
-		}
-		if count > 0 {
-			joined.Text(",")
-		}
-		count++
-		joined.Inline(segment)
-	}
-	for i := range w.Stack {
-		add(w.Stack[i].segment)
-	}
-	add(extra)
-	return joined.Done(), count
-}
-
 // AddPureFnDependency records a pure-fn id the emitted RT function will reach via `utl.getPureFn(<id>)`.
 // Idempotent.
 //

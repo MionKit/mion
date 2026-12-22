@@ -735,7 +735,8 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 	if len(layout.ObjectMembers) > 1 && !layout.HasDiscriminant {
 		return false
 	}
-	if !layout.excludesAtomics() {
+	// Asked before the walk starts, so there is no value yet: only whether a test exists counts.
+	if _, ok := layout.atomicExclusion(codenode.Argument("v")); !ok {
 		return false
 	}
 	for _, mp := range layout.MergedProps {
@@ -755,45 +756,25 @@ func (layout FlatLayout) memberDiscTest(v *codenode.Accessor, i int) *codenode.N
 }
 
 // atomicExclusion rules out atomic members passing the object guard, since TS refuses `v.kind` on `Date | {kind}`.
-// Nil when there is none, or when excludesAtomics is false.
-func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) *codenode.Node {
+// Nil when there is none; false when a member has no such test: a `(v as T_m)` cast throws under scriptc on a sibling.
+func (layout FlatLayout) atomicExclusion(v *codenode.Accessor) (*codenode.Node, bool) {
 	if !layout.HasDiscriminant {
-		return nil
+		return nil, true
 	}
 	terms := codenode.List{Separator: " && "}
 	for _, atomic := range layout.AtomicMembers {
-		if before, after, _ := atomicTest(atomic.Resolved); before != "" {
-			terms.Item(before, v.Node(), after)
+		rt := atomic.Resolved
+		switch {
+		case rt == nil || !isObjectLikeKind(rt.Kind):
+		case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
+			terms.Add("!", isArray(v))
+		case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
+			terms.Add("!(", v, " instanceof "+rt.ClassRef.Builtin+")")
+		default:
+			return nil, false
 		}
 	}
-	return terms.Done()
-}
-
-// excludesAtomics reports whether every atomic member passing the object guard has a test that rules it out.
-func (layout FlatLayout) excludesAtomics() bool {
-	if !layout.HasDiscriminant {
-		return true
-	}
-	for _, atomic := range layout.AtomicMembers {
-		if _, _, ok := atomicTest(atomic.Resolved); !ok {
-			return false
-		}
-	}
-	return true
-}
-
-// atomicTest is the text around a value testing it is not rt, "" when rt never passes the object guard.
-// A `(v as T_m)` cast throws under scriptc on a sibling member; ok=false when rt has no such test.
-func atomicTest(rt *reflection.RunType) (before, after string, ok bool) {
-	switch {
-	case rt == nil || !isObjectLikeKind(rt.Kind):
-		return "", "", true
-	case rt.Kind == reflection.KindArray || rt.Kind == reflection.KindTuple:
-		return "!Array.isArray(", ")", true
-	case rt.ClassRef != nil && rt.ClassRef.Builtin != "":
-		return "!(", " instanceof " + rt.ClassRef.Builtin + ")", true
-	}
-	return "", "", false
+	return terms.Done(), true
 }
 
 // memberPropDecl reports whether object member rt declares the data property name, and whether it is required.

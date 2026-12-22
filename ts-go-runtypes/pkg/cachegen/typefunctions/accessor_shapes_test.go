@@ -101,7 +101,7 @@ func TestUnionRestore_ReadsTheUnwrappedValue(t *testing.T) {
 			nodes, text := shapeNodes(t, row.familyKey, row.id)
 			reads := 0
 			for _, node := range nodes {
-				if !strings.Contains(codenode.OwnText(node, "_"), row.within) {
+				if !strings.Contains(codenode.OwnText(node), row.within) {
 					continue
 				}
 				for _, child := range node.Children() {
@@ -110,7 +110,7 @@ func TestUnionRestore_ReadsTheUnwrappedValue(t *testing.T) {
 						root = root.Base()
 					}
 					if root == nil || root.Step() != codenode.StepUnwrap {
-						t.Errorf("%q reads %q as it was before the unwrap", codenode.OwnText(node, "_"), child.Src())
+						t.Errorf("%q reads %q as it was before the unwrap", codenode.OwnText(node), child.Src())
 					}
 					reads++
 				}

@@ -278,7 +278,7 @@ func tupleMemberRestoreFromJsonCode(rt *reflection.RunType, ctx *EmitContext, v 
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoop(rt.Child, ctx, v, tuple.Index(rt, v), tuple.RestEnd(v))
+			return emitElementLoop(rt.Child, ctx, v, positionStr(rt), tuple.RestEnd(v))
 		}
 		return emitElementLoop(rt.Child, ctx, accessor, "0", lengthOf(accessor))
 	}

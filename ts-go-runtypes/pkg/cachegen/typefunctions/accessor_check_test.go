@@ -49,11 +49,11 @@ func respell(accessor *codenode.Accessor) string {
 	case codenode.StepUnwrap:
 		return base
 	case codenode.StepView:
-		before, after, found := strings.Cut(accessor.Text(), base)
-		if !found {
+		// The text around a view's base is no fact: only the base is checked.
+		if !strings.Contains(accessor.Text(), base) {
 			return "a view that does not hold " + base
 		}
-		return before + base + after
+		return accessor.Text()
 	}
 	panic("unreachable")
 }
@@ -99,11 +99,7 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 		locals[local.Text()] = true
 	}
 	for _, node := range nodes {
-		own := codenode.OwnText(node, "_")
-		if node.Kind() == codenode.KindText {
-			own = node.Kept()
-		}
-		for _, name := range identifiersIn(own) {
+		for _, name := range identifiersIn(codenode.OwnText(node)) {
 			if locals[name] {
 				fail(node, fmt.Sprintf("a text spells the local %s", name))
 			}

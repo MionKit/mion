@@ -446,7 +446,7 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v *
 	placeholder := ctx.InRootTuple() && slot.BatchNull
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoopSkipping(rt.Child, ctx, v, tuple.Index(rt, v), tuple.RestEnd(v), placeholder)
+			return emitElementLoopSkipping(rt.Child, ctx, v, positionStr(rt), tuple.RestEnd(v), placeholder)
 		}
 		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", lengthOf(accessor), placeholder)
 	}

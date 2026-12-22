@@ -14,10 +14,7 @@ func spelledIn(node *codenode.Node, name string) string {
 	if node == nil || node.Accessor() != nil {
 		return ""
 	}
-	own := codenode.OwnText(node, "_")
-	if node.Kind() == codenode.KindText {
-		own = node.Kept()
-	}
+	own := codenode.OwnText(node)
 	if strings.Contains(own, name) {
 		return own
 	}

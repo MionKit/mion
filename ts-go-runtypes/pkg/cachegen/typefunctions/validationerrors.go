@@ -362,7 +362,7 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 		}
 		// A child with no body (a KindAny element) reduces to the bare array guard.
 		if !childRT.IsEmpty() {
-			childRT = statements("for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) {", childRT.Node, "}")
+			childRT = countLoop(index, "0", lengthOf(v), childRT)
 		}
 		return errElse(ctx, codenode.Code("!Array.isArray(", v, ")"), "array", childRT)
 
@@ -834,8 +834,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 		if childRT.IsEmpty() {
 			return RTCode{Type: CodeS}
 		}
-		return statements("for (let ", index, " = "+positionStr(rt)+"; ", index, " < ", parentTuple(ctx).RestEnd(v), "; ", index, "++) {",
-			childRT.Node, "}")
+		return countLoop(index, positionStr(rt), parentTuple(ctx).RestEnd(v), childRT)
 	}
 	tuple := parentTuple(ctx)
 	accessor := tuple.Read(rt, v)

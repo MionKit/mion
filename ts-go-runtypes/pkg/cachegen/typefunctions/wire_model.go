@@ -662,7 +662,7 @@ func (model wireTupleModel) RestEnd(v *codenode.Accessor) *codenode.Node {
 	if tail := model.Tail(); tail > 0 {
 		return codenode.Wrap("", v.Node(), ".length - "+strconv.Itoa(tail))
 	}
-	return codenode.Wrap("", v.Node(), ".length")
+	return lengthOf(v)
 }
 
 // RestSlice copies the short value's rest items, stopping before the tail.

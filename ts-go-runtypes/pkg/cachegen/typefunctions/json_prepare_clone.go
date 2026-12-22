@@ -921,7 +921,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v st
 				if !enveloped {
 					objLit = envelope(objLit)
 				}
-				exclusion := layout.atomicExclusion(ctx.accessorOf(v))
+				exclusion, _ := layout.atomicExclusion(ctx.accessorOf(v))
 				discV, typeofV := v, v
 				if !isSimpleIdentifier(v) {
 					// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
