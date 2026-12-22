@@ -209,6 +209,8 @@ func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []s
 	return entry != nil && entry.Throw != nil
 }
 
+var typeStringifyAny = codenode.FunctionType(typeString, codenode.TSItem{Name: "x", Type: typeUnknown})
+
 // circularGuardFnAlias is the local the armed guard binds findCycle to inside an emitted body.
 const circularGuardFnAlias = "fc"
 
@@ -321,22 +323,22 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 		if !hasWire {
 			return looseRead(untypedVar, primOp)
 		}
-		wireType := codenode.Named(familyWireName(tag, id))
+		wire := tsOnly(typed).name(familyWireName(tag, id))
 		// A noop primitive leaves no deps, so the composite is already the native-JSON noop and never gets here.
-		return RTCode{Node: codenode.Code("let w", tsSpanIf(typed, ": ", wireType), ";try{w = JSON.parse(s)", tsSpanIf(typed, " as ", wireType),
+		return RTCode{Node: codenode.Code("let w", codenode.Annotation(wire, false), ";try{w = ", codenode.Cast(textNode("JSON.parse(s)"), wire, 0),
 			";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
 			resolve(typedVar, primOp, typedWireOptions(optionNames)), "(w);"), Type: CodeRB}
 	}
 
 	// The `unknown` cast dodges SC3001: scriptc won't stringify a type an optional function field was upcast into.
 	// A wrapped void root holds no data type.
-	stringify := "JSON.stringify("
+	stringify := textNode("JSON.stringify")
 	if typed && castStringify && !wrapRoot {
-		stringify = tsAnnIf(true, "(") + "JSON.stringify" + tsAnnIf(true, " as (x: unknown) => string)") + "("
+		stringify = codenode.Cast(stringify, typeStringifyAny, codenode.InParens)
 	}
 	encode := func(name, primOp string) RTCode {
 		var ret codeBuilder
-		ret.text("return ", stringify)
+		ret.add("return ", stringify, "(")
 		ret.code(arrayWrap(wrap(name, primOp, text("v", CodeE))))
 		ret.text(");")
 		return ret.done(CodeRB)

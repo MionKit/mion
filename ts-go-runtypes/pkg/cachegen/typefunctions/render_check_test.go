@@ -53,6 +53,11 @@ func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.No
 	if !slices.ContainsFunc(typesOnNodes, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter }) {
 		return
 	}
+	checkTypesAreNodes(root, nodes, fail)
+}
+
+// checkTypesAreNodes: a typed tree spells each type from the type model, and leaves tsannotate no binding to type.
+func checkTypesAreNodes(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	checkNoMarkedText(nodes, fail)
 	for _, node := range nodes {
 		if code := node.TypeAsCode(); code != nil {
