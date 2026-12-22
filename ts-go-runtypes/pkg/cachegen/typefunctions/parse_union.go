@@ -186,15 +186,11 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v *codenode.Accessor, layout 
 	var body codeBuilder
 	body.add("const ", obj, " = ", v.At(1), ";")
 
-	var unwrap *codenode.Node
-	var src *codenode.Accessor
-	var subSlots []parseSubWrapSlot
+	unwrap, src, subSlots := emitObjectSubUnwrap(ctx, obj, layout, strategy)
 	if layout.PositionalMerged {
 		body.add("if (!Array.isArray(", obj, ") || ", obj, ".length !== "+strconv.Itoa(len(layout.MergedProps))+") ", throwInvalidAt("object", obj))
-		unwrap, src, subSlots = emitUnpackPositionalMerged(ctx, obj, layout)
 	} else {
 		body.add("if (!(", unknownKeysObjectGuard(obj), ")) ", throwInvalidAt("object", obj))
-		unwrap, src, subSlots = emitKeyedSubUnwrap(ctx, obj, layout, strategy)
 	}
 	body.node(unwrap)
 
@@ -230,6 +226,14 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v *codenode.Accessor, layout 
 }
 
 // emitKeyedSubUnwrap unwraps each keyed merged prop written `[subIdx, value]` into srcVar, a copy unless mutating.
+// emitObjectSubUnwrap unwraps the merged object obj, written as an array of its slots or by key.
+func emitObjectSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout, strategy parseStrategy) (*codenode.Node, *codenode.Accessor, []parseSubWrapSlot) {
+	if layout.PositionalMerged {
+		return emitUnpackPositionalMerged(ctx, obj, layout)
+	}
+	return emitKeyedSubUnwrap(ctx, obj, layout, strategy)
+}
+
 func emitKeyedSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout, strategy parseStrategy) (code *codenode.Node, src *codenode.Accessor, subSlots []parseSubWrapSlot) {
 	subSlots = collectParseSubWrapSlots(ctx, layout)
 	if len(subSlots) == 0 {
@@ -375,16 +379,13 @@ func emitTryObjectMembersParse(ctx *EmitContext, v, src *codenode.Accessor, memb
 func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
 	if len(layout.AtomicMembers) == 0 && layout.HasDiscriminant {
 		var guard codeBuilder
-		var unwrap *codenode.Node
-		var src *codenode.Accessor
-		var subSlots []parseSubWrapSlot
+		unwrap, src, subSlots := emitObjectSubUnwrap(ctx, v, layout, strategy)
 		if layout.PositionalMerged {
-			unwrap, src, subSlots = emitUnpackPositionalMerged(ctx, v, layout)
-			guard.add("if (!Array.isArray(", v, ") || ", v, ".length !== "+strconv.Itoa(len(layout.MergedProps))+") ", throwInvalidAt("union", v), unwrap)
+			guard.add("if (!Array.isArray(", v, ") || ", v, ".length !== "+strconv.Itoa(len(layout.MergedProps))+") ", throwInvalidAt("union", v))
 		} else {
-			unwrap, src, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
-			guard.add("if (!(", unknownKeysObjectGuard(v), ")) ", throwInvalidAt("union", v), unwrap)
+			guard.add("if (!(", unknownKeysObjectGuard(v), ")) ", throwInvalidAt("union", v))
 		}
+		guard.node(unwrap)
 		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, src, layout, subSlots, checkMemberKeys, "", strategy)
 		if !ok {
 			return RTCode{Type: CodeNS}
@@ -404,15 +405,11 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout F
 	body.code(atomicArms)
 
 	if len(layout.ObjectMembers) > 0 {
-		var unwrap *codenode.Node
-		var src *codenode.Accessor
-		var subSlots []parseSubWrapSlot
+		unwrap, src, subSlots := emitObjectSubUnwrap(ctx, v, layout, strategy)
 		if layout.PositionalMerged {
 			body.add("if (Array.isArray(", v, ") && ", v, ".length === "+strconv.Itoa(len(layout.MergedProps))+") {")
-			unwrap, src, subSlots = emitUnpackPositionalMerged(ctx, v, layout)
 		} else {
 			body.add("if (", unknownKeysObjectGuard(v), ") {")
-			unwrap, src, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
 		}
 		body.node(unwrap)
 		if layout.HasDiscriminant {

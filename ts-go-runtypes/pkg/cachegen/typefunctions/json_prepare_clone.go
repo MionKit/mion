@@ -852,7 +852,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			memberV := v
 			typedArm := m.Resolved != nil && m.Resolved.ID != "" && ctx.walker != nil && ctx.walker.typedEncode()
 			if typedArm {
-				memberV = castTS(m.Resolved, "", v, ctx)
+				memberV = castTS(m.Resolved, v, ctx)
 			}
 			var ok bool
 			member, ok = safeChildCode(m.Ref, memberV, ctx)
@@ -895,7 +895,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			// Each member reads through its own T_<member>: an any view of the union is dynamic (typed-union-arms).
 			for i := range layout.ObjectMembers {
 				member := &layout.ObjectMembers[i]
-				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(member.Resolved, "", v, ctx), layout, member, rt, ctx)
+				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(member.Resolved, v, ctx), layout, member, rt, ctx)
 				if !ok {
 					return RTCode{Type: CodeNS}
 				}
@@ -1025,7 +1025,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 // hoistCloneBody moves a clone's statements into a context fn and returns its call, an expression.
 func hoistCloneBody(body RTCode, accessor *codenode.Accessor, ctx *EmitContext) RTCode {
 	params := ctx.walker.ctxFnParams(accessor)
-	return RTCode{Node: ctx.CreateFnInContext(body, params, params), Type: CodeE}
+	return RTCode{Node: ctx.walker.createFnInContext(body, params, params), Type: CodeE}
 }
 
 // mergedPropDiscGuard writes a key only for the members whose declaration survives, told by the discriminant:
@@ -1174,7 +1174,7 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entry := ctx.element("e", v)
-	arrVar := ctx.NextLocalVar("a")
+	result := ctx.element("a", v)
 	arrAnn := cloneTypeAnn(rt, ctx, ": ")
 	allCompat := true
 	for _, t := range innerTypes {
@@ -1187,7 +1187,7 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 		}
 	}
 	copyOf := func(item *codenode.Node) RTCode {
-		return RTCode{Node: codenode.Code("const "+arrVar+arrAnn+" = [];for (const ", entry, " of ", v, ") "+arrVar+".push(", item, ");return "+arrVar), Type: CodeRB}
+		return RTCode{Node: codenode.Code("const ", result, arrAnn+" = [];for (const ", entry, " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
 	}
 	if allCompat {
 		return copyOf(entry.Node())

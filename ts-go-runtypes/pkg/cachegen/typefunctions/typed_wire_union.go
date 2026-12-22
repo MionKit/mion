@@ -152,7 +152,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 	}
 	if layout.NeedsDiscriminator {
 		index := ctx.element("idx", wire.At(0))
-		body.add(throwUnlessPair(wire), "const ", index, " = ", wire.At(0), ";")
+		body.add(throwUnlessArray("union", wire), "const ", index, " = ", wire.At(0), ";")
 		for _, member := range layout.AtomicMembers {
 			local := ctx.element("el", wire.At(1))
 			// A hoisted child fn takes the narrowed payload as a param, so it carries the member's own wire type.
@@ -174,7 +174,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 			body.node(pairObjectArm(wire, obj, arms))
 		}
 		body.add(unionIndexThrow(index), "}")
-		return wireRead{prologue: body.nodes.Done(), value: identityExpr(result)}, true
+		return checkedRead(body.nodes.Done(), identityExpr(result))
 	}
 	for _, member := range layout.AtomicMembers {
 		guard := typedBareArmGuard(member, ctx, wire)
@@ -203,7 +203,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 		body.add("if (", unknownKeysObjectGuard(wire), ") {", bind, arms.Node, "}")
 	}
 	body.add(throwInvalidAt("union", wire), "}")
-	return wireRead{prologue: body.nodes.Done(), value: identityExpr(result)}, true
+	return checkedRead(body.nodes.Done(), identityExpr(result))
 }
 
 // emitTypedWireUnionRestoreArms returns each member from its own arm: bare by their test, `[index, value]` pairs by index.
@@ -216,7 +216,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v *
 	wire := bindUnionWire(v, ctx, &body)
 	if layout.NeedsDiscriminator {
 		index := ctx.element("idx", wire.At(0))
-		body.add(throwUnlessPair(wire), "const ", index, " = ", wire.At(0), ";")
+		body.add(throwUnlessArray("union", wire), "const ", index, " = ", wire.At(0), ";")
 		for _, member := range layout.AtomicMembers {
 			local := ctx.element("el", wire.At(1))
 			bindWireLocal(member.Ref, local, ctx)
@@ -308,15 +308,11 @@ func narrowObjectMember(ctx *EmitContext, obj *codenode.Accessor, member FlatObj
 	return local, codenode.Code("const ", local, ctx.walker.tsAnn(": "+typeRef)+" = ", obj, ";")
 }
 
-// objectWireGuard rejects a non-object payload before an arm reads its discriminant.
-func objectWireGuard(obj *codenode.Accessor) *codenode.Node {
-	return codenode.Code("if (!(", unknownKeysObjectGuard(obj), ")) ", throwInvalidAt("object", obj))
-}
-
-// pairObjectArm runs arms over the object payload of a `[-1, value]` pair.
+// pairObjectArm runs arms over the object payload of a `[-1, value]` pair, refusing any other payload before an arm
+// reads its discriminant.
 func pairObjectArm(wire, obj *codenode.Accessor, arms RTCode) *codenode.Node {
 	return codenode.Code("if (", wire.At(0), " === -1) {", unionPairLengthCheck(wire), "const ", obj, " = ", wire.At(1), ";",
-		objectWireGuard(obj), arms.Node, throwInvalidAt("union", obj), "}")
+		"if (!(", unknownKeysObjectGuard(obj), ")) ", throwInvalidAt("object", obj), arms.Node, throwInvalidAt("union", obj), "}")
 }
 
 // restoreArmReturnCode turns a member restore into statements that return the member.
@@ -344,11 +340,6 @@ func rawArmValue(member FlatAtomic, wire *codenode.Accessor) RTCode {
 // on a tuple union.
 func unionPairLengthCheck(wire *codenode.Accessor) *codenode.Node {
 	return codenode.Code("if (", wire, ".length !== 2) ", throwInvalidAt("union", wire))
-}
-
-// throwUnlessPair refuses a wire that is no `[index, value]` array.
-func throwUnlessPair(wire *codenode.Accessor) *codenode.Node {
-	return codenode.Code("if (!", isArray(wire), ") ", throwInvalidAt("union", wire))
 }
 
 // bindArmPayload binds an arm's payload only when the arm reads it: an undefined arm returns undefined.

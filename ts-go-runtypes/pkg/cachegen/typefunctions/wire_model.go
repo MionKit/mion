@@ -654,7 +654,7 @@ func (model wireTupleModel) Item(member *reflection.RunType, v *codenode.Accesso
 	if !model.afterRest(member) || member.Child == nil {
 		return item
 	}
-	return castTS(ctx.ResolveRef(member.Child), "", item, ctx)
+	return castTS(ctx.ResolveRef(member.Child), item, ctx)
 }
 
 // RestEnd is where a loop over the short value's rest items stops.

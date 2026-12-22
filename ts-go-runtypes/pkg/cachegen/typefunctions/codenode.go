@@ -99,16 +99,6 @@ func statements(parts ...any) RTCode {
 	return RTCode{Node: codenode.Code(parts...), Type: CodeS}
 }
 
-// textStatements is statements mion wrote whole, with no child.
-func textStatements(text string) RTCode {
-	return RTCode{Node: textNode(text), Type: CodeS}
-}
-
-// textBlock is a return block mion wrote whole, with no child.
-func textBlock(text string) RTCode {
-	return RTCode{Node: textNode(text), Type: CodeRB}
-}
-
 func around(before string, child *codenode.Node, after string, codeType CodeType) RTCode {
 	return RTCode{Node: codenode.Wrap(before, child, after), Type: codeType}
 }

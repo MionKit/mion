@@ -634,15 +634,7 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.A
 		if len(rt.Values) == 0 {
 			return nil, false, false
 		}
-		matches := codenode.List{Separator: " || "}
-		for _, item := range rt.Values {
-			lit, err := jsLiteralFromAny(item)
-			if err != nil {
-				return nil, false, false
-			}
-			matches.Item("", v.Node(), " === "+lit)
-		}
-		return codenode.Wrap("(", matches.Done(), ")"), true, false
+		return codenode.Wrap("(", enumCheck(rt, v), ")"), true, false
 	case reflection.KindTemplateLiteral:
 		regex, regexOK := buildTemplateLiteralRegex(rt)
 		if !regexOK {

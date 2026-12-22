@@ -580,7 +580,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		// A typed tuple read at a counter is any member's type, so the item is cast to its own.
 		item := v.Index(index)
 		if ctx.TypedInput() {
-			item = castTS(resolved, "", item, ctx)
+			item = castTS(resolved, item, ctx)
 		}
 		ctx.SetChildAccessor(item)
 		childRT := ctx.CompileChild(rt.Child, CodeE)

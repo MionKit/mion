@@ -245,13 +245,13 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
-	arrVar := ctx.NextLocalVar("a")
+	result := ctx.element("a", v)
 	index := ctx.counter("i")
 	var body codeBuilder
 	body.letChild(item, v.Index(index), childRT)
-	body.add(arrVar+"[", index, "] = ", item, ";")
-	return guardedCode(isArray(v), statements("const "+arrVar+ctx.walker.tsAnn(": unknown[]")+" = new Array(", v, ".length);",
-		countLoop(index, "0", lengthOf(v), body.done(CodeS)).Node, v, " = "+arrVar+";"), CodeS)
+	body.add(result.Index(index), " = ", item, ";")
+	return guardedCode(isArray(v), statements("const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", v, ".length);",
+		countLoop(index, "0", lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
 }
 
 func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -276,11 +276,11 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 			}
 		}
 		okVar := ctx.NextLocalVar("ok")
-		mapVar := ctx.NextLocalVar("m")
+		result := ctx.element("m", v)
 		body := statements("if (!Array.isArray(", item, ") || ", item, ".length !== 2) {"+okVar+" = false; break;}",
-			keyRead.prologue, valRead.prologue, mapVar+".set(", keyRead.value.Node, ",", valRead.value.Node, ");")
-		return guardedCode(isArray(v), statements("let "+okVar+" = true;const "+mapVar+" = new Map();",
-			countLoop(index, "0", lengthOf(v), body).Node, "if ("+okVar+") {", v, " = "+mapVar+";}"), CodeS)
+			keyRead.prologue, valRead.prologue, result, ".set(", keyRead.value.Node, ",", valRead.value.Node, ");")
+		return guardedCode(isArray(v), statements("let "+okVar+" = true;const ", result, " = new Map();",
+			countLoop(index, "0", lengthOf(v), body).Node, "if ("+okVar+") {", v, " = ", result, ";}"), CodeS)
 	}
 	itemRead := identityRead(item)
 	if len(innerTypes) > 0 && innerTypes[0] != nil {
@@ -293,11 +293,11 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 	if itemRead.prologue == nil {
 		return statements(v, " = Array.isArray(", v, ") ? new Set(", v, ") : ", v)
 	}
-	setVar := ctx.NextLocalVar("s")
+	result := ctx.element("s", v)
 	var body codeBuilder
-	body.writeRead(itemRead, setVar+".add(", nil, ");", ctx)
-	return guardedCode(isArray(v), statements("const "+setVar+" = new Set();",
-		countLoop(index, "0", lengthOf(v), body.done(CodeS)).Node, v, " = "+setVar+";"), CodeS)
+	body.writeRead(itemRead, codenode.Code(result, ".add("), nil, ");", ctx)
+	return guardedCode(isArray(v), statements("const ", result, " = new Set();",
+		countLoop(index, "0", lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
 }
 
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -350,26 +350,27 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		return RTCode{Type: CodeS}
 	}
 
-	outVar := ctx.NextLocalVar("t")
+	result := ctx.element("t", v)
 	var body codeBuilder
 	if reshaped {
 		body.throwTupleWireError(tuple.FixedLengthFails(v), ctx)
 	}
-	body.text("const " + outVar + " = [];")
+	body.add("const ", result, " = [];")
 	for _, plan := range plans {
 		if plan.rest {
 			index := ctx.counter("i")
-			src, start, end := v, plan.pos, tuple.RestEnd(v)
+			src, start, end := v, strconv.Itoa(tuple.RestIndex), tuple.RestEnd(v)
 			if tuple.Fixed {
-				src, start, end = plan.accessor, textNode("0"), lengthOf(plan.accessor)
+				src, start, end = plan.accessor, "0", lengthOf(plan.accessor)
 			}
-			body.add("for (let ", index, " = ", start, "; ", index, " < ", end, "; ", index, "++) {")
+			var push codeBuilder
 			if !plan.restores {
-				body.add(outVar+".push(", src.Index(index), ");}")
+				push.add(result, ".push(", src.Index(index), ");")
 			} else {
-				body.letChild(plan.local, src.Index(index), plan.childCode)
-				body.add(outVar+".push(", plan.local, ");}")
+				push.letChild(plan.local, src.Index(index), plan.childCode)
+				push.add(result, ".push(", plan.local, ");")
 			}
+			body.code(countLoop(index, start, end, push.done(CodeS)))
 			continue
 		}
 		accessor := plan.accessor
@@ -378,10 +379,10 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 				body.add("if (", v, ".length > ", plan.pos, ") {")
 			}
 			if !plan.restores {
-				body.add(outVar+".push(", accessor, " === "+plan.marker+" ? undefined : ", accessor, ");")
+				body.add(result, ".push(", accessor, " === "+plan.marker+" ? undefined : ", accessor, ");")
 			} else {
-				body.add("if (", accessor, " === "+plan.marker+") {"+outVar+".push(undefined);} else {let ", plan.local, " = ", accessor,
-					";if (", plan.local, " !== undefined) {", fullStopCode(plan.childCode).Node, "}"+outVar+".push(", plan.local, ");}")
+				body.add("if (", accessor, " === "+plan.marker+") {", result, ".push(undefined);} else {let ", plan.local, " = ", accessor,
+					";if (", plan.local, " !== undefined) {", fullStopCode(plan.childCode).Node, "}", result, ".push(", plan.local, ");}")
 			}
 			if !tuple.Fixed {
 				body.text("}")
@@ -393,10 +394,10 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			body.add("if (", v, ".length > ", plan.pos, ") {")
 		}
 		if !plan.restores {
-			body.add(outVar+".push(", accessor, ");")
+			body.add(result, ".push(", accessor, ");")
 		} else {
 			body.letChild(plan.local, accessor, plan.childCode)
-			body.add(outVar+".push(", plan.local, ");")
+			body.add(result, ".push(", plan.local, ");")
 		}
 		if !reshaped {
 			body.text("}")
@@ -405,9 +406,9 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	// Keep trailing extra items on non-reshaped tuples so validation sees the wrong length.
 	if !reshaped && tuple.RestIndex < 0 {
 		index := ctx.counter("i")
-		body.code(countLoop(index, strconv.Itoa(len(tuple.Slots)), lengthOf(v), statements(outVar+".push(", v.Index(index), ");")))
+		body.code(countLoop(index, strconv.Itoa(len(tuple.Slots)), lengthOf(v), statements(result, ".push(", v.Index(index), ");")))
 	}
-	body.add(v, " = "+outVar+";")
+	body.add(v, " = ", result, ";")
 	return guardedCode(tupleDecodable(tuple, v), body.done(CodeS), CodeS)
 }
 
@@ -490,11 +491,7 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 	if layout.atomicOnlyJsonIdentity() {
 		return RTCode{Type: CodeS}
 	}
-	objectArm := emitMergedPropsRebuild
-	if layout.hasIndexSignatureMember(ctx) {
-		objectArm = emitMergedPropsOpenRebuild
-	}
-	return unionRestoreCode(ctx, v, layout, objectArm, true)
+	return unionRestoreCode(ctx, v, layout, emitMergedPropsRebuild, true)
 }
 
 // Omits mergedPropSurvivingGuard: it checks runtime types, so wire-encoded values like Date strings would be dropped.
@@ -502,23 +499,15 @@ func emitMergedPropsRebuild(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 	result := ctx.element("r", v)
 	var restore codeBuilder
 	restore.add("const ", result, " = {};")
-	if !writeMergedPropsRestoreInto(&restore, ctx, v, result, layout) {
-		return RTCode{}, false
+	if layout.hasIndexSignatureMember(ctx) {
+		key := ctx.key("k", v)
+		var declared []string
+		for _, member := range layout.ObjectMembers {
+			declared = append(declared, collectSiblingNamedKeys(member.Resolved, ctx)...)
+		}
+		restore.add("for (const ", key, " in ", v, ") {", unsafeKeyThrow(key),
+			declaredNameSkipCode(dedupSortStrings(declared), key), result.Index(key), " = ", v.Index(key), ";}")
 	}
-	restore.add(v, " = ", result, ";")
-	return restore.done(CodeS), true
-}
-
-func emitMergedPropsOpenRebuild(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) (RTCode, bool) {
-	result := ctx.element("r", v)
-	key := ctx.key("k", v)
-	var declared []string
-	for _, member := range layout.ObjectMembers {
-		declared = append(declared, collectSiblingNamedKeys(member.Resolved, ctx)...)
-	}
-	var restore codeBuilder
-	restore.add("const ", result, " = {};for (const ", key, " in ", v, ") {", unsafeKeyThrow(key),
-		declaredNameSkipCode(dedupSortStrings(declared), key), result.Index(key), " = ", v.Index(key), ";}")
 	if !writeMergedPropsRestoreInto(&restore, ctx, v, result, layout) {
 		return RTCode{}, false
 	}
