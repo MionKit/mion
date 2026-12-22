@@ -235,9 +235,9 @@ func TestDiskCacheDrift_EveryNamedTypeIsRecordedAndANodeRef(t *testing.T) {
 			nodeHashes = append(nodeHashes, ref.Hash)
 		}
 		for _, ref := range entry.TypeNames {
-			recorded = append(recorded, ref.Prefix+ref.Hash)
-			if _, runTypes := entrymodules.RuntimeTypeName(ref.Hash); !(runTypes && ref.Prefix == "") && !slices.Contains(nodeHashes, ref.Hash) {
-				t.Errorf("%s names type %s, which is not among its NodeRefs %v", path, ref.Hash, entry.NodeRefs)
+			recorded = append(recorded, ref.Prefix+ref.ID)
+			if _, runTypes := entrymodules.RuntimeTypeName(ref.ID); !(runTypes && ref.Prefix == "") && !slices.Contains(nodeHashes, ref.ID) {
+				t.Errorf("%s names type %s, which is not among its NodeRefs %v", path, ref.ID, entry.NodeRefs)
 			}
 		}
 		slices.Sort(recorded)

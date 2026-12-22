@@ -291,7 +291,7 @@ the plain child or no node):
   the error collectors' `(v: unknown | T, ...rest: any[])` under `UntypedErrorCollectors()`, a never-written wire's
   `unknown` first parameter (`neverWire`, which already asks the slot).
 - `scriptcbuild`'s hint keeps asking `TakesUnknown`, now a read of the typed row.
-- The run-types slots 5e gave the rows (`errorPathSegment`, `errorItem`, `schemaDoc`, a `rowType`'s `after`) go: the names
+- The run-types name and the text after it that 5e gave a row (`rowType`'s `runTypes` and `after`) go: the names
   come from the typed row through `eachTypeModule`, into the same record.
 
 **Shared sites that build typed nodes:**
@@ -357,7 +357,7 @@ first carries them; the 7x planning picks which.
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. **Spec check.** Re-check every "re-check" in Context on merged main: phase B's node shape (kinds, ctx fns and
-   context items as nodes, what is still text up to `factory.slots`), the type name leaf and `tsSpan` of 5c2, how 5e records run-types names (slots in the signature rows), 5a2's trailing `!` fact,
+   context items as nodes, what is still text up to `factory.slots`), the type name leaf and `tsSpan` of 5c2, how 5e records run-types names (a field of the signature rows), 5a2's trailing `!` fact,
    `codenode.Glue` only inside the builder, the readers of `JsText` / `TsText` /
    `tsMark` (expect only `factory.slots`), the `tsAnn` inventory. Fold the differences into this todo.
 2. **Node kinds and the render visitor**, three modes, glue print taking the mode, `Src()` the kept marked render;

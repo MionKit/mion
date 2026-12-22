@@ -1028,6 +1028,11 @@ func withTypedHeader(source string, used *codenode.NameList, extra []string, typ
 	if !typed {
 		return source
 	}
+	for _, name := range used.All() {
+		if _, listed := runtimeTypes[name.ID]; !listed {
+			panic("entrymodules: runtimeTypeModules lacks the run-types type " + name.ID)
+		}
+	}
 	var header strings.Builder
 	for _, module := range runtimeTypeModules {
 		var names []string

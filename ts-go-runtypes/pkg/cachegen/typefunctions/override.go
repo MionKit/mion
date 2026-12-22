@@ -78,7 +78,7 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 	if typed && known {
 		cast = sig.fnType(" as unknown as ", refs, "")
 	}
-	fetch := codenode.Const("f", pureFnId("utl.usePureFn(", typed, cfnKey, ")"))
+	fetch := codenode.Const("f", codenode.Code("utl.usePureFn(", pureFnId(typed, cfnKey), ")"))
 	var body codenode.Builder
 	body.Node(fetch.Node())
 	body.Text(";return (", params, " => ")

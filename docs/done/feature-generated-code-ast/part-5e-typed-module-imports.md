@@ -38,12 +38,17 @@ What the build changed against the plan:
 
 - **No scan kept beside the record on the way.** The old scan ran beside the finished record in a throwaway build outside
   the repo instead (as 5c2 did), over the Go suite and the corpus, so nothing had to be added and then deleted.
-- **Signature rows hold the name in a slot**, not in a list beside the text, so no test compares a row with a list. The
+- **Signature rows hold the name in a field**, not in a list beside the text, so no test compares a row with a list. The
   tree check fails when a name is written as text.
 - **Text with no tree** (pure fn typed text, the module renderer, the class handler module) records through one small
   list, `codenode.NameList`: the call that spells a name is the call that records it.
 - **An import the checker cannot resolve** no longer counts as a run-types name by its spelling. Before, a user's
   `import type {JsonSchemaDoc} from './gone.ts'` in a pure fn made its module import run-types' own. 0 in the corpus.
+- **An older package that ships no sources** is served untyped as planned, and now with one `purefn-artifact-unreadable`
+  warning asking to rebuild it. Two builds of one package: the types come from whichever lists its names.
+- **An inline registration as a dependency** (`utl.getPureFn(registerPureFn(…, '<id>'))`): only the id is written, so the
+  types inside it are neither copied nor imported.
+- **A name missing from the import table** stops the build instead of leaving a module without its import.
 - **A stale run-types build**: the build script did not see a change of the package index writer, fixed here.
 - **Contract tests**: `TestNoRegexpReadsCode` and `TestPrintSites`; neither lists a deleted name.
 
@@ -214,7 +219,7 @@ or kind switch changes; the type copier and signature reader already decide each
    and record, the cache record, the artifact format. Done, folded in above.
 2. **Names as values, record on the entry, header from the record, scan gone.** The table becomes typed values; the
    entry gains its field; the renderer adds its own names; the header reads only the record; the word scan is deleted.
-3. **Type function writers record.** Signature rows hold their names in slots; factory builders record; body casts and
+3. **Type function writers record.** Signature rows hold their names in a field; factory builders record; body casts and
    lookups become references through 5c2's node. The cache record stores and rebuilds the names (format bump).
 4. **Pure fn and class handler writers record.** Extraction, typed factory, artifact row (C17),
    class handler body.
@@ -233,8 +238,8 @@ or kind switch changes; the type copier and signature reader already decide each
   Existing typed module tests keep their expected output; their hand-built entries now state their names.
 - **Dropped text drops its names** (Go): a hoisted line nothing uses leaves the tree, and its names with it (no real
   module loses its only `RTValidationError` that way: only an errors fn looks up an errors fn).
-- **Signature rows spell names in slots** (Go): in every signature row no run-types name is written as text, each goes
-  through its slot. Seen failing with one name put back in a row's text.
+- **Signature rows spell names in their field** (Go): in every signature row no run-types name is written as text, each
+  goes through its field. Seen failing with one name put back in a row's text.
 - **Warm equals cold** (Go): a fn entry read back from the disk cache, and a JSON composite entry, render the same
   header as when fresh.
 - **Artifact round trip** (Go): an index row written for a typed pure fn naming `RTValidationError` reads back
@@ -258,8 +263,8 @@ how the header is built.
 ## Fuzzing
 
 The typed emit fuzz (`typedEmitFuzz`) type-checks generated typed modules: a missing name fails it ("Cannot find
-name"), an extra one fails it under `noUnusedLocals`. It is the cheap oracle; add property names drawn from the 11
-names to its key pool so the loose case is reached.
+name"), an extra one fails it under `noUnusedLocals`. It is the cheap oracle; add two of the 11 names, one
+per module, to its key pool so the loose case is reached (more would make the other odd keys rarer).
 
 ## Out of scope
 
