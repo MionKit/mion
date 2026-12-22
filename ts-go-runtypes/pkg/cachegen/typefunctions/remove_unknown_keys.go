@@ -342,25 +342,12 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		// T_<id> omits methods and non-data properties: `_r: T_<id>` triggers TS2353/TS7053.
 		cloneRT = nil
 	}
-	clone := buildSafeObjectCloneCode(cloneRT, copyType(cloneRT, ctx), props, ctx)
+	clone := buildSafeObjectCloneCode(cloneRT, props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator already returns.
 		return clone
 	}
 	return wrapped("return ", clone, "", CodeRB)
-}
-
-// copyType is the type a copy is built as, `any` for one with no type of its own.
-func copyType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
-	if of := cloneType(rt, ctx); of != nil {
-		return of
-	}
-	return ctx.AnyType()
-}
-
-// emptyCopy is `any`, since TypeScript would type `{}` with no keys to fill.
-func emptyCopy(ctx *EmitContext) *codenode.Node {
-	return codenode.Code(codenode.Annotation(ctx.AnyType(), false), " = {}")
 }
 
 // buildIndexObject assigns declared props after the index loop so they win any clash.
@@ -412,19 +399,10 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	var builder codeBuilder
 	result := codenode.Element("_r", nil)
 	requiredFirst := typeRT != nil && ctx.Profile().DataOnlyValues()
-	switch {
-	case requiredFirst:
-		of, literal := copyType(typeRT, ctx), requiredPropLiteral(props)
-		// A loose index signature copy is `any`: its T has no signature to write keys into (see looseIndexSig).
-		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
-			of = ctx.AnyType()
-		} else {
-			literal = cloneObjectInitCast(literal, typeRT, ctx)
-		}
-		builder.add("const ", result, codenode.Annotation(of, false), " = ", literal, ";")
-	default:
-		builder.add("const ", result, start, ";")
+	if requiredFirst {
+		start = indexedCopyStart(typeRT, props, ctx)
 	}
+	builder.add("const ", result, start, ";")
 	if len(arms) > 0 {
 		builder.node(indexWalkOpen(v, key, skipNames))
 		for _, arm := range arms {

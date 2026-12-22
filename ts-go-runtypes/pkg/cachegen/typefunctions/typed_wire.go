@@ -137,6 +137,14 @@ func (ctx *EmitContext) wireRef(typeID string) *codenode.Node {
 	return ctx.walker.named(ctx.wireName(typeID))
 }
 
+// wireType is rt's wire type, nil in untyped output.
+func (ctx *EmitContext) wireType(rt *reflection.RunType) *codenode.TSType {
+	if rt == nil {
+		return nil
+	}
+	return ctx.walker.ts().name(ctx.wireName(rt.ID))
+}
+
 // isBrandedPrimitive is a collapsed `string & {brand}`: its wire form is the bare primitive, not its T_<id>.
 func isBrandedPrimitive(rt *reflection.RunType) bool {
 	return rt != nil && rt.ID != "" && len(rt.TypeMeta) > 0

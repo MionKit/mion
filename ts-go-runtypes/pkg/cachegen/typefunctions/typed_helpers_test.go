@@ -54,6 +54,9 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 			return builder.done(CodeS).Node
 		}, "if (cs.deserialize) v = cs.deserialize(v); else {const ci0 = utl.newClassInstance(cs);v = ci0}",
 			"if (cs.deserialize) v = cs.deserialize(v); else {const ci0: any = utl.newClassInstance(cs);v = ci0}"},
+		{"rawKeyCopy", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return rawKeyCopy(codenode.Element("r0", nil), v, key, ctx)
+		}, "r0[k0] = v[k0];", "(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"},
 		{"cloneObjectInitCast", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return cloneObjectInitCast(textNode("{a:1}"), inherited, ctx)
 		}, "{a:1}", "{a:1} as unknown as T_i1"},
@@ -86,18 +89,26 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 	}
 }
 
-// Only the unknown keys families write `any` themselves so far; the clone families leave it to the parser.
-func TestObjectCopy_TakesItsAnyFromTheCaller(t *testing.T) {
+func TestObjectCopy_WritesItsOwnType(t *testing.T) {
 	props := []safePropEmit{{name: "a", isSafeName: true, code: expr("1"), dropUndefined: true}}
-	walker := NewWalker(&reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral}, "pjs_o1", PrepareForJsonCloneEmitter{})
-	walker.FamilyTag, walker.Typed = "pjs", true
-	ctx := walker.getEmitContext(codenode.Argument("v"))
-	for want, copied := range map[string]RTCode{
-		"const _r={a:1};":      buildSafeObjectCloneCode(nil, nil, props, ctx),
-		"const _r: any={a:1};": buildSafeObjectCloneCode(nil, copyType(nil, ctx), props, ctx),
+	object := &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral}
+	for _, row := range []struct {
+		tag       string
+		of        *reflection.RunType
+		typed     bool
+		copyStart string
+	}{
+		{"pjs", object, true, "const _r: W_o1={a:1};"},
+		{"pjs", nil, true, "const _r: any={a:1};"},
+		{"pjs", nil, false, "const _r={a:1};"},
+		{"cj", object, true, "const _r: C_o1={a:1};"},
+		{"cj", nil, true, "const _r: any={a:1};"},
 	} {
-		if got := TsText(copied.Node.Src()); !strings.HasPrefix(got, want) {
-			t.Errorf("%q, want it to start with %q", got, want)
+		walker := NewWalker(object, row.tag+"_o1", PrepareForJsonCloneEmitter{})
+		walker.FamilyTag, walker.Typed = row.tag, row.typed
+		copied := buildSafeObjectCloneCode(row.of, props, walker.getEmitContext(codenode.Argument("v")))
+		if got := TsText(copied.Node.Src()); !strings.HasPrefix(got, row.copyStart) {
+			t.Errorf("%s (typed %v): %q, want it to start with %q", row.tag, row.typed, got, row.copyStart)
 		}
 	}
 }

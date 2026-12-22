@@ -241,10 +241,7 @@ func rawKeyCopy(dst, src, key *codenode.Accessor, ctx *EmitContext) *codenode.No
 		return nil
 	}
 	item := func(obj *codenode.Accessor) *codenode.Accessor {
-		if ctx.walker != nil {
-			obj = obj.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as unknown as Record<string, unknown>)"))
-		}
-		return obj.Index(key)
+		return obj.As(ctx.walker.ts().only(typeAnyRecord), codenode.InParens|codenode.ThroughUnknown).Index(key)
 	}
 	return codenode.Code(item(dst), " = ", item(src), ";")
 }
