@@ -59,6 +59,8 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
   left their explicit `?: any` / `_` and the factory's `_utl` to this part.
 - Parts 7a to 7f: every body-level `any` written by its family; every walker family listed, every composite tree free
   of marked text. Part 6 typed the composite's inner function header; its factory's `_utl` is this part's.
+- Four hoisted functions are still text with a bare `o` parameter: `pnFn` (`validate.go`), and `okObj`, `cntObj` and
+  `ckObj` (`formats/structural/objectformat.go`). They become function constructs here.
 - 5b1a, 5b1b and 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1:
   uses of hoisted names are reference nodes.
 

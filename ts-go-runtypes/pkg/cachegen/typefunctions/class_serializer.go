@@ -235,7 +235,7 @@ func (builder *codeBuilder) structuralUnlessSerialize(slot *codenode.Node, struc
 // classRebuild writes by name: a computed-key write makes every scriptc method dynamic (computed-write-class-dispatch).
 func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContext, slot *codenode.Node, v *codenode.Accessor) {
 	instance := ctx.element("ci", v)
-	builder.add("if (", slot, ".deserialize) ", v, " = ", slot, ".deserialize(", v, "); else {const ", instance, codenode.Annotation(ctx.walker.ts().only(typeAny), false),
+	builder.add("if (", slot, ".deserialize) ", v, " = ", slot, ".deserialize(", v, "); else {const ", instance, codenode.Annotation(ctx.AnyType(), false),
 		" = utl.newClassInstance(", slot, ");")
 	for _, key := range rebuildKeyNames(rt, ctx) {
 		safe := reflection.IsSafeName(key)

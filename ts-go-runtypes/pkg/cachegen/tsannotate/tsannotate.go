@@ -42,6 +42,12 @@ const (
 	annotateTyped
 )
 
+// Parses reports code the functions below can read; they return any other unchanged.
+func Parses(code string) bool {
+	sourceFile, _ := parseWrapped(code)
+	return sourceFile != nil
+}
+
 // Function annotates one function expression or declaration, returning it unchanged when it does not parse.
 func Function(code string) string {
 	return function(code, annotateUntyped)

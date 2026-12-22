@@ -52,6 +52,26 @@ func TestTypedUniqueItems_UntypedInputKeepsThePureFn(t *testing.T) {
 	}
 }
 
+// TestTypedUniqueItems_ConstantKeyReadsNoItem: the tree check fails if the emitter leaves the `_` to the parser.
+func TestTypedUniqueItems_ConstantKeyReadsNoItem(t *testing.T) {
+	item := func() []*reflection.RunType {
+		return []*reflection.RunType{
+			{ID: "lit", Kind: reflection.KindLiteral, Literal: "a"},
+			{ID: "pk", Kind: reflection.KindPropertySignature, Name: "k", IsSafeName: true, Child: makeRef("lit")},
+			{ID: "item", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pk")}},
+		}
+	}
+	array := &reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}
+	for want, dump := range map[string]protocol.Dump{
+		".map((_uk0: T_item) => '')":          uniqueItemDump(array, item()...),
+		"Array.from(v, (_uk0: T_item) => '')": uniqueItemDump(setOf("item", &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"uniqueItems": true}}), item()...),
+	} {
+		if rendered := renderUnique(t, "validate", true, dump); !strings.Contains(rendered, want) {
+			t.Errorf("want %q in:\n%s", want, rendered)
+		}
+	}
+}
+
 // TestTypedUniqueItems_ArrayOfObjects: under scriptc the check keys each item by its declared fields, typed.
 func TestTypedUniqueItems_ArrayOfObjects(t *testing.T) {
 	dump := uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}, itemObjectNodes()...)

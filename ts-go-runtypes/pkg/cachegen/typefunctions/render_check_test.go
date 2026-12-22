@@ -69,6 +69,9 @@ func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.No
 			code = "return " + code
 		}
 		code = "function(){" + code + "}"
+		if !tsannotate.Parses(code) {
+			fail(body, "a body does not parse: "+preview(code))
+		}
 		if typed := tsannotate.EmittedFunction(code); typed != code {
 			fail(body, "a body leaves a binding for tsannotate to type: "+firstDifference(typed, code))
 		}
@@ -150,6 +153,7 @@ func TestTreeCheck_FailsOnATypeLeftAsCodeInAListedFamily(t *testing.T) {
 		{codenode.Code("const r0", listed.tsAnn(": any"), " = {a:", v, "};return r0"), "a text holds a mark"},
 		{codenode.Code("return ", v.View("(", listed.tsAnn(" as any")+")")), "a text holds a mark"},
 		{codenode.Code("const r0 = {a:", v, "};return r0"), "leaves a binding for tsannotate to type"},
+		{codenode.Code("const r0", codenode.Annotation(typeAny, false), "{};return ", v), "a body does not parse"},
 		{codenode.Code("const r0", codenode.Annotation(asCode, false), " = ", v, ";return r0"), "a type is written as code"},
 		{codenode.Code("return ", v.As(asCode.Array(), codenode.InParens).Member("a", true)), "a type is written as code"},
 		{codenode.Code("return ", v.Index(codenode.Key("k0", nil).As(asCode, 0))), "a type is written as code"},

@@ -58,14 +58,12 @@ func PureFnAlias(ctx EmitContext, id string) *codenode.Node {
 	return ctx.UsePureFn(id)
 }
 
-var typeAny = codenode.WordType("any")
-
 // AnyAnnotation is `: any` after a name, `?: any` after an optional one, in typed output; a nil context writes none.
 func AnyAnnotation(ctx EmitContext, optional bool) *codenode.Node {
 	if ctx == nil {
 		return nil
 	}
-	return codenode.Annotation(ctx.TypedOnly(typeAny), optional)
+	return codenode.Annotation(ctx.AnyType(), optional)
 }
 
 // HoistConst runs init once per factory, not per call; nil = no context (direct emitter tests only), build inline.

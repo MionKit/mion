@@ -128,7 +128,8 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 			}
 			walker := NewWalker(object, "ruk_obj", RemoveUnknownKeysEmitter{})
 			walker.Typed = typed
-			clone := buildSafeObjectCloneCode(object, props, walker.getEmitContext(codenode.Argument("v")))
+			ctx := walker.getEmitContext(codenode.Argument("v"))
+			clone := buildSafeObjectCloneCode(object, cloneType(object, ctx), props, ctx)
 			want := strings.ReplaceAll(tc.want, "<ann>", ann)
 			if TsText(clone.Node.Src()) != want || clone.Type != tc.codeType {
 				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, TsText(clone.Node.Src()), tc.codeType, want)

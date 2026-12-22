@@ -539,8 +539,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 7a: the flat union restore casts the value in each test, `(v as unknown)` twice (`untypedKindsGuard`); why: read it
   once into an `unknown` local.
 - 7a: the keyed prepare's list of new Map entries is `const ml0: any[] = []`; why: the wire type of an entry is known.
-- 7a: a copy with no type of its own is `const _r: any = {a: x as any, …}`, a cast on each value and an `any` around
-  them; why: one of the two is enough.
+- 7a: a keyed-write-order copy is `const _r: any={a:x as any,…}`, a cast on each value and an `any` around them; why:
+  one may be enough, if scriptc still keeps the key order with it.
 - 7a: a typed copy says its type twice, `const _r: T_x = {…} as unknown as T_x` (`cloneObjectInitCast`); why: the cast
   alone is enough.
 - 7a: `asTypeOfCode` casts with no parentheses, `v as T_x`, so each caller must know nothing is glued after it; why:
@@ -549,7 +549,7 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   `(null | `); why: part 7d1 makes it a type.
 - 7a: the object copy gets the `any` of a loose body from its caller (`copyType`), so only unknown keys writes it
   while the clone families leave it to the parser; why: once all write it, the helper decides alone.
-- 7a: the formats packages ask their context for a type in typed output (`EmitContext.TypedOnly`), since they cannot
+- 7a: the formats packages ask their context for `any` in typed output (`EmitContext.AnyType`), since they cannot
   see the output mode; why: with real types in place of each `any` the method goes.
 
 ## Parts

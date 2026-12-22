@@ -574,7 +574,7 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, contai
 		return boundsOK(textNode("0"))
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return hoistBoolPredicateFn(ctx, param, codenode.Code("let "+nVar+" = 0;", loop.head, "{if (", matchExpr, ") "+nVar+"++;} return ", boundsOK(textNode(nVar)), ";"), target)
+	return hoistBoolPredicateFn(ctx, param, codenode.Code("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr, ") "+nVar+"++;} return ", boundsOK(textNode(nVar)), ";"), target)
 }
 
 func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType, target *codenode.Accessor) *codenode.Node {

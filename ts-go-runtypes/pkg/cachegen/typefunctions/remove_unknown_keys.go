@@ -105,7 +105,7 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 
 	case reflection.KindIndexSignature:
 		// Bare index-signature dispatch (root reach-in); the object arm normally consumes sigs itself.
-		return emitter.buildIndexObject(nil, v, textNode("{}"), nil, nil, []*reflection.RunType{rt}, ctx)
+		return emitter.buildIndexObject(nil, v, emptyCopy(ctx), nil, nil, []*reflection.RunType{rt}, ctx)
 
 	case reflection.KindUnion:
 		if code, shared := emitter.shareValue(rt, ctx); shared {
@@ -321,8 +321,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		props = append(props, prop)
 	}
 
-	// TypeScript types what Object.create returns, not an empty literal.
-	start := codenode.Code(codenode.Annotation(ctx.walker.ts().only(typeAny), false), " = {}")
+	start := emptyCopy(ctx)
 	if asClass {
 		start = codenode.Wrap(" = Object.create(Object.getPrototypeOf(", v.Node(), "))")
 	}
@@ -343,7 +342,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		// T_<id> omits methods and non-data properties: `_r: T_<id>` triggers TS2353/TS7053.
 		cloneRT = nil
 	}
-	clone := buildTypedObjectCloneCode(cloneRT, copyType(cloneRT, ctx), props, ctx)
+	clone := buildSafeObjectCloneCode(cloneRT, copyType(cloneRT, ctx), props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator already returns.
 		return clone
@@ -356,7 +355,12 @@ func copyType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	if of := cloneType(rt, ctx); of != nil {
 		return of
 	}
-	return ctx.walker.ts().only(typeAny)
+	return ctx.AnyType()
+}
+
+// emptyCopy starts a copy filled by key: TypeScript would type its literal with no keys, so it is `any`.
+func emptyCopy(ctx *EmitContext) *codenode.Node {
+	return codenode.Code(codenode.Annotation(ctx.AnyType(), false), " = {}")
 }
 
 // buildIndexObject assigns declared props after the index loop so they win any clash.
@@ -413,7 +417,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		of, literal := copyType(typeRT, ctx), requiredPropLiteral(props)
 		// A loose index signature node keeps an untyped copy: its T has no signature to write keys into (see looseIndexSig).
 		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
-			of = ctx.walker.ts().only(typeAny)
+			of = ctx.AnyType()
 		} else {
 			literal = cloneObjectInitCast(literal, typeRT, ctx)
 		}
@@ -472,7 +476,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 func itemFunction(item *codenode.Accessor, of *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
 	param := codenode.Param{Local: item, Type: of}
 	if of == nil {
-		param.Type, param.Optional = ctx.walker.ts().only(typeAny), true
+		param.Type, param.Optional = ctx.AnyType(), true
 	}
 	return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{param}, Body: elem, Returns: true})
 }
@@ -687,11 +691,7 @@ func setIterableItemType(isMap bool, typeArgs []*codenode.TSType, item *codenode
 	}
 	of := typeArgs[0]
 	if isMap {
-		slots := make([]codenode.TSItem, len(typeArgs))
-		for i, arg := range typeArgs {
-			slots[i].Type = arg
-		}
-		of = codenode.TupleType(slots...)
+		of = codenode.TupleType(codenode.TSItem{Type: typeArgs[0]}, codenode.TSItem{Type: typeArgs[1]})
 	}
 	ctx.walker.setLocalType(item.Text(), of)
 }

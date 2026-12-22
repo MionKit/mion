@@ -33,9 +33,6 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		{"typedTargetAnn, no name", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return codenode.Code("x", typedTargetAnn(unnamed, ctx), typedTargetAnn(nil, ctx))
 		}, "x", "x"},
-		{"asTypeOfCode", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-			return asTypeOfCode(str, expr(v, ".slice()"), ctx).Node
-		}, "v.slice()", "v.slice() as T_s1"},
 		{"castTS", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return castTS(str, v.Member("a", true), ctx).Member("b", true).Node()
 		}, "v.a.b", "(v.a as T_s1).b"},
@@ -96,8 +93,8 @@ func TestObjectCopy_TakesItsAnyFromTheCaller(t *testing.T) {
 	walker.FamilyTag, walker.Typed = "pjs", true
 	ctx := walker.getEmitContext(codenode.Argument("v"))
 	for want, copied := range map[string]RTCode{
-		"const _r={a:1};":      buildSafeObjectCloneCode(nil, props, ctx),
-		"const _r: any={a:1};": buildTypedObjectCloneCode(nil, copyType(nil, ctx), props, ctx),
+		"const _r={a:1};":      buildSafeObjectCloneCode(nil, nil, props, ctx),
+		"const _r: any={a:1};": buildSafeObjectCloneCode(nil, copyType(nil, ctx), props, ctx),
 	} {
 		if got := TsText(copied.Node.Src()); !strings.HasPrefix(got, want) {
 			t.Errorf("%q, want it to start with %q", got, want)

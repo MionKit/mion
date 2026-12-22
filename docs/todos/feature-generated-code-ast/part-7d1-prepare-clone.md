@@ -11,7 +11,7 @@ created: 2026-12-20
 ## Size
 
 `complex`: one PR in `cachegen/typefunctions`, the densest family file: about 14 TypeScript spans in the prepare clone
-file, one stored local type, two shared helpers (one in the index key helpers), the loose accumulator `any` and `_` on
+file, two shared helpers (one in the index key helpers), the loose accumulator `any` and `_` on
 unread names.
 No new abstraction. The umbrella's 7d (JSON clone) is split
 in two by size, as phase A split it (3c1, 3c2): prepare here, restore with the typed-wire builders in 7d2.
@@ -39,9 +39,10 @@ locals, tuple slices `(v.slice(1) as T_x[number][])`, index signature records `{
 ### What part 6 and 7a leave (plan against it; stage 1 re-checks)
 
 Part 6's typed node surface, type model, typed signatures and "types on nodes" list (part 6's todo, Design and "The
-per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `asTypeOfCode`,
-`typedTargetAnn`, `indexKey`, `classRebuild`, changed in place, so this family already calls them. `castSlice` still
-takes its type as text and writes marks, for this family's three calls. 5a2 gave accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
+per-family recipe"). 7a's typed forms of `cloneTypeAnn`, `buildSafeObjectCloneCode`, `castTS`, `setTypeLocal`,
+`typedTargetAnn`, `indexKey`, changed in place, so this family already calls them and the array element's stored local
+type is typed. `castSlice` still takes its type as text and writes marks, for this family's three calls. 5a2 gave
+accessor values a "trailing `!`" fact; 5c2 made type names nodes inside spans.
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
 
@@ -52,7 +53,7 @@ the places below. The counts per builder are main's before 5b1; the `!` rows are
 | Builder | Spans | Shapes |
 | --- | --- | --- |
 | literal prepare | 1 | ` as W_x` |
-| array prepare | 1 + stored local type | `: <elem type>` on the element local |
+| array prepare | 0, done by 7a | `: <elem type>` on the element local, and its stored type |
 | tuple prepare | 1 | ` as null \| T_x` |
 | short tuple | 4 | `: T_x` element, `(slice as T_x[])` |
 | rest slice | 6 | `: elem`, `(slice as T_x[number][])`, `(…) as null \| T_x` |
@@ -86,8 +87,9 @@ closure parameter nothing reads: `for (const e0 of v)`, `function(e0: T_x)`.
   reader of marked text (stage 1 re-checks).
 - **Shared helpers with later callers** (compact encode, typed restore walk): the recipe's wrappers (C2 / C16).
 - **The loose accumulator.** Under the loose gate the accumulator has no annotation today and the parser adds
-  `: any`. Solution: the converted object prepare builds its copy with 7a's `buildTypedObjectCloneCode` and
-  `copyType`, which answers `any` there, so the node writes it. Re-check that every loose path that leaves `_r` bare is covered.
+  `: any`. Solution: `buildSafeIndexSignatureObject` writes `any` itself where `looseIndexSig` empties the
+  annotation, as unknown keys' `buildIndexObject` does; an object copy with no type (a nil `rt`) takes it from
+  `copyType`. Re-check that every loose path that leaves `_r` bare is covered.
 - **Typed choices stay where they are**: the keyed-write-order dynamic accumulator (7a's typed `buildSafeObjectCloneCode`),
   the cast-typeof-operand capability (`CastsTypeofOperand`), the fixed-tuples null slots. They pick typed values.
 
@@ -99,7 +101,6 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 ### End state
 
 - Every prepare clone span is a construct holding a model value; no type is concatenated as text.
-- The array element's stored local type is a typed value.
 - `rawKeyCopy` and the walk's wire type ref have typed forms.
 - The loose accumulator writes its `any`, unread names their `_`.
 - `prepareForJsonClone` is on the "types on nodes" list.
@@ -109,7 +110,7 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 1. **Spec check.** Re-count, re-measure the body-level `any`s on the corpus shapes. Fold differences
    in.
 2. **Shared helpers.** `rawKeyCopy`, the wire type ref: typed forms and wrappers.
-3. **Literal, array, tuple, rest, index signature builders.** Constructs, typed element local type.
+3. **Literal, array, tuple, rest, index signature builders.** Constructs.
 4. **Union layout and merged member builders.** Constructs.
 5. **Loose accumulator `any`, `_` on unread names; list the row.**
 6. **Proof.** Seen failing once with a span put back; the comparison tool full run after the final rebase.
@@ -148,7 +149,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 ## Done when
 
-- Every prepare clone span in the inventory is a construct; its stored local type is typed; the loose accumulator
+- Every prepare clone span in the inventory is a construct; the loose accumulator
   writes `any`; the three shared helpers have typed forms.
 - `prepareForJsonClone` is on the "types on nodes" list; the check was seen failing once.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to

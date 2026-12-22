@@ -470,43 +470,53 @@ func (node *Node) FunctionBody() (body *Node, returns bool) {
 	return function.Body, function.Returns
 }
 
-// CastsValue reports a cast Accessor.As built, which its value keeps and no parent lists; for the tree check only.
-func (node *Node) CastsValue() bool {
-	return node.kind == KindCast && node.rare.typed.child.kind == KindAccessor
+// HoldsCast reports a value built from cast, which it keeps and does not list as a child; for the tree check only.
+func (node *Node) HoldsCast(cast *Node) bool {
+	for at := node.Accessor(); at != nil; at = at.base {
+		if at.cast == cast || at.index != nil && at.index.node.HoldsCast(cast) {
+			return true
+		}
+	}
+	return false
 }
 
 // TypeAsCode is the first type node writes as code, casts its value holds included, nil for none; for the tree check only.
 func (node *Node) TypeAsCode() *Node {
+	if node == nil {
+		return nil
+	}
 	var found *Node
 	keep := func(code *Node) bool {
 		found = code
 		return true
 	}
-	for at := node.Accessor(); at != nil; at = at.base {
-		if at.index != nil {
-			found = at.index.node.TypeAsCode()
-		}
-		if found == nil {
-			found = at.cast.TypeAsCode()
-		}
-		if found != nil {
-			return found
-		}
-	}
-	if node == nil || node.rare == nil || node.rare.typed == nil {
+	switch node.kind {
+	case KindText, KindGlue, KindDeclaration, KindReference, KindPath, KindTypeName:
 		return nil
-	}
-	typed := node.rare.typed
-	if typed.of.anyCode(keep) || typed.function == nil {
+	case KindAccessor:
+		for at := node.Accessor(); at != nil && found == nil; at = at.base {
+			if at.index != nil {
+				found = at.index.node.TypeAsCode()
+			}
+			if found == nil {
+				found = at.cast.TypeAsCode()
+			}
+		}
+		return found
+	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments:
+		node.rare.typed.of.anyCode(keep)
+		return found
+	case KindFunction:
+		function := node.rare.typed.function
+		for _, param := range function.Params {
+			if param.Type.anyCode(keep) {
+				return found
+			}
+		}
+		function.Result.anyCode(keep)
 		return found
 	}
-	for _, param := range typed.function.Params {
-		if param.Type.anyCode(keep) {
-			return found
-		}
-	}
-	typed.function.Result.anyCode(keep)
-	return found
+	panic("unreachable")
 }
 
 // Reprint re-runs node's own print, its children replaying their kept prints as first prints; for the tree check only.

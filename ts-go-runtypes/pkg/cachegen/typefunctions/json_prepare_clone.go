@@ -270,7 +270,7 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *
 		return RTCode{Node: textNode("return {}"), Type: CodeRB}
 	}
 
-	return buildSafeObjectCloneCode(rt, props, ctx)
+	return buildSafeObjectCloneCode(rt, cloneType(rt, ctx), props, ctx)
 }
 
 func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
@@ -450,12 +450,8 @@ func writePropAssignmentsCode(builder *codeBuilder, result *codenode.Accessor, p
 }
 
 // buildSafeObjectCloneCode assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
-func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
-	return buildTypedObjectCloneCode(rt, cloneType(rt, ctx), props, ctx)
-}
-
-// buildTypedObjectCloneCode types the accumulator, where an optional member needs one, as of.
-func buildTypedObjectCloneCode(rt *reflection.RunType, of *codenode.TSType, props []safePropEmit, ctx *EmitContext) RTCode {
+// It types the accumulator, where an optional member needs one, as of.
+func buildSafeObjectCloneCode(rt *reflection.RunType, of *codenode.TSType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
 		if p.optional || p.dropUndefined {
@@ -463,29 +459,20 @@ func buildTypedObjectCloneCode(rt *reflection.RunType, of *codenode.TSType, prop
 			break
 		}
 	}
-	var clone codeBuilder
 	if !hasOptional {
-		clone.text("{")
-		for i, p := range props {
-			if i > 0 {
-				clone.text(",")
-			}
-			clone.text(jsonObjectKeyLiteral(p.name, p.isSafeName), ":")
-			clone.code(p.code)
-		}
-		clone.text("}")
-		return clone.done(CodeE)
+		return RTCode{Node: requiredPropLiteral(props), Type: CodeE}
 	}
+	var clone codeBuilder
 	result := codenode.Element("_r", nil)
 	if keyedWriteReorders(rt, ctx) {
 		// keyed-write-order: scriptc builds an any _r of any entries dynamic, so it keeps the order its keys are set in.
-		dynamic, typed := make([]safePropEmit, len(props)), ctx.walker.ts()
+		dynamic := make([]safePropEmit, len(props))
 		for i, p := range props {
 			// Unparenthesized, so the stripped JS stays byte-identical; an any operand already makes the whole entry any.
-			p.code.Node = codenode.Cast(p.code.Node, typed.only(typeAny), 0)
+			p.code.Node = codenode.Cast(p.code.Node, typeAny, 0)
 			dynamic[i] = p
 		}
-		clone.add("const ", result, codenode.Annotation(typed.only(typeAny), false), "=", requiredPropLiteral(dynamic), ";")
+		clone.add("const ", result, codenode.Annotation(typeAny, false), "=", requiredPropLiteral(dynamic), ";")
 	} else {
 		literal := cloneObjectInitCast(requiredPropLiteral(props), rt, ctx)
 		clone.add("const ", result, codenode.Annotation(of, false), "=", literal, ";")
@@ -1010,7 +997,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 	case member != nil:
 		return memberArmAccumulator(v, layout, props, union, ctx), layout.NeedsDiscriminator, true
 	default:
-		objLit = buildSafeObjectCloneCode(nil, props, ctx)
+		objLit = buildSafeObjectCloneCode(nil, nil, props, ctx)
 		if objLit.Type == CodeRB {
 			// A union clause is an expression slot, so a mixed-optionality accumulator block hoists into a context fn.
 			objLit = hoistCloneBody(objLit, v, ctx)

@@ -106,7 +106,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				markVar := ctx.NextLocalVar("em")
 				errArg := ctx.ArgName("εrr")
 				var check codeBuilder
-				check.add("let "+okVar+" = true;for (const ", key, " in ", ctx.Accessor(),
+				check.add("let "+okVar+" = true;for (const ", ctx.declared(key, childRT.Node), " in ", ctx.Accessor(),
 					") {const "+markVar+" = "+errArg+".length;{", childRT.Node)
 				check.add("}if ("+errArg+".length > "+markVar+") {"+errArg+".length = "+markVar+";"+okVar+" = false;}}if (!"+okVar+") ",
 					formats.FormatErrCall(ctx.pathArgument(), errArg, "object", "propertyNames", "propertyNames", "true"))
@@ -136,7 +136,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			default:
 				markVar := ctx.NextLocalVar("em")
 				errArg := ctx.ArgName("εrr")
-				check.add("let "+nVar+" = 0;", loop.head, "{const "+markVar+" = "+errArg+".length;{", childRT.Node)
+				check.add("let "+nVar+" = 0;", loop.head(childRT.Node), "{const "+markVar+" = "+errArg+".length;{", childRT.Node)
 				check.text("}if (", errArg, ".length === ", markVar, ") ", nVar, "++;else ", errArg, ".length = ", markVar, ";}")
 			}
 			check.add("if ("+nVar+" < "+formats.FormatNumber(containsCheck.Min)+") ",
@@ -714,7 +714,7 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 }
 
 func countedEntriesLoop(ctx *EmitContext, v *codenode.Accessor, iterator string, entry, index *codenode.Accessor, body *codenode.Node) RTCode {
-	return statements("let ", index, " = 0; for (const ", ctx.loopVariable(entry, body), " of ", v, iterator+") {", body, index, "++;}")
+	return statements("let ", index, " = 0; for (const ", ctx.declared(entry, body), " of ", v, iterator+") {", body, index, "++;}")
 }
 
 // emitTemplateLiteralValidationErrors wraps emitTemplateLiteralValidate's boolean expression in an error push.

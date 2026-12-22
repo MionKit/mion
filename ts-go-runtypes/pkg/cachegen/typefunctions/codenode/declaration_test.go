@@ -102,6 +102,8 @@ type kindRow struct {
 	calls      int
 	// names is what TypeNames finds.
 	names []TypeName
+	// typeAsCode is the text of the code TypeAsCode finds.
+	typeAsCode string
 }
 
 // kindRows: a new kind fails the test until every walk and this table know it.
@@ -128,7 +130,7 @@ var kindRows = map[Kind]kindRow{
 		text: "name(el0,'$['+i0+']')", ts: "_name(el0,'$['+i0+']')", marked: Mark + "_" + Mark + "name(el0,'$['+i0+']')",
 		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1},
 	KindTypeArguments: {build: func(*Declaration) *Node { return TypeArguments(typeA, CodeType(Named(TypeName{WireType, "b"}))) },
-		ts: "<T_a, W_b>", marked: Mark + "<T_a, W_b>" + Mark, children: 1, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
+		ts: "<T_a, W_b>", marked: Mark + "<T_a, W_b>" + Mark, children: 1, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}, typeAsCode: "W_b"},
 	KindFunction: {build: func(declaration *Declaration) *Node {
 		return Function(FunctionCode{Name: "fn", Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
 			Params: []Param{{Name: "v", Type: typeA, Unread: true}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]"}, {Name: "w", Optional: true, Type: typeA}}})
@@ -176,6 +178,13 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		}
 		if got := TypeNames(node); !slices.Equal(got, row.names) {
 			t.Errorf("kind %d names %v, want %v", kind, got, row.names)
+		}
+		written := ""
+		if code := node.TypeAsCode(); code != nil {
+			written = code.Src()
+		}
+		if written != row.typeAsCode {
+			t.Errorf("kind %d writes the type %q as code, want %q", kind, written, row.typeAsCode)
 		}
 		// Under a parent, so the printer's own switch writes it, not a kept print.
 		parent := Wrap("<", node, ">")
