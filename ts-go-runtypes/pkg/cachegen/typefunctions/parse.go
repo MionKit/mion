@@ -688,9 +688,9 @@ func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix strin
 		return "", RTCode{}, true
 	}
 	varName := ctx.NextLocalVar(prefix)
-	ctx.SetChildAccessor(varName)
+	ctx.SetChildAccessorText(varName)
 	rtCode := ctx.CompileChild(child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	return varName, rtCode, rtCode.Type != CodeNS
 }
 

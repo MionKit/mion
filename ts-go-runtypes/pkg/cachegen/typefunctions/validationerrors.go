@@ -80,9 +80,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 			keyRegex := ctx.hoistRegex("reKey", jsquote.Double(patternProp.Source))
 			kVar := ctx.NextLocalVar("pk")
-			ctx.SetChildAccessor(ctx.Vλl + "[" + kVar + "]")
+			ctx.SetChildAccessorText(ctx.Vλl + "[" + kVar + "]")
 			childRT := ctx.CompileChild(patternProp.Value, CodeS)
-			ctx.SetChildAccessor("")
+			ctx.SetChildAccessorText("")
 			if childRT.Type == CodeNS || childRT.IsEmpty() {
 				continue
 			}
@@ -103,9 +103,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				panic("validationErrors: unresolvable propertyNames child")
 			}
 			kVar := ctx.NextLocalVar("pk")
-			ctx.SetChildAccessor(kVar)
+			ctx.SetChildAccessorText(kVar)
 			childRT := ctx.CompileChild(propNames, CodeS)
-			ctx.SetChildAccessor("")
+			ctx.SetChildAccessorText("")
 			if childRT.Type != CodeNS && !childRT.IsEmpty() {
 				okVar := ctx.NextLocalVar("pok")
 				markVar := ctx.NextLocalVar("em")
@@ -127,9 +127,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				panic("validationErrors: unresolvable contains child — dropping it would silently weaken validation")
 			}
 			loop := containsLoop(ctx, rt)
-			ctx.SetChildAccessor(loop.itemExpr)
+			ctx.SetChildAccessorText(loop.itemExpr)
 			childRT := ctx.CompileChild(containsCheck.Child, CodeS)
-			ctx.SetChildAccessor("")
+			ctx.SetChildAccessorText("")
 			nVar := ctx.NextLocalVar("cn")
 			var check codeBuilder
 			switch {
@@ -363,10 +363,10 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 		}
 		// A symbol / function element comes back CodeNS: alwaysThrow at the root, absorbed at a property (T3, as in validate.go).
 		iVar := ctx.NextLocalVar("i")
-		ctx.SetChildAccessor(v + "[" + iVar + "]")
+		ctx.SetChildAccessorText(v + "[" + iVar + "]")
 		ctx.SetChildPathLiteral(iVar)
 		childRT := ctx.CompileChild(rt.Child, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		ctx.SetChildPathLiteral("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
@@ -560,10 +560,10 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v st
 		return RTCode{Type: CodeS}
 	}
 	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	ctx.SetChildPathLiteral(quoteJS(rt.Name))
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	ctx.SetChildPathLiteral("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}
@@ -617,10 +617,10 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 	arms := make([]errorArm, 0, len(ordered))
 	for _, sig := range ordered {
 		guard := indexSignatureKeyGuard(sig, ctx, keyVar)
-		ctx.SetChildAccessor(v + "[" + keyVar + "]")
+		ctx.SetChildAccessorText(v + "[" + keyVar + "]")
 		ctx.SetChildPathLiteral(keyVar)
 		childRT := ctx.CompileChild(sig.Child, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		ctx.SetChildPathLiteral("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
@@ -735,10 +735,10 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 	inner.text("let ", idxVar, " = 0; for (const ", entryVar, " of ", v, ".entries()) {")
 	if keyType != nil {
 		keyVar := ctx.NextLocalVar("k")
-		ctx.SetChildAccessor(keyVar)
+		ctx.SetChildAccessorText(keyVar)
 		ctx.SetChildPathLiteral("{key:" + idxVar + ",failed:'mapKey'}")
 		keyRT := ctx.CompileChild(keyType, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		ctx.SetChildPathLiteral("")
 		if keyRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
@@ -752,10 +752,10 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 	}
 	if valueType != nil {
 		valVar := ctx.NextLocalVar("val")
-		ctx.SetChildAccessor(valVar)
+		ctx.SetChildAccessorText(valVar)
 		ctx.SetChildPathLiteral("{key:" + idxVar + ",failed:'mapValue'}")
 		valRT := ctx.CompileChild(valueType, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		ctx.SetChildPathLiteral("")
 		if valRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
@@ -818,10 +818,10 @@ func emitSetValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string)
 	var inner codeBuilder
 	inner.text("let ", idxVar, " = 0; for (const ", itemVar, " of ", v, ".values()) {")
 	if itemType != nil {
-		ctx.SetChildAccessor(itemVar)
+		ctx.SetChildAccessorText(itemVar)
 		ctx.SetChildPathLiteral("{key:" + idxVar + ",failed:'setKey'}")
 		itemRT := ctx.CompileChild(itemType, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		ctx.SetChildPathLiteral("")
 		if itemRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
@@ -853,10 +853,10 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 		if ctx.TypedInput() {
 			item = castTS(resolved, "", item, ctx)
 		}
-		ctx.SetChildAccessor(item)
+		ctx.SetChildAccessorText(item)
 		ctx.SetChildPathLiteral(iVar)
 		childRT := ctx.CompileChild(rt.Child, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		ctx.SetChildPathLiteral("")
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
@@ -868,10 +868,10 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 	}
 	idxLit := parentTuple(ctx).Index(rt, v)
 	accessor := v + "[" + idxLit + "]"
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	ctx.SetChildPathLiteral(idxLit)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	ctx.SetChildPathLiteral("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}

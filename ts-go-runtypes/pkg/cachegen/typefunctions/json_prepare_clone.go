@@ -166,9 +166,9 @@ func literalPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v 
 
 // safeChildCode is the composition primitive: an expression cloning `accessor`, the accessor itself for a noop child.
 func safeChildCode(childRef *reflection.RunType, accessor string, ctx *EmitContext) (RTCode, bool) {
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(childRef, CodeE)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.Type == CodeNS {
 		return RTCode{Type: CodeNS}, false
 	}

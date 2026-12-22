@@ -86,7 +86,7 @@ func TestStatementShape_ValidateTupleEmbedsTheRestLoop(t *testing.T) {
 // An enum with no values validates to a constant `false`: no discriminating power, so the union dispatch does not inline it.
 func TestStatementShape_InlineLeafRefusesAConstant(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
-	ctx := &EmitContext{Vλl: "v", walker: NewWalker(str, "pin", ValidateEmitter{})}
+	ctx := &EmitContext{currentAccessor: atText("v"), walker: NewWalker(str, "pin", ValidateEmitter{})}
 	if check := tryInlineLeafValidateCheck(&reflection.RunType{ID: "enm", Kind: reflection.KindEnum}, ctx, "v"); check != nil {
 		t.Fatalf("an empty enum inlined %q, want it refused", check.Src())
 	}

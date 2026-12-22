@@ -37,11 +37,11 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 		return compileParseChild(ctx, member.Ref, prefix)
 	}
 	varName := ctx.NextLocalVar(prefix)
-	savedV := ctx.Vλl
-	ctx.Vλl = varName
+	saved := ctx.currentAccessor
+	ctx.currentAccessor = atText(varName)
 	base := emitKeyedObjectParse(member.Resolved, ctx, varName, false, compileParseChild)
 	rtCode := applyParsePostConstraints(member.Resolved, ctx, base)
-	ctx.Vλl = savedV
+	ctx.currentAccessor = saved
 	return varName, rtCode, rtCode.Type != CodeNS
 }
 
@@ -112,10 +112,10 @@ func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayo
 }
 
 func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, targetVar string, assert func(*reflection.RunType, *EmitContext) *codenode.Node) *codenode.Node {
-	saved := ctx.Vλl
-	ctx.Vλl = targetVar
+	saved := ctx.currentAccessor
+	ctx.currentAccessor = atText(targetVar)
 	assertion := assert(resolved, ctx)
-	ctx.Vλl = saved
+	ctx.currentAccessor = saved
 	return assertion
 }
 

@@ -919,7 +919,7 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 
 	walker := NewWalker(strRT, "prs_str", ParseEmitter{})
 	walker.RefTable = types
-	ctx := &EmitContext{walker: walker, Vλl: "v"}
+	ctx := &EmitContext{walker: walker, currentAccessor: atText("v")}
 
 	for kind := reflection.KindNever; kind <= reflection.KindCallSignature; kind++ {
 		tc, exists := cases[kind]
@@ -945,7 +945,7 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 // A node whose ID is on the path is not groupable even as another pointer: the guard keys by ID, as CheckWalk does.
 func TestBaseShapeKey_PathGuardKeysByID(t *testing.T) {
 	walker := NewWalker(&reflection.RunType{ID: "str", Kind: reflection.KindString}, "prs_str", ParseEmitter{})
-	ctx := &EmitContext{walker: walker, Vλl: "v"}
+	ctx := &EmitContext{walker: walker, currentAccessor: atText("v")}
 	sameID := &reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: &reflection.RunType{ID: "arr", Kind: reflection.KindString}}
 	if key, ok := baseShapeKey(sameID, ctx, false, false); ok {
 		t.Errorf("a child sharing its parent's ID keyed as %q, want not groupable", key)

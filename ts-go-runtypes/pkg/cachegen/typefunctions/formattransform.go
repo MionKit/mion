@@ -153,9 +153,9 @@ func emitPropertyFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 		return RTCode{Type: CodeS}
 	}
 	accessor := propertyAccessor(v, rt.Name, rt.IsSafeName)
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
@@ -171,9 +171,9 @@ func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 		return RTCode{Type: CodeS}
 	}
 	iVar := ctx.NextLocalVar("i")
-	ctx.SetChildAccessor(indexedElement(v, iVar, ctx))
+	ctx.SetChildAccessorText(indexedElement(v, iVar, ctx))
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
@@ -198,9 +198,9 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) R
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")
-		ctx.SetChildAccessor(indexedElement(v, iVar, ctx))
+		ctx.SetChildAccessorText(indexedElement(v, iVar, ctx))
 		childRT := ctx.CompileChild(rt.Child, CodeS)
-		ctx.SetChildAccessor("")
+		ctx.SetChildAccessorText("")
 		if childRT.IsEmpty() {
 			return RTCode{Type: CodeS}
 		}
@@ -208,9 +208,9 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) R
 		return wrapped(loop, childRT, "}", CodeS)
 	}
 	accessor := v + "[" + parentTuple(ctx).Index(rt, v) + "]"
-	ctx.SetChildAccessor(accessor)
+	ctx.SetChildAccessorText(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
+	ctx.SetChildAccessorText("")
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}

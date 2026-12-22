@@ -908,7 +908,7 @@ func NoopPredicateAgreement(emitter Emitter, rt *reflection.RunType, refTable ma
 	predicateWalker.RefTable = refTable
 	predicateWalker.facts = facts
 	predicateWalker.FixedTuples = fixedTuples
-	predicateCtx := predicateWalker.getEmitContext(predicateWalker.Vλl)
+	predicateCtx := predicateWalker.getEmitContext(predicateWalker.currentAccessor)
 	verdict = emitter.IsNoopType(rt, predicateCtx)
 	predicateWalker.putEmitContext(predicateCtx)
 

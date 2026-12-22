@@ -23,14 +23,6 @@ func (ctx *InlineContext) StackDepth() int {
 	return len(ctx.walker.Stack)
 }
 
-// CurrentVλl returns the walker's value-accessor expression at the point of the predicate call.
-func (ctx *InlineContext) CurrentVλl() string {
-	if ctx.walker == nil {
-		return ""
-	}
-	return ctx.walker.Vλl
-}
-
 // DefaultIsRTInlined is the shared default predicate every Emitter can delegate to. Externality is purely a
 // DEDUPE decision, now that statement blocks hoist to per-factory context fns (createFnInContext).
 // Circular types are external in both modes: they must self-invoke, so the parent issues a dependency call
