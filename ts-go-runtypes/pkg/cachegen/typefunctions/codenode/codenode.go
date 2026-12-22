@@ -470,7 +470,7 @@ func (node *Node) FunctionBody() (body *Node, returns bool) {
 	return function.Body, function.Returns
 }
 
-// HoldsCast reports a value built from cast, which it keeps and does not list as a child; for the tree check only.
+// HoldsCast reports a value built from cast, which Children does not list; for the tree check only.
 func (node *Node) HoldsCast(cast *Node) bool {
 	for at := node.Accessor(); at != nil; at = at.base {
 		if at.cast == cast || at.index != nil && at.index.node.HoldsCast(cast) {
@@ -480,7 +480,7 @@ func (node *Node) HoldsCast(cast *Node) bool {
 	return false
 }
 
-// TypeAsCode is the first type node writes as code, casts its value holds included, nil for none; for the tree check only.
+// TypeAsCode is the first type node writes as code, its value's casts included; for the tree check only.
 func (node *Node) TypeAsCode() *Node {
 	if node == nil {
 		return nil

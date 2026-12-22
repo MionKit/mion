@@ -358,7 +358,7 @@ func copyType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	return ctx.AnyType()
 }
 
-// emptyCopy starts a copy filled by key: TypeScript would type its literal with no keys, so it is `any`.
+// emptyCopy is `any`, since TypeScript would type `{}` with no keys to fill.
 func emptyCopy(ctx *EmitContext) *codenode.Node {
 	return codenode.Code(codenode.Annotation(ctx.AnyType(), false), " = {}")
 }
@@ -415,7 +415,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	switch {
 	case requiredFirst:
 		of, literal := copyType(typeRT, ctx), requiredPropLiteral(props)
-		// A loose index signature node keeps an untyped copy: its T has no signature to write keys into (see looseIndexSig).
+		// A loose index signature copy is `any`: its T has no signature to write keys into (see looseIndexSig).
 		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
 			of = ctx.AnyType()
 		} else {
@@ -472,7 +472,6 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 	return expr(v, ".map(", itemFunction(item, nil, elem.Node, ctx), ")")
 }
 
-// itemFunction returns what elem makes of item, an optional `any` when of is nil.
 func itemFunction(item *codenode.Accessor, of *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
 	param := codenode.Param{Local: item, Type: of}
 	if of == nil {

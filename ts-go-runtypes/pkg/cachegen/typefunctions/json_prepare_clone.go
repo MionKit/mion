@@ -295,7 +295,6 @@ func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	return nil
 }
 
-// cloneObjectInitCast casts the literal an accumulator starts from to the accumulator's type.
 func cloneObjectInitCast(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if of := cloneType(rt, ctx); of != nil && hasOptionalInheritedProp(rt, ctx) {
 		return codenode.Cast(literal, of, codenode.ThroughUnknown)
@@ -450,7 +449,7 @@ func writePropAssignmentsCode(builder *codeBuilder, result *codenode.Accessor, p
 }
 
 // buildSafeObjectCloneCode assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
-// It types the accumulator, where an optional member needs one, as of.
+// of types the accumulator, if one is needed.
 func buildSafeObjectCloneCode(rt *reflection.RunType, of *codenode.TSType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {

@@ -1218,7 +1218,7 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	}
 }
 
-// mixed-index-signature-write: remove-unknown-keys copies a mixed index signature object into an `any` one.
+// mixed-index-signature-write: the copy is typed `any`.
 func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"num": {ID: "num", Kind: reflection.KindNumber},

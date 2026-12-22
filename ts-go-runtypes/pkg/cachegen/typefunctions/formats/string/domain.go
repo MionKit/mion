@@ -248,8 +248,7 @@ func domainParts(v *codenode.Accessor) (whole, name, tld *codenode.Accessor) {
 
 // domainErrorsBlockFor accumulates rather than returning early, so every failing label or bound is reported.
 // Its own `{ }` scopes the locals, which keeps it safe under email nesting and sibling fields.
-// count equals the segment count, labels plus tld. A part error's `errorType` is 'label' or 'tld'; the whole-name
-// checks carry rootErrorType, "" from every caller today since formatPath already names a bound.
+// rootErrorType is "" from every caller today, since formatPath already names a bound.
 func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, rootErrorType string) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
