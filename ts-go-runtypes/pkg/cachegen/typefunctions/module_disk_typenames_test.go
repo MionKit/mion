@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +10,9 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
 // restoreEntry renders obj1's decoder, which names its value type when typed.
@@ -33,6 +36,49 @@ func TestDiskCache_TypeNamesReplayAsWritten(t *testing.T) {
 	}
 	if names, _ := restoreEntry(t.TempDir(), constants.EmitCode); len(names) != 0 {
 		t.Errorf("untyped code names %v, want no type", names)
+	}
+}
+
+// TestDiskCache_EveryEntryNamesTheSameTypesWarm, a composite, never on disk, among them.
+func TestDiskCache_EveryEntryNamesTheSameTypesWarm(t *testing.T) {
+	tags := []string{"val", "verr", "jsc", "pjs", "rjs", "jeCL", "jdCL", "jpCL"}
+	var demand []protocol.SiteDemand
+	for _, tag := range tags {
+		demand = append(demand, protocol.SiteDemand{FamilyTag: tag})
+	}
+	root := t.TempDir()
+	tagOf := map[string]string{}
+	pass := func() map[string][]codenode.TypeName {
+		opts := RenderOpts{Store: diskcache.New(root, "fp1"), Lookup: nodeRefLookup(), EmitMode: constants.EmitTS}
+		dump := strictDump()
+		dump.Sites = []protocol.Site{{File: "a.ts", ID: "obj1", Demand: demand}}
+		names := map[string][]codenode.TypeName{}
+		rendered := entrymodules.Graph{}
+		for _, family := range []string{"validate", "validationErrors", "jsonSchema", "prepareForJsonClone", "restoreFromJsonClone"} {
+			for key, entry := range FamilyByKey(family).Collect(dump, opts, nil) {
+				names[key], tagOf[key] = entry.TypeNames, entry.FamilyTag
+				rendered[key] = entry
+			}
+		}
+		for key, entry := range CollectJsonCompositeEntries(dump, opts, rendered) {
+			names[key], tagOf[key] = entry.TypeNames, entry.FamilyTag
+		}
+		return names
+	}
+	cold, warm := pass(), pass()
+	if !maps.EqualFunc(cold, warm, slices.Equal) {
+		t.Errorf("cold names %v, warm %v", cold, warm)
+	}
+	named := map[string]bool{}
+	for key, names := range cold {
+		if slices.Contains(names, codenode.RTUtils) {
+			named[tagOf[key]] = true
+		}
+	}
+	for _, tag := range tags {
+		if !named[tag] {
+			t.Errorf("no %s entry names RTUtils: %v", tag, cold)
+		}
 	}
 }
 

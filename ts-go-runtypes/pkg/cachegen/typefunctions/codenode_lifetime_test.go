@@ -60,7 +60,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
 			// The typed unique check glues the unique key's nodes into the format check.
-			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}},
+			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}, ctxWants: []string{" as PureFnId"}},
 		},
 		dump:        deepValidateDump,
 		rootIDs:     []string{"root", "partial"},
@@ -76,7 +76,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
 			// The typed unique check glues the unique key's nodes into the format check.
-			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}},
+			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}, ctxWants: []string{" as PureFnId"}},
 		},
 		dump:        deepValidateDump,
 		rootIDs:     []string{"root", "partial"},

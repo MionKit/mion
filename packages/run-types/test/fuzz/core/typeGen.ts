@@ -747,6 +747,21 @@ function chance(p: number): boolean {
   return rnd() < p;
 }
 
+// The run-types types a typed module may import (entrymodules.go runtimeTypeModules): as a key, none is an import.
+const RUN_TYPES_TYPES = [
+  'RTValidationError',
+  'RTValidationErrorPathSegment',
+  'FnTypeEntry',
+  'JsonSchemaDoc',
+  'MissingEntry',
+  'PureFnEntry',
+  'PureFnId',
+  'RTUtils',
+  'RunTypeBundleEntry',
+  'RunTypeEntry',
+  'RunTypeFacadeEntry',
+];
+
 // Names shaped to break an emitted string literal (quotes, a backslash, a
 // newline, a Unicode line terminator, unicode, a `$`) plus the generated-code
 // scan's marker: any of them escaping its quotes is a finding there.
@@ -766,6 +781,7 @@ const WEIRD_KEYS = [
   'caf\u00e9',
   '$dollar',
   "'); rt_injected_marker(); ('",
+  ...RUN_TYPES_TYPES,
 ];
 
 // Generation context — collects named decls and bounds recursion. `refs` holds
