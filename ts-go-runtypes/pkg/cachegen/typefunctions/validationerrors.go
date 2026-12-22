@@ -677,7 +677,6 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	index := ctx.counter("i")
 	// The guard's error call is written after the children compile, so its pure fn registers after theirs.
 	var inner codeBuilder
-	inner.add("let ", index, " = 0; for (const ", entry, " of ", v, ".entries()) {")
 	if keyType != nil {
 		key := ctx.element("k", entry.At(0))
 		ctx.SetChildAccessor(key)
@@ -710,8 +709,12 @@ func emitMapValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		}
 		inner.code(fullStopCode(valRT))
 	}
-	inner.add(index, "++;}")
-	return errElse(ctx, codenode.Code("!(", v, " instanceof Map)"), "map", inner.done(CodeS))
+	loop := countedEntriesLoop(ctx, v, ".entries()", entry, index, inner.done(CodeS).Node)
+	return errElse(ctx, codenode.Code("!(", v, " instanceof Map)"), "map", loop)
+}
+
+func countedEntriesLoop(ctx *EmitContext, v *codenode.Accessor, iterator string, entry, index *codenode.Accessor, body *codenode.Node) RTCode {
+	return statements("let ", index, " = 0; for (const ", ctx.loopVariable(entry, body), " of ", v, iterator+") {", body, index, "++;}")
 }
 
 // emitTemplateLiteralValidationErrors wraps emitTemplateLiteralValidate's boolean expression in an error push.
@@ -753,7 +756,6 @@ func emitSetValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	index := ctx.counter("i")
 	// The guard's error call is written after the item compiles, as in the Map arm.
 	var inner codeBuilder
-	inner.add("let ", index, " = 0; for (const ", item, " of ", v, ".values()) {")
 	if itemType != nil {
 		ctx.SetChildAccessor(item)
 		ctx.SetChildSegment(codenode.Wrap("{key:", index.Node(), ",failed:'setKey'}"))
@@ -765,8 +767,8 @@ func emitSetValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		}
 		inner.code(fullStopCode(itemRT))
 	}
-	inner.add(index, "++;}")
-	return errElse(ctx, codenode.Code("!(", v, " instanceof Set)"), "set", inner.done(CodeS))
+	loop := countedEntriesLoop(ctx, v, ".values()", item, index, inner.done(CodeS).Node)
+	return errElse(ctx, codenode.Code("!(", v, " instanceof Set)"), "set", loop)
 }
 
 func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

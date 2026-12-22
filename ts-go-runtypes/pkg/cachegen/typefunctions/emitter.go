@@ -499,6 +499,19 @@ func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 	return v
 }
 
+// loopVariable is local as a loop's head names it, `_name` when body never reads it.
+func (ctx *EmitContext) loopVariable(local *codenode.Accessor, body *codenode.Node) *codenode.Node {
+	if bool(ctx.walker.ts()) && !codenode.ReadsLocal(body, local) {
+		return codenode.Unread(local.Node())
+	}
+	return local.Node()
+}
+
+// TypedOnly goes away once the formats write real types.
+func (ctx *EmitContext) TypedOnly(of *codenode.TSType) *codenode.TSType {
+	return ctx.walker.ts().only(of)
+}
+
 // nonNull asserts a read TypeScript may type as undefined, in typed output, once.
 func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
 	return v.NonNull(bool(ctx.walker.ts()))

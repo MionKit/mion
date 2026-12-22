@@ -51,12 +51,17 @@ type lifetimeRow struct {
 var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
+// validateAnys and unreadEntry are the `any`s and the `_` a validate body writes itself, marks included.
+var validateAnys = []string{"((dtp\x02?: any\x02) => ", "pos\x02: any\x02, name\x02: any\x02;"}
+
+const unreadEntry = "for (const \x02_\x02entry"
+
 // lifetimeRows covers every registry family.
 var lifetimeRows = []lifetimeRow{
 	{
 		familyKeys: []string{"validate", "validateStrict", "validateUnionKeys"},
 		variants: []lifetimeVariant{
-			{name: "plain"},
+			{name: "plain", wants: validateAnys, ctxWants: []string{unreadEntry}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
@@ -72,7 +77,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys"},
 		variants: []lifetimeVariant{
 			// The literal and template literal arms wrap validate's nodes.
-			{name: "plain", wants: []string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl)))) "}},
+			{name: "plain", wants: append([]string{"if (!(v.lit === 'a')) ", "reTL0.test(v.tpl)))) ", unreadEntry}, validateAnys...)},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
@@ -378,6 +383,16 @@ func deepValidateDump() protocol.Dump {
 		lifetimeProperty("pKids", "kids", "treeArr", true),
 		{ID: "tree", Kind: reflection.KindObjectLiteral, TypeName: "Tree", IsCircular: true, Children: []*reflection.RunType{makeRef("pName"),
 			makeRef("pKids")}},
+		// The bodies that write their own `any` and `_`.
+		{ID: "any", Kind: reflection.KindAny},
+		{ID: "anyMap", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map", Arguments: []*reflection.RunType{
+			{Child: makeRef("any")}, {Child: makeRef("any")}}},
+		formattedString("domain", "domain", map[string]any{"names": map[string]any{"maxLength": 5.0}, "tld": map[string]any{"maxLength": 3.0}}),
+		formattedString("stamp", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "date": map[string]any{"format": "ISO"},
+			"time": map[string]any{"format": "ISO"}, "splitChar": "T"}),
+		lifetimeProperty("pAnyMap", "anyMap", "anyMap", false),
+		lifetimeProperty("pDomain", "domain", "domain", false),
+		lifetimeProperty("pStamp", "stamp", "stamp", false),
 		lifetimeProperty("pLit", "lit", "lit", false),
 		lifetimeProperty("pTpl", "tpl", "tpl", false),
 		lifetimeProperty("pObj", "obj", "inner", false),
@@ -391,7 +406,8 @@ func deepValidateDump() protocol.Dump {
 		lifetimeProperty("pUniqueArr", "uniqueArr", "uniqueArr", false),
 		lifetimeProperty("pUniqueMap", "uniqueMap", "uniqueMap", false),
 		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pLit"), makeRef("pTpl"), makeRef("pObj"), makeRef("pArr"), makeRef("pMap"),
-			makeRef("pSet"), makeRef("pTup"), makeRef("pUni"), makeRef("pRec"), makeRef("pTree"), makeRef("pUniqueArr"), makeRef("pUniqueMap")}},
+			makeRef("pSet"), makeRef("pTup"), makeRef("pUni"), makeRef("pRec"), makeRef("pTree"), makeRef("pUniqueArr"), makeRef("pUniqueMap"),
+			makeRef("pAnyMap"), makeRef("pDomain"), makeRef("pStamp")}},
 		// An intersection left unresolved is a kind validate refuses: the walk latches unsupported there.
 		{ID: "odd", Kind: reflection.KindIntersection},
 		lifetimeProperty("pOdd", "odd", "odd", false),

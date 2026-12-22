@@ -623,7 +623,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 	// Multi-member typedInput unions cannot narrow `v` to each arm's properties or child dep.
 	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
 	if castUnionAccessor {
-		ctx.SetChildAccessor(v.View("(", ctx.walker.tsAnn(" as any")+")"))
+		ctx.SetChildAccessor(v.As(ctx.walker.ts().only(typeAny), 0).View("(", ")"))
 		defer ctx.SetChildAccessor(nil)
 	}
 	var simpleChecks []RTCode
@@ -708,7 +708,6 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
 	entry := ctx.element("entry", nil)
 	var body codeBuilder
-	body.add("if (!(", v, " instanceof Map)) return false;\nfor (const ", entry, " of ", v, ".entries()) {\n")
 	if keyType != nil {
 		key := ctx.element("k", entry.At(0))
 		setTypeLocal(keyType, key, ctx)
@@ -748,8 +747,13 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 			body.text(";\nif (!(", resVar, ")) return false;\n")
 		}
 	}
-	body.text("}\nreturn true")
-	return body.done(CodeRB)
+	return entriesLoop(ctx, v, "Map", ".entries()", entry, body.done(CodeS).Node)
+}
+
+// entriesLoop returns true once body, which returns false on a bad entry, ran over every entry of v.
+func entriesLoop(ctx *EmitContext, v *codenode.Accessor, class, iterator string, entry *codenode.Accessor, body *codenode.Node) RTCode {
+	return RTCode{Node: codenode.Code("if (!(", v, " instanceof "+class+")) return false;\nfor (const ", ctx.loopVariable(entry, body),
+		" of ", v, iterator+") {\n", body, "}\nreturn true"), Type: CodeRB}
 }
 
 // emitSetValidate reaches the item type through one wrapper (SubKindSetItem), as emitMapValidate does.
@@ -757,7 +761,6 @@ func emitSetValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	itemType := setItemType(rt, ctx)
 	item := ctx.element("item", nil)
 	var body codeBuilder
-	body.add("if (!(", v, " instanceof Set)) return false;\nfor (const ", item, " of ", v, ".values()) {\n")
 	if itemType != nil {
 		ctx.SetChildAccessor(item)
 		itemRT := ctx.CompileChild(itemType, CodeE)
@@ -772,8 +775,7 @@ func emitSetValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 			body.text(";\nif (!(", resVar, ")) return false;\n")
 		}
 	}
-	body.text("}\nreturn true")
-	return body.done(CodeRB)
+	return entriesLoop(ctx, v, "Set", ".values()", item, body.done(CodeS).Node)
 }
 
 // mapKeyValueTypes reaches through the synthetic KindParameter wrappers in Map.Arguments — [0] the key (SubKindMapKey),

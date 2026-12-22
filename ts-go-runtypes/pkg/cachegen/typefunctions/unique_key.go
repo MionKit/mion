@@ -46,13 +46,13 @@ func (ctx *EmitContext) UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Nod
 	if !ctx.Profile().CopiesTypedCollectionsToUnknown() || !ctx.TypedInput() || ctx.formatNode == nil || ctx.formatNode.Kind != reflection.KindClass {
 		return v.Node()
 	}
-	ann := ctx.walker.tsAnn
+	unknown := ctx.walker.ts().only(typeUnknown)
 	srcType := typedTargetAnn(ctx.formatNode, ctx)
 	switch ctx.formatNode.SubKind {
 	case reflection.SubKindSet:
-		return codenode.Code("((src", srcType, ") => {const copy = new Set"+ann("<unknown>")+"();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
+		return codenode.Code("((src", srcType, ") => {const copy = new Set", codenode.TypeArguments(unknown), "();for (const member of src) copy.add(member);return copy;})(", v.Node(), ")")
 	case reflection.SubKindMap:
-		return codenode.Code("((src", srcType, ") => {const copy = new Map"+ann("<unknown, unknown>")+"();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
+		return codenode.Code("((src", srcType, ") => {const copy = new Map", codenode.TypeArguments(unknown, unknown), "();for (const [key, value] of src) copy.set(key, value);return copy;})(", v.Node(), ")")
 	}
 	return v.Node()
 }
@@ -116,7 +116,8 @@ func typedUniqueMap(ctx *EmitContext, v *codenode.Accessor, keyType, valueType *
 
 // pairAnn types a Map callback's `[key, value]`, else emitted TS makes it `any`, which scriptc runs dynamic.
 func pairAnn(ctx *EmitContext, keyType, valueType *reflection.RunType) *codenode.Node {
-	return ctx.walker.tsSpan(": [", ctx.walker.valueRef(keyType.ID), ", ", ctx.walker.valueRef(valueType.ID), "]")
+	pair := codenode.TupleType(codenode.TSItem{Type: ctx.valueType(keyType)}, codenode.TSItem{Type: ctx.valueType(valueType)})
+	return codenode.Annotation(pair, false)
 }
 
 // constantKey stands in for a key that never varies: every value of the type is the same entry.

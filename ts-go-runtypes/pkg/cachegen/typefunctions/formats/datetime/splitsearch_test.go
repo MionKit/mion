@@ -43,6 +43,8 @@ func (c *splitStubCtx) PatternSampleCount() int              { return 0 }
 func (c *splitStubCtx) PatternGenFailure(_, _ string) formats.PatternGenFailure {
 	return formats.PatternGenFailure{}
 }
+func (c *splitStubCtx) TypedOnly(_ *codenode.TSType) *codenode.TSType { return nil }
+
 func (c *splitStubCtx) NextLocalVar(prefix string) string {
 	name := prefix + strconv.Itoa(c.counters[prefix])
 	c.counters[prefix]++

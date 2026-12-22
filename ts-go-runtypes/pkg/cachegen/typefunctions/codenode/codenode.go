@@ -475,6 +475,40 @@ func (node *Node) CastsValue() bool {
 	return node.kind == KindCast && node.rare.typed.child.kind == KindAccessor
 }
 
+// TypeAsCode is the first type node writes as code, casts its value holds included, nil for none; for the tree check only.
+func (node *Node) TypeAsCode() *Node {
+	var found *Node
+	keep := func(code *Node) bool {
+		found = code
+		return true
+	}
+	for at := node.Accessor(); at != nil; at = at.base {
+		if at.index != nil {
+			found = at.index.node.TypeAsCode()
+		}
+		if found == nil {
+			found = at.cast.TypeAsCode()
+		}
+		if found != nil {
+			return found
+		}
+	}
+	if node == nil || node.rare == nil || node.rare.typed == nil {
+		return nil
+	}
+	typed := node.rare.typed
+	if typed.of.anyCode(keep) || typed.function == nil {
+		return found
+	}
+	for _, param := range typed.function.Params {
+		if param.Type.anyCode(keep) {
+			return found
+		}
+	}
+	typed.function.Result.anyCode(keep)
+	return found
+}
+
 // Reprint re-runs node's own print, its children replaying their kept prints as first prints; for the tree check only.
 func Reprint(node *Node) string {
 	switch node.kind {
