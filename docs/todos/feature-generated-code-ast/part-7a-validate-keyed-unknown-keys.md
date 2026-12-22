@@ -67,7 +67,7 @@ Follow it step by step; it has the swap table, the measured list of what the par
 the spans left. A helper that already returns a node or a value needs no wrapper: a typed construct prints the same
 marked text for a family not yet moved. "Wrapper" and "string form" below mean only a helper that returns a string.
 
-### Inventory (main at 191f505, non-test call sites counted on the Go AST; re-count in stage 1)
+### Inventory (re-counted on main at bdbd4a2 with gopls references, after part 6)
 
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 
@@ -81,9 +81,9 @@ Own spans:
 
 | Where | Spans | Shapes |
 | --- | --- | --- |
-| validate union (multi-member typed-input union) | 1 | `(v as any)` child accessor cast |
+| validate union (multi-member typed-input union) | 1 | `(v as any)` child accessor cast, real parentheses |
 | unknown keys native iterable | 1 + 1 stored local type | `new Map<A, B>` type args; entry local type |
-| unique key helper (`UniqueItemsHelperArg`, key callbacks, key map) | 6 | `(src: T_x) => …`, `new Set<unknown>`, `new Map<unknown, unknown>`, `[T_k, T_v]` callback param (2), `: T_x` callback param |
+| unique key helper (`UniqueItemsHelperArg`, `pairAnn`) | 3 | `new Set<unknown>`, `new Map<unknown, unknown>`, `[T_k, T_v]` callback param; its `: T_x` ones go through `typedTargetAnn` |
 
 Shared helpers this part reaches first (it converts them; the string form stays a wrapper for the families still
 unmoved, deleted by the part that removes the last caller, else 8b):
@@ -94,7 +94,9 @@ unmoved, deleted by the part that removes the last caller, else 8b):
 | `castTS` (`(e as T_x…)`) | 2 | prepare clone, the wire tuple model's item read |
 | `asTypeOfCode` (`e as T_x`) | 1 | typed-wire walks |
 | `typedTargetAnn` (`: T_x` on a callback param) | 1 | typed-wire walks |
-| `setTypeLocal` (stored local type, raw today) | setter | none: validate only |
+| `setTypeLocal` (stored local type, raw today) | setter | prepare clone |
+| `containsLoop`, `iterableTypeArgs`, `setIterableItemType` (the `contains` check's item type) | setter | validation errors, parse |
+| `cloneObjectInitCast` (`{…} as unknown as T_x`) | through `cloneTypeAnn` | prepare clone |
 | `untypedKindsGuard` (`(v as unknown)` in the flat union restore guard) | 2 | restore clone |
 | `indexKey` (`` as `${number}` ``, a `codenode.WordType`) | 1 | prepare clone, typed-wire walks |
 | `classRebuild` (`: any` on the rebuilt instance) | 1 | restore clone, compact restore, parse |
@@ -126,6 +128,21 @@ test: a walker per family and per root over the nested-containers fixture, a spl
   today's order. Typed choices (loose bodies, scriptc capabilities read from the `Profile`, typed input) stay where
   they are and pick typed values.
 - Output byte for byte the same in every emit mode and target.
+
+### Changes to this plan (checked on main at bdbd4a2, approved 2026-12-22)
+
+- No wrapper: every helper above returns a node or a value, so each changes in place under its own name and the unmoved
+  callers get the same marked text.
+- `castSlice` stays marked for its three prepare clone calls, one of which passes `"(null | "` as text; unknown keys
+  builds its cast itself.
+- `cloneTypeAnn` loses its prefix and `cloneObjectInitCast` takes the literal it casts, so four lines of prepare clone
+  and compact change with them, same output.
+- Validate's `any`s are written in the `formats` packages, whose context cannot say the output is typed: its interface
+  gets one method that hands a type back only there.
+- Unique key moves in the validate commit: the check fails validate while it still writes marks.
+- `new Set<>()`, broken TypeScript written for an item with no type name, becomes `new Set()`. No comparison input has
+  one, only a Go fixture.
+- The "types on nodes" check also fails a listed family that writes a type as code (`CodeType`).
 
 ## Blockers
 
