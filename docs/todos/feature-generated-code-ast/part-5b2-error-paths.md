@@ -81,8 +81,8 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
   Each value knows its text and the locals it reads, left to right. Hoisted ctx fns are 5c1 declaration nodes whose
   params are values; calls are reference nodes. 5b1b makes the throw builders and the dependency path wrapper take
   values while still printing today's placeholder from the value's text (with the before-unwrap reader where the site
-  had a marker), so the text pass keeps working until this part. 5b1b deletes `CtxFnParams`
-  and moves `identifiersIn` beside the parse path pass, its last caller; this part deletes
+  had a marker), so the text pass keeps working until this part. 5b1b makes every hoisted function take its params
+  from a value and moves `identifiersIn` beside the parse path pass, its last caller; this part deletes
   `identifiersIn` (C31). The param type prefix rule (`ctxFnLocalParamType`) is still there after 5b1b: this part
   replaces it (C31).
 - **What 5c1's factory stages left for this part (C29):** pieces the parse path pass rewrote go under the factory as text leaves
@@ -266,7 +266,8 @@ scriptc workaround moves; no docs page describes error paths' construction.
   `passPathReads`, `ctxFnDef`, `ctxFnScope`, `addParam`, `addCallArg`, `stripAccessorNoise`, `firstMember`,
   `bracketPiece`, `unquoteJS`, `matchingParen` / `matchingBracket` / `matchingPair` / `skipQuoted`,
   `initializerStart`, `statementEnd`, `identifiersIn`, `ctxFnLocalParamType`; 5c1's print-then-patch of
-  declarations; 5c1's text-leaf fallback for rewritten pieces (every factory child is now a node); `Compile` no
+  declarations; the spelling check's skip for the text leaf that holds resolved paths (5b1b: `'$.arr['+i0+']'` spells
+  a local on purpose there), so the check covers every leaf; 5c1's text-leaf fallback for rewritten pieces (every factory child is now a node); `Compile` no
   longer rewrites `w.Code` or the declaration texts after `Finalize`.
 
 ### Stages (commits; each leaves the tree green)
@@ -284,7 +285,7 @@ scriptc workaround moves; no docs page describes error paths' construction.
 4. **Sites switch to printed paths**: throws, wrappers and union copies / built results bind as designed; loop heads
    declare kinds; ctx fn param types from local kinds. Then the hoisted extra params from the walk; the
    print-then-patch step, the text-leaf fallback and the text pass go.
-5. **Delete** the dead code above; `parse_path_test` becomes value unit tests plus the render tests kept.
+5. **Delete** the dead code above, the spelling check's skip for the resolved path leaf included; `parse_path_test` becomes value unit tests plus the render tests kept.
 6. **Measure** (Tests), run the comparison tool after the final rebase, name every changed path in the PR.
 7. **Before merge**: delete the cross-check harness and the old pass from the test files.
 
@@ -323,7 +324,7 @@ existing error reference already says.
 ## Out of scope
 
 - Plain path, trailing `!`, binding-use checks, `isSimpleIdentifier`, the `depValExpr` `]` check: part 5a2.
-- Ctx fn params from the value: 5b1a and 5b1b; `CtxFnParams` (5b1b). This part deletes only
+- Ctx fn params from the value: 5b1a and 5b1b. This part deletes only
   `identifiersIn` and the prefix rule.
 - The merged-prop `'$.a[1]'` fix: its own PR on main, before this part (C28).
 - Liveness of hoisted lines, reference nodes for hoisted names: 5c1. Type module names: 5c2.

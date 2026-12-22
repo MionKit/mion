@@ -13,6 +13,12 @@ created: 2026-12-21
 Medium: two emit spots in the Go resolver change what they compile, plus the lost-frame check widened to the
 parse families and tests for the unsupported verdict.
 
+## When
+
+In the optimising phase, after phase C of the generated-code AST feature: this changes the output. A dropped arm took
+local numbers (`el8`, `el9`), so the code after it renumbers (`el10` becomes `el8`). Until then no part may take it,
+as each one keeps the output byte for byte the same. The tests are the safety net here, not the output comparison.
+
 ## Intent
 
 The parse emitter compiles some child code it then throws away. The work is wasted at build time, and it is the one
@@ -62,5 +68,6 @@ diagnostics page for that code says so.
 - The index loop and the scriptc class arm compile only what they write; package tests pass.
 - A test pins the verdict for a type whose only unsupported child sits in a shadowed index arm.
 - The parse families are on the lost-frame list and the package tests pass with it.
-- `pnpm miondevx core output-compare` shows SAME on every run.
+- The output changes only by renumbered locals and dropped dead code. Every test suite is green, and the
+  `pnpm miondevx core output-compare` diff is reviewed and explained in the PR.
 - Docs and comments simplification passes have run.
