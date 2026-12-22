@@ -1120,13 +1120,13 @@ func asTypeOfCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode 
 	return RTCode{Node: codenode.Cast(expr.Node, ctx.valueType(rt), 0), Type: expr.Type}
 }
 
-func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {
-	return value.As(ctx.valueType(target), codenode.InParens)
+// asWireCode is asTypeOfCode for rt's wire type.
+func asWireCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode {
+	return RTCode{Node: codenode.Cast(expr.Node, ctx.wireType(rt), 0), Type: expr.Type}
 }
 
-// castSlice is castTS for a copied rest, typed as before + item's T_<id> + after.
-func castSlice(slice *codenode.Node, before string, item *reflection.RunType, after string, ctx *EmitContext) *codenode.Node {
-	return codenode.Code(ctx.walker.tsAnn("("), slice, ctx.valueSpan(" as "+before, item, after+")"))
+func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {
+	return value.As(ctx.valueType(target), codenode.InParens)
 }
 
 // emitTypedWireIndexLoopCode mirrors emitIndexSigRebuildLoop and emitIndexSigParseLoop.
