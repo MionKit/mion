@@ -62,7 +62,7 @@ The typed restore walk (restore only): 3 spans: ` as T_x` twice in the restore v
 restore; the union restore arms narrow an object member (`: T_a` plus its stored local type).
 
 The shared typed-wire builders (restore, compact restore, parse; this part converts them, string forms stay wrappers
-for 7f): about 11 spans and 2 stored local types:
+for 7f): about 10 spans and 2 stored local types:
 
 | Builder | Spans | Shape |
 | --- | --- | --- |

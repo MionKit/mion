@@ -20,7 +20,7 @@ Umbrella part 5a2 (phase B), split from 5a by the coordinator (decision C11, 202
 5c1, the two 5b1 pieces 5b1a and 5b1b (accessors become values: each value knows its text and the locals it reads)
 and 5b2 (error paths on accessor values). Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e.
 Must not run beside any 5b1 piece or 5b2 (same files: the typed walks,
-`emitter.go`, the walker). The seams below follow the 5b1 value design (`part-5b1a-accessor-values-walker-validate-json.md`
+`emitter.go`, the walker). The seams below follow the 5b1 value design ([part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md)
 and its sibling: "plain path = only argument / member / fixed-index steps; trailing `!` = outermost step is a
 non-null view; binding use = tree walk for a value leaf whose locals include the name; `depValExpr` `]` = last step
 is an index; `isSimpleIdentifier` = argument or local with no steps"); re-read the merged 5b1 pieces and 5b2 first
@@ -92,6 +92,8 @@ these helpers today.
 - This part needs from the 5b1 pieces, by name or by an equivalent: (a) a value exposes its root and its steps, each
   step knowing its form (dot name, quoted key, index by a local, TS-only `!`, any cast or wrap); (b) every node can
   answer "the locals I read" by walking its children, counting every value spelled into it, TS-only spans included.
+- Still missing for (a): `StepView` stands for `!`, casts and parentheses alike and keeps no wrapper text, so this part
+  first adds a non-null step (or a fact saying which view it is).
 
 ### Decisions that bind this part
 

@@ -14,8 +14,8 @@ created: 2026-12-21
 work, kept as one PR by the owner's choice (C37). One area (`cachegen/typefunctions`), but it:
 
 - converts JSON clone prepare and restore and unknown keys (about 3,100 lines over five family files plus two shared
-  helper files, about 175 places that spell an accessor) and the last string-param context functions: every
-  `CtxFnParams` caller moves to values, and `CtxFnParams` goes;
+  helper files, about 175 places that spell an accessor) and the last context functions whose params come from
+  text: every `CtxFnParams` caller moves to values, and `CtxFnParams` goes;
 - converts the three parse files (about 2,500 lines, about 260 places that spell an accessor, about 60 throw sites in
   parse plus 9 in the flat union files) and changes the throw builders (the parse error API every later part prints
   paths through) to take values; the `#before:` text marker becomes a value;
@@ -31,7 +31,8 @@ deletions come last. Output stays byte for byte the same.
 
 Part 5b1b of the `feature-generated-code-ast` umbrella, phase B; the second and last 5b1 PR (C25, C37). The value
 design, the transition pieces (raw value, text mirror, twin check, spelling check) and the rules are
-written once in `part-5b1a-accessor-values-walker-validate-json.md`: read its "The value design" and "Blockers"
+written once in [part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md):
+read its "The value design" and "Blockers"
 first.
 
 Waits for: 5b1a (and everything it waits for). Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e.
@@ -85,22 +86,24 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Facts measured on main
   returns the accessor itself for a noop child, hoists a statement-shaped child into a context function with
   `CtxFnParams(accessor)`, else returns the child's expression. Callers: prepare clone (11), remove unknown keys (3),
   the compact encode (1; converted in 5b1a, it passes the value's text).
+- **The compact families call the clone functions** at 14 places, each handing over `v.Text()`: 8 in
+  `json_compact.go` (index signature, tuple, union, literal, array, object, member and child encodes) and 6 in
+  `json_compact_restore.go` (iterable, tuple, union, array, object restores, the child read).
 - **Prepare clone hoists** (`json_prepare_clone.go`): the primitive's hoist plus four more (merged union object
   builder, union dispatch arms, tagged pair builder, candidate dispatch), each `CtxFnParams` + `CreateFnInContext`
   with a string body. Fixed names inside bodies (`_o`, `_r`) are not accessors.
 - **Prepare clone accessors:** element locals (`el`, `e`, `x`), index signature reads through the shared
   `indexRead` (`v[k0]` with the TS-only `` as `${number}` `` key view and `!`), raw key copies (`rawKeyCopy`, TS-only
-  view of the object), tuple items through the tuple model (`model.Item`, a TS-only cast after a rest), merged member
+  view of the object), tuple items through the tuple model (`model.Item`, takes a value since 5b1a), merged member
   reads, the typed union prepare's `!` / cast on the input (its `TsText(v)` check is 5a2's).
 - **Restore clone** (`json_restore_clone.go`): temp locals set as child accessors (`tmpVar`, `elemVar`), tuple
   positions through the tuple model, dependency calls; two arms call the JSON keyed restore emitter (converted in
   5b1a).
 - **Unknown keys** (`remove_unknown_keys.go`, `unknownkeys_errors.go`, `unknownkeys_shared.go`): the clone primitive,
   index signature reads, tuple items, one direct `wrapAsCtxFn` (uses the walker's current value since 5b1a), the key
-  count and key list helpers that spell the accessor (`emitCountKeys`, the sibling set call); 5b1a gave the strict key
-  count a value form (validate reached it first).
-- **Shared helpers reached first here:** `indexRead`, `rawKeyCopy`, `indexKey` (`kinds.go`), the tuple model's item
-  cast (`wire_model.go`), the clone primitive. Parse and the typed wire walks also call `indexRead` / the tuple model.
+  count and the sibling skips (`emitCountKeys`, `siblingNamedSkipCode`, `siblingPatternSkipCode`: values since 5b1a).
+- **Shared helpers reached first here:** `indexRead`, `rawKeyCopy`, `indexKey` (`kinds.go`), the tuple model's
+  `RestSlice` (`wire_model.go`), the clone primitive. Parse and the typed wire walks also call `indexRead`.
 
 ### How parse builds accessors and throws today (parts 3e1, 3e2 change the form of bodies only)
 
@@ -114,17 +117,16 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Facts measured on main
 - **Parse accessors:** properties (member builder), index signatures and pattern properties (`for (const k0 in v)`,
   `v[k0]`), tuple slots via the tuple model's index, Map and Set entries, the propertyNames key check, the format
   check (`parseFormatCheck`, passes a raw value to the format since 5b1a), the validate-backed match
-  (`parseValidateMatchExpr`), dependency calls (`emitDepCall` string form, `?.fn(…) ?? true` validate probes).
+  (`parseValidateMatchExpr`), dependency calls (`?.fn(…) ?? true` validate probes).
 - **Parse unions** (`parse_union.go`): member probe locals (`u0`, probe results), keyed object parse into a local
-  (accessor swap, converted to the setter in 5b1a with a raw value), the union key assertion (validate union keys,
+  (accessor swap, through `atText` since 5b1a), the union key assertion (validate union keys,
   converted in 5b1a).
-- **Parse union group** (`parse_union_group.go`): its own locals, three accessor swaps (setter since 5b1a, raw
-  values), `containsLoop` (validate's, string form wrapper since 5b1a), and the one explicit-parameter hoist: a
+- **Parse union group** (`parse_union_group.go`): its own locals, three accessor swaps (through `atText`
+  since 5b1a), `containsLoop` (validate's, reads the context's value), and the one explicit-parameter hoist: a
   context function with parameter `x0: any` called with its target.
 - **Last string-form callers** (C16): after the clone stages, the parse files are the last callers of the child
-  setter's string form, the dependency call builder's string form and `containsLoop`'s string form; the typed wire
-  walks still call the string forms of the throw builders, the index signature read, the tuple helpers and the
-  inherited-name read.
+  setter's string form; the typed wire walks still call the string forms of the throw builders and the index
+  signature read, and wrap text in a raw value for the inherited-name read.
 
 ### How the typed wire walks work today (parts 3e3 and 3c2 change the pair's prologue to a node)
 
@@ -142,8 +144,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Facts measured on main
 - **Merged record views** (`withMergedView`, `requiredReadAccessor`): a walker map keyed by the local's name marks a
   merged wire record, so member reads add a TS-only `!`.
 - **Still-string helpers it calls** (left for the typed wire stage by the earlier stages): throw builders, the index
-  signature read (`indexRead`, and its wire twin `wireIndexRead`), the tuple index and item cast, the inherited-name
-  read, the string `looseFrame` temporary.
+  signature read (`indexRead`, and its wire twin `wireIndexRead`), the string `looseFrame` temporary.
 - **Transition pieces in place** before the typed wire stage: the raw kind (and `isAllocatedLocal`, its only user),
   the context's text mirror and its last readers (these files), the twin check (test-only), the
   string forms above. `identifiersIn` has two callers: the raw kind and the parse path pass (`parse_path.go`, 5b2's).
@@ -152,9 +153,8 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Facts measured on main
 
 Those listed in 5b1a. Plus:
 
-- C16: a string form is deleted by the stage that removes its last caller: here `CtxFnParams` and the string-param
-  `CreateFnInContext` (their only callers are in prepare clone), then the parse-only string forms, then every
-  remaining one.
+- C16: a string form is deleted by the stage that removes its last caller: here `CtxFnParams` (its only
+  caller is in prepare clone), then the parse-only string forms, then every remaining one.
 - C15 gives error paths to 5b2: this part changes no path text (the placeholder stays). C25 puts the throw builders
   and the marker in this part.
 - C6 (phase A: the pair is a prologue node plus expression text) is the form the typed wire stage starts from; phase
@@ -174,8 +174,8 @@ Those listed in 5b1a. Plus:
 Clone and unknown keys:
 
 1. **`CtxFnParams` is the scan.** Solution: each hoist site passes the accessor value to the value-param hoist 5b1a
-   built (params = argument values, then the value's reads); `CtxFnParams` and the string-param `CreateFnInContext`
-   lose their last callers and go, with no wrapper left. The explicit-parameter hoist (parse union group) is not
+   built (params = argument values, then the value's reads); `CtxFnParams` loses its last caller and goes, with no
+   wrapper left. The explicit-parameter hoist (parse union group) is not
    theirs; it stays for the parse stages.
 2. **Hoists against `v` with a body that spells other locals** (the four non-primitive hoists pass `CtxFnParams(v)`
    for bodies built over `v`). Today the scan of `v` adds no local, so params are the arguments only; the value `v`
@@ -185,11 +185,11 @@ Clone and unknown keys:
    bodies listed children; if a body here is still one text node, its spellings are not leaves. Solution: the body is
    built as a node whose pieces list the values (the spelling check rows for these families prove it).
 4. **Shared index helpers spell TS-only views.** `indexRead` returns `obj[k0 as …]!`: index by a view of a local,
-   then a TS-only `!` view; `rawKeyCopy` wraps the object in a TS-only cast view; the tuple item cast wraps a
-   from-the-end index read in a cast view. Solution: value forms built from the view and index helpers; string forms
+   then a TS-only `!` view; `rawKeyCopy` wraps the object in a TS-only cast view. Solution: value forms built from
+   the view and index helpers; string forms
    stay for parse and typed wire until their stages, then go (stages 11 and 15).
-5. **The compact encode's clone call.** Converting the clone primitive converts that call too (5b1a's family, after
-   its PR: allowed).
+5. **The compact families' calls into the clone functions** (14, see above). Each clone function that starts to
+   take a value converts its compact call too (5b1a's families, after its PR: allowed).
 
 Parse:
 
@@ -241,12 +241,11 @@ same text; scriptc typed output unchanged (the comparison tool covers `ts` mode 
 - Context functions take params from values everywhere; no text scan feeds a param.
 - **Clone:** the clone primitive takes a value, sets it as the child accessor, returns the value itself for a noop
   child (as a leaf, so the caller lists it), and hoists through the value-param hoist. Every prepare clone hoist
-  builds its body as a node listing its values and hoists against a value. `CtxFnParams` and the string-param
-  `CreateFnInContext` are gone.
+  builds its body as a node listing its values and hoists against a value. `CtxFnParams` is gone.
 - **Clone and unknown keys accessors:** prepare clone, restore clone and unknown keys build every accessor with the
   helpers (element and temp locals, index signature reads, raw key copies, tuple items, merged member reads, the typed
-  union prepare's views) and list each value where they spell it; the key count and sibling set helpers take values.
-  `indexRead`, `rawKeyCopy`, `indexKey` and the tuple item cast have value forms.
+  union prepare's views) and list each value where they spell it. `indexRead`, `rawKeyCopy` and `indexKey` have value
+  forms.
 - **Throws:** every throw builder takes values: the expected label and the failing value (or a read-before-unwrap
   value); the path wrapper takes the context's value. They print today's placeholder and `kindOf` text, values as
   leaves.
@@ -259,8 +258,7 @@ same text; scriptc typed output unchanged (the comparison tool covers `ts` mode 
   and tuple helpers are called in value form; merged views are keyed by value; the loose fallback uses a local value;
   the pair's expression is a node where it spells a value.
 - **The emit context holds only the value;** no raw value, no twin check, no string form of the setter, the
-  dependency call, `containsLoop`, the throw builders, the index and tuple helpers, the inherited-name read, the loose
-  frame, and parse's format call takes no raw value.
+  throw builders, the index helpers, the rest slice, the loose frame, and parse's format call takes no raw value.
 - `identifiersIn` remains only beside the parse path pass (5b2 deletes it); the param type prefix rule remains (5b2).
 
 ### Stages (commits; each leaves the tree green and the output unchanged)
@@ -271,10 +269,11 @@ same text; scriptc typed output unchanged (the comparison tool covers `ts` mode 
 
 Clone and unknown keys:
 
-2. **Shared helpers** (`indexRead`, `rawKeyCopy`, `indexKey`, tuple item cast) get value forms.
+2. **Shared helpers** (`indexRead`, `rawKeyCopy`, `indexKey`, `RestSlice`) get value forms.
 3. **The clone primitive** takes values; its callers in these families and the compact encode pass values.
-4. **Prepare clone** converts: the four other hoists against values; `CtxFnParams` and the string-param hoist go.
-5. **Restore clone** converts.
+4. **Prepare clone** converts, with the 8 compact encode calls: the four other hoists against values; `CtxFnParams`
+   goes.
+5. **Restore clone** converts, with the 6 compact restore calls.
 6. **Unknown keys** (remove, errors, shared) convert.
 
 Parse:
@@ -284,8 +283,8 @@ Parse:
 8. **parse** converts.
 9. **parse unions** convert.
 10. **parse union group** converts, the explicit hoist included.
-11. **Delete** the string forms whose last caller went: the child setter's string form, the dependency call builder's
-    string form, `containsLoop`'s string wrapper, the format call's raw value from parse.
+11. **Delete** the string forms whose last caller went: the child setter's string form, the format call's raw
+    value from parse.
 
 Typed wire and the end of the transition:
 
@@ -297,7 +296,7 @@ Typed wire and the end of the transition:
     `compactForJson`, `compactFromJson`: their trees held the text of the union throws and the clone helpers); twin
     check over the full Go suite, last run.
 15. **Delete** the raw kind, `isAllocatedLocal`, the mirror, the twin check and every remaining string
-    form (throw builders, index signature read, tuple helpers, inherited-name read, loose frame, `propertyAccessor`,
+    form (throw builders, index signature read, rest slice, loose frame, `propertyAccessor`,
     `accessorOf`, which gives a text its value); `identityExpr` and `isIdentityOf` take the value, and `Node.Spells`
     compares values, not their text; move `identifiersIn` beside the parse path pass.
 
@@ -315,7 +314,8 @@ Clone and unknown keys:
 | unknown keys errors / shared | 0 | 1 / 2 | 0 | 3 / 0 | 0 | 8 |
 | shared helpers (`kinds.go`, `wire_model.go`) | | | | 1 | | 30 |
 
-Clone primitive callers: 15 (prepare clone 11, remove unknown keys 3, compact encode 1).
+Clone primitive callers: 15 (prepare clone 11, remove unknown keys 3, compact encode 1). Compact calls into the
+clone functions: `json_compact.go` 8, `json_compact_restore.go` 6.
 
 Parse:
 
@@ -386,8 +386,8 @@ None new: output is byte-identical; the comparison tool and the existing parse p
 
 ## Done when
 
-- `CtxFnParams` and the string-param `CreateFnInContext` are gone; every hoist takes its params from a value.
-- The clone primitive, the index signature read, the raw key copy and the tuple item cast have value forms.
+- `CtxFnParams` is gone; every hoist takes its params from a value.
+- The clone primitive, the index signature read and the raw key copy have value forms.
 - Every throw builder and the path wrapper take values; no emit site glues `#before:` into a string; `invalidAt`
   cuts no string.
 - The clone, unknown keys, parse and typed wire families build and spell every accessor only through values; the

@@ -20,7 +20,7 @@ render benchmark. No new abstraction: it reads the accessor values the 5b1 piece
 Umbrella part 5b2 (phase B). Waits for parts 4, 5a1, 5c1 and both 5b1 pieces (5b1a, 5b1b).
 Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e. Must not
 run beside any 5b1 piece or 5a2 (same files: the typed walks, the union helpers, `emitter.go`, the walker). The seams
-below follow the value design written in `part-5b1a-accessor-values-walker-validate-json.md` (C25, C31). Re-read the merged 5b1
+below follow the value design written in [part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md) (C25, C31). Re-read the merged 5b1
 pieces first and fold any difference into this plan before building.
 
 Also waits for the separate fix of the wrong merged-prop path (`'$.a[1]'` printed for `'$.a'`, a missing
@@ -73,7 +73,7 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
     or `for (const id in ` (string), else any. `addCallArg` appends `id` to every call of that function in the body
     and in every other item, and adds `id` to that item's reads, so callers pass it on.
   - The mark around the extra param's type is written unconditionally (raw `tsMark`, not `tsAnn`), as today.
-- **What the 5b1 pieces give this part (C25, `part-5b1a-accessor-values-walker-validate-json.md`).** Each accessor value is built
+- **What the 5b1 pieces give this part (C25, [part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md)).** Each accessor value is built
   once where the emitter writes it, never changes, prints as a shared leaf with its text set when built. Kinds:
   argument; local (a `NextLocalVar` name, with its kind: index counter, for-in key or element, and its binding);
   member (`.name` or `['name']`); index (`[3]` or `[i0]`); unwrap (same text as its base, adds a `[1]` path step; a
