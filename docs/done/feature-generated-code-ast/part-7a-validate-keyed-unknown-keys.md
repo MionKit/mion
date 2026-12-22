@@ -159,6 +159,8 @@ Found while building:
   unique key callback whose key never varies. They write their `_` too.
 - The tree check now fails on a body that does not parse: `tsannotate` returns such a body unchanged, so the check
   passed it.
+- Four more sibling call sites changed with a helper's parameters: prepare clone's two object copies
+  (`buildSafeObjectCloneCode` takes the type of its copy) and parse's two `contains` loops (their head needs the body).
 
 ## Blockers
 
@@ -170,7 +172,7 @@ Found while building:
 - **Keyed JSON and validation errors reach shared helpers only.** They cannot be listed until those helpers are
   typed. Solution: they come in the same PR as the families that convert those helpers.
 - **Shared helpers have callers in families moved later.** Solution: each helper returns a node, which prints
-  the same marks for prepare clone, restore clone, compact and parse, so it changes in place. Four sibling call sites change
+  the same marks for prepare clone, restore clone, compact and parse, so it changes in place. Eight sibling call sites change
   with a helper's parameters, same output.
 - **The `castTS` group is three spans today.** `tsAnn("(") + e + tsAnn(" as T)")` becomes one cast construct with
   TypeScript-only parentheses, which prints two marked spans. Same text after the split; allowed by part 6 as long as
@@ -256,7 +258,7 @@ None new: output is byte-identical and the comparison tool plus the tree check's
   7d1.
 - Restore clone, the typed restore walk and the typed-wire builders (`brandValue`, `bindWireLocal`, tuple builders, …):
   part 7d2.
-- Parse and JSON compact, beyond the one compact call site named under Changes: part 7f.
+- Parse and JSON compact, beyond the call sites named under Changes: part 7f.
 - The factory, the inner function's and ctx fns' parameters (`_utl`, `_v`, `?: any`), deleting
   `tsannotate.EmittedFunction`: part 8a. Deleting `tsMark`, the text tools, the marked mode and the
   wrappers left: part 8b.
