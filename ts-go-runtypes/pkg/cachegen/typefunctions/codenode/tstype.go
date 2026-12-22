@@ -49,7 +49,7 @@ const (
 	TSParens
 	// TSFunction is `(v: A, w?: B, ...rest: C[]) => R`.
 	TSFunction
-	// TSConstructor is `abstract new (…) => T`.
+	// TSConstructor is `new (…) => T` or `abstract new (…) => T`.
 	TSConstructor
 	// TSPredicate is `v is T`.
 	TSPredicate
@@ -117,11 +117,11 @@ func composed(kind TSKind, text string, items []TSItem, of *TSType) *TSType {
 	return &TSType{kind: kind, text: text, items: items, of: of}
 }
 
-func composedAround(kind TSKind, items []TSItem, of *TSType) *TSType {
+func composedAround(kind TSKind, text string, items []TSItem, of *TSType) *TSType {
 	if of == nil {
 		return nil
 	}
-	return composed(kind, "", items, of)
+	return composed(kind, text, items, of)
 }
 
 func unnamed(types []*TSType) []TSItem {
@@ -137,11 +137,16 @@ func UnionType(arms ...*TSType) *TSType { return composed(TSUnion, "", unnamed(a
 func TupleType(slots ...TSItem) *TSType { return composed(TSTuple, "", slots, nil) }
 
 func FunctionType(result *TSType, params ...TSItem) *TSType {
-	return composedAround(TSFunction, params, result)
+	return composedAround(TSFunction, "", params, result)
 }
 
 func ConstructorType(instance *TSType, params ...TSItem) *TSType {
-	return composedAround(TSConstructor, params, instance)
+	return composedAround(TSConstructor, "new ", params, instance)
+}
+
+// AbstractConstructorType also takes a class that cannot be constructed itself.
+func AbstractConstructorType(instance *TSType, params ...TSItem) *TSType {
+	return composedAround(TSConstructor, "abstract new ", params, instance)
 }
 
 func GenericType(name string, arguments ...*TSType) *TSType {
@@ -149,7 +154,7 @@ func GenericType(name string, arguments ...*TSType) *TSType {
 }
 
 func IndexSignatureType(key string, keyType, value *TSType) *TSType {
-	return composedAround(TSIndexSignature, []TSItem{{Name: key, Type: keyType}}, value)
+	return composedAround(TSIndexSignature, "", []TSItem{{Name: key, Type: keyType}}, value)
 }
 
 func ObjectType(members ...TSItem) *TSType { return composed(TSObject, "", members, nil) }
@@ -210,9 +215,7 @@ func (out *printer) typeVisitor(of *TSType) {
 		out.write(")")
 		return
 	case TSFunction, TSConstructor:
-		if of.kind == TSConstructor {
-			out.write("abstract new ")
-		}
+		out.write(of.text)
 		out.write("(")
 		out.namedTypeItems(of.items, ", ")
 		out.write(") => ")

@@ -124,15 +124,18 @@ var kindRows = map[Kind]kindRow{
 	KindNonNull: {build: func(declaration *Declaration) *Node { return NonNull(readsEverything(declaration)) },
 		text: "name(el0,'$['+i0+']')", ts: "name(el0,'$['+i0+']')!", marked: "name(el0,'$['+i0+']')" + assertion,
 		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1},
+	KindUnread: {build: func(declaration *Declaration) *Node { return Unread(readsEverything(declaration)) },
+		text: "name(el0,'$['+i0+']')", ts: "_name(el0,'$['+i0+']')", marked: Mark + "_" + Mark + "name(el0,'$['+i0+']')",
+		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1},
 	KindTypeArguments: {build: func(*Declaration) *Node { return TypeArguments(typeA, CodeType(Named(TypeName{WireType, "b"}))) },
 		ts: "<T_a, W_b>", marked: Mark + "<T_a, W_b>" + Mark, children: 1, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 	KindFunction: {build: func(declaration *Declaration) *Node {
 		return Function(FunctionCode{Name: "fn", Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
-			Params: []Param{{Name: "v", Type: typeA}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]"}, {Name: "w", Optional: true, Type: typeA}}})
+			Params: []Param{{Name: "v", Type: typeA, Unread: true}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]"}, {Name: "w", Optional: true, Type: typeA}}})
 	},
 		text:     "function fn(v,el1=[],w){return name(el0,'$['+i0+']')}",
-		ts:       "function fn(v: T_a,el1: any=[],w?: T_a): W_b{return name(el0,'$['+i0+']')}",
-		marked:   "function fn(v" + Mark + ": T_a" + Mark + ",el1" + Mark + ": any" + Mark + "=[],w" + Mark + "?: T_a" + Mark + ")" + Mark + ": W_b" + Mark + "{return name(el0,'$['+i0+']')}",
+		ts:       "function fn(_v: T_a,el1: any=[],w?: T_a): W_b{return name(el0,'$['+i0+']')}",
+		marked:   "function fn(" + Mark + "_" + Mark + "v" + Mark + ": T_a" + Mark + ",el1" + Mark + ": any" + Mark + "=[],w" + Mark + "?: T_a" + Mark + ")" + Mark + ": W_b" + Mark + "{return name(el0,'$['+i0+']')}",
 		children: 2, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 }
 
