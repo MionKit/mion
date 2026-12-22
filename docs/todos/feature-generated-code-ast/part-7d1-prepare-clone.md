@@ -60,7 +60,7 @@ per call), less the 4 inside `cloneTypeAnn` and `buildSafeObjectCloneCode` that 
 | merged object literal | 1 | `!` |
 | merged member accumulator | 2 | `: Extract<W_u, [-1, unknown]>[1]`, `: W_u` |
 
-Plus about 7 type names built by concatenation inside those spans (`TypeRef(id) + "[]"`, `"null | " + ref`), which
+Plus about 7 types inside those spans built as text around a type name leaf (`T_x[]`, `null | T_x`), which
 become model values (array, union, index).
 
 Shared helpers this part reaches first:
@@ -68,8 +68,8 @@ Shared helpers this part reaches first:
 - `safeMemberCode` (1 span): also called by compact encode (part 7f): wrapper until then.
 - `rawKeyCopy` in the index key helpers (2 spans: `(dst as unknown as Record<string, unknown>)`): also called by the
   typed restore index loop (7d2): wrapper until then.
-- the walk's wire type ref (`ctx.wireTypeRef`, in the typed-wire file): returns a name today, a module type value
-  after; also called once by the typed-wire walks (7d2): wrapper.
+- the walk's wire type ref (`ctx.wireRef`, in the typed-wire file): returns a type name leaf today, a module type value
+  after; only this part's files call it. `ctx.wireName`, the name it wraps, is shared with the typed-wire walks (7d2).
 
 Body-level `any`s (the deleted scratch measurement described in part 7a's Context): `: any` on the `const _r`
 accumulator of a loose prepare clone body (4 over that fixture). The object prepare path empties the accumulator

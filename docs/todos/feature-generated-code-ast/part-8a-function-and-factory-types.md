@@ -31,9 +31,8 @@ Part 8a of the `feature-generated-code-ast` umbrella, phase C.
 After the part 7 PRs every family body writes its own types. Two kinds of TypeScript text are still hand-written or
 patched in:
 
-- **Factory level**: the factory's `utl: RTUtils`, its result type and the loose return cast (`closureTypesFor`,
-  `returnCast`), the override redirect's arrow (`(v: any, pth?: any, er?: any): any => f(v, pth, er)` and
-  `as unknown as <fn type>`, `as PureFnId`: 8 `tsAnnIf` spans), the typed delegate (9 spans through its local alias:
+- **Factory level**: the factory's `utl: RTUtils`, its result type and the loose return cast (`closureTypes`), the override redirect's arrow (`(v: any, pth?: any, er?: any): any => f(v, pth, er)` and
+  `as unknown as <fn type>`, `as PureFnId`: 8 `tsAnnIf` spans), the typed delegate (7 spans through a typed `Walker`:
   lookup type arguments, `!`, `let w: W_x`, `v as W_x`, `(v: unknown): T_x`, `: RTUtils`, its result type).
 - **Function headers patched by the parser**: `tsannotate.EmittedFunction` re-parses every typed factory and inserts
   `_` on unused parameters (most often the factory's `utl` and the inner function's `v`), `?: any` / `: any` on

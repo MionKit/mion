@@ -13,7 +13,7 @@ created: 2026-12-20
 `complex`: one PR in one area (`cachegen/typefunctions`, plus one read in `scriptcbuild`), but it adds two
 abstractions every later phase C part builds on (node kinds with one render visitor in three modes, and a small
 TypeScript type model with its own printer visitor), each with the coverage test the repo's visitor rule requires,
-and it moves the shared signature machinery (the `%T` templates) onto the type model as its first user. About part
+and it moves the shared signature machinery (the signature rows) onto the type model as its first user. About part
 2's size: a new surface plus one real user, no family body touched.
 
 ## Status
@@ -34,9 +34,9 @@ Typed output (emitMode `ts`) and plain JS come from one string today. Every Type
 in a mark byte (`tsMark`, `\x02`) by `tsAnn`; at the very end `factory.slots` drops the marked spans for the JS `code`
 string (`JsText`) and keeps their content for the typed `createRTFn` (`TsText`), then re-parses the typed factory
 with the TypeScript parser to add the `any`s and `_` prefixes the emitters never wrote
-(`tsannotate.EmittedFunction`). Types are spelled by hand as text everywhere: about 96 `tsAnn` calls in 17 emitter
-files, about 25 `tsAnnIf` calls at factory level, and a signature table of `%T` / `%W` / `%C` / `%I` / `%O` / `%P`
-templates filled by string replace (`withRefs`).
+(`tsannotate.EmittedFunction`). Types are spelled by hand as text everywhere: about 30 `tsAnn` calls in 14 emitter
+files, about 17 `tsAnnIf` calls at factory level (a span that spells a type module name is a `tsSpan` node), and a
+signature table whose rows hold each type as text plus the slot of its type name (`rowType`).
 
 Example of today's text, one string for both outputs:
 
@@ -104,26 +104,24 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/` unless named.
   `override.go` 4 lines, `typed_delegate.go` (its own `ann` alias), `emitter.go` (pure fn fetch), `walker.go` and
   `tsmark.go` (closure types).
 - **Signatures** (`tsmark.go`): 18 `tsSignature` values (outer params, inner arg types by position, result, `loose`,
-  the ctx fn return annotation), a map from about 45 family tags to them, a typed-input override switch, and
-  `withRefs` filling `%T` / `%W` / `%C` / `%I` / `%O` / `%P` by `strings.ReplaceAll`. Readers: `argsList` and
-  `innerResultAnn` (the inner function), `createFnInContext` (ctx fn parameters and return), `closureTypesFor` and
-  `Walker.ClosureTypes` (factory `utl` type, result type, return cast), `KeyLookupType` / `NeverWireLookupType`
-  (dependency lookups), `FnType` (override factory, and `scriptcbuild/report.go`).
+  the ctx fn return annotation), a map from about 45 family tags to them, a typed-input override switch. Since 5c2
+  a row's type is a `rowType`: its text, then the slot (`typeSlot`) the root's type names fill (`typeRefs.typeOf`).
+  Readers: `argsList` and `innerResultAnn` (the inner function), `createFnInContext` (ctx fn parameters and return),
+  `closureTypes` and `Walker.ClosureTypes` (factory `utl` type, result type, return cast), `lookupSignature` and
+  `tsSignature.neverWire` (dependency lookups), `tsSignature.fnType` (every place that spells the whole function
+  type), `TakesUnknown` (`scriptcbuild/report.go`).
 - **Typed choices made today when code is built**, which stay choices made when the node is built:
   - loose bodies (`Walker.useLooseInner`): argument 0 typed `any`, inner result `: any`, a return cast;
   - lookups that are not the plain signature: the mutate families (`looseLookupTags`), the error collectors under
     a scriptc workaround (`errorCollectorTags`, `UntypedErrorCollectors()`), a never-written wire
-    (`NeverWireLookupType`);
+    (`tsSignature.neverWire`);
   - `fixedTuples` encoders whose input and wires differ from `T_` / `W_` / `C_` (`placeholderRefs`,
-    `json_shared.go`), which builds tuple type text with a `%X` stand-in replaced afterwards;
+    `json_shared.go`), which builds each tuple's text around the type name leaves of its slots;
   - scriptc workarounds read a `Profile` capability, never the target or the emit mode (typefunctions AGENTS.md).
-- **Text reads on type text** (each one goes with this part, since this part types its input):
-  - `NeverWireLookupType` cuts `"(v: %W"` / `"(v: %C"` off a template to learn whether the first parameter is the
-    wire;
-  - `scriptcbuild/report.go` (`rootHint`) checks whether `FnType(tag, "id")` starts with `"(v: unknown)"` to pick a
-    hint. Outside `typefunctions`, same fact.
-- **Local variable types for ctx fn parameters**: families record a local's type as text
-  (`setLocalVarType(name, text)`: `json_prepare_clone.go`, `remove_unknown_keys.go`, `typed_wire.go` three times,
+- **Text reads on type text**: none left. 5c2 turned the lookup's first-parameter test, the composite's result swap
+  and `scriptcbuild`'s hint into questions on the signature row.
+- **Local variable types for ctx fn parameters**: families record a local's type as an untyped code node, text
+  around the type name leaves (`setLocalVarType(name, type)`: `json_prepare_clone.go`, `remove_unknown_keys.go`, `typed_wire.go` three times,
   `typed_wire_union.go`); the shared ctx fn hoist reads it back to type that parameter, else falls back to
   `number` / `string` by what the local is, a counter or a key (`localKindType`).
 
@@ -185,23 +183,20 @@ output unchanged: this is what lets families take those over one at a time.
   children would miss it, and a missing import fails the typed module's compile. Solution: the type model has a
   walk that yields every module a type names (`eachTypeModule`, a visitor over type kinds with its coverage row),
   and 5c2's collection gets a row for each typed node kind that runs it. The transitional raw type (below) carries
-  its module list from its builder, the way 5c2 records modules for a `tsAnn` span (re-check how 5c2 does it: reuse
-  the same record, never a scan). Run-types names (`RTUtils`, `RTValidationError`, `JsonSchemaDoc`, `PureFnId`, …)
+  the code node its builder made (`tsSpan`), whose type name leaves 5c2's walk (`codenode.TypeNames`) already
+  finds: the same record, never a scan. Run-types names (`RTUtils`, `RTValidationError`, `JsonSchemaDoc`, `PureFnId`, …)
   are 5e's references in the same record: the type model's run-types name kind feeds it the same way. Proof in the
   tree check: the modules the TS render printed equal the modules the
   tree records (both structural: the type printer reports each module it prints).
-- **Shared typed sites are fed text by unmoved families.** `setLocalVarType` takes text from four families;
+- **Shared typed sites are fed code nodes by unmoved families.** `setLocalVarType` takes them from four families;
   dependency lookups and the pure fn fetch are built in shared code but also copied in `json_composite.go`.
-  Solution: one transitional type kind, **raw type text** with its module list, so a shared site can take typed
-  values now and text from unmoved families; the old string setters stay one-line wrappers that wrap their text
+  Solution: one transitional type kind, **raw type text** holding that code node, so a shared site can take typed
+  values now and code nodes from unmoved families; the old setters stay one-line wrappers that wrap their node
   (the coordinator's C2 rule from phase A, carried over). Each 7x removes its family's raw uses; part 8 deletes the
   kind and the wrappers. Rejected: converting the four families' `setLocalVarType` calls here (edits sibling
   families ahead of their part).
-- **Text reads on signature text.** `NeverWireLookupType`'s prefix cut and `scriptcbuild`'s `"(v: unknown)"`
-  prefix test read printed type text. Solution: with typed signatures both are field reads (the first parameter's
-  slot is the wire; the first parameter's type is `unknown`). Related, so fixed here (repo rule), each with a test.
-- **`placeholderRefs` builds tuple type text with a stand-in.** It writes `%X[0]` and replaces `%X` with `W_x` or
-  `C_x` afterwards. Solution: build the typed tuple twice from one slot list (wire form `W` and `C`), no stand-in.
+- **`placeholderRefs` builds tuple type text.** It writes each tuple's punctuation as text around the slots' type
+  name leaves. Solution: typed tuples from the same slot list (wire form `W` and `C`).
   The spelling stays byte for byte (`null | T_x[0]`, `...(T_x[2])[]`, `(T_x[1])?`, `(null | W_x[2][number])[]`):
   the type model has an explicit parenthesis kind, and the printer adds no parenthesis or space of its own.
 - **The visitor rule.** A render that switches on node kind, and a printer that switches on type kind, are walks
@@ -217,8 +212,8 @@ output unchanged: this is what lets families take those over one at a time.
   threshold (the owner's standing rule for these numbers).
 - **The umbrella assigns "signature templates" to 7a to 7k.** The signature table is one shared table read by shared
   walker code that no family owns; moving it row by row would need a dual-form reader (template or typed) for no
-  safety gain, since the comparison tool proves every row at once. Solution: this part moves the whole table and
-  `withRefs` goes here; 7x keep only their family's body spans and helpers. Decided (C23, see "Decided").
+  safety gain, since the comparison tool proves every row at once. Solution: this part moves the whole table;
+  7x keep only their family's body spans and helpers. Decided (C23, see "Decided").
 
 No other blocker found. Checked: the disk cache and entry graph store rendered text (no format change: this part
 adds no stored field; 5c2 already stores the type module names); no marker API change (no paired `getRunTypeId`
@@ -267,8 +262,8 @@ the plain child or no node):
   `JsonSchemaDoc`, `PureFnId`: names the typed module imports from run-types, 5e's references), index (base and a
   position or `number`), array, union, tuple (elements with optional and rest flags), parenthesis, function type
   (parameters with optional and rest, result), predicate (`v is T`), generic (name and arguments: `Exclude<…>`,
-  `Record<…>`, `Map<…>`), index signature object (`{[k: K]: V}`), template literal, and the transitional **raw** text
-  with its module list.
+  `Record<…>`, `Map<…>`), index signature object (`{[k: K]: V}`), template literal, and the transitional **raw** kind
+  holding a code node.
 - The kinds cover the whole inventory in Context, so 7x never add one; a shape the re-check finds uncovered gets a
   kind here, with its rows.
 - Three more kinds the part 7 plans need (C32): number literal (`-1` in `Extract<W_u, [-1, unknown]>[1]`), constructor
@@ -278,24 +273,24 @@ the plain child or no node):
   emitters did not write; parentheses are an explicit kind). One `eachTypeModule` walk (a visitor too) yielding every
   type module and run-types name a type names; the printer reports each one it prints, so the tree check can
   compare.
-- Module names come from one place: the existing `TypeRef` / `WireTypeRef` / `CompactTypeRef` spellings and the
-  class serializer's `D_` / `__rtcs_` names; the wire model (`wire_model.go`) keeps deciding which module and which
+- Module names come from one place: `codenode.TypeModule` and its prefixes, which 5c2's type name leaf already
+  prints; the wire model (`wire_model.go`) keeps deciding which module and which
   narrowing a wire position has.
 
 **Typed signatures** (the first user, shared code no family owns):
 
 - Each signature row holds typed values: outer parameters, inner argument types by position, the result (a type or
-  a predicate), `loose`, the ctx fn return type. The `%` stand-ins become slots (root type, wire, compact, encoder
-  input, clone wire, compact wire), filled from typed refs (the root's module types, or `placeholderRefs`' typed
-  tuples under `fixedTuples`). `withRefs` and every `%` template are gone.
-- `FnType`, `KeyLookupType`, `NeverWireLookupType`, `innerArgType`, `innerResultFor`, `closureTypesFor`,
-  `returnCast` return typed values. Callers that still build text (the `ClosureTypes` of `newFactory`,
+  a predicate), `loose`, the ctx fn return type. The slots 5c2 gave the rows (root type, wire, compact, encoder
+  input, clone wire, compact wire) are filled from typed refs (the root's module types, or `placeholderRefs`' typed
+  tuples under `fixedTuples`). No row holds type text any more.
+- `typeRefs.typeOf`, `tsSignature.fnType`, `lookupSignature`, `innerArg`, `innerResult` and `closureTypes` return
+  typed values. Callers that still build text (the `ClosureTypes` of `newFactory`,
   `override.go`, `typed_delegate.go`, `json_composite.go`) print them through the type printer into today's marked
   text: one-line wrappers, deleted by 7k and 8.
 - The loosening choices stay where they are and pick typed values: the mutate families' `(v: any, ...rest: any[])`,
   the error collectors' `(v: unknown | T, ...rest: any[])` under `UntypedErrorCollectors()`, a never-written wire's
-  `unknown` first parameter (now "the first parameter's slot is the wire", no prefix cut).
-- `scriptcbuild`'s hint asks the typed signature whether the first parameter is `unknown`.
+  `unknown` first parameter (`neverWire`, which already asks the slot).
+- `scriptcbuild`'s hint keeps asking `TakesUnknown`, now a read of the typed row.
 - The hand-kept list of run-types names per signature row that 5e adds ("until phase C, the names in signatures are
   recorded from a hand-kept list per signature row") goes: the names come from the typed row through
   `eachTypeModule`, into 5e's record.
@@ -308,7 +303,7 @@ the plain child or no node):
 - The ctx fn declaration (5c1's declaration node with 5b1a's value params) types its parameters and its return
   through the function construct. Its parameter types come from the signature, a typed local variable map, or the
   local's kind (5b2 replaced the prefix fallback), in today's order. The local variable map holds typed values; the
-  string setter stays as a wrapper that stores raw text, for the four families until their 7x.
+  setter that takes a code node stays as a wrapper that stores the raw kind, for the four families until their 7x.
 - The dependency lookup (`const <key> = utl.getRT<lookup>(<key>)!`) and the pure fn fetch (`utl.getPureFn<binding>(id
   as PureFnId)!`) are built with type arguments, cast and non-null. The pure fn fetch string form stays a wrapper for
   `json_composite.go` until 7k.
@@ -364,22 +359,20 @@ first carries them; the 7x planning picks which.
 ### Stages (commits; each leaves the tree green and the output unchanged)
 
 1. **Spec check.** Re-check every "re-check" in Context on merged main: phase B's node shape (kinds, ctx fns and
-   context items as nodes, what is still text up to `factory.slots`), how 5c2 records type modules
-   for a `tsAnn` span, how 5e records run-types names (its per-row list for signatures), 5a2's trailing `!` fact,
+   context items as nodes, what is still text up to `factory.slots`), the type name leaf and `tsSpan` of 5c2, how 5e records run-types names (its per-row list for signatures), 5a2's trailing `!` fact,
    `codenode.Glue` only inside the builder, the readers of `JsText` / `TsText` /
    `tsMark` (expect only `factory.slots`), the `tsAnn` inventory. Fold the differences into this todo.
 2. **Node kinds and the render visitor**, three modes, glue print taking the mode, `Src()` the kept marked render;
    the node kind coverage test; the tree check's equivalence check (JS and TS renders against `JsText` / `TsText` of
    the kept print) on every compiled tree. No typed node yet, so the equivalence is trivially met: this stage proves
    the render refactor alone.
-3. **The type model**: kinds, printer visitor, `eachTypeModule`, raw text with modules; the type kind coverage test.
+3. **The type model**: kinds, printer visitor, `eachTypeModule`, the raw kind; the type kind coverage test.
    Then the typed constructs as node kinds with their render rows, walker-gated constructors, their coverage rows,
    and their rows in 5c2's collection. The tree check's import comparison.
-4. **Typed signatures**: rows and refs typed, `placeholderRefs` without the stand-in, the readers return typed values
-   (text wrappers for the factory-level callers), `withRefs` gone, `NeverWireLookupType` and
-   `scriptcbuild`'s hint read fields. Signature tests updated to the typed rows, expected strings unchanged.
+4. **Typed signatures**: rows and refs typed, `placeholderRefs` as typed tuples, the readers return typed values
+   (text wrappers for the factory-level callers). Signature tests updated to the typed rows, expected strings unchanged.
 5. **Shared typed nodes**: the inner function and ctx fn declarations as function nodes, the typed local variable map
-   (string setter as wrapper), the dependency lookup and pure fn fetch as typed constructs. The test-only "types on
+   (the code node setter as wrapper), the dependency lookup and pure fn fetch as typed constructs. The test-only "types on
    nodes" list with its checks, starting with these shared sites.
 6. **Proof**: the comparison tool after the final rebase (full run, every emit mode and target, warm equal to cold);
    the benchmark run; the PR description carries both and the recipe pointer.
@@ -388,7 +381,7 @@ first carries them; the 7x planning picks which.
 
 Part 6 is ticked `done (#PR)` in the umbrella, its part 7 line points at this todo's recipe section (in
 `docs/done/`), and this todo moves to `docs/done/feature-generated-code-ast/` with `final-size`. The umbrella's part
-7 line already drops "and signature templates" and part 8's list already drops `withRefs` (C23).
+7 line already drops "and signature templates" (C23).
 
 ## Tests
 
@@ -411,10 +404,10 @@ Part 6 is ticked `done (#PR)` in the umbrella, its part 7 line points at this to
   parameterless function changes nothing; test-only use of an existing parser, no text search). Seen failing on
   purpose for each assertion.
 - **Signatures** (Go, existing, updated): `TestTsSignature_EveryFamilyHasARow`,
-  `TestTsSignature_InScopeRowsAreNotLoose`, `TestKeyLookupType`, `TestNeverWireLookupType_CompactDecoder`,
+  `TestTsSignature_InScopeRowsAreNotLoose`, `TestLookupSignature`, `TestSignatureText_EveryFamily`, the pinned texts of
+  `signature_text_test.go`,
   `TestTypedInput_SignaturesAndCtxFn`, `TestFixedTuplesNullPlaceholder_TypedRestAndEncoder`,
-  `TestPlaceholderRefs_OnlyNullFreeRootTupleSlots` keep their expected strings (printed from the typed values). New:
-  the never-wire first parameter is read from the slot, not text (a compact decoder row and a keyed one).
+  `TestPlaceholderRefs_OnlyNullFreeRootTupleSlots` keep their expected strings (printed from the typed values).
 - **scriptc hint** (Go, `scriptcbuild`): the hint for a `(v: unknown)` family is unchanged, now from the typed
   signature; one row per hint branch.
 - **Lifetime test** (existing): passes; the typed constructs are nodes in the tree, so they are watched. The function
@@ -444,9 +437,9 @@ itself an oracle over every tree the package tests build (marked render split vs
 - The factory level (`ClosureTypes`, `override.go`, `typed_delegate.go`, the always-throw factory),
   production rendering in js and ts modes (the tree living until `factory.slots`), the inner function's and ctx fns'
   explicit `?: any` / `_` and the factory's `_utl`, deleting `tsannotate.EmittedFunction`, `tsMark`, `JsText`,
-  `TsText`, `tsAnn`, `tsAnnIf`, the marked mode, the raw type kind and every string wrapper: part 8. Part 8 may need
+  `TsText`, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, the marked mode, the raw type kind and every string wrapper: part 8. Part 8 may need
   to split (factory level as nodes, then the deletions); its planning decides.
-- The JSON composite's own factory text and its `" => "` cut on lookup text: 7k.
+- The JSON composite's own factory text: 7h.
 - Deriving `W_` modules from encoder nodes: nobody (the umbrella's out of scope).
 - Making kept prints smaller: not planned; part 8 decides keeping for the two production modes.
 
@@ -462,9 +455,8 @@ itself an oracle over every tree the package tests build (marked render split vs
 ## Decided (coordinator C23, owner delegated, 2026-12-20)
 
 1. **Signature templates move whole in part 6, not in 7a to 7k.** The table is one shared structure read by shared
-   walker code; moving it per family would need a dual-form reader. Part 6 moves the whole table and deletes
-   `withRefs`; 7x move body spans only. The umbrella's part 7 line no longer says "and signature templates" and part
-   8's list no longer names `withRefs`.
+   walker code; moving it per family would need a dual-form reader. Part 6 moves the whole table; 7x move body
+   spans only. The umbrella's part 7 line no longer says "and signature templates".
 2. **Body-level `any`s in each 7x, function and factory level in part 8** (recipe step 3): the family that writes a
    local knows its type, and the "types on nodes" check makes it complete per family.
 3. **Keep the glue print function, taking the render mode as a parameter**, rather than turn glue into a list of text
@@ -478,10 +470,9 @@ itself an oracle over every tree the package tests build (marked render split vs
 - The type model exists with its printer and module walk, both visitors, with a coverage test seen failing with a
   row removed; the typed constructs (annotation, cast, non-null, type arguments, function) are built only on typed
   walkers.
-- The signature table, lookups and refs are typed; `withRefs` and every `%` template are gone; no read of
-  printed type text remains in `NeverWireLookupType` or `scriptcbuild`.
+- The signature table, lookups and refs are typed; no row holds type text.
 - The inner function and ctx fn declarations, the dependency lookup and the pure fn fetch are typed nodes; the local
-  variable map is typed, its string setter a wrapper.
+  variable map is typed, its code node setter a wrapper.
 - The tree check proves, on every compiled tree, js and ts renders equal to the split marked print and the printed
   modules equal to the recorded ones; the "types on nodes" list exists with the shared sites on it; each check seen
   failing once.

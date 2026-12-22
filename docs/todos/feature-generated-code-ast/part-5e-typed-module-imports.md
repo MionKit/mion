@@ -112,9 +112,8 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
 - Passing facts down by hand (merging a list at every glue line) was rejected by the owner (2026-12-19): the facts
   sit on nodes, and the render collects them.
 - Factory-level text (the closure wrapper, the cfn redirect, the typed delegate) stays text through phase A
-  (coordinator decision C7); 5c1 turns it into nodes and 5c2 the signatures (C19, C29). Where text is built, not
-  printed from a tree, the record is made where the text is built, the same way 5c2 records the type names a signature
-  fills in.
+  (coordinator decision C7); 5c1 turned it into nodes and 5c2 the signatures (C19, C29). A signature's type names are
+  leaves of the factory's tree, gathered with the rest by `codenode.TypeNames`.
 - The owner's rule: no regex or text search over generated code; the AST for code mion did not write.
 
 ### Options rejected
@@ -135,10 +134,11 @@ That breaks the umbrella's rule (no regex or text search over generated code) an
 
 ## Blockers
 
-- **5c2's record must exist.** The run-types names ride on 5c2's reference nodes and its per-entry record (and its
-  factory-level recording for signature text). Solution: this part comes after 5c2; its first stage re-reads 5c2's
-  merged design and maps each name source below onto it. If 5c2's reference kind is closed (one kind per type
-  module prefix), add the run-types names as one more kind, not a parallel mechanism.
+- **5c2's record must exist.** The run-types names ride on 5c2's type name leaves and its per-entry record. Solution: this part comes after 5c2; its first stage re-reads 5c2's
+  merged design and maps each name source below onto it. 5c2's leaf is `codenode.KindTypeName`, its
+  `TypeModule` one value per type module prefix, its names gathered by `codenode.TypeNames` in `factory.slots`: add
+  the run-types names as one more module there, not a parallel mechanism. Signature rows and spans with no type module
+  name (`RTValidationError[]`, `: RTUtils`) are still plain text.
 - **The disk cache must carry the names.** A warm build must import exactly what a cold one does. Solution: the
   runtime fn record (also used by the JSON composite cache) stores the entry's run-types names beside 5c2's names;
   the format version goes up once more with its history line (an older file is a miss, never misread). Checked:
@@ -175,10 +175,9 @@ or kind switch changes; the type copier and signature reader already decide each
 - **The header takes a name set**, not a source. Lines and order as today. `identifierRE`, the word collection and
   the `regexp` import leave the package.
 - **Type functions.** Body text that spells a name (the pure fn call cast, a dependency lookup type) does it through
-  5c2's reference node, so the name is collected only if the reference is printed. Factory-level text (outer
-  signature, inner parameter and result types, the loose cast, the `utl` parameter, the redirect cast, the typed
-  delegate) records its names where it is built. A signature row lists the run-types names its texts spell, as
-  data; the builders record that list whenever they write the signature.
+  a leaf, so the name is collected only if it is printed. The factory level (outer signature, inner parameter and result
+  types, the loose cast, the `utl` parameter, the redirect cast, the typed delegate) does the same: a signature row
+  holds the run-types name as a leaf beside its text, and `codenode.TypeNames` gathers it.
 - **Disk cache.** The fn record stores the names; a hit rebuilds them; format version up once, history line added.
 - **Pure fns.** The type copier and the signature reader record each public run-types name they keep bare; the typed
   body records `PureFnId` for each typed lowering; the typed factory records `RTUtils` when it annotates the first

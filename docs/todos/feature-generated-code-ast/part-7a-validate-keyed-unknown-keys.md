@@ -55,10 +55,10 @@ after:  a function construct whose parameter e0 is typed any by the emitter (sam
   typed walker; on an untyped walker the constructor returns the plain child or no node.
 - The type model: module (`T_`, `W_`, `C_`, `D_`, handler), keyword, run-types name, index (`T_x[number]`), array,
   union, tuple, parenthesis, function type, predicate, generic, index-signature object, template literal, and the
-  transitional raw text kind with its module list. One printer, one module walk feeding 5c2's import record.
-- Shared sites already typed by part 6: signatures (`withRefs` gone), the inner function and ctx fn declarations, the
-  dependency lookup (`utl.getRT<…>(…)!`), the pure fn fetch. The stored local type map holds typed values; its string
-  setter is a wrapper storing raw text for unmoved families.
+  transitional raw kind holding a code node. One printer, one module walk feeding 5c2's import record.
+- Shared sites already typed by part 6: signatures, the inner function and ctx fn declarations, the
+  dependency lookup (`utl.getRT<…>(…)!`), the pure fn fetch. The stored local type map holds typed values; its code
+  node setter is a wrapper storing the raw kind for unmoved families.
 - The test-only "types on nodes" list: for a listed family the tree check fails on any mark in its js or ts render
   and on any implicit `any` inside its nodes (`tsannotate.EmittedFunction` over the ts render of the node changes
   nothing).

@@ -90,8 +90,8 @@ restore shows the same insertion (30 over the fixture) from its own restore obje
   the pair, with the expression a node (5b1b's value) carrying the cast or non-null construct.
 - **The stored local types.** Three writers here (wire local binding, wire local by position, union arm narrowing).
   Solution: they store typed values; after this part no family writes raw stored types (7a and 7d1 moved theirs), so
-  the string setter wrapper loses its last caller and goes here (C16). Re-check that parse's typed walk does not call
-  the string setter directly.
+  the code node setter wrapper loses its last caller and goes here (C16). Re-check that parse's typed walk does not call
+  the code node setter directly.
 - **The restore object `any`.** The parser adds `: any` where the restore object annotation is empty. Solution: the
   typed annotation answers `any` (an annotation construct) on a typed walker where it answers nothing today, for this
   family's calls; the wrapper keeps today's empty answer for compact and parse until 7f. The init cast stays empty in
@@ -110,7 +110,7 @@ wrapper's `classRebuild` is typed by 7a.
 ### End state
 
 - Restore clone's spans, the typed restore walk's spans and the typed-wire builders' spans are constructs; their
-  stored local types are typed values; the string setter for stored local types is gone.
+  stored local types are typed values; the code node setter for stored local types is gone.
 - The builders' string forms stay as wrappers only for parse's typed walk and compact restore (7f).
 - Restore object locals that are untyped today write `: any`.
 - `restoreFromJsonClone` is on the "types on nodes" list.
@@ -119,7 +119,7 @@ wrapper's `classRebuild` is typed by 7a.
 
 1. **Spec check.** Re-count the inventory, re-measure body-level `any`s on the corpus shapes, check the pair shape
    the builders return. Fold differences in.
-2. **Typed-wire builders.** Typed forms and wrappers, typed stored local types; the string setter goes when its last
+2. **Typed-wire builders.** Typed forms and wrappers, typed stored local types; the code node setter goes when its last
    caller does.
 3. **Restore object helpers and the array result.** Typed forms, the `any` answer, wrappers for compact and parse.
 4. **Typed restore walk.** Constructs; switch its calls to the typed helpers of 7a, 7d1 and stage 2.
@@ -160,7 +160,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 ## Done when
 
-- Every span in the inventory is a construct; the stored local types are typed and the string setter is gone; untyped
+- Every span in the inventory is a construct; the stored local types are typed and the code node setter is gone; untyped
   restore objects write `any`.
 - `restoreFromJsonClone` is on the "types on nodes" list; the check was seen failing once.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to

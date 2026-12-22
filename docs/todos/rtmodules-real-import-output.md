@@ -58,7 +58,7 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
 ## Plan
 
 1. **Probes first, on a host with the Go binary and scriptc. Stop rule: if a probe marked "stop" fails, do
-   nothing else.** Write the result into the comment above `KeyLookupType` (`typefunctions/tsmark.go:341`)
+   nothing else.** Write the result into the comment above `lookupSignature` (`typefunctions/tsmark.go`)
    and close this todo with a done note listing each probe's result. Use hand-written files. Do not change
    the compiler for the probes.
    1. (stop) Two `.ts` files that export function declarations calling each other. Build with
@@ -116,7 +116,7 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
    - Noop (`module.go:656-669`): `FnDecl` is the walker's own noop declaration. Store it in the cached
      args so a warm hit has it.
    - alwaysThrow (`module.go:616-638`, `913-925`): `FnDecl` is a declaration with the family signature
-     (`FnTypeFor`, `tsmark.go:250-256`) whose body throws the message, passed through
+     (`tsSignature.fnType`, `tsmark.go`) whose body throws the message, passed through
      `tsannotate.TypedFunction`.
    - Composites (`json_composite.go:176-178`) and redirects (`override.go:80-81`) take the same path. A
      composite noop keeps today's short form, since nothing imports a composite.
@@ -146,7 +146,8 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
      `const utl = getRTUtils();` when the text names `utl`.
    - `missingExport` (`:733-739`): a type-function stub also exports
      `export const <key> = undefined as (<type>) | undefined;`. The resolver sets the type from
-     `KeyLookupType` after `AddMissingStubs` (`resolver/dispatch.go:123`). A pure-function stub exports
+     the child's lookup signature (`lookupSignature`, exported for it) after `AddMissingStubs`
+     (`resolver/dispatch.go`). A pure-function stub exports
      its `__fn_` binding as `undefined` cast to a loose function type.
    - `renderBundle` (`:587-660`): each member's text is wrapped so context names cannot collide:
      `export const <key> = (() => { <context>; function <key>(…){…} return <key>; })();`. The
@@ -168,7 +169,7 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
    - `entryCode` needs no change, since `ts` always ships `code`.
 
 9. **Leave no trace of the typed factory.** Remove `closureTypes`' `Utl` and `Result` use for `ts`
-   (`tsmark.go:296-312`), the `(utl: RTUtils)` expectations in `resolver/typed_emit_test.go:228-275` and
+   (`tsmark.go`), the `(utl: RTUtils)` expectations in `resolver/typed_emit_test.go:228-275` and
    `entrymodules/typed_test.go:14-40`, and the example in the configuration page.
 
 ## Tests

@@ -30,7 +30,7 @@ Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part.
 After 8a every type is a node field and no parser patches the output, but production still renders the tree once in
 the marked mode (TypeScript-only text inside the `\x02` mark byte) and splits that string in `factory.slots`: `JsText` for
 the `code` slot (and the factory in emitMode `functions` / `both`), `TsText` for `createRTFn` in emitMode `ts`. The
-mark byte, `tsAnn` / `tsAnnIf`, `JsText` / `TsText`, the marked mode, the transitional raw type kind and any string
+mark byte, `tsAnn` / `tsAnnIf`, `tsSpan` / `tsSpanIf`, `JsText` / `TsText`, the marked mode, the transitional raw type kind and any string
 wrapper left exist only to carry that one-string trick. The umbrella's end state: one tree, rendered once per mode,
 nothing scans emitted text.
 
@@ -79,8 +79,8 @@ node; rendering unkept walks the tree twice. Part 6 left the choice to this part
   1 lists what is left; this part deletes it all, the raw type kind included (its coverage row with it).
 - **Nothing may come back.** The umbrella's contract test (non-test code in `typefunctions`, `compiler/entrymodules`,
   `compiler/resolver` must not import `regexp`, nor bring back a helper from the phase B table) is added by the last
-  phase B part. Solution: this part adds part 8's helpers to its list: the mark byte, `tsAnn`, `tsAnnIf`, `JsText`,
-  `TsText`, `withRefs`, `tsannotate.EmittedFunction`, the marked render mode.
+  phase B part. Solution: this part adds part 8's helpers to its list: the mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`,
+  `tsSpanIf`, `JsText`, `TsText`, `tsannotate.EmittedFunction`, the marked render mode.
 
 None other found. Checked: the disk cache stores rendered args text, unchanged (no `FormatVersion` bump); the
 composite, the delegate and the redirect use the same print point (5c1); the always-throw entry has no factory.
@@ -92,7 +92,7 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
 - The print point renders each factory tree in js mode (the `code` slot; the factory in emitMode `functions` / `both`)
   and, when the emit mode writes types, in ts mode (`createRTFn`), then drops the tree. `factory.slots` takes the two texts.
 - The render visitor has two modes, js and ts; keeping is per the measured choice.
-- Gone, with no alias: the mark byte, `tsAnn`, `tsAnnIf`, `JsText`, `TsText`, the marked mode, the raw type kind, every
+- Gone, with no alias: the mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode, the raw type kind, every
   string wrapper of a typed helper, the tree check's equivalence check and the "types on nodes" list (every family is
   typed; nothing left to list), the comments that describe the marks.
 - The contract test names part 8's helpers.
@@ -141,7 +141,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 ## Done when
 
 - Production renders each factory tree as JS and as TypeScript; no marked string exists.
-- The mark byte, `tsAnn`, `tsAnnIf`, `JsText`, `TsText`, the marked mode, the raw type kind and every typed-helper
+- The mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode, the raw type kind and every typed-helper
   string wrapper are gone; the contract test names them.
 - The benchmark table and the keeping choice are in the PR.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
