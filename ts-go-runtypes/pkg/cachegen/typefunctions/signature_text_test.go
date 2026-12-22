@@ -1,0 +1,149 @@
+package typefunctions
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// signatureText is every type text a family writes for its root: fn type, inner arguments, inner result, factory cast,
+// and the dependency lookups, those equal to the fn type left out.
+func signatureText(tag, key string, typedInput bool) string {
+	refs := refsOf("abc1234")
+	parts := []string{fnTypeOf(tag, refs, typedInput)}
+	var args []string
+	for index := range 4 {
+		if argType := innerArgType(tag, refs, typedInput, index); argType != "" {
+			args = append(args, paramAnnotation(argType))
+		}
+	}
+	types := closureTypesFor(true, tag, refs, typedInput)
+	if factoryType := TsText(types.Utl) + TsText(types.Result); factoryType != ": RTUtils: "+parts[0] {
+		parts = append(parts, "factory"+factoryType)
+	}
+	parts = append(parts, "takes "+strings.Join(args, ", "), "returns "+innerResultFor(tag, refs, typedInput))
+	if cast := TsText(types.ReturnCast); cast != "" {
+		parts = append(parts, "cast"+cast)
+	}
+	lookup, neverWire := KeyLookupType(key), NeverWireLookupType(key)
+	if lookup != parts[0] {
+		parts = append(parts, "lookup "+lookup)
+	}
+	if neverWire != lookup {
+		parts = append(parts, "never wire "+neverWire)
+	}
+	return strings.Join(parts, " | ")
+}
+
+func TestSignatureText_EveryFamily(t *testing.T) {
+	texts := map[string]string{}
+	for _, variant := range operations.AllFnVariants() {
+		key := variant.FnHash + "_abc1234"
+		tag, _, typedInput := keyFamily(key)
+		if tag == "" {
+			continue
+		}
+		name := tag
+		if typedInput {
+			name += "|I"
+		}
+		texts[name] = signatureText(tag, key, typedInput)
+	}
+	names := make([]string, 0, len(texts))
+	for name := range texts {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	var got strings.Builder
+	for _, name := range names {
+		got.WriteString(name + " | " + texts[name] + "\n")
+	}
+	if got.String() != signatureTexts {
+		t.Errorf("signature texts moved, got:\n%s", got.String())
+	}
+}
+
+// A fixedTuples root tuple with a batch placeholder changes the encoders' types alone.
+func TestSignatureText_PlaceholderTuple(t *testing.T) {
+	pos0, pos1, pos2 := 0, 1, 2
+	refTable := map[string]*reflection.RunType{"str": {ID: "str", Kind: reflection.KindString}, "nul": {ID: "nul", Kind: reflection.KindNull}}
+	tuple := &reflection.RunType{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("nul")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("str"), Optional: true},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Child: makeRef("str"), Flags: []string{"rest"}},
+	}}
+	refTable["tup"] = tuple
+	refs := placeholderRefs(tuple, &EmitContext{walker: &Walker{FixedTuples: true, RefTable: refTable}})
+	const input = "[T_tup[0], (null | T_tup[1])?, ...(null | T_tup[2])[]]"
+	for tag, want := range map[string]string{
+		"pjs":  "(v: " + input + ") => [W_tup[0], null | W_tup[1], (null | W_tup[2][number])[]]",
+		"cj":   "(v: " + input + ") => [C_tup[0], null | C_tup[1], (null | C_tup[2][number])[]]",
+		"pj":   "(v: " + input + ") => unknown",
+		"jeCL": "(v: " + input + ") => string | undefined",
+		"jeMU": "(v: " + input + ") => string | undefined",
+		"ruk":  "(v: T_tup) => T_tup",
+		"rjs":  "(v: unknown) => T_tup",
+	} {
+		if got := fnTypeOf(tag, refs, false); got != want {
+			t.Errorf("%s = %q, want %q", tag, got, want)
+		}
+	}
+}
+
+const signatureTexts = `cj | (v: T_abc1234) => C_abc1234 | takes : T_abc1234 | returns C_abc1234
+cjr | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+cjr|I | (v: C_abc1234) => T_abc1234 | takes : C_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
+csr | (v: T_abc1234) => string | null | takes : T_abc1234 | returns string | null
+fmt | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
+jdCL | (s: string) => T_abc1234 | takes : string | returns T_abc1234
+jdCO | (s: string) => T_abc1234 | takes : string | returns T_abc1234
+jdMU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
+jeCL | (v: T_abc1234) => string | undefined | takes : T_abc1234 | returns string | undefined
+jeCO | (v: T_abc1234) => string | undefined | takes : T_abc1234 | returns string | undefined
+jeMU | (v: T_abc1234) => string | undefined | takes : any | returns any | cast as unknown as (v: T_abc1234) => string | undefined | lookup (v: any, ...rest: any[]) => string | undefined
+jpCL | (s: string) => T_abc1234 | takes : string | returns T_abc1234
+jpCLS | (s: string) => T_abc1234 | takes : string | returns T_abc1234
+jpCLU | (s: string) => T_abc1234 | takes : string | returns T_abc1234
+jpCO | (s: string) => T_abc1234 | takes : string | returns T_abc1234
+jpCOU | (s: string) => T_abc1234 | takes : string | returns T_abc1234
+jpMU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
+jpMUS | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
+jpMUU | (s: string) => T_abc1234 | takes : string | returns any | cast as unknown as (s: string) => T_abc1234 | lookup (v: any, ...rest: any[]) => T_abc1234
+jsc | () => JsonSchemaDoc | takes ?: undefined | returns any | cast as unknown as () => JsonSchemaDoc
+pj | (v: T_abc1234) => unknown | takes : any | returns unknown | lookup (v: any, ...rest: any[]) => unknown
+pjs | (v: T_abc1234) => W_abc1234 | takes : T_abc1234 | returns W_abc1234
+prc | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+prck | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+prck|I | (v: C_abc1234) => T_abc1234 | takes : C_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
+prc|I | (v: C_abc1234) => T_abc1234 | takes : C_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
+prm | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+prmk | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+prmt | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+prs | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+prst | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+prst|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
+prs|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
+pruk | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+pruk|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
+rj | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+rjs | (v: unknown) => T_abc1234 | takes : any | returns any | cast as unknown as (v: unknown) => T_abc1234
+rjs|I | (v: W_abc1234) => T_abc1234 | takes : W_abc1234 | returns T_abc1234 | never wire (v: unknown) => T_abc1234
+ruk | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
+rukr | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
+ruks | (v: T_abc1234) => T_abc1234 | takes : T_abc1234 | returns T_abc1234
+val | (v: unknown) => v is T_abc1234 | takes : any | returns v is T_abc1234
+val|I | (v: T_abc1234) => boolean | takes : T_abc1234 | returns boolean
+verr | (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : any, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: unknown, ...rest: any[]) => RTValidationError[]
+verr|I | (v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : T_abc1234, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: T_abc1234, ...rest: any[]) => RTValidationError[]
+vest | (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : any, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: unknown, ...rest: any[]) => RTValidationError[]
+vest|I | (v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : T_abc1234, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: T_abc1234, ...rest: any[]) => RTValidationError[]
+veuk | (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : any, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: unknown, ...rest: any[]) => RTValidationError[]
+veuk|I | (v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[] | takes : T_abc1234, : RTValidationErrorPathSegment[], : RTValidationError[] | returns RTValidationError[] | lookup (v: T_abc1234, ...rest: any[]) => RTValidationError[]
+vst | (v: unknown) => v is T_abc1234 | takes : any | returns v is T_abc1234
+vst|I | (v: T_abc1234) => boolean | takes : T_abc1234 | returns boolean
+vuk | (v: unknown) => v is T_abc1234 | takes : any | returns v is T_abc1234
+vuk|I | (v: T_abc1234) => boolean | takes : T_abc1234 | returns boolean
+`
