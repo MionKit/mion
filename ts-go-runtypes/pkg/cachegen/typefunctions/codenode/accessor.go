@@ -10,8 +10,7 @@ import (
 // Accessor is a value of the walked input as the code spells it: `v`, `v.arr[i0]`, `el0`. One allocation, immutable.
 // Its node is a leaf shared by every place that spells it, so a walk over the tree finds which locals the code reads.
 type Accessor struct {
-	node  Node
-	facts rareFacts
+	node Node
 	// base is what it is read from; for a key or element, what it was taken from (nil: not known).
 	base     *Accessor
 	index    *Accessor
@@ -52,8 +51,7 @@ const (
 
 func newAccessor(text string, step Step, base *Accessor) *Accessor {
 	accessor := &Accessor{step: step, base: base}
-	accessor.facts.accessor = accessor
-	accessor.node = Node{kind: KindAccessor, text: text, rare: &accessor.facts, end: endOf(text)}
+	accessor.node = Node{kind: KindAccessor, text: text, accessor: accessor, end: endOf(text)}
 	return accessor
 }
 
@@ -177,10 +175,10 @@ func appendNew(into []*Accessor, local *Accessor) []*Accessor {
 
 // Accessor is the one a leaf spells, else nil.
 func (node *Node) Accessor() *Accessor {
-	if node == nil || node.rare == nil {
+	if node == nil {
 		return nil
 	}
-	return node.rare.accessor
+	return node.accessor
 }
 
 // Spells reports node is accessor and nothing more.

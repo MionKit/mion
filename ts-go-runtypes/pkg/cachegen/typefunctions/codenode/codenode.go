@@ -12,10 +12,10 @@ import "strings"
 type Node struct {
 	// A leaf's text, or the kept print of the others; "" means none, since a node that adds nothing is no node.
 	text string
-	// print stands in for the glue's join: tests build broken trees with it (Glue), the tree check replays with it.
-	print func() string
-	glue  *glue
-	rare  *rareFacts
+	glue *glue
+	rare *rareFacts
+	// accessor is the one an accessor leaf spells.
+	accessor *Accessor
 	end   End
 	value Value
 	kind  Kind
@@ -82,8 +82,8 @@ type rareFacts struct {
 	head *Node
 	// declaration is the one a declaration node prints and a reference names.
 	declaration *Declaration
-	// accessor is the one an accessor leaf spells.
-	accessor *Accessor
+	// print stands in for the glue's join: tests build broken trees with it (Glue), the tree check replays with it.
+	print func() string
 }
 
 // FirstPrintHook stands in for each first print and makes every node keep its own (the tree check); nil in production.
@@ -156,7 +156,7 @@ func Glue(print func() string, children ...*Node) *Node {
 	for i, child := range children {
 		pieces[i].child = child
 	}
-	return &Node{kind: KindGlue, print: print, glue: &glue{pieces: pieces}}
+	return &Node{kind: KindGlue, glue: &glue{pieces: pieces}, rare: &rareFacts{print: print}}
 }
 
 func (node *Node) Kind() Kind { return node.kind }
@@ -196,7 +196,7 @@ func SameBuild(one, other *Node) bool {
 	case KindText, KindReference, KindAccessor:
 		return one.text == other.text
 	case KindGlue:
-		if one.print != nil || other.print != nil || one.glue.last != other.glue.last || len(one.glue.pieces) != len(other.glue.pieces) {
+		if one.printsItself() || other.printsItself() || one.glue.last != other.glue.last || len(one.glue.pieces) != len(other.glue.pieces) {
 			return false
 		}
 		for i, piece := range one.glue.pieces {
@@ -236,10 +236,12 @@ func (node *Node) firstPrint() string {
 	return node.printTree()
 }
 
+func (node *Node) printsItself() bool { return node.rare != nil && node.rare.print != nil }
+
 // printTree walks twice, the first time for the length, so a whole tree is one allocation.
 func (node *Node) printTree() string {
-	if node.print != nil {
-		return node.print()
+	if node.printsItself() {
+		return node.rare.print()
 	}
 	measure := printer{measuring: true}
 	measure.nodeVisitor(node)
@@ -264,7 +266,7 @@ func (out *printer) write(text string) {
 }
 
 func (out *printer) child(node *Node) {
-	if node.text != "" || node.print != nil || FirstPrintHook != nil {
+	if node.text != "" || FirstPrintHook != nil || node.printsItself() {
 		out.write(node.Src())
 		return
 	}
@@ -347,21 +349,21 @@ func Reprint(node *Node) string {
 		return node.text
 	}
 	type savedChild struct {
-		print func() string
-		text  string
+		rare *rareFacts
+		text string
 	}
 	saved := map[*Node]savedChild{}
 	for _, child := range node.Children() {
 		if _, seen := saved[child]; seen || child == nil {
 			continue
 		}
-		saved[child] = savedChild{print: child.print, text: child.text}
+		saved[child] = savedChild{rare: child.rare, text: child.text}
 		text := child.text
-		child.print, child.text = func() string { return text }, ""
+		child.rare, child.text = &rareFacts{print: func() string { return text }}, ""
 	}
 	rerun := node.firstPrint()
 	for child, kept := range saved {
-		child.print, child.text = kept.print, kept.text
+		child.rare, child.text = kept.rare, kept.text
 	}
 	return rerun
 }
@@ -415,14 +417,20 @@ func (builder *Builder) Add(parts ...any) {
 		switch part := part.(type) {
 		case string:
 			builder.pending.add(part)
-		case *Accessor:
-			builder.Node(&part.node)
-		case *Node:
-			builder.Node(part)
 		default:
-			panic("codenode: a part is a string, an accessor or a node")
+			builder.Node(nodeOf(part))
 		}
 	}
+}
+
+func nodeOf(part any) *Node {
+	switch part := part.(type) {
+	case *Accessor:
+		return &part.node
+	case *Node:
+		return part
+	}
+	panic("codenode: a part is a string, an accessor or a node")
 }
 
 // Node glues child after the text so far; no node adds nothing.
@@ -474,11 +482,17 @@ func (glued *gluedNode) finish() *Node {
 // Code is the parts in order, see Builder.Add.
 func Code(parts ...any) *Node {
 	var builder Builder
-	children := 0
-	for _, part := range parts {
+	children, last := 0, 0
+	for i, part := range parts {
 		if _, isText := part.(string); !isText {
-			children++
+			children, last = children+1, i
 		}
+	}
+	if children == 1 {
+		var before, after Builder
+		before.Add(parts[:last]...)
+		after.Add(parts[last+1:]...)
+		return Wrap(before.pending.take(), nodeOf(parts[last]), after.pending.take())
 	}
 	builder.pieces = make([]piece, 0, children)
 	builder.Add(parts...)

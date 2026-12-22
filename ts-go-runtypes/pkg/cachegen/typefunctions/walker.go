@@ -412,10 +412,11 @@ func (w *Walker) setLocalVarType(name, tsType string) {
 
 // argument is the emitter's Args()[i].
 func (w *Walker) argument(i int) *codenode.Accessor {
-	if w.arguments == nil {
-		for _, arg := range w.Emitter.Args() {
-			w.arguments = append(w.arguments, codenode.Argument(arg.Name))
-		}
+	if len(w.arguments) == 0 {
+		w.arguments = make([]*codenode.Accessor, len(w.Emitter.Args()))
+	}
+	if w.arguments[i] == nil {
+		w.arguments[i] = codenode.Argument(w.Emitter.Args()[i].Name)
 	}
 	return w.arguments[i]
 }
@@ -548,7 +549,7 @@ func (w *Walker) dropNodes() {
 	w.result = RTCode{}
 	w.declarations = declarations{}
 	w.arguments = nil
-	w.currentAccessor = atText(w.Emitter.Args()[0].Name)
+	w.currentAccessor = currentAccessor{}
 }
 
 // parsePathHook lets the tree check see each printed piece resolveParsePaths turns into text; nil in production.

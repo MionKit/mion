@@ -625,7 +625,7 @@ func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v string) (gu
 	case reflection.KindNull:
 		return textNode(v + " === null"), true, true
 	case reflection.KindNumber:
-		return numberBaseCheck(ctx.NumberMode(), codenode.Raw(v)), true, true
+		return numberBaseCheck(ctx.NumberMode(), ctx.accessorOf(v)), true, true
 	case reflection.KindLiteral:
 		if lit, litOK := plainLiteralJS(rt); litOK {
 			return textNode(v + " === " + lit), true, false
