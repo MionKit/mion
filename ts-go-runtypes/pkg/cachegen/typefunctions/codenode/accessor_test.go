@@ -96,6 +96,58 @@ func TestAccessor_IsOneAllocationAndItsText(t *testing.T) {
 	}
 }
 
+// TestAccessor_AnswersFromItsSteps has a row per step, and per way a step hides its base's.
+func TestAccessor_AnswersFromItsSteps(t *testing.T) {
+	v, counter, key := Argument("v"), Counter("i0", 0), Key("k0", nil)
+	field, item := v.Member("a", true), v.Index(counter)
+	seen := map[Step]bool{}
+	for _, row := range []struct {
+		accessor                         *Accessor
+		isName, isDirectRead, inBrackets bool
+	}{
+		{v, true, true, false},
+		{counter, true, true, false},
+		{key, true, true, false},
+		{Element("el0", item.NonNull("!")), true, true, false},
+		{field, false, true, false},
+		{item.Member("a", true), false, true, false},
+		{v.Member("a b", false), false, true, true},
+		{v.Member("(a) as b!", false), false, true, true},
+		{v.Member("a]b", false), false, false, true},
+		{v.Member("[", false).Member("a", true), false, false, false},
+		{v.At(0), false, true, true},
+		{item, false, true, true},
+		{v.Index(key.View("", " as T")), false, true, true},
+		{v.FromEnd(1), false, true, true},
+		{field.FromEnd(1), false, true, true},
+		{v.At(0).FromEnd(1), false, false, true},
+		{item.Member("a", true).FromEnd(1).Member("b", true), false, false, false},
+		{item.Unwrapped().FromEnd(1), false, false, true},
+		{v.Unwrapped(), true, true, false},
+		{field.Unwrapped(), false, true, false},
+		{item.Unwrapped(), false, true, true},
+		{field.NonNull("!").Unwrapped(), false, false, false},
+		{v.Replaced("a", item), true, true, false},
+		{item.Replaced("a", v), false, true, true},
+		{v.View("(", " as T)"), false, false, false},
+		{item.View("(", " as T)").Member("a", true), false, false, false},
+		{item.NonNull("!"), false, false, false},
+		{item.NonNull("!").Member("a", true), false, false, false},
+	} {
+		accessor := row.accessor
+		seen[accessor.Step()] = true
+		if accessor.IsName() != row.isName || accessor.IsDirectRead() != row.isDirectRead || accessor.InBrackets() != row.inBrackets {
+			t.Errorf("%q: name %v, direct read %v, in brackets %v; want %v, %v, %v", accessor.Text(),
+				accessor.IsName(), accessor.IsDirectRead(), accessor.InBrackets(), row.isName, row.isDirectRead, row.inBrackets)
+		}
+	}
+	for step := range stepCount {
+		if !seen[step] {
+			t.Errorf("step %d has no row", step)
+		}
+	}
+}
+
 // TestNonNull_AssertsOnce: a value that already ends in `!` is given back.
 func TestNonNull_AssertsOnce(t *testing.T) {
 	asserted := Argument("v").Member("a", true).NonNull("!")

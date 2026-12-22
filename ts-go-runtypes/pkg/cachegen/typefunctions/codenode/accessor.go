@@ -2,6 +2,7 @@ package codenode
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
@@ -189,6 +190,45 @@ func (accessor *Accessor) Position() int { return int(accessor.position) }
 
 // InBrackets reports the accessor's last step is spelled `[…]`, so TypeScript may type it as undefined.
 func (accessor *Accessor) InBrackets() bool { return accessor.brackets }
+
+// IsName reports the accessor prints one bare name.
+func (accessor *Accessor) IsName() bool {
+	switch accessor.step {
+	case StepArgument, StepCounter, StepKey, StepElement:
+		return true
+	case StepUnwrap, StepReplaced:
+		return accessor.base.IsName()
+	case StepMember, StepPosition, StepIndex, StepFromEnd, StepView, StepNonNull:
+		return false
+	}
+	panic("unreachable")
+}
+
+// IsDirectRead reports a name and plain reads from it, which takes ` as T` with no parentheses.
+// Brackets inside brackets say no, though TypeScript needs no parentheses there: it keeps the output unchanged.
+func (accessor *Accessor) IsDirectRead() bool { return accessor.isDirectRead(false) }
+
+func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
+	if insideBrackets && accessor.brackets {
+		return false
+	}
+	switch accessor.step {
+	case StepArgument, StepCounter, StepKey, StepElement:
+		return true
+	case StepView, StepNonNull:
+		return false
+	case StepMember:
+		if accessor.brackets && strings.ContainsAny(accessor.name, "[]") {
+			return false
+		}
+		return accessor.base.isDirectRead(insideBrackets)
+	case StepFromEnd:
+		return accessor.base.isDirectRead(true)
+	case StepPosition, StepIndex, StepUnwrap, StepReplaced:
+		return accessor.base.isDirectRead(insideBrackets)
+	}
+	panic("unreachable")
+}
 
 // AppendLocals adds the locals the accessor spells to into, left to right, skipping those already there.
 // A local is its own only read, never what it was taken from.

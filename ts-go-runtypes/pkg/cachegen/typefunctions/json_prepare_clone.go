@@ -898,7 +898,7 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 				}
 				exclusion, _ := layout.atomicExclusion(v)
 				discV, typeofV := v, v
-				if !isSimpleIdentifier(v.Text()) {
+				if !v.IsName() {
 					// A cast read like `(v as T_p).next` never narrows on `!== null`, so its tag read takes a TS-only `!`.
 					if ctx.Profile().CastsTypeofOperand() {
 						typeofV = v.View(ctx.walker.tsAnn("("), ctx.walker.tsAnn(" as object | null)"))
