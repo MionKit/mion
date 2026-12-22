@@ -129,10 +129,10 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 			var built []*codenode.Declaration
 			var rewritten []*codenode.Node
 			pathHook := parsePathHook
-			parsePathHook = func(hooked *Walker, piece *codenode.Node) {
+			parsePathHook = func(hooked *Walker, piece, resolved *codenode.Node) {
 				built = hooked.declarations.ordered
 				rewritten = append(rewritten, piece)
-				pathHook(hooked, piece)
+				pathHook(hooked, piece, resolved)
 			}
 			defer func() { parsePathHook = pathHook }()
 			compiled := walker.Compile()
@@ -212,7 +212,7 @@ func TestCompile_DependencyCallReferencesItsLookup(t *testing.T) {
 			// A piece the path pass turned into text shows its references only as the tree it was.
 			pathHook := parsePathHook
 			defer func() { parsePathHook = pathHook }()
-			parsePathHook = func(_ *Walker, piece *codenode.Node) { references = append(references, referencesIn(piece)...) }
+			parsePathHook = func(_ *Walker, piece, _ *codenode.Node) { references = append(references, referencesIn(piece)...) }
 			compiled := walker.Compile()
 			root := newFactory(fnName, compiled.declarations, compiled.inner, ClosureTypes{}).declaration()
 			return JsText(root.Src()), append(references, referencesIn(root)...)

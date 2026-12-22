@@ -7,16 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/scanner"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
-
-// spelledFamilies build every accessor as a value, so no text of theirs may spell a local.
-var spelledFamilies = []string{
-	"validate", "validateStrict", "validateUnionKeys",
-	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys",
-	"prepareForJsonMutate", "formatTransform",
-}
 
 func recordLocal(walker *Walker, local *codenode.Accessor) {
 	record := frameRecordFor(walker)
@@ -89,11 +85,9 @@ func accessorTexts(accessors []*codenode.Accessor) []string {
 }
 
 // checkSpelledLocals: a node's own text never spells a local, so a walk over the leaves finds every read.
+// A piece with its parse paths resolved is one text leaf: the tree it was made from is checked in its place.
 func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
-	covered := slices.ContainsFunc(spelledFamilies, func(key string) bool {
-		return FamilyByKey(key).Emitter == record.walker.Emitter
-	})
-	if !covered || len(record.locals) == 0 {
+	if len(record.locals) == 0 {
 		return
 	}
 	locals := map[string]bool{}
@@ -101,7 +95,10 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 		locals[local.Text()] = true
 	}
 	for _, node := range nodes {
-		for _, name := range identifiersIn(codenode.OwnText(node)) {
+		if slices.Contains(record.resolved, node) {
+			continue
+		}
+		for _, name := range namesSpelledIn(codenode.OwnText(node)) {
 			if locals[name] {
 				fail(node, fmt.Sprintf("a text spells the local %s", name))
 			}
@@ -109,10 +106,25 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 	}
 }
 
+// namesSpelledIn is identifiersIn without object keys: in `{p1:v.p1}` the property `p1` is no read of a local `p1`.
+func namesSpelledIn(text string) []string {
+	var names []string
+	tokens := scanner.NewScanner()
+	tokens.SetText(text)
+	previous, token := ast.KindUnknown, tokens.Scan()
+	for token != ast.KindEndOfFile {
+		name := tokens.TokenValue()
+		next := tokens.Scan()
+		isKey := next == ast.KindColonToken && (previous == ast.KindUnknown || previous == ast.KindOpenBraceToken || previous == ast.KindCommaToken)
+		if token == ast.KindIdentifier && !isKey && previous != ast.KindDotToken && previous != ast.KindQuestionDotToken {
+			names = append(names, name)
+		}
+		previous, token = token, next
+	}
+	return names
+}
+
 func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
-	saved := spelledFamilies
-	spelledFamilies = []string{"validate"}
-	t.Cleanup(func() { spelledFamilies = saved })
 	build := func(spelling any) (*Walker, *codenode.Node) {
 		walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter, localVarCounters: map[string]int{}}
 		counter := walker.getEmitContext(atText("v")).counter("i")

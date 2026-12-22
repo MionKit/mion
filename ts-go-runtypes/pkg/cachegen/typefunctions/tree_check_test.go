@@ -61,10 +61,12 @@ var lostFrameFamilies = []string{"validate", "validateStrict", "validateUnionKey
 var poppedFrames = map[string]*poppedFrameRecord{}
 
 // rewritten are the trees the parse path pass turned into text: the factory reaches their print, not their nodes.
+// resolved are the text leaves it made of them.
 type poppedFrameRecord struct {
 	walker        *Walker
 	frames        []*codenode.Node
 	rewritten     []*codenode.Node
+	resolved      []*codenode.Node
 	guardReads    []guardRead
 	headReads     []*codenode.Node
 	identityReads []factRead
@@ -98,9 +100,10 @@ func recordPoppedFrame(walker *Walker, frame *codenode.Node) {
 	}
 }
 
-func recordRewrittenPiece(walker *Walker, piece *codenode.Node) {
+func recordRewrittenPiece(walker *Walker, piece, resolved *codenode.Node) {
 	record := frameRecordFor(walker)
 	record.rewritten = append(record.rewritten, piece)
+	record.resolved = append(record.resolved, resolved)
 }
 
 func recordGuardRead(walker *Walker, code, condition *codenode.Node) {
