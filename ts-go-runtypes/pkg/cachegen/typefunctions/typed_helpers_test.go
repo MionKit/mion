@@ -57,6 +57,12 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		{"rawKeyCopy", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return rawKeyCopy(codenode.Element("r0", nil), v, key, ctx)
 		}, "r0[k0] = v[k0];", "(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"},
+		{"asWireCode", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return asWireCode(named, expr(v, ".x"), ctx).Node
+		}, "v.x", "v.x as W_o1"},
+		{"nullOrWire", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return codenode.Cast(v.Node(), nullOrWire(named, ctx), 0)
+		}, "v", "v as null | W_o1"},
 		{"cloneObjectInitCast", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
 			return cloneObjectInitCast(textNode("{a:1}"), inherited, ctx)
 		}, "{a:1}", "{a:1} as unknown as T_i1"},
