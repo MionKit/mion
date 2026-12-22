@@ -89,7 +89,7 @@ func markVisitor(node *Node, mark bool) int {
 	switch node.kind {
 	case KindText, KindAccessor, KindPath, KindTypeName, KindAnnotation, KindTypeArguments:
 		return 0
-	case KindCast, KindNonNull, KindFunction:
+	case KindCast, KindNonNull, KindUnread, KindFunction:
 		found := 0
 		node.rare.typed.anyChild(func(child *Node) bool {
 			found += markVisitor(child, mark)

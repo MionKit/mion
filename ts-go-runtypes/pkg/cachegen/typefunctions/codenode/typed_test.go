@@ -26,7 +26,7 @@ var typeRows = map[TSKind]struct {
 		return FunctionType(a, TSItem{Name: "v", Type: b}, TSItem{Name: "w", Type: a, Optional: true}, TSItem{Name: "rest", Type: a.Array(), Rest: true})
 	}, "(v: W_b, w?: T_a, ...rest: T_a[]) => T_a", namesBA},
 	TSConstructor: {func(a, b *TSType) *TSType {
-		return ConstructorType(a, TSItem{Name: "args", Type: b.Array(), Rest: true})
+		return AbstractConstructorType(a, TSItem{Name: "args", Type: b.Array(), Rest: true})
 	},
 		"abstract new (...args: W_b[]) => T_a", namesBA},
 	TSPredicate: {func(a, _ *TSType) *TSType { return PredicateType("v", a) }, "v is T_a", namesA},
@@ -47,6 +47,12 @@ var (
 	namesA  = []TypeName{{ValueType, "a"}}
 	namesBA = []TypeName{{WireType, "b"}, {ValueType, "a"}}
 )
+
+func TestConstructorType_IsNotAbstract(t *testing.T) {
+	if got, _ := PrintAs(Annotation(ConstructorType(WordType("Date")), false), TS); got != ": new () => Date" {
+		t.Errorf("got %q", got)
+	}
+}
 
 func TestTypeWalks_KnowEveryKind(t *testing.T) {
 	names := func() (*TSType, *TSType) {
@@ -119,7 +125,7 @@ func TestTypes_NoTypeBuildsNothing(t *testing.T) {
 	word := WordType("any")
 	for i, of := range []*TSType{
 		NameType(TypeName{}), CodeType(nil), none.At(1), none.Items(), none.Array(), none.Parens(), PredicateType("v", none), UnionType(word, none),
-		TupleType(TSItem{Type: none}), FunctionType(none), FunctionType(word, TSItem{Name: "v"}), ConstructorType(none), GenericType("Record", word, none),
+		TupleType(TSItem{Type: none}), FunctionType(none), FunctionType(word, TSItem{Name: "v"}), ConstructorType(none), AbstractConstructorType(none), GenericType("Record", word, none),
 		IndexSignatureType("k", none, word), IndexSignatureType("k", word, none), ObjectType(TSItem{Name: "a"}), TemplateType("", TSItem{Name: "a"}),
 	} {
 		if of != nil {
@@ -135,7 +141,7 @@ func TestTypes_NoTypeBuildsNothing(t *testing.T) {
 
 func TestCast_WritesItsForm(t *testing.T) {
 	child, any := Text("x"), WordType("any")
-	for form, want := range []string{"x as any", "(x as any)", "x as unknown as any", "(x as unknown as any)"} {
+	for form, want := range []string{"x as any", "(x as any)", "x as unknown as any", "(x as unknown as any)", "(x) as any"} {
 		if got, _ := PrintAs(Cast(child, any, CastForm(form)), TS); got != want {
 			t.Errorf("form %d prints %q, want %q", form, got, want)
 		}

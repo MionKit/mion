@@ -52,6 +52,8 @@ const (
 	KindCast
 	// KindNonNull is an expression and a TS-only `!`.
 	KindNonNull
+	// KindUnread is a name nothing reads, TS-only `_` before it: `noUnusedLocals` skips it then.
+	KindUnread
 	// KindTypeArguments is TS only: `<A, B>`.
 	KindTypeArguments
 	// KindFunction is a function whose parameters and result may have TS-only types.
@@ -224,7 +226,7 @@ func SameBuild(one, other *Node) bool {
 			}
 		}
 		return true
-	case KindAnnotation, KindCast, KindNonNull, KindTypeArguments:
+	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments:
 		return one.rare.typed.same(other.rare.typed)
 	case KindDeclaration, KindFunction:
 		return false
@@ -370,6 +372,10 @@ func (out *printer) nodeVisitor(node *Node) {
 		out.child(node.rare.typed.child)
 		out.nonNull()
 		return
+	case KindUnread:
+		out.unread()
+		out.child(node.rare.typed.child)
+		return
 	case KindTypeArguments:
 		out.typeArguments(node.rare.typed.of)
 		return
@@ -418,7 +424,7 @@ func (node *Node) Children() []*Node {
 		return children
 	case KindDeclaration:
 		return node.rare.declaration.value[:]
-	case KindAnnotation, KindCast, KindNonNull, KindTypeArguments, KindFunction:
+	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
 		var children []*Node
 		node.rare.typed.anyChild(func(child *Node) bool {
 			children = append(children, child)
@@ -441,7 +447,7 @@ func OwnText(node *Node) string {
 		return node.text
 	case KindReference, KindAccessor, KindPath, KindDeclaration, KindTypeName:
 		return ""
-	case KindAnnotation, KindCast, KindNonNull, KindTypeArguments, KindFunction:
+	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
 		out := printer{mode: TS, ownText: true}
 		out.nodeVisitor(node)
 		return out.text.String()
@@ -472,7 +478,7 @@ func Reprint(node *Node) string {
 		return node.text
 	case KindPath:
 		return pathText(node.accessor, Marked)
-	case KindGlue, KindDeclaration, KindAnnotation, KindCast, KindNonNull, KindTypeArguments, KindFunction:
+	case KindGlue, KindDeclaration, KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
 	}
 	type savedChild struct {
 		rare *rareFacts

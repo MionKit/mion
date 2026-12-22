@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"weak"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -792,6 +793,51 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 			runtime.KeepAlive(graphs)
 		})
 	}
+}
+
+// A type outlives its walk, so one holding a node keeps that node and its text alive.
+func TestSharedTypes_HoldNoNode(t *testing.T) {
+	check := func(name string, of *codenode.TSType) {
+		if of == nil {
+			return
+		}
+		if nodes := codenode.Annotation(of, false).Children(); len(nodes) > 0 {
+			t.Errorf("%s holds %d nodes", name, len(nodes))
+		}
+	}
+	for _, shared := range []*codenode.TSType{typeAny, typeUnknown, typeNever, typeUndefined, typeNull, typeString, typeNumber,
+		typeBoolean, typeRTUtils, typePureFnId} {
+		check(typeText(shared), shared)
+	}
+	for tag := range familySignatures {
+		for _, typedInput := range []bool{false, true} {
+			types := closureTypes(true, tag, refsOf("ab"), typedInput)
+			check(tag+" utl", types.Utl)
+			check(tag+" result", types.Result)
+			check(tag+" return cast", types.ReturnCast)
+		}
+	}
+}
+
+func TestLocalTypes_FreedAfterCompile_WalkerKeptAlive(t *testing.T) {
+	root := &reflection.RunType{ID: "s", Kind: reflection.KindString}
+	walker := NewWalker(root, "validate_s", FamilyByKey("validate").Emitter)
+	walker.Typed = true
+	code := textNode("T_s")
+	held := weak.Make(code)
+	walker.setLocalVarType("e0", code)
+	code = nil
+	runtime.GC()
+	if held.Value() == nil {
+		t.Fatal("the walker did not keep the local's type")
+	}
+	compileText(walker)
+	runtime.GC()
+	runtime.GC()
+	if held.Value() != nil {
+		t.Error("the local's type is still reachable after Compile")
+	}
+	runtime.KeepAlive(walker)
 }
 
 // parseUnionShapes hold object or array members, so a member pasted as text fails the depth, frame or glued-node check.

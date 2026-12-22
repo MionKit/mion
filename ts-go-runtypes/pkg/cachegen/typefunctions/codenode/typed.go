@@ -5,7 +5,7 @@ const Mark = "\x02"
 
 // typedCode is what a typed construct prints; the constructs with no type to say are not built.
 type typedCode struct {
-	// child is the expression a cast or a `!` follows.
+	// child is the expression a cast or a `!` follows, or the unread name.
 	child *Node
 	// of is the annotation's, the cast's or the type arguments' type.
 	of       *TSType
@@ -18,10 +18,12 @@ type typedCode struct {
 type CastForm uint8
 
 const (
-	// InParens puts TS-only parentheses around the expression and its cast.
+	// InParens puts TS-only parentheses around the expression and its cast, `(e as T)`.
 	InParens CastForm = 1 << iota
 	// ThroughUnknown is ` as unknown as T`.
 	ThroughUnknown
+	// GroupsChild puts TS-only parentheses around the expression alone, `(e) as T`.
+	GroupsChild
 )
 
 // FunctionCode is `function Name(Params): Result{Body}`.
@@ -41,6 +43,8 @@ type Param struct {
 	Type     *TSType
 	Default  string
 	Optional bool
+	// Unread writes a TS-only `_` before the name, for typed output only.
+	Unread bool
 }
 
 // typedNode is one allocation.
@@ -80,6 +84,14 @@ func NonNull(child *Node) *Node {
 		return nil
 	}
 	return newTyped(KindNonNull, typedCode{child: child})
+}
+
+// Unread is the name of a loop variable or a local nothing reads, `_name` in TypeScript.
+func Unread(name *Node) *Node {
+	if name == nil {
+		return nil
+	}
+	return newTyped(KindUnread, typedCode{child: name})
 }
 
 // TypeArguments is `<A, B>` after a callee or a class.
@@ -138,13 +150,16 @@ func (out *printer) cast(cast *typedCode) {
 		out.child(cast.child)
 		return
 	}
-	if cast.form&InParens != 0 {
+	if cast.form&(InParens|GroupsChild) != 0 {
 		out.mark()
 		out.write("(")
 		out.mark()
 	}
 	out.child(cast.child)
 	out.mark()
+	if cast.form&GroupsChild != 0 {
+		out.write(")")
+	}
 	if cast.form&ThroughUnknown != 0 {
 		out.write(" as unknown")
 	}
@@ -164,6 +179,14 @@ func (out *printer) nonNull() {
 	}
 }
 
+func (out *printer) unread() {
+	if out.mode != JS {
+		out.mark()
+		out.write("_")
+		out.mark()
+	}
+}
+
 func (out *printer) function(function *FunctionCode) {
 	out.write("function")
 	if function.Name != "" {
@@ -174,6 +197,9 @@ func (out *printer) function(function *FunctionCode) {
 	for i, param := range function.Params {
 		if i > 0 {
 			out.write(",")
+		}
+		if param.Unread {
+			out.unread()
 		}
 		if param.Local != nil {
 			out.child(&param.Local.node)

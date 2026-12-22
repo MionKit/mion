@@ -198,7 +198,7 @@ func (reads *pathReads) nodeVisitor(node *Node) {
 	switch node.kind {
 	case KindText, KindAccessor, KindTypeName, KindAnnotation, KindTypeArguments:
 		return
-	case KindCast, KindNonNull, KindFunction:
+	case KindCast, KindNonNull, KindUnread, KindFunction:
 		node.rare.typed.anyChild(func(child *Node) bool {
 			reads.nodeVisitor(child)
 			return false
@@ -231,7 +231,7 @@ func ReadsLocal(node *Node, local *Accessor) bool {
 	switch node.kind {
 	case KindText, KindReference, KindPath, KindTypeName, KindAnnotation, KindTypeArguments:
 		return false
-	case KindCast, KindNonNull, KindFunction:
+	case KindCast, KindNonNull, KindUnread, KindFunction:
 		return node.rare.typed.anyChild(func(child *Node) bool { return ReadsLocal(child, local) })
 	case KindAccessor:
 		return slices.ContainsFunc(node.accessor.AppendLocals(nil), func(read *Accessor) bool { return read.node.text == local.node.text })
