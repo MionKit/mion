@@ -2,7 +2,7 @@
 type: chore
 spec: guidelines
 size: medium
-status: ready
+status: blocked
 created: 2026-12-21
 ---
 
