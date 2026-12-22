@@ -43,7 +43,7 @@ Starting points on main (verify and complete in part 1):
   without typed arms, `looseIndexSig`, compact object unions, registry-serialized classes, ...). Every predicate is
   a node kind with no typed form yet.
 - `typed_wire.go` `emitTypedWireLooseFallbackCode`; wire printers returning `"any"` (`json_wire_type.go`,
-  `json_compact_wire_type.go`); `addedParamAnn` (`walker.go`); `paramType = "any"` in `json_composite.go`; `module.go`;
+  `json_compact_wire_type.go`); `addedParamType` (`walker.go`); `paramType = "any"` in `json_composite.go`; `module.go`;
   `parse_union_group.go`; `tsmark.go`.
 - Per-node emitters writing `(v as any).x`, `u0: any` locals, untyped `{}` / `[]` literals and `v?: any` inlined
   functions (object unions, merged props, sub-wrapped props: see the evidence below).
@@ -97,8 +97,8 @@ Measured on the collision-only union work (#808, head 93e41bd, scriptc 0.5.1). P
 `rpEK` compact encode, `Tkkg` clone decode, `q3Cv` compact decode, `Eq2V` validator, `ctxFnN` hoisted closures.
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`; line numbers are from that head.
 
-**Shared cause.** `Walker.useLooseInner()` (`walker.go:781`). When it fires, `argsList` (`walker.go:889`) types
-argument 0 `any`, `innerResultAnn` (`:924`) returns `: any`, `createFnInContext` (`:1066`) leaves closure parameters
+**Shared cause.** `Walker.useLooseInner()` (`walker.go:781`). When it fires, `innerParams` types argument 0
+`any`, `innerResultType` returns `any`, `createFnInContext` (`:1066`) leaves closure parameters
 untyped, and `cachegen/tsannotate/tsannotate.go` (~120-160) fills the implicit `any`s (`v?: any`,
 `const r0: any = {}`). Each gap below is one reason the gate fires: give that node a typed form and the gate goes
 typed on its own.

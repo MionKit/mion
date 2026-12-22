@@ -20,7 +20,7 @@ helpers (two call sites, one restore object line), too small for its own review.
 
 Part 7f of the `feature-generated-code-ast` umbrella, phase C. Folds the umbrella's 7e (JSON compact).
 
-- Waits for part 6, 7a, 7h (typed `classRebuild` is 7a's; 7h only to keep the order), 7d1 (typed `safeMemberCode`,
+- Waits for part 6, 7a, 7h (typed `classRebuild` is 7a's; 7h only to keep the order), 7d1 (typed
   typed clone accumulator through 7a) and 7d2 (typed typed-wire builders and restore object helpers).
 - Last of the part 7 PRs. Order: 7a → 7h → 7d1 → 7d2 → 7f, then 8a → 8b. 7h may run beside it if it has not merged
   yet (no shared source file); 8a waits for both.
@@ -39,8 +39,8 @@ through helpers the clone parts own, plus one restore object line of its own.
 
 Part 6's typed node surface, type model, typed signatures (ctx fn parameters as a function construct) and "types on
 nodes" list (part 6's todo, Design and "The per-family recipe"). Typed helpers with string wrappers still called by
-parse and compact: from 7a (`castTS`, `asTypeOfCode`, `typedTargetAnn`, `indexKey` / `indexRead`, `cloneTypeAnn`,
-`classRebuild`), 7d1 (`safeMemberCode`, `rawKeyCopy`, the wire type ref), 7d2 (the typed-wire builders, the restore
+parse and compact: from 7a (`castTS`, `asTypeOfCode`, `typedTargetAnn`, `indexKey`, `cloneTypeAnn`,
+`classRebuild`), 7d1 (`rawKeyCopy`, the wire type ref), 7d2 (the typed-wire builders, the restore
 object annotation and init cast). This part is the last caller of most of those wrappers.
 
 ### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
@@ -62,7 +62,7 @@ Calls to the 7d2 builders and to the restore object helpers from the parse files
 8 calls in parse alone, the wire local binding, tuple builders, restore object annotation and cast in the parse object
 builders): switch to the typed forms.
 
-JSON compact: no span of its own. Encode calls `safeMemberCode` and `cloneTypeAnn` (switch to typed forms);
+JSON compact: no span of its own. Encode calls `cloneTypeAnn` (switch to the typed form);
 decode's typed restore and typed parse (`typed_wire_compact.go`) call the restore object helpers, `brandValue` and the
 wire local binding (switch); decode's keyed rebuild writes `const r = {…}` with no annotation (its own restore object
 line).
@@ -71,14 +71,16 @@ Body-level `any`s (the deleted scratch measurement described in part 7a's Contex
 
 - parse: `: any` on object result locals (`const r0`, 8 to 22 per row over that fixture, most in the mutate strategy)
   where the restore object annotation is empty, and on the compact strategy's `const src0` (8 per compact row);
-- compact restore: `: any` on its restore object local (30 over the fixture);
-- compact encode: `: any` on the loose `const _r` accumulator (4), from the clone accumulator path.
+- compact restore: `: any` on its restore object local (30 over the fixture), `: any[]` on an empty list
+  (`const t0 = []`, seen by part 6 in the comparison corpus);
+- compact encode: `: any` on the loose `const _r` accumulator (4), from the clone accumulator path, and `_` on a loop
+  variable or a closure parameter nothing reads (`for (const e0 of v)`, `function(e0: T_x)`, corpus).
 
 ## Blockers
 
 - **The wrappers' last callers are here.** Solution: after the switches, every string wrapper of the typed-wire
-  builders, the restore object helpers, `brandValue`, `safeMemberCode`, `cloneTypeAnn`, `castTS`, `asTypeOfCode`,
-  `typedTargetAnn`, `indexKey` / `indexRead`, `rawKeyCopy` and the wire type ref that has no caller left is deleted
+  builders, the restore object helpers, `brandValue`, `cloneTypeAnn`, `castTS`, `asTypeOfCode`,
+  `typedTargetAnn`, `indexKey`, `rawKeyCopy` and the wire type ref that has no caller left is deleted
   here (C16). Part 8b deletes whatever is still left (it should be none; stage 1 lists them).
 - **Object result `any`s in parse and compact.** The parser adds `: any` where the restore object annotation is
   empty, and on compact's untyped source local. Solution: the same typed `any` answer 7d2 gave restore clone, now for
@@ -97,11 +99,12 @@ values since 5b2 and carry no type text.
 ### End state
 
 - Parse's spans and the typed parse walk's spans are constructs; the hoisted predicate's parameter is typed.
-- Compact calls only typed helpers; its restore object and source locals write their `any`.
+- Compact calls only typed helpers; its restore object, list and source locals write their `any`, its unread names their
+  `_`.
 - No string wrapper of a typed helper is left in the typed-wire, clone, index key or accessor helpers (listed in the
   PR if one survives, with its caller).
 - The eight parse rows and the two compact rows are on the "types on nodes" list. After this part every walker family
-  and the composites are listed.
+  is listed.
 
 ### Stages
 
@@ -139,7 +142,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 - The other families: 7a, 7h, 7d1, 7d2.
 - The factory and function level (`_utl`, `_v`, `?: any` on the inner function's and ctx fns' parameters), the
   override redirect and typed delegate, deleting `tsannotate.EmittedFunction`: part 8a. `tsMark`, the text tools, the
-  marked mode, the raw type kind and any wrapper still left: part 8b.
+  marked mode and any wrapper still left: part 8b.
 
 ## Limits
 

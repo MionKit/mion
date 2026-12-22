@@ -13,7 +13,7 @@ created: 2026-12-20
 `complex`: one PR in `cachegen/typefunctions`, about 25 typed sites in three places that share little code, two of
 them outside the walker (the `h/` class handler module and the JSON composite).
 Merged from the umbrella's 7h (format transform), 7j (class handler and serializer)
-and 7k (JSON composite) under the owner's balance rule (O1): format transform alone is six spans and
+and 7k (JSON composite) under the owner's balance rule (O1): format transform alone is four spans and
 `classSerializerReg` none, too small for their own review; the same three were merged in phase A (part 3g).
 
 ## Status
@@ -53,11 +53,10 @@ through the shared builders.
 
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 
-**Format transform** (`formatTransform` row): 5 spans in the string arm and 1 in the indexed element helper:
+**Format transform** (`formatTransform` row): 4 calls, all in the string arm:
 
 - the read `(v as string)`: TypeScript-only parentheses plus a cast;
-- the write-back `(expr) as T_x`: TypeScript-only parentheses around the transform, cast to the branded type;
-- the loop element `v[i]!` (non-null under `noUncheckedIndexedAccess`).
+- the write-back `(expr) as T_x`: TypeScript-only parentheses around the transform, cast to the branded type.
 - Body-level `any`s: none measured (the deleted scratch measurement described in part 7a's Context; format
   transform's insertions are all `_utl` / `_v` at function level, part 8a). Loose bodies (`TestRenderFormatTransform_ReadonlyStaysLoose`)
   keep `(v: any): any` from the signature (part 6).
@@ -65,8 +64,6 @@ Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 **Class handler and serializer:**
 
 - `classSerializerReg` (`csr`): no span; its root returns a string literal. Listed only.
-- `jsonSchema` (`jsc`): no span (its `JsonSchemaDoc` result is in the signature, part 6). Listed only. It rides here
-  because it has no other part (C8 put it with the class serializer in phase A).
 - The `h/<id>` module (`ClassHandlerModuleBody`): not a function body, no walker, no marks: TypeScript always.
   About 14 hand-spelled types: the serialize and deserialize function types `(v: T_X) => W_X` /
   `(data: D_X | W_X) => T_X`, the two module-level `let` slots typed `(fn) | undefined`, the register function's
@@ -83,8 +80,7 @@ and circular guard fetch are typed nodes since part 6:
 
 ### Decisions that bind this part
 
-O1, C2 / C16 (shared helpers and wrappers), C23 (body-level `any`s per 7x; the composite's own factory and function
-header are this part's, as part 6's todo assigns). Output byte for byte the same.
+O1, C2 / C16 (shared helpers and wrappers), C23 (body-level `any`s per 7x). Output byte for byte the same.
 
 ## Blockers
 
@@ -110,7 +106,7 @@ type printer reports the same names).
 
 ### End state
 
-- Format transform's string arm and indexed element are constructs; the row is on the "types on nodes" list.
+- Format transform's string arm is constructs; the row is on the "types on nodes" list.
 - The `classSerializerReg` row is on the list, with a test that builds one typed (none did in part 6).
 - The `h/` module's types are model values printed by the type printer; no type text is concatenated by hand there.
 - The composite's spans are constructs, and its tree test checks that no marked text is left.
@@ -130,8 +126,7 @@ type printer reports the same names).
 - Existing, expected strings unchanged: `TestRenderFormatTransform_CastsBrandedWrites`,
   `TestRenderFormatTransform_ReadonlyStaysLoose`, the class handler module tests, `TestRenderTypedDepLookups_NestedContainers`
   (its `jeCL` / `jdCL` composite rows), the JSON composite tests, the pure fn fetch tests.
-- New: the composite's throwing root and void root lookups (`=> never`, `=> undefined`) and the loose encoder lookup
-  come from the typed value (one row each); the `h/` module renders the same text for each registration shape
+- New: the `h/` module renders the same text for each registration shape
   (serialize and deserialize, deserialize only, neither, optional serialize, a rebuild problem).
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
 - The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
@@ -160,8 +155,8 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 ## Done when
 
-- Format transform, `csr`, `jsonSchema` and the composites are on the "types on nodes" list; the check was seen
-  failing once.
+- Format transform and `csr` are on the "types on nodes" list, and the composite tree test finds no marked text; each
+  check was seen failing once.
 - The `h/` module spells no type by hand; the composite cuts no type text.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
   cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.

@@ -27,12 +27,12 @@ Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part.
 
 ## Problem
 
-After 8a every type is a node field and no parser patches the output, but production still renders the tree once in
-the marked mode (TypeScript-only text inside the `\x02` mark byte) and splits that string in `factory.slots`: `JsText` for
-the `code` slot (and the factory in emitMode `functions` / `both`), `TsText` for `createRTFn` in emitMode `ts`. The
-mark byte, `tsAnn` / `tsAnnIf`, `tsSpan` / `tsSpanIf`, `JsText` / `TsText`, the marked mode, the transitional raw type kind and any string
-wrapper left exist only to carry that one-string trick. The umbrella's end state: one tree, rendered once per mode,
-nothing scans emitted text.
+After 8a every type is a node field and no parser patches the output, but production still renders the tree once in the
+marked mode (TypeScript-only text inside the `\x02` mark byte) and splits that string in `factory.slots`: `JsText` for
+the `code` slot (and the factory in emitMode `functions` / `both`), `TsText` for `createRTFn` in emitMode `ts`. The mark
+byte, `tsAnn` / `tsAnnIf`, `tsSpan` / `tsSpanIf`, `JsText` / `TsText`, the marked mode and any string wrapper left exist
+only to carry that one-string trick. The umbrella's end state: one tree, rendered once per mode, nothing scans emitted
+text.
 
 ## Context
 
@@ -43,7 +43,8 @@ nothing scans emitted text.
 - 5c1: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
   `factory.slots` takes the printed body and declaration.
 - 8a: no parser in `factory.slots`; every typed header explicit.
-- Parts 7a to 7f: every family and the composites on the "types on nodes" list (no mark in their js or ts renders).
+- Parts 7a to 7f: every walker family on the "types on nodes" list, every composite tree free of marked text. The raw
+  type kind (`CodeType`) went with `setLocalVarType` in 7d2.
 - Readers of marked text after 5a2 (non-test): `factory.slots` (three). Stage 1 confirms only `factory.slots` is left.
 - Comments that explain the marks (the walker's `Typed` field, `ClosureTypes`, `quoteJS`'s C0 escape reason) need
   restating.
@@ -74,8 +75,8 @@ node; rendering unkept walks the tree twice. Part 6 left the choice to this part
   switch commit), then delete the marked mode and its check. Afterward the node and type coverage tests, the "types
   on nodes" check (now: no mark byte in any render, by construction a constant check, deleted) and the comparison tool
   remain the oracles.
-- **Leftover wrappers and the raw type kind.** Each 7x deleted the wrappers with no caller left (C16). Solution: stage
-  1 lists what is left; this part deletes it all, the raw type kind included (its coverage row with it).
+- **Leftover wrappers.** Each 7x deleted the wrappers with no caller left (C16). Solution: stage
+  1 lists what is left; this part deletes it all.
 - **Nothing may come back.** Two contract tests stand since the last phase B part: `TestNoRegexpReadsCode` (who may import
   `regexp`) and `TestPrintSites` (where a tree becomes text). Solution: this part lowers the counts of `TestPrintSites` to
   the print point's two renders, so a new print fails a test. No test lists a deleted
@@ -91,9 +92,9 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
 - The print point renders each factory tree in js mode (the `code` slot; the factory in emitMode `functions` / `both`)
   and, when the emit mode writes types, in ts mode (`createRTFn`), then drops the tree. `factory.slots` takes the two texts.
 - The render visitor has two modes, js and ts; keeping is per the measured choice.
-- Gone, with no alias: the mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode, the raw type kind, every
-  string wrapper of a typed helper, the tree check's equivalence check and the "types on nodes" list (every family is
-  typed; nothing left to list), the comments that describe the marks.
+- Gone, with no alias: the mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode,
+  every string wrapper of a typed helper, the tree check's equivalence check and the "types on nodes" list (every family
+  is typed; nothing left to list), the comments that describe the marks.
 - `TestPrintSites` allows the print point's two renders and nothing else new.
 
 ### Stages
@@ -140,7 +141,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 ## Done when
 
 - Production renders each factory tree as JS and as TypeScript; no marked string exists.
-- The mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode, the raw type kind and every typed-helper
+- The mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode and every typed-helper
   string wrapper are gone; no test, comment or doc names them.
 - The benchmark table and the keeping choice are in the PR.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to

@@ -10,19 +10,20 @@ created: 2026-12-20
 
 ## Size
 
-`complex`: one PR in `cachegen/typefunctions` plus `cachegen/tsannotate`. It types the four factory builders and the
-function headers part 6 left to part 8 (the factory's `utl` parameter and result, the inner function's and ctx fns'
-untyped or unused parameters), adds the facts that decide `_` prefixes (does a function read its parameter), and
-deletes the parser pass on mion's own output. The umbrella's part 8 is split in two by size (its planning was told to
-decide): this part makes every typed factory explicit; 8b switches production to two renders and deletes the marks
-and the text tools.
+`complex`: one PR in `cachegen/typefunctions` plus `cachegen/tsannotate`. It types what the redirect and the delegate
+still write by hand and the function headers' `any` and `_` that part 6 left to part 8 (the factory's unread `utl`, the
+inner function's and ctx fns' untyped or unread parameters), adds the facts that decide `_` prefixes (does a function
+read its parameter), and deletes the parser pass on mion's own output. The umbrella's part 8 is split in two by size
+(its planning was told to decide): this part makes every typed factory explicit; 8b switches production to two renders
+and deletes the marks and the text tools.
 
 ## Status
 
 Part 8a of the `feature-generated-code-ast` umbrella, phase C.
 
-- Waits for part 6 and every part 7 (7a, 7h, 7d1, 7d2, 7f): every family and the composites must be on the "types on
-  nodes" list, so the only `any`s and `_`s `tsannotate` still adds are at function and factory level.
+- Waits for part 6 and every part 7 (7a, 7h, 7d1, 7d2, 7f): every walker family must be on the "types on nodes" list and
+  every composite tree free of marked text, so the only `any`s and `_`s `tsannotate` still adds are at function and
+  factory level.
 - Order: … 7f → 8a → 8b.
 - Must not run beside any part 7 or 8b (same walker, factory and signature files). Independent of part 10.
 
@@ -31,9 +32,8 @@ Part 8a of the `feature-generated-code-ast` umbrella, phase C.
 After the part 7 PRs every family body writes its own types. Two kinds of TypeScript text are still hand-written or
 patched in:
 
-- **Factory level**: the factory's `utl: RTUtils`, its result type and the loose return cast (`closureTypes`), the override redirect's arrow (`(v: any, pth?: any, er?: any): any => f(v, pth, er)` and
-  `as unknown as <fn type>`, `as PureFnId`: 8 `tsAnnIf` spans), the typed delegate (7 spans through a typed `Walker`:
-  lookup type arguments, `!`, `let w: W_x`, `v as W_x`, `(v: unknown): T_x`, `: RTUtils`, its result type).
+- **Factory level**: the override redirect's arrow (`(v: any, pth?: any, er?: any): any => f(v, pth, er)`, 6 `tsAnnIf`
+  spans), the typed delegate's inner function (`(v: unknown): T_x`, `let w: W_x`, `v as W_x`, 4 spans).
 - **Function headers patched by the parser**: `tsannotate.EmittedFunction` re-parses every typed factory and inserts
   `_` on unused parameters (most often the factory's `utl` and the inner function's `v`), `?: any` / `: any` on
   untyped parameters (ctx fn and inner parameters part 6 left untyped), and renames a predicate's parameter with it
@@ -55,10 +55,10 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
   emitMode `ts`.
 - Part 6: the function construct (parameters with type or none, optional flag, result), typed signatures, and as
   function constructs the inner function, the hoisted functions and the factory header (`ClosureTypes` holds types, the
-  return cast is a cast construct). `Param.Unread` writes the `_`; an unread factory `utl` only needs that flag. Part 6 left their explicit `?: any` / `_` and the
-  factory's `_utl` to this part.
-- Parts 7a to 7f: every body-level `any` written by its family; every family and the composites listed. 7h typed the
-  composite's inner function header; its factory (`utl`) is this part's.
+  return cast is a cast construct). `Param.Unread` writes the `_`; an unread factory `utl` only needs that flag. Part 6
+  left their explicit `?: any` / `_` and the factory's `_utl` to this part.
+- Parts 7a to 7f: every body-level `any` written by its family; every walker family listed, every composite tree free
+  of marked text. Part 6 typed the composite's inner function header; its factory's `_utl` is this part's.
 - 5b1a, 5b1b and 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1:
   uses of hoisted names are reference nodes.
 
@@ -103,7 +103,7 @@ always-throw entry has no factory types.
 
 - The factory builder marks its `utl` parameter unread (`_utl`) when the tree holds no read; its types, its result and
   the loose return cast are typed nodes since part 6.
-- The override redirect and the typed delegate build their arrows, locals, casts and lookups from constructs.
+- The override redirect and the typed delegate build their arrows, locals and casts from constructs.
 - The inner function and ctx fn constructs write `any` on untyped parameters and `_` on unread ones, renaming a
   predicate's parameter with it.
 - A "reads the factory parameter" record on nodes, from one `utl` helper.
@@ -117,7 +117,7 @@ always-throw entry has no factory types.
 2. **The `utl` read record.** One helper; every builder moves to it; a test that every factory's record agrees with
    the parser's `_utl` decision over the package fixtures.
 3. **Function headers.** Untyped parameters write `any`; unread ones `_`; predicate rename.
-4. **Factory types, redirect, delegate.** Constructs.
+4. **Redirect, delegate.** Constructs.
 5. **Parser gone.** Tree check asserts the parser changes nothing on every factory; then `factory.slots` drops the call and
    the emitted mode is deleted.
 6. **Proof.** The comparison tool full run after the final rebase.
@@ -147,7 +147,7 @@ None new: byte-identical output, the comparison tool is the oracle.
 ## Out of scope
 
 - Rendering production output twice from the tree, deleting `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsAnnIf`, the
-  marked mode, the raw type kind and any wrapper still left, the contract test: part 8b.
+  marked mode and any wrapper still left, the contract test: part 8b.
 - `tsannotate.Function` and `TypedFunction` (developer code): they stay (umbrella).
 
 ## Limits

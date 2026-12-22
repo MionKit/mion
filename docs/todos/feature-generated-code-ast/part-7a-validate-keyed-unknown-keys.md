@@ -82,7 +82,7 @@ Own spans:
 | Where | Spans | Shapes |
 | --- | --- | --- |
 | validate union (multi-member typed-input union) | 1 | `(v as any)` child accessor cast |
-| unknown keys object / tuple / native iterable | 3 + 1 stored local type | `!` (2), `new Map<A, B>` type args; entry local type |
+| unknown keys native iterable | 1 + 1 stored local type | `new Map<A, B>` type args; entry local type |
 | unique key helper (`UniqueItemsHelperArg`, key callbacks, key map) | 6 | `(src: T_x) => …`, `new Set<unknown>`, `new Map<unknown, unknown>`, `[T_k, T_v]` callback param (2), `: T_x` callback param |
 
 Shared helpers this part reaches first (it converts them; the string form stays a wrapper for the families still
@@ -96,7 +96,7 @@ unmoved, deleted by the part that removes the last caller, else 8b):
 | `typedTargetAnn` (`: T_x` on a callback param) | 1 | typed-wire walks |
 | `setTypeLocal` (stored local type, raw today) | setter | none: validate only |
 | `untypedKindsGuard` (`(v as unknown)` in the flat union restore guard) | 2 | restore clone |
-| `indexKey` / `indexRead` (`` as `${number}` ``, `!`) | 2 | prepare clone, typed-wire walks |
+| `indexKey` (`` as `${number}` ``, a `codenode.WordType`) | 1 | prepare clone, typed-wire walks |
 | `classRebuild` (`: any` on the rebuilt instance) | 1 | restore clone, compact restore, parse |
 | `cloneTypeAnn` (accumulator `: W_x` / `: T_x`) | 2 | prepare clone, compact encode |
 | `buildSafeObjectCloneCode` (`as any` entries, `: any` accumulator under keyed-write-order) | 2 | prepare clone |
@@ -149,7 +149,7 @@ test: a walker per family and per root over the nested-containers fixture, a spl
   an unused one. Solution: the unknown keys closure becomes part 6's function construct with its parameter marked
   optional and typed `any` when it has no type, decided when the node is built. Because the parser only inserts where
   nothing is written, output stays the same before part 8 removes it. The `_` prefix only where the emitter knows the
-  name is unread (none measured in these families; re-check).
+  name is unread: validate's `item0` and `entry0` loop variables (recipe step 4).
 - **Accumulator `: any` under loose bodies.** The `const _r` accumulator of a loose unknown keys body has no type
   today (the loose gate empties `cloneTypeAnn`), and the parser adds `: any`. Solution: the converted `cloneTypeAnn`
   returns the annotation construct holding `any` on a loose body instead of nothing, for this family's call; the
@@ -170,11 +170,13 @@ page describes the generated code form, no scriptc workaround changes (each stil
 - The eleven registry rows above and the unique key helper write no TypeScript text: every span is a construct with
   a type-model value; the types come from the same places as today (`TypeRef` spellings, the wire model).
 - Typed forms of `formatValExpr`, `castTS`, `asTypeOfCode`, `typedTargetAnn`, `untypedKindsGuard`,
-  `indexKey`, `indexRead`, `classRebuild`, `cloneTypeAnn`, `buildSafeObjectCloneCode`; each string form a one-line
+  `indexKey`, `classRebuild`, `cloneTypeAnn`, `buildSafeObjectCloneCode`; each string form a one-line
   wrapper for later families (or gone if this part removed its last caller: `setTypeLocal`'s raw use, and any helper
   whose remaining callers are all in this part).
 - The two stored local types (validate's `setTypeLocal`, unknown keys' native iterable entry) pass typed values.
-- The unknown keys closure parameters and loose accumulators write their own `any`.
+- Every untyped name in these bodies writes its own `any`, as recipe step 4 lists: unknown keys' closure parameters and
+  loose accumulators, validate's in-place arrows and unset locals, keyed prepare's empty list (`: any[]`). Validate's
+  unread loop variables write `_`.
 - The "types on nodes" list holds the eleven rows and the unique key helper; the tree check proves no mark and no
   implicit `any` in their renders.
 
@@ -186,10 +188,11 @@ page describes the generated code form, no scriptc workaround changes (each stil
    this todo.
 2. **Shared helpers.** Typed forms and wrappers, one commit per helper group (accessor helpers, index key helpers,
    class rebuild, clone accumulator helpers, union guard). The tree check's equivalence proves each.
-3. **Validate and validation errors.** Their own span, typed local types; list the six rows.
+3. **Validate and validation errors.** Their own span, typed local types, their `any`s and `_`; list the six rows.
 4. **Unique key.** Its six spans; the array format call takes the typed node. Listed.
-5. **Keyed JSON.** No own span: list the two rows (proves the reached helpers are typed).
-6. **Unknown keys.** Three spans, the stored entry type, closure parameters and loose accumulators write `any`. List
+5. **Keyed JSON.** No own span; `: any[]` on the prepare's empty list. List the two rows (proves the reached helpers
+   are typed).
+6. **Unknown keys.** One span, the stored entry type, closure parameters and loose accumulators write `any`. List
    the three rows.
 7. **Proof.** Seen failing once: put one span back as `tsAnn` and watch the "types on nodes" check fail; the
    comparison tool full run after the final rebase.
@@ -226,13 +229,13 @@ None new: output is byte-identical and the comparison tool plus the tree check's
 ## Out of scope
 
 - Format transform, the class handler module and `classSerializerReg`, the JSON composite: part 7h.
-- Prepare clone's own spans and its other helpers (`safeMemberCode`, `rawKeyCopy`, the wire type ref, the merged
-  member accumulator): part 7d1.
+- Prepare clone's own spans and its other helpers (`rawKeyCopy`, the wire type ref, the merged member accumulator): part
+  7d1.
 - Restore clone, the typed restore walk and the typed-wire builders (`brandValue`, `bindWireLocal`, tuple builders, …):
   part 7d2.
 - Parse and JSON compact, including their call sites of the helpers converted here: part 7f.
 - The factory, the inner function's and ctx fns' parameters (`_utl`, `_v`, `?: any`), deleting
-  `tsannotate.EmittedFunction`: part 8a. Deleting `tsMark`, the text tools, the marked mode, the raw type kind and the
+  `tsannotate.EmittedFunction`: part 8a. Deleting `tsMark`, the text tools, the marked mode and the
   wrappers left: part 8b.
 
 ## Limits
@@ -243,8 +246,8 @@ None new: output is byte-identical and the comparison tool plus the tree check's
 
 ## Done when
 
-- Every span in the inventory is a construct; validate's and unknown keys' stored local types are typed; the unknown
-  keys closures and loose accumulators write their `any`.
+- Every span in the inventory is a construct; validate's and unknown keys' stored local types are typed; every untyped
+  or unread name writes its `any` or `_`.
 - The eleven rows and the unique key helper are on the "types on nodes" list; the check was seen failing once.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
   cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.

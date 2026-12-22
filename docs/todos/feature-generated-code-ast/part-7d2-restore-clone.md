@@ -79,8 +79,9 @@ Already typed by 7a, call sites switch here where the restore walk calls them: `
 
 Body-level `any`s (the deleted scratch measurement described in part 7a's Context): `: any` on restore object locals
 `const r0` / `const r1` (13 over that fixture), where the restore object annotation is empty (a shape the typed walk
-cannot type, or a loose index signature), and in the flat union merged-props rebuilds (`const r = {}`). Compact
-restore shows the same insertion (30 over the fixture) from its own restore object line: part 7f's.
+cannot type, or a loose index signature), and in the flat union merged-props rebuilds (`const r = {}`); `: any[]` on an
+empty list (`const t0 = []`), seen by part 6 in the comparison corpus. Compact restore shows the same insertion (30 over
+the fixture) from its own restore object line: part 7f's.
 
 ## Blockers
 
@@ -90,7 +91,8 @@ restore shows the same insertion (30 over the fixture) from its own restore obje
   the pair, with the expression a node (5b1b's value) carrying the cast or non-null construct.
 - **The stored local types.** Three writers here (wire local binding, wire local by position, union arm narrowing).
   Solution: they store typed values; after this part no family writes raw stored types (7a and 7d1 moved theirs), so
-  the code node setter wrapper loses its last caller and goes here (C16). Re-check that parse's typed walk does not call
+  the code node setter wrapper (`setLocalVarType`) loses its last caller and goes here (C16), and with it the raw type
+  kind `CodeType` and its coverage row. Re-check that parse's typed walk does not call
   the code node setter directly.
 - **The restore object `any`.** The parser adds `: any` where the restore object annotation is empty. Solution: the
   typed annotation answers `any` (an annotation construct) on a typed walker where it answers nothing today, for this
@@ -112,7 +114,7 @@ wrapper's `classRebuild` is typed by 7a.
 - Restore clone's spans, the typed restore walk's spans and the typed-wire builders' spans are constructs; their
   stored local types are typed values; the code node setter for stored local types is gone.
 - The builders' string forms stay as wrappers only for parse's typed walk and compact restore (7f).
-- Restore object locals that are untyped today write `: any`.
+- Restore object locals that are untyped today write `: any`, empty lists `: any[]`.
 - `restoreFromJsonClone` is on the "types on nodes" list.
 
 ### Stages

@@ -96,8 +96,7 @@ On a value of the walk: `Accessor.As(of, form)` and `Accessor.NonNull(typed)` do
 | `ConstructorType`, `AbstractConstructorType(instance, params...)` | `new () => T`, `abstract new (…) => T` |
 | `PredicateType("v", of)` | `v is T` |
 | `GenericType(name, arguments...)` | `Exclude<A, B>`, `new Map<A, B>` through `TypeArguments` |
-| `IndexSignatureType(key, keyType, value)`, `ObjectType(TSItem...)` | `{[k: K]: V}`, `{a?: A; b: B}` |
-| `TemplateType(tail, items...)` | `` `${number}` `` |
+| `ObjectType(TSItem...)` | `{a?: A; b: B}`, and `{[k: string]: V}` with a member named `[k: string]` |
 | `CodeType(node)` | a type a family still writes as a node; 8b removes it |
 
 - The printer adds no space and no parenthesis of its own: `Parens` is explicit.
@@ -107,7 +106,7 @@ On a value of the walk: `Accessor.As(of, form)` and `Accessor.NonNull(typed)` do
 
 ### Gating (`tsonly.go`)
 
-`w.ts()` is a `tsOnly`: `only(type)`, `cast(child, of, form)`, `nonNull(child)`, `wordArgument(word)`. In untyped output
+`w.ts()` is a `tsOnly`: `only(type)` and `nonNull(child)`. In untyped output
 each hands back what it was given or nil. The shared words are there too: `typeAny`, `typeUnknown`, `typeNull`, ….
 
 ### First users
@@ -126,7 +125,7 @@ On every tree the package tests build:
 
 - the JS print equals `JsText` of the kept one, the TypeScript print equals `TsText` of it, and the names written equal
   `codenode.TypeNames`;
-- untyped output holds no mark;
+- untyped output holds no mark (the composites, the redirect and the delegate have no walker, so their own tests look);
 - for a family on the `typesOnNodes` list: no marked text, and `tsannotate.EmittedFunction` finds nothing to type inside
   the inner function's body.
 
@@ -164,9 +163,9 @@ almost surely a combination of the table above.
    | `"const r", w.tsAnn(": any"), " = …"` | `"const r", codenode.Annotation(w.ts().only(typeAny), false), " = …"` |
    | `w.tsSpan(": ", w.valueRef(id), "[number][]")` | `codenode.Annotation(value.Items().Array(), false)` |
    | `w.tsSpan(": null \| ", w.valueRef(id))` | `codenode.Annotation(codenode.UnionType(typeNull, value), false)` |
-   | `w.tsAnn("("), node, w.tsSpan(") as ", ref)` | `w.ts().cast(node, value, codenode.GroupsChild)` |
-   | `w.tsAnn("("), node, w.tsSpan(" as ", ref, ")")` | `w.ts().cast(node, value, codenode.InParens)` |
-   | `w.tsSpan(" as unknown as ", ref)` after a node | `w.ts().cast(node, value, codenode.ThroughUnknown)` |
+   | `w.tsAnn("("), node, w.tsSpan(") as ", ref)` | `codenode.Cast(node, value, codenode.GroupsChild)` |
+   | `w.tsAnn("("), node, w.tsSpan(" as ", ref, ")")` | `codenode.Cast(node, value, codenode.InParens)` |
+   | `w.tsSpan(" as unknown as ", ref)` after a node | `codenode.Cast(node, value, codenode.ThroughUnknown)` |
    | `v.View(w.tsAnn("("), w.tsAnn(" as any)"))` | `v.As(w.ts().only(typeAny), codenode.InParens)` |
    | `v.Cast("", w.tsSpan(" as ", w.named(name)))` | `v.As(w.ts().name(name), 0)` |
    | `node, w.tsAnn("!")` | `w.ts().nonNull(node)`; a value: `ctx.nonNull(v)` |
@@ -231,13 +230,13 @@ Calls of `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, and local types still set as 
 
 | Part | Files |
 | --- | --- |
-| 7a | `validate.go` 1, `unique_key.go` (its `ann` alias, `tsSpan` 1), `remove_unknown_keys.go` 1 and 1 local type, `kinds.go` 3, `wire_model.go` 2, `class_serializer.go` 1, `emitter.go` 1 (`formatValExpr`), `castTS`, `valueSpan` and `setTypeLocal` in `typed_wire.go` |
+| 7a | `validate.go` 1, `unique_key.go` (its `ann` alias, `tsSpan` 1), `remove_unknown_keys.go` 1 and 1 local type, `kinds.go` 1, `json_prepare_clone.go` 4 (`cloneTypeAnn`, `buildSafeObjectCloneCode`), `wire_model.go` 2, `class_serializer.go` 1, `emitter.go` 1 (`formatValExpr`), `castTS`, `valueSpan` and `setTypeLocal` in `typed_wire.go` |
 | 7h | `formattransform.go` 4, `json_composite.go` 4, the text types of `class_handler.go` |
-| 7d1 | `json_prepare_clone.go` 18 |
-| 7d2 | `json_restore_clone.go` 3, the rest of `typed_wire.go` with 2 local types, `typed_wire_union.go` 3 and 1 local type |
+| 7d1 | `json_prepare_clone.go` 14, `kinds.go` 2 (`rawKeyCopy`) |
+| 7d2 | `json_restore_clone.go` 3, the rest of `typed_wire.go` with 2 local types, `typed_wire_union.go` 3 and 1 local type, then `setLocalVarType` and `CodeType` |
 | 7f | `parse.go` 2, `parse_union.go` 1, `parse_union_group.go` 1 |
-| 8a | `override.go` 5, `typed_delegate.go` 5 |
-| 8b | the four writers, `JsText`, `TsText`, `Marked`, `Mark`, `CodeType`, `setLocalVarType` |
+| 8a | `override.go` 6, `typed_delegate.go` 4 |
+| 8b | the four writers, `JsText`, `TsText`, `Marked`, `Mark` |
 
 ## Limits
 
@@ -264,6 +263,7 @@ Calls of `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, and local types still set as 
   cast form on a node and on a value (`TestCast_WritesItsForm`).
 - **Signatures**: `TestTypeOf_KnowsEveryRow`; the pinned texts of `signatureTexts` did not change.
 - **Checks**: `TestSharedSites_WriteNoMarkedText`, and one test per tree check assertion that shows it failing.
+- **scriptc hint** (`TestRootHint_NamesTheTypedEntry`): one check per branch, over every function variant.
 - **Lifetime**: `TestSharedTypes_HoldNoNode`, `TestLocalTypes_FreedAfterCompile_WalkerKeptAlive`; the family rows watch
   the nodes a type holds as they watch any child.
 - Outside the repo: 2,199 lines of old and new signature text compared (every tag, typed input or not, plain and never
@@ -283,7 +283,7 @@ builds.
 
 - Every family body, its shared helpers and its body-level `any`s: 7a to 7f, by the recipe.
 - The override redirect, the typed delegate, `_utl` and `_v`, and the parser: 8a. Two production prints and the end of
-  the marks: 8b.
+  the marks: 8b. The redirect's outer cast and the delegate's factory types did move, since `fnType` returns a type now.
 
 ## Result
 
@@ -297,4 +297,5 @@ bytes, a value 96, a type is 64.
 - The signature table, lookups and refs hold types; no row holds type text.
 - The shared sites are typed nodes; the tree check proves the JS and the TypeScript print of every tree.
 - The comparison tool says `SAME`, cold and warm; all Go and JS tests pass.
+- The scriptc suites pass in CI with no pin raised; the benchmark table is in the PR.
 - The five family parts can follow the recipe with no new kind, mode or check.
