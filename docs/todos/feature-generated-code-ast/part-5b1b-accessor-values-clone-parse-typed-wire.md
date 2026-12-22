@@ -38,6 +38,23 @@ first.
 Waits for: 5b1a (and everything it waits for). Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e.
 Must not run beside 5b1a, 5c1, 5b2, 5a2, 5c2 (same walker, emitter and node files).
 
+## Todo check
+
+Checked against main at e9c74a8 (only a comments commit and a docs commit since 5b1a). Same scope, size, order and
+decisions. What differs from the text below:
+
+- `#before:` has two writers, not one: the tagged union decode and the merged prop decode (`union_flat.go`, the second
+  came with the C28 fix). Both take the read-before-unwrap value.
+- `throwInvalidAt` has 105 calls: parse 41, parse unions 11, parse union group 2, typed wire 41, typed wire unions 8,
+  typed compact 1, flat unions 1.
+- `propertyAccessor` also spells the objects the code builds (`r0.a = …`, `_r.a = …`), not only reads. They become
+  values too, so nothing takes its place.
+- The parse path pass writes its result as one text leaf (`'$.arr['+i0+']'`) that spells locals on purpose: the
+  spelling check skips that leaf only, and still checks the tree from before the pass. 5b2 removes the skip.
+- The parse families cannot join `lostFrameFamilies`: they drop compiled code in two places
+  ([the todo](../parse-compile-only-written-arms.md)), and dropping it earlier renumbers locals, so the output changes.
+- Memory is measured here too (the coordinator's request), with 5b1a's method.
+
 ## Problem
 
 After 5b1a, the walker, the context, the validate, JSON keyed, compact, format transform and flat union families and
