@@ -25,14 +25,14 @@ Part 7d1 of the `feature-generated-code-ast` umbrella, phase C: the prepare half
 - Waits for part 6 and 7a (7a converts the clone accumulator helpers `cloneTypeAnn` and `buildSafeObjectCloneCode`,
   `castTS`, `indexKey`, and the wire tuple model's item cast, all in or beside this family's file).
 - Order: 7a → 7h → 7d1 → 7d2 → 7f, then 8a → 8b. 7h may run beside it (no shared source file).
-- Must not run beside part 6, 7a, 7d2 (the typed-wire helpers file holds the walk's wire type ref and `rawKeyCopy`'s
-  other caller), 7f (compact encode calls this file's helpers), 8a, 8b.
+- Must not run beside part 6, 7a, 7d2 (the typed-wire helpers file holds `wireType` and `rawKeyCopy`'s other
+  caller), 7f (compact encode calls this file's helpers), 8a, 8b.
 
 ## Problem
 
 Same as every 7x (part 6's todo, Problem). Prepare clone (`prepareForJsonClone`, tag `pjs`) builds a new value of
 the wire shape, and its typed output annotates almost every local and cast: the accumulator `_r: W_x`, array element
-locals, tuple slices `(v.slice(1) as T_x[number][])`, index signature records `{[k: string]: W_x}`, union arm casts
+locals, tuple slices `(v.slice(1) as T_x[])`, index signature records `{[k: string]: W_x}`, union arm casts
 `(v as T_a)`, discriminant reads `(v as object | null)` and `!`, the merged member accumulator
 `Extract<W_u, [-1, unknown]>[1]`.
 
@@ -87,10 +87,11 @@ closure parameter nothing reads: `for (const e0 of v)`, `function(e0: T_x)`.
   reader of marked text, which it is.
 - **Shared helpers with later callers** (compact encode, typed restore walk): each returns a node or a value, so no
   wrapper is needed (C2 / C16).
-- **The loose accumulator.** Under the loose gate the accumulator has no annotation today and the parser adds
+- **The loose accumulator.** Under the loose gate the accumulator had no annotation and the parser added
   `: any`. Solution: `indexedCopyStart`, shared with unknown keys' `buildIndexObject`, writes `any` itself where
   `looseIndexSig` empties the annotation; an object copy with no type (a nil `rt`) takes it from `copyType`, now called
-  by the copy itself. The open copy of a merged union and an index signature with an unnamed value write theirs too. The
+  by the copy itself. The open copy of a merged union and an index signature with an unnamed value write theirs too, an unnamed Set or Map
+  `: any[]`. The
   tree check proves no path leaves `_r` bare.
 - **Typed choices stay where they are**: the keyed-write-order dynamic accumulator (7a's typed `buildSafeObjectCloneCode`),
   the cast-typeof-operand capability (`CastsTypeofOperand`), the fixed-tuples null slots. They pick typed values.
@@ -102,11 +103,13 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 
 ### End state
 
-- Every prepare clone span is a construct holding a model value; no type is concatenated as text.
+- Every prepare clone span is a construct holding a model value; no type is concatenated as text, apart from an index
+  signature's key, which is part of its member's name.
 - `rawKeyCopy` builds its casts as constructs; `wireType` and `asWireCode` take the place of the wire type ref.
 - `castSlice`, `wireRef` and `encodedCast` are gone.
 - A copy with no type of its own writes its `any`, in `buildSafeObjectCloneCode` itself, so compact's copies do too. Unread
-  names write their `_`: a Set or Map loop variable, and a `.map` item (`itemFunction`, shared with unknown keys).
+  names write their `_`: a Set or Map loop variable, and a `.map` item (`itemFunction`, shared with unknown keys
+  and compact).
 - `prepareForJsonClone` is on the "types on nodes" list.
 
 ### Stages
@@ -123,10 +126,10 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 
 - Existing, expected strings unchanged: `json_prepare_clone_literal_test.go`, `json_prepare_clone_ctxfn_test.go`,
   `TestFixedTuplesNullPlaceholder_TypedRestAndEncoder`, `TestPlaceholderRefs_OnlyNullFreeRootTupleSlots`,
-  `fixed_flip_test.go`, `typed_wire_test.go`'s `pjs` rows (`const _r: W_mix = {…}`, the merged accumulator
+  two `pjs` rows of `typed_wire_test.go` (`const _r: W_mix = {…}`, the merged accumulator
   `const _o: Extract<W_us, [-1, unknown]>[1]=…`), `TestRenderTypedDepLookups_NestedContainers`, union flat tests.
-- New: each converted shared helper writes its type in typed output only (`typed_helpers_test.go`), each `any` and `_` has
-  a row (`typed_bodies_test.go`).
+- New: each converted shared helper writes its type in typed output only (`typed_helpers_test.go`), each form of `any`
+  and `_` has a row, in `typed_bodies_test.go` or in the tests below.
 - Three tests read the text before the parser adds its `any`, so they expect the written one now:
   `TestProfile_FixedWorkaroundLeavesTheEmit`, `TestTypedWire_LooseIndexSigBuildsUntypedTarget` and the object copy test in
   `typed_helpers_test.go`.

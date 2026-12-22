@@ -547,8 +547,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   the node could add them where its parent needs them.
 - 7a: the formats packages ask their context for `any` in typed output (`EmitContext.AnyType`), since they cannot
   see the output mode; why: with real types in place of each `any` the method goes.
-- 7d1: a function hoisted from a short tuple's rest item takes `e0: any`, one hoisted from an array item takes
-  `e0: T_x` (only the array arm calls `setTypeLocal`); why: store the rest item's type too, and the copy stays typed.
+- 7d1: a function hoisted from a tuple's rest item or from a Set or Map entry takes `e0?: any`, one hoisted from an array
+  item takes `e0: T_x` (only the array arm calls `setTypeLocal`); why: store those types too, and the copy stays typed.
 - 7d1: the raw copy of an unmatched key casts both sides on every pass,
   `(_r as unknown as Record<string, unknown>)[k0] = …`, even when `_r` is `any` (`rawKeyCopy`); why: one typed view
   before the loop, or no cast on an `any`.
@@ -563,7 +563,7 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   with no parameter.
 - 7d1: `asWireCode` casts with no parentheses, `x as W_x`, as `asTypeOfCode` does; why: the node could add them where its
   parent needs them.
-- 7d1: the merged union arm reads `(v as any)` for every member, though its body is loose already
+- 7d1: the merged union arm reads `(v as any)` for every member, though a root union's body is loose already
   (`unionPrepareForJsonCloneCode`); why: read it once into an `any` local.
 - 7d1: an index signature on its own spells its record, `const _r: {[k: string]: W_x} = {}`; why: name the wire type of
   the record once, as an object's is.

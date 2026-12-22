@@ -391,6 +391,11 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	if got := JsText(nullRest.Node.Src()); got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
 		t.Errorf("skipNull=true JS must keep the plain placeholder body, got:\n%s", got)
 	}
+	unnamed := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Child: &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
+	unnamedRest, _ := restSlicePrepareForJsonClone(unnamed, ctx, codenode.Argument("v"), true)
+	if got := TsText(unnamedRest.Node.Src()); !strings.HasPrefix(got, "v.slice(1).map(function(") || !strings.HasSuffix(got, "?: any){return e1 === null ? null : e1.toISOString()})") {
+		t.Errorf("an unnamed rest element must be any, with no cast, got:\n%s", got)
+	}
 	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, codenode.Argument("v"), false)
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=false) returned ok=false")

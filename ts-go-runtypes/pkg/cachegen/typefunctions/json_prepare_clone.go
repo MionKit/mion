@@ -307,11 +307,9 @@ func emptyCopy(ctx *EmitContext) *codenode.Node {
 // indexedCopyStart is an index signature copy with its required props.
 // A loose one is `any`: its type has no signature to write keys into (see looseIndexSig).
 func indexedCopyStart(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) *codenode.Node {
-	of, literal := copyType(rt, ctx), requiredPropLiteral(props)
-	if looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-		of = ctx.AnyType()
-	} else {
-		literal = cloneObjectInitCast(literal, rt, ctx)
+	of, literal := ctx.AnyType(), requiredPropLiteral(props)
+	if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+		of, literal = copyType(rt, ctx), cloneObjectInitCast(literal, rt, ctx)
 	}
 	return codenode.Code(codenode.Annotation(of, false), " = ", literal)
 }
@@ -688,8 +686,8 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			return RTCode{Type: CodeNS}
 		}
 		if root && !isIdentityOf(ctx, code, accessor) && slot.BatchNull {
-			code = expr("(", accessor, " === null ? null : ", code.Node, ")")
-			code.Node = codenode.Cast(code.Node, nullOrWire(member.Child, ctx), 0)
+			slot := codenode.Code("(", accessor, " === null ? null : ", code.Node, ")")
+			code = expr(codenode.Cast(slot, nullOrWire(member.Child, ctx), 0))
 		}
 		if slot.Role == slotOptional {
 			code = expr("(", accessor, " === undefined ? "+slot.Absent+" : ", code.Node, ")")
@@ -768,8 +766,8 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 		return expr(slice), true
 	}
 	if skipNull {
-		elem = expr(item, " === null ? null : ", elem.Node)
-		elem.Node = codenode.Cast(elem.Node, nullOrWire(member.Child, ctx), codenode.GroupsChild)
+		orNull := codenode.Code(item, " === null ? null : ", elem.Node)
+		elem = expr(codenode.Cast(orNull, nullOrWire(member.Child, ctx), codenode.GroupsChild))
 	}
 	return expr(slice, ".map(", itemFunction(item, itemType, elem.Node, ctx), ")"), true
 }
@@ -1167,7 +1165,10 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entry := ctx.element("e", nil)
 	result := ctx.element("a", v)
-	arrAnn := cloneTypeAnn(rt, ctx)
+	listType := cloneType(rt, ctx)
+	if listType == nil {
+		listType = ctx.walker.ts().only(typeAnyList)
+	}
 	allCompat := true
 	for _, t := range innerTypes {
 		if t == nil {
@@ -1179,7 +1180,7 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 		}
 	}
 	copyOf := func(item *codenode.Node) RTCode {
-		return RTCode{Node: codenode.Code("const ", result, arrAnn, " = [];for (const ", ctx.declared(entry, item), " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
+		return RTCode{Node: codenode.Code("const ", result, codenode.Annotation(listType, false), " = [];for (const ", ctx.declared(entry, item), " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
 	}
 	if allCompat {
 		return copyOf(entry.Node())

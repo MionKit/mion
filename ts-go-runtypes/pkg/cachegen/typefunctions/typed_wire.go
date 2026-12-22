@@ -135,9 +135,6 @@ func (ctx *EmitContext) wireName(typeID string) codenode.TypeName {
 
 // wireType is rt's wire type, nil in untyped output.
 func (ctx *EmitContext) wireType(rt *reflection.RunType) *codenode.TSType {
-	if rt == nil {
-		return nil
-	}
 	return ctx.walker.ts().name(ctx.wireName(rt.ID))
 }
 

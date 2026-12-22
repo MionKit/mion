@@ -164,9 +164,12 @@ func TestPrepareClone_WritesItsAnyAndUnderscore(t *testing.T) {
 		{"rest item", tuple(date), "prepareForJsonClone", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1){return ", "...v.slice(0).map(function(e0){return "},
 		{"unread rest item", tuple(undefined), "prepareForJsonClone", "map(function(_e0: T_u1){return null})", "map(function(e0){return null})"},
 		{"unread Set item", collectionOf("e1", reflection.SubKindSet, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push(null)", "for (const e0 of v) a0.push(null)"},
+		{"unread Map entry", collectionOf("m1", reflection.SubKindMap, undefined, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push([null,null])", "for (const e0 of v) a0.push([null,null])"},
+		{"unnamed Set", collectionOf("", reflection.SubKindSet, date), "prepareForJsonClone", "const a0: any[] = [];", "const a0 = [];"},
 		{"read Set item", collectionOf("e2", reflection.SubKindSet, date), "prepareForJsonClone", "for (const e0 of v) a0.push(e0", "for (const e0 of v) a0.push(e0"},
 		{"index signature with an unnamed value", index(unnamedDate), "prepareForJsonClone", "const _r: any = {};", "const _r = {};"},
 		{"index signature on its own", index(date), "prepareForJsonClone", "const _r: {[k: string]: W_d1} = {};", "const _r = {};"},
+		{"index signature with number keys", &reflection.RunType{Kind: reflection.KindIndexSignature, Index: &reflection.RunType{Kind: reflection.KindNumber}, Child: date}, "prepareForJsonClone", "const _r: {[k: number]: W_d1} = {};", "const _r = {};"},
 		{"object with an index signature", object("o3", "a", index(date)), "prepareForJsonClone", "const _r: W_o3 = {a:", "const _r = {a:"},
 		{"open copy of a merged union", openUnion, "prepareForJsonClone", "const _r: any = {};for (const k1 in v) {", "const _r = {};for (const k1 in v) {"},
 	})

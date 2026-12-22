@@ -73,8 +73,8 @@ Body-level `any`s (the deleted scratch measurement described in part 7a's Contex
   where the restore object annotation is empty, and on the compact strategy's `const src0` (8 per compact row);
 - compact restore: `: any` on its restore object local (30 over the fixture), `: any[]` on an empty list
   (`const t0 = []`, seen by part 6 in the comparison corpus);
-- compact encode: the loose `const _r` accumulator from the clone accumulator path writes its own `any` since 7d1; left
-  are `_` on a loop variable or a closure parameter nothing reads (`for (const e0 of v)`, `function(e0: T_x)`, corpus).
+- compact encode: the loose `const _r` accumulator and an unread `.map` item get their `any` and `_` from the clone
+  helpers since 7d1; left is `_` on the variable of its own Set or Map loop (`for (const e0 of v)`, corpus).
 
 ## Blockers
 
