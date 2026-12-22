@@ -249,7 +249,7 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, containsCheck *
 		return RTCode{Node: boundsOver(loop.count), Type: CodeE}
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return expr("((() => {let "+nVar+" = 0;", loop.head, "{if (", childRT.Node,
+	return expr("((() => {let "+nVar+" = 0;", loop.head(childRT.Node), "{if (", childRT.Node,
 		") "+nVar+"++;}return ", boundsOver(textNode(nVar)), ";})())")
 }
 
@@ -291,9 +291,11 @@ func structuralWrapperName(rt *reflection.RunType) string {
 // containsIteration is how a contains check walks its base.
 // A Map's default iterator yields `[key, value]`, so its contains child is a TUPLE on the same loop variable.
 type containsIteration struct {
-	head, count *codenode.Node
-	item        *codenode.Accessor
-	expected    string
+	// head takes the loop's body: an item nothing reads is declared with a `_`.
+	head     func(body *codenode.Node) *codenode.Node
+	count    *codenode.Node
+	item     *codenode.Accessor
+	expected string
 }
 
 func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
@@ -307,7 +309,9 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
 		item := ctx.element("ci", nil)
 		setIterableItemType(rt.SubKind == reflection.SubKindMap, iterableTypeArgs(iterableInnerTypes(rt, ctx), ctx), item, ctx)
 		return containsIteration{
-			head:     codenode.Code("for (const ", item, " of ", v, ") "),
+			head: func(body *codenode.Node) *codenode.Node {
+				return codenode.Code("for (const ", ctx.declared(item, body), " of ", v, ") ")
+			},
 			item:     item,
 			count:    codenode.Wrap("", v.Node(), ".size"),
 			expected: expected,
@@ -315,7 +319,9 @@ func containsLoop(ctx *EmitContext, rt *reflection.RunType) containsIteration {
 	}
 	index := ctx.counter("ci")
 	return containsIteration{
-		head:     codenode.Code("for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) "),
+		head: func(*codenode.Node) *codenode.Node {
+			return codenode.Code("for (let ", index, " = 0; ", index, " < ", v, ".length; ", index, "++) ")
+		},
 		item:     v.Index(index),
 		count:    lengthOf(v),
 		expected: "array",
@@ -360,7 +366,7 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
-	sweep := ctx.HoistConst("pnFn", codenode.Code("function(o){for (const ", key, " in o) {if (!(", childRT.Node,
+	sweep := ctx.HoistConst("pnFn", codenode.Code("function(o){for (const ", ctx.declared(key, childRT.Node), " in o) {if (!(", childRT.Node,
 		")) return false;}return true}"))
 	return expr(sweep, "(", ctx.Accessor(), ")")
 }
@@ -623,7 +629,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 	// Multi-member typedInput unions cannot narrow `v` to each arm's properties or child dep.
 	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
 	if castUnionAccessor {
-		ctx.SetChildAccessor(v.As(ctx.walker.ts().only(typeAny), 0).View("(", ")"))
+		ctx.SetChildAccessor(v.As(ctx.AnyType(), 0).View("(", ")"))
 		defer ctx.SetChildAccessor(nil)
 	}
 	var simpleChecks []RTCode
@@ -752,7 +758,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 
 // entriesLoop returns true once body, which returns false on a bad entry, ran over every entry of v.
 func entriesLoop(ctx *EmitContext, v *codenode.Accessor, class, iterator string, entry *codenode.Accessor, body *codenode.Node) RTCode {
-	return RTCode{Node: codenode.Code("if (!(", v, " instanceof "+class+")) return false;\nfor (const ", ctx.loopVariable(entry, body),
+	return RTCode{Node: codenode.Code("if (!(", v, " instanceof "+class+")) return false;\nfor (const ", ctx.declared(entry, body),
 		" of ", v, iterator+") {\n", body, "}\nreturn true"), Type: CodeRB}
 }
 

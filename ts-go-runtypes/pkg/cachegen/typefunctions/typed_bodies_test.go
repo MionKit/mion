@@ -15,12 +15,12 @@ type typedBodyRow struct {
 	ts, js string
 }
 
-func expectTypedBodies(t *testing.T, refTable map[string]*reflection.RunType, rows []typedBodyRow) {
+func expectTypedBodies(t *testing.T, rows []typedBodyRow) {
 	t.Helper()
 	for _, row := range rows {
 		for _, typed := range []bool{true, false} {
 			walker := NewWalker(row.rt, row.familyKey, FamilyByKey(row.familyKey).Emitter)
-			walker.RefTable, walker.Typed = refTable, typed
+			walker.Typed = typed
 			compiled := compileText(walker).all()
 			want := row.js
 			if typed {
@@ -60,7 +60,30 @@ func TestValidateLoops_NameAnUnreadVariableWithAnUnderscore(t *testing.T) {
 			typedBodyRow{familyKey + " unread Set", unreadSet, familyKey, "for (const _item0 of v.values()) {", "for (const item0 of v.values()) {"},
 			typedBodyRow{familyKey + " read Set", readSet, familyKey, "for (const item0 of v.values()) {", "for (const item0 of v.values()) {"})
 	}
-	expectTypedBodies(t, nil, rows)
+	expectTypedBodies(t, rows)
+}
+
+func TestContainsAndPropertyNames_NameAnUnreadVariableWithAnUnderscore(t *testing.T) {
+	never, str := &reflection.RunType{ID: "n1", Kind: reflection.KindNever}, &reflection.RunType{ID: "s1", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 5.0}}}
+	containing := func(child *reflection.RunType) *reflection.RunType {
+		set := collectionOf("e1", reflection.SubKindSet, str)
+		set.Contains = []*reflection.ContainsCheck{{Child: child, Min: 1, Max: -1}}
+		return set
+	}
+	named := func(names *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral, SchemaChecks: reflection.SchemaChecks{PropNames: []*reflection.RunType{names}},
+			Children: []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: str}}}
+	}
+	expectTypedBodies(t, []typedBodyRow{
+		{"contains never", containing(never), "validate", "for (const _ci0 of v) {if (false)", "for (const ci0 of v) {if (false)"},
+		{"contains read", containing(str), "validate", "for (const ci0 of v) {if (", "for (const ci0 of v) {if ("},
+		{"contains never", containing(never), "validationErrors", "for (const _ci0 of v) {", "for (const ci0 of v) {"},
+		{"contains read", containing(str), "validationErrors", "for (const ci0 of v) {", "for (const ci0 of v) {"},
+		{"propertyNames never", named(never), "validate", "for (const _pk0 in o) {if (!(false))", "for (const pk0 in o) {if (!(false))"},
+		{"propertyNames read", named(str), "validate", "for (const pk0 in o) {", "for (const pk0 in o) {"},
+		{"propertyNames never", named(never), "validationErrors", "for (const _pk0 in v) {", "for (const pk0 in v) {"},
+		{"propertyNames read", named(str), "validationErrors", "for (const pk0 in v) {", "for (const pk0 in v) {"},
+	})
 }
 
 func TestFormatChecks_WriteTheirAny(t *testing.T) {
@@ -69,7 +92,7 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 	email := formattedString("f3", "email", map[string]any{"localPart": map[string]any{"maxLength": 5.0}, "domain": map[string]any{"maxLength": 9.0}})
 	dateTime := formattedString("f4", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "date": map[string]any{"format": "ISO"},
 		"time": map[string]any{"format": "ISO"}, "splitChar": "T"})
-	expectTypedBodies(t, nil, []typedBodyRow{
+	expectTypedBodies(t, []typedBodyRow{
 		{"JSON content", json, "validate", "((s?: any) => {try {", "((s) => {try {"},
 		{"JSON content", json, "validationErrors", "((s?: any) => {try {", "((s) => {try {"},
 		{"domain", domain, "validate", "((s?: any) => {let count = 1, start = 0, pos: any, name: any;", "((s) => {let count = 1, start = 0, pos, name;"},
@@ -84,7 +107,7 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 func TestKeyedPrepare_WritesTheAnyOfItsEmptyList(t *testing.T) {
 	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	big := &reflection.RunType{ID: "b1", Kind: reflection.KindBigInt}
-	expectTypedBodies(t, nil, []typedBodyRow{
+	expectTypedBodies(t, []typedBodyRow{
 		{"Set", collectionOf("e1", reflection.SubKindSet, big), "prepareForJsonMutate", "const ml0: any[] = []; for (", "const ml0 = []; for ("},
 		{"Map", collectionOf("m1", reflection.SubKindMap, date, big), "prepareForJsonMutate", "const ml0: any[] = []; for (", "const ml0 = []; for ("},
 	})
@@ -102,13 +125,14 @@ func TestUnknownKeysCopies_WriteTheirAny(t *testing.T) {
 		{Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: date}}}
 	class := &reflection.RunType{ID: "c1", Kind: reflection.KindClass, TypeName: "Acc", Children: []*reflection.RunType{
 		{Kind: reflection.KindProperty, Name: "opt", IsSafeName: true, Optional: true, Child: str}}}
-	expectTypedBodies(t, nil, []typedBodyRow{
+	expectTypedBodies(t, []typedBodyRow{
 		{"array item", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "removeUnknownKeys",
 			"v.map(function(e0?: any){return new Date(", "v.map(function(e0){return new Date("},
 		{"rest item", tuple, "removeUnknownKeys", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1){return ", "...v.slice(0).map(function(e0){return "},
 		{"copy with a shared method", object("o1", optional, method), "removeUnknownKeys", "const _r: any={", "const _r={"},
 		{"copy of its own type", object("o2", optional), "removeUnknownKeys", "const _r: T_o2={", "const _r={"},
 		{"index signature", object("o3", index), "removeUnknownKeys", "const _r: any = {};", "const _r = {};"},
+		{"index signature on its own", index, "removeUnknownKeys", "const _r: any = {};", "const _r = {};"},
 		{"class", class, "removeUnknownKeys", "const _r = Object.create(", "const _r = Object.create("},
 	})
 }

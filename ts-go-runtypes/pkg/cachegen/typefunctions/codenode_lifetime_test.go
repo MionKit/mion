@@ -63,7 +63,7 @@ var lifetimeRows = []lifetimeRow{
 		variants: []lifetimeVariant{
 			{name: "plain", wants: validateAnys, ctxWants: []string{unreadEntry}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
-			{name: "typedInput", options: []string{constants.TypedInputOption}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}, wants: []string{"(v.uni\x02 as any\x02)."}},
 			{name: "rejectCircularRefs", rejectCircular: true},
 			// The typed unique check glues the unique key's nodes into the format check.
 			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}, ctxWants: []string{" as PureFnId"}},
@@ -386,8 +386,7 @@ func deepValidateDump() protocol.Dump {
 			makeRef("pKids")}},
 		// The bodies that write their own `any` and `_`.
 		{ID: "any", Kind: reflection.KindAny},
-		{ID: "anyMap", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map", Arguments: []*reflection.RunType{
-			{Child: makeRef("any")}, {Child: makeRef("any")}}},
+		collectionOf("anyMap", reflection.SubKindMap, makeRef("any"), makeRef("any")),
 		formattedString("domain", "domain", map[string]any{"names": map[string]any{"maxLength": 5.0}, "tld": map[string]any{"maxLength": 3.0}}),
 		formattedString("stamp", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "date": map[string]any{"format": "ISO"},
 			"time": map[string]any{"format": "ISO"}, "splitChar": "T"}),
@@ -1039,7 +1038,8 @@ func unlistedBuildPrints(root *codenode.Node) []string {
 	nodes, _ := walkTree(root)
 	var unlisted []string
 	for node, parent := range treeTrace.printedBy {
-		if parent == nil && len(node.Children()) > 0 && !node.CastsValue() && !slices.Contains(nodes, node) {
+		if parent == nil && len(node.Children()) > 0 && !slices.Contains(nodes, node) &&
+			!slices.ContainsFunc(nodes, func(listed *codenode.Node) bool { return listed.HoldsCast(node) }) {
 			unlisted = append(unlisted, preview(node.Kept()))
 		}
 	}

@@ -181,7 +181,7 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 		return statements(boundsFail(textNode("0")))
 	}
 	nVar := ctx.NextLocalVar("cn")
-	return statements("let "+nVar+" = 0;", loop.head, "{if (", matchExpr, ") "+nVar+"++;}", boundsFail(textNode(nVar)))
+	return statements("let "+nVar+" = 0;", loop.head(matchExpr), "{if (", matchExpr, ") "+nVar+"++;}", boundsFail(textNode(nVar)))
 }
 
 func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) RTCode {

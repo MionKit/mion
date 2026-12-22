@@ -70,7 +70,7 @@ func typedUniqueArray(ctx *EmitContext, v *codenode.Accessor, item *reflection.R
 	if key.atomic {
 		return codenode.Code("new Set(", v, ").size === ", v, ".length")
 	}
-	return codenode.Code("new Set(", v, ".map((", param, typedTargetAnn(item, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".length")
+	return codenode.Code("new Set(", v, ".map((", ctx.declared(param, key.expr), typedTargetAnn(item, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".length")
 }
 
 // typedUniqueSet: primitive members are unique by construction, as the pure fn assumes.
@@ -87,7 +87,7 @@ func typedUniqueSet(ctx *EmitContext, v *codenode.Accessor, member *reflection.R
 	if key.atomic {
 		return codenode.True()
 	}
-	return codenode.Code("new Set(Array.from(", v, ", (", param, typedTargetAnn(member, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".size")
+	return codenode.Code("new Set(Array.from(", v, ", (", ctx.declared(param, key.expr), typedTargetAnn(member, ctx), ") => ", constantKey(key.expr), ")).size === ", v, ".size")
 }
 
 // typedUniqueMap: a primitive key makes its pair unique by construction; an object key keys the whole pair.
