@@ -474,7 +474,7 @@ func (w *Walker) dropNodes() {
 }
 
 // parsePathHook lets the tree check see each printed piece resolveParsePaths turns into text; nil in production.
-var parsePathHook func(walker *Walker, piece *codenode.Node)
+var parsePathHook func(walker *Walker, piece, resolved *codenode.Node)
 
 // framePopHook lets the tree check see each frame result; nil in production.
 var framePopHook func(walker *Walker, frame *codenode.Node)
@@ -516,10 +516,11 @@ func (w *Walker) resolveParsePaths(body *codenode.Node, declarations []*codenode
 		if !rewritten[i] {
 			continue
 		}
+		resolved := textNode(text)
 		if parsePathHook != nil {
-			parsePathHook(w, pieces[i])
+			parsePathHook(w, pieces[i], resolved)
 		}
-		pieces[i] = textNode(text)
+		pieces[i] = resolved
 	}
 	return pieces[0], pieces[1:]
 }
