@@ -297,7 +297,7 @@ func (ctx *EmitContext) registerRTLookup(childID string) *codenode.Node {
 		if known && ctx.walker.Typed && ctx.wireIsNever(KeyTypeID(childID)) {
 			sig = sig.neverWire()
 		}
-		lookup = ctx.hoist(childID, rtLookupAs(ctx.walker.Typed && known, sig, refsOf(KeyTypeID(childID)), childID))
+		lookup = ctx.hoist(childID, rtLookup(ctx.walker.Typed && known, sig, refsOf(KeyTypeID(childID)), childID))
 	}
 	// recordCrossFamilyDep drops the same-family lookups emitDepCall also sends through here; they stay in RTDependencies.
 	ctx.walker.recordCrossFamilyDep(childID)
@@ -314,13 +314,8 @@ func (ctx *EmitContext) wireIsNever(typeID string) bool {
 	return rt != nil && (rt.Kind == reflection.KindNever || nonDataOf(rt, ctx) != reflection.Data)
 }
 
-// rtLookup is `utl.getRT<fn type>('key')!`, typed by key's own signature.
-func rtLookup(typed bool, key string) *codenode.Node {
-	sig, known := lookupSignature(key)
-	return rtLookupAs(typed && known, sig, refsOf(KeyTypeID(key)), key)
-}
-
-func rtLookupAs(typed bool, sig tsSignature, refs typeRefs, key string) *codenode.Node {
+// rtLookup is `utl.getRT<fn type>('key')!`.
+func rtLookup(typed bool, sig tsSignature, refs typeRefs, key string) *codenode.Node {
 	if !typed {
 		return textNode("utl.getRT(" + quoteJS(key) + ")")
 	}

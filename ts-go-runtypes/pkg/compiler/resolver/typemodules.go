@@ -137,26 +137,32 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 					entry.TypeImports = append(entry.TypeImports, id)
 					typeQueue = append(typeQueue, id)
 				}
+				continue
 			case codenode.WireType:
 				if importsWire(id, wires) {
 					entry.WireTypeImports = append(entry.WireTypeImports, id)
 					wireQueue = append(wireQueue, id)
 				}
+				continue
 			case codenode.CompactType:
 				if importsWire(id, compacts) {
 					entry.CompactTypeImports = append(entry.CompactTypeImports, id)
 					compactQueue = append(compactQueue, id)
 				}
+				continue
 			case codenode.ClassData:
 				if registered {
 					entry.DataTypeImports = append(entry.DataTypeImports, id)
 					dataQueue = append(dataQueue, id)
 				}
+				continue
 			case codenode.ClassHandler:
 				if registered {
 					entry.HandlerImports = append(entry.HandlerImports, id)
 				}
+				continue
 			}
+			panic("unreachable")
 		}
 	}
 

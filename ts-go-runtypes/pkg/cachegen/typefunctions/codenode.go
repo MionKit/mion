@@ -200,11 +200,3 @@ func withEnd(child RTCode, end string) RTCode {
 	}
 	return wrapped("", child, end, child.Type)
 }
-
-// withCast is withEnd for a TS-only cast that spells a type name.
-func withCast(child RTCode, cast *codenode.Node) RTCode {
-	if cast == nil {
-		return child
-	}
-	return RTCode{Node: codenode.Code(child.Node, cast), Type: child.Type}
-}

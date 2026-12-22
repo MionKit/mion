@@ -31,17 +31,16 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 
 // renderTypedDelegate does the one checked `v as W_<id>` / `C_<id>`, so the typed sibling's body stays on scriptc's static tier.
 func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, typedKey string) entryRender {
-	typed := opts.EmitMode.EmitsTypes()
-	ann := func(text string) string { return tsAnnIf(typed, text) }
-	named := (&Walker{Typed: typed}).named
-	wire, value := named(familyWireName(settings.Tag, runType.ID)), named(valueName(runType.ID))
-	typedFn := codenode.Const("tf", codenode.Code(rtLookup(typed, typedKey), ".fn"))
+	walker := &Walker{Typed: opts.EmitMode.EmitsTypes()}
+	wire, value := walker.named(familyWireName(settings.Tag, runType.ID)), walker.valueRef(runType.ID)
+	sig, known := lookupSignature(typedKey)
+	typedFn := codenode.Const("tf", codenode.Code(rtLookup(walker.Typed && known, sig, refsOf(runType.ID), typedKey), ".fn"))
 	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
 	// The typed sibling returns T_<id>, so no `any` result or cast here.
-	innerFn := codenode.Code("function "+innerName+"(v"+ann(": unknown")+")", tsSpanIf(typed, ": ", value), "{let w", tsSpanIf(typed, ": ", wire),
-		";try{w = v", tsSpanIf(typed, " as ", wire), ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
+	innerFn := codenode.Code("function "+innerName+"(v"+walker.tsAnn(": unknown")+")", walker.tsSpan(": ", value), "{let w", walker.tsSpan(": ", wire),
+		";try{w = v", walker.tsSpan(" as ", wire), ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
 		typedFn.Reference(), "(w);}")
-	types := ClosureTypes{Utl: textNode(ann(": RTUtils")), Result: tsSpanIf(typed, ": (v: unknown) => ", value)}
+	types := ClosureTypes{Utl: textNode(walker.tsAnn(": RTUtils")), Result: walker.tsSpan(": (v: unknown) => ", value)}
 	delegate := newFactory(innerName, []*codenode.Node{typedFn.Node()}, innerFn, types)
 	codeArg, createRTFnArg, typeNames := delegate.slots(opts.EmitMode)
 	deps := []string{typedKey}

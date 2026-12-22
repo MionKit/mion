@@ -629,17 +629,12 @@ func arrayPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 		return RTCode{Type: CodeS}
 	}
 	item := ctx.element("e", nil)
-	var elemAnn *codenode.Node
-	if resolvedChild != nil && resolvedChild.ID != "" {
-		elemType := ctx.walker.valueRef(resolvedChild.ID)
-		ctx.walker.setLocalVarType(item.Text(), elemType)
-		elemAnn = ctx.walker.tsSpan(": ", elemType)
-	}
+	setTypeLocal(rt.Child, item, ctx)
 	elem, ok := safeChildCode(rt.Child, item, ctx)
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
-	return expr(v, ".map(function(", item, elemAnn, "){return ", elem.Node, "})")
+	return expr(v, ".map(function(", item, typedTargetAnn(resolvedChild, ctx), "){return ", elem.Node, "})")
 }
 
 // tuplePrepareForJsonCloneCode writes the fixedTuples wire at full length, the rest items as one array in the last slot.
