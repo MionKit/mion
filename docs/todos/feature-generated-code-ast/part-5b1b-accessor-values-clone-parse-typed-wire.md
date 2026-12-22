@@ -164,7 +164,7 @@ Those listed in 5b1a. Plus:
 - C31, where `identifiersIn` and the scan end: `identifiersIn` cannot go here, since the parse path pass still calls
   it for the reads of each dynamic path piece and the pass is 5b2's; it moves next to that caller (`parse_path.go`)
   and 5b2 deletes it with the pass. Rejected: rewriting the pass's reads here (that is 5b2's binding and path work).
-  `ctxFnParamsFor`'s scan lives in the raw kind since 5b1a and `CtxFnParams` goes in stage 4 with its last caller, so
+  The parameter scan lives in the raw kind since 5b1a and `CtxFnParams` goes in stage 4 with its last caller, so
   deleting the raw kind in stage 15 removes the scan's last production use.
 - C37: the owner's choice, two 5b1 PRs; this one holds the clone, unknown keys, parse and typed wire stages and the
   end of the transition.
@@ -294,10 +294,12 @@ Typed wire and the end of the transition:
     keyed by value; the loose fallback with a local value.
 13. **The expression is a node** where it spells a value.
 14. **Spelling check total:** every family row on, the three 5b1a left off included (`restoreFromJsonMutate`,
-    `compactForJson`, `compactFromJson`: their trees held the text of the union throws and the clone helpers); twin check over the full Go suite, last run.
+    `compactForJson`, `compactFromJson`: their trees held the text of the union throws and the clone helpers); twin
+    check over the full Go suite, last run.
 15. **Delete** the raw kind, `isAllocatedLocal`, the mirror, the twin check and every remaining string
-    form (throw builders, index signature read, tuple helpers, inherited-name read, loose frame); move `identifiersIn`
-    beside the parse path pass.
+    form (throw builders, index signature read, tuple helpers, inherited-name read, loose frame, `propertyAccessor`,
+    `accessorOf`, which gives a text its value); `identityExpr` and `isIdentityOf` take the value, and `Node.Spells`
+    compares values, not their text; move `identifiersIn` beside the parse path pass.
 
 16. **Proof:** comparison tool after the final rebase.
 
