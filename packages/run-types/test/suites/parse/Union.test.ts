@@ -436,7 +436,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectUnionAt(() => createRestoreFromJsonFn({v: 1n} as SubWrapNamedV)({v: 5}), '$.v', 'number');
   });
 
-  // Compact writes an object as an array, so the path of a bad value is its slot, never a key the wire does not have.
+  // Compact writes an object as an array, so a bad value's path is its slot, not a key.
   it('a compact union member error points at the wire slot (static)', () => {
     const encode = createJsonEncoderFn<Trips>(undefined, {strategy: 'compact'});
     expectBadSlotNamed(encode, createParseFn<Trips>(undefined, {strategy: 'compact'}));

@@ -8,7 +8,7 @@ import (
 )
 
 // Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
-// The node Src is called on keeps its print, so a parent printed later reuses it; the nodes under it keep none.
+// The node Src is called on keeps its print for a parent printed later; nodes under it keep none, path leaves aside.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 // One walker, one goroutine per tree, so the unsynchronised kept print is safe.
 type Node struct {
@@ -392,7 +392,7 @@ type Builder struct {
 	pieces  []piece
 }
 
-// insert adds parts before the `)` that closes a list. A list already printed would keep a print without them.
+// insert adds parts before a list's closing `)`; a list already printed would keep a print without them.
 func (node *Node) insert(parts ...any) {
 	if node.kind != KindGlue || node.glue.last != ")" || node.text != "" {
 		panic("codenode: insert takes an unprinted list, closed by its own `)`")

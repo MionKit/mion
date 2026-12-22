@@ -373,7 +373,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	}
 	ordered := orderIndexSignatures(nonSymbolSigs, ctx)
 	var arms []indexArm
-	// A symbol comes from a list of the object's symbols, so it is no for-in key.
+	// No ctx.key: symbols come from a list, and a for-in key is typed `string`.
 	key, symbolKey := ctx.key("k", v), ctx.element("s", nil)
 	compileSigCode := func(sig *reflection.RunType, accessor *codenode.Accessor) (RTCode, bool) {
 		if slot, opaque := sharedValueSlot(ctx.ResolveRef(sig.Child), ctx); opaque {

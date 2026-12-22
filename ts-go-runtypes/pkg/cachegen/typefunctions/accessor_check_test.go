@@ -67,8 +67,7 @@ func checkAccessors(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	}
 }
 
-// checkPathLocals: a function has every local its error paths read and its calls pass on, or the throw itself fails at
-// run time.
+// checkPathLocals: a function has every local its error paths read and its calls pass on, or the throw itself fails.
 func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	hoisted := map[*codenode.Node]bool{}
 	for _, node := range nodes {
@@ -78,7 +77,7 @@ func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, fail func(*cod
 		}
 	}
 	for _, node := range nodes {
-		// The factory's own children are its lines, checked one by one, and the inner function.
+		// Checked one by one: each hoisted line and the inner function.
 		if node == root || node.Declaration() == nil && !slices.Contains(root.Children(), node) {
 			continue
 		}
@@ -133,7 +132,7 @@ func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail 
 	}
 }
 
-// namesSpelledIn lists the names text reads, without object keys: in `{p1:v.p1}` the property `p1` is no read of a local `p1`.
+// namesSpelledIn skips object keys: in `{p1:v.p1}` the property `p1` is no read of a local `p1`.
 func namesSpelledIn(text string) []string {
 	var names []string
 	tokens := scanner.NewScanner()

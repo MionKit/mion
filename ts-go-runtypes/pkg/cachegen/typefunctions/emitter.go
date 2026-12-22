@@ -239,7 +239,6 @@ func (ctx *EmitContext) counter(prefix string) *codenode.Accessor {
 	return ctx.counterFrom(prefix, 0)
 }
 
-// counterFrom is counter for a loop that starts at start.
 func (ctx *EmitContext) counterFrom(prefix string, start int) *codenode.Accessor {
 	return ctx.walker.built(codenode.Counter(ctx.NextLocalVar(prefix), start))
 }

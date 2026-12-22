@@ -14,7 +14,7 @@ type Accessor struct {
 	base *Accessor
 	// index is what StepIndex reads at, or the value StepReplaced put in.
 	index *Accessor
-	// name is StepMember's and StepReplaced's property, or where StepCounter starts.
+	// name is StepMember's and StepReplaced's property.
 	name     string
 	position int32
 	step     Step
@@ -58,7 +58,6 @@ func newAccessor(text string, step Step, base *Accessor) *Accessor {
 
 func Argument(name string) *Accessor { return newAccessor(name, StepArgument, nil) }
 
-// Counter counts from start.
 func Counter(name string, start int) *Accessor {
 	counter := newAccessor(name, StepCounter, nil)
 	counter.position = int32(start)
@@ -69,7 +68,7 @@ func Key(name string, of *Accessor) *Accessor { return newAccessor(name, StepKey
 
 func Element(name string, of *Accessor) *Accessor { return newAccessor(name, StepElement, of) }
 
-// Bind says what an element holds, once, where that is only known after the code reading it is built.
+// Bind says, once, what an element holds, when that is known only after the code reading it is built.
 func (accessor *Accessor) Bind(to *Accessor) {
 	if accessor.step != StepElement || accessor.base != nil {
 		panic("codenode: only an element bound to nothing yet can be bound: " + accessor.node.text)
@@ -156,7 +155,6 @@ func (accessor *Accessor) Item() *Accessor { return accessor.index }
 // Name is StepMember's and StepReplaced's property name.
 func (accessor *Accessor) Name() string { return accessor.name }
 
-// Start is where a counter's loop starts.
 func (accessor *Accessor) Start() int {
 	if accessor.step != StepCounter {
 		panic("codenode: only a counter starts: " + accessor.node.text)

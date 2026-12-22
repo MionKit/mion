@@ -22,7 +22,6 @@ func (node *Node) PathOf() *Accessor {
 	return node.accessor
 }
 
-// pathText spells the path from the function's argument, `$`, down to accessor.
 func pathText(accessor *Accessor) string {
 	var path pathWriter
 	path.stepVisitor(accessor)
@@ -32,7 +31,7 @@ func pathText(accessor *Accessor) string {
 	return path.code.String()
 }
 
-// AppendPathLocals adds the locals the path to accessor reads to into, left to right, skipping those already there.
+// AppendPathLocals adds to into, left to right, each new local the path to accessor reads.
 func (accessor *Accessor) AppendPathLocals(into []*Accessor) []*Accessor {
 	path := pathWriter{onlyLocals: true, locals: into}
 	path.stepVisitor(accessor)
@@ -149,8 +148,8 @@ func (accessor *Accessor) replacement(name string) *Accessor {
 	panic("unreachable")
 }
 
-// PassPathLocals gives each hoisted function the loop variables its paths read and its scope lacks, as parameters
-// its call passes on. declarations are in hoist order, so a function comes after those it calls.
+// PassPathLocals makes each local a hoisted function's paths read, and its scope lacks, a parameter its call passes.
+// declarations are in hoist order, so a function comes after those it calls.
 func PassPathLocals(declarations []*Declaration, annotation func(local *Accessor) string) {
 	type grown struct {
 		declaration *Declaration
@@ -177,7 +176,7 @@ func PassPathLocals(declarations []*Declaration, annotation func(local *Accessor
 			functions = append(functions, grown{declaration: declaration, added: added})
 		}
 	}
-	// Only now: a call that passes a local on spells it, as if its caller had it.
+	// Inserted last: a local passed in a call would read as one its caller has.
 	for _, function := range functions {
 		var params, args []any
 		for _, local := range function.added {
