@@ -23,7 +23,6 @@ import (
 // child and childSegment are what the NEXT pushStack gives the child, set by a collection emitter before CompileChild.
 // segment is this frame's own, which AccessPath joins across frames.
 type StackItem struct {
-	// accessor is the value this frame reads.
 	accessor     *codenode.Accessor
 	RT           *reflection.RunType
 	child        *codenode.Accessor
@@ -34,7 +33,6 @@ type StackItem struct {
 // Walker walks a RunType graph and assembles the closure body, one Walker per emitted rt function.
 // It owns traversal state and the Emitter the per-fn switch, so a new fn is one new Emitter and no Walker edit.
 type Walker struct {
-	// RootType is the entry-point RunType for this rt function.
 	RootType *reflection.RunType
 	// FnName is the inner function's name in the emitted `function <FnName>(<args>){…}`.
 	FnName string
@@ -43,8 +41,7 @@ type Walker struct {
 	RTFnHash string
 	// InnerPrefix namespaces childIDs to match the factory keys; the renderer sets it after NewWalker.
 	InnerPrefix string
-	// OverrideOpKey is this family's op key, to spot a child carrying an `overrideX<T>(pureFn)` for it: such a child must be
-	// dependency-called, never inlined, so the parent references its cfn-redirect entry.
+	// OverrideOpKey is this family's op key: a child overridden for it is dependency-called, to reach its cfn-redirect entry.
 	// Empty for a family that is not publicly overridable, and for unit-test walkers.
 	OverrideOpKey string
 	// RefTable resolves the KindRef sentinels (`{kind: -1, id: "<hash>"}`) every child slot carries in the JSON wire form.
@@ -71,8 +68,7 @@ type Walker struct {
 	CircularSkeleton *CircularSkeleton
 	// options is Emitter.FamilyOptions, copied once by NewWalker; a bare probe walker has none.
 	options FamilyOptions
-	// accessor is the value the walk is at, recomputed on every pushStack; like a frame's and a context's, it is dropped
-	// once it is done with, so no built node outlives the walk.
+	// accessor is the value the walk is at, dropped after use like a frame's or context's, so no node outlives the walk.
 	accessor *codenode.Accessor
 	// arguments are the emitter's Args as accessors, built on first use and dropped with the walk's nodes.
 	arguments []*codenode.Accessor
@@ -107,14 +103,13 @@ type Walker struct {
 	mergedViews map[*codenode.Accessor]bool
 	// parseOrigins: objects built empty from positional slots, to the array they came from (resolveParsePaths).
 	parseOrigins map[string]string
-	// CrossFamilyDeps are the lookups of another family's entries, as when a serializer asks a validator which union member
-	// a value is. Same-family lookups go to RTDependencies and are NOT duplicated here.
+	// CrossFamilyDeps are lookups of another family's entries (a serializer asks a validator which union member a value is).
+	// Same-family lookups go to RTDependencies only.
 	CrossFamilyDeps []string
-	// IsUnsupported latches the first CodeNS: the rest of the compile short-circuits UNLESS a parent absorbs the child via
-	// AbsorbUnsupported (property emits only). The renderer then emits an alwaysThrow entry.
+	// IsUnsupported latches the first CodeNS for the whole compile, so a droppable member is dropped before it compiles.
+	// The renderer then emits an alwaysThrow entry.
 	IsUnsupported bool
 	// UnsupportedLeaf is the first RunType that returned CodeNS; DiagCodeForLeaf picks the alwaysThrow code from it.
-	// AbsorbUnsupported clears it so a sibling can latch its own.
 	UnsupportedLeaf *reflection.RunType
 	// Typed renders TS annotations as tsMark spans (emitMode ts); FamilyTag picks the signature they spell.
 	Typed     bool
@@ -122,11 +117,9 @@ type Walker struct {
 
 	// DiagSink receives what EmitDiagnostic records, one slice per dispatch; nil when the caller wants no diagnostics.
 	DiagSink *[]diagnostics.Diagnostic
-	// rootProvenance is every marker call site that REACHES the root, by name or as a member; EmitDiagnostic reports once
-	// per site, not once per type.
+	// rootProvenance is every marker call site that REACHES the root, by name or as a member; each site gets one report.
 	rootProvenance []diagnostics.Site
-	// rootedProvenance is the sites that NAMED this type. A ScopeRoot code says the created function always fails, which is
-	// false at a site that merely contains the type.
+	// rootedProvenance is the sites that NAMED this type: ScopeRoot's "always fails" is false where it is only contained.
 	rootedProvenance []diagnostics.Site
 	// diagSeen keys on code AND args: a repeated leaf reports once, two members dropped under one code each report.
 	diagSeen map[string]bool
@@ -138,8 +131,8 @@ type Walker struct {
 	readNodes   []*reflection.RunType
 	readNodeIDs map[string]bool
 
-	// facts memoizes the subtree predicates; nil disables it (unit-test walkers). Safe to share across every family render of
-	// a dispatch: a predicate depends only on the node's reachable subgraph, not on emitter or parent.
+	// facts memoizes the subtree predicates, nil in unit-test walkers. Every family render of a dispatch can share it:
+	// a predicate depends only on the node's reachable subgraph, not on emitter or parent.
 	facts *FactsTable
 	// inlineCtx is reused: IsRTInlined completes before any child dispatch runs.
 	inlineCtx InlineContext

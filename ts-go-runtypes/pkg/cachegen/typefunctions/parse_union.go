@@ -225,7 +225,6 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v *codenode.Accessor, layout 
 	return body.done(CodeS), true
 }
 
-// emitKeyedSubUnwrap unwraps each keyed merged prop written `[subIdx, value]` into srcVar, a copy unless mutating.
 // emitObjectSubUnwrap unwraps the merged object obj, written as an array of its slots or by key.
 func emitObjectSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout, strategy parseStrategy) (*codenode.Node, *codenode.Accessor, []parseSubWrapSlot) {
 	if layout.PositionalMerged {
@@ -234,6 +233,7 @@ func emitObjectSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLa
 	return emitKeyedSubUnwrap(ctx, obj, layout, strategy)
 }
 
+// emitKeyedSubUnwrap unwraps each keyed merged prop written `[subIdx, value]` into src, a copy unless mutating.
 func emitKeyedSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout, strategy parseStrategy) (code *codenode.Node, src *codenode.Accessor, subSlots []parseSubWrapSlot) {
 	subSlots = collectParseSubWrapSlots(ctx, layout)
 	if len(subSlots) == 0 {

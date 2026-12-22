@@ -64,7 +64,7 @@ func walkShapeNodes() []*reflection.RunType {
 	)
 }
 
-// TestAccessorWalks_SpellTheirReads pins each walk's own way to spell a read, down to the parameters a hoisted function takes.
+// TestAccessorWalks_SpellTheirReads pins how each walk spells a read, down to a hoisted function's parameters.
 func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 	for _, row := range []struct {
 		familyKey, id  string

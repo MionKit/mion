@@ -386,7 +386,7 @@ func (layout FlatLayout) wireDiscAccessor(v *codenode.Accessor) *codenode.Access
 }
 
 // mergedPropRestoreCode mirrors emitMergedPropPrepare: `[subIdx, value]` candidates by index, bare ones by the
-// discriminant, else by JSON kind, unique among the candidates (needsDiscriminator).
+// discriminant, else by JSON kind, which only raw candidates share (needsDiscriminator).
 // rebuildRaw (rjs) rebuilds a raw candidate too, to drop undeclared keys.
 func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.Accessor, ctx *EmitContext, rebuildRaw bool) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {

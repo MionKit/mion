@@ -66,7 +66,6 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		reflection.KindNull,
 		reflection.KindString, reflection.KindNumber, reflection.KindBoolean,
 		reflection.KindObject, reflection.KindEnum:
-		// Atomic JSON-compatible kinds — Finalize collapses to noop.
 		return RTCode{Type: CodeS}
 
 	case reflection.KindNever, reflection.KindPromise, reflection.KindFunction, reflection.KindMethod,
@@ -79,11 +78,11 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		return expr(v, ".toString()")
 
 	case reflection.KindSymbol:
-		// Unsupported — symbol identity does not round-trip.
+		// Symbol identity does not round-trip.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindRegexp:
-		// Unsupported: a RegExp is a pattern the receiver would run, not data; DataOnly strips it like a function.
+		// A RegExp is a pattern the receiver would run, not data; DataOnly strips it like a function.
 		return RTCode{Type: CodeNS}
 
 	case reflection.KindUndefined, reflection.KindVoid:
@@ -132,11 +131,11 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		return arrayPrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		// Only a property reached at root lands here, its parent object consumes it inline; the mutating sibling is a noop too.
+		// Only a property reached at root lands here: its parent object consumes it inline.
 		return RTCode{Type: CodeS}
 
 	case reflection.KindTupleMember:
-		// Same as Property: a tuple member is consumed inline by its parent tuple.
+		// Consumed inline by its parent tuple.
 		return RTCode{Type: CodeS}
 	}
 	panic("unreachable")
@@ -156,13 +155,13 @@ func literalPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v 
 		}
 		return expr(v, ".toString()"+cast)
 	case litSymbol:
-		// Unsupported — symmetric with emitLiteralPrepareForJson's symbol arm.
+		// Mirrors emitLiteralPrepareForJson's symbol arm.
 		return RTCode{Type: CodeNS}
 	}
 	return RTCode{Type: CodeS}
 }
 
-// safeChildCode is the composition primitive: an expression cloning `accessor`, the accessor itself for a noop child.
+// safeChildCode is an expression cloning `accessor`, the accessor itself for a noop child.
 func safeChildCode(childRef *reflection.RunType, accessor *codenode.Accessor, ctx *EmitContext) (RTCode, bool) {
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(childRef, CodeE)
@@ -202,7 +201,7 @@ type safePropEmit struct {
 	code       RTCode             // clone expression evaluated against `accessor`
 	// ownGuard runs before the read: reading a native error's `stack` formats the whole trace, only to drop it.
 	ownGuard *codenode.Node
-	// presenceGuard writes a merged-union prop only for a surviving candidate's values; a stripped member's omits the key (G4).
+	// presenceGuard writes a merged-union prop only for a surviving candidate's value; a stripped member's omits the key (G4).
 	presenceGuard *codenode.Node
 	// dropUndefined: a required prop written in the literal, its key dropped when undefined, so later keys keep their place.
 	dropUndefined bool
@@ -234,7 +233,6 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *
 		resolved := member.Member
 		switch member.Role {
 		case roleIndex:
-			// Deferred to buildSafeIndexSignatureObject below.
 			indexSigs = append(indexSigs, resolved)
 			continue
 		case roleProp:
@@ -518,8 +516,7 @@ func keyedWriteReorders(rt *reflection.RunType, ctx *EmitContext) bool {
 	return false
 }
 
-// jsonObjectKeyLiteral returns the JS object-literal key form for a property name, quoting anything
-// that is not a safe identifier, as Accessor.Member does.
+// jsonObjectKeyLiteral quotes a name that is no safe identifier, as Accessor.Member does.
 func jsonObjectKeyLiteral(name string, isSafeName bool) string {
 	if isSafeName {
 		return name
@@ -646,8 +643,7 @@ func arrayPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	return expr(v, ".map(function(", item, elemAnn+"){return ", elem.Node, "})")
 }
 
-// tuplePrepareForJsonCloneCode emits a per-position tuple literal, a rest as a mapped tail spread. The fixedTuples wire
-// emits it full length instead, the rest items as one array in the last slot.
+// tuplePrepareForJsonCloneCode writes the fixedTuples wire at full length, the rest items as one array in the last slot.
 func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Type: CodeS}
@@ -667,7 +663,6 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			slots = append(slots, textExpr("null"))
 			continue
 		}
-		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
 		if slot.Role == slotRest {
 			rest, ok := restSlicePrepareForJsonClone(member, ctx, v, root && slot.BatchNull)
 			if !ok {
@@ -679,6 +674,7 @@ func tuplePrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 		accessor := v.At(positionOf(member))
 		code, ok := safeMemberCode(member.Child, accessor, member.Optional, ctx)
 		if !ok {
+			// A `null` placeholder for a function slot would be a lossy clone of a structural position.
 			return RTCode{Type: CodeNS}
 		}
 		if root && !isIdentityOf(ctx, code, accessor) && slot.BatchNull {
@@ -836,7 +832,6 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	// All members JSON-identity: the value passes through, no per-member validate-and-return dispatch.
 	if layout.atomicOnlyJsonIdentity() {
 		return RTCode{Type: CodeS}
 	}
