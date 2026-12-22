@@ -64,7 +64,13 @@ func TestDiskCache_EveryEntryNamesTheSameTypesWarm(t *testing.T) {
 		}
 		return names
 	}
-	cold, warm := pass(), pass()
+	cold := pass()
+	for _, tag := range tags {
+		if _, err := os.Stat(filepath.Join(root, "fp1", "obj1", tag+".json")); err != nil {
+			t.Errorf("%s is not cached, so its warm read proves nothing: %v", tag, err)
+		}
+	}
+	warm := pass()
 	if !maps.EqualFunc(cold, warm, slices.Equal) {
 		t.Errorf("cold names %v, warm %v", cold, warm)
 	}
