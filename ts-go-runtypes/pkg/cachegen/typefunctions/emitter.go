@@ -374,14 +374,13 @@ func popPath(pthArg string, count int, sep string) string {
 
 // CreateFnInContext is the EmitContext face of Walker.createFnInContext, for emitters that hand-build
 // statement blocks in expression position. See it for the params/args contract.
-func (ctx *EmitContext) CreateFnInContext(body RTCode, params, args []string) *codenode.Node {
+func (ctx *EmitContext) CreateFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	return ctx.walker.createFnInContext(body, params, args)
 }
 
-// CtxFnParams derives a context function's parameter list for a block emitted against accessor: the
-// emitter's Args plus any allocated loop counters free in it (see Walker.ctxFnParamsFor).
-func (ctx *EmitContext) CtxFnParams(accessor string) []string {
-	return ctx.walker.ctxFnParamsFor(accessor)
+// CtxFnParams is Walker.ctxFnParams for a block emitted against accessor.
+func (ctx *EmitContext) CtxFnParams(accessor string) []*codenode.Accessor {
+	return ctx.walker.ctxFnParams(codenode.Raw(accessor))
 }
 
 // AddPureFnDependency records that the emitted body reaches the pure fn `id` names. The walker forwards

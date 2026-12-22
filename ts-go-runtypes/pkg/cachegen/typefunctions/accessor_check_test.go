@@ -122,3 +122,39 @@ func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 	walker, text := build("i0")
 	expectTreeCheckPanicFor(t, walker.FnName, text, "a text spells the local i0")
 }
+
+// checkCtxFnParams: the parameters an accessor lists are the ones a scan of its text would find.
+func checkCtxFnParams(walker *Walker, accessor *codenode.Accessor, params []*codenode.Accessor) {
+	var want []string
+	for _, arg := range walker.Emitter.Args() {
+		want = append(want, arg.Name)
+	}
+	for _, name := range identifiersIn(accessor.Text()) {
+		if walker.isAllocatedLocal(name) && !slices.Contains(want, name) {
+			want = append(want, name)
+		}
+	}
+	if got := accessorTexts(params); !slices.Equal(got, want) {
+		panic(fmt.Sprintf("tree check: %s: a function hoisted at %q takes %v, but the text reads %v", walker.FnName, accessor.Text(), got, want))
+	}
+}
+
+func TestTreeCheck_FailsOnAHoistMissingALocal(t *testing.T) {
+	walker := newTestWalker()
+	item := codenode.Argument("v").Index(codenode.Counter(walker.nextLocalVar("i")))
+	walker.ctxFnParams(item)
+	defer func() {
+		if problem := fmt.Sprint(recover()); !strings.Contains(problem, `hoisted at "v[i0]" takes [v], but the text reads [v i0]`) {
+			t.Errorf("the check panicked with %q", problem)
+		}
+	}()
+	checkCtxFnParams(walker, item, []*codenode.Accessor{codenode.Argument("v")})
+}
+
+func rawAccessors(texts ...string) []*codenode.Accessor {
+	accessors := make([]*codenode.Accessor, len(texts))
+	for i, text := range texts {
+		accessors[i] = codenode.Raw(text)
+	}
+	return accessors
+}
