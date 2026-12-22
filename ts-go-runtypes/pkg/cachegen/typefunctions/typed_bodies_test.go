@@ -136,3 +136,38 @@ func TestUnknownKeysCopies_WriteTheirAny(t *testing.T) {
 		{"class", class, "removeUnknownKeys", "const _r = Object.create(", "const _r = Object.create("},
 	})
 }
+
+func TestPrepareClone_WritesItsAnyAndUnderscore(t *testing.T) {
+	str, undefined := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "u1", Kind: reflection.KindUndefined}
+	date, unnamedDate := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	array := func(child *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: child}
+	}
+	index := func(child *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: child}
+	}
+	tuple := func(rest *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+			{Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: rest}}}
+	}
+	object := func(id, name string, members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: append([]*reflection.RunType{
+			{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: date}}, members...)}
+	}
+	openUnion := &reflection.RunType{ID: "un1", Kind: reflection.KindUnion, Children: []*reflection.RunType{
+		object("o1", "a"), object("o2", "b", index(&reflection.RunType{ID: "any1", Kind: reflection.KindAny}))}}
+	expectTypedBodies(t, []typedBodyRow{
+		{"unnamed array item", array(unnamedDate), "prepareForJsonClone", "v.map(function(e0?: any){return e0.toISOString()})", "v.map(function(e0){return e0.toISOString()})"},
+		{"array item", array(date), "prepareForJsonClone", "v.map(function(e0: T_d1){return ", "v.map(function(e0){return "},
+		{"unread array item", array(undefined), "prepareForJsonClone", "v.map(function(_e0: T_u1){return null})", "v.map(function(e0){return null})"},
+		{"unnamed rest item", tuple(unnamedDate), "prepareForJsonClone", "...v.slice(0).map(function(e0?: any){return ", "...v.slice(0).map(function(e0){return "},
+		{"rest item", tuple(date), "prepareForJsonClone", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1){return ", "...v.slice(0).map(function(e0){return "},
+		{"unread rest item", tuple(undefined), "prepareForJsonClone", "map(function(_e0: T_u1){return null})", "map(function(e0){return null})"},
+		{"unread Set item", collectionOf("e1", reflection.SubKindSet, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push(null)", "for (const e0 of v) a0.push(null)"},
+		{"read Set item", collectionOf("e2", reflection.SubKindSet, date), "prepareForJsonClone", "for (const e0 of v) a0.push(e0", "for (const e0 of v) a0.push(e0"},
+		{"index signature with an unnamed value", index(unnamedDate), "prepareForJsonClone", "const _r: any = {};", "const _r = {};"},
+		{"index signature on its own", index(date), "prepareForJsonClone", "const _r: {[k: string]: W_d1} = {};", "const _r = {};"},
+		{"object with an index signature", object("o3", "a", index(date)), "prepareForJsonClone", "const _r: W_o3 = {a:", "const _r = {a:"},
+		{"open copy of a merged union", openUnion, "prepareForJsonClone", "const _r: any = {};for (const k1 in v) {", "const _r = {};for (const k1 in v) {"},
+	})
+}
