@@ -14,11 +14,8 @@ func arrAnnotation(params map[string]any) *reflection.FormatAnnotation {
 	return &reflection.FormatAnnotation{Name: formattedArrayName, Params: params}
 }
 
-// TestFormattedArray_UniqueItemsGoesThroughThePureFn — the canonicalisation
-// closure used to be rebuilt inside the emitted body on EVERY validator call.
-// It now lives in `rt::canonicalJson`, constructed once per module and reached
-// as a DEPENDENCY of the family's own predicate — an array names
-// `@mionjs/run-types/src/runtypes/pure-fns-utils:uniqueArrayItems`, never a shared one with a runtime kind test.
+// The canonical form is built once per module, reached through the array's own predicate, never one shared by a
+// runtime kind test.
 func TestFormattedArray_UniqueItemsGoesThroughThePureFn(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
@@ -58,9 +55,6 @@ func TestFormattedArray_UniqueItemsPureFnsAreDistinct(t *testing.T) {
 	}
 }
 
-// TestFormattedArray_BothLanesShareOnePureFnAlias — validate and the errors lane
-// both route through the alias, and the errors lane keeps its keyword
-// attribution.
 func TestFormattedArray_BothLanesShareOnePureFnAlias(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
@@ -74,8 +68,7 @@ func TestFormattedArray_BothLanesShareOnePureFnAlias(t *testing.T) {
 	}
 }
 
-// TestFormattedArray_LengthBoundsUnchanged — min/maxItems were already optimal
-// (`v.length` is a field read, nothing to hoist); pin that they stayed inline.
+// `v.length` is a field read, so there is nothing to hoist.
 func TestFormattedArray_LengthBoundsUnchanged(t *testing.T) {
 	ctx := newStubCtx()
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
@@ -89,8 +82,7 @@ func TestFormattedArray_LengthBoundsUnchanged(t *testing.T) {
 	}
 }
 
-// TestFormattedArray_NoContextFallsBackInline — direct emitter callers pass no
-// context and must still get a semantically identical check.
+// Direct emitter callers pass no context and must still get the same check.
 func TestFormattedArray_NoContextFallsBackInline(t *testing.T) {
 	emitter := formattedArrayEmitter{kind: reflection.KindArray}
 	got := emitter.EmitValidateCheck(arrAnnotation(map[string]any{"uniqueItems": true}), checkedValue, nil).Src()

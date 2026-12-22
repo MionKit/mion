@@ -4,11 +4,10 @@ package codenode
 
 import "strings"
 
-// Node: every decision is taken at build time; print only joins its text pieces and listed children.
+// Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
 // The node Src is called on keeps its print, so a parent printed later reuses it; the nodes under it keep none.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 // One walker, one goroutine per tree, so the unsynchronised kept print is safe.
-// Its facts are set when it is built, never read from its print.
 type Node struct {
 	// A leaf's text, or the kept print of the others; "" means none, since a node that adds nothing is no node.
 	text string
@@ -462,7 +461,6 @@ type gluedNode struct {
 	glue glue
 }
 
-// finish sets the node from its glue.
 func (glued *gluedNode) finish() *Node {
 	end := glued.glue.pieces[len(glued.glue.pieces)-1].child.end
 	if glued.glue.last != "" {

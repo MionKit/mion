@@ -182,8 +182,8 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 	return emitObjectRebuildFromJson(rt, ctx, v)
 }
 
-// restoreObjectGuard excludes built-in containers so Date/Map/Set/RegExp inputs stay untouched for validate
-// while keeping cross-realm plain objects and objects with an own `constructor` key working.
+// restoreObjectGuard leaves Date/Map/Set/RegExp inputs for validate, and still accepts cross-realm plain objects
+// and objects with an own `constructor` key.
 func restoreObjectGuard(v *codenode.Accessor) *codenode.Node {
 	return codenode.Code(unknownKeysObjectGuard(v), " && !(", v, " instanceof Date) && !(", v, " instanceof Map) && !(",
 		v, " instanceof Set) && !(", v, " instanceof RegExp)")

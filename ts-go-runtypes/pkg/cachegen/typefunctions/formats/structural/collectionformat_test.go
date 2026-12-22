@@ -36,8 +36,7 @@ func TestCollectionFormats_RegisteredUnderKindClass(t *testing.T) {
 	}
 }
 
-// TestCollectionFormats_SizeBoundsReadSize — the count keywords over `.size`,
-// each bound alone and together, inline (nothing to hoist).
+// `.size` is a field read, so there is nothing to hoist.
 func TestCollectionFormats_SizeBoundsReadSize(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -66,10 +65,7 @@ func TestCollectionFormats_SizeBoundsReadSize(t *testing.T) {
 	}
 }
 
-// TestCollectionFormats_UniqueItemsGoesThroughItsOwnPureFn — each family calls
-// its OWN predicate, never one shared with a runtime kind test: a Set compares
-// its members, a Map the `[key, value]` pairs that are its entries. Both reach
-// the canonical form as a dependency, so neither inlines it.
+// Each family calls its OWN predicate, never one shared with a runtime kind test, and inlines no canonical form.
 func TestCollectionFormats_UniqueItemsGoesThroughItsOwnPureFn(t *testing.T) {
 	for _, family := range []struct {
 		name       string
@@ -100,8 +96,6 @@ func TestCollectionFormats_UniqueItemsGoesThroughItsOwnPureFn(t *testing.T) {
 	}
 }
 
-// TestCollectionFormats_ErrorsLane — one canonical error per keyword, reported
-// under the family name with the base kind word (`set` / `map`).
 func TestCollectionFormats_ErrorsLane(t *testing.T) {
 	ctx := newStubCtx()
 	got := lookupCollection(t, formattedSetName).EmitValidationErrorsCheck(
@@ -122,8 +116,7 @@ func TestCollectionFormats_ErrorsLane(t *testing.T) {
 	}
 }
 
-// TestCollectionFormats_EmptyParamsEmitNothing — a brand with no literal keys
-// (a `contains`-only Set) adds no check beyond the base validator.
+// A `contains`-only Set has no literal keys, so it adds no check beyond the base validator.
 func TestCollectionFormats_EmptyParamsEmitNothing(t *testing.T) {
 	emitter := lookupCollection(t, formattedSetName)
 	if got := emitter.EmitValidateCheck(setAnnotation(map[string]any{}), checkedValue, newStubCtx()).Src(); got != "" {

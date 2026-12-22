@@ -7,8 +7,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
-// Accessor is a value of the walked input as the code spells it: `v`, `v.arr[i0]`, `el0`. One allocation, immutable.
-// Its node is a leaf shared by every place that spells it, so a walk over the tree finds which locals the code reads.
+// Accessor is a value of the walked input as the code spells it: `v`, `v.arr[i0]`, `el0`. Immutable.
+// Every place that spells it shares its leaf node, so a walk over the tree finds which locals the code reads.
 type Accessor struct {
 	node Node
 	// base is what it is read from; for a key or element, what it was taken from (nil: not known).

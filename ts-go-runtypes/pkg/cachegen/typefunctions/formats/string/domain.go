@@ -163,9 +163,8 @@ func idnaCheckExpr(ctx formats.EmitContext, params map[string]any, v *codenode.A
 	return conditions.Done()
 }
 
-// idnaErrorsBlock: the IDNA path has FOUR ways to fail ('label', 'punycode', 'bidi', 'length') and the error
-// names which in its `errorType`. One local, so the mode is computed once.
-// A failing length bound folds in as 'length' rather than running the engine at all, and formatPath stays ['idna'].
+// idnaErrorsBlock names the failure in `errorType`: 'label', 'punycode', 'bidi' or 'length'.
+// A failing length bound is 'length' without running the engine; formatPath stays ['idna'].
 func idnaErrorsBlock(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	mode := ctx.NextLocalVar("dnMode")
 	init := modeWithinLength(ctx, params, v, idnaCall(ctx, params, v))
@@ -194,10 +193,7 @@ func hasAllowedValues(params map[string]any) bool {
 	return ok
 }
 
-// domainValidateExprFor builds the decomposition validate IIFE over v, the whole value at the root or the
-// domain substring when reached from email.
-// The bound `s` and the loop locals are arrow-scoped, so the fixed names cannot collide across sibling or
-// nested domain checks.
+// domainValidateExprFor is an IIFE: arrow-scoped locals cannot collide across sibling or nested domain checks.
 func domainValidateExprFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
@@ -250,13 +246,10 @@ func domainParts(v *codenode.Accessor) (whole, name, tld *codenode.Accessor) {
 	return whole, codenode.Element("name", whole), codenode.Element("tld", whole)
 }
 
-// domainErrorsBlockFor builds the decomposition validationErrors block, accumulating rather than returning
-// early, so every failing label or bound pushes onto errorsArr.
-// count starts at 0 and is bumped once after the loop so it equals the segment count, labels plus tld.
-// Its own `{ }` keeps the block locals scoped, which is what makes it safe under email nesting and sibling fields.
-// Every part error names WHICH PART failed in its `errorType`: 'label' for a name label, 'tld' for the last one.
-// The whole-name checks carry rootErrorType, "" from every caller today since formatPath already names a bound,
-// kept as a parameter so a host can tag them.
+// domainErrorsBlockFor accumulates rather than returning early, so every failing label or bound is reported.
+// Its own `{ }` scopes the locals, which keeps it safe under email nesting and sibling fields.
+// count equals the segment count, labels plus tld. A part error's `errorType` is 'label' or 'tld'; the whole-name
+// checks carry rootErrorType, "" from every caller today since formatPath already names a bound.
 func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, rootErrorType string) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)
 	tldParams, _ := params["tld"].(map[string]any)
@@ -303,7 +296,7 @@ func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *cod
 	return b.Done()
 }
 
-// domainSubCheckExpr returns a domain validate EXPRESSION over v, for the email emitter's domain half.
+// domainSubCheckExpr is the email emitter's domain half.
 func domainSubCheckExpr(ctx formats.EmitContext, domainParams map[string]any, v *codenode.Accessor) *codenode.Node {
 	if domainHasNames(domainParams) {
 		return domainValidateExprFor(ctx, domainParams, v)
@@ -311,8 +304,7 @@ func domainSubCheckExpr(ctx formats.EmitContext, domainParams map[string]any, v 
 	return stringConditions(ctx, domainParams, v)
 }
 
-// domainSubErrorsStmts is the errors twin of domainSubCheckExpr; errorTypeExpr tags the whole-domain errors,
-// "" today because the `domain` format name already says which half.
+// domainSubErrorsStmts is the errors twin of domainSubCheckExpr; errorTypeExpr tags the whole-domain errors.
 func domainSubErrorsStmts(ctx formats.EmitContext, domainParams map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, errorTypeExpr string) *codenode.Node {
 	if domainHasNames(domainParams) {
 		return domainErrorsBlockFor(ctx, domainParams, v, path, errorsArr, errorTypeExpr)

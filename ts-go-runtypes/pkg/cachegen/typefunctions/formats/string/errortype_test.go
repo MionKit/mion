@@ -52,8 +52,7 @@ func TestEmailRfc_ErrorsLaneReportsThePart(t *testing.T) {
 		"errorType:emMode0")
 }
 
-// A declared length bound that fails folds in as 'length' instead of running
-// the engine, and the single error still names the mode.
+// A failing length bound is the mode 'length', without running the engine.
 func TestEmailRfc_LengthBoundFoldsInAsLength(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := emailEmitter{}.EmitValidationErrorsCheck(annotationOf("email", map[string]any{"emailRfc": "ascii", "maxLength": 254.0}), checkedValue, errorPath, "er", ctx).Src()

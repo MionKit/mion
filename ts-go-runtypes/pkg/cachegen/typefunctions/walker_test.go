@@ -194,8 +194,7 @@ func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 
 func TestWrapAsCtxFn_IgnoresLookalikePropertyNames(t *testing.T) {
 	w := newTestWalker()
-	// No `i` allocations this walk: a property merely NAMED i0 (dot or
-	// bracket-quoted) must not become a parameter.
+	// No `i` is allocated in this walk: a property merely NAMED i0 must not become a parameter.
 	w.currentAccessor = atAccessor(codenode.Argument("v").Member("i0", true))
 	out := w.wrapAsCtxFn(textBlock("return !!v.i0;"))
 	if out.Src() != "ctxFn0(v)" {

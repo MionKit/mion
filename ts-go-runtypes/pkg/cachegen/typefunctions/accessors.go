@@ -76,8 +76,7 @@ var objectPrototypeNames = map[string]struct{}{
 	"__lookupSetter__": {},
 }
 
-// propertyPresenceTest is the JS test for "present on the value being walked": `!== undefined` for an
-// ordinary member, the own-enumerability check for a guarded one.
+// propertyPresenceTest is the JS test that rt is present on the value being walked.
 func propertyPresenceTest(rt *reflection.RunType, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isEnumerabilityGuarded(rt) {
 		return propertyIsEnumerableGuard(parent, rt.Name)
@@ -93,8 +92,7 @@ func propertyAbsenceTest(rt *reflection.RunType, parent, accessor *codenode.Acce
 	return codenode.Wrap("", accessor.Node(), " === undefined")
 }
 
-// namedPropertyPresenceTest is propertyPresenceTest for a site carrying a flattened slot (a compact slot, a
-// merged union prop) rather than the RunType: same rule, read off the name alone.
+// namedPropertyPresenceTest is propertyPresenceTest for a flattened slot, which has a name but no RunType.
 func namedPropertyPresenceTest(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
 		return propertyIsEnumerableGuard(parent, name)
@@ -102,9 +100,8 @@ func namedPropertyPresenceTest(name string, parent, accessor *codenode.Accessor)
 	return codenode.Wrap("", accessor.Node(), " !== undefined")
 }
 
-// namedPropertyInTest is the JS test for "this key is declared on the value", where a member imposes presence
-// but no value check. `in` walks the prototype chain, so an inherited name needs the own-enumerability test
-// instead: `'constructor' in {}` is true.
+// namedPropertyInTest is the JS test that a key is declared on the value, for a member with no value check.
+// `'constructor' in {}` is true, so an inherited name needs the own-enumerability test instead.
 func namedPropertyInTest(name string, parent *codenode.Accessor) *codenode.Node {
 	if isInheritedPropertyName(name) {
 		return propertyIsEnumerableGuard(parent, name)
@@ -120,8 +117,7 @@ func requiredAnyRead(name string, parent, accessor *codenode.Accessor) *codenode
 	return accessor.Node()
 }
 
-// propertyIsEnumerableGuard builds the own-enumerability test, exactly `JSON.stringify`'s own-enumerable
-// semantics: a value carrying the property non-enumerably (a vanilla error's name/message/stack) skips it.
+// propertyIsEnumerableGuard skips a non-enumerable property (an error's name/message/stack), as `JSON.stringify` does.
 func propertyIsEnumerableGuard(v *codenode.Accessor, name string) *codenode.Node {
 	return codenode.Wrap("Object.prototype.propertyIsEnumerable.call(", v.Node(), ", "+quoteJS(name)+")")
 }
@@ -129,8 +125,7 @@ func propertyIsEnumerableGuard(v *codenode.Accessor, name string) *codenode.Node
 // quoteJSDouble is jsquote.Double: regex sources are dense with backslashes, double quotes keep them readable.
 func quoteJSDouble(s string) string { return jsquote.Double(s) }
 
-// positionStr returns the tuple element's index as a JS literal; a nil Position ("0") cannot happen for a
-// well-formed cache entry.
+// positionStr is the tuple element's index; a nil Position (read as 0) cannot happen in a well-formed cache entry.
 func positionStr(rt *reflection.RunType) string {
 	return strconv.Itoa(positionOf(rt))
 }

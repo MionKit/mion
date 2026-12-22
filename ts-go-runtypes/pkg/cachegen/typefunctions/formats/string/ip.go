@@ -66,10 +66,8 @@ func (ipEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *c
 	return ipCheckExpr(annotation.Params, v, ctx)
 }
 
-// EmitValidationErrorsCheck: with `allowPort` an address has TWO ways to fail and the error names which in its
-// `errorType`, 'address' or 'port'. Without it there is one way to fail, so the field stays off.
-// Under `version: 'any'` a 'port' from either parser wins: the address half parsed under at least one version,
-// so the port is the one thing wrong.
+// EmitValidationErrorsCheck sets `errorType`, 'address' or 'port', only with `allowPort`: else there is one way to fail.
+// Under `version: 'any'` a 'port' from either parser wins: the address half parsed, so only the port is wrong.
 func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil

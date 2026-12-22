@@ -479,8 +479,7 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (*
 	return guard, ok
 }
 
-// memberWirePreGuard is atomicWirePreGuard read off the wire: a member decoded from another JSON kind (Date from a
-// string) is guarded by that kind.
+// memberWirePreGuard guards a member decoded from another JSON kind (Date from a string) by that kind.
 func memberWirePreGuard(member FlatAtomic, v string) *codenode.Node {
 	if member.Arm.class == decodeRaw {
 		return atomicWirePreGuard(member.Resolved, v)

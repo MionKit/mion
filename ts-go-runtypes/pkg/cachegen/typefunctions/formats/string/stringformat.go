@@ -38,7 +38,7 @@ func (stringFormatEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("allowedChars", "allowedValues", "contentMediaType", "disallowedChars", "disallowedValues", "isRegex", "length", "maxLength", "minLength", "pattern")
 }
 
-// EmitValidateCheck returns the AND of every active format predicate, "" leaving the host its base-kind check.
+// EmitValidateCheck returns nil with no active predicate, leaving the host its base-kind check.
 func (stringFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
@@ -55,10 +55,8 @@ func (stringFormatEmitter) EmitValidateCheck(annotation *reflection.FormatAnnota
 // payload rather than constraining the string.
 const contentMediaTypeJSON = "application/json"
 
-// jsonParseCheck builds the content predicate: JSON.parse on the raw string, or on the base64-decoded bytes when
-// `contentEncoding` says so, since per 2020-12 contentMediaType describes the DECODED content.
-// `atob` throws on malformed base64 and the try/catch turns that into `false`, so the decode doubles as the
-// encoding check.
+// jsonParseCheck decodes a declared base64 encoding first: per 2020-12, contentMediaType describes the DECODED content.
+// `atob` throws on malformed base64, so the decode doubles as the encoding check.
 func jsonParseCheck(params map[string]any, v *codenode.Accessor) *codenode.Node {
 	decoded := "s"
 	if encoding, _ := params["contentEncoding"].(string); encoding == "base64" {
@@ -209,8 +207,6 @@ func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params 
 	}
 }
 
-// EmitValidationErrorsCheck emits one `if (failed) er.push(…)` per active predicate, each pushing a
-// TypeFormatError shaped `{name: 'stringFormat', formatPath: [...pth, '<param>'], val: <bound>}`.
 func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
@@ -222,8 +218,7 @@ func (stringFormatEmitter) EmitValidationErrorsCheck(annotation *reflection.Form
 	return stringErrorStatements(ctx, params, v, path, errorsArr, formatName, "")
 }
 
-// stringErrorStatements takes fmtName and errorTypeExpr (a JS expression, or "") so the domain / email split can
-// reuse it and say WHICH PART of the value each error belongs to.
+// stringErrorStatements takes fmtName and errorTypeExpr (a JS expression, or "") so a domain / email part can name itself.
 func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, fmtName, errorTypeExpr string) *codenode.Node {
 	statements := codenode.List{Separator: ";"}
 	if wantsJSONContent(params) {
@@ -254,8 +249,6 @@ func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v *co
 	return statements.Done()
 }
 
-// EmitFormatTransform implements formats.FormatTransformer over the `transform` key; the shared chain lives in
-// formats.EmitStringTransform and "" is identity.
 func (stringFormatEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil

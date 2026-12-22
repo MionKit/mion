@@ -28,8 +28,7 @@ func (urlEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotat
 	return namedPatternErrors(ctx, annotation, v, path, errorsArr, "url")
 }
 
-// EmitFormatTransform applies only the declared `transform`: a URL path is case-sensitive, so a blanket
-// lowercase is the field's decision, not the format's.
+// EmitFormatTransform: a URL path is case-sensitive, so lowercasing is the field's decision, not the format's.
 func (urlEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil

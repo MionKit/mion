@@ -70,10 +70,7 @@ func cardAnnotation(params map[string]any) *reflection.FormatAnnotation {
 	return &reflection.FormatAnnotation{Name: "creditCard", Params: params}
 }
 
-// TestCreditCard_NoNetworksSkipsTheNetworkTable — THE load-bearing test of the
-// two-pure-fn split. A format that names no network must reach for
-// isCreditCard alone; pulling matchesCardNetwork in would ship the whole
-// per-network prefix table to a call site that has no use for it.
+// A format naming no network must not pull in matchesCardNetwork, which ships the whole per-network prefix table.
 func TestCreditCard_NoNetworksSkipsTheNetworkTable(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := creditCardEmitter{}.EmitValidateCheck(cardAnnotation(map[string]any{}), checkedValue, ctx).Src()
@@ -87,8 +84,6 @@ func TestCreditCard_NoNetworksSkipsTheNetworkTable(t *testing.T) {
 	}
 }
 
-// TestCreditCard_NetworksAddTheNetworkCheck — the other half: naming a network
-// ANDs in matchesCardNetwork, and the networks list reaches the pure fn.
 func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"networks": []any{"visa", "mastercard"}}
@@ -104,9 +99,7 @@ func TestCreditCard_NetworksAddTheNetworkCheck(t *testing.T) {
 	}
 }
 
-// TestCreditCard_ParamsLiteralDropsMockSamples — mockSamples exist for the mock
-// generator, not the validator, so they must not be folded into every emitted
-// call site.
+// mockSamples are for the mock generator, so they must not be folded into every emitted call site.
 func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
 	ctx := newCardStubCtx()
 	params := map[string]any{"separators": " -", "mockSamples": []any{"4111111111111111"}}
@@ -120,9 +113,7 @@ func TestCreditCard_ParamsLiteralDropsMockSamples(t *testing.T) {
 	}
 }
 
-// TestCreditCard_ErrorsLaneReportsTheFailureMode — the error carries WHICH check
-// failed in its `type`, which is the whole reason the base pure fn returns a
-// mode rather than a boolean. A network miss names the networks the field takes.
+// The error says which check failed; a network miss names the networks the field takes.
 func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 	ctx := newCardStubCtx()
 	got := creditCardEmitter{}.EmitValidationErrorsCheck(
@@ -133,7 +124,7 @@ func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 		}
 	}
 
-	// The mode is computed ONCE into a local and used as both `val` and `type`.
+	// The mode is computed ONCE, then used as both `val` and `errorType`.
 	anyCtx := newCardStubCtx()
 	anyGot := creditCardEmitter{}.EmitValidationErrorsCheck(cardAnnotation(map[string]any{}), checkedValue, errorPath, "er", anyCtx).Src()
 	for _, want := range []string{"const ccMode0=isCreditCard(", "val:ccMode0", "errorType:ccMode0"} {
@@ -150,9 +141,7 @@ func TestCreditCard_ErrorsLaneReportsTheFailureMode(t *testing.T) {
 // strip is the nested `transform: {stripSeparators: …}` block the tests spell.
 func strip(on bool) map[string]any { return map[string]any{"stripSeparators": on} }
 
-// TestCreditCard_TransformIsOptIn — accepting a grouped number and REWRITING it
-// are two decisions. Declaring `separators` only does the first; the transform
-// stays identity until `transform: {stripSeparators: true}` asks for the second.
+// `separators` only accepts a grouped number; rewriting it needs `transform: {stripSeparators: true}`.
 func TestCreditCard_TransformIsOptIn(t *testing.T) {
 	emitter := creditCardEmitter{}
 	for _, params := range []map[string]any{
@@ -161,7 +150,7 @@ func TestCreditCard_TransformIsOptIn(t *testing.T) {
 		{"transform": strip(false), "separators": " -"},
 		{"transform": strip(true)},
 		{"transform": strip(true), "separators": ""},
-		// The OLD flat spelling is not a transform any more.
+		// `stripSeparators` outside `transform` is not read.
 		{"stripSeparators": true, "separators": " -"},
 	} {
 		if got := emitter.EmitFormatTransform(cardAnnotation(params), checkedValue, nil); got != nil {

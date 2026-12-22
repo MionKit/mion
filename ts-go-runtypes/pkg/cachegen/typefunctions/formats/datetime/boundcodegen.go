@@ -47,7 +47,7 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 	return codenode.Text(strconv.FormatInt(int64(keyVal), 10))
 }
 
-// valueKeyExpr mirrors the Go-side dateTimeEpochMs bake, never Date.parse: that reads a 'T'-joined value as local time and would diverge from the UTC-baked bounds.
+// valueKeyExpr mirrors Go's dateTimeEpochMs, never Date.parse: that reads a 'T'-joined value as local time, not UTC.
 func valueKeyExpr(ctx formats.EmitContext, v *codenode.Accessor, kind boundKind, layout string) *codenode.Node {
 	if kind == timeKind {
 		return codenode.Code(pureFnAlias(ctx, purefnids.TimeStrToMs), "(", v, ","+strconv.Quote(layout)+")")

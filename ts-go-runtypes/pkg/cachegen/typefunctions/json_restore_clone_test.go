@@ -26,11 +26,8 @@ func templateKeyIndex(id, prefix, valueID string) []*reflection.RunType {
 	return []*reflection.RunType{key, sig}
 }
 
-// An object is rebuilt (`const r0 = {}`) exactly when its declaration does not
-// admit every key that can arrive: a symbol-keyed or function-valued signature
-// admits no wire key, and a dropped declared member's wire key has to go. A
-// plain `[k: string]: number` admits everything, so the in-place walk is
-// delegated to and only its prototype-name refusal ships.
+// A symbol-keyed or function-valued signature admits no wire key, and a dropped member's wire key has to go:
+// each must rebuild from the declared shape.
 func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}

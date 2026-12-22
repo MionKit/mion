@@ -8,8 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TestStringErrors_NoLengthBoundReachesNoCodePointLength: found by the typed-emit fuzz lane, an errors check with no
-// length bound bound codePointLength anyway and shipped a lookup nothing read.
+// An errors check with no length bound must not ship a codePointLength lookup nothing reads.
 func TestStringErrors_NoLengthBoundReachesNoCodePointLength(t *testing.T) {
 	annotation := func(params map[string]any) *reflection.FormatAnnotation {
 		return &reflection.FormatAnnotation{Name: "stringFormat", Params: params}

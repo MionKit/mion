@@ -178,7 +178,7 @@ func objectWalkCall(ctx formats.EmitContext, params map[string]any, v *codenode.
 }
 
 // countWalkCall counts alone, so the errors lane reports each bound under its own keyword.
-// `for…in` allocates nothing, where `Object.keys(v).length` builds a throwaway array.
+// `for…in` allocates nothing, where `Object.keys(v).length` builds an array.
 func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
 	return hoistedWalkCall(ctx, "cntObj", codenode.Text("let n = 0;for (const k in o) n++;return n"), v)
 }

@@ -67,8 +67,7 @@ func cardParamsLiteral(params map[string]any) string {
 	return jsParamsLiteral(kept)
 }
 
-// creditCardCheckExpr builds the boolean validate expression; isCreditCard returns the FAILURE MODE, so "valid"
-// is the empty string.
+// creditCardCheckExpr tests for an empty mode: isCreditCard returns the FAILURE MODE.
 func creditCardCheckExpr(params map[string]any, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	options := "," + cardParamsLiteral(params) + ")"
 	check := cardPureFnAlias(ctx, purefnids.IsCreditCard)
@@ -86,18 +85,15 @@ func (creditCardEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotati
 	return creditCardCheckExpr(annotation.Params, v, ctx)
 }
 
-// EmitValidationErrorsCheck: a card number has THREE ways to fail, so the error carries the mode in its
-// `errorType`: 'format' (not shaped like a card number), 'checksum' (the mistyped-digit case) or 'network'
-// (a good card, just not one this field takes).
-// One block with one local, so the mode is computed once; the network check is a boolean, so its mode is named here.
+// EmitValidationErrorsCheck puts the failure mode in `errorType`: 'format', 'checksum' (a mistyped digit) or 'network'
+// (a good card this field does not take). The network check is a boolean, so its mode is named here.
 func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
 	options := "," + cardParamsLiteral(annotation.Params) + ")"
 	mode := ctx.NextLocalVar("ccMode")
-	// formatPath names the format itself: the failing sub-constraint is the shape or the checksum, not a param,
-	// and `errorType` is what says which.
+	// formatPath names the format itself: the shape or the checksum failed, not a param, and `errorType` says which.
 	baseErr := formats.FormatErrCallWith(path, errorsArr, "string", "creditCard", "creditCard",
 		mode, formats.FormatErrorTypeProp(mode))
 	var block codenode.Builder
@@ -114,11 +110,8 @@ func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 	return block.Done()
 }
 
-// EmitFormatTransform strips the declared separator characters, ONLY under `transform: {stripSeparators: true}`,
-// then applies the shared rewrites: accepting the grouping someone typed and rewriting it are two decisions, so
-// the second is opt-in.
-// The strip runs FIRST so a later `trim` sees the stripped value, or a leading `-` could uncover a tab that only
-// a second pass would remove.
+// EmitFormatTransform strips separators only when opted in: accepting a typed grouping and rewriting it are two decisions.
+// The strip runs FIRST, or a leading `-` could uncover a tab that only a second pass would trim.
 func (creditCardEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil

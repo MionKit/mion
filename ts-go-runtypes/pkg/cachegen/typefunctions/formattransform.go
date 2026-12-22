@@ -216,8 +216,7 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	return childRT
 }
 
-// EmitDependencyCall mirrors PrepareForJsonEmitter: the inner factory rebinds its local `v`, so the caller
-// captures the return. Self-recursive calls drop `.fn`.
+// EmitDependencyCall mirrors PrepareForJsonEmitter: the inner factory rebinds its own `v`, so the return is captured.
 func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
 	return ctx.emitDepAssign(childID)
 }

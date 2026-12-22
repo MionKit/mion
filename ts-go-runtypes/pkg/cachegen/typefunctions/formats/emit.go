@@ -9,16 +9,14 @@ import (
 // errorKeyHook sees every error key the push writer writes; only tests set it, so production pays one nil check.
 var errorKeyHook func(key string)
 
-// FormatErrCall pushes the canonical nested RTValidationError `{expected, path, format: {name, formatPath, val}}`.
-// A bare `{name, formatPath, val}` push is invisible to consumers reading `.path` / `.format`.
-// Inlined rather than routed through a pure fn: a handful of bytes with no shared logic to factor out.
-// paramValLiteral is the already-rendered JS value; path is copied (`pth.slice()`) so each pushed error owns its array.
+// FormatErrCall pushes a nested RTValidationError: a bare `{name, formatPath, val}` is invisible to consumers reading
+// `.path` / `.format`. Inlined rather than a pure fn: a handful of bytes, no shared logic.
+// paramValLiteral is already-rendered JS; path is copied so each pushed error owns its array.
 func FormatErrCall(path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral string) *codenode.Node {
 	return FormatErrCallWith(path, errorsArr, expected, fmtName, paramName, paramValLiteral, "")
 }
 
-// FormatErrCallWith is FormatErrCall plus properties spliced verbatim into the format object literal (e.g. ",isCurrency:true").
-// extraFormatProps must be "" or start with a comma.
+// FormatErrCallWith is FormatErrCall plus extraFormatProps, spliced verbatim: "" or starting with a comma.
 func FormatErrCallWith(path *codenode.Node, errorsArr, expected, fmtName, paramName, paramValLiteral, extraFormatProps string) *codenode.Node {
 	if errorKeyHook != nil {
 		errorKeyHook(paramName)

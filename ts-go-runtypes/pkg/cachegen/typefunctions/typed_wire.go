@@ -674,7 +674,7 @@ func emitTypedWireTupleRestore(rt *reflection.RunType, ctx *EmitContext, v strin
 	return arrayRestoreBlock(v, "array", build, ctx)
 }
 
-// emitTypedWireTupleBuildCode builds a typed T_<id> tuple literal from the W_<id> slots; v is already known to be an array.
+// emitTypedWireTupleBuildCode builds a typed T_<id> tuple literal from the W_<id> slots; v is already an array.
 func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v string, child func(*reflection.RunType, string) (wireRead, bool)) (wireRead, bool, bool) {
 	tuple := wireTupleOf(rt, ctx)
 	slots := tuple.Slots

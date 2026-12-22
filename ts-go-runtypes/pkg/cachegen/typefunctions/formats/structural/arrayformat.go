@@ -40,9 +40,9 @@ func (formattedArrayEmitter) ErrorKeys() []string {
 	return formats.ErrorKeyList("maxItems", "minItems", "uniqueItems")
 }
 
-// uniqueItemsCheck is 2020-12 uniqueItems: JSON equality, so 0 and -0 collide, object key order is ignored, array order counts.
+// uniqueItemsCheck is 2020-12 JSON equality: 0 and -0 collide, object key order is ignored, array order counts.
 // A per-family pure fn builds the canonicalisation closure ONCE per module; entries unique by construction skip it.
-// A nil ctx (direct emitter tests) gets one IIFE: `for…of` walks an array, Set and Map alike, so no copy per family.
+// A nil ctx (direct emitter tests) gets one IIFE for every family: `for…of` walks an array, Set and Map alike.
 func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID string) *codenode.Node {
 	arg := v.Node()
 	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
@@ -67,8 +67,7 @@ func uniqueItemsCheck(ctx formats.EmitContext, v *codenode.Accessor, pureFnID st
 		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(", v.Node(), ")")
 }
 
-// addLengthConditions is the validate half of the count bounds shared by the three collection families; length is
-// `v.length` for an array or tuple and `v.size` for a Set or Map.
+// addLengthConditions takes length as `v.length` for an array or tuple, `v.size` for a Set or Map.
 func addLengthConditions(conditions *codenode.List, params map[string]any, length *codenode.Accessor) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
 		conditions.Add(length, " >= "+formats.FormatNumber(value))
@@ -78,7 +77,7 @@ func addLengthConditions(conditions *codenode.List, params map[string]any, lengt
 	}
 }
 
-// addLengthErrors is the errors twin of addLengthConditions: one canonical error per violated bound.
+// addLengthErrors is the errors twin of addLengthConditions.
 func addLengthErrors(statements *codenode.List, params map[string]any, length *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName string) {
 	if value, ok := formats.ReadNumberParam(params, "minItems"); ok {
 		statements.Add("if (", length, " < "+formats.FormatNumber(value)+") ",

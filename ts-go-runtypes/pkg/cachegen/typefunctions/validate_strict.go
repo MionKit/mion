@@ -47,8 +47,8 @@ func nodeTakesUnknownKeyCheck(rt *reflection.RunType, ctx *EmitContext, callSigC
 	return len(rtNames) > 0 || len(allNames) > 0
 }
 
-// strictObjectKeyAssertion must go LAST in the object's `&&` chain: the O(1) key count is sound only once every declared
-// prop is known present (else `{a,b,x}` passes for `{a,b,c}`), and the object guard must have run.
+// strictObjectKeyAssertion goes LAST in the object's `&&` chain, after the object guard: the O(1) key count is sound only
+// once every declared prop is known present (else `{a,b,x}` passes for `{a,b,c}`).
 // emitParentUnknownKeyErrors gates its key report on the same count.
 func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	scan := noUnknownKeyScan(rt, ctx)

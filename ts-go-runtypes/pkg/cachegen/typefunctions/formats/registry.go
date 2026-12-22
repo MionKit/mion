@@ -60,25 +60,23 @@ type TypedUniqueItems interface {
 	UniqueItemsHelperArg(v *codenode.Accessor) *codenode.Node
 }
 
-// Emitter is the per-format hook surface; nil from any emit method means "fall back to the base-kind emit".
-// Name + Kind are mandatory: they form the registry key.
+// Emitter is the per-format hook surface; nil from an emit method falls back to the base-kind emit.
+// Name and Kind form the registry key.
 type Emitter interface {
 	// Name returns the canonical format name, matching FormatAnnotation.Name on RunTypes that dispatch here.
 	Name() string
 
-	// Kind returns the base ReflectionKind this format wraps; Lookup rejects entries whose Kind doesn't match
-	// the host RunType.
+	// Kind is the base ReflectionKind this format wraps; Lookup rejects a host RunType of another kind.
 	Kind() reflection.ReflectionKind
 
 	// EmitValidateCheck returns a JS expression (no `return`) that is true when v satisfies annotation.Params.
 	EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx EmitContext) *codenode.Node
 
-	// EmitValidationErrorsCheck returns a JS statement pushing a TypeFormatError onto errorsArr for v at
-	// path when the value fails this format.
+	// EmitValidationErrorsCheck returns a JS statement pushing a TypeFormatError onto errorsArr when v fails.
 	EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx EmitContext) *codenode.Node
 
 	// ErrorKeys returns every formatPath key this format's errors can push, sorted, no duplicates.
-	// A test checks it both ways against what the errors check pushes over the format's samples.
+	// A test checks it both ways against the errors pushed over the format's samples.
 	ErrorKeys() []string
 }
 
@@ -89,12 +87,10 @@ type ParamValidator interface {
 	ValidateParams(annotation *reflection.FormatAnnotation) []string
 }
 
-// FormatTransformer is an OPTIONAL Emitter capability for formats that rewrite the value in the
-// formatTransform RT-fn; a format that doesn't implement it is treated as identity.
-// Kept off the mandatory Emitter surface so adding a transform to one format forces no no-op method on the rest.
+// FormatTransformer is an OPTIONAL Emitter capability: a format that doesn't implement it is identity.
+// Kept off Emitter so adding a transform to one format forces no no-op method on the rest.
 type FormatTransformer interface {
 	// EmitFormatTransform returns a JS EXPRESSION transforming v, nil for identity.
-	// The format emitter wraps one as `v = <expr>`.
 	EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx EmitContext) *codenode.Node
 }
 

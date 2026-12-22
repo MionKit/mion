@@ -118,8 +118,8 @@ func bindUnionWire(v string, ctx *EmitContext, body *codeBuilder) string {
 	return bound
 }
 
-// emitTypedWireUnionParseArms reads bare members by their test, or narrows the `[index, value]` pairs on their index
-// alone: scriptc reads no `length` on a tuple union. A native wire is already shaped by its type.
+// emitTypedWireUnionParseArms narrows the pairs on their index alone: scriptc reads no `length` on a tuple union.
+// A native wire is already shaped by its type.
 func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) (wireRead, bool) {
 	var body codeBuilder
 	resVar := ctx.NextLocalVar("ur")
@@ -221,8 +221,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 	return wireRead{prologue: body.nodes.Done(), value: textExpr(resVar)}, true
 }
 
-// emitTypedWireUnionRestoreArms restores a typed union wire, returning each member from its own arm: bare members by
-// their test, or the `[index, value]` pairs by index.
+// emitTypedWireUnionRestoreArms returns each member from its own arm: bare by their test, `[index, value]` pairs by index.
 func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if layout.RoundTripsRaw {
 		// The wire round-trips raw, so it already is the value.

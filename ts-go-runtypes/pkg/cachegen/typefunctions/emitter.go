@@ -96,7 +96,7 @@ func returnsInputNoop(root codenode.Value) (*codenode.Node, bool) {
 }
 
 // EmitContext keeps emitters off the Walker, so the interface stays stable and emitters out of traversal state.
-// The accessor is a snapshot: CompileChild pops back to this frame before returning, so it holds for EmitVisitor and EmitConstraints.
+// Its accessor is a snapshot: CompileChild pops back to this frame, so it holds for EmitVisitor and EmitConstraints.
 type EmitContext struct {
 	currentAccessor
 	walker *Walker
@@ -104,8 +104,8 @@ type EmitContext struct {
 	formatNode *reflection.RunType
 	// unionKindsInProgress holds the unions jsonKindsVisitor is laying out, so a recursive one reads its assumed kinds.
 	unionKindsInProgress map[string]*unionKindsAssumption
-	// unionKindsOuterRead is the lowest nesting depth of an in-progress union read since unionKindsOf reset it, so a
-	// nested result that read only unions at its own depth or deeper (itself included) can be memoized.
+	// unionKindsOuterRead is the lowest nesting depth of an in-progress union read since unionKindsOf reset it.
+	// A nested result that read only unions at its own depth or deeper can be memoized.
 	unionKindsOuterRead int
 }
 
@@ -254,9 +254,7 @@ func (ctx *EmitContext) element(prefix string, of *codenode.Accessor) *codenode.
 	return ctx.walker.built(codenode.Element(ctx.NextLocalVar(prefix), of))
 }
 
-// SetChildAccessor records the accessor the next pushStack gives the child, for collection emitters pointing a child
-// frame at an item or member instead of the parent's own accessor; nil goes back to the parent's own.
-// It stays attached to the parent frame, so the parent can call it again for its next child.
+// SetChildAccessor sets the accessor of the children compiled next, until the next call; nil means the parent's own.
 func (ctx *EmitContext) SetChildAccessor(accessor *codenode.Accessor) {
 	ctx.walker.setChildAccessor(atAccessor(accessor))
 }
@@ -279,14 +277,12 @@ func (ctx *EmitContext) accessorOf(text string) *codenode.Accessor {
 	return codenode.Raw(text)
 }
 
-// SetChildSegment records the access path segment of the next pushStack frame: the property, tuple index or loop
-// counter the child sits at, nil for none. Symmetric with SetChildAccessor; only the validationErrors families read it.
+// SetChildSegment is SetChildAccessor for the child's error path segment; only the validationErrors families read it.
 func (ctx *EmitContext) SetChildSegment(segment *codenode.Node) {
 	ctx.walker.setChildSegment(segment)
 }
 
-// AccessPath joins the current stack's path segments and extra with commas, outermost first with no brackets, and
-// counts them. An empty path is nil, so the caller omits the argument.
+// AccessPath joins the stack's path segments and extra, outermost first, and counts them; nil lets the caller omit it.
 func (ctx *EmitContext) AccessPath(extra *codenode.Node) (*codenode.Node, int) {
 	var joined codenode.Builder
 	count := 0
@@ -340,9 +336,7 @@ func (ctx *EmitContext) typeArgs(fnType string) string {
 	return ctx.walker.tsAnn("<" + fnType + ">")
 }
 
-// emitDepCall builds the JS expression that invokes child childID's precompiled factory with args. A
-// self-recursive call (childID is this fn's own RTFnHash) calls the inner declaration directly; a
-// cross-function one goes through `<childID>.fn(args)` and registers the getRT lookup.
+// emitDepCall calls child childID's precompiled factory; a self-recursive call names the inner declaration directly.
 func (ctx *EmitContext) emitDepCall(childID string, args ...any) *codenode.Node {
 	var call codenode.Builder
 	if childID == ctx.walker.RTFnHash {
@@ -361,8 +355,8 @@ func (ctx *EmitContext) emitDepAssign(childID string) *codenode.Node {
 	return codenode.Code(v, " = ", ctx.emitDepCall(childID, v))
 }
 
-// emitPathTrackedDepCall wraps a dep call in `pth.push(...) , <call> , pth.pop()…` while static path segments
-// are pending, so the child's errors get the path prefix. A comma-expression fits an expression or a statement slot.
+// emitPathTrackedDepCall pushes the pending path segments around the call, so the child's errors get the path prefix.
+// A comma-expression fits an expression or a statement slot.
 func (ctx *EmitContext) emitPathTrackedDepCall(childID string) *codenode.Node {
 	pthArg := ctx.ArgName("pλth")
 	call := ctx.emitDepCall(childID, ctx.depValExpr(ctx.Accessor()), ","+pthArg+","+ctx.ArgName("εrr"))
@@ -382,8 +376,7 @@ func popPath(pthArg string, count int, sep string) string {
 	return strings.Join(pops, sep)
 }
 
-// CreateFnInContext is the EmitContext face of Walker.createFnInContext, for emitters that hand-build
-// statement blocks in expression position. See it for the params/args contract.
+// CreateFnInContext is Walker.createFnInContext for emitters that hand-build statement blocks in expression position.
 func (ctx *EmitContext) CreateFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	return ctx.walker.createFnInContext(body, params, args)
 }

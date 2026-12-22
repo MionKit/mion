@@ -48,14 +48,9 @@ func (current *currentAccessor) Accessor() *codenode.Accessor {
 	return current.value
 }
 
-// StackItem is one frame per RunType the walker is inside; its accessor is snapshotted on push so popStack can
-// restore the parent's.
-//
-// child is what the NEXT pushStack adopts as the child's accessor, set by a collection emitter before each
-// CompileChild so the child inherits the right subscript / property expression.
-//
-// childSegment is the same idea for validationErrors path tracking, nil for kinds that contribute no path segment.
-// segment is its snapshot at pushStack time, which AccessPath joins across frames.
+// StackItem is one frame per RunType the walker is inside.
+// child and childSegment are what the NEXT pushStack gives the child, set by a collection emitter before CompileChild.
+// segment is this frame's own, which AccessPath joins across frames.
 type StackItem struct {
 	currentAccessor
 	RT           *reflection.RunType
@@ -64,37 +59,24 @@ type StackItem struct {
 	segment      *codenode.Node
 }
 
-// Walker walks a RunType graph, dispatches each node through the supplied Emitter, reconciles child code
-// types with parent expectations, and assembles the final closure body. One Walker per emitted rt function.
-//
-// The Walker owns traversal state and the Emitter owns the per-fn switch and finalize logic, so adding a new
-// fn is one new Emitter implementation and no Walker edit.
+// Walker walks a RunType graph and assembles the closure body, one Walker per emitted rt function.
+// It owns traversal state and the Emitter the per-fn switch, so a new fn is one new Emitter and no Walker edit.
 type Walker struct {
 	// RootType is the entry-point RunType for this rt function.
 	RootType *reflection.RunType
-	// FnName is the inner function name landing in the emitted
-	// `function <FnName>(<args>){…}`.
+	// FnName is the inner function's name in the emitted `function <FnName>(<args>){…}`.
 	FnName string
-	// RTFnHash is the namespaced JS-side cache key, so one runtype id can have a
-	// distinct entry per rt fn without colliding in the global rtFnsCache.
-	// EmitDependencyCall compares childID against it to spot a self-recursive
-	// call, which emits `<hash>(args)` without the `.fn` indirection.
+	// RTFnHash is the namespaced JS cache key, so a runtype id can have one entry per rt fn in the global rtFnsCache.
+	// A dependency call to it is self-recursive.
 	RTFnHash string
-	// InnerPrefix is the namespacing prefix the current emitter uses, set by the
-	// renderer after NewWalker so the childIDs dispatch composes stay consistent
-	// with the factory keys.
+	// InnerPrefix namespaces childIDs to match the factory keys; the renderer sets it after NewWalker.
 	InnerPrefix string
-	// OverrideOpKey is this walker's family op key, used to spot a child carrying
-	// an `overrideX<T>(pureFn)` for THIS family. Such a child must be
-	// dependency-called, never inlined, so the parent references its cfn-redirect
-	// entry instead of the structural body. Empty for a family that is not
-	// publicly overridable, and for hand-constructed unit-test walkers.
+	// OverrideOpKey is this family's op key, to spot a child carrying an `overrideX<T>(pureFn)` for it: such a child must be
+	// dependency-called, never inlined, so the parent references its cfn-redirect entry.
+	// Empty for a family that is not publicly overridable, and for unit-test walkers.
 	OverrideOpKey string
-	// RefTable resolves KindRef sentinels to their real RunType: every Child /
-	// Children / Parameters slot in the JSON wire form carries a ref
-	// (`{kind: -1, id: "<hash>"}`), so without it the per-kind switch would see
-	// the placeholder. May be nil when the input graph is fully knotted, as in
-	// unit tests that hand-construct RunType structs.
+	// RefTable resolves the KindRef sentinels (`{kind: -1, id: "<hash>"}`) every child slot carries in the JSON wire form.
+	// May be nil when the graph is fully knotted, as in unit tests.
 	RefTable map[string]*reflection.RunType
 	// derefFn resolves KindRef sentinels instead of RefTable, for a caller that only has a resolver (AbsentMarker).
 	derefFn func(*reflection.RunType) *reflection.RunType
@@ -107,29 +89,21 @@ type Walker struct {
 	wireTuples      map[*reflection.RunType]wireTupleModel
 	// Emitter supplies the per-fn args, dispatch, and finalize logic.
 	Emitter Emitter
-	// VariantOptions carries the `ValidateOptions` set for THIS walker only. The
-	// renderer fans one RunType across several walkers, one plain plus one per
-	// option-tuple seen at a call site, each producing its own cache entry.
-	// Root-scoped: children dispatch through plain dep calls, so the variant only
-	// changes the root's body. Empty when this walker emits the plain entry.
+	// VariantOptions is the `ValidateOptions` set of THIS walker, one walker per option tuple seen at a call site.
+	// Root-scoped: children dispatch through plain dep calls. Empty for the plain entry.
 	VariantOptions map[string]bool
-	// RejectCircular renders the armed (`{rejectCircularRefs: true}`) variant of a
-	// CircularGuarded family: with a non-nil CircularSkeleton, Compile prepends the
-	// inline guard to the finalized body. Root-scoped like VariantOptions, so
-	// children render plain and only the root body carries the guard.
+	// RejectCircular renders the armed (`{rejectCircularRefs: true}`) variant of a CircularGuarded family.
+	// Root-scoped like VariantOptions: only the root body carries the inline guard.
 	RejectCircular bool
-	// CircularSkeleton is the baked cycle-capable graph the inline guard walks, and
-	// is nil for an acyclic armed type, where no guard is emitted.
+	// CircularSkeleton is the cycle-capable graph the inline guard walks, nil for an acyclic type, which gets no guard.
 	CircularSkeleton *CircularSkeleton
 	// options is Emitter.FamilyOptions, copied once by NewWalker; a bare probe walker has none.
 	options FamilyOptions
-	// The current value accessor, recomputed on every pushStack from the live
-	// frames: "v" at an atomic root, "v.foo" or "v[i0]" at a member.
+	// The current value accessor, recomputed on every pushStack.
 	currentAccessor
 	// arguments are the emitter's Args as accessors, built on first use and dropped with the walk's nodes.
 	arguments []*codenode.Accessor
-	// Stack is the live traversal stack: the root is pushed on Compile entry, and
-	// emitters push more frames through EmitContext.CompileChild.
+	// Stack is the live traversal stack, root first.
 	Stack []StackItem
 	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
 	localVarCounters map[string]int
@@ -138,15 +112,12 @@ type Walker struct {
 	result RTCode
 	// declarations are the lines hoisted so far; Compile keeps those the body reaches.
 	declarations declarations
-	// RTDependencies / PureFnDependencies track which other rt and pure functions
-	// this function reaches via dependency calls.
+	// RTDependencies / PureFnDependencies are the functions reached via dependency calls.
 	RTDependencies     []string
 	PureFnDependencies []protocol.PureFnDep
-	// JSEngine mirrors RenderOpts.JSEngine, exposed to the format emitters through
-	// EmitContext.JSEngine. Nil fails pattern checks closed with format-no-js-runtime.
+	// JSEngine mirrors RenderOpts.JSEngine. Nil fails pattern checks closed with format-no-js-runtime.
 	JSEngine jsengine.Engine
-	// PatternSampleCount / PatternGenFailures mirror the RenderOpts fields of the
-	// same names; the pattern emitter's format-sample-generation-failed lane reads them at emit time.
+	// PatternSampleCount / PatternGenFailures mirror RenderOpts, read by the format-sample-generation-failed lane.
 	PatternSampleCount int
 	PatternGenFailures map[string]formats.PatternGenFailure
 	// MaxUnknownKeys mirrors RenderOpts.MaxUnknownKeys, read through EmitContext.MaxUnknownKeys.
@@ -163,38 +134,26 @@ type Walker struct {
 	mergedViews map[string]bool
 	// parseOrigins: objects built empty from positional slots, to the array they came from (resolveParsePaths).
 	parseOrigins map[string]string
-	// CrossFamilyDeps records the cross-family RT lookups this function reaches via
-	// registerRTLookup: childIDs whose family-tag prefix differs from this walker's
-	// own InnerPrefix, as when a serializer body references a validator entry to
-	// discriminate a union member. Same-family lookups flow through RTDependencies
-	// and are NOT duplicated here.
+	// CrossFamilyDeps are the lookups of another family's entries, as when a serializer asks a validator which union member
+	// a value is. Same-family lookups go to RTDependencies and are NOT duplicated here.
 	CrossFamilyDeps []string
-	// IsUnsupported latches the first CodeNS sentinel anywhere in the traversal:
-	// the rest of the compile short-circuits without descending UNLESS a parent
-	// absorbs the child via AbsorbUnsupported (property / PropertySignature emits
-	// are the only positions that absorb). The renderer reads it with
-	// UnsupportedLeaf to pick between a regular factory and an alwaysThrow entry.
+	// IsUnsupported latches the first CodeNS: the rest of the compile short-circuits UNLESS a parent absorbs the child via
+	// AbsorbUnsupported (property emits only). The renderer then emits an alwaysThrow entry.
 	IsUnsupported bool
-	// UnsupportedLeaf points at the RunType whose emit first returned CodeNS, which
-	// DiagCodeForLeaf turns into the per-family alwaysThrow code. First encounter
-	// wins, and AbsorbUnsupported clears the slot so a sibling can latch its own.
+	// UnsupportedLeaf is the first RunType that returned CodeNS; DiagCodeForLeaf picks the alwaysThrow code from it.
+	// AbsorbUnsupported clears it so a sibling can latch its own.
 	UnsupportedLeaf *reflection.RunType
 	// Typed renders TS annotations as tsMark spans (emitMode ts); FamilyTag picks the signature they spell.
 	Typed     bool
 	FamilyTag string
 
-	// DiagSink receives what EmitDiagnostic records. Nil when the caller wants no
-	// diagnostics, as in unit tests with no provenance threading. The renderer sets
-	// it from RenderOpts.DiagSink so one dispatch collects everything in one slice.
+	// DiagSink receives what EmitDiagnostic records, one slice per dispatch; nil when the caller wants no diagnostics.
 	DiagSink *[]diagnostics.Diagnostic
-	// rootProvenance is every marker call site that REACHES the root being walked,
-	// whether it named the type or pulled it in as a member. EmitDiagnostic fans
-	// out one Diagnostic per site: dedup is one-per-call-site, not one-per-typeid.
+	// rootProvenance is every marker call site that REACHES the root, by name or as a member; EmitDiagnostic reports once
+	// per site, not once per type.
 	rootProvenance []diagnostics.Site
-	// rootedProvenance narrows rootProvenance to the sites that NAMED this
-	// type. A ScopeRoot code only belongs to those: it says the function the
-	// call produced always fails, which is false at a site that merely
-	// contains the type somewhere inside.
+	// rootedProvenance is the sites that NAMED this type. A ScopeRoot code says the created function always fails, which is
+	// false at a site that merely contains the type.
 	rootedProvenance []diagnostics.Site
 	// diagSeen keys on code AND args: a repeated leaf reports once, two members dropped under one code each report.
 	diagSeen map[string]bool
@@ -206,20 +165,14 @@ type Walker struct {
 	readNodes   []*reflection.RunType
 	readNodeIDs map[string]bool
 
-	// facts is the per-dispatch memo for the canonical-node subtree predicates; nil
-	// disables memoization (hand-constructed unit-test walkers). Shared across every
-	// family render of one dispatch, because the predicates are pure functions of a
-	// canonical node's reachable subgraph, independent of emitter and parent.
+	// facts memoizes the subtree predicates; nil disables it (unit-test walkers). Safe to share across every family render of
+	// a dispatch: a predicate depends only on the node's reachable subgraph, not on emitter or parent.
 	facts *FactsTable
-	// inlineCtx is reused across every dispatch call: IsRTInlined completes before
-	// any child dispatch runs, so one instance per walker is safe.
+	// inlineCtx is reused: IsRTInlined completes before any child dispatch runs.
 	inlineCtx InlineContext
-	// ctxPool recycles EmitContext instances LIFO. A parent's context stays checked
-	// out while its children compile, so a pooled one can never alias a live frame.
+	// ctxPool recycles EmitContexts. A parent's stays checked out while its children compile, so none aliases a live frame.
 	ctxPool []*EmitContext
-	// disableNoopElision turns OFF the dispatch-time noop gate. Test-only escape
-	// hatch: the predicate↔emit agreement harness compiles ground-truth bodies with
-	// the gate off so the two sides stay independent.
+	// disableNoopElision is test-only: the predicate↔emit agreement harness compiles its ground truth with the noop gate off.
 	disableNoopElision bool
 }
 
@@ -301,8 +254,6 @@ func (w *Walker) factsStore(kind factKind, id string, verdict bool) {
 	w.facts.verdicts[kind][id] = verdict
 }
 
-// getEmitContext pops a recycled EmitContext (or allocates one) primed
-// with the current value accessor.
 func (w *Walker) getEmitContext(current currentAccessor) *EmitContext {
 	if n := len(w.ctxPool); n > 0 {
 		ctx := w.ctxPool[n-1]
@@ -356,16 +307,12 @@ func (w *Walker) throwProvenance() []diagnostics.Site {
 	return w.rootProvenance
 }
 
-// NewWalker primes a Walker for the given RunType + Emitter pair. The accessor starts at the first arg, and
-// pushStack refreshes it on every descent.
 func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 	args := emitter.Args()
 	if len(args) == 0 {
 		panic("typefns: emitter returned empty Args()")
 	}
-	// fnName is `<innerPrefix><rt.ID>`, used directly as the namespaced RTFnHash so
-	// the cache key matches the factory registration site. The renderer also sets
-	// InnerPrefix, so dispatch can build childIDs for non-root nodes too.
+	// fnName is `<innerPrefix><rt.ID>`, so as RTFnHash it matches the factory registration key.
 	rtFnHash := ""
 	if rt != nil {
 		rtFnHash = fnName
@@ -420,8 +367,7 @@ func (w *Walker) argument(i int) *codenode.Accessor {
 	return w.arguments[i]
 }
 
-// setChildAccessor records the accessor for the next pushStack. It persists on the caller's frame until the
-// next call, so a parent can iterate children, setting the accessor before each CompileChild.
+// setChildAccessor persists on the caller's frame until the next call.
 func (w *Walker) setChildAccessor(child currentAccessor) {
 	if len(w.Stack) == 0 {
 		return
@@ -429,9 +375,7 @@ func (w *Walker) setChildAccessor(child currentAccessor) {
 	w.Stack[len(w.Stack)-1].child = child
 }
 
-// setChildSegment records the path segment of the next pushStack. Symmetric with
-// setChildAccessor: a collection emitter sets it before each CompileChild so the child frame's segment
-// names the property, tuple index or loop counter the child sits at.
+// setChildSegment is setChildAccessor for the path segment.
 func (w *Walker) setChildSegment(segment *codenode.Node) {
 	if len(w.Stack) == 0 {
 		return
@@ -766,8 +710,6 @@ func (w *Walker) inlineWouldCycle(id string) bool {
 	return false
 }
 
-// pushStack snapshots the current accessor onto a new stack frame; nextAccessor computes the descendant's
-// from the pre-push stack, which for an atomic root is the function's first argument.
 func (w *Walker) pushStack(newChild *reflection.RunType) {
 	if len(w.Stack) == 0 && newChild != w.RootType {
 		panic("typefns: rootType must be the first item pushed onto the stack")
@@ -794,7 +736,7 @@ func (w *Walker) noteRead(node *reflection.RunType) {
 	w.readNodes = append(w.readNodes, node)
 }
 
-// popStack keeps the last non-empty code, the root's, as the body, and restores the parent frame's accessor.
+// popStack keeps the last non-empty code, the root's, as the body.
 // The popped slot is emptied: the array behind Stack outlives the walk.
 func (w *Walker) popStack(result RTCode) {
 	if !result.IsEmpty() {
@@ -855,8 +797,6 @@ func (w *Walker) peekStack() *StackItem {
 	return &w.Stack[len(w.Stack)-1]
 }
 
-// nextAccessor is the accessor of the next pushStack: the parent's child accessor when a member kind set one
-// before CompileChild, otherwise the parent's own, or the first arg on an empty stack.
 func (w *Walker) nextAccessor() currentAccessor {
 	if len(w.Stack) == 0 {
 		return atAccessor(w.argument(0))
@@ -1069,12 +1009,8 @@ func (w *Walker) sigRefs() typeRefs {
 	return placeholderRefs(w.RootType, &EmitContext{walker: w})
 }
 
-// handleCodeInterpolation reconciles a child emitter's CodeType with the parent's expected one, over the
-// full cross-product so composite emits can compose CodeE / CodeS / CodeRB children.
-//
-// It returns the fragment WITH its post-reconciliation CodeType: a block hoisted to a context fn comes back
-// as the CodeE call expression it now is. Keeping the child's stale type is what the old IIFE double-wrap
-// guard absorbed: a wrapped `ctxFn0(v)` re-entering as "CodeRB" would re-wrap and drop the value.
+// handleCodeInterpolation returns the fragment WITH its reconciled CodeType: a block hoisted to a context fn is now a
+// CodeE call, and one still typed CodeRB would be wrapped again and drop the value.
 func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode {
 	childCT := child.Type
 	isRoot := len(w.Stack) == 1
@@ -1124,7 +1060,7 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 	return wrapped(before, child, after, codeType)
 }
 
-// Hoists a block to a closure created once per factory instead of a per-call IIFE.
+// A closure created once per factory instead of a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
@@ -1208,8 +1144,7 @@ func ctxFnLocalParamType(name string) string {
 	}
 }
 
-// wrapAsCtxFn hoists an inline child's statement/return-block into a context function and returns the call
-// expression, tier 3 of the dispatch ladder.
+// wrapAsCtxFn is tier 3 of the dispatch ladder.
 func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	if child.IsEmpty() {
 		return RTCode{Type: CodeE}
@@ -1218,8 +1153,8 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	return RTCode{Node: w.createFnInContext(child, params, params), Type: CodeE}
 }
 
-// ctxFnParams are the parameters of a context function whose body reads accessor, and the arguments of its call:
-// the emitter's Args, then the locals accessor spells. Passing one the body never reads is harmless.
+// ctxFnParams are both the parameters and the call's arguments: the emitter's Args, then the locals accessor spells.
+// Passing one the body never reads is harmless.
 func (w *Walker) ctxFnParams(accessor *codenode.Accessor) []*codenode.Accessor {
 	args := w.Emitter.Args()
 	params := make([]*codenode.Accessor, len(args), len(args)+1)

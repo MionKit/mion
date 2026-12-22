@@ -279,8 +279,7 @@ func checkHoistedBodyEdges(nodes []*codenode.Node, fail func(*codenode.Node, str
 	}
 }
 
-// checkGuardReads: facts answer each guard read as the print does, catching a block built without its guard fact,
-// which no scan could tell from the many other nodes opening with an `if`.
+// checkGuardReads catches a block built without its guard fact: no scan could tell it from other nodes opening with `if`.
 func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
 	for _, read := range record.guardReads {
 		printed := read.code.Kept()

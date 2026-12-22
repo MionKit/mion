@@ -125,8 +125,7 @@ func arrayToJSLiteral(items []string) string {
 	return "[" + strings.Join(parts, ",") + "]"
 }
 
-// callCheckUnknownPropertiesForHas emits the expression that is `true` when the value has a key outside the known-keys array.
-// returnKeys=true returns the array of unknown keys instead, for the strip / error / undefined emitters.
+// callCheckUnknownPropertiesForHas tests for a key outside the known keys; returnKeys returns those keys, for the errors.
 // It never guards: every caller already runs under an object guard.
 func callCheckUnknownPropertiesForHas(rt *reflection.RunType, ctx *EmitContext, returnKeys bool) *codenode.Node {
 	keysCtx := addObjectPropsToContext(rt, ctx)
@@ -200,9 +199,8 @@ func emitPlainObject(v *codenode.Accessor) *codenode.Node {
 	return codenode.Wrap("", v.Node(), ".constructor === Object")
 }
 
-// unknownKeysObjectGuard is the precondition of every OBJECT-node unknown-keys emit: elsewhere a key scan throws
-// (`v.address` on null) or invents keys (`for in` over a string or array). Guarded out, the node does nothing: the
-// shape is validationErrors' job.
+// unknownKeysObjectGuard: on anything but an object a key scan throws (`v.address` on null) or invents keys (`for in`
+// over a string or array). Guarded out, the node does nothing: the shape is validationErrors' job.
 func unknownKeysObjectGuard(v *codenode.Accessor) *codenode.Node {
 	return codenode.Code("typeof ", v, " === 'object' && ", v, " !== null && !Array.isArray(", v, ")")
 }
