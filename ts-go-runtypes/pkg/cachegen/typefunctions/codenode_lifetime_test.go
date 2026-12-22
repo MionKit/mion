@@ -825,7 +825,7 @@ func TestSharedTypes_HoldNoNode(t *testing.T) {
 		}
 	}
 	for _, shared := range []*codenode.TSType{typeAny, typeUnknown, typeNever, typeUndefined, typeVoid, typeNull, typeString, typeNumber,
-		typeBoolean, typeRTUtils, typePureFnId, typeStringifyAny} {
+		typeBoolean, typeRTUtils, typePureFnId, typeStringify} {
 		check(typeText(shared), shared)
 	}
 	for tag := range familySignatures {

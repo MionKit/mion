@@ -100,15 +100,28 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		body, names := typefunctions.ClassHandlerModuleBody(node, resolve, registration)
 		handler := &entrymodules.Entry{
 			Key: entrymodules.ClassHandlerDeclKey(typeID), Kind: entrymodules.KindTypeDecl,
-			TypeImports: []string{typeID},
-			ModuleBody:  body,
-			TypeNames:   names,
+			ModuleBody: body,
+			TypeNames:  names,
 		}
-		if registration.HasSerialize {
-			handler.WireTypeImports = []string{typeID}
-		} else {
-			handler.DataTypeImports = []string{typeID}
-			dataQueue = append(dataQueue, typeID)
+		for _, name := range names {
+			switch name.Module {
+			case codenode.ValueType:
+				handler.TypeImports = append(handler.TypeImports, name.ID)
+				continue
+			case codenode.WireType:
+				handler.WireTypeImports = append(handler.WireTypeImports, name.ID)
+				continue
+			case codenode.ClassData:
+				handler.DataTypeImports = append(handler.DataTypeImports, name.ID)
+				dataQueue = append(dataQueue, name.ID)
+				continue
+			case codenode.RunTypesType:
+				// The module renderer imports it.
+				continue
+			case codenode.CompactType, codenode.ClassHandler:
+				// A handler module names neither.
+			}
+			panic("unreachable")
 		}
 		graph.Add(handler)
 		typeQueue = append(typeQueue, typeID)

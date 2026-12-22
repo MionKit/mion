@@ -571,15 +571,13 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   (`GroupsChild`); why: a call needs none before `as`.
 - 7h: format transform writes a long path twice, `v.items[i0]!.a = ((v.items[i0]!.a as string)…`; why: read the
   parent once into a local.
-- 7h: the plain JS decoder has `try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;…}`; why: only
-  the typed cast can throw that TypeError, so plain JS can call `JSON.parse(s)` alone.
+- 7h: the plain JS decoder has `try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;…}`; why: given
+  a string, only the typed cast can throw that TypeError; without the `try`, a non-string input fails with its raw error.
 - 7h: the `h/` module spells each handler type twice, at its slot and in the register function's parameter; why: a
   named type says it once.
 - 7h: the `h/` module reads `handler?.deserialize` when `handler` is required; why: drop the `?` there.
 - 7h: the `h/` module is a text template that prints its types one by one, with a name list filled beside it
   (`ClassHandlerModuleBody`); why: a node tree gives its text and its names in one print.
-- 7h: the resolver picks the `h/` module's type imports itself, beside the name list that already holds them; why: the
-  list alone is enough.
 
 ## Parts
 

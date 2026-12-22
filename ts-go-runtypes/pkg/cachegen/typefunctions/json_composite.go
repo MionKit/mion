@@ -209,7 +209,7 @@ func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []s
 	return entry != nil && entry.Throw != nil
 }
 
-var typeStringifyAny = codenode.FunctionType(typeString, codenode.TSItem{Name: "x", Type: typeUnknown})
+var typeStringify = codenode.FunctionType(typeString, codenode.TSItem{Name: "x", Type: typeUnknown})
 
 // circularGuardFnAlias is the local the armed guard binds findCycle to inside an emitted body.
 const circularGuardFnAlias = "fc"
@@ -334,7 +334,7 @@ func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKe
 	// A wrapped void root holds no data type.
 	stringify := textNode("JSON.stringify")
 	if typed && castStringify && !wrapRoot {
-		stringify = codenode.Cast(stringify, typeStringifyAny, codenode.InParens)
+		stringify = codenode.Cast(stringify, typeStringify, codenode.InParens)
 	}
 	encode := func(name, primOp string) RTCode {
 		var ret codeBuilder
