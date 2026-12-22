@@ -84,8 +84,8 @@ func markVisitor(node *Node, mark bool) int {
 		return 0
 	case KindGlue:
 		found := 0
-		for _, child := range node.glue.children {
-			found += markVisitor(child, mark)
+		for _, piece := range node.glue.pieces {
+			found += markVisitor(piece.child, mark)
 		}
 		return found
 	case KindDeclaration:

@@ -37,10 +37,16 @@ const (
 	kindCount
 )
 
-// glue is what a glued node prints: texts[i] before children[i], its last text after them.
+// glue is what a glued node prints: its pieces, then last.
 type glue struct {
-	texts    []string
-	children []*Node
+	pieces []piece
+	last   string
+}
+
+// piece prints its text, then its child.
+type piece struct {
+	text  string
+	child *Node
 }
 
 // End is the class of a node's last printed byte.
@@ -151,7 +157,11 @@ func ReturnTrueBlock(head *Node) *Node {
 // Glue: children are all the nodes print prints; print captures only finished values, so copy a growing slice first.
 // Its facts stay the defaults: only tests build with it.
 func Glue(print func() string, children ...*Node) *Node {
-	return &Node{kind: KindGlue, print: print, glue: &glue{children: children}}
+	pieces := make([]piece, len(children))
+	for i, child := range children {
+		pieces[i].child = child
+	}
+	return &Node{kind: KindGlue, print: print, glue: &glue{pieces: pieces}}
 }
 
 func (node *Node) End() End {
@@ -250,11 +260,11 @@ func (out *printer) nodeVisitor(node *Node) {
 		out.write(node.text)
 		return
 	case KindGlue:
-		for i, child := range node.glue.children {
-			out.write(node.glue.texts[i])
-			out.child(child)
+		for _, piece := range node.glue.pieces {
+			out.write(piece.text)
+			out.child(piece.child)
 		}
-		out.write(node.glue.texts[len(node.glue.children)])
+		out.write(node.glue.last)
 		return
 	case KindDeclaration:
 		declaration := node.rare.declaration
@@ -275,7 +285,7 @@ func (out *printer) nodeVisitor(node *Node) {
 	panic("unreachable")
 }
 
-// Children are in print order; a reference lists none, as it does not print its declaration.
+// Children are in print order, listed anew on each call; a reference lists none, as it does not print its declaration.
 func (node *Node) Children() []*Node {
 	if node == nil {
 		return nil
@@ -284,7 +294,11 @@ func (node *Node) Children() []*Node {
 	case KindText, KindReference:
 		return nil
 	case KindGlue:
-		return node.glue.children
+		children := make([]*Node, len(node.glue.pieces))
+		for i, piece := range node.glue.pieces {
+			children[i] = piece.child
+		}
+		return children
 	case KindDeclaration:
 		return node.rare.declaration.value[:]
 	}
@@ -323,14 +337,44 @@ func Reprint(node *Node) string {
 
 // Builder is spent once Done runs.
 type Builder struct {
-	pending  strings.Builder
-	texts    []string
-	children []*Node
+	pending pendingText
+	pieces  []piece
+}
+
+// pendingText copies nothing while it holds one part, the usual case.
+type pendingText struct {
+	only   string
+	joined strings.Builder
+}
+
+func (pending *pendingText) add(part string) {
+	switch {
+	case part == "":
+	case pending.joined.Len() > 0:
+		pending.joined.WriteString(part)
+	case pending.only == "":
+		pending.only = part
+	default:
+		pending.joined.Grow(len(pending.only) + len(part))
+		pending.joined.WriteString(pending.only)
+		pending.joined.WriteString(part)
+	}
+}
+
+// take empties it.
+func (pending *pendingText) take() string {
+	text := pending.only
+	if pending.joined.Len() > 0 {
+		text = pending.joined.String()
+		pending.joined.Reset()
+	}
+	pending.only = ""
+	return text
 }
 
 func (builder *Builder) Text(parts ...string) {
 	for _, part := range parts {
-		builder.pending.WriteString(part)
+		builder.pending.add(part)
 	}
 }
 
@@ -339,28 +383,36 @@ func (builder *Builder) Node(child *Node) {
 	if child == nil {
 		return
 	}
-	builder.texts = append(builder.texts, builder.pending.String())
-	builder.pending.Reset()
-	builder.children = append(builder.children, child)
+	builder.pieces = append(builder.pieces, piece{text: builder.pending.take(), child: child})
 }
 
 // Done: a node printing exactly its one child is that child, so the child's facts hold.
 func (builder *Builder) Done() *Node {
-	last := builder.pending.String()
-	if len(builder.children) == 0 {
+	last, pieces := builder.pending.take(), builder.pieces
+	if len(pieces) == 0 {
 		return Text(last)
 	}
-	texts, children := append(builder.texts, last), builder.children
-	if len(children) == 1 && texts[0] == "" && last == "" {
-		return children[0]
+	if len(pieces) == 1 && pieces[0].text == "" && last == "" {
+		return pieces[0].child
 	}
-	node := &Node{kind: KindGlue, glue: &glue{texts: texts, children: children}}
-	if last != "" {
-		node.end = endOf(last)
-	} else {
-		node.end = children[len(children)-1].end
+	glued := &gluedNode{glue: glue{pieces: pieces, last: last}}
+	return glued.finish()
+}
+
+// gluedNode is a glued node and its glue in one allocation.
+type gluedNode struct {
+	node Node
+	glue glue
+}
+
+// finish sets the node from its glue.
+func (glued *gluedNode) finish() *Node {
+	end := glued.glue.pieces[len(glued.glue.pieces)-1].child.end
+	if glued.glue.last != "" {
+		end = endOf(glued.glue.last)
 	}
-	return node
+	glued.node = Node{kind: KindGlue, glue: &glued.glue, end: end}
+	return &glued.node
 }
 
 // Wrap is the commonest node, so it is one allocation.
@@ -372,17 +424,11 @@ func Wrap(before string, child *Node, after string) *Node {
 		return child
 	}
 	wrap := &struct {
-		node     Node
-		glue     glue
-		texts    [2]string
-		children [1]*Node
-	}{texts: [2]string{before, after}, children: [1]*Node{child}}
-	wrap.glue.texts, wrap.glue.children = wrap.texts[:], wrap.children[:]
-	wrap.node = Node{kind: KindGlue, glue: &wrap.glue, end: child.end}
-	if after != "" {
-		wrap.node.end = endOf(after)
-	}
-	return &wrap.node
+		gluedNode
+		pieces [1]piece
+	}{pieces: [1]piece{{text: before, child: child}}}
+	wrap.glue = glue{pieces: wrap.pieces[:], last: after}
+	return wrap.finish()
 }
 
 // Join skips nil parts.
