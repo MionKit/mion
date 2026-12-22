@@ -21,8 +21,8 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phase B (5a1 to 5f), part 6 and parts 7a and 7d1 are done; parts 7h, 7d2, 7f and 8 are planned and follow part 6's recipe. From 2026-12-20 the owner is away and the coordinator
-supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
+folder); phase B (5a1 to 5f) and parts 6, 7a, 7h and 7d1 are done; parts 7d2, 7f and 8 are planned and follow part
+6's recipe. From 2026-12-20 the owner is away and the coordinator supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
 Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
 for phase B.
 
@@ -567,6 +567,19 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   (`unionPrepareForJsonCloneCode`); why: read it once into an `any` local.
 - 7d1: an index signature on its own spells its record, `const _r: {[k: string]: W_x} = {}`; why: name the wire type of
   the record once, as an object's is.
+- 7h: format transform puts parentheses around a call in typed output, `((v.a as string).toLowerCase()) as T_x`
+  (`GroupsChild`); why: a call needs none before `as`.
+- 7h: format transform writes a long path twice, `v.items[i0]!.a = ((v.items[i0]!.a as string)…`; why: read the
+  parent once into a local.
+- 7h: the plain JS decoder has `try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;…}`; why: only
+  the typed cast can throw that TypeError, so plain JS can call `JSON.parse(s)` alone.
+- 7h: the `h/` module spells each handler type twice, at its slot and in the register function's parameter; why: a
+  named type says it once.
+- 7h: the `h/` module reads `handler?.deserialize` when `handler` is required; why: drop the `?` there.
+- 7h: the `h/` module is a text template that prints its types one by one, with a name list filled beside it
+  (`ClassHandlerModuleBody`); why: a node tree gives its text and its names in one print.
+- 7h: the resolver picks the `h/` module's type imports itself, beside the name list that already holds them; why: the
+  list alone is enough.
 
 ## Parts
 
@@ -666,8 +679,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
    5 PRs, built one at a time in this order (7h may run beside 7d1, 7d2 or 7f); each `complex`:
    - 7a. validate, validation errors, unique key, JSON keyed, unknown keys. done,
      [part-7a](../../done/feature-generated-code-ast/part-7a-validate-keyed-unknown-keys.md)
-   - 7h. format transform, class handler module and serializer card, JSON composite. open:
-     `part-7h-format-class-composite.md`
+   - 7h. format transform, class handler module and serializer card, JSON composite. done,
+     [part-7h](../../done/feature-generated-code-ast/part-7h-format-class-composite.md)
    - 7d1. JSON clone, prepare side. done,
      [part-7d1](../../done/feature-generated-code-ast/part-7d1-prepare-clone.md)
    - 7d2. JSON clone, restore side, with the typed-wire builders. open: `part-7d2-restore-clone.md`
