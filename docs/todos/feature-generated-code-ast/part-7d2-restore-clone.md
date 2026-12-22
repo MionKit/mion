@@ -21,7 +21,7 @@ split it (3c1, 3c2).
 Part 7d2 of the `feature-generated-code-ast` umbrella, phase C: the restore half of the umbrella's 7d.
 
 - Waits for part 6, 7a (typed `castTS`, `asTypeOfCode`, `typedTargetAnn`, `classRebuild`, `untypedKindsGuard`, index key
-  helpers) and 7d1 (typed `rawKeyCopy` and the walk's wire type ref, whose typed-wire call sites switch here).
+  helpers) and 7d1 (typed `rawKeyCopy` and `EmitContext.wireType`).
 - Order: 7a → 7h → 7d1 → 7d2 → 7f, then 8a → 8b. 7h may run beside it (no shared source file).
 - Must not run beside part 6, 7a, 7d1, 7f (parse and compact call the same typed-wire builders), 8a, 8b.
 
@@ -41,8 +41,7 @@ Those builders (`typed_wire.go`, `typed_wire_union.go`) are shared with compact 
 ### What part 6, 7a and 7d1 leave (plan against it; stage 1 re-checks)
 
 Part 6's typed node surface, type model, typed signatures, typed stored local types and "types on nodes" list (part
-6's todo, Design and "The per-family recipe"); 7a's typed helpers, changed in place, and 7d1's, with string wrappers still called from
-the typed-wire file. Phase A (3e3, 3c2) put the typed-wire builders on nodes (a pair: prologue node plus expression
+6's todo, Design and "The per-family recipe"); 7a's and 7d1's typed helpers, changed in place: no wrapper is left. Phase A (3e3, 3c2) put the typed-wire builders on nodes (a pair: prologue node plus expression
 text, C6); 5b1b put accessor values into the typed wire walks; 5c2 made type names nodes inside spans and the stored
 local types nodes (the position template became a small builder per position).
 
@@ -75,7 +74,8 @@ for 7f): about 10 spans and 2 stored local types:
 | tuple build / optional slot / rest | 3 | `: any`, `: T_x \| undefined`, `: T_x[]` |
 
 Already typed by 7a, call sites switch here where the restore walk calls them: `asTypeOfCode`, `castTS`,
-`typedTargetAnn`; by 7d1: `rawKeyCopy` (typed restore index loop), the wire type ref.
+`typedTargetAnn`; by 7d1: `rawKeyCopy` (the typed restore index loop calls it already), and `EmitContext.wireType` with
+`asWireCode`, for a wire type this part needs.
 
 Body-level `any`s (the deleted scratch measurement described in part 7a's Context): `: any` on restore object locals
 `const r0` / `const r1` (13 over that fixture), where the restore object annotation is empty (a shape the typed walk
