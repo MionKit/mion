@@ -446,6 +446,10 @@ Found on the way:
 
 Proof:
 
+- **Real output:** `output-compare`, full run, base `e9c74a8`: SAME on all 32 runs.
+- **Memory and time**, main vs branch, 30 interleaved rounds (Intel Xeon 2.80GHz, 4 cores): `BenchmarkRender/all` B/op
+  +0.43%, allocs/op +0.44%; `BenchmarkRenderParallel/all` +0.52% and +0.43%. Time and peak-live-B/op: no significant
+  difference. `Node` stays 48 bytes, `Accessor` 88 (one 96 byte allocation).
 - **Output of the Go suite:** every compiled entry of the suite, 19,327 of them, prints the same as on main, but for
   that tuple's length check (52 entries).
 - **Tree checks:** each was seen failing, by 20 small wrong edits: a local spelled as text in each family group, two
