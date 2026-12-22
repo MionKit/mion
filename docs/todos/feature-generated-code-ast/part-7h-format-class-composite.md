@@ -49,7 +49,16 @@ declaration nodes and its factory is a node tree; after 5c2 the composite's type
 for imports. Part 6 typed the composite's inner function headers, its lookup line and its circular guard fetch, all
 through the shared builders.
 
-### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
+### Changes to this plan (checked on main at 0fdfb7c, approved 2026-12-22)
+
+- `classSerializerReg` is built typed by the package tests already (its lifetime row); it still gets its own test.
+- `ClassDataRef` loses its one caller, the `h/` module, and goes.
+- The composite test runs all the checks a listed family gets, not the mark check alone.
+- The `h/` module reports every name it writes, `T_`, `W_` and `D_` included. The renderer reads the run-types ones only,
+  so its imports stay the resolver's; a test compares the two.
+- No body-level `any` or `_` is left to the parser in any of these bodies (measured over the comparison corpus).
+
+### Inventory (main at 0fdfb7c, by gopls references)
 
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 
