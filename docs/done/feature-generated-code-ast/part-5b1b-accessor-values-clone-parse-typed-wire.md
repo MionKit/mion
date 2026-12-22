@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-21
 ---
 
@@ -27,11 +28,13 @@ work, kept as one PR by the owner's choice (C37). One area (`cachegen/typefuncti
 It can stay one PR because every family stage follows 5b1a's recipe, each commit green with the same output, and the
 deletions come last. Output stays byte for byte the same.
 
+Final: `complex`, past it as planned: 46 files, about +1,900 / -1,900 lines.
+
 ## Status
 
 Part 5b1b of the `feature-generated-code-ast` umbrella, phase B; the second and last 5b1 PR (C25, C37). The value
 design, the transition pieces (raw value, text mirror, twin check, spelling check) and the rules are
-written once in [part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md):
+written once in [part 5b1a](part-5b1a-accessor-values-walker-validate-json.md):
 read its "The value design" and "Blockers"
 first.
 
@@ -52,7 +55,7 @@ decisions. What differs from the text below:
 - The parse path pass writes its result as one text leaf (`'$.arr['+i0+']'`) that spells locals on purpose: the
   spelling check skips that leaf only, and still checks the tree from before the pass. 5b2 removes the skip.
 - The parse families cannot join `lostFrameFamilies`: they drop compiled code in two places
-  ([the todo](../parse-compile-only-written-arms.md)), and dropping it earlier renumbers locals, so the output changes.
+  ([the todo](../../todos/parse-compile-only-written-arms.md)), and dropping it earlier renumbers locals, so the output changes.
 - Memory is measured here too (the coordinator's request), with 5b1a's method.
 
 ## Problem
@@ -358,8 +361,7 @@ Typed wire:
   tests, unknown keys tests; parse array, atomic, object, recursive, strategies, unions and parse path tests (the
   placeholder and resolved paths are the same text); typed wire, typed union, compact wire, JSON restore clone typed,
   parse typed.
-- New clone pins: a quoted key spelling a loop local in a clone hoist (`{a: string[], 'q-i0': Map<string, {d:
-  Date}>}` prepare clone: the Map's context function gets `(v)` only), a Map entry hoist (`ctxFn0(v,me0)`), a
+- New clone pins (`TestAccessorWalks_SpellTheirReads`, as every pin below): a Map entry hoist (`ctxFn0(v,e0)`), a
   numeric-keyed record clone (the `as \`${number}\`` key view and `!`), a tuple item after a rest.
 - New parse pins: a flat union tagged decode that fails after the unwrap (`'$.u'` path, `kindOf` on the unwrapped
   value), a nested member unwrap (`sub0`), a propertyNames key failure (`throwBadKeyAt`), a dependency call path
@@ -370,7 +372,7 @@ Typed wire:
 - Spelling check rows for the clone, unknown keys and parse families (the flat union rows now include their throws),
   then every family row on; twin check clean at each stage and on its last run; then both transition checks'
   deletion leaves the suite green.
-- The C26 fix's tests pass.
+- The C26 fix's tests pass: they already cover a quoted key that spells a loop local, over every family.
 - Every Go test passes; JS suites on a bootstrapped host (`pnpm test`), parse suites and the scriptc strict lane
   included; comparison tool `SAME` after the final rebase, every emit mode and target, warm equal to cold.
 - No marker API change: no paired `getRunTypeId` tests. Run the add-diagnostic checklist before editing
@@ -417,3 +419,42 @@ None new: output is byte-identical; the comparison tool and the existing parse p
 - The comparison tool says `SAME` after the final rebase; its summary is in the PR; all Go and JS tests pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Result
+
+Shipped as designed, except:
+
+- **Commits.** Stages 2 to 10 landed as one conversion commit: a text form of a shared helper has to print the value at
+  build time, which the lifetime test refuses, so no commit in between is green. The pins came first, on the old code.
+- **The spelling check covers every family with no list.** It counts a name only where code reads it: `p1` in
+  `{p1:v.p1}` is a key, not the local `p1`. It skips the text leaf that holds a resolved path until 5b2.
+- **`Node.Spells` compares steps.** `v.u` and `v.u` after an in-place unwrap print the same and are now two values.
+- **The result objects are values too** (`r0.a`, `_r.a`), so the helper that spelled a member as text has no heir.
+- **Two throw builders.** `throwInvalidAt` takes a fixed label, `throwInvalid` one that is code, so it lists the value it reads
+  (`typeof idx0 === 'number' ? 'union' : 'number'`).
+- **`lostFrameFamilies` still lists 12 families.** The parse families join once parse compiles only what it writes
+  ([the todo](../../todos/parse-compile-only-written-arms.md)).
+
+Found on the way:
+
+- A builder's list of children grew one by one. It makes room for all parts of one call now. Without it the values cost
+  about +1.4% allocations.
+- A typed tuple with a rest in the short form asks for optional slots too. Only Go tests reach it: a real build decodes
+  that tuple untyped. It is on the umbrella's kept list, with every other odd output this part kept.
+
+Proof:
+
+- **Output of the Go suite:** every compiled entry of the suite, 19,327 of them, prints the same as on main.
+- **Tree checks:** each was seen failing, by 20 small wrong edits: a local spelled as text in each family group, two
+  values told apart only by print, a value held after print, a wrong path before an unwrap, a lost hoist parameter.
+- **Lost frames:** the 12 listed families lose none, and the others lose exactly what they lose on main.
+
+  | Family | Lost | Of |
+  | --- | --- | --- |
+  | `prepareForJsonMutate` | 4 | 14,162 |
+  | `restoreFromJsonMutate` | 8 | 17,030 |
+  | `prepareForJsonClone` | 6 | 11,137 |
+  | `restoreFromJsonClone` | 5 | 11,806 |
+  | `compactForJson` | 6 | 11,083 |
+  | `compactFromJson` | 4 | 11,740 |
+  | the eight parse families | 26 to 28 each | about 12,500 each |

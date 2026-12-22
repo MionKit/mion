@@ -544,8 +544,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
      C26 fix. `complex`, past it (C37).
      done, [part-5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md)
    - 5b1b. Accessor values in JSON clone, unknown keys, parse (the throw builders take values) and the typed wire
-     walks; no accessor is text any more. After 5b1a. `complex`, past it (C37). open:
-     `part-5b1b-accessor-values-clone-parse-typed-wire.md`
+     walks; no accessor is text any more. After 5b1a. `complex`, past it (C37).
+     done, [part-5b1b](../../done/feature-generated-code-ast/part-5b1b-accessor-values-clone-parse-typed-wire.md)
    - 5b2. Error paths built from accessor values; `parse_path.go` except the throw builders, `passPathReads`,
      `addParam`, `addCallArg`, `identifiersIn` and the param type prefix rule go. After 5b1b and the C28 fix.
      `complex`. open: `part-5b2-error-paths.md`
