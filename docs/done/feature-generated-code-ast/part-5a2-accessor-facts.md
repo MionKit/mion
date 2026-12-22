@@ -2,29 +2,25 @@
 type: chore
 spec: full-plan
 size: medium
-status: open
+final-size: medium
+status: done
 created: 2026-12-20
 ---
 
-# Part 5a2: accessor facts replace text checks on accessors
+# Generated code as nodes, part 5a2: facts about values
 
 ## Size
 
-medium: one area (the typed walks and four Map arms in `typefunctions`), about 10 call sites and four small facts on
-the accessor value the 5b1 pieces build. No new abstraction: it reads what they already record. It grows to `complex`
-only if they leave holes in "the locals a node reads" (Blockers); then this part fills them at the sites it relies on.
+`medium`, and it stayed so: one area (the typed walks, the typed assertions and the four Map checks in
+`typefunctions`), about 20 call sites and three small facts on a value.
 
 ## Status
 
-Umbrella part 5a2 (phase B), split from 5a by the coordinator (decision C11, 2026-12-20). Waits for part 4, 5a1,
-5c1, the two 5b1 pieces 5b1a and 5b1b (accessors become values: each value knows its text and the locals it reads)
-and 5b2 (error paths on accessor values). Phase B order (C37): 5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e.
-Must not run beside any 5b1 piece or 5b2 (same files: the typed walks,
-`emitter.go`, the walker). The seams below follow the 5b1 value design ([part 5b1a](../../done/feature-generated-code-ast/part-5b1a-accessor-values-walker-validate-json.md)
-and its sibling: "plain path = only argument / member / fixed-index steps; trailing `!` = outermost step is a
-non-null view; binding use = tree walk for a value leaf whose locals include the name; `depValExpr` `]` = last step
-is an index; bare name = argument or local with no steps"); re-read the merged 5b1 pieces and 5b2 first
-and adjust the names, not the design.
+Umbrella part 5a2 (phase B), split from 5a by the coordinator (decision C11, 2026-12-20). Phase B order (C37):
+5a1 → 5c1 → 5b1a → 5b1b → 5b2 → 5a2 → 5c2 → 5e. It reads the values built in
+[part 5b1a](part-5b1a-accessor-values-walker-validate-json.md) and
+[part 5b1b](part-5b1b-accessor-values-clone-parse-typed-wire.md), after
+[part 5b2](part-5b2-error-paths.md).
 
 ## Todo check
 
@@ -37,12 +33,14 @@ written:
 - The tree check already proves, in every family, that no text spells a local, so Blocker 2 has no hole left to fill.
 - Old and new answers were compared at every site before the build, with a Go build overlay that stays out of the repo. They
   agree in 7,812 reads of the Go suite and 4,370 of the comparison corpus. No `!!` is built anywhere.
+- Every value that takes a TypeScript-only `!` now gets it from the same helper, so none can take two: 12 places, not just
+  the one that checked its text.
 
 ## Problem
 
-After 5b1b the walker hands out accessor values (`v`, `v.a`, `el0`, `me0[1]`) that know their steps and the locals
-they read. Six kinds of decisions still look at the printed text of an accessor or a child to learn what the emitter
-already knew:
+After 5b1b the walker handed out accessor values (`v`, `v.a`, `el0`, `me0[1]`) that know their steps and the locals
+they read. Five kinds of decisions still looked at the printed text of an accessor or a child to learn what the emitter
+already knew (written as it was before this part):
 
 - **Is the local read?** (dead-binding checks) A container writes `const el0 = v[i0];` only when the child's code
   names `el0`. The typed wire walks and the union arms ask the nodes since 5b2 (`codenode.ReadsLocal`). Left: the
@@ -79,7 +77,7 @@ Tiny example, validate of `Map<never, X>`: the key check is `false`, so today's 
 - The root accessor of every family is `v` (each emitter's first argument). A property step is written `.name` only
   when the name is a safe ASCII identifier (`reflection.IsSafeName`), else `['…']` with the name quoted.
 
-### The sites (re-count on the rebased tree; numbers measured at `eff0b4c`)
+### The sites (measured at `eff0b4c`)
 
 | Decision | Sites |
 | --- | --- |
@@ -89,11 +87,7 @@ Tiny example, validate of `Map<never, X>`: the key check is `false`, so today's 
 | Ends in `]` | `depValExpr` (1 function, 5 callers in validate, validation errors and the dep-call envelope) |
 | Ends in TS-only `!` | typed union prepare (1, `TsText(v)`) |
 
-Re-check: search the typed wire files, `validate.go`, `validationerrors.go`, `emitter.go` and `json_prepare_clone.go`
-for `strings.Contains`, `spellsIdentifier`, `isSimpleIdentifier`, `plainPath`, `HasSuffix`. No Go test names any of
-these helpers today.
-
-### What 5b1 and 5b2 give this part (coordinator lines C15, C25, C31)
+### What 5b1 and 5b2 gave this part (coordinator lines C15, C25, C31)
 
 - 5b1a and 5b1b: accessors are values in every family, built by helpers for argument, member, index, local and unwrap.
   Each value knows its text and the locals it reads; context function parameters come from the value. Hoisted
@@ -103,8 +97,8 @@ these helpers today.
 - This part needs from the 5b1 pieces, by name or by an equivalent: (a) a value exposes its root and its steps, each
   step knowing its form (dot name, quoted key, index by a local, TS-only `!`, any cast or wrap); (b) every node can
   answer "the locals I read" by walking its children, counting every value spelled into it, TS-only spans included.
-- Still missing for (a): `StepView` stands for `!`, casts and parentheses alike and keeps no wrapper text, so this part
-  first adds a non-null step (or a fact saying which view it is).
+- Missing for (a): `StepView` stood for `!`, casts and parentheses alike and keeps no wrapper text. This part adds the
+  non-null step, `StepNonNull`.
 
 ### Decisions that bind this part
 
@@ -142,95 +136,80 @@ these helpers today.
      without reading. A dependency or context function call always passes the accessor (`A_x(k0)`).
    - 5b2 switched the typed wire walks and the union arms the same way. Old and new answers agreed in 825 of 825 reads of
      the Go suite and in all of about 10,000 of the comparison corpus.
-   - So the exact answer equals today's on every reachable input. Proof in the build: pins first, on the old code
-     (validate and validation errors of `Map<never, X>` and `Map<X, never>`, with ten locals allocated before so `k1` sits
-     beside `k10`), then a twin check while in review (the old answer kept in a test, the Go suite run with it), then the
-     comparison tool over the whole corpus: a disagreement adds or drops a whole `const` line, so it cannot hide.
-   - If they ever disagree, take the exact answer (C21) and name each such output in the PR.
+   - So the exact answer equals the old one on every reachable input. Proof: pins written first on the old code
+     (validate and validation errors of `Map<never, X>` and `Map<X, never>`, plus whole names on nodes), old and new answers compared in every read of the Go suite and the corpus, then the comparison tool.
+   - They never disagreed, so C21 was not needed.
 
 2. **Holes in "the locals a node reads" (the dangerous direction).** The tree answer is exact only if every place that
    spells a local is a value or a node built from one. Text that spells `el0` without carrying the value (a string
    helper such as a format check, `throwInvalidAt`, a hand-glued TS cast) would make the tree say "not read", drop the
-   `const`, and ship a `ReferenceError`. Solution: start the build with the twin check of Blocker 1 in its "tree says
-   no, text says yes" direction over the whole Go suite before switching any site. Every hole found is fixed where the
-   text is built (the text piece carries the reads of the values spelled into it, the way the 5b1 pieces let a node
-   carry them), never by widening the check. If a 5b1 piece already guarantees this with its own test, reuse that
-   test. If the holes span more than the children of these sites, report to the coordinator before going on: it moves
-   the size to `complex`.
+   `const`, and ship a `ReferenceError`. No hole was left: the tree check already proves, in every family, that no text
+   spells a local.
 
 3. **TS-only reads.** A local read only inside a TS-only span (a cast) is "read" today, in both outputs, since the
-   text check sees the marks. The tree answer counts references inside TS-only spans too. Phase C (part 7) may
+   text check saw the marks. The tree answer counts references inside TS-only spans too. Phase C (part 7) may
    revisit; this part keeps it.
 
-4. **Plain path keeps today's odd answer on bracket keys.** The regex refuses a quoted key that holds `[` or `]`
+4. **Direct read keeps the old odd answer on bracket keys.** The regex refused a quoted key that holds `[` or `]`
    (`v['a]b']`), so `brandValue` writes `(v['a]b'] as T_id)` there and `v['a b'] as T_id` elsewhere. Both are valid
-   TS; byte-identical output needs the same choice. Solution: a quoted-key step records, when it is built, whether
-   the property name (user data, not generated text) holds a bracket; such a step is not plain. Rejected: dropping
-   the parentheses (output change for no gain in phase B). Pin it with a typed parse of `{'a]b': Brand}`.
-
-None other found. Checked: no Go test names the removed helpers; the root accessor is always `v`; dot steps are
-always ASCII identifiers; untyped walks never hold a TS-only step, so the `!` facts cannot differ there.
+   TS; byte-identical output needs the same choice. Solution: the fact looks at the property name the step holds (user
+   data, not generated text). A read from the end of a bracketed value, `v[0][(v[0].length - 1)]`, gets the same no.
+   Pinned by a typed parse of `{'a]b': Brand}`. Dropping the parentheses is on the umbrella's kept-for-later list.
 
 ## Design
 
-### End state
+### What a value answers
 
-The accessor value (5b1a) answers four facts from its steps, no text read:
+No text is read (`codenode/accessor.go`):
 
-- **bare name**: a root or local with no step (replaces `isSimpleIdentifier`).
-- **plain path**: a name followed only by dot steps and quoted or index bracket steps, none a TS-only step, a cast or
-  wrap, an optional chain, or a quoted key whose name holds a bracket (replaces `plainPath`). Any expression that is
-  not an accessor value (a call, a constructor, a cast) is not plain; `undefined` and local result names are bare
-  names, so plain, as the regex says today.
-- **ends with a bracket step**: last printed step is `[…]`, index or quoted key (replaces `depValExpr`'s `]`
-  check). A last TS-only `!` step means no.
-- **ends with a TS-only `!`**: last step is the TS-only non-null (replaces the `TsText(v)` check). In an untyped walk
-  that step does not exist.
+- **`IsName`**: the value prints one bare name. After an unwrap or a replaced member, a value answers for its base
+  (`IsDirectRead` too).
+- **`IsDirectRead`**: a name followed only by member, position, index and from-end steps. No for a view (cast,
+  parentheses), for an asserted value, and for brackets inside brackets (Blocker 4).
+- **`InBrackets`** (from 5b1a): the last step is spelled `[…]`.
+- **`NonNull(mark)`**: the value asserted once, as its own step (`StepNonNull`). A value already asserted, or an empty
+  mark (untyped walk), comes back as it is. Emitters call `ctx.nonNull(v)`.
 
-A step that prints nothing in the current mode does not count for any fact, so each fact follows what is printed.
+A decision on something that is not a value (a call, a constructor) says no: its node holds no accessor.
 
-The four Map arms ask the child's nodes `codenode.ReadsLocal`. `spellsIdentifier` loses its
-Map callers; its last caller (the type-ref scan) goes with 5c2, which deletes it.
-
-Gone in this part: `plainPath`, `isSimpleIdentifier`, the `]` and `!` suffix checks, the four `spellsIdentifier` calls in
-the Map arms.
+The four Map checks ask the check's nodes with `codenode.ReadsLocal`. `spellsIdentifier` has one caller left, the
+type-ref scan (5c2).
 
 ### Stages
 
-1. **Edge pins on the old code** (Blocker 1) and the four plain-path pins (Blocker 4): green before any
-   switch.
-2. **Twin check** (test-only, in review): every site computes both answers; run the full Go suite; fix any read hole
-   at its source (Blocker 2).
-3. **Facts on the value**: add the four facts; switch `brandValue`, the post-constraint binding, `bindUnionWire`,
-   the union prepare and `depValExpr`; delete `plainPath` and `isSimpleIdentifier`.
-4. **Binding-use sites**: switch the four Map arms to `codenode.ReadsLocal`.
-5. **Clean up**: delete the twin check and the old helpers' test copies; comparison tool after the final rebase,
-   every emit mode and target; no diff.
+1. **Pins on the old code**: the Map checks, the brand cast, the post-constraint binding, the union wire, `depValExpr`,
+   the typed union prepare. Unchanged after.
+2. **Asserted**: `StepNonNull` and `ctx.nonNull` in every place that puts a TypeScript-only `!` on a value.
+3. **Name and direct read**: `brandValue`, the post-constraint binding, `bindUnionWire`, the union prepare.
+4. **Map checks** on `codenode.ReadsLocal`.
+5. **Specs**.
+
+Found on the way and fixed here: the union prepare built the same exclusion, cast and `!` again for every object member.
+It builds them once per union now, with the same output.
 
 ## Tests
 
-Go unit tests in `typefunctions`:
+Go unit tests:
 
-- The edge pins of Blocker 1 (validate and validation errors Map arms), written in stage 1
-  and unchanged after.
-- Plain path: a branded child at a dot property, a quoted key, a quoted key with `]`, an indexed element, a hoisted
-  child (call), and a `!`-narrowed optional member: exact typed text.
-- `depValExpr`: `typedInput` validate of a Date in an array (`v[i0]!`), at a quoted key, and at an already narrowed
-  accessor (no `!!`).
-- Typed union prepare over a cast member read (`(v as T_p).next`): one `!`, never two.
-- A table test of the four facts over values built with each 5b1a helper.
-- The twin check runs in review only, then is deleted.
+- `TestAccessor_AnswersFromItsSteps`, `TestNonNull_AssertsOnce` (`codenode`): the facts, over every step.
+- `TestReadsLocal_WalksToTheLeaves` (`codenode`): whole names, `el1` is not `el10`.
+- `TestMapChecks_BindOnlyWhatTheCheckReads`: validate and validation errors of Maps with a `never` side.
+- `TestBrandValue_CastsAReadBareAndTheRestInParens`: one row per "no" answer, exact typed text.
+- `TestBindUnionWire_BindsAllButAName`, `TestDepValExpr_AssertsAReadInBrackets`: a name is not bound, one `!`, never two.
+- `TestAccessorWalks_SpellTheirReads`: from a type, the brand cast at a quoted and at a bracketed key, the format check,
+  the union prepare's `!`, the Map entry's `!`.
+- Each "no" answer was seen failing with the code changed to say yes.
 
 No marker API change, so no `getRunTypeId` pair. Byte-identical proof: part 1's comparison tool.
 
 ## Docs
 
-None: generated output and user-facing behavior do not change, apart from any C21 change named in the PR.
+None: generated output and user-facing behavior do not change, in any byte.
 
 ## Fuzzing
 
-None new: the comparison tool over the corpus plus the twin check is the oracle; the facts are total functions over
-steps, pinned by a table.
+None new: the comparison tool over the corpus and the compared answers are the oracle; the facts are total functions
+over steps, pinned by a table.
 
 ## Out of scope
 
@@ -242,16 +221,16 @@ steps, pinned by a table.
 
 ## Limits
 
-- TS-only reads still count as reads (Blocker 3), so a typed and an untyped build bind the same locals, as today.
-- The plain-path fact keeps parentheses around a quoted key holding a bracket (Blocker 4), as today.
+- TS-only reads still count as reads (Blocker 3), so a typed and an untyped build bind the same locals, as before.
+- The direct read fact keeps parentheses around a quoted key holding a bracket (Blocker 4), as before.
+
+## Result
+
+Output comparison against main at 1c95a23: SAME on all 32 runs. Old and new answers never disagreed.
 
 ## Done when
 
-- No `strings.Contains` / `HasSuffix` / regex / `spellsIdentifier` / `isSimpleIdentifier` / `TsText` call decides any
-  of the sites above; `plainPath` and `isSimpleIdentifier` are gone.
-- The stage 1 pins pass unchanged before and after the switch, or each disagreement took the exact answer and is
-  named in the PR (C21); the twin check is deleted.
-- Part 1's comparison tool shows no byte changed, every emit mode and target, after the final rebase, apart from the
-  C21 changes named in the PR.
-- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
-  committed on its own.
+- No text check decides any of the sites above; `plainPath` and `isSimpleIdentifier` are gone.
+- The stage 1 pins pass on the old and on the new code.
+- Part 1's comparison tool shows no byte changed, every emit mode and target, after the final rebase.
+- The simplify-comments pass ran on every touched source file, committed on its own.
