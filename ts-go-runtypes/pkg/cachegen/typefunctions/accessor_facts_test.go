@@ -70,6 +70,12 @@ func TestBrandValue_CastsAReadBareAndTheRestInParens(t *testing.T) {
 			t.Errorf("%s: got %s, want %s", row.name, got, row.want)
 		}
 	}
+	ctx.walker.Typed = false
+	for _, value := range []*codenode.Node{field.Node(), codenode.Code("ctxFn0(", v, ")")} {
+		if got := brandValue(makeRef("brand"), RTCode{Node: value, Type: CodeE}, ctx).Node; got != value {
+			t.Errorf("untyped code changes %s to %s", value.Src(), got.Src())
+		}
+	}
 }
 
 // TestBindUnionWire_BindsAllButAName: TypeScript narrows a name as it is.

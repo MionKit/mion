@@ -93,8 +93,16 @@ func TestSignatureText_PlaceholderTuple(t *testing.T) {
 		{Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("str"), Optional: true},
 		{Kind: reflection.KindTupleMember, Position: &pos2, Child: makeRef("str"), Flags: []string{"rest"}},
 	}}
-	refTable["tup"] = tuple
-	refs := placeholderRefs(tuple, &EmitContext{walker: &Walker{FixedTuples: true, RefTable: refTable}})
+	nullable := &reflection.RunType{ID: "nbl", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("nul"), Optional: true},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Child: makeRef("nul"), Flags: []string{"rest"}},
+	}}
+	refTable["tup"], refTable["nbl"] = tuple, nullable
+	refsFor := func(rt *reflection.RunType) typeRefs {
+		return placeholderRefs(rt, &EmitContext{walker: &Walker{FixedTuples: true, RefTable: refTable}})
+	}
+	refs := refsFor(tuple)
 	const input = "[T_tup[0], (null | T_tup[1])?, ...(null | T_tup[2])[]]"
 	for tag, want := range map[string]string{
 		"pjs":  "(v: " + input + ") => [W_tup[0], null | W_tup[1], (null | W_tup[2][number])[]]",
@@ -108,6 +116,9 @@ func TestSignatureText_PlaceholderTuple(t *testing.T) {
 		if got := fnTypeText(tag, refs, false); got != want {
 			t.Errorf("%s = %q, want %q", tag, got, want)
 		}
+	}
+	if got := fnTypeText("pjs", refsFor(nullable), false); got != "(v: [null | T_nbl[0], (T_nbl[1])?, ...(T_nbl[2])[]]) => [null | W_nbl[0], W_nbl[1], W_nbl[2]]" {
+		t.Errorf("slots that take null already = %q", got)
 	}
 }
 

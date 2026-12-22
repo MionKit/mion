@@ -21,8 +21,9 @@ func functionModules(resp protocol.Response) map[string]string {
 	return modules
 }
 
-// TestFunctionTypeImports_AreTheNamesUsed: a function's module imports every type module name its code spells, no other.
-func TestFunctionTypeImports_AreTheNamesUsed(t *testing.T) {
+// expectImportsAreTheNamesUsed: a function's module imports every type module name its code spells, no other.
+func expectImportsAreTheNamesUsed(t *testing.T, plainUse, pointUse, moneyUse string) {
+	t.Helper()
 	registered := func(source string) protocol.Response {
 		return scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
 	}
@@ -35,23 +36,17 @@ func TestFunctionTypeImports_AreTheNamesUsed(t *testing.T) {
 	fixed, _ := typeModuleNamesScan(t, true)
 	seen := map[string]int{}
 	for name, resp := range map[string]protocol.Response{
-		"short tuples": short,
-		"fixed tuples": fixed,
-		"nothing to convert, static": plain(
-			"export const enc = createJsonEncoderFn<Plain>(undefined, {strategy: 'mutate'});\nexport const id = getRunTypeId<Plain>();\n"),
-		"nothing to convert, value": plain("const value: Plain = {a: 'a', b: 1};\n" +
-			"export const enc = createJsonEncoderFn(value, {strategy: 'mutate'});\nexport const id = getRunTypeId(value);\n"),
-		"class rebuilt, static": registered(pointNoHandler +
-			"export const dec = createJsonDecoderFn<Point>();\nexport const id = getRunTypeId<Point>();\n"),
-		"class rebuilt, value": registered(pointNoHandler +
-			"const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n"),
-		"class serialized, static": registered(moneySerialize +
-			"export const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n"),
-		"class serialized, value": registered(moneySerialize +
-			"const money = new Money(1);\nexport const enc = createJsonEncoderFn(money);\nexport const dec = createJsonDecoderFn(money);\nexport const id = getRunTypeId(money);\n"),
+		"short tuples":       short,
+		"fixed tuples":       fixed,
+		"nothing to convert": plain(plainUse),
+		"class rebuilt":      registered(pointNoHandler + pointUse),
+		"class serialized":   registered(moneySerialize + moneyUse),
 	} {
 		t.Run(name, func(t *testing.T) {
 			for key, text := range functionModules(resp) {
+				if name == "nothing to convert" && !strings.Contains(text, "isNoop:true") {
+					t.Errorf("%s is no noop entry:\n%s", key, text)
+				}
 				names := parseModuleNames(text)
 				for used := range names.used {
 					seen[moduleNamePrefix(used)]++
@@ -74,11 +69,27 @@ func TestFunctionTypeImports_AreTheNamesUsed(t *testing.T) {
 	}
 }
 
-// TestFunctionTypeImports_IgnoreUserText: user text that spells a live type's name is no use of that type.
-func TestFunctionTypeImports_IgnoreUserText(t *testing.T) {
+func TestFunctionTypeImports_AreTheNamesUsed_Static(t *testing.T) {
+	expectImportsAreTheNamesUsed(t,
+		"export const enc = createJsonEncoderFn<Plain>(undefined, {strategy: 'mutate'});\nexport const id = getRunTypeId<Plain>();\n",
+		"export const dec = createJsonDecoderFn<Point>();\nexport const id = getRunTypeId<Point>();\n",
+		"export const enc = createJsonEncoderFn<Money>();\nexport const dec = createJsonDecoderFn<Money>();\nexport const id = getRunTypeId<Money>();\n")
+}
+
+func TestFunctionTypeImports_AreTheNamesUsed_Value(t *testing.T) {
+	expectImportsAreTheNamesUsed(t,
+		"const value: Plain = {a: 'a', b: 1};\nexport const enc = createJsonEncoderFn(value, {strategy: 'mutate'});\nexport const id = getRunTypeId(value);\n",
+		"const point = new Point();\nexport const dec = createJsonDecoderFn(point);\nexport const id = getRunTypeId(point);\n",
+		"const money = new Money(1);\nexport const enc = createJsonEncoderFn(money);\nexport const dec = createJsonDecoderFn(money);\nexport const id = getRunTypeId(money);\n")
+}
+
+// expectUserTextImportsNothing: user text that spells a live type's name is no use of that type. idUse is the
+// getRunTypeId site of that type; textUse writes a validator of a type holding the two given strings.
+func expectUserTextImportsNothing(t *testing.T, idUse string, textUse func(text, other string) string) {
+	t.Helper()
 	scan := func(source string) (protocol.Response, string) {
 		resp := scanFilesWith(t, map[string]string{"entry.ts": "import {createValidateFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';\n" +
-			"export interface Live {a: string; when: Date}\nexport const encLive = createJsonEncoderFn<Live>();\n" + source}, constants.TargetJS, func(opts *resolver.Options) {
+			"export interface Live {a: string; when: Date}\nexport const encLive = createJsonEncoderFn<Live>();\n" + idUse + source}, constants.TargetJS, func(opts *resolver.Options) {
 			opts.EmitMode = constants.EmitTS
 		})
 		for _, site := range resp.Sites {
@@ -89,31 +100,35 @@ func TestFunctionTypeImports_IgnoreUserText(t *testing.T) {
 		t.Fatal("no getRunTypeId site")
 		return resp, ""
 	}
-	const liveID = "export const id = getRunTypeId<Live>();\n"
-	_, live := scan(liveID)
-	for name, source := range map[string]string{
-		"static": "export const isText = createValidateFn<{text: 'T_" + live + "'; other: 'W_" + live + "'}>();\n",
-		"value":  "const sample = {text: 'T_" + live + "', other: 'W_" + live + "'} as const;\nexport const isText = createValidateFn(sample);\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			resp, id := scan(liveID + source)
-			if id != live {
-				t.Fatalf("the live type's id moved from %s to %s", live, id)
-			}
-			spelled := 0
-			for key, text := range functionModules(resp) {
-				if !strings.Contains(text, "'T_"+live+"'") {
-					continue
-				}
-				spelled++
-				names := parseModuleNames(text)
-				if order := names.importOrder[constants.TypeRefPrefix]; slices.Contains(order, live) || len(names.importOrder[constants.WireTypeRefPrefix]) > 0 {
-					t.Errorf("%s imports a type only its user's text spells:\n%s", key, text)
-				}
-			}
-			if spelled == 0 {
-				t.Fatal("no function module spells the text")
-			}
-		})
+	_, live := scan("")
+	resp, id := scan(textUse(constants.TypeRefPrefix+live, constants.WireTypeRefPrefix+live))
+	if id != live {
+		t.Fatalf("the live type's id moved from %s to %s", live, id)
 	}
+	spelled := 0
+	for key, text := range functionModules(resp) {
+		if !strings.Contains(text, "'T_"+live+"'") {
+			continue
+		}
+		spelled++
+		names := parseModuleNames(text)
+		if order := names.importOrder[constants.TypeRefPrefix]; slices.Contains(order, live) || len(names.importOrder[constants.WireTypeRefPrefix]) > 0 {
+			t.Errorf("%s imports a type only its user's text spells:\n%s", key, text)
+		}
+	}
+	if spelled == 0 {
+		t.Fatal("no function module spells the text")
+	}
+}
+
+func TestFunctionTypeImports_IgnoreUserText_Static(t *testing.T) {
+	expectUserTextImportsNothing(t, "export const id = getRunTypeId<Live>();\n", func(text, other string) string {
+		return "export const isText = createValidateFn<{text: '" + text + "'; other: '" + other + "'}>();\n"
+	})
+}
+
+func TestFunctionTypeImports_IgnoreUserText_Value(t *testing.T) {
+	expectUserTextImportsNothing(t, "const live: Live = {a: 'a', when: new Date(0)};\nexport const id = getRunTypeId(live);\n", func(text, other string) string {
+		return "const sample = {text: '" + text + "', other: '" + other + "'} as const;\nexport const isText = createValidateFn(sample);\n"
+	})
 }
