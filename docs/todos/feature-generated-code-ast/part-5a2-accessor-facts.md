@@ -26,6 +26,18 @@ non-null view; binding use = tree walk for a value leaf whose locals include the
 is an index; bare name = argument or local with no steps"); re-read the merged 5b1 pieces and 5b2 first
 and adjust the names, not the design.
 
+## Todo check
+
+Checked against main at 1c95a23 (error paths merged). Same scope, size and order. What differed from the plan as first
+written:
+
+- "Ends in `]`" is already a fact of the last step (`InBrackets`, set when the value is built). Only its tests are left.
+- The regex also refuses a read from the end whose base has a bracket, `v[0][(v[0].length - 1)]`: brackets inside brackets.
+  The direct read fact says no there too.
+- The tree check already proves, in every family, that no text spells a local, so Blocker 2 has no hole left to fill.
+- Old and new answers were compared at every site before the build, with a Go build overlay that stays out of the repo. They
+  agree in 7,812 reads of the Go suite and 4,370 of the comparison corpus. No `!!` is built anywhere.
+
 ## Problem
 
 After 5b1b the walker hands out accessor values (`v`, `v.a`, `el0`, `me0[1]`) that know their steps and the locals
