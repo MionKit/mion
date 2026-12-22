@@ -108,6 +108,9 @@ func TestGuard_OnlyTheGuardedBlockItself(t *testing.T) {
 	if block.Guard() != condition || block.Src() != "if (Array.isArray(v)) {a;}" {
 		t.Fatalf("Guarded = %q, guard %q", block.Src(), block.Guard().Src())
 	}
+	if head := block.Head(); head != nil {
+		t.Errorf("a guarded block has the head %q", head.Src())
+	}
 	if node := Wrap("", block, ""); node.Guard() != condition {
 		t.Errorf("an empty wrap is the block, got guard %q", node.Guard().Src())
 	}

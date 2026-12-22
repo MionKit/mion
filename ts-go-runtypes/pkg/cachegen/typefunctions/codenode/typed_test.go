@@ -11,13 +11,11 @@ var typeRows = map[TSKind]struct {
 	text  string
 	names []TypeName
 }{
-	TSName:     {func(a, _ *TSType) *TSType { return a }, "T_a", namesA},
-	TSWord:     {func(_, _ *TSType) *TSType { return WordType("unknown") }, "unknown", nil},
-	TSNumber:   {func(_, _ *TSType) *TSType { return NumberType(-1) }, "-1", nil},
-	TSPosition: {func(a, _ *TSType) *TSType { return a.At(2) }, "T_a[2]", namesA},
-	TSItems:    {func(a, _ *TSType) *TSType { return a.Items() }, "T_a[number]", namesA},
-	TSArray:    {func(a, _ *TSType) *TSType { return a.Array() }, "T_a[]", namesA},
-	TSUnion:    {func(a, b *TSType) *TSType { return UnionType(b, a) }, "W_b | T_a", namesBA},
+	TSName:   {func(a, _ *TSType) *TSType { return a }, "T_a", namesA},
+	TSWord:   {func(_, _ *TSType) *TSType { return WordType("unknown") }, "unknown", nil},
+	TSNumber: {func(_, _ *TSType) *TSType { return NumberType(-1) }, "-1", nil},
+	TSSuffix: {func(a, _ *TSType) *TSType { return a.At(2).Items().Array() }, "T_a[2][number][]", namesA},
+	TSUnion:  {func(a, b *TSType) *TSType { return UnionType(b, a) }, "W_b | T_a", namesBA},
 	TSTuple: {func(a, b *TSType) *TSType {
 		return TupleType(TSItem{Type: b}, TSItem{Type: a, Optional: true}, TSItem{Type: a.Array(), Rest: true})
 	}, "[W_b, T_a?, ...T_a[]]", namesBA},
@@ -31,15 +29,9 @@ var typeRows = map[TSKind]struct {
 		"abstract new (...args: W_b[]) => T_a", namesBA},
 	TSPredicate: {func(a, _ *TSType) *TSType { return PredicateType("v", a) }, "v is T_a", namesA},
 	TSGeneric:   {func(a, b *TSType) *TSType { return GenericType("Record", b, a) }, "Record<W_b, T_a>", namesBA},
-	TSIndexSignature: {func(a, b *TSType) *TSType { return IndexSignatureType("k", b, a) },
-		"{[k: W_b]: T_a}", namesBA},
 	TSObject: {func(a, b *TSType) *TSType {
-		return ObjectType(TSItem{Name: "a", Type: b, Optional: true}, TSItem{Name: "b", Type: a})
-	}, "{a?: W_b; b: T_a}", namesBA},
-	TSTemplate: {func(a, b *TSType) *TSType {
-		return TemplateType("-end", TSItem{Name: "k", Type: b}, TSItem{Name: "_", Type: a})
-	},
-		"`k${W_b}_${T_a}-end`", namesBA},
+		return ObjectType(TSItem{Name: "a", Type: b, Optional: true}, TSItem{Name: "[k: string]", Type: a})
+	}, "{a?: W_b; [k: string]: T_a}", namesBA},
 	TSCode: {func(_, _ *TSType) *TSType { return CodeType(Code("Set<", Named(TypeName{ValueType, "a"}), ">")) }, "Set<T_a>", namesA},
 }
 
@@ -126,7 +118,7 @@ func TestTypes_NoTypeBuildsNothing(t *testing.T) {
 	for i, of := range []*TSType{
 		NameType(TypeName{}), CodeType(nil), none.At(1), none.Items(), none.Array(), none.Parens(), PredicateType("v", none), UnionType(word, none),
 		TupleType(TSItem{Type: none}), FunctionType(none), FunctionType(word, TSItem{Name: "v"}), ConstructorType(none), AbstractConstructorType(none), GenericType("Record", word, none),
-		IndexSignatureType("k", none, word), IndexSignatureType("k", word, none), ObjectType(TSItem{Name: "a"}), TemplateType("", TSItem{Name: "a"}),
+		ObjectType(TSItem{Name: "a"}),
 	} {
 		if of != nil {
 			t.Errorf("type %d is built from no type", i)
@@ -141,7 +133,8 @@ func TestTypes_NoTypeBuildsNothing(t *testing.T) {
 
 func TestCast_WritesItsForm(t *testing.T) {
 	child, any := Text("x"), WordType("any")
-	for form, want := range []string{"x as any", "(x as any)", "x as unknown as any", "(x as unknown as any)", "(x) as any"} {
+	for form, want := range []string{"x as any", "(x as any)", "x as unknown as any", "(x as unknown as any)", "(x) as any",
+		"((x) as any)", "(x) as unknown as any", "((x) as unknown as any)"} {
 		if got, _ := PrintAs(Cast(child, any, CastForm(form)), TS); got != want {
 			t.Errorf("form %d prints %q, want %q", form, got, want)
 		}

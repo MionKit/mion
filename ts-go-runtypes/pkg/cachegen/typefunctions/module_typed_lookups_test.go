@@ -116,7 +116,7 @@ func TestRenderFormatTransform_ReadonlyStaysLoose(t *testing.T) {
 			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("p")}}}},
 	} {
 		rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(protocol.Dump{RunTypes: tc.nodes}, opts, []ExtraRoot{{ID: "root"}}))
-		if !strings.Contains(rendered, "(v: any): any") {
+		if !strings.Contains(rendered, "(v: any): any") || !strings.Contains(rendered, " as unknown as (v: T_root) => T_root") {
 			t.Errorf("%s: format body must stay loose:\n%s", tc.name, rendered)
 		}
 	}

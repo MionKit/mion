@@ -3,10 +3,12 @@ package scriptcbuild
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/batchcompile"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -229,6 +231,34 @@ export const isUser = createValidateFn<User>(undefined, {typedInput: true});
 
 // TestReport_JsonParseCallReportedOnce: createJsonParseFn roots its JSON parse and the parse it runs at one call; a
 // finding in the inner parse is reported once there, without the hint to use the function the call already uses.
+func TestRootHint_NamesTheTypedEntry(t *testing.T) {
+	const dynamicTier = "SC6101"
+	hints := map[string]int{}
+	for _, variant := range operations.AllFnVariants() {
+		typedInput := slices.Contains(variant.Options, constants.TypedInputOption)
+		want := ""
+		switch {
+		case variant.Op.SupportsTypedInput() && !typedInput:
+			want = "{typedInput: true}"
+		case variant.Op.Name == "restoreFromJsonMutate":
+			want = "createJsonParseFn<T>()"
+		case !typedInput:
+			continue
+		}
+		got := rootHint(dynamicTier, variant.FnHash+"_abc1234")
+		if !strings.Contains(got, want) || want == "" && got != "" {
+			t.Errorf("%s %v: hint %q, want %q", variant.Op.Name, variant.Options, got, want)
+		}
+		if other := rootHint("SC1000", variant.FnHash+"_abc1234"); other != "" {
+			t.Errorf("%s: a finding of another kind gets the hint %q", variant.Op.Name, other)
+		}
+		hints[want]++
+	}
+	if len(hints) != 3 {
+		t.Errorf("reached the branches %v, want all three", hints)
+	}
+}
+
 func TestReport_JsonParseCallReportedOnce(t *testing.T) {
 	source := `import {createJsonParseFn} from '@mionjs/run-types';
 interface User { id: number; name: string }

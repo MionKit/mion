@@ -68,29 +68,33 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		name   string
 		render func()
 		want   string
+		typed  bool
 	}{
 		{"no hoisted line", built(nil, textNode("function k1(v){return v}"), ClosureTypes{}),
-			"function g_k1(utl){function k1(v){return v}return k1}"},
+			"function g_k1(utl){function k1(v){return v}return k1}", false},
 		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, textNode("function k1(v){return v}"),
 			ClosureTypes{Utl: codenode.WordType("U"), Result: codenode.WordType("R"), ReturnCast: codenode.WordType("C")}),
-			"function g_k1(utl: U): R{const a = 1;\nconst b = 2;function k1(v){return v}return k1 as unknown as C}"},
+			"function g_k1(utl: U): R{const a = 1;\nconst b = 2;function k1(v){return v}return k1 as unknown as C}", true},
 		{"delegate", delegate(constants.EmitBoth),
 			"function g_rj_s1(utl){const tf = utl.getRT('rjT_s1').fn;function rj_s1(v){let w;try{w = v;}" +
-				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return tf(w);}return rj_s1}"},
+				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return tf(w);}return rj_s1}", false},
 		{"redirect, one argument", redirect("val", constants.EmitBoth),
-			"function g_val_s1(utl){const f = utl.usePureFn('app:cfn1');return ((v) => f(v))}"},
+			"function g_val_s1(utl){const f = utl.usePureFn('app:cfn1');return ((v) => f(v))}", false},
 		{"redirect, three arguments", redirect("verr", constants.EmitTS),
 			"function g_verr_s1(utl: RTUtils)" + errorsFn + "{const f = utl.usePureFn('app:cfn1' as PureFnId);" +
-				"return ((v: any, pth?: any, er?: any): any => f(v, pth, er)) as unknown as " + strings.TrimPrefix(errorsFn, ": ") + "}"},
+				"return ((v: any, pth?: any, er?: any): any => f(v, pth, er)) as unknown as " + strings.TrimPrefix(errorsFn, ": ") + "}", true},
 		{"armed composite", armedComposite,
 			"function g_E23P_node(utl){const pjFn = utl.getRT('AwYs_node').fn;\nconst fc = utl.getPureFn('_rt:lnd0vugawp');\n" +
 				"const cyP = {c:[1],e:[[{p:[['k','next']],t:0}]]};function E23P_node(v){const cyR=fc(v,cyP);" +
-				"if(cyR)throw utl.circularError(cyR);return JSON.stringify(pjFn(v));}return E23P_node}"},
+				"if(cyR)throw utl.circularError(cyR);return JSON.stringify(pjFn(v));}return E23P_node}", false},
 	} {
 		t.Run(shape.name, func(t *testing.T) {
 			_, root := renderedFactory(t, shape.render)
 			if got := TsText(root.Kept()); got != shape.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, shape.want)
+			}
+			if marked := strings.Contains(root.Kept(), tsMark); marked != shape.typed {
+				t.Errorf("holds a mark = %v, want %v", marked, shape.typed)
 			}
 		})
 	}

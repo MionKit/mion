@@ -199,9 +199,17 @@ func (out *printer) stepVisitor(at *Accessor) {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		out.write(at.node.text)
 		return
-	case StepMember, StepPosition:
+	case StepMember:
 		out.stepVisitor(at.base)
-		out.write(at.node.text[len(at.base.node.text):])
+		if at.brackets {
+			out.write("[" + jsquote.Single(at.name) + "]")
+		} else {
+			out.write("." + at.name)
+		}
+		return
+	case StepPosition:
+		out.stepVisitor(at.base)
+		out.write("[" + strconv.Itoa(int(at.position)) + "]")
 		return
 	case StepIndex:
 		out.stepVisitor(at.base)
@@ -220,7 +228,7 @@ func (out *printer) stepVisitor(at *Accessor) {
 		return
 	case StepNonNull:
 		out.stepVisitor(at.base)
-		out.nonNull()
+		out.tsText("!")
 		return
 	case StepView:
 		if at.castHoldsBase() {

@@ -93,33 +93,49 @@ func WireTypeRef(typeID string) string {
 	return constants.WireTypeRefPrefix + typeID
 }
 
-// rowType is a type a signature row says; typeRefs.typeOf gives it for one root.
-type rowType uint8
+// rowType is a type a signature row says: a fixed one, or a slot typeRefs.typeOf fills for one root.
+type rowType struct {
+	fixed *codenode.TSType
+	slot  rootSlot
+}
+
+// rootSlot is a type spelled with the root's own names.
+type rootSlot uint8
 
 const (
-	noRow rowType = iota
-	rowAny
-	rowAnyList
-	rowUnknown
-	rowNever
-	rowUndefined
-	rowString
-	rowBoolean
-	rowStringOrUndefined
-	rowStringOrNull
-	rowSchemaDoc
-	rowErrorPath
-	rowErrorList
-	// The root's own names.
-	rowValue
-	rowIsValue
-	rowWire
-	rowCompact
+	noSlot rootSlot = iota
+	slotValue
+	slotIsValue
+	slotWire
+	slotCompact
 	// The encoder's differ from the root's own only under fixedTuples (placeholderRefs).
-	rowInput
-	rowEncodedWire
-	rowEncodedCompact
-	rowCount
+	slotInput
+	slotEncodedWire
+	slotEncodedCompact
+	slotCount
+)
+
+var (
+	noRow                = rowType{}
+	rowAny               = rowType{fixed: typeAny}
+	rowAnyList           = rowType{fixed: typeAny.Array()}
+	rowUnknown           = rowType{fixed: typeUnknown}
+	rowNever             = rowType{fixed: typeNever}
+	rowUndefined         = rowType{fixed: typeUndefined}
+	rowString            = rowType{fixed: typeString}
+	rowBoolean           = rowType{fixed: typeBoolean}
+	rowStringOrUndefined = rowType{fixed: codenode.UnionType(typeString, typeUndefined)}
+	rowStringOrNull      = rowType{fixed: codenode.UnionType(typeString, typeNull)}
+	rowSchemaDoc         = rowType{fixed: codenode.NameType(codenode.JsonSchemaDoc)}
+	rowErrorPath         = rowType{fixed: codenode.NameType(codenode.RTValidationErrorPathSegment).Array()}
+	rowErrorList         = rowType{fixed: codenode.NameType(codenode.RTValidationError).Array()}
+	rowValue             = rowType{slot: slotValue}
+	rowIsValue           = rowType{slot: slotIsValue}
+	rowWire              = rowType{slot: slotWire}
+	rowCompact           = rowType{slot: slotCompact}
+	rowInput             = rowType{slot: slotInput}
+	rowEncodedWire       = rowType{slot: slotEncodedWire}
+	rowEncodedCompact    = rowType{slot: slotEncodedCompact}
 )
 
 type sigParam struct {
@@ -232,63 +248,30 @@ func refsOf(typeID string) typeRefs {
 	return typeRefs{id: typeID}
 }
 
-var (
-	typeAnyList           = typeAny.Array()
-	typeStringOrUndefined = codenode.UnionType(typeString, typeUndefined)
-	typeStringOrNull      = codenode.UnionType(typeString, typeNull)
-	typeSchemaDoc         = codenode.NameType(codenode.JsonSchemaDoc)
-	typeErrorPath         = codenode.NameType(codenode.RTValidationErrorPathSegment).Array()
-	typeErrorList         = codenode.NameType(codenode.RTValidationError).Array()
-)
-
 // typeOf is nil for noRow.
 func (refs typeRefs) typeOf(row rowType) *codenode.TSType {
-	switch row {
-	case noRow:
-		return nil
-	case rowAny:
-		return typeAny
-	case rowAnyList:
-		return typeAnyList
-	case rowUnknown:
-		return typeUnknown
-	case rowNever:
-		return typeNever
-	case rowUndefined:
-		return typeUndefined
-	case rowString:
-		return typeString
-	case rowBoolean:
-		return typeBoolean
-	case rowStringOrUndefined:
-		return typeStringOrUndefined
-	case rowStringOrNull:
-		return typeStringOrNull
-	case rowSchemaDoc:
-		return typeSchemaDoc
-	case rowErrorPath:
-		return typeErrorPath
-	case rowErrorList:
-		return typeErrorList
-	case rowValue:
+	switch row.slot {
+	case noSlot:
+		return row.fixed
+	case slotValue:
 		return codenode.NameType(valueName(refs.id))
-	case rowIsValue:
+	case slotIsValue:
 		return codenode.PredicateType("v", refs.typeOf(rowValue))
-	case rowWire:
+	case slotWire:
 		return codenode.NameType(codenode.TypeName{Module: codenode.WireType, ID: refs.id})
-	case rowCompact:
+	case slotCompact:
 		return codenode.NameType(codenode.TypeName{Module: codenode.CompactType, ID: refs.id})
-	case rowInput:
+	case slotInput:
 		if refs.input != nil {
 			return refs.input
 		}
 		return refs.typeOf(rowValue)
-	case rowEncodedWire:
+	case slotEncodedWire:
 		if refs.wire != nil {
 			return refs.wire
 		}
 		return refs.typeOf(rowWire)
-	case rowEncodedCompact:
+	case slotEncodedCompact:
 		if refs.compact != nil {
 			return refs.compact
 		}

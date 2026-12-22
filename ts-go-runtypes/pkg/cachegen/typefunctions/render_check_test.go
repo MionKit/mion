@@ -108,6 +108,22 @@ func TestSharedSites_WriteNoMarkedText(t *testing.T) {
 func TestTreeCheck_FailsOnRendersThatDisagree(t *testing.T) {
 	// A mark written by hand around a typed construct cuts the construct's own span in two.
 	expectTreeCheckPanic(t, codenode.Code(tsMark, codenode.Annotation(typeAny, false), tsMark), "the JS print is not the kept one's")
+	// No construct can build the other two, so each is broken after its print or by a print of its own.
+	params := []codenode.Param{{Name: "v", Type: typeAny}}
+	retyped := codenode.Function(codenode.FunctionCode{Params: params})
+	retyped.Src()
+	params[0].Type = typeUnknown
+	unnamed := codenode.Glue(func() string { return "T_ab" }, codenode.Named(valueName("ab")))
+	for _, row := range []struct {
+		root *codenode.Node
+		want string
+	}{{retyped, "the TS print is not the kept one's"}, {unnamed, "prints the type names []"}} {
+		var problems []string
+		checkRenders(row.root, func(_ *codenode.Node, problem string) { problems = append(problems, problem) })
+		if len(problems) != 1 || !strings.Contains(problems[0], row.want) {
+			t.Errorf("problems %q, want one naming %q", problems, row.want)
+		}
+	}
 }
 
 func TestTreeCheck_FailsOnATypeLeftAsTextInAListedFamily(t *testing.T) {

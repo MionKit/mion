@@ -137,10 +137,11 @@ func (names *NameList) nodeVisitor(node *Node) {
 	case KindDeclaration:
 		names.nodeVisitor(node.rare.declaration.value[0])
 		return
-	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments:
-		if node.rare.typed.child != nil {
-			names.nodeVisitor(node.rare.typed.child)
-		}
+	case KindAnnotation, KindTypeArguments:
+		names.typeVisitor(node.rare.typed.of)
+		return
+	case KindCast, KindNonNull, KindUnread:
+		names.nodeVisitor(node.rare.typed.child)
 		names.typeVisitor(node.rare.typed.of)
 		return
 	case KindFunction:

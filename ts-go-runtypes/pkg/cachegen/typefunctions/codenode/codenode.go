@@ -25,7 +25,7 @@ type Node struct {
 	module TypeModule
 	// reached is Reached's mark, false outside it.
 	reached bool
-	// guarded says rare.part is a guard, not a head.
+	// guarded says rare.guardOrHead is a guard, not a head.
 	guarded bool
 }
 
@@ -98,8 +98,9 @@ const (
 
 // rareFacts sit behind one pointer, nil on most nodes.
 type rareFacts struct {
-	// part is the condition of the `if (part) {…}` block a guarded node is, else all it prints before its closing `return true`.
-	part *Node
+	// guardOrHead is the condition of the `if (…) {…}` block a guarded node is, else all it prints before its closing
+	// `return true`.
+	guardOrHead *Node
 	// declaration is the one a declaration node prints and a reference names.
 	declaration *Declaration
 	typed       *typedCode
@@ -143,7 +144,7 @@ func False() *Node {
 // Guarded is the block `if (condition) {body}`.
 func Guarded(condition, body *Node) *Node {
 	node := Code("if (", condition, ") {", body, "}")
-	node.rare, node.guarded = &rareFacts{part: condition}, true
+	node.rare, node.guarded = &rareFacts{guardOrHead: condition}, true
 	return node
 }
 
@@ -165,7 +166,7 @@ func ReturnTrueBlock(head *Node) *Node {
 	if head == nil {
 		node.value = ValueReturnsTrue
 	} else {
-		node.rare = &rareFacts{part: head}
+		node.rare = &rareFacts{guardOrHead: head}
 	}
 	return node
 }
@@ -199,7 +200,7 @@ func (node *Node) Guard() *Node {
 	if node == nil || !node.guarded {
 		return nil
 	}
-	return node.rare.part
+	return node.rare.guardOrHead
 }
 
 // SameBuild reports two nodes built the same way from the same texts and accessors, so they print the same.
@@ -239,7 +240,7 @@ func (node *Node) Head() *Node {
 	if node == nil || node.rare == nil || node.guarded {
 		return nil
 	}
-	return node.rare.part
+	return node.rare.guardOrHead
 }
 
 func (node *Node) Src() string {
@@ -370,10 +371,10 @@ func (out *printer) nodeVisitor(node *Node) {
 		return
 	case KindNonNull:
 		out.child(node.rare.typed.child)
-		out.nonNull()
+		out.tsText("!")
 		return
 	case KindUnread:
-		out.unread()
+		out.tsText("_")
 		out.child(node.rare.typed.child)
 		return
 	case KindTypeArguments:
