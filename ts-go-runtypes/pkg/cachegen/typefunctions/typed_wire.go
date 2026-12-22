@@ -48,8 +48,16 @@ func (ctx *EmitContext) valueSpan(before string, rt *reflection.RunType, after s
 	return ctx.walker.tsSpan(before, ctx.walker.valueRef(rt.ID), after)
 }
 
+// valueType is rt's T_<id>, nil in untyped output.
+func (ctx *EmitContext) valueType(rt *reflection.RunType) *codenode.TSType {
+	if rt == nil {
+		return nil
+	}
+	return ctx.walker.ts().name(valueName(rt.ID))
+}
+
 func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	return ctx.valueSpan(": ", rt, "")
+	return codenode.Annotation(ctx.valueType(rt), false)
 }
 
 // typedArrayTargetAnn types the array a restore fills: a readonly T_<id> takes no writes, so it gets `T_<id>[number][]`.
@@ -80,9 +88,7 @@ func setWireLocalType(ref *reflection.RunType, local *codenode.Accessor, before,
 
 // setTypeLocal types local, a possible hoisted context fn param, as ref's T_<id>.
 func setTypeLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitContext) {
-	if resolved := ctx.ResolveRef(ref); resolved != nil {
-		ctx.walker.setLocalVarType(local.Text(), ctx.walker.valueRef(resolved.ID))
-	}
+	ctx.walker.setLocalType(local.Text(), ctx.valueType(ctx.ResolveRef(ref)))
 }
 
 // wireNameOf names ref's JSON wire type, in untyped output too; no id where it names none.
@@ -1103,14 +1109,11 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 
 // asTypeOfCode casts a whole value expr to rt's T_<id> in TS only, with no parens: JS keeps expr byte for byte.
 func asTypeOfCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode {
-	return RTCode{Node: codenode.Code(expr.Node, ctx.valueSpan(" as ", rt, "")), Type: expr.Type}
+	return RTCode{Node: codenode.Cast(expr.Node, ctx.valueType(rt), 0), Type: expr.Type}
 }
 
 func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {
-	if target == nil || target.ID == "" {
-		return value
-	}
-	return value.Cast(ctx.walker.tsAnn("("), ctx.valueSpan(" as ", target, ")"))
+	return value.As(ctx.valueType(target), codenode.InParens)
 }
 
 // castSlice is castTS for a copied rest, typed as before + item's T_<id> + after.

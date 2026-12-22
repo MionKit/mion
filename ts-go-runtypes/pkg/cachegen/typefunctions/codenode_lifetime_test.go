@@ -1022,7 +1022,7 @@ func unlistedBuildPrints(root *codenode.Node) []string {
 	nodes, _ := walkTree(root)
 	var unlisted []string
 	for node, parent := range treeTrace.printedBy {
-		if parent == nil && len(node.Children()) > 0 && !slices.Contains(nodes, node) {
+		if parent == nil && len(node.Children()) > 0 && !node.CastsValue() && !slices.Contains(nodes, node) {
 			unlisted = append(unlisted, preview(node.Kept()))
 		}
 	}

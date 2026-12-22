@@ -401,14 +401,14 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	requiredFirst := typeRT != nil && ctx.Profile().DataOnlyValues()
 	switch {
 	case requiredFirst:
-		ann, initCast := cloneTypeAnn(typeRT, ctx, ": "), cloneObjectInitCast(typeRT, ctx)
+		ann, literal := cloneTypeAnn(typeRT, ctx), requiredPropLiteral(props)
 		// A loose index signature node keeps an untyped copy: its T has no signature to write keys into (see looseIndexSig).
 		if looseIndexSig(ctx.Profile(), typeRT, ctx.ResolveRef) {
-			ann, initCast = nil, nil
+			ann = nil
+		} else {
+			literal = cloneObjectInitCast(literal, typeRT, ctx)
 		}
-		builder.add("const ", result, ann, " = {")
-		writeRequiredPropLiteralEntriesCode(&builder, props)
-		builder.add("}", initCast, ";")
+		builder.add("const ", result, ann, " = ", literal, ";")
 	default:
 		builder.add("const ", result, " = ", newObject, ";")
 	}
@@ -638,11 +638,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	result := ctx.element("_c", v)
 	var builder codeBuilder
-	builder.add("const ", result, " = new "+ctor)
-	if typeArgs != nil {
-		builder.add(ctx.walker.tsSpan("<", typeArgs, ">"))
-	}
-	builder.add("();")
+	builder.add("const ", result, " = new "+ctor, codenode.TypeArguments(typeArgs...), "();")
 	write := ".add("
 	if isMap {
 		write = ".set("
@@ -653,27 +649,35 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 }
 
 // iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, nil when untyped or a slot has no named type.
-func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) *codenode.Node {
-	if ctx.walker == nil || !ctx.walker.Typed {
+func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) []*codenode.TSType {
+	if !ctx.walker.ts() {
 		return nil
 	}
-	refs := make([]*codenode.Node, 0, len(innerTypes))
+	args := make([]*codenode.TSType, 0, len(innerTypes))
 	for _, inner := range innerTypes {
-		resolved := ctx.ResolveRef(inner)
-		if resolved == nil || resolved.ID == "" {
+		arg := ctx.valueType(ctx.ResolveRef(inner))
+		if arg == nil {
 			return nil
 		}
-		refs = append(refs, ctx.walker.valueRef(resolved.ID))
+		args = append(args, arg)
 	}
-	return codenode.Join(refs, ", ")
+	return args
 }
 
 // setIterableItemType types item, what a `for…of` over a Map or Set reads, from the container's iterableTypeArgs.
-func setIterableItemType(isMap bool, typeArgs *codenode.Node, item *codenode.Accessor, ctx *EmitContext) {
-	if isMap && typeArgs != nil {
-		typeArgs = codenode.Wrap("[", typeArgs, "]")
+func setIterableItemType(isMap bool, typeArgs []*codenode.TSType, item *codenode.Accessor, ctx *EmitContext) {
+	if len(typeArgs) == 0 {
+		return
 	}
-	ctx.walker.setLocalVarType(item.Text(), typeArgs)
+	of := typeArgs[0]
+	if isMap {
+		slots := make([]codenode.TSItem, len(typeArgs))
+		for i, arg := range typeArgs {
+			slots[i].Type = arg
+		}
+		of = codenode.TupleType(slots...)
+	}
+	ctx.walker.setLocalType(item.Text(), of)
 }
 
 // isNoopForRemoveUnknownKeys must mirror the EmitVisitor arms, or the noop fastpath shares a mutable position.

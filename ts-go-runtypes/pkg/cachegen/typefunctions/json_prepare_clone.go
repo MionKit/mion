@@ -273,29 +273,34 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *
 	return buildSafeObjectCloneCode(rt, props, ctx)
 }
 
-// cloneTypeAnn spells prefix + the type a clone's accumulator is built as, nil for an untyped one.
-func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext, prefix string) *codenode.Node {
+func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	return codenode.Annotation(cloneType(rt, ctx), false)
+}
+
+// cloneType is the type a clone's accumulator is built as, nil for an untyped one.
+func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	if rt == nil || rt.ID == "" || ctx.walker == nil {
 		return nil
 	}
 	switch ctx.walker.options.typedBody {
 	case typedBodyWire:
-		return ctx.walker.tsSpan(prefix, ctx.wireRef(rt.ID))
+		return ctx.walker.ts().name(ctx.wireName(rt.ID))
 	case typedBodyValue:
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
 		if !hasOptionalReadonlyProp(rt, ctx) {
-			return ctx.walker.tsSpan(prefix, ctx.walker.valueRef(rt.ID))
+			return ctx.valueType(rt)
 		}
 	case typedBodyNone, typedBodyInPlace:
 	}
 	return nil
 }
 
-func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	if cast := cloneTypeAnn(rt, ctx, " as unknown as "); cast != nil && hasOptionalInheritedProp(rt, ctx) {
-		return cast
+// cloneObjectInitCast casts the literal an accumulator starts from to the accumulator's type.
+func cloneObjectInitCast(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+	if of := cloneType(rt, ctx); of != nil && hasOptionalInheritedProp(rt, ctx) {
+		return codenode.Cast(literal, of, codenode.ThroughUnknown)
 	}
-	return nil
+	return literal
 }
 
 // An optional prop named like an Object.prototype member clashes with the member `{}` inherits.
@@ -348,14 +353,14 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 		arms = append(arms, indexArm{keyGuard: keyGuard, key: indexKey(sig, ctx, key), value: value})
 	}
 	var builder codeBuilder
-	ann, initCast := cloneTypeAnn(rt, ctx, ": "), cloneObjectInitCast(rt, ctx)
+	ann, literal := cloneTypeAnn(rt, ctx), requiredPropLiteral(props)
 	if looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-		ann, initCast = nil, nil
+		ann = nil
+	} else {
+		literal = cloneObjectInitCast(literal, rt, ctx)
 	}
 	result := codenode.Element("_r", nil)
-	builder.add("const ", result, ann, " = {")
-	writeRequiredPropLiteralEntriesCode(&builder, props)
-	builder.add("}", initCast, ";")
+	builder.add("const ", result, ann, " = ", literal, ";")
 	if len(arms) > 0 {
 		builder.node(indexWalkOpen(v, key, skipNames))
 		copyRaw := true
@@ -409,6 +414,14 @@ func writeGuardedArmCode(builder *codeBuilder, result *codenode.Accessor, arm in
 	builder.add("{ ", result.Index(arm.key), " = ", arm.value.Node, "; continue; }")
 }
 
+func requiredPropLiteral(props []safePropEmit) *codenode.Node {
+	var literal codeBuilder
+	literal.text("{")
+	writeRequiredPropLiteralEntriesCode(&literal, props)
+	literal.text("}")
+	return literal.done(CodeE).Node
+}
+
 func writeRequiredPropLiteralEntriesCode(builder *codeBuilder, props []safePropEmit) {
 	first := true
 	for _, prop := range props {
@@ -438,6 +451,11 @@ func writePropAssignmentsCode(builder *codeBuilder, result *codenode.Accessor, p
 
 // buildSafeObjectCloneCode assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
 func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
+	return buildTypedObjectCloneCode(rt, cloneType(rt, ctx), props, ctx)
+}
+
+// buildTypedObjectCloneCode types the accumulator, where an optional member needs one, as of.
+func buildTypedObjectCloneCode(rt *reflection.RunType, of *codenode.TSType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
 		if p.optional || p.dropUndefined {
@@ -461,19 +479,16 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx 
 	result := codenode.Element("_r", nil)
 	if keyedWriteReorders(rt, ctx) {
 		// keyed-write-order: scriptc builds an any _r of any entries dynamic, so it keeps the order its keys are set in.
-		dynamic := make([]safePropEmit, len(props))
+		dynamic, typed := make([]safePropEmit, len(props)), ctx.walker.ts()
 		for i, p := range props {
 			// Unparenthesized, so the stripped JS stays byte-identical; an any operand already makes the whole entry any.
-			p.code = withEnd(p.code, ctx.walker.tsAnn(" as any"))
+			p.code.Node = codenode.Cast(p.code.Node, typed.only(typeAny), 0)
 			dynamic[i] = p
 		}
-		clone.add("const ", result, ctx.walker.tsAnn(": any")+"={")
-		writeRequiredPropLiteralEntriesCode(&clone, dynamic)
-		clone.text("};")
+		clone.add("const ", result, codenode.Annotation(typed.only(typeAny), false), "=", requiredPropLiteral(dynamic), ";")
 	} else {
-		clone.add("const ", result, cloneTypeAnn(rt, ctx, ": "), "={")
-		writeRequiredPropLiteralEntriesCode(&clone, props)
-		clone.add("}", cloneObjectInitCast(rt, ctx), ";")
+		literal := cloneObjectInitCast(requiredPropLiteral(props), rt, ctx)
+		clone.add("const ", result, codenode.Annotation(of, false), "=", literal, ";")
 	}
 	for _, p := range props {
 		if !p.optional {
@@ -1157,7 +1172,7 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entry := ctx.element("e", nil)
 	result := ctx.element("a", v)
-	arrAnn := cloneTypeAnn(rt, ctx, ": ")
+	arrAnn := cloneTypeAnn(rt, ctx)
 	allCompat := true
 	for _, t := range innerTypes {
 		if t == nil {
