@@ -106,9 +106,9 @@ func requiredReadAccessor(v, accessor *codenode.Accessor, prop *reflection.RunTy
 	return ctx.nonNull(accessor)
 }
 
-// bindUnionWire names a non-identifier wire once: TS narrows `x[0] === n` only on a stable reference.
+// bindUnionWire gives a wire that is no name a local: TS narrows `x[0] === n` only on a stable reference.
 func bindUnionWire(v *codenode.Accessor, ctx *EmitContext, body *codeBuilder) *codenode.Accessor {
-	if isSimpleIdentifier(v.Text()) {
+	if v.IsName() {
 		return v
 	}
 	bound := ctx.element("uw", v)

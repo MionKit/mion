@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -135,8 +134,6 @@ func innerTypeAt(types []*reflection.RunType, index int) *reflection.RunType {
 	return nil
 }
 
-var plainPath = regexp.MustCompile(`^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^\[\]]*\])*$`)
-
 // brandValue casts a branded primitive child's value to its T_<id> in TS, where it lands in a typed slot.
 func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode {
 	if ctx.walker == nil || ref == nil {
@@ -147,7 +144,7 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 		return value
 	}
 	cast := " as " + TypeRef(resolved.ID)
-	if accessor := value.Node.Accessor(); accessor != nil && plainPath.MatchString(accessor.Text()) {
+	if accessor := value.Node.Accessor(); accessor != nil && accessor.IsDirectRead() {
 		return withEnd(value, ctx.walker.tsAnn(cast))
 	}
 	if ctx.walker.Typed {
@@ -509,7 +506,7 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	var post codeBuilder
 	post.node(read.prologue)
 	target := read.value.Node.Accessor()
-	if target == nil || !isSimpleIdentifier(target.Text()) {
+	if target == nil || !target.IsName() {
 		target = ctx.element("res", v)
 		post.add("const ", target, " = ", read.value.Node, ";")
 		read.value = identityExpr(target)
@@ -535,18 +532,6 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 	}
 	ctx.accessor = previous
 	return checkedRead(post.nodes.Done(), read.value)
-}
-
-func isSimpleIdentifier(expr string) bool {
-	if expr == "" {
-		return false
-	}
-	for i := 0; i < len(expr); i++ {
-		if !isIdentPart(expr[i]) {
-			return false
-		}
-	}
-	return true
 }
 
 func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
