@@ -84,8 +84,8 @@ Body-level `any`s (the deleted scratch measurement described in part 7a's Contex
   empty, and on compact's untyped source local. Solution: the same typed `any` answer 7d2 gave restore clone, now for
   these callers; compact's own restore object line and the source local write their annotation construct. Re-check
   each path against the parser's rule; the "types on nodes" check proves it per render.
-- **The hoisted predicate's parameter is text today.** Solution: part 6's ctx fn construct takes typed parameters;
-  the predicate passes `any` as a type value. Re-check that part 6 kept a text-parameter path only as a wrapper.
+- **The hoisted predicate's parameter is text today.** Solution: `createFnInContext` takes `codenode.Param`s
+  and `typeCtxFn` keeps a type already set; the predicate passes one typed `any`.
 - **Mark grouping, typed choices**: as in every 7x (allowed while `factory.slots` is the only reader; typed input, the
   compact strategy and scriptc capabilities pick typed values where they are).
 

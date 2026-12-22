@@ -11,8 +11,8 @@ created: 2026-12-20
 ## Size
 
 `complex`: one PR in `cachegen/typefunctions`, the densest family file: about 27 TypeScript spans in the prepare clone
-file, one stored local type, three shared helpers (one in the index key helpers), the loose accumulator `any`, and
-possibly one type kind the model lacks (a number literal). No new abstraction. The umbrella's 7d (JSON clone) is split
+file, one stored local type, three shared helpers (one in the index key helpers), and the loose accumulator `any`.
+No new abstraction. The umbrella's 7d (JSON clone) is split
 in two by size, as phase A split it (3c1, 3c2): prepare here, restore with the typed-wire builders in 7d2.
 
 ## Status
@@ -84,10 +84,8 @@ becomes the non-null construct"). Re-check in stage 1 that no text read is left 
 
 ## Blockers
 
-- **`Extract<W_u, [-1, unknown]>[1]` needs a number literal type.** Part 6's model lists keyword, template literal,
-  tuple, generic and index, but no literal type (`-1`). Solution: stage 1 checks; if missing, this part adds a literal
-  kind with its printer, module walk and coverage rows (the visitor rule), named in the PR. Open for the owner (see the
-  planning report): whether part 6's re-check should have added it.
+- **`Extract<W_u, [-1, unknown]>[1]`** is `codenode.GenericType("Extract", wire, TupleType(NumberType(-1), unknown)).At(1)`:
+  part 6 has the number literal kind.
 - **Mark grouping.** The short tuple and rest slice casts write three spans (`(`, ` as T)`, `)`); one cast construct
   with TypeScript-only parentheses prints two. Same text after the split; allowed by part 6 while `factory.slots` is the only
   reader of marked text (stage 1 re-checks).
@@ -114,11 +112,11 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
 
 ### Stages
 
-1. **Spec check.** Re-count, re-measure the body-level `any`s on the corpus shapes, check the literal type kind, check
+1. **Spec check.** Re-count, re-measure the body-level `any`s on the corpus shapes, check
    the discriminant `!` reads 5a2's fact. Fold differences in.
 2. **Shared helpers.** `safeMemberCode`, `rawKeyCopy`, the wire type ref: typed forms and wrappers.
 3. **Literal, array, tuple, rest, index signature builders.** Constructs, typed element local type.
-4. **Union layout and merged member builders.** Constructs; literal kind if needed.
+4. **Union layout and merged member builders.** Constructs.
 5. **Loose accumulator `any`; list the row.**
 6. **Proof.** Seen failing once with a span put back; the comparison tool full run after the final rebase.
 
@@ -128,8 +126,7 @@ None other found. Checked: no marker API change; no cache or wire change; no doc
   `TestFixedTuplesNullPlaceholder_TypedRestAndEncoder`, `TestPlaceholderRefs_OnlyNullFreeRootTupleSlots`,
   `fixed_flip_test.go`, `typed_wire_test.go`'s `pjs` rows (`const _r: W_mix = {…}`, the merged accumulator
   `const _o: Extract<W_us, [-1, unknown]>[1]=…`), `TestRenderTypedDepLookups_NestedContainers`, union flat tests.
-- New: each converted shared helper renders the same js and ts text as its wrapper's marked print split; the literal
-  kind's coverage row if added.
+- New: each converted shared helper renders the same js and ts text as its wrapper's marked print split.
 - The "types on nodes" check covers `pjs`; seen failing once.
 - Go and JS suites as usual; the comparison tool, full run after the final rebase, `SAME` in every emit mode and
   target, warm equal to cold; the scriptc suites (full run and `--fixed-tuples`) with no skip count or pin raised
