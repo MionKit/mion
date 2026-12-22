@@ -18,14 +18,14 @@ func typedCompactSlotsTypeable(slots []compactDeclaredSlot) bool {
 }
 
 // emitTypedCompactObjectRestore rebuilds T_<id> from its C_<id> positional array, each slot read by index.
-func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	if !typedCompactSlotsTypeable(slots) {
-		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
-			return emitObjectCompactFromJson(rt, ctx, codenode.Raw(tmp))
+		return emitTypedWireRestoreFallback(v, ctx, func(tmp *codenode.Accessor) RTCode {
+			return emitObjectCompactFromJson(rt, ctx, tmp)
 		})
 	}
-	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, safeChildRead(ctx))
+	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, safeChildRead)
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
@@ -34,52 +34,47 @@ func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v s
 }
 
 // emitTypedCompactObjectParse checks and rebuilds T_<id> from its C_<id> positional array, as emitCompactObjectParse.
-func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) (wireRead, bool) {
+func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	if !typedCompactSlotsTypeable(slots) {
-		return emitTypedWireLooseFallbackCode(v, ctx, func(tmp string) RTCode {
+		return emitTypedWireLooseFallbackCode(v, ctx, func(tmp *codenode.Accessor) RTCode {
 			return emitCompactObjectParse(rt, ctx, tmp, compileParseChild)
 		})
 	}
-	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, func(child *reflection.RunType, accessor string) (wireRead, bool) {
-		return compileTypedWireParseChild(ctx, child, accessor)
-	})
+	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, compileTypedWireParseChild)
 	if !ok {
 		return wireRead{}, false
 	}
-	guard := "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") " + throwInvalidAt("object", v)
-	return wireRead{prologue: codenode.Wrap(guard, build.prologue, ""), value: build.value}, true
+	return checkedRead(codenode.Code("if (!", isArray(v), " || ", v, ".length !== "+strconv.Itoa(len(slots))+") ", throwInvalidAt("object", v), build.prologue),
+		build.value)
 }
 
 // emitTypedCompactObjectBuildCode builds T_<id> from the slots of v, already an array.
-func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v string, slots []compactDeclaredSlot, child func(*reflection.RunType, string) (wireRead, bool)) (wireRead, bool) {
-	rVar := ctx.NextLocalVar("r")
+func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, slots []compactDeclaredSlot, child typedChildReader) (wireRead, bool) {
+	result := ctx.element("r", v)
 	var body, optWrites codeBuilder
 	var reqEntries []RTCode
 	for pos, slot := range slots {
-		accessor := v + "[" + strconv.Itoa(pos) + "]"
+		accessor := v.At(pos)
 		if slot.optional {
-			elVar := ctx.NextLocalVar("el")
-			bindWireLocal(slot.childRef, elVar, ctx)
-			read, ok := child(slot.childRef, elVar)
+			local := ctx.element("el", accessor)
+			bindWireLocal(slot.childRef, local, ctx)
+			read, ok := child(ctx, slot.childRef, local)
 			if !ok {
 				return wireRead{}, false
 			}
-			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
-			optWrites.text("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {")
-			optWrites.writeRead(read, dst+" = ", slot.childRef, ";}}", ctx)
+			optWrites.add("{const ", local, " = ", accessor, ";if (", local, " !== "+slot.placeholder+" && ", local, " !== undefined) {")
+			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), " = "), slot.childRef, ";}}", ctx)
 			continue
 		}
-		read, ok := child(slot.childRef, accessor)
+		read, ok := child(ctx, slot.childRef, accessor)
 		if !ok {
 			return wireRead{}, false
 		}
 		body.node(read.prologue)
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, read.value, ctx), "", CodeE))
 	}
-	body.text("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {")
-	body.code(joinedCodes(reqEntries, ","))
-	body.text("}" + restoreShapeInitCast(rt, ctx, true) + ";")
-	body.code(optWrites.done(CodeS))
-	return wireRead{prologue: body.nodes.Done(), value: textExpr(rVar)}, true
+	body.add("const ", result, restoreShapeTypeAnn(rt, ctx, true)+" = {", joinedCodes(reqEntries, ",").Node, "}"+restoreShapeInitCast(rt, ctx, true)+";",
+		optWrites.done(CodeS).Node)
+	return wireRead{prologue: body.nodes.Done(), value: identityExpr(result)}, true
 }

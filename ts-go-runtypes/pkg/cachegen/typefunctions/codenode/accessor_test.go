@@ -50,6 +50,8 @@ var accessorRows = []struct {
 	{StepIndex, func() *Accessor { return Argument("v").Index(Key("k0", nil).View("", " as T")) }, "v[k0 as T]", []string{"k0"}},
 	{StepFromEnd, func() *Accessor { return Element("el0", nil).FromEnd(2) }, "el0[(el0.length - 2)]", []string{"el0"}},
 	{StepUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0")).Unwrapped() }, "v[i0]", []string{"i0"}},
+	// Its reader is a note for the error path, no read.
+	{StepBeforeUnwrap, func() *Accessor { return Argument("v").Index(Counter("i0")).BeforeUnwrap(Element("dec0", nil)) }, "v[i0]", []string{"i0"}},
 	{StepView, func() *Accessor { return Element("el0", nil).View("(", " as any)") }, "(el0 as any)", []string{"el0"}},
 	{StepRaw, func() *Accessor { return Raw("v[i7]").Member("a", true) }, "v[i7].a", []string{"i7"}},
 	{StepRaw, func() *Accessor { return Raw("v[i7]") }, "v[i7]", []string{"i7"}},

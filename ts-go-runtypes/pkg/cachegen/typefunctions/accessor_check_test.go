@@ -46,7 +46,7 @@ func respell(accessor *codenode.Accessor) string {
 		return base + "[" + accessor.Item().Text() + "]"
 	case codenode.StepFromEnd:
 		return base + "[(" + base + ".length - " + strconv.Itoa(accessor.Position()) + ")]"
-	case codenode.StepUnwrap:
+	case codenode.StepUnwrap, codenode.StepBeforeUnwrap:
 		return base
 	case codenode.StepView:
 		// A view's surrounding text is no fact: only its base is checked.
@@ -72,6 +72,8 @@ func checkAccessors(walker *Walker, nodes []*codenode.Node, fail func(*codenode.
 			continue
 		}
 		listed, scanned := accessorTexts(accessor.AppendLocals(nil, walker.scanLocals)), accessorTexts(walker.scanLocals(accessor.Text()))
+		// A result object has a fixed name, no allocated one.
+		listed = slices.DeleteFunc(listed, func(name string) bool { return !walker.isAllocatedLocal(name) })
 		if !slices.Equal(listed, scanned) {
 			fail(node, fmt.Sprintf("an accessor lists the locals %v, but its text holds %v", listed, scanned))
 		}

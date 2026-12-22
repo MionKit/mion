@@ -711,7 +711,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	body.add("if (!(", v, " instanceof Map)) return false;\nfor (const ", entry, " of ", v, ".entries()) {\n")
 	if keyType != nil {
 		key := ctx.element("k", entry)
-		setTypeLocal(keyType, key.Text(), ctx)
+		setTypeLocal(keyType, key, ctx)
 		ctx.SetChildAccessor(key)
 		keyRT := ctx.CompileChild(keyType, CodeE)
 		ctx.SetChildAccessor(nil)
@@ -732,7 +732,7 @@ func emitMapValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	}
 	if valueType != nil {
 		value := ctx.element("val", entry)
-		setTypeLocal(valueType, value.Text(), ctx)
+		setTypeLocal(valueType, value, ctx)
 		ctx.SetChildAccessor(value)
 		valRT := ctx.CompileChild(valueType, CodeE)
 		ctx.SetChildAccessor(nil)

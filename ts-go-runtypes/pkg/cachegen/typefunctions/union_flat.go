@@ -20,13 +20,13 @@ func flatUnionEncodeError(ctx *EmitContext) *codenode.Node {
 }
 
 // unionDecodeThrow is the cold-branch parse error of a union envelope: the slot that matched no member and its kind.
-func unionDecodeThrow(accessor string) string {
-	return " else {" + throwInvalidAt("union", accessor) + "}"
+func unionDecodeThrow(at *codenode.Accessor) *codenode.Node {
+	return codenode.Wrap(" else {", throwInvalidAt("union", at), "}")
 }
 
 // unionIndexThrow refuses an envelope's member index: `number` when it is not one, as scriptc's wire type reads it.
-func unionIndexThrow(accessor string) string {
-	return "throw utl.invalid(typeof " + accessor + " === 'number' ? 'union' : 'number'," + pathPlaceholder(accessor) + ",utl.kindOf(" + accessor + "));"
+func unionIndexThrow(index *codenode.Accessor) *codenode.Node {
+	return throwInvalid(codenode.Code("typeof ", index, " === 'number' ? 'union' : 'number'"), index)
 }
 
 // discCandidateGuard selects `cand` by the union discriminant, not by validate: the discriminant survives a round-trip,
@@ -347,18 +347,18 @@ func pairedUnionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		}
 		arms = append(arms, pairedArm{index: m.OriginalIndex, body: fullStopCode(restoreRT)})
 	}
-	decVar := ctx.NextLocalVar("dec")
+	dec := ctx.element("dec", v)
 	clauses := make([]RTCode, 0, len(arms))
 	for _, arm := range arms {
-		test := decVar + " === " + strconv.Itoa(arm.index)
 		if arm.index < 0 {
-			test = "-1 === " + decVar
+			clauses = append(clauses, statements("if (-1 === ", dec, ") {", arm.body.Node, "}"))
+			continue
 		}
-		clauses = append(clauses, wrapped("if ("+test+") {", arm.body, "}", CodeS))
+		clauses = append(clauses, statements("if (", dec, " === "+strconv.Itoa(arm.index)+") {", arm.body.Node, "}"))
 	}
-	return statements("if (Array.isArray(", v, ") && ", v, ".length === 2) {const "+decVar+" = ", v.At(0), "; ", v, " = ", v.At(1), ";",
+	return statements("if (Array.isArray(", v, ") && ", v, ".length === 2) {const ", dec, " = ", v.At(0), "; ", v, " = ", v.At(1), ";",
 		joinedCodes(clauses, " else ").Node,
-		" else {"+unionIndexThrow(decVar)+"}}"+unionDecodeThrow(v.Text()+beforeUnwrap+decVar))
+		" else {", unionIndexThrow(dec), "}}", unionDecodeThrow(v.BeforeUnwrap(dec)))
 }
 
 // wireObjectGuard tests that v is the merged object as the wire holds it.
@@ -399,7 +399,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		return jc, true
 	}
 	if mp.NeedsDiscriminator {
-		subDecVar := ""
+		var sub *codenode.Accessor
 		inner := accessor.Unwrapped()
 		var tagged []RTCode
 		for i, cand := range mp.Candidates {
@@ -409,15 +409,15 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.A
 			if jc.Type == CodeNS {
 				return RTCode{}, false
 			}
-			if subDecVar == "" {
-				subDecVar = ctx.NextLocalVar("sub")
+			if sub == nil {
+				sub = ctx.element("sub", accessor)
 			}
-			tagged = append(tagged, wrapped("if ("+subDecVar+" === "+strconv.Itoa(i)+") {", fullStopCode(jc), "}", CodeS))
+			tagged = append(tagged, statements("if (", sub, " === "+strconv.Itoa(i)+") {", fullStopCode(jc).Node, "}"))
 		}
 		first := accessor.At(0)
-		return statements("if (Array.isArray(", accessor, ") && ", accessor, ".length === 2 && typeof ", first, " === 'number') {const "+subDecVar+" = ",
+		return statements("if (Array.isArray(", accessor, ") && ", accessor, ".length === 2 && typeof ", first, " === 'number') {const ", sub, " = ",
 			first, "; ", accessor, " = ", accessor.At(1), ";", joinedCodes(tagged, " else ").Node,
-			unionDecodeThrow(subDecVar)+"}"+unionDecodeThrow(accessor.Text()+beforeUnwrap+subDecVar)), true
+			unionDecodeThrow(sub), "}", unionDecodeThrow(accessor.BeforeUnwrap(sub))), true
 	}
 	useDisc := discAccessor != nil && mp.hasDiscDispatch()
 	var bare []RTCode

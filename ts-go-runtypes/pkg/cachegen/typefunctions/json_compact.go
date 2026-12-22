@@ -98,20 +98,20 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return emitObjectCompactForJson(rt, ctx, v)
 
 	case reflection.KindIndexSignature:
-		return indexSignaturePrepareForJsonCloneCode(rt, ctx, v.Text())
+		return indexSignaturePrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindTuple:
-		return tuplePrepareForJsonCloneCode(rt, ctx, v.Text())
+		return tuplePrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindUnion:
 		// Layout rules live in union_flat_compact.go; nested objects inside members go positional via CompileChild.
-		return unionPrepareForJsonCloneCode(rt, ctx, v.Text(), wireUnionOf(rt, ctx, wireCompact))
+		return unionPrepareForJsonCloneCode(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindLiteral:
-		return literalPrepareForJsonCloneCode(rt, ctx, v.Text())
+		return literalPrepareForJsonCloneCode(rt, ctx, v)
 
 	case reflection.KindArray:
-		return arrayPrepareForJsonCloneCode(rt, ctx, v.Text())
+		return arrayPrepareForJsonCloneCode(rt, ctx, v)
 	}
 	panic("unreachable")
 }
@@ -172,7 +172,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 
 	// Checked BEFORE slot collection so drop diagnostics are not emitted twice.
 	if wireCompactKeyed(rt, ctx) {
-		return objectPrepareForJsonCloneCode(rt, ctx, v.Text())
+		return objectPrepareForJsonCloneCode(rt, ctx, v)
 	}
 
 	var array codeBuilder
@@ -182,7 +182,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 			array.text(",")
 		}
 		accessor := v.Member(slot.name, slot.isSafeName)
-		code, ok := safeMemberCode(slot.childRef, accessor.Text(), slot.optional || slot.nonEnumerable, ctx)
+		code, ok := safeMemberCode(slot.childRef, accessor, slot.optional || slot.nonEnumerable, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
@@ -220,11 +220,11 @@ func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, 
 		if isMap {
 			accessor = entry.At(i)
 		}
-		code, ok := safeChildCode(innerType, accessor.Text(), ctx)
+		code, ok := safeChildCode(innerType, accessor, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		if !isIdentityOf(ctx, code, accessor.Text()) {
+		if !isIdentityOf(ctx, code, accessor) {
 			allIdentity = false
 		}
 		entryCodes = append(entryCodes, code)

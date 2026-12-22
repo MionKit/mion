@@ -7,6 +7,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -116,59 +117,59 @@ func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
 	}{
 		{
 			name: "shallow copy",
-			code: "const obj0 = v[1];const src0 = {...obj0};let el0 = src0.data;" + pathPlaceholder("el0"),
+			code: "const obj0 = v[1];const src0 = {...obj0};let el0 = src0.data;" + pathTo("el0"),
 			want: "'$[1].data'",
 		},
 		{
 			name: "positional slots",
 			code: "const obj0 = v[1];const src0 = {};if (obj0[1] !== 0) {src0.data = obj0[1];}src0['a b'] = obj0[0];let el0 = src0.data;" +
-				pathPlaceholder("el0") + pathPlaceholder("src0['a b']"),
+				pathTo("el0") + pathTo("src0['a b']"),
 			want: "'$[1][1]''$[1][0]'",
 		},
 		{
 			name: "sub-wrap unwrap in place",
 			code: "const obj0 = v[1];const sw0 = obj0.f0;obj0.f0 = sw0[1];let el0 = obj0.f0;let el1 = obj0;" +
-				pathPlaceholder("sw0[0]") + pathPlaceholder("el0") + pathPlaceholder("obj0.f0[i0]") + pathPlaceholder("el1.f0"),
+				pathTo("sw0[0]") + pathTo("el0") + pathTo("obj0.f0[i0]") + pathTo("el1.f0"),
 			want: "'$[1].f0[0]''$[1].f0[1]''$[1].f0[1]['+i0+']''$[1].f0[1]'",
 		},
 		{
 			name: "sub-wrap unwrap into a shallow copy",
-			code: "const obj0 = v[1];const src0 = {...obj0};const sw0 = obj0.f0;src0.f0 = sw0[1];" + pathPlaceholder("src0.f0.x"),
+			code: "const obj0 = v[1];const src0 = {...obj0};const sw0 = obj0.f0;src0.f0 = sw0[1];" + pathTo("src0.f0.x"),
 			want: "'$[1].f0[1].x'",
 		},
 		{
 			name: "envelope and sub-wrap unwrapped into locals",
 			code: "let u0 = v;const dec0 = u0[0]; u0 = u0[1];let p1 = u0.f1;const sub0 = p1[0]; p1 = p1[1];" +
-				pathPlaceholder("dec0") + pathPlaceholder("sub0") + pathPlaceholder("p1.x") + pathPlaceholder("u0.f0") +
-				pathPlaceholder("u0"+beforeUnwrap+"dec0"),
+				pathTo("dec0") + pathTo("sub0") + pathTo("p1.x") + pathTo("u0.f0") +
+				pathTo("u0"+beforeUnwrap+"dec0"),
 			want: "'$[0]''$[1].f1[0]''$[1].f1[1].x''$[1].f0''$'",
 		},
 		{
 			name: "union envelope unwrapped inside a sub-wrap on the same local",
-			code: "let p0 = v.f;const sub0 = p0[0]; p0 = p0[1];const dec0 = p0[0]; p0 = p0[1];" + pathPlaceholder("sub0") +
-				pathPlaceholder("dec0") + pathPlaceholder("p0"+beforeUnwrap+"dec0") + pathPlaceholder("p0.x"),
+			code: "let p0 = v.f;const sub0 = p0[0]; p0 = p0[1];const dec0 = p0[0]; p0 = p0[1];" + pathTo("sub0") +
+				pathTo("dec0") + pathTo("p0"+beforeUnwrap+"dec0") + pathTo("p0.x"),
 			want: "'$.f[0]''$.f[1][0]''$.f[1]''$.f[1][1].x'",
 		},
 		{
 			name: "root argument, element and deep member unwrapped in place",
 			code: "const dec0 = v[0]; v = v[1];const sub0 = v[i0][0]; v[i0] = v[i0][1];const sub1 = v.a.b[0]; v.a.b = v.a.b[1];" +
-				pathPlaceholder("dec0") + pathPlaceholder("v"+beforeUnwrap+"dec0") + pathPlaceholder("sub0") +
-				pathPlaceholder("v[i0].x") + pathPlaceholder("v.a.b.c"),
+				pathTo("dec0") + pathTo("v"+beforeUnwrap+"dec0") + pathTo("sub0") +
+				pathTo("v[i0].x") + pathTo("v.a.b.c"),
 			want: "'$[0]''$''$[1]['+i0+'][0]''$[1]['+i0+'][1].x''$[1].a.b[1].c'",
 		},
 		{
 			name: "sub-wrap unwrapped on a member",
-			code: "const sub0 = v.f0[0]; v.f0 = v.f0[1];" + pathPlaceholder("sub0") + pathPlaceholder("v.f0.x"),
+			code: "const sub0 = v.f0[0]; v.f0 = v.f0[1];" + pathTo("sub0") + pathTo("v.f0.x"),
 			want: "'$.f0[0]''$.f0[1].x'",
 		},
 		{
 			name: "escaped key",
-			code: `const obj0 = v[1];` + pathPlaceholder(`obj0['line\nbreak\r\t\u2028\u12\'s']`),
+			code: `const obj0 = v[1];` + pathTo(`obj0['line\nbreak\r\t\u2028\u12\'s']`),
 			want: `'$[1].line\nbreak\r\t\u2028u12\'s'`,
 		},
 		{
 			name: "positional object as a whole",
-			code: "const obj0 = v[1];const src0 = {};src0.data = obj0[1];" + pathPlaceholder("src0"),
+			code: "const obj0 = v[1];const src0 = {};src0.data = obj0[1];" + pathTo("src0"),
 			want: "'$[1]'",
 		},
 	}
@@ -243,10 +244,13 @@ func TestParsePaths_PositionalObjectWithSubWrappedFirstSlot(t *testing.T) {
 	if !layout.PositionalMerged || len(layout.MergedProps) == 0 || layout.MergedProps[0].Name != "data" || !layout.MergedProps[0].NeedsDiscriminator {
 		t.Fatalf("want a positional layout whose first slot is sub-wrapped, got %+v", layout)
 	}
-	unpack, srcVar, _ := emitUnpackPositionalMerged(ctx, "obj0", layout)
-	code := "const obj0 = v[1];" + unpack + pathPlaceholder(srcVar) + pathPlaceholder(srcVar+".n") + pathPlaceholder(srcVar+".data")
+	unpack, src, _ := emitUnpackPositionalMerged(ctx, codenode.Element("obj0", nil), layout)
+	code := "const obj0 = v[1];" + unpack.Src() + pathTo(src.Text()) + pathTo(src.Text()+".n") + pathTo(src.Text()+".data")
 	got, _ := resolveParsePaths(code, "v", []string{code}, ctx.walker.parseOrigins)
 	if want := "'$[1]''$[1][1]''$[1][0][1]'"; !strings.HasSuffix(got, want) {
 		t.Errorf("want the paths %s at the end of:\n%s", want, got)
 	}
 }
+
+// pathTo is the placeholder as text, for bodies written by hand.
+func pathTo(accessor string) string { return pathOpen + accessor + pathClose }

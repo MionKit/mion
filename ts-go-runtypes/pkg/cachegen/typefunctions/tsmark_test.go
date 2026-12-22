@@ -6,6 +6,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
@@ -424,7 +425,7 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	walker.pushStack(tupleRT)
 	ctx := &EmitContext{walker: walker}
 
-	nullRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", true)
+	nullRest, ok := restSlicePrepareForJsonClone(restMember, ctx, codenode.Argument("v"), true)
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
@@ -434,7 +435,7 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	if got := JsText(nullRest.Src()); got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
 		t.Errorf("skipNull=true JS must keep the plain placeholder body, got:\n%s", got)
 	}
-	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", false)
+	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, codenode.Argument("v"), false)
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=false) returned ok=false")
 	}

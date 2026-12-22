@@ -108,9 +108,9 @@ func recordGuardRead(walker *Walker, code, condition *codenode.Node) {
 	record.guardReads = append(record.guardReads, guardRead{code: code, condition: condition})
 }
 
-func recordIdentityRead(walker *Walker, code *codenode.Node, accessor string) {
+func recordIdentityRead(walker *Walker, code *codenode.Node, accessor *codenode.Accessor) {
 	record := frameRecordFor(walker)
-	record.identityReads = append(record.identityReads, factRead{code: code, text: accessor})
+	record.identityReads = append(record.identityReads, factRead{code: code, text: accessor.Text()})
 }
 
 func recordHeadRead(walker *Walker, block *codenode.Node) {
@@ -523,7 +523,7 @@ func TestTreeCheck_FailsOnAReturnBlockBuiltAsPlainText(t *testing.T) {
 func TestTreeCheck_FailsOnAnIdentityBuiltAsPlainText(t *testing.T) {
 	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter}
 	read := textNode("v.a")
-	recordIdentityRead(walker, read, "v.a")
+	recordIdentityRead(walker, read, codenode.Raw("v.a"))
 	expectTreeCheckPanicFor(t, walker.FnName, codenode.Wrap("(", read, ")"),
 		`identity read of "v.a" answers false, but the print says true, at node "v.a"`)
 }

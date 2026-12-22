@@ -16,7 +16,7 @@ type parseSubWrapSlot struct {
 }
 
 // Shared flat layout keeps wire shapes identical to prepareForJson and restoreFromJson.
-func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
+func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, strategy parseStrategy) RTCode {
 	form := wireKeyed
 	if strategy == parseStrategyCompact {
 		form = wireCompact
@@ -32,31 +32,29 @@ func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	return emitEnvelopedUnionParse(ctx, v, layout, checkMemberKeys, strategy)
 }
 
-func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix string, strategy parseStrategy) (string, RTCode, bool) {
+func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix string, src *codenode.Accessor, strategy parseStrategy) (*codenode.Accessor, RTCode, bool) {
 	if strategy != parseStrategyCompact {
-		return compileParseChild(ctx, member.Ref, prefix)
+		return compileParseChild(ctx, member.Ref, prefix, src)
 	}
-	varName := ctx.NextLocalVar(prefix)
+	local := ctx.element(prefix, src)
 	saved := ctx.currentAccessor
-	ctx.currentAccessor = atText(varName)
-	base := emitKeyedObjectParse(member.Resolved, ctx, varName, false, compileParseChild)
+	ctx.currentAccessor = atAccessor(local)
+	base := emitKeyedObjectParse(member.Resolved, ctx, local, false, compileParseChild)
 	rtCode := applyParsePostConstraints(member.Resolved, ctx, base)
 	ctx.currentAccessor = saved
-	return varName, rtCode, rtCode.Type != CodeNS
+	return local, rtCode, rtCode.Type != CodeNS
 }
 
-func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, srcExpr, dst, presentExpr string) string {
-	swVar := ctx.NextLocalVar("sw")
-	maxIdx := strconv.Itoa(len(slot.mp.Candidates))
-	unwrap := "const " + swVar + " = " + srcExpr + ";" +
-		"if (Array.isArray(" + swVar + ") && " + swVar + ".length === 2 && typeof " + swVar + "[0] === 'number') {" +
-		"if (!Number.isInteger(" + swVar + "[0]) || " + swVar + "[0] < 0 || " + swVar + "[0] >= " + maxIdx + ") " + throwInvalidAt("union", swVar+"[0]") +
-		slot.subVar + " = " + swVar + "[0];" +
-		dst + " = " + swVar + "[1];} else {" + slot.subVar + " = -2;}"
+func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, read, target *codenode.Accessor, present *codenode.Node) *codenode.Node {
+	wrap := ctx.element("sw", read)
+	index := wrap.At(0)
+	unwrap := codenode.Code("const ", wrap, " = ", read, ";if (Array.isArray(", wrap, ") && ", wrap, ".length === 2 && typeof ", index, " === 'number') {",
+		"if (!Number.isInteger(", index, ") || ", index, " < 0 || ", index, " >= "+strconv.Itoa(len(slot.mp.Candidates))+") ", throwInvalidAt("union", index),
+		slot.subVar+" = ", index, ";", target, " = ", wrap.At(1), ";} else {"+slot.subVar+" = -2;}")
 	if slot.mp.Required {
-		return "let " + slot.subVar + " = -1;" + unwrap
+		return codenode.Wrap("let "+slot.subVar+" = -1;", unwrap, "")
 	}
-	return "let " + slot.subVar + " = -1;if (" + presentExpr + ") {" + unwrap + "}"
+	return codenode.Code("let "+slot.subVar+" = -1;if (", present, ") {", unwrap, "}")
 }
 
 func collectParseSubWrapSlots(ctx *EmitContext, layout FlatLayout) []parseSubWrapSlot {
@@ -80,53 +78,52 @@ func collectParseSubWrapSlots(ctx *EmitContext, layout FlatLayout) []parseSubWra
 	return subSlots
 }
 
-func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayout) (string, string, []parseSubWrapSlot) {
-	srcVar := ctx.NextLocalVar("src")
+func emitUnpackPositionalMerged(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout) (*codenode.Node, *codenode.Accessor, []parseSubWrapSlot) {
+	src := ctx.element("src", obj)
 	subSlots := collectParseSubWrapSlots(ctx, layout)
 	subByName := map[string]parseSubWrapSlot{}
 	for _, slot := range subSlots {
 		subByName[slot.mp.Name] = slot
 	}
-	var body strings.Builder
 	// A sub-wrapped slot is read through its own local, which the path resolver would take for the slots' array.
 	if ctx.walker.parseOrigins == nil {
 		ctx.walker.parseOrigins = map[string]string{}
 	}
-	ctx.walker.parseOrigins[srcVar] = objVar
-	body.WriteString("const " + srcVar + " = {};")
+	ctx.walker.parseOrigins[src.Text()] = obj.Text()
+	var body codenode.Builder
+	body.Add("const ", src, " = {};")
 	for i, mp := range layout.MergedProps {
-		slotExpr := objVar + "[" + strconv.Itoa(i) + "]"
-		dst := propertyAccessor(srcVar, mp.Name, mp.IsSafeName)
-		present := slotExpr + " !== undefined && " + slotExpr + " !== " + mp.Placeholder
+		read, target := obj.At(i), src.Member(mp.Name, mp.IsSafeName)
+		present := codenode.Code(read, " !== undefined && ", read, " !== "+mp.Placeholder)
 		if slot, hasSub := subByName[mp.Name]; hasSub {
-			body.WriteString(emitSubWrapUnwrap(ctx, slot, slotExpr, dst, present))
+			body.Add(emitSubWrapUnwrap(ctx, slot, read, target, present))
 			continue
 		}
 		if mp.Required {
-			body.WriteString(dst + " = " + slotExpr + ";")
+			body.Add(target, " = ", read, ";")
 		} else {
-			body.WriteString("if (" + present + ") {" + dst + " = " + slotExpr + ";}")
+			body.Add("if (", present, ") {", target, " = ", read, ";}")
 		}
 	}
-	return body.String(), srcVar, subSlots
+	return body.Done(), src, subSlots
 }
 
-func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, targetVar string, assert func(*reflection.RunType, *EmitContext) *codenode.Node) *codenode.Node {
+func unionMemberKeyAssertionOn(resolved *reflection.RunType, ctx *EmitContext, target *codenode.Accessor, assert func(*reflection.RunType, *EmitContext) *codenode.Node) *codenode.Node {
 	saved := ctx.currentAccessor
-	ctx.currentAccessor = atText(targetVar)
+	ctx.currentAccessor = atAccessor(target)
 	assertion := assert(resolved, ctx)
 	ctx.currentAccessor = saved
 	return assertion
 }
 
-func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string, ctx *EmitContext, srcVar, parsedVar string) *codenode.Node {
+func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string, ctx *EmitContext, src, parsed *codenode.Accessor) *codenode.Node {
 	if !unionMemberTakesKeyAssertion(resolved, ctx) {
 		return nil
 	}
 	throwUnless := func(assertion *codenode.Node) *codenode.Node {
-		return codenode.Wrap("if (!(", assertion, ")) "+throwInvalidAt("union", srcVar))
+		return codenode.Code("if (!(", assertion, ")) ", throwInvalidAt("union", src))
 	}
-	checkSrc := throwUnless(unionMemberKeyAssertionOn(resolved, ctx, srcVar, strictWireKeyAssertion))
+	checkSrc := throwUnless(unionMemberKeyAssertionOn(resolved, ctx, src, strictWireKeyAssertion))
 	if className == "" {
 		return checkSrc
 	}
@@ -136,95 +133,87 @@ func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string
 	check.text(";")
 	check.whenSerializes(slot)
 	check.text("{")
-	check.node(throwUnless(unionMemberKeyAssertionOn(resolved, ctx, parsedVar, strictObjectKeyAssertion)))
+	check.node(throwUnless(unionMemberKeyAssertionOn(resolved, ctx, parsed, strictObjectKeyAssertion)))
 	check.text("} else {")
 	check.node(checkSrc)
 	check.text("}")
 	return check.done(CodeS).Node
 }
 
-func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
-	idxVar := ctx.NextLocalVar("idx")
+func emitEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
+	index, value := ctx.element("idx", v.At(0)), v.At(1)
 	var body codeBuilder
-	body.text("if (!Array.isArray(" + v + ") || " + v + ".length !== 2) " + throwInvalidAt("union", v))
-	body.text("const " + idxVar + " = " + v + "[0];")
-	body.text("switch (" + idxVar + ") {")
+	body.add("if (!Array.isArray(", v, ") || ", v, ".length !== 2) ", throwInvalidAt("union", v))
+	body.add("const ", index, " = ", v.At(0), ";switch (", index, ") {")
 
 	if len(layout.ObjectMembers) > 0 {
 		objArm, ok := emitEnvelopedUnionObjectArm(ctx, v, layout, checkMemberKeys, strategy)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		body.text("case -1: {")
-		body.code(objArm)
-		body.text(" break;}")
+		body.add("case -1: {", objArm.Node, " break;}")
 	}
 
 	for _, member := range layout.AtomicMembers {
-		elVar, childRT, ok := compileParseChild(ctx, member.Ref, "el")
+		local, childRT, ok := compileParseChild(ctx, member.Ref, "el", value)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
 		body.text("case " + strconv.Itoa(member.OriginalIndex) + ": {")
 		if childRT.IsEmpty() {
-			body.text(v + " = " + v + "[1];")
+			body.add(v, " = ", value, ";")
 		} else {
-			inVar := v + "[1]"
+			in := value
 			if checkMemberKeys && unionMemberBearsKeys(member.Resolved) {
-				rawVar := ctx.NextLocalVar("in")
-				body.text("const " + rawVar + " = " + v + "[1];")
-				inVar = rawVar
+				in = ctx.element("in", value)
+				body.add("const ", in, " = ", value, ";")
 			}
-			body.letChild(elVar, inVar, childRT)
+			body.letChild(local, in, childRT)
 			if checkMemberKeys {
-				body.node(emitParseUnionMemberKeyCheck(member.Resolved, member.ClassName, ctx, inVar, elVar))
+				body.node(emitParseUnionMemberKeyCheck(member.Resolved, member.ClassName, ctx, in, local))
 			}
-			body.text(v + " = " + elVar + ";")
+			body.add(v, " = ", local, ";")
 		}
 		body.text(" break;}")
 	}
 
-	body.text("default: " + unionIndexThrow(idxVar) + "}")
+	body.add("default: ", unionIndexThrow(index), "}")
 	return body.done(CodeS)
 }
 
-func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) (RTCode, bool) {
-	objVar := ctx.NextLocalVar("obj")
+func emitEnvelopedUnionObjectArm(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) (RTCode, bool) {
+	obj := ctx.element("obj", v.At(1))
 	var body codeBuilder
-	body.text("const " + objVar + " = " + v + "[1];")
+	body.add("const ", obj, " = ", v.At(1), ";")
 
-	var srcVar string
+	var unwrap *codenode.Node
+	var src *codenode.Accessor
 	var subSlots []parseSubWrapSlot
-
 	if layout.PositionalMerged {
-		body.text("if (!Array.isArray(" + objVar + ") || " + objVar + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") " + throwInvalidAt("object", objVar))
-		unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, objVar, layout)
-		body.text(unpackCode)
-		srcVar = unpackedVar
-		subSlots = slots
+		body.add("if (!Array.isArray(", obj, ") || ", obj, ".length !== "+strconv.Itoa(len(layout.MergedProps))+") ", throwInvalidAt("object", obj))
+		unwrap, src, subSlots = emitUnpackPositionalMerged(ctx, obj, layout)
 	} else {
-		body.add("if (!(", unknownKeysObjectGuard(codenode.Raw(objVar)), ")) "+throwInvalidAt("object", objVar))
-		var unwrapCode string
-		unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, objVar, layout, strategy)
-		body.text(unwrapCode)
+		body.add("if (!(", unknownKeysObjectGuard(obj), ")) ", throwInvalidAt("object", obj))
+		unwrap, src, subSlots = emitKeyedSubUnwrap(ctx, obj, layout, strategy)
 	}
+	body.node(unwrap)
 
 	if len(layout.ObjectMembers) == 1 {
 		member := layout.ObjectMembers[0]
-		elVar, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", strategy)
+		local, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", src, strategy)
 		if !ok {
 			return RTCode{}, false
 		}
-		body.letChild(elVar, srcVar, childRT)
+		body.letChild(local, src, childRT)
 		if checkMemberKeys {
-			body.node(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
+			body.node(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, src, local))
 		}
-		body.text(v + " = " + elVar + ";")
+		body.add(v, " = ", local, ";")
 		return body.done(CodeS), true
 	}
 
 	if layout.HasDiscriminant {
-		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, subSlots, checkMemberKeys, "", strategy)
+		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, src, layout, subSlots, checkMemberKeys, "", strategy)
 		if !ok {
 			return RTCode{}, false
 		}
@@ -232,7 +221,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 		return body.done(CodeS), true
 	}
 
-	tryCode, ok := emitTryObjectMembersParse(ctx, v, srcVar, layout.ObjectMembers, subSlots, checkMemberKeys, strategy)
+	tryCode, ok := emitTryObjectMembersParse(ctx, v, src, layout.ObjectMembers, subSlots, checkMemberKeys, strategy)
 	if !ok {
 		return RTCode{}, false
 	}
@@ -241,24 +230,23 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 }
 
 // emitKeyedSubUnwrap unwraps each keyed merged prop written `[subIdx, value]` into srcVar, a copy unless mutating.
-func emitKeyedSubUnwrap(ctx *EmitContext, objVar string, layout FlatLayout, strategy parseStrategy) (code, srcVar string, subSlots []parseSubWrapSlot) {
-	srcVar = objVar
+func emitKeyedSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout, strategy parseStrategy) (code *codenode.Node, src *codenode.Accessor, subSlots []parseSubWrapSlot) {
 	subSlots = collectParseSubWrapSlots(ctx, layout)
 	if len(subSlots) == 0 {
-		return "", srcVar, nil
+		return nil, obj, nil
 	}
-	var body strings.Builder
+	src = obj
+	var body codenode.Builder
 	if strategy != parseStrategyMutate {
 		// Avoid mutating the caller's object while unwrapping.
-		srcVar = ctx.NextLocalVar("src")
-		body.WriteString("const " + srcVar + " = {..." + objVar + "};")
+		src = ctx.element("src", obj)
+		body.Add("const ", src, " = {...", obj, "};")
 	}
 	for _, slot := range subSlots {
-		accessor := propertyAccessor(objVar, slot.mp.Name, slot.mp.IsSafeName)
-		dst := propertyAccessor(srcVar, slot.mp.Name, slot.mp.IsSafeName)
-		body.WriteString(emitSubWrapUnwrap(ctx, slot, accessor, dst, namedPropertyPresenceTest(slot.mp.Name, codenode.Raw(objVar), codenode.Raw(accessor)).Src()))
+		read, target := obj.Member(slot.mp.Name, slot.mp.IsSafeName), src.Member(slot.mp.Name, slot.mp.IsSafeName)
+		body.Add(emitSubWrapUnwrap(ctx, slot, read, target, namedPropertyPresenceTest(slot.mp.Name, obj, read)))
 	}
-	return body.String(), srcVar, subSlots
+	return body.Done(), src, subSlots
 }
 
 // Checks each declared sub-wrapped prop used member's candidate index: -1 absent, -2 written bare.
@@ -286,24 +274,23 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 }
 
 // Non-empty breakLabel embeds the switch in an outer union block; default falls through.
-func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, breakLabel string, strategy parseStrategy) (RTCode, bool) {
-	discAccessor := layout.discAccessor(codenode.Raw(srcVar)).Text()
+func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, breakLabel string, strategy parseStrategy) (RTCode, bool) {
 	var body codeBuilder
-	body.text("switch (" + discAccessor + ") {")
+	body.add("switch (", layout.discAccessor(src), ") {")
 	for i, member := range layout.ObjectMembers {
-		elVar, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", strategy)
+		local, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", src, strategy)
 		if !ok {
 			return RTCode{}, false
 		}
 		body.text("case " + layout.DiscValues[i] + ": {")
 		if subCheck := memberSubWrapCheck(member.Resolved, subSlots, ctx); subCheck != "" {
-			body.text("if (!(" + subCheck + ")) " + throwInvalidAt("union", v))
+			body.add("if (!("+subCheck+")) ", throwInvalidAt("union", v))
 		}
-		body.letChild(elVar, srcVar, childRT)
+		body.letChild(local, src, childRT)
 		if checkMemberKeys {
-			body.node(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, srcVar, elVar))
+			body.node(emitParseUnionMemberKeyCheck(member.Resolved, "", ctx, src, local))
 		}
-		body.text(v + " = " + elVar + ";")
+		body.add(v, " = ", local, ";")
 		if breakLabel != "" {
 			body.text(" break " + breakLabel + ";}")
 		} else {
@@ -311,7 +298,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 		}
 	}
 	if breakLabel == "" {
-		body.text("default: " + throwInvalidAt("union", v))
+		body.add("default: ", throwInvalidAt("union", v))
 	}
 	body.text("}")
 	return body.done(CodeS), true
@@ -341,7 +328,7 @@ func canMutateInPlace(rt *reflection.RunType) bool {
 	panic("unreachable")
 }
 
-func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar string, childRT RTCode, resolved *reflection.RunType, className string, checkMemberKeys bool, label string, probeMutate bool) RTCode {
+func emitParseUnionTryArm(ctx *EmitContext, v, src, local *codenode.Accessor, childRT RTCode, resolved *reflection.RunType, className string, checkMemberKeys bool, label string, probeMutate bool) RTCode {
 	errVar := ctx.NextLocalVar("e")
 	var block codeBuilder
 	block.text("try {")
@@ -354,58 +341,51 @@ func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar string, childRT RTC
 			probeOp = "parseCloneUnionKeys"
 		}
 		probe := ctx.registerRTLookup(ctx.CrossFamilyVariantHash(probeOp) + "_" + resolved.ID)
-		// Probe and check member keys before mutating so a failed arm never corrupts srcVar for later arms.
+		// Probe and check member keys before mutating so a failed arm never corrupts src for later arms.
 		if checkMemberKeys {
+			parsed := src
 			if className != "" {
-				probeVar := ctx.NextLocalVar("pr")
-				block.text("const " + probeVar + " = ")
-				block.node(probe)
-				block.text("?.fn(" + srcVar + ");")
-				block.node(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, probeVar))
-			} else {
-				block.node(probe)
-				block.text("?.fn(" + srcVar + ");")
-				block.node(emitParseUnionMemberKeyCheck(resolved, "", ctx, srcVar, srcVar))
+				parsed = ctx.element("pr", src)
+				block.add("const ", parsed, " = ")
 			}
+			block.add(probe, "?.fn(", src, ");", emitParseUnionMemberKeyCheck(resolved, className, ctx, src, parsed))
 			preCheckedMemberKeys = true
 		} else {
-			block.node(probe)
-			block.text("?.fn(" + srcVar + ");")
+			block.add(probe, "?.fn(", src, ");")
 		}
 	}
 	// `any`: a member that rebuilds its value (a Date from its string) reassigns a local the guard narrowed.
-	block.letChild(elVar+ctx.walker.tsAnn(": any"), srcVar, childRT)
+	block.letChild(local.View("", ctx.walker.tsAnn(": any")), src, childRT)
 	if checkMemberKeys && !preCheckedMemberKeys {
-		block.node(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, elVar))
+		block.node(emitParseUnionMemberKeyCheck(resolved, className, ctx, src, local))
 	}
-	block.text(v + " = " + elVar + "; break " + label + ";} catch (" + errVar + ") {if (!utl.isInvalid(" + errVar + ")) throw " + errVar + ";}")
+	block.add(v, " = ", local, "; break "+label+";} catch ("+errVar+") {if (!utl.isInvalid("+errVar+")) throw "+errVar+";}")
 	return block.done(CodeS)
 }
 
-func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, strategy parseStrategy) (RTCode, bool) {
+func emitTryObjectMembersParse(ctx *EmitContext, v, src *codenode.Accessor, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, strategy parseStrategy) (RTCode, bool) {
 	label := ctx.NextLocalVar("u")
-	arms, ok := emitTryObjectMemberArms(ctx, v, srcVar, members, subSlots, checkMemberKeys, label, strategy)
+	arms, ok := emitTryObjectMemberArms(ctx, v, src, members, subSlots, checkMemberKeys, label, strategy)
 	if !ok {
 		return RTCode{}, false
 	}
-	return wrapped(label+": {", arms, throwInvalidAt("union", v)+"}", CodeS), true
+	return statements(label+": {", arms.Node, throwInvalidAt("union", v), "}"), true
 }
 
-func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
+func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
 	if len(layout.AtomicMembers) == 0 && layout.HasDiscriminant {
-		srcVar := v
 		var guard codeBuilder
+		var unwrap *codenode.Node
+		var src *codenode.Accessor
 		var subSlots []parseSubWrapSlot
 		if layout.PositionalMerged {
-			unpackCode, unpacked, slots := emitUnpackPositionalMerged(ctx, v, layout)
-			srcVar, subSlots = unpacked, slots
-			guard.text("if (!Array.isArray("+v+") || "+v+".length !== "+strconv.Itoa(len(layout.MergedProps))+") "+throwInvalidAt("union", v), unpackCode)
+			unwrap, src, subSlots = emitUnpackPositionalMerged(ctx, v, layout)
+			guard.add("if (!Array.isArray(", v, ") || ", v, ".length !== "+strconv.Itoa(len(layout.MergedProps))+") ", throwInvalidAt("union", v), unwrap)
 		} else {
-			var unwrapCode string
-			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
-			guard.add("if (!(", unknownKeysObjectGuard(ctx.accessorOf(v)), ")) "+throwInvalidAt("union", v), unwrapCode)
+			unwrap, src, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
+			guard.add("if (!(", unknownKeysObjectGuard(v), ")) ", throwInvalidAt("union", v), unwrap)
 		}
-		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, subSlots, checkMemberKeys, "", strategy)
+		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, src, layout, subSlots, checkMemberKeys, "", strategy)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
@@ -424,27 +404,25 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 	body.code(atomicArms)
 
 	if len(layout.ObjectMembers) > 0 {
-		srcVar := v
+		var unwrap *codenode.Node
+		var src *codenode.Accessor
 		var subSlots []parseSubWrapSlot
 		if layout.PositionalMerged {
-			body.text("if (Array.isArray(" + v + ") && " + v + ".length === " + strconv.Itoa(len(layout.MergedProps)) + ") {")
-			unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, v, layout)
-			body.text(unpackCode)
-			srcVar, subSlots = unpackedVar, slots
+			body.add("if (Array.isArray(", v, ") && ", v, ".length === "+strconv.Itoa(len(layout.MergedProps))+") {")
+			unwrap, src, subSlots = emitUnpackPositionalMerged(ctx, v, layout)
 		} else {
-			body.add("if (", unknownKeysObjectGuard(ctx.accessorOf(v)), ") {")
-			var unwrapCode string
-			unwrapCode, srcVar, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
-			body.text(unwrapCode)
+			body.add("if (", unknownKeysObjectGuard(v), ") {")
+			unwrap, src, subSlots = emitKeyedSubUnwrap(ctx, v, layout, strategy)
 		}
+		body.node(unwrap)
 		if layout.HasDiscriminant {
-			discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, subSlots, checkMemberKeys, label, strategy)
+			discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, src, layout, subSlots, checkMemberKeys, label, strategy)
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
 			body.code(discCode)
 		} else {
-			objArms, ok := emitTryObjectMemberArms(ctx, v, srcVar, layout.ObjectMembers, subSlots, checkMemberKeys, label, strategy)
+			objArms, ok := emitTryObjectMemberArms(ctx, v, src, layout.ObjectMembers, subSlots, checkMemberKeys, label, strategy)
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
@@ -453,7 +431,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 		body.text("}")
 	}
 
-	body.text(throwInvalidAt("union", v) + "}")
+	body.add(throwInvalidAt("union", v), "}")
 	return body.done(CodeS)
 }
 
@@ -462,7 +440,7 @@ func hasParsePostConstraints(rt *reflection.RunType) bool {
 }
 
 // Full guard for JSON-identity atomics that need no try/catch or clone.
-func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (*codenode.Node, bool) {
+func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (*codenode.Node, bool) {
 	if rt == nil || hasParsePostConstraints(rt) {
 		return nil, false
 	}
@@ -480,34 +458,34 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (*
 }
 
 // memberWirePreGuard guards a member decoded from another JSON kind (Date from a string) by that kind.
-func memberWirePreGuard(member FlatAtomic, v string) *codenode.Node {
+func memberWirePreGuard(member FlatAtomic, v *codenode.Accessor) *codenode.Node {
 	if member.Arm.class == decodeRaw {
 		return atomicWirePreGuard(member.Resolved, v)
 	}
-	if guard := jsonKindsGuard(member.Arm.kinds, codenode.Raw(v)); guard.Value() != codenode.ValueTrue {
+	if guard := jsonKindsGuard(member.Arm.kinds, v); guard.Value() != codenode.ValueTrue {
 		return guard
 	}
 	return nil
 }
 
 // Cheap wire-type pre-filter so non-matching values skip try/catch.
-func atomicWirePreGuard(rt *reflection.RunType, v string) *codenode.Node {
+func atomicWirePreGuard(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
 	if rt == nil {
 		return nil
 	}
 	switch rt.Kind {
 	case reflection.KindString, reflection.KindTemplateLiteral:
-		return typeofCheck(codenode.Raw(v), "string")
+		return typeofCheck(v, "string")
 	case reflection.KindNumber:
-		return typeofCheck(codenode.Raw(v), "number")
+		return typeofCheck(v, "number")
 	case reflection.KindBoolean:
-		return typeofCheck(codenode.Raw(v), "boolean")
+		return typeofCheck(v, "boolean")
 	case reflection.KindNull:
-		return codenode.Wrap("", codenode.Raw(v).Node(), " === null")
+		return codenode.Wrap("", v.Node(), " === null")
 	case reflection.KindArray, reflection.KindTuple:
-		return isArray(codenode.Raw(v))
+		return isArray(v)
 	case reflection.KindObjectLiteral, reflection.KindClass, reflection.KindIndexSignature:
-		return unknownKeysObjectGuard(codenode.Raw(v))
+		return unknownKeysObjectGuard(v)
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindSymbol, reflection.KindBigInt, reflection.KindUndefined, reflection.KindRegexp,
 		reflection.KindLiteral, reflection.KindProperty, reflection.KindMethod, reflection.KindFunction,

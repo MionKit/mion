@@ -231,7 +231,7 @@ func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {
 func TestWalker_LooseFrameTurnsTypedInputOffInsideEmit(t *testing.T) {
 	w := newTestWalker()
 	w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	w.looseFrame("u1", func() RTCode {
+	w.looseFrame(codenode.Element("u1", nil), func() RTCode {
 		if w.TypedInput() {
 			t.Error("typed input still on inside looseFrame's emit")
 		}

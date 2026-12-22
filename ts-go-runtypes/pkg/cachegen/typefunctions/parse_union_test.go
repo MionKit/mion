@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -931,11 +932,11 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 		if gotGroupable != tc.wantGroupable {
 			t.Errorf("kind %d: baseShapeKey ok=%v, want %v", kind, gotGroupable, tc.wantGroupable)
 		}
-		_, gotPredAccept := emitPostConstraintPredicate(tc.rt, ctx, "v")
+		_, gotPredAccept := emitPostConstraintPredicate(tc.rt, ctx, codenode.Argument("v"))
 		if gotPredAccept != tc.wantPredAccept {
 			t.Errorf("kind %d: emitPostConstraintPredicate ok=%v, want %v", kind, gotPredAccept, tc.wantPredAccept)
 		}
-		_, gotWireGuard, gotDisjoint := directBaseWireGuard(tc.rt, ctx, "v")
+		_, gotWireGuard, gotDisjoint := directBaseWireGuard(tc.rt, ctx, codenode.Argument("v"))
 		if gotWireGuard != tc.wantWireGuard || gotDisjoint != tc.wantDisjoint {
 			t.Errorf("kind %d: directBaseWireGuard ok=%v disjoint=%v, want ok=%v disjoint=%v", kind, gotWireGuard, gotDisjoint, tc.wantWireGuard, tc.wantDisjoint)
 		}

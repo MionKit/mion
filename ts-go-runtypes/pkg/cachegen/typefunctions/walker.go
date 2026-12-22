@@ -131,7 +131,7 @@ type Walker struct {
 	// Profile mirrors RenderOpts.Profile, read through EmitContext.Profile.
 	Profile target.Profile
 	// mergedViews: merged wire record locals; the record marks a member's required prop optional, so reads add `!`.
-	mergedViews map[string]bool
+	mergedViews map[*codenode.Accessor]bool
 	// parseOrigins: objects built empty from positional slots, to the array they came from (resolveParsePaths).
 	parseOrigins map[string]string
 	// CrossFamilyDeps are the lookups of another family's entries, as when a serializer asks a validator which union member
@@ -493,7 +493,7 @@ var ctxFnParamsHook func(walker *Walker, accessor *codenode.Accessor, params []*
 var localHook func(walker *Walker, local *codenode.Accessor)
 
 // identityReadHook lets the tree check test each identity read against the print; nil in production.
-var identityReadHook func(walker *Walker, code *codenode.Node, accessor string)
+var identityReadHook func(walker *Walker, code *codenode.Node, accessor *codenode.Accessor)
 
 // resolveParsePaths takes the body and its context fns together, as they share local names.
 // It works on text, so a piece it rewrites is a text leaf from here on.
@@ -687,7 +687,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 	case typed && w.options.typedWire == typedWireParse:
 		result = emitTypedWireParse(rt, emitCtx)
 	case typed && w.options.typedWire == typedWireRestore:
-		result = typedWireRestoreVisitor(rt, emitCtx, emitCtx.Vλl)
+		result = typedWireRestoreVisitor(rt, emitCtx, emitCtx.Accessor())
 	default:
 		result = w.Emitter.EmitConstraints(rt, emitCtx, w.Emitter.EmitVisitor(rt, emitCtx, expectedCType))
 	}
@@ -765,9 +765,9 @@ func (w *Walker) inlineFrame(child *reflection.RunType, visit func()) {
 }
 
 // looseFrame renders emit as the plain variant over the `any` local tmp.
-func (w *Walker) looseFrame(tmp string, emit func() RTCode) RTCode {
+func (w *Walker) looseFrame(tmp *codenode.Accessor, emit func() RTCode) RTCode {
 	previous, previousFrame, typed := w.currentAccessor, currentAccessor{}, w.TypedInput()
-	w.currentAccessor = atText(tmp)
+	w.currentAccessor = atAccessor(tmp)
 	if frame := w.peekStack(); frame != nil {
 		previousFrame, frame.currentAccessor = frame.currentAccessor, w.currentAccessor
 	}
