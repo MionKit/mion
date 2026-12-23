@@ -20,7 +20,10 @@ var (
 	typeUnknownRecord = codenode.GenericType("Record", typeString, typeUnknown)
 	// A union's `[-1, value]` for an object member.
 	typeObjectPair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: typeUnknown})
-	typeNumberKey  = codenode.WordType("`${number}`")
+	// A union wire's object member pair, as TypeScript picks it out.
+	typeObjectWirePair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: codenode.WordType("object")})
+	typeScalar         = codenode.UnionType(typeString, typeNumber, typeBoolean, typeNull)
+	typeNumberKey      = codenode.WordType("`${number}`")
 )
 
 // tsOnly says the output is typed. In untyped output each method gives back what it was handed, or no type.

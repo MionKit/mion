@@ -844,7 +844,7 @@ func TestLocalTypes_FreedAfterCompile_WalkerKeptAlive(t *testing.T) {
 	walker.Typed = true
 	code := textNode("T_s")
 	held := weak.Make(code)
-	walker.setLocalVarType("e0", code)
+	walker.setLocalType("e0", codenode.CodeType(code))
 	code = nil
 	runtime.GC()
 	if held.Value() == nil {

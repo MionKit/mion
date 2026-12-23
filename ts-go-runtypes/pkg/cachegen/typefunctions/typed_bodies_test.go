@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -15,12 +16,16 @@ type typedBodyRow struct {
 	ts, js string
 }
 
-func expectTypedBodies(t *testing.T, rows []typedBodyRow) {
+func expectTypedBodies(t *testing.T, rows []typedBodyRow, options ...string) {
 	t.Helper()
 	for _, row := range rows {
 		for _, typed := range []bool{true, false} {
 			walker := NewWalker(row.rt, row.familyKey, FamilyByKey(row.familyKey).Emitter)
-			walker.Typed = typed
+			walker.Typed, walker.FamilyTag = typed, FamilyByKey(row.familyKey).Settings.Tag
+			walker.VariantOptions = map[string]bool{}
+			for _, option := range options {
+				walker.VariantOptions[option] = true
+			}
 			compiled := compileText(walker).all()
 			want := row.js
 			if typed {
@@ -173,4 +178,37 @@ func TestPrepareClone_WritesItsAnyAndUnderscore(t *testing.T) {
 		{"object with an index signature", object("o3", "a", index(date)), "prepareForJsonClone", "const _r: W_o3 = {a:", "const _r = {a:"},
 		{"open copy of a merged union", openUnion, "prepareForJsonClone", "const _r: any = {};for (const k1 in v) {", "const _r = {};for (const k1 in v) {"},
 	})
+}
+
+func TestTypedWire_WritesItsWireAndDataTypes(t *testing.T) {
+	str, null := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "n1", Kind: reflection.KindNull}
+	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	brand := []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}
+	brandedStr := &reflection.RunType{ID: "b1", Kind: reflection.KindString, TypeMeta: brand}
+	brandedBig := &reflection.RunType{ID: "b2", Kind: reflection.KindBigInt, TypeMeta: brand}
+	tuple := func(member *reflection.RunType) *reflection.RunType {
+		member.Kind = reflection.KindTupleMember
+		return &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{member}}
+	}
+	optional := func(child *reflection.RunType) *reflection.RunType {
+		return tuple(&reflection.RunType{Child: child, Optional: true})
+	}
+	rest := tuple(&reflection.RunType{Child: date, Flags: []string{"rest"}})
+	record := &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{{Kind: reflection.KindIndexSignature, Index: str,
+		Child: &reflection.RunType{ID: "un1", Kind: reflection.KindUnion, Children: []*reflection.RunType{null, date}}}}}
+	rows := []typedBodyRow{
+		{"branded Map", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "m0.set(me0[0] as T_b1,(ctxFn0(v,me0,e0) as T_b2));", "m0.set(me0[0],ctxFn0(v,me0,e0));"},
+		{"hoisted Map entry", collectionOf("m1", reflection.SubKindMap, brandedStr, brandedBig), "restoreFromJsonClone", "function(v: W_m1,me0: W_m1[number],e0?: number)", "function(v,me0,e0)"},
+		{"branded bigint", brandedBig, "restoreFromJsonClone", "return BigInt(v) as T_b2;", "return BigInt(v);"},
+		{"optional branded slot", optional(brandedStr), "parseClone", "o0 = el1 as T_b1;", "o0 = el1;"},
+	}
+	for _, familyKey := range []string{"restoreFromJsonClone", "parseClone"} {
+		rows = append(rows,
+			typedBodyRow{"optional slot", optional(date), familyKey, "let o0: T_d1 | undefined = undefined;if (0 < v.length && el0 !== null) {const el1 = el0 as W_d1;", "let o0 = undefined;if (0 < v.length && el0 !== null) {const el1 = el0;"},
+			typedBodyRow{"rest list", rest, familyKey, "const a0: T_d1[] = [];for (let i0 = 0; i0 < v.length; i0++) {const el0 = v[i0] as W_d1;", "const a0 = [];for (let i0 = 0; i0 < v.length; i0++) {const el0 = v[i0];"},
+			typedBodyRow{"Set item", collectionOf("e1", reflection.SubKindSet, date), familyKey, "] as W_d1;", "];"},
+			typedBodyRow{"array item", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, familyKey, "const el0 = v[i0] as W_d1;", "const el0 = v[i0];"},
+			typedBodyRow{"index value that may be null", record, familyKey, "= v[k0] as W_un1;", "= v[k0];"})
+	}
+	expectTypedBodies(t, rows, constants.TypedInputOption)
 }
