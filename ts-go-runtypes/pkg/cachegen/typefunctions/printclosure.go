@@ -43,21 +43,21 @@ func (fn factory) declaration() *codenode.Node {
 	})
 }
 
-// slots prints the factory once; only its text and type names outlive this call.
+// slots prints the factory once per form it ships; only the texts and type names outlive this call.
 func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string, typeNames []codenode.TypeName) {
 	root := fn.body
 	codeArg = "undefined"
 	if mode.EmitsCode() {
-		codeArg = quoteJS(JsText(fn.body.Src()))
+		text, _ := codenode.PrintAs(fn.body, codenode.JS)
+		codeArg = quoteJS(text)
 	}
 	createRTFnArg = "u"
 	if mode.EmitsFactory() {
 		root = fn.declaration()
 		if mode.EmitsTypes() {
-			createRTFnArg = TsText(root.Src())
-			typeNames = codenode.TypeNames(root)
+			createRTFnArg, typeNames = codenode.PrintAs(root, codenode.TS)
 		} else {
-			createRTFnArg = JsText(root.Src())
+			createRTFnArg, _ = codenode.PrintAs(root, codenode.JS)
 		}
 	}
 	if factoryTreeHook != nil {

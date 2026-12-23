@@ -118,6 +118,7 @@ func resetTreeTrace() {
 // checkFactoryTree misses a child first printed at build time, then glued unlisted: printed-by is from first prints.
 func checkFactoryTree(fnKey string, root *codenode.Node) {
 	defer resetTreeTrace()
+	root.Src()
 	record := poppedFrames[fnKey]
 	delete(poppedFrames, fnKey)
 	nodes, depths := walkTree(root)
@@ -548,7 +549,7 @@ func TestCompile_OptionlessWalkerReachesTheTreeHook(t *testing.T) {
 	savedTreeHook := factoryTreeHook
 	var checked []string
 	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		checked = append(checked, fnKey+": "+root.Kept())
+		checked = append(checked, fnKey+": "+root.Src())
 		savedTreeHook(fnKey, root)
 	}
 	t.Cleanup(func() { factoryTreeHook = savedTreeHook })
