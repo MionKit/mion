@@ -21,8 +21,8 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phase B (5a1 to 5f) and parts 6, 7a, 7h, 7d1 and 7d2 are done; parts 7f and 8 are planned and follow part
-6's recipe. From 2026-12-20 the owner is away and the coordinator supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
+folder); phase B (5a1 to 5f), part 6 and every part 7 are done; part 8 (8a, then 8b) is planned.
+From 2026-12-20 the owner is away and the coordinator supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
 Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
 for phase B.
 
@@ -524,7 +524,7 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   types are equal text.
 - 6: types are written with spaces, `(v: any, ...rest: any[]) => T_x`, where code has none; why: only a compiler reads
   them, a byte per comma, arrow and union arm.
-- 6: the `any`s the parser adds inside bodies, `const r0: any = {}`, `((dtp?: any) => …)(v)`; why: the emitter knows the
+- 6: the `any`s inside bodies, `const r0: any = {}`, `((dtp?: any) => …)(v)`; why: the emitter knows the
   type of each, and a precise one keeps scriptc on its fast path.
 - 6: a cast or a `!` never says how its code ends (`newTyped`), since a marked print ends in a mark; why: with the marks
   gone it can answer with its child's end, and a parent stops adding a `;` it does not need.
@@ -596,6 +596,23 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   its own.
 - 7d2: a branded value is cast in two shapes, `v.a as T_x` for a direct read and `(BigInt(v) as T_x)` for the rest
   (`brandValue`); why: TypeScript needs the parentheses for neither, where it is written.
+- 7f: compact restore's object is `const r0: any = {a:p0}`, restore clone's is `const r0: T_x = {…}`
+  (`emitObjectCompactFromJson`, `restoredObject`); why: one builder for both, and the object is typed.
+- 7f: parse starts an object with an index signature or an optional readonly property as `const r0: any = {}`; why: its
+  type is known.
+- 7f: parse unwraps a merged union object into `const src0: any = {}` or `{...v}` (`emitUnpackPositionalMerged`,
+  `emitKeyedSubUnwrap`); why: its merged shape is known.
+- 7f: parse fills arrays and tuples as `const r0: unknown[] = new Array(v.length)`; why: the item's own type.
+- 7f: a union's try arm declares `let el0: any = v` only so a rebuilt value can be assigned back
+  (`emitParseUnionTryArm`); why: a second local for the rebuilt value, both typed.
+- 7f: a grouped union's check is a hoisted `function(x0: any){…}` (`hoistBoolPredicateFn`); why: the group's shape is
+  known.
+- 7f: a check no value can pass still loops, `for (const _pk0 in x0) {return false;} return true;` and
+  `for (const _el4 of x2) {if (!((0 >= 1))) return false;}`; why: test for "empty" once, and the `_` goes with the loop.
+- 7f: each member of a grouped union hoists its own copy of the check of a property they share
+  (`emitGroupedPostConstraintPred`); why: hoist it once.
+- 7f: class parse builds a Date as `new Date(v as string)` right after `typeof v !== 'string'` threw; why: a local that
+  narrows needs no cast.
 
 ## Parts
 
@@ -701,7 +718,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
      [part-7d1](../../done/feature-generated-code-ast/part-7d1-prepare-clone.md)
    - 7d2. JSON clone, restore side, with the typed-wire builders. done,
      [part-7d2](../../done/feature-generated-code-ast/part-7d2-restore-clone.md)
-   - 7f. parse and JSON compact. open: `part-7f-parse-and-compact.md`
+   - 7f. parse and JSON compact. `medium`. done,
+     [part-7f](../../done/feature-generated-code-ast/part-7f-parse-and-compact.md)
 8. Text tools gone, two PRs in order:
    - 8a. typed factories and function headers; `tsannotate.EmittedFunction` gone. After 7f. `complex`. open:
      `part-8a-function-and-factory-types.md`

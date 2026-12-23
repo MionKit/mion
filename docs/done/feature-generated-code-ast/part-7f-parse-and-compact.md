@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: medium
+status: done
 created: 2026-12-20
 ---
 
@@ -15,12 +16,13 @@ new abstraction. One PR for parse's own spans, class parse's in the typed walk, 
 leave to the parser, and the ten parse and compact registry rows. Merged from the umbrella's 7f (parse) and 7e (JSON
 compact) under the owner's balance rule (O1).
 
+Final size: `medium`, one area, no new construct.
+
 ## Status
 
 Part 7f of the `feature-generated-code-ast` umbrella, phase C. Folds the umbrella's 7e (JSON compact).
 
-- Parts 6, 7a, 7h, 7d1 and 7d2 are merged. Checked against main at 7c6d7a4.
-- Last of the part 7 PRs, then 8a → 8b. Must not run beside 8a or 8b.
+- Built after parts 6, 7a, 7h, 7d1 and 7d2, on main at 7c6d7a4. Last of the part 7 PRs, then 8a → 8b.
 
 ## Problem
 
@@ -85,7 +87,7 @@ values since 5b2 and carry no type text.
 
 1. **Spec checked against main.**
 2. **Hoisted functions take typed parameters.** `createFnInContext` takes `codenode.Param`s, a set type is kept; one
-   hoisting helper; the predicate's `any`.
+   hoisting helper (`Walker.hoistOver`); the predicate's `any`.
 3. **Parse writes its types.** Spans, class parse's cast, `any`s, `_`s.
 4. **Compact writes its `any` and underscore.** The check covers every family.
 5. **Proof and planted mistakes.**

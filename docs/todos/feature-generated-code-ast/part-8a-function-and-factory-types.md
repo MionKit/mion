@@ -21,11 +21,9 @@ and deletes the marks and the text tools.
 
 Part 8a of the `feature-generated-code-ast` umbrella, phase C.
 
-- Waits for part 6 and every part 7 (7a, 7h, 7d1, 7d2, 7f): every walker family must be on the "types on nodes" list and
-  every composite tree free of marked text, so the only `any`s and `_`s `tsannotate` still adds are at function and
-  factory level.
-- Order: … 7f → 8a → 8b.
-- Must not run beside any part 7 or 8b (same walker, factory and signature files). Independent of part 10.
+- Next to build: part 6 and every part 7 are done. The tree check holds every typed walker of every family to no marked
+  text and no body `any` or `_` left to `tsannotate`, so what it still adds is at function and factory level.
+- Order: 8a → 8b. Must not run beside 8b (same walker, factory and signature files). Independent of part 10.
 
 ## Problem
 
@@ -57,8 +55,15 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
   function constructs the inner function, the hoisted functions and the factory header (`ClosureTypes` holds types, the
   return cast is a cast construct). `Param.Unread` writes the `_`; an unread factory `utl` only needs that flag. Part 6
   left their explicit `?: any` / `_` and the factory's `_utl` to this part.
-- Parts 7a to 7f: every body-level `any` written by its family; every walker family listed, every composite tree free
-  of marked text. Part 6 typed the composite's inner function header; its factory's `_utl` is this part's.
+- Parts 7a to 7f: every body-level `any` written by its family; every walker and composite tree free of marked text,
+  which the tree check proves for every family. Part 6 typed the composite's inner function header; its factory's `_utl`
+  is this part's. A hoisted function takes `codenode.Param`s, and a parameter whose type the caller set keeps it
+  (`createFnInContext`, `typeCtxFn`).
+- **Marked text left for this part**, all of it (gopls references, after 7f):
+  - `override.go`: 6 `tsAnnIf` calls, the redirect's arrow;
+  - `typed_delegate.go`: 1 `tsAnn`, 3 `tsSpan`, 1 `named` and 1 `valueRef`.
+- **What the parser still adds**, all in headers: `any` on untyped parameters and `_` on unread ones, of the factory, the
+  inner function and the hoisted functions.
 - Four hoisted functions are still text with a bare `o` parameter: `pnFn` (`validate.go`), and `okObj`, `cntObj` and
   `ckObj` (`formats/structural/objectformat.go`). They become function constructs here.
 - 5b1a, 5b1b and 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1:
