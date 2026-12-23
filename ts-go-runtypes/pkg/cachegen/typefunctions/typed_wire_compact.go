@@ -45,7 +45,7 @@ func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *co
 	if !ok {
 		return wireRead{}, false
 	}
-	return checkedRead(codenode.Code("if (!", isArray(v), " || ", v, ".length !== "+strconv.Itoa(len(slots))+") ", throwInvalidAt("object", v), build.prologue),
+	return checkedRead(codenode.Code("if (!", isArray(v), " || ", v, ".length !== "+strconv.Itoa(len(slots))+") ", throwInvalidAt(ctx, "object", v), build.prologue),
 		build.value)
 }
 

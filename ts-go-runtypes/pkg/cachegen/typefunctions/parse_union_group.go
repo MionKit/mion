@@ -717,13 +717,13 @@ func emitGroupedTryBlock(
 			inner.node(emitParseUnionMemberKeyCheck(rep, "", ctx, src, probe))
 		}
 		if !unconstrained {
-			inner.add("if (!(", pred, ")) ", throwInvalidAt("union", v))
+			inner.add("if (!(", pred, ")) ", throwInvalidAt(ctx, "union", v))
 		}
 		inner.letChild(local, src, mutateRT)
 		inner.add(v, " = ", local, "; break "+label+";")
 
 		errVar := ctx.NextLocalVar("e")
-		block := wrapped("try {", inner.done(CodeS), "} catch ("+errVar+") {if (!utl.isInvalid("+errVar+")) throw "+errVar+";}", CodeS)
+		block := statements("try {", inner.done(CodeS).Node, "} catch ("+errVar+") {if (!", ctx.utl(), ".isInvalid("+errVar+")) throw "+errVar+";}")
 		if guard != nil {
 			return ifCode(guard, "{", block, "}"), true
 		}
@@ -746,14 +746,14 @@ func emitGroupedTryBlock(
 		inner.node(emitParseUnionMemberKeyCheck(rep, "", ctx, src, local))
 	}
 	if !unconstrained {
-		inner.add("if (!(", pred, ")) ", throwInvalidAt("union", v))
+		inner.add("if (!(", pred, ")) ", throwInvalidAt(ctx, "union", v))
 	}
 	inner.add(v, " = ", local, "; break "+label+";")
 
 	block := inner.done(CodeS)
 	if hasMoreArms {
 		errVar := ctx.NextLocalVar("e")
-		block = wrapped("try {", block, "} catch ("+errVar+") {if (!utl.isInvalid("+errVar+")) throw "+errVar+";}", CodeS)
+		block = statements("try {", block.Node, "} catch ("+errVar+") {if (!", ctx.utl(), ".isInvalid("+errVar+")) throw "+errVar+";}")
 	}
 	if guard != nil {
 		return ifCode(guard, "{", block, "}"), true

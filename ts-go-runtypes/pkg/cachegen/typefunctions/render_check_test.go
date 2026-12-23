@@ -70,7 +70,7 @@ func checkTypesAreNodes(root *codenode.Node, nodes []*codenode.Node, fail func(*
 
 func checkNoMarkedText(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
-		text := codenode.OwnText(node)
+		text := codenode.OwnText(node, codenode.TS)
 		if accessor := node.Accessor(); accessor != nil {
 			text, _ = codenode.PrintAs(node, codenode.TS)
 		}
@@ -88,11 +88,11 @@ func TestSharedSites_WriteNoMarkedText(t *testing.T) {
 	compiled := walker.Compile()
 	sig, _ := signatureFor("val")
 	for name, site := range map[string]*codenode.Node{
-		"lookup":         rtLookup(true, sig, refsOf("s1"), "val_s1"),
-		"pure fn fetch":  pureFnFetch(true, purefnids.FindCycle),
+		"lookup":         rtLookup(newUtl(), true, sig, refsOf("s1"), "val_s1"),
+		"pure fn fetch":  pureFnFetch(newUtl(), true, purefnids.FindCycle),
 		"hoisted":        hoisted,
 		"inner function": compiled.inner,
-		"factory":        newFactory("val_s1", nil, compiled.inner, closureTypes(true, "rj", refsOf("s1"), false)).declaration(),
+		"factory":        newFactory("val_s1", compiled.utl, nil, compiled.inner, closureTypes(true, "rj", refsOf("s1"), false)).declaration(),
 	} {
 		nodes, _ := walkTree(site)
 		checkNoMarkedText(nodes, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", name, problem) })
@@ -127,7 +127,7 @@ func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
 	inner := func(body *codenode.Node) *codenode.Node {
 		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Name: "v", Type: typeAny}}, Body: body})
-		return newFactory("broken", nil, function, ClosureTypes{}).declaration()
+		return newFactory("broken", nil, nil, function, ClosureTypes{}).declaration()
 	}
 	for _, spec := range Families {
 		walkerOf := func(typed bool) *Walker { return &Walker{FnName: "broken", Typed: typed, Emitter: spec.Emitter} }

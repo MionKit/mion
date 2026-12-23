@@ -120,6 +120,30 @@ func TestBind_TellsAPathBuiltEarlier(t *testing.T) {
 	expectPanic(t, "can be bound: v", func() { Argument("v").Bind(Argument("v")) })
 }
 
+func TestReadsLocal_SeesAnArgument(t *testing.T) {
+	v, utl, index := Argument("v"), Argument("utl"), Counter("i0", 0)
+	for _, row := range []struct {
+		text        string
+		node        *Node
+		readsV      bool
+		readsHelper bool
+	}{
+		{"v", v.Node(), true, false},
+		{"v.a[i0]", v.Member("a", true).Index(index).Node(), true, false},
+		{"o[v]", Argument("o").Index(v).Node(), true, false},
+		{"el0", Element("el0", v).Node(), false, false},
+		{"utl.isInvalid(v)", Code(utl, ".isInvalid(", v, ")"), true, true},
+		{"'utl'", Text("'utl'"), false, false},
+	} {
+		if got := row.node.Src(); got != row.text {
+			t.Errorf("printed %q, want %q", got, row.text)
+		}
+		if readsV, readsHelper := ReadsLocal(row.node, v), ReadsLocal(row.node, utl); readsV != row.readsV || readsHelper != row.readsHelper {
+			t.Errorf("%s: reads v = %v, utl = %v, want %v, %v", row.text, readsV, readsHelper, row.readsV, row.readsHelper)
+		}
+	}
+}
+
 func TestReadsLocal_WalksToTheLeaves(t *testing.T) {
 	v, i1 := Argument("v"), Counter("i1", 0)
 	el1, el10 := Element("el1", v.Index(i1)), Element("el10", nil)

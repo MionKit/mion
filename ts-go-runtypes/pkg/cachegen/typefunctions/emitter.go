@@ -69,7 +69,7 @@ type Emitter interface {
 
 	// EmitCircularGuard is the guard an armed `rejectCircularRefs` entry runs first.
 	// JSON composites inline theirs (json_composite.go).
-	EmitCircularGuard(findCycle, skeleton *codenode.Node) *codenode.Node
+	EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *codenode.Node) *codenode.Node
 
 	// FamilyOptions is what the family's walk reads to pick a variant of its output; the walker copies it once.
 	FamilyOptions() FamilyOptions
@@ -258,6 +258,10 @@ func (ctx *EmitContext) SetChildAccessor(accessor *codenode.Accessor) {
 	ctx.walker.setChildAccessor(accessor)
 }
 
+func (ctx *EmitContext) utl() *codenode.Accessor {
+	return ctx.walker.utl()
+}
+
 // pathArgument is the validationErrors walk's runtime path argument.
 func (ctx *EmitContext) pathArgument() *codenode.Node {
 	return ctx.walker.argument(1).Node()
@@ -297,7 +301,7 @@ func (ctx *EmitContext) registerRTLookup(childID string) *codenode.Node {
 		if known && ctx.walker.Typed && ctx.wireIsNever(KeyTypeID(childID)) {
 			sig = sig.neverWire()
 		}
-		lookup = ctx.hoist(childID, rtLookup(ctx.walker.Typed && known, sig, refsOf(KeyTypeID(childID)), childID))
+		lookup = ctx.hoist(childID, rtLookup(ctx.utl(), ctx.walker.Typed && known, sig, refsOf(KeyTypeID(childID)), childID))
 	}
 	// recordCrossFamilyDep drops the same-family lookups emitDepCall also sends through here; they stay in RTDependencies.
 	ctx.walker.recordCrossFamilyDep(childID)
@@ -314,11 +318,11 @@ func (ctx *EmitContext) wireIsNever(typeID string) bool {
 	return rt != nil && (rt.Kind == reflection.KindNever || nonDataOf(rt, ctx) != reflection.Data)
 }
 
-func rtLookup(typed bool, sig tsSignature, refs typeRefs, key string) *codenode.Node {
+func rtLookup(utl *codenode.Accessor, typed bool, sig tsSignature, refs typeRefs, key string) *codenode.Node {
 	if !typed {
-		return textNode("utl.getRT(" + quoteJS(key) + ")")
+		return codenode.Code(utl, ".getRT("+quoteJS(key)+")")
 	}
-	return codenode.NonNull(codenode.Code("utl.getRT", codenode.TypeArguments(sig.fnType(refs)), "("+quoteJS(key)+")"))
+	return codenode.NonNull(codenode.Code(utl, ".getRT", codenode.TypeArguments(sig.fnType(refs)), "("+quoteJS(key)+")"))
 }
 
 // emitDepCall calls child childID's precompiled factory; a self-recursive call names the inner declaration directly.
@@ -376,16 +380,16 @@ func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 	if fn := ctx.hoisted(alias); fn != nil {
 		return fn
 	}
-	return ctx.hoist(alias, pureFnFetch(ctx.walker.Typed, id))
+	return ctx.hoist(alias, pureFnFetch(ctx.utl(), ctx.walker.Typed, id))
 }
 
 // pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.
-func pureFnFetch(typed bool, id string) *codenode.Node {
+func pureFnFetch(utl *codenode.Accessor, typed bool, id string) *codenode.Node {
 	var binding *codenode.Node
 	if typed {
 		binding = codenode.TypeArguments(codenode.WordType(entrymodules.PureFnBinding(id)))
 	}
-	return tsOnly(typed).nonNull(codenode.Code("utl.getPureFn", binding, "(", pureFnId(typed, id), ")"))
+	return tsOnly(typed).nonNull(codenode.Code(utl, ".getPureFn", binding, "(", pureFnId(typed, id), ")"))
 }
 
 // pureFnId is id cast to the type a pure fn lookup takes.

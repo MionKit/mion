@@ -540,8 +540,8 @@ func TestNoopType_RemoveUnknownKeys(t *testing.T) {
 // lyingNoopEmitter claims every type is noop while emitting a real body: the bug the renderer's tripwire catches.
 type lyingNoopEmitter struct{ FormatTransformEmitter }
 
-func (lyingNoopEmitter) EmitVisitor(*reflection.RunType, *EmitContext, CodeType) RTCode {
-	return RTCode{Node: textNode("v.x = 1"), Type: CodeS}
+func (lyingNoopEmitter) EmitVisitor(_ *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	return statements(ctx.Accessor().Member("x", true), " = 1")
 }
 func (lyingNoopEmitter) IsNoopType(*reflection.RunType, *EmitContext) bool { return true }
 

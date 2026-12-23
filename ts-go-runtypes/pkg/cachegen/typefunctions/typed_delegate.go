@@ -34,15 +34,15 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 	walker := &Walker{Typed: opts.EmitMode.EmitsTypes()}
 	wire, value := walker.named(familyWireName(settings.Tag, runType.ID)), walker.valueRef(runType.ID)
 	sig, known := lookupSignature(typedKey)
-	typedFn := codenode.Const("tf", codenode.Code(rtLookup(walker.Typed && known, sig, refsOf(runType.ID), typedKey), ".fn"))
+	typedFn := codenode.Const("tf", codenode.Code(rtLookup(walker.utl(), walker.Typed && known, sig, refsOf(runType.ID), typedKey), ".fn"))
 	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
 	// The typed sibling returns T_<id>, so no `any` result or cast here.
 	innerFn := codenode.Code("function "+innerName+"(v"+walker.tsAnn(": unknown")+")", walker.tsSpan(": ", value), "{let w", walker.tsSpan(": ", wire),
-		";try{w = v", walker.tsSpan(" as ", wire), ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return ",
+		";try{w = v", walker.tsSpan(" as ", wire), ";}catch(e){if(!(e instanceof TypeError))throw e;throw ", walker.utl(), ".invalidShape(e);}return ",
 		typedFn.Reference(), "(w);}")
 	types := closureTypes(walker.Typed, settings.Tag, refsOf(runType.ID), false)
 	types.ReturnCast = nil
-	delegate := newFactory(innerName, []*codenode.Node{typedFn.Node()}, innerFn, types)
+	delegate := newFactory(innerName, walker.utl(), []*codenode.Node{typedFn.Node()}, innerFn, types)
 	codeArg, createRTFnArg, typeNames := delegate.slots(opts.EmitMode)
 	deps := []string{typedKey}
 	args := []string{

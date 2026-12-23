@@ -51,17 +51,15 @@ func (ValidateEmitter) Args() []ArgSpec {
 }
 
 // EmitCircularGuard renders the inline cycle guard: a detected cycle makes the whole validator return false.
-func (ValidateEmitter) EmitCircularGuard(findCycle, skeleton *codenode.Node) *codenode.Node {
-	return findCycleGuard("if(", findCycle, skeleton, ")return false;")
+func (ValidateEmitter) EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *codenode.Node) *codenode.Node {
+	return findCycleGuard(ctx, "if(", findCycle, skeleton, ")return false;")
 }
 
-func findCycleGuard(before string, findCycle, skeleton *codenode.Node, after string) *codenode.Node {
+// findCycleGuard takes after as codenode.Code's parts.
+func findCycleGuard(ctx *EmitContext, before string, findCycle, skeleton *codenode.Node, after ...any) *codenode.Node {
 	var guard codenode.Builder
-	guard.Text(before)
-	guard.Node(findCycle)
-	guard.Text("(v,")
-	guard.Node(skeleton)
-	guard.Text(")", after)
+	guard.Add(before, findCycle, "(", ctx.Accessor(), ",", skeleton, ")")
+	guard.Add(after...)
 	return guard.Done()
 }
 
