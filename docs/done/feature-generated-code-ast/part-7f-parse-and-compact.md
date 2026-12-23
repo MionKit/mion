@@ -66,7 +66,7 @@ Map's entries and an object's property names (`parse_union_group.go`), when the 
 - **Object result `any`s.** Solution: each place writes its annotation construct. The "types on nodes" check proves it
   per tree.
 - **Unread loop names.** Solution: `ctx.declared` with the check as the body. The key loop of an index signature stays
-  plain: its key is always read, in the error path, which the reads check skips.
+  plain: its key is always read, by the unsafe key check that opens the loop.
 - **The hoisted predicate's parameter is text today.** Solution: `createFnInContext` takes `codenode.Param`s
   and `typeCtxFn` keeps a type already set; the predicate passes one typed `any`.
 
@@ -79,9 +79,11 @@ values since 5b2 and carry no type text.
 
 - Parse's spans and the typed parse walk's spans are constructs; the hoisted predicate's parameter is typed.
 - Compact's restore object and parse's source locals write their `any`, its unread names their `_`.
-- Every walker family writes its types as nodes, so the "types on nodes" check runs on every typed walker, with no list
-  of families to join.
+- Every walker family writes the types inside its function bodies as nodes, so the "types on nodes" check runs on every
+  typed walker, with no list of families to join. The factory's hoisted lines and headers are 8a's.
 - One helper hoists a body over an accessor: the walker's third dispatch tier and prepare clone share it.
+- One helper copies a Set's or Map's entries, for prepare clone and compact encode (`iterableCopy`), so an unnamed one
+  is `any[]` in both.
 
 ### Stages
 
@@ -95,8 +97,8 @@ values since 5b2 and carry no type text.
 
 ## Tests
 
-- Existing, expected strings unchanged: the parse tests (`parse_*_test.go`), `TestTypedWireParse_BreaksNonRootObjectCycle`,
-  `typed_wire_test.go` parse and compact rows, `json_compact_wire_type_test.go`, `union_flat_compact_test.go`,
+- Existing, expected strings unchanged: the parse tests (`parse_*_test.go`, but for the one reworded below),
+  `TestTypedWireParse_BreaksNonRootObjectCycle`, `typed_wire_test.go` parse and compact rows, `json_compact_wire_type_test.go`, `union_flat_compact_test.go`,
   `wire_compact_keyed_test.go`, `TestSignatureText_EveryFamily`, `TestRenderTypedDepLookups_NestedContainers`
   (`parseClone` row), `TestRepeatedIndexSignatureSweepsOnce` (compact rows), `fixed_flip_test.go`.
 - New: one row per place in the inventory, typed body and its JS twin, the three loops the corpus never reaches included;
