@@ -217,7 +217,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: parseFamilyKeys,
 		variants: []lifetimeVariant{
 			// The registry lookup wraps the class's structural decode, then its rebuild.
-			{name: "plain", wants: []string{"if (!cs_acc || !cs_acc.serialize) {if (!", "if (cs_acc) {if (cs_acc.deserialize)"}},
+			{name: "plain", wants: []string{"if (!cs_acc || !cs_acc.serialize) {if (!", "if (cs_acc) {if (cs_acc.deserialize)", "\x02: any\x02 = el"}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},

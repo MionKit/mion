@@ -7,6 +7,7 @@ var (
 	typeAny           = codenode.WordType("any")
 	typeAnyList       = typeAny.Array()
 	typeUnknown       = codenode.WordType("unknown")
+	typeUnknownList   = typeUnknown.Array()
 	typeNever         = codenode.WordType("never")
 	typeUndefined     = codenode.WordType("undefined")
 	typeVoid          = codenode.WordType("void")

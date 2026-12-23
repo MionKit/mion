@@ -445,7 +445,7 @@ func emitClassPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			return nil, true
 		}
 		param := ctx.element("x", target)
-		return hoistEveryFn(ctx, param, codenode.Code("for (const ", item, " of ", param, ")"), childPred, target), true
+		return hoistEveryFn(ctx, param, codenode.Code("for (const ", ctx.declared(item, childPred), " of ", param, ")"), childPred, target), true
 	case reflection.SubKindMap:
 		keyType, valType := mapKeyValueTypes(rt, ctx)
 		if !hasAnyParsePostConstraints(keyType, ctx) && !hasAnyParsePostConstraints(valType, ctx) {
@@ -476,7 +476,7 @@ func emitClassPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			return nil, true
 		}
 		param := ctx.element("x", target)
-		return hoistEveryFn(ctx, param, codenode.Code("for (const ", entry, " of ", param, ")"), entryPred, target), true
+		return hoistEveryFn(ctx, param, codenode.Code("for (const ", ctx.declared(entry, entryPred), " of ", param, ")"), entryPred, target), true
 	default:
 		return nil, true
 	}
@@ -585,7 +585,7 @@ func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType
 		return nil
 	}
 	param := ctx.element("x", target)
-	loop := codenode.Code("for (const ", key, " in ", param, ")")
+	loop := codenode.Code("for (const ", ctx.declared(key, matchExpr), " in ", param, ")")
 	if !supported {
 		return hoistBoolPredicateFn(ctx, param, codenode.Code(loop, " {return false;} return true;"), target)
 	}

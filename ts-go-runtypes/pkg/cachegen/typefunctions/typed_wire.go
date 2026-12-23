@@ -867,7 +867,7 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		arg := v
 		if ctx.Profile().CastsDateConstructorArg() {
 			// date-from-narrowed-union: a compact slot's `string | 0` narrowed to string still builds a dynamic Date.
-			arg = v.View("", ctx.walker.tsAnn(" as string"))
+			arg = v.As(ctx.walker.ts().only(typeString), 0)
 		}
 		return checkedRead(codenode.Code(throwUnlessType("string", v), "const ", date, " = new Date(", arg, ");if (Number.isNaN(", date, ".getTime())) ",
 			throwInvalidAt("date", v)), identityExpr(date))

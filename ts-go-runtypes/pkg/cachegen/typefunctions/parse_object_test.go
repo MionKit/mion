@@ -507,8 +507,8 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 			t.Fatalf("%s roObj: unexpected unsupported=%v noop=%v", tc.tag, compiled.unsupported, compiled.noop)
 		}
 		tsOut := TsText(compiled.inner)
-		if strings.Contains(tsOut, "r0: T_objRoOpt") || !strings.Contains(tsOut, "const r0 = {};") {
-			t.Errorf("%s roObj must fall back to untyped r0 = {}:\n%s", tc.tag, tsOut)
+		if strings.Contains(tsOut, "r0: T_objRoOpt") || !strings.Contains(tsOut, "const r0: any = {};") {
+			t.Errorf("%s roObj must fall back to r0: any = {}:\n%s", tc.tag, tsOut)
 		}
 	}
 }

@@ -88,7 +88,7 @@ func emitUnpackPositionalMerged(ctx *EmitContext, obj *codenode.Accessor, layout
 		subByName[slot.mp.Name] = slot
 	}
 	var body codenode.Builder
-	body.Add("const ", src, " = {};")
+	body.Add("const ", src, codenode.Annotation(ctx.AnyType(), false), " = {};")
 	for i, mp := range layout.MergedProps {
 		read, target := obj.At(i), src.Member(mp.Name, mp.IsSafeName)
 		present := codenode.Code(read, " !== undefined && ", read, " !== "+mp.Placeholder)
@@ -244,7 +244,7 @@ func emitKeyedSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLay
 	if strategy != parseStrategyMutate {
 		// Avoid mutating the caller's object while unwrapping.
 		src = ctx.element("src", nil)
-		body.Add("const ", src, " = {...", obj, "};")
+		body.Add("const ", src, codenode.Annotation(ctx.AnyType(), false), " = {...", obj, "};")
 	}
 	for _, slot := range subSlots {
 		read, target := obj.Member(slot.mp.Name, slot.mp.IsSafeName), src.Member(slot.mp.Name, slot.mp.IsSafeName)
@@ -364,7 +364,8 @@ func emitParseUnionTryArm(ctx *EmitContext, v, src, local *codenode.Accessor, ch
 		}
 	}
 	// `any`: a member that rebuilds its value (a Date from its string) reassigns a local the guard narrowed.
-	block.letChild(local.View("", ctx.walker.tsAnn(": any")), src, childRT)
+	block.add("let ", local, codenode.Annotation(ctx.AnyType(), false), " = ", src, ";")
+	block.code(fullStopCode(childRT))
 	if checkMemberKeys && !preCheckedMemberKeys {
 		block.node(emitParseUnionMemberKeyCheck(resolved, className, ctx, src, local))
 	}

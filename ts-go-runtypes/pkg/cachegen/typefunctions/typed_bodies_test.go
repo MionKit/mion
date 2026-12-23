@@ -91,6 +91,64 @@ func TestContainsAndPropertyNames_NameAnUnreadVariableWithAnUnderscore(t *testin
 	})
 }
 
+func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	big := &reflection.RunType{ID: "b1", Kind: reflection.KindBigInt}
+	// Validate refuses a symbol, so a contains or property names check on one is a constant that reads no item.
+	refused, short, shorter := &reflection.RunType{ID: "y1", Kind: reflection.KindSymbol},
+		formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0}), formattedString("f2", "stringFormat", map[string]any{"maxLength": 3.0})
+	property := func(name string, child *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: child}
+	}
+	object := func(id string, members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: members}
+	}
+	union := func(members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: "u1", Kind: reflection.KindUnion, Children: members}
+	}
+	containing := func(id string, child *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: str,
+			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: child, Min: 1, Max: -1}}}}
+	}
+	named := func(id string, names, child *reflection.RunType) *reflection.RunType {
+		node := object(id, property("a", child))
+		node.PropNames = []*reflection.RunType{names}
+		return node
+	}
+	// Two objects of one shape, told apart by their checks alone, share an arm that ends in the hoisted predicates.
+	grouped := func(child *reflection.RunType) *reflection.RunType {
+		return union(named("o1", short, child), named("o2", shorter, child))
+	}
+	setOf := func(child *reflection.RunType) *reflection.RunType {
+		return collectionOf("e1", reflection.SubKindSet, containing("c1", child))
+	}
+	mapOf := func(child *reflection.RunType) *reflection.RunType {
+		return collectionOf("m1", reflection.SubKindMap, str, containing("c1", child))
+	}
+	index := &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: date}
+	readonly := &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "b", IsSafeName: true, Optional: true, Readonly: true, Child: str}
+	tuple := &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{{Kind: reflection.KindTupleMember, Child: date}}}
+	expectTypedBodies(t, []typedBodyRow{
+		{"index signature", object("o1", property("a", date), index), "parseClone", "const r0: any = {};", "const r0 = {};"},
+		{"readonly optional slot", object("o1", property("a", date), readonly), "parseCompact", "const r0: any = {};", "const r0 = {};"},
+		{"array", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "parseClone",
+			"const r0: unknown[] = new Array(v.length);", "const r0 = new Array(v.length);"},
+		{"tuple", tuple, "parseClone", "const r0: unknown[] = new Array(v.length);", "const r0 = new Array(v.length);"},
+		{"merged slots", union(object("o1", property("a", date)), object("o2", property("b", str))), "parseCompact", "const src0: any = {};", "const src0 = {};"},
+		{"merged keys", union(object("o1", property("a", date)), object("o2", property("a", big))), "parseClone", "const src0: any = {...v};", "const src0 = {...v};"},
+		{"try arm", union(object("o1", property("a", date)), object("o2", property("a", str))), "parseClone", "try {let el0: any = src0;", "try {let el0 = src0;"},
+		{"contains", union(containing("c1", short), containing("c2", shorter)), "parseClone", "function(x0: any): any{let cn0", "function(x0){let cn0"},
+		{"names refused", union(named("o1", refused, str), named("o2", short, str)), "parseClone",
+			"function(x0: any): any{for (const _pk0 in x0) {return false;}", "function(x0){for (const pk0 in x0) {return false;}"},
+		{"names read", grouped(str), "parseClone", "function(x0: any): any{for (const pk0 in x0) {if", "function(x0){for (const pk0 in x0) {if"},
+		{"Set refused", grouped(setOf(refused)), "parseClone", "for (const _el4 of x2) {if (!((0 >= 1)))", "for (const el4 of x2) {if (!((0 >= 1)))"},
+		{"Set read", grouped(setOf(short)), "parseClone", "for (const el4 of x2) {if (!((ctxFn1(el4))))", "for (const el4 of x2) {if (!((ctxFn1(el4))))"},
+		{"Map refused", grouped(mapOf(refused)), "parseClone", "for (const _e1 of x2) {if (!(((0 >= 1))))", "for (const e1 of x2) {if (!(((0 >= 1))))"},
+		{"Map read", grouped(mapOf(short)), "parseClone", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))"},
+	})
+}
+
 func TestFormatChecks_WriteTheirAny(t *testing.T) {
 	json := formattedString("f1", "stringFormat", map[string]any{"contentMediaType": "application/json"})
 	domain := formattedString("f2", "domain", map[string]any{"names": map[string]any{"maxLength": 5.0}, "tld": map[string]any{"maxLength": 3.0}})

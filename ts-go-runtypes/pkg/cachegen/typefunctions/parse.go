@@ -428,7 +428,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	body.add("if (!Array.isArray(", v, ") || ", v, ".length !== "+strconv.Itoa(len(slots))+") ", throwInvalidAt("object", v))
 	singlePass := canTypeRestoreObject(rt, ctx)
 	if !singlePass {
-		body.add("const ", result, " = {};")
+		body.add("const ", result, codenode.Annotation(ctx.AnyType(), false), " = {};")
 	}
 	var reqEntries []RTCode
 	optDst := &body
@@ -522,7 +522,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	singlePass := !mutate && canTypeRestoreObject(rt, ctx)
 	if !singlePass {
 		if !mutate {
-			body.add("const ", result, " = {};")
+			body.add("const ", result, codenode.Annotation(ctx.AnyType(), false), " = {};")
 		}
 		if len(signatures) > 0 {
 			key := ctx.key("k", v)
@@ -712,7 +712,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	if mutate {
 		return statements(throwUnlessArray("array", v), loop)
 	}
-	return statements(throwUnlessArray("array", v), "const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", v, ".length);", loop, v, " = ", result, ";")
+	return statements(throwUnlessArray("array", v), "const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = new Array(", v, ".length);", loop, v, " = ", result, ";")
 }
 
 func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
@@ -758,7 +758,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 		}
 	}
 	if !mutate {
-		body.add("const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", length, ");")
+		body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = new Array(", length, ");")
 	}
 
 	for _, slot := range tuple.Slots {
