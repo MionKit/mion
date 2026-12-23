@@ -14,6 +14,8 @@ When and how to compare what the base and head generator write. Read before runn
 - Verdict: `SAME: N runs` (exit 0), `SAME (partial …)` for a narrowed run, `DIFFERENT` (exit 1) with the first
   changed bytes per file and `node_modules/.cache/mion-compare/report.diff`, or `TOOL ERROR` (exit 2: build failure,
   killed run, a run under its file-count floor, lock held).
+- Every run also parses the head's generated `.ts`: a parameter is named `_x` exactly when nothing in its function reads
+  it. A wrong one is `WRONG` (exit 1), also when the bytes are the same.
 - Edit loop: `--quick` (run-types `code` + `ts`). A PR that must keep output byte for byte the same runs the full
   comparison after its final rebase and pastes the summary in the PR description. A partial run does not count.
 - One run per checkout (a lock). Full run: about 5 to 6 minutes on 4 cores, heavy runs need about 7 GB each;

@@ -4,6 +4,7 @@
 import {createHash} from 'node:crypto';
 import {existsSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join, relative} from 'node:path';
+import ts from 'typescript';
 
 const GB = 1024 ** 3;
 export const WEIGHTS = {heavy: 7 * GB, light: 3 * GB};
@@ -149,6 +150,40 @@ export function compareTrees(baseDir, headDir) {
   return differences.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
 }
 
+// Every parameter of a generated .ts, asked of the output itself: `_x` exactly when nothing in its function reads it.
+// SAME cannot show this for output that changes on purpose, and `_v` over a body that says `v` does not run.
+export function wrongUnderscores(text) {
+  const wrong = [];
+  let count = 0;
+  const frames = [];
+  const read = (name) => {
+    for (let at = frames.length - 1; at >= 0; at--) {
+      const param = frames[at].find((candidate) => candidate.name === name || candidate.name === `_${name}`);
+      if (param) return void (param.isRead = true);
+    }
+  };
+  const visit = (node) => {
+    if (ts.isTypeNode(node)) return;
+    if (ts.isIdentifier(node)) {
+      if (!isDeclaredName(node)) read(node.text);
+      return;
+    }
+    if (!ts.isFunctionLike(node) || !node.body) return void ts.forEachChild(node, visit);
+    const params = node.parameters.filter((param) => ts.isIdentifier(param.name)).map((param) => ({name: param.name.text, isRead: false}));
+    frames.push(params);
+    ts.forEachChild(node, visit);
+    frames.pop();
+    count += params.length;
+    for (const {name, isRead} of params) if (isRead === name.startsWith('_')) wrong.push(isRead ? `${name} is read` : `${name} is never read`);
+  };
+  visit(ts.createSourceFile('generated.ts', text, ts.ScriptTarget.Latest, true));
+  return {count, wrong};
+}
+
+// The `x` of `a.x`, `{x: 1}`, `const x` or a parameter; `{x}` alone reads it.
+const isDeclaredName = (node) =>
+  (node.parent.name === node && !ts.isShorthandPropertyAssignment(node.parent)) || node.parent.propertyName === node;
+
 // A run that wrote next to nothing is broken (a bad generated config, a missing marker dist), never a pass.
 export function floorProblem(entry, {genFiles, outFiles}) {
   if (genFiles === 0) return `${entry.id}: the gen dir is empty`;
@@ -254,9 +289,10 @@ export function acquireLock(path, {pid = process.pid, alive = isAlive} = {}) {
 }
 
 // A tool error never gets here (exit 2).
-export function verdict({ran, total, differences, selfCheck = false}) {
+export function verdict({ran, total, differences, selfCheck = false, wrong = 0}) {
   const changedRuns = new Set(differences.map((difference) => difference.run));
   if (differences.length) return {exitCode: 1, line: `DIFFERENT: ${differences.length} files in ${changedRuns.size} of ${ran} runs`};
+  if (wrong) return {exitCode: 1, line: `WRONG: ${wrong} parameters whose \`_\` does not say whether they are read`};
   if (selfCheck) return {exitCode: 0, line: `SAME (self-check: head against head, ${ran} of ${total} runs)`};
   if (ran < total) return {exitCode: 0, line: `SAME (partial: ${ran} of ${total} runs)`};
   return {exitCode: 0, line: `SAME: ${ran} runs`};
