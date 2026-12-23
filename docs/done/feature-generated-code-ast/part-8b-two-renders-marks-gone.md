@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -17,12 +18,43 @@ mark byte and every tool built on it are deleted, with the tests that read them 
 and a memory decision. The umbrella's part 8 is split in two by size: 8a made every typed factory explicit; this part
 is the switch and the deletions.
 
+As sized.
+
 ## Status
 
-Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part.
+Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part; built 2026-12-23.
 
-- Next to build: part 8a is done.
-- Last part of the umbrella: the umbrella moves to `docs/done/` with it.
+## Plan: what was built (approved 2026-12-23)
+
+The sections below are the plan as first written; this one says what shipped.
+
+- `codenode.Mode` is `JS` or `TS`. `PrintAs(node, mode)` makes the text anew each time, in one allocation, and a TS print
+  also gives the type names it wrote. `Src()` is the JS print. No node keeps a print, a path leaf's text aside (it is
+  the same in both prints unless it spells a cast).
+- `factory.slots` prints the body as JS for `code`, and the factory as JS or as TypeScript for `createRTFn`.
+- A value's own text is its JS spelling. `Accessor.View` is now two steps: `Parens` (real parentheses) and `As` (a cast,
+  TypeScript only).
+- Gone beyond the plan: `codenode.TypeNames` and its walk (the TS print gives the names), and `Glue`, `Kept`, `Reprint`,
+  `HoldsCast` and `FirstPrintHook`, which only served kept prints. `tsmark.go` is now `tssignature.go`.
+- The keeping choice: nothing is kept. Keeping the TypeScript print alone saves nothing, as each print is asked for once.
+- New checks, on every tree the Go suite builds (`checkFactoryTree`):
+  - both prints parse, the JS one as plain JavaScript; walked side by side they are one program, less the types; an
+    untyped tree prints one text; the names given are the names spelled (`checkPrints`);
+  - a node's print is its own text and, in order, the whole print of each child it lists, in both modes
+    (`checkChildPrints`).
+- Emit mode `both` prints a body twice where it once split one string. Accepted, and on the list below.
+- The umbrella's list of cases kept only for the same output became an open spec of its own.
+
+Measured against main, 10 interleaved rounds, one machine; no time change is significant (p > 0.05):
+
+| Benchmark | Bytes | Allocations |
+|---|---|---|
+| render, `code` / `functions` / `both` | same | same |
+| render, `ts` | -3.75% | -0.91% |
+| scan and render, untyped, three files | same | same |
+| scan and render, `ts`, three files | -0.98% to -2.40% | -0.43% to -0.63% |
+
+`both` prints a body twice at no extra memory: each text was built once before too, and only the walk is repeated.
 
 ## Problem
 

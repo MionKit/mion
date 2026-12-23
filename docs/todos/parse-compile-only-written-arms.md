@@ -2,7 +2,7 @@
 type: chore
 spec: guidelines
 size: medium
-status: blocked
+status: ready
 created: 2026-12-21
 ---
 
@@ -15,9 +15,9 @@ parse families and tests for the unsupported verdict.
 
 ## When
 
-In the optimising phase, after phase C of the generated-code AST feature: this changes the output. A dropped arm took
-local numbers (`el8`, `el9`), so the code after it renumbers (`el10` becomes `el8`). Until then no part may take it,
-as each one keeps the output byte for byte the same. The tests are the safety net here, not the output comparison.
+Any time: the move of the emitters to code nodes, which had to keep the output byte for byte the same, is done. This
+changes the output: a dropped arm took local numbers (`el8`, `el9`), so the code after it renumbers (`el10` becomes
+`el8`). The tests are the safety net here, not the output comparison.
 
 ## Intent
 
@@ -29,8 +29,8 @@ on for parse.
 ## Context
 
 Since the parse core moved to code nodes, every parse arm returns a node and the walker can tell when a compiled
-frame never lands in its parent. A run with the parse families added to the lost-frame list shows two causes (parts
-3e2 and 3e3 of the generated-code AST feature already moved the union arms and the typed-input walk to nodes):
+frame never lands in its parent. A run with the parse families added to the lost-frame list shows two causes (the
+union arms and the typed-input walk are nodes already):
 
 - **A scriptc class with its own serializer.** The class arm compiles the structural body (each member), then
   writes only the handler call and the instance check. The structural body is dropped.
@@ -40,8 +40,8 @@ frame never lands in its parent. A run with the parse families added to the lost
 
   A dropped pattern arm costs about 640 to 750 bytes of compiled text per arm on a small object, never printed.
 
-The owner ruled, during part 3e1: "name it as a drop only. Do not change behavior here." So 3e1 only listed these
-drops (in a comment beside the lost-frame list) and kept the parse families off the list.
+The owner ruled while parse moved to nodes: "name it as a drop only. Do not change behavior here." So that work only
+listed these drops (in a comment beside the lost-frame list) and kept the parse families off the list.
 
 Watch out: an arm that cannot compile returns the "not supported" verdict, and that verdict travels up today even
 from an arm that is never written. Compiling fewer arms may turn a type that refuses today into one that compiles.
