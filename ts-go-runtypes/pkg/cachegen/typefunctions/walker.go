@@ -985,12 +985,9 @@ func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCo
 
 // A closure created once per factory instead of a per-call IIFE.
 // Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
-func (w *Walker) createFnInContext(body RTCode, params, args []*codenode.Accessor) *codenode.Node {
+func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []*codenode.Accessor) *codenode.Node {
 	name := w.nextLocalVar("ctxFn")
-	function := codenode.FunctionCode{Params: make([]codenode.Param, len(params)), Body: body.Node, Returns: body.Type != CodeRB}
-	for i, param := range params {
-		function.Params[i].Local = param
-	}
+	function := codenode.FunctionCode{Params: params, Body: body.Node, Returns: body.Type != CodeRB}
 	if w.Typed {
 		w.typeCtxFn(&function)
 	}
@@ -1024,7 +1021,9 @@ func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 	}
 	refs := w.sigRefs()
 	for i := range function.Params {
-		w.typeCtxFnParam(&function.Params[i], sig, refs)
+		if param := &function.Params[i]; param.Type == nil {
+			w.typeCtxFnParam(param, sig, refs)
+		}
 	}
 	function.Result = refs.typeOf(sig.ctxFnResult)
 }
@@ -1078,8 +1077,17 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	if child.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
-	params := w.ctxFnParams(w.accessor)
-	return RTCode{Node: w.createFnInContext(child, params, params), Type: CodeE}
+	return w.hoistOver(child, w.accessor)
+}
+
+// hoistOver moves body into a context fn over what accessor spells, and returns its call.
+func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
+	args := w.ctxFnParams(accessor)
+	params := make([]codenode.Param, len(args))
+	for i, arg := range args {
+		params[i].Local = arg
+	}
+	return RTCode{Node: w.createFnInContext(body, params, args), Type: CodeE}
 }
 
 // ctxFnParams are both the parameters and the call's arguments: the emitter's Args, then the locals accessor spells.
