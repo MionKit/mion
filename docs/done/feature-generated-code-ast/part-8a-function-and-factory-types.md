@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: medium
+status: done
 created: 2026-12-20
 ---
 
@@ -17,13 +18,14 @@ read its parameter), and deletes the parser pass on mion's own output. The umbre
 (its planning was told to decide): this part makes every typed factory explicit; 8b switches production to two renders
 and deletes the marks and the text tools.
 
+Final size: `medium`. New surface: `Declaration.Typed`, `MarkUnread`, `codenode.Declared`, `formats.AnyParam` and the
+`utl` leaf. No new node kind.
+
 ## Status
 
 Part 8a of the `feature-generated-code-ast` umbrella, phase C.
 
-- Next to build: part 6 and every part 7 are done. The tree check holds every typed walker of every family to no marked
-  text and no walker body `any` or `_` left to `tsannotate`; what it still adds is listed under Context.
-- Order: 8a → 8b. Must not run beside 8b (same walker, factory and signature files). Independent of part 10.
+- Built after part 6 and every part 7, on main at 4faf242. Next: 8b.
 
 ## Problem
 
@@ -85,8 +87,8 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
   Nothing else: the error arguments `pth` and `er` never gain a `_`.
 - Six hoisted functions are still text with bare parameters: `pnFn` (`validate.go`), `okObj`, `cntObj` and `ckObj`
   (`formats/structural/objectformat.go`), `trimTuple` (`json_prepare_clone.go`) and the sibling patterns check
-  `(k) => …` (`unknownkeys_shared.go`). They become function constructs here, but the last: the construct prints
-  `function(…)` alone, so the arrow gets an annotation node.
+  `(k) => …` (`unknownkeys_shared.go`). They became function constructs here, but the last: the construct prints
+  `function(…)` alone, so the arrow got an annotation node.
 - `codenode.ReadsLocal` answers whether code spells a local, but not an argument of the emitter, and skips paths.
 - `PassPathLocals` adds parameters and call arguments at the end of `Compile`, so `_` is decided after it.
 - 5b1a, 5b1b and 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1:
@@ -121,7 +123,8 @@ Only insertions, only where nothing is written: so writing the same text from th
   from values, the redirect's fixed-arity arrow), the function construct writes `any` with the parser's optional rule.
   Decided when the node is built.
 - **Hoisted lines the parser types**: the registration slot, the circular skeleton and the unread `k` of the key
-  counting loops. Solution: the first two write an annotation node on their declaration, the loops use `ctx.declared`.
+  counting loops. Solution: the first two hold their type on their declaration (`Declaration.Typed`), the loops use
+  `codenode.Declared`.
 - **Predicate rename.** An inner function whose result is `v is T_x` and which never reads `v` prints `_v is T_x`. The
   predicate type holds the name as text, so the pass that marks the parameter unread rewrites the result with it.
 - **Proof that the parser changes nothing.** Solution: before deleting it, the tree check runs
@@ -138,11 +141,12 @@ always-throw entry has no factory types.
 
 - The factory builder marks its `utl` parameter unread (`_utl`) when the tree holds no read; its types, its result and
   the loose return cast are typed nodes since part 6.
-- The override redirect and the typed delegate build their arrows, locals and casts from constructs.
+- The override redirect and the typed delegate build their arrows, locals and casts from constructs. The delegate and
+  the JSON decoder share the one checked wire read (`checkedWireBody`).
 - The registration slot and the circular skeleton write their `any`; an unread name of a text loop writes its `_`.
 - The inner function and ctx fn constructs write `any` on untyped parameters and `_` on unread ones, renaming a
   predicate's parameter with it.
-- A "reads the factory parameter" record on nodes, from one `utl` helper.
+- `utl` is a leaf, one per factory tree, so a read of it is found like a read of any parameter.
 - `factory.slots` no longer calls the parser; `tsannotate.EmittedFunction` and its emitted mode are deleted, with no alias.
 
 ### Stages
@@ -150,11 +154,10 @@ always-throw entry has no factory types.
 1. **Spec check.** Re-check 5c1's factory builder, part 6's function construct, the
    `utl.` spellings, and re-measure the parser's remaining insertions per family (expect the list
    under Context; anything else is a missed 7x item and is fixed here, named in the PR). Fold differences in.
-2. **The `utl` read record.** One helper; every builder moves to it; a test that every factory's record agrees with
-   the parser's `_utl` decision over the package fixtures.
+2. **`utl` and every parameter as leaves.** Every builder moves to them; a tree check that no text spells one.
 3. **Function headers and hoisted lines.** Untyped parameters write `any`; unread ones `_`; predicate rename; the
    registration slot, the circular skeleton and the key counting loops.
-4. **Redirect, delegate.** Constructs.
+4. **Hoisted helpers**, then **redirect and delegate.** Constructs.
 5. **Parser gone.** Tree check asserts the parser changes nothing on every factory; then `factory.slots` drops the call and
    the emitted mode is deleted.
 6. **Proof.** The comparison tool full run after the final rebase.
@@ -164,13 +167,12 @@ always-throw entry has no factory types.
 - Existing, expected strings unchanged: `override_test.go`, the typed delegate tests (`TestRenderPlainWireReader_*`),
   `TestRenderTypedDepLookups_NestedContainers`, `tsmark_test.go`, `module_test.go`, the composite tests, the tsannotate
   tests for `Function` and `TypedFunction`.
-- New: the `utl` read record over the package fixtures equals the parser's `_utl` decision (kept only until stage 5,
-  then turned into fixed expected strings); a factory with no `utl` read prints `_utl`; an inner function that never
+- New: a factory with no `utl` read prints `_utl`; an inner function that never
   reads `v` prints `_v`, and `_v is T_x` for a predicate; the redirect's three-parameter arrow.
-- The tree check: the parser over every factory's ts render changes nothing (seen failing once with one `_` dropped);
-  removed with the parser in stage 5.
+- The parser over every typed factory changed nothing, before it was deleted: 0 of 3,304 in the Go suite, 0 of 41,655
+  in the comparison input (seen failing once with one `_` dropped).
 - After the parser, the tree check holds every typed tree to: each function parameter has a type, and starts with `_`
-  exactly when the tree does not read it; no text spells `utl` or a parameter (the error arguments aside).
+  exactly when nothing reads it (`checkParameters`); no text spells `utl` or a parameter (the error arguments aside).
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
 - The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
 - The scriptc suites (full run and `--fixed-tuples`) pass with no skip count or pin raised.

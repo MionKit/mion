@@ -265,7 +265,7 @@ Side 2, what the tree lets later parts remove (base profiles, share of all CPU s
 | Type import scans | 5c2 | n/a | n/a | 0.16% |
 | `withTypedHeader` | 5e | n/a | n/a | 0.90% |
 | Import path regexes | 5f | n/a | 0.13% | 0.16% |
-| `tsannotate.EmittedFunction` | 8 | n/a | n/a | 0.82% (≈ 0.34 s) |
+| Parsing mion's own typed factories (gone in 8a) | 8a | n/a | n/a | 0.82% (≈ 0.34 s) |
 | Part 0's join helper | 5a1 | below resolution | 2,306 calls per build | 2,306 calls per build |
 | Sum | | 45.9% | 1.04% | 2.53% |
 
@@ -296,7 +296,8 @@ Every place mion reads its own generated text back, and what replaces it. Paths 
 | the word scan of a finished typed module for its run-types imports (`RTUtils`, `FnTypeEntry`, …; gone in 5e) | the same name leaves, gathered with the type modules' names; the module renderer, the pure fns and the class handler module, which have no tree, record each name where they write it |
 | `compiler/resolver/relimports.go`: five regexes swap placeholder paths (`rtmod:`, `rtrpc:`, `rtapi:`, `rtsrc:`) for real ones | imports kept as data, the path spelled when the file is written |
 
-Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsSpan` and `tsannotate.EmittedFunction`.
+The parser pass over mion's own typed factories is gone (8a): each parameter and hoisted line writes its own type and
+`_`. Phase C removes the rest: `tsMark`, `JsText`, `TsText`, `tsAnn` and `tsSpan`.
 Parts 9 and 10 remove the type name placeholder from type modules, source conversion and API types. Code mion did not write still has to be read, with the TypeScript parser: `tsannotate.Function`, `TypedFunction`
 and `purefunctions/typedtext.go` stay, except the two text searches below.
 
@@ -346,9 +347,8 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   write TypeScript-only text wrapped in `tsMark` (`tsmark.go:17`). `factory.slots` (`printclosure.go`) strips the marks
   for the JS `code` string and keeps their content for `createRTFn`. With nodes, the type is a node field the JS
   render skips.
-- **Annotations patched in by a parser**: in emitMode `ts`, `factory.slots` runs `tsannotate.EmittedFunction`,
-  which parses mion's own emitted factory with the TypeScript parser and inserts `?: any`,
-  `: any` and `_` prefixes. The emitters know every parameter they write, so nodes can carry this directly.
+- **Function headers and hoisted lines** (since 8a): `Param` and `Declaration` hold their type, `any` included, and the
+  walker marks a parameter nothing reads (`MarkUnread`) once `Compile` has every read. No parser reads mion's own output.
   `tsannotate.Function` and `TypedFunction` on user pure fns stay: mion did not write that code.
 - **Imports come from the tree** (since 5c2): each `T_`, `W_`, `C_`, `D_`, `__rtcs_` name a typed function writes is a
   type name leaf. `factory.slots` gathers the names of the tree it printed (`codenode.TypeNames`) and
@@ -368,8 +368,7 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 - **Rendering twice**: JS and TypeScript come from one tree, rendered once per mode; no re-walk of the type graph.
   `tsMark` exists today only so one render gives both outputs; the tree makes it unnecessary.
 - **Loose bodies need explicit `any`.** When `Walker.useLooseInner` (`walker.go:781`) fires, argument 0 is typed
-  `any`, closure parameters stay untyped and `tsannotate` fills the implicit `any`s (`v?: any`, `const r0: any = {}`).
-  Without `tsannotate`, those nodes must say `any` themselves, byte for byte. Separate scriptc work shrinks that gate;
+  `any`, and the nodes say `any` themselves (`v?: any`, `const r0: any = {}`). Separate scriptc work shrinks that gate;
   keep the two in step.
 - **Lookup types are not the plain signature.** `lookupSignature` and `tsSignature.neverWire` (`tsmark.go`) loosen a
   dependency lookup for the mutate families (`looseLookupTags`) and for the error collectors under a scriptc
@@ -611,6 +610,20 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   `for (const _el4 of x2) {if (!((0 >= 1))) return false;}`; why: test for "empty" once, and the `_` goes with the loop.
 - 7f: each member of a grouped union hoists its own copy of the check of a property they share
   (`emitGroupedPostConstraintPred`); why: hoist it once.
+- 8a: a hoisted function types a parameter `?: any` even when its type is known (`typeCtxFn`); why: the call site knows it.
+- 8a: that `?` is written on every `any` parameter, though each call passes them all; why: drop it.
+- 8a: a hoisted function that never reads `v` still takes it, `function(_v?: any,e0?: any)`, and each call passes it
+  (`createFnInContext`); why: leave out both.
+- 8a: the JSON schema's inner function takes an argument nothing reads, `(_v?: undefined)`; why: drop it.
+- 8a: the hoisted key counter loops over a name it never reads, `for (const _k in o) n++` (`countWalkCall`); why: count
+  in the sweep that already runs, or another way.
+- 8a: the errors families' `pth` and `er` count as read without asking (`markUnread`), as about 100 places spell them as
+  text; none of 44,958 measured factories has an unread one; why: make them values, and the question is asked.
+- 8a: "is it read" is asked by name (`ReadsLocal`), so a local of the same name inside counts as a read; why: ask by value.
+- 8a: the redirect's arrow and the sibling patterns' arrow are glued from pieces (`buildRedirectEntry`,
+  `publishSiblingPatternsForIndexSig`); why: `Function` has no arrow form, so the tree check cannot see their parameters.
+- 8a: a second pass over the built functions sets each `_` (`MarkUnread`); why: decide it when the function is built, once
+  the loop positions an error path reads are known by then.
 
 ## Parts
 
@@ -719,8 +732,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
    - 7f. parse and JSON compact. `medium`. done,
      [part-7f](../../done/feature-generated-code-ast/part-7f-parse-and-compact.md)
 8. Text tools gone, two PRs in order:
-   - 8a. typed factories and function headers; `tsannotate.EmittedFunction` gone. After 7f. `complex`. open:
-     `part-8a-function-and-factory-types.md`
+   - 8a. typed factories and function headers; no parser over mion's own output. `complex`. done,
+     [part-8a](../../done/feature-generated-code-ast/part-8a-function-and-factory-types.md)
    - 8b. one tree rendered as JS and TS; `tsMark`, `JsText`, `TsText`, `tsAnn`, `tsAnnIf` gone. After 8a. `complex`.
      open: `part-8b-two-renders-marks-gone.md`
 
