@@ -462,13 +462,12 @@ func OwnText(node *Node, mode Mode) string {
 	return own.String()
 }
 
-// FunctionBody is nil for any other node; for the tree check only.
-func (node *Node) FunctionBody() (body *Node, returns bool) {
-	if node == nil || node.kind != KindFunction {
-		return nil, false
+// FunctionCode is nil for any other node; for the tree check only.
+func (node *Node) FunctionCode() *FunctionCode {
+	if !node.IsFunction() {
+		return nil
 	}
-	function := node.rare.typed.function
-	return function.Body, function.Returns
+	return node.rare.typed.function
 }
 
 // HoldsCast reports a value built from cast, which Children does not list; for the tree check only.

@@ -29,7 +29,7 @@ func TestFormatValExpr_TypedReadCastsOnEveryTarget(t *testing.T) {
 			tag     string
 			emitter Emitter
 			root    *reflection.RunType
-		}{{"vλl", ValidateEmitter{}, cards}, {"verr", ValidationErrorsEmitter{}, shorts}} {
+		}{{"val", ValidateEmitter{}, cards}, {"verr", ValidationErrorsEmitter{}, shorts}} {
 			walker := newTypedWireTestWalker(tc.root, tc.tag, tc.emitter, refs)
 			walker.Profile = typedProfile(scriptc)
 			code := compileText(walker).all()

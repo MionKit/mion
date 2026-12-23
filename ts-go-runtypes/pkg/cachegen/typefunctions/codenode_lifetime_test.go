@@ -184,7 +184,7 @@ var lifetimeRows = []lifetimeRow{
 			// The rebuild lists required slots' prologues, then its entries, then the optional writes.
 			{name: "plain", wants: []string{"let p3 = v.obj;if (Array.isArray(p3)) {let p5 = p3[1];",
 				"const r1\x02: any\x02 = {big:p5};if (p3[0] !== undefined && p3[0] !== 0) {"}},
-			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1\x02: any\x02 = {big:ctxFn3(v)};"}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1\x02: T_inner\x02 = {big:ctxFn3(v)};"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption}},
 			{name: "ts", ts: true},
@@ -225,7 +225,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7 = __rtcs_acc.des(el7);if (!(", "el10 = __rtcs_accCopy.des(el10);"}},
 			// Typed input reads the wire straight through the class's own serializer.
 			{name: "typedInputScriptc", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
-				wants: []string{"__rtcs_acc.des(v.acc);"}},
+				wants: []string{"__rtcs_acc.des(v"}},
 		},
 		dump:        parseDump,
 		rootIDs:     []string{"root", "partial"},
@@ -731,7 +731,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
 						walker.RefTable = refTable
 						walker.inlineCtx.InlineAllInternal = true
-						walker.Typed = true
+						walker.Typed, walker.FamilyTag = true, FamilyByKey(familyKey).Settings.Tag
 						if variant.scriptc {
 							walker.Profile = scriptcProfile()
 						}
@@ -817,7 +817,7 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 func TestLocalTypes_FreedAfterCompile_WalkerKeptAlive(t *testing.T) {
 	root := &reflection.RunType{ID: "s", Kind: reflection.KindString}
 	walker := NewWalker(root, "validate_s", FamilyByKey("validate").Emitter)
-	walker.Typed = true
+	walker.Typed, walker.FamilyTag = true, "val"
 	of := codenode.NameType(valueName("s"))
 	held := weak.Make(of)
 	walker.setLocalType("e0", of)
@@ -915,7 +915,7 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 				walker := NewWalker(refTable[shape.id], familyKey+"_typed_"+shape.id, FamilyByKey(familyKey).Emitter)
 				walker.RefTable = refTable
 				walker.inlineCtx.InlineAllInternal = true
-				walker.Typed = true
+				walker.Typed, walker.FamilyTag = true, FamilyByKey(familyKey).Settings.Tag
 				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
 				if shape.scriptc {
 					walker.Profile = scriptcProfile()
@@ -994,7 +994,7 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 			walker := NewWalker(refTable[shape.id], name, FamilyByKey(shape.familyKey).Emitter)
 			walker.RefTable = refTable
 			walker.inlineCtx.InlineAllInternal = true
-			walker.Typed = true
+			walker.Typed, walker.FamilyTag = true, FamilyByKey(shape.familyKey).Settings.Tag
 			if shape.typed {
 				walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
 			}

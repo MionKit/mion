@@ -49,13 +49,14 @@ func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.No
 func checkTypesAreNodes(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	checkNoMarkedText(nodes, fail)
 	for _, node := range nodes {
-		body, returns := node.FunctionBody()
+		function := node.FunctionCode()
 		// The factory's body holds the hoisted functions' parameters, which no family types.
-		if body == nil || node == root {
+		if function == nil || node == root {
 			continue
 		}
+		body := function.Body
 		code, _ := codenode.PrintAs(body, codenode.TS)
-		if returns {
+		if function.Returns {
 			code = "return " + code
 		}
 		code = "function(){" + code + "}"
@@ -65,6 +66,68 @@ func checkTypesAreNodes(root *codenode.Node, nodes []*codenode.Node, fail func(*
 		if typed := tsannotate.EmittedFunction(code); typed != code {
 			fail(body, "a body leaves a binding for tsannotate to type: "+firstDifference(typed, code))
 		}
+	}
+}
+
+// checkFactoryIsTyped is the parser's answer for a whole typed factory: no binding is left to type.
+func checkFactoryIsTyped(root *codenode.Node, fail func(*codenode.Node, string)) {
+	if !isTypedFactory(root) {
+		return
+	}
+	code, _ := codenode.PrintAs(root, codenode.TS)
+	if !tsannotate.Parses(code) {
+		fail(root, "a typed factory does not parse: "+preview(code))
+	}
+	if typed := tsannotate.EmittedFunction(code); typed != code {
+		fail(root, "a typed factory leaves a binding for tsannotate to type: "+firstDifference(typed, code))
+	}
+}
+
+func isTypedFactory(root *codenode.Node) bool {
+	return root.IsFunction() && strings.Contains(root.Kept(), tsMark)
+}
+
+// checkParameters asks every function of a typed factory: each parameter has a type, and a `_` exactly when nothing
+// reads its name. It asks the print, so it does not trust the walk that set the `_`.
+func checkParameters(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+	if !isTypedFactory(root) {
+		return
+	}
+	for _, node := range nodes {
+		function := node.FunctionCode()
+		if function == nil {
+			continue
+		}
+		body, _ := codenode.PrintAs(function.Body, codenode.JS)
+		read := namesSpelledIn(body)
+		for _, param := range function.Params {
+			name := param.Name
+			if param.Local != nil {
+				name = param.Local.Text()
+			}
+			if param.Type == nil {
+				fail(node, "the parameter "+name+" has no type")
+			}
+			if isRead := slices.Contains(read, name); isRead == param.Unread {
+				fail(node, fmt.Sprintf("the parameter %s is read = %v, but its `_` says %v", name, isRead, !param.Unread))
+			}
+		}
+	}
+}
+
+func TestTreeCheck_FailsOnAWrongParameter(t *testing.T) {
+	v := codenode.Argument("v")
+	for _, row := range []struct {
+		param codenode.Param
+		body  *codenode.Node
+		want  string
+	}{
+		{codenode.Param{Local: v}, codenode.Code("return [", v, "]"), "leaves a binding for tsannotate to type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Text("return 1"), "leaves a binding for tsannotate to type"},
+		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [", v, "]"), "the parameter v is read = true, but its `_` says false"},
+	} {
+		inner := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{row.param}, Body: row.body})
+		expectTreeCheckPanicFor(t, "broken", newFactory("broken", nil, nil, inner, ClosureTypes{Utl: typeRTUtils}).declaration(), row.want)
 	}
 }
 
@@ -127,7 +190,7 @@ func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
 	inner := func(body *codenode.Node) *codenode.Node {
 		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Name: "v", Type: typeAny}}, Body: body})
-		return newFactory("broken", nil, nil, function, ClosureTypes{}).declaration()
+		return newFactory("broken", nil, nil, function, ClosureTypes{Utl: typeRTUtils}).declaration()
 	}
 	for _, spec := range Families {
 		walkerOf := func(typed bool) *Walker { return &Walker{FnName: "broken", Typed: typed, Emitter: spec.Emitter} }
