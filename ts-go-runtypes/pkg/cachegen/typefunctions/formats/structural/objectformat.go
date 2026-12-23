@@ -87,21 +87,21 @@ func readStringListParam(params map[string]any, key string) ([]string, bool) {
 	return values, len(values) > 0
 }
 
-// keyAllowTest decides whether key `keyVar` is allowed rather than additional: a declared key, or one matching a
+// keyAllowTest decides whether key is allowed rather than additional: a declared key, or one matching a
 // patternProperties source, since per 2020-12 a key matching a pattern is NOT additional.
 // Everything reusable is hoisted into the factory prologue, so nothing is rebuilt per call or per key.
 // No allowed keys and no patterns yields the constant `false`: every key is additional, so only `{}` validates.
-func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string, keyVar string) *codenode.Node {
+func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string, key *codenode.Accessor) *codenode.Node {
 	tests := codenode.List{Separator: " || "}
 	if len(keys) > 0 {
 		if len(keys) <= identityChainMaxKeys {
-			for _, key := range keys {
-				tests.Item(keyVar+" === "+jsquote.Single(key), nil, "")
+			for _, allowed := range keys {
+				tests.Item("", key.Node(), " === "+jsquote.Single(allowed))
 			}
 		} else if keySet := formats.HoistConst(ctx, "ksObj", codenode.Text("new Set("+closedKeysLiteral(keys)+")")); keySet != nil {
-			tests.Item("", keySet, ".has("+keyVar+")")
+			tests.Add(keySet, ".has(", key, ")")
 		} else {
-			tests.Item(closedKeysLiteral(keys)+".includes("+keyVar+")", nil, "")
+			tests.Add(closedKeysLiteral(keys)+".includes(", key, ")")
 		}
 	}
 	if sources, ok := readStringListParam(params, "closedPatterns"); ok {
@@ -111,20 +111,20 @@ func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string,
 			if regex == nil {
 				regex = construct
 			}
-			tests.Item("", regex, ".test("+keyVar+")")
+			tests.Add(regex, ".test(", key, ")")
 		}
 	}
 	if test := tests.Done(); test != nil {
 		return test
 	}
-	return codenode.Text("false")
+	return codenode.False()
 }
 
 // objectWalkBody builds ONE per-key sweep covering every object keyword at once: the count for minProperties /
 // maxProperties and the allowed-key test for `additionalProperties: false`.
 // One `for…in` with early returns, the shape emitIndexSignatureValidate uses (validate.go): no `Object.keys`
 // array and no `.every` callback per key.
-func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar string) *codenode.Node {
+func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *codenode.Accessor) *codenode.Node {
 	minValue, hasMin := formats.ReadNumberParam(params, "minProperties")
 	maxValue, hasMax := formats.ReadNumberParam(params, "maxProperties")
 	keys, hasClosed := readClosedKeys(params)
@@ -132,18 +132,21 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar strin
 		return nil
 	}
 	needCount := hasMin || hasMax
+	key := codenode.Key("k", object)
+	var allowed *codenode.Node
+	if hasClosed {
+		allowed = keyAllowTest(ctx, params, keys, key)
+	}
 	var body codenode.Builder
 	if needCount {
 		body.Text("let n = 0;")
 	}
-	body.Text("for (const k in ", objVar, ") {")
+	body.Add(keyLoop(ctx, key, object, allowed), "{")
 	if needCount {
 		body.Text("n++;")
 	}
 	if hasClosed {
-		body.Text("if (!(")
-		body.Node(keyAllowTest(ctx, params, keys, "k"))
-		body.Text(")) return false;")
+		body.Add("if (!(", allowed, ")) return false;")
 	}
 	body.Text("}")
 	if !needCount {
@@ -161,32 +164,45 @@ func objectWalkBody(ctx formats.EmitContext, params map[string]any, objVar strin
 	return body.Done()
 }
 
-// hoistedWalkCall builds the closure once per factory, not per call; an IIFE without a context.
-func hoistedWalkCall(ctx formats.EmitContext, prefix string, body *codenode.Node, v *codenode.Accessor) *codenode.Node {
-	if fn := formats.HoistConst(ctx, prefix, codenode.Wrap("function(o){", body, "}")); fn != nil {
+// keyLoop is the head of a loop over object's keys, whose body reads key only in reader.
+func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *codenode.Node) *codenode.Node {
+	typed := ctx != nil && ctx.AnyType() != nil
+	return codenode.Code("for (const ", codenode.Declared(key, reader, typed), " in ", object, ") ")
+}
+
+// hoistedWalkCall builds the closure over object once per factory, not per call; an IIFE without a context.
+func hoistedWalkCall(ctx formats.EmitContext, prefix string, object *codenode.Accessor, body *codenode.Node, v *codenode.Accessor) *codenode.Node {
+	function := codenode.Function(codenode.FunctionCode{Params: []codenode.Param{formats.AnyParam(ctx, object)}, Body: body})
+	if fn := formats.HoistConst(ctx, prefix, function); fn != nil {
 		return codenode.Code(fn, "(", v, ")")
 	}
-	return codenode.Code("((o) => {", body, "})(", v, ")")
+	return codenode.Code("((", object, ") => {", body, "})(", v, ")")
 }
 
 func objectWalkCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
-	body := objectWalkBody(ctx, params, "o")
+	object := codenode.Argument("o")
+	body := objectWalkBody(ctx, params, object)
 	if body == nil {
 		return nil
 	}
-	return hoistedWalkCall(ctx, "okObj", body, v)
+	return hoistedWalkCall(ctx, "okObj", object, body, v)
 }
 
 // countWalkCall counts alone, so the errors lane reports each bound under its own keyword.
 // `for…in` allocates nothing, where `Object.keys(v).length` builds an array.
 func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
-	return hoistedWalkCall(ctx, "cntObj", codenode.Text("let n = 0;for (const k in o) n++;return n"), v)
+	object := codenode.Argument("o")
+	body := codenode.Code("let n = 0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
+	return hoistedWalkCall(ctx, "cntObj", object, body, v)
 }
 
 // closedWalkCall hoists the allowed-key sweep alone, for the errors lane's closedness statement.
 func closedWalkCall(ctx formats.EmitContext, params map[string]any, keys []string, v *codenode.Accessor) *codenode.Node {
-	body := codenode.Wrap("for (const k in o) {if (!(", keyAllowTest(ctx, params, keys, "k"), ")) return false;}return true")
-	return hoistedWalkCall(ctx, "ckObj", body, v)
+	object := codenode.Argument("o")
+	key := codenode.Key("k", object)
+	allowed := keyAllowTest(ctx, params, keys, key)
+	body := codenode.Code(keyLoop(ctx, key, object, allowed), "{if (!(", allowed, ")) return false;}return true")
+	return hoistedWalkCall(ctx, "ckObj", object, body, v)
 }
 
 func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {

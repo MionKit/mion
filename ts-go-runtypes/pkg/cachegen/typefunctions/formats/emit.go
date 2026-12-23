@@ -66,6 +66,15 @@ func AnyAnnotation(ctx EmitContext, optional bool) *codenode.Node {
 	return codenode.Annotation(ctx.AnyType(), optional)
 }
 
+// AnyParam is a hoisted function's parameter, `?: any` in typed output.
+func AnyParam(ctx EmitContext, local *codenode.Accessor) codenode.Param {
+	param := codenode.Param{Local: local, Optional: true}
+	if ctx != nil {
+		param.Type = ctx.AnyType()
+	}
+	return param
+}
+
 // HoistConst runs init once per factory, not per call; nil = no context (direct emitter tests only), build inline.
 func HoistConst(ctx EmitContext, prefix string, init *codenode.Node) *codenode.Node {
 	if ctx == nil {

@@ -318,12 +318,13 @@ func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *Emit
 	if ctx.hoisted(predicateName) != nil {
 		return
 	}
+	key := codenode.Argument("k")
 	tests := codenode.List{Separator: " || "}
 	for position, source := range sources {
 		regex := ctx.hoistOnce(siblingPatternRegexConst(idxSig, position), "new RegExp("+jsquote.Double(source)+")")
-		tests.Item("", regex, ".test(k)")
+		tests.Add(regex, ".test(", key, ")")
 	}
-	ctx.hoist(predicateName, codenode.Wrap("(k) => ", tests.Done(), ""))
+	ctx.hoist(predicateName, codenode.Code("(", key, codenode.Annotation(ctx.AnyType(), true), ") => ", tests.Done()))
 }
 
 // siblingPatternSkipCode is siblingNamedSkipCode for pattern-matched keys.
