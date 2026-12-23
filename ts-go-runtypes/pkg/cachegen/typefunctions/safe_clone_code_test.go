@@ -131,8 +131,8 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 			ctx := walker.getEmitContext(codenode.Argument("v"))
 			clone := buildSafeObjectCloneCode(object, props, ctx)
 			want := strings.ReplaceAll(tc.want, "<ann>", ann)
-			if printsOf(clone.Node).ts != want || clone.Type != tc.codeType {
-				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, printsOf(clone.Node).ts, tc.codeType, want)
+			if got := printsOf(clone.Node).ts; got != want || clone.Type != tc.codeType {
+				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, got, tc.codeType, want)
 			}
 			// The required ones are under the object literal, which a cast may hold.
 			nodes, _ := walkTree(clone.Node)
@@ -258,14 +258,15 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 			}
 		}
 		code, ok := safeMemberCode(makeRef(tc.childID), codenode.Argument("v").Member("a", true), tc.optional, walker.getEmitContext(codenode.Argument("v")))
-		if !ok || printsOf(code.Node).ts != tc.want || code.Node == nil {
-			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, printsOf(code.Node).ts, ok, code.Node, tc.want)
+		got := printsOf(code.Node).ts
+		if !ok || got != tc.want || code.Node == nil {
+			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, got, ok, code.Node, tc.want)
 		}
 		if tc.childID == "dat" && code.Node != popped {
-			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, printsOf(code.Node).ts)
+			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, got)
 		}
 		if tc.childID == "str" && !code.Node.Spells(codenode.Argument("v").Member("a", true)) {
-			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, printsOf(code.Node).ts)
+			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, got)
 		}
 	}
 }

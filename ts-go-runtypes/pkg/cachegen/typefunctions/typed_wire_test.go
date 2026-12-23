@@ -1328,7 +1328,7 @@ func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 				if !strings.Contains(ts, want) || walker.useLooseInner() {
 					t.Errorf("%s %s scriptc=%v: want typed body with %q:\n%s", tag, id, scriptcTarget, want, ts)
 				}
-				if code.js != strings.ReplaceAll(code.js, "any", "") {
+				if strings.Contains(code.js, "any") {
 					t.Errorf("%s %s: casts leak into the JS slot:\n%s", tag, id, code.js)
 				}
 			}
