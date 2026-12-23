@@ -34,7 +34,7 @@ Same as every 7x (part 6's todo, Problem). Restore clone (`restoreFromJsonClone`
 its wire, and under typed input it runs the typed restore walk, whose builders annotate wire locals and brand values:
 
 ```text
-const w0 = v.a as W_a;  const r0: D_x = {…} as unknown as T_x;  (w0 as unknown as T_brand)
+const w0 = v.a as W_a;  const r0: T_x = {…} as unknown as T_x;  (BigInt(w0) as T_brand)
 ```
 
 Those builders (`typed_wire.go`, `typed_wire_union.go`) are shared with compact restore and with parse's typed walk.
@@ -57,13 +57,13 @@ Restore clone's own file, 3 marked calls: the restored object's type `: T_x` / `
 array result `: unknown[]`. Four helpers wrote the first two, for the keyed walk, the typed restore and parse walks,
 compact's typed build and parse's single pass.
 
-The typed-wire files, 9 marked calls (one of them inside a span helper with 6 calls) and 3 writers of stored local
-types:
+The typed-wire files, 10 marked calls, 9 of them moved here (one inside a span helper with 6 calls),
+and 3 writers of stored local types:
 
 | Builder | Shape | Becomes |
 | --- | --- | --- |
 | `typedArrayTargetAnn` | `: T_x[number][]` | annotation of an indexed array type |
-| `bindWireLocal` | ` as W_x` + stored type | returns the type; each caller casts its read with it |
+| `bindWireLocal` | ` as W_x` + stored type | returns the type, for the callers that cast their read |
 | wire local by position | stored `W_x[number]`, `W_x[number][0]`, `Extract<…>[1]`, `Exclude<…>` | `wireTypeOf` and the type model |
 | `wireIndexRead`, `requiredReadAccessor` | ` as W_x` on a read that may be null | cast on the accessor |
 | `brandValue` | `(e as T_x)` | cast with TypeScript-only parentheses |
@@ -74,7 +74,7 @@ types:
 
 One marked call stays in the typed-wire file: class parse's ` as string`, which only parse reaches (7f).
 
-Body-level `any`s: `const r0: any = {…}` for an object the typed walk cannot type or with a loose index signature,
+Body-level `any`s: `const r0: any = {…}` for an object its walk cannot type (the keyed walk: any index signature) or with a loose index signature,
 `const r0: any = {}` for a merged union object, `const t0: any[] = []` for a tuple list. No `_`: this family reads
 every loop variable and parameter it writes.
 
@@ -90,9 +90,8 @@ every loop variable and parameter it writes.
   its cast, and the parser adds nothing after a cast.
 - **The stored local types.** After this part no family stores a type written as code, so `setLocalType` is the only
   setter, a type can no longer hold a code node, and the check for one goes.
-- **Registered classes read as their data type.** `restoreObjectType` picks `D_x` when the node is built, so 5c2's
+- **Registered classes read as their data type.** `restoredObject` picks `D_x` when the node is built, so 5c2's
   import record still sees the `D_` name.
-- **Mark grouping** of the brand cast (three spans to two): allowed while `factory.slots` is the only reader.
 
 None other found. Checked: no marker API change, no cache or wire change, no docs page, the class serializer restore
 wrapper's `classRebuild` is typed by 7a.
@@ -103,12 +102,13 @@ wrapper's `classRebuild` is typed by 7a.
 
 - Restore clone's spans, the typed restore walk's and the typed-wire builders' are constructs; every stored local type
   is a type of the model.
-- An object the typed walk cannot type, a merged union object and a tuple list write their own `any`.
+- An object its walk cannot type, a merged union object and a tuple list write their own `any`.
 - `restoreFromJsonClone` is on the "types on nodes" list.
 - A type of the model holds types and names only, never a code node.
 - Lines of parse and compact that change with a shared helper, same output: parse's two single-pass object builds, the
   typed object, array, set and map parse, the union parse arm's object pair, and the object build compact restore and
-  parse share.
+  parse share. Compact restore's arrays, tuples, merged unions and keyed objects come from restore clone, so their types
+  are nodes too. The type stored for a parsed Map's entry is gone: nothing read it.
 
 ### Stages
 
@@ -123,14 +123,15 @@ wrapper's `classRebuild` is typed by 7a.
 
 - Existing, expected strings unchanged: `typed_wire_test.go` (restore rows), `json_restore_clone_test.go`,
   `TestRenderPlainWireReader_*`, `TestRenderTypedDepLookups_NestedContainers` (`restoreFromJsonClone` row),
-  `TestWireTypeRefOf_FollowsTheWalkWireForm`, `fixed_flip_test.go`, `TestFixedTuplesNullPlaceholder_TypedRestAndEncoder`,
+  `TestWireNameOf_FollowsTheWalkWireForm`, `fixed_flip_test.go`, `TestFixedTuplesNullPlaceholder_TypedRestAndEncoder`,
   union flat and union restore arm tests, class rebuild tests.
 - New: each converted builder writes its type in typed output only (`typed_helpers_test.go`), the setters keep each
   type, and the typed walk's types and each form of `any` have a row (`typed_bodies_test.go`).
 - Two tests read the text before the parser adds its `any`, so their wording changes:
   `TestTypedWire_LooseIndexSigBuildsUntypedTarget` looks for the type's name, not for any type, and one compact restore
   lifetime row expects the written `any`.
-- Two lifetime tests go, since a type has no field left that could hold a code node.
+- One lifetime test goes, since a type has no field left that could hold a code node; the one that a walk drops its
+  stored types now holds a type of the model.
 - The "types on nodes" check covers `rjs`; seen failing.
 - Go and JS suites as usual; the comparison tool, full run after the final rebase, `SAME` in every emit mode and
   target, warm equal to cold; the scriptc suites (full run and `--fixed-tuples`) with no skip count or pin raised.
@@ -145,8 +146,8 @@ None new: byte-identical output, the comparison tool is the oracle.
 
 ## Out of scope
 
-- Parse (its own spans and the typed parse walk: class parse, map parse, union parse arms) and JSON compact (its
-  restore object line): part 7f.
+- Parse (its own spans, and class parse's ` as string` in the typed parse walk) and JSON compact (its restore object
+  line): part 7f.
 - Prepare clone: part 7d1. Unknown keys, validate, keyed JSON: part 7a.
 - The factory and function level, deleting `tsannotate.EmittedFunction`: part 8a. `tsMark` and the text tools: 8b.
 

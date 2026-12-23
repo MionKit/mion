@@ -493,7 +493,7 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5a2: typed parse checks a formatted value's type on the read, then names it,
   `if (typeof v.a !== 'string') …;const res0 = v.a;` (`applyTypedWireParsePostConstraints`); why: name it first, one read
   less per value.
-- 5c2: each cast is its own small node, two marks around a text and a name, `((v.a as T_x) as W_x)` (`tsSpan`); why: a
+- 5c2: each cast is its own small node, two marks around a text and a name, `((v.a as T_x) as W_x)` (`Accessor.As`); why: a
   cast as a field of the read it casts is one node less per cast, and wins back the 2% more allocations a typed render
   makes since 5c2.
 - 5c2: a cast value keeps its text beside the node of its cast (`Accessor.As`); why: print it from its parts, so
@@ -583,8 +583,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 7d2: a restored object with an optional inherited name says its type twice, `const r0: T_x = {…} as unknown as T_x`,
   and with a loose index signature only in the cast, `const r0 = {…} as unknown as T_x` (`restoredObject`); why: the
   cast alone is enough for both.
-- 7d2: a restored object with an index signature, a merged union object and a tuple's list are `any`,
-  `const r0: any = {…}`, `const r0: any = {}`, `const t0: any[] = []`; why: their types are known.
+- 7d2: a restored object with an index signature (keyed walk, or a loose one), a merged union object and a tuple's list
+  are `any`, `const r0: any = {…}`, `const r0: any = {}`, `const t0: any[] = []`; why: their types are known.
 - 7d2: a plain array restore builds an `unknown[]`, a tuple's an `any[]` (`emitArrayRestoreClone`,
   `emitTupleRestoreClone`); why: one of the two, or the item's own type.
 - 7d2: a union's object pair is picked with `[-1, object]` when read and `[-1, unknown]` when written
