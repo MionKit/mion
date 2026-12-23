@@ -21,7 +21,7 @@ is the switch and the deletions.
 
 Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part.
 
-- Waits for part 8a (and so for part 6 and every part 7).
+- Waits for part 8a.
 - Last part of the umbrella: the umbrella moves to `docs/done/` with it.
 - Must not run beside 8a or any part 7. Independent of part 10 (if part 10 is still open, no shared file).
 
@@ -43,8 +43,15 @@ text.
 - 5c1: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
   `factory.slots` takes the printed body and declaration.
 - 8a: no parser in `factory.slots`; every typed header explicit.
-- Parts 7a to 7f: every walker family on the "types on nodes" list, every composite tree free of marked text. A type of
+- Parts 7a to 7f: every walker and composite tree free of marked text, checked for every family. A type of
   the model holds types and names only, never code.
+- **What this part deletes** (gopls references, after 7f; 8a removes the calls in `override.go` and `typed_delegate.go`):
+  - the writers `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf` (`tsmark.go`), `named` and `valueRef` (only the delegate
+    calls them, so 8a may already have removed them), `tsMark`, `codenode.Mark`;
+  - the marked mode, `JsText`, `TsText`, and their one production reader, `factory.slots`;
+  - the tests that read or plant marked text.
+- `Accessor.View` takes any text around a value, but production only asks for real parentheses, `View("(", ")")`, in two
+  places (`validate.go`, `formatValExpr` in `emitter.go`). Once no test plants a mark through it, it can shrink to that.
 - Readers of marked text after 5a2 (non-test): `factory.slots` (three). Stage 1 confirms only `factory.slots` is left.
 - Comments that explain the marks (the walker's `Typed` field, `ClosureTypes`, `quoteJS`'s C0 escape reason) need
   restating.
@@ -93,8 +100,8 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
   and, when the emit mode writes types, in ts mode (`createRTFn`), then drops the tree. `factory.slots` takes the two texts.
 - The render visitor has two modes, js and ts; keeping is per the measured choice.
 - Gone, with no alias: the mark byte, `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf`, `JsText`, `TsText`, the marked mode,
-  every string wrapper of a typed helper, the tree check's equivalence check and the "types on nodes" list (every family
-  is typed; nothing left to list), the comments that describe the marks.
+  every string wrapper of a typed helper, the tree check's equivalence check and its marked text checks (no mark can be
+  written any more), the comments that describe the marks.
 - `TestPrintSites` allows the print point's two renders and nothing else new.
 
 ### Stages
