@@ -33,22 +33,32 @@ func pathText(accessor *Accessor, mode Mode) string {
 
 // AppendPathLocals adds to into, left to right, each new local the path to accessor reads.
 func (accessor *Accessor) AppendPathLocals(into []*Accessor) []*Accessor {
-	path := pathWriter{onlyLocals: true, locals: into}
+	path := pathWriter{onlyReads: true, locals: into}
 	path.stepVisitor(accessor)
 	return path.locals
+}
+
+// pathSpellsLocal sees an argument too: `$[(v.length - 1)]` reads v.
+func (accessor *Accessor) pathSpellsLocal(local *Accessor) bool {
+	path := pathWriter{onlyReads: true, wanted: local}
+	path.stepVisitor(accessor)
+	return path.found
 }
 
 type pathWriter struct {
 	code strings.Builder
 	// fixed is the text since the last local, quoted as one string.
-	fixed      strings.Builder
-	locals     []*Accessor
-	onlyLocals bool
-	mode       Mode
+	fixed strings.Builder
+	mode  Mode
+	// onlyReads writes no text: it asks whether the path reads wanted, or with none gathers the locals it reads.
+	onlyReads bool
+	wanted    *Accessor
+	found     bool
+	locals    []*Accessor
 }
 
 func (path *pathWriter) text(parts ...string) {
-	if path.onlyLocals {
+	if path.onlyReads {
 		return
 	}
 	for _, part := range parts {
@@ -64,9 +74,13 @@ func (path *pathWriter) quote() {
 	path.fixed.Reset()
 }
 
-// read adds code that reads the locals of spelled.
+// read adds code that reads spelled.
 func (path *pathWriter) read(code string, spelled *Accessor) {
-	if path.onlyLocals {
+	if path.onlyReads && path.wanted != nil {
+		path.found = path.found || spelled.spellsLocal(path.wanted)
+		return
+	}
+	if path.onlyReads {
 		path.locals = spelled.AppendLocals(path.locals)
 		return
 	}
@@ -238,9 +252,9 @@ func readsLocal(node *Node, local *Accessor, inPaths bool) bool {
 	case KindCast, KindNonNull, KindUnread, KindFunction:
 		return node.rare.typed.anyChild(func(child *Node) bool { return readsLocal(child, local, inPaths) })
 	case KindPath:
-		return inPaths && slices.ContainsFunc(node.accessor.AppendPathLocals(nil), func(read *Accessor) bool { return read.spells(local) })
+		return inPaths && node.accessor.pathSpellsLocal(local)
 	case KindAccessor:
-		return node.accessor.spells(local)
+		return node.accessor.spellsLocal(local)
 	case KindGlue:
 		for _, piece := range node.glue.pieces {
 			if readsLocal(piece.child, local, inPaths) {

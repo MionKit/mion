@@ -110,6 +110,9 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}",
 			// It counts from 1, so its parameter stays any.
 			",i0?: any)"}, never: "if (v.length"},
+		// Only the path reads v: its length is the element's index.
+		{familyKey: "restoreFromJsonClone", id: "suffixed", typed: true, wants: []string{
+			"function(v?: any,el2?: any)", "'$['+(v.length - 1)+']'"}},
 		{familyKey: "restoreFromJsonClone", id: "numRec", typed: true, wants: []string{
 			"const el0 = v[k0 as '${number}']!;r0[k0 as '${number}'] = ctxFn0(v,el0,k0); continue;",
 			"(r0 as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
