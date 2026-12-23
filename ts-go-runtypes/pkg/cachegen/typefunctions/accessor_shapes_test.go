@@ -86,7 +86,7 @@ func shapeNodes(t *testing.T, familyKey, id string) ([]*codenode.Node, string) {
 		saved(walker, frame)
 	}
 	text := compileText(walker).lineList()
-	return nodes, text
+	return nodes, text.js
 }
 
 // TestUnionRestore_ReadsTheUnwrappedValue: after `v = v[1]` every read of the object arm starts from the new `v`.

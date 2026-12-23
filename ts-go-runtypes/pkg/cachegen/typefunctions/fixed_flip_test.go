@@ -74,8 +74,8 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 				walker.Profile = walker.Profile.WithFixed(tc.id)
 			}
 			code := compileText(walker).all()
-			if got := tc.workaround(TsText(code), JsText(code)); got == fixed {
-				t.Errorf("%s fixed=%v: workaround emitted = %v:\n%s", tc.id, fixed, got, TsText(code))
+			if got := tc.workaround(code.ts, code.js); got == fixed {
+				t.Errorf("%s fixed=%v: workaround emitted = %v:\n%s", tc.id, fixed, got, code.ts)
 			}
 		}
 	}

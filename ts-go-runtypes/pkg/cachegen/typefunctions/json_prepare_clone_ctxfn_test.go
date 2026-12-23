@@ -47,13 +47,13 @@ func TestPrepareForJsonClone_RootObjectSplicesBlockNoCtxFn(t *testing.T) {
 
 	want := "function pjs_MyType(v){const _r={id:v.id,name:v.name,tags:v.tags};" +
 		"if (v.active !== undefined) _r.active=v.active;return _r;}"
-	if compiled.inner != want {
+	if compiled.inner.js != want {
 		t.Errorf("root object safe-clone body mismatch:\nwant %q\ngot  %q", want, compiled.inner)
 	}
-	if strings.Contains(compiled.inner, "ctxFn") {
+	if strings.Contains(compiled.inner.js, "ctxFn") {
 		t.Errorf("root object body must not hoist into a ctxFn:\n%s", compiled.inner)
 	}
-	if compiled.lines != "" {
+	if compiled.lines.js != "" {
 		t.Errorf("root object must register no context fn, got:\n%s", compiled.lines)
 	}
 }
@@ -97,17 +97,17 @@ func TestPrepareForJsonClone_NestedObjectSingleCtxFn(t *testing.T) {
 	compiled := compileText(w)
 	decl, ctx := compiled.inner, compiled.lines
 
-	if !strings.Contains(decl, "b:ctxFn0(v)") {
+	if !strings.Contains(decl.js, "b:ctxFn0(v)") {
 		t.Errorf("nested object should hoist into a single ctxFn0 call:\n%s", decl)
 	}
-	if strings.Contains(decl, "ctxFn1") || strings.Contains(ctx, "ctxFn1") {
+	if strings.Contains(decl.js, "ctxFn1") || strings.Contains(ctx.js, "ctxFn1") {
 		t.Errorf("nested object must not double-hoist (no ctxFn1):\ndecl=%s\nctx=%s", decl, ctx)
 	}
 	// The single ctxFn must BE the block, not a wrapper calling another ctxFn.
-	if strings.Contains(ctx, "return ctxFn") {
+	if strings.Contains(ctx.js, "return ctxFn") {
 		t.Errorf("ctxFn0 must contain the clone block, not `return ctxFnN(...)`:\n%s", ctx)
 	}
-	if !strings.Contains(ctx, "const _r={x:v.b.x};") {
+	if !strings.Contains(ctx.js, "const _r={x:v.b.x};") {
 		t.Errorf("ctxFn0 body should be the accumulator block:\n%s", ctx)
 	}
 }

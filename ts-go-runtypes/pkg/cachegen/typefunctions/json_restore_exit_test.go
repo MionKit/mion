@@ -37,7 +37,7 @@ func TestCompactFromJson_MemberRootsReachRestoreExitsPrinted(t *testing.T) {
 		if compiled.unsupported {
 			t.Fatalf("%s: unsupported", c.rootID)
 		}
-		if !strings.Contains(compiled.inner, c.want) {
+		if !strings.Contains(compiled.inner.js, c.want) {
 			t.Errorf("%s: want %q in\n%s", c.rootID, c.want, compiled.inner)
 		}
 	}

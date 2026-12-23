@@ -92,7 +92,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 	} {
 		t.Run(shape.name, func(t *testing.T) {
 			_, root := renderedFactory(t, shape.render)
-			if got := TsText(root.Kept()); got != shape.want {
+			if got := printsOf(root).ts; got != shape.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, shape.want)
 			}
 			if marked := strings.Contains(root.Kept(), tsMark); marked != shape.typed {
@@ -229,7 +229,7 @@ func TestCompile_DropsALineOnlyAUserStringNames(t *testing.T) {
 		t.Fatalf("the unused line is %q, want re0, the text the literal spells", name)
 	}
 	compiled := compileText(walker)
-	if !strings.Contains(compiled.inner, "'re0'") || compiled.lines != "" {
+	if !strings.Contains(compiled.inner.js, "'re0'") || compiled.lines.js != "" {
 		t.Errorf("want the literal 're0' and no hoisted line, got lines %q, inner %q", compiled.lines, compiled.inner)
 	}
 }
@@ -264,7 +264,7 @@ func TestCompile_DependencyCallReferencesItsLookup(t *testing.T) {
 			walker.VariantOptions = map[string]bool{constants.TypedInputOption: row.typedInput}
 			compiled := walker.Compile()
 			root := newFactory(fnName, compiled.utl, compiled.declarations, compiled.inner, ClosureTypes{}).declaration()
-			return JsText(root.Src()), referencesIn(root)
+			return printsOf(root).js, referencesIn(root)
 		}
 		text, references := compile("root", "parent")
 		if !strings.Contains(text, row.want) || !slices.Contains(references, "node") {

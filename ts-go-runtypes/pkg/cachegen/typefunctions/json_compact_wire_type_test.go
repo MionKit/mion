@@ -96,11 +96,11 @@ func TestCompactForJson_HoistedKeyedChildNarrowsOptionalParent(t *testing.T) {
 	walker := newTypedWireTestWalker(refs["root"], "cj", CompactForJsonEmitter{}, refs)
 	walker.VariantOptions = nil
 	code := compileText(walker).all()
-	ts := TsText(code)
+	ts := code.ts
 	if !strings.Contains(ts, "v.o!.a") || strings.Contains(ts, "{a:v.o.a") {
 		t.Errorf("expected the hoisted keyed child to read `v.o!`:\n%s", ts)
 	}
-	if js := JsText(code); strings.Contains(js, "!.") {
+	if js := code.js; strings.Contains(js, "!.") {
 		t.Errorf("JS must carry no `!`:\n%s", js)
 	}
 }

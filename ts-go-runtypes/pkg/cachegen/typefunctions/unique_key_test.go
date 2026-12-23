@@ -290,8 +290,8 @@ func TestUniqueKeyGen_SetAndMapKeyTheirEntries(t *testing.T) {
 		{counts, "'[' + Array.from(x, ([uk1, uv0]: [T_str, T_num]) => '[' + JSON.stringify(uk1) + ',' + String(uv0) + ']').join(',') + ']'"},
 	} {
 		key, ok := gen.key(tc.rt, codenode.Argument("x"))
-		if !ok || TsText(key.expr.Src()) != tc.want {
-			t.Errorf("%s: want %q, got %q (ok %v)", tc.rt.ID, tc.want, TsText(key.expr.Src()), ok)
+		if !ok || printsOf(key.expr).ts != tc.want {
+			t.Errorf("%s: want %q, got %q (ok %v)", tc.rt.ID, tc.want, printsOf(key.expr).ts, ok)
 		}
 	}
 }

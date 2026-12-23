@@ -166,7 +166,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			if row.scriptc {
 				walker.Profile = scriptcProfile()
 			}
-			text := strings.ReplaceAll(TsText(compileText(walker).lineList()), "`", "'")
+			text := strings.ReplaceAll(compileText(walker).lineList().ts, "`", "'")
 			for _, want := range row.wants {
 				if !strings.Contains(text, want) {
 					t.Errorf("want %q in:\n%s", want, text)
@@ -220,7 +220,7 @@ func TestCtxFnParams_TypedByWhatTheLocalIs(t *testing.T) {
 			walker := lifetimeWalker(protocol.Dump{RunTypes: nodes}, row.familyKey, row.id)
 			walker.FamilyTag, walker.Typed = spec.Settings.Tag, true
 			walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-			if text := TsText(compileText(walker).lineList()); !strings.Contains(text, row.want) {
+			if text := compileText(walker).lineList().ts; !strings.Contains(text, row.want) {
 				t.Errorf("missing %s in:\n%s", row.want, text)
 			}
 		})

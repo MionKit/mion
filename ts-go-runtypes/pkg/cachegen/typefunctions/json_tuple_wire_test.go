@@ -62,7 +62,7 @@ func compileTupleWire(t *testing.T, family tupleWireFamily, rootID string, fixed
 	if compiled.unsupported {
 		t.Fatalf("%s %s: unsupported", family.name, rootID)
 	}
-	return compiled.inner + compiled.lines, compiled.noop
+	return compiled.inner.js + compiled.lines.js, compiled.noop
 }
 
 // fixedTuples: every family writes and reads the same marker for a slot, 0 when it cannot hold a number, else null.

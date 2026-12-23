@@ -126,7 +126,7 @@ func TestCreateFnInContext_CodeSPrependsReturn(t *testing.T) {
 		t.Fatalf("call expression mismatch: %q", call.Src())
 	}
 	want := "const ctxFn0 = function(v){return doThing(v)}"
-	if got := declaredLines(w); !strings.Contains(got, want) {
+	if got := declaredLines(w); !strings.Contains(got.js, want) {
 		t.Fatalf("hoisted line mismatch:\n got: %q\nwant substring: %q", got, want)
 	}
 }
@@ -140,10 +140,10 @@ func TestCreateFnInContext_CodeRBVerbatim(t *testing.T) {
 	}
 	want := "const ctxFn0 = function(v){" + body + "}"
 	got := declaredLines(w)
-	if !strings.Contains(got, want) {
+	if !strings.Contains(got.js, want) {
 		t.Fatalf("CodeRB body must move verbatim (no return prefix):\n got: %q\nwant substring: %q", got, want)
 	}
-	if strings.Contains(got, "{return if") {
+	if strings.Contains(got.js, "{return if") {
 		t.Fatalf("CodeRB must not get a return prefix: %q", got)
 	}
 }
@@ -156,8 +156,8 @@ func TestCreateFnInContext_NamesIncrementAndDeclareInOrder(t *testing.T) {
 		t.Fatalf("expected ctxFn0/ctxFn1, got %q / %q", first.Src(), second.Src())
 	}
 	lines := declaredLines(w)
-	inner := strings.Index(lines, "const ctxFn0 = ")
-	outer := strings.Index(lines, "const ctxFn1 = ")
+	inner := strings.Index(lines.js, "const ctxFn0 = ")
+	outer := strings.Index(lines.js, "const ctxFn1 = ")
 	if inner < 0 || outer < 0 || inner > outer {
 		t.Fatalf("nested ctxFns must declare in allocation order (inner first):\n%s", lines)
 	}
@@ -188,7 +188,7 @@ func TestWrapAsCtxFn_PassesAllocatedAccessorCounters(t *testing.T) {
 	if out.Node.Src() != "ctxFn0(v,i0)" {
 		t.Fatalf("call must pass the family arg + the allocated counter: %q", out.Node.Src())
 	}
-	if lines := declaredLines(w); !strings.Contains(lines, "const ctxFn0 = function(v,i0){for (const k0 in v[i0])") {
+	if lines := declaredLines(w); !strings.Contains(lines.js, "const ctxFn0 = function(v,i0){for (const k0 in v[i0])") {
 		t.Fatalf("ctxFn params must mirror the call args by name:\n%s", lines)
 	}
 }
@@ -224,7 +224,7 @@ func TestWrapAsCtxFn_EmptyBodyStaysEmpty(t *testing.T) {
 	if !out.IsEmpty() || out.Type != CodeE {
 		t.Fatalf("empty block must produce no call and no hoisted line: %+v", out)
 	}
-	if lines := declaredLines(w); lines != "" {
+	if lines := declaredLines(w).js; lines != "" {
 		t.Fatalf("no ctxFn may be registered for an empty block: %q", lines)
 	}
 }
@@ -306,7 +306,7 @@ func compileQuotedKeyObject(spec FamilySpec, first, second, key string, typed bo
 	walker.FamilyTag = spec.Settings.Tag
 	walker.Typed = typed
 	walker.RefTable = refTableOf(append(nodes, propA, propQ, obj)...)
-	return compileText(walker).lineList()
+	return compileText(walker).lineList().js
 }
 
 // sameCodeButKey reports whether only string literals differ, and only by the key.

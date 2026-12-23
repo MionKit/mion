@@ -19,7 +19,7 @@ func compileShapePin(t *testing.T, familyKey string, root *reflection.RunType, t
 	if compiled.unsupported {
 		t.Fatalf("%s: unsupported", familyKey)
 	}
-	return compiled.inner, compiled.noop
+	return compiled.inner.js, compiled.noop
 }
 
 func expectShapePin(t *testing.T, familyKey string, root *reflection.RunType, types map[string]*reflection.RunType, want string) {

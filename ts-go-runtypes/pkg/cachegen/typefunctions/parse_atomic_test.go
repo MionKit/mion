@@ -28,7 +28,7 @@ func compileParseRoot(t *testing.T, rt *reflection.RunType, options []string) (c
 	if compiled.unsupported {
 		return "", false, true, codes
 	}
-	return compiled.lineList(), compiled.noop, false, codes
+	return compiled.lineList().js, compiled.noop, false, codes
 }
 
 func TestParseEmitter_PlainPrimitives(t *testing.T) {

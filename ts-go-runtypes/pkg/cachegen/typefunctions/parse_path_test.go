@@ -195,7 +195,7 @@ func TestParsePaths_ValuesTheCodeRebuildsKeepTheirPath(t *testing.T) {
 			if row.scriptc {
 				walker.Profile = scriptcProfile()
 			}
-			text := TsText(compileText(walker).lineList())
+			text := compileText(walker).lineList().ts
 			for _, want := range row.wants {
 				if !strings.Contains(text, want) {
 					t.Errorf("missing %s in:\n%s", want, text)

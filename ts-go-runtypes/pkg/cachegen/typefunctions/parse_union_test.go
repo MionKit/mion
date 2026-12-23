@@ -18,7 +18,7 @@ func compileParseWithEmitter(t *testing.T, root *reflection.RunType, types map[s
 	if compiled.unsupported {
 		return "", true
 	}
-	return compiled.lineList(), false
+	return compiled.lineList().js, false
 }
 
 func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
@@ -391,9 +391,9 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 	})
 }
 
-func compileParseTypedAndUntyped(t *testing.T, root *reflection.RunType, types map[string]*reflection.RunType, emitter Emitter, familyTag string) (jsCode, tsCode string) {
+func compileParseTypedAndUntyped(t *testing.T, root *reflection.RunType, types map[string]*reflection.RunType, emitter Emitter, familyTag string) (untyped, typed printedText) {
 	t.Helper()
-	run := func(typed bool) string {
+	run := func(typed bool) printedText {
 		walker := NewWalker(root, familyTag+"_"+root.ID, emitter)
 		walker.RefTable = types
 		walker.InnerPrefix = familyTag + "_"
@@ -855,13 +855,13 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		}
 	})
 
-	t.Run("emitMode ts preserves T_<id> typing and JsText strip parity", func(t *testing.T) {
-		jsCode, tsCode := compileParseTypedAndUntyped(t, uObjAge, types, ParseEmitter{}, "prs")
-		if !strings.Contains(tsCode, ": T_objAge18") {
-			t.Errorf("want : T_objAge18 type annotation in typed output:\n%s", tsCode)
+	t.Run("emitMode ts types the rebuild and writes the same JS", func(t *testing.T) {
+		untyped, typed := compileParseTypedAndUntyped(t, uObjAge, types, ParseEmitter{}, "prs")
+		if !strings.Contains(typed.ts, ": T_objAge18") {
+			t.Errorf("want : T_objAge18 type annotation in typed output:\n%s", typed.ts)
 		}
-		if JsText(tsCode) != jsCode {
-			t.Errorf("JsText(tsCode) != jsCode\n--- JsText ---\n%s\n--- jsCode ---\n%s", JsText(tsCode), jsCode)
+		if typed.js != untyped.js {
+			t.Errorf("the typed tree prints other JS\n--- typed ---\n%s\n--- untyped ---\n%s", typed.js, untyped.js)
 		}
 	})
 }
