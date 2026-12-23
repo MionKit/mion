@@ -133,12 +133,12 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		{"val", ValidateEmitter{}, ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag, options: tc.emitter.FamilyOptions()}}
-		got := TsText(cloneTypeAnn(rt, ctx).Src())
+		got := TsText(codenode.Annotation(cloneType(rt, ctx), false).Src())
 		if got != tc.want {
-			t.Errorf("cloneTypeAnn(%q) = %q, want %q", tc.tag, got, tc.want)
+			t.Errorf("cloneType(%q) = %q, want %q", tc.tag, got, tc.want)
 		}
-		if js := JsText(cloneTypeAnn(rt, ctx).Src()); js != "" {
-			t.Errorf("cloneTypeAnn(%q) leaked into JS: %q", tc.tag, js)
+		if js := JsText(codenode.Annotation(cloneType(rt, ctx), false).Src()); js != "" {
+			t.Errorf("cloneType(%q) leaked into JS: %q", tc.tag, js)
 		}
 	}
 }
