@@ -431,7 +431,7 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   drops it, in `prepareForJsonMutate`, `restoreFromJsonMutate`, `compactForJson` and `compactFromJson`; why: ask for the
   serializer first, one body less to build per class, and the four families can join `lostFrameFamilies`.
 - 5b1a: a hoisted function takes every local its accessor holds, read or not, `const ctxFn0 = function(v,i0){…}` with no
-  `i0` in the body (`ctxFnParams`); why: take only what the body reads, a parameter and an argument less.
+  `i0` in the body (`hoistOver`); why: take only what the body reads, a parameter and an argument less.
 - 5b1a: a required `any` key with an inherited name reads
   `(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)`, beside a presence test
   that asks the same (`requiredAnyRead`); why: one test per key.
@@ -611,8 +611,6 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   `for (const _el4 of x2) {if (!((0 >= 1))) return false;}`; why: test for "empty" once, and the `_` goes with the loop.
 - 7f: each member of a grouped union hoists its own copy of the check of a property they share
   (`emitGroupedPostConstraintPred`); why: hoist it once.
-- 7f: class parse builds a Date as `new Date(v as string)` right after `typeof v !== 'string'` threw; why: a local that
-  narrows needs no cast.
 
 ## Parts
 
@@ -709,7 +707,7 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
    [part-6](../../done/feature-generated-code-ast/part-6-typed-node-surface.md)
 7. Families move their `tsAnn` spans to node types, typed output and plain JS byte-identical, by
    [part 6's recipe](../../done/feature-generated-code-ast/part-6-typed-node-surface.md#the-per-family-recipe).
-   5 PRs, built one at a time in this order (7h may run beside 7d1, 7d2 or 7f); each `complex`:
+   5 PRs, built one at a time in this order (7h may run beside 7d1, 7d2 or 7f); each `complex` at most:
    - 7a. validate, validation errors, unique key, JSON keyed, unknown keys. done,
      [part-7a](../../done/feature-generated-code-ast/part-7a-validate-keyed-unknown-keys.md)
    - 7h. format transform, class handler module and serializer card, JSON composite. done,

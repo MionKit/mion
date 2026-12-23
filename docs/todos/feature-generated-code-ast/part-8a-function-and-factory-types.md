@@ -22,7 +22,7 @@ and deletes the marks and the text tools.
 Part 8a of the `feature-generated-code-ast` umbrella, phase C.
 
 - Next to build: part 6 and every part 7 are done. The tree check holds every typed walker of every family to no marked
-  text and no body `any` or `_` left to `tsannotate`, so what it still adds is at function and factory level.
+  text and no walker body `any` or `_` left to `tsannotate`; what it still adds is listed under Context.
 - Order: 8a → 8b. Must not run beside 8b (same walker, factory and signature files). Independent of part 10.
 
 ## Problem
@@ -62,10 +62,17 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
 - **Marked text left for this part**, all of it (gopls references, after 7f):
   - `override.go`: 6 `tsAnnIf` calls, the redirect's arrow;
   - `typed_delegate.go`: 1 `tsAnn`, 3 `tsSpan`, 1 `named` and 1 `valueRef`.
-- **What the parser still adds**, all in headers: `any` on untyped parameters and `_` on unread ones, of the factory, the
-  inner function and the hoisted functions.
-- Four hoisted functions are still text with a bare `o` parameter: `pnFn` (`validate.go`), and `okObj`, `cntObj` and
-  `ckObj` (`formats/structural/objectformat.go`). They become function constructs here.
+- **What the parser still adds**, measured after 7f on 26,589 typed trees of the comparison corpus:
+  - in headers: `any` on untyped parameters and `_` on unread ones, of the factory, the inner function and the hoisted
+    functions;
+  - `let cs_x: any, cs_x_ep = -1` and `let cix_x: any, …`, a class registration slot (`hoistEpochSlot`,
+    `declarations.go`), 965 times;
+  - `const cyP: any = {c:[…],e:[…]}`, the circular skeleton (`circularGuard`, `walker.go`, and the
+    composite, `json_composite.go`), 230 times;
+  - `for (const _k in o) {n++;}`, inside the hoisted `cntObj` and `okObj`, 24 times.
+- Six hoisted functions are still text with bare parameters: `pnFn` (`validate.go`), `okObj`, `cntObj` and `ckObj`
+  (`formats/structural/objectformat.go`), `trimTuple` (`json_prepare_clone.go`) and the sibling patterns check
+  `(k) => …` (`unknownkeys_shared.go`). They become function constructs here.
 - 5b1a, 5b1b and 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1:
   uses of hoisted names are reference nodes.
 
@@ -94,6 +101,8 @@ Only insertions, only where nothing is written: so writing the same text from th
 - **Untyped inner and ctx fn parameters.** Where the signature gives no type (loose bodies, extra ctx fn parameters
   from values, the redirect's fixed-arity arrow), the function construct writes `any` with the parser's optional rule.
   Decided when the node is built.
+- **Hoisted lines the parser types**: the registration slot, the circular skeleton and the unread `k` of the key
+  counting loops. Solution: the first two write an annotation node on their declaration, the loops use `ctx.declared`.
 - **Predicate rename.** An inner function whose result is `v is T_x` and which never reads `v` prints `_v is T_x`:
   the predicate type value names the parameter by reference, so the rename follows the parameter's printed name.
 - **Proof that the parser changes nothing.** Solution: before deleting it, the tree check runs
@@ -111,6 +120,7 @@ always-throw entry has no factory types.
 - The factory builder marks its `utl` parameter unread (`_utl`) when the tree holds no read; its types, its result and
   the loose return cast are typed nodes since part 6.
 - The override redirect and the typed delegate build their arrows, locals and casts from constructs.
+- The registration slot and the circular skeleton write their `any`; an unread name of a text loop writes its `_`.
 - The inner function and ctx fn constructs write `any` on untyped parameters and `_` on unread ones, renaming a
   predicate's parameter with it.
 - A "reads the factory parameter" record on nodes, from one `utl` helper.
@@ -119,11 +129,12 @@ always-throw entry has no factory types.
 ### Stages
 
 1. **Spec check.** Re-check 5c1's factory builder, part 6's function construct, the
-   `utl.` spellings, and re-measure the parser's remaining insertions per family (expect function level only; a body
-   insertion left is a missed 7x item and is fixed here, named in the PR). Fold differences in.
+   `utl.` spellings, and re-measure the parser's remaining insertions per family (expect the list
+   under Context; anything else is a missed 7x item and is fixed here, named in the PR). Fold differences in.
 2. **The `utl` read record.** One helper; every builder moves to it; a test that every factory's record agrees with
    the parser's `_utl` decision over the package fixtures.
-3. **Function headers.** Untyped parameters write `any`; unread ones `_`; predicate rename.
+3. **Function headers and hoisted lines.** Untyped parameters write `any`; unread ones `_`; predicate rename; the
+   registration slot, the circular skeleton and the key counting loops.
 4. **Redirect, delegate.** Constructs.
 5. **Parser gone.** Tree check asserts the parser changes nothing on every factory; then `factory.slots` drops the call and
    the emitted mode is deleted.

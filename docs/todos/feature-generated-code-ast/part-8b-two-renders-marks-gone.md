@@ -23,7 +23,7 @@ Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part.
 
 - Waits for part 8a.
 - Last part of the umbrella: the umbrella moves to `docs/done/` with it.
-- Must not run beside 8a or any part 7. Independent of part 10 (if part 10 is still open, no shared file).
+- Must not run beside 8a. Independent of part 10 (if part 10 is still open, no shared file).
 
 ## Problem
 
@@ -112,8 +112,8 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
 3. **Switch production** to the two renders (marked mode still present, equivalence still checked); the comparison
    tool full run here.
 4. **Tests** move to mode renders.
-5. **Delete** the marked mode, the mark byte and the text tools, wrappers, the equivalence check and the
-   list; restate comments; lower the counts of `TestPrintSites`.
+5. **Delete** the marked mode, the mark byte and the text tools, wrappers, the equivalence check and
+   the marked text checks; restate comments; lower the counts of `TestPrintSites`.
 6. **Proof.** The comparison tool full run after the final rebase; the benchmark table in the PR.
 
 ## Tests
