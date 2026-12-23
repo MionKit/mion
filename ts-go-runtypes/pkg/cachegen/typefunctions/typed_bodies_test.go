@@ -212,3 +212,20 @@ func TestTypedWire_WritesItsWireAndDataTypes(t *testing.T) {
 	}
 	expectTypedBodies(t, rows, constants.TypedInputOption)
 }
+
+func TestRestoreClone_WritesItsAny(t *testing.T) {
+	str, date := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	object := func(id, name string, members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: append([]*reflection.RunType{
+			{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: date}}, members...)}
+	}
+	tuple := &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{{Kind: reflection.KindTupleMember, Optional: true, Child: date}}}
+	union := &reflection.RunType{ID: "un1", Kind: reflection.KindUnion, Children: []*reflection.RunType{object("o1", "a"), object("o2", "b")}}
+	expectTypedBodies(t, []typedBodyRow{
+		{"object", object("o1", "a"), "restoreFromJsonClone", "const r0: T_o1 = {a:p0};", "const r0 = {a:p0};"},
+		{"object with an index signature", object("o1", "a", &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: date}), "restoreFromJsonClone", "const r0: any = {a:p0};", "const r0 = {a:p0};"},
+		{"merged union object", union, "restoreFromJsonClone", "const r0: any = {};", "const r0 = {};"},
+		{"tuple", tuple, "restoreFromJsonClone", "const t0: any[] = [];", "const t0 = [];"},
+		{"array", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "restoreFromJsonClone", "const a0: unknown[] = new Array(v.length);", "const a0 = new Array(v.length);"},
+	})
+}
