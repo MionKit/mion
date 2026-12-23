@@ -12,8 +12,8 @@ created: 2026-12-20
 
 `complex`: one PR in `cachegen/typefunctions`: production stops printing one marked string and splitting it, and
 renders each factory tree twice (JS for the `code` slot, TypeScript for `createRTFn`); the marked render mode, the
-mark byte and every tool built on it are deleted, with the tests that read them (about 77 test reads of `JsText` /
-`TsText` in 10 test files) moved to mode renders. It changes the production print path, so it carries a benchmark
+mark byte and every tool built on it are deleted, with the tests that read them (about 120 test reads of `JsText` /
+`TsText` in 18 test files) moved to mode renders. It changes the production print path, so it carries a benchmark
 and a memory decision. The umbrella's part 8 is split in two by size: 8a made every typed factory explicit; this part
 is the switch and the deletions.
 
@@ -41,10 +41,10 @@ text.
   equivalence (`JsText(marked) == js`, `TsText(marked) == ts`) on every compiled tree.
 - 5c1: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
   `factory.slots` takes the printed body and declaration.
-- 8a: no parser in `factory.slots`; every typed header and hoisted line writes its own type; no production code writes
-  marked text through a string. The tree check holds every function of a typed factory to: each parameter has a type,
-  and a `_` exactly when nothing reads it (`checkParameters`; it finds a typed factory by its mark, so it needs another
-  sign once the marks go).
+- 8a: no parser in `factory.slots`; every typed header and hoisted line writes its own type; no emitter
+  writes marked text, only `codenode` does (`Accessor.NonNull` and `Accessor.As` keep a marked text). The tree check
+  parses every typed print: each parameter, arrows included, has a type and a `_` exactly when nothing reads it, and no
+  variable is left untyped (`checkBindings`; it reads the ts print, not the marks).
 - Parts 7a to 7f: every walker and composite tree free of marked text, checked for every family. A type of
   the model holds types and names only, never code.
 - **What this part deletes** (gopls references, taken after 8a's last code commit; production / tests):
@@ -87,7 +87,7 @@ node; rendering unkept walks the tree twice. Part 6 left the choice to this part
 - **Tree lifetime.** The tree now lives until `factory.slots` instead of until the print point's single print. Solution: the
   print point renders both modes and drops the tree in the same place; the lifetime test (weak pointers) keeps proving
   the tree is freed after each entry render.
-- **Tests read marked text.** About 77 reads of `JsText` / `TsText` in 10 test files, plus `TestTsMarks_*`. Solution:
+- **Tests read marked text.** About 120 reads of `JsText` / `TsText` in 18 test files, plus `TestTsMarks_*`. Solution:
   a test helper that compiles and renders a factory in js or ts mode; each test keeps its expected strings. The
   quoted-literal test (`quoteJS` never lets a user literal hold the mark byte) is restated as what it still protects
   (C0 escaping), or deleted if nothing depends on it: decide in stage 1, named in the PR.

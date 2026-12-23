@@ -21,7 +21,7 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phase B (5a1 to 5f), part 6 and every part 7 are done; part 8 (8a, then 8b) is planned.
+folder); phase B (5a1 to 5f), part 6, every part 7 and part 8a are done; part 8b is planned.
 From 2026-12-20 the owner is away and the coordinator supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
 Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
 for phase B.
@@ -343,10 +343,9 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 - **Signatures** (`(v: T_x) => W_x`, the inner function's parameters and result, the `utl.getRT<...>` lookup type):
   since part 6 `tsSignature` rows (`tsmark.go`) name each type (`rowType`), `typeRefs.typeOf` builds it for a root, and a
   function node holds each parameter's type and its result type as fields.
-- **Types inside bodies** (`e0: T_x`, `as T_x`, `!`, `: T_x[number][]`): about 130 `tsAnn` calls in about 20 files
-  write TypeScript-only text wrapped in `tsMark` (`tsmark.go:17`). `factory.slots` (`printclosure.go`) strips the marks
-  for the JS `code` string and keeps their content for `createRTFn`. With nodes, the type is a node field the JS
-  render skips.
+- **Types inside bodies** (`e0: T_x`, `as T_x`, `!`, `: T_x[number][]`): since part 7 each is a node field. The kept
+  print still wraps it in `tsMark`, and `factory.slots` (`printclosure.go`) splits that one print: the marks go for the
+  JS `code` string, their content stays for `createRTFn`. Part 8b prints the tree once per mode instead.
 - **Function headers and hoisted lines** (since 8a): `Param` and `Declaration` hold their type, `any` included, and the
   walker marks a parameter nothing reads (`MarkUnread`) once `Compile` has every read. No parser reads mion's own output.
   `tsannotate.Function` and `TypedFunction` on user pure fns stay: mion did not write that code.
@@ -620,8 +619,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 8a: the errors families' `pth` and `er` count as read without asking (`markUnread`), as about 100 places spell them as
   text; none of 44,958 measured factories has an unread one; why: make them values, and the question is asked.
 - 8a: "is it read" is asked by name (`ReadsLocal`), so a local of the same name inside counts as a read; why: ask by value.
-- 8a: the redirect's arrow and the sibling patterns' arrow are glued from pieces (`buildRedirectEntry`,
-  `publishSiblingPatternsForIndexSig`); why: `Function` has no arrow form, so the tree check cannot see their parameters.
+- 8a: every arrow is glued from pieces (`buildRedirectEntry`, `publishSiblingPatternsForIndexSig`, `unique_key.go`, the
+  string and date formats); why: `Function` has no arrow form, so no walk knows an arrow's parameters.
 - 8a: a second pass over the built functions sets each `_` (`MarkUnread`); why: decide it when the function is built, once
   the loop positions an error path reads are known by then.
 
