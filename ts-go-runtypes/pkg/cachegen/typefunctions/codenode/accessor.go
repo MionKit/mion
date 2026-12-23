@@ -161,7 +161,7 @@ func (accessor *Accessor) As(of *TSType, form CastForm) *Accessor {
 		return accessor
 	}
 	cast := newAccessor(accessor.node.text, StepCast, accessor)
-	cast.cast, cast.typed, cast.node.end = Cast(&accessor.node, of, form), true, EndOther
+	cast.cast, cast.typed = Cast(&accessor.node, of, form), true
 	return cast
 }
 
@@ -171,7 +171,7 @@ func (accessor *Accessor) NonNull(typed bool) *Accessor {
 		return accessor
 	}
 	asserted := newAccessor(accessor.node.text, StepNonNull, accessor)
-	asserted.typed, asserted.node.end = true, EndOther
+	asserted.typed = true
 	return asserted
 }
 

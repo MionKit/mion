@@ -96,8 +96,9 @@ func TestSameType_ReadsEveryField(t *testing.T) {
 			t.Errorf("%v and %v compare as one type", pair[0], pair[1])
 		}
 	}
-	child := Text("x")
+	child, v := Text("x"), Argument("v")
 	for _, pair := range [][2]*Node{
+		{v.As(a, 0).Node(), v.As(word, 0).Node()}, {v.Node(), v.NonNull(true).Node()},
 		{Cast(child, a, 0), Cast(child, a, InParens)}, {Cast(child, a, 0), Cast(Text("y"), a, 0)}, {Cast(child, a, 0), Cast(child, word, 0)},
 		{Annotation(a, true), Annotation(a, false)}, {NonNull(child), NonNull(Text("y"))},
 	} {
