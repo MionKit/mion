@@ -483,6 +483,10 @@ var identityReadHook func(walker *Walker, code *codenode.Node, accessor *codenod
 // circularSkeletonConst names the closure-hoisted skeleton the guard walks.
 const circularSkeletonConst = "cyP"
 
+func circularSkeletonLine(ts tsOnly, literal string) *codenode.Declaration {
+	return codenode.Const(circularSkeletonConst, textNode(literal)).Typed(ts.only(typeAny))
+}
+
 // noCircularGuard: rejectCircularRefs arms only CircularGuarded operations (validate, validationErrors, parse).
 const noCircularGuard = "typefns: this family has no circular guard: rejectCircularRefs arms only CircularGuarded operations"
 
@@ -521,7 +525,7 @@ func (w *Walker) circularGuard() *codenode.Node {
 	ctx := w.getEmitContext(w.accessor)
 	defer w.putEmitContext(ctx)
 	findCycle := ctx.UsePureFn(purefnids.FindCycle)
-	return w.Emitter.EmitCircularGuard(ctx, findCycle, ctx.hoistOnce(circularSkeletonConst, w.CircularSkeleton.JSLiteral()))
+	return w.Emitter.EmitCircularGuard(ctx, findCycle, w.declarations.add(circularSkeletonLine(w.ts(), w.CircularSkeleton.JSLiteral())).Reference())
 }
 
 // compileNode resolves KindRef sentinels against w.RefTable before pushStack, so the kind switch never sees a placeholder.

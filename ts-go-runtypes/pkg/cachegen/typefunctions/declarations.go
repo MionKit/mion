@@ -61,7 +61,7 @@ func (ctx *EmitContext) hoistRegex(prefix, quotedSource string) *codenode.Node {
 func (ctx *EmitContext) hoistEpochSlot(name string) (first, second *codenode.Node) {
 	declaration := ctx.walker.declarations.get(name)
 	if declaration == nil {
-		declaration = ctx.walker.declarations.add(codenode.LetPair(name, name+"_ep", textNode("-1")))
+		declaration = ctx.walker.declarations.add(codenode.LetPair(name, name+"_ep", textNode("-1")).Typed(ctx.AnyType()))
 	}
 	return declaration.Reference(), declaration.Second()
 }

@@ -266,10 +266,12 @@ func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflectio
 func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite, refs typeRefs, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (lines []*codenode.Node, innerFn RTCode) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	id := refs.id
+	declareLine := func(line *codenode.Declaration) *codenode.Node {
+		lines = append(lines, line.Node())
+		return line.Reference()
+	}
 	declare := func(name string, value *codenode.Node) *codenode.Node {
-		declared := codenode.Const(name, value)
-		lines = append(lines, declared.Node())
-		return declared.Reference()
+		return declareLine(codenode.Const(name, value))
 	}
 	sig, _ := signatureFor(tag)
 	typedThrow := throwRoot && !sig.loose
@@ -366,7 +368,7 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 		if circularSkeletonJS != "" {
 			var guarded codeBuilder
 			findCycle := declare(circularGuardFnAlias, pureFnFetch(utl, typed, purefnids.FindCycle))
-			skeleton := declare(circularSkeletonConst, textNode(circularSkeletonJS))
+			skeleton := declareLine(circularSkeletonLine(tsOnly(typed), circularSkeletonJS))
 			guarded.add("const cyR=", findCycle, "(", v, ",", skeleton, ");if(cyR)throw ", utl, ".circularError(cyR);")
 			guarded.code(body)
 			body = guarded.done(CodeRB)

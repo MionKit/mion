@@ -8,7 +8,9 @@ type Declaration struct {
 	// second is the reference to the second name of a `let` pair, else nil.
 	second *Node
 	value  [1]*Node
-	facts  rareFacts
+	// of is the TS-only type of name, nil where TypeScript infers it.
+	of    *TSType
+	facts rareFacts
 	// call is a hoisted function's one call, whose arguments PassPathLocals may extend; nil for a line it leaves alone.
 	call *Node
 }
@@ -32,6 +34,12 @@ func LetPair(name, second string, value *Node) *Declaration {
 
 func (declaration *Declaration) newReference(name string) Node {
 	return Node{kind: KindReference, text: name, rare: &declaration.facts, end: endOf(name)}
+}
+
+// Typed is the line with its first name typed; no type leaves it as it is.
+func (declaration *Declaration) Typed(of *TSType) *Declaration {
+	declaration.of = of
+	return declaration
 }
 
 // MayGrow hands over the one call of a hoisted function, before either is printed.

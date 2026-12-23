@@ -135,6 +135,7 @@ func (names *NameList) nodeVisitor(node *Node) {
 		}
 		return
 	case KindDeclaration:
+		names.typeVisitor(node.rare.declaration.of)
 		names.nodeVisitor(node.rare.declaration.value[0])
 		return
 	case KindAnnotation, KindTypeArguments:

@@ -396,6 +396,7 @@ func (out *printer) nodeVisitor(node *Node) {
 			out.write("let ")
 		}
 		out.write(declaration.name.text)
+		out.annotation(declaration.of, false)
 		if declaration.second != nil {
 			out.write(", ")
 			out.write(declaration.second.text)
