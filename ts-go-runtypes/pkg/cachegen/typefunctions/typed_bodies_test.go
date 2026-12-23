@@ -199,6 +199,7 @@ func TestTypedWire_WritesItsWireAndDataTypes(t *testing.T) {
 	// A type that holds itself is called through its own function, so its value travels as a hoisted param.
 	node := &reflection.RunType{ID: "o2", Kind: reflection.KindObjectLiteral, IsCircular: true, Children: []*reflection.RunType{
 		{Kind: reflection.KindPropertySignature, Name: "at", IsSafeName: true, Child: date}}}
+	node.Children = append(node.Children, &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "next", IsSafeName: true, Optional: true, Child: node})
 	literalBig := &reflection.RunType{ID: "l1", Kind: reflection.KindLiteral, Literal: "5", Flags: []string{"bigint"}}
 	unchecked := &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: &reflection.RunType{ID: "a2", Kind: reflection.KindAny}}
 	rows := []typedBodyRow{

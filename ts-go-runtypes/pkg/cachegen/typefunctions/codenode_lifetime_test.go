@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"weak"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -811,6 +812,27 @@ func TestCodeNodes_FreedAfterPrint_GraphKeptAlive(t *testing.T) {
 			runtime.KeepAlive(graphs)
 		})
 	}
+}
+
+func TestLocalTypes_FreedAfterCompile_WalkerKeptAlive(t *testing.T) {
+	root := &reflection.RunType{ID: "s", Kind: reflection.KindString}
+	walker := NewWalker(root, "validate_s", FamilyByKey("validate").Emitter)
+	walker.Typed = true
+	of := codenode.NameType(valueName("s"))
+	held := weak.Make(of)
+	walker.setLocalType("e0", of)
+	of = nil
+	runtime.GC()
+	if held.Value() == nil {
+		t.Fatal("the walker did not keep the local's type")
+	}
+	compileText(walker)
+	runtime.GC()
+	runtime.GC()
+	if held.Value() != nil {
+		t.Error("the local's type is still reachable after Compile")
+	}
+	runtime.KeepAlive(walker)
 }
 
 // parseUnionShapes hold object or array members, so a member pasted as text fails the depth, frame or glued-node check.

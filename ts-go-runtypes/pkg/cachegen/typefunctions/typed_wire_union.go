@@ -95,10 +95,8 @@ func requiredReadAccessor(v, accessor *codenode.Accessor, prop *reflection.RunTy
 	if ctx.walker == nil || !ctx.walker.mergedViews[v] {
 		return accessor
 	}
-	if jsonKindsVisitor(prop, ctx, ctx.wireForm())&jsonNull != 0 {
-		if wire := wireNameOf(prop, ctx); wire.ID != "" {
-			return accessor.As(ctx.walker.ts().name(wire), 0)
-		}
+	if wire := wireTypeOf(prop, ctx); wire != nil && jsonKindsVisitor(prop, ctx, ctx.wireForm())&jsonNull != 0 {
+		return accessor.As(wire, 0)
 	}
 	return ctx.nonNull(accessor)
 }

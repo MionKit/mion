@@ -776,7 +776,7 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 	refs["usr"] = &reflection.RunType{ID: "usr", Kind: reflection.KindClass, TypeName: "User", Children: []*reflection.RunType{prop("u", "num", false)}}
 	refs["uc"] = &reflection.RunType{ID: "uc", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("usr"), makeRef("str")}}
 	// `node` is called through its own function, so the pair's object travels as a hoisted param.
-	refs["node"] = &reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral, IsCircular: true, Children: []*reflection.RunType{prop("d", "dat", false)}}
+	refs["node"] = &reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral, IsCircular: true, Children: []*reflection.RunType{prop("d", "dat", false), prop("next", "node", true)}}
 	refs["holds"] = &reflection.RunType{ID: "holds", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("node", "node", false)}}
 	refs["up"] = &reflection.RunType{ID: "up", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("usr"), makeRef("str"), makeRef("holds")}}
 	for _, tc := range []struct {

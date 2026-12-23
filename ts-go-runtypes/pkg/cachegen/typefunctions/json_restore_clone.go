@@ -144,27 +144,21 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 
 // restoredObject declares result as the new object: of its own type, else `any`. A cast alone is a type too.
 func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
-	literal, own := codenode.Wrap("{", joinedCodes(entries, ",").Node, "}"), restoreObjectType(rt, ctx)
-	typable := canTypeRestoreShape(rt, ctx, records)
-	cast := typable && hasOptionalInheritedProp(rt, ctx)
-	if cast {
-		literal = codenode.Cast(literal, own, codenode.ThroughUnknown)
-	}
-	var of *codenode.TSType
-	if typable && !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-		of = own
-	} else if !cast {
-		of = ctx.walker.ts().only(typeAny)
+	literal, of := codenode.Wrap("{", joinedCodes(entries, ",").Node, "}"), ctx.AnyType()
+	if canTypeRestoreShape(rt, ctx, records) {
+		own := ctx.valueType(rt)
+		if _, registered := scriptcClassReg(rt, ctx); registered {
+			// Its handler builds the instance, so this is its data shape.
+			own = ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
+		}
+		if hasOptionalInheritedProp(rt, ctx) {
+			literal, of = codenode.Cast(literal, own, codenode.ThroughUnknown), nil
+		}
+		if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+			of = own
+		}
 	}
 	return codenode.Code("const ", result, codenode.Annotation(of, false), " = ", literal, ";")
-}
-
-// restoreObjectType: a registered class is its data shape D_<id>, since its handler builds the instance.
-func restoreObjectType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
-	if _, ok := scriptcClassReg(rt, ctx); ok {
-		return ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
-	}
-	return ctx.valueType(rt)
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -493,7 +487,7 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 func emitMergedPropsRebuild(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) (RTCode, bool) {
 	result := ctx.element("r", v)
 	var restore codeBuilder
-	restore.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeAny), false), " = {};")
+	restore.add("const ", result, emptyCopy(ctx), ";")
 	if layout.hasIndexSignatureMember(ctx) {
 		key := ctx.key("k", v)
 		var declared []string
