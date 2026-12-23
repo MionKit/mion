@@ -140,13 +140,6 @@ func (out *printer) annotation(of *TSType, optional bool) {
 	out.typeVisitor(of)
 }
 
-func (out *printer) typeArguments(of *TSType) {
-	if out.mode == JS {
-		return
-	}
-	out.typeVisitor(of)
-}
-
 func (out *printer) cast(cast *typedCode) {
 	if out.mode == JS {
 		out.child(cast.child)

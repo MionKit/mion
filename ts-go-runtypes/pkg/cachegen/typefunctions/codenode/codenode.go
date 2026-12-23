@@ -197,8 +197,12 @@ func SameBuild(one, other *Node) bool {
 		return false
 	}
 	switch one.kind {
-	case KindText, KindReference, KindAccessor, KindTypeName:
+	case KindText, KindReference, KindTypeName:
 		return one.text == other.text
+	case KindAccessor:
+		// The text is JS alone, so a value with a cast or a `!` is compared by its steps too.
+		isTyped := one.accessor.typed || other.accessor.typed
+		return one.text == other.text && (!isTyped || one.accessor.same(other.accessor))
 	case KindPath:
 		return one.accessor.same(other.accessor)
 	case KindGlue:
@@ -330,7 +334,9 @@ func (out *printer) nodeVisitor(node *Node) {
 		out.child(node.rare.typed.child)
 		return
 	case KindTypeArguments:
-		out.typeArguments(node.rare.typed.of)
+		if out.mode == TS {
+			out.typeVisitor(node.rare.typed.of)
+		}
 		return
 	case KindFunction:
 		out.function(node.rare.typed.function)

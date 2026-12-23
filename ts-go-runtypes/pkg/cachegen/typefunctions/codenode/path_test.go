@@ -26,7 +26,7 @@ var pathRows = []struct {
 	{"key last", func(v, _, k0 *Accessor) *Accessor { return v.Member("index", true).Index(k0) }, "'$.index.'+k0", []string{"k0"}},
 	{"key then member", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0).Member("a", true) }, "'$.'+k0+'.a'", []string{"k0"}},
 	{"key then counter", func(v, i0, k0 *Accessor) *Accessor { return v.Index(k0).Index(i0) }, "'$.'+k0+'['+i0+']'", []string{"k0", "i0"}},
-	{"key behind a cast", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.As(WordType("T"), 0)) }, "'$.'+k0", []string{"k0"}},
+	{"key behind a cast in parentheses", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.As(WordType("T"), 0).Parens()) }, "'$.'+k0", []string{"k0"}},
 	{"key behind an assertion", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.NonNull(true)) }, "'$.'+k0", []string{"k0"}},
 	{"element", func(v, i0, _ *Accessor) *Accessor { return Element("el0", v.Index(i0)).Member("a", true) }, "'$['+i0+'].a'", []string{"i0"}},
 	{"from the end", func(v, _, _ *Accessor) *Accessor { return v.FromEnd(2) }, "'$['+(v.length - 2)+']'", nil},
@@ -43,7 +43,7 @@ var pathRows = []struct {
 	{"another member of a replaced object", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("n", true) }, "'$.n'", nil},
 	{"replaced object as a whole", func(v, _, _ *Accessor) *Accessor { return v.At(1).Replaced("data", v.At(0)) }, "'$[1]'", nil},
 	{"replaced behind locals and casts", func(v, _, _ *Accessor) *Accessor {
-		return Element("el0", v.Replaced("a", v.At(3)).As(WordType("T"), InParens).NonNull(true)).Member("a", true)
+		return Element("el0", v.Replaced("a", v.At(3)).As(WordType("T"), InParens).Parens().NonNull(true)).Member("a", true)
 	}, "'$[3]'", nil},
 	{"a name replaced further up is another object's", func(v, _, _ *Accessor) *Accessor {
 		return v.Replaced("a", v.At(3)).Member("b", true).Member("a", true)
