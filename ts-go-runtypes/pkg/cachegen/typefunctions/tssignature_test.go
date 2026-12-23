@@ -112,12 +112,12 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		{"val", ValidateEmitter{}, ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag, options: tc.emitter.FamilyOptions()}}
-		got := printsOf(codenode.Annotation(cloneType(rt, ctx), false)).ts
-		if got != tc.want {
-			t.Errorf("cloneType(%q) = %q, want %q", tc.tag, got, tc.want)
+		printed := printsOf(codenode.Annotation(cloneType(rt, ctx), false))
+		if printed.ts != tc.want {
+			t.Errorf("cloneType(%q) = %q, want %q", tc.tag, printed.ts, tc.want)
 		}
-		if js := printsOf(codenode.Annotation(cloneType(rt, ctx), false)).js; js != "" {
-			t.Errorf("cloneType(%q) leaked into JS: %q", tc.tag, js)
+		if printed.js != "" {
+			t.Errorf("cloneType(%q) leaked into JS: %q", tc.tag, printed.js)
 		}
 	}
 }
@@ -369,10 +369,11 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
-	if got := printsOf(nullRest.Node).ts; got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
+	nullRestPrint := printsOf(nullRest.Node)
+	if got := nullRestPrint.ts; got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
 		t.Errorf("skipNull=true must type the rest element and cast the placeholder to its wire, got:\n%s", got)
 	}
-	if got := printsOf(nullRest.Node).js; got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
+	if got := nullRestPrint.js; got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
 		t.Errorf("skipNull=true JS must keep the plain placeholder body, got:\n%s", got)
 	}
 	unnamed := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Child: &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}

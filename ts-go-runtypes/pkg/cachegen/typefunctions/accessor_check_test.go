@@ -85,7 +85,7 @@ func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, prints map[*co
 	hoisted := map[*codenode.Node]bool{}
 	for _, node := range nodes {
 		declaration, value := node.Declaration(), node.Children()
-		if declaration != nil && len(value) == 1 && strings.HasPrefix(prints[value[0]].js, "function(") {
+		if declaration != nil && len(value) == 1 && value[0].IsFunction() {
 			hoisted[declaration.Reference()] = true
 		}
 	}
@@ -233,9 +233,11 @@ func TestTreeCheck_FailsOnAParameterSpelledAsText(t *testing.T) {
 func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 	v, index := codenode.Argument("v"), codenode.Counter("i0", 0)
 	throw := throwInvalidAt((&Walker{}).getEmitContext(v), "string", codenode.Element("el0", v.Index(index)))
-	lacks := codenode.Const("ctxFn0", codenode.Code("function(", codenode.Element("el0", nil), "){", throw, "}"))
-	has := codenode.Const("ctxFn0", codenode.Code("function(", index, "){", throw, "}"))
-	passes := codenode.Const("ctxFn1", codenode.Code("function(v){", codenode.Code(has.Reference(), "(", index, ")"), "}"))
+	hoist := func(name string, param *codenode.Accessor, body *codenode.Node) *codenode.Declaration {
+		return codenode.Const(name, codenode.Function(codenode.FunctionCode{Params: []codenode.Param{{Local: param}}, Body: body}))
+	}
+	lacks, has := hoist("ctxFn0", codenode.Element("el0", nil), throw), hoist("ctxFn0", index, throw)
+	passes := hoist("ctxFn1", v, codenode.Code(has.Reference(), "(", index, ")"))
 	loop := func(line *codenode.Declaration) *codenode.Node {
 		return codenode.Code("function broken(v){for (let ", index, " = 0;;) {", codenode.Code(line.Reference(), "(v)"), "}}")
 	}

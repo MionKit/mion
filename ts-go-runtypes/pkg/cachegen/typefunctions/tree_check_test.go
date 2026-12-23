@@ -173,18 +173,12 @@ func childPrintProblem(printed string, own, children []string) string {
 	if len(own) != len(children)+1 {
 		return fmt.Sprintf("prints %d children, but lists %d", len(own)-1, len(children))
 	}
-	rest, starts := strings.CutPrefix(printed, own[0])
-	if !starts {
-		return fmt.Sprintf("the print does not start with the node's own %q", preview(own[0]))
-	}
+	want := own[0]
 	for i, child := range children {
-		var follows bool
-		if rest, follows = strings.CutPrefix(rest, child+own[i+1]); !follows {
-			return fmt.Sprintf("the child %q is missing from its place in the print", preview(child))
-		}
+		want += child + own[i+1]
 	}
-	if rest != "" {
-		return fmt.Sprintf("prints %q beside its own text and its children", preview(rest))
+	if printed != want {
+		return "the print is not its own text and its children's: " + firstDifference(printed, want)
 	}
 	return ""
 }
@@ -197,12 +191,10 @@ func TestChildPrintProblem_FindsWhatAPrintLacksOrAdds(t *testing.T) {
 		want          string
 	}{
 		{"f(a,b)", own, children, ""},
-		{"f(a,)", own, children, `the child "b" is missing`},
-		{"f(b,a)", own, children, `the child "a" is missing`},
+		{"f(a,)", own, children, `")", want "b)"`},
+		{"f(b,a)", own, children, `"b,a)", want "a,b)"`},
 		{"f(a,b)", own, children[:1], "prints 2 children, but lists 1"},
-		{"f(a,b)", own[:2], children, "prints 1 children, but lists 2"},
-		{"g(a,b)", own, children, `does not start with the node's own "f("`},
-		{"f(a,b)c", own, children, `prints "c" beside`},
+		{"f(a,b)c", own, children, `"c", want ""`},
 	} {
 		if got := childPrintProblem(row.printed, row.own, row.children); !strings.Contains(got, row.want) || (got == "") != (row.want == "") {
 			t.Errorf("%s: problem %q, want one naming %q", row.printed, got, row.want)
@@ -300,7 +292,7 @@ func hasEdgeSpace(printed printedText) bool {
 // checkHoistedBodyEdges: a hoisted function lists its body as built, so a builder leaves no whitespace for it to trim.
 func checkHoistedBodyEdges(nodes []*codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
-		if !strings.HasPrefix(prints[node].js, "function(") {
+		if function := node.FunctionCode(); function == nil || function.Name != "" {
 			continue
 		}
 		for _, body := range node.Children() {

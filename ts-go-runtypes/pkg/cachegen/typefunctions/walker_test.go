@@ -306,7 +306,7 @@ func compileQuotedKeyObject(spec FamilySpec, first, second, key string, typed bo
 	walker.FamilyTag = spec.Settings.Tag
 	walker.Typed = typed
 	walker.RefTable = refTableOf(append(nodes, propA, propQ, obj)...)
-	return compileText(walker).lineList().js
+	return compileText(walker).lineList().ts
 }
 
 // sameCodeButKey reports whether only string literals differ, and only by the key.

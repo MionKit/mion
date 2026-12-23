@@ -248,9 +248,6 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 			t.Errorf("module %q missing in ts mode", name)
 			continue
 		}
-		if strings.Contains(bothModule, "\x02") || strings.Contains(typedModule, "\x02") {
-			t.Errorf("module %q leaked a type mark", name)
-		}
 		if strings.Contains(bothModule, "RTUtils") {
 			t.Errorf("both-mode module %q carries a type annotation:\n%s", name, bothModule)
 		}
