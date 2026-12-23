@@ -22,7 +22,7 @@ func (node *Node) PathOf() *Accessor {
 	return node.accessor
 }
 
-// pathText is kept once written, unless it spells a cast: that one differs by mode.
+// pathText is kept once written, unless typed: that one differs by mode.
 func (node *Node) pathText(mode Mode) string {
 	if node.text != "" {
 		return node.text
@@ -58,7 +58,7 @@ type pathWriter struct {
 	// fixed is the text since the last local, quoted as one string.
 	fixed strings.Builder
 	mode  Mode
-	// typed says the path spells a value with a cast or a `!`.
+	// typed: the path spells a cast or a `!`.
 	typed bool
 	// onlyReads writes no text: it asks whether the path reads wanted, or with none gathers the locals it reads.
 	onlyReads bool

@@ -7,8 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Only a cjr walker rooted at a member reaches these exits (cjr compiles its child);
-// the leak hook refuses an unprinted node.
+// Only a cjr walker rooted at a member reaches these exits: cjr compiles its child.
 func TestCompactFromJson_MemberRootsReachRestoreExitsPrinted(t *testing.T) {
 	position0, position1 := 0, 1
 	refTable := buildRefTable([]*reflection.RunType{

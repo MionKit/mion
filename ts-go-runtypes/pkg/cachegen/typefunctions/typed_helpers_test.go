@@ -9,7 +9,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Untyped output gets the JavaScript alone, with no mark left in it.
 func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	named := &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral}

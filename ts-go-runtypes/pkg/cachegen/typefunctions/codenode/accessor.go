@@ -22,7 +22,7 @@ type Accessor struct {
 	position int32
 	step     Step
 	brackets bool
-	// typed says a cast or a `!` is part of what it spells, so its TS print is not text.
+	// typed: it spells a cast or a `!`, so its TS print is not its text.
 	typed bool
 }
 
@@ -113,7 +113,7 @@ func (accessor *Accessor) At(position int) *Accessor {
 	return item
 }
 
-// Index reads at a counter or key, or at a view of one.
+// Index reads at a counter or key, cast or not.
 func (accessor *Accessor) Index(index *Accessor) *Accessor {
 	item := accessor.spelledFrom(accessor.node.text+"["+index.node.text+"]", StepIndex)
 	item.index = index
@@ -150,7 +150,6 @@ func (accessor *Accessor) Replaced(name string, value *Accessor) *Accessor {
 	return replaced
 }
 
-// Parens is `(value)`.
 func (accessor *Accessor) Parens() *Accessor {
 	return accessor.spelledFrom("("+accessor.node.text+")", StepParens)
 }
@@ -184,7 +183,7 @@ func (accessor *Accessor) spelled(mode Mode) string {
 	return out.text.String()
 }
 
-// stepVisitor writes the TS print by the steps: the text is the JS one.
+// stepVisitor goes by the steps: the text is the JS print.
 func (out *printer) stepVisitor(at *Accessor) {
 	if !at.typed {
 		out.write(at.node.text)

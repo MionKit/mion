@@ -18,7 +18,7 @@ import (
 )
 
 // checkPrints: the JS print is plain JavaScript, and the TS one is the same program plus types.
-// It gives the TS print's syntax tree, nil when the prints are no program to walk or hold no type.
+// It gives the TS print's syntax tree, nil for a broken print or an untyped tree.
 func checkPrints(root *codenode.Node, typed bool, fail func(*codenode.Node, string)) *ast.SourceFile {
 	js, _ := codenode.PrintAs(root, codenode.JS)
 	ts, names := codenode.PrintAs(root, codenode.TS)
@@ -63,7 +63,7 @@ func firstDifference(got, want string) string {
 	return fmt.Sprintf("%q, want %q", preview(got[at:]), preview(want[at:]))
 }
 
-// programDifference walks both syntax trees at once, skipping what only TypeScript has; "" when nothing else differs.
+// programDifference skips what only TypeScript has; "" when nothing else differs.
 func programDifference(tsFile *ast.SourceFile, ts *ast.Node, jsFile *ast.SourceFile, js *ast.Node) string {
 	const typeOnly = ast.OEKParentheses | ast.OEKAssertions
 	ts, js = ast.SkipOuterExpressions(ts, typeOnly), ast.SkipOuterExpressions(js, typeOnly)
@@ -115,7 +115,7 @@ func programChildren(node *ast.Node) []*ast.Node {
 	return children
 }
 
-// typeNamesIn lists each type name the program spells, once, in its order; a member or a key only looks like one.
+// typeNamesIn skips a member or a key, which only looks like a type name.
 func typeNamesIn(program *ast.Node) []codenode.TypeName {
 	var names codenode.NameList
 	var visit ast.Visitor

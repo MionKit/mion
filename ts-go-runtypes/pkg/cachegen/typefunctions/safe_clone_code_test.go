@@ -34,7 +34,6 @@ func propCodes(props []safePropEmit, keep func(safePropEmit) bool) []RTCode {
 	return codes
 }
 
-// safeCloneProps are fresh each call: a node keeps its first print.
 func safeCloneProps() []safePropEmit {
 	v := codenode.Argument("v")
 	return []safePropEmit{

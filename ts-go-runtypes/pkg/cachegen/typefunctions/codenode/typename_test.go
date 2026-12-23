@@ -25,7 +25,7 @@ func TestNamed_PrintsItsModulesPrefix(t *testing.T) {
 	}
 }
 
-// The names a TypeScript print gives, one row per place a tree holds one.
+// One row per place a tree holds a type name.
 func TestPrintAs_GivesTheTypeNamesItWrote(t *testing.T) {
 	v := Argument("v")
 	cast := v.As(NameType(TypeName{ValueType, "a"}), InParens)

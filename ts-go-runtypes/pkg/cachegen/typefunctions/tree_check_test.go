@@ -168,7 +168,7 @@ func checkChildPrints(nodes []*codenode.Node, prints map[*codenode.Node]printedT
 	}
 }
 
-// childPrintProblem compares a print with its node's own text, cut where each child prints, and its children's prints.
+// childPrintProblem: own is from OwnPieces, one piece longer than children.
 func childPrintProblem(printed string, own, children []string) string {
 	if len(own) != len(children)+1 {
 		return fmt.Sprintf("prints %d children, but lists %d", len(own)-1, len(children))
