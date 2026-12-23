@@ -37,25 +37,12 @@ func firstDifference(got, want string) string {
 	return fmt.Sprintf("%q, want %q", preview(got[at:]), preview(want[at:]))
 }
 
-// typesOnNodes: a family joins in the change that writes its last type from the type model.
-var typesOnNodes = []string{"jsonSchema", "validate", "validateStrict", "validateUnionKeys",
-	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys",
-	"prepareForJsonMutate", "restoreFromJsonMutate", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse",
-	"prepareForJsonClone", "restoreFromJsonClone", "formatTransform", "classSerializerReg",
-	"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict", "parseMutateUnionKeys",
-	"parseCompact", "parseCompactUnionKeys"}
-
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
-	if !walker.Typed {
-		if strings.Contains(root.Kept(), tsMark) {
-			fail(root, "untyped output holds a mark")
-		}
-		return
+	if walker.Typed {
+		checkTypesAreNodes(root, nodes, fail)
+	} else if strings.Contains(root.Kept(), tsMark) {
+		fail(root, "untyped output holds a mark")
 	}
-	if !slices.ContainsFunc(typesOnNodes, func(key string) bool { return FamilyByKey(key).Emitter == walker.Emitter }) {
-		return
-	}
-	checkTypesAreNodes(root, nodes, fail)
 }
 
 // checkTypesAreNodes takes a typed tree: tsannotate must find no binding left to type.
@@ -136,31 +123,32 @@ func TestTreeCheck_FailsOnRendersThatDisagree(t *testing.T) {
 	}
 }
 
-func TestTreeCheck_FailsOnATypeLeftAsTextInAListedFamily(t *testing.T) {
+func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
-	listed := &Walker{FnName: "broken", Typed: true, Emitter: FamilyByKey("validate").Emitter}
 	inner := func(body *codenode.Node) *codenode.Node {
 		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Name: "v", Type: typeAny}}, Body: body})
 		return newFactory("broken", nil, function, ClosureTypes{}).declaration()
 	}
-	typed := inner(codenode.Code("const r0", codenode.Annotation(typeAny, false), " = {a:", v.As(typeAny, 0), "};return r0"))
-	typed.Src()
-	frameRecordFor(listed)
-	checkFactoryTree("broken", typed)
-	for _, row := range []struct {
-		body *codenode.Node
-		want string
-	}{
-		{codenode.Code("const r0", listed.tsAnn(": any"), " = {a:", v, "};return r0"), "a text holds a mark"},
-		{codenode.Code("return ", v.View("(", listed.tsAnn(" as any")+")")), "a text holds a mark"},
-		{codenode.Code("const r0 = {a:", v, "};return r0"), "leaves a binding for tsannotate to type"},
-		{codenode.Code("const r0", codenode.Annotation(typeAny, false), "{};return ", v), "a body does not parse"},
-	} {
-		frameRecordFor(listed)
-		expectTreeCheckPanicFor(t, "broken", inner(row.body), row.want)
-		listed = &Walker{FnName: "broken", Typed: true, Emitter: FamilyByKey("validate").Emitter}
+	for _, spec := range Families {
+		walkerOf := func(typed bool) *Walker { return &Walker{FnName: "broken", Typed: typed, Emitter: spec.Emitter} }
+		mark := walkerOf(true).tsAnn
+		typed := inner(codenode.Code("const r0", codenode.Annotation(typeAny, false), " = {a:", v.As(typeAny, 0), "};return r0"))
+		typed.Src()
+		frameRecordFor(walkerOf(true))
+		checkFactoryTree("broken", typed)
+		for _, row := range []struct {
+			body *codenode.Node
+			want string
+		}{
+			{codenode.Code("const r0", mark(": any"), " = {a:", v, "};return r0"), "a text holds a mark"},
+			{codenode.Code("return ", v.View("(", mark(" as any")+")")), "a text holds a mark"},
+			{codenode.Code("const r0 = {a:", v, "};return r0"), "leaves a binding for tsannotate to type"},
+			{codenode.Code("const r0", codenode.Annotation(typeAny, false), "{};return ", v), "a body does not parse"},
+		} {
+			frameRecordFor(walkerOf(true))
+			expectTreeCheckPanicFor(t, "broken", inner(row.body), row.want)
+		}
+		frameRecordFor(walkerOf(false))
+		expectTreeCheckPanicFor(t, "broken", inner(codenode.Code("return ", tsAnnIf(true, "!"), v)), "untyped output holds a mark")
 	}
-	untyped := &Walker{FnName: "broken", Emitter: FamilyByKey("validate").Emitter}
-	frameRecordFor(untyped)
-	expectTreeCheckPanicFor(t, "broken", inner(codenode.Code("return ", tsAnnIf(true, "!"), v)), "untyped output holds a mark")
 }
