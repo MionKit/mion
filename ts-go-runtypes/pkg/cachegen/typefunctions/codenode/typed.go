@@ -1,5 +1,7 @@
 package codenode
 
+import "slices"
+
 // Mark brackets TS-only text in a marked print.
 const Mark = "\x02"
 
@@ -238,6 +240,27 @@ func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
 func (typed *typedCode) same(other *typedCode) bool {
 	return typed.function == nil && other.function == nil && typed.form == other.form && typed.optional == other.optional &&
 		sameType(typed.of, other.of) && SameBuild(typed.child, other.child)
+}
+
+func (node *Node) IsFunction() bool { return node != nil && node.kind == KindFunction }
+
+// MarkUnread gives each parameter the body never reads a TS-only `_`, for typed output only, and renames a `name is T`
+// result with it. An error path counts as a read, so ask after PassPathLocals. assumedRead are never asked about.
+func (node *Node) MarkUnread(assumedRead ...*Accessor) {
+	if node.kind != KindFunction || node.text != "" {
+		panic("codenode: MarkUnread takes an unprinted function")
+	}
+	function := node.rare.typed.function
+	for i := range function.Params {
+		param := &function.Params[i]
+		if param.Local == nil || slices.Contains(assumedRead, param.Local) || readsLocal(function.Body, param.Local, true) {
+			continue
+		}
+		param.Unread = true
+		if result := function.Result; result != nil && result.kind == TSPredicate && result.text == param.Local.node.text {
+			function.Result = PredicateType("_"+result.text, result.inner)
+		}
+	}
 }
 
 // addParam refuses a printed function: it would keep a print without the parameter.

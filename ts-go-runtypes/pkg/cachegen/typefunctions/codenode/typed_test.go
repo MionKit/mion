@@ -151,6 +151,40 @@ func TestPrintAs_WritesAPathInItsMode(t *testing.T) {
 	}
 }
 
+func TestMarkUnread_AsksWhatTheBodyReads(t *testing.T) {
+	v, item, index := Argument("v"), Element("el0", nil), Counter("i0", 0)
+	at := Element("el0", v.Index(index))
+	isValue := PredicateType("v", WordType("string"))
+	for _, row := range []struct {
+		name   string
+		params []Param
+		result *TSType
+		body   *Node
+		want   string
+	}{
+		{"read", []Param{{Local: v}}, isValue, v.Member("a", true).Node(), "function(v): v is string{v.a}"},
+		{"unread, the result named with it", []Param{{Local: v}}, isValue, Text("false"), "function(_v): _v is string{false}"},
+		{"unread, the result names another", []Param{{Local: v}, {Local: item}}, isValue, v.Node(), "function(v,_el0): v is string{v}"},
+		{"read by an error path alone", []Param{{Local: item}, {Local: index}}, nil, Path(at), "function(_el0,i0){'$['+i0+']'}"},
+		{"no body", []Param{{Local: v}}, nil, nil, "function(_v){}"},
+		{"assumed read", []Param{{Local: item}, {Local: v}}, nil, Text("1"), "function(_el0,v){1}"},
+		{"a plain name", []Param{{Name: "o"}}, nil, Text("1"), "function(o){1}"},
+	} {
+		function := Function(FunctionCode{Params: row.params, Result: row.result, Body: row.body})
+		if row.name == "assumed read" {
+			function.MarkUnread(v)
+		} else {
+			function.MarkUnread()
+		}
+		if got, _ := PrintAs(function, TS); got != row.want {
+			t.Errorf("%s: printed %q, want %q", row.name, got, row.want)
+		}
+		function.Src()
+		expectPanic(t, "unprinted function", func() { function.MarkUnread() })
+	}
+	expectPanic(t, "unprinted function", func() { Text("function(){}").MarkUnread() })
+}
+
 func TestAddParam_TakesAnUnprintedFunction(t *testing.T) {
 	function := Function(FunctionCode{Body: Text("a;")})
 	function.addParam(Param{Name: "v", Optional: true, Type: WordType("any")})

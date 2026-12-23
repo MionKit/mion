@@ -439,7 +439,20 @@ func (w *Walker) Compile() compiledFn {
 		lines[i] = declaration.Node()
 	}
 	inner := codenode.Function(codenode.FunctionCode{Name: w.FnName, Params: w.innerParams(), Result: w.innerResultType(), Body: body})
+	if w.Typed {
+		for _, declaration := range reached {
+			w.markUnread(declaration.Value())
+		}
+		w.markUnread(inner)
+	}
 	return compiledFn{inner: inner, utl: w.utlLeaf, declarations: lines, isNoop: isNoop}
+}
+
+// markUnread asks nothing of an errors family's path and list: they are text in about 100 places, and every body reads both.
+func (w *Walker) markUnread(code *codenode.Node) {
+	if code.IsFunction() {
+		code.MarkUnread(w.arguments[1:]...)
+	}
 }
 
 // dropNodes frees what the walk built and nothing prints, even while the walker lives on.
@@ -1024,9 +1037,19 @@ func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []
 	return callNode
 }
 
-// typeCtxFn types a hoisted function by the root's signature.
+// typeCtxFn types a hoisted function by the root's signature, and as `any` what the signature does not say.
 func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 	function.Result = typeAny
+	w.typeCtxFnBySignature(function)
+	for i := range function.Params {
+		if param := &function.Params[i]; param.Type == nil {
+			param.Type, param.Optional = typeAny, true
+		}
+	}
+}
+
+// typeCtxFnBySignature leaves a parameter with no known type untyped.
+func (w *Walker) typeCtxFnBySignature(function *codenode.FunctionCode) {
 	if w.RootType == nil || w.useLooseInner() {
 		return
 	}

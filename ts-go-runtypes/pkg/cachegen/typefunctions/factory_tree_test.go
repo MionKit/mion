@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -97,6 +98,38 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 				t.Errorf("holds a mark = %v, want %v", marked, shape.typed)
 			}
 		})
+	}
+}
+
+func TestHeaders_WriteTheirAnyAndUnderscore(t *testing.T) {
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	never := &reflection.RunType{ID: "n1", Kind: reflection.KindNever}
+	record := &reflection.RunType{ID: "r1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{ID: "x1", Kind: reflection.KindIndexSignature, Index: str, Child: str}}}
+	list := &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: record}
+	holder := &reflection.RunType{ID: "h1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{ID: "p1", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: list}}}
+	for _, row := range []struct {
+		familyKey string
+		root      *reflection.RunType
+		want      []string
+	}{
+		{"validate", str, []string{"function g_validate(_utl: RTUtils)", "function validate(v: any): v is T_s1{"}},
+		{"validate", never, []string{"function validate(_v: any): _v is T_n1{return false}"}},
+		{"parseClone", str, []string{"function g_parseClone(utl: RTUtils)", "function parseClone(v: any): any{"}},
+		{"validationErrors", str, []string{"function validationErrors(v: any,pth: RTValidationErrorPathSegment[]=[],er: RTValidationError[]=[])"}},
+		{"removeUnknownKeys", holder, []string{"const ctxFn0 = function(_v?: any,e0?: any): any{"}},
+	} {
+		op, _ := operations.ByName(row.familyKey)
+		walker := NewWalker(row.root, row.familyKey, FamilyByKey(row.familyKey).Emitter)
+		walker.Typed, walker.FamilyTag = true, op.FamilyTag
+		_, root := renderedFactory(t, func() { compileText(walker) })
+		typed, _ := codenode.PrintAs(root, codenode.TS)
+		for _, want := range row.want {
+			if !strings.Contains(typed, want) {
+				t.Errorf("%s of %s: no %q in:\n%s", row.familyKey, row.root.ID, want, typed)
+			}
+		}
 	}
 }
 
