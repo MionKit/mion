@@ -183,7 +183,7 @@ var lifetimeRows = []lifetimeRow{
 		variants: []lifetimeVariant{
 			// The rebuild lists required slots' prologues, then its entries, then the optional writes.
 			{name: "plain", wants: []string{"let p3 = v.obj;if (Array.isArray(p3)) {let p5 = p3[1];",
-				"const r1 = {big:p5};if (p3[0] !== undefined && p3[0] !== 0) {"}},
+				"const r1\x02: any\x02 = {big:p5};if (p3[0] !== undefined && p3[0] !== 0) {"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1\x02: any\x02 = {big:ctxFn3(v)};"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption}},

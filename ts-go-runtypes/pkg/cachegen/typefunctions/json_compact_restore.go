@@ -158,7 +158,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 
 	var restore codeBuilder
 	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
-	restore.add(reqPrologues.done(CodeS).Node, "const ", result, " = {", joinedCodes(reqEntries, ",").Node, "};",
+	restore.add(reqPrologues.done(CodeS).Node, "const ", result, codenode.Annotation(ctx.AnyType(), false), " = {", joinedCodes(reqEntries, ",").Node, "};",
 		optWrites.done(CodeS).Node, v, " = ", result, ";")
 	return guardedCode(isArray(v), restore.done(CodeS), CodeS)
 }

@@ -229,18 +229,14 @@ func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, 
 		}
 		entryCodes = append(entryCodes, code)
 	}
-	result := ctx.element("a", v)
-	arrAnn := cloneTypeAnn(rt, ctx)
-	var body codeBuilder
-	body.add("const ", result, arrAnn, " = [];for (const ", entry, " of ", v, ") ", result, ".push(")
+	item := entry.Node()
 	switch {
 	case allIdentity:
-		body.add(entry)
 	case isMap:
-		body.add("[", joinedCodes(entryCodes, ",").Node, "]")
+		item = codenode.Wrap("[", joinedCodes(entryCodes, ",").Node, "]")
 	default:
-		body.code(entryCodes[0])
+		item = entryCodes[0].Node
 	}
-	body.add(");return ", result)
-	return body.done(CodeRB)
+	result := ctx.element("a", v)
+	return RTCode{Node: codenode.Code("const ", result, cloneTypeAnn(rt, ctx), " = [];for (const ", ctx.declared(entry, item), " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
 }

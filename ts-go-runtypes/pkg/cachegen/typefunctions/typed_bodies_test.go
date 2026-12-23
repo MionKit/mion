@@ -149,6 +149,21 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 	})
 }
 
+func TestCompact_WritesItsAnyAndUnderscore(t *testing.T) {
+	date, undefined := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, &reflection.RunType{ID: "n1", Kind: reflection.KindUndefined}
+	object := &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: date}}}
+	expectTypedBodies(t, []typedBodyRow{
+		{"object restore", object, "compactFromJson", "const r0: any = {a:p0};", "const r0 = {a:p0};"},
+		{"unread Set", collectionOf("e1", reflection.SubKindSet, undefined), "compactForJson",
+			"const a0: C_e1 = [];for (const _e0 of v) a0.push(null);return a0", "const a0 = [];for (const e0 of v) a0.push(null);return a0"},
+		{"read Set", collectionOf("e1", reflection.SubKindSet, date), "compactForJson", "for (const e0 of v) a0.push(e0", "for (const e0 of v) a0.push(e0"},
+		{"unread Map", collectionOf("m1", reflection.SubKindMap, undefined, undefined), "compactForJson",
+			"for (const _e0 of v) a0.push([null,null]);", "for (const e0 of v) a0.push([null,null]);"},
+		{"read Map", collectionOf("m1", reflection.SubKindMap, undefined, date), "compactForJson", "for (const e0 of v) a0.push([null,e0[1]", "for (const e0 of v) a0.push([null,e0[1]"},
+	})
+}
+
 func TestFormatChecks_WriteTheirAny(t *testing.T) {
 	json := formattedString("f1", "stringFormat", map[string]any{"contentMediaType": "application/json"})
 	domain := formattedString("f2", "domain", map[string]any{"names": map[string]any{"maxLength": 5.0}, "tld": map[string]any{"maxLength": 3.0}})
