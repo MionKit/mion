@@ -98,9 +98,8 @@ Measured on the collision-only union work (#808, head 93e41bd, scriptc 0.5.1). P
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`; line numbers are from that head.
 
 **Shared cause.** `Walker.useLooseInner()` (`walker.go:781`). When it fires, `innerParams` types argument 0
-`any`, `innerResultType` returns `any`, `createFnInContext` (`:1066`) leaves closure parameters
-untyped, and `cachegen/tsannotate/tsannotate.go` (~120-160) fills the implicit `any`s (`v?: any`,
-`const r0: any = {}`). Each gap below is one reason the gate fires: give that node a typed form and the gate goes
+`any`, `innerResultType` returns `any`, `createFnInContext` (`:1066`) types closure parameters
+`any` (`v?: any`), and the emitters write `any` on their locals (`const r0: any = {}`). Each gap below is one reason the gate fires: give that node a typed form and the gate goes
 typed on its own.
 
 **1. Undiscriminated object unions (clone and compact).**

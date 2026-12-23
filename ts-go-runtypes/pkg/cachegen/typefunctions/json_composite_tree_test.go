@@ -51,7 +51,7 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 		}
 		// A composite has no walker, so the tree check skips its types.
 		if typed {
-			checkTypesAreNodes(root, nodes, func(node *codenode.Node, problem string) {
+			checkNoMarkedText(nodes, func(node *codenode.Node, problem string) {
 				t.Errorf("%s: %s, at node %q", fnKey, problem, preview(node.Kept()))
 			})
 		}
