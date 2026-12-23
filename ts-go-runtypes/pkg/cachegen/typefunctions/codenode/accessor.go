@@ -310,15 +310,15 @@ func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	panic("unreachable")
 }
 
-// spells goes by name, as AppendLocals does, but sees the arguments too.
-func (accessor *Accessor) spells(local *Accessor) bool {
+// spellsLocal goes by name, as AppendLocals does, but sees the arguments too.
+func (accessor *Accessor) spellsLocal(local *Accessor) bool {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		return accessor.node.text == local.node.text
 	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepView, StepNonNull:
-		return accessor.base.spells(local)
+		return accessor.base.spellsLocal(local)
 	case StepIndex:
-		return accessor.base.spells(local) || accessor.index.spells(local)
+		return accessor.base.spellsLocal(local) || accessor.index.spellsLocal(local)
 	}
 	panic("unreachable")
 }
