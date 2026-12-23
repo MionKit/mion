@@ -15,7 +15,7 @@ type Accessor struct {
 	base *Accessor
 	// index is what StepIndex reads at, or the value StepReplaced put in.
 	index *Accessor
-	// cast is kept as a node: it may spell a type name. As's is the whole cast value, Cast's only what follows the base.
+	// cast is As's cast of the base, kept as a node: it may spell a type name.
 	cast *Node
 	// name is StepMember's and StepReplaced's property.
 	name string
@@ -160,21 +160,6 @@ func (accessor *Accessor) As(of *TSType, form CastForm) *Accessor {
 	return view
 }
 
-// Cast is View with a TS-only cast that may spell type names; no cast is the accessor itself.
-func (accessor *Accessor) Cast(before string, cast *Node) *Accessor {
-	if cast == nil {
-		return accessor
-	}
-	view := accessor.View(before, cast.Src())
-	view.cast = cast
-	return view
-}
-
-// castHoldsBase reports As built the view, so its cast prints the base too.
-func (accessor *Accessor) castHoldsBase() bool {
-	return accessor.cast != nil && accessor.cast.kind == KindCast
-}
-
 // NonNull asserts the value once, TS only.
 func (accessor *Accessor) NonNull(typed bool) *Accessor {
 	if !typed || accessor.printed().step == StepNonNull {
@@ -230,17 +215,13 @@ func (out *printer) stepVisitor(at *Accessor) {
 		out.tsText("!")
 		return
 	case StepView:
-		if at.castHoldsBase() {
+		if at.cast != nil {
 			out.nodeVisitor(at.cast)
 			return
 		}
 		out.write(at.node.text[:at.position])
 		out.stepVisitor(at.base)
-		if at.cast != nil {
-			out.nodeVisitor(at.cast)
-		} else {
-			out.write(at.node.text[int(at.position)+len(at.base.node.text):])
-		}
+		out.write(at.node.text[int(at.position)+len(at.base.node.text):])
 		return
 	}
 	panic("unreachable")

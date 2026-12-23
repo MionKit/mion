@@ -32,7 +32,6 @@ var typeRows = map[TSKind]struct {
 	TSObject: {func(a, b *TSType) *TSType {
 		return ObjectType(TSItem{Name: "a", Type: b, Optional: true}, TSItem{Name: "[k: string]", Type: a})
 	}, "{a?: W_b; [k: string]: T_a}", namesBA},
-	TSCode: {func(_, _ *TSType) *TSType { return CodeType(Code("Set<", Named(TypeName{ValueType, "a"}), ">")) }, "Set<T_a>", namesA},
 }
 
 var (
@@ -70,9 +69,6 @@ func TestTypeWalks_KnowEveryKind(t *testing.T) {
 		if walked := TypeNames(node); !slices.Equal(walked, row.names) || !slices.Equal(printed, row.names) {
 			t.Errorf("type kind %d names %v and prints %v, want %v", kind, walked, printed, row.names)
 		}
-		if got, want := len(node.Children()), 0; kind != TSCode && got != want || kind == TSCode && got != 1 {
-			t.Errorf("type kind %d lists %d code nodes", kind, got)
-		}
 		if again := row.build(names()); !sameType(of, again) {
 			t.Errorf("type kind %d built twice differs", kind)
 		}
@@ -94,7 +90,7 @@ func TestSameType_ReadsEveryField(t *testing.T) {
 		{a, NameType(TypeName{WireType, "a"})}, {a, NameType(TypeName{ValueType, "b"})}, {a.At(1), a.At(2)}, {a.Array(), word.Array()},
 		{UnionType(a), UnionType(a, a)}, {UnionType(a), UnionType(word)}, {a, nil},
 		{TupleType(TSItem{Type: a}), TupleType(TSItem{Type: a, Optional: true})}, {TupleType(TSItem{Type: a}), TupleType(TSItem{Type: a, Rest: true})},
-		{ObjectType(TSItem{Name: "x", Type: a}), ObjectType(TSItem{Name: "y", Type: a})}, {CodeType(Text("A")), CodeType(Text("B"))},
+		{ObjectType(TSItem{Name: "x", Type: a}), ObjectType(TSItem{Name: "y", Type: a})},
 	} {
 		if sameType(pair[0], pair[1]) || sameType(pair[1], pair[0]) {
 			t.Errorf("%v and %v compare as one type", pair[0], pair[1])
@@ -116,7 +112,7 @@ func TestTypes_NoTypeBuildsNothing(t *testing.T) {
 	var none *TSType
 	word := WordType("any")
 	for i, of := range []*TSType{
-		NameType(TypeName{}), CodeType(nil), none.At(1), none.Items(), none.Array(), none.Parens(), PredicateType("v", none), UnionType(word, none),
+		NameType(TypeName{}), none.At(1), none.Items(), none.Array(), none.Parens(), PredicateType("v", none), UnionType(word, none),
 		TupleType(TSItem{Type: none}), FunctionType(none), FunctionType(word, TSItem{Name: "v"}), ConstructorType(none), AbstractConstructorType(none), GenericType("Record", word, none),
 		ObjectType(TSItem{Name: "a"}),
 	} {

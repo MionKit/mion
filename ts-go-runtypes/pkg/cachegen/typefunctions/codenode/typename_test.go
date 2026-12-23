@@ -25,11 +25,9 @@ func TestNamed_PrintsItsModulesPrefix(t *testing.T) {
 	}
 }
 
-func castTo(id string) *Node { return Code(" as ", Named(TypeName{ValueType, id}), ")") }
-
 func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 	v := Argument("v")
-	cast := v.Cast("(", castTo("a"))
+	cast := v.As(NameType(TypeName{ValueType, "a"}), InParens)
 	element := Element("el0", cast.Member("x", true))
 	declaration := Const("fn", Named(TypeName{ClassData, "line"}))
 	shared := Named(TypeName{WireType, "b"})
@@ -49,13 +47,11 @@ func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 		{"its position", cast.At(0).Node(), []TypeName{{ValueType, "a"}}},
 		{"its last item", cast.FromEnd(1).Node(), []TypeName{{ValueType, "a"}}},
 		{"asserted", cast.NonNull(true).Node(), []TypeName{{ValueType, "a"}}},
-		{"a typed cast", v.As(NameType(TypeName{ValueType, "a"}), 0).Node(), []TypeName{{ValueType, "a"}}},
-		{"a typed cast of a cast", cast.As(NameType(TypeName{ValueType, "b"}), InParens).Node(), []TypeName{{ValueType, "a"}, {ValueType, "b"}}},
 		{"unwrapped", cast.Unwrapped().Node(), []TypeName{{ValueType, "a"}}},
-		{"replaced, not the new value", cast.Replaced("x", v.Cast("(", castTo("c"))).Node(), []TypeName{{ValueType, "a"}}},
-		{"a cast of a cast", cast.Cast("(", castTo("b")).Node(), []TypeName{{ValueType, "a"}, {ValueType, "b"}}},
-		{"a cast index", v.Index(Key("k0", v).Cast("(", castTo("k"))).Node(), []TypeName{{ValueType, "k"}}},
-		{"a cast object at a cast index", cast.Index(Key("k0", v).Cast("(", castTo("k"))).Node(), []TypeName{{ValueType, "a"}, {ValueType, "k"}}},
+		{"replaced, not the new value", cast.Replaced("x", v.As(NameType(TypeName{ValueType, "c"}), InParens)).Node(), []TypeName{{ValueType, "a"}}},
+		{"a cast of a cast", cast.As(NameType(TypeName{ValueType, "b"}), InParens).Node(), []TypeName{{ValueType, "a"}, {ValueType, "b"}}},
+		{"a cast index", v.Index(Key("k0", v).As(NameType(TypeName{ValueType, "k"}), InParens)).Node(), []TypeName{{ValueType, "k"}}},
+		{"a cast object at a cast index", cast.Index(Key("k0", v).As(NameType(TypeName{ValueType, "k"}), InParens)).Node(), []TypeName{{ValueType, "a"}, {ValueType, "k"}}},
 		{"at a counter", cast.Index(Counter("i0", 0)).Node(), []TypeName{{ValueType, "a"}}},
 		{"at a key", cast.Index(Key("k0", v)).Node(), []TypeName{{ValueType, "a"}}},
 		{"plain text around a value", v.View("(", " as any)").Node(), nil},
@@ -77,10 +73,10 @@ func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 			t.Errorf("step %d has no row", step)
 		}
 	}
-	if v.Cast("(", nil) != v {
+	if v.As(nil, InParens) != v {
 		t.Error("no cast built a new value")
 	}
-	if got := cast.Text(); got != "(v as T_a)" {
+	if got := cast.Text(); got != Mark+"("+Mark+"v"+Mark+" as T_a)"+Mark {
 		t.Errorf("a cast prints %q", got)
 	}
 }

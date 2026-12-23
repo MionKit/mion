@@ -170,11 +170,10 @@ func (names *NameList) stepVisitor(accessor *Accessor) {
 		names.stepVisitor(accessor.base)
 		return
 	case StepView:
-		if !accessor.castHoldsBase() {
-			names.stepVisitor(accessor.base)
-		}
 		if accessor.cast != nil {
 			names.nodeVisitor(accessor.cast)
+		} else {
+			names.stepVisitor(accessor.base)
 		}
 		return
 	case StepIndex:

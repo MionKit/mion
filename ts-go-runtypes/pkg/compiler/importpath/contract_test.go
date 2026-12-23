@@ -66,7 +66,6 @@ var printCalls = map[string]bool{"Src": true, "Kept": true, "OwnText": true, "Re
 var printSites = map[string]int{
 	"../../cachegen/typefunctions/printclosure.go slots":                   3, // the entry's factory, once per form it ships
 	"../../cachegen/typefunctions/codenode/codenode.go child":              1, // a node with a kept text or its own print
-	"../../cachegen/typefunctions/codenode/accessor.go Cast":               1, // the TS-only cast of an accessor, whose text is kept
 	"../../cachegen/typefunctions/codenode/accessor.go As":                 1, // the same for a typed cast
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple":        1, // a slot's number, in a diagnostic
 	"../../cachegen/typefunctions/class_handler.go ClassHandlerModuleBody": 1, // a type, in the handler module's text
