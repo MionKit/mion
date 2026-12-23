@@ -78,7 +78,8 @@ func TestSignatureRows_SpellNamesAsNames(t *testing.T) {
 				annotation := codenode.Annotation(row, false)
 				nodes, _ := walkTree(annotation)
 				checkTypeNames(nodes, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", tag, problem) })
-				for _, name := range codenode.TypeNames(annotation) {
+				_, named := codenode.PrintAs(annotation, codenode.TS)
+				for _, name := range named {
 					seen[name] = true
 				}
 			}

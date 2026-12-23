@@ -18,7 +18,7 @@ func childCode(expr string) RTCode {
 func expectListsEvery(t *testing.T, node *codenode.Node, codes ...RTCode) {
 	t.Helper()
 	for _, code := range codes {
-		if !listsChild(node, code.Node) {
+		if !slices.Contains(node.Children(), code.Node) {
 			t.Fatalf("node %q does not list child %q", node.Src(), code.Node.Src())
 		}
 	}

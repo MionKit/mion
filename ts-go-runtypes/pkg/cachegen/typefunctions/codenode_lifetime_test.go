@@ -840,7 +840,7 @@ func TestLocalTypes_FreedAfterCompile_WalkerKeptAlive(t *testing.T) {
 	runtime.KeepAlive(walker)
 }
 
-// parseUnionShapes hold object or array members, so a member pasted as text fails the depth, frame or glued-node check.
+// parseUnionShapes hold object or array members, so a member pasted as text fails the depth or the frame check.
 var parseUnionShapes = []string{"paired", "uDiscEnv", "uDisc", "uDiscMixed", "uTryObjs", "uTryEnv", "uArrGroup", "uArrTry"}
 
 // unionMemberDepth: a member's child, under the factory.
@@ -850,13 +850,7 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 	// The parse families' other lost frames (typed input, scriptc serializers, index signatures) are not in these shapes.
 	savedLostFrameFamilies := lostFrameFamilies
 	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
-	savedTreeHook := factoryTreeHook
-	var unlisted []string
-	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		unlisted = append(unlisted, unlistedBuildPrints(root)...)
-		savedTreeHook(fnKey, root)
-	}
-	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
+	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range parseDump().RunTypes {
 		refTable[node.ID] = node
@@ -864,16 +858,12 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 	for _, id := range parseUnionShapes {
 		for _, familyKey := range parseFamilyKeys {
 			t.Run(id+"_"+familyKey, func(t *testing.T) {
-				unlisted = nil
 				watch := startLifetimeWatch(t)
 				walker := NewWalker(refTable[id], familyKey+"_"+id, FamilyByKey(familyKey).Emitter)
 				walker.RefTable = refTable
 				walker.inlineCtx.InlineAllInternal = true
 				if compileText(walker).unsupported {
 					t.Fatalf("%s: unsupported", walker.FnName)
-				}
-				for _, glued := range unlisted {
-					t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
 				}
 				watch.expectFreed(t, unionMemberDepth)
 				runtime.KeepAlive(walker)
@@ -882,7 +872,7 @@ func TestParseUnionNodes_ListTheirMembers(t *testing.T) {
 	}
 }
 
-// typedParseShapes: a typed-input parse child pasted as text, not nodes, fails the depth, frame or glued-node check.
+// typedParseShapes: a typed-input parse child pasted as text, not nodes, fails the depth or the frame check.
 // `acc` takes the loose fallback; the unions read typed arms only under scriptc.
 var typedParseShapes = []struct {
 	id       string
@@ -901,13 +891,7 @@ var typedParseShapes = []struct {
 func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 	savedLostFrameFamilies := lostFrameFamilies
 	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), parseFamilyKeys...)
-	savedTreeHook := factoryTreeHook
-	var unlisted []string
-	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		unlisted = append(unlisted, unlistedBuildPrints(root)...)
-		savedTreeHook(fnKey, root)
-	}
-	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
+	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range parseDump().RunTypes {
 		refTable[node.ID] = node
@@ -915,7 +899,6 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 	for _, shape := range typedParseShapes {
 		for _, familyKey := range parseFamilyKeys {
 			t.Run(shape.id+"_"+familyKey, func(t *testing.T) {
-				unlisted = nil
 				watch := startLifetimeWatch(t)
 				walker := NewWalker(refTable[shape.id], familyKey+"_typed_"+shape.id, FamilyByKey(familyKey).Emitter)
 				walker.RefTable = refTable
@@ -928,9 +911,6 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 				if compileText(walker).unsupported {
 					t.Fatalf("%s: unsupported", walker.FnName)
 				}
-				for _, glued := range unlisted {
-					t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
-				}
 				watch.expectFreed(t, shape.minDepth)
 				runtime.KeepAlive(walker)
 			})
@@ -938,7 +918,7 @@ func TestTypedParseNodes_ListTheirChildren(t *testing.T) {
 	}
 }
 
-// jsonCloneShapes: a clone or compact child pasted as text, not nodes, fails the depth, frame or glued-node check.
+// jsonCloneShapes: a clone or compact child pasted as text, not nodes, fails the depth or the frame check.
 // `acc` takes the typed loose fallback; `disc` reads typed union arms only under scriptc. `map` and `objSet` take the
 // compact entry loop. `classUnion` holds the flat union encode prologue the clone, compact and mutate encoders share.
 var jsonCloneShapes = []struct {
@@ -977,13 +957,7 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 	savedLostFrameFamilies := lostFrameFamilies
 	lostFrameFamilies = append(slices.Clone(lostFrameFamilies), "restoreFromJsonClone", "prepareForJsonClone",
 		"compactForJson", "compactFromJson")
-	savedTreeHook := factoryTreeHook
-	var unlisted []string
-	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		unlisted = append(unlisted, unlistedBuildPrints(root)...)
-		savedTreeHook(fnKey, root)
-	}
-	t.Cleanup(func() { lostFrameFamilies, factoryTreeHook = savedLostFrameFamilies, savedTreeHook })
+	t.Cleanup(func() { lostFrameFamilies = savedLostFrameFamilies })
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range restoreCloneDump().RunTypes {
 		refTable[node.ID] = node
@@ -994,7 +968,6 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 			name += "_typed"
 		}
 		t.Run(name, func(t *testing.T) {
-			unlisted = nil
 			watch := startLifetimeWatch(t)
 			walker := NewWalker(refTable[shape.id], name, FamilyByKey(shape.familyKey).Emitter)
 			walker.RefTable = refTable
@@ -1009,26 +982,10 @@ func TestJsonCloneNodes_ListTheirChildren(t *testing.T) {
 			if compileText(walker).unsupported {
 				t.Fatalf("%s: unsupported", walker.FnName)
 			}
-			for _, glued := range unlisted {
-				t.Errorf("%s: a glued node printed at build time is not in the tree: %q", walker.FnName, glued)
-			}
 			watch.expectFreed(t, shape.minDepth)
 			runtime.KeepAlive(walker)
 		})
 	}
-}
-
-// unlistedBuildPrints: glued nodes first printed outside any print (a full stop check, a paste), missing from the tree.
-func unlistedBuildPrints(root *codenode.Node) []string {
-	nodes, _ := walkTree(root)
-	var unlisted []string
-	for node, parent := range treeTrace.printedBy {
-		if parent == nil && len(node.Children()) > 0 && !slices.Contains(nodes, node) &&
-			!slices.ContainsFunc(nodes, func(listed *codenode.Node) bool { return listed.HoldsCast(node) }) {
-			unlisted = append(unlisted, preview(node.Kept()))
-		}
-	}
-	return unlisted
 }
 
 func startLifetimeWatch(t *testing.T) *treeWatch {
@@ -1043,7 +1000,6 @@ func (watch *treeWatch) expectFreed(t *testing.T, minDepth int) {
 	t.Helper()
 	// A walk that built no factory leaves its records behind.
 	clear(poppedFrames)
-	resetTreeTrace()
 	runtime.GC()
 	runtime.GC()
 	deepest := 0
@@ -1061,7 +1017,7 @@ func (watch *treeWatch) expectFreed(t *testing.T, minDepth int) {
 		}
 		if live > 0 {
 			t.Errorf("%d of %d nodes of %s still reachable after print, shallowest %q", live, len(tree.nodes), tree.fnKey,
-				preview(tree.nodes[shallowest].Value().Kept()))
+				preview(tree.nodes[shallowest].Value().Src()))
 		}
 	}
 	if len(watch.trees) == 0 {

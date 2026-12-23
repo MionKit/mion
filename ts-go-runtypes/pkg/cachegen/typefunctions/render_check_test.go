@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -12,31 +11,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
-
-// checkRenders: the JS and TS prints are the kept print's two halves; the TS one writes just the recorded type names.
-// Text a family still marks itself is split in both.
-func checkRenders(root *codenode.Node, fail func(*codenode.Node, string)) {
-	kept := root.Src()
-	js, _ := codenode.PrintAs(root, codenode.JS)
-	if got, want := JsText(js), JsText(kept); got != want {
-		fail(root, "the JS print is not the kept one's: "+firstDifference(got, want))
-	}
-	ts, printed := codenode.PrintAs(root, codenode.TS)
-	if got, want := TsText(ts), TsText(kept); got != want {
-		fail(root, "the TS print is not the kept one's: "+firstDifference(got, want))
-	}
-	if recorded := codenode.TypeNames(root); !slices.Equal(printed, recorded) {
-		fail(root, fmt.Sprintf("prints the type names %v, but records %v", printed, recorded))
-	}
-}
-
-func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
-	if walker.Typed {
-		checkNoMarkedText(nodes, fail)
-	} else if strings.Contains(root.Kept(), tsMark) {
-		fail(root, "untyped output holds a mark")
-	}
-}
 
 func isTypedFactory(root *codenode.Node) bool {
 	factory := root.FunctionCode()
@@ -123,19 +97,7 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 	}
 }
 
-func checkNoMarkedText(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
-	for _, node := range nodes {
-		text := codenode.OwnText(node, codenode.TS)
-		if accessor := node.Accessor(); accessor != nil {
-			text, _ = codenode.PrintAs(node, codenode.TS)
-		}
-		if strings.Contains(text, tsMark) {
-			fail(node, fmt.Sprintf("a text holds a mark: %q", text))
-		}
-	}
-}
-
-func TestSharedSites_WriteNoMarkedText(t *testing.T) {
+func TestSharedSites_WriteEachTypeAsANode(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	walker := NewWalker(str, "val_s1", FamilyByKey("validate").Emitter)
 	walker.Typed, walker.FamilyTag = true, "val"
@@ -149,59 +111,32 @@ func TestSharedSites_WriteNoMarkedText(t *testing.T) {
 		"inner function": compiled.inner,
 		"factory":        newFactory("val_s1", compiled.utl, nil, compiled.inner, closureTypes(true, "rj", refsOf("s1"), false)).declaration(),
 	} {
-		nodes, _ := walkTree(site)
-		checkNoMarkedText(nodes, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", name, problem) })
-		if ts, _ := codenode.PrintAs(site, codenode.TS); ts == JsText(site.Src()) {
-			t.Errorf("%s holds no type: %s", name, ts)
-		}
-	}
-}
-
-func TestTreeCheck_FailsOnRendersThatDisagree(t *testing.T) {
-	// A mark written by hand around a typed construct cuts the construct's own span in two.
-	expectTreeCheckPanic(t, codenode.Code(tsMark, codenode.Annotation(typeAny, false), tsMark), "the JS print is not the kept one's")
-	// No construct can build the other two, so each is broken after its print or by a print of its own.
-	params := []codenode.Param{{Local: codenode.Argument("v"), Type: typeAny}}
-	retyped := codenode.Function(codenode.FunctionCode{Params: params})
-	retyped.Src()
-	params[0].Type = typeUnknown
-	unnamed := codenode.Glue(func() string { return "T_ab" }, codenode.Named(valueName("ab")))
-	for _, row := range []struct {
-		root *codenode.Node
-		want string
-	}{{retyped, "the TS print is not the kept one's"}, {unnamed, "prints the type names []"}} {
-		var problems []string
-		checkRenders(row.root, func(_ *codenode.Node, problem string) { problems = append(problems, problem) })
-		if len(problems) != 1 || !strings.Contains(problems[0], row.want) {
-			t.Errorf("problems %q, want one naming %q", problems, row.want)
+		checkPrints(site, true, func(_ *codenode.Node, problem string) { t.Errorf("%s: %s", name, problem) })
+		if printed := printsOf(site); printed.ts == printed.js {
+			t.Errorf("%s holds no type: %s", name, printed.ts)
 		}
 	}
 }
 
 func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
-	inner := func(body *codenode.Node) *codenode.Node {
-		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Local: codenode.Argument("v"), Type: typeAny}}, Body: body})
-		return newFactory("broken", newUtl(), nil, function, ClosureTypes{Utl: typeRTUtils}).declaration()
+	factoryOf := func(argument, utl *codenode.TSType, body *codenode.Node) *codenode.Node {
+		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Local: v, Type: argument}}, Body: body})
+		return newFactory("broken", newUtl(), nil, function, ClosureTypes{Utl: utl}).declaration()
 	}
 	for _, spec := range Families {
-		walkerOf := func(typed bool) *Walker { return &Walker{FnName: "broken", Typed: typed, Emitter: spec.Emitter} }
-		mark := walkerOf(true).tsAnn
-		typed := inner(codenode.Code("const r0", codenode.Annotation(typeAny, false), " = {a:", v.As(typeAny, 0), "};return r0"))
-		typed.Src()
-		frameRecordFor(walkerOf(true))
-		checkFactoryTree("broken", typed)
-		for _, row := range []struct {
-			body *codenode.Node
-			want string
-		}{
-			{codenode.Code("const r0", mark(": any"), " = {a:", v, "};return r0"), "a text holds a mark"},
-			{codenode.Code("return ", v.View("(", mark(" as any")+")")), "a text holds a mark"},
+		frameRecordFor(&Walker{FnName: "broken", Typed: true, Emitter: spec.Emitter})
+		checkFactoryTree("broken", factoryOf(typeAny, typeRTUtils,
+			codenode.Code("const r0", codenode.Annotation(typeAny, false), " = {a:", v.As(typeAny, 0), "};return r0")))
+		for _, body := range []*codenode.Node{
+			codenode.Code("const r0: any = {a:", v, "};return r0"),
+			codenode.Code("return (", v, " as any)"),
+			codenode.Code("return ", v, "!"),
 		} {
-			frameRecordFor(walkerOf(true))
-			expectTreeCheckPanicFor(t, "broken", inner(row.body), row.want)
+			frameRecordFor(&Walker{FnName: "broken", Typed: true, Emitter: spec.Emitter})
+			expectTreeCheckPanicFor(t, "broken", factoryOf(typeAny, typeRTUtils, body), "the JS print is not plain JavaScript")
 		}
-		frameRecordFor(walkerOf(false))
-		expectTreeCheckPanicFor(t, "broken", inner(codenode.Code("return ", tsAnnIf(true, "!"), v)), "untyped output holds a mark")
+		frameRecordFor(&Walker{FnName: "broken", Emitter: spec.Emitter})
+		expectTreeCheckPanicFor(t, "broken", factoryOf(nil, nil, codenode.Code("return ", v.NonNull(true))), "the untyped tree prints a type")
 	}
 }

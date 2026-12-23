@@ -1,4 +1,4 @@
-// Package codenode is the generated-code node: text pieces and the child nodes they glue, printed once.
+// Package codenode is the generated-code node: text pieces and the child nodes they glue.
 // It imports nothing from typefunctions, so the format emitters can build nodes too.
 package codenode
 
@@ -8,11 +8,11 @@ import (
 )
 
 // Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
-// The node Src is called on keeps its print for a parent printed later; nodes under it keep none, path leaves aside.
+// No print is kept, a path leaf's aside: a factory tree is printed once as JS and once as TypeScript.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
-// One walker, one goroutine per tree, so the unsynchronised kept print is safe.
+// One walker, one goroutine per tree, so a path leaf keeps its text unsynchronised.
 type Node struct {
-	// A leaf's text, or the kept print of the others; "" means none, since a node that adds nothing is no node.
+	// text is a leaf's: a value's is its JS spelling, a path's is set by its first print. "" on every other kind.
 	text string
 	glue *glue
 	rare *rareFacts
@@ -103,12 +103,7 @@ type rareFacts struct {
 	// declaration is the one a declaration node prints and a reference names.
 	declaration *Declaration
 	typed       *typedCode
-	// print stands in for the glue's join: tests build broken trees with it (Glue), the tree check replays with it.
-	print func() string
 }
-
-// FirstPrintHook stands in for each first print and makes every node keep its own (the tree check); nil in production.
-var FirstPrintHook func(node *Node, print func() string) string
 
 func Text(text string) *Node {
 	if text == "" {
@@ -170,16 +165,6 @@ func ReturnTrueBlock(head *Node) *Node {
 	return node
 }
 
-// Glue: children are all the nodes print prints; print captures only finished values, so copy a growing slice first.
-// Its facts stay the defaults: only tests build with it.
-func Glue(print func() string, children ...*Node) *Node {
-	pieces := make([]piece, len(children))
-	for i, child := range children {
-		pieces[i].child = child
-	}
-	return &Node{kind: KindGlue, glue: &glue{pieces: pieces}, rare: &rareFacts{print: print}}
-}
-
 func (node *Node) End() End {
 	if node == nil {
 		return EndOther
@@ -217,7 +202,7 @@ func SameBuild(one, other *Node) bool {
 	case KindPath:
 		return one.accessor.same(other.accessor)
 	case KindGlue:
-		if one.printsItself() || other.printsItself() || one.glue.last != other.glue.last || len(one.glue.pieces) != len(other.glue.pieces) {
+		if one.glue.last != other.glue.last || len(one.glue.pieces) != len(other.glue.pieces) {
 			return false
 		}
 		for i, piece := range one.glue.pieces {
@@ -242,69 +227,45 @@ func (node *Node) Head() *Node {
 	return node.rare.guardOrHead
 }
 
+// Src is the JS print.
 func (node *Node) Src() string {
-	if node == nil {
-		return ""
-	}
-	if node.text == "" {
-		node.text = node.firstPrint()
-	}
-	return node.text
-}
-
-func (node *Node) firstPrint() string {
-	if FirstPrintHook != nil {
-		return FirstPrintHook(node, node.printTree)
-	}
-	return node.printTree()
-}
-
-func (node *Node) printsItself() bool { return node.rare != nil && node.rare.print != nil }
-
-// printTree measures first, so a whole tree is one allocation.
-func (node *Node) printTree() string {
-	if node.printsItself() {
-		return node.rare.print()
-	}
-	measure := printer{measuring: true}
-	measure.nodeVisitor(node)
-	var out printer
-	out.text.Grow(measure.length)
-	out.nodeVisitor(node)
-	return out.text.String()
+	text, _ := PrintAs(node, JS)
+	return text
 }
 
 type Mode uint8
 
 const (
-	// Marked is JS with each TS-only text between two marks, the one print a node keeps.
-	Marked Mode = iota
-	JS
+	JS Mode = iota
 	TS
 )
 
-// PrintAs keeps no print, and also gives the type names it wrote: for the tree check and types in module text.
-// Text a family marked itself stays marked.
+// PrintAs prints root anew; a TS print also gives the type names it wrote, each once, in print order.
+// It measures first, so the text is one allocation.
 func PrintAs(root *Node, mode Mode) (string, []TypeName) {
-	var names NameList
-	out := printer{mode: mode, names: &names}
-	if root != nil {
-		out.child(root)
+	if root == nil {
+		return "", nil
 	}
-	return out.text.String(), names.found
+	measure := printer{mode: mode, measuring: true}
+	measure.nodeVisitor(root)
+	out := printer{mode: mode}
+	out.text.Grow(measure.length)
+	out.nodeVisitor(root)
+	return out.text.String(), out.names.found
 }
 
 type printer struct {
 	text   strings.Builder
 	length int
-	// names records each type name written, nil when nobody asks.
-	names     *NameList
+	// names are the type names a TS print wrote.
+	names     NameList
 	mode      Mode
 	measuring bool
 	// hidesNames writes `_` for a type name.
 	hidesNames bool
-	// pieces takes the text before each child, in the child's place; nil in a print.
-	pieces *[]string
+	// cutsAtChildren ends a piece where each child would print, and prints no child.
+	cutsAtChildren bool
+	pieces         []string
 }
 
 func (out *printer) write(text string) {
@@ -316,15 +277,12 @@ func (out *printer) write(text string) {
 }
 
 func (out *printer) child(node *Node) {
-	switch {
-	case out.pieces != nil:
-		*out.pieces = append(*out.pieces, out.text.String())
+	if out.cutsAtChildren {
+		out.pieces = append(out.pieces, out.text.String())
 		out.text.Reset()
-	case node.printsItself() || out.mode == Marked && (node.text != "" || FirstPrintHook != nil):
-		out.write(node.Src())
-	default:
-		out.nodeVisitor(node)
+		return
 	}
+	out.nodeVisitor(node)
 }
 
 func (out *printer) typeName(name TypeName) {
@@ -332,7 +290,7 @@ func (out *printer) typeName(name TypeName) {
 		out.write("_")
 		return
 	}
-	if out.names != nil {
+	if out.mode == TS && !out.measuring {
 		out.names.Add(name)
 	}
 	out.write(name.Module.Prefix())
@@ -348,21 +306,14 @@ func (out *printer) nodeVisitor(node *Node) {
 		out.typeName(node.typeName())
 		return
 	case KindAccessor:
-		if out.mode == Marked {
+		if out.mode == JS {
 			out.write(node.text)
 		} else {
 			out.stepVisitor(node.accessor)
 		}
 		return
 	case KindPath:
-		if out.mode != Marked {
-			out.write(pathText(node.accessor, out.mode))
-			return
-		}
-		if node.text == "" {
-			node.text = pathText(node.accessor, Marked)
-		}
-		out.write(node.text)
+		out.write(node.pathText(out.mode))
 		return
 	case KindAnnotation:
 		out.annotation(node.rare.typed.of, node.rare.typed.optional)
@@ -438,11 +389,6 @@ func (node *Node) Children() []*Node {
 	panic("unreachable")
 }
 
-// Kept is the kept print, "" while unprinted; for the tree check only.
-func (node *Node) Kept() string {
-	return node.text
-}
-
 // OwnText is the text node writes itself, with `_` for each child and each name in a type; for the tree check only.
 func OwnText(node *Node, mode Mode) string {
 	return strings.Join(ownPieces(node, printer{mode: mode, hidesNames: true}), "_")
@@ -458,10 +404,9 @@ func ownPieces(node *Node, out printer) []string {
 	case KindReference, KindAccessor, KindPath, KindTypeName:
 		return nil
 	case KindText, KindGlue, KindDeclaration, KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
-		var pieces []string
-		out.pieces = &pieces
+		out.cutsAtChildren = true
 		out.nodeVisitor(node)
-		return append(pieces, out.text.String())
+		return append(out.pieces, out.text.String())
 	}
 	panic("unreachable")
 }
@@ -474,55 +419,16 @@ func (node *Node) FunctionCode() *FunctionCode {
 	return node.rare.typed.function
 }
 
-// HoldsCast reports a value built from cast, which Children does not list; for the tree check only.
-func (node *Node) HoldsCast(cast *Node) bool {
-	for at := node.Accessor(); at != nil; at = at.base {
-		if at.cast == cast || at.index != nil && at.index.node.HoldsCast(cast) {
-			return true
-		}
-	}
-	return false
-}
-
-// Reprint re-runs node's own print, its children replaying their kept prints as first prints; for the tree check only.
-func Reprint(node *Node) string {
-	switch node.kind {
-	case KindText, KindReference, KindAccessor, KindTypeName:
-		return node.text
-	case KindPath:
-		return pathText(node.accessor, Marked)
-	case KindGlue, KindDeclaration, KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
-	}
-	type savedChild struct {
-		rare *rareFacts
-		text string
-	}
-	saved := map[*Node]savedChild{}
-	for _, child := range node.Children() {
-		if _, seen := saved[child]; seen || child == nil {
-			continue
-		}
-		saved[child] = savedChild{rare: child.rare, text: child.text}
-		text := child.text
-		child.rare, child.text = &rareFacts{print: func() string { return text }}, ""
-	}
-	rerun := node.firstPrint()
-	for child, kept := range saved {
-		child.rare, child.text = kept.rare, kept.text
-	}
-	return rerun
-}
-
 // Builder is spent once Done runs.
 type Builder struct {
 	pending pendingText
 	pieces  []piece
 }
 
-// insert adds parts before a list's closing `)`; a list already printed would keep a print without them.
+// insert adds parts before a list's closing `)`.
 func (node *Node) insert(parts ...any) {
-	if node.kind != KindGlue || node.glue.last != ")" || node.text != "" {
-		panic("codenode: insert takes an unprinted list, closed by its own `)`")
+	if node.kind != KindGlue || node.glue.last != ")" {
+		panic("codenode: insert takes a list closed by its own `)`")
 	}
 	builder := Builder{pieces: node.glue.pieces}
 	builder.Add(parts...)

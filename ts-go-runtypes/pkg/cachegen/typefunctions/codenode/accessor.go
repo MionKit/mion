@@ -15,14 +15,15 @@ type Accessor struct {
 	base *Accessor
 	// index is what StepIndex reads at, or the value StepReplaced put in.
 	index *Accessor
-	// cast is As's cast of the base, kept as a node: it may spell a type name.
+	// cast is StepCast's node, its base inside: its type may spell a type name.
 	cast *Node
 	// name is StepMember's and StepReplaced's property.
-	name string
-	// position is also the length of the text StepView puts before its base.
+	name     string
 	position int32
 	step     Step
 	brackets bool
+	// typed says a cast or a `!` is part of what it spells, so its TS print is not text.
+	typed bool
 }
 
 // Step is how an accessor is made from its base.
@@ -49,8 +50,10 @@ const (
 	StepUnwrap
 	// StepReplaced spells its base, an object whose member the code since set to another value.
 	StepReplaced
-	// StepView is fixed text around its base that reads the same value: a TS-only cast, parentheses.
-	StepView
+	// StepParens is its base in parentheses.
+	StepParens
+	// StepCast is its base and a TS-only cast.
+	StepCast
 	// StepNonNull is its base and a TS-only `!`.
 	StepNonNull
 	stepCount
@@ -60,6 +63,13 @@ func newAccessor(text string, step Step, base *Accessor) *Accessor {
 	accessor := &Accessor{step: step, base: base}
 	accessor.node = Node{kind: KindAccessor, text: text, accessor: accessor, end: endOf(text)}
 	return accessor
+}
+
+// spelledFrom is newAccessor for a step that spells its base.
+func (accessor *Accessor) spelledFrom(text string, step Step) *Accessor {
+	made := newAccessor(text, step, accessor)
+	made.typed = accessor.typed
+	return made
 }
 
 func Argument(name string) *Accessor { return newAccessor(name, StepArgument, nil) }
@@ -86,9 +96,9 @@ func (accessor *Accessor) Bind(to *Accessor) {
 func (accessor *Accessor) Member(name string, safe bool) *Accessor {
 	var member *Accessor
 	if safe && name != "" {
-		member = newAccessor(accessor.node.text+"."+name, StepMember, accessor)
+		member = accessor.spelledFrom(accessor.node.text+"."+name, StepMember)
 	} else {
-		member = newAccessor(accessor.node.text+"["+jsquote.Single(name)+"]", StepMember, accessor)
+		member = accessor.spelledFrom(accessor.node.text+"["+jsquote.Single(name)+"]", StepMember)
 		member.brackets = true
 	}
 	member.name = name
@@ -97,7 +107,7 @@ func (accessor *Accessor) Member(name string, safe bool) *Accessor {
 
 // At is a fixed position.
 func (accessor *Accessor) At(position int) *Accessor {
-	item := newAccessor(accessor.node.text+"["+strconv.Itoa(position)+"]", StepPosition, accessor)
+	item := accessor.spelledFrom(accessor.node.text+"["+strconv.Itoa(position)+"]", StepPosition)
 	item.position = int32(position)
 	item.brackets = true
 	return item
@@ -105,15 +115,16 @@ func (accessor *Accessor) At(position int) *Accessor {
 
 // Index reads at a counter or key, or at a view of one.
 func (accessor *Accessor) Index(index *Accessor) *Accessor {
-	item := newAccessor(accessor.node.text+"["+index.node.text+"]", StepIndex, accessor)
+	item := accessor.spelledFrom(accessor.node.text+"["+index.node.text+"]", StepIndex)
 	item.index = index
+	item.typed = item.typed || index.typed
 	item.brackets = true
 	return item
 }
 
 // FromEnd counts back from the length: 1 is the last item.
 func (accessor *Accessor) FromEnd(back int) *Accessor {
-	item := newAccessor(accessor.node.text+"["+fromEnd(accessor.node.text, back)+"]", StepFromEnd, accessor)
+	item := accessor.spelledFrom(accessor.node.text+"["+fromEnd(accessor.node.text, back)+"]", StepFromEnd)
 	item.position = int32(back)
 	item.brackets = true
 	return item
@@ -125,28 +136,23 @@ func fromEnd(base string, back int) string {
 
 // Unwrapped is the accessor after the code replaced it in place by its item 1.
 func (accessor *Accessor) Unwrapped() *Accessor {
-	unwrapped := newAccessor(accessor.node.text, StepUnwrap, accessor)
+	unwrapped := accessor.spelledFrom(accessor.node.text, StepUnwrap)
 	unwrapped.brackets = accessor.brackets
 	return unwrapped
 }
 
 // Replaced is the object after the code set its member name to value.
 func (accessor *Accessor) Replaced(name string, value *Accessor) *Accessor {
-	replaced := newAccessor(accessor.node.text, StepReplaced, accessor)
+	replaced := accessor.spelledFrom(accessor.node.text, StepReplaced)
 	replaced.name = name
 	replaced.index = value
 	replaced.brackets = accessor.brackets
 	return replaced
 }
 
-// View is the same value inside fixed text; no text is the accessor itself.
-func (accessor *Accessor) View(before, after string) *Accessor {
-	if before == "" && after == "" {
-		return accessor
-	}
-	view := newAccessor(before+accessor.node.text+after, StepView, accessor)
-	view.position = int32(len(before))
-	return view
+// Parens is `(value)`.
+func (accessor *Accessor) Parens() *Accessor {
+	return accessor.spelledFrom("("+accessor.node.text+")", StepParens)
 }
 
 // As is the value cast to a type, TS only.
@@ -154,10 +160,9 @@ func (accessor *Accessor) As(of *TSType, form CastForm) *Accessor {
 	if of == nil {
 		return accessor
 	}
-	cast := Cast(&accessor.node, of, form)
-	view := newAccessor(cast.Src(), StepView, accessor)
-	view.cast = cast
-	return view
+	cast := newAccessor(accessor.node.text, StepCast, accessor)
+	cast.cast, cast.typed, cast.node.end = Cast(&accessor.node, of, form), true, EndOther
+	return cast
 }
 
 // NonNull asserts the value once, TS only.
@@ -165,11 +170,13 @@ func (accessor *Accessor) NonNull(typed bool) *Accessor {
 	if !typed || accessor.printed().step == StepNonNull {
 		return accessor
 	}
-	return newAccessor(accessor.node.text+Mark+"!"+Mark, StepNonNull, accessor)
+	asserted := newAccessor(accessor.node.text, StepNonNull, accessor)
+	asserted.typed, asserted.node.end = true, EndOther
+	return asserted
 }
 
 func (accessor *Accessor) spelled(mode Mode) string {
-	if mode == Marked {
+	if mode == JS || !accessor.typed {
 		return accessor.node.text
 	}
 	out := printer{mode: mode}
@@ -177,8 +184,12 @@ func (accessor *Accessor) spelled(mode Mode) string {
 	return out.text.String()
 }
 
-// stepVisitor goes by the steps: the kept text is the marked one.
+// stepVisitor writes the TS print by the steps: the text is the JS one.
 func (out *printer) stepVisitor(at *Accessor) {
+	if !at.typed {
+		out.write(at.node.text)
+		return
+	}
 	switch at.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		out.write(at.node.text)
@@ -214,14 +225,13 @@ func (out *printer) stepVisitor(at *Accessor) {
 		out.stepVisitor(at.base)
 		out.tsText("!")
 		return
-	case StepView:
-		if at.cast != nil {
-			out.nodeVisitor(at.cast)
-			return
-		}
-		out.write(at.node.text[:at.position])
+	case StepCast:
+		out.nodeVisitor(at.cast)
+		return
+	case StepParens:
+		out.write("(")
 		out.stepVisitor(at.base)
-		out.write(at.node.text[int(at.position)+len(at.base.node.text):])
+		out.write(")")
 		return
 	}
 	panic("unreachable")
@@ -279,7 +289,7 @@ func (accessor *Accessor) isDirectRead(insideBrackets bool) bool {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		return true
-	case StepView, StepNonNull:
+	case StepParens, StepCast, StepNonNull:
 		return false
 	case StepMember:
 		if accessor.brackets && strings.ContainsAny(accessor.name, "[]") {
@@ -302,7 +312,7 @@ func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 		return into
 	case StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
-	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepView, StepNonNull:
+	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepParens, StepCast, StepNonNull:
 		return accessor.base.AppendLocals(into)
 	case StepIndex:
 		return accessor.index.AppendLocals(accessor.base.AppendLocals(into))
@@ -315,7 +325,7 @@ func (accessor *Accessor) spellsLocal(local *Accessor) bool {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		return accessor.node.text == local.node.text
-	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepView, StepNonNull:
+	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepParens, StepCast, StepNonNull:
 		return accessor.base.spellsLocal(local)
 	case StepIndex:
 		return accessor.base.spellsLocal(local) || accessor.index.spellsLocal(local)
@@ -356,16 +366,16 @@ func (accessor *Accessor) same(other *Accessor) bool {
 		switch accessor.step {
 		case StepArgument, StepCounter, StepKey, StepElement:
 			return accessor.node.text == other.node.text
-		case StepView:
-			// The text around the base is kept in the print alone.
-			if accessor.node.text != other.node.text {
+		case StepCast:
+			// The cast's own child is the base, compared by this loop.
+			if one, two := accessor.cast.rare.typed, other.cast.rare.typed; one.form != two.form || !sameType(one.of, two.of) {
 				return false
 			}
 		case StepIndex, StepReplaced:
 			if !accessor.index.same(other.index) {
 				return false
 			}
-		case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepNonNull:
+		case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepParens, StepNonNull:
 		}
 		accessor, other = accessor.base, other.base
 	}

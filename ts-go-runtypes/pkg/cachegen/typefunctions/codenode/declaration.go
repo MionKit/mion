@@ -42,7 +42,7 @@ func (declaration *Declaration) Typed(of *TSType) *Declaration {
 	return declaration
 }
 
-// MayGrow hands over the one call of a hoisted function, before either is printed.
+// MayGrow hands over the one call of a hoisted function.
 func (declaration *Declaration) MayGrow(call *Node) {
 	declaration.call = call
 }

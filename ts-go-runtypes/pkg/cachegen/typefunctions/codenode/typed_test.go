@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// typeRows: a new type kind fails the test until the printer, the names walk and this table know it.
+// typeRows: a new type kind fails the test until the printer and this table know it.
 var typeRows = map[TSKind]struct {
 	build func(a, b *TSType) *TSType
 	text  string
@@ -63,11 +63,11 @@ func TestTypeWalks_KnowEveryKind(t *testing.T) {
 		}
 		node := Annotation(of, false)
 		got, printed := PrintAs(node, TS)
-		if got != ": "+row.text || node.Src() != Mark+": "+row.text+Mark {
+		if got != ": "+row.text || node.Src() != "" {
 			t.Errorf("type kind %d prints %q, want %q", kind, got, row.text)
 		}
-		if walked := TypeNames(node); !slices.Equal(walked, row.names) || !slices.Equal(printed, row.names) {
-			t.Errorf("type kind %d names %v and prints %v, want %v", kind, walked, printed, row.names)
+		if !slices.Equal(printed, row.names) {
+			t.Errorf("type kind %d names %v, want %v", kind, printed, row.names)
 		}
 		if again := row.build(names()); !sameType(of, again) {
 			t.Errorf("type kind %d built twice differs", kind)
@@ -102,7 +102,7 @@ func TestSameType_ReadsEveryField(t *testing.T) {
 		{Annotation(a, true), Annotation(a, false)}, {NonNull(child), NonNull(Text("y"))},
 	} {
 		if SameBuild(pair[0], pair[1]) {
-			t.Errorf("%q and %q compare as one build", pair[0].Src(), pair[1].Src())
+			t.Errorf("%q and %q compare as one build", printTS(pair[0]), printTS(pair[1]))
 		}
 	}
 }
@@ -140,13 +140,30 @@ func TestCast_WritesItsForm(t *testing.T) {
 	}
 }
 
-// The path to a value cast in the middle of it has no cast in untyped code.
+// A path that spells a cast differs by mode, so it keeps no text; any other is written once.
 func TestPrintAs_WritesAPathInItsMode(t *testing.T) {
 	local := Element("el0", Argument("v").Index(Counter("i0", 0)))
-	path := Path(local.As(WordType("any"), InParens).FromEnd(1))
-	for mode, want := range map[Mode]string{JS: "'$['+i0+']['+(el0.length - 1)+']'", TS: "'$['+i0+']['+((el0 as any).length - 1)+']'"} {
-		if got, _ := PrintAs(path, mode); got != want {
-			t.Errorf("mode %d prints %q, want %q", mode, got, want)
+	cast := local.As(WordType("any"), InParens)
+	for _, row := range []struct {
+		at     *Accessor
+		js, ts string
+		isKept bool
+	}{
+		{cast.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+((el0 as any).length - 1)+']'", false},
+		{cast.Member("a", true), "'$['+i0+'].a'", "'$['+i0+'].a'", true},
+		{local.FromEnd(1), "'$['+i0+']['+(el0.length - 1)+']'", "'$['+i0+']['+(el0.length - 1)+']'", true},
+	} {
+		// Both orders: the first print must not decide the second.
+		for _, modes := range [][]Mode{{JS, TS}, {TS, JS}} {
+			path := Path(row.at)
+			for _, mode := range modes {
+				if got, _ := PrintAs(path, mode); got != []string{row.js, row.ts}[mode] {
+					t.Errorf("mode %d prints %q, want %q and %q", mode, got, row.js, row.ts)
+				}
+			}
+			if isKept := path.text != ""; isKept != row.isKept {
+				t.Errorf("%s: the path's text is kept = %v, want %v", row.ts, isKept, row.isKept)
+			}
 		}
 	}
 }
@@ -179,22 +196,18 @@ func TestMarkUnread_AsksWhatTheBodyReads(t *testing.T) {
 		if got, _ := PrintAs(function, TS); got != row.want {
 			t.Errorf("%s: printed %q, want %q", row.name, got, row.want)
 		}
-		function.Src()
-		expectPanic(t, "unprinted function", func() { function.MarkUnread() })
 	}
-	expectPanic(t, "unprinted function", func() { Text("function(){}").MarkUnread() })
+	expectPanic(t, "takes a function", func() { Text("function(){}").MarkUnread() })
 }
 
-func TestAddParam_TakesAnUnprintedFunction(t *testing.T) {
+func TestAddParam_TakesAFunction(t *testing.T) {
 	function := Function(FunctionCode{Body: Text("a;")})
 	function.addParam(Param{Local: Argument("v"), Optional: true, Type: WordType("any")})
-	if got := function.Src(); got != "function(v"+Mark+"?: any"+Mark+"){a;}" {
+	if got := printTS(function); got != "function(v?: any){a;}" {
 		t.Errorf("printed %q", got)
 	}
 	if function.End() != EndBrace {
 		t.Error("a function does not end in a brace")
 	}
-	for _, refused := range []*Node{function, Text("function(){}")} {
-		expectPanic(t, "unprinted function", func() { refused.addParam(Param{Local: Argument("w")}) })
-	}
+	expectPanic(t, "takes a function", func() { Text("function(){}").addParam(Param{Local: Argument("w")}) })
 }

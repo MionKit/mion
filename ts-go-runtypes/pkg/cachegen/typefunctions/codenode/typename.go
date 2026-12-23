@@ -88,16 +88,7 @@ func (node *Node) typeName() TypeName {
 	return TypeName{Module: node.module, ID: node.text[len(node.module.Prefix()):]}
 }
 
-// TypeNames lists each type name root's code spells, once, in print order.
-func TypeNames(root *Node) []TypeName {
-	var names NameList
-	if root != nil {
-		names.nodeVisitor(root)
-	}
-	return names.found
-}
-
-// NameList is TypeNames for text built without a tree: each name once, in the order first added.
+// NameList is the type names some text spells: each name once, in the order first added.
 type NameList struct {
 	found []TypeName
 }
@@ -117,68 +108,4 @@ func (names *NameList) Spell(name TypeName) string {
 
 func (names *NameList) All() []TypeName {
 	return names.found
-}
-
-func (names *NameList) nodeVisitor(node *Node) {
-	switch node.kind {
-	case KindText, KindReference, KindPath:
-		return
-	case KindTypeName:
-		names.Add(node.typeName())
-		return
-	case KindAccessor:
-		names.stepVisitor(node.accessor)
-		return
-	case KindGlue:
-		for _, piece := range node.glue.pieces {
-			names.nodeVisitor(piece.child)
-		}
-		return
-	case KindDeclaration:
-		names.typeVisitor(node.rare.declaration.of)
-		names.nodeVisitor(node.rare.declaration.value[0])
-		return
-	case KindAnnotation, KindTypeArguments:
-		names.typeVisitor(node.rare.typed.of)
-		return
-	case KindCast, KindNonNull, KindUnread:
-		names.nodeVisitor(node.rare.typed.child)
-		names.typeVisitor(node.rare.typed.of)
-		return
-	case KindFunction:
-		function := node.rare.typed.function
-		for _, param := range function.Params {
-			names.nodeVisitor(&param.Local.node)
-			names.typeVisitor(param.Type)
-		}
-		names.typeVisitor(function.Result)
-		if function.Body != nil {
-			names.nodeVisitor(function.Body)
-		}
-		return
-	}
-	panic("unreachable")
-}
-
-// stepVisitor stops at a local: it spells its name alone, never what it was taken from.
-func (names *NameList) stepVisitor(accessor *Accessor) {
-	switch accessor.step {
-	case StepArgument, StepCounter, StepKey, StepElement:
-		return
-	case StepMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepNonNull:
-		names.stepVisitor(accessor.base)
-		return
-	case StepView:
-		if accessor.cast != nil {
-			names.nodeVisitor(accessor.cast)
-		} else {
-			names.stepVisitor(accessor.base)
-		}
-		return
-	case StepIndex:
-		names.stepVisitor(accessor.base)
-		names.stepVisitor(accessor.index)
-		return
-	}
-	panic("unreachable")
 }

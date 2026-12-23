@@ -3,7 +3,6 @@ package typefunctions
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"slices"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -13,61 +12,8 @@ import (
 // typedOutput: the static signature tables read typed-scope workarounds, the same in every typed build.
 var typedOutput = target.TypedOutput()
 
-// tsMark brackets a TS-only fragment in emitted text: JsText drops the whole span, TsText keeps its content.
-// jsquote escapes every C0 control, so a quoted user literal never carries the raw byte.
-const tsMark = codenode.Mark
-
-// tsAnn marks text as TS-only; empty unless the walker renders typed output, so untyped output never holds a mark.
-func (w *Walker) tsAnn(text string) string {
-	return tsAnnIf(w != nil && w.Typed, text)
-}
-
-// tsAnnIf marks text when typed, for renderers with no walker.
-func tsAnnIf(typed bool, text string) string {
-	if !typed || text == "" {
-		return ""
-	}
-	return tsMark + text + tsMark
-}
-
-// tsSpan is tsAnn for a span that spells a type name; parts are codenode.Code's.
-func (w *Walker) tsSpan(parts ...any) *codenode.Node {
-	return tsSpanIf(w != nil && w.Typed, parts...)
-}
-
-func tsSpanIf(typed bool, parts ...any) *codenode.Node {
-	if !typed {
-		return nil
-	}
-	var span codenode.Builder
-	span.Text(tsMark)
-	span.Add(parts...)
-	span.Text(tsMark)
-	return span.Done()
-}
-
 func valueName(typeID string) codenode.TypeName {
 	return codenode.TypeName{Module: codenode.ValueType, ID: typeID}
-}
-
-// JsText drops every marked span, giving back the plain JS the code slot ships.
-func JsText(text string) string {
-	if !strings.Contains(text, tsMark) {
-		return text
-	}
-	var out strings.Builder
-	parts := strings.Split(text, tsMark)
-	for i, part := range parts {
-		if i%2 == 0 {
-			out.WriteString(part)
-		}
-	}
-	return out.String()
-}
-
-// TsText keeps the marked spans' content, giving the typed factory text.
-func TsText(text string) string {
-	return strings.ReplaceAll(text, tsMark, "")
 }
 
 // TypeRef is the name a typed module gives the printed type of runtype id.

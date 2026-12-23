@@ -13,7 +13,7 @@ func TestNamed_PrintsItsModulesPrefix(t *testing.T) {
 		if got := node.Src(); got != prints[module] {
 			t.Errorf("module %d prints %q, want %q", module, got, prints[module])
 		}
-		if got := TypeNames(node); !slices.Equal(got, []TypeName{name}) {
+		if _, got := PrintAs(node, TS); !slices.Equal(got, []TypeName{name}) {
 			t.Errorf("module %d is read back as %v", module, got)
 		}
 		if other := Named(TypeName{Module: module, ID: "ac"}); !SameBuild(node, Named(name)) || SameBuild(node, other) {
@@ -25,7 +25,8 @@ func TestNamed_PrintsItsModulesPrefix(t *testing.T) {
 	}
 }
 
-func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
+// The names a TypeScript print gives, one row per place a tree holds one.
+func TestPrintAs_GivesTheTypeNamesItWrote(t *testing.T) {
 	v := Argument("v")
 	cast := v.As(NameType(TypeName{ValueType, "a"}), InParens)
 	element := Element("el0", cast.Member("x", true))
@@ -54,12 +55,16 @@ func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 		{"a cast object at a cast index", cast.Index(Key("k0", v).As(NameType(TypeName{ValueType, "k"}), InParens)).Node(), []TypeName{{ValueType, "a"}, {ValueType, "k"}}},
 		{"at a counter", cast.Index(Counter("i0", 0)).Node(), []TypeName{{ValueType, "a"}}},
 		{"at a key", cast.Index(Key("k0", v)).Node(), []TypeName{{ValueType, "a"}}},
-		{"plain text around a value", v.View("(", " as any)").Node(), nil},
+		{"in parentheses", cast.Parens().Node(), []TypeName{{ValueType, "a"}}},
+		{"a cast to a plain word", v.As(WordType("any"), InParens).Node(), nil},
 		{"a local taken from a cast value", element.Node(), nil},
 		{"the path of a cast value", Path(cast.Member("x", true)), nil},
 	} {
-		if got := TypeNames(row.root); !slices.Equal(got, row.want) {
+		if _, got := PrintAs(row.root, TS); !slices.Equal(got, row.want) {
 			t.Errorf("%s: names %v, want %v", row.name, got, row.want)
+		}
+		if _, got := PrintAs(row.root, JS); got != nil {
+			t.Errorf("%s: the JS print names %v", row.name, got)
 		}
 		for step := row.root.Accessor(); step != nil; step = step.base {
 			seen[step.step] = true
@@ -76,12 +81,9 @@ func TestTypeNames_WalksWhatTheCodeSpells(t *testing.T) {
 	if v.As(nil, InParens) != v {
 		t.Error("no cast built a new value")
 	}
-	if got := cast.Text(); got != Mark+"("+Mark+"v"+Mark+" as T_a)"+Mark {
-		t.Errorf("a cast prints %q", got)
-	}
 }
 
-// A text built with no tree records its names as the walk does.
+// A text built with no tree lists its names as a print does.
 func TestNameList_RecordsWhatItSpells(t *testing.T) {
 	var names NameList
 	if text := names.Spell(RTUtils) + names.Spell(TypeName{WireType, "a"}) + names.Spell(RTUtils); text != "RTUtilsW_aRTUtils" {
