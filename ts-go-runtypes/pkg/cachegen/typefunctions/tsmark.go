@@ -46,19 +46,6 @@ func tsSpanIf(typed bool, parts ...any) *codenode.Node {
 	return span.Done()
 }
 
-// named is name's leaf for a tsSpan, nil in untyped output.
-func (w *Walker) named(name codenode.TypeName) *codenode.Node {
-	if w == nil || !w.Typed {
-		return nil
-	}
-	return codenode.Named(name)
-}
-
-// valueRef is typeID's T_<id> leaf.
-func (w *Walker) valueRef(typeID string) *codenode.Node {
-	return w.named(valueName(typeID))
-}
-
 func valueName(typeID string) codenode.TypeName {
 	return codenode.TypeName{Module: codenode.ValueType, ID: typeID}
 }

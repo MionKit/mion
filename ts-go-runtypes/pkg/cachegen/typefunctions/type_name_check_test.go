@@ -40,7 +40,7 @@ func typeNameOf(name string) (codenode.TypeName, bool) {
 
 func TestTreeCheck_FailsOnATypeNameSpelledAsText(t *testing.T) {
 	v, walker := codenode.Argument("v"), &Walker{Typed: true}
-	name := walker.valueRef("ab")
+	name := codenode.Named(valueName("ab"))
 	leaf := codenode.Code("let x", walker.tsSpan(": ", name), " = ", v.As(codenode.NameType(valueName("ab")), codenode.InParens), " + 'T_cd'")
 	leaf.Src()
 	checkFactoryTree("broken", leaf)
