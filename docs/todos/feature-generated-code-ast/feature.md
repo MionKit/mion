@@ -578,6 +578,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 7h: the `h/` module reads `handler?.deserialize` when `handler` is required; why: drop the `?` there.
 - 7h: the `h/` module is a text template that prints its types one by one, with a name list filled beside it
   (`ClassHandlerModuleBody`); why: a node tree gives its text and its names in one print.
+- 7h: the `h/` module builds its types again for each registered class, 81 allocations where joined strings took 18; why:
+  build them once per handler shape, or share them, and the cost per class goes back down.
 
 ## Parts
 
