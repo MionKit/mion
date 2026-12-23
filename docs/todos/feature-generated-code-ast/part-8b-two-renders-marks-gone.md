@@ -21,13 +21,12 @@ is the switch and the deletions.
 
 Part 8b of the `feature-generated-code-ast` umbrella, phase C, its last part.
 
-- Waits for part 8a.
+- Next to build: part 8a is done.
 - Last part of the umbrella: the umbrella moves to `docs/done/` with it.
-- Must not run beside 8a. Independent of part 10 (if part 10 is still open, no shared file).
 
 ## Problem
 
-After 8a every type is a node field and no parser patches the output, but production still renders the tree once in the
+Every type is a node field and no parser patches the output, but production still renders the tree once in the
 marked mode (TypeScript-only text inside the `\x02` mark byte) and splits that string in `factory.slots`: `JsText` for
 the `code` slot (and the factory in emitMode `functions` / `both`), `TsText` for `createRTFn` in emitMode `ts`. The mark
 byte, `tsAnn` / `tsAnnIf`, `tsSpan` / `tsSpanIf`, `JsText` / `TsText`, the marked mode and any string wrapper left exist
@@ -42,14 +41,29 @@ text.
   equivalence (`JsText(marked) == js`, `TsText(marked) == ts`) on every compiled tree.
 - 5c1: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
   `factory.slots` takes the printed body and declaration.
-- 8a: no parser in `factory.slots`; every typed header explicit.
+- 8a: no parser in `factory.slots`; every typed header and hoisted line writes its own type; no production code writes
+  marked text through a string. The tree check holds every function of a typed factory to: each parameter has a type,
+  and a `_` exactly when nothing reads it (`checkParameters`; it finds a typed factory by its mark, so it needs another
+  sign once the marks go).
 - Parts 7a to 7f: every walker and composite tree free of marked text, checked for every family. A type of
   the model holds types and names only, never code.
-- **What this part deletes** (gopls references, after 7f; 8a removes the calls in `override.go` and `typed_delegate.go`):
-  - the writers `tsAnn`, `tsAnnIf`, `tsSpan`, `tsSpanIf` (`tsmark.go`), `named` and `valueRef` (only the delegate
-    calls them, so 8a may already have removed them), `tsMark`, `codenode.Mark`;
-  - the marked mode, `JsText`, `TsText`, and their one production reader, `factory.slots`;
-  - the tests that read or plant marked text.
+- **What this part deletes** (gopls references, taken after 8a's last code commit; production / tests):
+
+  | Symbol | Production | Tests |
+  |---|---|---|
+  | `Walker.tsAnn` | 0 | 10 |
+  | `tsAnnIf` | 1, in `tsAnn` | 2 |
+  | `Walker.tsSpan` | 0 | 2 |
+  | `tsSpanIf` | 1, in `tsSpan` | 0 |
+  | `JsText` | 2, `factory.slots` | 46 |
+  | `TsText` | 1, `factory.slots` | 75 |
+  | `tsMark` | 7, all in `tsmark.go` | 8 |
+  | `codenode.Mark` | 4: `accessor.go` 2, `typed.go` 1, `tsMark` | 35 |
+  | `codenode.Marked` | 7: `codenode.go` 5, `accessor.go` 1, `typed.go` 1 | 0 |
+
+  So the four writers are left for the tests alone. The marked mode is also what `Node.Src()` prints and `Node.Kept()`
+  returns: `Src` has 6 production reads (`factory.slots` 3, `Accessor.As` 1, `codenode.go` 1, `remove_unknown_keys.go`
+  1). `PrintAs`, the js and ts print, has 1 (`class_handler.go`) and 20 in tests.
 - `Accessor.View` takes any text around a value, but production only asks for real parentheses, `View("(", ")")`, in two
   places (`validate.go`, `formatValExpr` in `emitter.go`). Once no test plants a mark through it, it can shrink to that.
 - Readers of marked text after 5a2 (non-test): `factory.slots` (three). Stage 1 confirms only `factory.slots` is left.
