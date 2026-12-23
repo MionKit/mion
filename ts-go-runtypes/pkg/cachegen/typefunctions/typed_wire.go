@@ -1062,7 +1062,6 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	entry := ctx.element("me", v.Index(index))
 	keyLocal, valueLocal := ctx.element("mk", entry.At(0)), ctx.element("mv", entry.At(1))
 	entryType := wireTypeOf(rt, ctx).Items()
-	ctx.walker.setLocalType(entry.Text(), entryType)
 	ctx.walker.setLocalType(keyLocal.Text(), entryType.At(0))
 	ctx.walker.setLocalType(valueLocal.Text(), entryType.At(1))
 	key := identityRead(keyLocal)
