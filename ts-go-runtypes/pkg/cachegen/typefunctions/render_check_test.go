@@ -73,7 +73,7 @@ func checkBindings(root *codenode.Node, fail func(*codenode.Node, string)) {
 			fail(root, "the variable "+node.Name().Text()+" has no type")
 		}
 		if node.Body() != nil {
-			read := namesSpelledIn(printed[node.Body().Pos():node.Body().End()])
+			read := namesReadIn(node.Body())
 			for _, param := range node.Parameters() {
 				if ast.IsBindingPattern(param.Name()) {
 					continue
@@ -82,8 +82,7 @@ func checkBindings(root *codenode.Node, fail func(*codenode.Node, string)) {
 				if param.Type() == nil {
 					fail(root, "the parameter "+name+" has no type")
 				}
-				// An inner function's own unread parameter of the same name counts as a read.
-				if isRead := slices.Contains(read, name) || slices.Contains(read, "_"+name); isRead == isUnread {
+				if isRead := read[name] || read["_"+name]; isRead == isUnread {
 					fail(root, fmt.Sprintf("the parameter %s is read = %v, but its `_` says %v", name, isRead, !isUnread))
 				}
 			}
@@ -91,6 +90,23 @@ func checkBindings(root *codenode.Node, fail func(*codenode.Node, string)) {
 		return node.ForEachChild(visit)
 	}
 	sourceFile.AsNode().ForEachChild(visit)
+}
+
+// namesReadIn skips what only looks like a read: `a.x`, `{x: 1}`, a declared name, a type.
+func namesReadIn(body *ast.Node) map[string]bool {
+	read := map[string]bool{}
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if ast.IsTypeNode(node) {
+			return false
+		}
+		if node.Kind == ast.KindIdentifier && (node.Parent.Name() != node || node.Parent.Kind == ast.KindShorthandPropertyAssignment) {
+			read[node.Text()] = true
+		}
+		return node.ForEachChild(visit)
+	}
+	visit(body)
+	return read
 }
 
 // needsType: a catch binding stays `unknown`, and a for-in or for-of head takes no type.
@@ -115,6 +131,7 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 		{codenode.Param{Local: v}, codenode.Code("return [", v, "]"), "the parameter v has no type"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Text("return 1"), "the parameter v is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [", v, "]"), "the parameter v is read = true, but its `_` says false"},
+		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [`a${1}`,", v, "]"), "the parameter v is read = true, but its `_` says false"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map((e: any) => 1)"), "the parameter e is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map(e => e)"), "the parameter e has no type"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0 = {a:", v, "};return r0"), "the variable r0 has no type"},

@@ -146,10 +146,29 @@ func namesSpelledIn(text string) []string {
 	var names []string
 	tokens := scanner.NewScanner()
 	tokens.SetText(text)
-	previous, token := ast.KindUnknown, tokens.Scan()
+	// After a template's `${x`, the `}` must be read again or the rest of the text is taken for a string.
+	var openBraces []ast.Kind
+	scan := func() ast.Kind {
+		token := tokens.Scan()
+		switch token {
+		case ast.KindOpenBraceToken, ast.KindTemplateHead:
+			openBraces = append(openBraces, token)
+		case ast.KindCloseBraceToken:
+			if last := len(openBraces) - 1; last >= 0 {
+				if openBraces[last] == ast.KindTemplateHead {
+					token = tokens.ReScanTemplateToken(false)
+				}
+				if token != ast.KindTemplateMiddle {
+					openBraces = openBraces[:last]
+				}
+			}
+		}
+		return token
+	}
+	previous, token := ast.KindUnknown, scan()
 	for token != ast.KindEndOfFile {
 		name := tokens.TokenValue()
-		next := tokens.Scan()
+		next := scan()
 		isKey := next == ast.KindColonToken && (previous == ast.KindUnknown || previous == ast.KindOpenBraceToken || previous == ast.KindCommaToken)
 		if token == ast.KindIdentifier && !isKey && previous != ast.KindDotToken && previous != ast.KindQuestionDotToken {
 			names = append(names, name)
@@ -167,6 +186,7 @@ func TestNamesSpelledIn_SkipsObjectKeysAndMembers(t *testing.T) {
 		"f(p1, 'p2')":       "f p1",
 		"_ ? p1 : p2":       "_ p1 p2",
 		"const p1: any = _": "p1 _",
+		"_[p1 as `a${p2}b${p3}`] + {p1: `${p4}`}.p2 + p5": "_ p1 p2 p3 p4 p5",
 	} {
 		if got := strings.Join(namesSpelledIn(text), " "); got != want {
 			t.Errorf("%s: spells %q, want %q", text, got, want)

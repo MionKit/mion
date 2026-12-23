@@ -127,7 +127,9 @@ Only insertions, only where nothing is written: so writing the same text from th
   `codenode.Declared`.
 - **A read inside an error path.** A path can read a parameter nothing else reads: `'$['+(v.length - 1)+']'` for the
   item after a rest. Solution: the walk that decides `_` sees arguments in paths too. The parser proof below cannot
-  show this one, since the parser skips a name that already has its `_`; the tree check does.
+  show this one, since the parser skips a name that already has its `_`; the tree check does. Nor can the comparison tool: only a
+  `typedInput` restore writes such a path, and no decoder calls it for a tuple with a rest (`typedDelegateOptions`), so it
+  is built and then dropped (`pruneUnreachableTypeFnEntries`).
 - **Predicate rename.** An inner function whose result is `v is T_x` and which never reads `v` prints `_v is T_x`. The
   predicate type holds the name as text, so the pass that marks the parameter unread rewrites the result with it.
 - **Proof that the parser changes nothing.** Solution: before deleting it, the tree check runs
@@ -176,7 +178,10 @@ always-throw entry has no factory types.
 - The parser over every typed factory changed nothing, before it was deleted: 0 of 3,304 in the Go suite, 0 of 41,655
   in the comparison input (seen failing once with one `_` dropped).
 - After the parser, the tree check holds every typed print to: each parameter, arrows included, has a type and starts
-  with `_` exactly when nothing reads it, and no variable is left untyped (`checkBindings`); no text spells `utl` or a parameter (the error arguments aside).
+  with `_` exactly when nothing reads it, and no variable is left untyped (`checkBindings`); no text spells `utl` or a
+  parameter (the error arguments aside).
+- `output-compare` asks the same `_` question of every generated `.ts` file, in every run, also when the bytes are the
+  same (`wrongUnderscores`).
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
 - The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
 - The scriptc suites (full run and `--fixed-tuples`) pass with no skip count or pin raised.
