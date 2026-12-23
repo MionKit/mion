@@ -288,8 +288,9 @@ Entry format: `- <label>: <output line or code site>; why: <what to change and w
 - 8a: a second pass over the built functions sets each `_` (`MarkUnread`); why: decide it when the function is built, once
   the loop positions an error path reads are known by then.
 - 8b: emitMode `both` prints a function's body twice, once for the `code` string and once inside its factory
-  (`factory.slots`); why: both hold the same JS, so one walk could serve the two. The second walk allocates nothing more
-  and its time is lost in the noise of the render benchmark (10 rounds).
+  (`factory.slots`); why: both hold the same JS, so one walk could serve the two. The second walk allocates nothing
+  more and costs about 3% of the render time in that mode (share of the print step in a profile: 10.8% before, 13.4%
+  with the second walk).
 - 8b: a path leaf keeps the text of its first print, the one print a node keeps (`Node.pathText`); why: a path written
   when its throw is built is plain text, which needs the counters named first (5b2's entry).
 

@@ -48,7 +48,7 @@ The sections below are the plan as first written; this one says what shipped.
   never written (5b1b) already have their own open spec.
 - The test that a quoted user string never holds a mark went with the marks: no byte is special in a print any more.
 
-Measured against main, 10 interleaved rounds, one machine; no time change is significant (p > 0.05):
+Memory against main, 10 interleaved rounds:
 
 | Benchmark | Bytes | Allocations |
 |---|---|---|
@@ -57,7 +57,18 @@ Measured against main, 10 interleaved rounds, one machine; no time change is sig
 | scan and render, untyped, three files | same | same |
 | scan and render, `ts`, three files | -0.98% to -2.40% | -0.43% to -0.63% |
 
-`both` prints a body twice at no extra memory: each text was built once before too, and only the walk is repeated.
+Time: the test machine is shared and its samples swing 8 to 17%, so wall time could not settle 1%. The share of a render
+spent printing, splitting and quoting (`factory.slots`, from profiles of 12,000 to 24,000 renders per side) could:
+
+| Emit mode | Before | After |
+|---|---|---|
+| `code` | 10.55% | 10.18% |
+| `functions` | 4.65% | 4.85% |
+| `ts` | 8.56% | 8.01% |
+| `both` | 10.82% | 13.39% |
+
+Only `both` changed by more than the sampling error: about 3% slower to render, as its body is walked twice. It allocates
+nothing more, since each text was built once before too.
 
 ## Problem
 
