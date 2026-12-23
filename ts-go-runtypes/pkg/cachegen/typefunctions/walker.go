@@ -311,11 +311,6 @@ func (w *Walker) built(local *codenode.Accessor) *codenode.Accessor {
 	return local
 }
 
-// setLocalVarType is setLocalType for a family that still writes the type as code.
-func (w *Walker) setLocalVarType(name string, tsType *codenode.Node) {
-	w.setLocalType(name, codenode.CodeType(tsType))
-}
-
 func (w *Walker) setLocalType(name string, tsType *codenode.TSType) {
 	if w == nil || name == "" || tsType == nil {
 		return

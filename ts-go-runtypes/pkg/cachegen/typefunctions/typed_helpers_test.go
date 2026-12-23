@@ -19,6 +19,10 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		{Kind: reflection.KindPropertySignature, Name: "toString", Optional: true, Child: str},
 	}}
 	numberKeyed := &reflection.RunType{Kind: reflection.KindIndexSignature, Index: &reflection.RunType{Kind: reflection.KindNumber}, Child: str}
+	branded := &reflection.RunType{ID: "b1", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{named}}
+	readonlyList := &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Readonly: true, Child: str}
+	null := &reflection.RunType{ID: "n1", Kind: reflection.KindNull}
+	nullValued := &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: null}
 	key := codenode.Key("k0", nil)
 	typedInput := []string{constants.TypedInputOption}
 	rows := []struct {
@@ -60,6 +64,42 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 		{"asWireCode", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return asWireCode(named, expr(v, ".x"), ctx).Node
 		}, "v.x", "v.x as W_o1"},
+		{"typedArrayTargetAnn, readonly", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
+			return codenode.Code("x", typedArrayTargetAnn(readonlyList, ctx))
+		}, "x", "x: T_a1[number][]"},
+		{"bindWireLocal", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return v.Index(key).As(bindWireLocal(str, codenode.Element("el0", nil), ctx), 0).Node()
+		}, "v[k0]", "v[k0] as W_s1"},
+		{"bindWireLocal, branded", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return v.Index(key).As(bindWireLocal(branded, codenode.Element("el0", nil), ctx), 0).Node()
+		}, "v[k0]", "v[k0] as T_b1"},
+		{"wireIndexRead, may be null", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return wireIndexRead(v, nullValued, ctx, key).Node()
+		}, "v[k0]", "v[k0] as W_n1"},
+		{"requiredReadAccessor, may be null", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			ctx.walker.mergedViews = map[*codenode.Accessor]bool{v: true}
+			return requiredReadAccessor(v, v.Member("a", true), null, ctx).Node()
+		}, "v.a", "v.a as W_n1"},
+		{"brandValue, direct read", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return brandValue(branded, expr(v.Member("a", true)), ctx).Node
+		}, "v.a", "v.a as T_b1"},
+		{"brandValue, expression", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			return brandValue(branded, expr("f(", v, ")"), ctx).Node
+		}, "f(v)", "(f(v) as T_b1)"},
+		{"emitTypedWireLooseFallbackCode", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			read, _ := emitTypedWireLooseFallbackCode(v, ctx, func(tmp *codenode.Accessor) RTCode {
+				return RTCode{Node: codenode.Code(tmp, " = 1"), Type: CodeS}
+			})
+			return read.prologue
+		}, "let u0 = v;u0 = 1;", "let u0: any = v;u0 = 1;"},
+		{"bindBareObjectWire", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			_, prologue := bindBareObjectWire(named, v, FlatLayout{AtomicMembers: make([]FlatAtomic, 1)}, ctx)
+			return prologue
+		}, "const obj0 = v;", "const obj0: Exclude<W_o1, string | number | boolean | null> = v;"},
+		{"narrowObjectMember", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+			_, prologue := narrowObjectMember(ctx, v, FlatObject{Resolved: named}, FlatLayout{HasDiscriminant: true, ObjectMembers: make([]FlatObject, 2)})
+			return prologue
+		}, "const om0 = v;", "const om0: W_o1 = v;"},
 		{"nullOrWire", nil, func(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 			return codenode.Cast(v.Node(), nullOrWire(named, ctx), 0)
 		}, "v", "v as null | W_o1"},
@@ -148,7 +188,11 @@ func TestLocalTypeSetters_KeepATypeNotCode(t *testing.T) {
 		setIterableItemType(true, iterableTypeArgs([]*reflection.RunType{str, num}, ctx), codenode.Element("ci0", nil), ctx)
 		setIterableItemType(false, iterableTypeArgs([]*reflection.RunType{str}, ctx), codenode.Element("ci1", nil), ctx)
 		setIterableItemType(true, iterableTypeArgs([]*reflection.RunType{nil, num}, ctx), codenode.Element("ci2", nil), ctx)
-		for name, want := range map[string]string{"k0": ": T_s1", "ci0": ": [T_s1, T_n1]", "ci1": ": T_s1", "ci2": ""} {
+		bindWireLocal(num, codenode.Element("el0", nil), ctx)
+		wire, _ := bindBareObjectWire(str, ctx.accessor, FlatLayout{AtomicMembers: make([]FlatAtomic, 1)}, ctx)
+		member, _ := narrowObjectMember(ctx, wire, FlatObject{Resolved: num}, FlatLayout{HasDiscriminant: true, ObjectMembers: make([]FlatObject, 2)})
+		for name, want := range map[string]string{"k0": ": T_s1", "ci0": ": [T_s1, T_n1]", "ci1": ": T_s1", "ci2": "",
+			"el0": ": W_n1", wire.Text(): ": Exclude<W_s1, string | number | boolean | null>", member.Text(): ": W_n1"} {
 			if !typed {
 				want = ""
 			}

@@ -74,13 +74,9 @@ func bindBareObjectWire(rt *reflection.RunType, wire *codenode.Accessor, layout 
 		return wire, nil
 	}
 	obj := ctx.element("obj", wire)
-	const before, after = "Exclude<", ", string | number | boolean | null>"
-	setWireLocalType(rt, obj, before, after, ctx)
-	var ann *codenode.Node
-	if name := ctx.walker.named(wireNameOf(rt, ctx)); name != nil {
-		ann = ctx.walker.tsSpan(": "+before, name, after)
-	}
-	return obj, codenode.Code("const ", obj, ann, " = ", wire, ";")
+	objType := codenode.GenericType("Exclude", wireTypeOf(rt, ctx), typeScalar)
+	ctx.walker.setLocalType(obj.Text(), objType)
+	return obj, codenode.Code("const ", obj, codenode.Annotation(objType, false), " = ", wire, ";")
 }
 
 // withMergedView marks view as a merged wire record while emit runs.
@@ -101,7 +97,7 @@ func requiredReadAccessor(v, accessor *codenode.Accessor, prop *reflection.RunTy
 	}
 	if jsonKindsVisitor(prop, ctx, ctx.wireForm())&jsonNull != 0 {
 		if wire := wireNameOf(prop, ctx); wire.ID != "" {
-			return accessor.Cast("", ctx.walker.tsSpan(" as ", ctx.walker.named(wire)))
+			return accessor.As(ctx.walker.ts().name(wire), 0)
 		}
 	}
 	return ctx.nonNull(accessor)
@@ -166,7 +162,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 		}
 		if len(layout.ObjectMembers) > 0 {
 			obj := ctx.element("obj", wire.At(1))
-			setWireLocalType(rt, obj, "Extract<", ", [-1, object]>[1]", ctx)
+			ctx.walker.setLocalType(obj.Text(), codenode.GenericType("Extract", wireTypeOf(rt, ctx), typeObjectWirePair).At(1))
 			arms, ok := objectArms(obj)
 			if !ok {
 				return wireRead{}, false
@@ -302,9 +298,9 @@ func narrowObjectMember(ctx *EmitContext, obj *codenode.Accessor, member FlatObj
 	if wire.ID == "" {
 		return obj, nil
 	}
-	local, memberType := ctx.element("om", obj), ctx.walker.named(wire)
-	ctx.walker.setLocalVarType(local.Text(), memberType)
-	return local, codenode.Code("const ", local, ctx.walker.tsSpan(": ", memberType), " = ", obj, ";")
+	local, memberType := ctx.element("om", obj), ctx.walker.ts().name(wire)
+	ctx.walker.setLocalType(local.Text(), memberType)
+	return local, codenode.Code("const ", local, codenode.Annotation(memberType, false), " = ", obj, ";")
 }
 
 // pairObjectArm refuses a non-object payload of a `[-1, value]` pair before an arm reads its discriminant.
