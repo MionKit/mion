@@ -54,7 +54,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		return func() { buildRedirectEntry(tag+"_s1", tag, str, "app:cfn1", RenderOpts{EmitMode: mode}) }
 	}
 	built := func(lines []*codenode.Node, inner *codenode.Node, types ClosureTypes) func() {
-		return func() { newFactory("k1", lines, inner, types).slots(constants.EmitBoth) }
+		return func() { newFactory("k1", nil, lines, inner, types).slots(constants.EmitBoth) }
 	}
 	line := func(name, value string) *codenode.Node { return codenode.Const(name, textNode(value)).Node() }
 	errorsFn := ": (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]"
@@ -74,7 +74,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 			"function g_k1(utl){function k1(v){return v}return k1}", false},
 		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, textNode("function k1(v){return v}"),
 			ClosureTypes{Utl: codenode.WordType("U"), Result: codenode.WordType("R"), ReturnCast: codenode.WordType("C")}),
-			"function g_k1(utl: U): R{const a = 1;\nconst b = 2;function k1(v){return v}return k1 as unknown as C}", true},
+			"function g_k1(_utl: U): R{const a = 1;\nconst b = 2;function k1(v){return v}return k1 as unknown as C}", true},
 		{"delegate", delegate(constants.EmitBoth),
 			"function g_rj_s1(utl){const tf = utl.getRT('rjT_s1').fn;function rj_s1(v){let w;try{w = v;}" +
 				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return tf(w);}return rj_s1}", false},
@@ -131,7 +131,7 @@ func TestFactory_ReachesEveryPart(t *testing.T) {
 				walker.CircularSkeleton = buildCircularSkeleton(walker.RootType, walker.RefTable, false, false)
 			}
 			compiled := walker.Compile()
-			root := newFactory(walker.FnName, compiled.declarations, compiled.inner, walker.ClosureTypes()).declaration()
+			root := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.ClosureTypes()).declaration()
 			root.Src()
 			nodes, _ := walkTree(root)
 			for _, part := range append(slices.Clone(compiled.declarations), compiled.inner) {
@@ -200,7 +200,7 @@ func TestCompile_DependencyCallReferencesItsLookup(t *testing.T) {
 			walker.RefTable = refTable
 			walker.VariantOptions = map[string]bool{constants.TypedInputOption: row.typedInput}
 			compiled := walker.Compile()
-			root := newFactory(fnName, compiled.declarations, compiled.inner, ClosureTypes{}).declaration()
+			root := newFactory(fnName, compiled.utl, compiled.declarations, compiled.inner, ClosureTypes{}).declaration()
 			return JsText(root.Src()), referencesIn(root)
 		}
 		text, references := compile("root", "parent")

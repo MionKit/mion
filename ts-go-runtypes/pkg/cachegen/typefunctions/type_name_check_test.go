@@ -13,7 +13,7 @@ import (
 // checkTypeNames fails on a type name spelled as text, which gets no import.
 func checkTypeNames(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
-		text, recorded := codenode.OwnText(node), codenode.TypeNames(node)
+		text, recorded := codenode.OwnText(node, codenode.TS), codenode.TypeNames(node)
 		if accessor := node.Accessor(); accessor != nil {
 			text = accessor.Text()
 		} else if len(recorded) != 1 || text != recorded[0].Module.Prefix()+recorded[0].ID {

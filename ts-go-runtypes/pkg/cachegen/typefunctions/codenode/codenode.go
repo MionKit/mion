@@ -440,14 +440,14 @@ func (node *Node) Kept() string {
 }
 
 // OwnText is the text node writes itself, with `_` for each child and each name in a type; for the tree check only.
-func OwnText(node *Node) string {
+func OwnText(node *Node, mode Mode) string {
 	switch node.kind {
 	case KindText:
 		return node.text
 	case KindReference, KindAccessor, KindPath, KindDeclaration, KindTypeName:
 		return ""
 	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
-		out := printer{mode: TS, ownText: true}
+		out := printer{mode: mode, ownText: true}
 		out.nodeVisitor(node)
 		return out.text.String()
 	case KindGlue:

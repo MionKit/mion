@@ -20,13 +20,13 @@ func flatUnionEncodeError(ctx *EmitContext) *codenode.Node {
 }
 
 // unionDecodeThrow is the cold-branch parse error of a union envelope: the slot that matched no member and its kind.
-func unionDecodeThrow(at *codenode.Accessor) *codenode.Node {
-	return codenode.Wrap(" else {", throwInvalidAt("union", at), "}")
+func unionDecodeThrow(ctx *EmitContext, at *codenode.Accessor) *codenode.Node {
+	return codenode.Wrap(" else {", throwInvalidAt(ctx, "union", at), "}")
 }
 
 // unionIndexThrow refuses an envelope's member index: `number` when it is not one, as scriptc's wire type reads it.
-func unionIndexThrow(index *codenode.Accessor) *codenode.Node {
-	return throwInvalid(codenode.Code("typeof ", index, " === 'number' ? 'union' : 'number'"), index)
+func unionIndexThrow(ctx *EmitContext, index *codenode.Accessor) *codenode.Node {
+	return throwInvalid(ctx, codenode.Code("typeof ", index, " === 'number' ? 'union' : 'number'"), index)
 }
 
 // discCandidateGuard selects `cand` by the union discriminant, not by validate: the discriminant survives a round-trip,
@@ -358,7 +358,7 @@ func pairedUnionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 	}
 	return statements("if (Array.isArray(", v, ") && ", v, ".length === 2) {const ", dec, " = ", v.At(0), "; ", v, " = ", v.At(1), ";",
 		joinedCodes(clauses, " else ").Node,
-		" else {", unionIndexThrow(dec), "}}", unionDecodeThrow(v))
+		" else {", unionIndexThrow(ctx, dec), "}}", unionDecodeThrow(ctx, v))
 }
 
 // wireObjectGuard tests that v is the merged object as the wire holds it.
@@ -417,7 +417,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		first := accessor.At(0)
 		return statements("if (Array.isArray(", accessor, ") && ", accessor, ".length === 2 && typeof ", first, " === 'number') {const ", sub, " = ",
 			first, "; ", accessor, " = ", accessor.At(1), ";", joinedCodes(tagged, " else ").Node,
-			unionDecodeThrow(sub), "}", unionDecodeThrow(accessor)), true
+			unionDecodeThrow(ctx, sub), "}", unionDecodeThrow(ctx, accessor)), true
 	}
 	useDisc := discAccessor != nil && mp.hasDiscDispatch()
 	var bare []RTCode

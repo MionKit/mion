@@ -222,7 +222,7 @@ func (reads *pathReads) nodeVisitor(node *Node) {
 	panic("unreachable")
 }
 
-// ReadsLocal reports node's code spells local; a hoisted function it calls is not node's code.
+// ReadsLocal reports node's code spells local, an argument or a loop's; a hoisted function it calls is not node's code.
 // A path is skipped: the throw around it spells the same value.
 func ReadsLocal(node *Node, local *Accessor) bool {
 	if node == nil {
@@ -234,7 +234,7 @@ func ReadsLocal(node *Node, local *Accessor) bool {
 	case KindCast, KindNonNull, KindUnread, KindFunction:
 		return node.rare.typed.anyChild(func(child *Node) bool { return ReadsLocal(child, local) })
 	case KindAccessor:
-		return slices.ContainsFunc(node.accessor.AppendLocals(nil), func(read *Accessor) bool { return read.node.text == local.node.text })
+		return node.accessor.spells(local)
 	case KindGlue:
 		for _, piece := range node.glue.pieces {
 			if ReadsLocal(piece.child, local) {

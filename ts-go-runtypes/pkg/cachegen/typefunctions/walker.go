@@ -72,6 +72,8 @@ type Walker struct {
 	accessor *codenode.Accessor
 	// arguments are the emitter's Args as accessors, built on first use and dropped with the walk's nodes.
 	arguments []*codenode.Accessor
+	// utlLeaf is the factory's parameter, built on first use and dropped with the walk's nodes.
+	utlLeaf *codenode.Accessor
 	// Stack is the live traversal stack, root first.
 	Stack []StackItem
 	// localVarCounters: one flat counter per prefix is enough, as each EmitVisitor allocates a fixed number of names once.
@@ -332,6 +334,14 @@ func (w *Walker) argument(i int) *codenode.Accessor {
 	return w.arguments[i]
 }
 
+// utl is the factory's parameter: every read of it is this leaf, never text.
+func (w *Walker) utl() *codenode.Accessor {
+	if w.utlLeaf == nil {
+		w.utlLeaf = newUtl()
+	}
+	return w.utlLeaf
+}
+
 // setChildAccessor persists on the caller's frame until the next call.
 func (w *Walker) setChildAccessor(child *codenode.Accessor) {
 	if len(w.Stack) == 0 {
@@ -397,6 +407,8 @@ func (w *Walker) recordCrossFamilyDep(childID string) {
 type compiledFn struct {
 	// inner is `function <FnName>(<args>){…}`.
 	inner *codenode.Node
+	// utl is the leaf the code reads the factory's parameter through, nil when no code asked for it.
+	utl *codenode.Accessor
 	// declarations are the hoisted lines inner reaches, in registration order.
 	declarations []*codenode.Node
 	isNoop       bool
@@ -427,7 +439,7 @@ func (w *Walker) Compile() compiledFn {
 		lines[i] = declaration.Node()
 	}
 	inner := codenode.Function(codenode.FunctionCode{Name: w.FnName, Params: w.innerParams(), Result: w.innerResultType(), Body: body})
-	return compiledFn{inner: inner, declarations: lines, isNoop: isNoop}
+	return compiledFn{inner: inner, utl: w.utlLeaf, declarations: lines, isNoop: isNoop}
 }
 
 // dropNodes frees what the walk built and nothing prints, even while the walker lives on.
@@ -436,6 +448,7 @@ func (w *Walker) dropNodes() {
 	w.declarations = declarations{}
 	w.localVarTypes = nil
 	w.arguments = nil
+	w.utlLeaf = nil
 	w.accessor = nil
 }
 
@@ -460,34 +473,34 @@ const circularSkeletonConst = "cyP"
 // noCircularGuard: rejectCircularRefs arms only CircularGuarded operations (validate, validationErrors, parse).
 const noCircularGuard = "typefns: this family has no circular guard: rejectCircularRefs arms only CircularGuarded operations"
 
-func (PrepareForJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (PrepareForJsonEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (RestoreFromJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (RestoreFromJsonEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (PrepareForJsonCloneEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (PrepareForJsonCloneEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (RestoreFromJsonCloneEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (RestoreFromJsonCloneEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (CompactForJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (CompactForJsonEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (CompactFromJsonEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (CompactFromJsonEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (RemoveUnknownKeysEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (RemoveUnknownKeysEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (FormatTransformEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (FormatTransformEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (JsonSchemaDocEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (JsonSchemaDocEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
-func (ClassSerializerRegEmitter) EmitCircularGuard(_, _ *codenode.Node) *codenode.Node {
+func (ClassSerializerRegEmitter) EmitCircularGuard(_ *EmitContext, _, _ *codenode.Node) *codenode.Node {
 	panic(noCircularGuard)
 }
 
@@ -495,7 +508,7 @@ func (w *Walker) circularGuard() *codenode.Node {
 	ctx := w.getEmitContext(w.accessor)
 	defer w.putEmitContext(ctx)
 	findCycle := ctx.UsePureFn(purefnids.FindCycle)
-	return w.Emitter.EmitCircularGuard(findCycle, ctx.hoistOnce(circularSkeletonConst, w.CircularSkeleton.JSLiteral()))
+	return w.Emitter.EmitCircularGuard(ctx, findCycle, ctx.hoistOnce(circularSkeletonConst, w.CircularSkeleton.JSLiteral()))
 }
 
 // compileNode resolves KindRef sentinels against w.RefTable before pushStack, so the kind switch never sees a placeholder.
@@ -856,7 +869,7 @@ func (w *Walker) innerParams() []codenode.Param {
 	args := w.Emitter.Args()
 	params := make([]codenode.Param, len(args))
 	for index, arg := range args {
-		params[index] = codenode.Param{Name: arg.Name, Default: arg.Default}
+		params[index] = codenode.Param{Local: w.argument(index), Default: arg.Default}
 	}
 	if !w.Typed {
 		return params
@@ -942,7 +955,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 		case CodeE:
 			return RTCode{Node: codenode.Return(child.Node, w.argument(0)), Type: childCT}
 		case CodeS:
-			return wrapCode(childCT, "", child, fullStop(child)+" return "+w.returnName())
+			return statements(child.Node, fullStop(child)+" return ", w.returned())
 		case CodeRB:
 			return child
 		}
@@ -969,10 +982,12 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	panic(fmt.Sprintf("typefns: unexpected code type (parent=%s child=%s)", parentCT, childCT))
 }
 
-// returnName delegates to the emitter so per-fn divergence stays inside the per-fn file: validate,
-// prepareForJson, format and mock return their first arg, validationErrors its accumulator.
-func (w *Walker) returnName() string {
-	return w.Emitter.ReturnName()
+// returned is the argument the function returns: validate, prepareForJson, format and mock return their first one,
+// validationErrors its accumulator.
+func (w *Walker) returned() *codenode.Accessor {
+	name := w.Emitter.ReturnName()
+	at := slices.IndexFunc(w.Emitter.Args(), func(arg ArgSpec) bool { return arg.Name == name })
+	return w.argument(at)
 }
 
 func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCode {

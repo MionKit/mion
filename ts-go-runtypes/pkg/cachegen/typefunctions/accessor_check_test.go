@@ -116,17 +116,24 @@ func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, fail func(*cod
 	}
 }
 
-// checkSpelledLocals: a node's own text never spells a local, so a walk over the leaves finds every read.
+// textArguments are the errors families' path and list: their code spells both as text, so nothing asks who reads them.
+var textArguments = []string{"pth", "er"}
+
+// checkSpelledLocals: a node's own text never spells a local or an argument, so a walk over the leaves finds every read.
 func checkSpelledLocals(record *poppedFrameRecord, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
-	if len(record.locals) == 0 {
-		return
-	}
-	locals := map[string]bool{}
-	for _, local := range record.locals {
-		locals[local.Text()] = true
+	locals := map[string]bool{newUtl().Text(): true}
+	if record != nil {
+		for _, local := range record.locals {
+			locals[local.Text()] = true
+		}
 	}
 	for _, node := range nodes {
-		for _, name := range namesSpelledIn(codenode.OwnText(node)) {
+		if accessor := node.Accessor(); accessor != nil && accessor.Step() == codenode.StepArgument && !slices.Contains(textArguments, accessor.Text()) {
+			locals[accessor.Text()] = true
+		}
+	}
+	for _, node := range nodes {
+		for _, name := range namesSpelledIn(codenode.OwnText(node, codenode.JS)) {
 			if locals[name] {
 				fail(node, fmt.Sprintf("a text spells the local %s", name))
 			}
@@ -183,9 +190,19 @@ func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 	expectTreeCheckPanicFor(t, walker.FnName, text, "a text spells the local i0")
 }
 
+func TestTreeCheck_FailsOnAParameterSpelledAsText(t *testing.T) {
+	v := codenode.Argument("v")
+	inner := func(body *codenode.Node) *codenode.Node {
+		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Local: v}}, Body: body})
+		return newFactory("broken", nil, nil, function, ClosureTypes{}).declaration()
+	}
+	expectTreeCheckPanic(t, inner(codenode.Code("return [", v, ",v.a]")), "a text spells the local v")
+	expectTreeCheckPanic(t, inner(codenode.Code("return utl.kindOf(", v, ")")), "a text spells the local utl")
+}
+
 func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 	v, index := codenode.Argument("v"), codenode.Counter("i0", 0)
-	throw := throwInvalidAt("string", codenode.Element("el0", v.Index(index)))
+	throw := throwInvalidAt((&Walker{}).getEmitContext(v), "string", codenode.Element("el0", v.Index(index)))
 	lacks := codenode.Const("ctxFn0", codenode.Code("function(", codenode.Element("el0", nil), "){", throw, "}"))
 	has := codenode.Const("ctxFn0", codenode.Code("function(", index, "){", throw, "}"))
 	passes := codenode.Const("ctxFn1", codenode.Code("function(v){", codenode.Code(has.Reference(), "(", index, ")"), "}"))
@@ -204,7 +221,7 @@ func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			recordLocal(walker, index)
-			factory := newFactory("broken", row.lines, row.inner, ClosureTypes{}).declaration()
+			factory := newFactory("broken", nil, row.lines, row.inner, ClosureTypes{}).declaration()
 			expectTreeCheckPanicFor(t, walker.FnName, factory, "reads i0, which its function does not have")
 		})
 	}

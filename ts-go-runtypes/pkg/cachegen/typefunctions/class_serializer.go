@@ -107,13 +107,9 @@ func classSerializerLookup(ctx *EmitContext, typeID string, className string) (s
 func epochSlotLookup(ctx *EmitContext, prefix, typeID, className string) (slot, refresh *codenode.Node) {
 	slot, epoch := ctx.hoistEpochSlot(prefix + sanitizeIdent(typeID))
 	var lookup codenode.Builder
-	lookup.Text("if (")
-	lookup.Node(epoch)
-	lookup.Text(" !== utl.csEpoch()) { ")
-	lookup.Node(slot)
-	lookup.Text(" = utl.getClassSerializer(", quoteJS(typeID), ", ", quoteJS(className), "); ")
-	lookup.Node(epoch)
-	lookup.Text(" = utl.csEpoch(); }")
+	lookup.Add("if (", epoch, " !== ", ctx.utl(), ".csEpoch()) { ",
+		slot, " = ", ctx.utl(), ".getClassSerializer("+quoteJS(typeID)+", "+quoteJS(className)+"); ",
+		epoch, " = ", ctx.utl(), ".csEpoch(); }")
 	return slot, lookup.Done()
 }
 
@@ -231,7 +227,7 @@ func (builder *codeBuilder) structuralUnlessSerialize(slot *codenode.Node, struc
 func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContext, slot *codenode.Node, v *codenode.Accessor) {
 	instance := ctx.element("ci", v)
 	builder.add("if (", slot, ".deserialize) ", v, " = ", slot, ".deserialize(", v, "); else {const ", instance, codenode.Annotation(ctx.AnyType(), false),
-		" = utl.newClassInstance(", slot, ");")
+		" = ", ctx.utl(), ".newClassInstance(", slot, ");")
 	for _, key := range rebuildKeyNames(rt, ctx) {
 		safe := reflection.IsSafeName(key)
 		value := v.Member(key, safe)
