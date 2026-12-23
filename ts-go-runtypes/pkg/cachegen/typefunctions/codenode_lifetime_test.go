@@ -23,7 +23,7 @@ type lifetimeVariant struct {
 	// ts renders the graph as typed `.ts` without scriptc; the walker shape always compiles typed.
 	ts      bool
 	scriptc bool
-	// wants are texts the compiled roots must hold between them, proving the path ran.
+	// wants are typed texts the compiled roots must hold between them, proving the path ran.
 	wants []string
 	// compactWants replaces wants in a compact family, which reads an object's members by position.
 	compactWants []string
@@ -53,10 +53,10 @@ type lifetimeRow struct {
 var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
-// validateAnys and unreadEntry are the `any`s and the `_` a validate body writes itself, marks included.
-var validateAnys = []string{"((dtp\x02?: any\x02) => ", "pos\x02: any\x02, name\x02: any\x02;"}
+// validateAnys and unreadEntry are the `any`s and the `_` a validate body writes itself.
+var validateAnys = []string{"((dtp?: any) => ", "pos: any, name: any;"}
 
-const unreadEntry = "for (const \x02_\x02entry"
+const unreadEntry = "for (const _entry"
 
 // lifetimeRows covers every registry family.
 var lifetimeRows = []lifetimeRow{
@@ -65,7 +65,7 @@ var lifetimeRows = []lifetimeRow{
 		variants: []lifetimeVariant{
 			{name: "plain", wants: validateAnys, ctxWants: []string{unreadEntry}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
-			{name: "typedInput", options: []string{constants.TypedInputOption}, wants: []string{"(v.uni\x02 as any\x02)."}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}, wants: []string{"(v.uni as any)."}},
 			{name: "rejectCircularRefs", rejectCircular: true},
 			// The typed unique check glues the unique key's nodes into the format check.
 			{name: "scriptcTypedInput", options: []string{constants.TypedInputOption}, scriptc: true, wants: []string{"new Set(v.uniqueArr.map((uk", "new Set(Array.from(v.uniqueMap,"}, ctxWants: []string{" as PureFnId"}},
@@ -103,7 +103,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"prepareForJsonMutate"},
 		variants: []lifetimeVariant{
 			// The accessor copy and the registry lookup wrap the class's member nodes.
-			{name: "plain", wants: []string{"v.acc = {...v.acc,secret:v.acc.secret}", "utl.getClassSerializer('acc', 'Acc')", "const ml0\x02: any[]\x02 = []"}},
+			{name: "plain", wants: []string{"v.acc = {...v.acc,secret:v.acc.secret}", "utl.getClassSerializer('acc', 'Acc')", "const ml0: any[] = []"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},
@@ -117,7 +117,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"restoreFromJsonMutate"},
 		variants: []lifetimeVariant{
 			// The pair envelope glues its index local into each arm; the registry lookup wraps the class restore.
-			{name: "plain", wants: []string{"const dec0 = ", "utl.getClassSerializer('acc', 'Acc')", "const ci0\x02: any\x02 = utl.newClassInstance("}},
+			{name: "plain", wants: []string{"const dec0 = ", "utl.getClassSerializer('acc', 'Acc')", "const ci0: any = utl.newClassInstance("}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true},
@@ -132,7 +132,7 @@ var lifetimeRows = []lifetimeRow{
 		variants: []lifetimeVariant{
 			// The tuple trim and the rest map wrap their slots' nodes.
 			{name: "plain", wants: []string{"tup:trimTuple([ctxFn", "restTup:[ctxFn"},
-				ctxWants: []string{"const _r\x02: any\x02 = {named:", "const _r\x02: any\x02={k:\x02(\x02v.disc\x02 as any)\x02.k}"}},
+				ctxWants: []string{"const _r: any = {named:", "const _r: any={k:(v.disc as any).k}"}},
 			// A root tuple batches its null checks around each slot's node.
 			{name: "fixedTuples", fixedTuples: true, wants: []string{"[(v[0] === null ? null : ctxFn0(v))"}},
 			{name: "ts", ts: true},
@@ -185,8 +185,8 @@ var lifetimeRows = []lifetimeRow{
 		variants: []lifetimeVariant{
 			// The rebuild lists required slots' prologues, then its entries, then the optional writes.
 			{name: "plain", wants: []string{"let p3 = v.obj;if (Array.isArray(p3)) {let p5 = p3[1];",
-				"const r1\x02: any\x02 = {big:p5};if (p3[0] !== undefined && p3[0] !== 0) {"}},
-			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1\x02: T_inner\x02 = {big:ctxFn3(v)};"}},
+				"const r1: any = {big:p5};if (p3[0] !== undefined && p3[0] !== 0) {"}},
+			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1: T_inner = {big:ctxFn3(v)};"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption}},
 			{name: "ts", ts: true},
@@ -219,7 +219,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: parseFamilyKeys,
 		variants: []lifetimeVariant{
 			// The registry lookup wraps the class's structural decode, then its rebuild.
-			{name: "plain", wants: []string{"if (!cs_acc || !cs_acc.serialize) {if (!", "if (cs_acc) {if (cs_acc.deserialize)", "\x02: any\x02 = el"}},
+			{name: "plain", wants: []string{"if (!cs_acc || !cs_acc.serialize) {if (!", "if (cs_acc) {if (cs_acc.deserialize)", ": any = el"}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}},
 			{name: "rejectCircularRefs", rejectCircular: true},
@@ -249,7 +249,7 @@ var unknownKeysRootIDs = []string{"root", "partial", "rec", "acc", "accCopy", "u
 
 var unknownKeysVariants = []lifetimeVariant{
 	{name: "plain", wants: []string{"Object.create(Object.getPrototypeOf(v))", "for (const s0 of Object.getOwnPropertySymbols(v))",
-		"const _r\x02: any\x02 = {}", ".map(function(e0\x02?: any\x02){return "}},
+		"const _r: any = {}", ".map(function(e0?: any){return "}},
 	{name: "ts", ts: true},
 	{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"__rtcs_acc.des(__rtcs_acc.ser(v))", "__rtcs_accCopy.des(ctxFn"}},
 }
@@ -728,7 +728,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 			var walkers []*Walker
 			for _, variant := range row.variants {
 				for _, familyKey := range row.familyKeys {
-					var compiled, lines strings.Builder
+					var compiled, lines printedText
 					for _, id := range row.rootIDs {
 						walker := NewWalker(refTable[id], familyKey+"_"+variant.name+"_"+id, FamilyByKey(familyKey).Emitter)
 						walker.RefTable = refTable
@@ -752,8 +752,7 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						if text.unsupported != (id == "partial") {
 							t.Fatalf("%s: unsupported = %v", walker.FnName, text.unsupported)
 						}
-						compiled.WriteString(text.inner + "\n")
-						lines.WriteString(text.lines + "\n")
+						compiled, lines = compiled.plus(text.inner), lines.plus(text.lines)
 						walkers = append(walkers, walker)
 					}
 					wants := variant.wants
@@ -761,13 +760,13 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						wants = variant.compactWants
 					}
 					for _, want := range wants {
-						if !strings.Contains(compiled.String(), want) {
-							t.Fatalf("%s_%s: want %q in:\n%s", familyKey, variant.name, want, compiled.String())
+						if !strings.Contains(compiled.ts, want) {
+							t.Fatalf("%s_%s: want %q in:\n%s", familyKey, variant.name, want, compiled.ts)
 						}
 					}
 					for _, want := range variant.ctxWants {
-						if !strings.Contains(lines.String(), want) {
-							t.Fatalf("%s_%s: want %q in the hoisted lines:\n%s", familyKey, variant.name, want, lines.String())
+						if !strings.Contains(lines.ts, want) {
+							t.Fatalf("%s_%s: want %q in the hoisted lines:\n%s", familyKey, variant.name, want, lines.ts)
 						}
 					}
 				}

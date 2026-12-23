@@ -74,11 +74,11 @@ func TestClassRebuild_TypedOutputTypesTheInstance(t *testing.T) {
 	}
 	walker := newTypedWireTestWalker(refs["cls"], "rjs", RestoreFromJsonCloneEmitter{}, refs)
 	code := compileText(walker).inner
-	if !regexp.MustCompile(`const ci\d+: any = utl\.newClassInstance\(`).MatchString(TsText(code)) {
-		t.Errorf("want the typed instance declared any:\n%s", TsText(code))
+	if !regexp.MustCompile(`const ci\d+: any = utl\.newClassInstance\(`).MatchString(code.ts) {
+		t.Errorf("want the typed instance declared any:\n%s", code.ts)
 	}
-	if strings.Contains(JsText(code), ": any") {
-		t.Errorf("plain JS carries no annotation:\n%s", JsText(code))
+	if strings.Contains(code.js, ": any") {
+		t.Errorf("plain JS carries no annotation:\n%s", code.js)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestClassRebuild_TypedWireFallbacks(t *testing.T) {
 		"prs": ParseEmitter{strategy: parseStrategyClone},
 	} {
 		t.Run(tag, func(t *testing.T) {
-			code := compileText(newTypedWireTestWalker(refs["cls"], tag, emitter, refs)).inner
+			code := compileText(newTypedWireTestWalker(refs["cls"], tag, emitter, refs)).inner.js
 			if !strings.Contains(code, "utl.newClassInstance(") || !namedWriteA.MatchString(code) || !namedWriteB.MatchString(code) {
 				t.Errorf("want the named-write rebuild in:\n%s", code)
 			}

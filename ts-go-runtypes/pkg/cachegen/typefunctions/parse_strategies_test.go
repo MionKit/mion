@@ -17,7 +17,7 @@ func compileParseStrategy(t *testing.T, root *reflection.RunType, refTable map[s
 	if compiled.unsupported {
 		t.Fatalf("expected %s to be supported, got CodeNS", root.ID)
 	}
-	return compiled.inner
+	return compiled.inner.js
 }
 
 func TestParseMutate_InPlaceShapes(t *testing.T) {

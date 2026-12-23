@@ -131,8 +131,8 @@ func TestBuildSafeObjectCloneCode_ListsEveryProp(t *testing.T) {
 			ctx := walker.getEmitContext(codenode.Argument("v"))
 			clone := buildSafeObjectCloneCode(object, props, ctx)
 			want := strings.ReplaceAll(tc.want, "<ann>", ann)
-			if TsText(clone.Node.Src()) != want || clone.Type != tc.codeType {
-				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, TsText(clone.Node.Src()), tc.codeType, want)
+			if printsOf(clone.Node).ts != want || clone.Type != tc.codeType {
+				t.Fatalf("%s (typed %v): %s %q, want %s %q", tc.name, typed, clone.Type, printsOf(clone.Node).ts, tc.codeType, want)
 			}
 			// The required ones are under the object literal, which a cast may hold.
 			nodes, _ := walkTree(clone.Node)
@@ -157,10 +157,10 @@ func TestAsTypeOfCodeAndClassDeserializeExpr_ListTheirChild(t *testing.T) {
 			cast := asTypeOfCode(rt, expr, ctx)
 			want := "[v[0]]"
 			if typed && rt.ID != "" {
-				want += tsAnnIf(true, " as T_tup")
+				want += " as T_tup"
 			}
-			if cast.Node.Src() != want {
-				t.Fatalf("asTypeOfCode (typed %v, id %q): %q, want %q", typed, rt.ID, cast.Node.Src(), want)
+			if got := printsOf(cast.Node); got != (printedText{js: "[v[0]]", ts: want}) {
+				t.Fatalf("asTypeOfCode (typed %v, id %q): %q and %q, want %q in TypeScript", typed, rt.ID, got.js, got.ts, want)
 			}
 			if cast.Node != expr.Node {
 				expectListsEvery(t, cast.Node, expr)
@@ -258,14 +258,14 @@ func TestSafeMemberCode_ListsTheChildsOwnNode(t *testing.T) {
 			}
 		}
 		code, ok := safeMemberCode(makeRef(tc.childID), codenode.Argument("v").Member("a", true), tc.optional, walker.getEmitContext(codenode.Argument("v")))
-		if !ok || TsText(code.Node.Src()) != tc.want || code.Node == nil {
-			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, TsText(code.Node.Src()), ok, code.Node, tc.want)
+		if !ok || printsOf(code.Node).ts != tc.want || code.Node == nil {
+			t.Fatalf("%s (optional %v): %q (%v), node %v, want %q", tc.childID, tc.optional, printsOf(code.Node).ts, ok, code.Node, tc.want)
 		}
 		if tc.childID == "dat" && code.Node != popped {
-			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, TsText(code.Node.Src()))
+			t.Fatalf("%s (optional %v): %q is not the child's own node", tc.childID, tc.optional, printsOf(code.Node).ts)
 		}
 		if tc.childID == "str" && !code.Node.Spells(codenode.Argument("v").Member("a", true)) {
-			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, TsText(code.Node.Src()))
+			t.Fatalf("%s (optional %v): %q is not an identity of the plain accessor", tc.childID, tc.optional, printsOf(code.Node).ts)
 		}
 	}
 }

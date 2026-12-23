@@ -24,7 +24,7 @@ func compileParseGraph(t *testing.T, root *reflection.RunType, types map[string]
 	if compiled.unsupported {
 		return "", false, true, codes, nil
 	}
-	return compiled.lineList(), compiled.noop, false, codes, append([]string(nil), walker.CrossFamilyDeps...)
+	return compiled.lineList().js, compiled.noop, false, codes, append([]string(nil), walker.CrossFamilyDeps...)
 }
 
 func assertNoErrorOrPathArrays(t *testing.T, code string) {

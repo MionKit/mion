@@ -120,7 +120,7 @@ func compileSafeLiteralMode(t *testing.T, rootID string, fixedTuples bool) strin
 	if compiled.noop || compiled.unsupported {
 		t.Fatalf("%s: expected a real body, got noop=%v unsupported=%v (%s)", rootID, compiled.noop, compiled.unsupported, compiled.inner)
 	}
-	return compiled.inner + compiled.lines
+	return compiled.inner.js + compiled.lines.js
 }
 
 // The reported bug: every shape that reaches the extra-proof pass-through must

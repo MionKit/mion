@@ -47,7 +47,7 @@ func TestValidationErrors_WholeBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if compiled.inner != string(want) {
+	if compiled.inner.js != string(want) {
 		t.Errorf("validation errors body changed:\n%s", compiled.inner)
 	}
 }

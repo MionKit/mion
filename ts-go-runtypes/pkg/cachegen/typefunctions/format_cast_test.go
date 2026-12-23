@@ -33,7 +33,7 @@ func TestFormatValExpr_TypedReadCastsOnEveryTarget(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.root, tc.tag, tc.emitter, refs)
 			walker.Profile = typedProfile(scriptc)
 			code := compileText(walker).all()
-			ts, js := TsText(code), JsText(code)
+			ts, js := code.ts, code.js
 			if !strings.Contains(ts, " as string)") {
 				t.Errorf("%s scriptc=%v: the TS reads the format value without `as string`:\n%s", tc.tag, scriptc, ts)
 			}

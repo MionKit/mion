@@ -35,7 +35,7 @@ func TestMapChecks_BindOnlyWhatTheCheckReads(t *testing.T) {
 		t.Run(row.familyKey+"/"+row.name, func(t *testing.T) {
 			walker := NewWalker(mapOf(row.key, row.value, nil), "f_map", FamilyByKey(row.familyKey).Emitter)
 			walker.RefTable = refTable
-			if code := compileText(walker).inner; !strings.Contains(code, "for (const entry0 of v.entries()) "+row.want) {
+			if code := compileText(walker).inner; !strings.Contains(code.js, "for (const entry0 of v.entries()) "+row.want) {
 				t.Errorf("want the loop body %q in:\n%s", row.want, code)
 			}
 		})
@@ -66,7 +66,7 @@ func TestBrandValue_CastsAReadBareAndTheRestInParens(t *testing.T) {
 		{"member replaced", field.Replaced("b", v.At(1)).Node(), "v.a as T_brand"},
 		{"call", codenode.Code("ctxFn0(", v, ")"), "(ctxFn0(v) as T_brand)"},
 	} {
-		if got := TsText(brandValue(makeRef("brand"), RTCode{Node: row.value, Type: CodeE}, ctx).Node.Src()); got != row.want {
+		if got := printsOf(brandValue(makeRef("brand"), RTCode{Node: row.value, Type: CodeE}, ctx).Node).ts; got != row.want {
 			t.Errorf("%s: got %s, want %s", row.name, got, row.want)
 		}
 	}
@@ -96,7 +96,7 @@ func TestBindUnionWire_BindsAllButAName(t *testing.T) {
 	} {
 		var body codeBuilder
 		bound := bindUnionWire(row.wire, ctx, &body)
-		if got := TsText(body.nodes.Done().Src()); got != row.want || (bound == row.wire) != (row.want == "") {
+		if got := printsOf(body.nodes.Done()).ts; got != row.want || (bound == row.wire) != (row.want == "") {
 			t.Errorf("%s: wrote %q and reads %s, want %q", row.name, got, bound.Text(), row.want)
 		}
 	}
@@ -116,7 +116,7 @@ func TestDepValExpr_AssertsAReadInBrackets(t *testing.T) {
 		{"asserted already", ctx.nonNull(v.Index(key)), "v[k0]!"},
 		{"unwrapped item", v.Index(counter).Unwrapped(), "v[i0]!"},
 	} {
-		if got := TsText(ctx.depValExpr(row.read).Text()); got != row.want {
+		if got := printsOf(ctx.depValExpr(row.read).Node()).ts; got != row.want {
 			t.Errorf("%s: got %s, want %s", row.name, got, row.want)
 		}
 	}

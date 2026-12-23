@@ -12,7 +12,7 @@ import (
 
 // typeText is a type as typed output spells it, "" for none.
 func typeText(of *codenode.TSType) string {
-	return strings.TrimPrefix(TsText(codenode.Annotation(of, false).Src()), ": ")
+	return strings.TrimPrefix(printsOf(codenode.Annotation(of, false)).ts, ": ")
 }
 
 func fnTypeText(tag string, refs typeRefs, typedInput bool) string {
@@ -38,7 +38,7 @@ func signatureText(tag, key string, typedInput bool) string {
 	sig, _ := signatureForVariant(tag, typedInput)
 	var args []string
 	for _, argType := range sig.innerArgs {
-		args = append(args, TsText(codenode.Annotation(refs.typeOf(argType), sig.optionalArgs).Src()))
+		args = append(args, printsOf(codenode.Annotation(refs.typeOf(argType), sig.optionalArgs)).ts)
 	}
 	types := closureTypes(true, tag, refs, typedInput)
 	if factoryType := ": " + typeText(types.Utl) + ": " + typeText(types.Result); factoryType != ": RTUtils: "+parts[0] {
@@ -46,7 +46,7 @@ func signatureText(tag, key string, typedInput bool) string {
 	}
 	parts = append(parts, "takes "+strings.Join(args, ", "), "returns "+typeText(refs.typeOf(sig.innerResult())))
 	if types.ReturnCast != nil {
-		cast := TsText(codenode.Cast(textNode("inner"), types.ReturnCast, codenode.ThroughUnknown).Src())
+		cast := printsOf(codenode.Cast(textNode("inner"), types.ReturnCast, codenode.ThroughUnknown)).ts
 		parts = append(parts, "cast"+strings.TrimPrefix(cast, "inner"))
 	}
 	lookupSig, _ := lookupSignature(key)

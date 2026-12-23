@@ -45,27 +45,6 @@ func TestTsSignature_EveryFamilyHasARow(t *testing.T) {
 	}
 }
 
-func TestTsMarks_SplitJsAndTs(t *testing.T) {
-	typed := &Walker{Typed: true}
-	marked := "function f(v" + typed.tsAnn(": any") + ")" + typed.tsAnn(": v is T_x") + "{return true}"
-	if got := JsText(marked); got != "function f(v){return true}" {
-		t.Errorf("JsText = %q", got)
-	}
-	if got := TsText(marked); got != "function f(v: any): v is T_x{return true}" {
-		t.Errorf("TsText = %q", got)
-	}
-	if untyped := (&Walker{}).tsAnn(": any"); untyped != "" {
-		t.Errorf("an untyped walker marked %q", untyped)
-	}
-}
-
-// TestTsMarks_QuotedLiteralNeverHoldsAMark: a user literal carrying the mark byte is escaped, so JsText cannot cut it.
-func TestTsMarks_QuotedLiteralNeverHoldsAMark(t *testing.T) {
-	if quoted := quoteJS("a" + tsMark + "b"); JsText(quoted) != quoted {
-		t.Errorf("quoted literal %q holds a raw mark", quoted)
-	}
-}
-
 // unknownInputTags take `unknown` by contract when not typed-input: validators and the wire-side readers.
 var unknownInputTags = map[string]bool{
 	"val": true, "vst": true, "vuk": true, "verr": true, "vest": true, "veuk": true,
@@ -133,11 +112,11 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		{"val", ValidateEmitter{}, ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag, options: tc.emitter.FamilyOptions()}}
-		got := TsText(codenode.Annotation(cloneType(rt, ctx), false).Src())
+		got := printsOf(codenode.Annotation(cloneType(rt, ctx), false)).ts
 		if got != tc.want {
 			t.Errorf("cloneType(%q) = %q, want %q", tc.tag, got, tc.want)
 		}
-		if js := JsText(codenode.Annotation(cloneType(rt, ctx), false).Src()); js != "" {
+		if js := printsOf(codenode.Annotation(cloneType(rt, ctx), false)).js; js != "" {
 			t.Errorf("cloneType(%q) leaked into JS: %q", tc.tag, js)
 		}
 	}
@@ -190,7 +169,7 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		walker.FamilyTag = "ruk"
 		walker.Typed = true
 		innerFnDecl := compileText(walker).inner
-		got := TsText(innerFnDecl)
+		got := innerFnDecl.ts
 		if !strings.Contains(got, "for (const ") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want for-of loop with %q", tc.name, got, tc.want)
 		}
@@ -218,11 +197,11 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		walker.FamilyTag = tag
 		walker.Typed = true
 		innerFnDecl := compileText(walker).inner
-		tsCode := TsText(innerFnDecl)
+		tsCode := innerFnDecl.ts
 		if !strings.Contains(tsCode, "const _r: T_obj1") {
 			t.Errorf("%s: expected typed accumulator in TS output, got:\n%s", tag, tsCode)
 		}
-		jsCode := JsText(innerFnDecl)
+		jsCode := innerFnDecl.js
 		if !strings.Contains(jsCode, "const _r={") {
 			t.Errorf("%s: expected untyped accumulator in JS output, got:\n%s", tag, jsCode)
 		}
@@ -241,7 +220,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	methodWalker.FamilyTag = "ruk"
 	methodWalker.Typed = true
 	methodFnDecl := compileText(methodWalker).inner
-	if got := TsText(methodFnDecl); strings.Contains(got, "_r: T_obj2") {
+	if got := methodFnDecl.ts; strings.Contains(got, "_r: T_obj2") {
 		t.Errorf("object with shared method must not annotate _r with T_obj2, got:\n%s", got)
 	}
 
@@ -268,7 +247,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		nonDataWalker.FamilyTag = "ruk"
 		nonDataWalker.Typed = true
 		nonDataDecl := compileText(nonDataWalker).inner
-		if got := TsText(nonDataDecl); strings.Contains(got, "_r: T_"+propCase.id) {
+		if got := nonDataDecl.ts; strings.Contains(got, "_r: T_"+propCase.id) {
 			t.Errorf("object with non-data prop (%s) must not annotate _r with T_%s, got:\n%s", propCase.id, propCase.id, got)
 		}
 		if propCase.id == "objRo" {
@@ -276,7 +255,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 			pjsWalker.FamilyTag = "pjs"
 			pjsWalker.Typed = true
 			pjsDecl := compileText(pjsWalker).inner
-			if got := TsText(pjsDecl); !strings.Contains(got, ": W_objRo") {
+			if got := pjsDecl.ts; !strings.Contains(got, ": W_objRo") {
 				t.Errorf("pjs object with optional readonly prop must keep : W_objRo (W_ strips readonly), got:\n%s", got)
 			}
 		}
@@ -294,7 +273,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctorWalker.FamilyTag = "ruk"
 	ctorWalker.Typed = true
 	ctorFnDecl := compileText(ctorWalker).inner
-	if got := TsText(ctorFnDecl); !strings.Contains(got, "_r: T_obj3={ok:v.ok} as unknown as T_obj3") {
+	if got := ctorFnDecl.ts; !strings.Contains(got, "_r: T_obj3={ok:v.ok} as unknown as T_obj3") {
 		t.Errorf("object with optional constructor prop must type _r with init cast, got:\n%s", got)
 	}
 
@@ -302,7 +281,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	restoreWalker.FamilyTag = "rjs"
 	restoreWalker.Typed = true
 	restoreDecl := compileText(restoreWalker).inner
-	if got := TsText(restoreDecl); !strings.Contains(got, ": T_obj3 = {ok:v.ok} as unknown as T_obj3") {
+	if got := restoreDecl.ts; !strings.Contains(got, ": T_obj3 = {ok:v.ok} as unknown as T_obj3") {
 		t.Errorf("restore clone with optional constructor prop must type r with init cast, got:\n%s", got)
 	}
 
@@ -310,10 +289,10 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctxWalker.Typed = true
 	ctxWalker.createFnInContext(textBlock("return [1, v];"), paramList("v"), argumentList("v"))
 	ctxCode := declaredLines(ctxWalker)
-	if got := TsText(ctxCode); !strings.Contains(got, "function(v?: any): any{") {
+	if got := ctxCode.ts; !strings.Contains(got, "function(v?: any): any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
 	}
-	if got := JsText(ctxCode); strings.Contains(got, ": any") {
+	if got := ctxCode.js; strings.Contains(got, ": any") {
 		t.Errorf("JS ctxFn must not carry : any annotation, got:\n%s", got)
 	}
 }
@@ -328,15 +307,15 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	ctxWalker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
 	ctxWalker.createFnInContext(textBlock("return true;"), []codenode.Param{{Local: codenode.Argument("v")}, {Local: codenode.Counter("i0", 0)}}, []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0", 0)})
 	ctxCode := declaredLines(ctxWalker)
-	if got := TsText(ctxCode); !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
+	if got := ctxCode.ts; !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
 		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)
 	}
-	if got := JsText(ctxCode); strings.Contains(got, "T_obj1") || strings.Contains(got, ": number") {
+	if got := ctxCode.js; strings.Contains(got, "T_obj1") || strings.Contains(got, ": number") {
 		t.Errorf("JS ctxFn must strip types, got:\n%s", got)
 	}
 
 	ctxWalker.createFnInContext(textBlock("return false;"), []codenode.Param{{Local: codenode.Argument("v"), Type: typeAny}}, argumentList("v"))
-	if got := TsText(declaredLines(ctxWalker)); !strings.Contains(got, "function(v: any): boolean{return false;") {
+	if got := declaredLines(ctxWalker).ts; !strings.Contains(got, "function(v: any): boolean{return false;") {
 		t.Errorf("a parameter's own type must win over the signature's, got:\n%s", got)
 	}
 }
@@ -390,22 +369,22 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
-	if got := TsText(nullRest.Node.Src()); got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
+	if got := printsOf(nullRest.Node).ts; got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
 		t.Errorf("skipNull=true must type the rest element and cast the placeholder to its wire, got:\n%s", got)
 	}
-	if got := JsText(nullRest.Node.Src()); got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
+	if got := printsOf(nullRest.Node).js; got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
 		t.Errorf("skipNull=true JS must keep the plain placeholder body, got:\n%s", got)
 	}
 	unnamed := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Child: &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
 	unnamedRest, _ := restSlicePrepareForJsonClone(unnamed, ctx, codenode.Argument("v"), true)
-	if got := TsText(unnamedRest.Node.Src()); !strings.HasPrefix(got, "v.slice(1).map(function(") || !strings.HasSuffix(got, "?: any){return e1 === null ? null : e1.toISOString()})") {
+	if got := printsOf(unnamedRest.Node).ts; !strings.HasPrefix(got, "v.slice(1).map(function(") || !strings.HasSuffix(got, "?: any){return e1 === null ? null : e1.toISOString()})") {
 		t.Errorf("an unnamed rest element must be any, with no cast, got:\n%s", got)
 	}
 	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, codenode.Argument("v"), false)
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=false) returned ok=false")
 	}
-	if got := TsText(typedRest.Node.Src()); !strings.Contains(got, "as T_dt1[]") || !strings.Contains(got, ": T_dt1") {
+	if got := printsOf(typedRest.Node).ts; !strings.Contains(got, "as T_dt1[]") || !strings.Contains(got, ": T_dt1") {
 		t.Errorf("skipNull=false must keep rest element typed, got:\n%s", got)
 	}
 
@@ -452,7 +431,7 @@ func TestTypedWireParse_BreaksNonRootObjectCycle(t *testing.T) {
 	w.FamilyTag = "prs"
 	w.Typed = true
 	w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	if compileText(w).inner == "" {
+	if compileText(w).inner.js == "" {
 		t.Fatal("expected non-empty compiled code for wrapper around cyclic object")
 	}
 }
@@ -520,7 +499,7 @@ func TestRemoveUnknownKeys_DeepNonDataMemberFollowsTheProfile(t *testing.T) {
 		walker.VariantOptions = nil
 		walker.Profile = tc.profile
 		code := compileText(walker).all()
-		js := JsText(code)
+		js := code.js
 		if got := strings.Contains(js, "v.b"); got != tc.keepsB {
 			t.Errorf("%s: copy reads v.b = %v, want %v:\n%s", tc.name, got, tc.keepsB, js)
 		}

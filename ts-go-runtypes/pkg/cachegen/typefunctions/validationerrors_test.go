@@ -77,10 +77,10 @@ func TestValidationErrors_StructuralProbesMarkAndTruncate(t *testing.T) {
 			if compiled.unsupported {
 				t.Fatalf("%s: unexpected unsupported", tc.name)
 			}
-			if strings.Contains(compiled.inner, "((er,pth)=>") {
+			if strings.Contains(compiled.inner.js, "((er,pth)=>") {
 				t.Errorf("%s: emitted scratch IIFE closure in %s", tc.name, compiled.inner)
 			}
-			if !strings.Contains(compiled.inner, "const em0 = er.length;") || !strings.Contains(compiled.inner, "er.length = em0") {
+			if !strings.Contains(compiled.inner.js, "const em0 = er.length;") || !strings.Contains(compiled.inner.js, "er.length = em0") {
 				t.Errorf("%s: expected er.length mark/truncate in %s", tc.name, compiled.inner)
 			}
 		})

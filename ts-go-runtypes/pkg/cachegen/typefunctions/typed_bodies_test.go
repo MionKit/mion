@@ -30,12 +30,12 @@ func expectTypedBodies(t *testing.T, rows []typedBodyRow, options ...string) {
 			want := row.js
 			if typed {
 				want = row.ts
-				if !strings.Contains(JsText(compiled), row.js) {
-					t.Errorf("%s: the JS half of the typed body has no %q in:\n%s", row.name, row.js, JsText(compiled))
+				if !strings.Contains(compiled.js, row.js) {
+					t.Errorf("%s: the JS half of the typed body has no %q in:\n%s", row.name, row.js, compiled.js)
 				}
 			}
-			if !strings.Contains(TsText(compiled), want) {
-				t.Errorf("%s (typed %v): no %q in:\n%s", row.name, typed, want, TsText(compiled))
+			if !strings.Contains(compiled.ts, want) {
+				t.Errorf("%s (typed %v): no %q in:\n%s", row.name, typed, want, compiled.ts)
 			}
 		}
 	}

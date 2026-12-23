@@ -151,15 +151,15 @@ func TestParseEmitter_Objects(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", compiled.unsupported, compiled.noop)
 		}
 		code := compiled.lineList()
-		if !strings.Contains(code, "utl.invalid('never',") {
+		if !strings.Contains(code.js, "utl.invalid('never',") {
 			t.Errorf("want strict unknown-key throw in:\n%s", code)
 		}
-		strictPos := strings.Index(code, "utl.invalid('never',")
-		rebindPos := strings.Index(code, "v = r0;")
+		strictPos := strings.Index(code.js, "utl.invalid('never',")
+		rebindPos := strings.Index(code.js, "v = r0;")
 		if strictPos < 0 || rebindPos < 0 || strictPos > rebindPos {
 			t.Errorf("strict check must run before v = r0 rebind:\n%s", code)
 		}
-		assertNoErrorOrPathArrays(t, code)
+		assertNoErrorOrPathArrays(t, code.js)
 	})
 }
 
@@ -447,7 +447,7 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		},
 	}
 
-	compileTyped := func(emitter Emitter, tag string, typed bool) string {
+	compileTyped := func(emitter Emitter, tag string, typed bool) printedText {
 		walker := NewWalker(obj, tag+"_"+obj.ID, emitter)
 		walker.FamilyTag = tag
 		walker.Typed = typed
@@ -466,18 +466,16 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		{"prs", ParseEmitter{strategy: parseStrategyClone}},
 		{"prc", ParseEmitter{strategy: parseStrategyCompact}},
 	} {
-		tsRaw := compileTyped(tc.emitter, tc.tag, true)
-		jsRaw := compileTyped(tc.emitter, tc.tag, false)
-		tsOut := TsText(tsRaw)
-		if !strings.Contains(tsOut, "const r0: T_objTyped = {name:el0};") {
-			t.Errorf("%s ts output missing typed single-pass literal:\n%s", tc.tag, tsOut)
+		typed, untyped := compileTyped(tc.emitter, tc.tag, true), compileTyped(tc.emitter, tc.tag, false)
+		if !strings.Contains(typed.ts, "const r0: T_objTyped = {name:el0};") {
+			t.Errorf("%s ts output missing typed single-pass literal:\n%s", tc.tag, typed.ts)
 		}
-		if JsText(tsRaw) != jsRaw {
-			t.Errorf("%s JsText(ts) != js:\nJsText: %s\njs:     %s", tc.tag, JsText(tsRaw), jsRaw)
+		if typed.js != untyped.js {
+			t.Errorf("%s: the typed tree prints other JS:\ntyped:   %s\nuntyped: %s", tc.tag, typed.js, untyped.js)
 		}
 	}
 
-	mutTS := TsText(compileTyped(ParseEmitter{strategy: parseStrategyMutate}, "prm", true))
+	mutTS := compileTyped(ParseEmitter{strategy: parseStrategyMutate}, "prm", true).ts
 	if strings.Contains(mutTS, "T_objTyped") {
 		t.Errorf("prm must not annotate in-place mutate with T_objTyped:\n%s", mutTS)
 	}
@@ -506,7 +504,7 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		if compiled.unsupported || compiled.noop {
 			t.Fatalf("%s roObj: unexpected unsupported=%v noop=%v", tc.tag, compiled.unsupported, compiled.noop)
 		}
-		tsOut := TsText(compiled.inner)
+		tsOut := compiled.inner.ts
 		if strings.Contains(tsOut, "r0: T_objRoOpt") || !strings.Contains(tsOut, "const r0: any = {};") {
 			t.Errorf("%s roObj must fall back to r0: any = {}:\n%s", tc.tag, tsOut)
 		}
@@ -538,11 +536,11 @@ func TestParseEmitter_RequiredAnyKeyMissingWritesUndefined(t *testing.T) {
 			t.Fatalf("strategy %d: unexpected unsupported", tc.strategy)
 		}
 		for _, want := range tc.want {
-			if !strings.Contains(compiled.inner, want) {
+			if !strings.Contains(compiled.inner.js, want) {
 				t.Errorf("strategy %d: want %q in:\n%s", tc.strategy, want, compiled.inner)
 			}
 		}
-		if strings.Contains(compiled.inner, "throw utl.invalid('unknown'") {
+		if strings.Contains(compiled.inner.js, "throw utl.invalid('unknown'") {
 			t.Errorf("strategy %d: a missing unknown key must parse:\n%s", tc.strategy, compiled.inner)
 		}
 	}
@@ -593,10 +591,10 @@ func TestParseStrict_DroppedRequiredKeySkipsTheKeyCount(t *testing.T) {
 			walker.FamilyTag = "prs"
 			walker.InnerPrefix = "prs_"
 			code := compileText(walker).inner
-			if got := strings.Contains(code, "cntEK("); got != tc.wantCount {
+			if got := strings.Contains(code.js, "cntEK("); got != tc.wantCount {
 				t.Errorf("%s %s: key count present=%v, want %v:\n%s", tc.name, label, got, tc.wantCount, code)
 			}
-			if !strings.Contains(code, "hUKFA(v, ") {
+			if !strings.Contains(code.js, "hUKFA(v, ") {
 				t.Errorf("%s %s: want the key scan:\n%s", tc.name, label, code)
 			}
 		}

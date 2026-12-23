@@ -210,7 +210,7 @@ func TestTypedWire_ParseFallbackClearsTypedInputForTupleUnionClass(t *testing.T)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
-			code := compileText(walker).inner
+			code := compileText(walker).inner.js
 			if !strings.Contains(code, "= prs_dat.fn(") && !strings.Contains(code, "= new Date(") {
 				t.Errorf("%s: fallback dropped child assignment; got:\n%s", tc.name, code)
 			}
@@ -288,7 +288,7 @@ func TestTypedWire_ParseInvalidLabelsMatchParseGo(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
-			code := compileText(walker).inner
+			code := compileText(walker).inner.js
 			for _, sub := range tc.want {
 				if !strings.Contains(code, sub) {
 					t.Errorf("%s: expected %q in:\n%s", tc.name, sub, code)
@@ -421,10 +421,10 @@ func TestTypedWire_BrandedPrimitiveChildCastsToItsType(t *testing.T) {
 	for _, rt := range []*reflection.RunType{arrRT, objRT} {
 		walker := newTypedWireTestWalker(rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
 		code := compileText(walker).inner
-		if ts := TsText(code); !strings.Contains(ts, " as T_brand") {
+		if ts := code.ts; !strings.Contains(ts, " as T_brand") {
 			t.Errorf("%s: expected a cast to T_brand in:\n%s", rt.ID, ts)
 		}
-		if js := JsText(code); strings.Contains(js, "T_brand") {
+		if js := code.js; strings.Contains(js, "T_brand") {
 			t.Errorf("%s: the cast leaked into JS:\n%s", rt.ID, js)
 		}
 	}
@@ -477,7 +477,7 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 				walker.VariantOptions = nil
 			}
 			code := compileText(walker).all()
-			ts := TsText(code)
+			ts := code.ts
 			for _, sub := range tc.want {
 				if !strings.Contains(ts, sub) {
 					t.Errorf("expected %q in:\n%s", sub, ts)
@@ -486,7 +486,7 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 			if strings.Contains(ts, ": any") || strings.Contains(ts, "as any") {
 				t.Errorf("typed tuple body fell back to any:\n%s", ts)
 			}
-			if js := JsText(code); strings.Contains(js, "T_") || strings.Contains(js, "W_") {
+			if js := code.js; strings.Contains(js, "T_") || strings.Contains(js, "W_") {
 				t.Errorf("a type leaked into JS:\n%s", js)
 			}
 		})
@@ -529,7 +529,7 @@ func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
 				walker.VariantOptions = nil
 			}
 			code := compileText(walker).all()
-			ts, js := TsText(code), JsText(code)
+			ts, js := code.ts, code.js
 			for _, sub := range tc.ts {
 				if !strings.Contains(ts, sub) {
 					t.Errorf("expected %q in TS:\n%s", sub, ts)
@@ -573,7 +573,7 @@ func TestTypedWire_RukMapAndOptionalStayTyped(t *testing.T) {
 			walker.Profile = scriptcProfile()
 			walker.VariantOptions = nil
 			code := compileText(walker).all()
-			ts, js := TsText(code), JsText(code)
+			ts, js := code.ts, code.js
 			for _, sub := range tc.ts {
 				if !strings.Contains(ts, sub) {
 					t.Errorf("expected %q in TS:\n%s", sub, ts)
@@ -609,7 +609,7 @@ func TestTypedWire_BrandedRootStaysTyped(t *testing.T) {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
 			code := compileText(walker).all()
-			ts, js := TsText(code), JsText(code)
+			ts, js := code.ts, code.js
 			if !strings.Contains(ts, tc.ts) || strings.Contains(ts, ": any") {
 				t.Errorf("expected %q and no any in TS:\n%s", tc.ts, ts)
 			}
@@ -651,8 +651,8 @@ func TestTypedWire_UserClassStaysTyped(t *testing.T) {
 				walker.VariantOptions = nil
 			}
 			compiled := compileText(walker)
-			ts := TsText(compiled.all())
-			if !strings.Contains(JsText(compiled.inner), tc.want) || strings.Contains(ts, ": any") || strings.Contains(ts, "Object.create") {
+			ts := compiled.all().ts
+			if !strings.Contains(compiled.inner.js, tc.want) || strings.Contains(ts, ": any") || strings.Contains(ts, "Object.create") {
 				t.Errorf("expected %q, no any, no Object.create:\n%s", tc.want, ts)
 			}
 		})
@@ -690,7 +690,7 @@ func TestTypedWire_ScriptcRegisteredClassRootReturnsTheInstance(t *testing.T) {
 			walker.Profile = scriptcProfile()
 			walker.ClassRegistrations = registrations
 			code := compileText(walker).inner
-			if js := JsText(code); !strings.HasSuffix(js, tc.want) {
+			if js := code.js; !strings.HasSuffix(js, tc.want) {
 				t.Errorf("expected the handler's instance returned, ending %q:\n%s", tc.want, js)
 			}
 		})
@@ -745,10 +745,10 @@ func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
 				t.Fatalf("useLooseInner = %v, want %v", got, tc.loose)
 			}
 			code := compileText(walker).all()
-			if ts := TsText(code); !strings.Contains(ts, tc.want) {
+			if ts := code.ts; !strings.Contains(ts, tc.want) {
 				t.Errorf("expected %q in TS:\n%s", tc.want, ts)
 			}
-			if js := JsText(code); !strings.Contains(js, tc.wantJS) || strings.Contains(js, "T_") {
+			if js := code.js; !strings.Contains(js, tc.wantJS) || strings.Contains(js, "T_") {
 				t.Errorf("expected %q and no T_ in JS:\n%s", tc.wantJS, js)
 			}
 		})
@@ -815,7 +815,7 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 				t.Fatal("a discriminated union went loose")
 			}
 			code := compileText(walker).all()
-			ts := TsText(code)
+			ts := code.ts
 			for _, want := range tc.want {
 				if !strings.Contains(ts, want) {
 					t.Errorf("expected %q in TS:\n%s", want, ts)
@@ -844,8 +844,8 @@ func TestTypedWire_RukDropsNonDataMemberUnderScriptc(t *testing.T) {
 		walker.VariantOptions = nil
 		code := compileText(walker).inner
 		for _, share := range []string{"f:v.f", "s:v.s"} {
-			if got := strings.Contains(JsText(code), share); got == scriptc {
-				t.Errorf("scriptc=%v: %s = %v, want %v:\n%s", scriptc, share, got, !scriptc, JsText(code))
+			if got := strings.Contains(code.js, share); got == scriptc {
+				t.Errorf("scriptc=%v: %s = %v, want %v:\n%s", scriptc, share, got, !scriptc, code.js)
 			}
 		}
 	}
@@ -876,7 +876,7 @@ func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
 				walker.VariantOptions = nil
 			}
 			code := compileText(walker).all()
-			ts := TsText(code)
+			ts := code.ts
 			typed := strings.Contains(ts, "const _r: W_") || strings.Contains(ts, "const r0: T_")
 			if typed != (rt == templated) || (rt == templated && strings.Contains(ts, ": any")) {
 				t.Errorf("%s/%s: keyed-write target typed = %v:\n%s", tc.tag, rt.ID, typed, ts)
@@ -911,7 +911,7 @@ func TestTypedWire_OptionalRestTupleDecodesUntyped(t *testing.T) {
 				walker.VariantOptions = nil
 			}
 			code := compileText(walker).all()
-			ts := TsText(code)
+			ts := code.ts
 			if strings.Contains(ts, "as T_"+rt.ID) || strings.Contains(ts, ": T_rtup =") || strings.Contains(ts, ": T_stup =") {
 				t.Errorf("%s typedInput=%v: decoded tuple is typed:\n%s", rt.ID, typedInput, ts)
 			}
@@ -949,10 +949,10 @@ func TestTypedWire_RukHoistedReadsAssertPresent(t *testing.T) {
 		walker.Profile = scriptcProfile()
 		walker.VariantOptions = nil
 		code := compileText(walker).all()
-		if ts := TsText(code); !strings.Contains(ts, tc.ts) {
+		if ts := code.ts; !strings.Contains(ts, tc.ts) {
 			t.Errorf("%s: expected %q in TS:\n%s", tc.rt.ID, tc.ts, ts)
 		}
-		if js := JsText(code); !strings.Contains(js, tc.js) {
+		if js := code.js; !strings.Contains(js, tc.js) {
 			t.Errorf("%s: expected %q in JS:\n%s", tc.rt.ID, tc.js, js)
 		}
 	}
@@ -971,7 +971,7 @@ func TestTypedWire_UnmatchedRecordKeyThrowsUnderScriptc(t *testing.T) {
 		walker.FixedTuples = true
 		walker.Profile = typedProfile(scriptc)
 		code := compileText(walker).all()
-		js := JsText(code)
+		js := code.js
 		if got := strings.Contains(js, "throw utl.invalid('never'"); got != scriptc {
 			t.Errorf("scriptc=%v: throws = %v, want %v:\n%s", scriptc, got, scriptc, js)
 		}
@@ -1002,7 +1002,7 @@ func TestTypedWire_ScalarUnionParsesBareOrPair(t *testing.T) {
 		walker := newTypedWireTestWalker(refs[row.union], "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
 		walker.Profile = scriptcProfile()
 		code := compileText(walker).all()
-		ts := TsText(code)
+		ts := code.ts
 		if strings.Contains(ts, "[0] === ") != row.paired || strings.Contains(ts, "v === null") == row.paired {
 			t.Errorf("%s: the typed parse reads the wrong wire, pair expected = %v:\n%s", row.union, row.paired, ts)
 		}
@@ -1047,7 +1047,7 @@ func TestTypedWire_CompactDateParseCastsString(t *testing.T) {
 		walker := newTypedWireTestWalker(refs["od"], "prc", ParseEmitter{strategy: parseStrategyCompact}, refs)
 		walker.Typed = typed
 		walker.Profile = scriptcProfile()
-		if ts := TsText(compileText(walker).all()); !strings.Contains(ts, want) {
+		if ts := compileText(walker).all().ts; !strings.Contains(ts, want) {
 			t.Errorf("typed %v: expected %q:\n%s", typed, want, ts)
 		}
 	}
@@ -1073,7 +1073,7 @@ func TestTypedWire_UnionDiscRulesOutDateMember(t *testing.T) {
 		walker := newTypedWireTestWalker(refs[id], "pjs", PrepareForJsonCloneEmitter{}, refs)
 		walker.Profile = scriptcProfile()
 		code := compileText(walker).all()
-		if ts := TsText(code); !strings.Contains(ts, want) {
+		if ts := code.ts; !strings.Contains(ts, want) {
 			t.Errorf("%s: expected the guard to read %q:\n%s", id, want, ts)
 		}
 	}
@@ -1090,10 +1090,10 @@ func TestTypedWire_UnionUndefinedArmWritesNull(t *testing.T) {
 	walker := newTypedWireTestWalker(refs["u"], "pjs", PrepareForJsonCloneEmitter{}, refs)
 	walker.Profile = scriptcProfile()
 	code := compileText(walker).all()
-	if ts := TsText(code); !strings.Contains(ts, "return [0,null] as W_u") {
+	if ts := code.ts; !strings.Contains(ts, "return [0,null] as W_u") {
 		t.Errorf("expected the undefined arm to write null:\n%s", ts)
 	}
-	if js := JsText(code); !strings.Contains(js, "return [0,null];") {
+	if js := code.js; !strings.Contains(js, "return [0,null];") {
 		t.Errorf("expected the plain JS undefined arm to write null:\n%s", js)
 	}
 }
@@ -1118,7 +1118,7 @@ func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["u"], tc.tag, tc.emitter, refs)
 			walker.Profile = scriptcProfile()
 			code := compileText(walker).all()
-			if ts := TsText(code); !strings.Contains(ts, tc.want) {
+			if ts := code.ts; !strings.Contains(ts, tc.want) {
 				t.Errorf("expected %q in TS:\n%s", tc.want, ts)
 			}
 		})
@@ -1142,7 +1142,7 @@ func TestTypedWire_ReadonlyArrayRestoreFillsAMutableArray(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["ra"], tc.tag, tc.emitter, refs)
 			walker.Profile = scriptcProfile()
 			code := compileText(walker).all()
-			if ts := TsText(code); !strings.Contains(ts, ": T_ra[number][] = new Array(") {
+			if ts := code.ts; !strings.Contains(ts, ": T_ra[number][] = new Array(") {
 				t.Errorf("expected a mutable array target in TS:\n%s", ts)
 			}
 		})
@@ -1166,7 +1166,7 @@ func TestTypedWire_UndefinedOnlyPropertyHasNoKey(t *testing.T) {
 		walker := newTypedWireTestWalker(refs["o"], tag, emitter, refs)
 		walker.Profile = scriptcProfile()
 		code := compileText(walker).all()
-		return TsText(code)
+		return code.ts
 	}
 	if got := compile("pjs", PrepareForJsonCloneEmitter{}); !strings.Contains(got, "return {s:v.s}") {
 		t.Errorf("clone must leave both keys out:\n%s", got)
@@ -1185,7 +1185,7 @@ func TestTypedWire_RootUndefinedMutateReturnsNull(t *testing.T) {
 	rt := &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}
 	walker := newTypedWireTestWalker(rt, "pj", PrepareForJsonEmitter{}, map[string]*reflection.RunType{"und": rt})
 	code := compileText(walker).all()
-	if js := JsText(code); !strings.Contains(js, "{return null}") {
+	if js := code.js; !strings.Contains(js, "{return null}") {
 		t.Errorf("expected the root to return null:\n%s", js)
 	}
 }
@@ -1208,14 +1208,14 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	walker := newTypedWireTestWalker(refs["holder"], "pjs", PrepareForJsonCloneEmitter{}, refs)
 	walker.Profile = scriptcProfile()
 	code := compileText(walker).all()
-	ts := TsText(code)
+	ts := code.ts
 	if !strings.Contains(ts, ".next!.kind === 'a'") {
 		t.Errorf("expected the tag read to assert non-null:\n%s", ts)
 	}
 	if !strings.Contains(ts, ".next as object | null) === 'object'") {
 		t.Errorf("expected the typeof operand cast to object | null:\n%s", ts)
 	}
-	if js := JsText(code); strings.Contains(js, "!.kind") || strings.Contains(js, " as ") {
+	if js := code.js; strings.Contains(js, "!.kind") || strings.Contains(js, " as ") {
 		t.Errorf("the plain JS must not change:\n%s", js)
 	}
 	// A lone object member has no tag test, so its guard ends at the null check.
@@ -1224,7 +1224,7 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	walker = newTypedWireTestWalker(refs["holder1"], "pjs", PrepareForJsonCloneEmitter{}, refs)
 	walker.Profile = scriptcProfile()
 	code = compileText(walker).all()
-	if ts := TsText(code); !strings.Contains(ts, "as object | null) === 'object' && v.next !== null))") {
+	if ts := code.ts; !strings.Contains(ts, "as object | null) === 'object' && v.next !== null))") {
 		t.Errorf("expected a bare null check for a lone object member:\n%s", ts)
 	}
 }
@@ -1242,10 +1242,10 @@ func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
 	walker := newTypedWireTestWalker(refs["mix"], "ruk", RemoveUnknownKeysEmitter{}, refs)
 	walker.Profile = scriptcProfile()
 	code := compileText(walker).inner
-	if ts := TsText(code); !strings.Contains(ts, "const _r: any = {a:v.a}") {
+	if ts := code.ts; !strings.Contains(ts, "const _r: any = {a:v.a}") {
 		t.Errorf("expected an untyped copy:\n%s", ts)
 	}
-	if js := JsText(code); !strings.Contains(js, "const _r = {a:v.a}") {
+	if js := code.js; !strings.Contains(js, "const _r = {a:v.a}") {
 		t.Errorf("the plain JS must not change:\n%s", js)
 	}
 }
@@ -1277,7 +1277,7 @@ func TestTypedWire_PatternPropsObjectStaysUntyped(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["pat"], family.tag, family.emitter, refs)
 			walker.Profile = typedProfile(scriptc)
 			code := compileText(walker).inner
-			if ts := TsText(code); !strings.Contains(ts, family.tag+"_pat(v: any): any{") {
+			if ts := code.ts; !strings.Contains(ts, family.tag+"_pat(v: any): any{") {
 				t.Errorf("%s scriptc=%v: expected an untyped body:\n%s", family.tag, scriptc, ts)
 			}
 		}
@@ -1297,7 +1297,7 @@ func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
 	for tag, emitter := range map[string]Emitter{"rjs": RestoreFromJsonCloneEmitter{}, "cjr": CompactFromJsonEmitter{}} {
 		walker := newTypedWireTestWalker(refs["set"], tag, emitter, refs)
 		code := compileText(walker).all()
-		ts := TsText(code)
+		ts := code.ts
 		if strings.Contains(ts, "new Set(v)") || !strings.Contains(ts, ".add(el0 as T_brand)") {
 			t.Errorf("%s: expected each item cast to T_brand:\n%s", tag, ts)
 		}
@@ -1320,7 +1320,7 @@ func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 				walker := newTypedWireTestWalker(refs[id], tag, emitter, refs)
 				walker.Profile = typedProfile(scriptcTarget)
 				code := compileText(walker).inner
-				ts := TsText(code)
+				ts := code.ts
 				want := "const _r: " + codenode.Named(familyWireName(tag, id)).Src() + "={b:v.b};"
 				if reorders && !scriptcTarget && tag == "cj" {
 					want = "const _r: any={b:v.b as any};"
@@ -1328,8 +1328,8 @@ func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 				if !strings.Contains(ts, want) || walker.useLooseInner() {
 					t.Errorf("%s %s scriptc=%v: want typed body with %q:\n%s", tag, id, scriptcTarget, want, ts)
 				}
-				if JsText(code) != strings.ReplaceAll(JsText(code), "any", "") {
-					t.Errorf("%s %s: casts leak into the JS slot:\n%s", tag, id, JsText(code))
+				if code.js != strings.ReplaceAll(code.js, "any", "") {
+					t.Errorf("%s %s: casts leak into the JS slot:\n%s", tag, id, code.js)
 				}
 			}
 		}
@@ -1355,10 +1355,10 @@ func TestTypedWire_ParseDependencyMemberKeepsItsCall(t *testing.T) {
 	refs := map[string]*reflection.RunType{"rec": rec, "root": root}
 	walker := newTypedWireTestWalker(root, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
 	compiled := compileText(walker)
-	if js := JsText(compiled.inner); !strings.Contains(js, "const r0 = {a:ctxFn0(v)};") {
+	if js := compiled.inner.js; !strings.Contains(js, "const r0 = {a:ctxFn0(v)};") {
 		t.Errorf("a must parse through its hoisted dependency call:\n%s", js)
 	}
-	if !strings.Contains(compiled.lines, "{try{return rec.fn(v.a);}") {
+	if !strings.Contains(compiled.lines.js, "{try{return rec.fn(v.a);}") {
 		t.Errorf("the hoisted call must parse v.a with rec:\n%s", compiled.lines)
 	}
 }

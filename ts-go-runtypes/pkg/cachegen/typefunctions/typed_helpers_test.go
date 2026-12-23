@@ -119,17 +119,12 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 				walker.VariantOptions[option] = true
 			}
 			v := codenode.Argument("v")
-			printed := row.build(walker.getEmitContext(v), v).Src()
-			want := row.js
+			printed, want := printsOf(row.build(walker.getEmitContext(v), v)), printedText{js: row.js, ts: row.js}
 			if typed {
-				want = row.ts
-				if js := JsText(printed); js != row.js {
-					t.Errorf("%s: JS %q, want %q", row.name, js, row.js)
-				}
-				printed = TsText(printed)
+				want.ts = row.ts
 			}
 			if printed != want {
-				t.Errorf("%s (typed %v): %q, want %q", row.name, typed, printed, want)
+				t.Errorf("%s (typed %v): %q and %q, want %q and %q", row.name, typed, printed.js, printed.ts, want.js, want.ts)
 			}
 		}
 	}
@@ -153,7 +148,7 @@ func TestObjectCopy_WritesItsOwnType(t *testing.T) {
 		walker := NewWalker(object, row.tag+"_o1", row.emitter)
 		walker.FamilyTag, walker.Typed = row.tag, row.typed
 		copied := buildSafeObjectCloneCode(row.of, props, walker.getEmitContext(codenode.Argument("v")))
-		if got := TsText(copied.Node.Src()); !strings.HasPrefix(got, row.copyStart) {
+		if got := printsOf(copied.Node).ts; !strings.HasPrefix(got, row.copyStart) {
 			t.Errorf("%s (typed %v): %q, want it to start with %q", row.tag, row.typed, got, row.copyStart)
 		}
 	}
@@ -171,7 +166,7 @@ func TestEncodedCode_CastsInATypedEncoderBodyOnly(t *testing.T) {
 		walker := NewWalker(row.root, "pjs_"+row.root.ID, PrepareForJsonCloneEmitter{})
 		walker.FamilyTag, walker.Typed = "pjs", row.typed
 		v := codenode.Argument("v")
-		if got := TsText(encodedCode(named, expr("[0,", v, "]"), walker.getEmitContext(v)).Node.Src()); got != row.want {
+		if got := printsOf(encodedCode(named, expr("[0,", v, "]"), walker.getEmitContext(v)).Node).ts; got != row.want {
 			t.Errorf("root %s (typed %v): %q, want %q", row.root.ID, row.typed, got, row.want)
 		}
 	}
@@ -196,7 +191,7 @@ func TestLocalTypeSetters_KeepTheirType(t *testing.T) {
 			if !typed {
 				want = ""
 			}
-			if got := TsText(codenode.Annotation(walker.localVarTypes[name], false).Src()); got != want {
+			if got := printsOf(codenode.Annotation(walker.localVarTypes[name], false)).ts; got != want {
 				t.Errorf("%s (typed %v): %q, want %q", name, typed, got, want)
 			}
 		}
@@ -230,16 +225,13 @@ func TestRestoredObject_WritesItsOwnType(t *testing.T) {
 			walker := NewWalker(row.of, "rjs_x", RestoreFromJsonCloneEmitter{})
 			walker.FamilyTag, walker.Typed, walker.Profile = "rjs", typed, scriptcProfile()
 			walker.ClassRegistrations = map[string]ClassRegistration{"c1": {}}
-			got := restoredObject(codenode.Element("r0", nil), []RTCode{expr("a:1")}, row.of, walker.getEmitContext(codenode.Argument("v")), row.records).Src()
-			want := "const r0 = {a:1};"
+			got := printsOf(restoredObject(codenode.Element("r0", nil), []RTCode{expr("a:1")}, row.of, walker.getEmitContext(codenode.Argument("v")), row.records))
+			want := printedText{js: "const r0 = {a:1};", ts: "const r0 = {a:1};"}
 			if typed {
-				if JsText(got) != want {
-					t.Errorf("%s: JS %q, want %q", row.name, JsText(got), want)
-				}
-				got, want = TsText(got), row.ts
+				want.ts = row.ts
 			}
 			if got != want {
-				t.Errorf("%s (typed %v): %q, want %q", row.name, typed, got, want)
+				t.Errorf("%s (typed %v): %q and %q, want %q and %q", row.name, typed, got.js, got.ts, want.js, want.ts)
 			}
 		}
 	}
