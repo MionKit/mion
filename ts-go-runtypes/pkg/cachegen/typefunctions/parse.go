@@ -428,7 +428,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	body.add("if (!Array.isArray(", v, ") || ", v, ".length !== "+strconv.Itoa(len(slots))+") ", throwInvalidAt("object", v))
 	singlePass := canTypeRestoreObject(rt, ctx)
 	if !singlePass {
-		body.add("const ", result, codenode.Annotation(ctx.AnyType(), false), " = {};")
+		body.add("const ", result, emptyCopy(ctx), ";")
 	}
 	var reqEntries []RTCode
 	optDst := &body
@@ -522,7 +522,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	singlePass := !mutate && canTypeRestoreObject(rt, ctx)
 	if !singlePass {
 		if !mutate {
-			body.add("const ", result, codenode.Annotation(ctx.AnyType(), false), " = {};")
+			body.add("const ", result, emptyCopy(ctx), ";")
 		}
 		if len(signatures) > 0 {
 			key := ctx.key("k", v)
