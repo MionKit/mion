@@ -1,7 +1,7 @@
 // `core output-compare`: render the corpus with the base `mion` (built from the merge-base) and the head `mion`
 // (mion-bin/mion), same inputs, and compare every output byte. Pure logic in scripts/lib/output-compare.mjs.
 import {spawn, spawnSync} from 'node:child_process';
-import {appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
+import {appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {availableParallelism, totalmem} from 'node:os';
 import {dirname, join, relative} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -23,6 +23,7 @@ import {
   selectRows,
   tsgolintProblem,
   verdict,
+  wrongUnderscores,
 } from '../lib/output-compare.mjs';
 import {lookup} from '../lib/devx-registry.mjs';
 import {goInputsDigest} from '../lib/go-inputs.mjs';
@@ -230,6 +231,25 @@ function printDifferences(differences) {
   if (differences.length > SHOWN) console.log(`  … ${differences.length - SHOWN} more`);
 }
 
+function checkUnderscores(rows, side) {
+  let files = 0;
+  let params = 0;
+  const wrong = [];
+  for (const entry of rows) {
+    const dir = join(resultDir(side, entry.id), 'gen');
+    for (const path of listFiles(dir)) {
+      if (!path.endsWith('.ts') || path.endsWith('.d.ts')) continue;
+      const checked = wrongUnderscores(readFileSync(join(dir, path), 'utf8'));
+      files++;
+      params += checked.count;
+      wrong.push(...checked.wrong.map((problem) => `${entry.id}  ${path}  ${problem}`));
+    }
+  }
+  console.log(`  parameters: ${params} in ${files} typed files, ${wrong.length} with a wrong \`_\``);
+  for (const line of wrong.slice(0, SHOWN)) console.log(`  ${line}`);
+  return wrong.length;
+}
+
 // A user mistake, not a tool bug: one line, no stack, still exit 2.
 const usageError = (message) => {
   const flags = lookup('core', 'output-compare').flags.map(([spec]) => spec);
@@ -324,15 +344,16 @@ async function main(argv) {
       console.log(`  ${`warm ${entry.id}`.padEnd(40)} ${warmChanged ? `${warmChanged} differ from cold` : 'same as cold'}`);
     }
   }
+  const wrong = checkUnderscores(rows, sides[1]);
   const total = MATRIX.length + MATRIX.filter((entry) => entry.warm).length;
-  const result = verdict({ran, total, differences, selfCheck});
+  const result = verdict({ran, total, differences, selfCheck, wrong});
   if (differences.length) {
     const report = writeDiff(changedPairs);
     console.log(`${result.line}. Full diff: ${relative(REPO_ROOT, report)}`);
     printDifferences(differences);
   } else {
     console.log(result.line);
-    if (!values.keep) rmSync(join(CACHE, 'results'), {recursive: true, force: true});
+    if (!values.keep && !wrong) rmSync(join(CACHE, 'results'), {recursive: true, force: true});
   }
   return result.exitCode;
 }

@@ -23,6 +23,7 @@ import {
   selectRows,
   tsgolintProblem,
   verdict,
+  wrongUnderscores,
   // @ts-expect-error untyped .mjs
 } from '../../../scripts/lib/output-compare.mjs';
 
@@ -322,6 +323,27 @@ describe('output-compare: lock', () => {
   });
 });
 
+describe('output-compare: underscores', () => {
+  it.each([
+    ['function(_v: W_x, el0: W_date){return el0}', 2, []],
+    ['function(v: W_x){return {v}}', 1, []],
+    ['function(v: W_x = 1, w: any = v){return w}', 2, []],
+    ['function f(_v: any): _v is T_x{return false}', 1, []],
+    ['function(_v: any){return a.v + {v: 1}.v}', 1, []],
+    ['function(_v: any){return function(v: any){return v}}', 2, []],
+    // An item after a rest: only the error path reads the tuple, for its length.
+    [
+      "function(_v: W_x, el0: W_date){if (el0) return el0;throw utl.invalid('string','$['+(v.length - 1)+']')}",
+      2,
+      ['_v is read'],
+    ],
+    ['(_v: any) => _v', 1, ['_v is read']],
+    ['function(v: any){return a.v}', 1, ['v is never read']],
+  ])('%s', (code, count, wrong) => {
+    expect(wrongUnderscores(`const f = ${code};`)).toEqual({count, wrong});
+  });
+});
+
 describe('output-compare: verdict', () => {
   const difference = {run: 'run-types/ts', path: 'gen/a.js', kind: 'changed'};
 
@@ -336,5 +358,6 @@ describe('output-compare: verdict', () => {
       exitCode: 1,
       line: 'DIFFERENT: 2 files in 1 of 32 runs',
     });
+    expect(verdict({ran: 32, total: 32, differences: [], wrong: 3})).toMatchObject({exitCode: 1});
   });
 });
