@@ -310,7 +310,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctxWalker.Typed = true
 	ctxWalker.createFnInContext(textBlock("return [1, v];"), paramList("v"), argumentList("v"))
 	ctxCode := declaredLines(ctxWalker)
-	if got := TsText(ctxCode); !strings.Contains(got, "function(v): any{") {
+	if got := TsText(ctxCode); !strings.Contains(got, "function(v?: any): any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
 	}
 	if got := JsText(ctxCode); strings.Contains(got, ": any") {

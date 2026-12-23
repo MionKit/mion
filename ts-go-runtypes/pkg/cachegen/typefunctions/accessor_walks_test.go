@@ -85,7 +85,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		never          string
 	}{
 		{familyKey: "prepareForJsonClone", id: "holdsMap", wants: []string{
-			"function(v: T_holdsMap,e0){const _r: W_holdsDate={};if (e0[1].d !== undefined) _r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(v,e0)])"}},
+			"function(_v: T_holdsMap,e0?: any){const _r: W_holdsDate={};if (e0[1].d !== undefined) _r.d=e0[1].d!.toISOString();", "a0.push([e0[0],ctxFn0(v,e0)])"}},
 		{familyKey: "prepareForJsonClone", id: "numRec", typed: true, wants: []string{
 			"_r[k0 as '${number}'] = v[k0 as '${number}']!.toISOString(); continue;",
 			"(_r as unknown as Record<string, unknown>)[k0] = (v as unknown as Record<string, unknown>)[k0];"}},
@@ -104,7 +104,7 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 			"const sub0 = p0[0]; p0 = p0[1];", "utl.invalid('union','$.u[0]',utl.kindOf(sub0))", "} else {throw utl.invalid('union','$.u',utl.kindOf(p0));}"}},
 		{familyKey: "restoreFromJsonClone", id: "undefs", typed: true, wants: []string{"i0++) {a0[i0] = undefined;}"}, never: "el0"},
 		{familyKey: "restoreFromJsonClone", id: "dates", typed: true, wants: []string{
-			"function(v: W_dates,el0: W_date,i0?: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(v,el0,i0);"}},
+			"function(_v: W_dates,el0: W_date,i0?: number)", "const el0 = v[i0] as W_date;a0[i0] = ctxFn0(v,el0,i0);"}},
 		{familyKey: "restoreFromJsonClone", id: "optRest", typed: true, wants: []string{
 			"const el0 = v[0];", "if (0 < v.length && el0 !== null) {const el1 = el0 as W_date;o0 = ctxFn0(v,el1);}",
 			"for (let i0 = 1; i0 < v.length; i0++) {const el2 = v[i0] as W_date;a0.push(ctxFn1(v,el2,i0));}",

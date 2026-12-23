@@ -225,25 +225,31 @@ func (reads *pathReads) nodeVisitor(node *Node) {
 // ReadsLocal reports node's code spells local, an argument or a loop's; a hoisted function it calls is not node's code.
 // A path is skipped: the throw around it spells the same value.
 func ReadsLocal(node *Node, local *Accessor) bool {
+	return readsLocal(node, local, false)
+}
+
+func readsLocal(node *Node, local *Accessor, inPaths bool) bool {
 	if node == nil {
 		return false
 	}
 	switch node.kind {
-	case KindText, KindReference, KindPath, KindTypeName, KindAnnotation, KindTypeArguments:
+	case KindText, KindReference, KindTypeName, KindAnnotation, KindTypeArguments:
 		return false
 	case KindCast, KindNonNull, KindUnread, KindFunction:
-		return node.rare.typed.anyChild(func(child *Node) bool { return ReadsLocal(child, local) })
+		return node.rare.typed.anyChild(func(child *Node) bool { return readsLocal(child, local, inPaths) })
+	case KindPath:
+		return inPaths && slices.ContainsFunc(node.accessor.AppendPathLocals(nil), func(read *Accessor) bool { return read.spells(local) })
 	case KindAccessor:
 		return node.accessor.spells(local)
 	case KindGlue:
 		for _, piece := range node.glue.pieces {
-			if ReadsLocal(piece.child, local) {
+			if readsLocal(piece.child, local, inPaths) {
 				return true
 			}
 		}
 		return false
 	case KindDeclaration:
-		return ReadsLocal(node.rare.declaration.value[0], local)
+		return readsLocal(node.rare.declaration.value[0], local, inPaths)
 	}
 	panic("unreachable")
 }
