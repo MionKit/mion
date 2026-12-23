@@ -167,7 +167,7 @@ func safeChildCode(childRef *reflection.RunType, accessor *codenode.Accessor, ct
 	if childRT.IsEmpty() {
 		return identityExpr(accessor), true
 	}
-	// Defensive: CompileChild already hoists CodeRB / CodeS for a CodeE slot; this catches one returned anyway.
+	// Defensive: CompileChild already hoists CodeRB / CodeS for a CodeE slot.
 	if childRT.Type == CodeS || childRT.Type == CodeRB {
 		return ctx.walker.hoistOver(childRT, accessor), true
 	}
@@ -1140,13 +1140,12 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codeno
 	if mp.Placeholder != "" {
 		arms = append(arms, RTCode{Node: textNode("return " + mp.Placeholder + ";"), Type: CodeS})
 	}
-	// Dispatch arms hoist into a context fn; on the keyed form no candidate matching falls through to undefined.
+	// On the keyed form no candidate matching falls through to undefined.
 	body := joinedCodes(arms, " ")
 	body.Type = CodeRB
 	return ctx.walker.hoistOver(body, accessor), true
 }
 
-// Uses for...of instead of Array.from so native scriptc builds compile Map/Set clones.
 func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
@@ -1183,7 +1182,8 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	return iterableCopy(rt, ctx, v, entry, result, entries)
 }
 
-// iterableCopy lists a Set's or Map's entries, each rebuilt from parts, or as they are for no parts.
+// iterableCopy uses for...of instead of Array.from so native scriptc builds compile Map/Set clones.
+// No parts copies the entries as they are.
 func iterableCopy(rt *reflection.RunType, ctx *EmitContext, v, entry, result *codenode.Accessor, parts []RTCode) RTCode {
 	listType := cloneType(rt, ctx)
 	if listType == nil {
