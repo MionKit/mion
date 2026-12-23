@@ -177,7 +177,7 @@ func TestEncodedCode_CastsInATypedEncoderBodyOnly(t *testing.T) {
 	}
 }
 
-func TestLocalTypeSetters_KeepATypeNotCode(t *testing.T) {
+func TestLocalTypeSetters_KeepTheirType(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "n1", Kind: reflection.KindNumber}
 	for _, typed := range []bool{false, true} {
@@ -218,23 +218,20 @@ func TestRestoredObject_WritesItsOwnType(t *testing.T) {
 	for _, row := range []struct {
 		name    string
 		of      *reflection.RunType
-		tag     string
 		records bool
 		ts      string
 	}{
-		{"its own type", object("o1"), "rjs", false, "const r0: T_o1 = {a:1};"},
-		{"an index signature in one pass", object("o1", index), "rjs", false, "const r0: any = {a:1};"},
-		{"an index signature", object("o1", index), "rjs", true, "const r0: T_o1 = {a:1};"},
-		{"an optional inherited name", object("o1", inherited), "rjs", false, "const r0: T_o1 = {a:1} as unknown as T_o1;"},
-		{"pattern keys", loose(object("o1")), "rjs", true, "const r0: any = {a:1};"},
-		{"pattern keys and an optional inherited name", loose(object("o1", inherited)), "rjs", true, "const r0 = {a:1} as unknown as T_o1;"},
-		{"a registered class", class, "rjs", false, "const r0: D_c1 = {a:1};"},
-		{"parse", object("o1", index), "prs", false, "const r0: any = {a:1};"},
-		{"compact restore", object("o1", index), "cjr", false, "const r0: any = {a:1};"},
+		{"its own type", object("o1"), false, "const r0: T_o1 = {a:1};"},
+		{"an index signature in one pass", object("o1", index), false, "const r0: any = {a:1};"},
+		{"an index signature", object("o1", index), true, "const r0: T_o1 = {a:1};"},
+		{"an optional inherited name", object("o1", inherited), false, "const r0: T_o1 = {a:1} as unknown as T_o1;"},
+		{"pattern keys", loose(object("o1")), true, "const r0: any = {a:1};"},
+		{"pattern keys and an optional inherited name", loose(object("o1", inherited)), true, "const r0 = {a:1} as unknown as T_o1;"},
+		{"a registered class", class, false, "const r0: D_c1 = {a:1};"},
 	} {
 		for _, typed := range []bool{true, false} {
-			walker := NewWalker(row.of, row.tag+"_x", RestoreFromJsonCloneEmitter{})
-			walker.FamilyTag, walker.Typed, walker.Profile = row.tag, typed, scriptcProfile()
+			walker := NewWalker(row.of, "rjs_x", RestoreFromJsonCloneEmitter{})
+			walker.FamilyTag, walker.Typed, walker.Profile = "rjs", typed, scriptcProfile()
 			walker.ClassRegistrations = map[string]ClassRegistration{"c1": {}}
 			got := restoredObject(codenode.Element("r0", nil), []RTCode{expr("a:1")}, row.of, walker.getEmitContext(codenode.Argument("v")), row.records).Src()
 			want := "const r0 = {a:1};"

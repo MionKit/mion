@@ -95,10 +95,8 @@ func wireNameOf(ref *reflection.RunType, ctx *EmitContext) codenode.TypeName {
 
 // wireIndexRead casts a value that may be `null` to its wire type: scriptc throws on a non-null assertion past a `null`.
 func wireIndexRead(obj *codenode.Accessor, sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
-	if jsonKindsVisitor(sig.Child, ctx, ctx.wireForm())&jsonNull != 0 {
-		if wire := wireNameOf(sig.Child, ctx); wire.ID != "" {
-			return obj.Index(indexKey(sig, ctx, key)).As(ctx.walker.ts().name(wire), 0)
-		}
+	if wire := wireTypeOf(sig.Child, ctx); wire != nil && jsonKindsVisitor(sig.Child, ctx, ctx.wireForm())&jsonNull != 0 {
+		return obj.Index(indexKey(sig, ctx, key)).As(wire, 0)
 	}
 	return indexRead(obj, sig, ctx, key)
 }
@@ -145,9 +143,6 @@ func brandValue(ref *reflection.RunType, value RTCode, ctx *EmitContext) RTCode 
 	if !isBrandedPrimitive(resolved) {
 		return value
 	}
-	if !ctx.walker.Typed {
-		return value
-	}
 	if accessor := value.Node.Accessor(); accessor != nil && accessor.IsDirectRead() {
 		return asTypeOfCode(resolved, value, ctx)
 	}
@@ -167,7 +162,7 @@ func emitTypedWireLooseFallbackCode(v *codenode.Accessor, ctx *EmitContext, emit
 	if rtCode.IsEmpty() {
 		return identityRead(v), true
 	}
-	return checkedRead(codenode.Code("let ", tmp, codenode.Annotation(ctx.walker.ts().only(typeAny), false), " = ", v, ";", fullStopCode(rtCode).Node), identityExpr(tmp))
+	return checkedRead(codenode.Code("let ", tmp, codenode.Annotation(ctx.AnyType(), false), " = ", v, ";", fullStopCode(rtCode).Node), identityExpr(tmp))
 }
 
 func emitTypedWireRestoreFallback(v *codenode.Accessor, ctx *EmitContext, emit func(tmp *codenode.Accessor) RTCode) RTCode {
@@ -712,7 +707,7 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v *co
 	switch {
 	case ctx.Profile().UntypedOptionalRestTuples() && (tuple.HasOptional() || restIndex >= 0) && ctx.walker != nil && ctx.walker.useLooseInner():
 		// optional-rest-tuple-value: no value of an optional or rest tuple type, so a loose walk keeps it untyped, even nested.
-		ann = codenode.Annotation(ctx.walker.ts().only(typeAny), false)
+		ann = codenode.Annotation(ctx.AnyType(), false)
 	case tuple.HasOptional():
 		// exactOptionalPropertyTypes refuses an explicit undefined in an optional slot, so the literal is cast instead.
 		literal = asTypeOfCode(rt, literal, ctx)
