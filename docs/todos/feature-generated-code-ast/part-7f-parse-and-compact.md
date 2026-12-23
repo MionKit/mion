@@ -60,8 +60,9 @@ builders; decode's keyed rebuild writes `const r = {…}` with no annotation (it
 
 Body-level `any`s (the deleted scratch measurement described in part 7a's Context):
 
-- parse: `: any` on the compact strategy's `const src0` (8 per compact row over that fixture), and on the object results
-  its two object builders write themselves; an object built in one pass has its own since 7d2;
+- parse: `: any` on a merged union's `const src0`, compact strategy (`{}`, 8 per compact row over that fixture) and
+  clone strategy (`{...obj}`), and on the object results its two object builders write themselves; an object built in
+  one pass has its own since 7d2;
 - compact restore: `: any` on its restore object local (30 over the fixture); its merged union objects and tuple lists
   have theirs since 7d2;
 - compact encode: the loose `const _r` accumulator and an unread `.map` item get their `any` and `_` from the clone
@@ -70,8 +71,9 @@ Body-level `any`s (the deleted scratch measurement described in part 7a's Contex
 ## Blockers
 
 - **Object result `any`s in parse and compact.** The parser adds `: any` on the object results parse and compact write
-  without 7d2's `restoredObject`, and on compact's untyped source local. Solution: each writes its annotation
-  construct. Re-check each path against the parser's rule; the "types on nodes" check proves it per render.
+  without 7d2's `restoredObject`, and on a merged union's untyped source local, compact and clone. Solution: each
+  writes its annotation construct. Re-check each path against the parser's rule; the "types on nodes" check proves it
+  per render.
 - **The hoisted predicate's parameter is text today.** Solution: `createFnInContext` takes `codenode.Param`s
   and `typeCtxFn` keeps a type already set; the predicate passes one typed `any`.
 - **Mark grouping, typed choices**: as in every 7x (allowed while `factory.slots` is the only reader; typed input, the
@@ -85,7 +87,7 @@ values since 5b2 and carry no type text.
 ### End state
 
 - Parse's spans and the typed parse walk's spans are constructs; the hoisted predicate's parameter is typed.
-- Compact's restore object and source locals write their `any`, its unread names their `_`.
+- Compact's restore object and parse's source locals write their `any`, its unread names their `_`.
 - The eight parse rows and the two compact rows are on the "types on nodes" list. After this part every walker family
   is listed.
 
