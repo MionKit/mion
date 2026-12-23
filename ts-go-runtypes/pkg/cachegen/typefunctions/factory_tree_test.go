@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -55,7 +54,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		return func() { buildRedirectEntry(tag+"_s1", tag, str, "app:cfn1", RenderOpts{EmitMode: mode}) }
 	}
 	built := func(lines []*codenode.Node, inner *codenode.Node, types ClosureTypes) func() {
-		return func() { newFactory("k1", nil, lines, inner, types).slots(constants.EmitBoth) }
+		return func() { newFactory("k1", newUtl(), lines, inner, types).slots(constants.EmitBoth) }
 	}
 	line := func(name, value string) *codenode.Node { return codenode.Const(name, textNode(value)).Node() }
 	errorsFn := ": (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]"
@@ -120,9 +119,8 @@ func TestHeaders_WriteTheirAnyAndUnderscore(t *testing.T) {
 		{"validationErrors", str, []string{"function validationErrors(v: any,pth: RTValidationErrorPathSegment[]=[],er: RTValidationError[]=[])"}},
 		{"removeUnknownKeys", holder, []string{"const ctxFn0 = function(_v?: any,e0?: any): any{"}},
 	} {
-		op, _ := operations.ByName(row.familyKey)
 		walker := NewWalker(row.root, row.familyKey, FamilyByKey(row.familyKey).Emitter)
-		walker.Typed, walker.FamilyTag = true, op.FamilyTag
+		walker.Typed, walker.FamilyTag = true, FamilyByKey(row.familyKey).Settings.Tag
 		_, root := renderedFactory(t, func() { compileText(walker) })
 		typed, _ := codenode.PrintAs(root, codenode.TS)
 		for _, want := range row.want {

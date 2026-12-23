@@ -148,9 +148,7 @@ func (names *NameList) nodeVisitor(node *Node) {
 	case KindFunction:
 		function := node.rare.typed.function
 		for _, param := range function.Params {
-			if param.Local != nil {
-				names.nodeVisitor(&param.Local.node)
-			}
+			names.nodeVisitor(&param.Local.node)
 			names.typeVisitor(param.Type)
 		}
 		names.typeVisitor(function.Result)

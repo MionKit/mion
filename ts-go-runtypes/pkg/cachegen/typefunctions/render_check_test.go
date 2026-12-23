@@ -6,6 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
+	"github.com/microsoft/typescript-go/shim/tspath"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -45,38 +50,62 @@ func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.No
 }
 
 func isTypedFactory(root *codenode.Node) bool {
-	return root.IsFunction() && strings.Contains(root.Kept(), tsMark)
+	factory := root.FunctionCode()
+	return factory != nil && factory.Params[0].Type != nil
 }
 
-// checkParameters asks every function of a typed factory: each parameter has a type, and a `_` exactly when nothing
-// reads its name. It asks the print, so it does not trust the walk that set the `_`.
-func checkParameters(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+// checkBindings asks the typed print, not the nodes, so it sees text and arrows too: each parameter has a type, and a `_`
+// exactly when nothing reads its name; no variable is left to a type TypeScript infers too narrowly.
+func checkBindings(root *codenode.Node, fail func(*codenode.Node, string)) {
 	if !isTypedFactory(root) {
 		return
 	}
-	for _, node := range nodes {
-		function := node.FunctionCode()
-		if function == nil {
-			continue
-		}
-		body, _ := codenode.PrintAs(function.Body, codenode.JS)
-		read := namesSpelledIn(body)
-		for _, param := range function.Params {
-			name := param.Name
-			if param.Local != nil {
-				name = param.Local.Text()
-			}
-			if param.Type == nil {
-				fail(node, "the parameter "+name+" has no type")
-			}
-			if isRead := slices.Contains(read, name); isRead == param.Unread {
-				fail(node, fmt.Sprintf("the parameter %s is read = %v, but its `_` says %v", name, isRead, !param.Unread))
-			}
-		}
+	printed, _ := codenode.PrintAs(root, codenode.TS)
+	const path = "/generated.ts"
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: path, Path: tspath.Path(path)}, printed, core.ScriptKindTS)
+	if len(sourceFile.Diagnostics()) > 0 {
+		fail(root, "the typed print does not parse: "+preview(printed))
+		return
 	}
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindVariableDeclaration && needsType(node) {
+			fail(root, "the variable "+node.Name().Text()+" has no type")
+		}
+		if node.Body() != nil {
+			read := namesSpelledIn(printed[node.Body().Pos():node.Body().End()])
+			for _, param := range node.Parameters() {
+				if ast.IsBindingPattern(param.Name()) {
+					continue
+				}
+				name, isUnread := strings.CutPrefix(param.Name().Text(), "_")
+				if param.Type() == nil {
+					fail(root, "the parameter "+name+" has no type")
+				}
+				// An inner function's own unread parameter of the same name counts as a read.
+				if isRead := slices.Contains(read, name) || slices.Contains(read, "_"+name); isRead == isUnread {
+					fail(root, fmt.Sprintf("the parameter %s is read = %v, but its `_` says %v", name, isRead, !isUnread))
+				}
+			}
+		}
+		return node.ForEachChild(visit)
+	}
+	sourceFile.AsNode().ForEachChild(visit)
 }
 
-func TestTreeCheck_FailsOnAWrongParameter(t *testing.T) {
+// needsType: a catch binding stays `unknown`, and a for-in or for-of head takes no type.
+func needsType(variable *ast.Node) bool {
+	declaration := variable.AsVariableDeclaration()
+	if declaration.Type != nil || ast.IsBindingPattern(variable.Name()) || variable.Parent.Kind == ast.KindCatchClause ||
+		ast.IsForInOrOfStatement(variable.Parent.Parent) {
+		return false
+	}
+	initializer := declaration.Initializer
+	return initializer == nil || initializer.Kind == ast.KindObjectLiteralExpression ||
+		initializer.Kind == ast.KindArrayLiteralExpression && len(initializer.AsArrayLiteralExpression().Elements.Nodes) == 0
+}
+
+func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 	v := codenode.Argument("v")
 	for _, row := range []struct {
 		param codenode.Param
@@ -86,9 +115,15 @@ func TestTreeCheck_FailsOnAWrongParameter(t *testing.T) {
 		{codenode.Param{Local: v}, codenode.Code("return [", v, "]"), "the parameter v has no type"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Text("return 1"), "the parameter v is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [", v, "]"), "the parameter v is read = true, but its `_` says false"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map((e: any) => 1)"), "the parameter e is read = false, but its `_` says true"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map(e => e)"), "the parameter e has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0 = {a:", v, "};return r0"), "the variable r0 has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("let r0;r0 = ", v, ";return r0"), "the variable r0 has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0 = [];r0.push(", v, ");return r0"), "the variable r0 has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, "("), "the typed print does not parse"},
 	} {
 		inner := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{row.param}, Body: row.body})
-		expectTreeCheckPanicFor(t, "broken", newFactory("broken", nil, nil, inner, ClosureTypes{Utl: typeRTUtils}).declaration(), row.want)
+		expectTreeCheckPanicFor(t, "broken", newFactory("broken", newUtl(), nil, inner, ClosureTypes{Utl: typeRTUtils}).declaration(), row.want)
 	}
 }
 
@@ -130,7 +165,7 @@ func TestTreeCheck_FailsOnRendersThatDisagree(t *testing.T) {
 	// A mark written by hand around a typed construct cuts the construct's own span in two.
 	expectTreeCheckPanic(t, codenode.Code(tsMark, codenode.Annotation(typeAny, false), tsMark), "the JS print is not the kept one's")
 	// No construct can build the other two, so each is broken after its print or by a print of its own.
-	params := []codenode.Param{{Name: "v", Type: typeAny}}
+	params := []codenode.Param{{Local: codenode.Argument("v"), Type: typeAny}}
 	retyped := codenode.Function(codenode.FunctionCode{Params: params})
 	retyped.Src()
 	params[0].Type = typeUnknown
@@ -150,8 +185,8 @@ func TestTreeCheck_FailsOnRendersThatDisagree(t *testing.T) {
 func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 	v := codenode.Argument("v")
 	inner := func(body *codenode.Node) *codenode.Node {
-		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Name: "v", Type: typeAny}}, Body: body})
-		return newFactory("broken", nil, nil, function, ClosureTypes{Utl: typeRTUtils}).declaration()
+		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Local: codenode.Argument("v"), Type: typeAny}}, Body: body})
+		return newFactory("broken", newUtl(), nil, function, ClosureTypes{Utl: typeRTUtils}).declaration()
 	}
 	for _, spec := range Families {
 		walkerOf := func(typed bool) *Walker { return &Walker{FnName: "broken", Typed: typed, Emitter: spec.Emitter} }

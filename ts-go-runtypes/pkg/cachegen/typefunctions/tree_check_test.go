@@ -162,7 +162,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		checkPathLocals(root, nodes, fail)
 	}
 	checkSpelledLocals(record, nodes, fail)
-	checkParameters(root, nodes, fail)
+	checkBindings(root, fail)
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	checksLostFrames := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
 		return FamilyByKey(key).Emitter == record.walker.Emitter
@@ -485,7 +485,7 @@ func TestTreeCheck_FailsOnADeclarationValueGluingAnUnlistedChild(t *testing.T) {
 	hidden := codenode.Wrap("['", textNode("a"), "']")
 	value := codenode.Glue(func() string { return "new Set(" + hidden.Src() + ")" })
 	line := codenode.Const("k_x", value).Node()
-	expectTreeCheckPanic(t, newFactory("broken", nil, []*codenode.Node{line}, textNode("function broken(){}"), ClosureTypes{}).declaration(),
+	expectTreeCheckPanic(t, newFactory("broken", newUtl(), []*codenode.Node{line}, textNode("function broken(){}"), ClosureTypes{}).declaration(),
 		`prints a child it does not list ("['a']"), at node "new Set(['a'])"`)
 }
 

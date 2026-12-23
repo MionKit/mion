@@ -25,6 +25,8 @@ type lifetimeVariant struct {
 	scriptc bool
 	// wants are texts the compiled roots must hold between them, proving the path ran.
 	wants []string
+	// compactWants replaces wants in a compact family, which reads an object's members by position.
+	compactWants []string
 	// ctxWants are texts the roots' hoisted lines must hold between them.
 	ctxWants []string
 }
@@ -225,7 +227,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7 = __rtcs_acc.des(el7);if (!(", "el10 = __rtcs_accCopy.des(el10);"}},
 			// Typed input reads the wire straight through the class's own serializer.
 			{name: "typedInputScriptc", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
-				wants: []string{"__rtcs_acc.des(v"}},
+				wants: []string{"__rtcs_acc.des(v.acc);"}, compactWants: []string{"__rtcs_acc.des(v[5]);"}},
 		},
 		dump:        parseDump,
 		rootIDs:     []string{"root", "partial"},
@@ -754,7 +756,11 @@ func TestCodeNodes_FreedAfterPrint_WalkerKeptAlive(t *testing.T) {
 						lines.WriteString(text.lines + "\n")
 						walkers = append(walkers, walker)
 					}
-					for _, want := range variant.wants {
+					wants := variant.wants
+					if variant.compactWants != nil && strings.Contains(familyKey, "Compact") {
+						wants = variant.compactWants
+					}
+					for _, want := range wants {
 						if !strings.Contains(compiled.String(), want) {
 							t.Fatalf("%s_%s: want %q in:\n%s", familyKey, variant.name, want, compiled.String())
 						}
