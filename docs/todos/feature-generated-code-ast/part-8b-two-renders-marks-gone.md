@@ -43,8 +43,8 @@ text.
 - 5c1: one factory node tree per entry and one print point (it prints, calls the compiled tree hook, drops the tree).
   `factory.slots` takes the printed body and declaration.
 - 8a: no parser in `factory.slots`; every typed header explicit.
-- Parts 7a to 7f: every walker family on the "types on nodes" list, every composite tree free of marked text. The raw
-  type kind (`CodeType`) went with `setLocalVarType` in 7d2.
+- Parts 7a to 7f: every walker family on the "types on nodes" list, every composite tree free of marked text. A type of
+  the model holds types and names only, never code.
 - Readers of marked text after 5a2 (non-test): `factory.slots` (three). Stage 1 confirms only `factory.slots` is left.
 - Comments that explain the marks (the walker's `Typed` field, `ClosureTypes`, `quoteJS`'s C0 escape reason) need
   restating.
@@ -99,20 +99,20 @@ composite, the delegate and the redirect use the same print point (5c1); the alw
 
 ### Stages
 
-1. **Spec check.** Readers of marked text (expect `factory.slots` only), leftover wrappers and raw types, test reads,
+1. **Spec check.** Readers of marked text (expect `factory.slots` only), leftover wrappers, test reads,
    comments. Fold differences in.
 2. **Benchmark both keeping options** on the switch done behind a test-only toggle; pick one.
 3. **Switch production** to the two renders (marked mode still present, equivalence still checked); the comparison
    tool full run here.
 4. **Tests** move to mode renders.
-5. **Delete** the marked mode, the mark byte and the text tools, the raw kind, wrappers, the equivalence check and the
+5. **Delete** the marked mode, the mark byte and the text tools, wrappers, the equivalence check and the
    list; restate comments; lower the counts of `TestPrintSites`.
 6. **Proof.** The comparison tool full run after the final rebase; the benchmark table in the PR.
 
 ## Tests
 
 - Every existing Go test passes with its expected strings, reading mode renders instead of split marked text.
-- The node and type coverage tests lose the marked mode and the raw type rows; seen failing with a row removed.
+- The node and type coverage tests lose the marked mode; seen failing with a row removed.
 - The lifetime test: the tree is freed after each entry render, with both renders done.
 - `TestPrintSites` fails when a tree is printed anywhere else (seen failing once with a print added).
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
