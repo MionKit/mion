@@ -2,7 +2,7 @@ package typefunctions
 
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 
-// Shared by every body: immutable, and none holds a node.
+// Shared by every body: a type is immutable.
 var (
 	typeAny           = codenode.WordType("any")
 	typeAnyList       = typeAny.Array()
@@ -20,7 +20,7 @@ var (
 	typeUnknownRecord = codenode.GenericType("Record", typeString, typeUnknown)
 	// A union's `[-1, value]` for an object member.
 	typeObjectPair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: typeUnknown})
-	// A union wire's object member pair, as TypeScript picks it out.
+	// Extract's filter for a union wire's object member pair.
 	typeObjectWirePair = codenode.TupleType(codenode.TSItem{Type: codenode.NumberType(-1)}, codenode.TSItem{Type: codenode.WordType("object")})
 	typeScalar         = codenode.UnionType(typeString, typeNumber, typeBoolean, typeNull)
 	typeNumberKey      = codenode.WordType("`${number}`")

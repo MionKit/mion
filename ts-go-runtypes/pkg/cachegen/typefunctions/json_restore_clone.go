@@ -142,7 +142,7 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 	return true
 }
 
-// restoredObject declares result as the new object: of its own type, else `any`. A cast alone is a type too.
+// restoredObject declares result; with no annotation, the literal's cast types it.
 func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
 	literal, of := codenode.Wrap("{", joinedCodes(entries, ",").Node, "}"), ctx.AnyType()
 	if canTypeRestoreShape(rt, ctx, records) {
@@ -175,7 +175,7 @@ func restoreObjectGuard(v *codenode.Accessor) *codenode.Node {
 		v, " instanceof Set) && !(", v, " instanceof RegExp)")
 }
 
-// emitObjectRebuildFromJson rebuilds v from its declared shape into a fresh T_<id> local, never mutating v.
+// emitObjectRebuildFromJson rebuilds v into a fresh local, never mutating the input.
 func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	result := ctx.element("r", v)
 	reportIndexDrops(rt, ctx)

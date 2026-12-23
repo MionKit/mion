@@ -755,9 +755,7 @@ func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
 	}
 }
 
-// Under scriptc a typed-input union decodes member by member: a bare member by its test, the `[index, value]` rest
-// typed then narrowed on its index, the object guarded before its discriminant is read, and a non-validating restore
-// reads required props with `!`.
+// Under scriptc a typed-input union decodes member by member, with no `any`.
 func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 	prop := func(name, ref string, optional bool) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
