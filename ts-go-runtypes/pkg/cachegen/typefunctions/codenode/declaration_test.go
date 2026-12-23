@@ -125,7 +125,7 @@ type kindRow struct {
 	readsLocal bool
 	pathLocals []string
 	calls      int
-	// names is what a TypeScript print names.
+	// names is what a TS print names.
 	names []TypeName
 }
 

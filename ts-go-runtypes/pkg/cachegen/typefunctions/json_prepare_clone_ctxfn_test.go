@@ -7,10 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// A mixed-optionality object safe-clone at ROOT must splice its accumulator
-// block directly as the factory body — not hoist it into a context fn and
-// return `return ctxFn0(v)`. The context-fn indirection only earns its keep
-// in an expression slot (a union clause); at a return slot it's dead weight.
+// A root mixed-optionality object splices its block as the body: a context fn only earns its keep in an expression slot.
 func TestPrepareForJsonClone_RootObjectSplicesBlockNoCtxFn(t *testing.T) {
 	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
@@ -58,10 +55,7 @@ func TestPrepareForJsonClone_RootObjectSplicesBlockNoCtxFn(t *testing.T) {
 	}
 }
 
-// A mixed-optionality object nested at a property expression slot hoists into
-// EXACTLY ONE context fn — the block itself — never a ctxFn that just calls
-// another ctxFn (the old double-hoist: buildSafeObjectLiteral pre-hoisted, then
-// the walker wrapped the resulting `return ctxFn0(v)` again).
+// A mixed-optionality object in a property slot hoists into one context fn: the block, never a call to another.
 func TestPrepareForJsonClone_NestedObjectSingleCtxFn(t *testing.T) {
 	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
@@ -103,7 +97,6 @@ func TestPrepareForJsonClone_NestedObjectSingleCtxFn(t *testing.T) {
 	if strings.Contains(decl.js, "ctxFn1") || strings.Contains(ctx.js, "ctxFn1") {
 		t.Errorf("nested object must not double-hoist (no ctxFn1):\ndecl=%s\nctx=%s", decl, ctx)
 	}
-	// The single ctxFn must BE the block, not a wrapper calling another ctxFn.
 	if strings.Contains(ctx.js, "return ctxFn") {
 		t.Errorf("ctxFn0 must contain the clone block, not `return ctxFnN(...)`:\n%s", ctx)
 	}

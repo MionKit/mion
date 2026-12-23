@@ -8,11 +8,11 @@ import (
 )
 
 // Node: every decision is taken at build time, so print only joins text and children, and no fact is read from a print.
-// No print is kept, a path leaf's aside: a factory tree is printed once as JS and once as TypeScript.
+// No print is kept, a path leaf's aside: slots prints a body at most twice.
 // Lives inside one entry render: no walker field, cache entry or graph holds it once the factory is printed.
 // One walker, one goroutine per tree, so a path leaf keeps its text unsynchronised.
 type Node struct {
-	// text is a leaf's: a value's is its JS spelling, a path's is set by its first print. "" on every other kind.
+	// text is a leaf's: a value's is its JS spelling, a path's is what pathText keeps. "" on every other kind.
 	text string
 	glue *glue
 	rare *rareFacts
@@ -200,7 +200,7 @@ func SameBuild(one, other *Node) bool {
 	case KindText, KindReference, KindTypeName:
 		return one.text == other.text
 	case KindAccessor:
-		// The text is JS alone, so a value with a cast or a `!` is compared by its steps too.
+		// The text is JS alone, so casts and `!` are compared by step.
 		isTyped := one.accessor.typed || other.accessor.typed
 		return one.text == other.text && (!isTyped || one.accessor.same(other.accessor))
 	case KindPath:
@@ -231,7 +231,6 @@ func (node *Node) Head() *Node {
 	return node.rare.guardOrHead
 }
 
-// Src is the JS print.
 func (node *Node) Src() string {
 	text, _ := PrintAs(node, JS)
 	return text
@@ -244,7 +243,7 @@ const (
 	TS
 )
 
-// PrintAs prints root anew; a TS print also gives the type names it wrote, each once, in print order.
+// PrintAs also gives the type names a TS print wrote, each once, in print order.
 // It measures first, so the text is one allocation.
 func PrintAs(root *Node, mode Mode) (string, []TypeName) {
 	if root == nil {
@@ -261,13 +260,13 @@ func PrintAs(root *Node, mode Mode) (string, []TypeName) {
 type printer struct {
 	text   strings.Builder
 	length int
-	// names are the type names a TS print wrote.
+	// names are set by a TS print alone.
 	names     NameList
 	mode      Mode
 	measuring bool
 	// hidesNames writes `_` for a type name.
 	hidesNames bool
-	// cutsAtChildren ends a piece where each child would print, and prints no child.
+	// cutsAtChildren prints no child: pieces is the text around them.
 	cutsAtChildren bool
 	pieces         []string
 }
@@ -400,7 +399,7 @@ func OwnText(node *Node, mode Mode) string {
 	return strings.Join(ownPieces(node, printer{mode: mode, hidesNames: true}), "_")
 }
 
-// OwnPieces is the text node writes itself, cut where each child prints, nil for a name, a value and a path; for the tree check only.
+// OwnPieces is the text around node's children, nil for a name, a value and a path; for the tree check only.
 func OwnPieces(node *Node, mode Mode) []string {
 	return ownPieces(node, printer{mode: mode})
 }
@@ -431,7 +430,6 @@ type Builder struct {
 	pieces  []piece
 }
 
-// insert adds parts before a list's closing `)`.
 func (node *Node) insert(parts ...any) {
 	if node.kind != KindGlue || node.glue.last != ")" {
 		panic("codenode: insert takes a list closed by its own `)`")

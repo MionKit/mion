@@ -5,7 +5,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
-// printedText is one piece of code in both forms.
 type printedText struct{ js, ts string }
 
 func (text printedText) in(mode codenode.Mode) string {

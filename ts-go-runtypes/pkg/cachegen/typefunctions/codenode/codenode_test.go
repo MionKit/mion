@@ -142,7 +142,7 @@ func TestReturnTrueBlock_KeepsItsHead(t *testing.T) {
 	}
 }
 
-// A print is made anew each time, in one allocation; a path leaf's text is the one print a node keeps.
+// A print is one allocation; only a path leaf keeps its print.
 func TestPrintAs_KeepsNoPrint(t *testing.T) {
 	root := Code("if (x) {", Cast(Text("y"), WordType("T"), 0), ";f(", Argument("v").As(WordType("T"), 0), ")}")
 	var printed string

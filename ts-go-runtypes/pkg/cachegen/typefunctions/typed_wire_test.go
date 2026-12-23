@@ -1284,8 +1284,8 @@ func TestTypedWire_PatternPropsObjectStaysUntyped(t *testing.T) {
 	}
 }
 
-// Found by the typed-emit soak: a Set of a branded string (`string & {x: number}`) restored through `new Set(v)`,
-// a Set<string> TS refuses as T_<id>. Its items now take the brand cast one by one, in both wire forms.
+// A Set of a branded string (`string & {x: number}`) casts its items one by one, in both wire forms:
+// `new Set(v)` is a Set<string>, which TS refuses as T_<id>.
 func TestTypedWire_BrandedSetRestoreCastsItems(t *testing.T) {
 	refs := map[string]*reflection.RunType{"num": {ID: "num", Kind: reflection.KindNumber}}
 	refs["bx"] = &reflection.RunType{ID: "bx", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
