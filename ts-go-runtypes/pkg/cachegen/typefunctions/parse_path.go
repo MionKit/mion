@@ -5,7 +5,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
-// throwInvalidAt is the parse throw: what was expected, where, and the kind of value found there.
 func throwInvalidAt(ctx *EmitContext, expected string, at *codenode.Accessor) *codenode.Node {
 	return throwInvalid(ctx, jsquote.Single(expected), at)
 }

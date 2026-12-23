@@ -383,7 +383,7 @@ func (ctx *EmitContext) UsePureFn(id string) *codenode.Node {
 	return ctx.hoist(alias, pureFnFetch(ctx.utl(), ctx.walker.Typed, id))
 }
 
-// pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.
+// pureFnFetch types an emitMode ts fetch with the imported entry's same-name type, so scriptc compiles it statically.
 func pureFnFetch(utl *codenode.Accessor, typed bool, id string) *codenode.Node {
 	var binding *codenode.Node
 	if typed {

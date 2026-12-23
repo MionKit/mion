@@ -41,7 +41,7 @@ type Walker struct {
 	RTFnHash string
 	// InnerPrefix namespaces childIDs to match the factory keys; the renderer sets it after NewWalker.
 	InnerPrefix string
-	// OverrideOpKey is this family's op key: a child overridden for it is dependency-called, to reach its cfn-redirect entry.
+	// OverrideOpKey is this family's op key: a child overridden for it is dependency-called to reach its cfn redirect.
 	// Empty for a family that is not publicly overridable, and for unit-test walkers.
 	OverrideOpKey string
 	// RefTable resolves the KindRef sentinels (`{kind: -1, id: "<hash>"}`) every child slot carries in the JSON wire form.
@@ -104,7 +104,7 @@ type Walker struct {
 	Profile target.Profile
 	// mergedViews: merged wire record locals; the record marks a member's required prop optional, so reads add `!`.
 	mergedViews map[*codenode.Accessor]bool
-	// CrossFamilyDeps are lookups of another family's entries (a serializer asks a validator which union member a value is).
+	// CrossFamilyDeps are lookups of another family's entries (a serializer asks a validator which union member it has).
 	// Same-family lookups go to RTDependencies only.
 	CrossFamilyDeps []string
 	// IsUnsupported latches the first CodeNS for the whole compile, so a droppable member is dropped before it compiles.
@@ -139,7 +139,7 @@ type Walker struct {
 	inlineCtx InlineContext
 	// ctxPool recycles EmitContexts. A parent's stays checked out while its children compile, so none aliases a live frame.
 	ctxPool []*EmitContext
-	// disableNoopElision is test-only: the predicate↔emit agreement harness compiles its ground truth with the noop gate off.
+	// disableNoopElision is test-only: the predicate↔emit agreement harness compiles its ground truth without the noop gate.
 	disableNoopElision bool
 }
 
@@ -448,7 +448,7 @@ func (w *Walker) Compile() compiledFn {
 	return compiledFn{inner: inner, utl: w.utl(), declarations: lines, isNoop: isNoop}
 }
 
-// markUnread asks nothing of an errors family's path and list: they are text in about 100 places, and every body reads both.
+// markUnread assumes an errors family's path and list read: every body reads both, as text in about 100 places.
 func (w *Walker) markUnread(code *codenode.Node) {
 	if code.IsFunction() {
 		code.MarkUnread(w.arguments[1:]...)
@@ -999,8 +999,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	panic(fmt.Sprintf("typefns: unexpected code type (parent=%s child=%s)", parentCT, childCT))
 }
 
-// returned is the argument the function returns: validate, prepareForJson, format and mock return their first one,
-// validationErrors its accumulator.
+// returned is the argument Emitter.ReturnName names.
 func (w *Walker) returned() *codenode.Accessor {
 	name := w.Emitter.ReturnName()
 	at := slices.IndexFunc(w.Emitter.Args(), func(arg ArgSpec) bool { return arg.Name == name })

@@ -578,7 +578,7 @@ type entryRender struct {
 	typeNames []codenode.TypeName
 }
 
-// renderEntryWithDeps compiles one RunType into its tuple tail and dependency hashes (see entryRender).
+// renderEntryWithDeps compiles one RunType into its tuple tail and dependency hashes.
 // `g_<key>` is only the closure's printed name, so stack traces show the same identity.
 // A stale structural id, hash or TypeName is a disk-cache miss, and cache errors never fail the build.
 func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheModuleSettings, emitter Emitter, innerPrefix string, refTable map[string]*reflection.RunType, opts RenderOpts, variantSuffix string, variantOptions []string, rejectCircular bool) entryRender {
@@ -695,7 +695,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 	closure := newFactory(walker.FnName, compiled.utl, compiled.declarations, compiled.inner, walker.ClosureTypes())
 	// `code` lets a consumer holding only serialized data rebuild the fn via `new Function('utl', code)`.
-	// A dep-less EmitCode entry ends at `code`; in EmitFunctions the live factory blocks the trim, so defaults become holes.
+	// A dep-less EmitCode entry ends at `code`; in EmitFunctions the factory blocks the trim, so defaults become holes.
 	codeArg, createRTFnArg, typeNames := closure.slots(opts.EmitMode)
 	deps := append([]string(nil), walker.RTDependencies...)
 	crossFamilyDeps := append([]string(nil), walker.CrossFamilyDeps...)

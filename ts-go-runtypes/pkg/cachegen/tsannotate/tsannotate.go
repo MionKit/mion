@@ -36,7 +36,7 @@ func Function(code string) string {
 	return function(code, false)
 }
 
-// TypedFunction is Function over author-typed TypeScript: the types already check, so only the unused-name `_` prefixes go in.
+// TypedFunction is Function over author-typed TypeScript, which already checks: only unused-name `_` prefixes go in.
 func TypedFunction(code string) string {
 	return function(code, true)
 }

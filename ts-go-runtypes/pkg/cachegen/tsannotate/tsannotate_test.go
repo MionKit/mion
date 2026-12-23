@@ -113,8 +113,7 @@ const bindingKindsSample = `function(utl, {a, b: [c]}, ...rest){
   return [x, o, arr, inner, f, g, K, C, a, c, utl]
 }`
 
-// TestAnnotate_EveryBindingKindHasARow: every declaration in the sample has a row, every row's kind appears, and only an
-// arm row produces an insertion.
+// TestAnnotate_EveryBindingKindHasARow: every declaration in the sample has a row, and only an arm row inserts.
 func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 	sourceFile, wrapped := parseWrapped(bindingKindsSample)
 	if sourceFile == nil {

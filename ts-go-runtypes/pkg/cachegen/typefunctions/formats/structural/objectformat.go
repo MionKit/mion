@@ -87,10 +87,8 @@ func readStringListParam(params map[string]any, key string) ([]string, bool) {
 	return values, len(values) > 0
 }
 
-// keyAllowTest decides whether key is allowed rather than additional: a declared key, or one matching a
-// patternProperties source, since per 2020-12 a key matching a pattern is NOT additional.
-// Everything reusable is hoisted into the factory prologue, so nothing is rebuilt per call or per key.
-// No allowed keys and no patterns yields the constant `false`: every key is additional, so only `{}` validates.
+// keyAllowTest allows a key matching a patternProperties source: per 2020-12 it is NOT additional.
+// No allowed keys and no patterns yields the constant `false`, so only `{}` validates.
 func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string, key *codenode.Accessor) *codenode.Node {
 	tests := codenode.List{Separator: " || "}
 	if len(keys) > 0 {
@@ -120,10 +118,8 @@ func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string,
 	return codenode.False()
 }
 
-// objectWalkBody builds ONE per-key sweep covering every object keyword at once: the count for minProperties /
-// maxProperties and the allowed-key test for `additionalProperties: false`.
-// One `for…in` with early returns, the shape emitIndexSignatureValidate uses (validate.go): no `Object.keys`
-// array and no `.every` callback per key.
+// objectWalkBody covers minProperties, maxProperties and `additionalProperties: false` in ONE sweep.
+// `for…in` as in emitIndexSignatureValidate (validate.go): no `Object.keys` array, no `.every` callback per key.
 func objectWalkBody(ctx formats.EmitContext, params map[string]any, object *codenode.Accessor) *codenode.Node {
 	minValue, hasMin := formats.ReadNumberParam(params, "minProperties")
 	maxValue, hasMax := formats.ReadNumberParam(params, "maxProperties")

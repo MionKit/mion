@@ -39,12 +39,11 @@ type FunctionCode struct {
 }
 
 type Param struct {
-	// Local is the value of the walk the parameter is.
 	Local    *Accessor
 	Type     *TSType
 	Default  string
 	Optional bool
-	// Unread writes a TS-only `_` before the name, for typed output only.
+	// Unread writes a TS-only `_` before the name.
 	Unread bool
 }
 
@@ -247,8 +246,8 @@ func (typed *typedCode) same(other *typedCode) bool {
 
 func (node *Node) IsFunction() bool { return node != nil && node.kind == KindFunction }
 
-// MarkUnread gives each parameter the body never reads a TS-only `_`, for typed output only, and renames a `name is T`
-// result with it. An error path counts as a read, so ask after PassPathLocals. assumedRead are never asked about.
+// MarkUnread gives each unread parameter a TS-only `_`, in a `name is T` result too.
+// An error path counts as a read, so call it after PassPathLocals; assumedRead counts as read.
 func (node *Node) MarkUnread(assumedRead ...*Accessor) {
 	if node.kind != KindFunction || node.text != "" {
 		panic("codenode: MarkUnread takes an unprinted function")
