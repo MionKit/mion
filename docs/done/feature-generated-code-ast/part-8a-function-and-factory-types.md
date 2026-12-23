@@ -18,8 +18,8 @@ read its parameter), and deletes the parser pass on mion's own output. The umbre
 (its planning was told to decide): this part makes every typed factory explicit; 8b switches production to two renders
 and deletes the marks and the text tools.
 
-Final size: `medium`. New surface: `Declaration.Typed`, `MarkUnread`, `codenode.Declared`, `formats.AnyParam` and the
-`utl` leaf. No new node kind.
+Final size: `medium`. Main new surface: `Declaration.Typed`, `MarkUnread`, `codenode.Declared`, `formats.AnyParam`
+and the `utl` leaf. No new node kind.
 
 ## Status
 
@@ -120,11 +120,14 @@ Only insertions, only where nothing is written: so writing the same text from th
 - **The error arguments.** `pth` and `er` are text at about 100 places. Solution: they count as read. Only the errors
   families take them, each body reads both, and none of 44,958 measured factories has an unread one.
 - **Untyped inner and ctx fn parameters.** Where the signature gives no type (loose bodies, extra ctx fn parameters
-  from values, the redirect's fixed-arity arrow), the function construct writes `any` with the parser's optional rule.
-  Decided when the node is built.
+  from values), the function construct writes `any` with the parser's optional rule; the redirect's fixed-arity arrow
+  writes it with annotation nodes. Decided when the node is built.
 - **Hoisted lines the parser types**: the registration slot, the circular skeleton and the unread `k` of the key
   counting loops. Solution: the first two hold their type on their declaration (`Declaration.Typed`), the loops use
   `codenode.Declared`.
+- **A read inside an error path.** A path can read a parameter nothing else reads: `'$['+(v.length - 1)+']'` for the
+  item after a rest. Solution: the walk that decides `_` sees arguments in paths too. The parser proof below cannot
+  show this one, since the parser skips a name that already has its `_`; the tree check does.
 - **Predicate rename.** An inner function whose result is `v is T_x` and which never reads `v` prints `_v is T_x`. The
   predicate type holds the name as text, so the pass that marks the parameter unread rewrites the result with it.
 - **Proof that the parser changes nothing.** Solution: before deleting it, the tree check runs
@@ -165,14 +168,15 @@ always-throw entry has no factory types.
 ## Tests
 
 - Existing, expected strings unchanged: `override_test.go`, the typed delegate tests (`TestRenderPlainWireReader_*`),
-  `TestRenderTypedDepLookups_NestedContainers`, `tsmark_test.go`, `module_test.go`, the composite tests, the tsannotate
-  tests for `Function` and `TypedFunction`.
+  `TestRenderTypedDepLookups_NestedContainers`, `module_test.go`, the composite tests, the redirect rows of
+  `factory_tree_test.go`, the tsannotate tests for `Function` and `TypedFunction`.
+- Changed: tests that read a function's text before the parser ran now expect its `?: any` or `_`.
 - New: a factory with no `utl` read prints `_utl`; an inner function that never
-  reads `v` prints `_v`, and `_v is T_x` for a predicate; the redirect's three-parameter arrow.
+  reads `v` prints `_v`, and `_v is T_x` for a predicate; a parameter only an error path reads keeps its name.
 - The parser over every typed factory changed nothing, before it was deleted: 0 of 3,304 in the Go suite, 0 of 41,655
   in the comparison input (seen failing once with one `_` dropped).
-- After the parser, the tree check holds every typed tree to: each function parameter has a type, and starts with `_`
-  exactly when nothing reads it (`checkParameters`); no text spells `utl` or a parameter (the error arguments aside).
+- After the parser, the tree check holds every typed print to: each parameter, arrows included, has a type and starts
+  with `_` exactly when nothing reads it, and no variable is left untyped (`checkBindings`); no text spells `utl` or a parameter (the error arguments aside).
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
 - The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
 - The scriptc suites (full run and `--fixed-tuples`) pass with no skip count or pin raised.
