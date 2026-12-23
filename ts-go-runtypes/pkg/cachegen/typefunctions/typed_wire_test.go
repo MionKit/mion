@@ -1043,11 +1043,13 @@ func TestTypedWire_CompactDateParseCastsString(t *testing.T) {
 	refs["od"] = &reflection.RunType{ID: "od", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 		{Kind: reflection.KindPropertySignature, Name: "at", IsSafeName: true, Optional: true, Child: makeRef("dat")},
 	}}
-	walker := newTypedWireTestWalker(refs["od"], "prc", ParseEmitter{strategy: parseStrategyCompact}, refs)
-	walker.Profile = scriptcProfile()
-	code := compileText(walker).all()
-	if ts := TsText(code); !strings.Contains(ts, "= new Date(el0 as string)") {
-		t.Errorf("expected the Date built from a string cast:\n%s", ts)
+	for typed, want := range map[bool]string{true: "= new Date(el0 as string)", false: "= new Date(el0)"} {
+		walker := newTypedWireTestWalker(refs["od"], "prc", ParseEmitter{strategy: parseStrategyCompact}, refs)
+		walker.Typed = typed
+		walker.Profile = scriptcProfile()
+		if ts := TsText(compileText(walker).all()); !strings.Contains(ts, want) {
+			t.Errorf("typed %v: expected %q:\n%s", typed, want, ts)
+		}
 	}
 }
 
