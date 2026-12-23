@@ -133,6 +133,36 @@ func TestHeaders_WriteTheirAnyAndUnderscore(t *testing.T) {
 	}
 }
 
+func TestHoistedLines_WriteTheirAny(t *testing.T) {
+	fixture := refTableOf(classRebuildFixture()...)
+	tree := lifetimeWalker(parseDump(), "validate", "tree").RefTable
+	composite, _ := constants.JsonCompositeByTag("jeMU")
+	for _, row := range []struct {
+		name, want string
+		render     func()
+	}{
+		{"class slot", "let cs_cls: any, cs_cls_ep = -1;", func() {
+			walker := NewWalker(fixture["cls"], "restoreFromJsonClone", FamilyByKey("restoreFromJsonClone").Emitter)
+			walker.Typed, walker.RefTable = true, fixture
+			compileText(walker)
+		}},
+		{"walked skeleton", "const cyP: any = {c:[", func() {
+			walker := lifetimeWalker(parseDump(), "validate", "tree")
+			walker.Typed, walker.RejectCircular = true, true
+			walker.CircularSkeleton = buildCircularSkeleton(walker.RootType, walker.RefTable, false, false)
+			compileText(walker)
+		}},
+		{"composite skeleton", "const cyP: any = {c:[", func() {
+			collectJsonCompositeEntry(tree["tree"], "jeMU", composite, RenderOpts{EmitMode: constants.EmitTS}, nil, tree, nil, true)
+		}},
+	} {
+		_, root := renderedFactory(t, row.render)
+		if typed, _ := codenode.PrintAs(root, codenode.TS); !strings.Contains(typed, row.want) {
+			t.Errorf("%s: no %q in:\n%s", row.name, row.want, typed)
+		}
+	}
+}
+
 func lifetimeWalker(dump protocol.Dump, familyKey, id string) *Walker {
 	refTable := map[string]*reflection.RunType{}
 	for _, node := range dump.RunTypes {

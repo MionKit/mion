@@ -37,6 +37,31 @@ func TestConst_PrintsTheLineAndItsName(t *testing.T) {
 	}
 }
 
+func TestTyped_TypesTheFirstNameAlone(t *testing.T) {
+	held := NameType(TypeName{ValueType, "ab"})
+	for _, row := range []struct {
+		line     *Declaration
+		js, ts   string
+		spelling []TypeName
+	}{
+		{Const("cyP", Text("{}")).Typed(held), "const cyP = {}", "const cyP: T_ab = {}", []TypeName{{ValueType, "ab"}}},
+		{LetPair("cs", "cs_ep", Text("-1")).Typed(WordType("any")), "let cs, cs_ep = -1", "let cs: any, cs_ep = -1", nil},
+		{Const("cyP", Text("{}")).Typed(nil), "const cyP = {}", "const cyP = {}", nil},
+	} {
+		js, _ := PrintAs(row.line.Node(), JS)
+		ts, names := PrintAs(row.line.Node(), TS)
+		if js != row.js || ts != row.ts {
+			t.Errorf("printed %q and %q, want %q and %q", js, ts, row.js, row.ts)
+		}
+		if recorded := TypeNames(row.line.Node()); !slices.Equal(names, row.spelling) || !slices.Equal(recorded, row.spelling) {
+			t.Errorf("%s names %v and records %v, want %v", ts, names, recorded, row.spelling)
+		}
+		if use, _ := PrintAs(row.line.Reference(), TS); use != row.line.Name() {
+			t.Errorf("a use prints %q, want %q", use, row.line.Name())
+		}
+	}
+}
+
 func TestLetPair_EachReferencePrintsItsOwnName(t *testing.T) {
 	declaration := LetPair("cs_x", "cs_x_ep", Text("-1"))
 	if got := declaration.Node().Src(); got != "let cs_x, cs_x_ep = -1" {
