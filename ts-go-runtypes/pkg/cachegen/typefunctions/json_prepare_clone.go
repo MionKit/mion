@@ -169,7 +169,7 @@ func safeChildCode(childRef *reflection.RunType, accessor *codenode.Accessor, ct
 	}
 	// Defensive: CompileChild already hoists CodeRB / CodeS for a CodeE slot; this catches one returned anyway.
 	if childRT.Type == CodeS || childRT.Type == CodeRB {
-		return hoistCloneBody(childRT, accessor, ctx), true
+		return ctx.walker.hoistOver(childRT, accessor), true
 	}
 	return childRT, true
 }
@@ -1003,16 +1003,10 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, m
 		objLit = buildSafeObjectCloneCode(nil, props, ctx)
 		if objLit.Type == CodeRB {
 			// A union clause is an expression slot, so a mixed-optionality accumulator block hoists into a context fn.
-			objLit = hoistCloneBody(objLit, v, ctx)
+			objLit = ctx.walker.hoistOver(objLit, v)
 		}
 	}
 	return objLit, false, true
-}
-
-// hoistCloneBody moves a clone's statements into a context fn and returns its call, an expression.
-func hoistCloneBody(body RTCode, accessor *codenode.Accessor, ctx *EmitContext) RTCode {
-	params := ctx.walker.ctxFnParams(accessor)
-	return RTCode{Node: ctx.walker.createFnInContext(body, params, params), Type: CodeE}
 }
 
 // mergedPropDiscGuard writes a key only for the members whose declaration survives, told by the discriminant:
@@ -1073,7 +1067,7 @@ func memberArmAccumulator(v *codenode.Accessor, layout FlatLayout, props []safeP
 	} else {
 		builder.add("return ", merged, ";")
 	}
-	return hoistCloneBody(builder.done(CodeRB), v, ctx)
+	return ctx.walker.hoistOver(builder.done(CodeRB), v)
 }
 
 // emitMergedObjectOpenClone keeps every key as the decoders do: a carve-out union's index signature declares them all.
@@ -1106,7 +1100,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v *codenode.Accessor, props []
 		body.add(result.Member(prop.name, false), " = ", prop.code.Node, ";")
 	}
 	body.add("return ", result)
-	return hoistCloneBody(body.done(CodeRB), v, ctx)
+	return ctx.walker.hoistOver(body.done(CodeRB), v)
 }
 
 // emitMergedPropPrepareSafe is emitMergedPropPrepare's clone analog and returns an EXPRESSION.
@@ -1153,7 +1147,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codeno
 	// Dispatch arms hoist into a context fn; on the keyed form no candidate matching falls through to undefined.
 	body := joinedCodes(arms, " ")
 	body.Type = CodeRB
-	return hoistCloneBody(body, accessor, ctx), true
+	return ctx.walker.hoistOver(body, accessor), true
 }
 
 // Uses for...of instead of Array.from so native scriptc builds compile Map/Set clones.

@@ -308,7 +308,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
 	ctxWalker.Typed = true
-	ctxWalker.createFnInContext(textBlock("return [1, v];"), argumentList("v"), argumentList("v"))
+	ctxWalker.createFnInContext(textBlock("return [1, v];"), paramList("v"), argumentList("v"))
 	ctxCode := declaredLines(ctxWalker)
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v): any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
@@ -326,13 +326,18 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	ctxWalker.FamilyTag = "val"
 	ctxWalker.Typed = true
 	ctxWalker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	ctxWalker.createFnInContext(textBlock("return true;"), []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0", 0)}, []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0", 0)})
+	ctxWalker.createFnInContext(textBlock("return true;"), []codenode.Param{{Local: codenode.Argument("v")}, {Local: codenode.Counter("i0", 0)}}, []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0", 0)})
 	ctxCode := declaredLines(ctxWalker)
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
 		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)
 	}
 	if got := JsText(ctxCode); strings.Contains(got, "T_obj1") || strings.Contains(got, ": number") {
 		t.Errorf("JS ctxFn must strip types, got:\n%s", got)
+	}
+
+	ctxWalker.createFnInContext(textBlock("return false;"), []codenode.Param{{Local: codenode.Argument("v"), Type: typeAny}}, argumentList("v"))
+	if got := TsText(declaredLines(ctxWalker)); !strings.Contains(got, "function(v: any): boolean{return false;") {
+		t.Errorf("a parameter's own type must win over the signature's, got:\n%s", got)
 	}
 }
 
