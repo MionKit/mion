@@ -37,13 +37,16 @@ The sections below are the plan as first written; this one says what shipped.
 - Gone beyond the plan: `codenode.TypeNames` and its walk (the TS print gives the names), and `Glue`, `Kept`, `Reprint`,
   `HoldsCast` and `FirstPrintHook`, which only served kept prints. `tsmark.go` is now `tssignature.go`.
 - The keeping choice: nothing is kept. Keeping the TypeScript print alone saves nothing, as each print is asked for once.
-- New checks, on every tree the Go suite builds (`checkFactoryTree`):
+- New checks, on every tree the tests of the `typefunctions` package build (`checkFactoryTree`):
   - both prints parse, the JS one as plain JavaScript; walked side by side they are one program, less the types; an
     untyped tree prints one text; the names given are the names spelled (`checkPrints`);
   - a node's print is its own text and, in order, the whole print of each child it lists, in both modes
     (`checkChildPrints`).
-- Emit mode `both` prints a body twice where it once split one string. Accepted, and on the list below.
-- The umbrella's list of cases kept only for the same output became an open spec of its own.
+- Emit mode `both` prints a body twice where it once split one string. Accepted, and on the list of kept cases.
+- The umbrella's list of cases kept only for the same output became an open spec of its own. Two entries left it: a cast
+  value keeps only its base's JS text now, not its typed text (5c2), and the parse index arms that are compiled and
+  never written (5b1b) already have their own open spec.
+- The test that a quoted user string never holds a mark went with the marks: no byte is special in a print any more.
 
 Measured against main, 10 interleaved rounds, one machine; no time change is significant (p > 0.05):
 
