@@ -11,9 +11,9 @@ created: 2026-12-20
 ## Size
 
 `complex`: one PR in `cachegen/typefunctions`: restore clone's own spans, the typed restore walk, and the shared
-typed-wire builders that restore clone, compact restore and parse all call (about 18 spans, three stored local types,
-the restore object `any`s). It carries the typed-wire builders because it is the first family in the order that
-reaches them; the umbrella's 7d (JSON clone) is split in two by size (7d1 prepare, this part restore), as phase A
+typed-wire builders that restore clone, compact restore and parse all call (12 marked calls, three writers of stored
+local types, the restore object `any`s). It carries the typed-wire builders because it is the first family in the order
+that reaches them; the umbrella's 7d (JSON clone) is split in two by size (7d1 prepare, this part restore), as phase A
 split it (3c1, 3c2).
 
 ## Status
@@ -21,7 +21,7 @@ split it (3c1, 3c2).
 Part 7d2 of the `feature-generated-code-ast` umbrella, phase C: the restore half of the umbrella's 7d.
 
 - Waits for part 6, 7a (typed `castTS`, `asTypeOfCode`, `typedTargetAnn`, `classRebuild`, `untypedKindsGuard`, index key
-  helpers) and 7d1 (typed `rawKeyCopy` and `EmitContext.wireType`).
+  helpers) and 7d1 (typed `rawKeyCopy` and `EmitContext.wireType`), all done.
 - Order: 7a → 7h → 7d1 → 7d2 → 7f, then 8a → 8b. 7h may run beside it (no shared source file).
 - Must not run beside part 6, 7a, 7d1, 7f (parse and compact call the same typed-wire builders), 8a, 8b.
 
@@ -38,70 +38,57 @@ Those builders (`typed_wire.go`, `typed_wire_union.go`) are shared with compact 
 
 ## Context
 
-### What part 6, 7a and 7d1 leave (plan against it; stage 1 re-checks)
+### What part 6, 7a and 7d1 leave
 
-Part 6's typed node surface, type model, typed signatures, typed stored local types and "types on nodes" list (part
-6's todo, Design and "The per-family recipe"); 7a's and 7d1's typed helpers, changed in place: no wrapper is left. Phase A (3e3, 3c2) put the typed-wire builders on nodes (a pair: prologue node plus expression
-text, C6); 5b1b put accessor values into the typed wire walks; 5c2 made type names nodes inside spans and the stored
-local types nodes (the position template became a small builder per position).
+Part 6's typed node surface, type model, typed stored local types and "types on nodes" list (part 6's todo, Design and
+"The per-family recipe"); 7a's and 7d1's typed helpers, changed in place: no wrapper is left. Phase A (3e3, 3c2) put the
+typed-wire builders on nodes (a pair: prologue node plus expression, C6); 5b1b put accessor values into the typed wire
+walks; 5c2 made type names nodes inside spans and the stored local types nodes.
 
-### Inventory (main at 191f505, non-test call sites on the Go AST; re-count in stage 1)
+### Inventory (main at b912b2c, counted with gopls references)
 
 Paths under `ts-go-runtypes/pkg/cachegen/typefunctions/`.
 
-Restore clone's own file (3 spans plus helpers):
+Restore clone's own file, 3 marked calls: the restored object's type `: T_x` / `: D_x` and its cast
+` as unknown as T_x`, both over the restore object type (a registered class reads as its data type `D_x`), and the
+array result `: unknown[]`. Four helpers wrote the first two, for the keyed walk, the typed restore and parse walks,
+compact's typed build and parse's single pass.
 
-- the restore object annotation `: T_x` / `: D_x` (`restoreShapeTypeAnn`, also called by the typed restore walk and
-  compact restore) and its init cast ` as unknown as T_x` (`restoreShapeInitCast`, same callers), both over the
-  restore object type ref (a registered class reads as its data type `D_x`); parse calls the same pair through
-  `restoreObjectTypeAnn` / `restoreObjectInitCast`;
-- the array result `: unknown[]`.
+The typed-wire files, 9 marked calls (one of them inside a span helper with 6 calls) and 3 writers of stored local
+types:
 
-The typed restore walk (restore only): 3 spans: ` as T_x` twice in the restore visitor, `!` in the native iterable
-restore; the union restore arms narrow an object member (`: T_a` plus its stored local type).
-
-The shared typed-wire builders (restore, compact restore, parse; this part converts them, string forms stay wrappers
-for 7f): about 10 spans and 2 stored local types:
-
-| Builder | Spans | Shape |
+| Builder | Shape | Becomes |
 | --- | --- | --- |
-| array target annotation | 1 | `: T_x[number][]` |
-| wire local binding | 1 + stored type | ` as W_x` |
-| wire local type by position | stored type | a position builder (`W_x[0]`, `W_x[number]`) |
-| wire index read | 1 | ` as W_x[…]` |
-| `brandValue` | 3 | ` as T_brand`, `(e as unknown as T_brand)` |
-| loose fallback | 1 | `: any` on the fallback local |
-| tuple build / optional slot / rest | 3 | `: any`, `: T_x \| undefined`, `: T_x[]` |
+| `typedArrayTargetAnn` | `: T_x[number][]` | annotation of an indexed array type |
+| `bindWireLocal` | ` as W_x` + stored type | returns the type; each caller casts its read with it |
+| wire local by position | stored `W_x[number]`, `W_x[number][0]`, `Extract<…>[1]`, `Exclude<…>` | `wireTypeOf` and the type model |
+| `wireIndexRead`, `requiredReadAccessor` | ` as W_x` on a read that may be null | cast on the accessor |
+| `brandValue` | `(e as T_x)` | cast with TypeScript-only parentheses |
+| branded and literal bigint | `BigInt(v) as T_x` | cast |
+| loose fallback, untyped tuple | `: any` | annotation |
+| optional slot, rest list | `: T_x \| undefined`, `: T_x[]` | annotation of a union, of an array |
+| `bindBareObjectWire`, `narrowObjectMember` | `: Exclude<W_x, …>`, `: W_x` + stored type | annotation, same type stored |
 
-Already typed by 7a, call sites switch here where the restore walk calls them: `asTypeOfCode`, `castTS`,
-`typedTargetAnn`; by 7d1: `rawKeyCopy` (the typed restore index loop calls it already), and `EmitContext.wireType` with
-`asWireCode`, for a wire type this part needs.
+One marked call stays in the typed-wire file: class parse's ` as string`, which only parse reaches (7f).
 
-Body-level `any`s (the deleted scratch measurement described in part 7a's Context): `: any` on restore object locals
-`const r0` / `const r1` (13 over that fixture), where the restore object annotation is empty (a shape the typed walk
-cannot type, or a loose index signature), and in the flat union merged-props rebuilds (`const r = {}`); `: any[]` on an
-empty list (`const t0 = []`), seen by part 6 in the comparison corpus. Compact restore shows the same insertion (30 over
-the fixture) from its own restore object line: part 7f's.
+Body-level `any`s: `const r0: any = {…}` for an object the typed walk cannot type or with a loose index signature,
+`const r0: any = {}` for a merged union object, `const t0: any[] = []` for a tuple list. No `_`: this family reads
+every loop variable and parameter it writes.
 
 ## Blockers
 
-- **The builders are shared with parse and compact, which move later (7f).** Solution: the recipe's wrappers (C2 /
-  C16): typed forms used by the restore walk; string forms print the marked text for parse and compact until 7f,
-  which deletes them. Where phase A made a builder return a pair (prologue node plus expression), the typed form keeps
-  the pair, with the expression a node (5b1b's value) carrying the cast or non-null construct.
-- **The stored local types.** Three writers here (wire local binding, wire local by position, union arm narrowing).
-  Solution: they store typed values; after this part no family writes raw stored types (7a and 7d1 moved theirs), so
-  the code node setter wrapper (`setLocalVarType`) loses its last caller and goes here (C16), and with it the raw type
-  kind `CodeType` and its coverage row. Re-check that parse's typed walk does not call
-  the code node setter directly.
-- **The restore object `any`.** The parser adds `: any` where the restore object annotation is empty. Solution: the
-  typed annotation answers `any` (an annotation construct) on a typed walker where it answers nothing today, for this
-  family's calls; the wrapper keeps today's empty answer for compact and parse until 7f. The init cast stays empty in
-  that case. Re-check: the parser's rule (an untyped variable with an object literal or no initializer) matches every
-  path; the "types on nodes" check proves it per render.
-- **Registered classes read as their data type.** The restore object type ref picks `D_x` for a registered class;
-  it stays a choice made when the node is built (a module value of kind data), so 5c2's import record still sees the
-  `D_` name.
+- **The builders are shared with parse and compact, which move later (7f).** Each returns a node, a value or a type, so
+  it changes in place and no wrapper is needed (C2 / C16). The few lines of those families that change with it are
+  listed under End state.
+- **A cast node needs the object literal as its child**, so the type and the literal are built together: one
+  `restoredObject` writes the whole `const r: T = {…};` in place of the four helpers.
+- **The restore object `any`.** `restoredObject` writes it for every caller, as 7d1's copy helper does: the parser
+  added the same text at the same place. With a loose index signature AND an optional inherited name the local has only
+  its cast, and the parser adds nothing after a cast.
+- **The stored local types.** After this part no family stores a type written as code, so `setLocalType` is the only
+  setter, a type can no longer hold a code node, and the check for one goes.
+- **Registered classes read as their data type.** `restoreObjectType` picks `D_x` when the node is built, so 5c2's
+  import record still sees the `D_` name.
 - **Mark grouping** of the brand cast (three spans to two): allowed while `factory.slots` is the only reader.
 
 None other found. Checked: no marker API change, no cache or wire change, no docs page, the class serializer restore
@@ -111,22 +98,23 @@ wrapper's `classRebuild` is typed by 7a.
 
 ### End state
 
-- Restore clone's spans, the typed restore walk's spans and the typed-wire builders' spans are constructs; their
-  stored local types are typed values; the code node setter for stored local types is gone.
-- The builders' string forms stay as wrappers only for parse's typed walk and compact restore (7f).
-- Restore object locals that are untyped today write `: any`, empty lists `: any[]`.
+- Restore clone's spans, the typed restore walk's and the typed-wire builders' are constructs; every stored local type
+  is a type of the model.
+- An object the typed walk cannot type, a merged union object and a tuple list write their own `any`.
 - `restoreFromJsonClone` is on the "types on nodes" list.
+- A type of the model holds types and names only, never a code node.
+- Lines of parse and compact that change with a shared helper, same output: parse's two single-pass object builds, the
+  typed object, array, set and map parse, the union parse arm's object pair, and the object build compact restore and
+  parse share.
 
 ### Stages
 
-1. **Spec check.** Re-count the inventory, re-measure body-level `any`s on the corpus shapes, check the pair shape
-   the builders return. Fold differences in.
-2. **Typed-wire builders.** Typed forms and wrappers, typed stored local types; the code node setter goes when its last
-   caller does.
-3. **Restore object helpers and the array result.** Typed forms, the `any` answer, wrappers for compact and parse.
-4. **Typed restore walk.** Constructs; switch its calls to the typed helpers of 7a, 7d1 and stage 2.
-5. **List the row; proof.** Seen failing once with a span put back; the comparison tool full run after the final
-   rebase.
+1. **Spec check.** Done on main at b912b2c, approved 2026-12-23; its findings are folded in above.
+2. **Shared typed-wire builders.** Constructs and typed stored local types.
+3. **Restored objects, arrays and lists.** `restoredObject`, the family's own `any`s, the array result; list the row.
+4. **Types hold no code.** What wrote a type or a cast as code goes from the code nodes.
+5. **Proof.** Planted mistakes, each seen failing (tried once in overlays, listed in the PR); the comparison tool full
+   run after the final rebase.
 
 ## Tests
 
@@ -134,10 +122,13 @@ wrapper's `classRebuild` is typed by 7a.
   `TestRenderPlainWireReader_*`, `TestRenderTypedDepLookups_NestedContainers` (`restoreFromJsonClone` row),
   `TestWireTypeRefOf_FollowsTheWalkWireForm`, `fixed_flip_test.go`, `TestFixedTuplesNullPlaceholder_TypedRestAndEncoder`,
   union flat and union restore arm tests, class rebuild tests.
-- New: each converted builder renders the same js and ts text as its wrapper's marked print split; a restore object the
-  typed walk cannot type writes `: any` from the node (`tsannotate.EmittedFunction` over the ts render changes
-  nothing).
-- The "types on nodes" check covers `rjs`; seen failing once.
+- New: each converted builder writes its type in typed output only (`typed_helpers_test.go`), the setters keep each
+  type, and the typed walk's types and each form of `any` have a row (`typed_bodies_test.go`).
+- Two tests read the text before the parser adds its `any`, so their wording changes:
+  `TestTypedWire_LooseIndexSigBuildsUntypedTarget` looks for the type's name, not for any type, and one compact restore
+  lifetime row expects the written `any`.
+- Two lifetime tests go, since a type has no field left that could hold a code node.
+- The "types on nodes" check covers `rjs`; seen failing.
 - Go and JS suites as usual; the comparison tool, full run after the final rebase, `SAME` in every emit mode and
   target, warm equal to cold; the scriptc suites (full run and `--fixed-tuples`) with no skip count or pin raised.
 
@@ -152,18 +143,18 @@ None new: byte-identical output, the comparison tool is the oracle.
 ## Out of scope
 
 - Parse (its own spans and the typed parse walk: class parse, map parse, union parse arms) and JSON compact (its
-  restore object line, its call sites of the builders): part 7f, which deletes the wrappers left here.
+  restore object line): part 7f.
 - Prepare clone: part 7d1. Unknown keys, validate, keyed JSON: part 7a.
 - The factory and function level, deleting `tsannotate.EmittedFunction`: part 8a. `tsMark` and the text tools: 8b.
 
 ## Limits
 
-- Until 8b, production still prints marked text and splits it; the wrappers left here print marked text for 7f.
+- Until 8b, production still prints marked text and splits it.
 
 ## Done when
 
-- Every span in the inventory is a construct; the stored local types are typed and the code node setter is gone; untyped
-  restore objects write `any`.
+- Every span in the inventory is a construct; the stored local types are typed and no type can hold code; untyped restore
+  objects write `any`.
 - `restoreFromJsonClone` is on the "types on nodes" list; the check was seen failing once.
 - The comparison tool's full run after the final rebase says `SAME` in every emit mode and target, warm equal to
   cold; all Go and JS tests pass; the scriptc suites pass with no pin raised.
