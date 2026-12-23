@@ -194,7 +194,7 @@ func TestTreeCheck_FailsOnAParameterSpelledAsText(t *testing.T) {
 	v := codenode.Argument("v")
 	inner := func(body *codenode.Node) *codenode.Node {
 		function := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{{Local: v}}, Body: body})
-		return newFactory("broken", nil, nil, function, ClosureTypes{}).declaration()
+		return newFactory("broken", newUtl(), nil, function, ClosureTypes{}).declaration()
 	}
 	expectTreeCheckPanic(t, inner(codenode.Code("return [", v, ",v.a]")), "a text spells the local v")
 	expectTreeCheckPanic(t, inner(codenode.Code("return utl.kindOf(", v, ")")), "a text spells the local utl")
@@ -221,7 +221,7 @@ func TestTreeCheck_FailsOnALoopVariableAFunctionLacks(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			recordLocal(walker, index)
-			factory := newFactory("broken", nil, row.lines, row.inner, ClosureTypes{}).declaration()
+			factory := newFactory("broken", newUtl(), row.lines, row.inner, ClosureTypes{}).declaration()
 			expectTreeCheckPanicFor(t, walker.FnName, factory, "reads i0, which its function does not have")
 		})
 	}

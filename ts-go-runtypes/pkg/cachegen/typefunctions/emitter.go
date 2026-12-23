@@ -507,10 +507,6 @@ func (ctx *EmitContext) declared(local *codenode.Accessor, body *codenode.Node) 
 	return codenode.Declared(local, body, bool(ctx.walker.ts()))
 }
 
-func (ctx *EmitContext) unread(local *codenode.Accessor, body *codenode.Node) bool {
-	return bool(ctx.walker.ts()) && !codenode.ReadsLocal(body, local)
-}
-
 // AnyType is `any` in typed output, nil in untyped.
 func (ctx *EmitContext) AnyType() *codenode.TSType {
 	return ctx.walker.ts().only(typeAny)

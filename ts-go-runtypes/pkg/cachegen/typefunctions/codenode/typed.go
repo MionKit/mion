@@ -39,9 +39,8 @@ type FunctionCode struct {
 }
 
 type Param struct {
-	// Local is the value of the walk the parameter is; nil for a plain Name.
+	// Local is the value of the walk the parameter is.
 	Local    *Accessor
-	Name     string
 	Type     *TSType
 	Default  string
 	Optional bool
@@ -205,11 +204,7 @@ func (out *printer) function(function *FunctionCode) {
 		if param.Unread {
 			out.tsText("_")
 		}
-		if param.Local != nil {
-			out.child(&param.Local.node)
-		} else {
-			out.write(param.Name)
-		}
+		out.child(&param.Local.node)
 		out.annotation(param.Type, param.Optional)
 		if param.Default != "" {
 			out.write("=")
@@ -238,7 +233,7 @@ func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
 		return false
 	}
 	for _, param := range function.Params {
-		if param.Local != nil && visit(&param.Local.node) {
+		if visit(&param.Local.node) {
 			return true
 		}
 	}
@@ -261,7 +256,7 @@ func (node *Node) MarkUnread(assumedRead ...*Accessor) {
 	function := node.rare.typed.function
 	for i := range function.Params {
 		param := &function.Params[i]
-		if param.Local == nil || slices.Contains(assumedRead, param.Local) || readsLocal(function.Body, param.Local, true) {
+		if slices.Contains(assumedRead, param.Local) || readsLocal(function.Body, param.Local, true) {
 			continue
 		}
 		param.Unread = true

@@ -292,8 +292,8 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 		}
 		return declare(name, codenode.Wrap("", rtLookup(utl, typed, lookup, refs, key), ".fn"))
 	}
-	v, s := codenode.Argument("v"), codenode.Argument("s")
-	parsed := codenode.Code("JSON.parse(", s, ")")
+	v, jsonText := codenode.Argument("v"), codenode.Argument("s")
+	parsed := codenode.Code("JSON.parse(", jsonText, ")")
 	wrap := func(name, primOp string, expr RTCode) RTCode {
 		if !isLive(primOp) {
 			return expr
@@ -388,7 +388,7 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 			// Inverse of compactForJson: the parsed array is positional.
 			body = typedParseBody("cjrTypedFn", "cjrFn", "compactFromJson")
 		}
-		innerFn = typedFn(s, rowString, decodeResult)
+		innerFn = typedFn(jsonText, rowString, decodeResult)
 	default:
 		if strings.HasPrefix(composite.OpName, "jsonParse") {
 			tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
@@ -401,7 +401,7 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 					}
 				}
 			}
-			innerFn = typedFn(s, rowString, decodeResult)
+			innerFn = typedFn(jsonText, rowString, decodeResult)
 		}
 	}
 	return lines, innerFn

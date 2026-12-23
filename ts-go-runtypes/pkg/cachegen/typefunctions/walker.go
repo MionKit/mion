@@ -407,7 +407,7 @@ func (w *Walker) recordCrossFamilyDep(childID string) {
 type compiledFn struct {
 	// inner is `function <FnName>(<args>){…}`.
 	inner *codenode.Node
-	// utl is the leaf the code reads the factory's parameter through, nil when no code asked for it.
+	// utl is the leaf the code reads the factory's parameter through.
 	utl *codenode.Accessor
 	// declarations are the hoisted lines inner reaches, in registration order.
 	declarations []*codenode.Node
@@ -445,7 +445,7 @@ func (w *Walker) Compile() compiledFn {
 		}
 		w.markUnread(inner)
 	}
-	return compiledFn{inner: inner, utl: w.utlLeaf, declarations: lines, isNoop: isNoop}
+	return compiledFn{inner: inner, utl: w.utl(), declarations: lines, isNoop: isNoop}
 }
 
 // markUnread asks nothing of an errors family's path and list: they are text in about 100 places, and every body reads both.
@@ -986,13 +986,13 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 	case parentCT == CodeS && childCT == CodeE:
 		return child
 	case parentCT == CodeS && childCT == CodeS:
-		return wrapCode(childCT, "", child, fullStop(child))
+		return fullStopCode(child)
 	case parentCT == CodeS && childCT == CodeRB:
 		return w.wrapAsCtxFn(child)
 	case parentCT == CodeRB && childCT == CodeE:
 		panic("typefns: expected block but got expression — would emit useless code")
 	case parentCT == CodeRB && childCT == CodeS:
-		return wrapCode(childCT, "", child, fullStop(child))
+		return fullStopCode(child)
 	case parentCT == CodeRB && childCT == CodeRB:
 		return child
 	}
@@ -1005,14 +1005,6 @@ func (w *Walker) returned() *codenode.Accessor {
 	name := w.Emitter.ReturnName()
 	at := slices.IndexFunc(w.Emitter.Args(), func(arg ArgSpec) bool { return arg.Name == name })
 	return w.argument(at)
-}
-
-func wrapCode(codeType CodeType, before string, child RTCode, after string) RTCode {
-	if before == "" && after == "" {
-		child.Type = codeType
-		return child
-	}
-	return wrapped(before, child, after, codeType)
 }
 
 // A closure created once per factory instead of a per-call IIFE.
@@ -1043,31 +1035,22 @@ func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []
 
 // typeCtxFn types a hoisted function by the root's signature, and as `any` what the signature does not say.
 func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
+	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
+	firstArg, hasArgs := sig.innerArg(0)
+	signed, refs := hasArgs && firstArg != rowAny && w.RootType != nil && !w.useLooseInner(), w.sigRefs()
 	function.Result = typeAny
-	w.typeCtxFnBySignature(function)
+	if signed {
+		function.Result = refs.typeOf(sig.ctxFnResult)
+	}
 	for i := range function.Params {
-		if param := &function.Params[i]; param.Type == nil {
+		param := &function.Params[i]
+		if param.Type == nil && signed {
+			w.typeCtxFnParam(param, sig, refs)
+		}
+		if param.Type == nil {
 			param.Type, param.Optional = typeAny, true
 		}
 	}
-}
-
-// typeCtxFnBySignature leaves a parameter with no known type untyped.
-func (w *Walker) typeCtxFnBySignature(function *codenode.FunctionCode) {
-	if w.RootType == nil || w.useLooseInner() {
-		return
-	}
-	sig, _ := signatureForVariant(w.FamilyTag, w.TypedInput())
-	if firstArg, ok := sig.innerArg(0); !ok || firstArg == rowAny {
-		return
-	}
-	refs := w.sigRefs()
-	for i := range function.Params {
-		if param := &function.Params[i]; param.Type == nil {
-			w.typeCtxFnParam(param, sig, refs)
-		}
-	}
-	function.Result = refs.typeOf(sig.ctxFnResult)
 }
 
 func (w *Walker) typeCtxFnParam(param *codenode.Param, sig tsSignature, refs typeRefs) {

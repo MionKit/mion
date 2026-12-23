@@ -451,7 +451,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 }
 
 func itemFunction(item *codenode.Accessor, of *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
-	param := codenode.Param{Local: item, Type: of, Unread: ctx.unread(item, elem)}
+	param := codenode.Param{Local: item, Type: of, Unread: bool(ctx.walker.ts()) && !codenode.ReadsLocal(elem, item)}
 	if of == nil {
 		param.Type, param.Optional = ctx.AnyType(), true
 	}
