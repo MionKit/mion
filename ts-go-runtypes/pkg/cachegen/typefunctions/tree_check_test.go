@@ -163,12 +163,20 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		checkPathLocals(root, nodes, fail)
 	}
 	checkSpelledLocals(record, nodes, fail)
-	checkBindings(root, fail)
-	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
-	checksLostFrames := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
+	checkLostFrames(record, inTree, fail)
+	checkChildPrints(nodes, fail)
+	typed := isTypedFactory(root) || record != nil && record.walker.Typed
+	if program := checkPrints(root, typed, fail); program != nil && isTypedFactory(root) {
+		checkBindings(program, func(problem string) { fail(root, problem) })
+	}
+}
+
+// checkLostFrames finds a frame result pasted as text, which no print shows.
+func checkLostFrames(record *poppedFrameRecord, inTree map[*codenode.Node]bool, fail func(*codenode.Node, string)) {
+	isChecked := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
 		return FamilyByKey(key).Emitter == record.walker.Emitter
 	})
-	if !checksLostFrames {
+	if !isChecked {
 		return
 	}
 	// A return block counts through its head, which a parent lists without the closing `return true`;
@@ -176,6 +184,74 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 	for _, frame := range record.frames {
 		if !inTree[frame] && !inTree[frame.Head()] && frame.Value() != codenode.ValueTrue {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
+		}
+	}
+}
+
+// checkChildPrints: a node prints its own text and, in order, the whole print of each child it lists, and nothing else.
+func checkChildPrints(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+	for _, mode := range []codenode.Mode{codenode.JS, codenode.TS} {
+		prints := make(map[*codenode.Node]string, len(nodes))
+		for _, node := range nodes {
+			prints[node], _ = codenode.PrintAs(node, mode)
+		}
+		for _, node := range nodes {
+			own := codenode.OwnPieces(node, mode)
+			if own == nil {
+				continue
+			}
+			var children []string
+			for _, child := range node.Children() {
+				if child == nil {
+					fail(node, "lists a nil child")
+				}
+				children = append(children, prints[child])
+			}
+			if problem := childPrintProblem(prints[node], own, children); problem != "" {
+				fail(node, problem)
+			}
+		}
+	}
+}
+
+// childPrintProblem compares a print with its node's own text, cut where each child prints, and its children's prints.
+func childPrintProblem(printed string, own, children []string) string {
+	if len(own) != len(children)+1 {
+		return fmt.Sprintf("prints %d children, but lists %d", len(own)-1, len(children))
+	}
+	rest, starts := strings.CutPrefix(printed, own[0])
+	if !starts {
+		return fmt.Sprintf("the print does not start with the node's own %q", preview(own[0]))
+	}
+	for i, child := range children {
+		var follows bool
+		if rest, follows = strings.CutPrefix(rest, child+own[i+1]); !follows {
+			return fmt.Sprintf("the child %q is missing from its place in the print", preview(child))
+		}
+	}
+	if rest != "" {
+		return fmt.Sprintf("prints %q beside its own text and its children", preview(rest))
+	}
+	return ""
+}
+
+func TestChildPrintProblem_FindsWhatAPrintLacksOrAdds(t *testing.T) {
+	own, children := []string{"f(", ",", ")"}, []string{"a", "b"}
+	for _, row := range []struct {
+		printed       string
+		own, children []string
+		want          string
+	}{
+		{"f(a,b)", own, children, ""},
+		{"f(a,)", own, children, `the child "b" is missing`},
+		{"f(b,a)", own, children, `the child "a" is missing`},
+		{"f(a,b)", own, children[:1], "prints 2 children, but lists 1"},
+		{"f(a,b)", own[:2], children, "prints 1 children, but lists 2"},
+		{"g(a,b)", own, children, `does not start with the node's own "f("`},
+		{"f(a,b)c", own, children, `prints "c" beside`},
+	} {
+		if got := childPrintProblem(row.printed, row.own, row.children); !strings.Contains(got, row.want) || (got == "") != (row.want == "") {
+			t.Errorf("%s: problem %q, want one naming %q", row.printed, got, row.want)
 		}
 	}
 }
@@ -410,7 +486,7 @@ func (watch *treeWatch) watchNodes(fnKey string, nodes []*codenode.Node, depths 
 
 func TestTreeCheck_PassesAGluedTree(t *testing.T) {
 	left, right := textNode("a"), textNode("b")
-	root := codenode.Glue(func() string { return "(" + left.Src() + " && " + right.Src() + ")" }, left, right)
+	root := codenode.Code("(", left, " && ", right, ")")
 	root.Src()
 	checkFactoryTree("ok", root)
 }

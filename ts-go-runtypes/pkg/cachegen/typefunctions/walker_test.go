@@ -342,10 +342,13 @@ func TestCtxFnParams_QuotedKeyIsNeverALocal(t *testing.T) {
 			for _, typed := range []bool{false, true} {
 				for _, first := range firsts {
 					for _, second := range seconds {
+						wants := map[string]string{}
 						for _, local := range locals {
 							key, neutral := "q-"+local, "q-"+strings.Repeat("z", len(local))
-							got := compileQuotedKeyObject(spec, first, second, key, typed)
-							want := compileQuotedKeyObject(spec, first, second, neutral, typed)
+							if _, compiled := wants[neutral]; !compiled {
+								wants[neutral] = compileQuotedKeyObject(spec, first, second, neutral, typed)
+							}
+							got, want := compileQuotedKeyObject(spec, first, second, key, typed), wants[neutral]
 							if !sameCodeButKey(got, want, key, neutral) {
 								t.Fatalf("typed=%v {a: %s, '%s': %s}: the key changed the code\nwant %s\ngot  %s",
 									typed, first, key, second, want, got)
