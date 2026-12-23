@@ -154,8 +154,8 @@ func TestPrintAs_KeepsNoPrint(t *testing.T) {
 			t.Errorf("mode %d prints %q in %v allocations, want %q in 1", row.mode, printed, allocs, row.want)
 		}
 	}
-	if root.text != "" {
-		t.Errorf("the root kept the print %q", root.text)
+	if again := root.Src(); again != "if (x) {y;f(v)}" || root.text != "" {
+		t.Errorf("printed %q again, and the root kept %q", again, root.text)
 	}
 }
 
