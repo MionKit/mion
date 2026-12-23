@@ -775,6 +775,10 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 	// A named class may write any JSON kind: beside a string both are pairs.
 	refs["usr"] = &reflection.RunType{ID: "usr", Kind: reflection.KindClass, TypeName: "User", Children: []*reflection.RunType{prop("u", "num", false)}}
 	refs["uc"] = &reflection.RunType{ID: "uc", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("usr"), makeRef("str")}}
+	// `node` is called through its own function, so the pair's object travels as a hoisted param.
+	refs["node"] = &reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral, IsCircular: true, Children: []*reflection.RunType{prop("d", "dat", false)}}
+	refs["holds"] = &reflection.RunType{ID: "holds", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("node", "node", false)}}
+	refs["up"] = &reflection.RunType{ID: "up", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("usr"), makeRef("str"), makeRef("holds")}}
 	for _, tc := range []struct {
 		union   string
 		tag     string
@@ -797,6 +801,9 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 		{"uc", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
 			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
 			"if (v[0] === 1) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));const el1 = v[1];if (typeof el1 !== 'string')",
+		}},
+		{"up", "prs", ParseEmitter{strategy: parseStrategyClone}, []string{
+			"function(v: W_up,obj0: Extract<W_up, [-1, object]>[1]){", "const r0: T_holds = {node:ctxFn1(v,obj0)};",
 		}},
 		{"uc", "rjs", RestoreFromJsonCloneEmitter{}, []string{
 			"if (!Array.isArray(v)) throw utl.invalid('union','$',utl.kindOf(v));const idx0 = v[0];if (v[0] === 0) {if (v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
@@ -906,8 +913,12 @@ func TestTypedWire_OptionalRestTupleDecodesUntyped(t *testing.T) {
 				walker.VariantOptions = nil
 			}
 			code := compileText(walker).all()
-			if ts := TsText(code); strings.Contains(ts, "as T_"+rt.ID) || strings.Contains(ts, ": T_rtup =") || strings.Contains(ts, ": T_stup =") {
+			ts := TsText(code)
+			if strings.Contains(ts, "as T_"+rt.ID) || strings.Contains(ts, ": T_rtup =") || strings.Contains(ts, ": T_stup =") {
 				t.Errorf("%s typedInput=%v: decoded tuple is typed:\n%s", rt.ID, typedInput, ts)
+			}
+			if typedInput && !strings.Contains(ts, "const t0: any = [") {
+				t.Errorf("%s: the rebuilt tuple writes no `any`:\n%s", rt.ID, ts)
 			}
 		}
 	}
