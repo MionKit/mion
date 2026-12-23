@@ -57,7 +57,7 @@ text.
   | `tsSpanIf` | 1, in `tsSpan` | 0 |
   | `JsText` | 2, `factory.slots` | 46 |
   | `TsText` | 1, `factory.slots` | 75 |
-  | `tsMark` | 7, all in `tsmark.go` | 8 |
+  | `tsMark` | 7, all in `tsmark.go` | 7 |
   | `codenode.Mark` | 4: `accessor.go` 2, `typed.go` 1, `tsMark` | 35 |
   | `codenode.Marked` | 7: `codenode.go` 5, `accessor.go` 1, `typed.go` 1 | 0 |
 
