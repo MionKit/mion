@@ -320,16 +320,14 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 		}
 		return RTCode{Node: codenode.Code("try{return ", wrap(name, primOp, expr(parsed)).Node, ";}catch(e){throw ", utl, ".atPath(e,'$');}"), Type: CodeRB}
 	}
-	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
 	typedParseBody := func(typedVar, untypedVar, primOp string) RTCode {
 		if !hasWire {
 			return looseRead(untypedVar, primOp)
 		}
 		wire := tsOnly(typed).name(familyWireName(tag, id))
 		// A noop primitive never gets here: with no deps left, the composite is the native-JSON noop.
-		return RTCode{Node: codenode.Code("let w", codenode.Annotation(wire, false), ";try{w = ", codenode.Cast(parsed, wire, 0),
-			";}catch(e){if(!(e instanceof TypeError))throw e;throw ", utl, ".invalidShape(e);}return ",
-			resolve(typedVar, primOp, typedWireOptions(optionNames)), "(w);"), Type: CodeRB}
+		typedFn := resolve(typedVar, primOp, typedWireOptions(optionNames))
+		return RTCode{Node: checkedWireBody(utl, wire, codenode.Cast(parsed, wire, 0), typedFn), Type: CodeRB}
 	}
 
 	// The `unknown` cast dodges SC3001: scriptc won't stringify a type an optional function field was upcast into.
