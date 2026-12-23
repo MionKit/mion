@@ -62,17 +62,33 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
 - **Marked text left for this part**, all of it (gopls references, after 7f):
   - `override.go`: 6 `tsAnnIf` calls, the redirect's arrow;
   - `typed_delegate.go`: 1 `tsAnn`, 3 `tsSpan`, 1 `named` and 1 `valueRef`.
-- **What the parser still adds**, measured after 7f on 26,589 typed trees of the comparison corpus:
-  - in headers: `any` on untyped parameters and `_` on unread ones, of the factory, the inner function and the hoisted
-    functions;
-  - `let cs_x: any, cs_x_ep = -1` and `let cix_x: any, …`, a class registration slot (`hoistEpochSlot`,
-    `declarations.go`), 965 times;
-  - `const cyP: any = {c:[…],e:[…]}`, the circular skeleton (`circularGuard`, `walker.go`, and the
-    composite, `json_composite.go`), 230 times;
-  - `for (const _k in o) {n++;}`, inside the hoisted `cntObj` and `okObj`, 24 times.
+- **What the parser still adds**, measured on main at #899 with a probe in the one call site. Corpus: the 7 typed rows
+  of the comparison input, 41,655 typed factories, 19,491 changed. Go suite: 3,303 typed factories, 1,416 changed.
+
+  | Added | Corpus | Go suite |
+  |---|---|---|
+  | factory `_utl` | 15,165 | 1,038 |
+  | hoisted function `v?: any` | 2,757 | 652 |
+  | hoisted function `_v` | 2,150 | 414 |
+  | hoisted function, another local `?: any` | 760 | 241 |
+  | inner `_v?` (`jsonSchema`) | 1,912 | 30 |
+  | inner `_v`, a predicate renamed with it | 365 | 104 |
+  | registration slot, `let cs_x: any, cs_x_ep = -1` (`hoistEpochSlot`) | 1,491 | 60 |
+  | registration slot, `let cix_x: any, …` | 190 | 2 |
+  | circular skeleton, `const cyP: any = {…}` (`circularGuard`, `json_composite.go`) | about 390 | 8 |
+  | `trimTuple`, both parameters `?: any` | 39 + 39 | 17 + 17 |
+  | `okObj`, `o?: any` and `for (const _k in o)` | 34 + 34 | 0 |
+  | `cntObj`, the same two | 4 + 4 | 0 |
+  | `pnFn`, `o?: any` | 18 | 3 |
+  | sibling patterns arrow, `(k?: any)` | 16 | 9 |
+
+  Nothing else: the error arguments `pth` and `er` never gain a `_`.
 - Six hoisted functions are still text with bare parameters: `pnFn` (`validate.go`), `okObj`, `cntObj` and `ckObj`
   (`formats/structural/objectformat.go`), `trimTuple` (`json_prepare_clone.go`) and the sibling patterns check
-  `(k) => …` (`unknownkeys_shared.go`). They become function constructs here.
+  `(k) => …` (`unknownkeys_shared.go`). They become function constructs here, but the last: the construct prints
+  `function(…)` alone, so the arrow gets an annotation node.
+- `codenode.ReadsLocal` answers whether code spells a local, but not an argument of the emitter, and skips paths.
+- `PassPathLocals` adds parameters and call arguments at the end of `Compile`, so `_` is decided after it.
 - 5b1a, 5b1b and 5b2: accessor values know the locals they read; ctx fns get their parameters from values. 5c1:
   uses of hoisted names are reference nodes.
 
@@ -83,7 +99,8 @@ removeUnknownKeys about two. Part 6's own measurement: 172 of 354 typed factorie
 - An untyped parameter gets `?: any`, or `: any` with an initializer, a rest, a binding pattern.
 - An untyped variable with no initializer or an object literal initializer gets `: any`; an empty array literal
   `: any[]`; an emitted catch binding stays bare (`unknown`); a for-in / for-of head gets none but `_` when unread.
-- A recursive function expression bound to a variable gets `: any` as its result.
+- A recursive function expression bound to a variable gets `: any` as its result. Our output has none, and no untyped
+  empty array.
 
 Only insertions, only where nothing is written: so writing the same text from the nodes leaves output unchanged.
 
@@ -95,16 +112,18 @@ Only insertions, only where nothing is written: so writing the same text from th
   read by the lookup lines, the pure fn fetch and about 20 runtime-helper calls spelled `utl.` in emitter text
   (class serializer, parse, parse path throws, union helpers, composite, delegate, redirect). Solution: every `utl.`
   use is built by one helper that records a read of the factory parameter on its node; the factory builder asks the
-  tree whether it holds one. Stage 1 lists every builder that spells `utl.` (gopls on the helper's predecessors, an
-  AST pass over string literals in a scratch test, deleted) and moves each to the helper. Rejected: keeping the
-  parser in a test-only role to decide `_` (it would still read generated text to decide output).
+  tree whether it holds one. The record is a leaf, `utl` as an accessor, one per factory tree. Rejected: one leaf
+  shared by all trees (it needs an exception in the walk marks and in the lifetime test), and keeping the parser in a
+  test-only role to decide `_` (it would still read generated text to decide output).
+- **The error arguments.** `pth` and `er` are text at about 100 places. Solution: they count as read. Only the errors
+  families take them, each body reads both, and none of 44,958 measured factories has an unread one.
 - **Untyped inner and ctx fn parameters.** Where the signature gives no type (loose bodies, extra ctx fn parameters
   from values, the redirect's fixed-arity arrow), the function construct writes `any` with the parser's optional rule.
   Decided when the node is built.
 - **Hoisted lines the parser types**: the registration slot, the circular skeleton and the unread `k` of the key
   counting loops. Solution: the first two write an annotation node on their declaration, the loops use `ctx.declared`.
-- **Predicate rename.** An inner function whose result is `v is T_x` and which never reads `v` prints `_v is T_x`:
-  the predicate type value names the parameter by reference, so the rename follows the parameter's printed name.
+- **Predicate rename.** An inner function whose result is `v is T_x` and which never reads `v` prints `_v is T_x`. The
+  predicate type holds the name as text, so the pass that marks the parameter unread rewrites the result with it.
 - **Proof that the parser changes nothing.** Solution: before deleting it, the tree check runs
   `tsannotate.EmittedFunction` over every factory's ts render in the package tests (walker entries, composites,
   delegate, redirect) and fails on any change; the comparison tool proves the corpus. Then `factory.slots` stops calling it
@@ -149,7 +168,9 @@ always-throw entry has no factory types.
   then turned into fixed expected strings); a factory with no `utl` read prints `_utl`; an inner function that never
   reads `v` prints `_v`, and `_v is T_x` for a predicate; the redirect's three-parameter arrow.
 - The tree check: the parser over every factory's ts render changes nothing (seen failing once with one `_` dropped);
-  removed with the parser in stage 5, its job taken by the expected strings and the comparison tool.
+  removed with the parser in stage 5.
+- After the parser, the tree check holds every typed tree to: each function parameter has a type, and starts with `_`
+  exactly when the tree does not read it; no text spells `utl` or a parameter (the error arguments aside).
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`; JS suites on a bootstrapped host.
 - The comparison tool, full run after the final rebase: `SAME` in every emit mode and target, warm equal to cold.
 - The scriptc suites (full run and `--fixed-tuples`) pass with no skip count or pin raised.
