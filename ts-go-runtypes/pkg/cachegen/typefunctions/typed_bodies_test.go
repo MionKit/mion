@@ -187,7 +187,7 @@ func TestCompact_WritesItsAnyAndUnderscore(t *testing.T) {
 			"for (const _e0 of v) a0.push([null,null]);", "for (const e0 of v) a0.push([null,null]);"},
 		{"read Map", collectionOf("m1", reflection.SubKindMap, undefined, date), "compactForJson", "for (const e0 of v) a0.push([null,e0[1]", "for (const e0 of v) a0.push([null,e0[1]"},
 		{"Map as is", collectionOf("m1", reflection.SubKindMap, str, str), "compactForJson", "for (const e0 of v) a0.push(e0);", "for (const e0 of v) a0.push(e0);"},
-		{"unnamed Set", collectionOf("", reflection.SubKindSet, date), "compactForJson", "const a0: any[] = [];", "const a0 = [];"},
+		{"unnamed Set", objectOf("o1", prop("", "a", false, collectionOf("", reflection.SubKindSet, date))), "compactForJson", "const a0: any[] = [];", "const a0 = [];"},
 	})
 }
 
@@ -246,7 +246,7 @@ func TestPrepareClone_WritesItsAnyAndUnderscore(t *testing.T) {
 		return &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: child}
 	}
 	index := func(child *reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: child}
+		return &reflection.RunType{ID: "x1", Kind: reflection.KindIndexSignature, Index: str, Child: child}
 	}
 	tuple := func(rest *reflection.RunType) *reflection.RunType {
 		return &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{
@@ -267,11 +267,11 @@ func TestPrepareClone_WritesItsAnyAndUnderscore(t *testing.T) {
 		{"unread rest item", tuple(undefined), "prepareForJsonClone", "map(function(_e0: T_u1){return null})", "map(function(e0){return null})"},
 		{"unread Set item", collectionOf("e1", reflection.SubKindSet, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push(null)", "for (const e0 of v) a0.push(null)"},
 		{"unread Map entry", collectionOf("m1", reflection.SubKindMap, undefined, undefined), "prepareForJsonClone", "for (const _e0 of v) a0.push([null,null])", "for (const e0 of v) a0.push([null,null])"},
-		{"unnamed Set", collectionOf("", reflection.SubKindSet, date), "prepareForJsonClone", "const a0: any[] = [];", "const a0 = [];"},
+		{"unnamed Set", objectOf("o4", prop("", "a", false, collectionOf("", reflection.SubKindSet, date))), "prepareForJsonClone", "const a0: any[] = [];", "const a0 = [];"},
 		{"read Set item", collectionOf("e2", reflection.SubKindSet, date), "prepareForJsonClone", "for (const e0 of v) a0.push(e0", "for (const e0 of v) a0.push(e0"},
 		{"index signature with an unnamed value", index(unnamedDate), "prepareForJsonClone", "const _r: any = {};", "const _r = {};"},
 		{"index signature on its own", index(date), "prepareForJsonClone", "const _r: {[k: string]: W_d1} = {};", "const _r = {};"},
-		{"index signature with number keys", &reflection.RunType{Kind: reflection.KindIndexSignature, Index: &reflection.RunType{Kind: reflection.KindNumber}, Child: date}, "prepareForJsonClone", "const _r: {[k: number]: W_d1} = {};", "const _r = {};"},
+		{"index signature with number keys", &reflection.RunType{ID: "x2", Kind: reflection.KindIndexSignature, Index: &reflection.RunType{Kind: reflection.KindNumber}, Child: date}, "prepareForJsonClone", "const _r: {[k: number]: W_d1} = {};", "const _r = {};"},
 		{"object with an index signature", object("o3", "a", index(date)), "prepareForJsonClone", "const _r: W_o3 = {a:", "const _r = {a:"},
 		{"open copy of a merged union", openUnion, "prepareForJsonClone", "const _r: any = {};for (const k1 in v) {", "const _r = {};for (const k1 in v) {"},
 	})

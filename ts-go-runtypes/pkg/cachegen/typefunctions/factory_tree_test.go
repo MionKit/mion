@@ -73,9 +73,9 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 	}{
 		{"no hoisted line", built(nil, textNode("function k1(v){return v}"), ClosureTypes{}),
 			"function g_k1(utl){function k1(v){return v}return k1}", false},
-		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, textNode("function k1(v){return v}"),
+		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, textNode("function k1(v: any){return v}"),
 			ClosureTypes{Utl: codenode.WordType("U"), Result: codenode.WordType("R"), ReturnCast: codenode.WordType("C")}),
-			"function g_k1(_utl: U): R{const a = 1;\nconst b = 2;function k1(v){return v}return k1 as unknown as C}", true},
+			"function g_k1(_utl: U): R{const a = 1;\nconst b = 2;function k1(v: any){return v}return k1 as unknown as C}", true},
 		{"delegate", delegate(constants.EmitBoth),
 			"function g_rj_s1(utl){const tf = utl.getRT('rjT_s1').fn;function rj_s1(v){let w;try{w = v;}" +
 				"catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return tf(w);}return rj_s1}", false},
@@ -143,7 +143,7 @@ func TestHoistedLines_WriteTheirAny(t *testing.T) {
 	}{
 		{"class slot", "let cs_cls: any, cs_cls_ep = -1;", func() {
 			walker := NewWalker(fixture["cls"], "restoreFromJsonClone", FamilyByKey("restoreFromJsonClone").Emitter)
-			walker.Typed, walker.RefTable = true, fixture
+			walker.Typed, walker.FamilyTag, walker.RefTable = true, "rjs", fixture
 			compileText(walker)
 		}},
 		{"walked skeleton", "const cyP: any = {c:[", func() {
@@ -169,7 +169,7 @@ func lifetimeWalker(dump protocol.Dump, familyKey, id string) *Walker {
 		refTable[node.ID] = node
 	}
 	walker := NewWalker(refTable[id], familyKey+"_"+id, FamilyByKey(familyKey).Emitter)
-	walker.RefTable = refTable
+	walker.RefTable, walker.FamilyTag = refTable, FamilyByKey(familyKey).Settings.Tag
 	walker.inlineCtx.InlineAllInternal = true
 	return walker
 }
