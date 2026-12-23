@@ -41,7 +41,9 @@ func firstDifference(got, want string) string {
 var typesOnNodes = []string{"jsonSchema", "validate", "validateStrict", "validateUnionKeys",
 	"validationErrors", "validationErrorsStrict", "validationErrorsUnionKeys",
 	"prepareForJsonMutate", "restoreFromJsonMutate", "removeUnknownKeys", "removeUnknownKeysShared", "removeUnknownKeysRefuse",
-	"prepareForJsonClone", "restoreFromJsonClone", "formatTransform", "classSerializerReg"}
+	"prepareForJsonClone", "restoreFromJsonClone", "formatTransform", "classSerializerReg",
+	"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict", "parseMutateUnionKeys",
+	"parseCompact", "parseCompactUnionKeys"}
 
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	if !walker.Typed {

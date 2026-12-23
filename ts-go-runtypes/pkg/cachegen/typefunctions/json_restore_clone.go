@@ -238,7 +238,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	var body codeBuilder
 	body.letChild(item, v.Index(index), childRT)
 	body.add(result.Index(index), " = ", item, ";")
-	return guardedCode(isArray(v), statements("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknown.Array()), false), " = new Array(", v, ".length);",
+	return guardedCode(isArray(v), statements("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = new Array(", v, ".length);",
 		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
 }
 
