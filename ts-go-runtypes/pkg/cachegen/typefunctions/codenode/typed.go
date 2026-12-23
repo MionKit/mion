@@ -218,9 +218,9 @@ func (out *printer) function(function *FunctionCode) {
 	out.write("}")
 }
 
-// anyChild visits each node a construct prints, a type's code nodes included, in print order, until visit says yes.
+// anyChild visits each node a construct prints, in print order, until visit says yes.
 func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
-	if typed.child != nil && visit(typed.child) || typed.of.anyCode(visit) {
+	if typed.child != nil && visit(typed.child) {
 		return true
 	}
 	function := typed.function
@@ -228,11 +228,11 @@ func (typed *typedCode) anyChild(visit func(child *Node) bool) bool {
 		return false
 	}
 	for _, param := range function.Params {
-		if param.Local != nil && visit(&param.Local.node) || param.Type.anyCode(visit) {
+		if param.Local != nil && visit(&param.Local.node) {
 			return true
 		}
 	}
-	return function.Result.anyCode(visit) || function.Body != nil && visit(function.Body)
+	return function.Body != nil && visit(function.Body)
 }
 
 func (typed *typedCode) same(other *typedCode) bool {

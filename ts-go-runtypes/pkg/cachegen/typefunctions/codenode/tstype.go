@@ -15,7 +15,6 @@ type TSType struct {
 	// items print in order, before inner.
 	items []TSItem
 	inner *TSType
-	code  *Node
 }
 
 // TSItem is a union arm, tuple slot, generic argument, function parameter or object member.
@@ -52,8 +51,6 @@ const (
 	TSGeneric
 	// TSObject is `{a?: A; b: B}`; an index signature is a member named `[k: string]`.
 	TSObject
-	// TSCode is a type a family still writes as a code node.
-	TSCode
 	tsKindCount
 )
 
@@ -67,14 +64,6 @@ func NameType(name TypeName) *TSType {
 func WordType(word string) *TSType { return &TSType{kind: TSWord, text: word} }
 
 func NumberType(number int) *TSType { return &TSType{kind: TSNumber, text: strconv.Itoa(number)} }
-
-// CodeType is node as a type; its marks and type names stay its own.
-func CodeType(node *Node) *TSType {
-	if node == nil {
-		return nil
-	}
-	return &TSType{kind: TSCode, code: node}
-}
 
 func (of *TSType) At(position int) *TSType {
 	return composedAround(TSSuffix, "["+strconv.Itoa(position)+"]", nil, of)
@@ -140,7 +129,7 @@ func sameType(one, other *TSType) bool {
 		return true
 	}
 	return one != nil && other != nil && one.kind == other.kind && one.module == other.module && one.text == other.text &&
-		sameType(one.inner, other.inner) && SameBuild(one.code, other.code) &&
+		sameType(one.inner, other.inner) &&
 		slices.EqualFunc(one.items, other.items, func(left, right TSItem) bool {
 			return left.Name == right.Name && left.Optional == right.Optional && left.Rest == right.Rest && sameType(left.Type, right.Type)
 		})
@@ -195,9 +184,6 @@ func (out *printer) typeVisitor(of *TSType) {
 		out.typeItems(of.items, "; ")
 		out.write("}")
 		return
-	case TSCode:
-		out.child(of.code)
-		return
 	}
 	panic("unreachable")
 }
@@ -235,36 +221,12 @@ func (names *NameList) typeVisitor(of *TSType) {
 		return
 	case TSWord, TSNumber:
 		return
-	case TSCode:
-		names.nodeVisitor(of.code)
-		return
 	case TSSuffix, TSUnion, TSTuple, TSParens, TSFunction, TSConstructor, TSPredicate, TSGeneric, TSObject:
 		for _, item := range of.items {
 			names.typeVisitor(item.Type)
 		}
 		names.typeVisitor(of.inner)
 		return
-	}
-	panic("unreachable")
-}
-
-// anyCode visits each code node in print order, until visit says yes.
-func (of *TSType) anyCode(visit func(code *Node) bool) bool {
-	if of == nil {
-		return false
-	}
-	switch of.kind {
-	case TSName, TSWord, TSNumber:
-		return false
-	case TSCode:
-		return visit(of.code)
-	case TSSuffix, TSUnion, TSTuple, TSParens, TSFunction, TSConstructor, TSPredicate, TSGeneric, TSObject:
-		for _, item := range of.items {
-			if item.Type.anyCode(visit) {
-				return true
-			}
-		}
-		return of.inner.anyCode(visit)
 	}
 	panic("unreachable")
 }
