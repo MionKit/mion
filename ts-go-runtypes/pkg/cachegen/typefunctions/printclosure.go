@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/tsannotate"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
@@ -59,7 +58,7 @@ func (fn factory) slots(mode constants.EmitMode) (codeArg, createRTFnArg string,
 	if mode.EmitsFactory() {
 		root = fn.declaration()
 		if mode.EmitsTypes() {
-			createRTFnArg = tsannotate.EmittedFunction(TsText(root.Src()))
+			createRTFnArg = TsText(root.Src())
 			typeNames = codenode.TypeNames(root)
 		} else {
 			createRTFnArg = JsText(root.Src())

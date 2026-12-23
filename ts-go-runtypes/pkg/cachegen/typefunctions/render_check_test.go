@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/tsannotate"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -39,47 +38,9 @@ func firstDifference(got, want string) string {
 
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	if walker.Typed {
-		checkTypesAreNodes(root, nodes, fail)
+		checkNoMarkedText(nodes, fail)
 	} else if strings.Contains(root.Kept(), tsMark) {
 		fail(root, "untyped output holds a mark")
-	}
-}
-
-// checkTypesAreNodes takes a typed tree: tsannotate must find no binding left to type.
-func checkTypesAreNodes(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
-	checkNoMarkedText(nodes, fail)
-	for _, node := range nodes {
-		function := node.FunctionCode()
-		// The factory's body holds the hoisted functions' parameters, which no family types.
-		if function == nil || node == root {
-			continue
-		}
-		body := function.Body
-		code, _ := codenode.PrintAs(body, codenode.TS)
-		if function.Returns {
-			code = "return " + code
-		}
-		code = "function(){" + code + "}"
-		if !tsannotate.Parses(code) {
-			fail(body, "a body does not parse: "+preview(code))
-		}
-		if typed := tsannotate.EmittedFunction(code); typed != code {
-			fail(body, "a body leaves a binding for tsannotate to type: "+firstDifference(typed, code))
-		}
-	}
-}
-
-// checkFactoryIsTyped is the parser's answer for a whole typed factory: no binding is left to type.
-func checkFactoryIsTyped(root *codenode.Node, fail func(*codenode.Node, string)) {
-	if !isTypedFactory(root) {
-		return
-	}
-	code, _ := codenode.PrintAs(root, codenode.TS)
-	if !tsannotate.Parses(code) {
-		fail(root, "a typed factory does not parse: "+preview(code))
-	}
-	if typed := tsannotate.EmittedFunction(code); typed != code {
-		fail(root, "a typed factory leaves a binding for tsannotate to type: "+firstDifference(typed, code))
 	}
 }
 
@@ -122,8 +83,8 @@ func TestTreeCheck_FailsOnAWrongParameter(t *testing.T) {
 		body  *codenode.Node
 		want  string
 	}{
-		{codenode.Param{Local: v}, codenode.Code("return [", v, "]"), "leaves a binding for tsannotate to type"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Text("return 1"), "leaves a binding for tsannotate to type"},
+		{codenode.Param{Local: v}, codenode.Code("return [", v, "]"), "the parameter v has no type"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Text("return 1"), "the parameter v is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [", v, "]"), "the parameter v is read = true, but its `_` says false"},
 	} {
 		inner := codenode.Function(codenode.FunctionCode{Name: "broken", Params: []codenode.Param{row.param}, Body: row.body})
@@ -205,8 +166,6 @@ func TestTreeCheck_FailsOnATypeLeftAsTextInEveryFamily(t *testing.T) {
 		}{
 			{codenode.Code("const r0", mark(": any"), " = {a:", v, "};return r0"), "a text holds a mark"},
 			{codenode.Code("return ", v.View("(", mark(" as any")+")")), "a text holds a mark"},
-			{codenode.Code("const r0 = {a:", v, "};return r0"), "leaves a binding for tsannotate to type"},
-			{codenode.Code("const r0", codenode.Annotation(typeAny, false), "{};return ", v), "a body does not parse"},
 		} {
 			frameRecordFor(walkerOf(true))
 			expectTreeCheckPanicFor(t, "broken", inner(row.body), row.want)

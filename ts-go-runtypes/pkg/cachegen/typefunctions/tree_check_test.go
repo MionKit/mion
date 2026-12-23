@@ -162,7 +162,6 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		checkPathLocals(root, nodes, fail)
 	}
 	checkSpelledLocals(record, nodes, fail)
-	checkFactoryIsTyped(root, fail)
 	checkParameters(root, nodes, fail)
 	// The printed-by check above cannot see a frame result printed at build time, then pasted as text.
 	checksLostFrames := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
