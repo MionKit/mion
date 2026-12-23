@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -738,7 +739,15 @@ func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v
 
 // trimTupleFn hoists the tail trim once. `pop` allocates nothing: a `.slice` would copy every tuple.
 func trimTupleFn(ctx *EmitContext) *codenode.Node {
-	return ctx.hoistOnce("trimTuple", "function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}")
+	const name = "trimTuple"
+	if trim := ctx.hoisted(name); trim != nil {
+		return trim
+	}
+	tuple, length := codenode.Argument("tuple"), codenode.Argument("length")
+	return ctx.hoist(name, codenode.Function(codenode.FunctionCode{
+		Params: []codenode.Param{formats.AnyParam(ctx, tuple), formats.AnyParam(ctx, length)},
+		Body:   codenode.Code("while(", tuple, ".length>", length, ")", tuple, ".pop();return ", tuple),
+	}))
 }
 
 // restSlicePrepareForJsonClone copies the rest items into their own array, mapped when the element needs work.

@@ -363,8 +363,12 @@ func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode 
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeE}
 	}
-	sweep := ctx.HoistConst("pnFn", codenode.Code("function(o){for (const ", ctx.declared(key, childRT.Node), " in o) {if (!(", childRT.Node,
-		")) return false;}return true}"))
+	object := codenode.Argument("o")
+	sweep := ctx.HoistConst("pnFn", codenode.Function(codenode.FunctionCode{
+		Params: []codenode.Param{formats.AnyParam(ctx, object)},
+		Body: codenode.Code("for (const ", ctx.declared(key, childRT.Node), " in ", object, ") {if (!(", childRT.Node,
+			")) return false;}return true"),
+	}))
 	return expr(sweep, "(", ctx.Accessor(), ")")
 }
 

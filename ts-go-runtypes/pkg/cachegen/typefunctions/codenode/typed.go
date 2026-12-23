@@ -96,6 +96,14 @@ func Unread(name *Node) *Node {
 	return newTyped(KindUnread, typedCode{child: name})
 }
 
+// Declared is local where a loop or a callback names it: Unread in typed output when body never reads it.
+func Declared(local *Accessor, body *Node, typed bool) *Node {
+	if typed && !ReadsLocal(body, local) {
+		return Unread(&local.node)
+	}
+	return &local.node
+}
+
 // TypeArguments is `<A, B>` after a callee or a class.
 func TypeArguments(types ...*TSType) *Node {
 	if len(types) == 0 {

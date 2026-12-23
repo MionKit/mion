@@ -503,12 +503,8 @@ func (ctx *EmitContext) depValExpr(v *codenode.Accessor) *codenode.Accessor {
 	return v
 }
 
-// declared is local where a loop or a callback names it, `_name` when body never reads it.
 func (ctx *EmitContext) declared(local *codenode.Accessor, body *codenode.Node) *codenode.Node {
-	if ctx.unread(local, body) {
-		return codenode.Unread(local.Node())
-	}
-	return local.Node()
+	return codenode.Declared(local, body, bool(ctx.walker.ts()))
 }
 
 func (ctx *EmitContext) unread(local *codenode.Accessor, body *codenode.Node) bool {

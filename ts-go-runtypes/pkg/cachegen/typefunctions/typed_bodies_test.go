@@ -95,6 +95,35 @@ func TestContainsAndPropertyNames_NameAnUnreadVariableWithAnUnderscore(t *testin
 	})
 }
 
+func TestHoistedHelpers_WriteTheirAnyAndUnderscore(t *testing.T) {
+	str, big := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "b1", Kind: reflection.KindBigInt}
+	checked := func(params map[string]any) *reflection.RunType {
+		object := objectOf("o1", prop("", "a", false, str))
+		object.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: params}
+		return object
+	}
+	counted, closed := checked(map[string]any{"minProperties": 1.0}), checked(map[string]any{"closed": []any{"a"}})
+	empty := checked(map[string]any{"closed": []any{}})
+	named := objectOf("o2", prop("", "a", false, str))
+	named.PropNames = []*reflection.RunType{formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0})}
+	position := 0
+	short := &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Optional: true, Position: &position, Child: big}}}
+	patterned := objectOf("o3", &reflection.RunType{ID: "x1", Kind: reflection.KindIndexSignature, Index: str, Child: big})
+	patterned.PatternProps = []*reflection.PatternPropCheck{{Source: "^x_", Value: str}}
+	expectTypedBodies(t, []typedBodyRow{
+		{"counting walk", counted, "validate", "function(o?: any){let n = 0;for (const _k in o) {n++;}", "function(o){let n = 0;for (const k in o) {n++;}"},
+		{"closed walk", closed, "validate", "function(o?: any){for (const k in o) {if (!(k === 'a'))", "function(o){for (const k in o) {if (!(k === 'a'))"},
+		{"closed to every key", empty, "validate", "function(o?: any){for (const _k in o) {if (!(false))", "function(o){for (const k in o) {if (!(false))"},
+		{"count alone", counted, "validationErrors", "function(o?: any){let n = 0;for (const _k in o) n++;return n}", "function(o){let n = 0;for (const k in o) n++;return n}"},
+		{"closed alone", closed, "validationErrors", "function(o?: any){for (const k in o) {", "function(o){for (const k in o) {"},
+		{"property names", named, "validate", "= function(o?: any){for (const pk0 in o) {", "= function(o){for (const pk0 in o) {"},
+		{"tuple trim", short, "prepareForJsonClone", "function(tuple?: any,length?: any){while(tuple.length>length)tuple.pop();return tuple}",
+			"function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}"},
+		{"sibling patterns", patterned, "validate", "= (k?: any) => rePPSkip_x1_0.test(k)", "= (k) => rePPSkip_x1_0.test(k)"},
+	})
+}
+
 func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
