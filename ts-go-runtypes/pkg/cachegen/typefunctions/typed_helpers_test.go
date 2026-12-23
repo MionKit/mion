@@ -205,9 +205,6 @@ func TestLocalTypeSetters_KeepTheirType(t *testing.T) {
 
 func TestRestoredObject_WritesItsOwnType(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
-	object := func(id string, members ...*reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: members}
-	}
 	loose := func(of *reflection.RunType) *reflection.RunType {
 		of.PatternProps = []*reflection.PatternPropCheck{{Source: "^x_", Key: str, Value: str}}
 		return of
@@ -221,12 +218,12 @@ func TestRestoredObject_WritesItsOwnType(t *testing.T) {
 		records bool
 		ts      string
 	}{
-		{"its own type", object("o1"), false, "const r0: T_o1 = {a:1};"},
-		{"an index signature in one pass", object("o1", index), false, "const r0: any = {a:1};"},
-		{"an index signature", object("o1", index), true, "const r0: T_o1 = {a:1};"},
-		{"an optional inherited name", object("o1", inherited), false, "const r0: T_o1 = {a:1} as unknown as T_o1;"},
-		{"pattern keys", loose(object("o1")), true, "const r0: any = {a:1};"},
-		{"pattern keys and an optional inherited name", loose(object("o1", inherited)), true, "const r0 = {a:1} as unknown as T_o1;"},
+		{"its own type", objectOf("o1"), false, "const r0: T_o1 = {a:1};"},
+		{"an index signature in one pass", objectOf("o1", index), false, "const r0: any = {a:1};"},
+		{"an index signature", objectOf("o1", index), true, "const r0: T_o1 = {a:1};"},
+		{"an optional inherited name", objectOf("o1", inherited), false, "const r0: T_o1 = {a:1} as unknown as T_o1;"},
+		{"pattern keys", loose(objectOf("o1")), true, "const r0: any = {a:1};"},
+		{"pattern keys and an optional inherited name", loose(objectOf("o1", inherited)), true, "const r0 = {a:1} as unknown as T_o1;"},
 		{"a registered class", class, false, "const r0: D_c1 = {a:1};"},
 	} {
 		for _, typed := range []bool{true, false} {

@@ -269,10 +269,6 @@ func objectPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *
 	return buildSafeObjectCloneCode(rt, props, ctx)
 }
 
-func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	return codenode.Annotation(cloneType(rt, ctx), false)
-}
-
 // cloneType is the type a clone's accumulator is built as, nil for an untyped one.
 func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	if rt == nil || rt.ID == "" || ctx.walker == nil {
@@ -1156,10 +1152,6 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entry := ctx.element("e", nil)
 	result := ctx.element("a", v)
-	listType := cloneType(rt, ctx)
-	if listType == nil {
-		listType = ctx.walker.ts().only(typeAnyList)
-	}
 	allCompat := true
 	for _, t := range innerTypes {
 		if t == nil {
@@ -1170,11 +1162,8 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 			break
 		}
 	}
-	copyOf := func(item *codenode.Node) RTCode {
-		return RTCode{Node: codenode.Code("const ", result, codenode.Annotation(listType, false), " = [];for (const ", ctx.declared(entry, item), " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
-	}
 	if allCompat {
-		return copyOf(entry.Node())
+		return iterableCopy(rt, ctx, v, entry, result, nil)
 	}
 	var entries []RTCode
 	for i, innerType := range innerTypes {
@@ -1191,8 +1180,21 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 		}
 		entries = append(entries, part)
 	}
-	if isMap {
-		return copyOf(codenode.Wrap("[", joinedCodes(entries, ",").Node, "]"))
+	return iterableCopy(rt, ctx, v, entry, result, entries)
+}
+
+// iterableCopy lists a Set's or Map's entries, each rebuilt from parts, or as they are for no parts.
+func iterableCopy(rt *reflection.RunType, ctx *EmitContext, v, entry, result *codenode.Accessor, parts []RTCode) RTCode {
+	listType := cloneType(rt, ctx)
+	if listType == nil {
+		listType = ctx.walker.ts().only(typeAnyList)
 	}
-	return copyOf(entries[0].Node)
+	item := entry.Node()
+	if len(parts) > 0 {
+		item = parts[0].Node
+		if rt.SubKind == reflection.SubKindMap {
+			item = codenode.Wrap("[", joinedCodes(parts, ",").Node, "]")
+		}
+	}
+	return RTCode{Node: codenode.Code("const ", result, codenode.Annotation(listType, false), " = [];for (const ", ctx.declared(entry, item), " of ", v, ") ", result, ".push(", item, ");return ", result), Type: CodeRB}
 }

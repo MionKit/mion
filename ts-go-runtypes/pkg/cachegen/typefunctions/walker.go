@@ -1081,22 +1081,17 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 }
 
 // hoistOver moves body into a context fn over what accessor spells, and returns its call.
+// Its parameters are the emitter's Args, then the locals accessor spells: one the body never reads is harmless.
 func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
-	args := w.ctxFnParams(accessor)
+	emitterArgs := w.Emitter.Args()
+	args := make([]*codenode.Accessor, len(emitterArgs), len(emitterArgs)+1)
+	for i := range emitterArgs {
+		args[i] = w.argument(i)
+	}
+	args = accessor.AppendLocals(args)
 	params := make([]codenode.Param, len(args))
 	for i, arg := range args {
 		params[i].Local = arg
 	}
 	return RTCode{Node: w.createFnInContext(body, params, args), Type: CodeE}
-}
-
-// ctxFnParams are both the parameters and the call's arguments: the emitter's Args, then the locals accessor spells.
-// Passing one the body never reads is harmless.
-func (w *Walker) ctxFnParams(accessor *codenode.Accessor) []*codenode.Accessor {
-	args := w.Emitter.Args()
-	params := make([]*codenode.Accessor, len(args), len(args)+1)
-	for i := range args {
-		params[i] = w.argument(i)
-	}
-	return accessor.AppendLocals(params)
 }

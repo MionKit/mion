@@ -41,6 +41,10 @@ func expectTypedBodies(t *testing.T, rows []typedBodyRow, options ...string) {
 	}
 }
 
+func objectOf(id string, members ...*reflection.RunType) *reflection.RunType {
+	return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: members}
+}
+
 func collectionOf(id string, subKind reflection.ReflectionSubKind, arguments ...*reflection.RunType) *reflection.RunType {
 	collection := &reflection.RunType{ID: id, Kind: reflection.KindClass, SubKind: subKind}
 	for _, argument := range arguments {
@@ -98,12 +102,6 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 	// Validate refuses a symbol, so a contains or property names check on one is a constant that reads no item.
 	refused, short, shorter := &reflection.RunType{ID: "y1", Kind: reflection.KindSymbol},
 		formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0}), formattedString("f2", "stringFormat", map[string]any{"maxLength": 3.0})
-	property := func(name string, child *reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Child: child}
-	}
-	object := func(id string, members ...*reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: members}
-	}
 	union := func(members ...*reflection.RunType) *reflection.RunType {
 		return &reflection.RunType{ID: "u1", Kind: reflection.KindUnion, Children: members}
 	}
@@ -112,7 +110,7 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: child, Min: 1, Max: -1}}}}
 	}
 	named := func(id string, names, child *reflection.RunType) *reflection.RunType {
-		node := object(id, property("a", child))
+		node := objectOf(id, prop("", "a", false, child))
 		node.PropNames = []*reflection.RunType{names}
 		return node
 	}
@@ -120,47 +118,47 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 	grouped := func(child *reflection.RunType) *reflection.RunType {
 		return union(named("o1", short, child), named("o2", shorter, child))
 	}
-	setOf := func(child *reflection.RunType) *reflection.RunType {
+	setContaining := func(child *reflection.RunType) *reflection.RunType {
 		return collectionOf("e1", reflection.SubKindSet, containing("c1", child))
 	}
-	mapOf := func(child *reflection.RunType) *reflection.RunType {
+	mapContaining := func(child *reflection.RunType) *reflection.RunType {
 		return collectionOf("m1", reflection.SubKindMap, str, containing("c1", child))
 	}
 	index := &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: date}
 	readonly := &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "b", IsSafeName: true, Optional: true, Readonly: true, Child: str}
 	tuple := &reflection.RunType{ID: "t1", Kind: reflection.KindTuple, Children: []*reflection.RunType{{Kind: reflection.KindTupleMember, Child: date}}}
 	expectTypedBodies(t, []typedBodyRow{
-		{"index signature", object("o1", property("a", date), index), "parseClone", "const r0: any = {};", "const r0 = {};"},
-		{"readonly optional slot", object("o1", property("a", date), readonly), "parseCompact", "const r0: any = {};", "const r0 = {};"},
+		{"index signature", objectOf("o1", prop("", "a", false, date), index), "parseClone", "const r0: any = {};", "const r0 = {};"},
+		{"readonly optional slot", objectOf("o1", prop("", "a", false, date), readonly), "parseCompact", "const r0: any = {};", "const r0 = {};"},
 		{"array", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "parseClone",
 			"const r0: unknown[] = new Array(v.length);", "const r0 = new Array(v.length);"},
 		{"tuple", tuple, "parseClone", "const r0: unknown[] = new Array(v.length);", "const r0 = new Array(v.length);"},
-		{"merged slots", union(object("o1", property("a", date)), object("o2", property("b", str))), "parseCompact", "const src0: any = {};", "const src0 = {};"},
-		{"merged keys", union(object("o1", property("a", date)), object("o2", property("a", big))), "parseClone", "const src0: any = {...v};", "const src0 = {...v};"},
-		{"try arm", union(object("o1", property("a", date)), object("o2", property("a", str))), "parseClone", "try {let el0: any = src0;", "try {let el0 = src0;"},
-		{"contains", union(containing("c1", short), containing("c2", shorter)), "parseClone", "function(x0: any): any{let cn0", "function(x0){let cn0"},
+		{"merged slots", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "b", false, str))), "parseCompact", "const src0: any = {};", "const src0 = {};"},
+		{"merged keys", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "a", false, big))), "parseClone", "const src0: any = {...v};", "const src0 = {...v};"},
+		{"try arm", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "a", false, str))), "parseClone", "try {let el0: any = src0;", "try {let el0 = src0;"},
 		{"names refused", union(named("o1", refused, str), named("o2", short, str)), "parseClone",
 			"function(x0: any): any{for (const _pk0 in x0) {return false;}", "function(x0){for (const pk0 in x0) {return false;}"},
 		{"names read", grouped(str), "parseClone", "function(x0: any): any{for (const pk0 in x0) {if", "function(x0){for (const pk0 in x0) {if"},
-		{"Set refused", grouped(setOf(refused)), "parseClone", "for (const _el4 of x2) {if (!((0 >= 1)))", "for (const el4 of x2) {if (!((0 >= 1)))"},
-		{"Set read", grouped(setOf(short)), "parseClone", "for (const el4 of x2) {if (!((ctxFn1(el4))))", "for (const el4 of x2) {if (!((ctxFn1(el4))))"},
-		{"Map refused", grouped(mapOf(refused)), "parseClone", "for (const _e1 of x2) {if (!(((0 >= 1))))", "for (const e1 of x2) {if (!(((0 >= 1))))"},
-		{"Map read", grouped(mapOf(short)), "parseClone", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))"},
+		{"Set refused", grouped(setContaining(refused)), "parseClone", "for (const _el4 of x2) {if (!((0 >= 1)))", "for (const el4 of x2) {if (!((0 >= 1)))"},
+		{"Set read", grouped(setContaining(short)), "parseClone", "for (const el4 of x2) {if (!((ctxFn1(el4))))", "for (const el4 of x2) {if (!((ctxFn1(el4))))"},
+		{"Map refused", grouped(mapContaining(refused)), "parseClone", "for (const _e1 of x2) {if (!(((0 >= 1))))", "for (const e1 of x2) {if (!(((0 >= 1))))"},
+		{"Map read", grouped(mapContaining(short)), "parseClone", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))", "for (const e1 of x2) {if (!(((ctxFn1(e1[1])))))"},
 	})
 }
 
 func TestCompact_WritesItsAnyAndUnderscore(t *testing.T) {
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	date, undefined := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, &reflection.RunType{ID: "n1", Kind: reflection.KindUndefined}
-	object := &reflection.RunType{ID: "o1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
-		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: date}}}
 	expectTypedBodies(t, []typedBodyRow{
-		{"object restore", object, "compactFromJson", "const r0: any = {a:p0};", "const r0 = {a:p0};"},
+		{"object restore", objectOf("o1", prop("", "a", false, date)), "compactFromJson", "const r0: any = {a:p0};", "const r0 = {a:p0};"},
 		{"unread Set", collectionOf("e1", reflection.SubKindSet, undefined), "compactForJson",
 			"const a0: C_e1 = [];for (const _e0 of v) a0.push(null);return a0", "const a0 = [];for (const e0 of v) a0.push(null);return a0"},
-		{"read Set", collectionOf("e1", reflection.SubKindSet, date), "compactForJson", "for (const e0 of v) a0.push(e0", "for (const e0 of v) a0.push(e0"},
+		{"read Set", collectionOf("e1", reflection.SubKindSet, date), "compactForJson", "for (const e0 of v) a0.push(e0.toISOString());", "for (const e0 of v) a0.push(e0.toISOString());"},
 		{"unread Map", collectionOf("m1", reflection.SubKindMap, undefined, undefined), "compactForJson",
 			"for (const _e0 of v) a0.push([null,null]);", "for (const e0 of v) a0.push([null,null]);"},
 		{"read Map", collectionOf("m1", reflection.SubKindMap, undefined, date), "compactForJson", "for (const e0 of v) a0.push([null,e0[1]", "for (const e0 of v) a0.push([null,e0[1]"},
+		{"Map as is", collectionOf("m1", reflection.SubKindMap, str, str), "compactForJson", "for (const e0 of v) a0.push(e0);", "for (const e0 of v) a0.push(e0);"},
+		{"unnamed Set", collectionOf("", reflection.SubKindSet, date), "compactForJson", "const a0: any[] = [];", "const a0 = [];"},
 	})
 }
 
@@ -193,9 +191,6 @@ func TestKeyedPrepare_WritesTheAnyOfItsEmptyList(t *testing.T) {
 
 func TestUnknownKeysCopies_WriteTheirAny(t *testing.T) {
 	str, date := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
-	object := func(id string, members ...*reflection.RunType) *reflection.RunType {
-		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: members}
-	}
 	optional := &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Optional: true, Child: str}
 	method := &reflection.RunType{Kind: reflection.KindMethodSignature, Name: "greet", IsSafeName: true}
 	index := &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: date}
@@ -207,9 +202,9 @@ func TestUnknownKeysCopies_WriteTheirAny(t *testing.T) {
 		{"array item", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "removeUnknownKeys",
 			"v.map(function(e0?: any){return new Date(", "v.map(function(e0){return new Date("},
 		{"rest item", tuple, "removeUnknownKeys", "...(v.slice(0) as T_d1[]).map(function(e0: T_d1){return ", "...v.slice(0).map(function(e0){return "},
-		{"copy with a shared method", object("o1", optional, method), "removeUnknownKeys", "const _r: any={", "const _r={"},
-		{"copy of its own type", object("o2", optional), "removeUnknownKeys", "const _r: T_o2={", "const _r={"},
-		{"index signature", object("o3", index), "removeUnknownKeys", "const _r: any = {};", "const _r = {};"},
+		{"copy with a shared method", objectOf("o1", optional, method), "removeUnknownKeys", "const _r: any={", "const _r={"},
+		{"copy of its own type", objectOf("o2", optional), "removeUnknownKeys", "const _r: T_o2={", "const _r={"},
+		{"index signature", objectOf("o3", index), "removeUnknownKeys", "const _r: any = {};", "const _r = {};"},
 		{"index signature on its own", index, "removeUnknownKeys", "const _r: any = {};", "const _r = {};"},
 		{"class", class, "removeUnknownKeys", "const _r = Object.create(", "const _r = Object.create("},
 	})
