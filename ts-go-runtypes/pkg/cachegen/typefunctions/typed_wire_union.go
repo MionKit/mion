@@ -89,8 +89,7 @@ func withMergedView[Result any](ctx *EmitContext, view *codenode.Accessor, emit 
 	return emit()
 }
 
-// requiredReadAccessor adds a TS-only `!` off a merged record view, or a wire type cast when the prop may be `null`:
-// scriptc throws on a non-null assertion past a `null`.
+// requiredReadAccessor casts a prop that may be `null` to its wire type: scriptc throws on `!` past a `null`.
 func requiredReadAccessor(v, accessor *codenode.Accessor, prop *reflection.RunType, ctx *EmitContext) *codenode.Accessor {
 	if ctx.walker == nil || !ctx.walker.mergedViews[v] {
 		return accessor
@@ -286,8 +285,7 @@ func typedObjectRestoreArms(ctx *EmitContext, obj *codenode.Accessor, layout Fla
 	})
 }
 
-// narrowObjectMember gives a discriminated member's wire a local of its own type, which a hoisted context fn takes.
-// Scriptc reads no member-only field off the whole object union.
+// narrowObjectMember: scriptc reads no member-only field off the object union; a hoisted context fn takes the local.
 func narrowObjectMember(ctx *EmitContext, obj *codenode.Accessor, member FlatObject, layout FlatLayout) (*codenode.Accessor, *codenode.Node) {
 	if !layout.HasDiscriminant || len(layout.ObjectMembers) < 2 {
 		return obj, nil

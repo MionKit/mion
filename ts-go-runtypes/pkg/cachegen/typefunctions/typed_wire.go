@@ -52,7 +52,7 @@ func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	return codenode.Annotation(ctx.valueType(rt), false)
 }
 
-// typedArrayTargetAnn types the array a restore fills: a readonly T_<id> takes no writes, so it gets `T_<id>[number][]`.
+// typedArrayTargetAnn: a readonly T_<id> takes no writes, so the array a restore fills is `T_<id>[number][]`.
 func typedArrayTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
 	if rt == nil || !rt.Readonly {
 		return typedTargetAnn(rt, ctx)
@@ -60,7 +60,7 @@ func typedArrayTargetAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Nod
 	return codenode.Annotation(ctx.valueType(rt).Items().Array(), false)
 }
 
-// bindWireLocal types local, a possible hoisted context fn param, as ref's wire and returns that type for its read's cast.
+// bindWireLocal types local, a possible hoisted context fn param, as ref's wire; its read casts to the result.
 func bindWireLocal(ref *reflection.RunType, local *codenode.Accessor, ctx *EmitContext) *codenode.TSType {
 	wire := wireTypeOf(ref, ctx)
 	ctx.walker.setLocalType(local.Text(), wire)
@@ -93,7 +93,7 @@ func wireNameOf(ref *reflection.RunType, ctx *EmitContext) codenode.TypeName {
 	return ctx.wireName(resolved.ID)
 }
 
-// wireIndexRead casts a value that may be `null` to its wire type: scriptc throws on a non-null assertion past a `null`.
+// wireIndexRead casts a value that may be `null` to its wire type: scriptc throws on `!` past a `null`.
 func wireIndexRead(obj *codenode.Accessor, sig *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Accessor {
 	if wire := wireTypeOf(sig.Child, ctx); wire != nil && jsonKindsVisitor(sig.Child, ctx, ctx.wireForm())&jsonNull != 0 {
 		return obj.Index(indexKey(sig, ctx, key)).As(wire, 0)
@@ -633,7 +633,7 @@ func emitTypedWireTupleRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 	return arrayRestoreBlock(v, "array", build, ctx)
 }
 
-// emitTypedWireTupleBuildCode builds a typed T_<id> tuple literal from the W_<id> slots; v is already an array.
+// emitTypedWireTupleBuildCode builds the tuple from its wire slots; v is already an array.
 func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, child typedChildReader) (wireRead, bool, bool) {
 	tuple := wireTupleOf(rt, ctx)
 	slots := tuple.Slots
@@ -706,7 +706,7 @@ func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v *co
 	var ann *codenode.Node
 	switch {
 	case ctx.Profile().UntypedOptionalRestTuples() && (tuple.HasOptional() || restIndex >= 0) && ctx.walker != nil && ctx.walker.useLooseInner():
-		// optional-rest-tuple-value: no value of an optional or rest tuple type, so a loose walk keeps it untyped, even nested.
+		// optional-rest-tuple-value: no value of such a tuple type, so a loose walk keeps it untyped, even nested.
 		ann = codenode.Annotation(ctx.AnyType(), false)
 	case tuple.HasOptional():
 		// exactOptionalPropertyTypes refuses an explicit undefined in an optional slot, so the literal is cast instead.
