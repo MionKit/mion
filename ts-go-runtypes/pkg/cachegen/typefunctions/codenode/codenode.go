@@ -394,7 +394,7 @@ func OwnText(node *Node, mode Mode) string {
 	return strings.Join(ownPieces(node, printer{mode: mode, hidesNames: true}), "_")
 }
 
-// OwnPieces is the text node writes itself, cut where each child prints, nil for a leaf; for the tree check only.
+// OwnPieces is the text node writes itself, cut where each child prints, nil for a name, a value and a path; for the tree check only.
 func OwnPieces(node *Node, mode Mode) []string {
 	return ownPieces(node, printer{mode: mode})
 }
