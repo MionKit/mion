@@ -872,7 +872,7 @@ func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
 			}
 			code := compileText(walker).all()
 			ts := TsText(code)
-			typed := strings.Contains(ts, "const _r: W_") || strings.Contains(ts, "const r0: ")
+			typed := strings.Contains(ts, "const _r: W_") || strings.Contains(ts, "const r0: T_")
 			if typed != (rt == templated) || (rt == templated && strings.Contains(ts, ": any")) {
 				t.Errorf("%s/%s: keyed-write target typed = %v:\n%s", tc.tag, rt.ID, typed, ts)
 			}

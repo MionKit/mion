@@ -142,34 +142,29 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 	return true
 }
 
-func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	return restoreShapeTypeAnn(rt, ctx, false)
-}
-
-func restoreShapeTypeAnn(rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
-	if !canTypeRestoreShape(rt, ctx, records) || looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
-		return nil
+// restoredObject declares result as the new object: of its own type, else `any`. A cast alone is a type too.
+func restoredObject(result *codenode.Accessor, entries []RTCode, rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
+	literal, own := codenode.Wrap("{", joinedCodes(entries, ",").Node, "}"), restoreObjectType(rt, ctx)
+	typable := canTypeRestoreShape(rt, ctx, records)
+	cast := typable && hasOptionalInheritedProp(rt, ctx)
+	if cast {
+		literal = codenode.Cast(literal, own, codenode.ThroughUnknown)
 	}
-	return ctx.walker.tsSpan(": ", restoreObjectRef(rt, ctx))
-}
-
-func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	return restoreShapeInitCast(rt, ctx, false)
-}
-
-func restoreShapeInitCast(rt *reflection.RunType, ctx *EmitContext, records bool) *codenode.Node {
-	if !canTypeRestoreShape(rt, ctx, records) || !hasOptionalInheritedProp(rt, ctx) {
-		return nil
+	var of *codenode.TSType
+	if typable && !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+		of = own
+	} else if !cast {
+		of = ctx.walker.ts().only(typeAny)
 	}
-	return ctx.walker.tsSpan(" as unknown as ", restoreObjectRef(rt, ctx))
+	return codenode.Code("const ", result, codenode.Annotation(of, false), " = ", literal, ";")
 }
 
-// restoreObjectRef types a registered class as its data shape D_<id>, since its handler builds the instance.
-func restoreObjectRef(rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+// restoreObjectType: a registered class is its data shape D_<id>, since its handler builds the instance.
+func restoreObjectType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	if _, ok := scriptcClassReg(rt, ctx); ok {
-		return ctx.walker.named(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
+		return ctx.walker.ts().name(codenode.TypeName{Module: codenode.ClassData, ID: rt.ID})
 	}
-	return ctx.walker.valueRef(rt.ID)
+	return ctx.valueType(rt)
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -214,7 +209,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 
 	var restore codeBuilder
 	restore.add("if (", restoreObjectGuard(v), ") {", reqPrologue.done(CodeS).Node,
-		"const ", result, restoreObjectTypeAnn(rt, ctx), " = {", joinedCodes(reqEntries, ",").Node, "}", restoreObjectInitCast(rt, ctx), ";")
+		restoredObject(result, reqEntries, rt, ctx, false))
 
 	if signatures := liveIndexSignatures(rt, ctx); len(signatures) > 0 {
 		key := ctx.key("k", v)
@@ -249,7 +244,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	var body codeBuilder
 	body.letChild(item, v.Index(index), childRT)
 	body.add(result.Index(index), " = ", item, ";")
-	return guardedCode(isArray(v), statements("const ", result, ctx.walker.tsAnn(": unknown[]")+" = new Array(", v, ".length);",
+	return guardedCode(isArray(v), statements("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknown.Array()), false), " = new Array(", v, ".length);",
 		countLoop(index, lengthOf(v), body.done(CodeS)).Node, v, " = ", result, ";"), CodeS)
 }
 
@@ -358,7 +353,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	if reshaped {
 		body.throwTupleWireError(tuple.FixedLengthFails(v), ctx)
 	}
-	body.add("const ", result, " = [];")
+	body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeAnyList), false), " = [];")
 	for _, plan := range plans {
 		if plan.rest {
 			src, start, end := v, tuple.RestIndex, tuple.RestEnd(v)
@@ -498,7 +493,7 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 func emitMergedPropsRebuild(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) (RTCode, bool) {
 	result := ctx.element("r", v)
 	var restore codeBuilder
-	restore.add("const ", result, " = {};")
+	restore.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeAny), false), " = {};")
 	if layout.hasIndexSignatureMember(ctx) {
 		key := ctx.key("k", v)
 		var declared []string

@@ -202,3 +202,51 @@ func TestLocalTypeSetters_KeepATypeNotCode(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoredObject_WritesItsOwnType(t *testing.T) {
+	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	object := func(id string, members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: members}
+	}
+	loose := func(of *reflection.RunType) *reflection.RunType {
+		of.PatternProps = []*reflection.PatternPropCheck{{Source: "^x_", Key: str, Value: str}}
+		return of
+	}
+	inherited := &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "toString", Optional: true, Child: str}
+	index := &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: str}
+	class := &reflection.RunType{ID: "c1", Kind: reflection.KindClass, TypeName: "Acc"}
+	for _, row := range []struct {
+		name    string
+		of      *reflection.RunType
+		tag     string
+		records bool
+		ts      string
+	}{
+		{"its own type", object("o1"), "rjs", false, "const r0: T_o1 = {a:1};"},
+		{"an index signature in one pass", object("o1", index), "rjs", false, "const r0: any = {a:1};"},
+		{"an index signature", object("o1", index), "rjs", true, "const r0: T_o1 = {a:1};"},
+		{"an optional inherited name", object("o1", inherited), "rjs", false, "const r0: T_o1 = {a:1} as unknown as T_o1;"},
+		{"pattern keys", loose(object("o1")), "rjs", true, "const r0: any = {a:1};"},
+		{"pattern keys and an optional inherited name", loose(object("o1", inherited)), "rjs", true, "const r0 = {a:1} as unknown as T_o1;"},
+		{"a registered class", class, "rjs", false, "const r0: D_c1 = {a:1};"},
+		{"parse", object("o1", index), "prs", false, "const r0: any = {a:1};"},
+		{"compact restore", object("o1", index), "cjr", false, "const r0: any = {a:1};"},
+	} {
+		for _, typed := range []bool{true, false} {
+			walker := NewWalker(row.of, row.tag+"_x", RestoreFromJsonCloneEmitter{})
+			walker.FamilyTag, walker.Typed, walker.Profile = row.tag, typed, scriptcProfile()
+			walker.ClassRegistrations = map[string]ClassRegistration{"c1": {}}
+			got := restoredObject(codenode.Element("r0", nil), []RTCode{expr("a:1")}, row.of, walker.getEmitContext(codenode.Argument("v")), row.records).Src()
+			want := "const r0 = {a:1};"
+			if typed {
+				if JsText(got) != want {
+					t.Errorf("%s: JS %q, want %q", row.name, JsText(got), want)
+				}
+				got, want = TsText(got), row.ts
+			}
+			if got != want {
+				t.Errorf("%s (typed %v): %q, want %q", row.name, typed, got, want)
+			}
+		}
+	}
+}
