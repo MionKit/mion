@@ -19,7 +19,7 @@ until they pass.
 - The root call is untouched. A user's `createX()` still gets its function out of the untyped registry
   (`packages/run-types/src/runtypes/entryTuple.ts:798-831`). Only nested calls change.
 - A cheaper path exists. Nested type-function lookups are already typed
-  (`ts-go-runtypes/pkg/cachegen/typefunctions/emitter.go:264`, `tsmark.go:342-359`). Typing the remaining
+  (`ts-go-runtypes/pkg/cachegen/typefunctions/emitter.go:264`, `lookupSignature` in `tssignature.go`). Typing the remaining
   lookups is a few lines.
 - It breaks the rule the typed-emit gates stand on. Today `ts` is "`both` plus types"
   (`.agents/docs/architecture.md:50-52`). The replacement check compares behaviour, not bytes, and needs a
@@ -37,8 +37,8 @@ only so it registers first (`ts-go-runtypes/pkg/compiler/entrymodules/entrymodul
 
 A native compiler cannot follow a text key. Callers of a looked-up function land on its slow tier. Two
 findings are pinned for this reason (`scripts/core/scriptc-suites.mjs:299-300`). Two workarounds exist
-only because of it: `errorCollectorTags` (`typefunctions/tsmark.go:339`) and the loose lookup types
-(`tsmark.go:333-336`).
+only because of it: `errorCollectorTags` (`typefunctions/tssignature.go`) and the loose lookup types
+(`lookupSignature`, same file).
 
 The idea: in `ts` mode the live half of a module uses real imports and direct calls. The `code` string and
 the registry stay as they are, because browsers rebuild from text
@@ -58,7 +58,7 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
 ## Plan
 
 1. **Probes first, on a host with the Go binary and scriptc. Stop rule: if a probe marked "stop" fails, do
-   nothing else.** Write the result into the comment above `lookupSignature` (`typefunctions/tsmark.go`)
+   nothing else.** Write the result into the comment above `lookupSignature` (`typefunctions/tssignature.go`)
    and close this todo with a done note listing each probe's result. Use hand-written files. Do not change
    the compiler for the probes.
    1. (stop) Two `.ts` files that export function declarations calling each other. Build with
@@ -71,7 +71,7 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
       `SC6001`, and beats the typed fetch on findings or measured time. If the typed fetch is as good,
       stop and file that smaller change instead.
    3. (stop) Hand-edit one `verr` entry to call its child by import with typed `pth` and `er`. Pass: no
-      array copy. The guards named at `tsmark.go:338` say how to see one.
+      array copy. The guards named above `errorCollectorTags` say how to see one.
    4. `X?.(v) ?? true` where `X` is an imported function, and where `X` is `undefined as F | undefined`.
       Pass: strictest `tsc` (`packages/devtools/test/helpers/typedEmit.ts:14-40`) and scriptc both accept
       it.
@@ -91,8 +91,8 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
      true only for `EmitTS`.
    - Add `EntryFnPrefix = "__fn_"` beside `EntryBindingPrefix` (`constants.go:406`).
 
-3. **A JS-only mark** in `typefunctions/tsmark.go:14-47`, the mirror of `tsMark`: `JsText` keeps the span,
-   `TsText` drops it. Then:
+3. **A JS-only node** in `typefunctions/codenode`, the mirror of a TypeScript-only one (`Annotation`): the JS print
+   writes its child, the TypeScript print skips it. Then:
    - `emitter.go:264`: the whole lookup line and its separator become JS-only. `newFactory`
      (`printclosure.go`) must join per line so the `code` bytes do not move.
    - `emitter.go:287-314`: `X.fn(` becomes `X` + JS-only `.fn` + `(`.
@@ -111,12 +111,13 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
 
 4. **Entry render** in `typefunctions/module.go`.
    - `factory.slots` (`printclosure.go`): in `ts` return the module-level text
-     `TsText(contextLines) + "export " + TsText(innerFn)` instead of the typed factory. Put it in a new
+     the TypeScript prints of the hoisted lines and, after `export `, of the inner function, instead of the typed
+     factory. Put it in a new
      `Entry.FnDecl` field with `Entry.FnExport` set to the key. Slot 6 is left empty.
    - Noop (`module.go:656-669`): `FnDecl` is the walker's own noop declaration. Store it in the cached
      args so a warm hit has it.
    - alwaysThrow (`module.go:616-638`, `913-925`): `FnDecl` is a declaration with the family signature
-     (`tsSignature.fnType`, `tsmark.go`) whose body throws the message, passed through
+     (`tsSignature.fnType`, `tssignature.go`) whose body throws the message, passed through
      `tsannotate.TypedFunction`.
    - Composites (`json_composite.go:176-178`) and redirects (`override.go:80-81`) take the same path. A
      composite noop keeps today's short form, since nothing imports a composite.
@@ -170,12 +171,12 @@ export const __rt_Eq2V_a: FnTypeEntry = {familyTag:'val', deps:()=>[__rt_Eq2V_b]
    - `entryCode` needs no change, since `ts` always ships `code`.
 
 9. **Leave no trace of the typed factory.** Remove `closureTypes`' `Utl` and `Result` use for `ts`
-   (`tsmark.go`), the `(utl: RTUtils)` expectations in `resolver/typed_emit_test.go:228-275` and
+   (`tssignature.go`), the `(utl: RTUtils)` expectations in `resolver/typed_emit_test.go:228-275` and
    `entrymodules/typed_test.go:14-40`, and the example in the configuration page.
 
 ## Tests
 
-- **Go, `tsmark_test.go`:** the JS-only mark round trip. A new coverage test with one row per lookup emit
+- **Go, `codenode`:** a row for the JS-only node kind in `kindRows` (its two prints). A new coverage test with one row per lookup emit
   site in step 3.
 - **Go, `purefunctions`:** visitor coverage test with one row per method. Add a pin that the method table
   equals the methods `rtUtils.ts:124-144` brands with `CompTimeArgs<PureFnId>`, in the style of

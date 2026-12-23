@@ -36,7 +36,7 @@ the scriptc version. "Parked", "kept dynamic" or "by design" is not an exception
 
 Starting points on main (verify and complete in part 1):
 
-- `tsmark.go` signature table: `sigValidate`, `sigErrors`, `sigToJson`, `sigFromJson` type the inner parameter
+- `tssignature.go` signature table: `sigValidate`, `sigErrors`, `sigToJson`, `sigFromJson` type the inner parameter
   `any`; the `loose` variants (`sigFromJson`, `sigEncoderLoose`, `sigDecoderLoose`, `sigJsonSchema`) return `any`
   and cast at the factory.
 - `walker.go` `useLooseInner`: picks the loose body per family from node predicates (variadic tuple wires, unions
@@ -44,7 +44,7 @@ Starting points on main (verify and complete in part 1):
   a node kind with no typed form yet.
 - `typed_wire.go` `emitTypedWireLooseFallbackCode`; wire printers returning `"any"` (`json_wire_type.go`,
   `json_compact_wire_type.go`); `addedParamType` (`walker.go`); `paramType = "any"` in `json_composite.go`; `module.go`;
-  `parse_union_group.go`; `tsmark.go`.
+  `parse_union_group.go`; `tssignature.go`.
 - Per-node emitters writing `(v as any).x`, `u0: any` locals, untyped `{}` / `[]` literals and `v?: any` inlined
   functions (object unions, merged props, sub-wrapped props: see the evidence below).
 
@@ -180,12 +180,12 @@ typed on its own.
 `Bag | Record<string, number>`).
 
 - Where: member guards call the plain validator, `unionMemberValidateCheck` (`json_prepare.go:491`) →
-  `Eq2V_<member>?.fn(v)`, typed by `sigValidate` (`tsmark.go:144`) with an `any` inner. A class with an index
+  `Eq2V_<member>?.fn(v)`, typed by `sigValidate` (`tssignature.go`) with an `any` inner. A class with an index
   signature (`Bag`) also fails `typedObjectArms` (`union_flat_layout.go:705`, `hasIndexSignatureMember` `:488`) and
   trips `looseIndexSig` (`walker.go:789`); a class serializer writing `W_` trips `registrySerializedClass`
   (`walker.go:915`).
-- Typed form: on a typed walk the guard calls the typed validator variant (`sigValidateTyped`, `tsmark.go:145`,
-  picked by `signatureForVariant`, `:197`) with the union slot type as input, or inlines `instanceof` for a class
+- Typed form: on a typed walk the guard calls the typed validator variant (`sigValidateTyped`, `tssignature.go`,
+  picked by `signatureForVariant`) with the union slot type as input, or inlines `instanceof` for a class
   (copy `tryInlineLeafValidateCheck`). An index-signature member copies declared props by name and the rest with
   `for (const k in v)` into a `Record<string, X>` local (copy `emitMergedObjectOpenClone`,
   `json_prepare_clone.go:1118`).
