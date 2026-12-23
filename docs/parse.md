@@ -78,7 +78,7 @@ Why now:
 - `ts-go-runtypes/pkg/constants/constants.go`: add the `parse*` entries in `CacheModules`.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/families.go`: register each `parse*` family backed by `ParseEmitter` (`strategy` and `keyCheck` fields).
 - `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go` + `parse_union.go`: `ParseEmitter` implementing `Emitter`.
-- `ts-go-runtypes/pkg/cachegen/typefunctions/tsmark.go`: map every `parse*` tag to `sigFromJson` (`(v: unknown) => %T`).
+- `ts-go-runtypes/pkg/cachegen/typefunctions/tssignature.go`: map every `parse*` tag to `sigFromJson` (`(v: unknown) => %T`).
 - `ts-go-runtypes/pkg/cachegen/typefunctions/noop_types.go`: `isNoopForParse` (only `any` / `unknown` roots are identity noops).
 - `ts-go-runtypes/pkg/compiler/resolver/scan.go`: route `createParseFn` options (`strategy`, `checkUnknowns`, `checkUnionUnknowns`, `numberMode`, `rejectCircularRefs`) to the right operation + fnHash.
 
@@ -120,4 +120,4 @@ function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, validate: Valida
 10. **Phase 6: `mutate` and `compact` Strategies**
     - Add `strategy: 'mutate'` (in-place with `checkUnknowns` / `checkUnionUnknowns`) and `strategy: 'compact'` (positional object wire) to `ParseEmitter`, verified against the reference oracle on all suites.
 11. **Phase 7: `createJsonParseFn<T>()`, Security Oracles, `scriptc` Native Parity & Docs**
-    - `createJsonParseFn<T>()` string entrypoint, Go coverage tests (`must_validate_json_test.go`, `nondata_agreement_test.go`, `tsmark_test.go`), JS `GC-GUARD` security oracle, `scriptc` native test lane parity, and website docs. (Router/client adoption and `@mionjs/core` dependency-graph review stay separate follow-ups.)
+    - `createJsonParseFn<T>()` string entrypoint, Go coverage tests (`must_validate_json_test.go`, `nondata_agreement_test.go`, `tssignature_test.go`), JS `GC-GUARD` security oracle, `scriptc` native test lane parity, and website docs. (Router/client adoption and `@mionjs/core` dependency-graph review stay separate follow-ups.)
