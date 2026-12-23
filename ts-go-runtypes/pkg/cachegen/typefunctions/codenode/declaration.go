@@ -36,7 +36,7 @@ func (declaration *Declaration) newReference(name string) Node {
 	return Node{kind: KindReference, text: name, rare: &declaration.facts, end: endOf(name)}
 }
 
-// Typed is the line with its first name typed; no type leaves it as it is.
+// Typed types the line's first name only; nil leaves it untyped.
 func (declaration *Declaration) Typed(of *TSType) *Declaration {
 	declaration.of = of
 	return declaration
@@ -53,7 +53,6 @@ func (declaration *Declaration) Node() *Node { return &declaration.node }
 // Name is the declared name, the first of a pair.
 func (declaration *Declaration) Name() string { return declaration.name.text }
 
-// Value is what the line declares its name as.
 func (declaration *Declaration) Value() *Node { return declaration.value[0] }
 
 func (declaration *Declaration) Reference() *Node { return &declaration.name }

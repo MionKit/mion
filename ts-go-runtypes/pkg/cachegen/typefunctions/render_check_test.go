@@ -54,8 +54,8 @@ func isTypedFactory(root *codenode.Node) bool {
 	return factory != nil && factory.Params[0].Type != nil
 }
 
-// checkBindings asks the typed print, not the nodes, so it sees text and arrows too: each parameter has a type, and a `_`
-// exactly when nothing reads its name; no variable is left to a type TypeScript infers too narrowly.
+// checkBindings asks the typed print, not the nodes, so it sees text and arrows too.
+// A variable needs a type where TypeScript infers one too narrowly.
 func checkBindings(root *codenode.Node, fail func(*codenode.Node, string)) {
 	if !isTypedFactory(root) {
 		return

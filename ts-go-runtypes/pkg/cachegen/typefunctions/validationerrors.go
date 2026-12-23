@@ -25,8 +25,7 @@ func (ValidationErrorsEmitter) Args() []ArgSpec {
 	}
 }
 
-// EmitCircularGuard renders the inline cycle guard: a detected cycle records a `{expected:'circular'}` entry at the current
-// path (prefixed by the incoming `pth`) and returns early, since descending would recurse forever on the cyclic value.
+// EmitCircularGuard returns early on a cycle: descending would recurse forever on the cyclic value.
 func (ValidationErrorsEmitter) EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *codenode.Node) *codenode.Node {
 	return findCycleGuard(ctx, "const cyR=", findCycle, skeleton,
 		";if(cyR){er.push({path:pth.length?pth.concat(cyR):cyR,expected:'circular'});return er;}")

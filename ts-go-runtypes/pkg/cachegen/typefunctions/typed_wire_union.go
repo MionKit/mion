@@ -199,7 +199,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 	return checkedRead(body.nodes.Done(), identityExpr(result))
 }
 
-// emitTypedWireUnionRestoreArms returns each member from its own arm: bare by their test, `[index, value]` pairs by index.
+// emitTypedWireUnionRestoreArms returns each member from its own arm: bare by test, `[index, value]` pairs by index.
 func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) RTCode {
 	if layout.RoundTripsRaw {
 		return RTCode{Type: CodeS}

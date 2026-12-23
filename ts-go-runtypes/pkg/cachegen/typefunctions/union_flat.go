@@ -19,7 +19,7 @@ func flatUnionEncodeError(ctx *EmitContext) *codenode.Node {
 	return ctx.hoistOnce("fuEncErr", "'[mion] Can not json encode union: item does not belong to the union'")
 }
 
-// unionDecodeThrow is the cold-branch parse error of a union envelope: the slot that matched no member and its kind.
+// unionDecodeThrow reports the union envelope slot that matched no member.
 func unionDecodeThrow(ctx *EmitContext, at *codenode.Accessor) *codenode.Node {
 	return codenode.Wrap(" else {", throwInvalidAt(ctx, "union", at), "}")
 }

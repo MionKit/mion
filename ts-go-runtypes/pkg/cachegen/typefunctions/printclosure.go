@@ -19,7 +19,6 @@ type factory struct {
 
 // newFactory declares the inner fn: hoisted context fns self-call it, and a named expression binds only inside itself.
 // No `'use strict'` per factory: a copy would inflate every entry.
-// utl is the leaf the lines and inner read the factory's parameter through.
 // key also names the inner fn, so stack traces show the cache key.
 func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inner *codenode.Node, types ClosureTypes) factory {
 	var body codenode.Builder

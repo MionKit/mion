@@ -184,7 +184,6 @@ func typedBigintRestore(ctx *EmitContext, v *codenode.Accessor, of *codenode.TST
 		throwInvalidAt(ctx, "bigint", v)), Type: CodeRB}
 }
 
-// typedStringRestore is a value built from its wire string.
 func typedStringRestore(ctx *EmitContext, v *codenode.Accessor, build string) RTCode {
 	return RTCode{Node: codenode.Code("if (typeof ", v, " === 'string') return "+build, v, ");", throwInvalidAt(ctx, "string", v)), Type: CodeRB}
 }
@@ -424,7 +423,6 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 	return typedIterableRestore(rt, ctx, v, index, result, "Set", fill.done(CodeS))
 }
 
-// typedIterableRestore fills a new Map or Set, held by result, from every item of v.
 func typedIterableRestore(rt *reflection.RunType, ctx *EmitContext, v, index, result *codenode.Accessor, class string, fill RTCode) RTCode {
 	return RTCode{Node: codenode.Code("if (", isArray(v), ") {const ", result, typedTargetAnn(rt, ctx), " = new "+class+"();",
 		countLoop(index, lengthOf(v), fill).Node, "return ", result, ";}", throwInvalidAt(ctx, "array", v)), Type: CodeRB}
@@ -633,7 +631,7 @@ func emitTypedWireTupleRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 	return arrayRestoreBlock(v, "array", build, ctx)
 }
 
-// emitTypedWireTupleBuildCode builds the tuple from its wire slots; v is already an array.
+// emitTypedWireTupleBuildCode needs v already checked as an array.
 func emitTypedWireTupleBuildCode(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, child typedChildReader) (wireRead, bool, bool) {
 	tuple := wireTupleOf(rt, ctx)
 	slots := tuple.Slots

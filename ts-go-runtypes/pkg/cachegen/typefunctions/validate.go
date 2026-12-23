@@ -50,7 +50,6 @@ func (ValidateEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }
 
-// EmitCircularGuard renders the inline cycle guard: a detected cycle makes the whole validator return false.
 func (ValidateEmitter) EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *codenode.Node) *codenode.Node {
 	return findCycleGuard(ctx, "if(", findCycle, skeleton, ")return false;")
 }
