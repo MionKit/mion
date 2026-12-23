@@ -8,6 +8,13 @@ import (
 // printedText is one piece of code in both forms.
 type printedText struct{ js, ts string }
 
+func (text printedText) in(mode codenode.Mode) string {
+	if mode == codenode.JS {
+		return text.js
+	}
+	return text.ts
+}
+
 // String is what a failing test shows.
 func (text printedText) String() string { return text.js }
 

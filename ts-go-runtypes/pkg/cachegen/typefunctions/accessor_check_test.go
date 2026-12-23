@@ -19,12 +19,13 @@ func recordLocal(walker *Walker, local *codenode.Accessor) {
 	record.locals = append(record.locals, local)
 }
 
-// respell builds an accessor's text again from its facts, apart from the constructors that set it.
-func respell(accessor *codenode.Accessor) string {
+// respell builds an accessor's print again from its facts and its base's print.
+func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 	base := ""
 	if accessor.Base() != nil {
-		base = accessor.Base().Text()
+		base = printsOf(accessor.Base().Node()).in(mode)
 	}
+	printed := printsOf(accessor.Node()).in(mode)
 	switch accessor.Step() {
 	case codenode.StepArgument, codenode.StepCounter, codenode.StepKey, codenode.StepElement:
 		return accessor.Text()
@@ -39,42 +40,52 @@ func respell(accessor *codenode.Accessor) string {
 	case codenode.StepPosition:
 		return base + "[" + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepIndex:
-		return base + "[" + accessor.Item().Text() + "]"
+		return base + "[" + printsOf(accessor.Item().Node()).in(mode) + "]"
 	case codenode.StepFromEnd:
 		return base + "[(" + base + ".length - " + strconv.Itoa(accessor.Position()) + ")]"
 	case codenode.StepUnwrap, codenode.StepReplaced:
 		return base
+	case codenode.StepParens:
+		return "(" + base + ")"
 	case codenode.StepNonNull:
-		return base + (&Walker{Typed: true}).tsAnn("!")
-	case codenode.StepView:
-		// A view's surrounding text is no fact: only its base is checked.
-		if !strings.Contains(accessor.Text(), base) {
-			return "a view that does not hold " + base
+		if mode == codenode.TS {
+			return base + "!"
 		}
-		return accessor.Text()
+		return base
+	case codenode.StepCast:
+		// The cast's type is no fact of the accessor: in TypeScript only its base is checked.
+		if mode == codenode.JS {
+			return base
+		}
+		if !strings.Contains(printed, base+" as ") && !strings.Contains(printed, "("+base+") as ") {
+			return "a cast of " + base
+		}
+		return printed
 	}
 	panic("unreachable")
 }
 
 // checkAccessors: every accessor leaf prints what its facts say.
-func checkAccessors(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+func checkAccessors(nodes []*codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
 		accessor := node.Accessor()
 		if accessor == nil {
 			continue
 		}
-		if want := respell(accessor); accessor.Text() != want {
-			fail(node, fmt.Sprintf("an accessor prints %q, but its steps say %q", accessor.Text(), want))
+		for _, mode := range []codenode.Mode{codenode.JS, codenode.TS} {
+			if printed, want := prints[node].in(mode), respell(accessor, mode); printed != want {
+				fail(node, fmt.Sprintf("an accessor prints %q, but its steps say %q", printed, want))
+			}
 		}
 	}
 }
 
 // checkPathLocals: a function has every local its error paths read and its calls pass on, or the throw itself fails.
-func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+func checkPathLocals(root *codenode.Node, nodes []*codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
 	hoisted := map[*codenode.Node]bool{}
 	for _, node := range nodes {
 		declaration, value := node.Declaration(), node.Children()
-		if declaration != nil && len(value) == 1 && strings.HasPrefix(value[0].Kept(), "function(") {
+		if declaration != nil && len(value) == 1 && strings.HasPrefix(prints[value[0]].js, "function(") {
 			hoisted[declaration.Reference()] = true
 		}
 	}
@@ -204,7 +215,6 @@ func TestTreeCheck_FailsOnALocalSpelledAsText(t *testing.T) {
 		return walker, codenode.Code("for (let ", spelling, " = 0;;) {x['i0'] = v.i0}")
 	}
 	walker, listed := build(nil)
-	listed.Src()
 	checkFactoryTree(walker.FnName, listed)
 	walker, text := build("i0")
 	expectTreeCheckPanicFor(t, walker.FnName, text, "a text spells the local i0")

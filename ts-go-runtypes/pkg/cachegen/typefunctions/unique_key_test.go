@@ -326,11 +326,11 @@ func TestTypedUniqueItems_KeyNodesInTheValidateTree(t *testing.T) {
 	}
 	objectKey := findTreeNode([]*codenode.Node{check}, "'{' + ")
 	if objectKey == nil {
-		t.Fatalf("the object key is not a node below the check %q", check.Kept())
+		t.Fatalf("the object key is not a node below the check %q", check.Src())
 	}
 	fields := objectKey.Children()
-	if len(fields) != 2 || fields[0].Kept() != "String(uk0.id)" || !strings.HasPrefix(fields[1].Kept(), "(uk0.note === undefined") {
-		t.Fatalf("the object key %q must list the id and note keys, got %d children", objectKey.Kept(), len(fields))
+	if len(fields) != 2 || fields[0].Src() != "String(uk0.id)" || !strings.HasPrefix(fields[1].Src(), "(uk0.note === undefined") {
+		t.Fatalf("the object key %q must list the id and note keys, got %d children", objectKey.Src(), len(fields))
 	}
 }
 
@@ -338,7 +338,7 @@ func findTreeNode(roots []*codenode.Node, prefix string) *codenode.Node {
 	for _, root := range roots {
 		nodes, _ := walkTree(root)
 		for _, node := range nodes {
-			if strings.HasPrefix(node.Kept(), prefix) {
+			if strings.HasPrefix(node.Src(), prefix) {
 				return node
 			}
 		}

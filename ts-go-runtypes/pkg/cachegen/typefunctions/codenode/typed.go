@@ -2,9 +2,6 @@ package codenode
 
 import "slices"
 
-// Mark brackets TS-only text in a marked print.
-const Mark = "\x02"
-
 // typedCode is what a typed construct prints; the constructs with no type to say are not built.
 type typedCode struct {
 	// child is the expression a cast or a `!` follows, or the unread name.
@@ -54,7 +51,7 @@ type typedNode struct {
 	typed typedCode
 }
 
-// newTyped sets no end: a marked print ends in a mark, or in the unread name.
+// newTyped sets no end: a cast's and a `!`'s differs by print, and nothing asks for the others'.
 func newTyped(kind Kind, typed typedCode) *Node {
 	construct := &typedNode{typed: typed}
 	construct.facts.typed = &construct.typed
@@ -125,41 +122,29 @@ func Function(function FunctionCode) *Node {
 	return &construct.node
 }
 
-func (out *printer) mark() {
-	if out.mode == Marked {
-		out.write(Mark)
-	}
-}
-
 func (out *printer) tsText(text string) {
 	if out.mode == JS {
 		return
 	}
-	out.mark()
 	out.write(text)
-	out.mark()
 }
 
 func (out *printer) annotation(of *TSType, optional bool) {
 	if of == nil || out.mode == JS {
 		return
 	}
-	out.mark()
 	if optional {
 		out.write("?")
 	}
 	out.write(": ")
 	out.typeVisitor(of)
-	out.mark()
 }
 
 func (out *printer) typeArguments(of *TSType) {
 	if out.mode == JS {
 		return
 	}
-	out.mark()
 	out.typeVisitor(of)
-	out.mark()
 }
 
 func (out *printer) cast(cast *typedCode) {
@@ -174,7 +159,6 @@ func (out *printer) cast(cast *typedCode) {
 		out.tsText("(")
 	}
 	out.child(cast.child)
-	out.mark()
 	if cast.form&GroupsChild != 0 {
 		out.write(")")
 	}
@@ -186,7 +170,6 @@ func (out *printer) cast(cast *typedCode) {
 	if cast.form&InParens != 0 {
 		out.write(")")
 	}
-	out.mark()
 }
 
 func (out *printer) function(function *FunctionCode) {
@@ -249,8 +232,8 @@ func (node *Node) IsFunction() bool { return node != nil && node.kind == KindFun
 // MarkUnread gives each unread parameter a TS-only `_`, in a `name is T` result too.
 // An error path counts as a read, so call it after PassPathLocals; assumedRead counts as read.
 func (node *Node) MarkUnread(assumedRead ...*Accessor) {
-	if node.kind != KindFunction || node.text != "" {
-		panic("codenode: MarkUnread takes an unprinted function")
+	if node.kind != KindFunction {
+		panic("codenode: MarkUnread takes a function")
 	}
 	function := node.rare.typed.function
 	for i := range function.Params {
@@ -265,10 +248,9 @@ func (node *Node) MarkUnread(assumedRead ...*Accessor) {
 	}
 }
 
-// addParam refuses a printed function: it would keep a print without the parameter.
 func (node *Node) addParam(param Param) {
-	if node.kind != KindFunction || node.text != "" {
-		panic("codenode: addParam takes an unprinted function")
+	if node.kind != KindFunction {
+		panic("codenode: addParam takes a function")
 	}
 	function := node.rare.typed.function
 	function.Params = append(function.Params, param)

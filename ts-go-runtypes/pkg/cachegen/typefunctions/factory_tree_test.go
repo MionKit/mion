@@ -92,11 +92,12 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 	} {
 		t.Run(shape.name, func(t *testing.T) {
 			_, root := renderedFactory(t, shape.render)
-			if got := printsOf(root).ts; got != shape.want {
-				t.Errorf("got:\n%s\nwant:\n%s", got, shape.want)
+			printed := printsOf(root)
+			if printed.ts != shape.want {
+				t.Errorf("got:\n%s\nwant:\n%s", printed.ts, shape.want)
 			}
-			if marked := strings.Contains(root.Kept(), tsMark); marked != shape.typed {
-				t.Errorf("holds a mark = %v, want %v", marked, shape.typed)
+			if holdsTypes := printed.ts != printed.js; holdsTypes != shape.typed {
+				t.Errorf("holds types = %v, want %v", holdsTypes, shape.typed)
 			}
 		})
 	}

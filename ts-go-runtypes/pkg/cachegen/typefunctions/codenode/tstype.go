@@ -209,24 +209,3 @@ func (out *printer) typeItems(items []TSItem, separator string) {
 		}
 	}
 }
-
-// typeVisitor records the names a type spells, in print order.
-func (names *NameList) typeVisitor(of *TSType) {
-	if of == nil {
-		return
-	}
-	switch of.kind {
-	case TSName:
-		names.Add(TypeName{Module: of.module, ID: of.text})
-		return
-	case TSWord, TSNumber:
-		return
-	case TSSuffix, TSUnion, TSTuple, TSParens, TSFunction, TSConstructor, TSPredicate, TSGeneric, TSObject:
-		for _, item := range of.items {
-			names.typeVisitor(item.Type)
-		}
-		names.typeVisitor(of.inner)
-		return
-	}
-	panic("unreachable")
-}

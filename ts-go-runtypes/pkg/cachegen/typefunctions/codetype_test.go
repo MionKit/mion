@@ -3,8 +3,6 @@ package typefunctions
 import (
 	"reflect"
 	"testing"
-
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 )
 
 // TestRTCode_HasNoThrowMessageChannel pins the single source of alwaysThrow text: module.go renders it at the root.
@@ -29,13 +27,5 @@ func TestRTCode_Readers(t *testing.T) {
 	}
 	if node.IsEmpty() || !empty.IsEmpty() {
 		t.Fatal("IsEmpty must be true only with no node")
-	}
-}
-
-func TestRTCode_IsEmptyDoesNotPrint(t *testing.T) {
-	printed := false
-	code := RTCode{Node: codenode.Glue(func() string { printed = true; return "x" })}
-	if code.IsEmpty() || printed {
-		t.Fatalf("IsEmpty = %v, printed = %v: a node is never empty and is not printed to decide", code.IsEmpty(), printed)
 	}
 }

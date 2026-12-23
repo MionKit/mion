@@ -14,7 +14,6 @@ import (
 
 // The hooks are package state, safe while this package's tests run serially (no t.Parallel, no rendering goroutines).
 func TestMain(m *testing.M) {
-	codenode.FirstPrintHook = traceFirstPrint
 	factoryTreeHook = checkFactoryTree
 	framePopHook = recordPoppedFrame
 	guardReadHook = recordGuardRead
@@ -22,27 +21,6 @@ func TestMain(m *testing.M) {
 	identityReadHook = recordIdentityRead
 	localHook = recordLocal
 	os.Exit(m.Run())
-}
-
-// treeTrace: per node, the node mid-print at its first print; reset after every checked tree.
-var treeTrace struct {
-	printing  []*codenode.Node
-	printedBy map[*codenode.Node]*codenode.Node
-}
-
-func traceFirstPrint(node *codenode.Node, print func() string) string {
-	if treeTrace.printedBy == nil {
-		treeTrace.printedBy = map[*codenode.Node]*codenode.Node{}
-	}
-	var parent *codenode.Node
-	if depth := len(treeTrace.printing); depth > 0 {
-		parent = treeTrace.printing[depth-1]
-	}
-	treeTrace.printedBy[node] = parent
-	treeTrace.printing = append(treeTrace.printing, node)
-	text := print()
-	treeTrace.printing = treeTrace.printing[:len(treeTrace.printing)-1]
-	return text
 }
 
 // prepareForJsonMutate and restoreFromJsonMutate stay out: a scriptc class with its own serializer drops the compiled
@@ -110,15 +88,8 @@ func recordHeadRead(walker *Walker, block *codenode.Node) {
 	record.headReads = append(record.headReads, block)
 }
 
-func resetTreeTrace() {
-	treeTrace.printing = nil
-	treeTrace.printedBy = nil
-}
-
-// checkFactoryTree misses a child first printed at build time, then glued unlisted: printed-by is from first prints.
+// checkFactoryTree prints each node on its own, in both modes, so its cost grows with the depth of a tree.
 func checkFactoryTree(fnKey string, root *codenode.Node) {
-	defer resetTreeTrace()
-	root.Src()
 	record := poppedFrames[fnKey]
 	delete(poppedFrames, fnKey)
 	nodes, depths := walkTree(root)
@@ -126,45 +97,26 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		lifetimeWatch.watchNodes(fnKey, nodes, depths)
 	}
 	fail := func(node *codenode.Node, problem string) {
-		panic(fmt.Sprintf("tree check: %s: %s, at node %q", fnKey, problem, preview(node.Kept())))
+		panic(fmt.Sprintf("tree check: %s: %s, at node %q", fnKey, problem, preview(node.Src())))
 	}
-	inTree := make(map[*codenode.Node]bool, len(nodes))
+	prints := make(map[*codenode.Node]printedText, len(nodes))
 	for _, node := range nodes {
-		inTree[node] = true
+		prints[node] = printsOf(node)
 	}
-	for child, parent := range treeTrace.printedBy {
-		if inTree[parent] && !listsChild(parent, child) {
-			fail(parent, fmt.Sprintf("prints a child it does not list (%q)", preview(child.Kept())))
-		}
-	}
-	for _, node := range nodes {
-		if node.Kept() == "" {
-			fail(node, "a node printed \"\" or was never printed")
-		}
-		rerun, problem := rerunTraced(node)
-		if problem != "" {
-			fail(node, problem)
-		}
-		if rerun != node.Kept() {
-			fail(node, fmt.Sprintf("re-run prints %q, not the kept print", preview(rerun)))
-		}
-	}
-	checkFacts(nodes, fail)
-	checkHoistedBodyEdges(nodes, fail)
+	checkChildPrints(nodes, prints, fail)
+	checkFacts(nodes, prints, fail)
+	checkHoistedBodyEdges(nodes, prints, fail)
 	checkTypeNames(nodes, fail)
-	checkRenders(root, fail)
 	if record != nil {
-		checkTypesOnNodes(record.walker, root, nodes, fail)
 		checkFrameEdges(record, fail)
 		checkGuardReads(record, fail)
 		checkHeadReads(record, fail)
 		checkIdentityReads(record, fail)
-		checkAccessors(nodes, fail)
-		checkPathLocals(root, nodes, fail)
+		checkAccessors(nodes, prints, fail)
+		checkPathLocals(root, nodes, prints, fail)
 	}
 	checkSpelledLocals(record, nodes, fail)
-	checkLostFrames(record, inTree, fail)
-	checkChildPrints(nodes, fail)
+	checkLostFrames(record, prints, fail)
 	typed := isTypedFactory(root) || record != nil && record.walker.Typed
 	if program := checkPrints(root, typed, fail); program != nil && isTypedFactory(root) {
 		checkBindings(program, func(problem string) { fail(root, problem) })
@@ -172,7 +124,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 }
 
 // checkLostFrames finds a frame result pasted as text, which no print shows.
-func checkLostFrames(record *poppedFrameRecord, inTree map[*codenode.Node]bool, fail func(*codenode.Node, string)) {
+func checkLostFrames(record *poppedFrameRecord, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
 	isChecked := record != nil && slices.ContainsFunc(lostFrameFamilies, func(key string) bool {
 		return FamilyByKey(key).Emitter == record.walker.Emitter
 	})
@@ -182,32 +134,34 @@ func checkLostFrames(record *poppedFrameRecord, inTree map[*codenode.Node]bool, 
 	// A return block counts through its head, which a parent lists without the closing `return true`;
 	// a dropped constant `true` loses nothing, as `x && true` is `x`.
 	for _, frame := range record.frames {
-		if !inTree[frame] && !inTree[frame.Head()] && frame.Value() != codenode.ValueTrue {
+		_, isPrinted := prints[frame]
+		_, isHeadPrinted := prints[frame.Head()]
+		if !isPrinted && !isHeadPrinted && frame.Value() != codenode.ValueTrue {
 			fail(frame, "a frame result is lost: the printed tree does not reach it")
 		}
 	}
 }
 
 // checkChildPrints: a node prints its own text and, in order, the whole print of each child it lists, and nothing else.
-func checkChildPrints(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
-	for _, mode := range []codenode.Mode{codenode.JS, codenode.TS} {
-		prints := make(map[*codenode.Node]string, len(nodes))
-		for _, node := range nodes {
-			prints[node], _ = codenode.PrintAs(node, mode)
+func checkChildPrints(nodes []*codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
+	for _, node := range nodes {
+		listed := node.Children()
+		if slices.Contains(listed, nil) {
+			fail(node, "lists a nil child")
 		}
-		for _, node := range nodes {
+		if prints[node].ts == "" {
+			fail(node, "a node prints \"\"")
+		}
+		for _, mode := range []codenode.Mode{codenode.JS, codenode.TS} {
 			own := codenode.OwnPieces(node, mode)
 			if own == nil {
 				continue
 			}
-			var children []string
-			for _, child := range node.Children() {
-				if child == nil {
-					fail(node, "lists a nil child")
-				}
-				children = append(children, prints[child])
+			children := make([]string, len(listed))
+			for i, child := range listed {
+				children[i] = prints[child].in(mode)
 			}
-			if problem := childPrintProblem(prints[node], own, children); problem != "" {
+			if problem := childPrintProblem(prints[node].in(mode), own, children); problem != "" {
 				fail(node, problem)
 			}
 		}
@@ -256,23 +210,27 @@ func TestChildPrintProblem_FindsWhatAPrintLacksOrAdds(t *testing.T) {
 	}
 }
 
-// checkFacts is the oracle for the end and value facts, so it may read the print.
+// checkFacts is the oracle for the end and value facts, so it may read the prints: a fact holds in both of them.
 // Guard, head and identity facts are checked per read, through their read hooks.
-func checkFacts(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+func checkFacts(nodes []*codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
-		printed := node.Kept()
-		if printed == "" {
-			continue
+		printed := prints[node]
+		if printed.js == "" {
+			continue // a TS-only node, whose facts no one asks for
 		}
-		if want := codenode.Text(printed).End(); node.End() != want {
-			fail(node, fmt.Sprintf("end fact %d, but the print ends in %q", node.End(), printed[len(printed)-1:]))
+		want := codenode.Text(printed.js).End()
+		if want != codenode.Text(printed.ts).End() {
+			want = codenode.EndOther
+		}
+		if node.End() != want {
+			fail(node, fmt.Sprintf("end fact %d, but the prints end in %q and %q", node.End(), tail(printed.js), tail(printed.ts)))
 		}
 		value := node.Value()
 		for text, constant := range map[string]codenode.Value{
 			"true": codenode.ValueTrue, "false": codenode.ValueFalse, "return true": codenode.ValueReturnsTrue,
 			"return v": codenode.ValueReturnsInput,
 		} {
-			if (printed == text) != (value == constant) {
+			if (printed == printedText{js: text, ts: text}) != (value == constant) {
 				fail(node, fmt.Sprintf("value fact %d disagrees with the print", value))
 			}
 		}
@@ -329,20 +287,24 @@ func TestPrintsGuardedBlock(t *testing.T) {
 // checkFrameEdges: no printed frame result starts or ends with whitespace, so parents list children untrimmed.
 func checkFrameEdges(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
 	for _, frame := range record.frames {
-		if printed := frame.Kept(); printed != strings.TrimSpace(printed) {
+		if hasEdgeSpace(printsOf(frame)) {
 			fail(frame, "a frame result starts or ends with whitespace")
 		}
 	}
 }
 
+func hasEdgeSpace(printed printedText) bool {
+	return printed.js != strings.TrimSpace(printed.js) || printed.ts != strings.TrimSpace(printed.ts)
+}
+
 // checkHoistedBodyEdges: a hoisted function lists its body as built, so a builder leaves no whitespace for it to trim.
-func checkHoistedBodyEdges(nodes []*codenode.Node, fail func(*codenode.Node, string)) {
+func checkHoistedBodyEdges(nodes []*codenode.Node, prints map[*codenode.Node]printedText, fail func(*codenode.Node, string)) {
 	for _, node := range nodes {
-		if !strings.HasPrefix(node.Kept(), "function(") {
+		if !strings.HasPrefix(prints[node].js, "function(") {
 			continue
 		}
 		for _, body := range node.Children() {
-			if printed := body.Kept(); printed != strings.TrimSpace(printed) {
+			if hasEdgeSpace(prints[body]) {
 				fail(body, "a hoisted body starts or ends with whitespace")
 			}
 		}
@@ -352,28 +314,21 @@ func checkHoistedBodyEdges(nodes []*codenode.Node, fail func(*codenode.Node, str
 // checkGuardReads catches a block built without its guard fact: no scan could tell it from other nodes opening with `if`.
 func checkGuardReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
 	for _, read := range record.guardReads {
-		printed := read.code.Kept()
-		if printed == "" {
-			continue // dropped unprinted: its answer cannot reach the output
-		}
-		guard, condition := read.code.Guard(), read.condition.Src()
+		printed, condition := printsOf(read.code), printsOf(read.condition)
+		guard := read.code.Guard()
 		fromFacts := guard != nil && codenode.SameBuild(guard, read.condition)
-		fromPrint := printsGuardedBlock(printed, condition)
+		fromPrint := printsGuardedBlock(printed.js, condition.js) && printsGuardedBlock(printed.ts, condition.ts)
 		if fromFacts != fromPrint {
-			fail(read.code, fmt.Sprintf("guard read of %q answers %v, but the print says %v", condition, fromFacts, fromPrint))
+			fail(read.code, fmt.Sprintf("guard read of %q answers %v, but the print says %v", condition.js, fromFacts, fromPrint))
 		}
 	}
 }
 
-// checkIdentityReads: facts answer each identity read as the print does, so no unchanged accessor goes unmarked.
+// checkIdentityReads: facts answer each identity read as the print does, so an unchanged accessor is known as one.
 func checkIdentityReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
 	for _, read := range record.identityReads {
-		printed := read.code.Kept()
-		if printed == "" {
-			continue // dropped unprinted: its answer cannot reach the output
-		}
 		fromFacts := read.code.Spells(read.accessor)
-		if fromPrint := printed == read.accessor.Text(); fromFacts != fromPrint {
+		if fromPrint := printsOf(read.code) == printsOf(read.accessor.Node()); fromFacts != fromPrint {
 			fail(read.code, fmt.Sprintf("identity read of %q answers %v, but the print says %v", read.accessor.Text(), fromFacts, fromPrint))
 		}
 	}
@@ -382,49 +337,21 @@ func checkIdentityReads(record *poppedFrameRecord, fail func(*codenode.Node, str
 // checkHeadReads: a return block's head is its print up to the closing `return true`, the print alone if none.
 func checkHeadReads(record *poppedFrameRecord, fail func(*codenode.Node, string)) {
 	for _, block := range record.headReads {
-		printed := block.Kept()
-		if printed == "" {
-			continue // dropped unprinted: its answer cannot reach the output
-		}
-		fromFacts := printed
-		if head := block.Head(); head != nil {
-			fromFacts = head.Kept()
-		}
-		fromPrint := printed
-		if trimmed := strings.TrimRight(printed, " \n\t;"); strings.HasSuffix(trimmed, "return true") {
-			fromPrint = strings.TrimSuffix(trimmed, "return true")
-		}
-		if fromFacts != fromPrint {
-			fail(block, fmt.Sprintf("head read answers …%q, but the print says …%q", tail(fromFacts), tail(fromPrint)))
-		}
-	}
-}
-
-// rerunTraced re-prints node with each listed child replaying its kept text, so only node's own print re-runs.
-func rerunTraced(node *codenode.Node) (string, string) {
-	for _, child := range node.Children() {
-		if child == nil {
-			return "", "lists a nil child"
+		for _, mode := range []codenode.Mode{codenode.JS, codenode.TS} {
+			printed := printsOf(block).in(mode)
+			fromFacts := printed
+			if head := block.Head(); head != nil {
+				fromFacts = printsOf(head).in(mode)
+			}
+			fromPrint := printed
+			if trimmed := strings.TrimRight(printed, " \n\t;"); strings.HasSuffix(trimmed, "return true") {
+				fromPrint = strings.TrimSuffix(trimmed, "return true")
+			}
+			if fromFacts != fromPrint {
+				fail(block, fmt.Sprintf("head read answers …%q, but the print says …%q", tail(fromFacts), tail(fromPrint)))
+			}
 		}
 	}
-	treeTrace.printedBy = map[*codenode.Node]*codenode.Node{}
-	rerun := codenode.Reprint(node)
-	printedBy := treeTrace.printedBy
-	for _, child := range node.Children() {
-		if printedBy[child] != node {
-			return "", fmt.Sprintf("lists a child it does not print (%q)", preview(child.Kept()))
-		}
-	}
-	return rerun, ""
-}
-
-func listsChild(parent, child *codenode.Node) bool {
-	for _, listed := range parent.Children() {
-		if listed == child {
-			return true
-		}
-	}
-	return false
 }
 
 func walkTree(root *codenode.Node) ([]*codenode.Node, []int) {
@@ -486,53 +413,25 @@ func (watch *treeWatch) watchNodes(fnKey string, nodes []*codenode.Node, depths 
 
 func TestTreeCheck_PassesAGluedTree(t *testing.T) {
 	left, right := textNode("a"), textNode("b")
-	root := codenode.Code("(", left, " && ", right, ")")
-	root.Src()
-	checkFactoryTree("ok", root)
-}
-
-func TestTreeCheck_FailsOnAChildPrintedButNotListed(t *testing.T) {
-	hidden := codenode.Glue(func() string { return "(" + textNode("x").Src() + ")" })
-	root := codenode.Glue(func() string { return "!" + hidden.Src() })
-	expectTreeCheckPanic(t, root, "prints a child it does not list")
-}
-
-func TestTreeCheck_FailsOnAChildListedButNotPrinted(t *testing.T) {
-	listed := textNode("x")
-	root := codenode.Glue(func() string { return "true" }, listed)
-	expectTreeCheckPanic(t, root, "lists a child it does not print")
+	checkFactoryTree("ok", codenode.Code("(", left, " && ", right, ")"))
 }
 
 func TestTreeCheck_FailsOnANodePrintingEmpty(t *testing.T) {
-	empty := codenode.Glue(func() string { return "" })
-	root := codenode.Glue(func() string { return "x" + empty.Src() }, empty)
-	expectTreeCheckPanic(t, root, `printed ""`)
-}
-
-func TestTreeCheck_FailsOnAPrintReadingMovedState(t *testing.T) {
-	name := "a"
-	root := codenode.Glue(func() string { return "v." + name })
-	root.Src()
-	name = "b"
-	expectTreeCheckPanic(t, root, "not the kept print")
+	expectTreeCheckPanic(t, codenode.Code("x", &codenode.Node{}), `a node prints ""`)
 }
 
 func TestTreeCheck_PassesAListedFrameResult(t *testing.T) {
 	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validationErrors").Emitter}
 	child := textNode("x")
 	recordPoppedFrame(walker, child)
-	root := codenode.Wrap("(", child, ")")
-	root.Src()
-	checkFactoryTree(walker.FnName, root)
+	checkFactoryTree(walker.FnName, codenode.Wrap("(", child, ")"))
 }
 
 func TestTreeCheck_FailsOnAFrameResultPastedAsText(t *testing.T) {
 	walker := &Walker{FnName: "broken", Emitter: FamilyByKey("validationErrors").Emitter}
 	child := textNode("pasted child")
 	recordPoppedFrame(walker, child)
-	pasted := child.Src()
-	root := codenode.Glue(func() string { return "(" + pasted + ")" })
-	expectTreeCheckPanicFor(t, walker.FnName, root, `broken: a frame result is lost: the printed tree does not reach it, at node "pasted child"`)
+	expectTreeCheckPanicFor(t, walker.FnName, textNode("("+child.Src()+")"), `broken: a frame result is lost: the printed tree does not reach it, at node "pasted child"`)
 }
 
 func TestTreeCheck_FailsOnAConstantBuiltAsPlainText(t *testing.T) {
@@ -540,7 +439,8 @@ func TestTreeCheck_FailsOnAConstantBuiltAsPlainText(t *testing.T) {
 }
 
 func TestTreeCheck_FailsOnAnEndFactThePrintDenies(t *testing.T) {
-	expectTreeCheckPanic(t, codenode.Glue(func() string { return "a;" }), `end fact 0, but the print ends in ";"`)
+	// No construct built by the emitters has a wrong one: here the cast and its type both end in a brace.
+	expectTreeCheckPanic(t, codenode.Cast(textNode("{}"), codenode.ObjectType(), 0), `end fact 0, but the prints end in "{}" and "{} as {}"`)
 }
 
 func TestTreeCheck_FailsOnAFrameResultWithEdgeWhitespace(t *testing.T) {
@@ -555,21 +455,6 @@ func TestTreeCheck_FailsOnAHoistedBodyWithEdgeWhitespace(t *testing.T) {
 	call := walker.createFnInContext(textBlock("return v; "), paramList("v"), argumentList("v"))
 	expectTreeCheckPanic(t, codenode.Wrap("", call.Children()[0].Declaration().Node(), ";"),
 		`a hoisted body starts or ends with whitespace, at node "return v; "`)
-}
-
-// The factory lists its lines, so a node pasted into a line's value as text is caught there.
-func TestTreeCheck_FailsOnADeclarationValueGluingAnUnlistedChild(t *testing.T) {
-	hidden := codenode.Wrap("['", textNode("a"), "']")
-	value := codenode.Glue(func() string { return "new Set(" + hidden.Src() + ")" })
-	line := codenode.Const("k_x", value).Node()
-	expectTreeCheckPanic(t, newFactory("broken", newUtl(), []*codenode.Node{line}, textNode("function broken(){}"), ClosureTypes{}).declaration(),
-		`prints a child it does not list ("['a']"), at node "new Set(['a'])"`)
-}
-
-func TestTreeCheck_FailsOnAFactoryGluingAnUnlistedLine(t *testing.T) {
-	line := codenode.Const("k_x", textNode("['a']")).Node()
-	expectTreeCheckPanic(t, codenode.Glue(func() string { return "function g_broken(utl){" + line.Src() + ";}" }),
-		`prints a child it does not list ("const k_x = ['a']")`)
 }
 
 func TestTreeCheck_FailsOnAGuardedBlockBuiltAsPlainText(t *testing.T) {
@@ -603,8 +488,6 @@ func expectTreeCheckPanic(t *testing.T, root *codenode.Node, want string) {
 
 func expectTreeCheckPanicFor(t *testing.T, fnKey string, root *codenode.Node, want string) {
 	t.Helper()
-	defer resetTreeTrace()
-	root.Src()
 	defer func() {
 		recovered := recover()
 		if recovered == nil || !strings.Contains(fmt.Sprint(recovered), want) {

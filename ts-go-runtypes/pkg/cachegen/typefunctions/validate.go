@@ -629,7 +629,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 	// Multi-member typedInput unions cannot narrow `v` to each arm's properties or child dep.
 	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
 	if castUnionAccessor {
-		ctx.SetChildAccessor(v.As(ctx.AnyType(), 0).View("(", ")"))
+		ctx.SetChildAccessor(v.As(ctx.AnyType(), 0).Parens())
 		defer ctx.SetChildAccessor(nil)
 	}
 	var simpleChecks []RTCode

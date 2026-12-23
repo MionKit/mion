@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -39,22 +38,8 @@ func compositePrimitiveGraph(id string, tags []string, mark func(entry *entrymod
 
 func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 	roots := map[string]*codenode.Node{}
-	var typed bool
 	treeCheck := factoryTreeHook
-	// No composite helper prints while building, so a printed node the tree does not reach was pasted as text.
 	factoryTreeHook = func(fnKey string, root *codenode.Node) {
-		nodes, _ := walkTree(root)
-		for printed := range treeTrace.printedBy {
-			if !slices.Contains(nodes, printed) {
-				t.Errorf("%s: a node printed while building is not in the tree: %q", fnKey, printed.Kept())
-			}
-		}
-		// A composite has no walker, so the tree check skips its types.
-		if typed {
-			checkNoMarkedText(nodes, func(node *codenode.Node, problem string) {
-				t.Errorf("%s: %s, at node %q", fnKey, problem, preview(node.Kept()))
-			})
-		}
 		roots[fnKey] = root
 		treeCheck(fnKey, root)
 	}
@@ -106,7 +91,6 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 			if shape.scriptc && mode != constants.EmitTS {
 				continue
 			}
-			typed = mode == constants.EmitTS
 			opts := RenderOpts{EmitMode: mode, Profile: typedProfile(shape.scriptc)}
 			for _, tag := range shape.tags {
 				composite, _ := constants.JsonCompositeByTag(tag)
@@ -121,8 +105,8 @@ func TestJsonCompositeTree_EveryHelperListsItsChildren(t *testing.T) {
 				if mode == constants.EmitTS && !strings.Contains(entry.ArgsText(), shape.want) {
 					t.Errorf("%s %s: want %q in:\n%s", shape.name, tag, shape.want, entry.ArgsText())
 				}
-				if mode == constants.EmitBoth && strings.Contains(root.Kept(), tsMark) {
-					t.Errorf("%s %s: untyped output holds a mark", shape.name, tag)
+				if isTyped := isTypedFactory(root); isTyped != (mode == constants.EmitTS) {
+					t.Errorf("%s %s %s: the tree is typed = %v", shape.name, tag, mode, isTyped)
 				}
 				delete(roots, entry.Key)
 			}

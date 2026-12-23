@@ -11,8 +11,8 @@ func TestNode_StaysInItsSizeClass(t *testing.T) {
 	if size := unsafe.Sizeof(Node{}); size != 48 {
 		t.Errorf("Node is %d bytes, want 48", size)
 	}
-	if size := unsafe.Sizeof(rareFacts{}); size != 32 {
-		t.Errorf("rareFacts is %d bytes, want 32", size)
+	if size := unsafe.Sizeof(rareFacts{}); size != 24 {
+		t.Errorf("rareFacts is %d bytes, want 24", size)
 	}
 	if size := unsafe.Sizeof(TSType{}); size != 56 {
 		t.Errorf("TSType is %d bytes, want 56", size)
@@ -53,8 +53,8 @@ func TestTyped_TypesTheFirstNameAlone(t *testing.T) {
 		if js != row.js || ts != row.ts {
 			t.Errorf("printed %q and %q, want %q and %q", js, ts, row.js, row.ts)
 		}
-		if recorded := TypeNames(row.line.Node()); !slices.Equal(names, row.spelling) || !slices.Equal(recorded, row.spelling) {
-			t.Errorf("%s names %v and records %v, want %v", ts, names, recorded, row.spelling)
+		if !slices.Equal(names, row.spelling) {
+			t.Errorf("%s names %v, want %v", ts, names, row.spelling)
 		}
 		if use, _ := PrintAs(row.line.Reference(), TS); use != row.line.Name() {
 			t.Errorf("a use prints %q, want %q", use, row.line.Name())
@@ -117,15 +117,15 @@ func TestReached_PanicsOnAnotherFunctionsDeclaration(t *testing.T) {
 
 type kindRow struct {
 	build func(declaration *Declaration) *Node
-	// text is the JS print; ts and marked are the others where they differ.
-	text, ts, marked string
-	children         int
-	reaches          int
+	// text is the JS print; ts is the TypeScript one where it differs.
+	text, ts string
+	children int
+	reaches  int
 	// readsLocal is ReadsLocal's answer for el0; pathLocals and calls are what pathReads collects.
 	readsLocal bool
 	pathLocals []string
 	calls      int
-	// names is what TypeNames finds.
+	// names is what a TypeScript print names.
 	names []TypeName
 }
 
@@ -139,28 +139,26 @@ var kindRows = map[Kind]kindRow{
 	KindPath:        {build: func(*Declaration) *Node { return Path(Argument("v").Index(Counter("i0", 0))) }, text: "'$['+i0+']'", pathLocals: []string{"i0"}},
 	KindTypeName:    {build: func(*Declaration) *Node { return Named(TypeName{WireType, "ab"}) }, text: "W_ab", names: []TypeName{{WireType, "ab"}}},
 	KindAnnotation: {build: func(*Declaration) *Node { return Annotation(typeA, true) },
-		ts: "?: T_a", marked: Mark + "?: T_a" + Mark, names: []TypeName{{ValueType, "a"}}},
+		ts: "?: T_a", names: []TypeName{{ValueType, "a"}}},
 	KindCast: {build: func(declaration *Declaration) *Node {
 		return Cast(readsEverything(declaration), typeA, InParens|ThroughUnknown)
 	},
 		text: "name(el0,'$['+i0+']')", ts: "(name(el0,'$['+i0+']') as unknown as T_a)",
-		marked:   Mark + "(" + Mark + "name(el0,'$['+i0+']')" + Mark + " as unknown as T_a)" + Mark,
 		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1, names: []TypeName{{ValueType, "a"}}},
 	KindNonNull: {build: func(declaration *Declaration) *Node { return NonNull(readsEverything(declaration)) },
-		text: "name(el0,'$['+i0+']')", ts: "name(el0,'$['+i0+']')!", marked: "name(el0,'$['+i0+']')" + assertion,
+		text: "name(el0,'$['+i0+']')", ts: "name(el0,'$['+i0+']')!",
 		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1},
 	KindUnread: {build: func(declaration *Declaration) *Node { return Unread(readsEverything(declaration)) },
-		text: "name(el0,'$['+i0+']')", ts: "_name(el0,'$['+i0+']')", marked: Mark + "_" + Mark + "name(el0,'$['+i0+']')",
+		text: "name(el0,'$['+i0+']')", ts: "_name(el0,'$['+i0+']')",
 		children: 1, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1},
 	KindTypeArguments: {build: func(*Declaration) *Node { return TypeArguments(typeA, NameType(TypeName{WireType, "b"})) },
-		ts: "<T_a, W_b>", marked: Mark + "<T_a, W_b>" + Mark, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
+		ts: "<T_a, W_b>", names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 	KindFunction: {build: func(declaration *Declaration) *Node {
 		return Function(FunctionCode{Name: "fn", Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
 			Params: []Param{{Local: Argument("v"), Type: typeA, Unread: true}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]"}, {Local: Argument("w"), Optional: true, Type: typeA}}})
 	},
 		text:     "function fn(v,el1=[],w){return name(el0,'$['+i0+']')}",
 		ts:       "function fn(_v: T_a,el1: any=[],w?: T_a): W_b{return name(el0,'$['+i0+']')}",
-		marked:   "function fn(" + Mark + "_" + Mark + "v" + Mark + ": T_a" + Mark + ",el1" + Mark + ": any" + Mark + "=[],w" + Mark + "?: T_a" + Mark + ")" + Mark + ": W_b" + Mark + "{return name(el0,'$['+i0+']')}",
 		children: 4, reaches: 1, readsLocal: true, pathLocals: []string{"i0"}, calls: 1, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 }
 
@@ -199,26 +197,43 @@ func TestKindWalks_KnowEveryKind(t *testing.T) {
 		if got := localNames(reads.locals); !slices.Equal(got, row.pathLocals) || len(reads.calls) != row.calls {
 			t.Errorf("kind %d's paths read %v and it calls %d lines, want %v and %d", kind, got, len(reads.calls), row.pathLocals, row.calls)
 		}
-		if got := TypeNames(node); !slices.Equal(got, row.names) {
-			t.Errorf("kind %d names %v, want %v", kind, got, row.names)
-		}
-		// Under a parent, so the printer's own switch writes it, not a kept print.
 		parent := Wrap("<", node, ">")
-		for mode, want := range []string{cmp.Or(row.marked, row.text), row.text, cmp.Or(row.ts, row.text)} {
+		for mode, want := range []string{row.text, cmp.Or(row.ts, row.text)} {
 			got, names := PrintAs(parent, Mode(mode))
 			if got != "<"+want+">" {
 				t.Errorf("kind %d prints %q in mode %d, want %q", kind, got, mode, want)
 			}
-			if Mode(mode) == TS && !slices.Equal(names, row.names) {
-				t.Errorf("kind %d prints the names %v in mode %d, want %v", kind, names, mode, row.names)
+			if wantNames := [][]TypeName{nil, row.names}[mode]; !slices.Equal(names, wantNames) {
+				t.Errorf("kind %d prints the names %v in mode %d, want %v", kind, names, mode, wantNames)
 			}
+			checkPrintHoldsChildren(t, node, Mode(mode))
 		}
-		if node.text != "" && kind == KindFunction || parent.text != "" {
-			t.Errorf("kind %d: PrintAs kept a print", kind)
+		if parent.text != "" || kind == KindFunction && node.text != "" {
+			t.Errorf("kind %d: a print was kept", kind)
 		}
-		if got, want := parent.Src(), "<"+cmp.Or(row.marked, row.text)+">"; got != want {
-			t.Errorf("kind %d prints %q, want %q", kind, got, want)
+	}
+}
+
+// checkPrintHoldsChildren: a node's print is its own pieces and, in order, each listed child's print between them.
+func checkPrintHoldsChildren(t *testing.T, node *Node, mode Mode) {
+	t.Helper()
+	pieces := OwnPieces(node, mode)
+	if pieces == nil {
+		if len(node.Children()) > 0 {
+			t.Errorf("kind %d is a leaf, but lists children", node.kind)
 		}
+		return
+	}
+	want := pieces[0]
+	if len(pieces) != len(node.Children())+1 {
+		t.Fatalf("kind %d prints %d children, but lists %d", node.kind, len(pieces)-1, len(node.Children()))
+	}
+	for i, child := range node.Children() {
+		text, _ := PrintAs(child, mode)
+		want += text + pieces[i+1]
+	}
+	if got, _ := PrintAs(node, mode); got != want {
+		t.Errorf("kind %d prints %q in mode %d, but its children make %q", node.kind, got, mode, want)
 	}
 }
 

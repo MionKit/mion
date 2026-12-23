@@ -112,7 +112,7 @@ type Walker struct {
 	IsUnsupported bool
 	// UnsupportedLeaf is the first RunType that returned CodeNS; DiagCodeForLeaf picks the alwaysThrow code from it.
 	UnsupportedLeaf *reflection.RunType
-	// Typed renders TS annotations as tsMark spans (emitMode ts); FamilyTag picks the signature they spell.
+	// Typed builds the TS-only nodes (emitMode ts); FamilyTag picks the signature they spell.
 	Typed     bool
 	FamilyTag string
 
@@ -1090,7 +1090,7 @@ func localKindType(local *codenode.Accessor) *codenode.TSType {
 	case codenode.StepKey:
 		return typeString
 	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepPosition, codenode.StepIndex,
-		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepView, codenode.StepNonNull:
+		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepParens, codenode.StepCast, codenode.StepNonNull:
 		return nil
 	}
 	panic("unreachable")

@@ -22,13 +22,21 @@ func (node *Node) PathOf() *Accessor {
 	return node.accessor
 }
 
-func pathText(accessor *Accessor, mode Mode) string {
+// pathText is kept once written, unless it spells a cast: that one differs by mode.
+func (node *Node) pathText(mode Mode) string {
+	if node.text != "" {
+		return node.text
+	}
 	path := pathWriter{mode: mode}
-	path.stepVisitor(accessor)
+	path.stepVisitor(node.accessor)
 	if path.fixed.Len() > 0 || path.code.Len() == 0 {
 		path.quote()
 	}
-	return path.code.String()
+	text := path.code.String()
+	if !path.typed {
+		node.text = text
+	}
+	return text
 }
 
 // AppendPathLocals adds to into, left to right, each new local the path to accessor reads.
@@ -50,6 +58,8 @@ type pathWriter struct {
 	// fixed is the text since the last local, quoted as one string.
 	fixed strings.Builder
 	mode  Mode
+	// typed says the path spells a value with a cast or a `!`.
+	typed bool
 	// onlyReads writes no text: it asks whether the path reads wanted, or with none gathers the locals it reads.
 	onlyReads bool
 	wanted    *Accessor
@@ -84,6 +94,7 @@ func (path *pathWriter) read(code string, spelled *Accessor) {
 		path.locals = spelled.AppendLocals(path.locals)
 		return
 	}
+	path.typed = path.typed || spelled.typed
 	path.quote()
 	path.code.WriteByte('+')
 	path.code.WriteString(code)
@@ -99,7 +110,7 @@ func (path *pathWriter) stepVisitor(at *Accessor) {
 		return
 	case StepCounter, StepKey:
 		panic("codenode: an error path names a loop variable, not a value: " + at.node.text)
-	case StepElement, StepReplaced, StepView, StepNonNull:
+	case StepElement, StepReplaced, StepParens, StepCast, StepNonNull:
 		path.stepVisitor(at.base)
 		return
 	case StepMember:
@@ -118,7 +129,7 @@ func (path *pathWriter) stepVisitor(at *Accessor) {
 	case StepIndex:
 		path.stepVisitor(at.base)
 		index := at.index
-		for index.step == StepView || index.step == StepNonNull {
+		for index.step == StepParens || index.step == StepCast || index.step == StepNonNull {
 			index = index.base
 		}
 		if index.step == StepKey {
@@ -155,7 +166,7 @@ func (accessor *Accessor) replacement(name string) *Accessor {
 			return accessor.index
 		}
 		return accessor.base.replacement(name)
-	case StepElement, StepView, StepNonNull:
+	case StepElement, StepParens, StepCast, StepNonNull:
 		return accessor.base.replacement(name)
 	case StepArgument, StepCounter, StepKey, StepMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap:
 		return nil

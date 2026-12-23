@@ -520,7 +520,7 @@ func (ctx *EmitContext) nonNull(v *codenode.Accessor) *codenode.Accessor {
 // formatValExpr reads a typed format string `as string`: a member read (`v.cc[i0]`) does not narrow a union arm.
 func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) *codenode.Accessor {
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
-		return ctx.Accessor().As(ctx.walker.ts().only(typeString), 0).View("(", ")")
+		return ctx.Accessor().As(ctx.walker.ts().only(typeString), 0).Parens()
 	}
 	return ctx.Accessor()
 }

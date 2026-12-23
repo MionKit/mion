@@ -26,7 +26,7 @@ var pathRows = []struct {
 	{"key last", func(v, _, k0 *Accessor) *Accessor { return v.Member("index", true).Index(k0) }, "'$.index.'+k0", []string{"k0"}},
 	{"key then member", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0).Member("a", true) }, "'$.'+k0+'.a'", []string{"k0"}},
 	{"key then counter", func(v, i0, k0 *Accessor) *Accessor { return v.Index(k0).Index(i0) }, "'$.'+k0+'['+i0+']'", []string{"k0", "i0"}},
-	{"key behind a cast", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.View("", " as T")) }, "'$.'+k0", []string{"k0"}},
+	{"key behind a cast", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.As(WordType("T"), 0)) }, "'$.'+k0", []string{"k0"}},
 	{"key behind an assertion", func(v, _, k0 *Accessor) *Accessor { return v.Index(k0.NonNull(true)) }, "'$.'+k0", []string{"k0"}},
 	{"element", func(v, i0, _ *Accessor) *Accessor { return Element("el0", v.Index(i0)).Member("a", true) }, "'$['+i0+'].a'", []string{"i0"}},
 	{"from the end", func(v, _, _ *Accessor) *Accessor { return v.FromEnd(2) }, "'$['+(v.length - 2)+']'", nil},
@@ -34,14 +34,16 @@ var pathRows = []struct {
 		"'$['+i0+']['+(el0.length - 1)+'].a'", []string{"i0", "el0"}},
 	{"unwrapped", func(v, i0, _ *Accessor) *Accessor { return v.Index(i0).Unwrapped().Member("x", true) }, "'$['+i0+'][1].x'", []string{"i0"}},
 	{"unwrapped twice", func(v, _, _ *Accessor) *Accessor { return v.Member("f", true).Unwrapped().Unwrapped() }, "'$.f[1][1]'", nil},
-	{"view", func(v, _, _ *Accessor) *Accessor { return v.View("(", " as any)").Member("a", true).NonNull(true) }, "'$.a'", nil},
+	{"parentheses, cast and assertion", func(v, _, _ *Accessor) *Accessor {
+		return v.Parens().As(WordType("any"), InParens).Member("a", true).NonNull(true)
+	}, "'$.a'", nil},
 	{"one local twice", func(v, i0, _ *Accessor) *Accessor { return v.Index(i0).Index(i0) }, "'$['+i0+']['+i0+']'", []string{"i0"}},
 
 	{"replaced member", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("data", true) }, "'$[1]'", nil},
 	{"another member of a replaced object", func(v, _, _ *Accessor) *Accessor { return v.Replaced("data", v.At(1)).Member("n", true) }, "'$.n'", nil},
 	{"replaced object as a whole", func(v, _, _ *Accessor) *Accessor { return v.At(1).Replaced("data", v.At(0)) }, "'$[1]'", nil},
-	{"replaced behind locals and views", func(v, _, _ *Accessor) *Accessor {
-		return Element("el0", v.Replaced("a", v.At(3)).View("(", " as T)").NonNull(true)).Member("a", true)
+	{"replaced behind locals and casts", func(v, _, _ *Accessor) *Accessor {
+		return Element("el0", v.Replaced("a", v.At(3)).As(WordType("T"), InParens).NonNull(true)).Member("a", true)
 	}, "'$[3]'", nil},
 	{"a name replaced further up is another object's", func(v, _, _ *Accessor) *Accessor {
 		return v.Replaced("a", v.At(3)).Member("b", true).Member("a", true)
@@ -158,7 +160,7 @@ func TestReadsLocal_WalksToTheLeaves(t *testing.T) {
 		{"a member of it, deep in a tree", Code("(", Code("typeof ", el1.Member("a", true)), ")"), true},
 		{"its length", el1.FromEnd(1).Node(), true},
 		{"used as an index", v.Index(el1).Node(), true},
-		{"a view of it", el1.NonNull(true).Node(), true},
+		{"it, asserted", el1.NonNull(true).Node(), true},
 		{"a local whose name starts the same", el10.Node(), false},
 		{"text spelling it", Text("'el1'"), false},
 		{"what it holds", v.Index(i1).Node(), false},
@@ -213,14 +215,4 @@ func TestPassPathLocals_LeavesOutWhatTheFunctionDeclares(t *testing.T) {
 	if got := line.Node().Src() + ";" + call.Src(); got != "const ctxFn0 = function(v){for (const k0 in v) throw '$.'+k0;};ctxFn0(v)" {
 		t.Errorf("printed %s", got)
 	}
-}
-
-func TestPassPathLocals_PanicsOnAPrintedFunction(t *testing.T) {
-	v, i0 := Argument("v"), Counter("i0", 0)
-	line, call := hoist("ctxFn0", "v", "v", Path(v.Index(i0)))
-	keep := FirstPrintHook
-	FirstPrintHook = func(_ *Node, print func() string) string { return print() }
-	defer func() { FirstPrintHook = keep }()
-	call.Src()
-	expectPanic(t, "unprinted", func() { PassPathLocals([]*Declaration{line}, typeNamed) })
 }

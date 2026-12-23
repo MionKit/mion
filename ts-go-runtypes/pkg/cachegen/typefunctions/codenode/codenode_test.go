@@ -24,30 +24,16 @@ func TestNode_NilPrintsEmpty(t *testing.T) {
 	}
 }
 
-func TestGlue_PrintsOnceAndKeeps(t *testing.T) {
-	child := Text("x")
-	calls := 0
-	node := Glue(func() string { calls++; return "(" + child.Src() + ")" }, child)
-	for range 3 {
-		if got := node.Src(); got != "(x)" {
-			t.Fatalf("Src = %q, want (x)", got)
-		}
-	}
-	if calls != 1 {
-		t.Fatalf("print ran %d times, want 1", calls)
-	}
-}
-
 func TestGlue_ListsChildrenInOrder(t *testing.T) {
 	first, second := Text("a"), Text("b")
-	node := Glue(func() string { return first.Src() + " && " + second.Src() }, first, second)
-	if !slices.Equal(node.Children(), []*Node{first, second}) {
-		t.Fatalf("children = %v, want [first second]", node.Children())
+	node := Code(first, " && ", second)
+	if node.Src() != "a && b" || !slices.Equal(node.Children(), []*Node{first, second}) {
+		t.Fatalf("%q lists %v, want [first second]", node.Src(), node.Children())
 	}
 }
 
 func TestEnd_FromTheLastByteOfATextNode(t *testing.T) {
-	for text, want := range map[string]End{"a;": EndSemicolon, "{a}": EndBrace, "a": EndOther, "v\x02 as T\x02": EndOther} {
+	for text, want := range map[string]End{"a;": EndSemicolon, "{a}": EndBrace, "a": EndOther} {
 		if got := Text(text).End(); got != want {
 			t.Errorf("Text(%q).End() = %d, want %d", text, got, want)
 		}
@@ -125,16 +111,13 @@ func TestGuard_OnlyTheGuardedBlockItself(t *testing.T) {
 }
 
 // Two conditions built apart answer without a print; the same print from other pieces does not count.
-func TestSameBuild_ComparesPiecesAndPrintsNothing(t *testing.T) {
+func TestSameBuild_ComparesPieces(t *testing.T) {
 	arrayTest := func(accessor *Accessor) *Node {
 		return Code("Array.isArray(", accessor, ") && !(", Wrap("", accessor.Node(), ".length < 2"), ")")
 	}
 	one, other := arrayTest(Argument("v").Member("a", true)), arrayTest(Argument("v").Member("a", true))
 	if !SameBuild(one, other) {
 		t.Error("two conditions built alike must compare equal")
-	}
-	if one.Kept() != "" || other.Kept() != "" {
-		t.Error("the comparison printed a condition")
 	}
 	for name, different := range map[string]*Node{
 		"another accessor": arrayTest(Argument("v").Member("b", true)),
@@ -159,37 +142,20 @@ func TestReturnTrueBlock_KeepsItsHead(t *testing.T) {
 	}
 }
 
-// A child read while building is not walked again, and the children no one read keep no print of their own.
-func TestSrc_KeepsOnlyThePrintsAskedFor(t *testing.T) {
-	read, unread := Wrap("(", Text("a"), ")"), Wrap("[", Text("b"), "]")
-	line := Const("k", unread)
-	if read.Src() != "(a)" {
-		t.Fatalf("read child printed %q", read.Src())
+// A print is made anew each time, in one allocation; a path leaf's text is the one print a node keeps.
+func TestPrintAs_KeepsNoPrint(t *testing.T) {
+	root := Code("if (x) {", Cast(Text("y"), WordType("T"), 0), ";f(", Argument("v").As(WordType("T"), 0), ")}")
+	var printed string
+	for _, row := range []struct {
+		mode Mode
+		want string
+	}{{JS, "if (x) {y;f(v)}"}, {TS, "if (x) {y as T;f(v as T)}"}} {
+		if allocs := testing.AllocsPerRun(100, func() { printed, _ = PrintAs(root, row.mode) }); allocs != 1 || printed != row.want {
+			t.Errorf("mode %d prints %q in %v allocations, want %q in 1", row.mode, printed, allocs, row.want)
+		}
 	}
-	root := Join([]*Node{read, line.Node(), line.Reference()}, ";")
-	if got := root.Src(); got != "(a);const k = [b];k" {
-		t.Errorf("root printed %q", got)
-	}
-	if read.Kept() != "(a)" || unread.Kept() != "" || line.Node().Kept() != "" {
-		t.Errorf("kept prints: read %q, unread %q, line %q; want only the read one", read.Kept(), unread.Kept(), line.Node().Kept())
-	}
-}
-
-// The first-print hook makes every node keep its print; the text must not depend on it.
-func TestSrc_SameTextWithAndWithoutTheHook(t *testing.T) {
-	build := func() *Node {
-		pair := LetPair("cs", "cs_ep", Text("-1"))
-		return Join([]*Node{pair.Node(), Wrap("f(", pair.Second(), ")"), Wrap("if (x) {", Text("y"), "}")}, ";\n")
-	}
-	plain := build().Src()
-	printed := 0
-	FirstPrintHook = func(_ *Node, print func() string) string {
-		printed++
-		return print()
-	}
-	defer func() { FirstPrintHook = nil }()
-	if hooked := build().Src(); hooked != plain || printed != 4 {
-		t.Errorf("hooked print %q after %d first prints, want %q after 4", hooked, printed, plain)
+	if root.text != "" {
+		t.Errorf("the root kept the print %q", root.text)
 	}
 }
 
