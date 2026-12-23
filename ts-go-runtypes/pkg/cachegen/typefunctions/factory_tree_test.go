@@ -57,6 +57,8 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		return func() { newFactory("k1", newUtl(), lines, inner, types).slots(constants.EmitBoth) }
 	}
 	line := func(name, value string) *codenode.Node { return codenode.Const(name, textNode(value)).Node() }
+	v := codenode.Argument("v")
+	typedInner := codenode.Function(codenode.FunctionCode{Name: "k1", Params: []codenode.Param{{Local: v, Type: typeAny}}, Body: codenode.Return(v.Node(), v)})
 	errorsFn := ": (v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]"
 	armedComposite := func() {
 		next := &reflection.RunType{ID: "pNext", Kind: reflection.KindProperty, Name: "next", IsSafeName: true, Optional: true, Child: makeRef("node")}
@@ -72,7 +74,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 	}{
 		{"no hoisted line", built(nil, textNode("function k1(v){return v}"), ClosureTypes{}),
 			"function g_k1(utl){function k1(v){return v}return k1}", false},
-		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, textNode("function k1(v: any){return v}"),
+		{"hoisted lines and types", built([]*codenode.Node{line("a", "1"), line("b", "2")}, typedInner,
 			ClosureTypes{Utl: codenode.WordType("U"), Result: codenode.WordType("R"), ReturnCast: codenode.WordType("C")}),
 			"function g_k1(_utl: U): R{const a = 1;\nconst b = 2;function k1(v: any){return v}return k1 as unknown as C}", true},
 		{"delegate", delegate(constants.EmitBoth),

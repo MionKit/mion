@@ -7,9 +7,6 @@ import (
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/ast"
-	"github.com/microsoft/typescript-go/shim/core"
-	"github.com/microsoft/typescript-go/shim/parser"
-	"github.com/microsoft/typescript-go/shim/tspath"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -33,14 +30,6 @@ func checkRenders(root *codenode.Node, fail func(*codenode.Node, string)) {
 	}
 }
 
-func firstDifference(got, want string) string {
-	at := 0
-	for at < len(got) && at < len(want) && got[at] == want[at] {
-		at++
-	}
-	return fmt.Sprintf("%q, want %q", preview(got[at:]), preview(want[at:]))
-}
-
 func checkTypesOnNodes(walker *Walker, root *codenode.Node, nodes []*codenode.Node, fail func(*codenode.Node, string)) {
 	if walker.Typed {
 		checkNoMarkedText(nodes, fail)
@@ -56,21 +45,11 @@ func isTypedFactory(root *codenode.Node) bool {
 
 // checkBindings asks the typed print, not the nodes, so it sees text and arrows too.
 // A variable needs a type where TypeScript infers one too narrowly.
-func checkBindings(root *codenode.Node, fail func(*codenode.Node, string)) {
-	if !isTypedFactory(root) {
-		return
-	}
-	printed, _ := codenode.PrintAs(root, codenode.TS)
-	const path = "/generated.ts"
-	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: path, Path: tspath.Path(path)}, printed, core.ScriptKindTS)
-	if len(sourceFile.Diagnostics()) > 0 {
-		fail(root, "the typed print does not parse: "+preview(printed))
-		return
-	}
+func checkBindings(sourceFile *ast.SourceFile, fail func(problem string)) {
 	var visit ast.Visitor
 	visit = func(node *ast.Node) bool {
 		if node.Kind == ast.KindVariableDeclaration && needsType(node) {
-			fail(root, "the variable "+node.Name().Text()+" has no type")
+			fail("the variable " + node.Name().Text() + " has no type")
 		}
 		if node.Body() != nil {
 			read := namesReadIn(node.Body())
@@ -80,10 +59,10 @@ func checkBindings(root *codenode.Node, fail func(*codenode.Node, string)) {
 				}
 				name, isUnread := strings.CutPrefix(param.Name().Text(), "_")
 				if param.Type() == nil {
-					fail(root, "the parameter "+name+" has no type")
+					fail("the parameter " + name + " has no type")
 				}
 				if isRead := read[name] || read["_"+name]; isRead == isUnread {
-					fail(root, fmt.Sprintf("the parameter %s is read = %v, but its `_` says %v", name, isRead, !isUnread))
+					fail(fmt.Sprintf("the parameter %s is read = %v, but its `_` says %v", name, isRead, !isUnread))
 				}
 			}
 		}
@@ -132,7 +111,7 @@ func TestTreeCheck_FailsOnAWrongBinding(t *testing.T) {
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Text("return 1"), "the parameter v is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [", v, "]"), "the parameter v is read = true, but its `_` says false"},
 		{codenode.Param{Local: v, Type: typeAny, Unread: true}, codenode.Code("return [`a${1}`,", v, "]"), "the parameter v is read = true, but its `_` says false"},
-		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map((e: any) => 1)"), "the parameter e is read = false, but its `_` says true"},
+		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map((e", codenode.Annotation(typeAny, false), ") => 1)"), "the parameter e is read = false, but its `_` says true"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("return ", v, ".map(e => e)"), "the parameter e has no type"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("const r0 = {a:", v, "};return r0"), "the variable r0 has no type"},
 		{codenode.Param{Local: v, Type: typeAny}, codenode.Code("let r0;r0 = ", v, ";return r0"), "the variable r0 has no type"},

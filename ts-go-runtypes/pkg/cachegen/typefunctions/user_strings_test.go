@@ -60,23 +60,23 @@ var userStringRows = map[string][]string{
 
 // userStringDumps is a literal root and an object root whose props hold a Date, a bigint and a lowercased string.
 func userStringDumps() []protocol.Dump {
-	fmtString := &reflection.RunType{ID: "us_fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{
+	fmtString := &reflection.RunType{ID: "usfmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{
 		Name: "stringFormat", Params: map[string]any{"transform": map[string]any{"lowercase": true}}}}
 	children := []*reflection.RunType{
-		{ID: "us_date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
-		{ID: "us_big", Kind: reflection.KindBigInt},
+		{ID: "usdate", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		{ID: "usbig", Kind: reflection.KindBigInt},
 		fmtString,
 	}
 	nodes := append([]*reflection.RunType{}, children...)
 	var props []*reflection.RunType
 	for i, name := range userPropNames {
-		id := "us_p" + string(rune('0'+i))
+		id := "usp" + string(rune('0'+i))
 		nodes = append(nodes, &reflection.RunType{ID: id, Kind: reflection.KindPropertySignature, Name: name, Child: makeRef(children[i].ID)})
 		props = append(props, makeRef(id))
 	}
-	nodes = append(nodes, &reflection.RunType{ID: "us_obj", Kind: reflection.KindObjectLiteral, Children: props})
+	nodes = append(nodes, &reflection.RunType{ID: "usobj", Kind: reflection.KindObjectLiteral, Children: props})
 	return []protocol.Dump{
-		{RunTypes: []*reflection.RunType{{ID: "us_lit", Kind: reflection.KindLiteral, Literal: userLiteral}}},
+		{RunTypes: []*reflection.RunType{{ID: "uslit", Kind: reflection.KindLiteral, Literal: userLiteral}}},
 		{RunTypes: nodes},
 	}
 }

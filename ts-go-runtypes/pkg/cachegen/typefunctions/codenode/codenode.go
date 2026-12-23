@@ -301,8 +301,10 @@ type printer struct {
 	names     *NameList
 	mode      Mode
 	measuring bool
-	// ownText writes `_` for each child and type name.
-	ownText bool
+	// hidesNames writes `_` for a type name.
+	hidesNames bool
+	// pieces takes the text before each child, in the child's place; nil in a print.
+	pieces *[]string
 }
 
 func (out *printer) write(text string) {
@@ -315,8 +317,9 @@ func (out *printer) write(text string) {
 
 func (out *printer) child(node *Node) {
 	switch {
-	case out.ownText:
-		out.write("_")
+	case out.pieces != nil:
+		*out.pieces = append(*out.pieces, out.text.String())
+		out.text.Reset()
 	case node.printsItself() || out.mode == Marked && (node.text != "" || FirstPrintHook != nil):
 		out.write(node.Src())
 	default:
@@ -325,7 +328,7 @@ func (out *printer) child(node *Node) {
 }
 
 func (out *printer) typeName(name TypeName) {
-	if out.ownText {
+	if out.hidesNames {
 		out.write("_")
 		return
 	}
@@ -442,24 +445,25 @@ func (node *Node) Kept() string {
 
 // OwnText is the text node writes itself, with `_` for each child and each name in a type; for the tree check only.
 func OwnText(node *Node, mode Mode) string {
+	return strings.Join(ownPieces(node, printer{mode: mode, hidesNames: true}), "_")
+}
+
+// OwnPieces is the text node writes itself, cut where each child prints, nil for a leaf; for the tree check only.
+func OwnPieces(node *Node, mode Mode) []string {
+	return ownPieces(node, printer{mode: mode})
+}
+
+func ownPieces(node *Node, out printer) []string {
 	switch node.kind {
-	case KindText:
-		return node.text
-	case KindReference, KindAccessor, KindPath, KindDeclaration, KindTypeName:
-		return ""
-	case KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
-		out := printer{mode: mode, ownText: true}
+	case KindReference, KindAccessor, KindPath, KindTypeName:
+		return nil
+	case KindText, KindGlue, KindDeclaration, KindAnnotation, KindCast, KindNonNull, KindUnread, KindTypeArguments, KindFunction:
+		var pieces []string
+		out.pieces = &pieces
 		out.nodeVisitor(node)
-		return out.text.String()
-	case KindGlue:
+		return append(pieces, out.text.String())
 	}
-	var own strings.Builder
-	for _, piece := range node.glue.pieces {
-		own.WriteString(piece.text)
-		own.WriteString("_")
-	}
-	own.WriteString(node.glue.last)
-	return own.String()
+	panic("unreachable")
 }
 
 // FunctionCode is nil for any other node; for the tree check only.

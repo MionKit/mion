@@ -39,10 +39,11 @@ func typeNameOf(name string) (codenode.TypeName, bool) {
 }
 
 func TestTreeCheck_FailsOnATypeNameSpelledAsText(t *testing.T) {
-	v, walker := codenode.Argument("v"), &Walker{Typed: true}
+	v, walker := codenode.Argument("v"), &Walker{FnName: "broken", Typed: true, Emitter: FamilyByKey("validate").Emitter}
 	name := codenode.Named(valueName("ab"))
-	leaf := codenode.Code("let x", walker.tsSpan(": ", name), " = ", v.As(codenode.NameType(valueName("ab")), codenode.InParens), " + 'T_cd'")
+	leaf := codenode.Code("let x", codenode.Annotation(codenode.NameType(valueName("ab")), false), " = ", v.As(codenode.NameType(valueName("ab")), codenode.InParens), " + 'T_cd'")
 	leaf.Src()
+	frameRecordFor(walker)
 	checkFactoryTree("broken", leaf)
 	for _, broken := range []*codenode.Node{
 		codenode.Code("let x", walker.tsAnn(": T_ab"), " = ", v),
@@ -52,6 +53,7 @@ func TestTreeCheck_FailsOnATypeNameSpelledAsText(t *testing.T) {
 	}
 	runTypes := codenode.Code("function g(utl", codenode.Annotation(typeRTUtils, false), "){return v.PureFnId === 'JsonSchemaDoc'}")
 	runTypes.Src()
+	frameRecordFor(walker)
 	checkFactoryTree("broken", runTypes)
 	for spelled, of := range map[string]*codenode.TSType{"T_ab": codenode.WordType("T_ab"), "RTUtils": codenode.GenericType("RTUtils", typeAny)} {
 		expectTreeCheckPanic(t, codenode.Code("let x", codenode.Annotation(of, false), " = ", v), "a text spells the type name "+spelled)
