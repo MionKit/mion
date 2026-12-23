@@ -233,7 +233,7 @@ func emitObjectSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLa
 	return emitKeyedSubUnwrap(ctx, obj, layout, strategy)
 }
 
-// emitKeyedSubUnwrap unwraps each keyed merged prop written `[subIdx, value]` into src, a copy unless mutating.
+// emitKeyedSubUnwrap unwraps each keyed merged prop written `[subIdx, value]` into src.
 func emitKeyedSubUnwrap(ctx *EmitContext, obj *codenode.Accessor, layout FlatLayout, strategy parseStrategy) (code *codenode.Node, src *codenode.Accessor, subSlots []parseSubWrapSlot) {
 	subSlots = collectParseSubWrapSlots(ctx, layout)
 	if len(subSlots) == 0 {

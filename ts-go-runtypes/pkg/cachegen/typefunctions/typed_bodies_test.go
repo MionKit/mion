@@ -99,7 +99,7 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	date := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	big := &reflection.RunType{ID: "b1", Kind: reflection.KindBigInt}
-	// Validate refuses a symbol, so a contains or property names check on one is a constant that reads no item.
+	// Validate refuses a symbol, so a check on one is a constant that reads no item.
 	refused, short, shorter := &reflection.RunType{ID: "y1", Kind: reflection.KindSymbol},
 		formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0}), formattedString("f2", "stringFormat", map[string]any{"maxLength": 3.0})
 	union := func(members ...*reflection.RunType) *reflection.RunType {
@@ -114,7 +114,7 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 		node.PropNames = []*reflection.RunType{names}
 		return node
 	}
-	// Two objects of one shape, told apart by their checks alone, share an arm that ends in the hoisted predicates.
+	// Objects of one shape told apart only by their checks share an arm that ends in the hoisted predicates.
 	grouped := func(child *reflection.RunType) *reflection.RunType {
 		return union(named("o1", short, child), named("o2", shorter, child))
 	}
