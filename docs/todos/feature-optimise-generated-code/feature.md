@@ -50,7 +50,8 @@ delete it from the list with a reason. Suggested order: the cases that make late
 3. Fewer bytes: extra `;`, spaces, parentheses, locals read once, long reads written twice. `medium`. open
 4. Functions built per call are hoisted once; equal hoisted lines are shared. `medium`. open
 5. Work compiled and then dropped is never compiled. `medium`. open
-6. Types: known types in place of `any`, one cast in place of two, a name for a type written often. `complex`. open
+6. Types: known types in place of `any`, one cast in place of two, a name for a type written often. The open scriptc
+   work on typed generated code also removes `any`: skip an entry it has already taken. `complex`. open
 7. Nodes in place of what is left as text: arrow functions, the class handler module, pure function texts, the errors
    families' path and list. `complex`. open
 
@@ -124,8 +125,6 @@ Entry format: `- <label>: <output line or code site>; why: <what to change and w
 - 5b1b: a typed optional tuple slot is read twice, `const el0 = v[1]; … const el1 = el0`; why: one local.
 - 5b1b: a typed Map parse binds the entry, then its key and value again (`me0`, `mk0`, `mv0`); why: read the pair once.
 - 5b1b: a typed tagged union reads `uw0[0]` into `idx0`, then tests `uw0[0] === 1` per arm; why: test the local.
-- 5b1b: parse compiles index arms it never writes; why: compile only what is
-  written, less work per type and the parse families can join `lostFrameFamilies`.
 - 5b1b: a tagged union arm tests again what chose it, `case 'a': {let el0 = u0;if (!(typeof el0 === 'object' && …`
   (parse); why: the switch already read the tag, one check less per decode.
 - 5b1b: parse reads `el0.kind` again after the switch on it matched the literal; why: write the literal.

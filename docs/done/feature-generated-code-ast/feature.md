@@ -95,9 +95,8 @@ tree prints both. Nothing else forces text to be searched or patched.
   ```
 
 - **A node also lists its children** next to the function, so a later pass can walk the tree without printing it.
-- **A node keeps the print it was asked for.** Emitters that read a child's text while building call its function;
-  without the kept result, deep types print the same subtree again and again. A node printed only as part of a
-  parent keeps none (5c1: one string for each printed tree, not one for each node).
+- **No node keeps its print** (since 8b). Emitters read facts on nodes, never a child's text, so a tree is printed only
+  when its factory is written: once as JS and once as TypeScript. Only a path leaf keeps its text.
 - **Speed test before committing.** Convert the walker plus one family first and measure. The bar is a speed loss
   that is not terrible, not a gain: the gain comes later, from phases B and C.
 - **Migration first, clean.** Phase A nodes hold `src` only. No node field, no optimisation and no removal of a text
@@ -342,16 +341,16 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
 ```
 
 - **Signatures** (`(v: T_x) => W_x`, the inner function's parameters and result, the `utl.getRT<...>` lookup type):
-  since part 6 `tsSignature` rows (`tsmark.go`) name each type (`rowType`), `typeRefs.typeOf` builds it for a root, and a
+  since part 6 `tsSignature` rows (`tssignature.go`) name each type (`rowType`), `typeRefs.typeOf` builds it for a root, and a
   function node holds each parameter's type and its result type as fields.
-- **Types inside bodies** (`e0: T_x`, `as T_x`, `!`, `: T_x[number][]`): since part 7 each is a node field. The kept
-  print still wraps it in `tsMark`, and `factory.slots` (`printclosure.go`) splits that one print: the marks go for the
-  JS `code` string, their content stays for `createRTFn`. Part 8b prints the tree once per mode instead.
+- **Types inside bodies** (`e0: T_x`, `as T_x`, `!`, `: T_x[number][]`): since part 7 each is a node field. Since
+  8b `factory.slots` (`printclosure.go`) prints the tree once per mode: the JS print for the `code` string leaves types
+  out, the TypeScript one for `createRTFn` writes them.
 - **Function headers and hoisted lines** (since 8a): `Param` and `Declaration` hold their type, `any` included, and the
   walker marks a parameter nothing reads (`MarkUnread`) once `Compile` has every read. No parser reads mion's own output.
   `tsannotate.Function` and `TypedFunction` on user pure fns stay: mion did not write that code.
 - **Imports come from the tree** (since 5c2): each `T_`, `W_`, `C_`, `D_`, `__rtcs_` name a typed function writes is a
-  type name leaf. `factory.slots` gathers the names of the tree it printed (`codenode.TypeNames`) and
+  type name leaf. The TypeScript print gives the names it wrote (`codenode.PrintAs`, since 8b) and
   `addTypeModules` (`compiler/resolver/typemodules.go`) imports those, so text that was built and then dropped (a
   span in untyped mode, a pruned declaration, an elided child) never adds an import. An unused type-only import fails
   `noUnusedLocals`.
@@ -365,12 +364,11 @@ createRTFn: function g_A0Qb_EQsnFdC(utl: RTUtils): (v: T_EQsnFdC) => W_EQsnFdC {
   discriminated union) replaced the printed `W_` with `ReturnType<typeof encoder>`: it failed to compile, since
   bodies annotate their own locals with `W_`, and no body infers a union's merged wire shape. Deriving `W_` modules
   from encoder nodes would change output and needs its own decision with that evidence.
-- **Rendering twice**: JS and TypeScript come from one tree, rendered once per mode; no re-walk of the type graph.
-  `tsMark` exists today only so one render gives both outputs; the tree makes it unnecessary.
+- **Rendering twice**: JS and TypeScript come from one tree, printed once per mode (since 8b); no re-walk of the type graph.
 - **Loose bodies need explicit `any`.** When `Walker.useLooseInner` (`walker.go:781`) fires, argument 0 is typed
   `any`, and the nodes say `any` themselves (`v?: any`, `const r0: any = {}`). Separate scriptc work shrinks that gate;
   keep the two in step.
-- **Lookup types are not the plain signature.** `lookupSignature` and `tsSignature.neverWire` (`tsmark.go`) loosen a
+- **Lookup types are not the plain signature.** `lookupSignature` and `tsSignature.neverWire` (`tssignature.go`) loosen a
   dependency lookup for the mutate families (`looseLookupTags`) and for the error collectors under a scriptc
   workaround (`errorCollectorTags`). Under `fixedTuples` an encoder's input and wires differ from
   `T_` / `W_` / `C_` (`placeholderRefs`, `json_shared.go`). Each stays a typed choice made when the node is built.
