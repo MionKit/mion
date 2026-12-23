@@ -153,10 +153,10 @@ func (out *printer) cast(cast *typedCode) {
 		return
 	}
 	if cast.form&InParens != 0 {
-		out.tsText("(")
+		out.write("(")
 	}
 	if cast.form&GroupsChild != 0 {
-		out.tsText("(")
+		out.write("(")
 	}
 	out.child(cast.child)
 	if cast.form&GroupsChild != 0 {

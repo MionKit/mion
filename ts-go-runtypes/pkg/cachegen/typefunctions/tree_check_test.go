@@ -97,7 +97,7 @@ func checkFactoryTree(fnKey string, root *codenode.Node) {
 		lifetimeWatch.watchNodes(fnKey, nodes, depths)
 	}
 	fail := func(node *codenode.Node, problem string) {
-		panic(fmt.Sprintf("tree check: %s: %s, at node %q", fnKey, problem, preview(node.Src())))
+		panic(fmt.Sprintf("tree check: %s: %s, at node %q", fnKey, problem, preview(printsOf(node).ts)))
 	}
 	prints := make(map[*codenode.Node]printedText, len(nodes))
 	for _, node := range nodes {
