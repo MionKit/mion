@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: open
+final-size: complex
+status: done
 created: 2026-12-20
 ---
 
@@ -15,6 +16,8 @@ typed-wire builders that restore clone, compact restore and parse all call (12 m
 local types, the restore object `any`s). It carries the typed-wire builders because it is the first family in the order
 that reaches them; the umbrella's 7d (JSON clone) is split in two by size (7d1 prepare, this part restore), as phase A
 split it (3c1, 3c2).
+
+Final size: `complex`, as planned: one area, no new construct, more lines gone than added.
 
 ## Status
 

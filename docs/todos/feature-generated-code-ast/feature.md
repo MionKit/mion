@@ -21,7 +21,7 @@ go. Type modules naming their children directly is one more, independent part.
 The owner gave the go-ahead on 2026-12-19, part 9 included. Each part is planned in depth as its own todo
 (`implement-feature`) before it is built. Planning runs in waves, the owner's call: parts 0 to 2 first; the rest after
 the owner's go on the part 2 speed numbers (given 2026-12-20). Parts 3, 4 and 10 are planned (the todos in this
-folder); phase B (5a1 to 5f) and parts 6, 7a, 7h and 7d1 are done; parts 7d2, 7f and 8 are planned and follow part
+folder); phase B (5a1 to 5f) and parts 6, 7a, 7h, 7d1 and 7d2 are done; parts 7f and 8 are planned and follow part
 6's recipe. From 2026-12-20 the owner is away and the coordinator supervises the build and settles open questions; every such decision is under "Decisions for the second wave".
 Phase B (part 5) waits for phase A (parts 1–4), except 5d and 5f, which run beside part 3; phase C (parts 6–8) waits
 for phase B.
@@ -496,7 +496,7 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
 - 5c2: each cast is its own small node, two marks around a text and a name, `((v.a as T_x) as W_x)` (`tsSpan`); why: a
   cast as a field of the read it casts is one node less per cast, and wins back the 2% more allocations a typed render
   makes since 5c2.
-- 5c2: a cast value keeps its text beside the node of the name in it (`Accessor.Cast`); why: print it from its parts, so
+- 5c2: a cast value keeps its text beside the node of its cast (`Accessor.As`); why: print it from its parts, so
   no name is spelled twice in memory.
 - 5c2: the typed delegate and the JSON decoder name the wire twice, `let w: W_x;try{w = JSON.parse(s) as W_x;}`; why: the
   cast is not needed on an `any` value, and the delegate's `unknown` one needs only one of the two.
@@ -580,6 +580,22 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
   (`ClassHandlerModuleBody`); why: a node tree gives its text and its names in one print.
 - 7h: the `h/` module builds its types again for each registered class, 81 allocations where joined strings took 18; why:
   build them once per handler shape, or share them, and the cost per class goes back down.
+- 7d2: a restored object with an optional inherited name says its type twice, `const r0: T_x = {…} as unknown as T_x`,
+  and with a loose index signature only in the cast, `const r0 = {…} as unknown as T_x` (`restoredObject`); why: the
+  cast alone is enough for both.
+- 7d2: a restored object with an index signature, a merged union object and a tuple's list are `any`,
+  `const r0: any = {…}`, `const r0: any = {}`, `const t0: any[] = []`; why: their types are known.
+- 7d2: a plain array restore builds an `unknown[]`, a tuple's an `any[]` (`emitArrayRestoreClone`,
+  `emitTupleRestoreClone`); why: one of the two, or the item's own type.
+- 7d2: a union's object pair is picked with `[-1, object]` when read and `[-1, unknown]` when written
+  (`typeObjectWirePair`, `typeObjectPair`); why: one spelling, so one shared type.
+- 7d2: a narrowed union wire spells its type on the local,
+  `const obj0: Exclude<W_x, string | number | boolean | null> = v` (`bindBareObjectWire`), and again on each function
+  hoisted below it (5c2's entry); why: name it once.
+- 7d2: a readonly array is filled as `const a0: T_x[number][]` (`typedArrayTargetAnn`); why: the item type has a name of
+  its own.
+- 7d2: a branded value is cast in two shapes, `v.a as T_x` for a direct read and `(BigInt(v) as T_x)` for the rest
+  (`brandValue`); why: TypeScript needs the parentheses for neither, where it is written.
 
 ## Parts
 
@@ -683,7 +699,8 @@ Entry format: `- <part>: <output line or code site>; why: <what to change and wh
      [part-7h](../../done/feature-generated-code-ast/part-7h-format-class-composite.md)
    - 7d1. JSON clone, prepare side. done,
      [part-7d1](../../done/feature-generated-code-ast/part-7d1-prepare-clone.md)
-   - 7d2. JSON clone, restore side, with the typed-wire builders. open: `part-7d2-restore-clone.md`
+   - 7d2. JSON clone, restore side, with the typed-wire builders. done,
+     [part-7d2](../../done/feature-generated-code-ast/part-7d2-restore-clone.md)
    - 7f. parse and JSON compact. open: `part-7f-parse-and-compact.md`
 8. Text tools gone, two PRs in order:
    - 8a. typed factories and function headers; `tsannotate.EmittedFunction` gone. After 7f. `complex`. open:
