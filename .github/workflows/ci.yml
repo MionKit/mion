@@ -212,10 +212,10 @@ jobs:
       - name: Build-gate tests (need Go)
         if: fromJSON(env.MION_LANES)['go-tools'].run
         run: $MION_WATCH go-tools -- pnpm run test:build-gate
-      # The full run is in release-gate.yml; the refusal count takes seconds, so a PR that moves it fails here.
-      - name: Converted-suites refusal count
+      # Converts the suite tree with `mion convert` and runs it against the same assertions (about a minute).
+      - name: Converted suites
         if: fromJSON(env.MION_LANES)['go-tools'].run
-        run: $MION_WATCH go-tools -- pnpm miondevx core converted-suites --refusals-only
+        run: $MION_WATCH go-tools -- pnpm miondevx core converted-suites
       - name: Record the go-tools checks as green
         if: success() && fromJSON(env.MION_LANES)['go-tools'].run && !contains(env.MION_TAKEN_OVER, 'go-tools')
         uses: ./.github/actions/save-lane-green
