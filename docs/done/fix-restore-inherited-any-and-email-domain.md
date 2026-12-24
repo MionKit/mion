@@ -99,18 +99,30 @@ bodies use the own-key read the parsers use.
 2. Email: a domain part with no condition adds no check, in the validator and in the error list.
 3. Optional inherited names: the class rebuild, the function members of the unknown-key copy, and the typed unique key
    use the own-key test. The class rebuild keeps its `undefined` test too, so an absent value keeps the class default.
+   scriptc cannot make that test on an array element that may be `undefined`, so typed validators test `v[i]!`: listed
+   with the other scriptc workarounds.
 4. Compact writer: the own-key test and the absent marker apply to optional members only. A required member is written
    like any other, and the special case in the typed readers for "required slot holding a marker" has no user left: it
    is deleted.
 
 5. Union restores: the dropped key comes back as an own `undefined` on the member that requires it. The tag names the
-   member; every member requiring it needs no test; with no tag, the JSON kinds of the other required keys name it, and a
-   value that also fits a member without the key is left alone. The no-work shortcuts (an entry that is the identity, a
-   member whose JSON is its value) no longer skip such a union. Encoders do not change.
+   member, and every member requiring it needs no test. With no tag, the key comes back when the wire fits no member
+   without it: a value that does fit one is valid as it is, and is left alone. Two members that both lost a key: the
+   first that fits takes the wire, as in the parser. The test costs what the types need:
+   - the JSON kinds of the other member's required keys, when they tell the members apart;
+   - else the value of each key, by its validator, or by its parser when that value may have lost a key too.
+
+   Rejected: handing the whole value to the union's parser. The clone and compact parsers keep the first member that
+   fits and drop the keys of a later one, so `{held: any; a: string} | {a: string; c?: number}` given `{"a":"x","c":1}`
+   would lose `c`, which the restore keeps today.
+
+   The no-work shortcuts (an entry that is the identity, a member whose JSON is its value) no longer skip such a union.
+   They count dropped keys alone: a `null` in an optional tuple item is still left as it is. Encoders do not change.
+   Compact follows the same rule on its own wire, an array slot or an `[index, value]` pair included.
 6. Email parts: the root transform runs first, then each half's own, on the check's split at the last `@`. A value with
    no `@` has no half to rewrite. A bad key in a half's `transform` is reported like one at the root.
 
-Each of the six is its own `fix:` commit with its tests.
+Each is its own `fix:` commit with its tests, the untagged unions and compact apart from the rest of 5.
 
 ## Tests
 
@@ -123,14 +135,15 @@ Each of the six is its own `fix:` commit with its tests.
   `string | undefined` round trip and its parse; the class rebuild; the unknown-key copy.
 - JS: the email params accept and refuse like an email with an empty local part, validator and error list, static and
   value-first forms.
-- Go pins and JS for the union restores (tag, no tag, every member, inherited name, typed, beside a string, in an array,
-  nested), on clone, mutate and compact, static and value-first; the email part transforms, printed, typed and run.
+- Go pins of each union restore shape. JS round trips of each one on clone, mutate and compact, compared key by key, plus
+  the value-first form of a tagged, an array and a nested union.
+- The email part transforms, printed, typed and run.
 - `output-compare`: every changed file listed is explained in the PR.
 
 ## Docs
 
-None, because the pages already describe the fixed behavior (the decoder gives a dropped `any` key back as
-`undefined`).
+One line of the JSON round trip page: it said a dropped `any` key always comes back `null` with `compact`, which is true
+only of an object in a union.
 
 ## Fuzzing
 
@@ -138,12 +151,11 @@ One row in the transform idempotence fuzz, for the email parts. The wire and gen
 
 ## Limits
 
-- A required `any` key of a compact union still comes back as `null`, not `undefined`: its slot is positional. The
-  JSON round trip page says so today.
-
-- A union restore cannot name the member when two write the same JSON kinds: `{held: any; a: string}[] | {b: number}[]`,
-  or `{held: any; n: {p: string}} | {n: {q: string}}`. The key stays out and the value fails validation, as before; the
-  parser, which checks every member, gives it back.
+- A required `any` key that every object member of a compact union shares, or that has only one object member to live in,
+  comes back as `null`, not `undefined`: its slot is positional. The JSON round trip page says so.
+- An untagged value that fits a member with the key and one without comes back without it: the wire is the same for both.
+- In a native binary, a JSON value typed as a union takes the first member that fits, and a missing `any` field fits, so
+  such a value lists the key there. scriptc does that on a plain `JSON.parse` too.
 
 ## Done when
 
