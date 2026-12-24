@@ -29,6 +29,7 @@ import {Severity, type Diagnostic, type Site} from '../../../../devtools/src/cor
 import {stripTypeScript} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
+import {FIXTURE_SITES, VALIDATE_DATA_ONLY, renderSite, siteFactories} from '../core/fnSites.ts';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
 import type {FuzzTarget} from '../value/fuzzOracle.ts';
 
@@ -232,51 +233,15 @@ export async function generateModules(
 export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?: string} = {name: 'DataOnly'}): string {
   const {decls, rootExpr} = renderGenerated(gen);
   return `import {
-  createValidateFn,
-  createGetValidationErrorsFn,
-  createJsonEncoderFn,
-  createJsonDecoderFn,
-  createParseFn,
-  createJsonParseFn,
-  createRemoveUnknownKeysFn,
-  createFormatTransformFn,
+  ${siteFactories(FIXTURE_SITES).join(',\n  ')},
   getRunTypeId,
   type DataOnly,
 } from '@mionjs/run-types';
 ${decls}${dataOnly.decl ? `\n${dataOnly.decl}` : ''}
 type T = ${rootExpr};
-createValidateFn<T>();
-createGetValidationErrorsFn<T>();
-createJsonEncoderFn<T>();
-createJsonDecoderFn<T>();
-createJsonEncoderFn<T>(undefined, {strategy: 'compact'});
-createJsonDecoderFn<T>(undefined, {strategy: 'compact'});
-createJsonEncoderFn<T>(undefined, {strategy: 'mutate'});
-createJsonDecoderFn<T>(undefined, {strategy: 'mutate'});
-createParseFn<T>();
-createParseFn<T>(undefined, {checkUnknowns: true});
-createParseFn<T>(undefined, {checkUnionUnknowns: true});
-createParseFn<T>(undefined, {strategy: 'mutate'});
-createParseFn<T>(undefined, {strategy: 'mutate', checkUnknowns: true});
-createParseFn<T>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
-createParseFn<T>(undefined, {strategy: 'compact'});
-createParseFn<T>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
-createJsonParseFn<T>();
-createJsonParseFn<T>(undefined, {checkUnknowns: true});
-createJsonParseFn<T>(undefined, {checkUnionUnknowns: true});
-createJsonParseFn<T>(undefined, {strategy: 'mutate'});
-createJsonParseFn<T>(undefined, {strategy: 'mutate', checkUnknowns: true});
-createJsonParseFn<T>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
-createJsonParseFn<T>(undefined, {strategy: 'compact'});
-createJsonParseFn<T>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
-createRemoveUnknownKeysFn<T>();
-createValidateFn<T>(undefined, {checkUnknowns: true});
-createValidateFn<T>(undefined, {checkUnionUnknowns: true});
-createRemoveUnknownKeysFn<T>(undefined, {sharedValues: 'share'});
-createRemoveUnknownKeysFn<T>(undefined, {sharedValues: 'refuse'});
-createFormatTransformFn<T>();
+${FIXTURE_SITES.map((site) => `${renderSite(site)};`).join('\n')}
 getRunTypeId<T>();
-createValidateFn<${dataOnly.name}<T>>();
+${renderSite(VALIDATE_DATA_ONLY, dataOnly.name)};
 getRunTypeId<${dataOnly.name}<T>>();
 `;
 }
