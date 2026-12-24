@@ -711,3 +711,24 @@ func TestGenericDecl_Refused(t *testing.T) {
 		t.Errorf("generic declarations stay untouched while the rest converts:\n%s", output)
 	}
 }
+
+func TestChain_SymbolIndexKeysEscape(t *testing.T) {
+	// `record` keys are string | number, so a symbol key has no builder; the graph check catches a dropped one.
+	for _, body := range []string{
+		"{[k: symbol]: Date}",
+		"{a: string; [k: symbol]: Date}",
+		"{readonly [k: symbol]: Date; a: string}",
+		"{[k: symbol]: string; [k: string]: string}",
+		"{a: string; [k: symbol]: string; [k: number]: string}",
+		"{[k: `a-${string}`]: string; [k: symbol]: string}",
+	} {
+		builderForm := convertAndCheckIDs(t, "export type Keyed = "+body+";\n", convert.TargetBuilders)
+		if !strings.Contains(builderForm, "getRunType<") || strings.Contains(builderForm, "RT.record(") {
+			t.Errorf("%s should print the type-argument escape:\n%s", body, builderForm)
+		}
+		typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType)
+		if !strings.Contains(typeForm, "[key: symbol]") {
+			t.Errorf("%s lost its symbol key:\n%s", body, typeForm)
+		}
+	}
+}
