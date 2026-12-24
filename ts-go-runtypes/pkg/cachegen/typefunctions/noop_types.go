@@ -43,11 +43,16 @@ type jsonNoopMode int
 const (
 	noopModePrepare jsonNoopMode = iota
 	noopModeRestore
+	// noopModeDroppedKey asks only for the keys the restore writes back, see restoresDroppedKey.
+	noopModeDroppedKey
 )
 
 func (mode jsonNoopMode) factKind() factKind {
-	if mode == noopModePrepare {
+	switch mode {
+	case noopModePrepare:
 		return factNoopPrepareJson
+	case noopModeDroppedKey:
+		return factNoDroppedKey
 	}
 	return factNoopRestoreJson
 }
@@ -194,6 +199,8 @@ type jsonNoopWalk struct {
 	ctx   *EmitContext
 	mode  jsonNoopMode
 	check reflection.CheckWalk[bool]
+	// dropped is the noopModeDroppedKey walk of a union's members, built on first use.
+	dropped *jsonNoopWalk
 }
 
 func newJsonNoopWalk(ctx *EmitContext, mode jsonNoopMode) *jsonNoopWalk {
@@ -250,7 +257,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 	case reflection.KindTupleMember:
 		// A missing optional slot is written null (fixedTuples: its absent marker, and the rest nests). An optional
 		// object property can stay noop: JSON.stringify drops an absent one.
-		if rt.Optional || isReshapedTupleMember(rt, ctx) {
+		if (rt.Optional && mode != noopModeDroppedKey) || isReshapedTupleMember(rt, ctx) {
 			return false
 		}
 		if rt.Child == nil {
@@ -267,7 +274,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 			return true
 		}
 		// The restore writes back a required any / unknown key JSON dropped (propertyRestoreFromJsonCode).
-		if mode == noopModeRestore && requiredAnyProp(rt, ctx) {
+		if mode != noopModePrepare && requiredAnyProp(rt, ctx) {
 			return false
 		}
 		// A stripped value drops with empty code, as in strippedPropertyDrop, except one JSON.stringify would serialize
@@ -311,7 +318,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 			if registryClassName(rt, ctx) != "" {
 				return false
 			}
-			if registration, ok := scriptcClassReg(rt, ctx); ok && (mode == noopModeRestore || registration.HasSerialize) {
+			if registration, ok := scriptcClassReg(rt, ctx); ok && (mode != noopModePrepare || registration.HasSerialize) {
 				return false
 			}
 			return walk.jsonNoopObjectChildren(rt)
@@ -320,7 +327,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		return false
 
 	case reflection.KindUnion:
-		return unionJsonNoop(rt, ctx) && (mode != noopModeRestore || !anyUnionMember(rt, ctx, walk.writesBackKey))
+		return unionJsonNoop(rt, ctx) && (mode == noopModePrepare || !anyUnionMember(rt, ctx, walk.writesBackKey))
 
 	// Void (`v = undefined` on both halves), BigInt / Symbol / Regexp (value transforms), Never / Promise /
 	// function kinds (CodeNS): not noop.
@@ -335,7 +342,19 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 
 // writesBackKey: the restore writes a required any / unknown key back into this union member (droppedKeyGuard).
 func (walk *jsonNoopWalk) writesBackKey(member *reflection.RunType, _ *EmitContext) bool {
-	return !walk.check.Visit(member)
+	if walk.mode == noopModeDroppedKey {
+		return !walk.check.Visit(member)
+	}
+	if walk.dropped == nil {
+		walk.dropped = newJsonNoopWalk(walk.ctx, noopModeDroppedKey)
+	}
+	return !walk.dropped.check.Visit(member)
+}
+
+// restoresDroppedKey: rt's JSON is its value but for a required any / unknown key somewhere under it, which JSON drops
+// when it holds undefined and the restore writes back.
+func restoresDroppedKey(rt *reflection.RunType, ctx *EmitContext) bool {
+	return isJsonCompatible(rt, ctx) && !jsonNoopTopLevel(rt, ctx, noopModeDroppedKey)
 }
 
 // jsonNoopObjectChildren mirrors the object emits' member walk: a static or function-like member is a

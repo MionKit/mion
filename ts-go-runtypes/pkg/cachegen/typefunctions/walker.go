@@ -151,6 +151,7 @@ const (
 	factExtraProof
 	factNoopPrepareJson
 	factNoopRestoreJson
+	factNoDroppedKey
 	factNoopRestoreJsonSafe
 	factNoopFormatTransform
 	factNoopCompactFromJson

@@ -509,17 +509,10 @@ func emitMergedPropsRebuild(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 
 func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, result *codenode.Accessor, layout FlatLayout) bool {
 	for i, mp := range layout.MergedProps {
-		var present *codenode.Node
-		accessor := v.Member(mp.Name, mp.IsSafeName)
 		// The placeholder maps to absent before any child restore runs.
-		if layout.PositionalMerged {
-			accessor = v.At(i)
-			present = codenode.Code(accessor, " !== undefined && ", accessor, " !== "+mp.Placeholder)
-		} else {
-			present = namedPropertyPresenceTest(mp.Name, v, accessor)
-		}
+		accessor, present := layout.slot(i, v)
 		wireValue := accessor.Node()
-		if mp.Required && !layout.PositionalMerged && mp.holdsAny(ctx) {
+		if mp.Required && !layout.PositionalMerged && len(mp.RequiredAnyIn) > 0 {
 			wireValue = requiredAnyRead(mp.Name, v, accessor)
 		}
 		tmp := ctx.element("p", accessor)

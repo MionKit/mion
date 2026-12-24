@@ -189,7 +189,7 @@ const SUITES = [
   {name: 'features/domainAllowedValues', noCompile: 0, noRun: 0},
   {name: 'features/emailLaneAgreement', noCompile: 0, noRun: 0},
   {name: 'features/encoderModes', noCompile: 0, noRun: 2},
-  {name: 'features/encoderWireAgreement', noCompile: 5, noRun: 1},
+  {name: 'features/encoderWireAgreement', noCompile: 5, noRun: 0},
   {name: 'features/entryTupleModules', noCompile: 0, noRun: 0},
   {name: 'features/entryTupleReregister', noCompile: 0, noRun: 1},
   {name: 'features/entryTupleRunType', noCompile: 0, noRun: 1},
@@ -280,6 +280,7 @@ const SUITES = [
   {name: 'features/unionDecodeAgree', noCompile: 24, noRun: 0, noCompileReason: 'narrowed type assertion at runtime (scriptc 0.5.1)'},
   {name: 'features/unionEnvelopeIndex', noCompile: 0, noRun: 0},
   {name: 'features/unionNeedsDiscriminator', noCompile: 0, noRun: 0},
+  {name: 'features/unionRestoreDroppedKey', noCompile: 0, noRun: 1},
   {name: 'features/unionUnknownKeys', noCompile: 0, noRun: 0},
   {name: 'features/unknownAbsorption', noCompile: 0, noRun: 0},
   {name: 'features/unknownKeyFamiliesAgree', noCompile: 16, noRun: 0, noCompileReason: 'heterogeneous Object.entries and collection key cast (scriptc 0.5.1 SC1090/SC2020)'},
@@ -365,8 +366,8 @@ const NO_RUN_FORMS = [
 // Standalone tests flagged `no-run` in plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
-  // The binary lists every key the union declares on a value read from JSON, absent or not.
-  'features/encoderWireAgreement': ['=a value already valid for a member without the key is left alone'],
+  // A JSON value typed as a union takes the first member that fits, and a missing `any` field fits: the binary adds the key.
+  'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
   // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
   'features/scriptcStrictClassSerializer': ['=a registered serialize owns the wire on static <T>() and reflection (val) forms'],
   'parse/CircularGuard': [

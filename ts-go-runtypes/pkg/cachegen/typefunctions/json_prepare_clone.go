@@ -1123,7 +1123,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor *codeno
 		}
 		var guard *codenode.Node
 		if useDisc {
-			guard = discCandidateGuard(discAccessor, cand)
+			guard = discCandidateGuard(discAccessor, cand.DiscValues)
 		} else {
 			guard = atomicStructuralGuard(cand.Resolved, ctx, accessor)
 		}
