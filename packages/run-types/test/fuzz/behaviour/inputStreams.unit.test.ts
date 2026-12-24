@@ -1,25 +1,27 @@
 // The base and the head run in two processes, so every type and value must come out the same twice.
 
+import {mkdtempSync, readdirSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import {describe, expect, it} from 'vitest';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {generateMock} from '../type/mockSeedFuzz.ts';
-import {planCorpus, renderCorpusModule, type CorpusType} from './corpus.ts';
+import {planCorpus, writeCorpus, type CorpusType} from './corpus.ts';
 import {encodeInput} from './encodeResult.ts';
 import {NO_VALUE, pumpStream, textStreams, valueStreams, type Subject} from './inputStreams.ts';
 import {tieValue} from './tiedValue.ts';
 
-const K = RunTypeKind;
 const node = (kind: number, extra: object): RunType => ({id: `n${kind}`, kind, ...extra}) as unknown as RunType;
-const property = (name: string, child: RunType): RunType => node(K.property, {name, child});
-const text = node(K.string, {});
-const leaf = node(K.objectLiteral, {children: [property('name', text)]});
+const property = (name: string, child: RunType): RunType => node(RunTypeKind.property, {name, child});
+const text = node(RunTypeKind.string, {});
+const leaf = node(RunTypeKind.objectLiteral, {children: [property('name', text)]});
 /** `{left: Leaf; right: Leaf; list: Leaf[]}` **/
-const pair = node(K.objectLiteral, {
-  children: [property('left', leaf), property('right', leaf), property('list', node(K.array, {child: leaf}))],
+const pair = node(RunTypeKind.objectLiteral, {
+  children: [property('left', leaf), property('right', leaf), property('list', node(RunTypeKind.array, {child: leaf}))],
 });
 /** `Node = {name: string; next?: Node}` **/
-const linked = node(K.objectLiteral, {children: [property('name', text)]});
+const linked = node(RunTypeKind.objectLiteral, {children: [property('name', text)]});
 linked.children!.push(property('next', linked));
 
 const drawn = (id: string): CorpusType => planCorpus(7, 40).find((type) => type.id === id)!;
@@ -40,9 +42,19 @@ describe('behaviour corpus', () => {
     expect(new Set(types.map(({id}) => id)).size).toBe(types.length);
   });
 
-  it('seeds the mock with a literal, which the compiler reads', () => {
-    expect(renderCorpusModule('type T = string;')).toContain('createMockDataFn<T>(undefined, {mock: {seed: 1}})');
-  });
+  it('leaves out a type TypeScript refuses, and says why', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'behaviour-corpus-'));
+    try {
+      const type = (id: string, source: string): CorpusType => ({id, preset: 'fixed', source});
+      const {kept, invalid} = writeCorpus(dir, [type('good', 'type T = string;'), type('bad', 'type T = Missing;')]);
+      expect(kept.map(({id}) => id)).toEqual(['good']);
+      expect([...invalid.keys()]).toEqual(['bad']);
+      expect(invalid.get('bad')).toContain('Missing');
+      expect(readdirSync(path.join(dir, 'src'))).toEqual(['good.ts']);
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
+    }
+  }, 60_000);
 });
 
 describe('behaviour values', () => {

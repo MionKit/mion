@@ -5,10 +5,11 @@ import {hash} from 'node:crypto';
 import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {STATIC_STREAM, callType, type CallCounts, type CallOptions, type Recorder} from './callType.ts';
+import {STATIC_STREAM, callType, type CallCounts, type RecordRow} from './callType.ts';
 import type {CorpusModule, CorpusType} from './corpus.ts';
+import type {CallOptions} from './inputStreams.ts';
 
-export interface SideJob extends CallOptions {
+interface SideJob extends CallOptions {
   /** The corpus types, as JSON. **/
   types: string;
   /** Folder of the compiled corpus modules. **/
@@ -23,23 +24,24 @@ export interface SideJob extends CallOptions {
 }
 
 /** Stream, then function: a hash over the answers to every value of the stream, in order. **/
-export type DigestRows = Record<string, Record<string, string>>;
+type DigestRows = Record<string, Record<string, string>>;
 
-export interface TypeDigest {
+interface TypeDigest {
   type: string;
   counts: CallCounts;
   rows: DigestRows;
-  /** The check itself broke on this type. **/
+  /** Why the type's module did not load or run. **/
   broken?: string;
 }
 
 /** `[stream, index, site, text]`. **/
-export type DetailRow = [string, number, string, string];
+type DetailRow = [string, number, string, string];
 
 const HASH_LENGTH = 16;
-const NO_COUNTS: CallCounts = {calls: 0, returned: [], unbuilt: 0, refused: 0};
+const NO_COUNTS: CallCounts = {calls: 0, returned: []};
 
-const errorText = (err: unknown): string => (err instanceof Error ? (err.stack ?? err.message) : String(err));
+/** Without the side's own folder, so a module that breaks the same way on both sides reads the same. **/
+const errorText = (err: unknown, modules: string): string => String(err).replaceAll(modules, '<modules>');
 
 /** A function that changed `Object.prototype` would change every later type too: named here, then undone. **/
 function newPrototypeKeys(known: ReadonlySet<PropertyKey>): string {
@@ -49,24 +51,25 @@ function newPrototypeKeys(known: ReadonlySet<PropertyKey>): string {
 }
 
 async function runOne(type: CorpusType, job: SideJob, known: ReadonlySet<PropertyKey>): Promise<TypeDigest> {
-  const rows: DigestRows = {};
+  // No prototype: a function that writes to `Object.prototype` must not reach these.
+  const emptyRows = (): Record<string, never> => Object.create(null) as Record<string, never>;
+  const rows: DigestRows = emptyRows();
   const texts: DetailRow[] = [];
-  const recorder: Recorder = {
-    row(stream, index, site, text) {
-      const sites = (rows[stream] ??= {});
-      sites[site] = hash('sha256', `${sites[site] ?? ''} ${index} ${text}`);
-      if (job.detail) texts.push([stream, index, site, text]);
-    },
+  const record: RecordRow = (stream, index, site, text) => {
+    const sites = (rows[stream] ??= emptyRows());
+    sites[site] = hash('sha256', `${sites[site] ?? ''} ${index} ${text}`);
+    if (job.detail) texts.push([stream, index, site, text]);
   };
   let counts = NO_COUNTS;
   let broken: string | undefined;
   try {
     const url = pathToFileURL(path.join(job.modules, `${type.id}.${job.extension}`)).href;
-    counts = callType(type, (await import(url)) as CorpusModule, job, recorder);
+    counts = callType(type, (await import(url)) as CorpusModule, job, record);
   } catch (err) {
-    broken = errorText(err);
+    broken = errorText(err, job.modules);
+    record(STATIC_STREAM, 0, 'running the module', broken);
   }
-  recorder.row(STATIC_STREAM, 0, 'Object.prototype', newPrototypeKeys(known));
+  record(STATIC_STREAM, 0, 'Object.prototype', newPrototypeKeys(known));
   for (const sites of Object.values(rows)) for (const site of Object.keys(sites)) sites[site] = sites[site].slice(0, HASH_LENGTH);
   if (job.detail) writeFileSync(path.join(job.detail.texts, `${type.id}.json`), JSON.stringify(texts));
   return {type: type.id, counts, rows, ...(broken === undefined ? {} : {broken})};

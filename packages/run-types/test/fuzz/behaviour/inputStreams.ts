@@ -5,25 +5,27 @@ import type {RunType} from '../../../src/runtypes/types.ts';
 import type {RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
 import {deepCopyValue, mutateWithExtras} from '../cloning/extrasValue.ts';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
-import type {GeneratedType} from '../core/typeGen.ts';
 import {collectPositions, samplePositions} from '../security/positions.ts';
 import {pumpStrings} from '../security/stringPumps.ts';
-import {blindAttack, dictionaryAttacks} from '../security/treeMutations.ts';
+import {bigintSafe, blindAttack, dictionaryAttacks} from '../security/treeMutations.ts';
 import {randomJunk} from '../value/fuzzRunner.ts';
 import {hideOwnKey} from '../value/hiddenKeyValue.ts';
 import {applyMutation, collectMutationTargets} from '../value/invalidValue.ts';
 import {corruptValue, validValue} from '../value/shapeValue.ts';
 import {plantUnknownKey} from '../value/unknownKeyPositions.ts';
+import type {CorpusType} from './corpus.ts';
 import {tieValue, type Tie} from './tiedValue.ts';
 
-/** What the streams draw from; a type whose mock or RunType could not be built keeps the streams that need neither. **/
-export interface Subject {
-  id: string;
+export interface CallOptions {
   seed: number;
-  gen?: GeneratedType;
+  /** The wire was written with `--fixed-tuples`. **/
+  fixedTuples: boolean;
+}
+
+/** What the streams draw from; a type whose mock or RunType could not be built keeps the streams that need neither. **/
+export interface Subject extends CallOptions, Pick<CorpusType, 'id' | 'gen'> {
   runType?: RunType;
   mock?: (options: RunTypeMockOptions) => unknown;
-  fixedTuples: boolean;
 }
 
 /** The type offers nothing for this stream (no key to hide, no two places of one type). **/
@@ -35,13 +37,13 @@ export interface ValueStream {
   build: (index: number) => unknown;
 }
 
-export interface TextStream {
+interface TextStream {
   name: string;
   texts: readonly string[];
 }
 
 /** Longer lists and deeper nesting cost time and reach no new code. **/
-const SMALL = {maxRandomItemsLength: 4, maxRandomStringLength: 24, maxMockRecursion: 3};
+const SMALL = {maxRandomItemsLength: 4, maxRandomStringLength: 24, maxMockRecursion: 3} satisfies RunTypeMockOptions['mock'];
 const MAX_INVALID = 6;
 const MAX_POSITIONS = 5;
 const BLIND_ATTACKS = 8;
@@ -51,7 +53,7 @@ const MAX_ATTACK_TEXT = 8192;
 const orNoValue = (value: unknown): unknown => (value === null ? NO_VALUE : value);
 
 type MockKind = 'mock' | 'mockData' | 'mockFull';
-const MOCK_OPTIONS: Readonly<Record<MockKind, Record<string, unknown>>> = {
+const MOCK_OPTIONS: Readonly<Record<MockKind, RunTypeMockOptions['mock']>> = {
   mock: {nonDataTypes: true},
   mockData: {},
   mockFull: {nonDataTypes: true, optionalProbability: 1},
@@ -98,8 +100,6 @@ export function valueStreams(subject: Subject): ValueStream[] {
   }
   return streams;
 }
-
-const bigintSafe = (_key: string, value: unknown): unknown => (typeof value === 'bigint' ? String(value) : value);
 
 const FIXED_TEXTS: readonly string[] = [
   '',

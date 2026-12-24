@@ -2,57 +2,16 @@
 // Two values share a text only when a caller could not tell them apart: encodeResult.unit.test.ts lists the pairs.
 
 import {PARSE_VALIDATION_ERROR_PREFIX} from '../../../src/runtypes/parseError.ts';
+import {isTemporalInstance} from '../cloning/cloneOracle.ts';
 import {controlledCode} from '../type/diagOracle.ts';
 
 /** Each object of an input with its number, in visit order. **/
-export type Identities = ReadonlyMap<object, number>;
+type Identities = ReadonlyMap<object, number>;
 
 export type Outcome = {returned: unknown} | {threw: unknown};
 
 const ENGINE_ERRORS = [TypeError, RangeError, ReferenceError, SyntaxError, EvalError, URIError];
 const ENGINE_ERROR_PROTOTYPES: ReadonlySet<unknown> = new Set(ENGINE_ERRORS.map((error) => error.prototype));
-
-const BUILT_INS: readonly {name: string; prototype: object}[] = [
-  Object,
-  Array,
-  Map,
-  Set,
-  WeakMap,
-  WeakSet,
-  Date,
-  RegExp,
-  URL,
-  Promise,
-  Function,
-  ArrayBuffer,
-  SharedArrayBuffer,
-  DataView,
-  Int8Array,
-  Uint8Array,
-  Uint8ClampedArray,
-  Int16Array,
-  Uint16Array,
-  Int32Array,
-  Uint32Array,
-  Float32Array,
-  Float64Array,
-  BigInt64Array,
-  BigUint64Array,
-  Error,
-  ...ENGINE_ERRORS,
-];
-const BUILT_IN_NAMES: ReadonlyMap<object, string> = new Map(BUILT_INS.map(({name, prototype}) => [prototype, name]));
-
-const TEMPORAL_CLASSES = [
-  Temporal.Instant,
-  Temporal.PlainDate,
-  Temporal.PlainDateTime,
-  Temporal.PlainMonthDay,
-  Temporal.PlainTime,
-  Temporal.PlainYearMonth,
-  Temporal.ZonedDateTime,
-];
-const isTemporal = (value: object): boolean => TEMPORAL_CLASSES.some((temporal) => value instanceof temporal);
 
 /** One by one: a duration's text writes 1000 milliseconds and 1 second the same. **/
 const DURATION_FIELDS = [
@@ -151,8 +110,8 @@ class ResultEncoder {
 
   private prototype(prototype: object | null): void {
     if (prototype === null) return this.push('<null>');
-    const builtIn = BUILT_IN_NAMES.get(prototype);
-    if (builtIn !== undefined) return this.push(`<${builtIn}>`);
+    if (prototype === Object.prototype) return this.push('<Object>');
+    if (prototype === Array.prototype) return this.push('<Array>');
     const constructor = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value as unknown;
     if (typeof constructor === 'function' && constructor.prototype === prototype) {
       this.push(`<class ${constructor.name} extends `);
@@ -174,7 +133,7 @@ class ResultEncoder {
     else if (value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) this.bytes(new Uint8Array(value));
     else if (ArrayBuffer.isView(value)) this.bytes(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
     else if (value instanceof Temporal.Duration) this.push(`(${DURATION_FIELDS.map((field) => value[field]).join(' ')})`);
-    else if (isTemporal(value)) this.push(`(${String(value)})`);
+    else if (isTemporalInstance(value)) this.push(`(${String(value)})`);
   }
 
   private bytes(bytes: Uint8Array): void {

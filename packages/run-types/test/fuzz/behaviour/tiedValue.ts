@@ -1,6 +1,7 @@
 // Puts one object at two places of a value that hold the same type: `shared` at two unrelated places, `cycle` inside
 // itself. The value still fits its type, so every function reaches the object twice.
 
+import {isDeepStrictEqual} from 'node:util';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import type {RTValidationErrorPathSegment} from '../../../src/createRTFunctions.ts';
 import {deepCopyValue} from '../cloning/extrasValue.ts';
@@ -13,11 +14,7 @@ type Path = readonly RTValidationErrorPathSegment[];
 /** Enough for every node of a mock, and a bound on the pairs of a wide one. **/
 const MAX_POSITIONS = 60;
 
-const sameSegment = (left: RTValidationErrorPathSegment, right: RTValidationErrorPathSegment): boolean =>
-  typeof left === 'object' && typeof right === 'object' ? left.key === right.key && left.failed === right.failed : left === right;
-
-const startsWith = (path: Path, prefix: Path): boolean =>
-  prefix.length <= path.length && prefix.every((segment, i) => sameSegment(segment, path[i]));
+const startsWith = (path: Path, prefix: Path): boolean => isDeepStrictEqual(path.slice(0, prefix.length), prefix);
 
 /** A slot that takes an assignment: a Map or Set entry does not. **/
 const isSlot = ({path}: UnknownKeyPosition): boolean => path.length > 0 && typeof path[path.length - 1] !== 'object';
