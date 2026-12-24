@@ -141,4 +141,13 @@ describe('TE5 wrong-shape rule', () => {
     expect(wrongShapeViolation(failWith(parseErrorAt('$.a')), '', '$.ab')).toMatch(/not at or above/);
     expect(wrongShapeViolation(failWith(parseErrorAt('$.line\nbreak')), '', '$.line\nbreak[0]')).toBeNull();
   });
+
+  it('takes the URL error only for the text it wrote itself', () => {
+    const absentUrl = mutateWireKind('[null]', sequence([0.99]))!;
+    expect(absentUrl).toEqual({wire: '["x"]', path: '$[0]'});
+    const readUrl = (wire: string) => new URL((JSON.parse(wire) as string[])[0]!);
+    expect(wrongShapeViolation(readUrl, absentUrl.wire, absentUrl.path)).toBeNull();
+    expect(wrongShapeViolation(readUrl, '["another text"]', '$[0]')).toMatch(/non parse error: Invalid URL/);
+    expect(wrongShapeViolation(failWith(new TypeError('Invalid URL')), '', '$[0]')).toMatch(/non parse error/);
+  });
 });
