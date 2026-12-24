@@ -159,10 +159,17 @@ func randomTypeText(rng *rand.Rand, atoms, stringPool []string, depth int) strin
 			// (`propertyNames` for a numeric key, a nested `tsTemplate` for a
 			// pattern key). `Record<string, T>` is the ordinary
 			// `additionalProperties` and lives on the arm below.
-			if rng.Intn(2) == 0 {
+			// A symbol key has no `record` spelling, so it takes the escape.
+			switch rng.Intn(4) {
+			case 0:
+				return fmt.Sprintf("{[key: symbol]: %s}", randomTypeText(rng, atoms, stringPool, depth-1))
+			case 1:
+				return fmt.Sprintf("{k0: %s; [key: symbol]: %s}", randomTypeText(rng, atoms, stringPool, 0), randomTypeText(rng, atoms, stringPool, depth-1))
+			case 2:
 				return fmt.Sprintf("{[key: number]: %s}", randomTypeText(rng, atoms, stringPool, depth-1))
+			default:
+				return fmt.Sprintf("{[key: `api/${string}`]: %s}", randomTypeText(rng, atoms, stringPool, depth-1))
 			}
-			return fmt.Sprintf("{[key: `api/${string}`]: %s}", randomTypeText(rng, atoms, stringPool, depth-1))
 		case 8:
 			if rng.Intn(2) == 0 {
 				// All-required named params — the slot-form lane

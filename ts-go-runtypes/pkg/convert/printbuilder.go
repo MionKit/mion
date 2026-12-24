@@ -398,10 +398,15 @@ func (ctx *printContext) builderEscape(node *reflection.RunType) (string, *Diagn
 }
 
 // recordKeyText answers "" for the lone string key, `record`'s default, else a key or a key union; keyed is false
-// when the signatures differ in value type or readonly, which one `record` cannot say.
+// when the signatures differ in value type or readonly, or a key is a symbol, which one `record` cannot say.
 func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (string, *Diagnostic, bool) {
 	for _, index := range indexes[1:] {
 		if index.Value.ID != indexes[0].Value.ID || index.Readonly != indexes[0].Readonly {
+			return "", nil, false
+		}
+	}
+	for _, index := range indexes {
+		if index.Key.Kind == reflection.KindSymbol {
 			return "", nil, false
 		}
 	}
