@@ -101,6 +101,7 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 	whole, localPart, domain := emailParts(v)
 	rootConds := stringConditions(ctx, params, whole)
 	localPartConds := stringConditions(ctx, localPartParams, localPart)
+	domainConds := domainSubCheckExpr(ctx, domainParams, domain)
 
 	var b codenode.Builder
 	b.Add("((e", formats.AnyAnnotation(ctx, true), ") => {")
@@ -118,9 +119,9 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 		b.Node(localPartConds)
 		b.Text(")) return false;")
 	}
-	if domainParams != nil {
+	if domainConds != nil {
 		b.Text("if (!(")
-		b.Node(domainSubCheckExpr(ctx, domainParams, domain))
+		b.Node(domainConds)
 		b.Text(")) return false;")
 	}
 	b.Text("return true;")
@@ -144,6 +145,7 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 	whole, localPart, domain := emailParts(v)
 	rootErrs := stringErrorStatements(ctx, params, whole, path, errorsArr, "email", "")
 	localPartErrs := stringErrorStatements(ctx, localPartParams, localPart, path, errorsArr, "email", jsquote.Double("localPart"))
+	domainErrs := domainSubErrorsStmts(ctx, domainParams, domain, path, errorsArr, "")
 
 	var b codenode.Builder
 	b.Add("{const e = ", v, ";")
@@ -161,8 +163,8 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 		b.Node(localPartErrs)
 		b.Text(";")
 	}
-	if domainParams != nil {
-		b.Node(domainSubErrorsStmts(ctx, domainParams, domain, path, errorsArr, ""))
+	if domainErrs != nil {
+		b.Node(domainErrs)
 		b.Text(";")
 	}
 	b.Text("}")

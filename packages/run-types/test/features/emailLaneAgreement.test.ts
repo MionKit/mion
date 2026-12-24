@@ -6,7 +6,7 @@
 
 import type * as TF from '@mionjs/run-types/formats';
 import {describe, expect, it} from 'vitest';
-import {createValidateFn, createGetValidationErrorsFn, getRunTypeId} from '@mionjs/run-types';
+import {createValidateFn, createGetValidationErrorsFn, getRunTypeId, type TypeFormat} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 
 // One character over EmailParts's 64-char local part.
@@ -48,6 +48,26 @@ describe('the email lanes agree on every road (O4)', () => {
     expect(validate(LONG_LOCAL_PART)).toBe(false);
     expect(errors(LONG_LOCAL_PART).length).toBeGreaterThan(0);
     expectAgreement(validate, errors, ['joe@example.com', LONG_LOCAL_PART, 'no-at-sign', 'joe@tld', '']);
+  });
+
+  it('a domain part that checks nothing answers like an email with no domain part', () => {
+    type NoDomain = TypeFormat<string, 'email', {localPart: {}}, never>;
+    type EmptyDomain = TypeFormat<string, 'email', {domain: {}}, never>;
+    type TransformDomain = TypeFormat<string, 'email', {domain: {transform: {lowercase: true}}}, never>;
+    const values = ['joe@example.com', 'joe@tld', 'joe@', '@', 'no-at-sign', ''];
+    const plain = createValidateFn<NoDomain>();
+    const empty = createValidateFn<EmptyDomain>();
+    const transformed = createValidateFn<TransformDomain>();
+    for (const value of values) {
+      expect(empty(value), value).toBe(plain(value));
+      expect(transformed(value), value).toBe(plain(value));
+    }
+    expect(empty('joe@tld')).toBe(true);
+    expect(empty('no-at-sign')).toBe(false);
+    expectAgreement(empty, createGetValidationErrorsFn<EmptyDomain>(), values);
+    expectAgreement(transformed, createGetValidationErrorsFn<TransformDomain>(), values);
+    const sample: EmptyDomain = 'joe@tld';
+    expect(createValidateFn(sample)('no-at-sign')).toBe(false);
   });
 
   // Marker coverage: the value-inferred shape must resolve to the same entry as the static one.
