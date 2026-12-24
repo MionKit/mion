@@ -115,7 +115,7 @@ func (printer *CompactWireTypePrinter) printObjectLiteral(w *typeprint.Walk, n *
 	return printer.positionalText(w, n)
 }
 
-// positionalText: a required slot is an array slot, an optional one holds its absent marker instead.
+// positionalText: an absent optional slot holds its marker.
 func (printer *CompactWireTypePrinter) positionalText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	slots := collectCompactDeclaredSlots(n, printer.emit)
 	parts := make([]string, 0, len(slots))

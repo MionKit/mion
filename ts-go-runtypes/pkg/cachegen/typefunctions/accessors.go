@@ -108,7 +108,7 @@ func requiredAnyRead(name string, parent, accessor *codenode.Accessor) *codenode
 	return accessor.Node()
 }
 
-// ownValueTest is the JS test that a class rebuild has a value to write: a set own key, so the class default stays.
+// ownValueTest tests for a set own key: a class rebuild writes nothing else, so the class default stays.
 func ownValueTest(name string, parent, accessor *codenode.Accessor) *codenode.Node {
 	hasValue := codenode.Wrap("", accessor.Node(), " !== undefined")
 	if isInheritedPropertyName(name) {

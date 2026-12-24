@@ -199,7 +199,7 @@ type jsonNoopWalk struct {
 	ctx   *EmitContext
 	mode  jsonNoopMode
 	check reflection.CheckWalk[bool]
-	// dropped is the noopModeDroppedKey walk of a union's members, built on first use.
+	// dropped is the noopModeDroppedKey walk of a union's members.
 	dropped *jsonNoopWalk
 }
 
@@ -351,8 +351,7 @@ func (walk *jsonNoopWalk) writesBackKey(member *reflection.RunType, _ *EmitConte
 	return !walk.dropped.check.Visit(member)
 }
 
-// restoresDroppedKey: rt's JSON is its value but for a required any / unknown key somewhere under it, which JSON drops
-// when it holds undefined and the restore writes back.
+// restoresDroppedKey: rt's JSON is its value, but for an undefined required any / unknown key dropped at some depth.
 func restoresDroppedKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isJsonCompatible(rt, ctx) && !jsonNoopTopLevel(rt, ctx, noopModeDroppedKey)
 }
@@ -371,11 +370,8 @@ func (walk *jsonNoopWalk) jsonNoopObjectChildren(rt *reflection.RunType) bool {
 	return true
 }
 
-// unionJsonNoop mirrors the flat layout's RoundTripsRaw (union_flat_layout.go): BOTH halves are identity, a dropped key the
-// restore writes back aside (writesBackKey), exactly when
-// every member is JSON-compatible after DataOnly-stripping and none is a named class, so nothing transforms and no
-// member is paired. The degenerate all-dangling / empty layout emits nothing on either half; the all-stripped case does
-// NOT, see the guard.
+// unionJsonNoop mirrors the flat layout's RoundTripsRaw (union_flat_layout.go), dropped keys aside (writesBackKey).
+// Every member must be JSON-compatible once stripped and none a named class, so neither half transforms or pairs one.
 func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 	children := rt.SafeUnionChildren
 	if len(children) == 0 {

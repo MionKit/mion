@@ -27,7 +27,7 @@ func TestIsInheritedPropertyName_EveryObjectPrototypeMember(t *testing.T) {
 
 const ownConstructorRead = "(Object.prototype.propertyIsEnumerable.call(v, 'constructor') ? v.constructor : undefined)"
 
-// inheritedNamesTypes holds the shapes that declare a key every object inherits from Object.prototype.
+// inheritedNamesTypes declares `constructor`, which every object inherits, and the ordinary name `held`.
 func inheritedNamesTypes() map[string]*reflection.RunType {
 	return map[string]*reflection.RunType{
 		"any":   {ID: "any", Kind: reflection.KindAny},
@@ -47,7 +47,6 @@ func inheritedNamesTypes() map[string]*reflection.RunType {
 	}
 }
 
-// restoreBody compiles types[id] for a family, typed for scriptc when asked.
 func restoreBody(types map[string]*reflection.RunType, id, tag string, emitter Emitter, typed bool) compiledText {
 	walker := NewWalker(types[id], "x_"+id, emitter)
 	walker.RefTable, walker.FamilyTag = types, tag
