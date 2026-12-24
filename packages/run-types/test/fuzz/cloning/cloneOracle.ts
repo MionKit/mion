@@ -213,7 +213,7 @@ const TEMPORAL_TYPE_NAMES = [
   'Duration',
 ] as const;
 
-function isTemporalInstance(value: object): boolean {
+export function isTemporalInstance(value: object): boolean {
   const temporal = (globalThis as Record<string, unknown>).Temporal as Record<string, unknown> | undefined;
   if (!temporal) return false;
   for (const name of TEMPORAL_TYPE_NAMES) {

@@ -1,37 +1,32 @@
 // Calls every function of one compiled type with every input and hands each answer, as text, to a recorder.
 // What a call answers, throws and leaves behind in its input are one text.
 
+import type {JsonValueStrategy} from '../../../src/createRTFunctions.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
-import {ALL_SITES, type FnSite, type SiteKind, type Strategy} from '../core/fnSites.ts';
+import {ALL_SITES, INPUTS_ROW, STRATEGIES, type FnSite, type SiteKind} from '../core/fnSites.ts';
 import {mutateWireKind} from '../type/wrongShapeOracle.ts';
 import type {CorpusModule, CorpusType} from './corpus.ts';
 import {encodeInput, encodeInputAfter, encodeOutcome, isEngineError, type Outcome} from './encodeResult.ts';
-import {NO_VALUE, pumpStream, textStreams, valueStreams, type Subject, type ValueStream} from './inputStreams.ts';
+import {
+  NO_VALUE,
+  pumpStream,
+  textStreams,
+  valueStreams,
+  type CallOptions,
+  type Subject,
+  type ValueStream,
+} from './inputStreams.ts';
 
-/** `inputs` is the row of the input itself: when it differs, the answers below it say nothing. **/
-export const INPUTS_ROW = 'inputs';
 export const STATIC_STREAM = 'static';
 
-export interface Recorder {
-  row(stream: string, index: number, site: string, text: string): void;
-}
+export type RecordRow = (stream: string, index: number, site: string, text: string) => void;
 
 export interface CallCounts {
   /** Calls made. **/
   calls: number;
   /** Calls that returned, per function in `ALL_SITES` order. **/
   returned: number[];
-  /** Values that could not be built. **/
-  unbuilt: number;
-  /** Functions the type has no working form of: the factory itself throws. **/
-  refused: number;
-}
-
-export interface CallOptions {
-  seed: number;
-  /** The wire was written with `--fixed-tuples`. **/
-  fixedTuples: boolean;
 }
 
 type AnyFn = (input?: unknown) => unknown;
@@ -39,7 +34,6 @@ type AnyFn = (input?: unknown) => unknown;
 const VALUE_KINDS: ReadonlySet<SiteKind> = new Set(['validate', 'copy', 'prepare', 'restore', 'parse', 'encode']);
 /** What may be handed an already parsed JSON tree. **/
 const TREE_KINDS: ReadonlySet<SiteKind> = new Set(['validate', 'copy', 'restore', 'parse']);
-const STRATEGIES: readonly Strategy[] = ['clone', 'mutate', 'compact'];
 /** The streams whose encoded text goes back through the readers. **/
 const WIRE_STREAMS: ReadonlySet<string> = new Set(['model', 'mock', 'mockData', 'mockFull', 'shared']);
 const WRONG_WIRES = 2;
@@ -51,7 +45,7 @@ const VALUE_SITES = sitesOf(({kind}) => VALUE_KINDS.has(kind));
 const PUMP_SITES = VALUE_SITES.filter((at) => (ALL_SITES[at].strategy ?? 'clone') === 'clone');
 const TREE_SITES = sitesOf(({kind}) => TREE_KINDS.has(kind));
 const TEXT_SITES = sitesOf(({kind}) => kind === 'decode');
-const readersOf = (wanted: Strategy, kinds: readonly SiteKind[]): number[] =>
+const readersOf = (wanted: JsonValueStrategy, kinds: readonly SiteKind[]): number[] =>
   sitesOf(({kind, strategy}) => strategy === wanted && kinds.includes(kind));
 
 const capture = (run: () => unknown): Outcome => {
@@ -70,25 +64,23 @@ function jsonText(outcome: Outcome | null): string | undefined {
 }
 
 class TypeCaller {
-  readonly counts: CallCounts = {calls: 0, returned: ALL_SITES.map(() => 0), unbuilt: 0, refused: 0};
+  readonly counts: CallCounts = {calls: 0, returned: ALL_SITES.map(() => 0)};
   private readonly fns: (AnyFn | null)[];
-  private readonly recorder: Recorder;
+  private readonly record: RecordRow;
 
-  constructor(module: CorpusModule, recorder: Recorder) {
-    this.recorder = recorder;
+  constructor(module: CorpusModule, record: RecordRow) {
+    this.record = record;
     this.fns = module.sites.map((build, at) => {
       const outcome = capture(build);
-      recorder.row(STATIC_STREAM, 0, ALL_SITES[at].id, encodeOutcome(outcome, new Map()));
-      if ('returned' in outcome) return outcome.returned as AnyFn;
-      this.counts.refused++;
-      return null;
+      record(STATIC_STREAM, 0, ALL_SITES[at].id, encodeOutcome(outcome, new Map()));
+      return 'returned' in outcome ? (outcome.returned as AnyFn) : null;
     });
   }
 
   /** The factory's answer for `run`, recorded as a row of its own. **/
   static<T>(site: string, run: () => unknown): T | undefined {
     const outcome = capture(run);
-    this.recorder.row(STATIC_STREAM, 0, site, encodeOutcome(outcome, new Map()));
+    this.record(STATIC_STREAM, 0, site, encodeOutcome(outcome, new Map()));
     return 'returned' in outcome ? (outcome.returned as T) : undefined;
   }
 
@@ -104,14 +96,11 @@ class TypeCaller {
   /** One value through many functions. The value is built again after a call that changed it. **/
   value(stream: string, index: number, build: () => unknown, sites: readonly number[]): void {
     const first = capture(build);
-    if ('threw' in first) {
-      this.counts.unbuilt++;
-      return this.recorder.row(stream, index, INPUTS_ROW, encodeOutcome(first, new Map()));
-    }
-    if (first.returned === NO_VALUE) return this.recorder.row(stream, index, INPUTS_ROW, 'no value');
+    if ('threw' in first) return this.record(stream, index, INPUTS_ROW, encodeOutcome(first, new Map()));
+    if (first.returned === NO_VALUE) return this.record(stream, index, INPUTS_ROW, 'no value');
     let input = first.returned;
     let before = encodeInput(input);
-    this.recorder.row(stream, index, INPUTS_ROW, before.text);
+    this.record(stream, index, INPUTS_ROW, before.text);
     for (const at of sites) {
       const outcome = this.call(at, input);
       if (!outcome) continue;
@@ -121,7 +110,7 @@ class TypeCaller {
       const after = cut ? null : encodeInputAfter(input, before.identities);
       const changed = after !== before.text;
       const id = ALL_SITES[at].id;
-      this.recorder.row(stream, index, id, cut ? 'threw an engine error' : changed ? `${answer}\ninput now ${after}` : answer);
+      this.record(stream, index, id, changed && !cut ? `${answer}\ninput now ${after}` : answer);
       if (!changed) continue;
       input = build();
       before = encodeInput(input);
@@ -130,10 +119,10 @@ class TypeCaller {
 
   /** Text through the string readers, and its parsed tree through the value readers. **/
   text(stream: string, index: number, text: string, stringSites: readonly number[], treeSites: readonly number[]): void {
-    this.recorder.row(stream, index, INPUTS_ROW, text);
+    this.record(stream, index, INPUTS_ROW, text);
     for (const at of stringSites) {
       const outcome = this.call(at, text);
-      if (outcome) this.recorder.row(stream, index, ALL_SITES[at].id, encodeOutcome(outcome, new Map()));
+      if (outcome) this.record(stream, index, ALL_SITES[at].id, encodeOutcome(outcome, new Map()));
     }
     if ('returned' in capture(() => JSON.parse(text)))
       this.value(`${stream} parsed`, index, () => JSON.parse(text) as unknown, treeSites);
@@ -182,8 +171,8 @@ function baseWire(caller: TypeCaller, values: readonly unknown[]): string | unde
   return texts.findLast((text) => text.length <= MAX_BASE_WIRE) ?? texts[0];
 }
 
-export function callType(type: CorpusType, module: CorpusModule, options: CallOptions, recorder: Recorder): CallCounts {
-  const caller = new TypeCaller(module, recorder);
+export function callType(type: CorpusType, module: CorpusModule, options: CallOptions, record: RecordRow): CallCounts {
+  const caller = new TypeCaller(module, record);
   const schema = siteAt('jsonSchema');
   caller.static('jsonSchema document', () => {
     const outcome = caller.call(schema);

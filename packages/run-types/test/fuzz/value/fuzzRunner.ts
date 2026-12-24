@@ -16,6 +16,7 @@
 // in / report out — no test framework, no I/O — so it runs both inside Vitest
 // and as a standalone long-running soak (see runFuzzBudgeted).
 
+import {SEEDED_NOW_MS} from '../../../src/mocking/constants.mock.ts';
 import {withSeededRandom} from '../core/seededRng.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {runFuzzLoopSync} from '../core/runLoop.ts';
@@ -257,7 +258,7 @@ const JUNK_LEAVES: Array<() => unknown> = [
   () => 9007199254740993n,
   () => Symbol('junk'),
   // Not now: a seed must rebuild the same value.
-  () => new Date(1700000000000),
+  () => new Date(SEEDED_NOW_MS),
   () => new Date('invalid'),
   () => ({}),
   () => [],

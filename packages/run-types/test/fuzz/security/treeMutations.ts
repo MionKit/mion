@@ -17,7 +17,7 @@ export interface TreeAttack {
   text: string;
 }
 
-const bigintSafe = (_key: string, value: unknown): unknown => (typeof value === 'bigint' ? value.toString() : value);
+export const bigintSafe = (_key: string, value: unknown): unknown => (typeof value === 'bigint' ? value.toString() : value);
 
 /** Splice `payload` at `position` and serialise. Returns null when the payload
  *  cannot be represented as JSON text (a stray `undefined` root). **/

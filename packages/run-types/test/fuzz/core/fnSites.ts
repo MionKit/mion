@@ -1,7 +1,9 @@
 // Every function a type can get, with the call that asks for it: one list for the type fuzz fixture and the
 // base against head behaviour check, so neither can miss a family.
 
-export type Strategy = 'clone' | 'mutate' | 'compact';
+import type {JsonValueStrategy} from '../../../src/createRTFunctions.ts';
+
+export const STRATEGIES = ['clone', 'mutate', 'compact'] as const satisfies readonly JsonValueStrategy[];
 
 /** How a function is fed: `schema` takes nothing, `decode` a JSON string, the rest a value. **/
 export type SiteKind = 'validate' | 'copy' | 'prepare' | 'restore' | 'parse' | 'encode' | 'decode' | 'schema';
@@ -11,14 +13,14 @@ export interface FnSite {
   kind: SiteKind;
   factory: string;
   /** The JSON layout it reads or writes. **/
-  strategy?: Strategy;
+  strategy?: JsonValueStrategy;
   /** Source text of the options argument. **/
   options?: string;
   /** Built over `DataOnly<T>` instead of `T`. **/
   dataOnly?: true;
 }
 
-const site = (id: string, kind: SiteKind, factory: string, options?: string, strategy?: Strategy): FnSite => ({
+const site = (id: string, kind: SiteKind, factory: string, options?: string, strategy?: JsonValueStrategy): FnSite => ({
   id,
   kind,
   factory,
@@ -27,18 +29,23 @@ const site = (id: string, kind: SiteKind, factory: string, options?: string, str
 });
 
 /** `clone` is the default, so its sites name no strategy. **/
-const strategyOption = (strategy: Strategy): string[] => (strategy === 'clone' ? [] : [`strategy: '${strategy}'`]);
+const strategyOption = (strategy: JsonValueStrategy): string[] => (strategy === 'clone' ? [] : [`strategy: '${strategy}'`]);
 
-const jsonSites = (idPrefix: string, kind: SiteKind, factory: string, strategy: Strategy, extra: string[] = []): FnSite =>
-  site(`${idPrefix}:${strategy}`, kind, factory, [...strategyOption(strategy), ...extra].join(', '), strategy);
+const jsonSites = (
+  idPrefix: string,
+  kind: SiteKind,
+  factory: string,
+  strategy: JsonValueStrategy,
+  extra: string[] = []
+): FnSite => site(`${idPrefix}:${strategy}`, kind, factory, [...strategyOption(strategy), ...extra].join(', '), strategy);
 
-const encoderPair = (strategy: Strategy): FnSite[] => [
+const encoderPair = (strategy: JsonValueStrategy): FnSite[] => [
   jsonSites('encode', 'encode', 'createJsonEncoderFn', strategy),
   jsonSites('decode', 'decode', 'createJsonDecoderFn', strategy),
 ];
 
 const parseForms = (idPrefix: string, kind: SiteKind, factory: string): FnSite[] =>
-  (['clone', 'mutate', 'compact'] as const).flatMap((strategy) => [
+  STRATEGIES.flatMap((strategy) => [
     jsonSites(idPrefix, kind, factory, strategy),
     // Compact writes no keys outside a union member, so it has no strict form.
     ...(strategy === 'compact' ? [] : [jsonSites(`${idPrefix}Strict`, kind, factory, strategy, ['checkUnknowns: true'])]),
@@ -76,13 +83,16 @@ export const ALL_SITES: readonly FnSite[] = [
   site('errorsUnionKeys', 'validate', 'createGetValidationErrorsFn', 'checkUnionUnknowns: true'),
   site('errorsCircular', 'validate', 'createGetValidationErrorsFn', 'rejectCircularRefs: true'),
   site('errorsTyped', 'validate', 'createGetValidationErrorsFn', 'typedInput: true'),
-  ...(['clone', 'mutate', 'compact'] as const).flatMap((strategy) => [
+  ...STRATEGIES.flatMap((strategy) => [
     jsonSites('encodeCircular', 'encode', 'createJsonEncoderFn', strategy, ['rejectCircularRefs: true']),
     jsonSites('prepare', 'prepare', 'createPrepareForJsonFn', strategy),
     jsonSites('restore', 'restore', 'createRestoreFromJsonFn', strategy),
   ]),
   site('jsonSchema', 'schema', 'createJsonSchemaFn'),
 ];
+
+/** The check's row for an input itself. When it differs, the answers to that input were not compared. **/
+export const INPUTS_ROW = 'input (its answers are not compared)';
 
 /** The call as source, over the fixture's `T`; `dataOnly` is the name of its `DataOnly` type. **/
 export function renderSite({factory, options, dataOnly}: FnSite, dataOnlyName = 'DataOnly'): string {

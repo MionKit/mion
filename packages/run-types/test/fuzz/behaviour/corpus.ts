@@ -116,7 +116,7 @@ export const mock = () => createMockDataFn<T>(undefined, {mock: {seed: 1}});
 `;
 }
 
-export const CORPUS_TSCONFIG = {
+const CORPUS_TSCONFIG = {
   compilerOptions: {
     strict: true,
     target: 'ES2023',

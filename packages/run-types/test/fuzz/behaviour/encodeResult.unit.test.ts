@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {parseError} from '../../../src/runtypes/parseError.ts';
 import {CircularReferenceError} from '../../../src/runtypes/circular.ts';
 import {withSeededRandom} from '../core/seededRng.ts';
@@ -133,9 +133,15 @@ describe('encodeResult: these are the same', () => {
   });
 
   it('the values two processes build from one seed', () => {
-    for (let seed = 0; seed < 200; seed++) {
-      const build = () => encodeInput(withSeededRandom(seed, () => randomJunk(0))).text;
-      expect(build()).toBe(build());
+    // One process starts later than the other.
+    const at = (now: number) => {
+      vi.useFakeTimers({now});
+      return Array.from({length: 200}, (_, seed) => encodeInput(withSeededRandom(seed, () => randomJunk(0))).text);
+    };
+    try {
+      expect(at(1)).toEqual(at(1_000_000));
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
@@ -154,12 +160,17 @@ describe('encodeResult: the input after a call', () => {
     ['a changed value', (input) => (input.list[0]!.a = 3)],
     ['a deleted key', (input) => delete (input as Partial<typeof input>).when],
     ['a part replaced by an equal copy', (input) => (input.list[0] = {a: 1})],
-    ['two equal looking parts swapped', (input) => input.list.reverse()],
   ])('shows %s', (_name, change) => {
     const input = build();
-    if (_name.startsWith('two equal')) input.list[1]!.a = 1;
     const before = encodeInput(input);
     change(input);
+    expect(encodeInputAfter(input, before.identities)).not.toBe(before.text);
+  });
+
+  it('shows two equal looking parts swapped', () => {
+    const input = [{a: 1}, {a: 1}];
+    const before = encodeInput(input);
+    input.reverse();
     expect(encodeInputAfter(input, before.identities)).not.toBe(before.text);
   });
 });
