@@ -59,6 +59,8 @@ export interface UnknownKeyPosition {
    *  The planted key's reported path is this plus the key name. **/
   path: RTValidationErrorPathSegment[];
   kind: UnknownKeyPositionKind;
+  /** The type at this position: two positions with the same node hold the same type. **/
+  node: RunType;
 }
 
 export interface PlantedUnknownKey {
@@ -249,10 +251,10 @@ function objectKeyPositions(
 ): void {
   if (!isPlainRecordValue(value)) return;
   if (hasIndexSignature(node)) {
-    out.push({path, kind: 'carveOut'});
+    out.push({path, kind: 'carveOut', node});
     return; // an index signature declares every key; nothing below is decidable here
   }
-  out.push({path, kind: 'flagged'});
+  out.push({path, kind: 'flagged', node});
   for (const member of (node.children ?? []) as RunType[]) {
     const memberKind = member.kind as number;
     if (member.isStatic) continue;
@@ -268,11 +270,11 @@ function objectKeyPositions(
 
 function unionKeyPositions(node: RunType, value: unknown, path: RTValidationErrorPathSegment[], out: UnknownKeyPosition[]): void {
   if (unionIsCarveOut(node)) {
-    if (isPlainRecordValue(value)) out.push({path, kind: 'carveOut'});
+    if (isPlainRecordValue(value)) out.push({path, kind: 'carveOut', node});
     return; // a member declares every key, so the whole union answers clean
   }
   if (isPlainRecordValue(value)) {
-    out.push({path, kind: 'flagged'});
+    out.push({path, kind: 'flagged', node});
     return; // the record IS the position; a sibling arm could declare a deeper key
   }
   // Descend only when ONE member could produce this value: then both union readings agree a deeper key is undeclared.

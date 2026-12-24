@@ -15,7 +15,7 @@ import {
   type SecurityReport,
   type LaneStats,
 } from './laneShared.ts';
-import {collectPositions, type Position} from './positions.ts';
+import {collectPositions, samplePositions} from './positions.ts';
 import {dictionaryAttacks, blindAttack, type TreeAttack} from './treeMutations.ts';
 import {checkJsonDecode, checkGlobals, snapshotGlobals, type JsonProbe, type SecurityViolation} from './securityOracle.ts';
 import {compileGuard, type LaneBudget} from '../core/soakBudget.ts';
@@ -160,14 +160,4 @@ async function fuzzOne(lane: Lane, seed: number): Promise<void> {
   const global = checkGlobals(globals, 'run', ctx);
   if (global) lane.violations.push(global);
   applyTsGate(generated, lane.violations, before, lane.stats);
-}
-
-function samplePositions(positions: Position[], limit: number, rng: () => number): Position[] {
-  if (positions.length <= limit) return positions;
-  // Keep every distinct kind at least once, then fill up at random.
-  const byKind = new Map<string, Position>();
-  for (const position of positions) if (!byKind.has(position.kind)) byKind.set(position.kind, position);
-  const chosen = new Set<Position>(byKind.values());
-  while (chosen.size < limit) chosen.add(positions[Math.floor(rng() * positions.length)]);
-  return [...chosen];
 }
