@@ -19,7 +19,7 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
   Fresh clone or host missing Go / pnpm → [setup skill](../skills/ts-runtypes-setup/) first.
 - Stale `@mionjs/devtools` dist breaks typecheck + root lint too:
   [devtools/AGENTS.md](../../packages/devtools/AGENTS.md). `pnpm run check:builds` covers it when stale.
-- Generated output of the base vs head generator, byte for byte: [output-compare.md](output-compare.md).
+- Base vs head generator: same bytes [output-compare.md](output-compare.md), same answers [here](behaviour-compare.md).
 
 ## Run less
 

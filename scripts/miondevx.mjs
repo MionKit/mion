@@ -301,6 +301,8 @@ function runCore(args) {
   if (sub === 'test-skip') return proxy('node', ['scripts/core/test-skip.mjs', ...rest]);
   // --list is a pure table print, so the registry row keeps it build-free.
   if (sub === 'output-compare') return proxy('node', ['scripts/core/output-compare.mjs', ...rest]);
+  // --list is a pure table print, so the registry row keeps it build-free.
+  if (sub === 'behaviour-compare') return proxy('node', ['scripts/core/behaviour-compare.mjs', ...rest]);
   if (sub === 'typecheck-coverage') return proxy('node', ['scripts/core/typecheck-coverage.mjs', ...rest]);
   if (sub === 'tsgo-check') return proxy('node', ['scripts/core/tsgo-check.mjs', ...rest]);
   // A pure git read, so the registry row keeps it build-free; CI runs the same script from ./.github/actions/ci-lanes.
