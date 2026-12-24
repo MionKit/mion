@@ -1081,7 +1081,8 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 		return expr("(", namedPropertyInTest(rt.Name, v), ")")
 	}
 	if rt.Optional {
-		return expr("(", propertyAbsenceTest(rt, v, accessor), " || ", childRT.Node, ")")
+		// The `!` on an element is the own-key-test-on-element workaround.
+		return expr("(", propertyAbsenceTest(rt, ctx.depValExpr(v), accessor), " || ", childRT.Node, ")")
 	}
 	return childRT
 }

@@ -251,3 +251,28 @@ describe('class rebuild / a self-referencing class rebuilds every level', () => 
     });
   }
 });
+
+class RebuildNamed {
+  a = 0;
+  toString?: any;
+}
+
+describe('class rebuild / an optional prop named like an Object.prototype member', () => {
+  it('is never the inherited function when the wire has no such key', () => {
+    registerClassSerializer(RebuildNamed);
+    const sample = new RebuildNamed();
+    const decoders = [
+      createJsonDecoderFn<RebuildNamed>(),
+      createJsonDecoderFn(sample),
+      createJsonDecoderFn<RebuildNamed>(undefined, {strategy: 'mutate'}),
+      createJsonParseFn<RebuildNamed>(),
+      createJsonParseFn<RebuildNamed>(undefined, {strategy: 'mutate'}),
+    ];
+    for (const decode of decoders) {
+      const back = decode('{"a":1}');
+      expect(back).toBeInstanceOf(RebuildNamed);
+      expect(Object.getOwnPropertyDescriptor(back, 'toString')?.value).toBeUndefined();
+      expect(decode('{"a":1,"toString":"x"}').toString).toBe('x');
+    }
+  });
+});

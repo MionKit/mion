@@ -264,6 +264,9 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			accessor:   accessor,
 			code:       identityExpr(accessor),
 		}
+		if isEnumerabilityGuarded(resolved) {
+			shared.ownGuard = propertyIsEnumerableGuard(v, resolved.Name)
+		}
 		if isMethodMember(resolved.Kind) {
 			// An object-literal method or a class function field is an own value: the copy shares it.
 			if !emitter.shareOrRefuse(SlotFunctionPropDropped, propertyWhere(resolved), resolved, ctx) {
@@ -308,17 +311,8 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			// Never absorbed: dropping the property would hand back a copy missing a declared member.
 			return RTCode{Type: CodeNS}
 		}
-		prop := safePropEmit{
-			name:       resolved.Name,
-			isSafeName: resolved.IsSafeName,
-			optional:   resolved.Optional,
-			accessor:   accessor,
-			code:       code,
-		}
-		if isEnumerabilityGuarded(resolved) {
-			prop.ownGuard = propertyIsEnumerableGuard(v, resolved.Name)
-		}
-		props = append(props, prop)
+		shared.code = code
+		props = append(props, shared)
 	}
 
 	start := emptyCopy(ctx)

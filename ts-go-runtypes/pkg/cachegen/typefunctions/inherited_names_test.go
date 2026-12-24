@@ -61,3 +61,33 @@ func TestRestore_RequiredAnyInheritedNameReadsOwnKey(t *testing.T) {
 		})
 	}
 }
+
+func TestOptionalInheritedName_WrittenOnlyFromAnOwnKey(t *testing.T) {
+	types := inheritedNamesTypes()
+	types["fn"] = &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
+	types["pOptFn"] = makeProp("pOptFn", "valueOf", "fn", true)
+	types["pMethod"] = &reflection.RunType{ID: "pMethod", Kind: reflection.KindMethodSignature, Name: "toString", IsSafeName: true, Optional: true}
+	types["pOptAny"] = makeProp("pOptAny", "toString", "any", true)
+	types["shares"] = &reflection.RunType{ID: "shares", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pOptFn"), makeRef("pMethod"), makeRef("pA")}}
+	types["point"] = &reflection.RunType{ID: "point", Kind: reflection.KindClass, TypeName: "Point", Children: []*reflection.RunType{makeRef("pOptAny"), makeRef("pA")}}
+	own := "if (Object.prototype.propertyIsEnumerable.call(v, "
+	for _, tc := range []struct {
+		name, id string
+		emitter  Emitter
+		want     []string
+	}{
+		{"remove unknown keys", "shares", RemoveUnknownKeysEmitter{}, []string{own + "'valueOf') && v.valueOf !== undefined)", own + "'toString') && v.toString !== undefined)"}},
+		{"class rebuild", "point", RestoreFromJsonEmitter{}, []string{own + "'toString') && v.toString !== undefined) ci0.toString = v.toString;", "if (v.a !== undefined) ci0.a = v.a;"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			walker := NewWalker(types[tc.id], "x_"+tc.id, tc.emitter)
+			walker.RefTable = types
+			js := compileText(walker).inner.js
+			for _, want := range tc.want {
+				if !strings.Contains(js, want) {
+					t.Errorf("want %q in:\n%s", want, js)
+				}
+			}
+		})
+	}
+}

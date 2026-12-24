@@ -231,7 +231,7 @@ func (builder *codeBuilder) classRebuild(rt *reflection.RunType, ctx *EmitContex
 	for _, key := range rebuildKeyNames(rt, ctx) {
 		safe := reflection.IsSafeName(key)
 		value := v.Member(key, safe)
-		builder.add("if (", value, " !== undefined) ", instance.Member(key, safe), " = ", value, ";")
+		builder.add("if (", ownValueTest(key, v, value), ") ", instance.Member(key, safe), " = ", value, ";")
 	}
 	builder.add(v, " = ", instance, "}")
 }

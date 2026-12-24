@@ -271,7 +271,11 @@ func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value *codenode.Acces
 			if part != nil {
 				present = codenode.Wrap("'+' + ", part, "")
 			}
-			part = codenode.Code("(", access, " === undefined ? '' : ", present, ")")
+			absent := codenode.Wrap("", access.Node(), " === undefined")
+			if isEnumerabilityGuarded(member) {
+				absent = codenode.Code(propertyAbsenceTest(member, value, access), " || ", absent)
+			}
+			part = codenode.Code("(", absent, " ? '' : ", present, ")")
 		}
 		parts = append(parts, part)
 	}
