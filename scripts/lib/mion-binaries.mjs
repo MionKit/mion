@@ -1,5 +1,4 @@
-// The two `mion` binaries a base against head tool runs: the head is mion-bin/mion, the base is built from a commit.
-// Shared by `core output-compare` and `core behaviour-compare`.
+// The base and head `mion` binaries for `core output-compare` and `core behaviour-compare`.
 import {spawnSync} from 'node:child_process';
 import {chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, symlinkSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
@@ -17,7 +16,7 @@ const KEPT_BINARIES = 3;
 
 export class BinaryError extends Error {}
 
-/** This checkout cannot build that base: another pinned compiler, other patches, or code that no longer compiles. */
+/** No usable base: another pinned compiler, other patches, or one that does not build or run. */
 export class NoBaseError extends BinaryError {}
 
 function git(args) {
@@ -33,7 +32,7 @@ function treeId(base, path) {
 
 export const mergeBase = (base) => git(['merge-base', base, 'HEAD']);
 
-/** One tool at a time: the base is built in one shared folder. Returns the release, which also runs on exit. */
+/** One tool at a time: the base is built in one shared folder. */
 export function lockCache() {
   mkdirSync(CACHE, {recursive: true});
   const path = join(CACHE, 'lock');

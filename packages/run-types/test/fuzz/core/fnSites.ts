@@ -1,5 +1,4 @@
-// Every function a type can get, with the call that asks for it: one list for the type fuzz fixture and the
-// base against head behaviour check, so neither can miss a family.
+// One list for the type fuzz fixture and the base against head behaviour check, so neither can miss a function family.
 
 import type {JsonValueStrategy} from '../../../src/createRTFunctions.ts';
 
@@ -71,7 +70,7 @@ export const FIXTURE_SITES: readonly FnSite[] = [
   site('formatTransform', 'copy', 'createFormatTransformFn'),
 ];
 
-/** Every public function family in every option set. **/
+/** Holds every public function family. **/
 export const ALL_SITES: readonly FnSite[] = [
   ...FIXTURE_SITES,
   VALIDATE_DATA_ONLY,
@@ -94,10 +93,9 @@ export const ALL_SITES: readonly FnSite[] = [
 /** The check's row for an input itself. When it differs, the answers to that input were not compared. **/
 export const INPUTS_ROW = 'input (its answers are not compared)';
 
-/** The call as source, over the fixture's `T`; `dataOnly` is the name of its `DataOnly` type. **/
+/** The call as source, over the fixture's `T`. **/
 export function renderSite({factory, options, dataOnly}: FnSite, dataOnlyName = 'DataOnly'): string {
   return `${factory}<${dataOnly ? `${dataOnlyName}<T>` : 'T'}>(${options ? `undefined, ${options}` : ''})`;
 }
 
-/** The factories the sites call, each once. **/
 export const siteFactories = (sites: readonly FnSite[]): string[] => [...new Set(sites.map(({factory}) => factory))];

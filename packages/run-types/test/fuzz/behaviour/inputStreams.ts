@@ -1,5 +1,4 @@
-// The values the behaviour check feeds every function of a type: good, broken and hostile ones. Every value is a pure
-// function of the seed, the type, the stream and its number, so the base and the head process build the same.
+// Every input is a pure function of seed, type, stream and number, so the base and the head process build the same.
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import type {RunTypeMockOptions} from '../../../src/mocking/mockTypes.ts';
@@ -22,7 +21,7 @@ export interface CallOptions {
   fixedTuples: boolean;
 }
 
-/** What the streams draw from; a type whose mock or RunType could not be built keeps the streams that need neither. **/
+/** A type whose mock or RunType could not be built keeps the streams that need neither. **/
 export interface Subject extends CallOptions, Pick<CorpusType, 'id' | 'gen'> {
   runType?: RunType;
   mock?: (options: RunTypeMockOptions) => unknown;
@@ -119,8 +118,7 @@ const FIXED_TEXTS: readonly string[] = [
   '{"__proto__":{"a":1},"constructor":1}',
 ];
 
-/** JSON text for the string readers: any value written as plain JSON, a fixed list, and, given the text the type's own
- *  encoder wrote, attacks at the places of that text. **/
+/** `wire` is the text the type's own encoder wrote: the attacks land on its places. **/
 export function textStreams(subject: Subject, values: readonly unknown[], wire: string | undefined): TextStream[] {
   const {id, seed, gen, fixedTuples} = subject;
   const streams: TextStream[] = [

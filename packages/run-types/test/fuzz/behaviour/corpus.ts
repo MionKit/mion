@@ -1,5 +1,4 @@
-// The TypeScript project the behaviour check compiles with the base and the head `mion`: one module per type, every
-// function of the site table in it. Types come from the fuzz generator, plus a fixed list of what it never draws.
+// The TypeScript project the behaviour check compiles with the base and the head `mion`, one module per type.
 
 import {mkdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -25,7 +24,7 @@ export interface CorpusType {
   preset: string;
   /** Absent on a fixed type: only its mock and its RunType feed it. **/
   gen?: GeneratedType;
-  /** The type as source, for the report. **/
+  /** Declares `T`. **/
   source: string;
 }
 
@@ -34,7 +33,6 @@ const TYPE_PACKAGES = path.resolve(PACKAGE_ROOT, '../../node_modules/@types');
 
 const STRUCTURAL_GEN_OPTIONS: GenOptions = {...DATA_GEN_OPTIONS, structuralFormats: true, collidingUnions: true};
 
-/** One round of ten types: every generator preset, and a type that holds itself in each round. **/
 const PRESET_ROUND: readonly {preset: string; options: GenOptions; recursive?: true}[] = [
   {preset: 'wild', options: WILD_GEN_OPTIONS},
   {preset: 'data', options: DATA_GEN_OPTIONS},
@@ -78,8 +76,7 @@ const fromGen = (id: string, preset: string, gen: GeneratedType): CorpusType => 
   return {id, preset, gen, source: `${decls}\ntype T = ${rootExpr};`};
 };
 
-/** `count` random types, plus every format on its own and the fixed list. A type depends on the seed and its own number
- *  alone, so a longer corpus keeps the types of a shorter one. **/
+/** A type depends on the seed and its own number alone, so a longer corpus keeps the types of a shorter one. **/
 export function planCorpus(seed: number, count: number): CorpusType[] {
   return [
     ...Object.entries(FIXED_TYPES).map(([name, type]): CorpusType => ({id: name, preset: 'fixed', source: `type T = ${type};`})),
@@ -98,8 +95,7 @@ export interface CorpusModule {
   mock: () => unknown;
 }
 
-/** `DataOnly` writes a class that holds itself out level by level, and `--inline-mode allInternal` puts every level in one
- *  function: at the default depth of 12, three such fields give a 59 MB function that crashes V8. **/
+/** At the default 12, a class with three fields of its own type gives `allInternal` a 59 MB function that crashes V8. **/
 const DATA_ONLY_DEPTH = 3;
 
 /** `mock.seed` is a literal so the compiler draws the samples of a string pattern from it, the same on both sides. **/
@@ -130,7 +126,7 @@ const CORPUS_TSCONFIG = {
   include: ['src'],
 };
 
-/** Writes the project under `dir`. A drawn type TypeScript itself refuses is left out: how mion treats it is undefined. **/
+/** A type TypeScript itself refuses is left out: how mion treats it is undefined. **/
 export function writeCorpus(dir: string, types: readonly CorpusType[]): {kept: CorpusType[]; invalid: Map<string, string>} {
   mkdirSync(path.join(dir, 'src'), {recursive: true});
   mkdirSync(path.join(dir, 'node_modules/@mionjs'), {recursive: true});

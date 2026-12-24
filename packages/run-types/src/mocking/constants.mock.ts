@@ -33,9 +33,7 @@ export const mockRegExpsList: RegExp[] = [
 
 export const stringCharSet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890 .>?<~!@#$%^&*()_+-=[]{}|;:,';
 
-// Fixed instant wherever a seeded mock would read the wall clock (`mockDate`'s default `maxDate`, the uuid v7
-// timestamp, relative `now±P` bounds, the `any` list), so those mocks don't drift run to run.
-// 2023-11-14T22:13:20Z is arbitrary, with no significance beyond being fixed.
+// Replaces the wall clock in seeded mocks and the `any` list, so they don't drift run to run; the instant is arbitrary.
 export const SEEDED_NOW_MS = 1_700_000_000_000;
 
 export const anyValuesList: unknown[] = [

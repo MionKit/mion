@@ -59,7 +59,7 @@ export interface UnknownKeyPosition {
    *  The planted key's reported path is this plus the key name. **/
   path: RTValidationErrorPathSegment[];
   kind: UnknownKeyPositionKind;
-  /** The type at this position: two positions with the same node hold the same type. **/
+  /** Two positions with the same node hold the same type. **/
   node: RunType;
 }
 

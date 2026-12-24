@@ -1,4 +1,3 @@
-// One process of the behaviour check: runs every type of one compiled corpus and writes what each function answered.
 // Started by scripts/core/behaviour-compare.mjs with the path of a job file, once per side and variant.
 
 import {hash} from 'node:crypto';
@@ -10,7 +9,7 @@ import type {CorpusModule, CorpusType} from './corpus.ts';
 import type {CallOptions} from './inputStreams.ts';
 
 interface SideJob extends CallOptions {
-  /** The corpus types, as JSON. **/
+  /** Path of a JSON file. **/
   types: string;
   /** Folder of the compiled corpus modules. **/
   modules: string;

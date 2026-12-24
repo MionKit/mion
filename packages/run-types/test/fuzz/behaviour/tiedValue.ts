@@ -1,5 +1,5 @@
-// Puts one object at two places of a value that hold the same type: `shared` at two unrelated places, `cycle` inside
-// itself. The value still fits its type, so every function reaches the object twice.
+// Puts one object at two places of the same type: `shared` at two unrelated ones, `cycle` inside itself.
+// The value still fits its type, so every function reaches the object twice.
 
 import {isDeepStrictEqual} from 'node:util';
 import type {RunType} from '../../../src/runtypes/types.ts';

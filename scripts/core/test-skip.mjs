@@ -43,14 +43,14 @@ export const DECLARED = {
   'scripts/lib/vitest-clean-gendir.ts': [],
   'packages/run-types/test/types/compileHarness.ts': RUN_TYPES_PROGRAM,
   'packages/run-types/test/types/builderCostHarness.ts': RUN_TYPES_PROGRAM,
+  'packages/run-types/test/fuzz/type/tsValidate.ts': RUN_TYPES_PROGRAM,
+  'packages/run-types/test/fuzz/behaviour/corpus.ts': RUN_TYPES_PROGRAM,
   // Reads only `ts.version`, for its report.
   'packages/run-types/test/types/builderCost.compile.test.ts': RUN_TYPES_PROGRAM,
   // Each reads one src file as text, and src is already declared.
   'packages/run-types/test/types/dataonlyHarness.ts': RUN_TYPES_PROGRAM,
   'packages/run-types/test/types/stripMetaHarness.ts': RUN_TYPES_PROGRAM,
   'packages/run-types/test/types/substituteSelfHarness.ts': RUN_TYPES_PROGRAM,
-  'packages/run-types/test/fuzz/type/tsValidate.ts': RUN_TYPES_PROGRAM,
-  'packages/run-types/test/fuzz/behaviour/corpus.ts': RUN_TYPES_PROGRAM,
   // Writes its report and reads nothing.
   'packages/run-types/test/types/builderCostReport.ts': [],
   // Reads the playground component as text, to check every tour step's target exists.

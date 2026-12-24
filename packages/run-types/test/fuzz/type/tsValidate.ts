@@ -30,7 +30,6 @@ const OPTIONS: ts.CompilerOptions = {
   skipLibCheck: true,
 };
 
-// packages/run-types/__fuzz_typecheck__.ts — a sibling of src/.
 const FILE = path.resolve(import.meta.dirname, '../../../__fuzz_typecheck__.ts');
 
 /** Typecheck a standalone TypeScript source; returns the error messages
@@ -52,8 +51,7 @@ export function typecheckSource(source: string): string[] {
     .map((d) => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`);
 }
 
-/** The files that do not compile, each with its first error, all checked in one program: many times faster than one
- *  `typecheckSource` per type. **/
+/** Checks all files in one program: many times faster than one `typecheckSource` per type. **/
 export function invalidFiles(files: readonly string[], options: ts.CompilerOptions): Map<string, string> {
   const program = ts.createProgram([...files], options);
   const invalid = new Map<string, string>();
