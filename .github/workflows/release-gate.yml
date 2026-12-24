@@ -152,8 +152,6 @@ jobs:
   # into one tree per target, runs vitest over them and removes them again. The
   # assertions are identical to the originals, so a failure here means the
   # CONVERSION changed behaviour — it cannot mean anything else.
-  #
-  # Not in ci.yml: running the converted tree is too slow per PR; ci.yml checks only the refusal count.
   converted-suites:
     name: suite tree in the value forms
     runs-on: ubuntu-latest
