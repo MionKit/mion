@@ -43,8 +43,33 @@ const BUILT_INS: readonly {name: string; prototype: object}[] = [
 ];
 const BUILT_IN_NAMES: ReadonlyMap<object, string> = new Map(BUILT_INS.map(({name, prototype}) => [prototype, name]));
 
+const TEMPORAL_CLASSES = [
+  Temporal.Instant,
+  Temporal.PlainDate,
+  Temporal.PlainDateTime,
+  Temporal.PlainMonthDay,
+  Temporal.PlainTime,
+  Temporal.PlainYearMonth,
+  Temporal.ZonedDateTime,
+];
+const isTemporal = (value: object): boolean => TEMPORAL_CLASSES.some((temporal) => value instanceof temporal);
+
+/** One by one: a duration's text writes 1000 milliseconds and 1 second the same. **/
+const DURATION_FIELDS = [
+  'years',
+  'months',
+  'weeks',
+  'days',
+  'hours',
+  'minutes',
+  'seconds',
+  'milliseconds',
+  'microseconds',
+  'nanoseconds',
+] as const;
+
 /** An error of the engine's own classes: its text quotes generated local names, so only its class can be compared. **/
-export function isEngineError(err: unknown): err is Error {
+export function isEngineError(err: unknown): boolean {
   if (!(err instanceof Error) || !ENGINE_ERROR_PROTOTYPES.has(Object.getPrototypeOf(err))) return false;
   const {message} = err;
   return !message.startsWith(PARSE_VALIDATION_ERROR_PREFIX) && !message.startsWith('[mion]') && !controlledCode(message);
@@ -57,7 +82,7 @@ class ResultEncoder {
   readonly identities = new Map<object, number>();
   private readonly role: Role;
   private readonly inputs: Identities;
-  private readonly out: string[] = [];
+  private out = '';
 
   constructor(role: Role, inputs: Identities = new Map()) {
     this.role = role;
@@ -66,11 +91,11 @@ class ResultEncoder {
 
   encode(value: unknown): string {
     this.value(value);
-    return this.out.join('');
+    return this.out;
   }
 
   private push(text: string): void {
-    this.out.push(text);
+    this.out += text;
   }
 
   private value(value: unknown): void {
@@ -108,9 +133,18 @@ class ResultEncoder {
     // Silent for an object still in its place, so an untouched input reads the same before and after.
     if (this.role === 'after' && input !== id) this.push(input === undefined ? 'new ' : `was#${input} `);
     if (typeof value === 'function') return this.push(`function ${JSON.stringify(value.name)}`);
-    this.prototype(Object.getPrototypeOf(value) as object | null);
+    const prototype = Object.getPrototypeOf(value) as object | null;
+    this.prototype(prototype);
+    // Most values: nothing but their keys, so none of the class checks below.
+    if (prototype === Object.prototype || prototype === Array.prototype) return this.ownKeys(value);
     if (value instanceof Error) return this.error(value);
-    this.contents(value);
+    try {
+      this.contents(value);
+    } catch (err) {
+      // `{}` given the prototype of a Map, as a clone may build: the engine refuses to read it as one.
+      if (!(err instanceof TypeError)) throw err;
+      this.push('(not a real one)');
+    }
     // The items of a view are its bytes.
     if (!ArrayBuffer.isView(value)) this.ownKeys(value);
   }
@@ -139,6 +173,8 @@ class ResultEncoder {
     else if (value instanceof Set) this.entries([...(value as Set<unknown>)]);
     else if (value instanceof ArrayBuffer || value instanceof SharedArrayBuffer) this.bytes(new Uint8Array(value));
     else if (ArrayBuffer.isView(value)) this.bytes(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    else if (value instanceof Temporal.Duration) this.push(`(${DURATION_FIELDS.map((field) => value[field]).join(' ')})`);
+    else if (isTemporal(value)) this.push(`(${String(value)})`);
   }
 
   private bytes(bytes: Uint8Array): void {

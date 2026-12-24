@@ -31,7 +31,7 @@ const OPTIONS: ts.CompilerOptions = {
 };
 
 // packages/run-types/__fuzz_typecheck__.ts — a sibling of src/.
-const FILE = path.resolve(__dirname, '../../../__fuzz_typecheck__.ts');
+const FILE = path.resolve(import.meta.dirname, '../../../__fuzz_typecheck__.ts');
 
 /** Typecheck a standalone TypeScript source; returns the error messages
  *  (`TS####: …`), empty when it compiles clean. */
@@ -50,6 +50,19 @@ export function typecheckSource(source: string): string[] {
     .getPreEmitDiagnostics(program)
     .filter((d) => d.category === ts.DiagnosticCategory.Error && (!d.file || d.file.fileName === FILE))
     .map((d) => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`);
+}
+
+/** The files that do not compile, each with its first error, all checked in one program: many times faster than one
+ *  `typecheckSource` per type. **/
+export function invalidFiles(files: readonly string[], options: ts.CompilerOptions): Map<string, string> {
+  const program = ts.createProgram([...files], options);
+  const invalid = new Map<string, string>();
+  for (const file of files) {
+    const source = program.getSourceFile(file);
+    const [error] = [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)];
+    if (error) invalid.set(file, `TS${error.code}: ${ts.flattenDiagnosticMessageText(error.messageText, ' ')}`);
+  }
+  return invalid;
 }
 
 /** Render a generated type's declarations (no marker imports / call sites) and

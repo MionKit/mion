@@ -58,6 +58,7 @@ test/fuzz/
 ├── cloning/                     # exact-shape clone vs a reference interpreter (O15–O17)
 ├── elision/                     # unused-builder elision: the two spellings stay equivalent (E0–E3)
 ├── security/                    # attack the DECODERS: hostile JSON trees, format pumps (SJ-*, SF-*, GC-*)
+├── behaviour/                   # the types and values `miondevx core behaviour-compare` runs base and head on (no test lane)
 └── apiids/                      # a bundled mion client ships the server's exact runtypes (A1–A4)
 ```
 
