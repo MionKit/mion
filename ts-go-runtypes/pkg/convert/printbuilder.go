@@ -26,7 +26,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 	}
 	defer leave()
 	if len(node.TypeMeta) > 0 || hasStructuralPayload(node) && !takesStructuralBag(node) {
-		// No value-first spelling for user metadata, or for params on a builder without a params bag; the escape carries both.
+		// No builder spells user metadata, or params it has no bag for; the escape carries both.
 		return ctx.builderEscape(node)
 	}
 	return ctx.builderVisitor(node)
@@ -406,8 +406,7 @@ func (ctx *printContext) builderEscape(node *reflection.RunType) (string, *Diagn
 	return fmt.Sprintf("%s<%s>()", ctx.names.GetRunType, escapeText), nil
 }
 
-// recordKeyText answers "" for the lone string key, `record`'s default, else a key or a key union; keyed is false
-// when the signatures differ in value type or readonly, or a key is a symbol, which one `record` cannot say.
+// recordKeyText answers "" for a lone string key, `record`'s default; keyed is false when one `record` cannot say them.
 func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (string, *Diagnostic, bool) {
 	for _, index := range indexes {
 		if index.Key.Kind == reflection.KindSymbol || index.Value.ID != indexes[0].Value.ID || index.Readonly != indexes[0].Readonly {

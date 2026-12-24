@@ -57,7 +57,7 @@ function isAtOrAbove(errorPath: string, mutatedPath: string): boolean {
   return next === '.' || next === '[';
 }
 
-/** Null when `parse(wire)` returned, threw the parse error at or above `mutatedPath`, or `new URL` refused the text. **/
+/** Null when `parse(wire)` returned, or threw the parse error at or above `mutatedPath` or the URL refusal. **/
 export function wrongShapeViolation(parse: (wire: string) => unknown, wire: string, mutatedPath: string): string | null {
   try {
     parse(wire);

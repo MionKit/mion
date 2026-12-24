@@ -61,7 +61,7 @@ type PrintedDecl struct {
 	Node *reflection.RunType
 	// Refs are the keys its body names directly, in first print use.
 	Refs []string
-	// members is the body as first printed, before any name is spelled, "" until then; an enum's names nothing.
+	// members is the body as first printed (nil spell), "" until then; an enum's names nothing.
 	members  string
 	abstract bool
 	// use: an alias of a use, whose body prints as the use did.
@@ -350,7 +350,7 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 	return ctx.nameDecl(node, key), nil
 }
 
-// classTwin finds the same class under another id: params on a class change its id, never its declaration.
+// classTwin finds the same class under another id: params or metadata on a class change its id, never its declaration.
 // "" while a declaration names decl, which must then stay.
 func (printer *DeclPrinter) classTwin(decl *PrintedDecl) string {
 	twin := ""

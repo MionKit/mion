@@ -258,8 +258,7 @@ func (ctx *printContext) structuralVisitor(node *reflection.RunType, base string
 	panic("unreachable")
 }
 
-// collectionSpelling spells node's structural params in the public wrappers, or as the raw brand outside their bags.
-// A wrapper drops a param of the other family, so a node with both (an array that also checks its keys) takes two.
+// collectionSpelling wraps a node with both item and object params twice: each wrapper drops the other family's.
 func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText string) (string, *Diagnostic) {
 	if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
 		return ctx.rawStructuralBrandType(node, baseText)

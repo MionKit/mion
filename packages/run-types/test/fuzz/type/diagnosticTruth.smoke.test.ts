@@ -85,7 +85,7 @@ const heldInClass = (shape: TypeShape): GeneratedType => ({
 });
 
 describe('fuzz / diagnostics lane regressions', () => {
-  // Shrunk 237635564 (DataOnly keeps `Map<number, never>`) and 1362570400: known gaps the oracle must find in a class.
+  // Shrunk 237635564 (DataOnly keeps `Map<number, never>`) and 1362570400: known gaps the oracle must find in a class, to skip.
   (hasBinary() ? it : it.skip).each<[string, TypeShape]>([
     ['a Map value', {kind: 'map', key: {kind: 'number'}, value: {kind: 'regexp'}}],
     ['a tuple slot', {kind: 'tuple', elems: [{kind: 'number'}, {kind: 'dataview'}]}],
