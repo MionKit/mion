@@ -43,6 +43,7 @@ func TestCompactWireTypePrinter_Shapes(t *testing.T) {
 		object("inner", "pa", "pbOpt"),
 		object("outer", "pInner", "pWhen", "pUnd"),
 		prop("pa2", "a", "str", false), object("other", "pa2", "pbOpt"),
+		prop("pInherited", "toString", "num", false), object("inherited", "pInherited", "pa"),
 		union("merged", "inner", "other"),
 		union("withAtom", "str", "inner"),
 		union("withBig", "big", "inner"),
@@ -62,17 +63,18 @@ func TestCompactWireTypePrinter_Shapes(t *testing.T) {
 			Children: []*reflection.RunType{prop("boxA", "a", "num", false), prop("boxB", "b", "str", true)}},
 	}
 	for rootID, want := range map[string]string{
-		"inner":    "[number, string | 0]",
-		"outer":    "[C_inner, string, null]",
-		"merged":   "[number | string, string | 0]",
-		"withAtom": "[number, string | 0] | string",
-		"withBig":  "[number, string | 0] | string",
-		"keyed":    "C_rec | {a: number; b?: string}",
-		"list":     "C_inner[]",
-		"set":      "C_inner[]",
-		"map":      "[string, C_inner][]",
-		"pair":     "[C_inner, number]",
-		"box":      "[number, string | 0]",
+		"inner":     "[number, string | 0]",
+		"outer":     "[C_inner, string, null]",
+		"inherited": "[number, number]",
+		"merged":    "[number | string, string | 0]",
+		"withAtom":  "[number, string | 0] | string",
+		"withBig":   "[number, string | 0] | string",
+		"keyed":     "C_rec | {a: number; b?: string}",
+		"list":      "C_inner[]",
+		"set":       "C_inner[]",
+		"map":       "[string, C_inner][]",
+		"pair":      "[C_inner, number]",
+		"box":       "[number, string | 0]",
 	} {
 		got, err := compactTypeText(t, nodes, rootID, RenderOpts{})
 		if err != nil || got != want {

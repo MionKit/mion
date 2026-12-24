@@ -1314,14 +1314,19 @@ func TestTypedWire_KeyedWriteOrderBuildsDynamicObject(t *testing.T) {
 	refs := map[string]*reflection.RunType{"num": {ID: "num", Kind: reflection.KindNumber}, "unk": {ID: "unk", Kind: reflection.KindUnknown}}
 	refs["above"] = &reflection.RunType{ID: "above", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("a", "unk", true), prop("b", "num", false)}}
 	refs["below"] = &reflection.RunType{ID: "below", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("b", "num", false), prop("a", "unk", true)}}
+	refs["inherited"] = objectOf("inherited", prop("toString", "num", false), prop("b", "unk", false))
 	for tag, emitter := range map[string]Emitter{"pjs": PrepareForJsonCloneEmitter{}, "cj": CompactForJsonEmitter{}} {
 		for _, scriptcTarget := range []bool{false, true} {
-			for id, reorders := range map[string]bool{"above": true, "below": false} {
+			for id, reorders := range map[string]bool{"above": true, "below": false, "inherited": false} {
 				walker := newTypedWireTestWalker(refs[id], tag, emitter, refs)
 				walker.Profile = typedProfile(scriptcTarget)
 				code := compileText(walker).inner
 				ts := code.ts
-				want := "const _r: " + codenode.Named(familyWireName(tag, id)).Src() + "={b:v.b};"
+				first := "b:v.b"
+				if id == "inherited" {
+					first = "toString:v.toString,b:v.b"
+				}
+				want := "const _r: " + codenode.Named(familyWireName(tag, id)).Src() + "={" + first + "};"
 				if reorders && !scriptcTarget && tag == "cj" {
 					want = "const _r: any={b:v.b as any};"
 				}

@@ -125,7 +125,7 @@ type compactDeclaredSlot struct {
 	name          string
 	isSafeName    bool
 	optional      bool
-	nonEnumerable bool                // guarded: placeholder driven by own-enumerability
+	nonEnumerable bool                // optional and guarded: placeholder driven by own-enumerability
 	childRef      *reflection.RunType // the property's value-type ref (.Child)
 	placeholder   string              // the absent marker, see firstFreeAbsentMarker
 }
@@ -151,7 +151,7 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 			name:          prop.Name,
 			isSafeName:    prop.IsSafeName,
 			optional:      prop.Optional,
-			nonEnumerable: member.EnumGuard,
+			nonEnumerable: prop.Optional && member.EnumGuard,
 			childRef:      prop.Child,
 			placeholder:   member.Marker,
 		})
@@ -182,7 +182,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 			array.text(",")
 		}
 		accessor := v.Member(slot.name, slot.isSafeName)
-		code, ok := safeMemberCode(slot.childRef, accessor, slot.optional || slot.nonEnumerable, ctx)
+		code, ok := safeMemberCode(slot.childRef, accessor, slot.optional, ctx)
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
@@ -196,7 +196,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 			array.add("(", accessor, " === undefined ? "+slot.placeholder+" : ")
 		}
 		array.code(code)
-		if slot.optional || slot.nonEnumerable {
+		if slot.optional {
 			array.text(")")
 		}
 	}

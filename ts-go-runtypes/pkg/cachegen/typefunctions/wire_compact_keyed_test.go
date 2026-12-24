@@ -32,6 +32,8 @@ func TestWireCompactKeyed(t *testing.T) {
 		"required unknown":               {[]*reflection.RunType{prop("a", "unk", false), prop("b", "num", false)}, true},
 		"required any":                   {[]*reflection.RunType{prop("a", "any", false)}, true},
 		"required number":                {[]*reflection.RunType{prop("a", "num", false)}, false},
+		"required inherited name":        {[]*reflection.RunType{prop("toString", "nbb", false)}, false},
+		"optional inherited name":        {[]*reflection.RunType{prop("toString", "nbb", true)}, true},
 		"optional user class":            {[]*reflection.RunType{prop("a", "user", true)}, false},
 		"optional object":                {[]*reflection.RunType{prop("a", "nonPrimitive", true)}, false},
 		"optional string":                {[]*reflection.RunType{prop("a", "str", true), prop("b", "num", true)}, false},

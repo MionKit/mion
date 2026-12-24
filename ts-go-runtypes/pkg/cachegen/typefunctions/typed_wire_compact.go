@@ -7,24 +7,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// typedCompactSlotsTypeable: a required guarded slot keeps the absent marker as its value, which no T_<id> holds.
-func typedCompactSlotsTypeable(slots []compactDeclaredSlot) bool {
-	for _, slot := range slots {
-		if slot.nonEnumerable && !slot.optional {
-			return false
-		}
-	}
-	return true
-}
-
 // emitTypedCompactObjectRestore rebuilds T_<id> from its C_<id> positional array, each slot read by index.
 func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	slots := collectCompactDeclaredSlots(rt, ctx)
-	if !typedCompactSlotsTypeable(slots) {
-		return emitTypedWireRestoreFallback(v, ctx, func(tmp *codenode.Accessor) RTCode {
-			return emitObjectCompactFromJson(rt, ctx, tmp)
-		})
-	}
 	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, safeChildRead)
 	if !ok {
 		return RTCode{Type: CodeNS}
@@ -36,11 +21,6 @@ func emitTypedCompactObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *
 // emitTypedCompactObjectParse checks and rebuilds T_<id> from its C_<id> positional array, as emitCompactObjectParse.
 func emitTypedCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) (wireRead, bool) {
 	slots := collectCompactDeclaredSlots(rt, ctx)
-	if !typedCompactSlotsTypeable(slots) {
-		return emitTypedWireLooseFallbackCode(v, ctx, func(tmp *codenode.Accessor) RTCode {
-			return emitCompactObjectParse(rt, ctx, tmp, compileParseChild)
-		})
-	}
 	build, ok := emitTypedCompactObjectBuildCode(rt, ctx, v, slots, compileTypedWireParseChild)
 	if !ok {
 		return wireRead{}, false
