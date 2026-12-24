@@ -286,3 +286,37 @@ func TestRender_ShortTuple(t *testing.T) {
 func renderDoc(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType) Document {
 	return RenderDocumentWire(root, deref, WireHooks{})
 }
+
+func TestRender_ObjectAndTupleKeepTheirParams(t *testing.T) {
+	num := &reflection.RunType{Kind: reflection.KindNumber}
+	str := &reflection.RunType{Kind: reflection.KindString}
+	slot := func(child *reflection.RunType, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Child: child, Optional: optional}
+	}
+	params := func(name string, values map[string]any) *reflection.FormatAnnotation {
+		return &reflection.FormatAnnotation{Name: name, Params: values}
+	}
+	bareObject := &reflection.RunType{Kind: reflection.KindObject, FormatAnnotation: params("formattedObject", map[string]any{"minProperties": float64(2)})}
+	bareObject.PropNames = []*reflection.RunType{str}
+	pair := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{slot(num, false), slot(num, false)},
+		FormatAnnotation: params("formattedArray", map[string]any{"uniqueItems": true, "minItems": float64(1)})}
+	loose := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{slot(num, false), slot(num, true)},
+		FormatAnnotation: params("formattedArray", map[string]any{"uniqueItems": true, "minItems": float64(2)})}
+	for _, tc := range []struct {
+		name        string
+		node        *reflection.RunType
+		fixedTuples bool
+		want        string
+		warnings    int
+	}{
+		{"bare object", bareObject, true, "{type: ['object', 'array'], jsType: 'object', minProperties: 2, propertyNames: {type: 'string'}}", 0},
+		{"fixed tuple", pair, true, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
+		{"padded tuple", loose, true, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}", 1},
+		{"short tuple", loose, false, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
+	} {
+		doc := RenderDocumentWire(tc.node, derefOver(nil), WireHooks{FixedTuples: tc.fixedTuples, AbsentMarker: func(*reflection.RunType) string { return "null" }})
+		if doc.Source != tc.want || len(doc.Warnings) != tc.warnings {
+			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
+		}
+	}
+}

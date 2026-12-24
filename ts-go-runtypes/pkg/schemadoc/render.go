@@ -14,6 +14,7 @@ package schemadoc
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -309,7 +310,7 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	case reflection.KindFunction, reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature:
 		return r.functionText(node)
 	case reflection.KindObject:
-		return "{type: ['object', 'array'], jsType: 'object'}"
+		return fmt.Sprintf("{type: ['object', 'array'], jsType: 'object'%s}", r.collectionBag(node, ""))
 	case reflection.KindProperty, reflection.KindParameter, reflection.KindTypeParameter, reflection.KindIntersection,
 		reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature,
 		reflection.KindPropertySignature, reflection.KindInfer, reflection.KindRef:
@@ -332,13 +333,13 @@ func (r *docRenderer) classText(node *reflection.RunType) string {
 		}
 		return fmt.Sprintf(
 			"{type: 'array', items: {type: 'array', prefixItems: [%s, %s], minItems: 2, items: false}, jsType: 'Map'%s}",
-			r.expr(arguments[0]), r.expr(arguments[1]), r.collectionBag(node, false))
+			r.expr(arguments[0]), r.expr(arguments[1]), r.collectionBag(node, ""))
 	case reflection.SubKindSet:
 		arguments := r.nativeArguments(node)
 		if len(arguments) != 1 {
 			return r.degrade("a Set with an unreadable argument list rendered as {}")
 		}
-		return fmt.Sprintf("{type: 'array', items: %s, uniqueItems: true, jsType: 'Set'%s}", r.expr(arguments[0]), r.collectionBag(node, true))
+		return fmt.Sprintf("{type: 'array', items: %s, uniqueItems: true, jsType: 'Set'%s}", r.expr(arguments[0]), r.collectionBag(node, "uniqueItems"))
 	case reflection.SubKindNonSerializable:
 		return r.degrade("a non-serializable class rendered as {} (it never reaches the wire)")
 	}
@@ -608,16 +609,15 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 	return out + additionalText + r.structuralBag(node, tsIndexesText) + RTFormatParamsSuffix(defaulted) + "}"
 }
 
-// collectionBag renders the structural parts a bounded Map / Set carries on its OUTER array, after the
-// jsType key, exactly as the KindArray branch renders them. A Set already prints `uniqueItems: true`,
-// so that key is dropped rather than printed twice.
-func (r *docRenderer) collectionBag(node *reflection.RunType, isSet bool) string {
+// collectionBag renders the leading-comma structural parts of a bare object, tuple, Map or Set. printedKey is the
+// one the shape already prints (a Set's `uniqueItems`, a tuple's `minItems`), "" for none.
+func (r *docRenderer) collectionBag(node *reflection.RunType, printedKey string) string {
 	if !HasStructuralPayload(node) {
 		return ""
 	}
 	params := map[string]any{}
 	for key, value := range StructuralAnnotationParams(node) {
-		if isSet && key == "uniqueItems" {
+		if key == printedKey {
 			continue
 		}
 		params[key] = value
@@ -741,13 +741,35 @@ func (r *docRenderer) tupleText(node *reflection.RunType) string {
 		}
 		members = append(members, member)
 	}
-	return r.tupleSlotsText(members, false)
+	padded := func(member *reflection.RunType) bool { return member.Optional || nodeHasFlag(member, "rest") }
+	if HasStructuralPayload(node) && slices.ContainsFunc(members, padded) {
+		// The wire pads optional slots and nests the rest, so a count or an item rule would check the wrong items.
+		r.warn("collection params on a tuple with optional or rest slots have no document spelling; the document under-constrains")
+		node = &reflection.RunType{}
+	}
+	return r.tupleSlotsText(members, false, node)
+}
+
+// tupleBag is the structural bag of a tuple with that many required slots; minItems, printed anyway, only rises.
+func (r *docRenderer) tupleBag(node *reflection.RunType, required int) (minItems, bag string) {
+	least := float64(required)
+	switch param := StructuralAnnotationParams(node)["minItems"].(type) {
+	case float64:
+		least = max(least, param)
+	case int:
+		least = max(least, float64(param))
+	}
+	if least > 0 {
+		minItems = ", minItems: " + strconv.FormatFloat(least, 'g', -1, 64)
+	}
+	return minItems, r.collectionBag(node, "minItems")
 }
 
 // tupleSlotsText renders tuple members or function params as their fixed-length JSON array.
 // tsTuple marks the optional and rest slots so a reader can rebuild the TypeScript tuple.
 // restIsArray: a rest parameter's child is the whole array, a rest tuple member's the element.
-func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray bool) string {
+// payload is the node whose structural params print, an empty one for none.
+func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray bool, payload *reflection.RunType) string {
 	prefixParts := make([]string, 0, len(members))
 	labels := make([]string, 0, len(members))
 	var optionalIndexes []string
@@ -779,11 +801,8 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 			prefixParts = append(prefixParts, r.expr(member.Child))
 		}
 	}
-	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]", strings.Join(prefixParts, ", "))
-	if len(members) > 0 {
-		out += fmt.Sprintf(", minItems: %d", len(members))
-	}
-	out += ", items: false"
+	minItems, bag := r.tupleBag(payload, len(members))
+	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]%s, items: false%s", strings.Join(prefixParts, ", "), minItems, bag)
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
@@ -853,15 +872,12 @@ func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
 	for _, member := range append(append([]*reflection.RunType{}, required...), optional...) {
 		prefixParts = append(prefixParts, r.expr(member))
 	}
-	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]", strings.Join(prefixParts, ", "))
-	if len(required) > 0 {
-		out += fmt.Sprintf(", minItems: %d", len(required))
-	}
+	itemsText := "false"
 	if rest != nil {
-		out += fmt.Sprintf(", items: %s", r.expr(rest))
-	} else {
-		out += ", items: false"
+		itemsText = r.expr(rest)
 	}
+	minItems, bag := r.tupleBag(node, len(required))
+	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]%s, items: %s%s", strings.Join(prefixParts, ", "), minItems, itemsText, bag)
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
@@ -914,7 +930,7 @@ func (r *docRenderer) functionText(node *reflection.RunType) string {
 	if node.Return != nil {
 		returnText = r.expr(node.Return)
 	}
-	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", r.tupleSlotsText(params, true), returnText)
+	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", r.tupleSlotsText(params, true, &reflection.RunType{}), returnText)
 }
 
 // shortFunctionText renders a signature as the tsFunction dialect; defaulted / optional / rest params degrade.
