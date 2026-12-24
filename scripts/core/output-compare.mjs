@@ -1,40 +1,30 @@
 // `core output-compare`: render the corpus with the base `mion` (built from the merge-base) and the head `mion`
 // (mion-bin/mion), same inputs, and compare every output byte. Pure logic in scripts/lib/output-compare.mjs.
 import {spawn, spawnSync} from 'node:child_process';
-import {appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
+import {appendFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync} from 'node:fs';
 import {availableParallelism, totalmem} from 'node:os';
 import {dirname, join, relative} from 'node:path';
 import {parseArgs} from 'node:util';
 import {REPO_ROOT} from '../lib/env.mjs';
 import {
   MATRIX,
-  acquireLock,
-  baseBinaryKey,
-  binariesToPrune,
   compareTrees,
   compileArgs,
   floorProblem,
   generatedTsconfig,
   listFiles,
   memoryBudget,
-  mionPatchesProblem,
   programPaths,
   runPool,
   selectRows,
-  tsgolintProblem,
   verdict,
   wrongUnderscores,
 } from '../lib/output-compare.mjs';
 import {lookup} from '../lib/devx-registry.mjs';
-import {goInputsDigest} from '../lib/go-inputs.mjs';
-import {CliError, capture} from '../lib/proc.mjs';
-import {TSGOLINT, tsgolintCommit} from '../lib/tsgolint.mjs';
-import {GO_BUILD_FLAGS, RESOLVER_INPUTS, goIdentity, goVersionLdflags} from './build.mjs';
+import {BinaryError, CACHE, buildBase, copyHead, lockCache, mergeBase} from '../lib/mion-binaries.mjs';
+import {CliError} from '../lib/proc.mjs';
 
 const DEFAULT_BASE = 'origin/main';
-export const CACHE = join(REPO_ROOT, 'node_modules/.cache/mion-compare');
-const HEAD_BIN = join(REPO_ROOT, 'mion-bin/mion');
-const KEPT_BINARIES = 3;
 const SHOWN = 10;
 
 export const resultDir = (side, id) => join(CACHE, 'results', side, id);
@@ -52,85 +42,9 @@ class ToolError extends CliError {
   }
 }
 
-const git = (args) => {
-  const result = capture('git', args);
-  if (result.status !== 0) throw new ToolError(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
-  return result.stdout.trim();
-};
-
 function listMatrix() {
   for (const entry of MATRIX) console.log(`  ${entry.id.padEnd(40)} ${entry.weight.padEnd(6)} floor ${String(entry.minFiles).padStart(6)}${entry.warm ? '  warm' : ''}`);
   console.log(`${MATRIX.length} runs, ${MATRIX.filter((entry) => entry.warm).length} warm`);
-}
-
-// ── binaries ────────────────────────────────────────────────────────────────
-
-// Copied once: a sibling session may rebuild mion-bin/mion while the runs go.
-function copyHead() {
-  if (!existsSync(HEAD_BIN)) throw new ToolError(`${relative(REPO_ROOT, HEAD_BIN)} is missing: run \`pnpm miondevx core build\``);
-  const target = join(CACHE, 'bin/head/mion');
-  mkdirSync(dirname(target), {recursive: true});
-  copyFileSync(HEAD_BIN, target);
-  chmodSync(target, 0o755);
-  return target;
-}
-
-const MION_PATCHES_DIR = 'ts-go-runtypes/patches';
-
-function checkTsgolint(base) {
-  const problem = tsgolintProblem(git(['rev-parse', `${base}:ts-go-runtypes/third_party/tsgolint`]), tsgolintCommit());
-  if (problem) throw new ToolError(problem);
-  const patches = mionPatchesProblem(treeId(base, MION_PATCHES_DIR), treeId('HEAD', MION_PATCHES_DIR));
-  if (patches) throw new ToolError(patches);
-}
-
-function treeId(base, path) {
-  const result = capture('git', ['rev-parse', `${base}:${path}`]);
-  return result.status === 0 ? result.stdout.trim() : 'missing';
-}
-
-// Same ldflags as the head build, so a version.json bump between base and head moves no type id.
-function buildBase(base) {
-  checkTsgolint(base);
-  const ldflags = goVersionLdflags();
-  const treeIds = RESOLVER_INPUTS.map((path) => [path, treeId(base, path)]);
-  // The base links this checkout's applied mion patches, so their bytes join the key.
-  const key = baseBinaryKey({treeIds, identity: [ldflags, ...goIdentity(), goInputsDigest(REPO_ROOT, [MION_PATCHES_DIR])]});
-  const bin = join(CACHE, 'bin', key, 'mion');
-  if (existsSync(bin)) {
-    console.log(`   base binary ${key} (cached)`);
-    return bin;
-  }
-  // One stable folder: Go's build cache keys on it, so the next base rebuilds only what changed.
-  const src = join(CACHE, 'base-src');
-  const goRoot = join(src, 'ts-go-runtypes');
-  rmSync(goRoot, {recursive: true, force: true});
-  mkdirSync(src, {recursive: true});
-  const present = treeIds.filter(([, id]) => id !== 'missing').map(([path]) => path);
-  const archive = spawnSync('git', ['archive', '--format=tar', base, '--', ...present], {cwd: REPO_ROOT, maxBuffer: 1024 ** 3});
-  if (archive.status !== 0) throw new ToolError(`git archive ${base} failed: ${archive.stderr}`);
-  const untar = spawnSync('tar', ['-x', '-C', src], {input: archive.stdout});
-  if (untar.status !== 0) throw new ToolError(`extracting the base tree failed: ${untar.stderr}`);
-  mkdirSync(join(goRoot, 'third_party'), {recursive: true});
-  symlinkSync(TSGOLINT, join(goRoot, 'third_party/tsgolint'));
-  console.log(`   building base binary ${key} (minutes on a cold Go cache)...`);
-  const started = Date.now();
-  const tmp = `${bin}.tmp`;
-  mkdirSync(dirname(bin), {recursive: true});
-  const build = spawnSync('go', ['build', ...GO_BUILD_FLAGS, '-ldflags', ldflags, '-o', tmp, './cmd/mion'], {cwd: goRoot, stdio: 'inherit'});
-  if (build.status !== 0) throw new ToolError('building the base binary failed');
-  renameSync(tmp, bin);
-  console.log(`   built in ${Math.round((Date.now() - started) / 1000)} s`);
-  pruneBinaries(key);
-  return bin;
-}
-
-function pruneBinaries(current) {
-  const dir = join(CACHE, 'bin');
-  const binaries = readdirSync(dir)
-    .filter((name) => name !== 'head')
-    .map((name) => ({name, time: statSync(join(dir, name)).mtimeMs}));
-  for (const name of binariesToPrune(binaries, current, KEPT_BINARIES)) rmSync(join(dir, name), {recursive: true, force: true});
 }
 
 // ── runs ────────────────────────────────────────────────────────────────────
@@ -287,27 +201,22 @@ async function main(argv) {
   const warm = !values['no-warm'] && !values.quick;
   const selfCheck = values['self-check'];
 
-  mkdirSync(CACHE, {recursive: true});
-  const lockPath = join(CACHE, 'lock');
-  const lock = acquireLock(lockPath);
-  if (!lock.acquired) throw new ToolError(`output-compare already running (pid ${lock.holder}) on this checkout`);
-  const release = () => rmSync(lockPath, {force: true});
-  process.on('exit', release);
+  lockCache();
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.on(signal, () => {
       for (const child of children) child.kill('SIGKILL');
       process.exit(130);
     });
 
-  const headBin = copyHead();
+  const headBin = copyHead(join(CACHE, 'bin/head/mion'));
   let baseBin = headBin;
   const sides = selfCheck ? ['head', 'again'] : ['base', 'head'];
   if (selfCheck) {
     console.log('output-compare: self-check, head against head = working tree');
   } else {
-    const mergeBase = git(['merge-base', values.base, 'HEAD']);
-    console.log(`output-compare: base ${mergeBase.slice(0, 7)} (merge-base with ${values.base}), head = working tree`);
-    baseBin = buildBase(mergeBase);
+    const base = mergeBase(values.base);
+    console.log(`output-compare: base ${base.slice(0, 7)} (merge-base with ${values.base}), head = working tree`);
+    baseBin = buildBase(base);
   }
   rmSync(join(CACHE, 'results'), {recursive: true, force: true});
 
@@ -363,7 +272,7 @@ if (import.meta.main) {
     process.exitCode = (await main(process.argv.slice(2))) ?? 0;
   } catch (err) {
     // A bug must not exit 1, which reads as DIFFERENT.
-    console.error(err instanceof CliError ? err.message : `output-compare: TOOL ERROR: ${err.stack}`);
+    console.error(err instanceof CliError ? err.message : `output-compare: TOOL ERROR: ${err instanceof BinaryError ? err.message : err.stack}`);
     process.exitCode = 2;
   }
 }

@@ -29,7 +29,7 @@ export function programPaths(name) {
   return {dir, tsconfig: `${dir}/tsconfig.json`, configRoot: goFixture ? '.' : dir, setRootDir: goFixture};
 }
 
-const VARIANTS = {
+export const VARIANTS = {
   code: ['--emit-mode', 'code'],
   functions: ['--emit-mode', 'functions'],
   both: ['--emit-mode', 'both'],
