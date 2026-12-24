@@ -218,7 +218,7 @@ const SUITES = [
   {name: 'features/jsonRestoreNoMutation', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaClosedness', noCompile: 1, noRun: 0},
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0, solo: true},
-  {name: 'features/jsonSchemaDocSuite', noCompile: 299, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009), RangeError as a value (SC1090)'},
+  {name: 'features/jsonSchemaDocSuite', noCompile: 300, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009), RangeError as a value (SC1090)'},
   {name: 'features/jsonSchemaOutput.proto', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaUnionWire', noCompile: 0, noRun: 0},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
