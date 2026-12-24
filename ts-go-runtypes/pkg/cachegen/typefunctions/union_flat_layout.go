@@ -28,7 +28,7 @@ type FlatLayout struct {
 	NeedsDiscriminator bool
 	// MergedArm is the merged object's JSON kind and read-back class, valid with ObjectMembers.
 	MergedArm unionArm
-	// RoundTripsRaw: every arm's JSON is its value, so the decoders have nothing to read back.
+	// RoundTripsRaw: every arm's JSON is its value, so the decoders only write dropped keys back (droppedKeyKinds).
 	RoundTripsRaw bool
 	// WireKinds: the JSON kinds the union writes, an index pair being an array.
 	WireKinds jsonKinds
@@ -95,6 +95,8 @@ type FlatMergedProp struct {
 	EnumGuard bool
 	// NeedsDiscriminator: every candidate is `[candidateIndex, value]`, as two decode one JSON kind differently.
 	NeedsDiscriminator bool
+	// RequiredAnyIn lists the ObjectMembers declaring it a required any / unknown, whose undefined value JSON drops.
+	RequiredAnyIn []int
 }
 
 type FlatPropCandidate struct {
@@ -534,6 +536,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	indexByName := make(map[string]int)
 	presentInMember := make(map[string][]bool)
 	hasOptionalDecl := make(map[string]bool)
+	requiredAnyIn := make(map[string][]int)
 	strippedByName := make(map[string]bool)
 	var merged []FlatMergedProp
 	for memberIdx, m := range objectMembers {
@@ -571,6 +574,9 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 			}
 			if prop.Optional {
 				hasOptionalDecl[prop.Name] = true
+			}
+			if requiredAnyProp(prop, ctx) {
+				requiredAnyIn[prop.Name] = append(requiredAnyIn[prop.Name], memberIdx)
 			}
 			idx, exists := indexByName[prop.Name]
 			if !exists {
@@ -615,6 +621,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 				}
 			}
 		}
+		merged[i].RequiredAnyIn = requiredAnyIn[merged[i].Name]
 		merged[i].HasStrippedCandidate = strippedByName[merged[i].Name]
 		// Absent from a stripped sibling's projection, so never Required, or the emit mis-drops the `=== undefined` check.
 		merged[i].Required = allPresent && !hasOptionalDecl[merged[i].Name] && !merged[i].HasStrippedCandidate

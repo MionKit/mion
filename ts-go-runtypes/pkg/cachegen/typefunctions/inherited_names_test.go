@@ -37,8 +37,8 @@ func inheritedNamesTypes() map[string]*reflection.RunType {
 func TestRestore_RequiredAnyInheritedNameReadsOwnKey(t *testing.T) {
 	for _, tc := range []struct {
 		name, tag, id, want string
-		emitter        Emitter
-		typed          bool
+		emitter             Emitter
+		typed               bool
 	}{
 		{"clone", "rjs", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"compact", "cjr", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, false},
@@ -57,6 +57,68 @@ func TestRestore_RequiredAnyInheritedNameReadsOwnKey(t *testing.T) {
 			compiled := compileText(walker)
 			if !strings.Contains(compiled.inner.js, tc.want) {
 				t.Errorf("want %q in:\n%s", tc.want, compiled.inner.js)
+			}
+		})
+	}
+}
+
+// A union member's required any key JSON dropped comes back as undefined, on the member that declares it alone.
+func TestUnionRestore_WritesBackADroppedRequiredAnyKey(t *testing.T) {
+	types := inheritedNamesTypes()
+	object := func(id string, props ...string) {
+		types[id] = &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral}
+		for _, prop := range props {
+			types[id].Children = append(types[id].Children, makeRef(prop))
+		}
+	}
+	union := func(id string, members ...string) {
+		types[id] = &reflection.RunType{ID: id, Kind: reflection.KindUnion}
+		for _, member := range members {
+			types[id].Children = append(types[id].Children, makeRef(member))
+		}
+	}
+	types["pHeld"], types["pB"] = makeProp("pHeld", "held", "any", false), makeProp("pB", "b", "num", false)
+	object("heldTagged", "pKa", "pHeld")
+	object("plainTagged", "pKb", "pB")
+	object("ctorTagged", "pKa", "pCtor")
+	object("held", "pHeld", "pA")
+	object("plain", "pB")
+	object("sameA", "pA")
+	union("tagged", "heldTagged", "plainTagged")
+	union("ctor", "ctorTagged", "plainTagged")
+	union("untagged", "held", "plain")
+	union("unsure", "held", "sameA")
+	const untagged = "(typeof v.a === 'number') && !(typeof v.b === 'number')"
+	for _, tc := range []struct {
+		name, tag, id string
+		emitter       Emitter
+		typed         bool
+		want, refuse  string
+	}{
+		{"clone tagged", "rjs", "tagged", RestoreFromJsonCloneEmitter{}, false, "else if (v.k === 'a') r0.held = undefined;", ""},
+		{"compact tagged", "cjr", "tagged", CompactFromJsonEmitter{}, false, "else if (v.k === 'a') r0.held = undefined;", ""},
+		{"mutate tagged", "rj", "tagged", RestoreFromJsonEmitter{}, false, "if (!('held' in v) && v.k === 'a') v.held = undefined;", ""},
+		{"mutate inherited", "rj", "ctor", RestoreFromJsonEmitter{}, false, "if (!(Object.prototype.propertyIsEnumerable.call(v, 'constructor')) && v.k === 'a') v.constructor = undefined;", ""},
+		{"mutate every member", "rj", "both", RestoreFromJsonEmitter{}, false, "v.constructor = " + ownConstructorRead + ";", ""},
+		{"typed tagged", "rjs", "tagged", RestoreFromJsonCloneEmitter{}, true, "{const r0 = {k:om0.k,held:om0.held};return r0;}", ""},
+		{"clone untagged", "rjs", "untagged", RestoreFromJsonCloneEmitter{}, false, "else if (" + untagged + ") r0.held = undefined;", ""},
+		{"mutate untagged", "rj", "untagged", RestoreFromJsonEmitter{}, false, "if (!('held' in v) && " + untagged + ") v.held = undefined;", ""},
+		{"clone unsure", "rjs", "unsure", RestoreFromJsonCloneEmitter{}, false, "r0.a = v.a;", "held = undefined"},
+		{"mutate unsure", "rj", "unsure", RestoreFromJsonEmitter{}, false, "", "held"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			walker := NewWalker(types[tc.id], "x_"+tc.id, tc.emitter)
+			walker.RefTable, walker.FamilyTag = types, tc.tag
+			if tc.typed {
+				walker = newTypedWireTestWalker(types[tc.id], tc.tag, tc.emitter, types)
+				walker.Profile = scriptcProfile()
+			}
+			js := compileText(walker).inner.js
+			if !strings.Contains(js, tc.want) {
+				t.Errorf("want %q in:\n%s", tc.want, js)
+			}
+			if tc.refuse != "" && strings.Contains(js, tc.refuse) {
+				t.Errorf("want no %q in:\n%s", tc.refuse, js)
 			}
 		})
 	}

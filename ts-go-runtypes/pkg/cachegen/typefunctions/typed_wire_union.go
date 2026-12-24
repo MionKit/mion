@@ -201,7 +201,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 
 // emitTypedWireUnionRestoreArms returns each member from its own arm: bare by test, `[index, value]` pairs by index.
 func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, layout FlatLayout) RTCode {
-	if layout.RoundTripsRaw {
+	if layout.RoundTripsRaw && layout.droppedKeyKinds(ctx) == 0 {
 		return RTCode{Type: CodeS}
 	}
 	var body codeBuilder
