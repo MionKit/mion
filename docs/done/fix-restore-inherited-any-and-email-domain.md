@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: medium
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -11,6 +12,9 @@ created: 2026-12-24
 ## Size
 
 `medium`: one area (the Go resolver's generated code), several small spots, no new option, layer or diagnostic.
+
+Final: `complex`. The two related bugs found while planning (a union's dropped key, an email part's transform) were
+fixed here too, on the coordinator's call.
 
 ## Problem
 
@@ -65,6 +69,13 @@ Same cause, found while planning, each confirmed by running it:
   as it is, so the restore gives `toString: 0` and the parser throws `expected union at $[0], got number`. With an
   ordinary name the wire is `[null,1]` and both work.
 
+Related, found while planning, with ordinary names too:
+
+- **A union loses a required `any` key.** `{k: 'a'; held: any} | {k: 'b'; b: number}` given `{k: 'a', held: undefined}`
+  writes `{"k":"a"}`, and no restore put `held` back, so the decoded value failed validation. Mutate never wrote it
+  back in a union; clone and compact did only when every member requires it.
+- **A `transform` inside an email's `localPart` / `domain`** is accepted by the types and was never applied.
+
 ## Blockers
 
 - **The compact fix moves the wire.** Written today: `[0,1]`; after: `[null,1]`. Confirmed nothing can read today's
@@ -92,7 +103,14 @@ bodies use the own-key read the parsers use.
    like any other, and the special case in the typed readers for "required slot holding a marker" has no user left: it
    is deleted.
 
-Each of the four is its own `fix:` commit with its tests.
+5. Union restores: the dropped key comes back as an own `undefined` on the member that requires it. The tag names the
+   member; every member requiring it needs no test; with no tag, the JSON kinds of the other required keys name it, and a
+   value that also fits a member without the key is left alone. The no-work shortcuts (an entry that is the identity, a
+   member whose JSON is its value) no longer skip such a union. Encoders do not change.
+6. Email parts: the root transform runs first, then each half's own, on the check's split at the last `@`. A value with
+   no `@` has no half to rewrite. A bad key in a half's `transform` is reported like one at the root.
+
+Each of the six is its own `fix:` commit with its tests.
 
 ## Tests
 
@@ -105,6 +123,8 @@ Each of the four is its own `fix:` commit with its tests.
   `string | undefined` round trip and its parse; the class rebuild; the unknown-key copy.
 - JS: the email params accept and refuse like an email with an empty local part, validator and error list, static and
   value-first forms.
+- Go pins and JS for the union restores (tag, no tag, every member, inherited name, typed, beside a string, in an array,
+  nested), on clone, mutate and compact, static and value-first; the email part transforms, printed, typed and run.
 - `output-compare`: every changed file listed is explained in the PR.
 
 ## Docs
@@ -114,20 +134,16 @@ None, because the pages already describe the fixed behavior (the decoder gives a
 
 ## Fuzzing
 
-None: a fix, and the existing wire and generated-code fuzz suites cover these functions.
-
-## Out of scope
-
-Each gets its own guidelines todo in the same PR, as each needs a design choice and is not about an inherited name:
-
-- A union member's required `any` key that JSON dropped is not written back by the mutate restore, nor by any restore
-  when only one member declares it. The decoded value then fails validation. Same with an ordinary name.
-- A `transform` inside an email's `localPart` / `domain` is accepted by the types and never applied.
+One row in the transform idempotence fuzz, for the email parts. The wire and generated-code fuzz suites cover the rest.
 
 ## Limits
 
 - A required `any` key of a compact union still comes back as `null`, not `undefined`: its slot is positional. The
   JSON round trip page says so today.
+
+- A union restore cannot name the member when two write the same JSON kinds: `{held: any; a: string}[] | {b: number}[]`,
+  or `{held: any; n: {p: string}} | {n: {q: string}}`. The key stays out and the value fails validation, as before; the
+  parser, which checks every member, gives it back.
 
 ## Done when
 
