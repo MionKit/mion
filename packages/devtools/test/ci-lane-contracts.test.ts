@@ -25,6 +25,7 @@ import {
   laneLive,
   main as lanesMain,
   matches,
+  refAndBaseHashes,
   unclassified,
   // @ts-expect-error — a plain .mjs repo script, no types.
 } from '../../../scripts/ci/lanes.mjs';
@@ -36,7 +37,7 @@ import {readProjects} from '../../../scripts/core/test-batches.mjs';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const read = (rel: string): string => readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 const WORKFLOWS = {
-  'ci.yml': ['go', 'js-fuzz', 'go-tools', 'go-static', 'js', 'js-static', 'scriptc', 'smoke'],
+  'ci.yml': ['go', 'js-fuzz', 'go-tools', 'go-static', 'js', 'js-static', 'scriptc', 'behaviour', 'smoke'],
   'pr-heavy.yml': ['website', 'bench', 'e2e'],
   'drizzle-e2e.yml': ['drizzle'],
 } as const;
@@ -392,6 +393,57 @@ describe('the lane table', () => {
   });
 });
 
+describe('the behaviour lane compares a pull request with its base', () => {
+  const hashes = {behaviour: 'pair'};
+
+  it('never runs on a push, and runs on a pull request until the pair is proven', () => {
+    expect(decide(['behaviour'], {hashes}).behaviour.run).toBe(false);
+    expect(decide(['behaviour'], {hashes, pr: true, baseHashes: {behaviour: 'other'}}).behaviour.run).toBe(true);
+    expect(decide(['behaviour'], {hashes, pr: true, baseHashes: hashes}).behaviour.run).toBe(false);
+    const greenKeys = [greenKey('behaviour', 'pair')];
+    expect(decide(['behaviour'], {hashes, greenKeys, pr: true}).behaviour.run).toBe(false);
+  });
+
+  // Reverting a merged change brings back a head that was proven once, against an older base.
+  it('hashes the pair, so a marker never proves the same head against another base', () => {
+    const repo = mkdtempSync(path.join(os.tmpdir(), 'lanes-pair-'));
+    const git = (...args: string[]) =>
+      spawnSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=t', ...args], {cwd: repo, encoding: 'utf8'});
+    const commit = (text: string) => {
+      mkdirSync(path.join(repo, 'ts-go-runtypes/pkg'), {recursive: true});
+      writeFileSync(path.join(repo, 'ts-go-runtypes/pkg/a.go'), text);
+      git('add', '.');
+      git('commit', '-qm', text);
+    };
+    try {
+      git('init', '-q');
+      for (const text of ['first', 'second', 'third', 'second']) commit(text);
+      const pair = (ref: string, base: string) => refAndBaseHashes(ref, base, {cwd: repo});
+      const proven = pair('HEAD~2', 'HEAD~3');
+      const revert = pair('HEAD', 'HEAD~1');
+      expect(revert.hashes.go).toBe(proven.hashes.go);
+      expect(revert.hashes.behaviour).not.toBe(proven.hashes.behaviour);
+      const same = pair('HEAD', 'HEAD~2');
+      expect(same.hashes.behaviour).toBe(same.baseHashes.behaviour);
+    } finally {
+      rmSync(repo, {recursive: true, force: true});
+    }
+  });
+
+  it('looks its marker up with the base, which its hash needs', () => {
+    expect(read('.github/actions/ci-lanes/action.yml')).toContain('--candidates $LANES $PR_FLAG $BASE_FLAG');
+  });
+
+  it('with the behaviour-change label, lists every difference, passes and saves no marker', () => {
+    const job = jobOf(read('.github/workflows/ci.yml'), 'behaviour');
+    expect(job).toContain("MION_ACCEPTED: ${{ contains(fromJSON(needs.lanes.outputs.labels), 'behaviour-change') }}");
+    expect(job).toContain("${{ env.MION_ACCEPTED == 'true' && '--accept-differences' || '' }}");
+    expect(job).toContain('--summary "$GITHUB_STEP_SUMMARY"');
+    const save = job.slice(job.indexOf('- name: Record the behaviour check as green'));
+    expect(save).toContain("if: success() && env.MION_ACCEPTED != 'true'");
+  });
+});
+
 describe('js-suite and js-serial — the passed test lists', () => {
   const ci = read('.github/workflows/ci.yml');
 
@@ -548,6 +600,7 @@ describe('lane label gates match workflow job conditions', () => {
       'js-suite': ['js'],
       'js-serial': ['js'],
       scriptc: ['scriptc'],
+      behaviour: ['behaviour'],
       smoke: ['smoke'],
     },
     'pr-heavy.yml': {website: ['website'], bench: ['bench'], 'pre-publish-build': ['e2e']},

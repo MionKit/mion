@@ -13,6 +13,8 @@ name: ci
 #   js-suite          — the rest of the JS suite + bun:test
 #   js-serial         — the vitest projects set to `maxWorkers: 1`, which vitest would otherwise run one file
 #                       at a time AFTER the whole suite
+#   behaviour         — PR only: base and head binary generate functions for the same random types, which must
+#                       answer the same (`core behaviour-compare`)
 # All are CONTENT-GATED via the `lanes` job, same mechanism as `smoke`. Each lane
 # declares the paths that feed it (scripts/ci/lanes.mjs), hashes exactly those paths
 # in the tree under test, and runs unless a marker says that hash already passed. So
@@ -110,7 +112,7 @@ jobs:
       - id: decide
         uses: ./.github/actions/ci-lanes
         with:
-          lanes: go js-fuzz go-tools go-static js js-static scriptc smoke
+          lanes: go js-fuzz go-tools go-static js js-static scriptc behaviour smoke
       # The whole-tree hygiene sweeps live HERE, in the one job nothing can skip,
       # because they read docs/, .claude/ and the root prose files — exactly the
       # paths every lane deliberately ignores. Gated on a lane they would miss the
@@ -125,7 +127,7 @@ jobs:
   go-build:
     name: build the Go binaries
     needs: lanes
-    if: ${{ !cancelled() && needs.lanes.result == 'success' && ((fromJSON(needs.lanes.outputs.lanes).go.run && !fromJSON(needs.lanes.outputs.lanes).go.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].run && !fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-tools'].run && !fromJSON(needs.lanes.outputs.lanes)['go-tools'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-static'].run && !fromJSON(needs.lanes.outputs.lanes)['go-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).js.run && !fromJSON(needs.lanes.outputs.lanes).js.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-static'].run && !fromJSON(needs.lanes.outputs.lanes)['js-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).scriptc.run && !fromJSON(needs.lanes.outputs.lanes).scriptc.deferredTo) || (fromJSON(needs.lanes.outputs.lanes).smoke.run && !fromJSON(needs.lanes.outputs.lanes).smoke.deferredTo)) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') }}
+    if: ${{ !cancelled() && needs.lanes.result == 'success' && ((fromJSON(needs.lanes.outputs.lanes).go.run && !fromJSON(needs.lanes.outputs.lanes).go.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].run && !fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-tools'].run && !fromJSON(needs.lanes.outputs.lanes)['go-tools'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-static'].run && !fromJSON(needs.lanes.outputs.lanes)['go-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).js.run && !fromJSON(needs.lanes.outputs.lanes).js.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-static'].run && !fromJSON(needs.lanes.outputs.lanes)['js-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).scriptc.run && !fromJSON(needs.lanes.outputs.lanes).scriptc.deferredTo) || (fromJSON(needs.lanes.outputs.lanes).behaviour.run && !fromJSON(needs.lanes.outputs.lanes).behaviour.deferredTo) || (fromJSON(needs.lanes.outputs.lanes).smoke.run && !fromJSON(needs.lanes.outputs.lanes).smoke.deferredTo)) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -727,6 +729,66 @@ jobs:
         with:
           lane: scriptc
           hash: ${{ fromJSON(needs.lanes.outputs.lanes).scriptc.hash }}
+
+  # ── behaviour: the generated functions answer as the base's do ─────────────
+  behaviour-wait:
+    name: same behaviour · wait for an older run
+    needs: lanes
+    if: fromJSON(needs.lanes.outputs.lanes).behaviour.deferredTo
+    permissions:
+      contents: read
+      # reading the markers and the older run's jobs
+      actions: read
+    uses: ./.github/workflows/lane-wait.yml
+    with:
+      lanes: behaviour
+      jobs: same behaviour as the base
+      decision: ${{ needs.lanes.outputs.lanes }}
+      minutes: 60
+
+  # The `behaviour-change` label: the change is meant, so every difference goes to the job summary and the job passes.
+  # It then saves no marker: without the label the same content must fail.
+  behaviour:
+    name: same behaviour as the base
+    needs: [lanes, behaviour-wait, go-build]
+    if: ${{ !cancelled() && needs.lanes.result == 'success' && fromJSON(needs.behaviour-wait.outputs.lanes || needs.lanes.outputs.lanes).behaviour.run && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MION_ACCEPTED: ${{ contains(fromJSON(needs.lanes.outputs.labels), 'behaviour-change') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # HEAD^1 of the merge ref is the base tip.
+          fetch-depth: 2
+      - uses: ./.github/actions/bootstrap
+      # The base binary is built here.
+      - uses: ./.github/actions/resolver
+        with:
+          toolchain: 'true'
+      - name: Build the resolver + dists
+        run: pnpm run check:builds
+      # The seed is the lane's hash, so another commit draws other types and a re-run draws the same.
+      - name: Base and head functions answer the same
+        run: >
+          pnpm miondevx core behaviour-compare --base HEAD^1
+          --seed ${{ fromJSON(needs.lanes.outputs.lanes).behaviour.hash }}
+          --summary "$GITHUB_STEP_SUMMARY" ${{ env.MION_ACCEPTED == 'true' && '--accept-differences' || '' }}
+      - name: Upload the full report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: behaviour-report
+          path: node_modules/.cache/mion-compare/behaviour-report.txt
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14
+      - name: Record the behaviour check as green
+        if: success() && env.MION_ACCEPTED != 'true'
+        uses: ./.github/actions/save-lane-green
+        with:
+          lane: behaviour
+          hash: ${{ fromJSON(needs.lanes.outputs.lanes).behaviour.hash }}
 
   # Lets smoke wait for an older run's markers instead of repeating its work (scripts/ci/supersede.mjs).
   smoke-wait:

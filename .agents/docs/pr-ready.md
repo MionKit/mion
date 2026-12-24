@@ -41,6 +41,8 @@ so an unlabelled PR can merge untested.
   For package exports, `package.json` changes, public API renames, anything a consumer installs.
 - `drizzle-e2e`: drizzle's own suites against real databases. For [packages/drizzle-orm/](../../packages/drizzle-orm/),
   its dialect packages, or [container/drizzle-e2e/](../../container/drizzle-e2e/).
+- `behaviour-change`: runs no lane. Says a generated function answers differently on purpose, so the default
+  `same behaviour as the base` job lists every difference and passes ([behaviour-compare.md](behaviour-compare.md)).
 - `skip-defaults`: opts OUT of the default lint / typecheck / test lanes. Only for a PR that cannot affect them.
 - Adding a label re-triggers its lane → label at open time, not at the end.
 
