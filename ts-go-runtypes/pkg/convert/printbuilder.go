@@ -124,7 +124,7 @@ func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diag
 				return ctx.builderEscape(node)
 			}
 			// Params outside the public bag escape: the generic bag would resolve a different brand and move the id.
-			if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
+			if !structuralParamsPubliclySpellable(node) {
 				return ctx.builderEscape(node)
 			}
 			parts, partsDiag := ctx.structuralParts(node, structuralAnnotationParams(node), ctx.builderExpr, TargetBuilders)
@@ -221,7 +221,7 @@ func (ctx *printContext) builderVisitor(node *reflection.RunType) (string, *Diag
 		bagText := ""
 		if hasStructuralPayload(node) {
 			// Same discipline as the array arm: out-of-surface params escape.
-			if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
+			if !structuralParamsPubliclySpellable(node) {
 				return ctx.builderEscape(node)
 			}
 			bagParts, partsDiag := ctx.structuralParts(node, structuralAnnotationParams(node), ctx.builderExpr, TargetBuilders)
@@ -439,7 +439,7 @@ func (ctx *printContext) collectionBuilder(node *reflection.RunType, builder, ar
 		ctx.needs.useRT = true
 		return ctx.names.RT + "." + fmt.Sprintf("%s(%s)", builder, argsText), nil
 	}
-	if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
+	if !structuralParamsPubliclySpellable(node) {
 		return ctx.builderEscape(node)
 	}
 	parts, partsDiag := ctx.structuralParts(node, structuralAnnotationParams(node), ctx.builderExpr, TargetBuilders)

@@ -25,8 +25,8 @@ func isStructuralAnnotation(annotation *reflection.FormatAnnotation) bool {
 	return schemadoc.IsStructuralAnnotation(annotation)
 }
 
-func structuralParamsPubliclySpellable(annotation *reflection.FormatAnnotation) bool {
-	return schemadoc.StructuralParamsPubliclySpellable(annotation)
+func structuralParamsPubliclySpellable(node *reflection.RunType) bool {
+	return schemadoc.StructuralParamsPubliclySpellable(node)
 }
 
 func printFormatParams(params map[string]any, bigintValues bool) (string, bool) {
