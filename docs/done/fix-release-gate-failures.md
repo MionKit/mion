@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-24
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-24
 
 medium: two converter fixes, one JSON Schema document fix, one typed-module fix, two fuzz oracle fixes, one CI lane
 widened, one test-setup fix, one data refresh.
+
+Final: medium, with three fixes more than planned: the JSON Schema documents, the typed functions, the `URL` oracle.
 
 ## Problem
 
@@ -65,7 +68,7 @@ Decisions (coordinator):
 
 ## Blockers
 
-- None. The gate stopped before pack, cross-compile, e2e and binary exec, so those are unknown until it runs again.
+- None. The gate stopped before pack, cross-compile, e2e and binary exec, so those were unknown when this was planned.
 
 ## Design
 
