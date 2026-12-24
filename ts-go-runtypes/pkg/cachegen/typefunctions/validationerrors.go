@@ -545,7 +545,8 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *c
 		return statements("if (!(", namedPropertyInTest(rt.Name, v), ")) ", callRTErr(ctx, expected, textNode(quoteJS(rt.Name))), ";")
 	}
 	if rt.Optional {
-		return statements("if (", propertyPresenceTest(rt, v, accessor), ") {", childRT.Node, "}")
+		// The `!` on an element is the own-key-test-on-element workaround.
+		return statements("if (", propertyPresenceTest(rt, ctx.depValExpr(v), accessor), ") {", childRT.Node, "}")
 	}
 	return childRT
 }

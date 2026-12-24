@@ -66,6 +66,21 @@ describe('uniqueItems equality rule, kind by kind (static and reflection)', () =
     }
   });
 
+  it('an absent optional named like an Object.prototype member counts as missing', () => {
+    type UniqueNamed = TF.FormattedArray<{a: number; toString?: string}[], {uniqueItems: true}>;
+    const absent = JSON.parse('[{"a":1},{"a":1}]') as UniqueNamed;
+    const present = JSON.parse('[{"a":1,"toString":"x"},{"a":1}]') as UniqueNamed;
+    for (const isUnique of [
+      createValidateFn<UniqueNamed>(),
+      createValidateFn(absent),
+      createValidateFn<UniqueNamed>(undefined, {typedInput: true}),
+      createValidateFn(absent, {typedInput: true}),
+    ]) {
+      expect(isUnique(absent)).toBe(false);
+      expect(isUnique(present)).toBe(true);
+    }
+  });
+
   it('arrays and tuples compare by items in order', () => {
     for (const isUnique of arrayChecks()) {
       expect(

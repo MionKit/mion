@@ -375,3 +375,16 @@ describe('removeUnknownKeys on values it can only share', () => {
     expect(refuse(input)).toEqual({id: 1, tags: ['a']});
   });
 });
+
+describe('removeUnknownKeys on a function member named like an Object.prototype member', () => {
+  type Named = {valueOf?: () => any; a: number};
+
+  test('an absent one gets no own key, a present one is shared', () => {
+    const absent: Named = JSON.parse('{"a":1}');
+    const valueOf = () => 7;
+    for (const copy of [createRemoveUnknownKeysFn<Named>(), createRemoveUnknownKeysFn(absent)]) {
+      expect(Object.keys(copy(absent))).toEqual(['a']);
+      expect(copy({valueOf, a: 1}).valueOf).toBe(valueOf);
+    }
+  });
+});

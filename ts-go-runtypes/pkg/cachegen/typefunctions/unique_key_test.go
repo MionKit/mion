@@ -87,6 +87,25 @@ func TestTypedUniqueItems_ArrayOfObjects(t *testing.T) {
 	}
 }
 
+func TestTypedUniqueItems_OptionalInheritedNameTestsTheOwnKey(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "pInherited", Kind: reflection.KindPropertySignature, Name: "toString", IsSafeName: true, Optional: true, Child: makeRef("str")},
+		{ID: "item", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pInherited")}},
+	}
+	dump := uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}, nodes...)
+	want := "(!Object.prototype.propertyIsEnumerable.call(uk0, 'toString') || uk0.toString === undefined ? '' : '+' + JSON.stringify(uk0.toString))"
+	// own-key-test-on-element: the item needs its `!`.
+	for _, family := range []string{"validate", "validationErrors"} {
+		rendered := renderUnique(t, family, true, dump)
+		for _, text := range []string{want, "Object.prototype.propertyIsEnumerable.call(v[i0]!, 'toString')"} {
+			if !strings.Contains(rendered, text) {
+				t.Errorf("%s: want %q in:\n%s", family, text, rendered)
+			}
+		}
+	}
+}
+
 // TestTypedUniqueItems_NodeKeepsThePureFn: off scriptc the output is unchanged.
 func TestTypedUniqueItems_NodeKeepsThePureFn(t *testing.T) {
 	dump := uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}, itemObjectNodes()...)

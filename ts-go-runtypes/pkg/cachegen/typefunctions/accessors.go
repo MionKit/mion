@@ -108,6 +108,15 @@ func requiredAnyRead(name string, parent, accessor *codenode.Accessor) *codenode
 	return accessor.Node()
 }
 
+// ownValueTest is the JS test that a class rebuild has a value to write: a set own key, so the class default stays.
+func ownValueTest(name string, parent, accessor *codenode.Accessor) *codenode.Node {
+	hasValue := codenode.Wrap("", accessor.Node(), " !== undefined")
+	if isInheritedPropertyName(name) {
+		return codenode.Code(propertyIsEnumerableGuard(parent, name), " && ", hasValue)
+	}
+	return hasValue
+}
+
 // propertyIsEnumerableGuard skips a non-enumerable property (an error's name/message/stack), as `JSON.stringify` does.
 func propertyIsEnumerableGuard(v *codenode.Accessor, name string) *codenode.Node {
 	return codenode.Wrap("Object.prototype.propertyIsEnumerable.call(", v.Node(), ", "+quoteJS(name)+")")

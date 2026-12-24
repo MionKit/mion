@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -18,6 +19,7 @@ type classHandlerRow struct {
 var classHandlerRefs = refTableOf(
 	&reflection.RunType{ID: "x", Kind: reflection.KindProperty, Name: "x", IsSafeName: true},
 	&reflection.RunType{ID: "quoted", Kind: reflection.KindProperty, Name: "a-b"},
+	&reflection.RunType{ID: "inherited", Kind: reflection.KindProperty, Name: "toString", IsSafeName: true, Optional: true},
 	&reflection.RunType{ID: "readonly", Kind: reflection.KindProperty, Name: "id", IsSafeName: true, Readonly: true},
 )
 
@@ -42,6 +44,14 @@ func TestClassHandlerModule_Text(t *testing.T) {
 		if !slices.Equal(names, wantNames) {
 			t.Errorf("%s: lists %v, want %v", row.name, names, wantNames)
 		}
+	}
+}
+
+func TestClassHandlerModule_InheritedNameReadsOwnKey(t *testing.T) {
+	got, _ := classHandlerModule(classHandlerRow{properties: []string{"inherited"}})
+	want := "if (Object.prototype.propertyIsEnumerable.call(data, 'toString') && data.toString !== undefined) instance.toString = data.toString;"
+	if !strings.Contains(got, want) {
+		t.Errorf("want %q in:\n%s", want, got)
 	}
 }
 

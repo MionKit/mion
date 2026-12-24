@@ -66,7 +66,7 @@ var printCalls = map[string]bool{"Src": true, "PrintAs": true, "OwnText": true, 
 var printSites = map[string]int{
 	"../../cachegen/typefunctions/printclosure.go slots":                   3, // the entry's function, and its factory as JS or as TypeScript
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple":        1, // a slot's number, in a diagnostic
-	"../../cachegen/typefunctions/class_handler.go ClassHandlerModuleBody": 1, // a type, in the handler module's text
+	"../../cachegen/typefunctions/class_handler.go ClassHandlerModuleBody": 1, // a node, in the handler module's text
 }
 
 // A print anywhere else gives code to read back, which the tree already answers.

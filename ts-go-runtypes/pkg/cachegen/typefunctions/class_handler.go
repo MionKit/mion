@@ -31,10 +31,13 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	}
 	var body strings.Builder
 	var names codenode.NameList
-	typed := func(name string, of *codenode.TSType, optional bool) string {
-		annotation, spelled := codenode.PrintAs(codenode.Annotation(of, optional), codenode.TS)
+	printed := func(node *codenode.Node) string {
+		text, spelled := codenode.PrintAs(node, codenode.TS)
 		names.Add(spelled...)
-		return name + annotation
+		return text
+	}
+	typed := func(name string, of *codenode.TSType, optional bool) string {
+		return name + printed(codenode.Annotation(of, optional))
 	}
 	declareSlot := func(name string, handler *codenode.TSType) {
 		body.WriteString("let " + typed(name+typeID, codenode.UnionType(handler.Parens(), typeUndefined), false) + " = undefined;\n")
@@ -77,8 +80,9 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 		for _, key := range keys {
 			safe := reflection.IsSafeName(key)
 			// Like the runtime rebuild: an absent value keeps the class's own default.
-			value, slot := codenode.Argument("data").Member(key, safe).Text(), codenode.Element("instance", nil).Member(key, safe).Text()
-			body.WriteString("    if (" + value + " !== undefined) " + slot + " = " + value + ";\n")
+			data := codenode.Argument("data")
+			value, slot := data.Member(key, safe), codenode.Element("instance", nil).Member(key, safe).Text()
+			body.WriteString("    if (" + printed(ownValueTest(key, data, value)) + ") " + slot + " = " + value.Text() + ";\n")
 		}
 		body.WriteString("    return instance;\n  };\n")
 	}
