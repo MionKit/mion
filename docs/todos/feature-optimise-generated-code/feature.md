@@ -45,7 +45,7 @@ delete it from the list with a reason. Suggested order: the cases that make late
 ## Parts
 
 0. Same behaviour, old vs new: base and head generated functions run on the same values must give the same
-   results; the safety net of every later part. `complex`. open. `part-0-same-behaviour-check.md`
+   results; the safety net of every later part. `complex`. done (#905).
 1. Names first: loop counters, locals and hoisted functions named before the code that uses them. `complex`. open.
    `part-1-names-first.md`
 2. Checks and loops that do nothing or run twice. `complex`. open. `part-2-checks-and-loops.md`
