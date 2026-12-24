@@ -6,8 +6,16 @@
 
 import type * as TF from '@mionjs/run-types/formats';
 import {describe, expect, it} from 'vitest';
-import {createValidateFn, createGetValidationErrorsFn, getRunTypeId, type TypeFormat} from '@mionjs/run-types';
+import {
+  createFormatTransformFn,
+  createGetValidationErrorsFn,
+  createValidateFn,
+  getRunTypeId,
+  type TypeFormat,
+} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
+
+type LowerDomain = TypeFormat<string, 'email', {domain: {transform: {lowercase: true}}}, never>;
 
 // One character over EmailParts's 64-char local part.
 const LONG_LOCAL_PART = `${'a'.repeat(65)}@example.com`;
@@ -53,11 +61,10 @@ describe('the email lanes agree on every road (O4)', () => {
   it('a domain part that checks nothing answers like an email with no domain part', () => {
     type NoDomain = TypeFormat<string, 'email', {localPart: {}}, never>;
     type EmptyDomain = TypeFormat<string, 'email', {domain: {}}, never>;
-    type TransformDomain = TypeFormat<string, 'email', {domain: {transform: {lowercase: true}}}, never>;
     const values = ['joe@example.com', 'joe@tld', 'joe@', '@', 'no-at-sign', ''];
     const plain = createValidateFn<NoDomain>();
     const empty = createValidateFn<EmptyDomain>();
-    const transformed = createValidateFn<TransformDomain>();
+    const transformed = createValidateFn<LowerDomain>();
     for (const value of values) {
       expect(empty(value), value).toBe(plain(value));
       expect(transformed(value), value).toBe(plain(value));
@@ -65,9 +72,30 @@ describe('the email lanes agree on every road (O4)', () => {
     expect(empty('joe@tld')).toBe(true);
     expect(empty('no-at-sign')).toBe(false);
     expectAgreement(empty, createGetValidationErrorsFn<EmptyDomain>(), values);
-    expectAgreement(transformed, createGetValidationErrorsFn<TransformDomain>(), values);
+    expectAgreement(transformed, createGetValidationErrorsFn<LowerDomain>(), values);
     const sample: EmptyDomain = 'joe@tld';
     expect(createValidateFn(sample)('no-at-sign')).toBe(false);
+    expectAgreement(createValidateFn(sample), createGetValidationErrorsFn(sample), values);
+  });
+
+  it('a part transform rewrites its own part, and validate checks the value as given', () => {
+    type EveryPart = TypeFormat<
+      string,
+      'email',
+      {transform: {trim: true}; localPart: {maxLength: 5; transform: {uppercase: true}}; domain: {transform: {lowercase: true}}},
+      never
+    >;
+    const lowerDomain = createFormatTransformFn<LowerDomain>();
+    expect(lowerDomain('Joe@Example.COM')).toBe('Joe@example.com');
+    expect(lowerDomain('A@B@C.IO')).toBe('A@B@c.io');
+    expect(lowerDomain('No-At-Sign')).toBe('No-At-Sign');
+    const everyPart = createFormatTransformFn<EveryPart>();
+    expect(everyPart('  joe@Example.COM ')).toBe('JOE@example.com');
+    const validate = createValidateFn<EveryPart>();
+    expect(validate('  joe@Example.COM ')).toBe(true);
+    expect(validate('   joe@Example.COM ')).toBe(false);
+    const sample: LowerDomain = 'joe@x.io';
+    expect(createFormatTransformFn(sample)('Joe@Example.COM')).toBe('Joe@example.com');
   });
 
   // Marker coverage: the value-inferred shape must resolve to the same entry as the static one.

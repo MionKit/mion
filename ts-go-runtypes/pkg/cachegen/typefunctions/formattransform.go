@@ -57,7 +57,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 	switch rt.Kind {
 	case reflection.KindString:
 		read := v.As(ctx.walker.ts().only(typeString), codenode.InParens)
-		if transformed := formatTransformExpr(rt, read); transformed != nil {
+		if transformed := formatTransformExpr(rt, read, ctx); transformed != nil {
 			// A transform returns a plain string, not the branded type.
 			return expr(v, " = ", codenode.Cast(transformed, ctx.walker.ts().name(valueName(rt.ID)), codenode.GroupsChild))
 		}
@@ -102,7 +102,7 @@ func (FormatTransformEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 }
 
 // formatTransformExpr returns rt's transform applied to v (`v.trim().toLowerCase()`), nil when its format has none.
-func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor) *codenode.Node {
+func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	emitter, ok := formats.LookupForRunType(rt)
 	if !ok {
 		return nil
@@ -111,8 +111,7 @@ func formatTransformExpr(rt *reflection.RunType, v *codenode.Accessor) *codenode
 	if !ok {
 		return nil
 	}
-	// A nil ctx is safe: these transformers depend only on their params, never on the EmitContext.
-	return transformer.EmitFormatTransform(rt.FormatAnnotation, v, nil)
+	return transformer.EmitFormatTransform(rt.FormatAnnotation, v, ctx)
 }
 
 func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

@@ -43,3 +43,47 @@ func TestFormatValExpr_TypedReadCastsOnEveryTarget(t *testing.T) {
 		}
 	}
 }
+
+// emailFormatCode compiles an email format on both lanes; the tree check parses each factory.
+func emailFormatCode(params map[string]any) (validate, errors string) {
+	email := formattedString("email", "email", params)
+	compile := func(name string, emitter Emitter) string {
+		return compileText(NewWalker(email, name, emitter)).all().js
+	}
+	return compile("val_email", ValidateEmitter{}), compile("verr_email", ValidationErrorsEmitter{})
+}
+
+func TestEmailFormat_DomainPartWithNoCheckAddsNoCheck(t *testing.T) {
+	wantValidate, wantErrors := emailFormatCode(map[string]any{"localPart": map[string]any{}})
+	for name, domain := range map[string]map[string]any{
+		"empty":          {},
+		"transform":      {"transform": map[string]any{"lowercase": true}},
+		"allowed values": {"allowedValues": map[string]any{"val": []any{}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			validate, errors := emailFormatCode(map[string]any{"domain": domain})
+			if validate != wantValidate {
+				t.Errorf("validate must check only the @:\n%s\nwant:\n%s", validate, wantValidate)
+			}
+			if errors != wantErrors {
+				t.Errorf("errors must check only the @:\n%s\nwant:\n%s", errors, wantErrors)
+			}
+		})
+	}
+}
+
+func TestEmailFormat_PartTransformIsTypedAndStillChecksTheOriginal(t *testing.T) {
+	params := map[string]any{"domain": map[string]any{"transform": map[string]any{"lowercase": true}}}
+	email := formattedString("email", "email", params)
+	if js := compileText(NewWalker(email, "fmt_email", FormatTransformEmitter{})).inner.js; !strings.Contains(js, "((e) => {") ||
+		!strings.Contains(js, "return localPart + '@' + domain.toLowerCase();})(v)") {
+		t.Errorf("the domain part must be lowercased:\n%s", js)
+	}
+	types := map[string]*reflection.RunType{"email": email}
+	if ts := compileText(newTypedWireTestWalker(email, "fmt", FormatTransformEmitter{}, types)).inner.ts; !strings.Contains(ts, "((e: string) => {") {
+		t.Errorf("typed output must type the split's parameter:\n%s", ts)
+	}
+	if validate, _ := emailFormatCode(params); strings.Contains(validate, "toLowerCase") {
+		t.Errorf("validate reads the original:\n%s", validate)
+	}
+}

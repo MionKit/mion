@@ -509,7 +509,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 	switch rt.Kind {
 
 	case reflection.KindString:
-		return rt.FormatAnnotation == nil || formatTransformExpr(rt, codenode.Argument("v")) == nil
+		return rt.FormatAnnotation == nil || formatTransformExpr(rt, codenode.Argument("v"), ctx) == nil
 
 	case reflection.KindObjectLiteral:
 		return walk.formatNoopObjectChildren(rt)
