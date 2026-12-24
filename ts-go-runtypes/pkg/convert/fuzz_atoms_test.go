@@ -209,7 +209,17 @@ func randomTypeText(rng *rand.Rand, atoms, stringPool []string, depth int) strin
 			// on the array side, minProperties/maxProperties/patternProperties/
 			// propertyNames on the object side. `contains` and the two object
 			// schema-valued params each print a keyword nothing else reaches.
-			switch rng.Intn(6) {
+			// `object` and tuples take params no builder can say, so they escape.
+			switch rng.Intn(8) {
+			case 6:
+				params := []string{fmt.Sprintf("minProperties: %d", rng.Intn(3)), "propertyNames: " + randomStringFormatLeaf(rng),
+					"patternProperties: {'^a': " + randomTypeText(rng, atoms, stringPool, 0) + "}"}
+				return fmt.Sprintf("TF.FormattedObject<object, {%s}>", params[rng.Intn(len(params))])
+			case 7:
+				params := []string{"uniqueItems: true", fmt.Sprintf("maxItems: %d", 2+rng.Intn(4)), "contains: " + randomTypeText(rng, atoms, stringPool, 0)}
+				readonlyMark := []string{"", "readonly "}[rng.Intn(2)]
+				return fmt.Sprintf("TF.FormattedArray<%s[%s, %s], {%s}>", readonlyMark,
+					randomTypeText(rng, atoms, stringPool, 0), randomTypeText(rng, atoms, stringPool, 0), params[rng.Intn(len(params))])
 			case 0:
 				return fmt.Sprintf("TF.FormattedArray<%s[], {uniqueItems: true, maxItems: %d}>", randomTypeText(rng, atoms, stringPool, 0), 1+rng.Intn(9))
 			case 1:

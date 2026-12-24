@@ -92,7 +92,7 @@ func (printer *dataOnlyPrinter) printClass(w *typeprint.Walk, n *reflection.RunT
 	if typeprint.IsUserClass(n) {
 		return typeprint.ClassDataText(w, n, printer.shape)
 	}
-	if text, _, ok, err := printer.ctx.nativeClassBase(n); ok {
+	if text, ok, err := printer.ctx.nativeClassText(n); ok {
 		return text, err
 	}
 	return withErr(printer.ctx.classSpelling(n))

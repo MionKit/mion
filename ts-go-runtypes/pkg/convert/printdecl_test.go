@@ -436,3 +436,28 @@ func TestDeclPrinter_LayoutKeepsTheNamesTheFileAlreadyBinds(t *testing.T) {
 		t.Errorf("got %+v", placed)
 	}
 }
+
+func TestDeclPrinter_StructuralParamsOnAnyObjectOrCollection(t *testing.T) {
+	printed := assertDeclIDs(t, `import type * as TF from '@mionjs/run-types/formats';
+export declare class Box {
+  width: number;
+}
+export type Bare = TF.FormattedObject<object, {propertyNames: TF.String<{maxLength: 1}>}>;
+export type Pair = TF.FormattedArray<[number, number], {uniqueItems: true}>;
+export type Frozen = TF.FormattedArray<readonly [number, string], {contains: string}>;
+export type Sized = TF.FormattedObject<Box, {minProperties: 1}>;
+export type Boxes = {plain: Box; sized: TF.FormattedObject<Box, {minProperties: 1}>};
+export type Listed = TF.FormattedArray<unknown[], {contains: TF.FormattedObject<object, {minProperties: 2}>}>;
+export declare class Vault {
+  #secret;
+  next?: Vault;
+  static made: number;
+}
+export type Vaults = {sized: TF.FormattedObject<Vault, {maxProperties: 3}>; noted: Vault & {readonly __note: 'x'}; plain: Vault};
+`, "Bare", "Pair", "Frozen", "Sized", "Boxes", "Listed", "Vaults")
+	for _, name := range []string{"class Box", "class Vault"} {
+		if count := strings.Count(printed, name); count != 1 {
+			t.Errorf("%s with and without params is one declaration, got %d:\n%s", name, count, printed)
+		}
+	}
+}

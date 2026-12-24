@@ -1,6 +1,7 @@
 package convert_test
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -297,5 +298,40 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 		case refused != (sourceErr != nil):
 			t.Errorf("kind %d: the convert type printer disagrees, printed %q, err %v", kind, sourceText, sourceErr)
 		}
+	}
+}
+
+// TestPrinters_NeverDropStructuralParams: a kind carrying params prints them or refuses, in both type printers.
+func TestPrinters_NeverDropStructuralParams(t *testing.T) {
+	assertKept := func(label string, build func() *reflection.RunType) {
+		t.Helper()
+		node := build()
+		node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: map[string]any{"minProperties": 1.0}}
+		printed, err := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil }).Print(node, nil)
+		sourceText, sourceErr := convert.SourceTypeText(node)
+		if err == nil && !strings.Contains(printed.Text, "{minProperties: 1}") {
+			t.Errorf("%s: the declaration printer dropped the params: %q", label, printed.Text)
+		}
+		if sourceErr == nil && !strings.Contains(sourceText, "{minProperties: 1}") {
+			t.Errorf("%s: the convert printer dropped the params: %q", label, sourceText)
+		}
+	}
+	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
+		bare := func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
+		build := printerKinds[kind].build
+		if build == nil || build().Kind != kind {
+			// A member kind's row builds its container, which has its own row.
+			build = bare
+		}
+		assertKept(fmt.Sprintf("kind %d", kind), build)
+	}
+	for _, subKind := range []reflection.ReflectionSubKind{reflection.SubKindMap, reflection.SubKindSet} {
+		assertKept(fmt.Sprintf("sub kind %d", subKind), func() *reflection.RunType {
+			arguments := []*reflection.RunType{kindArmString()}
+			if subKind == reflection.SubKindMap {
+				arguments = append(arguments, kindArmString())
+			}
+			return &reflection.RunType{ID: "native", Kind: reflection.KindClass, SubKind: subKind, Arguments: arguments}
+		})
 	}
 }

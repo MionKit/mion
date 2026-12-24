@@ -60,13 +60,13 @@ func (printer *sourceTypePrinter) PrintVisitor(w *typeprint.Walk, n *reflection.
 	case reflection.KindUnion:
 		return typeprint.UnionText(w, n, nil)
 	case reflection.KindArray:
-		return printer.ctx.typedArrayText(n)
+		return typeprint.ArrayText(w, n)
 	case reflection.KindTuple:
 		return typeprint.TupleText(w, n, n.Readonly)
 	case reflection.KindTupleMember:
 		return typeprint.TupleMemberText(w, n)
 	case reflection.KindObjectLiteral:
-		return printer.ctx.typedObjectText(n)
+		return typeprint.ObjectText(w, n, printer.shape)
 	case reflection.KindIndexSignature:
 		return typeprint.IndexSignatureText(w, n, n.Readonly)
 	case reflection.KindCallSignature:
@@ -101,5 +101,5 @@ func (printer *sourceTypePrinter) BackEdge(_ *typeprint.Walk, _ *reflection.RunT
 }
 
 func (printer *sourceTypePrinter) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
-	return printer.ctx.metaText(n, base)
+	return printer.ctx.wrappedText(n, base)
 }

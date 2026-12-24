@@ -61,9 +61,11 @@ type PrintedDecl struct {
 	Node *reflection.RunType
 	// Refs are the keys its body names directly, in first print use.
 	Refs []string
-	// members is an enum's body, which names nothing.
-	members  string
-	abstract bool
+	// members is the body as first printed, before any name is spelled; an enum's names nothing.
+	members string
+	// collected: members and Refs are complete.
+	collected bool
+	abstract  bool
 	// use: an alias of a use, whose body prints as the use did.
 	use bool
 }
@@ -92,9 +94,11 @@ type DeclPrinter struct {
 	decls   map[string]*PrintedDecl
 	order   []string
 	// failed holds a refused declaration's diagnostic, returned to every later use.
-	failed   map[string]*Diagnostic
-	usedName map[string]int
-	needs    importNeeds
+	failed map[string]*Diagnostic
+	// classTwins maps a class key to the key its declaration was first collected under.
+	classTwins map[string]string
+	usedName   map[string]int
+	needs      importNeeds
 	// newPrinter builds every context's output printer.
 	newPrinter newPrinterFunc
 }
@@ -106,6 +110,7 @@ func NewDeclPrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 		names:      &nameTable{RT: "RT", TF: "TF", TFT: "TFT", InferType: "InferType", GetRunType: "getRunType", TypeFormat: "TypeFormat", taken: map[string]bool{}},
 		decls:      map[string]*PrintedDecl{},
 		failed:     map[string]*Diagnostic{},
+		classTwins: map[string]string{},
 		usedName:   map[string]int{},
 		newPrinter: newDeclTypePrinter,
 	}
@@ -236,10 +241,14 @@ func (printer *DeclPrinter) add(decl *PrintedDecl) {
 	printer.order = append(printer.order, decl.Key)
 }
 
-// fail drops a declaration whose body was refused, so no later use spells an empty one.
-func (printer *DeclPrinter) fail(key string, diag *Diagnostic) *Diagnostic {
+func (printer *DeclPrinter) drop(key string) {
 	delete(printer.decls, key)
 	printer.order = slices.DeleteFunc(printer.order, func(ordered string) bool { return ordered == key })
+}
+
+// fail drops a declaration whose body was refused, so no later use spells an empty one.
+func (printer *DeclPrinter) fail(key string, diag *Diagnostic) *Diagnostic {
+	printer.drop(key)
 	printer.failed[key] = diag
 	// A declaration collected inside the refused body may name it, and would ship naming nothing.
 	for _, other := range printer.Decls() {
@@ -288,6 +297,7 @@ func (printer *DeclPrinter) collectBody(decl *PrintedDecl) *Diagnostic {
 		return printer.fail(decl.Key, diag)
 	}
 	decl.Refs = printed.Refs
+	decl.members, decl.collected = printed.Text, true
 	return nil
 }
 
@@ -320,6 +330,9 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 	if diag := printer.failed[key]; diag != nil {
 		return "", diag
 	}
+	if twin := printer.classTwins[key]; twin != "" {
+		return ctx.nameDecl(node, twin), nil
+	}
 	if _, done := printer.decls[key]; !done {
 		if diag := ctx.collect(key); diag != nil {
 			return "", diag
@@ -327,8 +340,29 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 		if diag := printer.expandClassDecl(key, node); diag != nil {
 			return "", diag
 		}
+		if twin := printer.classTwin(printer.decls[key]); twin != "" {
+			printer.drop(key)
+			printer.classTwins[key] = twin
+			key = twin
+		}
 	}
 	return ctx.nameDecl(node, key), nil
+}
+
+// classTwin finds the same class under another id: params on a class change its id, never its declaration.
+// "" while a declaration names decl, which must then stay.
+func (printer *DeclPrinter) classTwin(decl *PrintedDecl) string {
+	twin := ""
+	for _, other := range printer.Decls() {
+		if slices.Contains(other.Refs, decl.Key) {
+			return ""
+		}
+		if other.Key != decl.Key && other.Kind == DeclClass && other.Name == decl.Name && other.abstract == decl.abstract &&
+			other.collected && other.members == decl.members && slices.Equal(other.Refs, decl.Refs) {
+			twin = other.Key
+		}
+	}
+	return twin
 }
 
 // expandClassDecl declares a user class with its instance members.
