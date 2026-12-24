@@ -197,6 +197,9 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 			optWrites.writeRead(read, codenode.Code(result.Member(slot.name, slot.isSafeName), " = "), slot.childRef, ";}", ctx)
 			continue
 		}
+		if holdsAnyValue(slot.childRef, ctx) {
+			read.value = expr(requiredAnyRead(slot.name, v, accessor))
+		}
 		reqPrologue.node(read.prologue)
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, read.value, ctx), "", CodeE))
 	}
@@ -515,6 +518,10 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 		} else {
 			present = namedPropertyPresenceTest(mp.Name, v, accessor)
 		}
+		wireValue := accessor.Node()
+		if mp.Required && !layout.PositionalMerged && mp.holdsAny(ctx) {
+			wireValue = requiredAnyRead(mp.Name, v, accessor)
+		}
 		tmp := ctx.element("p", accessor)
 		propCode, ok := mergedPropRestoreCode(mp, tmp, layout.wireDiscAccessor(v), ctx, true)
 		if !ok {
@@ -525,10 +532,9 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 			restore.add("if (", present, ") {")
 		}
 		if propCode.IsEmpty() {
-			restore.add(target, " = ", accessor, ";")
+			restore.add(target, " = ", wireValue, ";")
 		} else {
-			restore.letChild(tmp, accessor, propCode)
-			restore.add(target, " = ", tmp, ";")
+			restore.add("let ", tmp, " = ", wireValue, ";", fullStopCode(propCode).Node, target, " = ", tmp, ";")
 		}
 		if !mp.Required {
 			restore.text("}")
