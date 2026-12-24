@@ -9,7 +9,7 @@
 import {describe, expect, it} from 'vitest';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
 import {dataOnlyViolations, replayTypeFuzzSeeds} from './typeFuzzRunner.ts';
-import {NONDATA_GEN_OPTIONS, type GeneratedType} from '../core/typeGen.ts';
+import {NONDATA_GEN_OPTIONS, type GeneratedType, type TypeShape} from '../core/typeGen.ts';
 
 const PINNED_SEEDS = [
   1680075118, 3063578975, 1528970412, 4181522326, 2357953336, 360858409, 2649564061, 3811392738, 3065189181, 982099663,
@@ -76,63 +76,28 @@ const functionInMapValue: GeneratedType = {
   root: {kind: 'map', key: {kind: 'string'}, value: functionBesideIndex.root},
 };
 
-// Shrunk 237635564: DataOnly keeps p1 as `Map<number, never>`, a known gap the oracle must find inside a class.
-const heldInClass: GeneratedType = {
-  decls: [
-    {
-      kind: 'class',
-      name: 'C0',
-      props: [
-        {name: 'p0', optional: false, readonly: false, method: false, shape: {kind: 'bigint'}},
-        {
-          name: 'p1',
-          optional: false,
-          readonly: false,
-          method: false,
-          shape: {kind: 'map', key: {kind: 'number'}, value: {kind: 'regexp'}},
-        },
-      ],
-    },
-  ],
-  root: {
-    kind: 'object',
-    props: [{name: 'p0', optional: false, readonly: true, method: false, shape: {kind: 'ref', name: 'C0'}}],
-  },
-};
+const prop = (name: string, shape: TypeShape) => ({name, optional: false, readonly: false, method: false, shape});
 
-// Shrunk 1362570400: a non-data tuple slot in a class.
-const heldInClassTuple: GeneratedType = {
-  decls: [
-    {
-      kind: 'class',
-      name: 'C0',
-      props: [
-        {
-          name: 'p0',
-          optional: false,
-          readonly: false,
-          method: false,
-          shape: {kind: 'tuple', elems: [{kind: 'number'}, {kind: 'dataview'}]},
-        },
-      ],
-    },
-  ],
-  root: {
-    kind: 'object',
-    props: [{name: 'm1_1', optional: false, readonly: false, method: false, shape: {kind: 'ref', name: 'C0'}}],
-  },
-};
+/** `{p0: C0}` over `class C0 {p0: bigint; p1: <shape>}`: without the bigint the oracle passes unfixed. **/
+const heldInClass = (shape: TypeShape): GeneratedType => ({
+  decls: [{kind: 'class', name: 'C0', props: [prop('p0', {kind: 'bigint'}), prop('p1', shape)]}],
+  root: {kind: 'object', props: [prop('p0', {kind: 'ref', name: 'C0'})]},
+});
 
 describe('fuzz / diagnostics lane regressions', () => {
-  (hasBinary() ? it : it.skip).each([
-    ['a Map value', heldInClass],
-    ['a tuple slot', heldInClassTuple],
+  // Shrunk 237635564 (DataOnly keeps `Map<number, never>`) and 1362570400: known gaps the oracle must find in a class.
+  (hasBinary() ? it : it.skip).each<[string, TypeShape]>([
+    ['a Map value', {kind: 'map', key: {kind: 'number'}, value: {kind: 'regexp'}}],
+    ['a tuple slot', {kind: 'tuple', elems: [{kind: 'number'}, {kind: 'dataview'}]}],
   ])(
     'D4 finds non-data held in %s of a class',
-    async (_label, gen) => {
+    async (_label, shape) => {
       const client = openClient();
       try {
-        expect(dataOnlyViolations(await compileType(client, gen), 1)).toEqual([]);
+        const compiled = await compileType(client, heldInClass(shape));
+        // Either error would skip the oracle.
+        expect([compiled.resolverError, compiled.evalError]).toEqual([undefined, undefined]);
+        expect(dataOnlyViolations(compiled, 1)).toEqual([]);
       } finally {
         client.close();
       }

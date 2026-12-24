@@ -4,11 +4,10 @@
 // object (the key would be declared).
 
 import type {RunType} from '../../../src/runtypes/types.ts';
-import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {hasIndexSignature, isOpaqueValueType, isRestMember, unwrap} from '../core/runTypeNodes.ts';
+import {RunTypeKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {hasIndexSignature, isOpaqueValueType, isRestMember, isUserClass, unwrap} from '../core/runTypeNodes.ts';
 
 const kind = RunTypeKind;
-const sub = RunTypeSubKind;
 
 /** An extras-decorated variant of a valid mock, still `validate === true`. **/
 export interface ExtrasValue {
@@ -53,8 +52,7 @@ function extrasPositionVisitor(
       if (!hasIndexSignature(node)) extrasInObject(node, value, path, out);
       return;
     case kind.class:
-      if (((node.subKind as number | undefined) ?? sub.none) === sub.none && !hasIndexSignature(node))
-        extrasInObject(node, value, path, out);
+      if (isUserClass(node) && !hasIndexSignature(node)) extrasInObject(node, value, path, out);
       return;
     case kind.array:
       if (!Array.isArray(value) || !node.child) return;
