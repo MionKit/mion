@@ -112,10 +112,13 @@ func TestUnionRestore_WritesBackADroppedRequiredAnyKey(t *testing.T) {
 		{"mutate each drops, second", "rj", "eachDrops", mutate, false, "", "v.other = undefined"},
 		{"clone paired", "rjs", "paired", clone, false,
 			"else if (!(Array.isArray(v.held) && v.held[0] === 1 && typeof v.b === 'number') && !(typeof v.c === 'boolean')) r0.held = undefined;", ""},
+		{"compact paired", "cjr", "paired", compact, false,
+			"else if (!(Array.isArray(v[0]) && v[0][0] === 1 && typeof v[2] === 'number') && !(typeof v[3] === 'boolean')) r0.held = undefined;", ""},
 		{"mutate arrays", "rj", "lists", mutate, false,
 			"if ((" + validates("helds", "v") + ") || (!(" + validates("plains", "v") + ") && " + parses("parseClone", "helds") + ")) {", ""},
 		{"clone array props", "rjs", "listProps", clone, false, "else if (!(" + validates("plains", "v.n") + ")) r0.held = undefined;", ""},
 		{"mutate record beside an object", "rj", "records", mutate, false, "(!(typeof v.b === 'number') && " + parses("parseClone", "record") + ")", ""},
+		{"compact record beside an object", "cjr", "records", compact, false, "(!(typeof v.b === 'number') && " + parses("parseCompact", "record") + ")", ""},
 		{"mutate optional item", "rj", "optionalItem", mutate, false, "", "undefined"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

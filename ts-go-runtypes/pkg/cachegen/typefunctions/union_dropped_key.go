@@ -27,11 +27,11 @@ func (layout FlatLayout) mergedDropsKey(ctx *EmitContext) bool {
 // object v comes from a member requiring it, nil when all do.
 // Without a tag that is a wire fitting no other member; one that does is valid for it as is, and is left alone.
 func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor, ctx *EmitContext) (guard *codenode.Node, writes bool) {
-	if len(mp.RequiredAnyIn) == 0 || layout.PositionalMerged {
+	if len(mp.RequiredAnyIn) == 0 {
 		return nil, false
 	}
 	if mp.Required {
-		return nil, !mp.NeedsDiscriminator
+		return nil, !mp.NeedsDiscriminator && !layout.PositionalMerged
 	}
 	if layout.HasDiscriminant {
 		var values []string
@@ -163,10 +163,14 @@ func (layout FlatLayout) requiredAnyPresent(member int, v *codenode.Accessor) *c
 // rawValueFits tests a value that reads back raw against rt: by its validator, or by its parser when JSON may have
 // dropped a key the validator asks for.
 func rawValueFits(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
-	if !restoresDroppedKey(rt, ctx) || ctx.wireForm() == wireCompact {
+	if !restoresDroppedKey(rt, ctx) {
 		return atomicStructuralGuard(rt, ctx, v)
 	}
-	parse := ctx.registerRTLookup(ctx.CrossFamilyVariantHash("parseClone") + "_" + rt.ID)
+	operation := "parseClone"
+	if ctx.wireForm() == wireCompact {
+		operation = "parseCompact"
+	}
+	parse := ctx.registerRTLookup(ctx.CrossFamilyVariantHash(operation) + "_" + rt.ID)
 	wire, err := ctx.NextLocalVar("w"), ctx.NextLocalVar("e")
 	return codenode.Code("(("+wire, codenode.Annotation(ctx.AnyType(), false), ") => {try {", parse, "?.fn("+wire+");return true;} catch ("+err+") {",
 		"if (!", ctx.utl(), ".isInvalid("+err+")) throw "+err+";return false;}})(", v, ")")
