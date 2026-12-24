@@ -470,7 +470,18 @@ export declare class Vault {
   static made: number;
 }
 export type Vaults = {sized: TF.FormattedObject<Vault, {maxProperties: 3}>; noted: Vault & {readonly __note: 'x'}; plain: Vault};
-`, "Bare", "Pair", "Frozen", "Sized", "Boxes", "Listed", "Vaults", "Lookup", "Tags", "Tail", "Counted", "Keyed")
+export type ObjectBrandTwice = TF.FormattedArray<TF.FormattedObject<string[], {minProperties: 1}>, {contains: string}>;
+export type ArrayBrandTwice = TF.FormattedArray<TF.FormattedObject<string[], {propertyNames: TF.String<{maxLength: 1}>}>, {maxItems: 3}>;
+`, "Bare", "Pair", "Frozen", "Sized", "Boxes", "Listed", "Vaults", "Lookup", "Tags", "Tail", "Counted", "Keyed", "ObjectBrandTwice", "ArrayBrandTwice")
+	// Each wrapper prints its own params only.
+	for _, expected := range []string{
+		"TF.FormattedObject<TF.FormattedArray<string[], {contains: string}>, {minProperties: 1}>",
+		"TF.FormattedObject<TF.FormattedArray<string[], {maxItems: 3}>, {propertyNames: TF.String<{maxLength: 1}>}>",
+	} {
+		if !strings.Contains(printed, expected) {
+			t.Errorf("missing %s:\n%s", expected, printed)
+		}
+	}
 	for _, name := range []string{"class Box", "class Vault"} {
 		if count := strings.Count(printed, name); count != 1 {
 			t.Errorf("%s with and without params is one declaration, got %d:\n%s", name, count, printed)

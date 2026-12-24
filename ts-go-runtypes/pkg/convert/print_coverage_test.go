@@ -1,6 +1,7 @@
 package convert_test
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -307,13 +308,42 @@ var structuralParamKinds = map[reflection.ReflectionKind]bool{
 	reflection.KindUnknown: true,
 }
 
-// TestPrinters_NeverDropStructuralParams: a kind's params print in the wrapper its brand names, or are refused.
+// structuralWrapper is the wrapper node takes for brand's params, "" when only the raw brand says them.
+func structuralWrapper(node *reflection.RunType, brand string) string {
+	switch {
+	case brand == "formattedObject":
+		return "TF.FormattedObject<"
+	case brand == "formattedMap" && node.SubKind == reflection.SubKindMap:
+		return "TF.FormattedMap<"
+	case brand == "formattedSet" && node.SubKind == reflection.SubKindSet:
+		return "TF.FormattedSet<"
+	case brand == "formattedArray" && (node.Kind == reflection.KindArray || node.Kind == reflection.KindTuple ||
+		node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone):
+		return "TF.FormattedArray<"
+	}
+	return ""
+}
+
+// TestPrinters_NeverDropStructuralParams: a kind's params print in its own wrapper or as the raw brand, or are refused.
 func TestPrinters_NeverDropStructuralParams(t *testing.T) {
-	brands := map[string]*reflection.FormatAnnotation{
-		"TF.FormattedObject<": {Name: "formattedObject", Params: map[string]any{"minProperties": 1.0}},
-		"TF.FormattedArray<":  {Name: "formattedArray", Params: map[string]any{"minItems": 1.0}},
-		"TF.FormattedSet<":    {Name: "formattedSet", Params: map[string]any{"minItems": 1.0}},
-		"TF.FormattedMap<":    {Name: "formattedMap", Params: map[string]any{"minItems": 1.0}},
+	brands := map[string]map[string]any{
+		"formattedObject": {"minProperties": 1.0},
+		"formattedArray":  {"minItems": 1.0},
+		"formattedSet":    {"minItems": 1.0},
+		"formattedMap":    {"minItems": 1.0},
+	}
+	argument := func(id string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindParameter, Child: kindArmString()}
+	}
+	builds := map[string]func() *reflection.RunType{
+		"map": func() *reflection.RunType {
+			return &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap,
+				Arguments: []*reflection.RunType{argument("key"), argument("value")}}
+		},
+		"set": func() *reflection.RunType {
+			return &reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet,
+				Arguments: []*reflection.RunType{argument("item")}}
+		},
 	}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		build := printerKinds[kind].build
@@ -321,9 +351,14 @@ func TestPrinters_NeverDropStructuralParams(t *testing.T) {
 			// A member kind's row builds its container, which has its own row.
 			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		}
-		for wrapper, brand := range brands {
+		builds[fmt.Sprintf("kind %d", kind)] = build
+	}
+	for label, build := range builds {
+		for brand, params := range brands {
 			node := build()
-			node.FormatAnnotation = brand
+			kind := node.Kind
+			node.FormatAnnotation = &reflection.FormatAnnotation{Name: brand, Params: params}
+			wrapper := structuralWrapper(node, brand)
 			printed, err := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil }).Print(node, nil)
 			sourceText, sourceErr := convert.SourceTypeText(node)
 			for _, result := range []struct {
@@ -336,11 +371,15 @@ func TestPrinters_NeverDropStructuralParams(t *testing.T) {
 						t.Errorf("a never prints alone, got %q, %v", result.text, result.err)
 					}
 				case structuralParamKinds[kind]:
-					if result.err != nil || !strings.HasPrefix(result.text, wrapper) || !strings.HasSuffix(result.text, ": 1}>") {
-						t.Errorf("kind %d must print its params in %s…>, got %q, %v", kind, wrapper, result.text, result.err)
+					suffix := ": 1}>"
+					if wrapper == "" {
+						suffix = " & TF.StructuralBrand<'" + brand + "', {minItems: 1}>"
+					}
+					if result.err != nil || !strings.HasPrefix(result.text, wrapper) || !strings.HasSuffix(result.text, suffix) {
+						t.Errorf("%s must print its %s params as %s…%s, got %q, %v", label, brand, wrapper, suffix, result.text, result.err)
 					}
 				case result.err == nil || !strings.Contains(result.err.Error(), "convertible"):
-					t.Errorf("kind %d must refuse its params, got %q, %v", kind, result.text, result.err)
+					t.Errorf("%s must refuse its %s params, got %q, %v", label, brand, result.text, result.err)
 				}
 			}
 		}

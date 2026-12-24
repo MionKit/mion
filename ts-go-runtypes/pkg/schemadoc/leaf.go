@@ -134,11 +134,15 @@ func HasStructuralPayload(node *reflection.RunType) bool {
 	return len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0
 }
 
-// StructuralParamsPubliclySpellable reports whether FormattedCollectionParams / FormattedObjectParams take the params.
-// Others (`uniqueItems: false`) need the raw brand: a public bag fails to compile or resolves a different id.
-func StructuralParamsPubliclySpellable(annotation *reflection.FormatAnnotation) bool {
-	if annotation == nil {
+// StructuralParamsPubliclySpellable reports whether the public wrapper node's brand names takes node and its params.
+// Others (`uniqueItems: false`, a map brand on a set) need the raw brand: a wrapper fails to compile or moves the id.
+func StructuralParamsPubliclySpellable(node *reflection.RunType) bool {
+	annotation := node.FormatAnnotation
+	if annotation == nil || !IsStructuralAnnotation(annotation) {
 		return true
+	}
+	if len(annotation.Params) == 0 || !brandFitsNode(annotation.Name, node) {
+		return false
 	}
 	isNumber := func(value any) bool { _, ok := value.(float64); return ok }
 	isTrue := func(value any) bool { flag, ok := value.(bool); return ok && flag }
@@ -171,14 +175,26 @@ func StructuralParamsPubliclySpellable(annotation *reflection.FormatAnnotation) 
 			"closedPatterns": isStringList,
 			"additionalOwn":  isStringList,
 		}
-	default:
-		return true
 	}
 	for key, value := range annotation.Params {
 		check, known := allowed[key]
 		if !known || !check(value) {
 			return false
 		}
+	}
+	return true
+}
+
+// brandFitsNode: a node takes the wrapper its own class has; a user class may extend Array, so it takes the array one.
+func brandFitsNode(brand string, node *reflection.RunType) bool {
+	switch brand {
+	case "formattedMap":
+		return node.SubKind == reflection.SubKindMap
+	case "formattedSet":
+		return node.SubKind == reflection.SubKindSet
+	case "formattedArray":
+		return node.Kind == reflection.KindArray || node.Kind == reflection.KindTuple ||
+			node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone
 	}
 	return true
 }

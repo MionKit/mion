@@ -260,7 +260,7 @@ func (ctx *printContext) structuralVisitor(node *reflection.RunType, base string
 
 // collectionSpelling wraps a node with both item and object params twice: each wrapper drops the other family's.
 func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText string) (string, *Diagnostic) {
-	if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
+	if !structuralParamsPubliclySpellable(node) {
 		return ctx.rawStructuralBrandType(node, baseText)
 	}
 	text := baseText
@@ -296,16 +296,12 @@ func (ctx *printContext) wrapParams(node *reflection.RunType, wrapper, baseText 
 	return fmt.Sprintf("%s.%s<%s, {%s}>", ctx.names.TF, wrapper, baseText, strings.Join(parts, ", ")), nil
 }
 
-// itemsWrapper is the wrapper of node's item params: the one its brand names, else the one its class takes.
+// itemsWrapper is the wrapper of node's item params; a brand that names another one was already spelled raw.
 func itemsWrapper(node *reflection.RunType) string {
-	name := ""
-	if node.FormatAnnotation != nil {
-		name = node.FormatAnnotation.Name
-	}
-	switch {
-	case name == "formattedMap" || node.SubKind == reflection.SubKindMap:
+	switch node.SubKind {
+	case reflection.SubKindMap:
 		return "FormattedMap"
-	case name == "formattedSet" || node.SubKind == reflection.SubKindSet:
+	case reflection.SubKindSet:
 		return "FormattedSet"
 	}
 	return "FormattedArray"
