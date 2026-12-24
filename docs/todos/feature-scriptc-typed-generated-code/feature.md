@@ -43,7 +43,7 @@ Starting points on main (verify and complete in part 1):
   without typed arms, `looseIndexSig`, compact object unions, registry-serialized classes, ...). Every predicate is
   a node kind with no typed form yet.
 - `typed_wire.go` `emitTypedWireLooseFallbackCode`; wire printers returning `"any"` (`json_wire_type.go`,
-  `json_compact_wire_type.go`); `addedParamType` (`walker.go`); `paramType = "any"` in `json_composite.go`; `module.go`;
+  `json_compact_wire_type.go`); `paramType = "any"` in `json_composite.go`; `module.go`;
   `parse_union_group.go`; `tssignature.go`.
 - Per-node emitters writing `(v as any).x`, `u0: any` locals, untyped `{}` / `[]` literals and `v?: any` inlined
   functions (object unions, merged props, sub-wrapped props: see the evidence below).
@@ -195,6 +195,45 @@ typed on its own.
 
 **Done check for these four:** `pnpm miondevx core scriptc-suites --strict --suite wireTypesUnions` and
 `--suite wireTypesClasses`, each row alone against the base, and the JSON text unchanged (no wire change).
+
+## Evidence: body `any`s handed over by the generated code optimisation
+
+The optimisation of the generated code (after the move to a node tree) listed these; the owner gave every one to this
+work, so they are typed here through the contract, never one by one. Names are of 2026-12-24 on main: search for them.
+
+Measured on the router corpus, the realistic app corpus of the comparison tool. Re-check:
+`pnpm miondevx core output-compare --variant rpc-router/ts --variant rpc-router/scriptc --keep`, then count in each
+file's text after `createRTFn:` under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`.
+
+- **Most body `any`s are the loose path.** `ts` run: 451 of 1,123 typed factories are loose (inner `(v: any): any`,
+  return cast); outside them the only body `any`s are the validator inputs (`v: any`, the signature table), their
+  hoisted functions' `v?: any` (66), the errors lookups' `...rest: any[]` (60), the class registration slot
+  `let cs_x: any`, and 3 `const r0: any`. `scriptc` run: 47 of 960 loose; outside them the validator inputs, the
+  parse union try arm's `let el: any` (14), the loose fallback `let u: any` (10) and one `src: any`.
+- **Body locals** (`const r0: any = {}`, `const t0: any[] = []`, `unknown[]` lists): in the loose restore and parse
+  bodies (`ts` run: 88 `r0: any`, 49 `t0: any[]`, 124 `unknown[]`; `scriptc` run: 6, 0, 7). Sites: the restored
+  object of a keyed walk with an index signature or a loose one (`restoredObject`, `canTypeRestoreShape`), a merged
+  union object, a tuple's list (`emitTupleRestoreClone`), the plain array restore's `unknown[]`
+  (`emitArrayRestoreClone`), parse's object with an index signature or an optional readonly property, parse's
+  `new Array(v.length)` lists. One type per list, the item's own where it has one.
+- **The compact restore's object** is `const r0: any = {a:p0}` (`emitObjectCompactFromJson`) where the restore clone's
+  is typed (`restoredObject`): one builder for both, typed, once the compact wire has its contract.
+- **Parse unions**: the merged union unwrap `const src0: any = {}` or `{...v}` (`emitUnpackPositionalMerged`,
+  `emitKeyedSubUnwrap`); the try arm's `let el0: any = v`, declared only so a rebuilt value can be assigned back
+  (`emitParseUnionTryArm`: a second local for the rebuilt value, both typed); the grouped union's hoisted
+  `function(x0: any){…}` (`hoistBoolPredicateFn`).
+- **Hoisted function parameters**: `?: any` even where the caller knows the type (`typeCtxFn`,
+  `createFnInContext`); a function hoisted from a tuple's rest item or a Set or Map entry takes `e0?: any` where one
+  hoisted from an array item takes `e0: T_x` (only the array arm stores the item type, `setTypeLocal`).
+- **The merged union encoder** reads `(v as any)` for every member (`unionPrepareForJsonCloneCode`): read it once into
+  a local (the gap 1 typed form above replaces it).
+- **The mutate prepare** of a Map or Set builds `const ml0: any[] = []` (`emitNativeIterablePrepareForJson`): the wire
+  type of an entry is known; part of the mutate typed form.
+- **The keyed-write-order workaround** copies into `const _r: any={a:x as any,…}`, a cast on each value and an `any`
+  around them (`buildSafeObjectCloneCode`): one of the two may be enough if scriptc still keeps the key order;
+  re-check against bug 17.
+- **The flat union restore** casts `(v as unknown)` in each kind test (`untypedKindsGuard`, 20 casts in 4 factories of
+  the `ts` run), on loose restore bodies: gone with them, or one `unknown` local.
 
 ## Direction
 
