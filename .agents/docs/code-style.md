@@ -14,7 +14,8 @@ Naming, types and comments in Go + TS source. Read before editing source code or
 
 ## Reading and changing source code
 
-- ⚠️ Never use a regex or a text search / replace to read or change source code: use the AST. Generated or handwritten.
+- ⚠️ Code that reads or changes source code (mion, its tools, converters, test checks) uses the AST, never a regex
+  or a text search / replace. Generated or handwritten. This is about the code you write, not how you edit files.
 - Why: it breaks on the file's own content (a string, a comment, a property name), and silently.
 - Code mion generates: never read it back. Keep the fact (a name used, an import, a type) when writing it.
 - Code a developer wrote: read it with the TypeScript parser, change it at node positions.
