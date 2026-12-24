@@ -307,7 +307,7 @@ var structuralParamKinds = map[reflection.ReflectionKind]bool{
 	reflection.KindUnknown: true,
 }
 
-// TestPrinters_NeverDropStructuralParams: both type printers print a kind's params in the wrapper its brand names, or refuse.
+// TestPrinters_NeverDropStructuralParams: a kind's params print in the wrapper its brand names, or are refused.
 func TestPrinters_NeverDropStructuralParams(t *testing.T) {
 	brands := map[string]*reflection.FormatAnnotation{
 		"TF.FormattedObject<": {Name: "formattedObject", Params: map[string]any{"minProperties": 1.0}},

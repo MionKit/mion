@@ -608,8 +608,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 	return out + additionalText + r.structuralBag(node, tsIndexesText) + RTFormatParamsSuffix(defaulted) + "}"
 }
 
-// collectionBag renders the leading-comma structural parts of a bare object, tuple, Map or Set. printedKey is the
-// one the shape already prints (a Set's `uniqueItems`, a tuple's `minItems`), "" for none.
+// collectionBag is leading-comma text; printedKey is one the shape already prints (a Set's `uniqueItems`), "" for none.
 func (r *docRenderer) collectionBag(node *reflection.RunType, printedKey string) string {
 	if !HasStructuralPayload(node) {
 		return ""
@@ -743,7 +742,7 @@ func (r *docRenderer) tupleText(node *reflection.RunType) string {
 	return r.tupleSlotsText(members, false, node)
 }
 
-// tupleBag is the structural bag of a tuple with that many required slots; minItems, printed anyway, only rises.
+// tupleBag: a minItems param can raise the count the required slots already print, never lower it.
 func (r *docRenderer) tupleBag(node *reflection.RunType, required int) (minItems, bag string) {
 	least := float64(required)
 	if param, ok := StructuralAnnotationParams(node)["minItems"].(float64); ok {

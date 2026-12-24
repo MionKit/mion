@@ -134,11 +134,8 @@ func HasStructuralPayload(node *reflection.RunType) bool {
 	return len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0
 }
 
-// StructuralParamsPubliclySpellable reports whether a structural annotation's literal params can be
-// reconstructed through the PUBLIC params bags (FormattedCollectionParams for the array / Set / Map
-// wrappers, FormattedObjectParams for objects). A payload outside that surface, such as
-// `uniqueItems: false` against a bag declaring `uniqueItems?: true`, must ride the exact raw-brand
-// spelling: the generic bag either fails to compile or resolves a DIFFERENT id.
+// StructuralParamsPubliclySpellable reports whether FormattedCollectionParams / FormattedObjectParams take the params.
+// Others (`uniqueItems: false`) need the raw brand: a public bag fails to compile or resolves a different id.
 func StructuralParamsPubliclySpellable(annotation *reflection.FormatAnnotation) bool {
 	if annotation == nil {
 		return true
@@ -160,8 +157,7 @@ func StructuralParamsPubliclySpellable(annotation *reflection.FormatAnnotation) 
 	var allowed map[string]func(any) bool
 	switch annotation.Name {
 	case "formattedArray", "formattedSet", "formattedMap":
-		// One collection bag for the three families: an array counts items, a Set members, a Map
-		// `[key, value]` pairs, and `uniqueItems` reads the same on all three.
+		// One bag fits all three: an array counts items, a Set members, a Map `[key, value]` pairs.
 		allowed = map[string]func(any) bool{
 			"minItems":    isNumber,
 			"maxItems":    isNumber,
