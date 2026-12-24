@@ -514,7 +514,7 @@ func keyedWriteReorders(rt *reflection.RunType, ctx *EmitContext) bool {
 		if member.Role != roleProp {
 			continue
 		}
-		if member.Member.Optional || member.EnumGuard {
+		if member.Member.Optional {
 			optionalAbove = true
 		} else if optionalAbove {
 			return true

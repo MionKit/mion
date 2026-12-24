@@ -127,6 +127,27 @@ describe('a property named like an Object.prototype member reads only an own key
     expectOwnUndefined(createJsonDecoderFn<Either>()('{"k":"b"}'), 'constructor');
   });
 
+  it('a required key holding undefined is a null slot on the compact wire, as for any other name', () => {
+    type Text = {toString: string | undefined; a: number};
+    type Moment = {toString: Date | undefined; a: number};
+    const encodeText = createJsonEncoderFn<Text>(undefined, {strategy: 'compact'});
+    const decodeText = createJsonDecoderFn<Text>(undefined, {strategy: 'compact'});
+    const parseText = createJsonParseFn<Text>(undefined, {strategy: 'compact'});
+    const validateText = createValidateFn<Text>();
+    const dropped: Text = {toString: undefined, a: 1};
+    const wire = encodeText(dropped)!;
+    expect(wire).toBe('[null,1]');
+    expect(createJsonEncoderFn(dropped, {strategy: 'compact'})(dropped)).toBe(wire);
+    for (const back of [decodeText(wire), parseText(wire)]) {
+      expectOwnUndefined(back, 'toString');
+      expect(validateText(back)).toBe(true);
+    }
+    expect(decodeText(encodeText({toString: 'x', a: 1})!)).toEqual({toString: 'x', a: 1});
+    const moment = createJsonEncoderFn<Moment>(undefined, {strategy: 'compact'})({toString: undefined, a: 1})!;
+    expect(moment).toBe('[null,1]');
+    expectOwnUndefined(createJsonDecoderFn<Moment>(undefined, {strategy: 'compact'})(moment), 'toString');
+  });
+
   it('validate does not count an inherited member as the key', () => {
     expect(createValidateFn<{toString: unknown}>()({})).toBe(false);
     expect(createValidateFn<{toString: unknown}>()({toString: undefined})).toBe(true);

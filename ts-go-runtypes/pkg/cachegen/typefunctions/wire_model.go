@@ -499,7 +499,7 @@ func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wi
 			}
 			marker, free := firstFreeAbsentMarker(encodedWireClasses(member.Member.Child, ctx))
 			member.Marker = marker
-			if !free && (member.Member.Optional || member.EnumGuard || holdsAnyValue(member.Member.Child, ctx)) {
+			if !free && (member.Member.Optional || holdsAnyValue(member.Member.Child, ctx)) {
 				model.Keyed = true
 			}
 		}

@@ -36,22 +36,22 @@ func inheritedNamesTypes() map[string]*reflection.RunType {
 
 func TestRestore_RequiredAnyInheritedNameReadsOwnKey(t *testing.T) {
 	for _, tc := range []struct {
-		name, id, want string
+		name, tag, id, want string
 		emitter        Emitter
 		typed          bool
 	}{
-		{"clone", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
-		{"compact", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, false},
-		{"clone union", "both", "r0.constructor = " + ownConstructorRead + ";", RestoreFromJsonCloneEmitter{}, false},
-		{"typed clone", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, true},
-		{"typed compact", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, true},
+		{"clone", "rjs", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
+		{"compact", "cjr", "obj", "const r0 = {constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, false},
+		{"clone union", "rjs", "both", "r0.constructor = " + ownConstructorRead + ";", RestoreFromJsonCloneEmitter{}, false},
+		{"typed clone", "rjs", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, true},
+		{"typed compact", "cjr", "obj", "{constructor:" + ownConstructorRead + ",a:v.a};", CompactFromJsonEmitter{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			types := inheritedNamesTypes()
 			walker := NewWalker(types[tc.id], "x_"+tc.id, tc.emitter)
-			walker.RefTable = types
+			walker.RefTable, walker.FamilyTag = types, tc.tag
 			if tc.typed {
-				walker = newTypedWireTestWalker(types[tc.id], "rjs", tc.emitter, types)
+				walker = newTypedWireTestWalker(types[tc.id], tc.tag, tc.emitter, types)
 				walker.Profile = scriptcProfile()
 			}
 			compiled := compileText(walker)
@@ -89,5 +89,28 @@ func TestOptionalInheritedName_WrittenOnlyFromAnOwnKey(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A required slot has no absent marker: a dropped value is `null`, as for any other name.
+func TestCompact_RequiredInheritedNameIsAPlainSlot(t *testing.T) {
+	types := inheritedNamesTypes()
+	types["pStr"] = makeProp("pStr", "toString", "num", false)
+	types["req"] = &reflection.RunType{ID: "req", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pStr"), makeRef("pA")}}
+	compile := func(tag string, emitter Emitter, typed bool) printedText {
+		walker := NewWalker(types["req"], tag+"_req", emitter)
+		walker.RefTable, walker.FamilyTag = types, tag
+		if typed {
+			walker = newTypedWireTestWalker(types["req"], tag, emitter, types)
+		}
+		return compileText(walker).inner
+	}
+	if js := compile("cj", CompactForJsonEmitter{}, false).js; !strings.Contains(js, "return [v.toString,v.a]") {
+		t.Errorf("the writer must not test or mark the slot:\n%s", js)
+	}
+	for tag, emitter := range map[string]Emitter{"cjr": CompactFromJsonEmitter{}, "prc": ParseEmitter{strategy: parseStrategyCompact}} {
+		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "T_req = {toString:v[0],a:v[1]}") || strings.Contains(ts, ": any") {
+			t.Errorf("%s: the typed reader must build T_req:\n%s", tag, ts)
+		}
 	}
 }
