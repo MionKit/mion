@@ -10,7 +10,8 @@ created: 2026-12-24
 
 ## Size
 
-medium: two converter fixes, one fuzz oracle fix, one CI lane widened, one test-setup fix, one data refresh.
+medium: two converter fixes, one JSON Schema document fix, one typed-module fix, two fuzz oracle fixes, one CI lane
+widened, one test-setup fix, one data refresh.
 
 ## Problem
 
@@ -23,6 +24,12 @@ The full release gate failed on main with four failures. Default PR CI was green
 3. Non-data fuzz soak, seeds `237635564` and `1362570400`: 2 reports that the compiler drops a member `DataOnly<T>`
    keeps.
 4. The website's test counts are stale.
+
+A gate run on this branch found two more, in the typed-emit fuzz soak (seeds `592529975` and `2655303015`):
+
+5. A typed function with an untyped param before a required one prints an optional param first, which TypeScript
+   refuses.
+6. Reading a wrong value for a `URL` throws, and the oracle calls that a crash.
 
 ## Context
 
@@ -38,6 +45,8 @@ Root causes, each reproduced:
    test hand-built classes with the field set, so it never saw that. Interface and object versions of the same shapes
    pass.
 4. By design: the counts are checked at release only, and the release steps say to refresh them.
+5. The product is wrong: a param without a type became optional even with a required one after it.
+6. The oracle is wrong: it wrote the text `x` where a `URL` goes, and `new URL('x')` refuses it, as it should.
 
 Why default PR CI missed them. Lane selection is right:
 
@@ -47,7 +56,7 @@ Why default PR CI missed them. Lane selection is right:
 
 Decisions (coordinator):
 
-- The full converted suites run on every PR. The refusals-only flag goes, with no trace.
+- The full converted suites run on every PR.
 - No public API change: what a builder cannot say goes through `getRunType<Type>()`.
 - The convert fuzz generator learns the missing shapes.
 - A related shape whose rule is lost before the converter sees it, `TF.FormattedObject<{}, {minProperties: 1}>`, joins
@@ -63,15 +72,19 @@ Decisions (coordinator):
 - **Symbol index key**: `record` cannot say it, so the object takes the existing `getRunType<Type>()` escape, as other
   shapes without a builder already do.
 - **Params on any object or collection**: one place wraps a printed type, used by both the convert and the api-types
-  declaration printers, for every kind. It picks the wrapper from the kind: array and tuple, map, set, and any other
-  object or class. A kind that can never carry params refuses, so nothing is dropped in silence. The per-kind wrapping
-  goes away. The builder target escapes when the kind has no params argument.
+  declaration printers, for every kind. It picks the wrapper from the params, and nests two when a type carries both
+  array and object params. A kind that cannot carry params refuses, so nothing is dropped in silence. The per-kind
+  wrapping goes away. The builder target escapes when its builder cannot take those params.
 - **One class, one declaration**: params on a class change its type id, so the declaration printer declared the class
-  twice. A class that prints with the same name, body and references is the same class.
-- **JSON Schema documents**: found on the way, the same silent loss. `object` and tuples now print their params. A tuple
-  with optional or rest slots warns instead: its wire form pads and nests items, so the rule would check wrong ones.
+  twice. A class that prints with the same name, body and references is the same class. The class without params owns
+  the declaration, so a project's own class keeps its import.
+- **JSON Schema documents**: found on the way, the same silent loss. `object` and tuples now print their params.
+  With `fixedTuples` on, a tuple with optional or rest slots leaves them out: its wire form pads and nests items, so the
+  rule would check wrong ones.
 - **Fuzz oracle**: one helper answers "is this a user class", treating a missing sub kind as yes.
-- **CI**: the PR job runs the full converted suites. The runner and the command list lose the flag.
+- **Typed functions**: a param is optional only when every param after it is.
+- **Typed-emit oracle**: a `URL` refusing exactly the text the oracle wrote is not a crash. Any other throw still is.
+- **CI**: the PR job runs the full converted suites.
 - **Converted suites' generated folder**: its config takes the same lease the package's main config takes. Without it a
   test run finishing beside it deletes files it still imports.
 - **Counts**: refreshed as the last commit.
@@ -85,7 +98,8 @@ Decisions (coordinator):
 - Declaration printer: the same shapes keep their type id, a class with and without params in one file included.
 - JSON Schema documents of `object` and tuples with params, both call shapes.
 - Oracle unit test over classes shaped as the resolver sends them.
-- Both fuzz seeds pinned, plus their shrunk shapes as fixed cases.
+- All four fuzz seeds pinned, plus the shrunk class shapes as fixed cases.
+- A required param after an untyped one, both call shapes.
 - The two converted suites that failed, on every PR.
 
 ## Docs
@@ -99,12 +113,15 @@ Docs: none, because `mion convert` and the validators now do what the pages alre
 
 ## Out of scope
 
-- A single object that carries its own format, such as a mapped formatted object: separate todo.
+- A single object that carries its own format, such as a mapped or empty formatted object: separate todo.
+- Telling the user what a JSON Schema document leaves out. The renderer notes it, nothing reads the notes: separate
+  todo.
 
 ## Limits
 
 - A symbol index key or params on a tuple, class or `object` have no value-first spelling, so the builder target prints
   `getRunType<Type>()`.
+- Two classes that refer to each other, one of them used with and without params, still get two declarations.
 
 ## Done when
 
