@@ -2,6 +2,7 @@
 type: chore
 spec: full-plan
 size: complex
+final-size: complex
 status: ready
 created: 2026-12-24
 ---
@@ -13,6 +14,8 @@ created: 2026-12-24
 `complex`: one PR across areas (a `miondevx` command and its pure library, a test-side runner beside the fuzz
 generators, a CI lane) that adds an abstraction: a faithful encoding of any JS result, so two processes can be
 compared.
+
+Final: as sized.
 
 ## Problem
 
@@ -93,7 +96,7 @@ check fails and prints that value, both results and the seed to replay it.
    (`MockRandom`). Unseeded it reads `Date.now()` and `crypto.randomUUID()`. Re-check: the mock random source.
 6. **No binary family exists.** Public factories of the main entry: validate, validationErrors, removeUnknownKeys,
    format transform, JSON encoder and decoder (string), prepare for JSON and restore from JSON (value), parse, JSON
-   parse; the mock on its own subpath. Re-check: the `create*Fn` exports of the run-types main entry.
+   parse, JSON schema; the mock on its own subpath. Re-check: the `create*Fn` exports of the run-types main entry.
 7. **Parse errors carry API text**: the message is built from expected, path and got. Errors the engine throws inside
    generated code (`TypeError: Cannot read properties of undefined (reading 'a')`, `v0.map is not a function`) quote
    generated local names, which part 1 renames on purpose. Re-check: the parse error builder in the runtime.
@@ -101,6 +104,12 @@ check fails and prints that value, both results and the seed to replay it.
    stops being refused. Re-check: the part 5 todo, section "Refusal rule".
 9. **No part changes a runtime helper the generated code calls.** Checked: the part 1 to 7 todos; parts 3 and 3b state
    that no runtime code reads generated bodies.
+10. **The seeded mock of `any` was not seeded.** Its shared list of odd values held `new Date()`, so two processes drew
+   two dates. Fixed here: the list uses the mock's fixed "now".
+11. **The type generator never draws** Temporal, template literal or `object` types. The corpus adds a short fixed list of
+   them, and one type per string format.
+12. **`DataOnly<T>` of a class that holds itself is written out 12 levels deep**, and `--inline-mode allInternal` puts all
+   of them in one function: 59 MB for a class of three such fields, which crashes V8. The corpus projects 3 levels deep.
 
 ## Blockers
 
@@ -112,7 +121,9 @@ check fails and prints that value, both results and the seed to replay it.
 - **Both processes must feed the same values.** Values hold prototypes, hidden and inherited keys, getters, holes and
   cycles; shipping them from one process to the other needs a serializer and a reviver as rich as the value builders
   themselves. Solution: each process rebuilds every value from its seed with the same generators; each result line
-  carries the encoded input, and a mismatch of inputs is a TOOL ERROR (exit 2), never a behaviour difference. The mock
+  themselves. Solution: each process rebuilds every value from its seed with the same generators and records each input
+  as an answer of its own. An input that differs is reported as the difference, without the answers to it; when a
+  function's answer differs too (an encoder writes what a reader is fed), the function is named, not the input. The mock
   runs in its seeded mode (fact 5). Any leftover nondeterminism shows in the self-check (head against head), which
   must be SAME.
 - **Recursive types (fact 2).** Solution: no in-process evaluation. The corpus is written as a small program and built
@@ -129,27 +140,29 @@ check fails and prints that value, both results and the seed to replay it.
 - **Engine error messages quote generated names (fact 7).** Solution: the error rule (Design). Rejected: comparing
   every message (part 1 fails on every renamed local); comparing no message (a parse error naming the wrong path
   passes).
-- **A broken run must never read as SAME.** Two empty result sets compare equal. Solution: floors. Every corpus type
-  yields one row per site and value on both sides, each a result or a recorded failure; the run also needs a minimum
-  number of executed calls per variant. A missing row on either side is a difference.
+- **A broken run must never read as SAME.** Two empty result sets compare equal. Solution: floors. A side whose compile
+  leaves a type without a module, a type that breaks the runner, fewer than 1,000 calls per type on average, or a
+  function that returns for fewer than one type in ten is a TOOL ERROR. A missing row on either side is a difference.
+- **A walk around a cycle fills the call stack** and builds garbage all the way, up to gigabytes on Node's default stack.
+  Solution: the runner gets a small stack and a heap limit. How far such a walk got depends on the size of the code, so on
+  a cyclic value any engine error is one word and the input is not looked at afterwards.
 - **The base binary runs against head's runtime and head's package.** Each side's built code imports the run-types
   runtime of this checkout, and both binaries read head's shipped pure function index. Effect: a runtime helper
   changed together with an emitter would show as a difference (fact 9: no part does so). For part 3 it is a bonus:
   the base side is exactly "an older compiler reading the new index", which the owner accepted as still correct, and
   the check proves it. Rejected: building the base runtime too (a package build from the base tree, which development
   never does, and two runtimes to keep apart).
-- **Intended behaviour changes (fact 8).** Any difference fails the check. A part that changes behaviour on purpose
-  needs a way through. Owner question (below), recommendation: a PR label.
-- **Base and head must accept the same compile flags.** A flag added on head only makes the base compile fail: TOOL
-  ERROR naming the flag, as output-compare does today.
+- **Intended behaviour changes (fact 8).** Any difference fails the check. Solution: a PR label (below).
+- **Base and head must accept the same compile flags**, and the base must build here (same tsgolint pin, same patches).
+  Otherwise there is nothing to compare with: TOOL ERROR, which the label also lets pass, with the reason in the summary.
+  A failure on the head's side always fails.
 
-### Owner question
+### The `behaviour-change` label
 
-A PR that changes behaviour on purpose (part 5 stops refusing some types): how does it pass?
-Recommendation: a PR label, `behaviour-change`. With it the lane still runs and writes the full difference report to the
-job summary, but passes; the PR body explains every difference. Rejected: a committed list of accepted differences
-(it names cases that later vanish, and a stale entry hides a real change); treating "refused on base, built on head" as
-always fine (a part that lifts a refusal by mistake would pass).
+A PR that changes behaviour on purpose (part 5 stops refusing some types) carries it. The lane still runs, writes every
+difference to the job summary (the full report is also an artifact) and passes, but saves no green marker. Rejected: a
+committed list of accepted differences (it names cases that later vanish, and a stale entry hides a real change);
+treating "refused on base, built on head" as always fine (a part that lifts a refusal by mistake would pass).
 
 ## Design
 
@@ -161,29 +174,29 @@ always fine (a part that lifts a refusal by mistake would pass).
    both commands call (merge-base, cached base build, head copy, tsgolint and patch checks). `--self-check` uses head
    on both sides.
 2. **Corpus.** One generated fixture program, written once and shared by both sides, so the type sources are the same
-   bytes by construction. From a seed: random types from the fuzz type generator, a share from each preset (wild,
-   data, non-data), recursive ones included, filtered by the fuzz lanes' TypeScript validity gate. One module per type,
-   exporting:
+   bytes by construction. From a seed: random types from the fuzz type generator in rounds of ten over its presets, one
+   type that holds itself in each round, plus the fixed list and the formats (fact 11). What TypeScript refuses is left
+   out, checked once for the whole program. One module per type, exporting:
    - one thunk per site, `() => createValidateFn<T>()` and so on, never a bare call, so a factory that refuses
      throws inside the runner, not at import;
    - the reflected run type (`getRunType<T>()`) and a seeded mock thunk;
-   - its index, preset and seed.
+   A type depends on the seed and its own number alone, so a longer corpus keeps the types of a shorter one.
    The site list is one table shared with the fuzz fixture renderer, which keeps rendering its bare calls in today's
    order: one list of families can no longer drift. The table adds the families the fuzz fixture lacks: prepare for
-   JSON and restore from JSON per strategy, and the `rejectCircularRefs` encoder and validate forms. A test reads the
-   main entry's `create*Fn` exports and fails if one has no site.
-3. **Build and run.** For each variant, each binary compiles the fixture program into its own render folder
-   (output-compare's compile path and variant table, minus `scriptc`, see Limits). Then one runner process per side and
-   variant imports that build's output, through a dedicated Vitest config with the source conditions and without the
-   mion plugin (the code is already built). For each type, each site, each value: rebuild the input from its seed,
-   call, encode, write one line. A line's key is variant, type, site, value stream, value index, step; it carries the
-   encoded input before the call, the encoded result, and the encoded input after the call.
-4. **Compare.** Pure logic in the library, no I/O: read both sides' lines, match by key, report the first differences
-   with the type source, site, stream, seed, input, both results and a replay command (`--seed`, `--type`,
-   `--variant`), then totals. A side missing a key is a difference; inputs that differ are a TOOL ERROR.
+   JSON and restore from JSON per strategy, the `rejectCircularRefs` encoder and validate forms, and the JSON schema. A
+   test reads the main entry's `create*Fn` exports and fails if one has no site.
+3. **Build and run.** For each variant, each binary compiles the fixture program into its own folder (output-compare's
+   variant table, minus `scriptc`, see Limits), and one plain Node process per side imports that output with the real
+   module loader. Node runs no `enum`, so the modules written as TypeScript are transpiled first. For each type, value and
+   function: build the input from its seed, call, encode the result and the input after the call. The process writes one
+   short hash per type, stream and function; written out in full, one variant alone would be gigabytes.
+4. **Compare.** Pure logic in the library, no I/O. Types whose hashes differ run once more and write their answers in
+   full, only to explain the difference: the type, the function, the variants, the first input, both answers and a replay
+   command (`--seed`, `--types`, `--type`). A second run that finds no difference is a TOOL ERROR: something is random.
 
 Flags, mirroring output-compare: `--base`, `--self-check`, `--variant` (repeatable), `--list`, `--jobs`, `--keep`, plus
-`--seed` and `--types` (corpus size). One default size serves CI and local runs; `--types` widens a local run.
+`--seed`, `--types` (corpus size), `--type` (repeatable, only these types), `--accept-differences` (what the label turns
+on) and `--summary <file>`. One default size serves CI and local runs; `--types` widens a local run.
 
 ### Value streams per type
 
@@ -196,7 +209,10 @@ All reused from the fuzz generators unless marked new; each value is a pure func
 - strings for the JSON decoders and JSON parse: `JSON.stringify` of every value above, plus the hostile JSON trees
   and, on format types, the format pump strings of the security lanes;
 - new, **cycle**: on a recursive type, a valid value with a back reference tied where the reflected type repeats an
-  ancestor, so the circular guard and `rejectCircularRefs` paths run.
+  ancestor, so the circular guard and `rejectCircularRefs` paths run;
+- new, **shared**: one object at two places of the same type, so a clone that shares or copies it wrongly shows;
+- the side's own encoded text, whole and with one spot of another JSON kind, back through the readers of the same layout;
+- hostile texts are capped at 8 KB: past that they cost time and reach no new code.
 
 ### Steps per site
 
@@ -238,20 +254,14 @@ One encoder turns any value into a canonical text tree. Two results are the same
   message, own fields and `cause`. Stacks never count.
 - **validationErrors lists**: compared whole, order included, path segments typed (index `0` is not `'0'`).
 
-### Stages, each leaving the tree working
+### The CI lane
 
-1. **The encoder**, pure, with its unit tests.
-2. **Corpus, runner and compare on head alone.** The shared site table, the fixture writer, the runner, the compare
-   library, the command with `--self-check`. Proof: the self-check is SAME on every variant.
-3. **Base against head.** Move the binary build out of output-compare into the shared library (output-compare's own
-   tests stay green unchanged), add the real base side, and the planted tests (Tests).
-4. **The CI lane and docs.** A lane in `lanes.mjs` fed by the Go build inputs and the check's own files (command,
-   library, runner, encoder, fuzz generators it imports), default gate, run on pull requests only, base `HEAD^1` of the
-   merge ref, seed derived from the lane hash (new content draws new types; the seed is printed for replay). The job
-   sets up the Go toolchain for the base build and caches the base binary under its key. A PR whose lane inputs equal
-   the base's skips through the existing rule. With the owner's answer: the `behaviour-change` label handling, listed
-   in the PR labels doc. Measure the lane on a CI runner; budget about 10 minutes with a warm Go cache. Over budget:
-   lower the default size, never drop a variant.
+A lane in `lanes.mjs` fed by the Go build inputs and the check's own files, default gate, pull requests only, base
+`HEAD^1` of the merge ref, seed = the lane hash (new content draws new types; the seed is printed for replay). A PR whose
+lane inputs equal the base's skips through the existing rule. The lane compares two trees, so its hash covers both: a
+marker for the head alone would let the revert of a merged change skip the check. The job sets up the Go toolchain and
+builds the base binary each time (no cache for it at first). Over the budget of about 10 minutes: lower the default
+size, never drop a variant.
 
 ## Tests
 
@@ -261,26 +271,27 @@ One encoder turns any value into a canonical text tree. Two results are the same
   two equal copies; the input object returned / an equal copy; a cycle / an unrolled copy; a class instance / a plain
   object; `Error('a')` / `Error('b')`; a parse error with another path. And these encode the same: two TypeErrors with
   different engine messages; two runs of the same value built from one seed.
-- **Compare (JS unit)**: a key on one side only is a difference; inputs that differ are a tool error; a run under its
-  floor is a tool error, never SAME; the report names the first difference with its replay command.
+- **Compare (JS unit)**: a function on one side only is a difference; an input that differs is named only when no function
+  is the cause; a run under its floor is a tool error, never SAME; the report names the type, function, input and answers.
 - **Site table (JS unit)**: every public `create*Fn` has a site; the fuzz fixture still renders its calls in today's
   order.
-- **Command, end to end (devtools test, as output-compare's own)**, on a small corpus and one or two variants:
+- **Values (JS unit)**: types, values and texts come out the same twice from one seed.
+- **Command, end to end (devtools test, as output-compare's own)**, on three types and one variant:
   - `--self-check` is SAME;
-  - **planted behaviour change**: keep the head build, flip one check in one generated validate body (a `===` to
-    `!==` in a type test) through the TypeScript AST, in a copy, rerun that side's runner on the copy, compare:
-    DIFFERENT, naming that type and site; the same with a parse body that throws another expected;
-  - **pure text change**: reprint every generated body through the TypeScript printer (other spacing, semicolons,
-    parentheses) in a copy: SAME;
+  - **planted behaviour change**: one `===` of a generated validate flipped through the TypeScript AST in the compiled
+    copy: DIFFERENT, naming that type and function; the same with a changed error path in a parse body;
+  - **pure text change**: every generated body reprinted through the TypeScript printer: SAME;
   - usage errors exit 2, never 1.
+- **Strength, measured once, not kept as a test**: one random AST change in one generated function per type, small run of
+  one variant. 181 of 228 found. Looked at, most misses change nothing a caller can see: functions the runtime refuses
+  to build for that type, code no finite value reaches, or an equal check.
 - **The real base**: on the PR itself, base against head while the tree has no emitter change: SAME.
 
 ## Docs
 
-The testing doc of the agent docs (`.agents/docs/testing.md`) gets the command: what it proves, when to run it (every
-emitter PR of this phase, and any PR changing generated code), how to replay a seed. The PR labels doc
-(`.agents/docs/pr-ready.md`) gets the `behaviour-change` label if the owner takes it. The scripts README lists the
-command beside output-compare. No website page.
+The agent docs get a page for the command (`.agents/docs/behaviour-compare.md`), linked from the testing doc: what it
+proves, when to run it, how to replay a seed. The PR labels doc (`.agents/docs/pr-ready.md`) gets the `behaviour-change`
+label, the fuzz README the new folder. No website page.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
