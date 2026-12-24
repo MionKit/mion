@@ -27,7 +27,7 @@ func addObjectPropsToContext(rt *reflection.RunType, ctx *EmitContext) objectKey
 
 	return objectKeysContext{
 		// The RunType ID is the hash, so the same canonical object reuses one array across emit calls.
-		keys:             ctx.hoistOnce("k_"+rt.ID, arrayToJSLiteral(rtChildrenNames)),
+		keys:             ctx.hoistKeyList("k_"+rt.ID, rtChildrenNames),
 		rtChildrenNames:  rtChildrenNames,
 		allChildrenNames: allChildrenNames,
 	}
