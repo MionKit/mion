@@ -538,6 +538,9 @@ func writeMergedPropsRestoreInto(restore *codeBuilder, ctx *EmitContext, v, resu
 		}
 		if !mp.Required {
 			restore.text("}")
+			if guard, writes := layout.droppedKeyGuard(mp, v, ctx); writes {
+				restore.add(" else if (", guard, ") ", target, " = undefined;")
+			}
 		}
 	}
 	return true

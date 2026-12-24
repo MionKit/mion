@@ -127,6 +127,30 @@ describe('a property named like an Object.prototype member reads only an own key
     expectOwnUndefined(createJsonDecoderFn<Either>()('{"k":"b"}'), 'constructor');
   });
 
+  it('a tagged union writes the key back only on the member that requires it', () => {
+    type Tagged = {k: 'a'; constructor: any} | {k: 'b'; b: number};
+    const lanes = [
+      {encode: createJsonEncoderFn<Tagged>(), decode: createJsonDecoderFn<Tagged>()},
+      {
+        encode: createJsonEncoderFn<Tagged>(undefined, {strategy: 'mutate'}),
+        decode: createJsonDecoderFn<Tagged>(undefined, {strategy: 'mutate'}),
+      },
+      {
+        encode: createJsonEncoderFn<Tagged>(undefined, {strategy: 'compact'}),
+        decode: createJsonDecoderFn<Tagged>(undefined, {strategy: 'compact'}),
+      },
+    ];
+    const isTagged = createValidateFn<Tagged>();
+    for (const {encode, decode} of lanes) {
+      const wire = encode({k: 'a', constructor: undefined})!;
+      expect(wire).toBe('{"k":"a"}');
+      expectOwnUndefined(decode(wire), 'constructor');
+      expect(isTagged(decode(wire))).toBe(true);
+      expect(decode('{"k":"a","constructor":"x"}')).toEqual({k: 'a', constructor: 'x'});
+      expect(Object.keys(decode('{"k":"b","b":1}'))).toEqual(['k', 'b']);
+    }
+  });
+
   it('a required key holding undefined is a null slot on the compact wire, as for any other name', () => {
     type Text = {toString: string | undefined; a: number};
     type Moment = {toString: Date | undefined; a: number};
@@ -151,6 +175,64 @@ describe('a property named like an Object.prototype member reads only an own key
   it('validate does not count an inherited member as the key', () => {
     expect(createValidateFn<{toString: unknown}>()({})).toBe(false);
     expect(createValidateFn<{toString: unknown}>()({toString: undefined})).toBe(true);
+  });
+});
+
+type DroppedOne = {held: any; a: string} | {b: number};
+type DroppedEach = {held: any; a: string} | {other: unknown; b: number};
+type DroppedOrText = {held: any; a: string} | string;
+type DroppedInArray = {held: any; a: string}[] | string;
+type DroppedNested = {k: 'a'; n: {held: any}} | {k: 'b'; n: {b: string}};
+type DroppedUnsure = {held: any; a: string} | {a: string};
+
+describe('a union restore writes back a required any key JSON dropped', () => {
+  it('no tag: the other required keys name the member', () => {
+    const decodeOne = [
+      createJsonDecoderFn<DroppedOne>(),
+      createJsonDecoderFn<DroppedOne>(undefined, {strategy: 'mutate'}),
+      createJsonDecoderFn<DroppedOne>(undefined, {strategy: 'compact'}),
+    ];
+    const isOne = createValidateFn<DroppedOne>();
+    for (const decode of decodeOne) {
+      expectOwnUndefined(decode('{"a":"x"}'), 'held');
+      expect(isOne(decode('{"a":"x"}'))).toBe(true);
+      expect(Object.keys(decode('{"b":1}'))).toEqual(['b']);
+    }
+    const decodeEach = [
+      createJsonDecoderFn<DroppedEach>(),
+      createJsonDecoderFn<DroppedEach>(undefined, {strategy: 'mutate'}),
+      createJsonDecoderFn<DroppedEach>(undefined, {strategy: 'compact'}),
+    ];
+    for (const decode of decodeEach) {
+      expect(Object.keys(decode('{"a":"x"}')).sort()).toEqual(['a', 'held']);
+      expect(Object.keys(decode('{"b":1}')).sort()).toEqual(['b', 'other']);
+    }
+  });
+
+  it('a value already valid for a member without the key is left alone', () => {
+    expect(Object.keys(createJsonDecoderFn<DroppedUnsure>()('{"a":"x"}'))).toEqual(['a']);
+    expect(Object.keys(createJsonDecoderFn<DroppedUnsure>(undefined, {strategy: 'mutate'})('{"a":"x"}'))).toEqual(['a']);
+  });
+
+  it('beside a string, inside an array member and inside a nested object', () => {
+    const isOrText = createValidateFn<DroppedOrText>();
+    const isInArray = createValidateFn<DroppedInArray>();
+    const isNested = createValidateFn<DroppedNested>();
+    expect(isOrText(createJsonDecoderFn<DroppedOrText>()('{"a":"x"}'))).toBe(true);
+    expect(isOrText(createJsonDecoderFn<DroppedOrText>(undefined, {strategy: 'mutate'})('{"a":"x"}'))).toBe(true);
+    expect(createJsonDecoderFn<DroppedOrText>(undefined, {strategy: 'mutate'})('"s"')).toBe('s');
+    expect(isInArray(createJsonDecoderFn<DroppedInArray>()('[{"a":"x"}]'))).toBe(true);
+    expect(isInArray(createJsonDecoderFn<DroppedInArray>(undefined, {strategy: 'mutate'})('[{"a":"x"}]'))).toBe(true);
+    expect(isInArray(createJsonDecoderFn<DroppedInArray>(undefined, {strategy: 'compact'})('[{"a":"x"}]'))).toBe(true);
+    expect(isNested(createJsonDecoderFn<DroppedNested>()('{"k":"a","n":{}}'))).toBe(true);
+    expect(isNested(createJsonDecoderFn<DroppedNested>(undefined, {strategy: 'mutate'})('{"k":"a","n":{}}'))).toBe(true);
+  });
+
+  it('the value form writes it back too', () => {
+    const sample = {held: undefined, a: 'x'} as DroppedOne;
+    expectOwnUndefined(createJsonDecoderFn(sample)('{"a":"x"}'), 'held');
+    expectOwnUndefined(createJsonDecoderFn(sample, {strategy: 'mutate'})('{"a":"x"}'), 'held');
+    expectOwnUndefined(createJsonDecoderFn(sample, {strategy: 'compact'})('{"a":"x"}'), 'held');
   });
 });
 

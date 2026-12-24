@@ -320,7 +320,7 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		return false
 
 	case reflection.KindUnion:
-		return unionJsonNoop(rt, ctx)
+		return unionJsonNoop(rt, ctx) && (mode != noopModeRestore || !anyUnionMember(rt, ctx, walk.writesBackKey))
 
 	// Void (`v = undefined` on both halves), BigInt / Symbol / Regexp (value transforms), Never / Promise /
 	// function kinds (CodeNS): not noop.
@@ -331,6 +331,11 @@ func (walk *jsonNoopWalk) jsonNoopVisitor(rt *reflection.RunType) bool {
 		return false
 	}
 	panic("unreachable")
+}
+
+// writesBackKey: the restore writes a required any / unknown key back into this union member (droppedKeyGuard).
+func (walk *jsonNoopWalk) writesBackKey(member *reflection.RunType, _ *EmitContext) bool {
+	return !walk.check.Visit(member)
 }
 
 // jsonNoopObjectChildren mirrors the object emits' member walk: a static or function-like member is a
@@ -347,7 +352,8 @@ func (walk *jsonNoopWalk) jsonNoopObjectChildren(rt *reflection.RunType) bool {
 	return true
 }
 
-// unionJsonNoop mirrors the flat layout's RoundTripsRaw (union_flat_layout.go): BOTH halves are identity exactly when
+// unionJsonNoop mirrors the flat layout's RoundTripsRaw (union_flat_layout.go): BOTH halves are identity, a dropped key the
+// restore writes back aside (writesBackKey), exactly when
 // every member is JSON-compatible after DataOnly-stripping and none is a named class, so nothing transforms and no
 // member is paired. The degenerate all-dangling / empty layout emits nothing on either half; the all-stripped case does
 // NOT, see the guard.
