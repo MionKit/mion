@@ -513,7 +513,7 @@ export interface EmailParams {
   transform?: StringTransformParams;
 }
 
-// The parts road: split on the last '@'; the domain half may split again.
+// The parts road: split on the last '@'; the domain half may split again. A half's `transform` runs after the root one.
 export interface EmailPartsParams extends EmailParams {
   localPart?: StringParams;
   domain?: DomainPartsParams;

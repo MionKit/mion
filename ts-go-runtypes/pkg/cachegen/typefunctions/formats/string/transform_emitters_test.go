@@ -39,6 +39,44 @@ func TestNamedFormats_TransformIsOptIn(t *testing.T) {
 	}
 }
 
+func TestEmail_PartTransformsRewriteTheirPart(t *testing.T) {
+	lower, trim := map[string]any{"transform": map[string]any{"lowercase": true}}, map[string]any{"transform": map[string]any{"trim": true}}
+	const split = "((e) => {const atPos = e.lastIndexOf('@');if (atPos === -1) return e;" +
+		"const localPart = e.substring(0, atPos);const domain = e.substring(atPos + 1);return "
+	for _, tc := range []struct {
+		name   string
+		params map[string]any
+		want   string
+	}{
+		{"domain only", map[string]any{"domain": lower}, split + "localPart + '@' + domain.toLowerCase();})(v)"},
+		{"local part only", map[string]any{"localPart": lower}, split + "localPart.toLowerCase() + '@' + domain;})(v)"},
+		{"root first", map[string]any{"transform": trim["transform"], "localPart": trim, "domain": lower},
+			split + "localPart.trim() + '@' + domain.toLowerCase();})(v.trim())"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			annotation := &reflection.FormatAnnotation{Name: "email", Params: tc.params}
+			if got := (emailEmitter{}).EmitFormatTransform(annotation, checkedValue, nil).Src(); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+	noPart := &reflection.FormatAnnotation{Name: "email", Params: map[string]any{"localPart": map[string]any{"maxLength": float64(8)}, "domain": map[string]any{}}}
+	if got := (emailEmitter{}).EmitFormatTransform(noPart, checkedValue, nil); got != nil {
+		t.Errorf("parts with no transform must be identity; got %q", got.Src())
+	}
+}
+
+func TestEmail_ValidatesThePartTransforms(t *testing.T) {
+	for _, part := range []string{"localPart", "domain"} {
+		bad := &reflection.FormatAnnotation{Name: "email", Params: map[string]any{
+			part: map[string]any{"transform": map[string]any{"lowercas": true}}}}
+		messages := (emailEmitter{}).ValidateParams(bad)
+		if len(messages) != 1 || !strings.Contains(messages[0], "FormatEmail "+part+": unknown `transform` key `lowercas`") {
+			t.Errorf("%s: want one unknown-key message; got %v", part, messages)
+		}
+	}
+}
+
 // TestNamedFormats_ValidateTransformBlock — every string-family ValidateParams
 // runs the shared shape check, so a typo inside `transform` is a format-invalid-params for
 // each of them, not just for String.

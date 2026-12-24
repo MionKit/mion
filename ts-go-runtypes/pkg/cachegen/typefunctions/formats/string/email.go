@@ -110,10 +110,9 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 		b.Node(rootConds)
 		b.Text(")) return false;")
 	}
-	b.Text("const atPos = e.lastIndexOf('@');")
+	b.Text(emailAtPos)
 	b.Text("if (atPos === -1) return false;")
-	b.Text("const localPart = e.substring(0, atPos);")
-	b.Text("const domain = e.substring(atPos + 1);")
+	b.Text(emailHalves)
 	if localPartConds != nil {
 		b.Text("if (!(")
 		b.Node(localPartConds)
@@ -129,7 +128,13 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 	return b.Done()
 }
 
-// emailParts is the locals both decomposition blocks split v into.
+// emailAtPos and emailHalves split `e` at its last '@' into the emailParts locals.
+const (
+	emailAtPos  = "const atPos = e.lastIndexOf('@');"
+	emailHalves = "const localPart = e.substring(0, atPos);const domain = e.substring(atPos + 1);"
+)
+
+// emailParts is the locals the check and the transform split v into.
 func emailParts(v *codenode.Accessor) (whole, localPart, domain *codenode.Accessor) {
 	whole = codenode.Element("e", v)
 	return whole, codenode.Element("localPart", whole), codenode.Element("domain", whole)
@@ -153,12 +158,11 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 		b.Node(rootErrs)
 		b.Text(";")
 	}
-	b.Text("const atPos = e.lastIndexOf('@');")
+	b.Text(emailAtPos)
 	b.Add("if (atPos === -1) ",
 		formatErrWithType(path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
 	b.Text("else {")
-	b.Text("const localPart = e.substring(0, atPos);")
-	b.Text("const domain = e.substring(atPos + 1);")
+	b.Text(emailHalves)
 	if localPartErrs != nil {
 		b.Node(localPartErrs)
 		b.Text(";")
@@ -173,11 +177,34 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 }
 
 // EmitFormatTransform: an RFC local part is case-sensitive, so lowercasing is the field's decision, not the format's.
-func (emailEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, _ formats.EmitContext) *codenode.Node {
+func (emailEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil {
 		return nil
 	}
-	return formats.EmitStringTransform(annotation.Params, v)
+	return emailPartsTransform(ctx, annotation.Params, formats.EmitStringTransform(annotation.Params, v), v)
+}
+
+// emailPartsTransform applies the localPart and domain transforms to whole, the root transform's output (nil: v as is).
+// The split is the check's own, and a value without an '@' has no part to rewrite.
+func emailPartsTransform(ctx formats.EmitContext, params map[string]any, whole *codenode.Node, v *codenode.Accessor) *codenode.Node {
+	localPartParams, _ := params["localPart"].(map[string]any)
+	domainParams, _ := params["domain"].(map[string]any)
+	_, localPart, domain := emailParts(v)
+	newLocalPart, newDomain := formats.EmitStringTransform(localPartParams, localPart), formats.EmitStringTransform(domainParams, domain)
+	if newLocalPart == nil && newDomain == nil {
+		return whole
+	}
+	if whole == nil {
+		whole = v.Node()
+	}
+	if newLocalPart == nil {
+		newLocalPart = localPart.Node()
+	}
+	if newDomain == nil {
+		newDomain = domain.Node()
+	}
+	return codenode.Code("((e", formats.StringAnnotation(ctx), ") => {",
+		emailAtPos+"if (atPos === -1) return e;"+emailHalves+"return ", newLocalPart, " + '@' + ", newDomain, ";})(", whole, ")")
 }
 
 func (emailEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
@@ -195,8 +222,12 @@ func (emailEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []st
 	if emailHasRfc(params) && (hasLocalPart || hasDomain) {
 		errs = append(errs, "FormatEmail: cannot combine `emailRfc` with `localPart`/`domain`")
 	}
+	if localPartParams, ok := params["localPart"].(map[string]any); ok {
+		errs = append(errs, formats.ValidateTransformParams(localPartParams, "FormatEmail localPart")...)
+	}
 	if domainParams, ok := params["domain"].(map[string]any); ok {
 		errs = append(errs, partsBoundsWithoutNames(domainParams, "FormatEmail domain")...)
+		errs = append(errs, formats.ValidateTransformParams(domainParams, "FormatEmail domain")...)
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok && value > 254 {
 		errs = append(errs, "FormatEmail: `maxLength` cannot be greater than 254")

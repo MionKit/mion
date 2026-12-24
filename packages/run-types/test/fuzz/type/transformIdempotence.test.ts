@@ -13,7 +13,7 @@
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import '@mionjs/run-types/formats';
-import {createFormatTransformFn} from '@mionjs/run-types';
+import {createFormatTransformFn, type TypeFormat} from '@mionjs/run-types';
 import {withSeededRandom} from '../core/seededRng.ts';
 
 type Nested = {
@@ -32,6 +32,15 @@ const IDEMPOTENT = {
   replaceAllSpaceToUnderscore:
     createFormatTransformFn<TF.String<{transform: {replaceAll: {searchValue: ' '; replaceValue: '_'}}}>>(),
   trimLowercase: createFormatTransformFn<TF.Transform<TF.Email, {trim: true; lowercase: true}>>(),
+  emailParts:
+    createFormatTransformFn<
+      TypeFormat<
+        string,
+        'email',
+        {localPart: {transform: {trim: true}}; domain: {transform: {trim: true; lowercase: true}}},
+        never
+      >
+    >(),
   trimUppercaseCapitalize: createFormatTransformFn<TF.String<{transform: {trim: true; uppercase: true; capitalize: true}}>>(),
   stripSeparators: createFormatTransformFn<TF.CreditCard<{transform: {stripSeparators: true}}>>(),
   stripAndTrim: createFormatTransformFn<TF.Transform<TF.CreditCard, {trim: true; stripSeparators: true}>>(),
