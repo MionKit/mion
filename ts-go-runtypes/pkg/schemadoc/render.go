@@ -14,7 +14,6 @@ package schemadoc
 
 import (
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -741,23 +740,14 @@ func (r *docRenderer) tupleText(node *reflection.RunType) string {
 		}
 		members = append(members, member)
 	}
-	padded := func(member *reflection.RunType) bool { return member.Optional || nodeHasFlag(member, "rest") }
-	if HasStructuralPayload(node) && slices.ContainsFunc(members, padded) {
-		// The wire pads optional slots and nests the rest, so a count or an item rule would check the wrong items.
-		r.warn("collection params on a tuple with optional or rest slots have no document spelling; the document under-constrains")
-		node = &reflection.RunType{}
-	}
 	return r.tupleSlotsText(members, false, node)
 }
 
 // tupleBag is the structural bag of a tuple with that many required slots; minItems, printed anyway, only rises.
 func (r *docRenderer) tupleBag(node *reflection.RunType, required int) (minItems, bag string) {
 	least := float64(required)
-	switch param := StructuralAnnotationParams(node)["minItems"].(type) {
-	case float64:
+	if param, ok := StructuralAnnotationParams(node)["minItems"].(float64); ok {
 		least = max(least, param)
-	case int:
-		least = max(least, float64(param))
 	}
 	if least > 0 {
 		minItems = ", minItems: " + strconv.FormatFloat(least, 'g', -1, 64)
@@ -800,6 +790,11 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 			}
 			prefixParts = append(prefixParts, r.expr(member.Child))
 		}
+	}
+	if HasStructuralPayload(payload) && (len(optionalIndexes) > 0 || restIndex >= 0) {
+		// The wire pads optional slots and nests the rest, so a count or an item rule would check the wrong items.
+		r.warn("collection params on a tuple with optional or rest slots have no document spelling; the document under-constrains")
+		payload = &reflection.RunType{}
 	}
 	minItems, bag := r.tupleBag(payload, len(members))
 	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]%s, items: false%s", strings.Join(prefixParts, ", "), minItems, bag)
