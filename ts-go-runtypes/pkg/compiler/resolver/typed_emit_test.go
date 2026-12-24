@@ -491,3 +491,22 @@ export const strip = createRemoveUnknownKeysFn<{h: TF.String<{transform: {lowerc
 		t.Errorf("removeUnknownKeys over a transform format must stay typed:\n%s", all)
 	}
 }
+
+// TestTypedEmit_TypesTheKeyListOfAShapeWithNoDataKey: TypeScript refuses `const k = []` read inside a nested function.
+func TestTypedEmit_TypesTheKeyListOfAShapeWithNoDataKey(t *testing.T) {
+	const declared = "import {createValidateFn} from '@mionjs/run-types';\ntype Item = {id: string; hidden: {secret: never}};\n"
+	for shape, call := range map[string]string{
+		"static":     "export const isItem = createValidateFn<Item>(undefined, {checkUnknowns: true});\n",
+		"reflection": "declare const item: Item;\nexport const isItem = createValidateFn(item, {checkUnknowns: true});\n",
+	} {
+		t.Run(shape, func(t *testing.T) {
+			all := nonDataEntryModules(t, declared+call)
+			if !regexp.MustCompile(`const k_\w+: string\[\] = \[\];`).MatchString(all) {
+				t.Errorf("the empty key list has no type:\n%s", all)
+			}
+			if !regexp.MustCompile(`code:'const k_\w+ = \[\];`).MatchString(all) {
+				t.Errorf("the JavaScript half must stay untyped:\n%s", all)
+			}
+		})
+	}
+}
