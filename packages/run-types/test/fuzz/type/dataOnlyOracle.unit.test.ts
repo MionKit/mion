@@ -81,8 +81,10 @@ describe('dataOnlyOracle', () => {
     expect(memberMismatchVisitor(nestedType, nestedDataOnly, noRefs)).toEqual([
       '$.list[].y is kept in T but dropped by DataOnly<T>',
     ]);
-    const userClass = node(RunTypeKind.class, {subKind: RunTypeSubKind.none, children: [prop('x', str)]});
+    // A user class as the resolver sends it: no subKind.
+    const userClass = node(RunTypeKind.class, {children: [prop('x', str)]});
     expect(memberMismatchVisitor(userClass, object(prop('x', str)), noRefs)).toEqual([]);
+    expect(memberMismatchVisitor(userClass, object(), noRefs)).toEqual(['$.x is kept in T but dropped by DataOnly<T>']);
   });
 
   it('members: a kept native stays that native, while a projected one fires', () => {
@@ -122,7 +124,7 @@ describe('dataOnlyOracle', () => {
     const dataOnly = object(prop('url', node(RunTypeKind.string), {optional: true}), index);
     expect(dataOnlyView({fn: () => 1, url: 'u', 0: null}, type, dataOnly, noRefs)).toEqual({url: 'u', 0: null});
     const field = node(RunTypeKind.method, {name: 'fn', notSupported: true});
-    const klass = (...children: RunType[]) => node(RunTypeKind.class, {subKind: RunTypeSubKind.none, children});
+    const klass = (...children: RunType[]) => node(RunTypeKind.class, {children});
     expect(dataOnlyView({fn: () => 1, 0: null}, klass(field, index), klass(index), noRefs)).toEqual({0: null});
   });
 

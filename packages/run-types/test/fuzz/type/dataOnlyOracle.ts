@@ -109,7 +109,7 @@ export function memberMismatchVisitor(
     case RunTypeKind.objectLiteral:
       return objectMismatches(typeNode, dataOnlyNode, resolve, path, recurse);
     case RunTypeKind.class:
-      if (typeNode.subKind === RunTypeSubKind.none) return objectMismatches(typeNode, dataOnlyNode, resolve, path, recurse);
+      if (isUserClass(typeNode)) return objectMismatches(typeNode, dataOnlyNode, resolve, path, recurse);
       // A projected native validates the same instances through prototype getters, so the answers check alone misses it.
       if (isKeptNative(typeNode) && (dataOnlyNode.kind !== typeNode.kind || dataOnlyNode.subKind !== typeNode.subKind))
         return [
@@ -227,7 +227,7 @@ export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
       case RunTypeKind.objectLiteral:
         return heldInObject();
       case RunTypeKind.class:
-        return node.subKind === RunTypeSubKind.none ? heldInObject() : visitSlots(entrySlots(node, resolve, path));
+        return isUserClass(node) ? heldInObject() : visitSlots(entrySlots(node, resolve, path));
       case RunTypeKind.array:
         return visitSlots([[node.child, `${path}[]`]]);
       case RunTypeKind.tuple:
@@ -291,7 +291,7 @@ function holdsNoDataVisitor(raw: RunType | undefined, resolve: Resolve, onStack 
       case RunTypeKind.objectLiteral:
         return objectHoldsNoData(node, resolve, onStack);
       case RunTypeKind.class:
-        if (node.subKind === RunTypeSubKind.none) return objectHoldsNoData(node, resolve, onStack);
+        if (isUserClass(node)) return objectHoldsNoData(node, resolve, onStack);
         return slotHoldsNoData(entrySlots(node, resolve, ''), resolve, onStack);
       case RunTypeKind.array:
         return slotHoldsNoData([[node.child, '[]']], resolve, onStack);
@@ -433,19 +433,19 @@ function stripDropped(value: unknown, type: RunType | undefined, dataOnly: RunTy
   }
 }
 
+/** The resolver leaves `subKind` out for a user class. **/
+function isUserClass(node: RunType): boolean {
+  return node.kind === RunTypeKind.class && (node.subKind ?? RunTypeSubKind.none) === RunTypeSubKind.none;
+}
+
 /** A native class both sides keep whole, told apart by its SubKind. **/
 function isKeptNative(node: RunType): boolean {
-  return (
-    node.kind === RunTypeKind.class &&
-    node.subKind !== undefined &&
-    node.subKind !== RunTypeSubKind.none &&
-    node.subKind !== RunTypeSubKind.nonSerializable
-  );
+  return node.kind === RunTypeKind.class && !isUserClass(node) && node.subKind !== RunTypeSubKind.nonSerializable;
 }
 
 /** Plain objects and user classes; Date / URL / Map / Set / Temporal ride a SubKind and are not member lists. **/
 function isObjectShape(node: RunType): boolean {
-  return node.kind === RunTypeKind.objectLiteral || (node.kind === RunTypeKind.class && node.subKind === RunTypeSubKind.none);
+  return node.kind === RunTypeKind.objectLiteral || isUserClass(node);
 }
 
 /** Only T's side reads the Go `notSupported` flags; DataOnly's side keeps what it reflects. **/

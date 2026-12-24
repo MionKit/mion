@@ -29,7 +29,7 @@ const prop = (name: string, child: RunType): RunType => node(RunTypeKind.propert
 const obj = (...props: RunType[]): RunType => node(RunTypeKind.objectLiteral, {children: props});
 const indexed = (child: RunType): RunType =>
   node(RunTypeKind.objectLiteral, {children: [node(RunTypeKind.indexSignature, {child})]});
-const cls = (...props: RunType[]): RunType => node(RunTypeKind.class, {subKind: RunTypeSubKind.none, children: props});
+const cls = (...props: RunType[]): RunType => node(RunTypeKind.class, {children: props});
 const arr = (child: RunType): RunType => node(RunTypeKind.array, {child});
 const tuple = (...members: RunType[]): RunType =>
   node(RunTypeKind.tuple, {children: members.map((m) => node(RunTypeKind.tupleMember, {child: m}))});

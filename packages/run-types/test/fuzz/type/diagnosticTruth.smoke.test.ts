@@ -4,7 +4,7 @@
 // non-data member (2649564061, 3811392738) or a whole all-optional type (360858409). An O12 false positive: the
 // oracle's value copy flattened a DataView (3065189181), and a D4 one: a dropped member left in the mock faced
 // DataOnly<T>'s number index signature (982099663), the same with a function-typed member (4151093482, 2456381542)
-// and inside a Map value (339162220, 16959456).
+// and inside a Map value (339162220, 16959456). Another: the oracle never looked inside a class (237635564, 1362570400).
 
 import {describe, expect, it} from 'vitest';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
@@ -13,7 +13,7 @@ import {NONDATA_GEN_OPTIONS, type GeneratedType} from '../core/typeGen.ts';
 
 const PINNED_SEEDS = [
   1680075118, 3063578975, 1528970412, 4181522326, 2357953336, 360858409, 2649564061, 3811392738, 3065189181, 982099663,
-  3823141169, 4151093482, 2456381542, 339162220, 16959456,
+  3823141169, 4151093482, 2456381542, 339162220, 16959456, 237635564, 1362570400,
 ];
 
 const withSymbol: GeneratedType = {
@@ -76,7 +76,70 @@ const functionInMapValue: GeneratedType = {
   root: {kind: 'map', key: {kind: 'string'}, value: functionBesideIndex.root},
 };
 
+// Shrunk 237635564: DataOnly keeps p1 as `Map<number, never>`, a known gap the oracle must find inside a class.
+const heldInClass: GeneratedType = {
+  decls: [
+    {
+      kind: 'class',
+      name: 'C0',
+      props: [
+        {name: 'p0', optional: false, readonly: false, method: false, shape: {kind: 'bigint'}},
+        {
+          name: 'p1',
+          optional: false,
+          readonly: false,
+          method: false,
+          shape: {kind: 'map', key: {kind: 'number'}, value: {kind: 'regexp'}},
+        },
+      ],
+    },
+  ],
+  root: {
+    kind: 'object',
+    props: [{name: 'p0', optional: false, readonly: true, method: false, shape: {kind: 'ref', name: 'C0'}}],
+  },
+};
+
+// Shrunk 1362570400: a non-data tuple slot in a class.
+const heldInClassTuple: GeneratedType = {
+  decls: [
+    {
+      kind: 'class',
+      name: 'C0',
+      props: [
+        {
+          name: 'p0',
+          optional: false,
+          readonly: false,
+          method: false,
+          shape: {kind: 'tuple', elems: [{kind: 'number'}, {kind: 'dataview'}]},
+        },
+      ],
+    },
+  ],
+  root: {
+    kind: 'object',
+    props: [{name: 'm1_1', optional: false, readonly: false, method: false, shape: {kind: 'ref', name: 'C0'}}],
+  },
+};
+
 describe('fuzz / diagnostics lane regressions', () => {
+  (hasBinary() ? it : it.skip).each([
+    ['a Map value', heldInClass],
+    ['a tuple slot', heldInClassTuple],
+  ])(
+    'D4 finds non-data held in %s of a class',
+    async (_label, gen) => {
+      const client = openClient();
+      try {
+        expect(dataOnlyViolations(await compileType(client, gen), 1)).toEqual([]);
+      } finally {
+        client.close();
+      }
+    },
+    60_000
+  );
+
   (hasBinary() ? it : it.skip).each([
     ['a dropped member', droppedBesideIndex, {p2: /a/, 0: 'la', 1: 'lb'}],
     ['a function-typed member', functionBesideIndex, {p0: () => new Date(), 0: null, 1: null}],
