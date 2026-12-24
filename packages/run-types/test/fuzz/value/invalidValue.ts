@@ -22,7 +22,7 @@
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {unwrap} from '../core/runTypeNodes.ts';
+import {isUserClass, unwrap} from '../core/runTypeNodes.ts';
 
 /** A wrong value for one node, plus whether it is PROVABLY invalid for that
  *  node's kind in isolation (ignoring ancestors — the walker handles those). **/
@@ -160,8 +160,8 @@ function mutationTargetVisitor(node: RunType, value: unknown, path: Array<string
     case kind.intersection:
       return mutateObjectMembers(node, value, path, out);
     case kind.class:
-      // A user class (subKind none) is structural; builtin classes are leaves.
-      if (((node.subKind as number | undefined) ?? sub.none) === sub.none) return mutateObjectMembers(node, value, path, out);
+      // A user class is structural; builtin classes are leaves.
+      if (isUserClass(node)) return mutateObjectMembers(node, value, path, out);
       if ((node.subKind as number) === sub.nonSerializable) return;
       return pushLeafTarget(node, path, out);
     case kind.array:

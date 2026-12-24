@@ -27,8 +27,9 @@ function otherKind(value: unknown): unknown {
 
 /** `new URL` refused the very text mutateWireKind wrote. **/
 function isUrlRefusal(err: unknown): boolean {
+  if (!(err instanceof TypeError)) return false;
   const {code, input} = err as {code?: unknown; input?: unknown};
-  return err instanceof TypeError && code === 'ERR_INVALID_URL' && input === WRONG_TEXT;
+  return code === 'ERR_INVALID_URL' && input === WRONG_TEXT;
 }
 
 /** Turns one rng-picked spot of a JSON document into another JSON kind. **/

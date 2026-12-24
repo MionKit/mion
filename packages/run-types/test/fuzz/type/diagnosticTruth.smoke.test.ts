@@ -7,6 +7,9 @@
 // and inside a Map value (339162220, 16959456). Another: the oracle never looked inside a class (237635564, 1362570400).
 
 import {describe, expect, it} from 'vitest';
+import {getRunType, type RunType} from '@mionjs/run-types';
+import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
+import {heldNonDataGaps} from './dataOnlyOracle.ts';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
 import {dataOnlyViolations, replayTypeFuzzSeeds} from './typeFuzzRunner.ts';
 import {NONDATA_GEN_OPTIONS, type GeneratedType, type TypeShape} from '../core/typeGen.ts';
@@ -95,8 +98,9 @@ describe('fuzz / diagnostics lane regressions', () => {
       const client = openClient();
       try {
         const compiled = await compileType(client, heldInClass(shape));
-        // Either error would skip the oracle.
-        expect([compiled.resolverError, compiled.evalError]).toEqual([undefined, undefined]);
+        const resolve = (node: RunType) => getRTUtils().getRunType(node.id as string) as RunType | undefined;
+        const reflected = getRunType(undefined, compiled.reflectionIds.type as never) as RunType;
+        expect(heldNonDataGaps(reflected, resolve)).toEqual(['$.p0.p1']);
         expect(dataOnlyViolations(compiled, 1)).toEqual([]);
       } finally {
         client.close();

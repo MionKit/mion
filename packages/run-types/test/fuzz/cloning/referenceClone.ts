@@ -5,7 +5,7 @@
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {FUNCTION_LIKE_KINDS, isOpaqueValueType} from '../core/runTypeNodes.ts';
+import {FUNCTION_LIKE_KINDS, isOpaqueValueType, isUserClass} from '../core/runTypeNodes.ts';
 
 const kind = RunTypeKind;
 const sub = RunTypeSubKind;
@@ -376,8 +376,8 @@ function cloneUnion(node: RunType, value: unknown, table: RefTable): unknown {
     }
     if (memberKind === kind.regexp && value instanceof RegExp) return cloneVisitor(member, value, table);
     if (memberKind === kind.class) {
-      const subKind = (member.subKind as number | undefined) ?? sub.none;
-      if (subKind === sub.none) {
+      const {subKind} = member;
+      if (isUserClass(member)) {
         throw new Error('referenceClone: class-bearing unions are out of scope for the v1 corpus');
       }
       if (subKind === sub.date && value instanceof Date) return cloneVisitor(member, value, table);

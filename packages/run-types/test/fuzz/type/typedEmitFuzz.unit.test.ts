@@ -149,5 +149,6 @@ describe('TE5 wrong-shape rule', () => {
     expect(wrongShapeViolation(readUrl, absentUrl.wire, absentUrl.path)).toBeNull();
     expect(wrongShapeViolation(readUrl, '["another text"]', '$[0]')).toMatch(/non parse error: Invalid URL/);
     expect(wrongShapeViolation(failWith(new TypeError('Invalid URL')), '', '$[0]')).toMatch(/non parse error/);
+    expect(wrongShapeViolation(failWith(null), '', '$[0]')).toMatch(/non parse error: null/);
   });
 });
