@@ -1,13 +1,16 @@
-// `miondevx core behaviour-compare` end to end on three types: head against head is the same, a change planted in the
+// `miondevx core behaviour-compare` end to end on a few types: head against head is the same, a change planted in the
 // generated functions is found and named, and the same functions printed another way are the same.
 import {describe, expect, it} from 'vitest';
 import {spawnSync} from 'node:child_process';
-import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 // @ts-expect-error untyped .mjs
-import {compareBehaviour} from '../../../scripts/core/behaviour-compare.mjs';
+import {checkBehaviour, compareBehaviour} from '../../../scripts/core/behaviour-compare.mjs';
+// @ts-expect-error untyped .mjs
+import {NoBaseError} from '../../../scripts/lib/mion-binaries.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const HEAD_BIN = join(REPO_ROOT, 'mion-bin/mion');
@@ -19,17 +22,22 @@ interface Difference {
   sites: {site: string; variants: string[]; example?: {input: string; base: string; head: string}}[];
 }
 
+type Edit = (dir: string) => void;
+type Result = {differences: Difference[]; exitCode: number; line: string};
+const OPTIONS = {variants: ['functions'], types: 1, only: TYPES};
+
 /** The base is the untouched head binary; `edit` changes what the other side's compile wrote. **/
-const compareWith = (edit?: (dir: string) => void): Promise<{differences: Difference[]; exitCode: number; line: string}> =>
-  compareBehaviour({
-    sides: [
-      {name: 'base', bin: HEAD_BIN},
-      {name: 'head', bin: HEAD_BIN, edit},
-    ],
-    variants: ['functions'],
-    types: 1,
-    only: TYPES,
-  });
+const compareWith = (edit?: Edit): Promise<Result> =>
+  compareBehaviour({...OPTIONS, base: {name: 'base', bin: HEAD_BIN}, head: {name: 'head', bin: HEAD_BIN, edit}});
+
+/** Wraps every function of the target type: `body` answers for `fn` called with `input`. **/
+const wrapAll =
+  (body: string): Edit =>
+  (dir) =>
+    appendFileSync(
+      join(dir, 'out', `${TARGET}.js`),
+      `\nsites.forEach((build, at) => (sites[at] = () => { const fn = build(); return Object.defineProperty((input) => { ${body} }, 'name', {value: fn.name}); }));\n`
+    );
 
 const parse = (file: string): ts.SourceFile =>
   ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -102,6 +110,21 @@ describe('behaviour-compare command', () => {
     expect(siteOf(result.differences[0], 'parse:clone')?.example?.head).toContain('$.planted');
   }, 60_000);
 
+  it.each([
+    ['a key written into the input', 'if (input?.constructor === Object) input.planted = 1; return fn(input);', 'input now'],
+    ['a copy returned for the input', 'const out = fn(input); return out === input && out?.id ? {...out} : out;', 'user-'],
+    ['a key left on every object', 'Object.prototype.planted = 1; return fn(input);', 'planted'],
+  ])(
+    'finds %s',
+    async (_name, body, shown) => {
+      const {exitCode, differences} = await compareWith(wrapAll(body));
+      expect(exitCode).toBe(1);
+      expect(differences.map(({type}) => type)).toEqual([TARGET]);
+      expect(differences[0].sites.some(({example}) => example?.head.includes(shown))).toBe(true);
+    },
+    60_000
+  );
+
   it('finds the same functions printed another way to be the same', async () => {
     let reprinted = 0;
     const result = await compareWith((dir) => {
@@ -119,14 +142,77 @@ describe('behaviour-compare command', () => {
   }, 60_000);
 });
 
+describe('behaviour-compare when a side does not work', () => {
+  const breakModule: Edit = (dir) => appendFileSync(join(dir, 'out', `${TARGET}.js`), "\nthrow new Error('planted');\n");
+  const check = (options: object): Promise<Result> =>
+    checkBehaviour({...OPTIONS, only: [TARGET], head: {name: 'head', bin: HEAD_BIN}, ...options});
+  const noBase = () => {
+    throw new NoBaseError('base pins another compiler');
+  };
+  /** Not a compiler, so it writes no module. **/
+  const brokenBase = () => ({name: 'base', bin: process.execPath});
+
+  it.each([
+    ['cannot be built', noBase, 'base pins another compiler'],
+    ['does not run', brokenBase, 'base: compiling functions'],
+  ])(
+    'a base that %s fails, and passes when the change is meant and the head works alone',
+    async (_name, findBase, reason) => {
+      await expect(check({findBase})).rejects.toThrow(reason);
+      const {exitCode, line} = await check({findBase, accepted: true});
+      expect(exitCode).toBe(0);
+      expect(line).toMatch(/^NOT COMPARED: base.*The head alone: SAME/s);
+    },
+    60_000
+  );
+
+  it('a head that does not run fails, also when the change is meant', async () => {
+    const head = {name: 'head', bin: HEAD_BIN, edit: breakModule};
+    const base = {name: 'base', bin: HEAD_BIN};
+    const planted = `1 types did not run, first ${TARGET}: Error: planted`;
+    await expect(check({head, accepted: true, findBase: () => base})).rejects.toThrow(`head: functions: ${planted}`);
+    // Broken the same way on both sides, and with no base at all.
+    await expect(check({head, accepted: true, findBase: () => ({...base, edit: breakModule})})).rejects.toThrow('head: ');
+    await expect(check({head, accepted: true, findBase: noBase})).rejects.toThrow(planted);
+  }, 60_000);
+
+  it('a base module that does not run is a difference with its reason', async () => {
+    const {exitCode, differences} = await check({findBase: () => ({name: 'base', bin: HEAD_BIN, edit: breakModule})});
+    expect(exitCode).toBe(1);
+    expect(siteOf(differences[0], 'running the module')?.example?.base).toContain('Error: planted');
+  }, 60_000);
+});
+
 describe('behaviour-compare flags', () => {
   const command = (...args: string[]) =>
     spawnSync(process.execPath, ['scripts/core/behaviour-compare.mjs', ...args], {cwd: REPO_ROOT, encoding: 'utf8'});
 
   it('finds head against head the same', () => {
-    const run = command('--self-check', '--variant', 'code', '--type', TARGET);
-    expect(run.status, run.stdout + run.stderr).toBe(0);
-    expect(run.stdout).toContain('SAME (self-check: head against head)');
+    const dir = mkdtempSync(join(tmpdir(), 'behaviour-summary-'));
+    try {
+      const summary = join(dir, 'summary.md');
+      // t0 is drawn at random, t4 is one that holds itself; the TypeScript variant takes another way into Node.
+      const run = command(
+        '--self-check',
+        '--variant',
+        'ts',
+        '--types',
+        '5',
+        '--type',
+        't0',
+        '--type',
+        't4',
+        '--summary',
+        summary
+      );
+      expect(run.status, run.stdout + run.stderr).toBe(0);
+      expect(run.stdout).toContain('SAME (self-check: head against head): 2 types');
+      expect(readFileSync(summary, 'utf8')).toMatch(/^### behaviour-compare\n\nSAME/);
+      expect(command('--base', 'no-such-ref', '--summary', summary).status).toBe(2);
+      expect(readFileSync(summary, 'utf8')).toContain('TOOL ERROR: git merge-base no-such-ref');
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
+    }
   }, 60_000);
 
   it.each([['--variant', 'nope'], ['--types', '0'], ['--jobs', 'x'], ['--self-check', '--type', 'nope'], ['stray']])(

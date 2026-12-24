@@ -104,6 +104,30 @@ export function runAsync(cmd, args = [], {prefix = '', ...opts} = {}) {
   });
 }
 
+const logged = new Set();
+
+// Runs one command quietly: resolves with its exit code, signal and whole log, stdout first. `timeout` kills it.
+export function spawnLogged(cmd, args, {timeout, ...opts} = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, {stdio: ['ignore', 'pipe', 'pipe'], timeout, killSignal: 'SIGKILL', ...spawnOpts(opts)});
+    logged.add(child);
+    const stdout = [];
+    const stderr = [];
+    child.stdout.on('data', (chunk) => stdout.push(chunk));
+    child.stderr.on('data', (chunk) => stderr.push(chunk));
+    child.on('error', reject);
+    child.on('close', (code, signal) => {
+      logged.delete(child);
+      resolve({code, signal, log: Buffer.concat([...stdout, ...stderr])});
+    });
+  });
+}
+
+// For a tool that is stopped: no orphan of spawnLogged keeps writing or keeps a core busy.
+export function killLogged() {
+  for (const child of logged) child.kill('SIGKILL');
+}
+
 // Run one command; throw CliError with its exit code on any non-zero result.
 export function runOrThrow(cmd, args = [], opts = {}) {
   const code = run(cmd, args, opts);

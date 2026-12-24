@@ -145,7 +145,7 @@ export const AREAS = {
           ['--seed <text>', 'draw other types and values (default mion)'],
           ['--types <n>', 'how many random types, beside the fixed ones (default 150)'],
           ['--type <id>', 'only this type of the corpus, as a report names it (repeatable)'],
-          ['--jobs <n>', 'run at most n processes at once (default: what memory and cores allow)'],
+          ['--jobs <n>', 'run at most n processes at once, never under 2 (default: what memory and cores allow)'],
           ['--self-check', 'head against head: proves the runs are deterministic'],
           ['--accept-differences', 'list every difference and pass, for a change that is meant'],
           ['--summary <file>', 'append the result to this markdown file'],

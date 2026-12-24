@@ -1,18 +1,13 @@
 // Pure half of `miondevx core behaviour-compare`, no side effects so the tests import it directly.
 // The command (scripts/core/behaviour-compare.mjs) builds, compiles and runs; here the answers are compared.
-import {VARIANTS, WINDOW} from './output-compare.mjs';
+import {INPUTS_ROW} from '../../packages/run-types/test/fuzz/core/fnSites.ts';
+import {VARIANTS, WINDOW, selectRows} from './output-compare.mjs';
 
 // scriptc output is a native library, not functions Node can call; its own test lane runs it.
 export const VARIANT_NAMES = Object.keys(VARIANTS).filter((name) => name !== 'scriptc');
 
-// Row and stream names test/fuzz/behaviour/callType.ts writes.
-const INPUTS_ROW = 'inputs';
-
-export function selectVariants(wanted) {
-  const unknown = wanted.filter((name) => !VARIANT_NAMES.includes(name));
-  if (unknown.length) throw new Error(`unknown variant ${unknown.join(', ')} (see --list)`);
-  return wanted.length ? VARIANT_NAMES.filter((name) => wanted.includes(name)) : VARIANT_NAMES;
-}
+const ROWS = VARIANT_NAMES.map((id) => ({id}));
+export const selectVariants = (wanted) => selectRows(ROWS, {variants: wanted}).map(({id}) => id);
 
 export const hasFixedTuples = (variant) => VARIANTS[variant].includes('--fixed-tuples');
 export const moduleExtension = (variant) => (VARIANTS[variant][1] === 'ts' ? 'ts' : 'js');
@@ -21,14 +16,18 @@ export function compileArgs(variant, {cwd, tsconfig, genDir, jsRuntime}) {
   return ['compile', '--cwd', cwd, '--tsconfig', tsconfig, '--gen-dir', genDir, '--js-runtime', jsRuntime, '--only-data-types=false', ...VARIANTS[variant]];
 }
 
+// One variant compiles and runs both sides at once, so it always takes two processes.
+const PROCESSES_PER_VARIANT = 2;
+const MEMORY_PER_PROCESS = 2 * 1024 ** 3;
+export function variantsAtOnce({cores, memory, jobs = Infinity}) {
+  return Math.max(1, Math.floor(Math.min(cores, jobs, memory / MEMORY_PER_PROCESS) / PROCESSES_PER_VARIANT));
+}
+
 export const parseDigests = (text) =>
   text
     .split('\n')
     .filter((line) => line !== '')
     .map((line) => JSON.parse(line));
-
-/** A changed encoder also changes what the readers are fed: only the cause is worth a line. */
-const dropInputs = (sites) => sites.size > 1 && sites.delete(INPUTS_ROW);
 
 const unionKeys = (left = {}, right = {}) => [...new Set([...Object.keys(left), ...Object.keys(right)])];
 
@@ -39,14 +38,12 @@ export function compareDigests(base, head) {
   return base.flatMap((left, at) => {
     const right = head[at];
     const sites = new Set();
-    if (left.broken !== right.broken) sites.add('the check itself');
     for (const stream of unionKeys(left.rows, right.rows)) {
       const differs = (site) => left.rows[stream]?.[site] !== right.rows[stream]?.[site];
       // Answers to other inputs say nothing.
       const changed = differs(INPUTS_ROW) ? [INPUTS_ROW] : unionKeys(left.rows[stream], right.rows[stream]).filter(differs);
       for (const site of changed) sites.add(site);
     }
-    dropInputs(sites);
     return sites.size ? [{type: left.type, sites: [...sites]}] : [];
   });
 }
@@ -54,10 +51,14 @@ export function compareDigests(base, head) {
 const MIN_CALLS_PER_TYPE = 1000;
 const MIN_RETURNING_TYPES = 0.1;
 
+/** The types whose module did not load or run, or null. */
+export function brokenProblem(digests) {
+  const broken = digests.filter((digest) => digest.broken !== undefined);
+  return broken.length ? `${broken.length} types did not run, first ${broken[0].type}: ${broken[0].broken}` : null;
+}
+
 /** Why the answers of a side prove nothing even when they match, or null. */
 export function floorProblem(digests, siteIds) {
-  const broken = digests.filter((digest) => digest.broken !== undefined);
-  if (broken.length) return `the check broke on ${broken.length} types, first ${broken[0].type}: ${broken[0].broken}`;
   const calls = countCalls(digests);
   if (calls < digests.length * MIN_CALLS_PER_TYPE) return `${calls} calls for ${digests.length} types, under ${MIN_CALLS_PER_TYPE} per type`;
   const silent = siteIds.filter((_, at) => digests.filter(({counts}) => counts.returned[at] > 0).length < digests.length * MIN_RETURNING_TYPES);
@@ -86,7 +87,6 @@ export function explainType(baseRows, headRows) {
     if (known) known.count++;
     else found.set(site, {site, count: 1, stream, index, input: site === INPUTS_ROW ? undefined : left.get(inputs), base, head});
   }
-  dropInputs(found);
   return [...found.values()];
 }
 

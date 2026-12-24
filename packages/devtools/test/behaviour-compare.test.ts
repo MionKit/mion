@@ -2,6 +2,7 @@
 import {describe, expect, it} from 'vitest';
 import {
   VARIANT_NAMES,
+  brokenProblem,
   compareDigests,
   compileArgs,
   describeDifferences,
@@ -12,18 +13,21 @@ import {
   moduleExtension,
   parseDigests,
   selectVariants,
+  variantsAtOnce,
   verdict,
   // @ts-expect-error untyped .mjs
 } from '../../../scripts/lib/behaviour-compare.mjs';
 
+const INPUTS = 'input (its answers are not compared)';
+
 type Rows = Record<string, Record<string, string>>;
 const digest = (type: string, rows: Rows, extra: object = {}) => ({
   type,
-  counts: {calls: 5000, returned: [10, 10], unbuilt: 0, refused: 0},
+  counts: {calls: 5000, returned: [10, 10]},
   rows,
   ...extra,
 });
-const rows = (validate = 'a', inputs = 'i'): Rows => ({mock: {inputs, validate, 'encode:clone': 'b'}});
+const rows = (validate = 'a', inputs = 'i'): Rows => ({mock: {[INPUTS]: inputs, validate, 'encode:clone': 'b'}});
 
 describe('behaviour-compare: variants', () => {
   it('runs every output-compare variant Node can run', () => {
@@ -32,6 +36,14 @@ describe('behaviour-compare: variants', () => {
     expect(selectVariants([])).toEqual(VARIANT_NAMES);
     expect(selectVariants(['ts', 'code'])).toEqual(['code', 'ts']);
     expect(() => selectVariants(['code', 'nope'])).toThrow('unknown variant nope');
+  });
+
+  it('runs as many at once as two processes each allow', () => {
+    const [cores, memory] = [4, 12 * 1024 ** 3];
+    expect(variantsAtOnce({cores, memory})).toBe(2);
+    expect(variantsAtOnce({cores: 16, memory})).toBe(3);
+    expect(variantsAtOnce({cores, memory, jobs: 2})).toBe(1);
+    expect(variantsAtOnce({cores: 1, memory: 0, jobs: 1})).toBe(1);
   });
 
   it('knows the wire and the file extension of each', () => {
@@ -58,29 +70,24 @@ describe('behaviour-compare: digests', () => {
   });
 
   it('blames the input, not the answers to it', () => {
-    expect(compareDigests([digest('t0', rows())], [digest('t0', rows('x', 'j'))])).toEqual([{type: 't0', sites: ['inputs']}]);
+    expect(compareDigests([digest('t0', rows())], [digest('t0', rows('x', 'j'))])).toEqual([{type: 't0', sites: [INPUTS]}]);
   });
 
-  it('leaves the input out when a function is the cause', () => {
-    const base = digest('t0', {...rows(), 'mock wire:clone': {inputs: 'w', 'decode:clone': 'd'}});
+  it('names the function that caused another input, and that input, whose answers nobody compared', () => {
+    const base = digest('t0', {...rows(), 'mock wire:clone': {[INPUTS]: 'w', 'decode:clone': 'd'}});
     const head = digest('t0', {
       mock: {...rows().mock, 'encode:clone': 'x'},
-      'mock wire:clone': {inputs: 'v', 'decode:clone': 'e'},
+      'mock wire:clone': {[INPUTS]: 'v', 'decode:clone': 'e'},
     });
-    expect(compareDigests([base], [head])).toEqual([{type: 't0', sites: ['encode:clone']}]);
+    expect(compareDigests([base], [head])).toEqual([{type: 't0', sites: ['encode:clone', INPUTS]}]);
   });
 
   it('counts a function or a stream only one side has', () => {
-    const head = digest('t0', {...rows(), extra: {inputs: 'i'}});
-    expect(compareDigests([digest('t0', rows())], [head])).toEqual([{type: 't0', sites: ['inputs']}]);
-    expect(compareDigests([digest('t0', {mock: {inputs: 'i'}})], [digest('t0', {mock: {inputs: 'i', validate: 'a'}})])).toEqual([
-      {type: 't0', sites: ['validate']},
-    ]);
-  });
-
-  it('counts a type that breaks the check on one side only', () => {
-    const [found] = compareDigests([digest('t0', rows())], [digest('t0', rows(), {broken: 'SyntaxError'})]);
-    expect(found).toEqual({type: 't0', sites: ['the check itself']});
+    const head = digest('t0', {...rows(), extra: {[INPUTS]: 'i'}});
+    expect(compareDigests([digest('t0', rows())], [head])).toEqual([{type: 't0', sites: [INPUTS]}]);
+    expect(
+      compareDigests([digest('t0', {mock: {[INPUTS]: 'i'}})], [digest('t0', {mock: {[INPUTS]: 'i', validate: 'a'}})])
+    ).toEqual([{type: 't0', sites: ['validate']}]);
   });
 
   it('refuses to compare two sets of types', () => {
@@ -96,12 +103,17 @@ describe('behaviour-compare: digests', () => {
 describe('behaviour-compare: a match that proves nothing', () => {
   const sites = ['validate', 'errors'];
 
+  it('names the first type whose module did not run', () => {
+    expect(brokenProblem([digest('t0', rows())])).toBeNull();
+    const broken = [digest('t0', rows()), digest('t1', {}, {broken: 'SyntaxError: x'})];
+    expect(brokenProblem(broken)).toBe('1 types did not run, first t1: SyntaxError: x');
+  });
+
   it('passes a full run', () => {
     expect(floorProblem([digest('t0', rows())], sites)).toBeNull();
   });
 
   it.each<[string, object, string]>([
-    ['the check broke', {broken: 'SyntaxError: x'}, 'the check broke on 1 types, first t0: SyntaxError: x'],
     ['almost no calls', {counts: {calls: 3, returned: [1, 1]}}, '3 calls for 1 types'],
     ['a function that never returns', {counts: {calls: 5000, returned: [9, 0]}}, 'errors returned for fewer than'],
   ])('%s', (_name, extra, message) => {
@@ -113,24 +125,19 @@ describe('behaviour-compare: one type in full', () => {
   const answer = (index: number, site: string, text: string) => ['mock', index, site, text];
 
   it('gives the count and the first example of each function', () => {
-    const base = [
-      answer(0, 'inputs', '1'),
-      answer(0, 'validate', 'true'),
-      answer(1, 'inputs', '2'),
-      answer(1, 'validate', 'true'),
-    ];
+    const base = [answer(0, INPUTS, '1'), answer(0, 'validate', 'true'), answer(1, INPUTS, '2'), answer(1, 'validate', 'true')];
     const head = base.map((row) => (row[2] === 'validate' ? [...row.slice(0, 3), 'false'] : row));
     expect(explainType(base, head)).toEqual([
       {site: 'validate', count: 2, stream: 'mock', index: 0, input: '1', base: 'true', head: 'false'},
     ]);
   });
 
-  it('skips the answers to an input that differs, and names the input only when nothing else does', () => {
-    const base = [answer(0, 'inputs', '1'), answer(0, 'validate', 'true')];
-    const head = [answer(0, 'inputs', '2'), answer(0, 'validate', 'false')];
-    expect(explainType(base, head).map(({site}: {site: string}) => site)).toEqual(['inputs']);
+  it('skips the answers to an input that differs', () => {
+    const base = [answer(0, INPUTS, '1'), answer(0, 'validate', 'true')];
+    const head = [answer(0, INPUTS, '2'), answer(0, 'validate', 'false')];
+    expect(explainType(base, head).map(({site}: {site: string}) => site)).toEqual([INPUTS]);
     const cause = explainType([...base, answer(1, 'validate', 'a')], [...head, answer(1, 'validate', 'b')]);
-    expect(cause.map(({site}: {site: string}) => site)).toEqual(['validate']);
+    expect(cause.map(({site}: {site: string}) => site)).toEqual([INPUTS, 'validate']);
   });
 
   it('shows an answer only one side gave', () => {

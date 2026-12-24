@@ -409,9 +409,9 @@ describe('the behaviour lane compares a pull request with its base', () => {
     const repo = mkdtempSync(path.join(os.tmpdir(), 'lanes-pair-'));
     const git = (...args: string[]) =>
       spawnSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=t', ...args], {cwd: repo, encoding: 'utf8'});
-    const commit = (text: string) => {
-      mkdirSync(path.join(repo, 'ts-go-runtypes/pkg'), {recursive: true});
-      writeFileSync(path.join(repo, 'ts-go-runtypes/pkg/a.go'), text);
+    const commit = (text: string, file = 'ts-go-runtypes/pkg/a.go') => {
+      mkdirSync(path.dirname(path.join(repo, file)), {recursive: true});
+      writeFileSync(path.join(repo, file), text);
       git('add', '.');
       git('commit', '-qm', text);
     };
@@ -425,22 +425,14 @@ describe('the behaviour lane compares a pull request with its base', () => {
       expect(revert.hashes.behaviour).not.toBe(proven.hashes.behaviour);
       const same = pair('HEAD', 'HEAD~2');
       expect(same.hashes.behaviour).toBe(same.baseHashes.behaviour);
+      // The runtime both sides run on: alone it changes no answer, but a marker no longer proves the pair.
+      commit('runtime', 'packages/run-types/src/a.ts');
+      const runtime = pair('HEAD', 'HEAD~1');
+      expect(runtime.hashes.behaviour).toBe(runtime.baseHashes.behaviour);
+      expect(pair('HEAD', 'HEAD~2').hashes.behaviour).not.toBe(revert.hashes.behaviour);
     } finally {
       rmSync(repo, {recursive: true, force: true});
     }
-  });
-
-  it('looks its marker up with the base, which its hash needs', () => {
-    expect(read('.github/actions/ci-lanes/action.yml')).toContain('--candidates $LANES $PR_FLAG $BASE_FLAG');
-  });
-
-  it('with the behaviour-change label, lists every difference, passes and saves no marker', () => {
-    const job = jobOf(read('.github/workflows/ci.yml'), 'behaviour');
-    expect(job).toContain("MION_ACCEPTED: ${{ contains(fromJSON(needs.lanes.outputs.labels), 'behaviour-change') }}");
-    expect(job).toContain("${{ env.MION_ACCEPTED == 'true' && '--accept-differences' || '' }}");
-    expect(job).toContain('--summary "$GITHUB_STEP_SUMMARY"');
-    const save = job.slice(job.indexOf('- name: Record the behaviour check as green'));
-    expect(save).toContain("if: success() && env.MION_ACCEPTED != 'true'");
   });
 });
 

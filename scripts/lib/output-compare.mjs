@@ -240,8 +240,8 @@ export function binariesToPrune(binaries, current, kept) {
 }
 
 // Heavy rows first, so they never wait behind a stream of light ones.
-// After a failure nothing new starts; the running rows finish, then the first failure is thrown.
-export async function runPool(rows, {budget, cap}, runOne) {
+// After a failure nothing new starts; the running rows finish, then the first failure is thrown, or the one `worse` picks.
+export async function runPool(rows, {budget, cap, worse = (first) => first}, runOne) {
   const pending = [...rows].sort((first, second) => WEIGHTS[second.weight] - WEIGHTS[first.weight]);
   const running = new Map();
   const results = new Map();
@@ -257,7 +257,7 @@ export async function runPool(rows, {budget, cap}, runOne) {
     const task = runOne(entry)
       .then(
         (result) => results.set(entry.id, result),
-        (err) => (failure ??= err),
+        (err) => (failure = failure ? worse(failure, err) : err),
       )
       .finally(() => running.delete(task));
     running.set(task, entry);

@@ -1,8 +1,7 @@
 // `core behaviour-compare`: generate functions for the same random types with the base `mion` (built from the
 // merge-base) and the head `mion` (mion-bin/mion), run both on the same values and fail on any other answer.
 // Pure logic in scripts/lib/behaviour-compare.mjs, the types and values in packages/run-types/test/fuzz/behaviour/.
-import {spawn} from 'node:child_process';
-import {appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {availableParallelism, tmpdir, totalmem} from 'node:os';
 import {join, relative} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -12,6 +11,7 @@ import {hashString} from '../../packages/run-types/test/fuzz/core/seededRng.ts';
 import {planCorpus, writeCorpus} from '../../packages/run-types/test/fuzz/behaviour/corpus.ts';
 import {
   VARIANT_NAMES,
+  brokenProblem,
   compareDigests,
   compileArgs,
   countCalls,
@@ -22,12 +22,14 @@ import {
   moduleExtension,
   parseDigests,
   selectVariants,
+  variantsAtOnce,
   verdict,
 } from '../lib/behaviour-compare.mjs';
 import {lookup} from '../lib/devx-registry.mjs';
 import {REPO_ROOT} from '../lib/env.mjs';
+import {memoryBudget, runPool} from '../lib/output-compare.mjs';
 import {BinaryError, CACHE, NoBaseError, buildBase, copyHead, lockCache, mergeBase} from '../lib/mion-binaries.mjs';
-import {CliError} from '../lib/proc.mjs';
+import {CliError, killLogged, spawnLogged} from '../lib/proc.mjs';
 
 const DEFAULT_BASE = 'origin/main';
 const DEFAULT_SEED = 'mion';
@@ -38,9 +40,6 @@ const SITE_IDS = ALL_SITES.map(({id}) => id);
 
 const COMPILE_TIMEOUT = 10 * 60_000;
 const RUN_TIMEOUT = 20 * 60_000;
-// One variant compiles and runs both sides at once.
-const PROCESSES_PER_VARIANT = 2;
-const MEMORY_PER_PROCESS = 2 * 1024 ** 3;
 const HEAP_MB = 1536;
 // A walk around a cycle ends when the stack is full, and what it builds grows on the way: a small stack ends it sooner.
 const STACK_KB = 250;
@@ -50,12 +49,6 @@ const MAX_INVALID_SHARE = 0.1;
 // GitHub refuses a job summary over 1 MB.
 const MAX_SUMMARY = 900_000;
 
-// Killed with the tool, so no orphan keeps a core busy.
-const children = new Set();
-const killChildren = () => {
-  for (const child of children) child.kill('SIGKILL');
-};
-
 // Exit 2: nothing compared can be trusted. Exit 1 stays DIFFERENT.
 class ToolError extends CliError {
   constructor(message) {
@@ -63,28 +56,15 @@ class ToolError extends CliError {
   }
 }
 
-/** The base side of the compare broke, so there is nothing to hold the head against. */
-class BaseError extends ToolError {}
+// A base that does not work leaves nothing to hold the head against, which `--accept-differences` lets pass.
+const sideError = ({name}, message) => (name === 'base' ? new NoBaseError(`base: ${message}`) : new ToolError(`${name}: ${message}`));
 
-const sideError = ({name}, message) => new (name === 'base' ? BaseError : ToolError)(`${name}: ${message}`);
-
-function run(command, args, {env = {}, timeout}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {cwd: REPO_ROOT, env: {...process.env, ...env}, stdio: ['ignore', 'pipe', 'pipe'], timeout, killSignal: 'SIGKILL'});
-    children.add(child);
-    const chunks = [];
-    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => chunks.push(chunk));
-    child.on('error', reject);
-    child.on('close', (code, signal) => {
-      children.delete(child);
-      resolve({code, signal, log: Buffer.concat(chunks).toString('utf8')});
-    });
-  });
-}
+// A head problem is the one to fix, so it wins over a base one.
+const worse = (first, next) => (first instanceof NoBaseError ? next : first);
 
 // A crash of the engine ends in a native stack trace, which would push its message out.
 const NATIVE_FRAME = /^\s*\d+: 0x/;
-const tail = (log) => log.split('\n').filter((line) => line.trim() && !NATIVE_FRAME.test(line)).slice(-12).join('\n');
+const tail = (log) => log.toString('utf8').split('\n').filter((line) => line.trim() && !NATIVE_FRAME.test(line)).slice(-12).join('\n');
 
 // ── one side of one variant ─────────────────────────────────────────────────
 
@@ -104,7 +84,7 @@ async function compile(corpus, variant, side) {
   const src = join(corpus.dir, 'src');
   writeFileSync(tsconfig, JSON.stringify({extends: join(corpus.dir, 'tsconfig.json'), compilerOptions: {outDir: join(dir, 'out'), rootDir: src}, include: [src]}));
   const args = compileArgs(variant, {cwd: corpus.dir, tsconfig, genDir: join(dir, 'gen'), jsRuntime: process.execPath});
-  const {code, signal, log} = await run(side.bin, args, {env: {MION_CACHE_DIR: join(dir, 'cache')}, timeout: COMPILE_TIMEOUT});
+  const {code, signal, log} = await spawnLogged(side.bin, args, {env: {MION_CACHE_DIR: join(dir, 'cache')}, timeout: COMPILE_TIMEOUT});
   // Exit 1 is normal: many random types hold something mion reports as an error.
   if (signal || code > 1) throw sideError(side, `compiling ${variant} ended with ${signal ?? `exit code ${code}`}\n${tail(log)}`);
   const extension = `.${moduleExtension(variant)}`;
@@ -112,7 +92,7 @@ async function compile(corpus, variant, side) {
   const missing = corpus.ids.filter((id) => !written.includes(`${id}${extension}`));
   if (missing.length) throw sideError(side, `compiling ${variant} wrote no module for ${missing.length} types, first ${missing[0]}\n${tail(log)}`);
   if (extension === '.ts') stripModules(join(dir, 'out'), corpus.ids);
-  await side.edit?.(dir, variant);
+  side.edit?.(dir);
 }
 
 const sideDir = (corpus, variant, side) => join(corpus.dir, 'run', variant, side.name);
@@ -133,7 +113,7 @@ async function callFunctions(corpus, variant, side, detail) {
   };
   const jobPath = join(dir, 'job.json');
   writeFileSync(jobPath, JSON.stringify(job));
-  const {code, signal, log} = await run(process.execPath, [`--max-old-space-size=${HEAP_MB}`, `--stack-size=${STACK_KB}`, RUNNER, jobPath], {timeout: RUN_TIMEOUT});
+  const {code, signal, log} = await spawnLogged(process.execPath, [`--max-old-space-size=${HEAP_MB}`, `--stack-size=${STACK_KB}`, RUNNER, jobPath], {timeout: RUN_TIMEOUT});
   if (code !== 0) {
     const at = existsSync(current) ? readFileSync(current, 'utf8') : 'the start';
     throw sideError(side, `running ${variant} ended with ${signal ?? `exit code ${code}`} at ${at}\n${tail(log)}`);
@@ -147,15 +127,16 @@ const seconds = (started) => Math.round((Date.now() - started) / 1000);
 
 async function readDetail(corpus, variant, sides, ids) {
   const texts = (side) => join(sideDir(corpus, variant, side), 'texts');
-  await Promise.all(sides.map((side) => callFunctions(corpus, variant, side, {ids, texts: texts(side)})));
+  await settle(sides.map((side) => callFunctions(corpus, variant, side, {ids, texts: texts(side)})));
   return ids.map((id) => {
     const [base, head] = sides.map((side) => JSON.parse(readFileSync(join(texts(side), `${id}.json`), 'utf8')));
     return {type: id, sites: explainType(base, head)};
   });
 }
 
-/** Compares one variant and adds what differs to `found`: type, then function, then its variants and first example. */
-async function compareVariant(corpus, variant, sides, found) {
+/** Compares one variant and adds what differs to `found`: type, then function, then its variants and first example.
+ *  `explained` holds the types some variant shows in full. */
+async function compareVariant(corpus, variant, sides, {found, explained}) {
   let started = Date.now();
   // Both settle before a failure leaves here, so nothing writes into a folder that is being removed.
   await settle(sides.map((side) => compile(corpus, variant, side)));
@@ -164,6 +145,11 @@ async function compareVariant(corpus, variant, sides, found) {
   const digests = await settle(sides.map((side) => callFunctions(corpus, variant, side)));
   const ran = seconds(started);
   const differing = compareDigests(...digests);
+  // The head first and always: no label may let a broken head pass, nor hide it behind a base that broke the same way.
+  for (const at of differing.length ? [1] : [1, 0]) {
+    const problem = brokenProblem(digests[at]) ?? (corpus.partial ? null : floorProblem(digests[at], SITE_IDS));
+    if (problem) throw sideError(sides[at], `${variant}: ${problem}`);
+  }
   const note = (type, site, example) => {
     const sites = found.get(type) ?? new Map();
     found.set(type, sites);
@@ -172,8 +158,8 @@ async function compareVariant(corpus, variant, sides, found) {
     entry.example ??= example;
     if (!entry.variants.includes(variant)) entry.variants.push(variant);
   };
-  const explained = (id) => [...(found.get(id)?.values() ?? [])].some(({example}) => example);
-  const explain = differing.filter(({type}) => !explained(type)).slice(0, Math.max(0, MAX_EXPLAINED - found.size));
+  const explain = differing.filter(({type}) => !explained.has(type)).slice(0, MAX_EXPLAINED - explained.size);
+  for (const {type} of explain) explained.add(type);
   for (const {type, sites} of differing) for (const site of sites) note(type, site);
   if (explain.length) {
     const detail = await readDetail(corpus, variant, sides, explain.map(({type}) => type));
@@ -181,12 +167,6 @@ async function compareVariant(corpus, variant, sides, found) {
       if (!sites.length) throw new ToolError(`${type} in ${variant} answered differently, then the same when run again: something in it is random`);
       for (const example of sites) note(type, example.site, example);
     }
-  }
-  if (!differing.length && !corpus.partial) {
-    digests.forEach((side, at) => {
-      const problem = floorProblem(side, SITE_IDS);
-      if (problem) throw sideError(sides[at], `${variant}: ${problem}`);
-    });
   }
   const calls = countCalls(digests[1]);
   const result = differing.length ? `${differing.length} types differ` : 'same';
@@ -198,35 +178,11 @@ async function compareVariant(corpus, variant, sides, found) {
 async function settle(tasks) {
   const results = await Promise.allSettled(tasks);
   const failed = results.filter(({status}) => status === 'rejected').map(({reason}) => reason);
-  // A head problem is the one to fix, so it wins over a base one.
-  if (failed.length) throw failed.find((err) => !(err instanceof BaseError)) ?? failed[0];
+  if (failed.length) throw failed.reduce(worse);
   return results.map(({value}) => value);
 }
 
-async function runPool(items, size, runOne) {
-  const pending = [...items];
-  const results = [];
-  let failed = false;
-  const worker = async () => {
-    while (pending.length && !failed) {
-      try {
-        results.push(await runOne(pending.shift()));
-      } catch (err) {
-        failed = true;
-        throw err;
-      }
-    }
-  };
-  await settle(Array.from({length: Math.min(size, items.length)}, worker));
-  return results;
-}
-
 // ── the whole run ───────────────────────────────────────────────────────────
-
-const poolSize = (jobs) => {
-  const processes = Math.min(availableParallelism(), jobs ?? Infinity, Math.floor((totalmem() * 0.75) / MEMORY_PER_PROCESS));
-  return Math.max(1, Math.floor(processes / PROCESSES_PER_VARIANT));
-};
 
 function prepareCorpus(dir, {seed, types, only}) {
   const planned = planCorpus(hashString(seed), types);
@@ -234,34 +190,60 @@ function prepareCorpus(dir, {seed, types, only}) {
   if (unknown.length) throw usageError(`no type ${unknown.join(', ')} in a corpus of ${types} types`);
   const wanted = only.length ? planned.filter(({id}) => only.includes(id)) : planned;
   const {kept, invalid} = writeCorpus(dir, wanted);
-  if (invalid.size > planned.length * MAX_INVALID_SHARE || !kept.length) {
+  if (invalid.size > wanted.length * MAX_INVALID_SHARE) {
     const [[id, error]] = invalid;
-    throw new ToolError(`TypeScript refuses ${invalid.size} of ${wanted.length} random types, first ${id}: ${error}`);
+    throw new ToolError(`TypeScript refuses ${invalid.size} of ${wanted.length} types, first ${id}: ${error}`);
   }
   const path = join(dir, 'types.json');
   writeFileSync(path, JSON.stringify(kept));
-  return {dir, seed: hashString(seed), types: path, kept, ids: kept.map(({id}) => id), partial: only.length > 0};
+  return {dir, seed: hashString(seed), types: path, kept, refused: invalid.size, ids: kept.map(({id}) => id), partial: only.length > 0};
 }
 
-/** `sides` is [base, head], each `{name, bin, edit}`; `edit(dir, variant)` may change a side's compiled output. */
-export async function compareBehaviour({sides, variants = VARIANT_NAMES, seed = DEFAULT_SEED, types = DEFAULT_TYPES, only = [], jobs, keep = false, accepted = false, selfCheck = false}) {
+/** A side is `{name, bin, edit}`; `edit(dir)` may change its compiled output. Without a base the head runs against itself.
+ *  `options` are the command's flags: variants, seed, types, only, jobs, keep. */
+export async function compareBehaviour({base, head, accepted = false, ...options}) {
+  const {variants, seed = DEFAULT_SEED, types, only = [], jobs, keep = false} = options;
+  const sides = base ? [base, head] : [head, {...head, name: 'again'}];
   // Not under node_modules: Node runs no TypeScript there.
+  return inTempDir(keep, async (dir) => {
+    const corpus = {...prepareCorpus(dir, {seed, types, only}), keep};
+    const refused = corpus.refused ? ` (${corpus.refused} more refused by TypeScript)` : '';
+    console.log(`   ${corpus.ids.length} types${refused}, seed ${seed}${keep ? `, kept in ${dir}` : ''}`);
+    const shared = {found: new Map(), explained: new Set()};
+    const cap = variantsAtOnce({cores: availableParallelism(), memory: memoryBudget(totalmem()), jobs});
+    const rows = variants.map((id) => ({id, weight: 'light'}));
+    const calls = await runPool(rows, {budget: Infinity, cap, worse}, ({id}) => compareVariant(corpus, id, sides, shared));
+    const differences = corpus.kept
+      .filter(({id}) => shared.found.has(id))
+      .map(({id, preset, source}) => ({type: id, preset, source, sites: [...shared.found.get(id).values()]}));
+    const total = [...calls.values()].reduce((sum, count) => sum + count, 0);
+    const names = sides.map(({name}) => name);
+    return {differences, names, ...verdict({differences, variants: variants.length, types: corpus.ids.length, calls: total, selfCheck: !base, accepted})};
+  });
+}
+
+/** With `accepted`, a base that does not work here passes, once the head proved itself alone. `findBase` answers the base
+ *  side, or nothing for a self-check. */
+export async function checkBehaviour({findBase, head, accepted, ...options}) {
+  try {
+    return await compareBehaviour({base: findBase(), head, accepted, ...options});
+  } catch (err) {
+    if (!accepted || !(err instanceof NoBaseError)) throw err;
+    console.log(`No base to compare with: ${err.message}. The head runs against itself.`);
+    const result = await compareBehaviour({head, ...options});
+    return {...result, line: `NOT COMPARED: ${err.message}. Accepted: the change is meant. The head alone: ${result.line}`};
+  }
+}
+
+/** The folder is removed at the end, and when a Ctrl-C exits without the `finally`. */
+async function inTempDir(keep, use) {
   const dir = mkdtempSync(join(tmpdir(), 'mion-behaviour-'));
   const cleanUp = () => {
     if (!keep) rmSync(dir, {recursive: true, force: true});
   };
-  // A Ctrl-C exits without the `finally`.
   process.on('exit', cleanUp);
   try {
-    const corpus = {...prepareCorpus(dir, {seed, types, only}), keep};
-    console.log(`   ${corpus.ids.length} types, seed ${seed}${keep ? `, kept in ${dir}` : ''}`);
-    const found = new Map();
-    const calls = await runPool(variants, poolSize(jobs), (variant) => compareVariant(corpus, variant, sides, found));
-    const differences = corpus.kept
-      .filter(({id}) => found.has(id))
-      .map(({id, preset, source}) => ({type: id, preset, source, sites: [...found.get(id).values()]}));
-    const total = calls.reduce((sum, count) => sum + count, 0);
-    return {differences, ...verdict({differences, variants: variants.length, types: corpus.ids.length, calls: total, selfCheck, accepted})};
+    return await use(dir);
   } finally {
     process.off('exit', cleanUp);
     cleanUp();
@@ -312,79 +294,72 @@ function readFlags(argv) {
   return values;
 }
 
-function prepareSides(values) {
-  const headBin = copyHead(join(CACHE, 'bin/head-behaviour/mion'));
-  if (values['self-check']) {
-    console.log('behaviour-compare: self-check, head against head = working tree');
-    return [
-      {name: 'head', bin: headBin},
-      {name: 'again', bin: headBin},
-    ];
-  }
-  const base = mergeBase(values.base);
-  console.log(`behaviour-compare: base ${base.slice(0, 7)} (merge-base with ${values.base}), head = working tree`);
+/** The base binary, copied while the lock holds: a later run on this checkout may prune the cached one. */
+function findBase(ref, target) {
+  const base = mergeBase(ref);
+  console.log(`behaviour-compare: base ${base.slice(0, 7)} (merge-base with ${ref}), head = working tree`);
   const release = lockCache();
   try {
-    return [
-      {name: 'base', bin: buildBase(base)},
-      {name: 'head', bin: headBin},
-    ];
+    copyFileSync(buildBase(base), target);
   } finally {
     release();
   }
+  return {name: 'base', bin: target};
 }
+
+const messageOf = (err) => (err instanceof CliError ? err.message : `behaviour-compare: TOOL ERROR: ${err instanceof BinaryError ? err.message : err.stack}`);
 
 async function main(argv) {
   const values = readFlags(argv);
   if (values.list) return console.log(VARIANT_NAMES.map((name) => `  ${name}`).join('\n'));
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.on(signal, () => {
-      killChildren();
+      killLogged();
       process.exit(130);
     });
-  const accepted = values['accept-differences'];
+  rmSync(REPORT, {force: true});
+  const summarize = (line, details = '') => values.summary && writeSummary(values.summary, line, details);
+  let result;
   try {
-    const sides = prepareSides(values);
-    const {differences, exitCode, line} = await compareBehaviour({
-      sides,
-      variants: selectVariants(values.variant),
-      seed: values.seed,
-      types: values.types,
-      only: values.type,
-      jobs: values.jobs,
-      keep: values.keep,
-      selfCheck: values['self-check'],
-      accepted,
+    result = await inTempDir(false, (binaries) => {
+      const head = {name: 'head', bin: copyHead(join(binaries, 'head'))};
+      if (values['self-check']) console.log('behaviour-compare: self-check, head against head = working tree');
+      return checkBehaviour({
+        findBase: () => (values['self-check'] ? undefined : findBase(values.base, join(binaries, 'base'))),
+        head,
+        accepted: values['accept-differences'],
+        variants: selectVariants(values.variant),
+        seed: values.seed,
+        types: values.types,
+        only: values.type,
+        jobs: values.jobs,
+        keep: values.keep,
+      });
     });
-    const names = sides.map(({name}) => name);
-    if (differences.length) {
-      writeFileSync(REPORT, `${line}\n\n${describeDifferences(differences, names)}`);
-      console.log(`\n${describeDifferences(differences, names, SHOWN)}`);
-      console.log(`One type again: pnpm miondevx core behaviour-compare --seed ${values.seed} --types ${values.types} --type ${differences[0].type}`);
-      console.log(`${line}. Full report: ${relative(REPO_ROOT, REPORT)}`);
-    } else {
-      console.log(line);
-    }
-    if (values.summary) writeSummary(values.summary, line, describeDifferences(differences, names));
-    return exitCode;
   } catch (err) {
-    const noBase = err instanceof NoBaseError || err instanceof BaseError;
-    if (!noBase || !accepted) throw err;
-    const line = `NOT COMPARED: ${err.message}. Accepted: the change is meant`;
-    console.log(line);
-    if (values.summary) writeSummary(values.summary, line, '');
-    return 0;
+    summarize(messageOf(err));
+    throw err;
   }
+  const {differences, names, exitCode, line} = result;
+  if (differences.length) {
+    writeFileSync(REPORT, `${line}\n\n${describeDifferences(differences, names)}`);
+    console.log(`\n${describeDifferences(differences, names, SHOWN)}`);
+    console.log(`One type again: pnpm miondevx core behaviour-compare --seed ${values.seed} --types ${values.types} --type ${differences[0].type}`);
+    console.log(`${line}. Full report: ${relative(REPO_ROOT, REPORT)}`);
+  } else {
+    console.log(line);
+  }
+  summarize(line, describeDifferences(differences, names));
+  return exitCode;
 }
 
 if (import.meta.main) {
   try {
     process.exitCode = (await main(process.argv.slice(2))) ?? 0;
   } catch (err) {
-    killChildren();
+    killLogged();
     // A bug must not exit 1, which reads as DIFFERENT.
-    const known = err instanceof CliError ? err.message : `behaviour-compare: TOOL ERROR: ${err instanceof BinaryError ? err.message : err.stack}`;
-    console.error(known);
+    console.error(messageOf(err));
     process.exitCode = 2;
   }
 }
