@@ -192,11 +192,22 @@ export declare class Owner { name: string }
 	assertLacks(t, output.Files["_outside/geo.d.ts"], "declare class Owner")
 }
 
-// Members print sorted, so the class with params is collected before the plain one.
-func TestOutside_AProjectClassWithParamsFirstKeepsTheProjectOne(t *testing.T) {
+func TestOutside_AProjectClassWithParamsKeepsTheProjectOne(t *testing.T) {
+	const limited = `limited: TF.FormattedObject<import("../index.js").Owner, {minProperties: 1}>`
+	// Members print sorted, so the class with params is collected before the plain one.
+	assertContains(t, printSized(t, "Owner", "limited: Limited<T>; plain: T"), limited, `plain: import("../index.js").Owner`)
+	assertContains(t, printSized(t, "Owner", "limited: Limited<T>"), limited)
+	// A bare name would mean Crate<unknown>, so the instance ships its own declaration.
+	assertContains(t, printSized(t, "Crate<string>", "limited: Limited<T>"), "class Crate", "load: string")
+}
+
+// printSized prints an API whose package type has members over the project class owner; the class must stay declared once.
+func printSized(t *testing.T, owner, members string) string {
+	t.Helper()
 	output, input := trimWithGeo(t, `import type { Sized } from 'sized';
 export declare class Owner { #secret; name: string }
-`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Sized<Owner>>>;`), map[string]string{
+export declare class Crate<T = unknown> { load: T }
+`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Sized<`+owner+`>>>; own: import("@mionjs/router").PublicRoute<() => Promise<Owner>>;`), map[string]string{
 		"node_modules/@mionjs/run-types/package.json": `{"name": "@mionjs/run-types", "exports": {"./formats": {"types": "./formats.d.ts"}}}`,
 		"node_modules/@mionjs/run-types/formats.d.ts": `declare const __rtFormatName: unique symbol;
 declare const __rtFormatParams: unique symbol;
@@ -204,13 +215,29 @@ export type FormattedObject<Base extends object, P> = Base & { readonly [__rtFor
 `,
 		"node_modules/sized/package.json": `{"name": "sized", "types": "index.d.ts"}`,
 		"node_modules/sized/index.d.ts": `import type * as TF from '@mionjs/run-types/formats';
-export type Sized<T extends object> = { limited: TF.FormattedObject<T, {minProperties: 1}>; plain: T };
+type Limited<T extends object> = TF.FormattedObject<T, {minProperties: 1}>;
+export type Sized<T extends object> = { ` + members + ` };
 `})
 	assertSelfContained(t, output, input)
 	printed := strings.Join(mapValues(output.Files), "\n")
-	assertContains(t, printed, `limited: TF.FormattedObject<import("../index.js").Owner, {minProperties: 1}>`, `plain: import("../index.js").Owner`)
 	if count := strings.Count(printed, "class Owner"); count != 1 {
 		t.Errorf("Owner is declared %d times:\n%s", count, printed)
+	}
+	return printed
+}
+
+func TestOutside_ARecursiveMapOrSetKeepsThePlatformName(t *testing.T) {
+	output, input := trimWithGeo(t, "import type { Dir, Nest } from 'tree';\n"+
+		apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<{dir: Dir; nest: Nest}>>;`), map[string]string{
+		"node_modules/tree/package.json": `{"name": "tree", "types": "index.d.ts"}`,
+		"node_modules/tree/index.d.ts":   "export type Dir = Map<string, Dir>;\nexport type Nest = Set<Nest>;\n",
+	})
+	assertSelfContained(t, output, input)
+	printed := strings.Join(mapValues(output.Files), "\n")
+	for _, shadowed := range []string{"type Map ", "type Set "} {
+		if strings.Contains(printed, shadowed) {
+			t.Errorf("an alias hides the platform class it is made of:\n%s", printed)
+		}
 	}
 }
 
