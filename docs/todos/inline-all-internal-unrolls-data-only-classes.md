@@ -61,7 +61,7 @@ this change touched, review its report against the code, and commit it as its ow
 ## Done when
 
 - The two classes above compile to a few KB in every inline mode, and answer the same as before.
-- The behaviour check's corpus can use `DataOnly` at its default depth again, and does.
+- The behaviour check's corpus, which stops `DataOnly` at depth 3 because of this, uses its default depth again.
 - Go tests pin the size of the generated code for both.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
