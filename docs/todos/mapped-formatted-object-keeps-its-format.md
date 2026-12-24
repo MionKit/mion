@@ -6,7 +6,7 @@ status: ready
 created: 2026-12-18
 ---
 
-# A mapped type over a formatted object keeps its format check
+# A mapped or empty formatted object keeps its format check
 
 ## Size
 
@@ -27,6 +27,16 @@ small: one lift on one object shape, in the projection and the type id together.
   object never gets one. The property walks skip the sentinel keys, so they vanish without a trace.
 - Not affected: a format on a property inside a mapped object (`Readonly<{email: TF.Email}>` keeps the email
   check). A mapped type keeps property types.
+- An empty object loses its format the same way: TypeScript simplifies `{} & Brand` to one object that carries the
+  sentinel keys and no data. Confirmed at runtime, 2026-12-24:
+
+  ```ts
+  createValidateFn<TF.FormattedObject<{}, {minProperties: 1}>>()({}); // true, should be false
+  createValidateFn<TF.FormattedObject<object, {minProperties: 1}>>()({}); // false
+  getRunTypeId<TF.FormattedObject<{}, {minProperties: 1}>>() === getRunTypeId<{}>(); // true, should be false
+  ```
+
+  `mion convert` therefore prints it as `RT.object({})`: the rule is gone before the converter sees the type.
 - `Pick<TF.FormattedObject<…>, 'id'>` also has no format, but there TypeScript itself drops the sentinel keys (only
   `id` is picked). Nothing reaches the collapse to lift, so it is out of reach for this fix.
 - The intersection shape (`Readonly<Row> & Brand`) already keeps its data and lifts the brand: both collapse passes
@@ -34,7 +44,7 @@ small: one lift on one object shape, in the projection and the type id together.
 
 ## Direction
 
-- Lift the format from a single object that carries the format sentinels beside data: the projection sets the
+- Lift the format from a single object that carries the format sentinels, beside data or alone: the projection sets the
   format, the type id folds the same format key. Both passes together, or equal ids share one wrong node.
 - The implementer plans the details. Check the output change against the run-types fixtures: only this shape moves.
 
@@ -44,8 +54,9 @@ small: one lift on one object shape, in the projection and the type id together.
 
 ## Tests
 
-- Both `getRunTypeId` call shapes: `Readonly<…>` and `Partial<…>` of a formatted object carry the format, and a
-  value breaking it fails validation.
+- Both `getRunTypeId` call shapes: `Readonly<…>` and `Partial<…>` of a formatted object, and a formatted `{}`, carry
+  the format, and a value breaking it fails validation.
+- `mion convert` keeps the params of a formatted `{}` both ways.
 
 ## Docs
 
@@ -53,5 +64,6 @@ Docs: none, because it restores the documented behavior.
 
 ## Done when
 
-- `Readonly` / `Partial` of a formatted object keep the format, both call shapes, tests above passing.
+- `Readonly` / `Partial` of a formatted object and a formatted `{}` keep the format, both call shapes, tests above
+  passing.
 - The simplify-comments pass ran on every touched source file, committed on its own.
