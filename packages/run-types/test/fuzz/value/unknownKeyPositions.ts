@@ -45,7 +45,7 @@
 import type {RunType} from '../../../src/runtypes/types.ts';
 import type {RTValidationErrorPathSegment} from '../../../src/createRTFunctions.ts';
 import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
-import {hasIndexSignature, isOpaqueValueType, isRestMember, unwrap} from '../core/runTypeNodes.ts';
+import {hasIndexSignature, isObjectShape, isOpaqueValueType, isRestMember, isUserClass, unwrap} from '../core/runTypeNodes.ts';
 import {deepCopyValue} from '../cloning/extrasValue.ts';
 
 const kind = RunTypeKind;
@@ -77,14 +77,6 @@ export interface PlantedUnknownKey {
  *  round trip unchanged, so the wire and runtime readings agree. **/
 export const UNKNOWN_KEY_PREFIX = '__fz_uk_';
 
-/** An ObjectLiteral or a plain user Class — the two nodes that carry declared
- *  property names and therefore an unknown-key check. **/
-function isObjectish(node: RunType): boolean {
-  const k = node.kind as number;
-  if (k === kind.objectLiteral) return true;
-  return k === kind.class && ((node.subKind as number | undefined) ?? sub.none) === sub.none;
-}
-
 /** Values an object-position plant can write into. A Date / RegExp / Map /
  *  Set instance is a native, not a keyed shape. **/
 function isPlainRecordValue(value: unknown): value is Record<string, unknown> {
@@ -105,7 +97,7 @@ function isPlainRecordValue(value: unknown): value is Record<string, unknown> {
 function unionIsCarveOut(node: RunType): boolean {
   for (const member of (node.children ?? []) as RunType[]) {
     const resolved = unwrap(member);
-    if (isObjectish(resolved) && hasIndexSignature(resolved)) return true;
+    if (isObjectShape(resolved) && hasIndexSignature(resolved)) return true;
   }
   return false;
 }
@@ -119,7 +111,7 @@ function coarseClassMatches(node: RunType, value: unknown): boolean {
   if (Array.isArray(value)) return k === kind.array || k === kind.tuple;
   if (value instanceof Map) return k === kind.class && subKind === sub.map;
   if (value instanceof Set) return k === kind.class && subKind === sub.set;
-  if (isPlainRecordValue(value)) return isObjectish(node);
+  if (isPlainRecordValue(value)) return isObjectShape(node);
   return false; // an atomic, a Date, a RegExp: no keyed position inside
 }
 
@@ -151,7 +143,7 @@ export function containsKeyedShape(runType: RunType, depth = 0, seen = new Set<R
   const node = unwrap(runType);
   if (depth > 16 || seen.has(node)) return false;
   seen.add(node);
-  if (isObjectish(node)) return true;
+  if (isObjectShape(node)) return true;
   if (isOpaqueValueType(node)) return false;
   const branches: RunType[] = [];
   if (node.child) branches.push(node.child);
@@ -182,7 +174,7 @@ function unknownKeyPositionVisitor(
     case kind.objectLiteral:
       return objectKeyPositions(node, value, path, out);
     case kind.class:
-      if (((node.subKind as number | undefined) ?? sub.none) === sub.none) return objectKeyPositions(node, value, path, out);
+      if (isUserClass(node)) return objectKeyPositions(node, value, path, out);
       return entryKeyPositions(node, value, path, out);
     case kind.union:
       return unionKeyPositions(node, value, path, out);
@@ -366,7 +358,7 @@ function declaresEveryKeyVisitor(node: RunType): boolean {
     case kind.objectLiteral:
       return hasIndexSignature(node);
     case kind.class:
-      return ((node.subKind as number | undefined) ?? sub.none) === sub.none && hasIndexSignature(node);
+      return isUserClass(node) && hasIndexSignature(node);
     case kind.union:
       return ((node.children ?? []) as RunType[]).some(declaresEveryKeyVisitor);
     case kind.never:
@@ -423,8 +415,7 @@ function containersBelowVisitor(node: RunType, segment: RTValidationErrorPathSeg
     case kind.objectLiteral:
       return typeof segment === 'object' ? [] : membersBelow(node, segment);
     case kind.class: {
-      if (typeof segment !== 'object')
-        return ((node.subKind as number | undefined) ?? sub.none) === sub.none ? membersBelow(node, segment) : [];
+      if (typeof segment !== 'object') return isUserClass(node) ? membersBelow(node, segment) : [];
       const subKind = node.subKind as number | undefined;
       const args = (node.arguments ?? []) as RunType[];
       if (subKind === sub.map && segment.failed === 'mapKey') return childOf(args[0]);

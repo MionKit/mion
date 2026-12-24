@@ -8,6 +8,7 @@
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind, type RunTypeKindValue} from '../../../src/go-generated/runTypeKind.generated.ts';
+import {isObjectShape, isUserClass} from '../core/runTypeNodes.ts';
 import type {Violation} from '../value/fuzzOracle.ts';
 import {snapshot} from '../value/fuzzOracle.ts';
 import {copyTree, type DiagContext} from './diagOracle.ts';
@@ -433,19 +434,9 @@ function stripDropped(value: unknown, type: RunType | undefined, dataOnly: RunTy
   }
 }
 
-/** The resolver leaves `subKind` out for a user class. **/
-function isUserClass(node: RunType): boolean {
-  return node.kind === RunTypeKind.class && (node.subKind ?? RunTypeSubKind.none) === RunTypeSubKind.none;
-}
-
 /** A native class both sides keep whole, told apart by its SubKind. **/
 function isKeptNative(node: RunType): boolean {
   return node.kind === RunTypeKind.class && !isUserClass(node) && node.subKind !== RunTypeSubKind.nonSerializable;
-}
-
-/** Plain objects and user classes; Date / URL / Map / Set / Temporal ride a SubKind and are not member lists. **/
-function isObjectShape(node: RunType): boolean {
-  return node.kind === RunTypeKind.objectLiteral || isUserClass(node);
 }
 
 /** Only T's side reads the Go `notSupported` flags; DataOnly's side keeps what it reflects. **/
