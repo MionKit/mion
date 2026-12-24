@@ -1,5 +1,6 @@
 // TE5 wrong-shape rule: a JSON parser given valid wire with one spot turned into another JSON kind either returns or
 // throws the parse error at that spot or one of its parents, never another error.
+// One exception: text put where a URL fits is the right kind, so `new URL` refuses it with its own error.
 
 import {isParseValidationError} from '@mionjs/run-types';
 
@@ -17,9 +18,17 @@ function collectSpots(value: unknown, at: Segment[], out: Segment[][]): void {
     for (const [key, item] of Object.entries(value)) collectSpots(item, [...at, key], out);
 }
 
+const WRONG_TEXT = 'x';
+
 function otherKind(value: unknown): unknown {
   if (typeof value === 'string' || Array.isArray(value)) return 1;
-  return 'x';
+  return WRONG_TEXT;
+}
+
+/** `new URL` refused the very text mutateWireKind wrote. **/
+function isUrlRefusal(err: unknown): boolean {
+  const {code, input} = err as {code?: unknown; input?: unknown};
+  return err instanceof TypeError && code === 'ERR_INVALID_URL' && input === WRONG_TEXT;
 }
 
 /** Turns one rng-picked spot of a JSON document into another JSON kind. **/
@@ -48,12 +57,13 @@ function isAtOrAbove(errorPath: string, mutatedPath: string): boolean {
   return next === '.' || next === '[';
 }
 
-/** Null when `parse(wire)` returned or threw the parse error at or above `mutatedPath`. **/
+/** Null when `parse(wire)` returned, threw the parse error at or above `mutatedPath`, or `new URL` refused the text. **/
 export function wrongShapeViolation(parse: (wire: string) => unknown, wire: string, mutatedPath: string): string | null {
   try {
     parse(wire);
     return null;
   } catch (err) {
+    if (isUrlRefusal(err)) return null;
     if (!isParseValidationError(err)) return `threw a non parse error: ${err instanceof Error ? err.message : String(err)}`;
     const errorPath = ERROR_PATH.exec(err.message)?.[1];
     if (errorPath === undefined) return `the parse error has no path: ${err.message}`;
