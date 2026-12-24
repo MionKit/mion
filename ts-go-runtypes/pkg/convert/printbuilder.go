@@ -25,11 +25,17 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		return "", ctx.anonymousCycleDiag()
 	}
 	defer leave()
-	if len(node.TypeMeta) > 0 {
-		// A user-metadata intersection has no value-first spelling; the type-argument escape carries it exactly.
+	if len(node.TypeMeta) > 0 || hasStructuralPayload(node) && !takesStructuralBag(node) {
+		// No value-first spelling for user metadata, or for params on a builder without a params bag; the escape carries both.
 		return ctx.builderEscape(node)
 	}
 	return ctx.builderVisitor(node)
+}
+
+// takesStructuralBag: only the array, map, set, object and record builders take a structural params bag.
+func takesStructuralBag(node *reflection.RunType) bool {
+	return node.Kind == reflection.KindArray || node.Kind == reflection.KindObjectLiteral ||
+		node.Kind == reflection.KindClass && (node.SubKind == reflection.SubKindMap || node.SubKind == reflection.SubKindSet)
 }
 
 // builderVisitor spells one node builderExpr already entered; a format annotation answers before the kind.

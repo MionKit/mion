@@ -126,15 +126,6 @@ func (ctx *printContext) parameterText(w *typeprint.Walk, n *reflection.RunType)
 	return fmt.Sprintf("%s: %s", name, innerText), nil
 }
 
-// typedObjectText is typeprint.ObjectText in the FormattedObject wrapper when the object carries a structural payload.
-func (ctx *printContext) typedObjectText(n *reflection.RunType) (string, error) {
-	text, err := typeprint.ObjectText(ctx.walk, n, ctx.printer.shape)
-	if err != nil {
-		return "", err
-	}
-	return withErr(ctx.collectionSpelling(n, text, "FormattedObject"))
-}
-
 // typedPropertyText prints property n as written, a member of the walk's container.
 func (ctx *printContext) typedPropertyText(w *typeprint.Walk, n *reflection.RunType, key typeprint.KeyFunc) (string, error) {
 	container := w.Container()
@@ -230,11 +221,48 @@ func jsDocTagLine(name string) string {
 	return "\n/** @" + name + " */\n"
 }
 
-// collectionSpelling wraps an array, object, Map or Set with a structural payload in its TF.Formatted* wrapper.
-func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, wrapper string) (string, *Diagnostic) {
-	if !hasStructuralPayload(node) {
-		return baseText, nil
+// wrappedText puts back what an intersection collapsed onto n: its structural params, then its user metadata.
+func (ctx *printContext) wrappedText(n *reflection.RunType, base string) (string, error) {
+	text, diag := ctx.structuralVisitor(n, base)
+	if diag != nil {
+		return "", diag
 	}
+	return ctx.metaText(n, text)
+}
+
+// structuralVisitor wraps base in the TF.Formatted* type that carries n's structural params; a kind with none refuses them.
+func (ctx *printContext) structuralVisitor(n *reflection.RunType, base string) (string, *Diagnostic) {
+	if !hasStructuralPayload(n) {
+		return base, nil
+	}
+	switch n.Kind {
+	case reflection.KindArray, reflection.KindTuple:
+		return ctx.collectionSpelling(n, base, "FormattedArray")
+	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindFunction, reflection.KindPromise, reflection.KindRegexp:
+		return ctx.collectionSpelling(n, base, "FormattedObject")
+	case reflection.KindClass:
+		switch n.SubKind {
+		case reflection.SubKindMap:
+			return ctx.collectionSpelling(n, base, "FormattedMap")
+		case reflection.SubKindSet:
+			return ctx.collectionSpelling(n, base, "FormattedSet")
+		}
+		return ctx.collectionSpelling(n, base, "FormattedObject")
+	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindString,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
+		reflection.KindUndefined, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindProperty, reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
+		reflection.KindEnum, reflection.KindUnion, reflection.KindIntersection, reflection.KindTupleMember, reflection.KindEnumMember, reflection.KindRest,
+		reflection.KindIndexSignature, reflection.KindPropertySignature, reflection.KindMethodSignature,
+		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
+		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
+			Message: "collection or object params on a type that is neither are not convertible"}
+	}
+	panic("unreachable")
+}
+
+// collectionSpelling spells node's structural params in the public wrapper, or as the raw brand outside its bag.
+func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, wrapper string) (string, *Diagnostic) {
 	if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
 		return ctx.rawStructuralBrandType(node, baseText)
 	}

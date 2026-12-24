@@ -732,3 +732,42 @@ func TestChain_SymbolIndexKeysEscape(t *testing.T) {
 		}
 	}
 }
+
+func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
+	head := "import type * as TF from '@mionjs/run-types/formats';\n" +
+		"export class Box { width: number = 1; }\nexport class Crate<T> { load!: T; }\n"
+	for _, body := range []string{
+		"TF.FormattedObject<object, {propertyNames: TF.String<{maxLength: 1}>}>",
+		"TF.FormattedObject<object, {patternProperties: {'^a': number}}>",
+		"TF.FormattedArray<[number, number], {uniqueItems: true}>",
+		"TF.FormattedArray<[number, string], {contains: string}>",
+		"TF.FormattedArray<readonly [number, number], {uniqueItems: true}>",
+		"TF.FormattedArray<[number, ...number[]], {maxItems: 3}>",
+		"TF.FormattedObject<Box, {minProperties: 1}>",
+		"TF.FormattedObject<Crate<string>, {minProperties: 1}>",
+		"TF.FormattedObject<{[k: symbol]: Date, a: string}, {minProperties: 1}>",
+		"TF.FormattedObject<() => string, {minProperties: 1}>",
+		"TF.FormattedObject<Promise<string>, {minProperties: 1}>",
+		"TF.FormattedObject<RegExp, {minProperties: 1}>",
+		"TF.FormattedObject<Date, {minProperties: 1}>",
+		"TF.FormattedObject<URL, {minProperties: 1}>",
+	} {
+		t.Run(body, func(t *testing.T) {
+			builderForm := convertAndCheckIDs(t, head+"export type Bagged = "+body+";\n", convert.TargetBuilders)
+			if !strings.Contains(builderForm, "getRunType<") {
+				t.Errorf("should print the type-argument escape:\n%s", builderForm)
+			}
+			typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType)
+			if !strings.Contains(typeForm, "TF.Formatted") {
+				t.Errorf("the type form lost its params:\n%s", typeForm)
+			}
+			t.Log(typeForm)
+		})
+	}
+	// Params one level down, inside a builder that has a bag.
+	nested := convertAndCheckIDs(t, head+"export type Nested = TF.FormattedArray<unknown[], {contains: TF.FormattedObject<object, {minProperties: 2}>}>;\n", convert.TargetBuilders)
+	if !strings.Contains(nested, "contains: getRunType<TF.FormattedObject<object, {minProperties: 2}>>()") {
+		t.Errorf("a nested `object` lost its params:\n%s", nested)
+	}
+	convertAndCheckIDs(t, nested, convert.TargetType)
+}
