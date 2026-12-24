@@ -192,6 +192,22 @@ func TestChain_UniqueItemsFalseEscapesGenericSpelling(t *testing.T) {
 	}
 }
 
+func TestChain_RawStructuralBrandKeepsItsBrackets(t *testing.T) {
+	source := "import type * as TF from '@mionjs/run-types/formats';\n" +
+		"export type OnAFunction = (() => string) & TF.StructuralBrand<'formattedObject', {custom: 1}>;\n" +
+		"export type OnAnItem = ([number, number] & TF.StructuralBrand<'formattedArray', {uniqueItems: false}>)[];\n"
+	builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders)
+	typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType)
+	for _, expected := range []string{
+		"(() => string) & TF.StructuralBrand<'formattedObject', {custom: 1}>",
+		"([number, number] & TF.StructuralBrand<'formattedArray', {uniqueItems: false}>)[]",
+	} {
+		if !strings.Contains(typeForm, expected) {
+			t.Errorf("type form missing %q:\n%s", expected, typeForm)
+		}
+	}
+}
+
 func TestChain_BigintFormatParams(t *testing.T) {
 	// The bigint family's bounds ARE bigints. Negative bounds included: the
 	// sign is part of the digits.
@@ -735,7 +751,7 @@ func TestChain_SymbolIndexKeysEscape(t *testing.T) {
 
 func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 	head := "import type * as TF from '@mionjs/run-types/formats';\n" +
-		"export class Box { width: number = 1; }\nexport class Crate<T> { load!: T; }\n"
+		"export class Box { width: number = 1; }\nexport class Crate<T> { load!: T; }\nexport class List extends Array<number> {}\n"
 	for _, body := range []string{
 		"TF.FormattedObject<object, {propertyNames: TF.String<{maxLength: 1}>}>",
 		"TF.FormattedObject<object, {patternProperties: {'^a': number}}>",
@@ -751,6 +767,14 @@ func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 		"TF.FormattedObject<RegExp, {minProperties: 1}>",
 		"TF.FormattedObject<Date, {minProperties: 1}>",
 		"TF.FormattedObject<URL, {minProperties: 1}>",
+		// The wrapper follows the params, not the kind they sit on.
+		"TF.FormattedObject<[number, string], {minProperties: 1}>",
+		"TF.FormattedObject<string[], {maxProperties: 3}>",
+		"TF.FormattedObject<Map<string, number>, {propertyNames: TF.String<{maxLength: 1}>}>",
+		"TF.FormattedArray<List, {maxItems: 3}>",
+		"TF.FormattedArray<TF.FormattedObject<string[], {propertyNames: TF.String<{maxLength: 1}>}>, {maxItems: 3}>",
+		// TypeScript drops the `{}`, so only the two checks are left.
+		"TF.FormattedObject<{}, {minProperties: 1; propertyNames: TF.String<{maxLength: 3}>}>",
 	} {
 		t.Run(body, func(t *testing.T) {
 			builderForm := convertAndCheckIDs(t, head+"export type Bagged = "+body+";\n", convert.TargetBuilders)
@@ -761,7 +785,6 @@ func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 			if !strings.Contains(typeForm, "TF.Formatted") {
 				t.Errorf("the type form lost its params:\n%s", typeForm)
 			}
-			t.Log(typeForm)
 		})
 	}
 	// Params one level down, inside a builder that has a bag.

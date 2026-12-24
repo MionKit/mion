@@ -61,11 +61,9 @@ type PrintedDecl struct {
 	Node *reflection.RunType
 	// Refs are the keys its body names directly, in first print use.
 	Refs []string
-	// members is the body as first printed, before any name is spelled; an enum's names nothing.
-	members string
-	// collected: members and Refs are complete.
-	collected bool
-	abstract  bool
+	// members is the body as first printed, before any name is spelled, "" until then; an enum's names nothing.
+	members  string
+	abstract bool
 	// use: an alias of a use, whose body prints as the use did.
 	use bool
 }
@@ -296,8 +294,7 @@ func (printer *DeclPrinter) collectBody(decl *PrintedDecl) *Diagnostic {
 	if diag != nil {
 		return printer.fail(decl.Key, diag)
 	}
-	decl.Refs = printed.Refs
-	decl.members, decl.collected = printed.Text, true
+	decl.Refs, decl.members = printed.Refs, printed.Text
 	return nil
 }
 
@@ -327,11 +324,11 @@ func (printer *DeclPrinter) body(decl *PrintedDecl, spell Spell) (Printed, *Diag
 // classRef spells a user class, declaring it with its members on first use: its name and members make its id.
 func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType) (string, *Diagnostic) {
 	key := "c:" + node.ID
+	if twin := printer.classTwins[key]; twin != "" {
+		key = twin
+	}
 	if diag := printer.failed[key]; diag != nil {
 		return "", diag
-	}
-	if twin := printer.classTwins[key]; twin != "" {
-		return ctx.nameDecl(node, twin), nil
 	}
 	if _, done := printer.decls[key]; !done {
 		if diag := ctx.collect(key); diag != nil {
@@ -344,6 +341,10 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 			printer.drop(key)
 			printer.classTwins[key] = twin
 			key = twin
+			if !hasStructuralPayload(node) && len(node.TypeMeta) == 0 {
+				// Only the plain class leads back to the source declaration; an intersection has no symbol.
+				printer.decls[key].Node = node
+			}
 		}
 	}
 	return ctx.nameDecl(node, key), nil
@@ -358,7 +359,7 @@ func (printer *DeclPrinter) classTwin(decl *PrintedDecl) string {
 			return ""
 		}
 		if other.Key != decl.Key && other.Kind == DeclClass && other.Name == decl.Name && other.abstract == decl.abstract &&
-			other.collected && other.members == decl.members && slices.Equal(other.Refs, decl.Refs) {
+			other.members == decl.members && slices.Equal(other.Refs, decl.Refs) {
 			twin = other.Key
 		}
 	}

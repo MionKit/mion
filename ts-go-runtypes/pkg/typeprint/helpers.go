@@ -52,7 +52,7 @@ func typeSuffixNeedsParens(n *reflection.RunType) bool {
 	if n.Readonly && (n.Kind == reflection.KindArray || n.Kind == reflection.KindTuple) {
 		return true
 	}
-	if len(n.TypeMeta) > 0 {
+	if len(n.TypeMeta) > 0 || !schemadoc.StructuralParamsPubliclySpellable(n.FormatAnnotation) {
 		return true
 	}
 	return n.Kind == reflection.KindUnion || n.Kind == reflection.KindFunction

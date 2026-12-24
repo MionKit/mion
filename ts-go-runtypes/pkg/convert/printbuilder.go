@@ -32,10 +32,13 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 	return ctx.builderVisitor(node)
 }
 
-// takesStructuralBag: only the array, map, set, object and record builders take a structural params bag.
+// takesStructuralBag: the array, map and set builders take item params, the object and record builders object params.
 func takesStructuralBag(node *reflection.RunType) bool {
-	return node.Kind == reflection.KindArray || node.Kind == reflection.KindObjectLiteral ||
-		node.Kind == reflection.KindClass && (node.SubKind == reflection.SubKindMap || node.SubKind == reflection.SubKindSet)
+	if node.Kind == reflection.KindObjectLiteral {
+		return !hasItemParams(node)
+	}
+	return !hasObjectParams(node) && (node.Kind == reflection.KindArray ||
+		node.Kind == reflection.KindClass && (node.SubKind == reflection.SubKindMap || node.SubKind == reflection.SubKindSet))
 }
 
 // builderVisitor spells one node builderExpr already entered; a format annotation answers before the kind.
@@ -406,13 +409,8 @@ func (ctx *printContext) builderEscape(node *reflection.RunType) (string, *Diagn
 // recordKeyText answers "" for the lone string key, `record`'s default, else a key or a key union; keyed is false
 // when the signatures differ in value type or readonly, or a key is a symbol, which one `record` cannot say.
 func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (string, *Diagnostic, bool) {
-	for _, index := range indexes[1:] {
-		if index.Value.ID != indexes[0].Value.ID || index.Readonly != indexes[0].Readonly {
-			return "", nil, false
-		}
-	}
 	for _, index := range indexes {
-		if index.Key.Kind == reflection.KindSymbol {
+		if index.Key.Kind == reflection.KindSymbol || index.Value.ID != indexes[0].Value.ID || index.Readonly != indexes[0].Readonly {
 			return "", nil, false
 		}
 	}

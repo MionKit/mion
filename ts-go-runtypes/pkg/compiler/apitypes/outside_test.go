@@ -192,6 +192,28 @@ export declare class Owner { name: string }
 	assertLacks(t, output.Files["_outside/geo.d.ts"], "declare class Owner")
 }
 
+// Members print sorted, so the class with params is collected before the plain one.
+func TestOutside_AProjectClassWithParamsFirstKeepsTheProjectOne(t *testing.T) {
+	output, input := trimWithGeo(t, `import type { Sized } from 'sized';
+export declare class Owner { #secret; name: string }
+`+apiOf(`get: import("@mionjs/router").PublicRoute<() => Promise<Sized<Owner>>>;`), map[string]string{
+		"node_modules/@mionjs/run-types/package.json": `{"name": "@mionjs/run-types", "exports": {"./formats": {"types": "./formats.d.ts"}}}`,
+		"node_modules/@mionjs/run-types/formats.d.ts": `declare const __rtFormatName: unique symbol;
+declare const __rtFormatParams: unique symbol;
+export type FormattedObject<Base extends object, P> = Base & { readonly [__rtFormatName]?: 'formattedObject'; readonly [__rtFormatParams]?: P };
+`,
+		"node_modules/sized/package.json": `{"name": "sized", "types": "index.d.ts"}`,
+		"node_modules/sized/index.d.ts": `import type * as TF from '@mionjs/run-types/formats';
+export type Sized<T extends object> = { limited: TF.FormattedObject<T, {minProperties: 1}>; plain: T };
+`})
+	assertSelfContained(t, output, input)
+	printed := strings.Join(mapValues(output.Files), "\n")
+	assertContains(t, printed, `limited: TF.FormattedObject<import("../index.js").Owner, {minProperties: 1}>`, `plain: import("../index.js").Owner`)
+	if count := strings.Count(printed, "class Owner"); count != 1 {
+		t.Errorf("Owner is declared %d times:\n%s", count, printed)
+	}
+}
+
 // Fuzz seed 39249346902: `keyof Role` (a string enum) holds `typeof Symbol.iterator`.
 func TestOutside_AnOutsideGenericOverAKeyofThroughANamespaceFunctionMemberPrints(t *testing.T) {
 	output, input := trimWithGeo(t, `import type { Page, Role, UserId } from 'geo';

@@ -221,34 +221,31 @@ func jsDocTagLine(name string) string {
 	return "\n/** @" + name + " */\n"
 }
 
-// wrappedText puts back what an intersection collapsed onto n: its structural params, then its user metadata.
-func (ctx *printContext) wrappedText(n *reflection.RunType, base string) (string, error) {
-	text, diag := ctx.structuralVisitor(n, base)
+// wrappedText puts back what an intersection collapsed onto node: its structural params, then its user metadata.
+func (ctx *printContext) wrappedText(node *reflection.RunType, base string) (string, error) {
+	text, diag := ctx.structuralVisitor(node, base)
 	if diag != nil {
 		return "", diag
 	}
-	return ctx.metaText(n, text)
+	return ctx.metaText(node, text)
 }
 
-// structuralVisitor wraps base in the TF.Formatted* type that carries n's structural params; a kind with none refuses them.
-func (ctx *printContext) structuralVisitor(n *reflection.RunType, base string) (string, *Diagnostic) {
-	if !hasStructuralPayload(n) {
+// structuralVisitor puts node's structural params back around base; a kind that never has any refuses them.
+func (ctx *printContext) structuralVisitor(node *reflection.RunType, base string) (string, *Diagnostic) {
+	if !hasStructuralPayload(node) {
 		return base, nil
 	}
-	switch n.Kind {
-	case reflection.KindArray, reflection.KindTuple:
-		return ctx.collectionSpelling(n, base, "FormattedArray")
-	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindFunction, reflection.KindPromise, reflection.KindRegexp:
-		return ctx.collectionSpelling(n, base, "FormattedObject")
-	case reflection.KindClass:
-		switch n.SubKind {
-		case reflection.SubKindMap:
-			return ctx.collectionSpelling(n, base, "FormattedMap")
-		case reflection.SubKindSet:
-			return ctx.collectionSpelling(n, base, "FormattedSet")
-		}
-		return ctx.collectionSpelling(n, base, "FormattedObject")
-	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindString,
+	switch node.Kind {
+	case reflection.KindArray, reflection.KindTuple, reflection.KindObject, reflection.KindObjectLiteral,
+		reflection.KindFunction, reflection.KindPromise, reflection.KindRegexp, reflection.KindClass:
+		return ctx.collectionSpelling(node, base)
+	case reflection.KindUnknown:
+		// TypeScript drops a `{}` base beside two checks, which leaves the checks alone.
+		return ctx.collectionSpelling(node, "{}")
+	case reflection.KindNever:
+		// No value reaches a never, so its id carries no params.
+		return base, nil
+	case reflection.KindAny, reflection.KindVoid, reflection.KindString,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
 		reflection.KindUndefined, reflection.KindLiteral, reflection.KindTemplateLiteral,
 		reflection.KindProperty, reflection.KindMethod, reflection.KindParameter, reflection.KindTypeParameter,
@@ -261,15 +258,71 @@ func (ctx *printContext) structuralVisitor(n *reflection.RunType, base string) (
 	panic("unreachable")
 }
 
-// collectionSpelling spells node's structural params in the public wrapper, or as the raw brand outside its bag.
-func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, wrapper string) (string, *Diagnostic) {
+// collectionSpelling spells node's structural params in the public wrappers, or as the raw brand outside their bags.
+// A wrapper drops a param of the other family, so a node with both (an array that also checks its keys) takes two.
+func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText string) (string, *Diagnostic) {
 	if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
 		return ctx.rawStructuralBrandType(node, baseText)
 	}
+	text := baseText
+	if hasItemParams(node) {
+		items := *node
+		items.PatternProps, items.PropNames = nil, nil
+		if hasObjectBrand(node) {
+			items.FormatAnnotation = nil
+		}
+		wrapped, diag := ctx.wrapParams(&items, itemsWrapper(node), text)
+		if diag != nil {
+			return "", diag
+		}
+		text = wrapped
+	}
+	if hasObjectParams(node) {
+		object := *node
+		object.Contains = nil
+		if !hasObjectBrand(node) {
+			object.FormatAnnotation = nil
+		}
+		return ctx.wrapParams(&object, "FormattedObject", text)
+	}
+	return text, nil
+}
+
+func (ctx *printContext) wrapParams(node *reflection.RunType, wrapper, baseText string) (string, *Diagnostic) {
 	parts, partsDiag := ctx.structuralParts(node, structuralAnnotationParams(node), ctx.typeExpr, TargetType)
 	if partsDiag != nil {
 		return "", partsDiag
 	}
 	ctx.needs.useTF = true
 	return fmt.Sprintf("%s.%s<%s, {%s}>", ctx.names.TF, wrapper, baseText, strings.Join(parts, ", ")), nil
+}
+
+// itemsWrapper is the wrapper of node's item params: the one its brand names, else the one its class takes.
+func itemsWrapper(node *reflection.RunType) string {
+	name := ""
+	if node.FormatAnnotation != nil {
+		name = node.FormatAnnotation.Name
+	}
+	switch {
+	case name == "formattedMap" || node.SubKind == reflection.SubKindMap:
+		return "FormattedMap"
+	case name == "formattedSet" || node.SubKind == reflection.SubKindSet:
+		return "FormattedSet"
+	}
+	return "FormattedArray"
+}
+
+func hasObjectBrand(node *reflection.RunType) bool {
+	return node.FormatAnnotation != nil && node.FormatAnnotation.Name == "formattedObject"
+}
+
+// hasObjectParams: node carries params only FormattedObject takes.
+func hasObjectParams(node *reflection.RunType) bool {
+	return hasObjectBrand(node) || len(node.PatternProps) > 0 || len(node.PropNames) > 0
+}
+
+// hasItemParams: node carries params only the array, map and set wrappers take.
+func hasItemParams(node *reflection.RunType) bool {
+	itemsBrand := node.FormatAnnotation != nil && isStructuralAnnotation(node.FormatAnnotation) && !hasObjectBrand(node)
+	return itemsBrand || len(node.Contains) > 0
 }

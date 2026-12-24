@@ -327,59 +327,6 @@ func (ctx *printContext) exactBrandType(annotation *reflection.FormatAnnotation,
 	return fmt.Sprintf("%s<%s, %s, %s>", ctx.names.TypeFormat, family.Base, quoteSingle(annotation.Name), paramsText), true
 }
 
-// structuralParamsPubliclySpellable reports whether a structural annotation's literal params can be
-// reconstructed through the PUBLIC params bags (FormattedCollectionParams for the array / Set / Map
-// wrappers, FormattedObjectParams for objects). A payload outside that surface, such as
-// `uniqueItems: false` against a bag declaring `uniqueItems?: true`, must ride the exact raw-brand
-// spelling: the generic bag either fails to compile or resolves a DIFFERENT id.
-func structuralParamsPubliclySpellable(annotation *reflection.FormatAnnotation) bool {
-	if annotation == nil {
-		return true
-	}
-	isNumber := func(value any) bool { _, ok := value.(float64); return ok }
-	isTrue := func(value any) bool { flag, ok := value.(bool); return ok && flag }
-	isStringList := func(value any) bool {
-		list, ok := value.([]any)
-		if !ok {
-			return false
-		}
-		for _, item := range list {
-			if _, ok := item.(string); !ok {
-				return false
-			}
-		}
-		return true
-	}
-	var allowed map[string]func(any) bool
-	switch annotation.Name {
-	case "formattedArray", "formattedSet", "formattedMap":
-		// One collection bag for the three families: an array counts items, a Set members, a Map
-		// `[key, value]` pairs, and `uniqueItems` reads the same on all three.
-		allowed = map[string]func(any) bool{
-			"minItems":    isNumber,
-			"maxItems":    isNumber,
-			"uniqueItems": isTrue,
-		}
-	case "formattedObject":
-		allowed = map[string]func(any) bool{
-			"minProperties":  isNumber,
-			"maxProperties":  isNumber,
-			"closed":         isStringList,
-			"closedPatterns": isStringList,
-			"additionalOwn":  isStringList,
-		}
-	default:
-		return true
-	}
-	for key, value := range annotation.Params {
-		check, known := allowed[key]
-		if !known || !check(value) {
-			return false
-		}
-	}
-	return true
-}
-
 // rawStructuralBrandType spells a brand whose params sit outside the public bag surface as the raw
 // sentinel intersection, matching the reflected annotation byte for byte so the id cannot move. A
 // child-carrying slot beside such a payload has no raw spelling and refuses.
@@ -391,6 +338,10 @@ func (ctx *printContext) rawStructuralBrandType(node *reflection.RunType, baseTe
 	paramsText, ok := printFormatParams(node.FormatAnnotation.Params, false)
 	if !ok {
 		return "", unsupportedDiag(node, ctx.decl)
+	}
+	if node.Kind == reflection.KindFunction {
+		// An arrow would take the brand into its return type.
+		baseText = "(" + baseText + ")"
 	}
 	ctx.needs.useTF = true
 	return fmt.Sprintf("%s & %s.StructuralBrand<%s, %s>", baseText, ctx.names.TF, quoteSingle(node.FormatAnnotation.Name), paramsText), nil

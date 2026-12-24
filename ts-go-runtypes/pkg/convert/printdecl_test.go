@@ -385,6 +385,17 @@ export type Second = {fine: Fine};
 `)
 }
 
+// TestDeclPrinter_ARefusedClassRefusesItsUseWithParams: Fine with params shares Fine's declaration, dropped with Odd.
+func TestDeclPrinter_ARefusedClassRefusesItsUseWithParams(t *testing.T) {
+	assertEveryAliasRefuses(t, `import type {TypeFormat} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+export declare class Odd { b: Fine; s: TF.FormattedObject<Fine, {minProperties: 1}>; z: TypeFormat<string, 'notAFormat', {}> }
+export declare class Fine { odd: Odd; n: number }
+export type First = {odd: Odd};
+export type Second = {s: TF.FormattedObject<Fine, {minProperties: 1}>};
+`)
+}
+
 // TestDeclPrinter_TheCacheKeepsCheckerTypesOnlyWhenAsked: a build's cache never pins checker types past a program swap.
 func TestDeclPrinter_TheCacheKeepsCheckerTypesOnlyWhenAsked(t *testing.T) {
 	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": "export type H = {a: string};\n"})
@@ -448,13 +459,18 @@ export type Frozen = TF.FormattedArray<readonly [number, string], {contains: str
 export type Sized = TF.FormattedObject<Box, {minProperties: 1}>;
 export type Boxes = {plain: Box; sized: TF.FormattedObject<Box, {minProperties: 1}>};
 export type Listed = TF.FormattedArray<unknown[], {contains: TF.FormattedObject<object, {minProperties: 2}>}>;
+export type Lookup = TF.FormattedMap<Map<string, number>, {minItems: 1}>;
+export type Tags = TF.FormattedSet<Set<string>, {maxItems: 3}>;
+export type Tail = TF.FormattedArray<[number, ...number[]], {maxItems: 3}>;
+export type Counted = TF.FormattedObject<[number, string], {minProperties: 1}>;
+export type Keyed = {a: string; [k: symbol]: Box};
 export declare class Vault {
   #secret;
   next?: Vault;
   static made: number;
 }
 export type Vaults = {sized: TF.FormattedObject<Vault, {maxProperties: 3}>; noted: Vault & {readonly __note: 'x'}; plain: Vault};
-`, "Bare", "Pair", "Frozen", "Sized", "Boxes", "Listed", "Vaults")
+`, "Bare", "Pair", "Frozen", "Sized", "Boxes", "Listed", "Vaults", "Lookup", "Tags", "Tail", "Counted", "Keyed")
 	for _, name := range []string{"class Box", "class Vault"} {
 		if count := strings.Count(printed, name); count != 1 {
 			t.Errorf("%s with and without params is one declaration, got %d:\n%s", name, count, printed)
