@@ -75,7 +75,7 @@ func droppedKeyTypes() map[string]*reflection.RunType {
 	return types
 }
 
-// A union member's required any key JSON dropped comes back as undefined, on the member that declares it alone.
+// A required any key JSON dropped comes back as undefined, only on the union member requiring it.
 func TestUnionRestore_WritesBackADroppedRequiredAnyKey(t *testing.T) {
 	types := droppedKeyTypes()
 	validates := func(id, v string) string {

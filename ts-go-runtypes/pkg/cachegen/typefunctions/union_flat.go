@@ -29,8 +29,7 @@ func unionIndexThrow(ctx *EmitContext, index *codenode.Accessor) *codenode.Node 
 	return throwInvalid(ctx, codenode.Code("typeof ", index, " === 'number' ? 'union' : 'number'"), index)
 }
 
-// discCandidateGuard tests the union discriminant, not the value by validate: the discriminant survives a round-trip,
-// so the sub-index is stable even for a prop value that would re-classify once normalised.
+// discCandidateGuard tests the discriminant: validate could pick another sub-index once a prop value is normalised.
 func discCandidateGuard(discAccessor *codenode.Accessor, values []string) *codenode.Node {
 	checks := codenode.List{Separator: " || "}
 	for _, value := range values {

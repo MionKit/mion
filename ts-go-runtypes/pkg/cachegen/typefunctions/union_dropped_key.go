@@ -8,9 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// union_dropped_key.go finds the union member a wire came from when JSON dropped its required any key: the encoders write
-// no mark for it. The value is never handed to the union's parser, which keeps the first member that fits and drops the
-// keys of a later one.
+// union_dropped_key.go finds the union member a wire came from when JSON dropped its required any key: encoders leave
+// no mark. A parser only tests fit here: its result keeps the first member that fits and drops later ones' keys.
 
 // restoresDroppedKey: some member's restore writes back a required any key JSON dropped.
 func (layout FlatLayout) restoresDroppedKey(ctx *EmitContext) bool {
@@ -18,14 +17,12 @@ func (layout FlatLayout) restoresDroppedKey(ctx *EmitContext) bool {
 		slices.ContainsFunc(layout.AtomicMembers, func(m FlatAtomic) bool { return restoresDroppedKey(m.Resolved, ctx) })
 }
 
-// mergedDropsKey is restoresDroppedKey for the object members alone.
 func (layout FlatLayout) mergedDropsKey(ctx *EmitContext) bool {
 	return slices.ContainsFunc(layout.ObjectMembers, func(m FlatObject) bool { return restoresDroppedKey(m.Resolved, ctx) })
 }
 
-// droppedKeyGuard says whether the restore writes mp's dropped key back as undefined, and the test that the wire
-// object v comes from a member requiring it, nil when all do.
-// Without a tag that is a wire fitting no other member; one that does is valid for it as is, and is left alone.
+// droppedKeyGuard tests that the wire object v comes from a member requiring mp's dropped key, nil when all do.
+// Without a tag, a wire that fits another member is valid for it as is, and is left alone.
 func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor, ctx *EmitContext) (guard *codenode.Node, writes bool) {
 	if len(mp.RequiredAnyIn) == 0 {
 		return nil, false
@@ -74,7 +71,6 @@ func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor
 	return codenode.Code("(", requiring.Done(), ") && ", checks.Done()), true
 }
 
-// memberProps is object member index's written props by name.
 func (layout FlatLayout) memberProps(member int, ctx *EmitContext) map[string]*reflection.RunType {
 	props := map[string]*reflection.RunType{}
 	for _, prop := range wireObjectOf(layout.ObjectMembers[member].Resolved, ctx, wireKeyed).Props() {
@@ -83,8 +79,7 @@ func (layout FlatLayout) memberProps(member int, ctx *EmitContext) map[string]*r
 	return props
 }
 
-// fitsWireOf says whether a wire object that requiring wrote may fit object member index too, as far as the JSON kinds
-// of its required keys tell, and whether each one does.
+// fitsWireOf: may a wire object requiring wrote also fit member, as far as its JSON kinds tell, and does every one?
 func (layout FlatLayout) fitsWireOf(member, requiring int, ctx *EmitContext) (mayFit, always bool) {
 	own, others := layout.memberProps(member, ctx), layout.memberProps(requiring, ctx)
 	always = looseCheckGate(layout.ObjectMembers[member].Resolved, ctx, codenode.Argument("v")) == nil
@@ -110,8 +105,7 @@ func (layout FlatLayout) fitsWireOf(member, requiring int, ctx *EmitContext) (ma
 	return true, always
 }
 
-// memberFits tests the wire object v against object member index: the JSON kinds of its required keys, and with
-// exact every key's value. Nil when any wire object fits.
+// memberFits tests v by the JSON kinds of member's required keys, with exact by every key's value; nil: any fits.
 func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	props := layout.memberProps(member, ctx)
 	checks := codenode.List{Separator: " && "}
@@ -148,7 +142,7 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 	return checks.Done()
 }
 
-// requiredAnyPresent tests that the wire object v holds every required any key of object member index, nil without one.
+// requiredAnyPresent tests that the wire object v holds every required any key of member, nil without one.
 func (layout FlatLayout) requiredAnyPresent(member int, v *codenode.Accessor) *codenode.Node {
 	checks := codenode.List{Separator: " && "}
 	for i, mp := range layout.MergedProps {
@@ -160,8 +154,7 @@ func (layout FlatLayout) requiredAnyPresent(member int, v *codenode.Accessor) *c
 	return checks.Done()
 }
 
-// rawValueFits tests a value that reads back raw against rt: by its validator, or by its parser when JSON may have
-// dropped a key the validator asks for.
+// rawValueFits uses rt's parser where JSON may have dropped a required key, as its validator would refuse the value.
 func rawValueFits(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	if !restoresDroppedKey(rt, ctx) {
 		return atomicStructuralGuard(rt, ctx, v)
@@ -226,7 +219,6 @@ func (mp FlatMergedProp) rawArmGuard(i int, ctx *EmitContext, accessor *codenode
 	return rawArmGuard(mp.Candidates[i].Resolved, others, ctx, accessor)
 }
 
-// candidateOf is the index of the candidate holding prop's type.
 func (mp FlatMergedProp) candidateOf(prop *reflection.RunType) int {
 	return slices.IndexFunc(mp.Candidates, func(cand FlatPropCandidate) bool {
 		return cand.ChildRef != nil && prop.Child != nil && cand.ChildRef.ID == prop.Child.ID

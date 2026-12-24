@@ -366,7 +366,7 @@ const NO_RUN_FORMS = [
 // Standalone tests flagged `no-run` in plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
-  // A JSON value typed as a union takes the first member that fits, and a missing `any` field fits: the binary adds the key.
+  // The binary types a JSON value as the first union member that fits; a missing `any` field fits, so it adds the key.
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
   // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
   'features/scriptcStrictClassSerializer': ['=a registered serialize owns the wire on static <T>() and reflection (val) forms'],

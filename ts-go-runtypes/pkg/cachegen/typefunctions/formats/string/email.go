@@ -128,7 +128,7 @@ func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *cod
 	return b.Done()
 }
 
-// emailAtPos and emailHalves split `e` at its last '@' into the emailParts locals.
+// The local names here must match emailParts.
 const (
 	emailAtPos  = "const atPos = e.lastIndexOf('@');"
 	emailHalves = "const localPart = e.substring(0, atPos);const domain = e.substring(atPos + 1);"
@@ -184,8 +184,7 @@ func (emailEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation,
 	return emailPartsTransform(ctx, annotation.Params, formats.EmitStringTransform(annotation.Params, v), v)
 }
 
-// emailPartsTransform applies the localPart and domain transforms to whole, the root transform's output (nil: v as is).
-// The split is the check's own, and a value without an '@' has no part to rewrite.
+// emailPartsTransform rewrites the parts of whole, the root transform's output (nil: v as is).
 func emailPartsTransform(ctx formats.EmitContext, params map[string]any, whole *codenode.Node, v *codenode.Accessor) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)

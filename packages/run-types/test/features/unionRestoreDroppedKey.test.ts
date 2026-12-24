@@ -1,4 +1,4 @@
-// A union restore writes back a required `any` key JSON dropped (its value was undefined), on the member that asks for it.
+// A union restore writes back a required `any` key JSON dropped (its value was undefined), on the member requiring it.
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
