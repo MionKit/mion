@@ -65,6 +65,10 @@ describe('a @nonEnumerable member of a union arm follows the lone-object rule', 
 
 type ProtoNamed = {toString?: string; valueOf?: number; a: number};
 
+function expectOwnUndefined(value: object, key: string) {
+  expect(Object.getOwnPropertyDescriptor(value, key)).toMatchObject({value: undefined, enumerable: true});
+}
+
 describe('a property named like an Object.prototype member reads only an own key', () => {
   it('an absent optional is absent on every strategy', () => {
     // TypeScript refuses `{a: 1}` here: it reads the inherited toString function as the member.
@@ -91,6 +95,36 @@ describe('a property named like an Object.prototype member reads only an own key
     const parsed = createJsonParseFn<{toString: unknown; valueOf: any}>()('{}') as Record<string, unknown>;
     expect(Object.hasOwn(parsed, 'toString') ? parsed.toString : 'own key missing').toBeUndefined();
     expect(Object.hasOwn(parsed, 'valueOf') ? parsed.valueOf : 'own key missing').toBeUndefined();
+  });
+
+  type CtorAny = {constructor: any; a: number};
+
+  it('a required any key JSON dropped round-trips to an own undefined on clone and compact', () => {
+    const value: CtorAny = {constructor: undefined, a: 1};
+    const lanes = [
+      {encode: createJsonEncoderFn<CtorAny>(), decode: createJsonDecoderFn<CtorAny>()},
+      {
+        encode: createJsonEncoderFn<CtorAny>(undefined, {strategy: 'compact'}),
+        decode: createJsonDecoderFn<CtorAny>(undefined, {strategy: 'compact'}),
+      },
+    ];
+    for (const {encode, decode} of lanes) {
+      const wire = encode(value)!;
+      expect(wire).toBe('{"a":1}');
+      expectOwnUndefined(decode(wire), 'constructor');
+      expect(decode('{"constructor":"x","a":1}')).toEqual({constructor: 'x', a: 1});
+    }
+  });
+
+  it('the value form reads the own key too', () => {
+    const sample: CtorAny = {constructor: undefined, a: 1};
+    expectOwnUndefined(createJsonDecoderFn(sample)('{"a":1}'), 'constructor');
+    expectOwnUndefined(createJsonDecoderFn(sample, {strategy: 'compact'})('{"a":1}'), 'constructor');
+  });
+
+  it('a union whose every member requires the key reads the own key', () => {
+    type Either = {k: 'a'; constructor: any} | {k: 'b'; constructor: any};
+    expectOwnUndefined(createJsonDecoderFn<Either>()('{"k":"b"}'), 'constructor');
   });
 
   it('validate does not count an inherited member as the key', () => {

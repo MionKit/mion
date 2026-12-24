@@ -329,6 +329,9 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *cod
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
+		if holdsAnyValue(slot.childRef, ctx) {
+			value = expr(requiredAnyRead(slot.name, v, read))
+		}
 		reqEntries = append(reqEntries, wrapped(jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":", brandValue(slot.childRef, value, ctx), "", CodeE))
 	}
 	restore.node(restoredObject(result, reqEntries, rt, ctx, true))

@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -124,6 +125,11 @@ func (mp FlatMergedProp) hasDiscDispatch() bool {
 		}
 	}
 	return true
+}
+
+// holdsAny: some candidate accepts any value, so an inherited name must read an own key (requiredAnyRead).
+func (mp FlatMergedProp) holdsAny(ctx *EmitContext) bool {
+	return slices.ContainsFunc(mp.Candidates, func(cand FlatPropCandidate) bool { return holdsAnyValue(cand.ChildRef, ctx) })
 }
 
 // buildFlatLayout is the keyed layout, its drop diagnostics reported.
