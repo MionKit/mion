@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -28,7 +27,7 @@ type FlatLayout struct {
 	NeedsDiscriminator bool
 	// MergedArm is the merged object's JSON kind and read-back class, valid with ObjectMembers.
 	MergedArm unionArm
-	// RoundTripsRaw: every arm's JSON is its value, so the decoders only write dropped keys back (droppedKeyKinds).
+	// RoundTripsRaw: every arm's JSON is its value, so the decoders only write dropped keys back (restoresDroppedKey).
 	RoundTripsRaw bool
 	// WireKinds: the JSON kinds the union writes, an index pair being an array.
 	WireKinds jsonKinds
@@ -48,6 +47,17 @@ type FlatLayout struct {
 	AtomicsExtraProof bool
 	// PositionalMerged, set only for the compact form, sends the merged object as ONE array over MergedProps.
 	PositionalMerged bool
+}
+
+// slot is merged prop i on the wire object v, and the test that the wire holds it.
+func (layout FlatLayout) slot(i int, v *codenode.Accessor) (accessor *codenode.Accessor, present *codenode.Node) {
+	mp := layout.MergedProps[i]
+	if layout.PositionalMerged {
+		accessor = v.At(i)
+		return accessor, codenode.Code(accessor, " !== undefined && ", accessor, " !== "+mp.Placeholder)
+	}
+	accessor = v.Member(mp.Name, mp.IsSafeName)
+	return accessor, namedPropertyPresenceTest(mp.Name, v, accessor)
 }
 
 // discAccessor is the union discriminant on `v`, nil when there is no usable discriminant.
@@ -127,11 +137,6 @@ func (mp FlatMergedProp) hasDiscDispatch() bool {
 		}
 	}
 	return true
-}
-
-// holdsAny: some candidate accepts any value, so an inherited name must read an own key (requiredAnyRead).
-func (mp FlatMergedProp) holdsAny(ctx *EmitContext) bool {
-	return slices.ContainsFunc(mp.Candidates, func(cand FlatPropCandidate) bool { return holdsAnyValue(cand.ChildRef, ctx) })
 }
 
 // buildFlatLayout is the keyed layout, its drop diagnostics reported.

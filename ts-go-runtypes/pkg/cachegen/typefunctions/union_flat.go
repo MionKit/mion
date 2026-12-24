@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"slices"
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -30,14 +29,14 @@ func unionIndexThrow(ctx *EmitContext, index *codenode.Accessor) *codenode.Node 
 	return throwInvalid(ctx, codenode.Code("typeof ", index, " === 'number' ? 'union' : 'number'"), index)
 }
 
-// discCandidateGuard selects `cand` by the union discriminant, not by validate: the discriminant survives a round-trip,
+// discCandidateGuard tests the union discriminant, not the value by validate: the discriminant survives a round-trip,
 // so the sub-index is stable even for a prop value that would re-classify once normalised.
-func discCandidateGuard(discAccessor *codenode.Accessor, cand FlatPropCandidate) *codenode.Node {
+func discCandidateGuard(discAccessor *codenode.Accessor, values []string) *codenode.Node {
 	checks := codenode.List{Separator: " || "}
-	for _, value := range cand.DiscValues {
+	for _, value := range values {
 		checks.Item("", discAccessor.Node(), " === "+value)
 	}
-	if len(cand.DiscValues) < 2 {
+	if len(values) < 2 {
 		return checks.Done()
 	}
 	return codenode.Wrap("(", checks.Done(), ")")
@@ -202,7 +201,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		}
 		var guard *codenode.Node
 		if useDisc {
-			guard = discCandidateGuard(discAccessor, cand)
+			guard = discCandidateGuard(discAccessor, cand.DiscValues)
 		} else {
 			guard = atomicStructuralGuard(cand.Resolved, ctx, accessor)
 		}
@@ -287,8 +286,8 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 		return pairedUnionRestoreCode(ctx, v, layout, objectArm, rebuildRaw)
 	}
 	var bare []RTCode
-	keyKinds := layout.droppedKeyKinds(ctx)
-	if len(layout.ObjectMembers) > 0 && (rebuildRaw || layout.MergedArm.class != decodeRaw || keyKinds&layout.MergedArm.kinds != 0) {
+	hasObjectArm := len(layout.ObjectMembers) > 0 && (rebuildRaw || layout.MergedArm.class != decodeRaw || layout.mergedDropsKey(ctx))
+	if hasObjectArm {
 		body, ok := objectArm(ctx, v, layout)
 		if !ok {
 			return RTCode{Type: CodeNS}
@@ -301,7 +300,9 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 	var shadows []RTCode
 	for _, m := range layout.AtomicMembers {
 		raw := m.Arm.class == decodeRaw
-		if raw && !rebuildRaw && keyKinds&m.Arm.kinds == 0 {
+		sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
+		dropsKey := raw && restoresDroppedKey(m.Resolved, ctx)
+		if raw && !rebuildRaw && !dropsKey && !(hasObjectArm && sharesObjectKind) {
 			continue
 		}
 		code := ctx.CompileChild(m.Ref, CodeS)
@@ -311,14 +312,13 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 		if raw {
 			// rjs: a raw member still rebuilds inside, picked by the encoder's guard since raw members may share a JSON kind.
 			// An empty one still ships beside a member of its kind, to keep the encoder's order (`unknown[]` before `{x}[]`).
-			sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
-			if !sharesObjectKind && !layout.rawAtomicKindShared(m) && restoresDroppedKey(m.Resolved, ctx) {
+			if !sharesObjectKind && !layout.rawAtomicKindShared(m) && dropsKey {
 				// The encoder's guard refuses a member whose key JSON dropped, and the kind alone names it.
 				bare = append(bare, ifCode(untypedKindsGuard(ctx, m.Arm.kinds, v), "{", fullStopCode(code), "}"))
 				continue
 			}
 			if !code.IsEmpty() || sharesObjectKind || layout.rawAtomicKindShared(m) {
-				shadows = append(shadows, ifCode(atomicStructuralGuard(m.Resolved, ctx, v), "{", fullStopCode(code), "}"))
+				shadows = append(shadows, ifCode(layout.rawArmGuard(m, ctx, v), "{", fullStopCode(code), "}"))
 			}
 			continue
 		}
@@ -437,15 +437,9 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.A
 			unionDecodeThrow(ctx, sub), "}", unionDecodeThrow(ctx, accessor)), true
 	}
 	useDisc := discAccessor != nil && mp.hasDiscDispatch()
-	var keyKinds jsonKinds
-	for _, cand := range mp.Candidates {
-		if restoresDroppedKey(cand.Resolved, ctx) {
-			keyKinds |= cand.Arm.kinds
-		}
-	}
 	var bare []RTCode
 	for i, cand := range mp.Candidates {
-		if cand.Arm.class == decodeRaw && !rebuildRaw && keyKinds&cand.Arm.kinds == 0 {
+		if cand.Arm.class == decodeRaw && !rebuildRaw && !restoresDroppedKey(cand.Resolved, ctx) {
 			continue
 		}
 		ctx.SetChildAccessor(accessor)
@@ -460,118 +454,15 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		case !useDisc && cand.Arm.class == decodeRaw && mp.rawKindShared(i):
 			// Two raw candidates share a JSON kind: validate in the encoder's order, an empty body included
 			// (`object` must win before `{x: string}` drops its extra keys); none passing keeps the value.
-			bare = append(bare, ifCode(atomicStructuralGuard(cand.Resolved, ctx, accessor), "{", body, "}"))
+			bare = append(bare, ifCode(mp.rawArmGuard(i, ctx, accessor), "{", body, "}"))
 		case body.IsEmpty():
 		case useDisc:
-			bare = append(bare, ifCode(discCandidateGuard(discAccessor, cand), "{", body, "}"))
+			bare = append(bare, ifCode(discCandidateGuard(discAccessor, cand.DiscValues), "{", body, "}"))
 		default:
 			bare = append(bare, ifCode(jsonKindsGuard(cand.Arm.kinds, accessor), "{", body, "}"))
 		}
 	}
 	return joinedCodes(bare, " else "), true
-}
-
-// restoresDroppedKey: the restore of rt, whose JSON is its value, writes back a required any key somewhere under it.
-func restoresDroppedKey(rt *reflection.RunType, ctx *EmitContext) bool {
-	return rt != nil && isJsonCompatible(rt, ctx) && !jsonNoopTopLevel(rt, ctx, noopModeRestore)
-}
-
-// droppedKeyKinds is the JSON kinds of the raw arms holding a member that restoresDroppedKey.
-func (layout FlatLayout) droppedKeyKinds(ctx *EmitContext) (kinds jsonKinds) {
-	for _, m := range layout.AtomicMembers {
-		if restoresDroppedKey(m.Resolved, ctx) {
-			kinds |= m.Arm.kinds
-		}
-	}
-	for _, m := range layout.ObjectMembers {
-		if restoresDroppedKey(m.Resolved, ctx) {
-			kinds |= layout.MergedArm.kinds
-		}
-	}
-	return kinds
-}
-
-// droppedKeyGuard says whether the restore writes mp's dropped key back as undefined, and the test that the wire
-// object v is a member requiring it, nil when all do. A pair or a positional slot is never dropped.
-func (layout FlatLayout) droppedKeyGuard(mp FlatMergedProp, v *codenode.Accessor, ctx *EmitContext) (guard *codenode.Node, writes bool) {
-	if len(mp.RequiredAnyIn) == 0 || mp.NeedsDiscriminator || layout.PositionalMerged {
-		return nil, false
-	}
-	if mp.Required {
-		return nil, true
-	}
-	if layout.HasDiscriminant {
-		var requiring FlatPropCandidate
-		for _, member := range mp.RequiredAnyIn {
-			requiring.DiscValues = append(requiring.DiscValues, layout.DiscValues[member])
-		}
-		return discCandidateGuard(layout.discAccessor(v), requiring), true
-	}
-	// No tag: the JSON kinds of the other required keys name the member; a wire that also fits one without the key
-	// is left alone.
-	var others []map[string]jsonKinds
-	for member := range layout.ObjectMembers {
-		if !slices.Contains(mp.RequiredAnyIn, member) {
-			others = append(others, layout.requiredKeyKinds(member, ctx))
-		}
-	}
-	requiring, anyFits := codenode.List{Separator: " || "}, false
-	for _, member := range mp.RequiredAnyIn {
-		own := layout.requiredKeyKinds(member, ctx)
-		if !slices.ContainsFunc(others, func(other map[string]jsonKinds) bool { return fitsWheneverKindsFit(other, own) }) {
-			requiring.Item("", layout.keyKindsGuard(own, v), "")
-			anyFits = anyFits || len(own) == 0
-			writes = true
-		}
-	}
-	if !writes {
-		return nil, false
-	}
-	checks := codenode.List{Separator: " && "}
-	if !anyFits {
-		checks.Item("(", requiring.Done(), ")")
-	}
-	for _, other := range others {
-		checks.Item("!(", layout.keyKindsGuard(other, v), ")")
-	}
-	return checks.Done(), true
-}
-
-// requiredKeyKinds maps an object member's required keys JSON never drops to the JSON kinds they hold.
-func (layout FlatLayout) requiredKeyKinds(member int, ctx *EmitContext) map[string]jsonKinds {
-	kinds := map[string]jsonKinds{}
-	for _, prop := range wireObjectOf(layout.ObjectMembers[member].Resolved, ctx, wireKeyed).Members {
-		if prop.Role == roleProp && !prop.Member.Optional && !keyMayBeMissing(prop.Member.Child, ctx) {
-			kinds[prop.Member.Name] = jsonKindsVisitor(prop.Member.Child, ctx, ctx.wireForm())
-		}
-	}
-	for _, mp := range layout.MergedProps {
-		if mp.NeedsDiscriminator {
-			delete(kinds, mp.Name)
-		}
-	}
-	return kinds
-}
-
-// fitsWheneverKindsFit: every wire that fits own fits other too.
-func fitsWheneverKindsFit(other, own map[string]jsonKinds) bool {
-	for name, kinds := range other {
-		if ownKinds, ok := own[name]; !ok || ownKinds&^kinds != 0 {
-			return false
-		}
-	}
-	return true
-}
-
-// keyKindsGuard tests the wire object v against requiredKeyKinds, in merged prop order.
-func (layout FlatLayout) keyKindsGuard(kinds map[string]jsonKinds, v *codenode.Accessor) *codenode.Node {
-	checks := codenode.List{Separator: " && "}
-	for _, mp := range layout.MergedProps {
-		if keyKinds, ok := kinds[mp.Name]; ok {
-			checks.Item("", jsonKindsGuard(keyKinds, v.Member(mp.Name, mp.IsSafeName)), "")
-		}
-	}
-	return checks.Done()
 }
 
 // rawAtomicKindShared: atomic member m reads back raw and another raw atomic member writes one of its JSON kinds.
