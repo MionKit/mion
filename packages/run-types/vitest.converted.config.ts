@@ -2,6 +2,7 @@ import {defineConfig} from 'vitest/config';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import runtypesPlugin from '@mionjs/devtools/runtypes/vite';
+import {genDirSweep} from '../../scripts/lib/vitest-clean-gendir.ts';
 
 // The CONVERTED-SUITES project: the same suite tree rewritten into the value forms by `mion convert`, running
 // against the same assertions. Deliberately NOT in the root config's `projects` list, since the trees it runs
@@ -44,6 +45,8 @@ export default defineConfig({
     include: ['test/converted-*/**/*.test.ts'],
     testTimeout: 30000,
     hookTimeout: 30000,
+    // Holds a lease on `.mion`, so another vitest run finishing beside this one does not delete it.
+    globalSetup: [genDirSweep()],
     setupFiles: ['./test/support/setup.ts'],
   },
 });
