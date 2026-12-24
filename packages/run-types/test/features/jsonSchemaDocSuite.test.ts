@@ -83,6 +83,23 @@ describe('createJsonSchemaFn<T> — golden documents', () => {
     });
   });
 
+  test('params on a bare object or a tuple reach the document, static and reflection form', () => {
+    type Filled = TF.FormattedObject<object, {minProperties: 1}>;
+    type Pair = TF.FormattedArray<[number, number], {uniqueItems: true}>;
+    expect(createJsonSchemaFn<Filled>()()).toEqual({type: ['object', 'array'], jsType: 'object', minProperties: 1});
+    expect(createJsonSchemaFn<Pair>()()).toEqual({
+      type: 'array',
+      prefixItems: [{type: 'number'}, {type: 'number'}],
+      minItems: 2,
+      items: false,
+      uniqueItems: true,
+    });
+    const filled = {a: 1} as unknown as Filled;
+    expect(createJsonSchemaFn(filled)()).toEqual(createJsonSchemaFn<Filled>()());
+    const pair = [1, 2] as unknown as Pair;
+    expect(createJsonSchemaFn(pair)()).toEqual(createJsonSchemaFn<Pair>()());
+  });
+
   test('recursion closes with the root reference', () => {
     expect(createJsonSchemaFn<LinkedNode>()()).toEqual({
       type: 'object',
