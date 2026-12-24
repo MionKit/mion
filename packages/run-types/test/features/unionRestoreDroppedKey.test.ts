@@ -170,6 +170,10 @@ describe('every strategy gives the dropped key back', () => {
           encode: createJsonEncoderFn<PairedKey>(undefined, {strategy: 'mutate'}),
           decode: createJsonDecoderFn<PairedKey>(undefined, {strategy: 'mutate'}),
         },
+        {
+          encode: createJsonEncoderFn<PairedKey>(undefined, {strategy: 'compact'}),
+          decode: createJsonDecoderFn<PairedKey>(undefined, {strategy: 'compact'}),
+        },
       ],
       createValidateFn<PairedKey>(),
       [() => ({held: undefined, a: 'x'}), () => ({held: 1, a: 'x'}), () => ({c: true})]
@@ -273,6 +277,10 @@ describe('every strategy gives the dropped key back', () => {
         {
           encode: createJsonEncoderFn<InRecord>(undefined, {strategy: 'mutate'}),
           decode: createJsonDecoderFn<InRecord>(undefined, {strategy: 'mutate'}),
+        },
+        {
+          encode: createJsonEncoderFn<InRecord>(undefined, {strategy: 'compact'}),
+          decode: createJsonDecoderFn<InRecord>(undefined, {strategy: 'compact'}),
         },
       ],
       createValidateFn<InRecord>(),
