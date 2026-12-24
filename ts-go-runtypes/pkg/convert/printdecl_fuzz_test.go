@@ -82,6 +82,10 @@ func randomDeclFile(rng *rand.Rand) string {
 		}
 		fmt.Fprintf(&out, "export declare class %s {\n  %s\n}\n", name, strings.Join(members, "\n  "))
 		reach = append(reach, name)
+		if rng.Intn(2) == 0 {
+			// Params change the class's id, never its declaration.
+			reach = append(reach, fmt.Sprintf("TF.FormattedObject<%s, {minProperties: %d}>", name, rng.Intn(3)))
+		}
 	}
 	if rng.Intn(2) == 0 {
 		out.WriteString("export enum Role { Admin = 'admin', User = 'user' }\nexport enum Level { Low, High = 5 }\n")

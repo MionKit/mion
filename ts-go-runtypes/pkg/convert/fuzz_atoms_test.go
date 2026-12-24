@@ -218,6 +218,10 @@ func randomTypeText(rng *rand.Rand, atoms, stringPool []string, depth int) strin
 			case 7:
 				params := []string{"uniqueItems: true", fmt.Sprintf("maxItems: %d", 2+rng.Intn(4)), "contains: " + randomTypeText(rng, atoms, stringPool, 0)}
 				readonlyMark := []string{"", "readonly "}[rng.Intn(2)]
+				if rng.Intn(3) == 0 {
+					return fmt.Sprintf("TF.FormattedArray<%s[%s, ...%s[]], {%s}>", readonlyMark,
+						randomTypeText(rng, atoms, stringPool, 0), randomTypeText(rng, atoms, stringPool, 0), params[rng.Intn(len(params))])
+				}
 				return fmt.Sprintf("TF.FormattedArray<%s[%s, %s], {%s}>", readonlyMark,
 					randomTypeText(rng, atoms, stringPool, 0), randomTypeText(rng, atoms, stringPool, 0), params[rng.Intn(len(params))])
 			case 0:

@@ -1,7 +1,6 @@
 package convert_test
 
 import (
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -301,37 +300,49 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 	}
 }
 
-// TestPrinters_NeverDropStructuralParams: a kind carrying params prints them or refuses, in both type printers.
+// structuralParamKinds are the kinds that print their structural params; a never prints alone, any other refuses.
+var structuralParamKinds = map[reflection.ReflectionKind]bool{
+	reflection.KindArray: true, reflection.KindTuple: true, reflection.KindObject: true, reflection.KindObjectLiteral: true,
+	reflection.KindFunction: true, reflection.KindPromise: true, reflection.KindRegexp: true, reflection.KindClass: true,
+	reflection.KindUnknown: true,
+}
+
+// TestPrinters_NeverDropStructuralParams: both type printers print a kind's params in the wrapper its brand names, or refuse.
 func TestPrinters_NeverDropStructuralParams(t *testing.T) {
-	assertKept := func(label string, build func() *reflection.RunType) {
-		t.Helper()
-		node := build()
-		node.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedObject", Params: map[string]any{"minProperties": 1.0}}
-		printed, err := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil }).Print(node, nil)
-		sourceText, sourceErr := convert.SourceTypeText(node)
-		if err == nil && !strings.Contains(printed.Text, "{minProperties: 1}") {
-			t.Errorf("%s: the declaration printer dropped the params: %q", label, printed.Text)
-		}
-		if sourceErr == nil && !strings.Contains(sourceText, "{minProperties: 1}") {
-			t.Errorf("%s: the convert printer dropped the params: %q", label, sourceText)
-		}
+	brands := map[string]*reflection.FormatAnnotation{
+		"TF.FormattedObject<": {Name: "formattedObject", Params: map[string]any{"minProperties": 1.0}},
+		"TF.FormattedArray<":  {Name: "formattedArray", Params: map[string]any{"minItems": 1.0}},
+		"TF.FormattedSet<":    {Name: "formattedSet", Params: map[string]any{"minItems": 1.0}},
+		"TF.FormattedMap<":    {Name: "formattedMap", Params: map[string]any{"minItems": 1.0}},
 	}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
-		bare := func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		build := printerKinds[kind].build
 		if build == nil || build().Kind != kind {
 			// A member kind's row builds its container, which has its own row.
-			build = bare
+			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
 		}
-		assertKept(fmt.Sprintf("kind %d", kind), build)
-	}
-	for _, subKind := range []reflection.ReflectionSubKind{reflection.SubKindMap, reflection.SubKindSet} {
-		assertKept(fmt.Sprintf("sub kind %d", subKind), func() *reflection.RunType {
-			arguments := []*reflection.RunType{kindArmString()}
-			if subKind == reflection.SubKindMap {
-				arguments = append(arguments, kindArmString())
+		for wrapper, brand := range brands {
+			node := build()
+			node.FormatAnnotation = brand
+			printed, err := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil }).Print(node, nil)
+			sourceText, sourceErr := convert.SourceTypeText(node)
+			for _, result := range []struct {
+				text string
+				err  error
+			}{{printed.Text, err}, {sourceText, sourceErr}} {
+				switch {
+				case kind == reflection.KindNever:
+					if result.err != nil || result.text != "never" {
+						t.Errorf("a never prints alone, got %q, %v", result.text, result.err)
+					}
+				case structuralParamKinds[kind]:
+					if result.err != nil || !strings.HasPrefix(result.text, wrapper) || !strings.HasSuffix(result.text, ": 1}>") {
+						t.Errorf("kind %d must print its params in %s…>, got %q, %v", kind, wrapper, result.text, result.err)
+					}
+				case result.err == nil || !strings.Contains(result.err.Error(), "convertible"):
+					t.Errorf("kind %d must refuse its params, got %q, %v", kind, result.text, result.err)
+				}
 			}
-			return &reflection.RunType{ID: "native", Kind: reflection.KindClass, SubKind: subKind, Arguments: arguments}
-		})
+		}
 	}
 }

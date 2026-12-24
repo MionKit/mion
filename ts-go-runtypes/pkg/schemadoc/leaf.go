@@ -134,6 +134,59 @@ func HasStructuralPayload(node *reflection.RunType) bool {
 	return len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0
 }
 
+// StructuralParamsPubliclySpellable reports whether a structural annotation's literal params can be
+// reconstructed through the PUBLIC params bags (FormattedCollectionParams for the array / Set / Map
+// wrappers, FormattedObjectParams for objects). A payload outside that surface, such as
+// `uniqueItems: false` against a bag declaring `uniqueItems?: true`, must ride the exact raw-brand
+// spelling: the generic bag either fails to compile or resolves a DIFFERENT id.
+func StructuralParamsPubliclySpellable(annotation *reflection.FormatAnnotation) bool {
+	if annotation == nil {
+		return true
+	}
+	isNumber := func(value any) bool { _, ok := value.(float64); return ok }
+	isTrue := func(value any) bool { flag, ok := value.(bool); return ok && flag }
+	isStringList := func(value any) bool {
+		list, ok := value.([]any)
+		if !ok {
+			return false
+		}
+		for _, item := range list {
+			if _, ok := item.(string); !ok {
+				return false
+			}
+		}
+		return true
+	}
+	var allowed map[string]func(any) bool
+	switch annotation.Name {
+	case "formattedArray", "formattedSet", "formattedMap":
+		// One collection bag for the three families: an array counts items, a Set members, a Map
+		// `[key, value]` pairs, and `uniqueItems` reads the same on all three.
+		allowed = map[string]func(any) bool{
+			"minItems":    isNumber,
+			"maxItems":    isNumber,
+			"uniqueItems": isTrue,
+		}
+	case "formattedObject":
+		allowed = map[string]func(any) bool{
+			"minProperties":  isNumber,
+			"maxProperties":  isNumber,
+			"closed":         isStringList,
+			"closedPatterns": isStringList,
+			"additionalOwn":  isStringList,
+		}
+	default:
+		return true
+	}
+	for key, value := range annotation.Params {
+		check, known := allowed[key]
+		if !known || !check(value) {
+			return false
+		}
+	}
+	return true
+}
+
 // IsStructuralAnnotation tells the structural brands from the leaf families: they are handled at their kind branches.
 func IsStructuralAnnotation(annotation *reflection.FormatAnnotation) bool {
 	switch annotation.Name {
