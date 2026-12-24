@@ -1,5 +1,4 @@
-// Pure half of `miondevx core behaviour-compare`, no side effects so the tests import it directly.
-// The command (scripts/core/behaviour-compare.mjs) builds, compiles and runs; here the answers are compared.
+// Pure half of scripts/core/behaviour-compare.mjs: no side effects, so the tests import it directly.
 import {INPUTS_ROW} from '../../packages/run-types/test/fuzz/core/fnSites.ts';
 import {VARIANTS, WINDOW, selectRows} from './output-compare.mjs';
 
@@ -31,7 +30,7 @@ export const parseDigests = (text) =>
 
 const unionKeys = (left = {}, right = {}) => [...new Set([...Object.keys(left), ...Object.keys(right)])];
 
-/** The types that answered differently, each with the functions it shows in. Throws when the sides ran other types. */
+/** The types that answered differently, each with the functions it shows in. */
 export function compareDigests(base, head) {
   const ids = (digests) => digests.map(({type}) => type).join(' ');
   if (ids(base) !== ids(head)) throw new Error('the two sides did not run the same types');
@@ -68,7 +67,7 @@ export function floorProblem(digests, siteIds) {
 
 export const countCalls = (digests) => digests.reduce((sum, {counts}) => sum + counts.calls, 0);
 
-/** Compares the full answers of one type: per function, how many differ and the first one with its input. */
+/** Per function of one type: how many answers differ, and the first one with its input. */
 export function explainType(baseRows, headRows) {
   const key = (stream, index, site) => `${stream}\0${index}\0${site}`;
   const toMap = (rows) => new Map(rows.map(([stream, index, site, text]) => [key(stream, index, site), text]));
@@ -105,7 +104,6 @@ export function excerpts(base = '(no answer)', head = '(no answer)') {
 const MAX_INPUT = 300;
 const shorten = (text) => (text.length > MAX_INPUT ? `${text.slice(0, MAX_INPUT)}…` : text);
 
-/** One type of the report: its source, then each function with the variants it differs in and the first example. */
 function describeType({type, preset, source, sites}, [baseName, headName]) {
   const lines = [`${type} (${preset})`, ...source.trim().split('\n').map((line) => `    ${line}`)];
   for (const {site, variants, example} of sites) {

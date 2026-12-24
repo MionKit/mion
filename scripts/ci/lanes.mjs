@@ -92,18 +92,14 @@ const PACKED = ['packages/', 'scripts/', 'version.json', ...WORKSPACE];
 // The label that turns off ci.yml's heavy jobs, and stops any run already going.
 export const SKIP_DEFAULTS = 'skip-defaults';
 
-// Lane -> the paths whose CONTENT decides it. A lane hashes these and nothing
-// else, so a file outside every entry cannot make it re-run.
+// Lane -> the paths whose CONTENT decides it; a file no entry classifies counts for every lane.
 //
-// A lane is owned by exactly ONE piece of work, because that work is what proves
-// it and saves its marker. A lane split over several jobs gives each job an item:
-// `paths: []` feeds every lane input to every item, and a record job saves the
-// lane marker once each item passed.
+// Exactly ONE piece of work owns a lane, because that work proves it and saves its marker.
+// A lane split over several jobs gives each an item (`paths: []` reads every lane input); a record job saves the marker.
 //
 // `gate` mirrors the job `if:` labels (ci-lane-contracts.test.ts), so a newer run sees what an older one runs.
 //
-// `againstBase`: the lane compares the pull request with its base, so its marker proves the pair, and a push,
-// which has no base, never runs it. A marker for the head alone would let a revert of a merged change skip.
+// `againstBase`: the marker proves the head and base pair; one for the head alone would let a revert of a merge skip.
 // It lists what both sides read from the head: a change there cannot tell equal sides apart, but voids an old marker.
 const DEFAULTS = {unless: SKIP_DEFAULTS};
 export const LANES = {
@@ -338,8 +334,7 @@ export function candidateKeys(wanted, {hashes, pr = false}) {
   });
 }
 
-// Decide the asked-for lanes. Every unknown resolves to RUN: an unreadable or
-// empty key list (a fork pull request has no token) skips nothing.
+// Every unknown resolves to RUN: an unreadable or empty key list (a fork pull request has no token) skips nothing.
 export function decide(wanted, {hashes, greenKeys = [], pr = false, baseHashes}) {
   const green = new Set(greenKeys);
   // A pull request that leaves a lane's inputs identical to its base cannot break it; the push to main proves the base.
@@ -365,7 +360,6 @@ export function decide(wanted, {hashes, greenKeys = [], pr = false, baseHashes})
       continue;
     }
     // A lane marker covers every item; otherwise each item answers for itself.
-    // On a PR, an item with `prPaths` skips when its PR-only paths are unchanged from the base.
     const items = Object.fromEntries(
       itemNames.map((item) => {
         const key = itemName(name, item);

@@ -106,7 +106,7 @@ export function runAsync(cmd, args = [], {prefix = '', ...opts} = {}) {
 
 const logged = new Set();
 
-// Runs one command quietly: resolves with its exit code, signal and whole log, stdout first. `timeout` kills it.
+// The log is all of stdout, then all of stderr, not in the order written.
 export function spawnLogged(cmd, args, {timeout, ...opts} = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {stdio: ['ignore', 'pipe', 'pipe'], timeout, killSignal: 'SIGKILL', ...spawnOpts(opts)});
@@ -123,7 +123,7 @@ export function spawnLogged(cmd, args, {timeout, ...opts} = {}) {
   });
 }
 
-// For a tool that is stopped: no orphan of spawnLogged keeps writing or keeps a core busy.
+// So a stopped tool leaves no orphan that keeps writing or keeps a core busy.
 export function killLogged() {
   for (const child of logged) child.kill('SIGKILL');
 }

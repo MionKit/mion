@@ -149,7 +149,7 @@ class ResultEncoder {
     this.push(')');
   }
 
-  /** Never the stack. **/
+  /** Never the stack: it depends on where the function was called from, and on its text. **/
   private error(err: Error): void {
     if (isEngineError(err)) return;
     this.push(`(${JSON.stringify(err.message)})`);

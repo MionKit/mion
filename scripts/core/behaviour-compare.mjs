@@ -41,7 +41,7 @@ const SITE_IDS = ALL_SITES.map(({id}) => id);
 const COMPILE_TIMEOUT = 10 * 60_000;
 const RUN_TIMEOUT = 20 * 60_000;
 const HEAP_MB = 1536;
-// A walk around a cycle ends when the stack is full, and what it builds grows on the way: a small stack ends it sooner.
+// A walk around a cycle only ends on a full stack, building as it goes: a small stack ends it sooner.
 const STACK_KB = 250;
 const MAX_EXPLAINED = 40;
 const SHOWN = 10;
@@ -56,13 +56,13 @@ class ToolError extends CliError {
   }
 }
 
-// A base that does not work leaves nothing to hold the head against, which `--accept-differences` lets pass.
+// A base that does not work leaves nothing to compare with, which `--accept-differences` lets pass.
 const sideError = ({name}, message) => (name === 'base' ? new NoBaseError(`base: ${message}`) : new ToolError(`${name}: ${message}`));
 
 // A head problem is the one to fix, so it wins over a base one.
 const worse = (first, next) => (first instanceof NoBaseError ? next : first);
 
-// A crash of the engine ends in a native stack trace, which would push its message out.
+// An engine crash ends in a native stack trace, which would push its message out.
 const NATIVE_FRAME = /^\s*\d+: 0x/;
 const tail = (log) => log.toString('utf8').split('\n').filter((line) => line.trim() && !NATIVE_FRAME.test(line)).slice(-12).join('\n');
 
@@ -134,8 +134,7 @@ async function readDetail(corpus, variant, sides, ids) {
   });
 }
 
-/** Compares one variant and adds what differs to `found`: type, then function, then its variants and first example.
- *  `explained` holds the types some variant shows in full. */
+/** Fills `found` (type, then function, then its variants and first example) and `explained` (types shown in full). */
 async function compareVariant(corpus, variant, sides, {found, explained}) {
   let started = Date.now();
   // Both settle before a failure leaves here, so nothing writes into a folder that is being removed.
@@ -199,8 +198,7 @@ function prepareCorpus(dir, {seed, types, only}) {
   return {dir, seed: hashString(seed), types: path, kept, refused: invalid.size, ids: kept.map(({id}) => id), partial: only.length > 0};
 }
 
-/** A side is `{name, bin, edit}`; `edit(dir)` may change its compiled output. Without a base the head runs against itself.
- *  `options` are the command's flags: variants, seed, types, only, jobs, keep. */
+/** A side is `{name, bin, edit}`; `edit(dir)` may change its compiled output. */
 export async function compareBehaviour({base, head, accepted = false, ...options}) {
   const {variants, seed = DEFAULT_SEED, types, only = [], jobs, keep = false} = options;
   const sides = base ? [base, head] : [head, {...head, name: 'again'}];
@@ -222,8 +220,7 @@ export async function compareBehaviour({base, head, accepted = false, ...options
   });
 }
 
-/** With `accepted`, a base that does not work here passes, once the head proved itself alone. `findBase` answers the base
- *  side, or nothing for a self-check. */
+/** With `accepted`, a broken base passes once the head proved itself alone. `findBase` answers nothing for a self-check. */
 export async function checkBehaviour({findBase, head, accepted, ...options}) {
   try {
     return await compareBehaviour({base: findBase(), head, accepted, ...options});
@@ -235,7 +232,7 @@ export async function checkBehaviour({findBase, head, accepted, ...options}) {
   }
 }
 
-/** The folder is removed at the end, and when a Ctrl-C exits without the `finally`. */
+/** The exit handler removes the folder when a Ctrl-C skips the `finally`. */
 async function inTempDir(keep, use) {
   const dir = mkdtempSync(join(tmpdir(), 'mion-behaviour-'));
   const cleanUp = () => {

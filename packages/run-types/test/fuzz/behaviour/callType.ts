@@ -1,5 +1,4 @@
-// Calls every function of one compiled type with every input and hands each answer, as text, to a recorder.
-// What a call answers, throws and leaves behind in its input are one text.
+// Calls every function of one type with every input: answer, throw and changed input are recorded as one text.
 
 import type {JsonValueStrategy} from '../../../src/createRTFunctions.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
@@ -23,9 +22,8 @@ export const STATIC_STREAM = 'static';
 export type RecordRow = (stream: string, index: number, site: string, text: string) => void;
 
 export interface CallCounts {
-  /** Calls made. **/
   calls: number;
-  /** Calls that returned, per function in `ALL_SITES` order. **/
+  /** Per function, in `ALL_SITES` order. **/
   returned: number[];
 }
 
@@ -56,7 +54,6 @@ const capture = (run: () => unknown): Outcome => {
   }
 };
 
-/** What an encoder wrote, or undefined when it threw or wrote no JSON. **/
 function jsonText(outcome: Outcome | null): string | undefined {
   if (!outcome || 'threw' in outcome || typeof outcome.returned !== 'string') return undefined;
   const text = outcome.returned;
@@ -77,7 +74,6 @@ class TypeCaller {
     });
   }
 
-  /** The factory's answer for `run`, recorded as a row of its own. **/
   static<T>(site: string, run: () => unknown): T | undefined {
     const outcome = capture(run);
     this.record(STATIC_STREAM, 0, site, encodeOutcome(outcome, new Map()));
@@ -93,7 +89,6 @@ class TypeCaller {
     return outcome;
   }
 
-  /** One value through many functions. The value is built again after a call that changed it. **/
   value(stream: string, index: number, build: () => unknown, sites: readonly number[]): void {
     const first = capture(build);
     if ('threw' in first) return this.record(stream, index, INPUTS_ROW, encodeOutcome(first, new Map()));
@@ -105,7 +100,7 @@ class TypeCaller {
       const outcome = this.call(at, input);
       if (!outcome) continue;
       const answer = encodeOutcome(outcome, before.identities);
-      // How far a walk around a cycle got before the engine stopped it depends on the size of the code, not its meaning.
+      // How far a walk around a cycle gets before the stack fills depends on code size, not on meaning.
       const cut = stream === 'cycle' && 'threw' in outcome && isEngineError(outcome.threw);
       const after = cut ? null : encodeInputAfter(input, before.identities);
       const changed = after !== before.text;
@@ -117,7 +112,6 @@ class TypeCaller {
     }
   }
 
-  /** Text through the string readers, and its parsed tree through the value readers. **/
   text(stream: string, index: number, text: string, stringSites: readonly number[], treeSites: readonly number[]): void {
     this.record(stream, index, INPUTS_ROW, text);
     for (const at of stringSites) {
@@ -129,8 +123,7 @@ class TypeCaller {
   }
 }
 
-/** What the type's own encoder and prepare functions write, whole and with one spot of another JSON kind, back through
- *  the readers of the same layout. **/
+/** What a layout's encoder and prepare write goes back through its readers, the wire also with one JSON kind wrong. **/
 function callRoundTrips(caller: TypeCaller, {id, seed}: Subject, {name, count, build}: ValueStream): void {
   for (const strategy of STRATEGIES) {
     const encode = siteAt(`encode:${strategy}`);
@@ -163,7 +156,7 @@ function callRoundTrips(caller: TypeCaller, {id, seed}: Subject, {name, count, b
 /** Past this a wire costs time per attack and reaches no new code. **/
 const MAX_BASE_WIRE = 1500;
 
-/** The tree the attacks land on: the richest small text the default encoder writes for one of `values`. **/
+/** The text the attacks land on: the richest small one. **/
 function baseWire(caller: TypeCaller, values: readonly unknown[]): string | undefined {
   const encode = siteAt('encode:clone');
   const texts = values.flatMap((value) => jsonText(caller.call(encode, value)) ?? []);

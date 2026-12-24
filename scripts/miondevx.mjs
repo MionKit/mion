@@ -275,8 +275,7 @@ function runTypecheck(args) {
 function runCore(args) {
   const [sub, ...rest] = args;
   if (!lookup('core', sub)) die(usage('core'), 2);
-  // --trust-stamp is the gate's posture (skip the reference build when the stamp
-  // matches); the bare command stays the authoritative build-id compare.
+  // --trust-stamp is for the gate: a matching stamp skips the reference build. The bare build-id compare is authoritative.
   if (sub === 'build') {
     const {value: trustStamp, rest: targets} = takeFlag(rest, '--trust-stamp');
     return coreBuild(targets, {trustStamp: Boolean(trustStamp)});
@@ -284,15 +283,11 @@ function runCore(args) {
   if (sub === 'smoke') return proxy('node', ['scripts/core/smoke.mjs', ...rest]);
   if (sub === 'bump-tsgolint') return proxy('node', ['scripts/core/bump-tsgolint.mjs', ...rest]);
   if (sub === 'ensure-tsgolint') return proxy('node', ['scripts/core/ensure-tsgolint.mjs', ...rest]);
-  // drizzle's own integration suites, fetched at the pinned tag and sha256-verified
-  // into .cache/drizzle-suites/ for the drizzle-e2e lane to translate and run.
-  // --record re-pins at a new tag; --check verifies without downloading.
+  // drizzle's own suites at the pinned tag, for the drizzle-e2e lane. --record re-pins, --check downloads nothing.
   if (sub === 'drizzle-suites') return proxy('node', ['scripts/drizzle/fetch-suites.mjs', ...rest]);
   if (sub === 'codegen') return runCodegen(rest);
-  // The batched whole-suite run behind `pnpm run test:ci`, and its drift gate:
-  // every project in vitest.config.ts must belong to exactly one batch. --check is
-  // the read-only CI gate (ci.yml), and the run itself refuses to start on drift.
-  // --check / --list are pure file reads: the registry row keeps them build-free.
+  // Every project in vitest.config.ts must belong to exactly one batch, or the run refuses to start.
+  // --check (the CI gate) and --list are pure file reads: the registry row keeps them build-free.
   if (sub === 'test-batches') return proxy('node', ['scripts/core/test-batches.mjs', ...rest]);
   if (sub === 'test-bun') return proxy('node', ['scripts/core/test-bun.mjs', ...rest]);
   if (sub === 'go-shard') return proxy('node', ['scripts/ci/go-shard.mjs', ...rest]);
@@ -307,10 +302,8 @@ function runCore(args) {
   if (sub === 'tsgo-check') return proxy('node', ['scripts/core/tsgo-check.mjs', ...rest]);
   // A pure git read, so the registry row keeps it build-free; CI runs the same script from ./.github/actions/ci-lanes.
   if (sub === 'lanes') return proxy('node', ['scripts/ci/lanes.mjs', ...rest]);
-  // The drizzle proxy manifest gate: regenerates the per-dialect manifests, driven by the
-  // hand-owned drizzle-dialects.json at the repo root (the required --config), from
-  // drizzle-orm's d.ts via the embedded checker; --check is the read-only CI gate
-  // (drift + pending entries + migrated-wrapper coverage), so it is NOT a CODEGEN row.
+  // Regenerates the per-dialect manifests from drizzle-orm's d.ts; drizzle-dialects.json is hand-owned.
+  // --check gates pending entries and migrated-wrapper coverage beside drift, so it is NOT a CODEGEN row.
   if (sub === 'drizzle-manifest')
     return proxy('go', [
       '-C',
@@ -323,15 +316,11 @@ function runCore(args) {
       'drizzle-dialects.json',
       ...rest,
     ]);
-  // The whole suite tree, converted into the value forms and run against the
-  // same assertions. Generates, runs, removes — see scripts/core/converted-suites.mjs.
+  // The whole suite tree, converted into the value forms and run against the same assertions.
   if (sub === 'converted-suites') return proxy('node', ['scripts/core/converted-suites.mjs', ...rest]);
   // The covered suites built as scriptc native binaries, checked against the same suites in node.
-  // Copies, builds, runs, removes — see scripts/core/scriptc-suites.mjs.
   if (sub === 'scriptc-suites') return proxy('node', ['scripts/core/scriptc-suites.mjs', ...rest]);
-  // Translate only, no container and no database: rewrite the vendored drizzle
-  // suites onto the slim packages so the translation can be inspected. The full
-  // lane is `miondevx release drizzle-e2e`.
+  // Translate only, to inspect the result: no container, no database. The full lane is `miondevx release drizzle-e2e`.
   if (sub === 'drizzle-translate') return proxy('node', ['scripts/core/drizzle-translate.mjs', ...rest]);
   // release-gate.yml and fuzz-soak.yml build their matrices from this, so it needs bare node only: no deps, build or env.
   // fuzz-soak.yml's `all` passes `--all` to soak the lanes with their own workflow too.

@@ -48,7 +48,7 @@ export function collectPositions(gen: GeneratedType, tree: unknown, fixedTuples 
   return out;
 }
 
-/** At most `limit` positions, every distinct kind kept at least once. **/
+/** Keeps every distinct kind at least once, even past `limit`. **/
 export function samplePositions(positions: Position[], limit: number, rng: () => number): Position[] {
   if (positions.length <= limit) return positions;
   const byKind = new Map<string, Position>();

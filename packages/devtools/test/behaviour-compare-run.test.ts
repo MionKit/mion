@@ -1,5 +1,4 @@
-// `miondevx core behaviour-compare` end to end on a few types: head against head is the same, a change planted in the
-// generated functions is found and named, and the same functions printed another way are the same.
+// `miondevx core behaviour-compare` end to end on a few types.
 import {describe, expect, it} from 'vitest';
 import {spawnSync} from 'node:child_process';
 import {appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -65,7 +64,6 @@ function generatedFile(dir: string, factory: string): string {
   return resolve(dirname(module), imports.get(entry!)!);
 }
 
-/** Replaces the first node `change` answers for, and says so when there is none. **/
 function changeFirst(file: string, change: (node: ts.Node) => ts.Node | undefined): void {
   let changed = false;
   const {transformed} = ts.transform(parse(file), [
