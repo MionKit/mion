@@ -280,7 +280,8 @@ func (printer *DeclPrinter) aliasRef(ctx *printContext, node *reflection.RunType
 // serializeTypeAlias declares a recursive shape as a named alias.
 func (printer *DeclPrinter) serializeTypeAlias(key string, node *reflection.RunType) *Diagnostic {
 	name := node.TypeName
-	if name == "" {
+	if name == "" || node.Kind == reflection.KindClass {
+		// A recursive Map or Set carries its platform class name, which the alias would shadow.
 		name = "Recursive"
 	}
 	decl := &PrintedDecl{Key: key, Kind: DeclAlias, Name: printer.claim(name), Node: node}
@@ -341,10 +342,6 @@ func (printer *DeclPrinter) classRef(ctx *printContext, node *reflection.RunType
 			printer.drop(key)
 			printer.classTwins[key] = twin
 			key = twin
-			if !hasStructuralPayload(node) && len(node.TypeMeta) == 0 {
-				// Only the plain class leads back to the source declaration; an intersection has no symbol.
-				printer.decls[key].Node = node
-			}
 		}
 	}
 	return ctx.nameDecl(node, key), nil

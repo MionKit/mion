@@ -442,7 +442,7 @@ func (trimmer *trimmer) placeOutside() bool {
 		}
 		symbol := state.declSymbol(decl)
 		found := trimmer.originOf(symbol)
-		keepsName := decl.Kind.KeepsItsName() && trimmer.namesBare(state.cache.TypeByID(decl.Node.ID), symbol)
+		keepsName := decl.Kind.KeepsItsName() && trimmer.namesBare(state.declType(decl), symbol)
 		switch {
 		case keepsName && found.kind == originProject:
 			if project, ok := trimmer.exportedProjectDecl(symbol, decl.Name); ok {
@@ -517,9 +517,23 @@ func (state *outsideState) reachedKeys(trimmer *trimmer, visit func(key string))
 	}
 }
 
+// declType is the type decl declares: a class first reached with params or metadata is one arm of an intersection.
+func (state *outsideState) declType(decl *convert.PrintedDecl) *checker.Type {
+	tsType := state.cache.TypeByID(decl.Node.ID)
+	if tsType == nil || decl.Kind != convert.DeclClass || tsType.Flags()&checker.TypeFlagsIntersection == 0 {
+		return tsType
+	}
+	for _, arm := range tsType.Types() {
+		if symbol := arm.Symbol(); symbol != nil && symbol.Flags&ast.SymbolFlagsClass != 0 {
+			return arm
+		}
+	}
+	return tsType
+}
+
 // declSymbol is the symbol a printed declaration came from: a class, an enum, or the alias a recursive shape names.
 func (state *outsideState) declSymbol(decl *convert.PrintedDecl) *ast.Symbol {
-	tsType := state.cache.TypeByID(decl.Node.ID)
+	tsType := state.declType(decl)
 	if tsType == nil {
 		return nil
 	}
