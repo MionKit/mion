@@ -76,11 +76,14 @@ Decisions (coordinator):
   shapes without a builder already do.
 - **Params on any object or collection**: one place wraps a printed type, used by both the convert and the api-types
   declaration printers, for every kind. It picks the wrapper from the params, and nests two when a type carries both
-  array and object params. A kind that cannot carry params refuses, so nothing is dropped in silence. The per-kind
+  array and object params. Params with no public wrapper on that type print as the raw brand. A kind that cannot carry
+  params refuses, so nothing is dropped in silence. The per-kind
   wrapping goes away. The builder target escapes when its builder cannot take those params.
 - **One class, one declaration**: params on a class change its type id, so the declaration printer declared the class
-  twice. A class that prints with the same name, body and references is the same class. The class without params owns
-  the declaration, so a project's own class keeps its import.
+  twice. A class that prints with the same name, body and references is the same class. A project's own
+  class with params is imported from the project, like the plain one.
+- **Recursive `Map` and `Set`**: found on the way, the api-types output named the alias `Map`, hiding the class it is
+  made of. It is named `Recursive` now.
 - **JSON Schema documents**: found on the way, the same silent loss. `object` and tuples now print their params.
   With `fixedTuples` on, a tuple with optional or rest slots leaves them out: its wire form pads and nests items, so the
   rule would check wrong ones.

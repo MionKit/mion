@@ -38,6 +38,8 @@ small: one lift on one object shape, in the projection and the type id together.
   ```
 
   `mion convert` therefore prints it as `RT.object({})`: the rule is gone before the converter sees the type.
+  A constructor type (`new () => string`) reflects as `{}`. A rule on it works, but printed as a type it becomes a
+  formatted `{}` and is lost.
 - `Pick<TF.FormattedObject<…>, 'id'>` also has no format, but there TypeScript itself drops the sentinel keys (only
   `id` is picked). Nothing reaches the collapse to lift, so it is out of reach for this fix.
 - The intersection shape (`Readonly<Row> & Brand`) already keeps its data and lifts the brand: both collapse passes
