@@ -101,6 +101,9 @@ export const SKIP_DEFAULTS = 'skip-defaults';
 // lane marker once each item passed.
 //
 // `gate` mirrors the job `if:` labels (ci-lane-contracts.test.ts), so a newer run sees what an older one runs.
+//
+// `againstBase`: the lane compares the pull request with its base, so its marker proves the pair, and a push,
+// which has no base, never runs it. A marker for the head alone would let a revert of a merged change skip.
 const DEFAULTS = {unless: SKIP_DEFAULTS};
 export const LANES = {
   // ci.yml
@@ -136,6 +139,15 @@ export const LANES = {
     gate: DEFAULTS,
     paths: JS,
     items: {1: {paths: []}, 2: {paths: []}, 3: {paths: []}, 4: {paths: []}},
+  },
+  // Base generator against head generator on the same random types (scripts/core/behaviour-compare.mjs). Both run on the
+  // head's run-types source, so that source is no input: only the Go code and the check itself can move the answer.
+  behaviour: {
+    job: 'same behaviour as the base',
+    hash: 'tokens',
+    gate: DEFAULTS,
+    againstBase: true,
+    paths: ['packages/run-types/test/fuzz/', 'scripts/core/behaviour-compare.mjs', 'scripts/lib/', '.github/workflows/ci.yml', ...WORKSPACE],
   },
   // Both halves build with our packages and Go (the site, and the mion competitor).
   smoke: {
@@ -328,6 +340,10 @@ export function decide(wanted, {hashes, greenKeys = [], pr = false, baseHashes})
     const hash = hashes[name];
     if (!hash) die(`no such lane: ${name} (known lanes: ${Object.keys(LANES).join(', ')})`);
     const laneGreen = provenGreen(name);
+    if (LANES[name].againstBase && !pr) {
+      lanes[name] = {run: false, hash, reason: 'only a pull request has a base to compare with'};
+      continue;
+    }
     if (unchangedFromBase(name)) {
       const items = Object.fromEntries(Object.keys(LANES[name].items ?? {}).map((item) => [item, {run: false, hash: hashes[itemName(name, item)]}]));
       lanes[name] = {run: false, hash, reason: 'this pull request changes nothing the lane reads', items, runItems: []};
@@ -379,8 +395,17 @@ export function refAndBaseHashes(ref, base, {cwd = REPO_ROOT} = {}) {
   const baseEntries = readBaseEntries(base, cwd);
   const digests = codeDigests([...entries, ...(baseEntries ?? [])], {cwd});
   const baseHashes = baseEntries && laneHashes(undefined, {entries: baseEntries, digests}).hashes;
-  return {...laneHashes(ref, {entries, digests}), baseHashes};
+  const head = laneHashes(ref, {entries, digests});
+  for (const [name, lane] of Object.entries(LANES)) {
+    if (!lane.againstBase || !baseHashes) continue;
+    head.hashes[name] = pairHash(head.hashes[name], baseHashes[name]);
+    baseHashes[name] = pairHash(baseHashes[name], baseHashes[name]);
+  }
+  return {...head, baseHashes};
 }
+
+// Equal inputs still give equal hashes, so `decide` reads a pair like any other hash.
+const pairHash = (head, base) => createHash('sha256').update(`${head} ${base}`).digest('hex').slice(0, 32);
 
 export function main(args) {
   const ref = flagValues(args, '--ref')[0] ?? 'HEAD';
