@@ -10,7 +10,7 @@
 // `mulberry32` is the single copy of the algorithm: the fuzz harness imports it from here, since `test/` can
 // import from `src/` but not the reverse. `splitmix32` folds the seed before the class draws from it.
 
-import {anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
+import {SEEDED_NOW_MS, anyValuesList, stringCharSet, mockRegExpsList} from './constants.mock.ts';
 
 // splitmix32 folds a raw seed into a well-distributed 32-bit state so small seeds (0, 1, 2, …) still stream well.
 function splitmix32(seed: number): number {
@@ -31,11 +31,6 @@ export function mulberry32(state: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-// Fixed instant used on the SEEDED path wherever a mock would read the wall clock (`mockDate`'s default
-// `maxDate = new Date()`, the uuid v7 timestamp, relative `now±P` bounds), so those mocks don't drift run to run.
-// 2023-11-14T22:13:20Z is arbitrary, with no significance beyond being fixed.
-const SEEDED_NOW_MS = 1_700_000_000_000;
 
 /** Every mock-random operation is a method, so all randomness sits in one object passed through the mock context. **/
 export class MockRandom {

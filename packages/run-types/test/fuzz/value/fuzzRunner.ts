@@ -256,7 +256,8 @@ const JUNK_LEAVES: Array<() => unknown> = [
   () => undefined,
   () => 9007199254740993n,
   () => Symbol('junk'),
-  () => new Date(),
+  // Not now: a seed must rebuild the same value.
+  () => new Date(1700000000000),
   () => new Date('invalid'),
   () => ({}),
   () => [],

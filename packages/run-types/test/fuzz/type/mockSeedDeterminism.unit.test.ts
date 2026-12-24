@@ -3,7 +3,7 @@
 // Pure TS over hand-built runtype graphs driven through the walker, so it runs
 // in the fuzz UNIT lane (no Go binary).
 
-import {describe, it, expect} from 'vitest';
+import {describe, it, expect, vi} from 'vitest';
 import {isDeepStrictEqual} from 'node:util';
 import {runMockSeedFuzz, generateMock} from './mockSeedFuzz.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
@@ -41,6 +41,23 @@ describe('seeded mock data — determinism fuzz (do-it-twice over random runtype
     }
     expect(report.violations).toEqual([]);
     expect(report.runs).toBe(400);
+  });
+
+  // A Date built when the module loads repeats inside one process, so only a second load at another time shows it.
+  it('same seed ⇒ the same `any` value in a process started later', async () => {
+    const loadedAt = async (time: number) => {
+      vi.resetModules();
+      vi.useFakeTimers({now: time});
+      const {anyValuesList} = await import('../../../src/mocking/constants.mock.ts');
+      return anyValuesList.filter((value) => value instanceof Date);
+    };
+    try {
+      const dates = await loadedAt(1);
+      expect(dates.length).toBeGreaterThan(0);
+      expect(await loadedAt(2)).toEqual(dates);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Negative control: the oracle's deep-equal detector MUST fire on genuinely
