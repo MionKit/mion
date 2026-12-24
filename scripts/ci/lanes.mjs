@@ -104,6 +104,7 @@ export const SKIP_DEFAULTS = 'skip-defaults';
 //
 // `againstBase`: the lane compares the pull request with its base, so its marker proves the pair, and a push,
 // which has no base, never runs it. A marker for the head alone would let a revert of a merged change skip.
+// It lists what both sides read from the head: a change there cannot tell equal sides apart, but voids an old marker.
 const DEFAULTS = {unless: SKIP_DEFAULTS};
 export const LANES = {
   // ci.yml
@@ -140,14 +141,22 @@ export const LANES = {
     paths: JS,
     items: {1: {paths: []}, 2: {paths: []}, 3: {paths: []}, 4: {paths: []}},
   },
-  // Base generator against head generator on the same random types (scripts/core/behaviour-compare.mjs). Both run on the
-  // head's run-types source, so that source is no input: only the Go code and the check itself can move the answer.
+  // Base generator against head generator on the same random types (scripts/core/behaviour-compare.mjs).
   behaviour: {
     job: 'same behaviour as the base',
     hash: 'tokens',
     gate: DEFAULTS,
-    againstBase: true,
-    paths: ['packages/run-types/test/fuzz/', 'scripts/core/behaviour-compare.mjs', 'scripts/lib/', '.github/workflows/ci.yml', ...WORKSPACE],
+    againstBase: ['packages/run-types/src/'],
+    paths: [
+      'packages/run-types/test/fuzz/',
+      'packages/run-types/test/util/',
+      'scripts/core/behaviour-compare.mjs',
+      'scripts/core/build.mjs',
+      'scripts/lib/',
+      'scripts/miondevx.mjs',
+      '.github/workflows/ci.yml',
+      ...WORKSPACE,
+    ],
   },
   // Both halves build with our packages and Go (the site, and the mion competitor).
   smoke: {
@@ -284,6 +293,7 @@ export function laneHashes(ref = 'HEAD', {cwd = REPO_ROOT, entries = treeEntries
   for (const [name, lane] of Object.entries(LANES)) {
     const tokens = lane.hash === 'tokens';
     hashes[name] = hashOf((path) => matches(path, lane.paths), tokens);
+    if (lane.againstBase) hashes[`${name}#shared`] = hashOf((path) => matches(path, lane.againstBase), tokens);
     for (const [item, spec] of Object.entries(lane.items ?? {})) {
       hashes[itemName(name, item)] = hashOf((path) => itemFeeds(lane, item, path), tokens);
       if (spec.prPaths) hashes[`${itemName(name, item)}#pr`] = hashOf((path) => matches(path, spec.prPaths), tokens);
@@ -398,14 +408,15 @@ export function refAndBaseHashes(ref, base, {cwd = REPO_ROOT} = {}) {
   const head = laneHashes(ref, {entries, digests});
   for (const [name, lane] of Object.entries(LANES)) {
     if (!lane.againstBase || !baseHashes) continue;
-    head.hashes[name] = pairHash(head.hashes[name], baseHashes[name]);
-    baseHashes[name] = pairHash(baseHashes[name], baseHashes[name]);
+    const shared = head.hashes[`${name}#shared`];
+    head.hashes[name] = pairHash(head.hashes[name], baseHashes[name], shared);
+    baseHashes[name] = pairHash(baseHashes[name], baseHashes[name], shared);
   }
   return {...head, baseHashes};
 }
 
 // Equal inputs still give equal hashes, so `decide` reads a pair like any other hash.
-const pairHash = (head, base) => createHash('sha256').update(`${head} ${base}`).digest('hex').slice(0, 32);
+const pairHash = (head, base, shared) => createHash('sha256').update(`${head} ${base} ${shared}`).digest('hex').slice(0, 32);
 
 export function main(args) {
   const ref = flagValues(args, '--ref')[0] ?? 'HEAD';

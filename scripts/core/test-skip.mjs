@@ -49,6 +49,8 @@ export const DECLARED = {
   'packages/run-types/test/types/dataonlyHarness.ts': RUN_TYPES_PROGRAM,
   'packages/run-types/test/types/stripMetaHarness.ts': RUN_TYPES_PROGRAM,
   'packages/run-types/test/types/substituteSelfHarness.ts': RUN_TYPES_PROGRAM,
+  'packages/run-types/test/fuzz/type/tsValidate.ts': RUN_TYPES_PROGRAM,
+  'packages/run-types/test/fuzz/behaviour/corpus.ts': RUN_TYPES_PROGRAM,
   // Writes its report and reads nothing.
   'packages/run-types/test/types/builderCostReport.ts': [],
   // Reads the playground component as text, to check every tour step's target exists.

@@ -1,6 +1,6 @@
 // `core output-compare`: render the corpus with the base `mion` (built from the merge-base) and the head `mion`
 // (mion-bin/mion), same inputs, and compare every output byte. Pure logic in scripts/lib/output-compare.mjs.
-import {spawn, spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {appendFileSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync} from 'node:fs';
 import {availableParallelism, totalmem} from 'node:os';
 import {dirname, join, relative} from 'node:path';
@@ -22,7 +22,7 @@ import {
 } from '../lib/output-compare.mjs';
 import {lookup} from '../lib/devx-registry.mjs';
 import {BinaryError, CACHE, buildBase, copyHead, lockCache, mergeBase} from '../lib/mion-binaries.mjs';
-import {CliError} from '../lib/proc.mjs';
+import {CliError, killLogged, spawnLogged} from '../lib/proc.mjs';
 
 const DEFAULT_BASE = 'origin/main';
 const SHOWN = 10;
@@ -32,8 +32,6 @@ const scratchRoot = (entry) => join(REPO_ROOT, programPaths(entry.program).confi
 const renderDir = (entry) => join(scratchRoot(entry), 'run', entry.id);
 // One path for every side, so a cache path the resolver might print cannot differ; emptied before each cold run.
 const diskCacheDir = (entry) => join(scratchRoot(entry), 'disk-cache', entry.id);
-// Killed with the tool, so no orphan compile keeps writing into a render folder the next run empties.
-const children = new Set();
 
 // Exit 2: nothing compared can be trusted. Exit 1 stays DIFFERENT.
 class ToolError extends CliError {
@@ -48,22 +46,6 @@ function listMatrix() {
 }
 
 // ── runs ────────────────────────────────────────────────────────────────────
-
-function spawnCompile(bin, args, env) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, {cwd: REPO_ROOT, env: {...process.env, ...env}, stdio: ['ignore', 'pipe', 'pipe']});
-    children.add(child);
-    const stdout = [];
-    const stderr = [];
-    child.stdout.on('data', (chunk) => stdout.push(chunk));
-    child.stderr.on('data', (chunk) => stderr.push(chunk));
-    child.on('error', reject);
-    child.on('close', (code, signal) => {
-      children.delete(child);
-      resolve({code, signal, log: Buffer.concat([...stdout, ...stderr])});
-    });
-  });
-}
 
 async function render(entry, side, bin, {warm = false} = {}) {
   const program = programPaths(entry.program);
@@ -82,7 +64,7 @@ async function render(entry, side, bin, {warm = false} = {}) {
   writeFileSync(tsconfig, `${JSON.stringify(config, null, 2)}\n`);
   const args = compileArgs(entry, {cwd: join(REPO_ROOT, program.dir), tsconfig, genDir: join(dir, 'gen'), jsRuntime: process.execPath});
   const started = Date.now();
-  const {code, signal, log} = await spawnCompile(bin, args, {MION_CACHE_DIR: diskCache});
+  const {code, signal, log} = await spawnLogged(bin, args, {env: {MION_CACHE_DIR: diskCache}});
   const seconds = Math.round((Date.now() - started) / 1000);
   if (signal) throw new ToolError(`${side} ${entry.id} was killed by ${signal} (out of memory? lower --jobs)`);
   writeFileSync(join(dir, 'compile.log'), log);
@@ -204,7 +186,7 @@ async function main(argv) {
   lockCache();
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.on(signal, () => {
-      for (const child of children) child.kill('SIGKILL');
+      killLogged();
       process.exit(130);
     });
 

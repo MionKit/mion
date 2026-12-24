@@ -754,8 +754,6 @@ jobs:
     if: ${{ !cancelled() && needs.lanes.result == 'success' && fromJSON(needs.behaviour-wait.outputs.lanes || needs.lanes.outputs.lanes).behaviour.run && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      MION_ACCEPTED: ${{ contains(fromJSON(needs.lanes.outputs.labels), 'behaviour-change') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -773,7 +771,7 @@ jobs:
         run: >
           pnpm miondevx core behaviour-compare --base HEAD^1
           --seed ${{ fromJSON(needs.lanes.outputs.lanes).behaviour.hash }}
-          --summary "$GITHUB_STEP_SUMMARY" ${{ env.MION_ACCEPTED == 'true' && '--accept-differences' || '' }}
+          --summary "$GITHUB_STEP_SUMMARY" ${{ contains(fromJSON(needs.lanes.outputs.labels), 'behaviour-change') && '--accept-differences' || '' }}
       - name: Upload the full report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -784,7 +782,7 @@ jobs:
           include-hidden-files: true
           retention-days: 14
       - name: Record the behaviour check as green
-        if: success() && env.MION_ACCEPTED != 'true'
+        if: success() && !contains(fromJSON(needs.lanes.outputs.labels), 'behaviour-change')
         uses: ./.github/actions/save-lane-green
         with:
           lane: behaviour

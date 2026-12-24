@@ -300,6 +300,16 @@ describe('output-compare: pool', () => {
     await expect(runPool(rows, {budget: memoryBudget(15 * GB), cap: 1}, runOne)).rejects.toThrow('killed');
     expect(started).toEqual(['heavy-1']);
   });
+
+  it('throws the failure the caller calls worse, whichever came first', async () => {
+    const both = ['base', 'head'].map((id) => ({id, weight: 'light'}));
+    const runOne = async ({id}: {id: string}) => {
+      throw new Error(id);
+    };
+    const worse = (first: Error, next: Error) => (first.message === 'base' ? next : first);
+    await expect(runPool(both, {budget: 100 * GB, cap: 2, worse}, runOne)).rejects.toThrow('head');
+    await expect(runPool(both, {budget: 100 * GB, cap: 2}, runOne)).rejects.toThrow('base');
+  });
 });
 
 describe('output-compare: lock', () => {
