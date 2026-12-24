@@ -16,6 +16,7 @@ small: one lift on one object shape, in the projection and the type id together.
 
 `Readonly<TF.FormattedObject<{id: string}, {minProperties: 1}>>` and its `Partial<…>` twin lose the
 `minProperties` check. The validator accepts `{}`. Validation is silently weaker than the type the user wrote.
+`TF.FormattedObject<{}, {minProperties: 1}>` loses it too.
 
 ## Context
 
