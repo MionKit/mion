@@ -1,7 +1,7 @@
 {
   "frontEnd": {
-    "tests": 24095,
-    "files": 703,
+    "tests": 24106,
+    "files": 704,
     "projects": {
       "@mionjs/go-be-sidecar": 32,
       "bin-uws": 8,
@@ -11,7 +11,7 @@
       "core": 128,
       "core-fixed-tuples": 28,
       "devtools": 106,
-      "devtools-core": 2003,
+      "devtools-core": 2014,
       "drizzle-example-app": 150,
       "drizzle-mysql": 117,
       "drizzle-pg": 155,
@@ -36,7 +36,7 @@
     }
   },
   "go": {
-    "tests": 3324,
+    "tests": 3325,
     "packages": 54
   }
 }
