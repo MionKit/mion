@@ -42,9 +42,10 @@ export function registerFormatPattern<const A extends StringPatternArgs>(args: C
   const source = resolved.source;
   const flags = resolved.flags ?? '';
   const {mockSamples, message, unsafePattern} = resolved;
-  // Test with a non-stateful copy: `g`/`y` make `.test` advance lastIndex.
-  const tester = new RegExp(source, flags.replace(/[gy]/g, ''));
+  const tester = new RegExp(source, flags);
   for (const sample of mockSamples ?? []) {
+    // `g`/`y` make `.test` start where the last match ended.
+    tester.lastIndex = 0;
     if (!tester.test(sample)) {
       throw new Error(
         `registerFormatPattern: mockSample ${JSON.stringify(sample)} does not match /${source}/${flags}` +

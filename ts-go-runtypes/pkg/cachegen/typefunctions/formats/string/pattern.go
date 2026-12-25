@@ -112,7 +112,22 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 
 // emitPatternTest hoists the RegExp, so it compiles once per factory, not per validator call.
 func emitPatternTest(ctx formats.EmitContext, source, flags string, v *codenode.Accessor) *codenode.Node {
+	source, flags = statelessPattern(source, flags)
 	return codenode.Atom(formats.HoistRegex(ctx, source, flags), ".test(", v, ")")
+}
+
+// statelessPattern drops `g` and `y`: with either, a shared regex starts its next `.test` where the last match ended.
+// `y` also asks for a match at the start, which the source then says.
+func statelessPattern(source, flags string) (string, string) {
+	if strings.Contains(flags, "y") {
+		start := "^"
+		// With `m`, `^` is the start of any line.
+		if strings.Contains(flags, "m") {
+			start = `(?<![\s\S])`
+		}
+		source = start + "(?:" + source + ")"
+	}
+	return source, strings.NewReplacer("g", "", "y", "").Replace(flags)
 }
 
 // validatePatternSafety rejects a pattern a crafted input can make backtrack exponentially: the emitted
@@ -141,7 +156,8 @@ func validateSamples(ctx formats.EmitContext, source, flags string, samples []st
 		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, source, "no JS engine configured")
 		return
 	}
-	verdict, err := engine.TestPattern(source, flags, samples)
+	testedSource, testedFlags := statelessPattern(source, flags)
+	verdict, err := engine.TestPattern(testedSource, testedFlags, samples)
 	if err != nil {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTMissingJsRuntime, source, err.Error())
 		return
