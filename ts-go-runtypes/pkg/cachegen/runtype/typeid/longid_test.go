@@ -517,9 +517,9 @@ func TestLongID_TheFirstTypeWalkedDoesNotMatter(t *testing.T) {
 	}
 }
 
-// randomCycle spells a random graph of types that all reach each other. With two copies every type is written twice and
-// a reference picks either; shuffled reorders what has no order; written spells each merge's result, not the merge;
-// changed gives one property another type; oneWay lets a copy refer to itself and to the copies before it, never after.
+// randomCycle spells a random graph of types that all reach each other, each written `copies` times; a reference picks any.
+// shuffled reorders what has no order; written spells each merge's result, not the merge; changed gives one property
+// another type; oneWay lets a copy refer only to itself and earlier copies.
 type randomCycle struct {
 	shape, spelling   *rand.Rand
 	size, copies      int

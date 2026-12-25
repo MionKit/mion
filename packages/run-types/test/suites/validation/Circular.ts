@@ -10,7 +10,6 @@ interface Original {
   next?: Original;
   other?: Original;
 }
-/** Original again, where one property points at Original itself. */
 interface PartialCopy {
   v: string;
   next?: PartialCopy;

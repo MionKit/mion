@@ -59,7 +59,7 @@ import "encoding/json"
 // v38 checks object rules on classes, arrays and tuples, and refuses rules a type never checks: a v37 entry does neither.
 // v39 writes the same checks in fewer bytes: a v38 entry differs from a cold walk.
 // v40 changes what a JSON Schema document says: a v39 entry holds the old document.
-// v41 gives a type that copies part of a cycle the id of its original: a v40 entry of a merge of the two refuses every value.
+// v41 gives a partial copy of a cycle its original's id: a v40 entry merging the two refuses every value.
 const FormatVersion = 41
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.

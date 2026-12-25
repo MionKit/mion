@@ -1,37 +1,14 @@
 package typeid
 
-// Canonical (entry-point-independent) ids for cyclic type clusters. A raw walk's cycle tokens anchor
-// wherever the walk happened to close the cycle — entering `Record<string, N0[]>` through the
-// checker-interned `Array<N0>` closes at the ARRAY, the jsonSchema-authored twin (a fresh array node per
-// schema literal) closes at the object knot — so one bisimulation class ends up with two ids. This file
-// replaces every raw cyclic unroll with a canonical one:
-//
-//  1. TEMPLATES — each cluster member is re-dispatched with in-cluster children resolved to slot
-//     placeholders, non-cluster children to their real final ids. Composites sorted by CONTENT (unions,
-//     brand sets, call-signature groups) are emitted as UNORDERED RUNS and sorted only at emission,
-//     because checker member order is declaration-position-tiebroken and so not canonical across cloned
-//     anonymous members.
-//  2. REFINEMENT — partition members by normalized template, then refine by successor blocks using EXACT
-//     per-round ordinals (hashes could silently merge non-bisimilar nodes). Monotone, so the partition
-//     stabilizes within |cluster| rounds, and labels derive from structure alone, so bisimilar clusters
-//     found by SEPARATE walks reach identical fixpoints — the property that converges independent twins.
-//  3. EMISSION — each block's id is a deterministic unroll of the quotient rooted at that block: an
-//     on-stack target renders as the bare token `$<kind>_<relDepth>` (relDepth in the EMISSION stack, so
-//     walk-order independent), an off-stack target re-expands, runs sort after resolution. A function of
-//     (block, stack) only, so the representative choice cannot matter. Re-expansion follows every path of the
-//     cluster, so past maxClusterExpansions the id is a digest of the refined table instead.
-//  4. OVERRIDES — refinement and the PURE emission are suffix-free; a block's `overrideX` families are
-//     looked up by its pure emission, and the FINAL emission appends `OverrideStructuralKey(families)` at
-//     each block expansion site. Fold and stamp passes both route through cold BaseStructuralKey walks,
-//     so producer and consumer stay consistent.
-//  5. ALIAS — every block registers its COMPOSITION SPELLING (template with slots substituted by full
-//     final ids) on the Computer: that is byte-for-byte what an acyclic parent pointing into the cluster
-//     composes as its dispatch base, so an entry container OUTSIDE the pointer-SCC remaps to the block's
-//     canonical id at its own cacheable pop. Without it the motivating Record case still diverges: rooted
-//     emission fixes the knot, the alias map fixes the container.
-//  6. COPIES — a cluster that points into a finished one may be a copy of it (`interface B {n: B; m: A}` for
-//     `interface A {n: A; m: A}`). Templates mark a finished block's id as an exit slot, so both clusters can be refined
-//     together, and a copy takes the ids of its original.
+// Gives each type of a cycle one id, wherever a walk enters: a raw walk's tokens anchor where it closed the cycle, so
+// `Record<string, N0[]>` and its jsonSchema twin (a fresh array node per literal) would get two. TEMPLATES spell each member
+// with slots for the others. REFINEMENT groups members into blocks from structure alone, so equal clusters found by separate
+// walks end alike; blocks only split, so one round per member is enough. EMISSION unrolls a block with tokens relative to its
+// own stack, never the walk's. OVERRIDES are looked up by the suffix-free emission and folded into the final one; the fold and
+// stamp passes both use cold BaseStructuralKey walks, so they agree. ALIAS: a container outside the pointer-SCC composes,
+// byte for byte, a block's template with full final ids in its slots, so that spelling maps to the block's id. COPIES: a
+// cluster that points into a finished one may copy it (`interface B {n: B; m: A}` for `interface A {n: A; m: A}`), so a
+// finished block's id is an exit slot, both clusters are refined together, and a copy takes its original's ids.
 
 import (
 	"slices"
@@ -281,13 +258,13 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 		finalOf = digests(suffixOf)
 	}
 
-	// First writer wins on an alias key: bisimilar clusters register byte-identical entries.
 	for i, member := range members {
 		computer.cache[member] = finalOf[blocks[i]]
 	}
 	if computer.alias == nil {
 		computer.alias = make(map[string]aliasEntry, len(representative))
 	}
+	// Bisimilar clusters register byte-identical entries, so the first one stays.
 	for block, index := range representative {
 		spelling := computer.resolveTemplate(templates[index], func(slot int) string { return finalOf[blocks[slot]] }, false)
 		if _, exists := computer.alias[spelling]; !exists {
@@ -315,7 +292,7 @@ func (computer *Computer) canonicalizeCluster(root *checker.Type, interior []*ch
 
 func anySlot(int) string { return slotByte + "S" + slotByte }
 
-// refine returns the block of each template. Every slot must be an index into templates.
+// refine returns the block of each template; every slot must index templates.
 func (computer *Computer) refine(templates []string) []int {
 	labels := make([]string, len(templates))
 	relabel := func(labelOf func(slot int) string) {
@@ -337,8 +314,8 @@ func (computer *Computer) refine(templates []string) []int {
 	return blocks
 }
 
-// copiedResults returns the ids of the finished blocks a cluster copies, one per template, or nil when it is no copy.
-// It is one whole or not at all, as each of its types reaches all the others, and then only of a cluster it points into.
+// copiedResults returns the finished id each template copies, or nil when the cluster is no copy.
+// Its types all reach each other, so it is a copy whole or not at all, and only of a cluster it points into.
 func (computer *Computer) copiedResults(templates []string, exits []string) []canonResult {
 	size := len(templates)
 	compared := map[*finishedCluster]bool{}
@@ -360,7 +337,7 @@ func (computer *Computer) copiedResults(templates []string, exits []string) []ca
 		}
 		both := make([]string, 0, size+len(original.templates))
 		both = append(both, computer.resolveTemplate(templates[0], slotOf, true))
-		// Skips the refinement of a big original no type here looks like.
+		// One unmatched type rules out a copy without a slow refine.
 		if !original.shapes[computer.resolveTemplate(both[0], anySlot, true)] {
 			continue
 		}

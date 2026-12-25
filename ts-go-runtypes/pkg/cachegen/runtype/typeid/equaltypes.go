@@ -8,12 +8,11 @@ import (
 )
 
 // A tuple merge asks if two slot types are one type (tuplemerge.go), and inside a cycle the answer decides the very ids
-// it compares. So a question is answered from its two types alone: ids are computed as if every question met on the way
-// holds, and an answer is final only once every question it rests on is. Questions that rest on each other settle
-// together: all hold, or those whose ids differ do not and the rest are computed again. A wrong assumption can make two
-// equal types differ, so types that differ outside their tuples are told apart before anything is assumed. What is left:
-// two types that are one only if another pair of the same loop differs inside a tuple are called different. The id side and the projection both ask EqualTypes,
-// so they cannot merge differently.
+// it compares. So the two types alone decide: ids are computed as if every question met on the way holds, and an answer
+// is final once all it rests on are. Questions that rest on each other settle together: all hold, or those whose ids
+// differ do not and the rest are computed again. A wrong assumption can make equal types differ, so types that differ
+// outside their tuples are told apart first. Known limit: two types that are one only if another pair of the same loop
+// differs inside a tuple are called different. The id side and the projection both ask EqualTypes, so they merge alike.
 
 type typePair struct{ left, right *checker.Type }
 
@@ -31,7 +30,7 @@ type equality struct {
 	queue []*question
 	// open is each question's position in queue.
 	open map[typePair]int
-	// outline computes ids that are equal for equal types whatever the merges give: a merge gives a tuple or never.
+	// outline gives equal types equal ids whatever a merge gives: a tuple and never both spell mergeOutline.
 	outline *Computer
 }
 
