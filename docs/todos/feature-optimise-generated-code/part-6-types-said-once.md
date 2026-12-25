@@ -140,13 +140,13 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
 - **Parentheses around a cast need the position, which glued text does not carry.** A cast followed by a read
   (`(v as T).a`) or used as an operand needs them; one on the right of `=`, in a list or after `return` does not.
   Solution: a cast accessor prints its TypeScript-only parentheses when a step is read off it (member, index, call,
-  `!`), so the accessor callers stop choosing. Casts of glued expressions keep their caller's form; each caller of the
+  `!`), so only a caller that glues text around the value still chooses. Casts of glued expressions keep their caller's form; each caller of the
   bare forms was checked to sit where none is needed, and a wrong one fails the typed-output typecheck of the suites.
   Rejected: a printer that knows each parent's precedence (the glued tree has no position facts; nodes for
   the remaining text are part 7, and even they would not carry precedence).
 - **Format helpers must type their locals without seeing the output mode.** Solution: the format context answers a
-  named word type (`string`, `number`, `object`) in typed output and nothing in JS, and a plain "typed or not" for
-  the unread-loop-name rule; `AnyType` goes from the context. The date-time split position is a `number`, the domain
+  plain "typed or not", for the unread-loop-name rule too, and a format names a word type (`string`, `number`,
+  `object`) where it says typed; `AnyType` goes from the context. The date-time split position is a `number`, the domain
   and email inputs and parts `string`, the object walks' input `object` (they only loop over its keys). A typed
   parameter there is plain, not optional.
 - **The tuple trim helper cannot take a precise type.** Its result is assigned to a typed wire tuple; a precise
@@ -156,7 +156,8 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
   declaration is the last line of its prologue. Solution: when nothing is written to the object after it is built
   (no optional write, no index loop), the read's value is the object literal itself and the prologue ends before it;
   at the root that prints `return {…}`, typed by the function's own result type, so it takes no annotation (the cast
-  case keeps its cast). An object nested in a parent's literal keeps its local: a later member's check would run
+  case keeps its cast). A hoisted function has no result type, so its object keeps the local that names its type, and a
+  registered class keeps its own for the handler. An object nested in a parent's literal keeps its local: a later member's check would run
   before the nested read, which could change which error comes first. So does one whose unknown keys are checked after
   the build, and one with no typed shape. Rejected: a printer pass that folds `const x = …;return x` (decides on printed shapes, which the node rule forbids).
 - **Work the scriptc work may land first.** If its loose-path removal is merged before this part, the loose return
@@ -176,8 +177,8 @@ return); no marker API change; no public run-types type changes (`FnTypeEntry`, 
    lose their result and return cast fields; what stays is what the inner function and lookups print. A form scriptc
    needs stays for the scriptc profile only, behind its capability.
 2. **A cast on a value is one node.** The cast accessor carries its type and form itself (one allocation, as a typed
-   construct already is), and prints TypeScript-only parentheses when a step is read off it. Callers of value casts
-   no longer pass a parentheses form.
+   construct already is), and prints TypeScript-only parentheses when a step is read off it. A caller still asks for
+   them where it glues text around the value (`typeof `, `.length`), which the cast cannot see.
 3. **One shape per cast.**
    - A branded value is cast bare wherever it is written (object literal value, `.set` argument, right of `=`), so
      "direct read" and its brackets-inside-brackets flag go.
@@ -205,7 +206,7 @@ return); no marker API change; no public run-types type changes (`FnTypeEntry`, 
 4. **The factory says its types once.** Header, loose and redirect casts, `utl`, the `RTUtils` import, the tree
    check's one exemption, with the stage 1 answers.
 5. **Restored objects.** The returned literal.
-6. **Formats and the mutate lookup.** The format context's word types; `AnyType` gone from it; the lookup's rest.
+6. **Formats and the mutate lookup.** The format helpers' word types; `AnyType` gone from the format context; the lookup's rest.
 7. **Proof.** Go and JS suites; scriptc suites full and `--fixed-tuples` with no pin raised; the comparison tool's
    full run with its diff explained in the PR; size and speed before and after on the router corpus (the table) and
    the render benchmark.
@@ -283,7 +284,11 @@ this reason.
 
 ## Limits
 
-- The tuple trim helper keeps an `any` tuple parameter (see Blockers); the user sees nothing of it.
+- The tuple trim helper keeps an `any` tuple parameter (see Blockers), and so does the helper that tries a raw union
+  value on a member's parser; the user sees nothing of either.
+- A plain restore or parse body still writes its object to a local and then to its parameter,
+  `const r0={…};v=r0;return v` (252 times in the `ts` run, 34 in the `scriptc` run). Left out on purpose; a possible
+  later item.
 - A cast of glued text still takes its form from its caller; only value casts decide their own parentheses.
 - If scriptc refuses a removal, its typed output keeps that form; the `ts` target loses it anyway.
 
