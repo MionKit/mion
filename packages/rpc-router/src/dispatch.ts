@@ -300,7 +300,8 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
       try {
         prepared = formatTransform.fn(prepared) as any[];
         (body as Mutable<MionRequest['body']>)[executable.id] = prepared;
-      } catch {
+      } catch (err: any) {
+        if (isTooDeep(err)) throw nestingTooDeep(executable, err);
         // validation reports the real error
       }
     }
