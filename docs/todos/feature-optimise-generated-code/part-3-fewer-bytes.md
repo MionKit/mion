@@ -101,7 +101,7 @@ tagged union index in 2 bodies of rpc-router `scriptc`; the merged union pair `[
   compiled, the names-first pattern part 1 brings.
 - Part 2 (checks that do nothing or run twice) comes before. It takes the validate Map and Set lines whole (constant
   checks, the `rk0` / `rv0` / `ri0` locals, loops that check nothing) and the Set restore's `v = Array.isArray(v) ? new
-  Set(v) : v`. This part does the same local drop in the array, tuple and rest loop, and the newlines part 2 leaves in
+  Set(v) : v`, which stays for a key: the write brings a key JSON dropped back as `undefined`. This part does the same local drop in the array, tuple and rest loop, and the newlines part 2 leaves in
   the Map and Set lines.
 - Part 4 (hoist per-call functions, share equal hoisted lines) comes after and builds on the hoisted line join this
   part shortens. No overlap: this part changes the separator only.

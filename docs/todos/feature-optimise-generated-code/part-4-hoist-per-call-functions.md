@@ -27,7 +27,8 @@ Two kinds of waste in the generated code:
   - the email check with its parts and the domain check with its parts: `((e) => {const atPos = e.lastIndexOf('@');…})(v)`,
     `((s) => {let count = 1, start = 0, pos, name;while (…) {…}…})(v)`; the email one holds the domain one inside it.
   - the date-time format: `((dtp) => dtp !== -1 && isDate(v.substring(0,dtp)) && isTime(v.substring(dtp+1)))(v.search(/[Tt]/))`
-    for the shape, and `((dtp) => dateMs(…) + timeMs(…))(v.search(/[Tt]/))` once per bound (`min`, `max`, …). The
+    for the shape, and `((dtp) => dateMs(…) + timeMs(…))(v.search(/[Tt]/))` in validate with one
+    bound (two bounds share one hoisted function). The
     regex literal `/[Tt]/` is also a new RegExp object on every evaluation.
   - the scriptc uniqueItems check of a typed Set or Map copies it with
     `((src: T_x) => {const copy = new Set<unknown>();for (const member of src) copy.add(member);return copy;})(v)`.
