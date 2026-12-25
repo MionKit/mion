@@ -36,8 +36,12 @@ func (nativeDateEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotati
 	if annotation == nil {
 		return nil
 	}
+	bounds := renderBounds(ctx, annotation.Params, dateTimeKind, "T")
+	if len(bounds) == 0 {
+		return nil
+	}
 	checks := codenode.List{Separator: " && "}
-	boundValidateChecksFromKey(&checks, ctx, annotation.Params, codenode.Wrap("", v.Node(), ".getTime()"), dateTimeKind, "T")
+	addBoundChecks(&checks, bounds, epochKey(v))
 	return checks.Done()
 }
 
@@ -45,8 +49,16 @@ func (nativeDateEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 	if annotation == nil {
 		return nil
 	}
-	// The value key is the Date's epoch ms directly, so no string parsing is needed.
+	bounds := renderBounds(ctx, annotation.Params, dateTimeKind, "T")
+	if len(bounds) == 0 {
+		return nil
+	}
 	statements := codenode.Statements{}
-	boundTypeErrorChecksFromKey(&statements, ctx, annotation.Params, codenode.Wrap("", v.Node(), ".getTime()"), path, errorsArr, "Date", "nativeDate", dateTimeKind, "T")
+	addBoundErrors(&statements, ctx, annotation.Params, bounds, epochKey(v), path, errorsArr, "Date", "nativeDate")
 	return statements.Done()
+}
+
+// epochKey is a Date's value key: no string to parse.
+func epochKey(v *codenode.Accessor) *codenode.Node {
+	return codenode.Wrap("", v.Node(), ".getTime()")
 }
