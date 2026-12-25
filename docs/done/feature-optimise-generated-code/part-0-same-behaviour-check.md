@@ -144,10 +144,9 @@ check fails and prints that value, both results and the seed to replay it.
   1,000 calls per type on average, or with a function that returns for fewer than one type in ten; a run of a few chosen
   types (`--type`) skips those two counts. A missing row on either side is a difference.
 - **A walk around a cycle fills the call stack** and builds garbage all the way, up to gigabytes on Node's default
-  stack. Solution: the runner gets a small stack and a heap limit. How far such a walk got depends on the size of the
-  code, so on a cyclic value the input is not looked at after an engine error. A list of validation errors keeps one
-  path per error, so it still took over 1 GB (measured: 123 of 123 such calls ended in the same `RangeError`): on a
-  cyclic value only its `rejectCircularRefs` form is called.
+  stack: a list of validation errors keeps one path per error. When the stack fills is engine timing, and a check that
+  catches it (`TF.RegexString`) reads as `false`, so head against head differed on one seed of the first six. Solution: a cyclic
+  value goes only to the functions built with `rejectCircularRefs`, which answer it.
 - **The base binary runs against head's runtime and head's package.** Each side's built code imports the run-types
   runtime of this checkout, and both binaries read head's shipped pure function index. Effect: a runtime helper
   changed together with an emitter would show as a difference (fact 9: no part does so). For part 3 it is a bonus:
@@ -186,8 +185,8 @@ treating "refused on base, built on head" as always fine (a part that lifts a re
    A type depends on the seed and its own number alone, so a longer corpus keeps the types of a shorter one.
    The site list is one table shared with the fuzz fixture renderer, which keeps rendering its bare calls in today's
    order: one list of families can no longer drift. The table adds the families the fuzz fixture lacks: prepare for
-   JSON and restore from JSON per strategy, the `rejectCircularRefs` encoder and validate forms, and the JSON schema. A
-   test reads the main entry's `create*Fn` exports and fails if one has no site.
+   JSON and restore from JSON per strategy, the `rejectCircularRefs` encoder, parse and validate forms, and the JSON
+   schema. A test reads the main entry's `create*Fn` exports and fails if one has no site.
 3. **Build and run.** For each variant, each binary compiles the fixture program into its own folder (output-compare's
    variant table, minus `scriptc`, see Limits), and one plain Node process per side imports that output with the real
    module loader. Node runs no `enum`, so the modules written as TypeScript are transpiled first. For each type, value
@@ -218,7 +217,7 @@ All reused from the fuzz generators unless marked new; each value is a pure func
 - on a type that is one string format, the format pump strings of the security lanes, to the functions that take a
   value;
 - new, **cycle**: on a recursive type, a valid value with a back reference tied where the reflected type repeats an
-  ancestor, so the circular guard and `rejectCircularRefs` paths run;
+  ancestor, only to the functions built with `rejectCircularRefs`;
 - new, **shared**: one object at two places of the same type, so a clone that shares or copies it wrongly shows;
 - for the model, mock and shared values, the side's own encoded text, whole and with one spot of another JSON kind,
   back through the readers of the same layout.

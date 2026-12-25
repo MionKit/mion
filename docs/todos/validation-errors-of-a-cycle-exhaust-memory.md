@@ -14,7 +14,8 @@ created: 2026-12-25
 
 ## Intent
 
-A value that points back to itself is a caller's mistake. It should end in a quick, catchable error, not in a dead process.
+A value that points back to itself is a caller's mistake. It should end in a quick, catchable error, not in a dead
+process.
 
 ## Context
 
@@ -26,12 +27,14 @@ const getErrors = createGetValidationErrorsFn<C0>();
 getErrors(cyclicValueWithAWrongField);
 ```
 
-- The walk goes round the cycle until the call stack is full. Each round adds the same errors again, each with its own copy
-  of a path that grows every round, so memory grows with the square of the depth.
+- The walk goes round the cycle until the call stack is full. Each round adds the same errors again, each with its own
+  copy of a path that grows every round, so memory grows with the square of the depth.
 - Measured on that type: 177 MB with a 100 KB stack, 406 MB at 150, 719 MB at 200, 1123 MB at 250. With Node's default
   stack and heap on a 15 GB machine, the system killed the process after 7 seconds. No `RangeError` was ever thrown.
-- Over 800 random types, 123 held a cyclic value: all five forms without `rejectCircularRefs` always ended in a full stack.
-  `rejectCircularRefs: true` answers at once. Every other function stays under 15 MB on the same values.
+- Over 800 random types, 123 held a cyclic value: all five forms without `rejectCircularRefs` always ended in a full
+  stack. `rejectCircularRefs: true` answers at once. Every other function stays under 15 MB on the same values.
+- Seen on the side: `createValidateFn` answers a cycle with a `RangeError` or with `false`, at random. A `TF.RegexString`
+  field checks its text in a `try`, which catches the full stack when it fills there.
 - JSON text cannot hold a cycle, so a remote caller cannot trigger it. Values built in code can.
 
 ## Direction
@@ -45,8 +48,7 @@ Open: decide with the owner. Two ways seen, neither tried:
 ## Limits
 
 - The answer for a value without a cycle must not change: `behaviour-compare` has to say `SAME`.
-- The check calls these forms on no cyclic value (`CYCLE_SITES` in
-  `packages/run-types/test/fuzz/behaviour/callType.ts`): remove that exception once this is fixed.
+- The check gives cyclic values only to `rejectCircularRefs` functions, so it does not guard this fix: its own tests do.
 
 ## Docs
 
@@ -58,6 +60,6 @@ this change touched, review its report against the code, and commit it as its ow
 ## Done when
 
 - A test calls all five forms on a cyclic value in a process with a small heap, and gets an error it can catch.
-- `CYCLE_SITES` is gone and `behaviour-compare` passes with the seed `1bf71c54ec2b1adeef1936848ee882d3`.
+- `behaviour-compare` says `SAME`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.

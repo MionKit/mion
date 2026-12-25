@@ -6,7 +6,7 @@ import {mixSeed, withSeededRandom} from '../core/seededRng.ts';
 import {ALL_SITES, INPUTS_ROW, STRATEGIES, type FnSite, type SiteKind} from '../core/fnSites.ts';
 import {mutateWireKind} from '../type/wrongShapeOracle.ts';
 import type {CorpusModule, CorpusType} from './corpus.ts';
-import {encodeInput, encodeInputAfter, encodeOutcome, isEngineError, type Outcome} from './encodeResult.ts';
+import {encodeInput, encodeInputAfter, encodeOutcome, type Outcome} from './encodeResult.ts';
 import {
   NO_VALUE,
   pumpStream,
@@ -41,10 +41,8 @@ const siteAt = (id: string): number => ALL_SITES.findIndex((site) => site.id ===
 const VALUE_SITES = sitesOf(({kind}) => VALUE_KINDS.has(kind));
 // Every layout runs the same check of a string format, so one layout is enough.
 const PUMP_SITES = VALUE_SITES.filter((at) => (ALL_SITES[at].strategy ?? 'clone') === 'clone');
-// Without the circular check an error list of a cycle always ends on a full stack, after up to a gigabyte of errors.
-const CYCLE_SITES = VALUE_SITES.filter(
-  (at) => ALL_SITES[at].factory !== 'createGetValidationErrorsFn' || ALL_SITES[at].id === 'errorsCircular'
-);
+// ⚠️ Never the others: a full stack caught inside a check reads as `false`, and engine timing decides when.
+const CYCLE_SITES = sitesOf(({rejectsCycles}) => rejectsCycles === true);
 const TREE_SITES = sitesOf(({kind}) => TREE_KINDS.has(kind));
 const TEXT_SITES = sitesOf(({kind}) => kind === 'decode');
 const readersOf = (wanted: JsonValueStrategy, kinds: readonly SiteKind[]): number[] =>
@@ -104,12 +102,10 @@ class TypeCaller {
       const outcome = this.call(at, input);
       if (!outcome) continue;
       const answer = encodeOutcome(outcome, before.identities);
-      // How far a walk around a cycle gets before the stack fills depends on code size, not on meaning.
-      const cut = stream === 'cycle' && 'threw' in outcome && isEngineError(outcome.threw);
-      const after = cut ? null : encodeInputAfter(input, before.identities);
+      const after = encodeInputAfter(input, before.identities);
       const changed = after !== before.text;
       const id = ALL_SITES[at].id;
-      this.record(stream, index, id, changed && !cut ? `${answer}\ninput now ${after}` : answer);
+      this.record(stream, index, id, changed ? `${answer}\ninput now ${after}` : answer);
       if (!changed) continue;
       input = build();
       before = encodeInput(input);
