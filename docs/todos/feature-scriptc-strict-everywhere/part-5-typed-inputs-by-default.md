@@ -12,10 +12,12 @@ created: 2026-12-25
 
 `complex`, at the top: a **breaking change** to the input type of the validator, validation errors, JSON restore and
 parse families, across the Go generator, the run-types public types, the overrides, a removed option, mion's own
-call sites, tests and four docs pages. If the plan review finds it too big, split it in two parts that merge in order:
-5a validators and validation errors (the option goes, the guard goes), 5b restore and parse (the decode delegate goes).
-The original guidelines todo said the investigation could resize it per family; this plan keeps one part because the
-two halves share the option, the signature table rows and the docs.
+call sites, tests and four docs pages. If the plan review finds it too big, split it in two pieces that merge in
+order: validators and validation errors first (the option goes, the guard goes), then restore and parse (the decode
+delegate goes). The name 5b is taken: part 5b (owner, 2026-12-25) gives value-level compact restore / parse their
+generated input type through mion compile, after this part. The original guidelines todo said the investigation could
+resize it per family; this plan keeps one part because the two halves share the option, the signature table rows and
+the docs.
 
 ## Problem
 
@@ -50,12 +52,12 @@ checks." This todo is that settlement.
 ### Status and order
 
 - Blocked like the whole feature: no work before the generated code optimisation feature and the visitor contract test
-  feature are fully merged (owner, 2026-12-25). Then parts 1 to 4 merge before this one.
-- Part 1 (audit and contract) gives every position its type from one contract; part 2's coverage test holds a pinned gap
+  feature are fully merged (owner, 2026-12-25). Then parts 1a to 4 merge before this one.
+- Part 1b (audit and contract) gives every position its type from one contract; part 2's coverage test holds a pinned gap
   list. Part 4 (delete the loose path) leaves **exactly the input row** to this part: its signature table keeps one
   named input row, its gap list holds only input gaps, each marked for part 5, and the `loose` flag itself is gone
   (once optimise part 6 drops the return cast, a plain restore returns into `T_x` with no cast).
-- The sites part 4 hands over, all owned here (supervisor seam, 2026-12-25, part 1's reason table agrees): validators
+- The sites part 4 hands over, all owned here (supervisor seam, 2026-12-25, part 1b's reason table agrees): validators
   and validation errors and the plain restore / parse families (their inner `any`), their hoisted `v?: any` functions
   (66 on the router corpus), the inner `any` of recursive index signature and recursive array validators (part 4
   removes their loose gate), the plain error-collector lookups (the bug 1 workaround: re-probe it), the fromJson
@@ -79,6 +81,16 @@ checks." This todo is that settlement.
   scriptc bug with a minimal repro and the scriptc version, or a test suite whose subject is untyped input, pinned with
   its reason; strict pins only go down; typing changes annotations and casts only, so JS behaviour, wire and errors stay
   the same on Node; workarounds read a Profile capability, never the target.
+- Overall note (owner, 2026-12-25): the goal stays no untyped / slow path; fix almost all types; exceptions are
+  exceptions (a registered scriptc bug with a repro, an external spec forcing `unknown`, or one the owner listed).
+- **5a, validators return `boolean`** (owner, 2026-12-25): validators become `(value: T) => boolean`, no longer type
+  guards. Breaking, accepted. `createValidateFn<User>()` becomes `(v: User) => boolean`; untyped data is passed
+  `as any`; all structural checks still run.
+- **5b, compact value-level restore / parse** (owner, 2026-12-25): "we should be generating all types required for the
+  compact json". They get the generated `C_x` input type through mion compile in a new part 5b, after this one: no
+  refusal, no `unknown`.
+- **5c, `createStandardSchema`** (owner, 2026-12-25): keeps its spec-mandated `unknown` input as the one library
+  exception, pinned with its reason (the Standard Schema spec requires it).
 
 ### How the involved code works today
 
@@ -125,7 +137,8 @@ checks." This todo is that settlement.
 - **rpc-client**: pre-validates the user's typed params (`isType.fn(value)`), typed `T` already.
 - **core headers check**: validates a typed headers subset.
 - **`createStandardSchema`**: the Standard Schema v1 spec fixes `validate(value: unknown)`; the adapter calls the
-  boolean validator, then the errors validator. It already carries a `scriptc-allow SC6107` mark.
+  boolean validator, then the errors validator. It already carries a `scriptc-allow SC6107` mark. It stays the one
+  library exception (owner, 2026-12-25, 5c).
 - A type guard `value is T` that takes `T` proves nothing to TypeScript: a typed validator returns `boolean`.
 
 ### Evidence for scriptc's conversions (scriptc 0.5.1)
@@ -184,12 +197,12 @@ The native scriptc page's list "Generated code that takes untyped values", class
 | validation errors (`verr`, `vest`, `veuk`) | `unknown` / inner `any` | same | `T_x`, typed `pth` / `er`, errors list out |
 | restore clone / compact (`rjs`, `cjr`) | `unknown`, loose | a JSON value of the wire | `W_x` / `C_x` in (the typed wire walk becomes the only body) |
 | parse clone / compact (`prs`, `prst`, `pruk`, `prc`, `prck`) | `unknown`, loose | an untrusted JSON value | `W_x` / `C_x` in, full checks kept in the body |
-| restore / parse mutate (`rj`, `prm`, `prmt`, `prmk`) | `unknown`, loose | a JSON value, changed in place | the wire type in, through part 3g's mutate typed form |
+| restore / parse mutate (`rj`, `prm`, `prmt`, `prmk`) | `unknown`, loose | a JSON value, changed in place | the wire type in, through part 3g's mutate typed form (plain typed build; under scriptc mutate stays refused, owner 2026-12-25) |
 | JSON decoder / JSON parse | `string` | JSON text | already typed; their composite now calls the one typed family |
 | remove unknown keys, format transform | `T_x` | a typed value | already typed; untyped only on the loose path (parts 3, 4) |
-| prepare / JSON encoder | `T_x` | a typed value | already typed; mutate via part 3g, loose via part 4 |
+| prepare / JSON encoder | `T_x` | a typed value | already typed; mutate via part 3g (plain typed build only), loose via part 4 |
 | JSON schema | none | no input | nothing here (part 4: bug 3 builder) |
-| pure functions | the author's types; built-in helpers take `unknown` items | helpers inside generated code, not entry inputs | not here: part 1 lists them, parts 3a to 3g type them |
+| pure functions | the author's types; built-in helpers take `unknown` items | helpers inside generated code, not entry inputs | not here: part 1b lists them; part 7c types the built-in helpers, part 7d the author types mion cannot copy |
 
 ### What the prerequisites will likely change under this plan
 
@@ -205,10 +218,13 @@ The native scriptc page's list "Generated code that takes untyped values", class
   66 / 60 counts.
 - **Visitor contract test:** every visitor (the typed wire restore and parse visitors, the validate and errors
   visitors) carries a label and a row test. Any kind switch this part adds is labelled and gets a row.
-- **Parts 1 to 4:** the input row is the only `any` / `unknown` left in the signature table; the loose gate, the loose
+- **Part 3f:** each clone encoder call returns the generated function's own type in typed builds (the shared call
+  result rewrite) and a fixed root tuple's encoder has two signatures. Re-check what landed: Blockers 10 and 11 read
+  it.
+- **Parts 1a to 4:** the input row is the only `any` / `unknown` left in the signature table; the loose gate, the loose
   fallback and the typed-input toggling inside a loose frame are gone; part 3e gives union member guards a typed
   validator taking the union slot type; part 3a settles rest-not-last and spread tuples; part 3g gives mutate a typed
-  form. Re-check each before building.
+  form on the plain typed build (scriptc refuses every mutate pick). Re-check each before building.
 
 ## Blockers
 
@@ -242,7 +258,7 @@ The native scriptc page's list "Generated code that takes untyped values", class
    data into a typed value" is parse's job (`createParseFn` / `createJsonParseFn` return the value). Rejected: keeping a
    TypeScript-only overload `(value: unknown) => value is T` over the typed function (the public type would differ from
    the generated one, so scriptc adapts the function value: SC6107 at every call); `(value: T) => value is T` (proves
-   nothing). Breaking; the owner sees it in the plan (question 1).
+   nothing). Breaking: decided (owner, 2026-12-25, 5a), validators return `boolean`, no type guard.
 3. **The public input type must match the generated one, or scriptc adapts the function value.** Proven for validators:
    public `(value: T) => boolean` against generated `(v: T_x) => boolean` keeps native structs (the typed-validation
    benchmark, the strict fast path suite). For restore and parse, clone strategy: solution, public input
@@ -251,7 +267,13 @@ The native scriptc page's list "Generated code that takes untyped values", class
    the parse twin with that public type, SC6107 at the call must be 0; if not, stop and ask. Compact strategy: no
    public type can spell the compact wire (positional objects need the declared key order, which TypeScript types do
    not expose), so `C_x` is unnameable in user code; a compact wire value in user code can only come from
-   `JSON.parse`. Open for the owner (question 2); recommendation in the questions.
+   `JSON.parse`. Decided: compact value-level restore / parse get the generated `C_x` input type through mion compile
+   in part 5b (owner, 2026-12-25). This part types the generated compact families' input `C_x` like clone's `W_x`;
+   the public compact form keeps today's input until part 5b lands (seam: part 5b removes it). Rejected (owner,
+   2026-12-25): keeping `unknown` publicly for compact only (dynamic under scriptc); refusing value-level compact
+   restore / parse under `--target scriptc` with a new diagnostic pointing to `createJsonDecoderFn` /
+   `createJsonParseFn` with `strategy: 'compact'` (the planner's recommendation; the owner wants the types generated,
+   not a refusal).
 4. **The shape error moves out of the restore / parse entry.** Today the scriptc delegate's `try` turns scriptc's
    `TypeError` into the parse error. With a typed parameter the conversion runs in the caller. Solution:
    - the JSON string families are unaffected: their composite still does `JSON.parse(s) as W_x` in its own `try`, then
@@ -283,7 +305,7 @@ The native scriptc page's list "Generated code that takes untyped values", class
    registry entry; if they still are, the entry stays the allowed exception with the scriptc version re-checked.
 7. **Hoisted functions and union arms inherit the input's `any`.** The 66 `v?: any` hoisted functions follow the inner
    parameter; the typed errors signature types its hoisted functions' result `any` today. Solution: with the input
-   typed, hoisted functions take their caller's type (the contract from part 1) and return what their body returns
+   typed, hoisted functions take their caller's type (the contract from part 1b) and return what their body returns
    (`boolean` for validators, the errors list or nothing for errors). A union validator with several complex arms casts
    `(v as any)` under typed input today because the arms cannot narrow `v`: solution, reuse part 3e's member guard form
    (member checks typed with the union slot type as input, narrowing by `in` / `typeof` / `instanceof` before any
@@ -301,6 +323,34 @@ The native scriptc page's list "Generated code that takes untyped values", class
    count errors per file. Solution: casts `as any` at the call, never `as unknown as T` (owner rule); part 8 later makes
    every suite strict with one cast helper. If the fallout outside the table helpers is large enough to push this past
    `complex`, split as in Size and ask.
+10. **A clone encoder's root tuple output may not feed the public clone input** (found by part 5b's planner,
+    2026-12-25; the compact twin is part 5b's Blocker 3). Under fixed tuples (always on under scriptc) a root tuple
+    whose slot cannot hold `null` takes the batch `null` placeholder: `[bigint, Date]` gets an encoder typed
+    `(v: [null | T_x[0], null | T_x[1]]) => [null | W_x[0], null | W_x[1]]`; the decoder never accepts a `null`. Once
+    the clone restore and parse take `JSONShape<T>`, `dec(enc(t))` on such a root can stop type checking in the typed
+    build. Part 3f, before this part, makes each clone encoder call return the generated function's own type and gives
+    such a root a two-signature encoder type (`(v: T_x) => W_x` first), so a user value gets `W_x` back; what is left
+    is whether `W_x` feeds `JSONShape<T>`, which is Blocker 11. Stage 1 checks `dec(enc(t))` in the typed build for
+    `[bigint, Date]` and `[number, string?, ...Date[]]`, both call shapes. Solution where it fails: part 5b's type
+    rewrite, extended to clone (part 5b Blocker 11). Rejected: `null` in the decoders' root input (checked casts that
+    throw natively where Node copies the value, for a placeholder no decoder ever receives); dropping the placeholder
+    typing (re-breaks the batch encoder).
+11. **`JSONShape<T>` is not always equal to `W_x`** (found by part 5b's planner, 2026-12-25). `JSONShape<T>` is a
+    type-level mapping of `T`'s props and documents itself as "wider than `W_`" where a type cannot tell (a class
+    serializer, a format, a fixed tuple). Where it differs, a public clone restore or parse typed `JSONShape<T>` sits
+    in front of a generated function typed `W_x`, so scriptc adapts the function value (SC6107), the same failure as a
+    mismatched validator (Blocker 3). Solution: stage 1 lists every kind whose `JSONShape<T>` prints differently from
+    `W_x` (a Go or TS type test over every kind, kept as a test) and records the list in the todo's first commit;
+    those calls get their exact type from part 5b's type rewrite covering `JSONShape<T>` too (clone restore and parse
+    on part 3f's call result rewrite, `JSONShape<T>` rewritten to `W_<id>` in typed builds; part 5b Blocker 11).
+    Rejected: changing `JSONShape<T>`'s mapping to match `W_x` (it cannot see what the wire model knows, such as a
+    class serializer); keeping `unknown` for those types (the slow path).
+    **What holds until part 5b lands:** where `JSONShape<T>` equals `W_x` (Blocker 3's probe) the call is static;
+    on the listed kinds the clone restore or parse call stays adapted by scriptc, as it is today through the `unknown`
+    input, so no pin rises (each such pin is measured, its comment names the kind and part 5b); a root tuple round
+    trip that does not type check in the typed build (Blocker 10) gets a cast `as any` at the call in mion's own tests
+    and fixtures, each cast listed in the PR for part 5b to remove; the docs say these calls are exact once part 5b
+    lands. Nothing is refused and no `unknown` comes back.
 
 ## Design
 
@@ -309,7 +359,7 @@ The native scriptc page's list "Generated code that takes untyped values", class
 1. **One form per family, typed input.** The signature table has no `unknown` and no `any` in an input row:
    - validators: outer and inner `T_x`, result `boolean`; errors: `T_x`, typed `pth` / `er`, errors list;
    - restore and parse, clone and compact: outer and inner `W_x` / `C_x`, result `T_x`, body = today's typed wire walk;
-   - mutate restore and parse: the wire type in, through part 3g's mutate form.
+   - mutate restore and parse: the wire type in, through part 3g's mutate form (plain typed build only).
    The variant pairs collapse: the typed rows become the family rows.
 2. **`typedInput` never existed.** Gone from the public options, the fnHash option list and its letter, the variant
    enumeration and the demand of typed-wire primitives, the walker flag and its lookup prefix rule, the scan's option
@@ -320,7 +370,7 @@ The native scriptc page's list "Generated code that takes untyped values", class
    composites call the family's plain key, which is now the typed one.
 4. **Public types (breaking):** `ValidateFn<T, D>` = `(value: T) => boolean`; `GetValidationErrorsFn` takes `T` (its
    pre-seed slots stay); `TypedValidateFn`, `TypedGetValidationErrorsFn` and `TypedValidateOptions` go (their shape is
-   now the plain one); `ParseFn` and `RestoreFromJsonFn` take the wire input (Blocker 3, question 2 for compact);
+   now the plain one); `ParseFn` and `RestoreFromJsonFn` take the wire input (Blocker 3; compact: part 5b);
    `ParseOptions` and `createStandardSchema` stop omitting an option that no longer exists. The overrides follow their
    fn types, so a user override takes `T` / the wire. `DataOnlyDepthOption` stays (it also stops the build).
    `RTFunctionByKey` keeps its `T = unknown` defaults.
@@ -338,8 +388,9 @@ The native scriptc page's list "Generated code that takes untyped values", class
 
 ### Stages
 
-1. **Re-check and probe.** Part-check against main (prerequisites, parts 1 to 4). Run Blocker 1's probe, Blocker 3's
-   clone probe, Blocker 6's bug 1 repro. Record the answers in the todo's first commit; an outcome that says stop goes
+1. **Re-check and probe.** Part-check against main (prerequisites, parts 1a to 4). Run Blocker 1's probe, Blocker 3's
+   clone probe, Blocker 6's bug 1 repro, Blocker 10's root tuple check and Blocker 11's list of kinds whose
+   `JSONShape<T>` differs from `W_x`. Record the answers in the todo's first commit; an outcome that says stop goes
    to the owner first.
 2. **Validators and errors typed.** Signature rows, hoisted functions, union arms (Blocker 7), the error-collector
    lookups (Blocker 6). The validator JS stays byte for byte the same on Node (check with the comparison tool).
@@ -400,11 +451,16 @@ restore / parse bodies, which the base against head check covers.
 - The loose gate, loose fallback, `neverWire` lookup input and every other non-input `any`: part 4.
 - Per-kind typed forms (rest-not-last and spread tuples part 3a, objects 3b and 3c, recursion in unions 3d and 3e,
   union member guards 3e, mutate 3g); this part uses them.
-- The entry walker, the run-types library's own `unknown`s and the native test runner: part 6. Mocking: part 7.
+- The entry walker and the native test runner: part 6. The run-types library's other `unknown`s: part 7b1 (it keeps
+  `createStandardSchema`'s spec input, 5c). Mocking: part 7.
+- The public input type of value-level compact restore / parse (mion compile gives each call the generated `C_x`):
+  part 5b (owner, 2026-12-25). The exact type of clone restore / parse calls where `JSONShape<T>` differs from `W_x`:
+  part 5b's rewrite covering `JSONShape<T>` (Blockers 10 and 11).
 - Every suite strict with one cast helper: part 8. Benchmark numbers and pages beyond the typed-validation shard:
   part 9. The guide page's gotchas list: part 10.
-- Built-in pure function helpers taking `unknown` items (unique items, canonical JSON, the `checkUnknowns` key scan):
-  part 1 lists them, parts 3a to 3g type them.
+- Built-in pure function helpers taking `unknown` items (unique items, canonical JSON, the `checkUnknowns` key scan,
+  the cycle walker): part 1b lists them, part 7c types them (owner split, 2026-12-25; no part 3 todo took them).
+  Pure function modules writing `any` for an author's type: part 7d.
 
 ## Limits
 
@@ -415,21 +471,26 @@ restore / parse bodies, which the base against head check covers.
 - If the conversion drops extra fields, `checkUnknowns` validators under scriptc see no extra key on an `any` that did
   not come from `JSON.parse`.
 - The router is not built with scriptc by any part of this feature: it keeps its Node behaviour.
-- Standard Schema's spec input is `unknown`: the adapter holds it at that boundary (question 3).
+- Standard Schema's spec input is `unknown`: the adapter holds it at that boundary, the one library exception
+  (owner, 2026-12-25, 5c).
+- Until part 5b lands, the public value-level compact restore / parse keep their untyped input.
+- Until part 5b lands, a clone restore or parse call on a kind whose `JSONShape<T>` differs from `W_x` stays adapted
+  under scriptc, and a root tuple round trip that does not type check needs `as any` (Blockers 10 and 11).
 
-## Owner questions (recommendations)
+## Owner decisions (2026-12-25)
 
-1. Validators stop being type guards (Blocker 2). Recommendation: yes, `boolean` on a typed value; parse is the way
-   from untrusted data to a typed value.
-2. Value-level compact restore / parse have no public input type (Blocker 3). Options: (a) keep `unknown` publicly for
-   compact only, dynamic under scriptc; (b) under `--target scriptc`, refuse value-level compact restore / parse calls
-   with a new diagnostic naming `createJsonDecoderFn` / `createJsonParseFn` with `strategy: 'compact'`, typed end to end,
-   and keep `unknown` in the public type for the forms that never reach scriptc; (c) a typed call rewrite in
-   `mion compile` giving the call the generated `C_x` type (too big for this part). Recommendation: (b), because a compact
-   wire value in user code only ever comes from `JSON.parse` untyped, like a root the user typed `any`.
-3. `createStandardSchema`'s spec-mandated `unknown` input. Recommendation: the one allowed exception in library code,
-   pinned with its reason (the subject is untyped input by an external spec); it passes `value as any` and maps a
-   scriptc shape `TypeError` to issues.
+1. Validators stop being type guards (Blocker 2): decided as recommended, `boolean` on a typed value; parse is the way
+   from untrusted data to a typed value (5a).
+2. Value-level compact restore / parse have no public input type (Blocker 3). Options were: (a) keep `unknown`
+   publicly for compact only, dynamic under scriptc; (b) under `--target scriptc`, refuse value-level compact restore /
+   parse calls with a new diagnostic naming `createJsonDecoderFn` / `createJsonParseFn` with `strategy: 'compact'`,
+   keeping `unknown` in the public type for the forms that never reach scriptc (the planner's recommendation: a compact
+   wire value in user code only ever comes from `JSON.parse` untyped); (c) a typed call rewrite in `mion compile`
+   giving the call the generated `C_x` type (too big for this part). Decided: (c), as its own part 5b after this one
+   (owner: "we should be generating all types required for the compact json"). (a) and (b) rejected.
+3. `createStandardSchema`'s spec-mandated `unknown` input: decided as recommended, the one allowed exception in library
+   code, pinned with its reason (the subject is untyped input by an external spec); it passes `value as any` and maps
+   a scriptc shape `TypeError` to issues (5c).
 
 ## Done when
 
@@ -443,6 +504,8 @@ restore / parse bodies, which the base against head check covers.
   or kept with its version.
 - Call sites and tests cast `as any` where they start from untyped data; mion's own callers map scriptc's shape error.
 - The strict pins are down to the measured values, none raised.
+- Blockers 10 and 11 recorded: the root tuple check's answer and the list of kinds whose `JSONShape<T>` differs from
+  `W_x`, kept as a test; every interim `as any` listed in the PR for part 5b.
 - Docs updated, the `!` commit carries the release note, `final-size` written.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.

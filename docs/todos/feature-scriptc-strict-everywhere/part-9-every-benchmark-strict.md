@@ -12,7 +12,8 @@ created: 2026-12-25
 
 `complex`: one PR across the scriptc bench stage script, the bench harness, the bench-only fixtures, the bench contract
 tests and four website pages, plus a measured re-run. No Go change is planned (a generator gap a bench finds is
-fixed here, see Blockers). It may change what the scriptc parse column times, an owner decision (Blockers).
+fixed here, see Blockers). The shared parse samples get types written in the fixtures (owner, 2026-12-25, Blocker 5),
+which touches the competitor-agnostic parse fixtures too.
 
 ## Problem
 
@@ -50,10 +51,10 @@ types, no cast, and the shard builds strict with an empty pin.
 
 ### Preconditions (umbrella order)
 
-- Parts 1 to 8 merged. Part 4 left no loose path in the generator, part 5 decided every generated function's input
+- Parts 1a to 8 merged. Part 4 left no loose path in the generator, part 5 decided every generated function's input
   type, part 8 made every scriptc test suite strict with typed fixtures and ONE documented cast helper.
 - The whole feature is blocked until the generated code optimisation feature and the visitor contract test feature
-  merge (umbrella Status). This plan was written before those and before parts 1 to 8: the build session re-checks
+  merge (umbrella Status). This plan was written before those and before parts 1a to 8: the build session re-checks
   it against main first (see "What the earlier work will likely change" below).
 
 ### Owner rules that bind this part (from the umbrella and the seed)
@@ -70,6 +71,17 @@ types, no cast, and the shard builds strict with an empty pin.
   per-call thunk: the helper returns the already-converted value and the bench loop passes that same value on every
   call. Applies to every non-mutating function under test (validate, validation errors, encoders, formatters...).
   "Benchmarks must measure the function, not the cast."
+- **Overall note** (owner, 2026-12-25): the goal stays no untyped / slow path; fix almost all types; exceptions are
+  exceptions (a registered scriptc bug with a repro, an external spec forcing `unknown`, or one the owner listed).
+- **9a, parse samples typed in the fixtures** (owner, 2026-12-25: "Ideally add types to the samples?"): Blocker 5.
+- **9b, the 3x bar reports, it does not block** (owner, 2026-12-25). The owner asked why nested types would be 3x
+  slower, since `--strict` should leave no slow code. Answer recorded: the 3x to 10x was measured when every nested
+  function landed on the dynamic tier (untyped dependency lookups); with the strict build no generated function may
+  stay dynamic, so a remaining gap can only come from an untyped intermediate operation inside generated code that
+  the strict build does not refuse, a struct copy at a layout boundary, or scriptc's own lowering. Rule: the bench PR
+  reports every nested / flat pair; a pair that misses is first chased to an untyped intermediate operation in the
+  generated code and fixed; if all code is proven typed, the gap is flagged in the PR (and on the page) as a finding,
+  and the PR merges.
 - **Approved plan, PR 3 of the earlier strict tests and benchmarks work** (owner, 2026-12-14): benches strict, the
   stage tsconfig gets `customConditions: ['scriptc']`, numbers re-run, pages updated, and "the typed-validation untyped
   baseline keeps its pinned `SC6107`". In this feature that PR is this part; the spec move becomes this todo moving to
@@ -175,7 +187,7 @@ types, no cast, and the shard builds strict with an empty pin.
   function go through that code. Its Limits say no function or type changes file, so the stage's file layout holds.
 - **Visitor contract test feature.** Nothing in the bench scripts or harness walks type kinds, so nothing here needs
   a label. Only a generator fix this part makes (Blockers) that adds a switch over kinds lands under that check.
-- **Parts 1 to 8.** Part 4 should leave the generated code with no `any`; part 5 sets the input types the shards
+- **Parts 1a to 8.** Part 4 should leave the generated code with no `any`; part 5 sets the input types the shards
   call with (the typed validation baseline and the parse inputs depend on it); part 8 types the serialization suite
   fixtures and adds the one cast helper, and may have moved or retyped the fixtures' `scriptc` skip metadata and
   the serialization case type. Re-check each before planning the edits.
@@ -230,31 +242,46 @@ Rejected: one shard with one shared pin (a new typed finding and a dropped basel
 `// scriptc-allow` on the baseline call (hides the count); dropping the baseline (the page loses its point; the owner
 kept it).
 
-**5. Parse input is untrusted by nature. Open: the owner decides how the scriptc parse column times it.** The shared
+**5. Parse input is untrusted by nature. Decided (owner, 2026-12-25, 9a): samples typed in the fixtures.** The shared
 parse samples are wire values, typed `unknown[]` by their contract, and the invalid ones are often of the wrong kind
 (a number where a date string goes, `null` for an object). Under the owner's rule no generated input is `unknown`;
 part 5 decides what `createParseFn` takes. A value of the wrong kind cannot become a typed struct: on scriptc the
 conversion of a wrong-shaped `any` checks the claim and may throw a `TypeError` before the parser runs (part 8
 settled once, in the helper, what it does).
-Options:
-- (a) **Recommended: typed at setup.** Each sample is converted once at setup, through the one helper, into the input
-  type of the parse function (inferred from the function's parameter, so the bench never names a generated wire
-  type). Valid samples are timed from typed structs, like Node times parse from objects already in memory (neither
-  times getting the value in memory). An invalid sample whose conversion fails at setup is rejected at the boundary:
-  it is left out of the timed invalid loop and counted in the case's `detail`; invalid samples that fit the layout
-  (bad format, bound, literal) are timed. The parse page and the scriptc page get one sentence on it. Column name and
-  meaning unchanged, shard strict with an empty pin.
-- (b) JSON text for the scriptc column: the stage turns each sample into JSON text and times `createJsonParseFn<T>()`
-  (string in, fully typed, no cast anywhere), with a Node run of the same staged entry as its baseline (as typed
-  validation does). Truest to a real scriptc program reading a request body, but the column then includes the JSON
-  text read: it leaves the parse page (not comparable with competitors parsing objects), stays on the scriptc page
-  with its own Node baseline, and needs new dataset wiring.
-- (c) Keep parsing untyped values, pinned as "subject is untyped input", the conversion timed in the call. Smallest
-  change, but the parse column stays on the dynamic tier, against the seed ("typed-validation and parse shards typed
-  the same way") and the umbrella's intent (benchmarks measure the native fast path).
-Risk under (a): if a wrong-shaped conversion does NOT throw on native (it fills or reinterprets), the invalid sample
-reaches the parser as a wrong struct; the harness then reports `invalid[i] was accepted`. That is a real safety
-finding of part 5's typed inputs, fixed there (reopen) or here as a related finding, never skipped.
+Decision (owner, 2026-12-25: "Ideally add types to the samples?"): each parse sample is written typed in the
+fixtures, as the parse function's input type, with no conversion step. Only deliberately invalid samples (the wrong
+kind, which no typed value can hold) go through the one cast helper, once at setup. A bad sample the native conversion
+rejects stays out of the timed invalid loop and is counted in the case's `detail`; invalid samples that fit the layout
+(bad format, bound, literal) are timed. The parse page and the scriptc page get one sentence on it; column name and
+meaning unchanged, shard strict with an empty pin.
+How, given the shared parse cases have zero library imports and serve zod, typebox, ajv and typia too: each case
+declares its input type in the fixture as a plain TypeScript type (the JSON wire shape of its `T`, no library import),
+and its valid samples are typed as it; the competitors keep taking them (a typed value fits their `unknown`). The
+stage checks at type level that the fixture's type is assignable both ways to the parse function's input, and the
+strict build (empty pin) proves the call converts nothing. Risk: scriptc may copy a value whose declared type is a
+different but structurally equal type at the call (SC6001); probe it at stage 1, and if so, the bench entry declares
+the samples with the parse function's own input type (inferred from its parameter, so the bench never names a
+generated wire type), still with no conversion step.
+Options considered before the decision:
+- (a) Typed at setup (the planner's recommendation, superseded by the decision): each sample is converted once at
+  setup, through the one helper, into the input type of the parse function (inferred from the function's parameter, so
+  the bench never names a generated wire type). Valid samples are timed from typed structs, like Node times parse from
+  objects already in memory (neither times getting the value in memory). An invalid sample whose conversion fails at
+  setup is rejected at the boundary: it is left out of the timed invalid loop and counted in the case's `detail`;
+  invalid samples that fit the layout (bad format, bound, literal) are timed. The parse page and the scriptc page get
+  one sentence on it. Column name and meaning unchanged, shard strict with an empty pin.
+- (b) Rejected: JSON text for the scriptc column: the stage turns each sample into JSON text and times
+  `createJsonParseFn<T>()` (string in, fully typed, no cast anywhere), with a Node run of the same staged entry as its
+  baseline (as typed validation does). Truest to a real scriptc program reading a request body, but the column then
+  includes the JSON text read: it leaves the parse page (not comparable with competitors parsing objects), stays on
+  the scriptc page with its own Node baseline, and needs new dataset wiring.
+- (c) Rejected: keep parsing untyped values, pinned as "subject is untyped input", the conversion timed in the call.
+  Smallest change, but the parse column stays on the dynamic tier, against the seed ("typed-validation and parse
+  shards typed the same way") and the umbrella's intent (benchmarks measure the native fast path).
+Risk for the cast invalid samples (also under (a)): if a wrong-shaped conversion does NOT throw on native (it fills or
+reinterprets), the invalid sample reaches the parser as a wrong struct; the harness then reports `invalid[i] was
+accepted`. That is a real safety finding of part 5's typed inputs, fixed there (reopen) or here as a related finding,
+never skipped.
 
 **6. Run-types resolution and `customConditions: ['scriptc']`.** See the fact above: the condition alone is a no-op.
 Solution: give the plan item its job. The stage copies the run-types `exports` and `imports` maps with their
@@ -275,7 +302,7 @@ Solution: the stage drops refused cases through the same per-case metadata the t
 (`Temporal`, `URL`) stay: scriptc 0.5.1 has neither built-in (the scriptc guide page lists both under built-ins), and
 they show as "not supported" with that reason. Filtered and full runs then compile the same way.
 
-**8. A generator gap the strict bench build finds.** Parts 1 to 8 should leave none, but bench types differ from
+**8. A generator gap the strict bench build finds.** Parts 1a to 8 should leave none, but bench types differ from
 test rows (typed validation formats, parse unions, large class unions).
 Solution: measure first (Design stage 1). A gap in generated code is a related finding: typed here, in the generator,
 following the umbrella's typing contract, with its own Go test, under the visitor contract check if it adds a kind
@@ -311,7 +338,7 @@ already gives).
 - **Typed entries.** Every serialization group is written the way `REALWORLD` is: the case's values at the case's
   type, the encoder and decoder at their own types, functions built once at setup. The harness slots use the
   library's function types. The typed validation shard calls the typed validators only; the baseline lives in its own
-  shard. The parse shards follow the owner's answer to Blocker 5 (recommended: typed at setup).
+  shard. The parse shards follow Blocker 5's decision: samples typed in the fixtures, only invalid ones cast once.
 - **Typed validation fixture fix.** The empty branded tag list is built as a typed empty list and brand-cast like the
   other samples, with no `unknown` step (check what scriptc's empty array literal issue needs; if only the helper
   works, it goes through the helper).
@@ -322,7 +349,7 @@ already gives).
 
 1. **Measure.** Force strict and `--target scriptc` on every shard of the three benches (a local switch, not
    committed), build, and list every finding per shard with `scriptc coverage --explain-dynamic`. Group by cause:
-   stage, harness, fixture, generator, scriptc. Write the table in the PR. Expectation after parts 1 to 8: harness
+   stage, harness, fixture, generator, scriptc. Write the table in the PR. Expectation after parts 1a to 8: harness
    and stage causes only.
 2. **Stage on the AST, one compile mode.** Replace the six text edits (Findings), always pass `--target scriptc`,
    stage the type files unchanged, resolve run-types through its conditions. Results must be the same cases and the
@@ -332,7 +359,8 @@ already gives).
 4. **Typed validation strict.** Split the baseline shard, pin it with its reason, fix the empty-list cast, run both
    shards natively and on Node, merge their results into the same four result files (columns unchanged unless part 5
    renamed them).
-5. **Parse strict**, per the owner's answer to Blocker 5.
+5. **Parse strict**: the parse samples written typed in the fixtures, the invalid ones through the helper at setup
+   (Blocker 5).
 6. **Contract tests** (Tests), then the full re-run and the pages (Docs).
 
 ## Tests
@@ -349,19 +377,21 @@ All in the devtools package's bench contract tests (Vitest), plus the bench lane
 - The parse header lift keeps the builders' declarations and drops unreferenced ones; module paths are rewritten at
   their nodes.
 - The end-to-end smoke (one filtered case per bench) still passes, now strict, plus one filtered case of the untyped
-  baseline shard showing its pin, and (Blocker 5 a) one parse case whose wrong-kind invalid sample is counted as
+  baseline shard showing its pin, and (Blocker 5) one parse case whose wrong-kind invalid sample is counted as
   rejected at the boundary.
+- The shared parse fixtures typecheck with their typed samples in every competitor lane (zod, typebox, ajv, typia).
 - Filtered and full runs compile with the same flags (one compile mode).
 - The bench lane (`bench` label) green for `mion-scriptc`; the Node competitor lanes unchanged.
 
 ## Docs
 
 - `container/website/content/03.benchmarks/03.runtypes/08.scriptc.md`: the build line says
-  `scriptc build --strict --tier static-only`; the parse sentence of Blocker 5's answer; charts refreshed by the re-run.
+  `scriptc build --strict --tier static-only`; the parse sentence of Blocker 5; any nested / flat gap flagged as a
+  finding (9b); charts refreshed by the re-run.
 - `09.typed-validation.md`: the baseline is the untyped input path, in its own strict build with its one pinned
   dynamic conversion; wording follows what part 5 left of `typedInput` (part 5 edits this page's option text first).
 - `06.parse.md`: the `mion (scriptc · parse · clone)` sentence says it is the strict native build; Blocker 5's
-  sentence on invalid samples rejected at the boundary (option a), or the column moves off this page (option b).
+  sentence on invalid samples rejected at the boundary.
 - `05.json-round-trip.md`: `scriptc (clone)` is the strict native build.
 - `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, existing section "Native Fast Path": the
   sentence part 8 writes about tests running strict also names the benchmarks. The limits table is not this part's
@@ -382,7 +412,9 @@ decode, invalid samples rejected, `verifyDecoded`), which is the oracle that a s
 - The input type of generated functions and what `typedInput` becomes: part 5 (this part follows it).
 - The scriptc guide page's limits table and gotchas: part 8 and part 10.
 - The scriptc-free competitor lanes and the playground's own run-types staging: nobody (unchanged).
-- Benchmarking `strategy: 'mutate'` or `compact` on scriptc: nobody (the benches time clone, as before).
+- Benchmarking `compact` on scriptc: nobody (the benches time clone, as before). `strategy: 'mutate'` cannot be built
+  under target scriptc at all (owner, 2026-12-25), so the stage's stripping of the mutate thunks becomes required, not
+  just a saving: a kept mutate thunk fails the compile with the mutate refusal.
 - Filing scriptc bugs upstream: the flat upstream bug reports todo (this part adds registry entries and repros only).
 
 ## Limits
@@ -393,8 +425,10 @@ decode, invalid samples rejected, `verifyDecoded`), which is the oracle that a s
   the geometric mean, as the scriptc page already says.
 - Cases the fixtures mark as a scriptc skip, and roots the user typed `any` / `unknown`, stay out of the native
   columns.
-- Under Blocker 5 (a), scriptc's invalid parse timing covers only invalid samples that fit the input layout; the rest
-  are rejected before the parser, reported per case.
+- Under Blocker 5's decision, scriptc's invalid parse timing covers only invalid samples that fit the input layout;
+  the rest are rejected before the parser, reported per case.
+- A nested / flat pair can still miss the 3x bar once all code is proven typed: flagged as a finding, not fixed here
+  (owner, 2026-12-25).
 
 ## Done when
 
@@ -405,13 +439,15 @@ decode, invalid samples rejected, `verifyDecoded`), which is the oracle that a s
   `scriptc-allow` comment; no text or regex edit of source in the stage.
 - The stage tsconfig resolves run-types through `customConditions: ['scriptc']` (or the PR shows why the scriptc side
   cannot, Blocker 6).
-- Serialization, parse and typed validation benchmarks re-run (`bench-report`): nested types no longer 3x+ slower than
-  flat ones relative to Node. Checked per pair, scriptc ops/s ÷ Node ops/s of the flat case divided by the same ratio
-  of the nested case stays under 3: serialization `REALWORLD.user` vs `REALWORLD.order`, parse `OBJECTS.simple` vs
-  `OBJECTS.nested` and `REALWORLD.user` vs `REALWORLD.order`, typed validation `user_profile` vs `nested_order`, plus
-  the large objects group against the flat atomic cases. Numbers and the table reported in the PR. If the strict build
-  is clean and a pair still misses the bar, the PR stops and reports to the owner with the explain output; no pin or
-  skip is added for it.
+- Serialization, parse and typed validation benchmarks re-run (`bench-report`): each nested / flat pair reported
+  against the 3x bar relative to Node. Checked per pair, scriptc ops/s ÷ Node ops/s of the flat case divided by the
+  same ratio of the nested case stays under 3: serialization `REALWORLD.user` vs `REALWORLD.order`, parse
+  `OBJECTS.simple` vs `OBJECTS.nested` and `REALWORLD.user` vs `REALWORLD.order`, typed validation `user_profile` vs
+  `nested_order`, plus the large objects group against the flat atomic cases. Numbers and the table reported in the PR
+  for every pair. A pair that misses is first chased to an untyped intermediate operation in the generated code and
+  fixed; if all code is proven typed (the explain output in the PR), the gap is flagged in the PR and on the page as a
+  finding and the PR merges (owner, 2026-12-25). Superseded: "the PR stops and reports to the owner". No pin or skip
+  is added for it.
 - The four benchmark pages and the guide sentence updated; CI green, the `bench` lane included.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.

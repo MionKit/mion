@@ -13,8 +13,8 @@ created: 2026-12-25
 `complex`: the largest kind group, about 230 table cases (objects, records and index signatures, utility and mapped
 types, large objects, unknown keys, circular and recursive types, every family's circular guard suite) plus their
 parse and feature files, typed with 8b's case form. Index signature crashes recorded against scriptc 0.5.1 may need
-new registry entries with repros. If the plan review finds it too big, split it in two PRs in order: 8d1 objects,
-records and utility types; 8d2 circular, recursive and circular guard suites.
+new registry entries with repros. If the plan review finds it too big, split it in two PRs in order (allowed by the
+owner, 2026-12-25): 8d1 objects, records and utility types; 8d2 circular, recursive and circular guard suites.
 
 ## Problem
 
@@ -33,7 +33,7 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
 
 ### Order, owner rules (short; 8a holds the full context)
 
-- Blocked like the whole feature; parts 1 to 7b and pieces 8a to 8c merge first. 8e, 8f, 8g follow.
+- Blocked like the whole feature; parts 1a to 7d and pieces 8a to 8c merge first. 8e, 8f, 8g follow.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug with
   a minimal repro and the scriptc version, or a case whose subject is untyped input. Pins only go down; no row moved to
   non-strict or skipped. Typing changes annotations and casts only. General causes first. Findings fixed here, or stop
@@ -42,7 +42,7 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
   by 8a's native rule.
 - Part 9 relies on part 8 for typed serialization fixtures: this piece types `Objects`, `Records`, `UtilityTypes`,
   `LargeObjects` (the large class union group the bench times), `CircularRefs` and `CircularGuard`.
-- The cycle walker (`nav`, the circular reference check's value walk) is part 7b's, not this piece's: the circular
+- The cycle walker (`nav`, the circular reference check's value walk) is part 7c's, not this piece's: the circular
   suites here only verify it.
 
 ### The suites of this piece (counted 2026-12-25)
@@ -84,16 +84,16 @@ scriptc: {skip: 'no-run', reason: 'scriptc 0.5.1 segfaults on encoder/decoder ca
   (`record-union-literal-as-unknown`), 17 (`keyed-write-order`), 30 (`computed-write-class-dispatch`).
 - Objects tables declare some classes at module scope on purpose ("scriptc does not build a generic class declared
   inside a function"); fixture class names stay unique across `test/` (batched builds share one program).
-- The `checkUnknowns` key scan (a for-in over `object`) was one cause of the strict fast path suite's pin; parts 1 to
+- The `checkUnknowns` key scan (a for-in over `object`) was one cause of the strict fast path suite's pin; parts 1a to
   3g type the built-in helpers that take `unknown` items. The recursive index signature and recursive array
   validators are typed by parts 4 and 5; mixed index signatures and `patternProperties` by part 3c; formatted objects by
   part 3b. This piece's suites are where a leftover would show.
 
 ### What the prerequisites will likely change (re-check here first)
 
-- Parts 3b, 3c, 3d: object shapes, index signatures and object unions typed (the known `v: any` emitters gone).
-  Part 7b: the cycle walker static. Optimise feature: counts move. Visitor contract test: nothing to label in the
-  harness.
+- Parts 3b, 3c, 3d: object shapes, index signatures and object unions typed (the known `v: any` emitters gone). Part
+  7c: the cycle walker static (a typed walk generated per type). Optimise feature: counts move. Visitor contract test:
+  nothing to label in the harness.
 - 8b: the typed case form; 8a: the native rule, batch groups (class rows add branches to shared code).
 
 ## Blockers
@@ -148,7 +148,7 @@ None: no runtime behaviour change.
 
 ## Out of scope
 
-- The cycle walker itself: part 7b. Object union typing: parts 3d, 3e; union tables: 8e.
+- The cycle walker itself: part 7c. Object union typing: parts 3d, 3e; union tables: 8e.
 - Class feature files and class serializer suites: 8f. Benchmarks: part 9.
 
 ## Limits

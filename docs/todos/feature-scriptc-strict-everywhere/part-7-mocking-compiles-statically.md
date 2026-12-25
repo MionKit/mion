@@ -25,7 +25,7 @@ validation suite mocks each case (the mock family of the validation asserts call
 
 Measured (#813, 2026-12-15, scriptc 0.5.1): in the strict build of the atomic validation suite, 77 mocking functions
 are still dynamic (83 before #813), 610 statements on the dynamic tier (664 before). Not re-measured since #815
-changed the walkers' writes (2026-12-16) nor since parts 1 to 6: stage 1 re-counts.
+changed the walkers' writes (2026-12-16) nor since parts 1a to 6: stage 1 re-counts.
 
 Tiny example of the shape that boxes, today's walker:
 
@@ -45,7 +45,7 @@ Typing only: the same mocks on Node, same public behaviour, same seeded values.
 ## Status
 
 Blocked, like every part: the generated code optimisation feature and the visitor contract test feature merge first,
-then parts 1 to 6 of this feature. The build session re-checks this plan against main before planning (see
+then parts 1a to 6 of this feature. The build session re-checks this plan against main before planning (see
 "What the prerequisites will likely change" below).
 
 ## Context
@@ -130,6 +130,14 @@ Found while planning (re-check each):
 - Pins only go down.
 - Typing changes annotations and casts only: same JS behaviour on Node.
 - From the original request: a public type change is listed in the PR with its reason; prefer none.
+- Overall note (owner, 2026-12-25): the goal stays no untyped / slow path; fix almost all types; exceptions are
+  exceptions (a registered scriptc bug with a repro, an external spec forcing `unknown`, or one the owner listed).
+- The rest of the library after this part is split three ways (owner, 2026-12-25): 7b the runtime library (runtime
+  utilities, class registry, schema helpers), 7c generated code stops calling the untyped built-ins (a typed cycle
+  walk per type, a typed unknown-key check, typed unique items), 7d pure function modules write no `any` (7d may run
+  beside 7b). Code that never runs under scriptc (the `new Function` rebuild, the runtime class registry) is left out
+  of the scriptc build through a scriptc-only import file, like the collection brand one: not an exception. Part 7b
+  was later split (2026-12-25) into 7b1 (runtime library) and 7b2 (generic wrappers typed, owner decision).
 
 The original request allowed one exception: "code that really walks a value of unknown shape carries a
 `scriptc-allow SC6107` mark naming the scriptc bug that blocks the typed form". Under the rules above that holds only
@@ -139,7 +147,7 @@ below), so a mark needs the bug that refuses it.
 ## Blockers
 
 **1. The prerequisites move code under this plan.** The optimisation feature, the visitor contract test feature and
-parts 1 to 6 merge first. Solution: the build session's re-check reads "What the prerequisites will likely change"
+parts 1a to 6 merge first. Solution: the build session's re-check reads "What the prerequisites will likely change"
 below and re-measures before planning. Rejected: building before them (owner, 2026-12-25).
 
 **2. `MockRandom` is dynamic until part 6.** Every `MockRandom` method call is dynamic in a real program (bug 30 style
@@ -298,7 +306,7 @@ None found for: bundle size (mocking is its own entry, off the main one), the wi
   kinds added here is a `...Visitor` with its own row test.
 - **Part 6 of this feature**: `MockRandom` static (blocker 2); possibly the node fields typed (blocker 4). Read part
   6's merged PR for both.
-- **Parts 1 to 5**: generated code, not the walker. Part 5 (typed inputs by default) may change the validators the
+- **Parts 1a to 5**: generated code, not the walker. Part 5 (typed inputs by default) may change the validators the
   validation suites call after mocking; no effect on the mock values.
 
 ## Tests
@@ -337,18 +345,18 @@ mock validates); they must stay green.
 
 - **Per-type generated mock functions** (the generator emitting a typed mock per type): the full fix for the walker,
   removing the runtime interpreter and the boundary conversion. The original request said they "belong to the
-  generated-code typing work", but no part of this feature takes them: parts 1 to 4 type the families that exist, and
+  generated-code typing work", but no part of this feature takes them: parts 1a to 4 type the families that exist, and
   mocking is not one. It is a new generated family over every kind, hooks, registered format functions, structural
-  rejection sampling, invalid mocks and seeded draw-order parity: feature-sized. Taken by nobody unless the owner
-  decides otherwise (open question below). Any walker this part leaves marked is listed in the PR as a gap a
-  generated mock would close.
+  rejection sampling, invalid mocks and seeded draw-order parity: feature-sized. Taken by nobody: they stay out of
+  this feature (owner, 2026-12-25). Any walker this part leaves marked is listed in the PR as a gap a generated mock
+  would close.
 - **The cycle walker** (`nav` / `dfs` of the circular reference check, the `findCycle` pure function) also walks
   values of any shape: it reads `value[key]` through `as any`, iterates arrays, Sets, Maps and own keys, and stores a
   descent stack of `unknown`. It is not mocking: the armed `{rejectCircularRefs: true}` validators, error collectors,
   parse and JSON functions call it inline with their own input and a skeleton the Go side bakes per type. A typed
   value cannot reach an `unknown` parameter without boxing, so its static form is a typed walk generated per type from
-  that skeleton: generated-code work on input checks. Proposed owner: part 5 (typed inputs by default), whose
-  structural input checks it is; else a part of its own after part 6. Not taken here.
+  that skeleton: generated-code work on input checks. Owner: part 7c (owner split, 2026-12-25; part 5 did not take
+  it). The earlier proposals (part 5, else a part of its own after part 6) are superseded. Not taken here.
 - Moving the mocking suites and the validation suites to strict: part 8.
 - Typing the entry walker and the native test runner: part 6.
 
@@ -377,10 +385,9 @@ mock validates); they must stay green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
 
-## Open questions for the owner
+## Owner decisions
 
-- **Per-type generated mock functions: nobody, or a new part?** Recommendation: nobody in this feature. Mocks run in
+- **Per-type generated mock functions: nobody in this feature** (owner, 2026-12-25, as recommended). Mocks run in
   tests, not on hot paths; a generated mock family is feature-sized; this part's value type already removes every
-  dynamic function scriptc does not refuse. The cost: one checked conversion per mock call (Limits), which the owner
-  rule "nothing stays dynamic by choice" may not accept. If not accepted: a new part after part 7, sized as its own
-  feature.
+  dynamic function scriptc does not refuse. The cost: one checked conversion per mock call (Limits). The rejected
+  alternative: a new part after part 7, sized as its own feature.

@@ -17,8 +17,8 @@ plan. The atomic and array leftovers are small; the rest-not-last tuple is most 
 
 ## Problem
 
-After part 1 (the typing contract) and part 2 (the coverage test with its pinned gap list), the atomic, array and tuple
-kinds still own these gaps:
+After parts 1a (printers answer type nodes) and 1b (the typing contract) and part 2 (the coverage test with its pinned
+gap list), the atomic, array and tuple kinds still own these gaps:
 
 - **Rest-not-last tuples are refused.** A tuple whose rest is not its last element (`[...string[], number]`,
   `[boolean, ...string[], number]`) fails any `fixedTuples` build with `marker-tuple-rest-not-last`, and
@@ -58,25 +58,26 @@ one array in the rest's own slot), and reads it back.
   repro and the scriptc version.
 - Pins only go down: no part raises a strict scriptc pin, moves a suite or row to non-strict, or skips a strict row. A
   part that finds new findings types them in the same PR or stops and asks.
-- Sites `--target scriptc` refuses today are in scope: `strategy: 'mutate'` (part 3g), rest-not-last tuples (this part)
-  and test-local classes (part 3f). Only a root the user typed `any` / `unknown` stays refused.
+- Sites `--target scriptc` refuses today are in scope: rest-not-last tuples (this part) and test-local classes (part
+  3f). Only a root the user typed `any` / `unknown` stays refused, and `strategy: 'mutate'`, which the owner keeps
+  refused as an explicit exception (2026-12-25; part 3g).
 - Typing changes annotations and casts only: the JS behaviour, the wire and the errors stay the same on Node. The one
   wire this part adds is for a type every `fixedTuples` build refuses today, so no existing wire changes.
 - Fix with a general pattern, not issue by issue (the original part 3 text): per-kind parts, in the node order the
   wire types work used (atomic, arrays, objects, recursive, unions, others). Each part gives its kinds a typed form
-  through the contract (part 1) and removes their predicates from the loose path; part 4 then deletes the loose path.
+  through the contract (part 1b) and removes their predicates from the loose path; part 4 then deletes the loose path.
 - scriptc workarounds read a `Profile` capability, never the target or the emit mode. Node types follow the same rule.
 - **History, superseded:** the fixed-length tuple wire work (2026-12) decided "leading and middle rests are unsupported
   by design (user decision)" and added the refusal. The 2026-12-15 owner rule above replaces that decision: the
   refusal goes.
 
-### Assumption: every typed build (open owner question, recommended yes)
+### Decided: every typed build (owner, 2026-12-25)
 
 Part 4 deletes the one loose gate on every typed build. So this part types its kinds on the plain typed build
-(`emitMode: 'ts'`, the JS target) as well as under `target: 'scriptc'`. The owner has not confirmed this yet; the
-part planners recommend yes. Cost here: the `Date` / builtin class predicate of the removeUnknownKeys gate (below) and
+(`emitMode: 'ts'`, the JS target) as well as under `target: 'scriptc'`. The owner confirmed it (2026-12-25), as the
+part planners recommended. Cost here: the `Date` / builtin class predicate of the removeUnknownKeys gate (below) and
 the trim helper (only reachable without `fixedTuples`, so only on the plain typed build) exist only because of this
-assumption. If the owner says no, both drop out of this part.
+rule. Superseded by the decision: "if the owner says no, both drop out of this part".
 
 ### How it works today (main, 2026-12-25)
 
@@ -84,7 +85,7 @@ assumption. If the owner says no, both drop out of this part.
   A family (clone encoder `pjs`, clone decoder `rjs`, compact encoder `cj` / decoder `cjr`, parse `prs`, validate
   `val`, validation errors `verr`, removeUnknownKeys `ruk`, format transform `fmt`, JSON parse `jpCL`) walks the run
   type with a walker. The walker's loose gate (`useLooseInner`) decides per walk whether the body is typed or loose;
-  each predicate in it is a node kind with no typed form yet. Part 1 turns each predicate into a named gap reason with
+  each predicate in it is a node kind with no typed form yet. Part 1b turns each predicate into a named gap reason with
   an owner part; this part owns the tuple, array and atomic ones.
 - **The tuple wire model** lays out a tuple's slots once for every family. Without `fixedTuples` the wire is short (a
   missing optional inside is `null`, trailing absent items make it shorter, a rest spreads inline). With `fixedTuples`
@@ -155,7 +156,7 @@ on the planning host (its native install was not built), so every scriptc answer
   positions. Look at: the item callbacks.
 - **Visitor contract test:** every new `switch` on a kind carries `//mion:visitor` (with its row test) or
   `//mion:kind-subset`. A new walk this part adds goes under that check.
-- **Part 1 (contract):** the gap reasons this part removes are named "short tuple variadic wire; optional / rest tuple
+- **Part 1b (contract):** the gap reasons this part removes are named "short tuple variadic wire; optional / rest tuple
   value (bug 13); rest-not-last tuple; tuple trim helper" and "readonly array or tuple written in place".
 - **Part 2 (coverage test):** its pinned gap list holds this part's rows; this part shrinks it.
 
@@ -196,13 +197,13 @@ on the planning host (its native install was not built), so every scriptc answer
   run dynamic); keeping `any` (the owner rule). Only reachable without `fixedTuples` (the plain typed build): under
   scriptc an optional slot keeps its absent marker and the length is fixed.
 - **A readonly array or tuple written in place.** TypeScript refuses `v[i] = x` on `readonly T[]` and on a readonly
-  tuple. Solution: the transform writes through a local of the mutable view of the node's type: `T_x` with its
-  readonly modifiers removed (`{-readonly [K in keyof T_x]: T_x[K]}`, which maps arrays and tuples too), bound once
-  per readonly node (`const m0: <view> = v`), and the writes go to it. `tsc --strict` accepts the mapped form on an
-  object (probe); arrays and tuples are a stage-1 gate with tsc and scriptc. The view is a contract answer (part 1's
-  "views"), so part 3b reuses it for readonly properties. Rejected: a cast at each write (`(v as T[])[i] = x`, one
-  cast per write, and a cast scriptc checks at run time); rebuilding the array (breaks the in-place behaviour the
-  family promises).
+  tuple. Solution: the transform writes through a local of the mutable view of the node's type: `T_x` with its readonly
+  modifiers removed (`{-readonly [K in keyof T_x]: T_x[K]}`, which maps arrays and tuples too), bound once per readonly
+  node (`const m0: <view> = v`), and the writes go to it. `tsc --strict` accepts the mapped form on an object (probe);
+  arrays and tuples are a stage-1 gate with tsc and scriptc. The view is a contract answer, printed by part 1a's
+  printers (1a makes every printer answer the views bodies need), so part 3b reuses it for readonly properties.
+  Rejected: a cast at each write (`(v as T[])[i] = x`, one cast per write, and a cast scriptc checks at run time);
+  rebuilding the array (breaks the in-place behaviour the family promises).
 - **`Date` in the plain typed removeUnknownKeys gate.** Its body is the same as on scriptc (probe). Solution: the class
   predicate of the value-copy gate stops matching builtin classes whose copy the family already writes typed (`Date`,
   and every builtin class the value copy rebuilds with its own constructor: re-check the list in the copy emitter);
@@ -236,7 +237,7 @@ marker API, so the paired `getRunTypeId` call shapes are not involved); no chang
 
 ### Stages (each leaves the tree working)
 
-1. **Re-check and measure.** Check this todo against main (prerequisites, parts 1 and 2 merged). Re-run the probe
+1. **Re-check and measure.** Check this todo against main (prerequisites, parts 1a, 1b and 2 merged). Re-run the probe
    recipe on the types above, both builds. List part 2's gap rows this part owns. With the pinned scriptc: build a
    middle-rest tuple's fixed wire type (`[boolean, string[], number]`) and its typed encoder; the mutable view on a
    readonly array and tuple; the trim on a typed local. Record each answer; a refusal that is a scriptc bug gets a
@@ -292,7 +293,7 @@ oracle's base vs head comparison.
 - **Hoisted function parameters (handed over by the generated code optimisation):** `?: any` even where the caller
   knows the type (`typeCtxFn`, `createFnInContext`); a function hoisted from a tuple's rest item or a Set or Map entry
   takes `e0?: any` where one hoisted from an array item takes `e0: T_x` (only the array arm stores the item type,
-  `setTypeLocal`). Also removeUnknownKeys' array item function `function(e0: any)` (probe above). Part 1 routes
+  `setTypeLocal`). Also removeUnknownKeys' array item function `function(e0: any)` (probe above). Part 1b routes
   "hoisted function `?: any` of an unsigned walk" to part 4; part 4 types them.
 - The plain validators' inner `v: any` / outer `unknown` and the plain wire-side decoders: part 5.
 - Object, index signature and union locals: parts 3b, 3c, 3d, 3e (they declare their lists through this part's

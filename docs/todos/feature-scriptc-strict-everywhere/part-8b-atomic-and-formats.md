@@ -13,8 +13,9 @@ created: 2026-12-25
 `complex`: a new abstraction in every table family's harness (the typed case form), then about 330 cases converted
 across validation, serialization, cloning, the three format families and parse, plus their feature files, and the
 tools that read the serialization fixtures. Mostly one area (tests), but the abstraction and the tool change are
-decisions the owner sees. If the plan review finds it too big, split it in two PRs in order: 8b1 the typed case form
-plus the atomic, literal, enum, Date and template literal tables; 8b2 the three format families.
+decisions the owner sees. If the plan review finds it too big, split it in two PRs in order (allowed by the owner,
+2026-12-25): 8b1 the typed case form plus the atomic, literal, enum, Date and template literal tables; 8b2 the three
+format families.
 
 ## Problem
 
@@ -42,7 +43,7 @@ string: validationCase({validate: () => createValidateFn<string>(),
 ### Order, owner rules (short; 8a holds the full context)
 
 - Blocked like the whole feature (the generated code optimisation and visitor contract test features merge first),
-  then parts 1 to 7b and piece 8a merge before this one. 8c, 8d, 8e, 8f, 8g follow, each its own PR.
+  then parts 1a to 7d and piece 8a merge before this one. 8c, 8d, 8e, 8f, 8g follow, each its own PR.
 - Nothing stays on the dynamic tier by choice (owner, 2026-12-15). Only exceptions: a registry-listed scriptc bug
   with a minimal repro and the scriptc version, or a case whose subject is untyped input (the target refuses a type the
   user wrote as `any` / `unknown`), pinned with its reason. Pins only go down: no pin raised, no row moved to
@@ -118,7 +119,8 @@ string: validationCase({validate: () => createValidateFn<string>(),
 - `serialization/Atomic` `number_not_supported` (`Infinity` writes `null`): `no-run`, "scriptc throws on a wrong shape
   at decode": 8a's native rule decides it; the skip goes.
 - Cases whose type the user wrote as `any` / `unknown` (the `any` and `unknown` atomic cases, broad best-effort
-  serialization cases): cut by 8a with the `dynamic-roots` reason; they stay cut.
+  serialization cases): cut from the native build by 8a with the `dynamic-roots` reason (owner, 2026-12-25); they
+  stay cut natively and still run on Node.
 - Format transforms with a tuple param (bug 2): settled by 8a (closed, or pinned naming bug 2).
 
 ### What the prerequisites will likely change (re-check here first)

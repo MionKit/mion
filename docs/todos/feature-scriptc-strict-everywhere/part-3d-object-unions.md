@@ -17,7 +17,7 @@ suite. No wire change: the JSON text stays byte for byte.
 
 ## Problem
 
-After parts 1 to 3c, a union with object members still sends whole walks to the loose path (inner `v: any`, result
+After parts 1a to 3c, a union with object members still sends whole walks to the loose path (inner `v: any`, result
 `any`, `const r0: any = {}`, `let u0: any`):
 
 - **Undiscriminated object unions** (`{r: number; at: Date} | {side: number; at: Date}`, `{a: string} | {b: Date}`):
@@ -75,7 +75,7 @@ function dec(w: W): A | B {
   removes their predicates from the loose path.
 - scriptc workarounds read a `Profile` capability, never the target or the emit mode.
 
-### Assumption: every typed build (open owner question, recommended yes)
+### Decided: every typed build (owner, 2026-12-25)
 
 Part 4 deletes the loose gate on every typed build. This part's typed forms sit behind the typed union arms capability
 (`TypedUnionArms`, scope `scriptc` today), so they reach the plain typed build (`emitMode: 'ts'`) only once part 3e
@@ -183,7 +183,7 @@ Line numbers are of #808 head 93e41bd; today's in brackets (2026-12-25).
 - Risks: bug 16 literal-tuple-slot-cast-unchecked (narrow on the const), bug 21 recursive-tuple-through-array, bug 7
   recursive-union-set-map-arm.
 - Removes: the two SC6101 "a for loop over any[]" in `q3Cv` / `Tkkg` of `{a: Tock[]} | {a: string[]}`.
-- Part 1 also lists the object pair's `unknown` read (the pair read through an `unknown` cast) under this gap: the new
+- Part 1b also lists the object pair's `unknown` read (the pair read through an `unknown` cast) under this gap: the new
   `const p` with the printed pair type removes it.
 
 ### Evidence: handed over by the generated code optimisation (this part's sites)
@@ -205,7 +205,7 @@ Router corpus. Re-check: `pnpm miondevx core output-compare --variant rpc-router
 - **Optimisation parts 3 to 5, 7:** hoisting and bytes move; arrows become constructs. Look at: the hoisted closures
   of the union arms.
 - **Visitor contract test:** a new kind switch is labelled and row-tested.
-- **Parts 1 to 3c:** the gap reasons "compact object union", "undiscriminated or sub-wrapped merged props", "merged
+- **Parts 1a to 3c:** the gap reasons "compact object union", "undiscriminated or sub-wrapped merged props", "merged
   record `any`", "object pair `unknown`"; part 3b's `Record<string, never>` for `{}` (gap 3, needed by `{} | Date[]`).
 
 ## Blockers
