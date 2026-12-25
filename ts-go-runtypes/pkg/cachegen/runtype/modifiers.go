@@ -2,6 +2,7 @@ package runtype
 
 import (
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -61,7 +62,7 @@ func applyMemberModifiers(member *reflection.RunType, symbol *ast.Symbol, asClas
 // applyParameterDefault reads a parameter's initializer: a literal value lands in `DefaultVal`, anything else
 // leaves DefaultVal nil and appends the "nonLiteralDefault" marker to Flags.
 func applyParameterDefault(parameter *reflection.RunType, symbol *ast.Symbol) {
-	paramNode := parameterDeclaration(symbol)
+	paramNode := typeid.ParameterDeclaration(symbol)
 	if paramNode == nil || paramNode.Initializer == nil {
 		return
 	}
@@ -80,31 +81,4 @@ func applyParameterDefault(parameter *reflection.RunType, symbol *ast.Symbol) {
 	default:
 		parameter.Flags = append(parameter.Flags, "nonLiteralDefault")
 	}
-}
-
-// isRestParameter reports whether the parameter declaration carries a `...` (DotDotDotToken). The Signature
-// can't answer, the shim not exposing Signature.flags, and TS sets the rest token only on a true variadic.
-func isRestParameter(symbol *ast.Symbol) bool {
-	paramNode := parameterDeclaration(symbol)
-	return paramNode != nil && paramNode.DotDotDotToken != nil
-}
-
-// isOptionalParameter reports whether the parameter declaration carries a `?` (QuestionToken): tsgo sets
-// SymbolFlagsOptional on optional PROPERTY symbols but not on parameters, whose optionality lives on the node.
-func isOptionalParameter(symbol *ast.Symbol) bool {
-	paramNode := parameterDeclaration(symbol)
-	return paramNode != nil && paramNode.QuestionToken != nil
-}
-
-// parameterDeclaration unwraps a parameter symbol to its ParameterDeclaration node, or nil when the
-// declaration is missing or of another kind.
-func parameterDeclaration(symbol *ast.Symbol) *ast.ParameterDeclaration {
-	declaration := symbol.ValueDeclaration
-	if declaration == nil && len(symbol.Declarations) > 0 {
-		declaration = symbol.Declarations[0]
-	}
-	if declaration == nil || declaration.Kind != ast.KindParameter {
-		return nil
-	}
-	return declaration.AsParameterDeclaration()
 }

@@ -835,7 +835,7 @@ func (computer *Computer) signatureID(signature *checker.Signature, kind reflect
 	// empty names and matches only other unlabeled forms — sound, just less dedup.
 	for i, paramSymbol := range params {
 		paramType := computer.typeChecker.GetTypeOfSymbol(paramSymbol)
-		if i == len(params)-1 && isRestParam(paramSymbol) {
+		if i == len(params)-1 && IsRestParameter(paramSymbol) {
 			restTuple, labelOverride := paramType, []string(nil)
 			if !checker.IsTupleType(restTuple) {
 				if carrierTuple, labels, ok := SplitLabeledTupleIntersection(computer.typeChecker, paramType); ok {
@@ -845,14 +845,14 @@ func (computer *Computer) signatureID(signature *checker.Signature, kind reflect
 			if checker.IsTupleType(restTuple) {
 				if elements, ok := computer.fixedTupleParamElements(restTuple, labelOverride); ok {
 					for _, element := range elements {
-						parts = append(parts, memberID(int(reflection.KindParameter), paramNameSlot(position, computer.lit(element.label)), false, element.id))
+						parts = append(parts, memberID(int(reflection.KindParameter), paramNameSlot(position, computer.lit(element.label)), element.optional, element.id))
 						position++
 					}
 					continue
 				}
 			}
 		}
-		optional := paramSymbol.Flags&ast.SymbolFlagsOptional != 0
+		optional := IsOptionalParameter(paramSymbol)
 		// Optional params type as `T | undefined`; strip it so the param id matches the projected node
 		// (serialize.go projectSignatureInto does the same).
 		var child string
@@ -861,7 +861,7 @@ func (computer *Computer) signatureID(signature *checker.Signature, kind reflect
 		} else {
 			child = computer.Compute(paramType)
 		}
-		if isRestParam(paramSymbol) {
+		if IsRestParameter(paramSymbol) {
 			child += "..."
 		}
 		parts = append(parts, memberID(int(reflection.KindParameter), paramNameSlot(position, computer.lit(paramSymbol.Name)), optional, child))
@@ -888,8 +888,9 @@ func paramNameSlot(position int, name string) string {
 // tupleParamElement is one expanded rest-tuple parameter: the element's type id plus its tuple LABEL
 // (empty when unlabeled), which becomes the expanded param's name.
 type tupleParamElement struct {
-	id    string
-	label string
+	id       string
+	label    string
+	optional bool
 }
 
 // fixedTupleParamElements returns the element type ids + labels of tupleType when it is a FIXED tuple (no
@@ -902,9 +903,10 @@ func (computer *Computer) fixedTupleParamElements(tupleType *checker.Type, label
 	elementInfos := tupleType.TargetTupleType().ElementInfos()
 	elements := make([]tupleParamElement, 0, len(typeArguments))
 	for i, typeArgument := range typeArguments {
-		label := ""
+		label, optional := "", false
 		if i < len(elementInfos) {
 			flags := elementInfos[i].TupleElementFlags()
+			optional = flags&checker.ElementFlagsOptional != 0
 			if flags&checker.ElementFlagsRest != 0 || flags&checker.ElementFlagsVariadic != 0 {
 				return nil, false
 			}
@@ -913,7 +915,10 @@ func (computer *Computer) fixedTupleParamElements(tupleType *checker.Type, label
 		if i < len(labelOverride) {
 			label = labelOverride[i]
 		}
-		elements = append(elements, tupleParamElement{id: computer.Compute(typeArgument), label: label})
+		if optional {
+			typeArgument = OptionalChildType(computer.typeChecker, typeArgument)
+		}
+		elements = append(elements, tupleParamElement{id: computer.Compute(typeArgument), label: label, optional: optional})
 	}
 	return elements, true
 }
@@ -1087,17 +1092,28 @@ func IsDefaultLibFileName(fileName string) bool {
 	return strings.HasPrefix(base, "lib.") && strings.HasSuffix(base, ".d.ts")
 }
 
-// isRestParam reports whether a parameter symbol's declaration carries `...`. Replicated from
-// pkg/cachegen/runtype/modifiers.go (the typeid subpackage can't import its parent without a cycle).
-func isRestParam(symbol *ast.Symbol) bool {
+// IsRestParameter reports `...args: T`. The Signature cannot tell: the shim does not export its flags.
+func IsRestParameter(symbol *ast.Symbol) bool {
+	parameter := ParameterDeclaration(symbol)
+	return parameter != nil && parameter.DotDotDotToken != nil
+}
+
+// IsOptionalParameter reports `a?: T`, which the checker's symbol flags leave out for a parameter.
+func IsOptionalParameter(symbol *ast.Symbol) bool {
+	parameter := ParameterDeclaration(symbol)
+	return parameter != nil && parameter.QuestionToken != nil
+}
+
+// ParameterDeclaration is nil when the symbol was not declared as a parameter.
+func ParameterDeclaration(symbol *ast.Symbol) *ast.ParameterDeclaration {
 	declaration := symbol.ValueDeclaration
 	if declaration == nil && len(symbol.Declarations) > 0 {
 		declaration = symbol.Declarations[0]
 	}
 	if declaration == nil || declaration.Kind != ast.KindParameter {
-		return false
+		return nil
 	}
-	return declaration.AsParameterDeclaration().DotDotDotToken != nil
+	return declaration.AsParameterDeclaration()
 }
 
 func (computer *Computer) childIDs(types []*checker.Type) []string {
