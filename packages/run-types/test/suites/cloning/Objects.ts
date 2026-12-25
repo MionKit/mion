@@ -97,6 +97,8 @@ function makePoint(x: number, y: number, extra?: boolean): Point {
   return p;
 }
 
+type Nullables = {d?: Date | null; t?: [Date] | null; s?: string | null; l: ([Date] | null)[]; r: Record<string, Date | null>};
+
 export const OBJECTS = {
   interface: {
     title: 'Interface',
@@ -519,6 +521,25 @@ export const OBJECTS = {
       values: [{name: 'jane', address: {street: '10', city: 'sf', extra: true}}],
       expected: [{name: 'jane', address: {street: '10', city: 'sf'}}],
     }),
+  },
+  nullable: {
+    title: 'nullable members',
+    description: 'A null stays null in optional props, records and items; a date or a tuple beside it is still a fresh copy.',
+    clone: () => createRemoveUnknownKeysFn<Nullables>(),
+    getTestData: () => {
+      const values: Nullables[] = [
+        {d: null, t: null, s: null, l: [null], r: {a: null}},
+        {
+          d: new Date('2024-01-01T00:00:00.000Z'),
+          t: [new Date('2024-01-01T00:00:00.000Z')],
+          s: 'x',
+          l: [[new Date('2024-01-01T00:00:00.000Z')], null],
+          r: {a: new Date('2024-01-01T00:00:00.000Z')},
+        },
+        {l: [], r: {}},
+      ];
+      return {values};
+    },
   },
   classInstance: {
     title: 'class instance',

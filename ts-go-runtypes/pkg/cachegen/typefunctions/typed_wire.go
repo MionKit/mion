@@ -368,7 +368,7 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v *code
 		fill.add("const ", item, " = ", v.Index(index).As(itemType, 0), ";")
 	}
 	fill.writeRead(read, codenode.Code(result.Index(index), " = "), rt.Child, ";", ctx)
-	return RTCode{Node: codenode.Code("if (", isArray(v), ") {const ", result, typedArrayTargetAnn(rt, ctx), " = new Array(", v, ".length);",
+	return RTCode{Node: codenode.Code("if (", isArray(v), ") {const ", result, typedArrayTargetAnn(rt, ctx), " = ", newListLike(ctx, v), ";",
 		countLoop(index, lengthOf(v), fill.done(CodeS)).Node, "return ", result, ";}", throwInvalidAt(ctx, "array", v)), Type: CodeRB}
 }
 
@@ -1022,7 +1022,7 @@ func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		}
 		fill.writeRead(read, codenode.Code(result.Index(index), " = "), rt.Child, ";", ctx)
 	}
-	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedArrayTargetAnn(rt, ctx), " = new Array(", v, ".length);",
+	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedArrayTargetAnn(rt, ctx), " = ", newListLike(ctx, v), ";",
 		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 
@@ -1098,6 +1098,21 @@ func asTypeOfCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode 
 // Mirrors asTypeOfCode.
 func asWireCode(rt *reflection.RunType, expr RTCode, ctx *EmitContext) RTCode {
 	return RTCode{Node: codenode.Cast(expr.Node, ctx.wireType(rt), 0), Type: expr.Type}
+}
+
+// isCollection: a copied list or tuple a union arm returns is cast, as nothing there tells TS the type it expects.
+func isCollection(rt *reflection.RunType) bool {
+	return rt != nil && (rt.Kind == reflection.KindTuple || rt.Kind == reflection.KindArray || rt.SubKind == reflection.SubKindMap || rt.SubKind == reflection.SubKindSet)
+}
+
+// newListLike is an empty list of v's length.
+func newListLike(ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	return newListOf(ctx, lengthOf(v))
+}
+
+// untyped-list-length: the length of an `any` is cast.
+func newListOf(ctx *EmitContext, length *codenode.Node) *codenode.Node {
+	return codenode.Code("new Array(", codenode.Cast(length, ctx.walker.ts().only(typeNumber), 0), ")")
 }
 
 func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitContext) *codenode.Accessor {

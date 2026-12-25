@@ -242,5 +242,10 @@
     "id": "own-key-test-on-element",
     "scope": "typed",
     "why": "`Object.prototype.propertyIsEnumerable.call(v[i], key)` has no lowering while the element may be undefined (SC2020), so typed-input validators test an inherited name on `v[i]!`."
+  },
+  {
+    "id": "untyped-list-length",
+    "scope": "typed",
+    "why": "`new Array(v.length)` over an `any` takes the length as the first item, and throws when the list is typed (`expected null | array at $, got number`): the length is cast to `number`."
   }
 ]

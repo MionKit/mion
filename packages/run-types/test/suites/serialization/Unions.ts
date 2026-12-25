@@ -3,6 +3,11 @@ import {createJsonDecoderFn, createJsonEncoderFn, type AnyOf} from '@mionjs/run-
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
 
+type NullableOnly = {d?: Date | null; s?: string | null; t?: Date} | null;
+type NullableArm =
+  | {kind: 'a'; f0: {p?: 42; s?: string | null; d?: Date | null}; n?: string | null; t?: [Date]}
+  | {kind: 'b'; f0: number};
+
 export const UNIONS = {
   union: {
     title: 'Atomic union',
@@ -1170,5 +1175,97 @@ export const UNIONS = {
         },
       ],
     }),
+  },
+  nullable_fields_in_an_arm: {
+    title: 'Tagged union arm with nested optional and nullable fields',
+    description: 'Optional and nullable props of an object nested in a union arm, some converted, some copied as they are.',
+    mutateEncoder: () => createJsonEncoderFn<NullableArm>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () => createJsonEncoderFn<NullableArm>(undefined, {strategy: 'clone'}),
+    compactEncoder: () => createJsonEncoderFn<NullableArm>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<NullableArm>(),
+    mutateDecoder: () => createJsonDecoderFn<NullableArm>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () => createJsonDecoderFn<NullableArm>(undefined, {strategy: 'compact'}),
+    schemaEncoder: () =>
+      createJsonEncoderFn(
+        RT.union([
+          RT.object({
+            kind: RT.literal('a'),
+            f0: RT.object({
+              p: RT.optional(RT.literal(42)),
+              s: RT.optional(RT.union([TF.string(), RT.literal(null)])),
+              d: RT.optional(RT.union([TF.date(), RT.literal(null)])),
+            }),
+            n: RT.optional(RT.union([TF.string(), RT.literal(null)])),
+            t: RT.optional(RT.tuple({required: [TF.date()]})),
+          }),
+          RT.object({kind: RT.literal('b'), f0: TF.number()}),
+        ])
+      ),
+    schemaDecoder: () =>
+      createJsonDecoderFn(
+        RT.union([
+          RT.object({
+            kind: RT.literal('a'),
+            f0: RT.object({
+              p: RT.optional(RT.literal(42)),
+              s: RT.optional(RT.union([TF.string(), RT.literal(null)])),
+              d: RT.optional(RT.union([TF.date(), RT.literal(null)])),
+            }),
+            n: RT.optional(RT.union([TF.string(), RT.literal(null)])),
+            t: RT.optional(RT.tuple({required: [TF.date()]})),
+          }),
+          RT.object({kind: RT.literal('b'), f0: TF.number()}),
+        ])
+      ),
+    getTestData: () => {
+      const values: NullableArm[] = [
+        {kind: 'a', f0: {}},
+        {kind: 'a', f0: {p: 42, s: null, d: null}, n: null},
+        {kind: 'a', f0: {s: 'x', d: new Date('2024-01-01T00:00:00.000Z')}, n: 'y', t: [new Date('2024-01-01T00:00:00.000Z')]},
+        {kind: 'b', f0: 1},
+      ];
+      return {values};
+    },
+  },
+  nullable_fields_of_the_only_object: {
+    title: 'Nullable object with optional and nullable fields',
+    description: 'The union has one object member, so a typed body reads its props through that member type.',
+    mutateEncoder: () => createJsonEncoderFn<NullableOnly>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () => createJsonEncoderFn<NullableOnly>(undefined, {strategy: 'clone'}),
+    compactEncoder: () => createJsonEncoderFn<NullableOnly>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<NullableOnly>(),
+    mutateDecoder: () => createJsonDecoderFn<NullableOnly>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () => createJsonDecoderFn<NullableOnly>(undefined, {strategy: 'compact'}),
+    schemaEncoder: () =>
+      createJsonEncoderFn(
+        RT.union([
+          RT.object({
+            d: RT.optional(RT.union([TF.date(), RT.literal(null)])),
+            s: RT.optional(RT.union([TF.string(), RT.literal(null)])),
+            t: RT.optional(TF.date()),
+          }),
+          RT.literal(null),
+        ])
+      ),
+    schemaDecoder: () =>
+      createJsonDecoderFn(
+        RT.union([
+          RT.object({
+            d: RT.optional(RT.union([TF.date(), RT.literal(null)])),
+            s: RT.optional(RT.union([TF.string(), RT.literal(null)])),
+            t: RT.optional(TF.date()),
+          }),
+          RT.literal(null),
+        ])
+      ),
+    getTestData: () => {
+      const values: NullableOnly[] = [
+        null,
+        {},
+        {d: null, s: null},
+        {d: new Date('2024-01-01T00:00:00.000Z'), s: 'x', t: new Date('2024-01-01T00:00:00.000Z')},
+      ];
+      return {values};
+    },
   },
 } as const satisfies Record<string, SerializationCase>;

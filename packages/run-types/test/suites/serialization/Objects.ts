@@ -4,6 +4,14 @@ import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
 
+type NullableConverted = {
+  d?: Date | null;
+  t?: [Date] | null;
+  b?: [number, Date] | null;
+  l: ([Date] | null)[];
+  r: Record<string, string | null>;
+};
+
 export const OBJECTS = {
   interface: {
     title: 'Interface',
@@ -1760,5 +1768,51 @@ export const OBJECTS = {
         })
       ),
     getTestData: () => ({values: [{s: 'x', n: 1}, {s: null, n: null}, {}]}),
+  },
+  nullable_converted_fields: {
+    title: 'Nullable fields that convert',
+    description:
+      'Dates, tuples and lists that may be null, in optional props, records and items; a null is written and read back as null.',
+    mutateEncoder: () => createJsonEncoderFn<NullableConverted>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () => createJsonEncoderFn<NullableConverted>(undefined, {strategy: 'clone'}),
+    compactEncoder: () => createJsonEncoderFn<NullableConverted>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<NullableConverted>(),
+    mutateDecoder: () => createJsonDecoderFn<NullableConverted>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () => createJsonDecoderFn<NullableConverted>(undefined, {strategy: 'compact'}),
+    schemaEncoder: () =>
+      createJsonEncoderFn(
+        RT.object({
+          d: RT.optional(RT.union([TF.date(), RT.literal(null)])),
+          t: RT.optional(RT.union([RT.tuple({required: [TF.date()]}), RT.literal(null)])),
+          b: RT.optional(RT.union([RT.tuple({required: [TF.number(), TF.date()]}), RT.literal(null)])),
+          l: RT.array(RT.union([RT.tuple({required: [TF.date()]}), RT.literal(null)])),
+          r: RT.record(TF.string(), RT.union([TF.string(), RT.literal(null)])),
+        })
+      ),
+    schemaDecoder: () =>
+      createJsonDecoderFn(
+        RT.object({
+          d: RT.optional(RT.union([TF.date(), RT.literal(null)])),
+          t: RT.optional(RT.union([RT.tuple({required: [TF.date()]}), RT.literal(null)])),
+          b: RT.optional(RT.union([RT.tuple({required: [TF.number(), TF.date()]}), RT.literal(null)])),
+          l: RT.array(RT.union([RT.tuple({required: [TF.date()]}), RT.literal(null)])),
+          r: RT.record(TF.string(), RT.union([TF.string(), RT.literal(null)])),
+        })
+      ),
+    getTestData: () => {
+      const values: NullableConverted[] = [
+        {d: null, t: null, b: null, l: [null], r: {a: null, b: 'x'}},
+        {
+          d: new Date('2024-01-01T00:00:00.000Z'),
+          t: [new Date('2024-01-01T00:00:00.000Z')],
+          b: [1, new Date('2024-01-01T00:00:00.000Z')],
+          l: [[new Date('2024-01-01T00:00:00.000Z')], null],
+          r: {},
+        },
+        {b: [2, new Date('2024-01-01T00:00:00.000Z')], l: [], r: {a: 'y'}},
+        {l: [], r: {}},
+      ];
+      return {values};
+    },
   },
 } as const satisfies Record<string, SerializationCase>;

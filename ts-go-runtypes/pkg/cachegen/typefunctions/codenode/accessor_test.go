@@ -162,6 +162,30 @@ func TestAccessor_AnswersFromItsSteps(t *testing.T) {
 	}
 }
 
+func TestReadsThroughCast_LooksPastEveryStepToTheLocal(t *testing.T) {
+	v, counter := Argument("v"), Counter("i0", 0)
+	cast := v.As(WordType("T"), InParens)
+	for _, row := range []struct {
+		accessor *Accessor
+		want     bool
+	}{
+		{v, false}, {counter, false}, {Key("k0", v), false}, {v.Member("a", true).At(0).NonNull(true).Parens(), false},
+		{cast, true}, {cast.Member("a", true), true}, {cast.At(0).Index(counter).FromEnd(1), true},
+		{cast.Unwrapped().Replaced("a", v).Parens().NonNull(true), true},
+		// A local taken from a cast read narrows as any local.
+		{Element("el0", cast), false},
+		{v.Index(counter.As(WordType("T"), 0)), false},
+	} {
+		if got := row.accessor.ReadsThroughCast(); got != row.want {
+			t.Errorf("%q: %v, want %v", row.accessor.Text(), got, row.want)
+		}
+	}
+	field := v.Member("a", true)
+	if field.NonNull(true).Unasserted() != field || field.Unasserted() != field {
+		t.Errorf("Unasserted must drop its own `!` only")
+	}
+}
+
 // TestNonNull_AssertsOnce: a value that already ends in `!` is given back.
 func TestNonNull_AssertsOnce(t *testing.T) {
 	asserted := Argument("v").Member("a", true).NonNull(true)

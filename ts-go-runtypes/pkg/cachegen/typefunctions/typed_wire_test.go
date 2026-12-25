@@ -1311,6 +1311,78 @@ func TestTypedWire_RestItemsKeepTheirTupleType(t *testing.T) {
 	}
 }
 
+// nullableReadRefs: optional and keyed values that may be `null`, one that may not, and a tuple in a union.
+func nullableReadRefs() map[string]*reflection.RunType {
+	prop := func(name, ref string, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
+	}
+	first := 0
+	refs := map[string]*reflection.RunType{
+		"nul":  {ID: "nul", Kind: reflection.KindNull},
+		"str":  {ID: "str", Kind: reflection.KindString},
+		"l42":  {ID: "l42", Kind: reflection.KindLiteral, Literal: 42.0},
+		"la":   {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":   {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+		"date": {ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, ClassRef: &reflection.ClassRef{Builtin: "Date"}},
+		"tup":  {ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{{Kind: reflection.KindTupleMember, Position: &first, Child: makeRef("date")}}},
+	}
+	union := func(id string, members ...string) {
+		refs[id] = &reflection.RunType{ID: id, Kind: reflection.KindUnion}
+		for _, member := range members {
+			refs[id].Children = append(refs[id].Children, makeRef(member))
+		}
+	}
+	object := func(id string, props ...*reflection.RunType) {
+		refs[id] = &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: props}
+	}
+	union("sn", "str", "nul")
+	union("dn", "date", "nul")
+	union("tn", "tup", "nul")
+	object("plain", prop("d", "dn", true), prop("s", "sn", true), prop("t", "tn", true))
+	object("rec", &reflection.RunType{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("sn")})
+	object("inner", prop("p", "l42", true), prop("s", "sn", true))
+	object("ma", prop("kind", "la", false), prop("f0", "inner", false), prop("n", "sn", true))
+	object("mb", prop("kind", "lb", false))
+	union("un", "ma", "mb")
+	object("lone", prop("d", "dn", true), prop("s", "sn", true), prop("e", "date", true))
+	union("ln", "lone", "nul")
+	return refs
+}
+
+// scriptc throws on a `!` past a `null`, and TS narrows no read through a cast.
+func TestTypedWire_NullableReadsNeverAssertPastNull(t *testing.T) {
+	refs := nullableReadRefs()
+	for _, row := range []struct {
+		root, tag  string
+		emitter    Emitter
+		want, lack []string
+	}{
+		{"plain", "pjs", PrepareForJsonCloneEmitter{}, []string{"(v.d === null)", "_r.s=v.s;", "[(v.t as T_tup)[0].toISOString()] as W_tup;"}, []string{"v.d!", "v.s!", "v.t!"}},
+		{"plain", "ruk", RemoveUnknownKeysEmitter{}, []string{"= v.d as T_dn;", "_r.s=v.s;", "] as T_tup;"}, []string{"v.d!", "v.s!", "v.t!"}},
+		{"rec", "pjs", PrepareForJsonCloneEmitter{}, []string{"v[k0] as T_sn"}, []string{"v[k0]!"}},
+		{"rec", "ruk", RemoveUnknownKeysEmitter{}, []string{"v[k0] as T_sn"}, []string{"v[k0]!"}},
+		{"un", "pjs", PrepareForJsonCloneEmitter{}, []string{"_r.p=(v as T_ma).f0.p!;", "_r.s=(v as T_ma).f0.s as T_sn;", "_o.n=(v as T_ma).n as T_sn;"}, []string{".s!", ".n!"}},
+		{"ln", "pjs", PrepareForJsonCloneEmitter{}, []string{"(v as T_lone).e!.toISOString()", "(v as T_lone).s as T_sn"}, []string{".s!"}},
+	} {
+		walker := newTypedWireTestWalker(refs[row.root], row.tag, row.emitter, refs)
+		walker.Profile = scriptcProfile()
+		code := compileText(walker).all()
+		for _, want := range row.want {
+			if !strings.Contains(code.ts, want) {
+				t.Errorf("%s %s: expected %q:\n%s", row.tag, row.root, want, code.ts)
+			}
+		}
+		for _, lack := range row.lack {
+			if strings.Contains(code.ts, lack) {
+				t.Errorf("%s %s: must not write %q:\n%s", row.tag, row.root, lack, code.ts)
+			}
+		}
+		if strings.Contains(code.js, " as ") || strings.Contains(code.js, "!.") || strings.Contains(code.js, "!;") {
+			t.Errorf("%s %s: the plain JS holds types:\n%s", row.tag, row.root, code.js)
+		}
+	}
+}
+
 // A batch root slot may hold `null`, and a hoisted helper loses the slot's null check.
 func TestTypedWire_BatchNullSlotAssertsNonNullInItsHelpers(t *testing.T) {
 	refs := map[string]*reflection.RunType{

@@ -160,8 +160,8 @@ func TestParse_WritesItsAnyAndUnderscore(t *testing.T) {
 		{"index signature", objectOf("o1", prop("", "a", false, date), index), "parseClone", "const r0: any = {};", "const r0 = {};"},
 		{"readonly optional slot", objectOf("o1", prop("", "a", false, date), readonly), "parseCompact", "const r0: any = {};", "const r0 = {};"},
 		{"array", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "parseClone",
-			"const r0: unknown[] = new Array(v.length);", "const r0 = new Array(v.length);"},
-		{"tuple", tuple, "parseClone", "const r0: unknown[] = new Array(v.length);", "const r0 = new Array(v.length);"},
+			"const r0: unknown[] = new Array(v.length as number);", "const r0 = new Array(v.length);"},
+		{"tuple", tuple, "parseClone", "const r0: unknown[] = new Array(v.length as number);", "const r0 = new Array(v.length);"},
 		{"merged slots", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "b", false, str))), "parseCompact", "const src0: any = {};", "const src0 = {};"},
 		{"merged keys", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "a", false, big))), "parseClone", "const src0: any = {...v};", "const src0 = {...v};"},
 		{"try arm", union(objectOf("o1", prop("", "a", false, date)), objectOf("o2", prop("", "a", false, str))), "parseClone", "try {let el0: any = src0;", "try {let el0 = src0;"},
@@ -333,6 +333,6 @@ func TestRestoreClone_WritesItsAny(t *testing.T) {
 		{"object with an index signature", object("o1", "a", &reflection.RunType{Kind: reflection.KindIndexSignature, Index: str, Child: date}), "restoreFromJsonClone", "const r0: any = {a:p0};", "const r0 = {a:p0};"},
 		{"merged union object", union, "restoreFromJsonClone", "const r0: any = {};", "const r0 = {};"},
 		{"tuple", tuple, "restoreFromJsonClone", "const t0: any[] = [];", "const t0 = [];"},
-		{"array", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "restoreFromJsonClone", "const a0: unknown[] = new Array(v.length);", "const a0 = new Array(v.length);"},
+		{"array", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "restoreFromJsonClone", "const a0: unknown[] = new Array(v.length as number);", "const a0 = new Array(v.length);"},
 	})
 }

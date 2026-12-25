@@ -712,7 +712,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	if mutate {
 		return statements(throwUnlessArray(ctx, "array", v), loop)
 	}
-	return statements(throwUnlessArray(ctx, "array", v), "const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = new Array(", v, ".length);", loop, v, " = ", result, ";")
+	return statements(throwUnlessArray(ctx, "array", v), "const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = ", newListLike(ctx, v), ";", loop, v, " = ", result, ";")
 }
 
 func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
@@ -758,7 +758,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 		}
 	}
 	if !mutate {
-		body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = new Array(", length, ");")
+		body.add("const ", result, codenode.Annotation(ctx.walker.ts().only(typeUnknownList), false), " = ", newListOf(ctx, length), ";")
 	}
 
 	for _, slot := range tuple.Slots {
