@@ -1229,6 +1229,44 @@ func TestTypedWire_UnionDiscOnCastReadAssertsNonNull(t *testing.T) {
 	}
 }
 
+// TS reads a spread `.map` with no expected type: only the item function's result keeps a tuple a tuple.
+func TestTypedWire_RestItemsKeepTheirTupleType(t *testing.T) {
+	member := func(ref string, position int) *reflection.RunType {
+		at := position
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Position: &at, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"num":  {ID: "num", Kind: reflection.KindNumber},
+		"date": {ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, ClassRef: &reflection.ClassRef{Builtin: "Date"}},
+	}
+	refs["obj"] = &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("date")},
+	}}
+	refs["pair"] = &reflection.RunType{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{member("obj", 0)}}
+	refs["list"] = &reflection.RunType{ID: "list", Kind: reflection.KindArray, Child: makeRef("pair")}
+	rest := member("list", 1)
+	rest.Flags = []string{"rest"}
+	refs["tup"] = &reflection.RunType{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{member("num", 0), rest}}
+	for _, tc := range []struct {
+		family  string
+		emitter Emitter
+		want    string
+	}{
+		{"ruk", RemoveUnknownKeysEmitter{}, "(e0: T_list): T_list{"},
+		{"pjs", PrepareForJsonCloneEmitter{}, "(e0: T_list): W_list{"},
+	} {
+		walker := newTypedWireTestWalker(refs["tup"], tc.family, tc.emitter, refs)
+		walker.Profile = scriptcProfile()
+		code := compileText(walker).all()
+		if !strings.Contains(code.ts, tc.want) {
+			t.Errorf("%s: expected %q:\n%s", tc.family, tc.want, code.ts)
+		}
+		if strings.Contains(code.js, "T_list") || strings.Contains(code.js, "W_list") {
+			t.Errorf("%s: the plain JS must not change:\n%s", tc.family, code.js)
+		}
+	}
+}
+
 // mixed-index-signature-write: the copy is typed `any`.
 func TestTypedWire_RemoveUnknownKeysMixedIndexSigUntypedCopy(t *testing.T) {
 	refs := map[string]*reflection.RunType{

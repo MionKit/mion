@@ -441,14 +441,15 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 	if isIdentityOf(ctx, elem, item) {
 		return expr(v, ".slice()")
 	}
-	return expr(v, ".map(", itemFunction(item, nil, elem.Node, ctx), ")")
+	return expr(v, ".map(", itemFunction(item, nil, nil, elem.Node, ctx), ")")
 }
 
-func itemFunction(item *codenode.Accessor, of *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
+// itemFunction takes a result type for a spread `.map`: TS reads no tuple type from the literal around a spread.
+func itemFunction(item *codenode.Accessor, of, result *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
 	if of == nil {
 		of = ctx.AnyType()
 	}
-	return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{{Local: item, Type: of}}, Body: elem, Returns: true})
+	return codenode.Function(codenode.FunctionCode{Params: []codenode.Param{{Local: item, Type: of}}, Result: result, Body: elem, Returns: true})
 }
 
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
@@ -479,7 +480,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			hasRest = true
 			itemType := ctx.valueType(ctx.ResolveRef(resolved.Child))
 			slice := codenode.Cast(tuple.RestSlice(v, resolved), itemType.Array(), codenode.InParens)
-			parts = append(parts, expr("...", slice, ".map(", itemFunction(item, itemType, elem.Node, ctx), ")"))
+			parts = append(parts, expr("...", slice, ".map(", itemFunction(item, itemType, itemType, elem.Node, ctx), ")"))
 			continue
 		}
 		idx := tuple.Index(resolved, v).Src()
