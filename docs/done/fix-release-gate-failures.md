@@ -43,6 +43,11 @@ A second gate run found three more:
 9. Cross-compile stopped on one HTTP 503 from the host of the uWebSockets binaries. Two jobs of the first run failed the
    same way.
 
+A third gate run found two more:
+
+10. Typed-emit soak, seed `3236139858`: the oracle calls two equal modules different.
+11. Hostile request soak, gate seed `0x98559a7`: one kind of attack never fired.
+
 ## Context
 
 Root causes, each reproduced:
@@ -64,6 +69,8 @@ Root causes, each reproduced:
    is 12 levels deep, so the text multiplied at each level. The same happened to models that all refer to each other:
    the walk took every path, so 8 of them took 1.5 s and 9 took 11 s.
 9. Our download scripts gave up on the first failed answer.
+10. The oracle is wrong: it found leftover cast parens with a text pattern, which the property name `');f();('` broke.
+11. The test is wrong: 60 random draws miss one of 7 kinds in about 1 run of 200.
 
 Why default PR CI missed them. Lane selection is right:
 
