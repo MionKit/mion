@@ -715,8 +715,7 @@ func (layout FlatLayout) memberDiscTest(v *codenode.Accessor, i int) *codenode.N
 	return codenode.Wrap("", layout.discAccessor(v).Node(), " === "+layout.DiscValues[i])
 }
 
-// objectTest tells an atomic member's value from an object member's: nil when the value never passes the object guard,
-// not ok when there is no test.
+// objectTest tells an atomic member from an object one: nil and ok when the object guard already refuses its value.
 func (atomic FlatAtomic) objectTest() (test wireGuard, ok bool) {
 	rt := atomic.Resolved
 	switch {

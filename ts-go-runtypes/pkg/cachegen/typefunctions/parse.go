@@ -655,7 +655,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	return body.done(CodeS), true
 }
 
-// guardedArm keeps a matched key from the code after it, when there is any.
+// guardedArm keeps a matched key from the code after it; withoutIdleTail trims an idle last arm.
 func guardedArm(keyGuard, assigned *codenode.Node, last bool) *codenode.Node {
 	switch {
 	case assigned == nil:

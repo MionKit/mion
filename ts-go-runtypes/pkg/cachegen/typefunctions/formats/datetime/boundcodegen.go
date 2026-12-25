@@ -84,7 +84,7 @@ func boundErrorKeys(ops []boundOp, extra ...string) []string {
 	return formats.ErrorKeyList(extra...)
 }
 
-// renderedBound is a bound the format names, ready to compare: key as the params spell it, limit as code.
+// renderedBound's key is as the params spell it, its limit is code.
 type renderedBound struct {
 	boundOp
 	limit *codenode.Node

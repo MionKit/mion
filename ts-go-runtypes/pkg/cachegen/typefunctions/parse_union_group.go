@@ -703,8 +703,7 @@ func equalWireGuard(literal string) wireGuard {
 	}
 }
 
-// directBaseWireGuard is the pure wire-type guard of a JSON-natural scalar, nil for any other type; scalarDisjoint marks
-// kinds with disjoint typeof domains.
+// directBaseWireGuard is nil for all but a JSON-natural scalar; scalarDisjoint marks kinds with disjoint typeof domains.
 func directBaseWireGuard(rt *reflection.RunType) (guard wireGuard, scalarDisjoint bool) {
 	if rt == nil {
 		return nil, false
