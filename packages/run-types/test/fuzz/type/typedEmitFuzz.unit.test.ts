@@ -139,8 +139,10 @@ describe('TE5 wrong-shape rule', () => {
   };
 
   it('changes one spot to another JSON kind and names its path', () => {
-    expect(mutateWireKind('{"a":[1,"b"]}', sequence([0.99]))).toEqual({wire: '{"a":[1,1]}', path: '$.a[1]'});
-    expect(mutateWireKind('{"a":1}', sequence([0]))).toEqual({wire: '"x"', path: '$'});
+    expect(mutateWireKind('{"a":[1,"b"]}', sequence([0.99]))).toEqual({wire: '{"a":[1,1]}', path: '$.a[1]', lastList: false});
+    expect(mutateWireKind('{"a":1}', sequence([0]))).toEqual({wire: '"x"', path: '$', lastList: false});
+    expect(mutateWireKind('[1,[]]', sequence([0.99]))).toEqual({wire: '[1,1]', path: '$[1]', lastList: true});
+    expect(mutateWireKind('[[],1]', sequence([0.4]))).toEqual({wire: '[1,1]', path: '$[0]', lastList: false});
   });
 
   const parseErrorAt = (path: string) => new Error(`rt-parse-validation-error: expected number at ${path}, got string`);
@@ -157,11 +159,18 @@ describe('TE5 wrong-shape rule', () => {
 
   it('takes the URL error only for the text it wrote itself', () => {
     const absentUrl = mutateWireKind('[null]', sequence([0.99]))!;
-    expect(absentUrl).toEqual({wire: '["x"]', path: '$[0]'});
+    expect(absentUrl).toEqual({wire: '["x"]', path: '$[0]', lastList: false});
     const readUrl = (wire: string) => new URL((JSON.parse(wire) as string[])[0]!);
     expect(wrongShapeViolation(readUrl, absentUrl.wire, absentUrl.path)).toBeNull();
     expect(wrongShapeViolation(readUrl, '["another text"]', '$[0]')).toMatch(/non parse error: Invalid URL/);
     expect(wrongShapeViolation(failWith(new TypeError('Invalid URL')), '', '$[0]')).toMatch(/non parse error/);
     expect(wrongShapeViolation(failWith(null), '', '$[0]')).toMatch(/non parse error: null/);
+  });
+
+  it('takes the tuple wire form error only for a rest list that is no list', () => {
+    const refuse = failWith(new Error('[mion] Can not json decode tuple: not its fixed-length wire form'));
+    expect(wrongShapeViolation(refuse, '[1,1]', '$[1]', true)).toBeNull();
+    expect(wrongShapeViolation(refuse, '[1,1]', '$[0]')).toMatch(/non parse error/);
+    expect(wrongShapeViolation(failWith(new Error('other')), '[1,1]', '$[1]', true)).toMatch(/non parse error/);
   });
 });

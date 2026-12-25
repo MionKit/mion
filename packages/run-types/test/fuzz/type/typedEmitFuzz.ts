@@ -286,8 +286,8 @@ async function fuzzOneType(
     }
     const wrong = mutateWireKind(wire, mutationRng);
     if (!wrong) continue;
-    const bothViolation = wrongShapeViolation(bothParse, wrong.wire, wrong.path);
-    const typedViolation = wrongShapeViolation(typedParse, wrong.wire, wrong.path);
+    const bothViolation = wrongShapeViolation(bothParse, wrong.wire, wrong.path, wrong.lastList);
+    const typedViolation = wrongShapeViolation(typedParse, wrong.wire, wrong.path, wrong.lastList);
     const bothParsed = callSafe(() => bothParse(wrong.wire));
     const typedParsed = callSafe(() => typedParse(wrong.wire));
     const same = bothParsed.ok ? typedParsed.ok : !typedParsed.ok && typedParsed.error === bothParsed.error;
@@ -296,7 +296,8 @@ async function fuzzOneType(
       : `ts and both disagree: both=${JSON.stringify(bothParsed)} vs ts=${JSON.stringify(typedParsed)}`;
     // A decoder checks only what it converts, so it may return; when it throws, it is the same parse error.
     const decodeViolation =
-      wrongShapeViolation(bothDecode, wrong.wire, wrong.path) ?? wrongShapeViolation(typedDecode, wrong.wire, wrong.path);
+      wrongShapeViolation(bothDecode, wrong.wire, wrong.path, wrong.lastList) ??
+      wrongShapeViolation(typedDecode, wrong.wire, wrong.path, wrong.lastList);
     const violation = bothViolation ?? typedViolation ?? disagree ?? (decodeViolation && `decoder ${decodeViolation}`);
     if (violation) out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}] at ${wrong.path}`, message: violation});
     counts.wrongShapes++;
