@@ -349,7 +349,7 @@ const STRICT_SCRIPTC_SUITES = [
   // (3 + 3 + 3 + 4 with their collisions). A union that writes bare, and the record of a colliding union, add 0.
   // Raised from 77 with the owner's approval: its new union rows already fail the same way on main (per-row counts
   // in the PR that added them). The generated-code typing work brings it back down.
-  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 2, SC6107: 118}},
+  {name: 'features/wireTypesUnions', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 2, SC6107: 117}},
   // Its pin, by cause: the native runner and the round trip over unknown values, as in every wire suite; the untyped
   // entry the encoders still take for a Map keyed by a union (clone and compact).
   {name: 'features/wireTypesOthers', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 28}},
