@@ -91,8 +91,9 @@ Anything not on this list is typed. Each exception is pinned with its reason whe
    the binary; otherwise the spread is a scriptc bug with a workaround (part 6).
 4. **`strategy: 'mutate'` refused under scriptc**: in compiler options or a function's options, `mion compile`
    errors (part 3g). Mutate is typed on the plain typed build only.
-5. **`CompactJSONShape<T>` in an installed package's `.d.ts`**: not rewritten by `mion compile`; the typed build
-   fails loudly at the call and the caller casts `as any` (part 5b).
+5. **`CompactJSONShape<T>` (and `JSONShape<T>`, if part 5b rewrites it) in an installed package**: not rewritten by
+   `mion compile`; the typed build fails loudly at the call and the caller casts `as any` (part 5b). Temporary: the
+   follow-up `scriptc-installed-packages-typed.md` removes it (owner, 2026-12-25).
 6. **User-written `any` / `unknown` refused under scriptc**: a run type root the user typed `any` / `unknown`
    (`marker-scriptc-any-or-unknown`), a class registration whose stated wire is `any` / `unknown` (part 4, 4b), and
    an explicitly written `any` / `unknown` or an untyped parameter in a user pure function (part 7d; built-in pure
@@ -222,6 +223,8 @@ Flat todos outside the feature's build order, each with what it waits for:
 - `wire-types-native-leftovers.md`: wire type rows still Node-only or loose under scriptc. Waits for scriptc fixes
   (its class row moved into part 3f).
 - `scriptc-router-batch-input-from.md`: batch `inputFrom` wire shape. Waits for scriptc support in `@mionjs/router`.
+- `scriptc-installed-packages-typed.md`: installed packages' types reach scriptc as the exact generated types, no
+  cast; likely a new architecture for packages (owner, 2026-12-25). Waits for part 5b.
 
 ## Direction
 
