@@ -90,6 +90,15 @@ function mapHasDuplicates(map: ReadonlyMap<unknown, unknown>): boolean {
   return false;
 }
 
+/** Whether a `closed` object admits `key`; one without `closed` admits any. **/
+export function closedAllowsKey(params: Record<string, unknown>, key: string): boolean {
+  if (!Array.isArray(params.closed)) return true;
+  const patterns = Array.isArray(params.closedPatterns)
+    ? (params.closedPatterns as unknown[]).filter((entry): entry is string => typeof entry === 'string')
+    : [];
+  return (params.closed as unknown[]).includes(key) || patterns.some((source) => new RegExp(source).test(key));
+}
+
 /** True when the annotation is absent or non-structural: those families have their own mock paths.
  *  Rejection sampling keeps candidates this ACCEPTS; the child matcher rejects candidates this accepts on the child. **/
 export function structuralFormatAccepts(value: unknown, annotation: FormatAnnotation | undefined): boolean {
@@ -111,16 +120,7 @@ export function structuralFormatAccepts(value: unknown, annotation: FormatAnnota
     const keys = Object.keys(value as Record<string, unknown>);
     if (typeof params.minProperties === 'number' && keys.length < params.minProperties) return false;
     if (typeof params.maxProperties === 'number' && keys.length > params.maxProperties) return false;
-    const closed = params.closed;
-    if (Array.isArray(closed)) {
-      const patterns = Array.isArray(params.closedPatterns)
-        ? (params.closedPatterns as unknown[]).filter((entry): entry is string => typeof entry === 'string')
-        : [];
-      const allowed = (key: string) =>
-        (closed as unknown[]).includes(key) || patterns.some((source) => new RegExp(source).test(key));
-      if (!keys.every(allowed)) return false;
-    }
-    return true;
+    return keys.every((key) => closedAllowsKey(params, key));
   }
   return true;
 }

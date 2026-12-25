@@ -12,6 +12,7 @@ import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {structuralFormatAccepts} from './structuralFormat.ts';
 import {isMultipleOf} from './isMultipleOf.ts';
 import {stringParamsAccept} from './stringParamsAccept.ts';
+import type {TemplateLiteralEnvelope, TemplateLiteralPlaceholder} from './mockTypes.ts';
 import {MockGeneratorExhaustedError} from './generators/index.ts';
 
 const MAX_MATCH_DEPTH = 16;
@@ -49,6 +50,8 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
       return typeof value === 'bigint' && bigintParamsMatch(value, node.formatAnnotation);
     case RunTypeKind.literal:
       return literalMatches(value, node);
+    case RunTypeKind.templateLiteral:
+      return typeof value === 'string' && templateLiteralMatches(value, node);
     case RunTypeKind.enum: {
       const values = Array.isArray(node.values) ? node.values : [];
       return values.some((entry) => entry === value);
@@ -58,16 +61,16 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
         typeof value === 'object' &&
         value !== null &&
         structuralFormatAccepts(value, node.formatAnnotation) &&
-        patternKeysSatisfied(value as Record<string, unknown>, node, depth)
+        patternKeysSatisfied(value, node, depth)
       );
     case RunTypeKind.array:
       if (!Array.isArray(value) || !structuralFormatAccepts(value, node.formatAnnotation)) return false;
-      if (!containsSatisfied(value, node, depth)) return false;
+      if (!containsSatisfied(value, node, depth) || !patternKeysSatisfied(value, node, depth)) return false;
       return node.child ? value.every((item) => childMatchVisitor(item, node.child as RunType, depth + 1)) : true;
     case RunTypeKind.tuple: {
       if (!Array.isArray(value)) return false;
       if (!structuralFormatAccepts(value, node.formatAnnotation)) return false;
-      if (!containsSatisfied(value, node, depth)) return false;
+      if (!containsSatisfied(value, node, depth) || !patternKeysSatisfied(value, node, depth)) return false;
       const members = node.children ?? [];
       const lastMember = members[members.length - 1];
       const restMember = lastMember !== undefined && restElement(lastMember) !== undefined ? lastMember : undefined;
@@ -88,7 +91,7 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
     case RunTypeKind.objectLiteral: {
       if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
       if (!structuralFormatAccepts(value, node.formatAnnotation)) return false;
-      if (!patternKeysSatisfied(value as Record<string, unknown>, node, depth)) return false;
+      if (!patternKeysSatisfied(value, node, depth)) return false;
       const record = value as Record<string, unknown>;
       for (const member of node.children ?? []) {
         if ((member.kind as number) === RunTypeKind.indexSignature) {
@@ -109,7 +112,6 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
     }
     case RunTypeKind.symbol:
     case RunTypeKind.regexp:
-    case RunTypeKind.templateLiteral:
     case RunTypeKind.property:
     case RunTypeKind.method:
     case RunTypeKind.function:
@@ -134,7 +136,7 @@ function childMatchVisitor(value: unknown, node: RunType, depth: number): boolea
   }
 }
 
-function memberChild(member: RunType): RunType {
+export function memberChild(member: RunType): RunType {
   return (member.child as RunType | undefined) ?? member;
 }
 
@@ -152,7 +154,7 @@ function containsSatisfied(items: readonly unknown[], node: RunType, depth: numb
 }
 
 // Per the loose bias: over-matching a key's value child or the propertyNames child only costs sampler retries.
-function patternKeysSatisfied(record: Record<string, unknown>, node: RunType, depth: number): boolean {
+function patternKeysSatisfied(record: object, node: RunType, depth: number): boolean {
   const patternProps = node.patternProps;
   if (patternProps && patternProps.length > 0) {
     for (const entry of patternProps) {
@@ -174,7 +176,7 @@ function patternKeysSatisfied(record: Record<string, unknown>, node: RunType, de
 
 // Element type of a rest tuple member (`...E[]` → E) across its wire spellings: a RunTypeKind.rest node,
 // a tupleMember wrapping one, or a tupleMember with flags: ['rest'] and the element as direct child (Go's tuple form).
-function restElement(member: RunType): RunType | undefined {
+export function restElement(member: RunType): RunType | undefined {
   if ((member.kind as number) === RunTypeKind.rest) return member.child as RunType | undefined;
   if (hasFlag(member.flags, 'rest')) return member.child as RunType | undefined;
   const child = member.child as RunType | undefined;
@@ -194,6 +196,28 @@ function literalMatches(value: unknown, node: RunType): boolean {
     return typeof value === 'bigint' && value.toString() === String(literal);
   }
   return value === literal;
+}
+
+// Twin of the regex the validator compiles (buildTemplateLiteralRegex, validate.go).
+function templateLiteralMatches(value: string, node: RunType): boolean {
+  const layout = (node.literal as TemplateLiteralEnvelope | undefined)?.templateLiteral;
+  if (!layout?.texts) return true;
+  const placeholders = layout.placeholders ?? [];
+  const parts = layout.texts.map(
+    (text, i) => escapeRegex(text) + (i < placeholders.length ? placeholderSource(placeholders[i]) : '')
+  );
+  return new RegExp(`^${parts.join('')}$`).test(value);
+}
+
+function placeholderSource(placeholder: TemplateLiteralPlaceholder): string {
+  if (placeholder.kind === RunTypeKind.literal) return escapeRegex(String(placeholder.literal));
+  if (placeholder.kind === RunTypeKind.number) return '-?(?:\\d+\\.?\\d*|\\.\\d+)';
+  if (placeholder.kind === RunTypeKind.bigint) return '-?\\d+';
+  return '[\\s\\S]*';
+}
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 }
 
 // ─────────────────────────── format param tests ───────────────────────────
@@ -316,7 +340,7 @@ function bigintParamsMatch(value: bigint, annotation: FormatAnnotation | undefin
   return true;
 }
 
-function childMatchError(reason: string): Error {
+export function childMatchError(reason: string): Error {
   return new Error(
     `Cannot mock a constrained child (${reason}). Supply its values with a mock hook that satisfies the constraint.`
   );

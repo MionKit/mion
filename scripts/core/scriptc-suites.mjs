@@ -85,7 +85,7 @@ const SUITES = [
   {name: 'format-validation/BigintFormat', noCompile: 0, noRun: 32},
   {name: 'format-validation/StringFormat', noCompile: 0, noRun: 276},
   {name: 'format-validation/DateTime', noCompile: 312, noRun: 128},
-  {name: 'format-validation/StructuralFormat', noCompile: 0, noRun: 56},
+  {name: 'format-validation/StructuralFormat', noCompile: 0, noRun: 76},
   {name: 'format-validation/Currency', noCompile: 0, noRun: 12},
   {name: 'format-validation/Realworld', noCompile: 0, noRun: 8},
   {name: 'format-validation/CircularGuard', noCompile: 0, noRun: 0},
@@ -232,6 +232,8 @@ const SUITES = [
   {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1, solo: true},
   {name: 'features/mockFormatTransformDemand', noCompile: 0, noRun: 0},
   {name: 'features/mockGenerators', noCompile: 0, noRun: 0},
+  {name: 'features/mockKeyRules', noCompile: 0, noRun: 0},
+  {name: 'features/objectRuleValues', noCompile: 0, noRun: 0},
   {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
   {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
   {name: 'features/modelTypes', noCompile: 0, noRun: 1},
@@ -317,7 +319,7 @@ const FIXED_TUPLES_SUITES = [
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 7}},
-  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 159}},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 5, SC6101: 3, SC6107: 167}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Its SC6107s: the native runner plus each class's handler, whose instance the decode entry returns through untyped code.

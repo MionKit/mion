@@ -4,13 +4,20 @@
 // Cyclic types terminate through `decayOptionsForNesting`, which divides `optionalProbability` and
 // `maxRandomItemsLength` by the re-entry count, and `mockRunType` bailing out past `maxMockRecursion`.
 
-import type {MockNodeContext, MockOptions, MockStep, ResolvedMockOptions} from './mockTypes.ts';
+import type {
+  MockNodeContext,
+  MockOptions,
+  MockStep,
+  ResolvedMockOptions,
+  TemplateLiteralEnvelope,
+  TemplateLiteralPlaceholder,
+} from './mockTypes.ts';
 import type {RunType} from '../runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated.ts';
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
-import {childSchemaMatches, hasFlag, isMockSamplingError} from './childMatch.ts';
-import {isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
+import {childMatchError, childSchemaMatches, hasFlag, isMockSamplingError, memberChild, restElement} from './childMatch.ts';
+import {closedAllowsKey, isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
 import type {FormattedCollectionParams} from '../formats/structural.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
@@ -249,7 +256,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
     case RunTypeKind.literal:
       return runType.literal;
     case RunTypeKind.object:
-      return random.pick(mOps.objectList);
+      return hasObjectRules(runType) ? buildObjectLiteral(runType, options, stack, mOps) : random.pick(mOps.objectList);
     case RunTypeKind.enum: {
       const values = runType.values as unknown[];
       if (!Array.isArray(values) || values.length === 0) {
@@ -307,19 +314,26 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       const child = runType.child as RunType | undefined;
       if (!child) throw new Error('Cannot mock array: child runtype missing.');
       // Clamping a formattedArray draw and filling unique-aware lets mockSwitch's rejection loop converge.
-      const arrayParams = structuralParamsOf(runType, 'formattedArray');
+      const arrayParams = arrayBoundsOf(runType);
       const hookLength = hookNode ? options.hook!.length?.(options.hookCursor, hookNode) : undefined;
       const length = clampToItemBounds(arrayParams, hookLength ?? mOps.arrayLength ?? random.int(0, mOps.maxRandomItemsLength));
       const childOpts = withHookStep(shrinkForNestedItems(options, stack), {kind: 'item'});
+      const minItems = arrayParams?.minItems ?? 0;
+      // `undefined` when no value fits the index: the array ends there.
+      const drawItem = (index: number): {value: unknown} | undefined => {
+        const ruleTypes = keyRuleTypes(runType, String(index));
+        const drawn = ruleTypes && drawFitting(ruleTypes, child, childOpts, stack);
+        if (!drawn && index < minItems) throw keyRuleError(ruleTypes, `index ${index}`);
+        return drawn;
+      };
       // Exact per-entry counts by construction: `min` child mocks (sound by invariant), fillers the matcher rejects.
       const containsChecks = (runType.contains ?? []) as ContainsEntry[];
       if (containsChecks.length > 0) {
-        const matchedByEntry: unknown[][] = [];
+        const matched: unknown[] = [];
         for (const entry of containsChecks) {
           if (entry.max >= 0 && entry.min > entry.max) {
             throw new Error('Cannot mock contains: minContains exceeds maxContains — the schema is provably empty.');
           }
-          const entryItems: unknown[] = [];
           for (let n = 0; n < entry.min; n++) {
             const item = mockRunType(entry.child, childOpts, stack);
             if (!childSchemaMatches(item, child)) {
@@ -328,32 +342,35 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
                   'Supply its values with a mock hook.'
               );
             }
-            entryItems.push(item);
+            matched.push(item);
           }
-          matchedByEntry.push(entryItems);
         }
-        const matched = matchedByEntry.flat();
-        const items: unknown[] = [...matched];
+        const unique = arrayParams?.uniqueItems === true;
+        const isNew = uniqueTracker();
+        if (unique && !matched.every(isNew)) {
+          throw new Error(
+            'Cannot mock contains with uniqueItems: the contains child cannot produce enough distinct values. ' +
+              'Supply its values with a mock hook.'
+          );
+        }
+        // Each index takes the first match its rules accept, then a filler.
+        const items: unknown[] = [];
         let fillerAttempts = 0;
-        while (items.length < Math.max(length, matched.length) && fillerAttempts < 64) {
+        while ((matched.length > 0 || items.length < length) && fillerAttempts < 64) {
+          const ruleTypes = keyRuleTypes(runType, String(items.length));
+          if (!ruleTypes) break;
+          const fitting = matched.findIndex((item) => ruleTypes.every((ruleType) => childSchemaMatches(item, ruleType)));
+          if (fitting >= 0) {
+            items.push(...matched.splice(fitting, 1));
+            continue;
+          }
           fillerAttempts++;
-          const filler = mockRunType(child, childOpts, stack);
-          if (containsChecks.every((entry) => !childSchemaMatches(filler, entry.child))) items.push(filler);
+          const filler = drawItem(items.length);
+          if (!filler) break;
+          if (containsChecks.some((entry) => childSchemaMatches(filler.value, entry.child))) continue;
+          if (!unique || isNew(filler.value)) items.push(filler.value);
         }
-        if (arrayParams?.uniqueItems === true) {
-          const unique = items.filter(uniqueTracker());
-          // Count by REFERENCE over the entry's own built items: they match by construction, no loose over-estimate.
-          containsChecks.forEach((entry, index) => {
-            const surviving = matchedByEntry[index].filter((item) => unique.includes(item)).length;
-            if (surviving < entry.min) {
-              throw new Error(
-                'Cannot mock contains with uniqueItems: the contains child cannot produce enough distinct values. ' +
-                  'Supply its values with a mock hook.'
-              );
-            }
-          });
-          return unique;
-        }
+        if (matched.length > 0) throw childMatchError('the key rules leave no index for a value `contains` needs');
         return items;
       }
       if (length === 0) return [];
@@ -363,11 +380,11 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         let attempts = 0;
         while (items.length < length && attempts < length * 32) {
           attempts++;
-          const item = mockRunType(child, childOpts, stack);
-          if (!isNew(item)) continue;
-          items.push(item);
+          const item = drawItem(items.length);
+          if (!item) break;
+          if (!isNew(item.value)) continue;
+          items.push(item.value);
         }
-        const minItems = typeof arrayParams.minItems === 'number' ? arrayParams.minItems : 0;
         if (items.length < minItems) {
           throw new Error(
             `Cannot mock a uniqueItems array: the element type cannot produce ${minItems} distinct values. ` +
@@ -377,18 +394,22 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
         return items;
       }
       const items: unknown[] = [];
-      for (let i = 0; i < length; i++) items.push(mockRunType(child, childOpts, stack));
+      for (let i = 0; i < length; i++) {
+        const item = drawItem(i);
+        if (!item) break;
+        items.push(item.value);
+      }
       return items;
     }
     case RunTypeKind.tuple: {
       const children = (runType.children ?? []) as RunType[];
       // `paramsOptions` applies here too: `Parameters<typeof fn>` reflects as a tuple.
       const perElemOptions = mOps.tupleOptions ?? mOps.paramsOptions;
-      const params = children.map((member, index) => {
+      const slotOptions = (index: number): ResolvedMockOptions => {
         const baseOpts = withHookStep(options, {kind: 'slot', index});
-        const childOpts = perElemOptions?.[index] ? mergeChildOptions(baseOpts, perElemOptions[index]) : baseOpts;
-        return mockRunType(member, childOpts, stack);
-      });
+        return perElemOptions?.[index] ? mergeChildOptions(baseOpts, perElemOptions[index]) : baseOpts;
+      };
+      const params = children.map((member, index) => mockRunType(member, slotOptions(index), stack));
       const lastMember = children[children.length - 1];
       const flattened =
         lastMember && isRestTupleMember(lastMember) && Array.isArray(params[params.length - 1])
@@ -397,7 +418,7 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
       // Dedupe, then cap, so the mockSwitch rejection loop converges.
       // A dedupe that starves a REQUIRED slot just fails validate and re-rolls up there.
       let shaped = flattened;
-      const arrayParams = structuralParamsOf(runType, 'formattedArray');
+      const arrayParams = arrayBoundsOf(runType);
       if (arrayParams) {
         if (arrayParams.uniqueItems === true) {
           shaped = shaped.filter(uniqueTracker());
@@ -406,6 +427,25 @@ function mockVisitor(runType: RunType, options: ResolvedMockOptions, stack: RunT
           shaped = shaped.slice(0, arrayParams.maxItems);
         }
       }
+      const ruled: unknown[] = [];
+      for (let i = 0; i < shaped.length; i++) {
+        const slot = Math.min(i, children.length - 1);
+        const member = children[slot];
+        const ruleTypes = keyRuleTypes(runType, String(i));
+        if (ruleTypes?.length === 0) {
+          ruled.push(shaped[i]);
+          continue;
+        }
+        const restType = restElement(member);
+        const slotOpts = restType
+          ? withHookStep(shrinkForNestedItems(slotOptions(slot), stack), {kind: 'item'})
+          : slotOptions(slot);
+        const drawn = ruleTypes && drawFitting(ruleTypes, restType ?? memberChild(member), slotOpts, stack);
+        if (!drawn && !member.optional && !restType) throw keyRuleError(ruleTypes, `index ${i}`);
+        if (!drawn) break;
+        ruled.push(drawn.value);
+      }
+      shaped = ruled;
       // Fixed tuple slots cannot be spliced: contains passes only if provably met (min 0, loose over-count in max).
       const tupleContains = (runType.contains ?? []) as ContainsEntry[];
       for (const entry of tupleContains) {
@@ -578,20 +618,26 @@ function buildObjectLiteral(
   const children = (runType.children ?? []) as RunType[];
   // Built here: outside-object computed writes make all scriptc class methods dynamic (computed-write-class-dispatch).
   const parent: Record<string | number, unknown> = {};
+  if ((runType.kind as number) === RunTypeKind.object) {
+    Object.assign(parent, (mOps.random ?? nativeMockRandom).pick(mOps.objectList));
+  }
+  const declaredMembers = new Map<string, RunType>();
+  let indexMember: RunType | undefined;
   for (const member of children) {
     const memberKind = member.kind as number;
+    const name = member.name as string | number | undefined;
+    if (name !== undefined) declaredMembers.set(String(name), member);
     if (memberKind === RunTypeKind.method || memberKind === RunTypeKind.methodSignature) {
       // Methods are non-data, so they are skipped unless nonDataTypes asks for them.
-      const methodName = member.name as string | number | undefined;
-      if (mOps.nonDataTypes && methodName !== undefined) parent[methodName] = mockNonDataFunction();
+      if (mOps.nonDataTypes && name !== undefined) parent[name] = mockNonDataFunction();
       continue;
     }
     if (memberKind === RunTypeKind.indexSignature) {
+      indexMember = member;
       const indexed = mockRunType(member, options, stack);
       if (indexed && typeof indexed === 'object') Object.assign(parent, indexed);
       continue;
     }
-    const name = member.name as string | number | undefined;
     if (name === undefined) continue;
     // The property / propertySignature arm threads these options through to the member's child value.
     const memberOpts = withHookStep(options, {kind: 'property', name});
@@ -602,101 +648,94 @@ function buildObjectLiteral(
   // out dozens of index keys and pure rejection sampling in mockSwitch cannot converge.
   // Undeclared (index-signature) keys trim first, and the top-up draws more index batches.
   // Shapes the loop cannot fix (a closed literal below its minProperties) fall back to its loud give-up.
-  const annotation = runType.formatAnnotation;
-  if (annotation?.name === 'formattedObject') {
-    const params = (annotation.params ?? {}) as Record<string, unknown>;
-    const declared = new Set<string | number>();
-    let indexMember: RunType | undefined;
-    for (const member of children) {
-      if ((member.kind as number) === RunTypeKind.indexSignature) indexMember = member;
-      const name = member.name as string | number | undefined;
-      if (name !== undefined) declared.add(name);
+  const params = objectParamsOf(runType);
+  const isOptional = (key: string) => Boolean(declaredMembers.get(key)?.optional);
+  const isAbsent = (key: string) => isOptional(key) && parent[key] === undefined;
+  // `closed` (additionalProperties: false) names the ONLY admissible keys, but an index signature on the same
+  // object still deals out arbitrary ones, so trim what the closed set and its patterns do not admit: rejection
+  // sampling alone burns all 32 candidates and gives up.
+  // Runs before AND after the minProperties top-up, since the top-up draws fresh index batches.
+  const trimDisallowedKeys = (): void => {
+    for (const key of Object.keys(parent)) {
+      if ((!declaredMembers.has(key) || isOptional(key)) && !closedAllowsKey(params, key)) delete parent[key];
     }
-    // `closed` (additionalProperties: false) names the ONLY admissible keys, but an index signature on the same
-    // object still deals out arbitrary ones, so trim what the closed set and its patterns do not admit: rejection
-    // sampling alone burns all 32 candidates and gives up.
-    // Runs before AND after the minProperties top-up, since the top-up draws fresh index batches.
-    const stringList = (value: unknown): string[] =>
-      Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
-    const closed = Array.isArray(params.closed) ? (params.closed as unknown[]) : undefined;
-    const closedPatterns = stringList(params.closedPatterns).map((source) => new RegExp(source));
-    const trimDisallowedKeys = (): void => {
-      if (!closed) return;
+  };
+  // Absent optional keys go first, as they still count while they hold `undefined`; then undeclared, then optional ones.
+  const trimToMaxKeys = (): void => {
+    const maxKeys = params.maxProperties;
+    if (typeof maxKeys !== 'number') return;
+    for (const droppable of [isAbsent, (key: string) => !declaredMembers.has(key), isOptional]) {
       for (const key of Object.keys(parent)) {
-        if (declared.has(key) || closed.includes(key)) continue;
-        if (closedPatterns.some((regexp) => regexp.test(key))) continue;
-        delete parent[key];
+        if (Object.keys(parent).length <= maxKeys) return;
+        if (droppable(key)) delete parent[key];
       }
-    };
+    }
+  };
+  trimDisallowedKeys();
+  trimToMaxKeys();
+  const minKeys = typeof params.minProperties === 'number' ? params.minProperties : 0;
+  if ((runType.kind as number) === RunTypeKind.object) {
+    for (let i = 0; Object.keys(parent).length < minKeys && i < minKeys; i++) parent['key' + i] = i;
     trimDisallowedKeys();
-    if (typeof params.maxProperties === 'number') {
-      for (const key of Object.keys(parent)) {
-        if (Object.keys(parent).length <= params.maxProperties) break;
-        if (!declared.has(key)) delete parent[key];
-      }
+  } else if (indexMember) {
+    for (let attempt = 0; Object.keys(parent).length < minKeys && attempt < 32; attempt++) {
+      const indexed = mockRunType(indexMember, options, stack);
+      if (indexed && typeof indexed === 'object') Object.assign(parent, indexed);
+      trimDisallowedKeys();
     }
-    if (typeof params.minProperties === 'number' && indexMember) {
-      let attempts = 0;
-      while (Object.keys(parent).length < params.minProperties && attempts < 32) {
-        attempts++;
-        const indexed = mockRunType(indexMember, options, stack);
-        if (indexed && typeof indexed === 'object') Object.assign(parent, indexed);
-        trimDisallowedKeys();
-      }
-      if (typeof params.maxProperties === 'number') {
-        for (const key of Object.keys(parent)) {
-          if (Object.keys(parent).length <= params.maxProperties) break;
-          if (!declared.has(key)) delete parent[key];
-        }
-      }
-    }
+    trimToMaxKeys();
   }
-  // patternProperties: values under pattern-matching keys regenerate from the pattern's own value child, sound by
-  // construction, plus one extra key per pattern from the pattern-branded key child so its sample pool is exercised.
-  // propertyNames: undeclared keys that definitively fail the child re-key from the child's own mock, or drop.
-  const patternProps = (runType.patternProps ?? []) as {source: string; key?: RunType; value: RunType}[];
-  if (patternProps.length > 0) {
-    const regexes = patternProps.map((entry) => new RegExp(entry.source));
-    const valueOpts = shrinkForNestedItems(options, stack);
+  const dropKey = (key: string, ruleTypes: RunType[] | undefined): void => {
+    const member = declaredMembers.get(key);
+    if (member && !member.optional) throw keyRuleError(ruleTypes, `property '${key}'`);
+    delete parent[key];
+  };
+  // Undeclared keys re-key unconditionally from the first child's own mock, sound by the soundness invariant, while
+  // keeping a random key would lean on the loose matcher; stacked propertyNames accept the draw via that matcher.
+  // Runs before patternProperties, whose value types depend on the final names.
+  const propNames = runType.propNames ?? [];
+  const noNameFits = propNames.some((entry) => entry.kind === RunTypeKind.never);
+  if (propNames.length > 0) {
     for (const key of Object.keys(parent)) {
-      const matching = patternProps.filter((_entry, index) => regexes[index].test(key));
-      // One matching pattern regenerates the value from ITS child, sound by construction.
-      // Overlapping patterns would need a value satisfying ALL of them, so the key drops instead.
-      if (matching.length === 1) parent[key] = mockRunType(matching[0].value, valueOpts, stack);
-      else if (matching.length > 1) delete parent[key];
-    }
-    patternProps.forEach((entry, index) => {
-      if (!entry.key) return;
-      const generated = mockRunType(entry.key, options, stack);
-      if (typeof generated === 'string' && regexes[index].test(generated) && !(generated in parent)) {
-        const others = patternProps.some((_other, otherIndex) => otherIndex !== index && regexes[otherIndex].test(generated));
-        if (!others) parent[generated] = mockRunType(entry.value, valueOpts, stack);
+      if (declaredMembers.has(key)) {
+        if (!namesAllowKey(propNames, key)) dropKey(key, undefined);
+        continue;
       }
-    });
-  }
-  const propNames = runType.propNames as RunType[] | undefined;
-  if (propNames && propNames.length > 0) {
-    const declaredNames = new Set<string | number>();
-    for (const member of children) {
-      const name = member.name as string | number | undefined;
-      if (name !== undefined) declaredNames.add(name);
-    }
-    // Undeclared keys re-key unconditionally from a child's own mock, which satisfies the real validator by the
-    // soundness invariant, while keeping a random key would lean on the loose matcher.
-    // Stacked propertyNames conjoin: the draw comes from the first child and the rest accept it via the loose matcher.
-    // Declared keys stay: a schema whose declared names fail propertyNames is contradictory and surfaces in the
-    // rejection loop.
-    for (const key of Object.keys(parent)) {
-      if (declaredNames.has(key)) continue;
       const entryValue = parent[key];
       delete parent[key];
-      for (let attempt = 0; attempt < 8; attempt++) {
+      for (let attempt = 0; attempt < 8 && !noNameFits; attempt++) {
         const renamed = mockRunType(propNames[0], options, stack);
-        if (typeof renamed !== 'string' || renamed in parent) continue;
-        if (!propNames.every((entry) => childSchemaMatches(renamed, entry))) continue;
+        if (typeof renamed !== 'string' || renamed in parent || !namesAllowKey(propNames, renamed)) continue;
         parent[renamed] = entryValue;
         break;
       }
+    }
+  }
+  // A value under a matching key is drawn again so it fits every pattern and its declared type.
+  // One extra key per pattern comes from the pattern-branded key child, so its sample pool is exercised.
+  const patternProps = runType.patternProps ?? [];
+  if (patternProps.length > 0) {
+    const valueOpts = shrinkForNestedItems(options, stack);
+    const drawUnder = (key: string, ruleTypes: RunType[]): {value: unknown} | undefined => {
+      const member = declaredMembers.get(key);
+      const keyOpts = member ? withHookStep(valueOpts, {kind: 'property', name: key}) : withoutHook(valueOpts);
+      return drawFitting(ruleTypes, (member ?? indexMember)?.child, keyOpts, stack);
+    };
+    for (const key of Object.keys(parent)) {
+      const ruleTypes = patternValueTypes(runType, key);
+      if (ruleTypes.length === 0) continue;
+      const drawn = isAbsent(key) ? undefined : drawUnder(key, ruleTypes);
+      if (drawn) parent[key] = drawn.value;
+      else dropKey(key, ruleTypes);
+    }
+    const maxKeys = typeof params.maxProperties === 'number' ? params.maxProperties : Infinity;
+    for (const entry of patternProps) {
+      if (!entry.key || Object.keys(parent).length >= maxKeys) continue;
+      const generated = mockRunType(entry.key, options, stack);
+      if (typeof generated !== 'string' || generated in parent || declaredMembers.has(generated)) continue;
+      const ruleTypes = keyRuleTypes(runType, generated);
+      const drawn = ruleTypes && ruleTypes.length > 0 ? drawUnder(generated, ruleTypes) : undefined;
+      if (drawn) parent[generated] = drawn.value;
     }
   }
   return parent;
@@ -752,6 +791,80 @@ function clampToItemBounds(params: ItemBoundsParams | undefined, length: number)
   if (typeof params.maxItems === 'number' && length > params.maxItems) length = params.maxItems;
   if (typeof params.minItems === 'number' && length < params.minItems) length = params.minItems;
   return length;
+}
+
+/** The params of a `formattedObject` annotation, empty without one. **/
+function objectParamsOf(runType: RunType): Record<string, unknown> {
+  return (runType.formatAnnotation?.name === 'formattedObject' && runType.formatAnnotation.params) || {};
+}
+
+/** An array's or tuple's bounds. Under `formattedObject` its indexes are the counted keys. **/
+function arrayBoundsOf(runType: RunType): ItemBoundsParams | undefined {
+  const {minProperties, maxProperties} = objectParamsOf(runType);
+  if (minProperties === undefined && maxProperties === undefined) return structuralParamsOf(runType, 'formattedArray');
+  return {
+    minItems: typeof minProperties === 'number' ? minProperties : undefined,
+    maxItems: typeof maxProperties === 'number' ? maxProperties : undefined,
+  };
+}
+
+function hasObjectRules(runType: RunType): boolean {
+  return (
+    runType.formatAnnotation?.name === 'formattedObject' || Boolean(runType.patternProps?.length || runType.propNames?.length)
+  );
+}
+
+function patternValueTypes(runType: RunType, key: string): RunType[] {
+  return (runType.patternProps ?? []).filter((entry) => new RegExp(entry.source).test(key)).map((entry) => entry.value);
+}
+
+function namesAllowKey(propNames: RunType[], key: string): boolean {
+  return propNames.every((entry) => childSchemaMatches(key, entry));
+}
+
+/** The pattern types the value under `key` must also have, or `undefined` when no value may sit under it. **/
+function keyRuleTypes(runType: RunType, key: string): RunType[] | undefined {
+  if (!closedAllowsKey(objectParamsOf(runType), key) || !namesAllowKey(runType.propNames ?? [], key)) return undefined;
+  return patternValueTypes(runType, key);
+}
+
+// How many draws each type gets before a value that fits all of them is given up on.
+const FITTING_DRAW_ATTEMPTS = 16;
+
+/** A value the base type and every rule type accept: drawn from each type in turn and tested against the others.
+ *  `undefined` when none turns up, a type the matcher cannot test included. **/
+function drawFitting(
+  ruleTypes: RunType[],
+  baseType: RunType | undefined,
+  options: ResolvedMockOptions,
+  stack: RunType[]
+): {value: unknown} | undefined {
+  if (ruleTypes.some((ruleType) => ruleType.kind === RunTypeKind.never)) return undefined;
+  const types = baseType ? [...ruleTypes, baseType] : ruleTypes;
+  // The matcher tests a format loosely, so a formatted type is drawn, not tested, when it can be.
+  const drawOrder = [...types.filter((type) => type.formatAnnotation), ...types.filter((type) => !type.formatAnnotation)];
+  for (const drawType of drawOrder) {
+    const others = types.filter((other) => other.id !== drawType.id);
+    if (others.length === 0) return {value: mockRunType(drawType, options, stack)};
+    for (let attempt = 0; attempt < FITTING_DRAW_ATTEMPTS; attempt++) {
+      try {
+        const value = mockRunType(drawType, options, stack);
+        if (others.every((other) => childSchemaMatches(value, other))) return {value};
+      } catch (error) {
+        if (!isMockSamplingError(error)) throw error;
+        break;
+      }
+    }
+  }
+  return undefined;
+}
+
+function keyRuleError(ruleTypes: RunType[] | undefined, place: string): Error {
+  return childMatchError(
+    ruleTypes
+      ? `no value found for ${place} that fits patternProperties and its own type`
+      : `closed or propertyNames refuses ${place}`
+  );
 }
 
 /** The collection bounds a formattedArray / formattedSet / formattedMap annotation carries. **/
@@ -916,18 +1029,6 @@ function buildTemplateLiteralString(runType: RunType, mOps: MockOptions, random:
     }
   }
   return out;
-}
-
-interface TemplateLiteralEnvelope {
-  templateLiteral?: {
-    texts?: string[];
-    placeholders?: TemplateLiteralPlaceholder[];
-  };
-}
-
-interface TemplateLiteralPlaceholder {
-  kind?: number;
-  literal?: string | number | boolean;
 }
 
 /** Render one placeholder span to a fragment satisfying the regex anchor. **/

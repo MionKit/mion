@@ -137,3 +137,16 @@ export type DeepPartial<T> = T extends object
     ? T
     : {[K in keyof T]?: DeepPartial<T[K]>}
   : T;
+
+/** How a template literal node carries its text pieces and the types between them. **/
+export interface TemplateLiteralEnvelope {
+  templateLiteral?: {
+    texts?: string[];
+    placeholders?: TemplateLiteralPlaceholder[];
+  };
+}
+
+export interface TemplateLiteralPlaceholder {
+  kind?: number;
+  literal?: string | number | boolean;
+}
