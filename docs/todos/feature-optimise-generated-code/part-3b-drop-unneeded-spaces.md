@@ -20,6 +20,34 @@ about eight checks in two JS files and one Go test. A split was weighed and reje
 safety net and must change before the first template does (they read today's spaces), and the spacing checks can only
 be turned on once every template follows the rule, so a first PR alone would ship either unguarded or unchecked.
 
+Final size: as estimated. What differed:
+
+- Node package, templates and pins are one commit, not one per family: every body mixes families (a validate body calls
+  a format helper), so no family's pins hold until all are edited. The checks that hold the rule are the next commit.
+- The oracle's spacing rule is part of `GC-TERSE`. `GC-ACCESS` folded into `GC-PARSE`.
+- The checks moved to the parser in three commits, one per file group.
+- No piece fact: the printer looks at the text after a child and leaves out the child's final `;` before a `}`.
+- A binary `+` or `-` keeps no space beside a child: only a same-sign pair does.
+- Format params have two spellings: readable in converted source, compact in a generated schema doc.
+- The `h/` class handler text prints its types and presence tests through the shared printer, so those are compact now;
+  the rest of its text waits for part 7.
+- Two more spaces must stay: between the TS-only `!` and `=` (`a! ===b`, else it reads as `!==`), and beside the word
+  operators (`(a) as T`, `f(a) in b`), where the template cannot see its child's last character.
+- The compiled output cache got a new version number.
+
+### Measured
+
+Text of every body (code row) or factory (ts rows), main at 2910d1c (part 5 merged) against this part:
+
+| Row                | Bodies | Before    | After     | Less           | Droppable left | `;` before `}` |
+| ------------------ | ------ | --------- | --------- | -------------- | -------------- | -------------- |
+| run-types/code     | 7,158  | 2,562,049 | 2,391,687 | 170,362 (6.6%) | 1,916          | 11,760 to 0    |
+| run-types/ts       | 7,206  | 3,516,458 | 3,263,820 | 252,638 (7.2%) | 7,550          | 11,760 to 0    |
+| rpc-router/scriptc | 984    | 456,805   | 427,787   | 29,018 (6.4%)  | 508            | 1,670 to 0     |
+
+"Droppable left" is the edge rule's cost: beside a word that takes or follows an expression, a template cannot see
+whether its child starts or ends with a bracket or a quote (`return (`, `(v) as T`, `v[0] instanceof`).
+
 ## Problem
 
 In emit mode `code` each type function ships as a body string the runtime turns into a function with `new Function`,
@@ -128,8 +156,8 @@ splits `+ +`, `- -`; every other gap is droppable. A `;` token right before a `}
 - Part 6 (types) comes after: it changes and removes types (the factory header among them); they print through the type
   printer this part makes compact.
 - Part 7 (nodes for what is left as text) comes after: its arrow and method forms of the function construct print with
-  no spaces (`(a,b):R=>body`), as the function form does after this part. The `h/` class handler module is not touched
-  here: it is TypeScript compiled by scriptc, never shipped, read when a scriptc build fails, and part 7 rebuilds it
+  no spaces (`(a,b):R=>body`), as the function form does after this part. The `h/` class handler module's own text is not
+  touched here: it is TypeScript compiled by scriptc, never shipped, read when a scriptc build fails, and part 7 rebuilds it
   keeping its line layout.
 
 ## Preconditions
@@ -154,20 +182,19 @@ the one path that runs it. Solution, the gap rule, decided on the template's own
 - Inside one template string, a space stays only between two word characters, or in `+ +`, `- -`, `/ /` (a comment
   start), `< !--` (an HTML comment start in a script), a digit followed by `.`. Text inside quotes, a regex or a template
   literal is not code: every character stays.
-- At a template's edge, next to a child: a space stays when the template's edge character is a word character, `+` or
-  `-`. The child may start or end with a word character (`return ` before `v`, `" in "` after `k0`) or a sign.
+- At a template's edge, next to a child: a space stays when the template's edge character is a word character. The
+  child may start or end with a word character (`return ` before `v`, `" in "` after `k0`).
 - Rejected: a "starts with a word" node fact so `return ` could drop its space before `(`, `[`, `{`, `'`. It is a second
   fact on every constructor for about 2,300 bytes (0.1%), fewer once part 3 drops the parentheses around return values.
 
 **The `;` before a `}` sits in the child, the `}` in the parent.** A child statement ends with its own `;` (its template,
-or the full stop rule), then its parent writes `}`. Editing templates cannot reach it. Solution: one node fact on the
-glue piece, "print this child without its final `;`", set at build time by the builder when the text it is handed
-right after a child starts with `}` and the child's end fact is `;`. The printer then walks the child's right edge and
-leaves out that last `;`, in both prints. The function construct always prints its body this way (its `}` is fixed).
+or the full stop rule), then its parent writes `}`. Editing templates cannot reach it. Solution: the
+printer looks at the text a builder was handed right after a child. When it starts with `}`, the printer walks the
+child's right edge and leaves out its last `;`, in both prints. The function construct always prints its body this way (its `}` is fixed).
 The child itself is unchanged and prints the same anywhere else. A `;` and `}` inside one template string are edited by
 hand (82 strings). Safe by ASI: a `;` before `}` ends a statement or is an empty statement; part 3 leaves no empty
 statement, and its oracle forbids one. This reads the first byte of a text a builder was handed, beside the last byte
-that sets the end fact today: the codenode package's comment says the facts now rest on these two reads. Rejected: a
+that sets the end fact. Rejected: a
 block helper called at every block site (about 150 sites, and a new one forgets it); the joiner writing `;` only
 between statements (templates glue a statement after a child as text, `head` then `return true`, and a missing `;`
 before a statement starting with `(` merges into a call without a parse error); a printer that drops a pending `;`
@@ -246,14 +273,13 @@ their data from fresh runs.
   `A|B`, `[A,B?]`, `{a:number;b?:string}`, `Map<K,V>`, annotations `:T` and `?:T`. Spaces between words stay
   (` is `, ` as `, ` as unknown`, `const `, `typeof `, `else if`). The type function emitters' AGENTS file states the
   rule in one line, so later parts write compact templates.
-- **No `;` before `}`**: the builder marks the piece of a child followed by `}`; the printer leaves the child's final
-  `;` out; the function construct does so for its body; the 82 strings holding `;}` are edited by hand.
+- **No `;` before `}`**: the printer leaves a child's final `;` out when the text after it starts with `}`; the function construct does so for its body; the 82 strings holding `;}` are edited by hand.
 - **Two checks**, test-only parses of the print (the code style rule's one allowed shape):
   - The Go tree check scans the JS and TS print of every factory the Go suite renders and fails on a gap the gap rule
     does not allow, and on a `;` right before a `}`. A gap is allowed between two word tokens, in a same-sign pair, in
     `/ /` and `< !--`, after a number before `.`, after a keyword that takes an expression (`return`, `typeof`, `in`,
-    `of`, `instanceof`, `new`, `throw`, `case`, `void`, `delete`, `else`, `do`), and after a binary `+` or `-`: the
-    edge rule's leftovers. Values such as `null` and `undefined` are not keywords here.
+    `of`, `instanceof`, `new`, `throw`, `case`, `void`, `delete`, `else`, `do`) and before a word
+    operator (`in`, `of`, `instanceof`, `as`, `is`): the edge rule's leftovers. Values such as `null` and `undefined` are not keywords here.
   - The JS generated-code oracle part 3 adds (beside the GC checks) gets the same two rules over every body, so the
     nasty corpus in `pnpm test` and the secgen lane hold them too.
 - **Every test check over generated code reads the parsed program, not text**: the generated-code oracle's GC checks,
@@ -261,15 +287,15 @@ their data from fresh runs.
 
 ### Stages, each a working step and its own commit
 
-1. **Checks onto the parser**, one commit each, before any template changes: GC-GUARD and its Go twin, GC-REBUILD,
+1. **Checks onto the parser**, one commit per file group, before any template changes: GC-GUARD and its Go twin, GC-REBUILD,
    GC-REGEXP, GC-IDENTITY, GC-INJECT, GC-ACCESS (or its fold into GC-PARSE), TE1 strip parity and the type module
    check, as in Blockers. Each: same verdicts on today's output, a broken-on-purpose case spaced both ways that it
    catches. Then list the negative text pins over generated code (Go and JS).
 2. **Node package.** The type printer, the annotation, the declaration and the pair print with the gap rule; the cast
-   keeps ` as `. The piece fact and the function construct's body without the final `;`. Codenode unit tests; pins of
+   keeps ` as `. A child and a function construct's body before a `}` print without the final `;`. Codenode unit tests; pins of
    TS-only text and hoisted lines updated. Umbrella entry 6 "types are written with spaces".
-3. **Templates, one family group per commit**, each with its pins: validate and validationErrors (the golden file);
-   unknown keys (strip, errors, shared, refuse); JSON prepare, restore and compact; the clone and compact restore
+3. **Templates, family by family, one commit with stage 2** (see Size), with their pins: validate and
+   validationErrors (the golden file); unknown keys (strip, errors, shared, refuse); JSON prepare, restore and compact; the clone and compact restore
    families; parse and its unions; the class serializer bodies; json schema, format transform, mock; the format
    packages (string, date and time, numeric, structural, the error calls). Error messages and quoted text keep their
    spaces.
@@ -279,7 +305,7 @@ their data from fresh runs.
    committed) compares, body by body, the TypeScript scanner's tokens of base and head: equal but for a `;` dropped
    before a `}`. Any other difference is a merge or a changed string: fixed. Rejected: keeping the token comparison as
    an output-compare mode (one use; later parts change tokens on purpose). The PR shows bytes before and after per row
-   (code, ts, scriptc), and render time and allocations (the piece fact is a flag: no allocation expected).
+   (code, ts, scriptc), and render time and allocations.
 
 ## Tests
 
@@ -287,8 +313,8 @@ their data from fresh runs.
   `const a=x`; a child followed by `}` prints without its final `;` in both prints, deep on the right edge (glue in
   glue), while the same child prints its `;` alone; a child ending in `}` or in anything else is untouched; a function
   body prints without its final `;`.
-- Go tree check: the new rules, with their fire and pass tests (stage 4). The existing checks (child prints, facts,
-  lost frames) learn the piece fact: a marked child's print is its own print minus the final `;`.
+- Go tree check: the new rules, with their fire and pass tests (stage 4). The existing checks (child prints, facts)
+  learn it: the print of a child before a `}` is its own print minus the final `;`.
 - Go MustValidateJson test on the parser: same verdicts per kind; its break tests still fire.
 - Go suite: `go -C ts-go-runtypes test ./pkg/... ./cmd/...`, every pin at its exact new text.
 - JS: `pnpm test` on a bootstrapped host (it runs the generated code over every suite and the nasty corpus through the
@@ -329,7 +355,8 @@ functions, which is the behaviour oracle. The token comparison is the oracle for
 - Mode `functions` gains little: its factory is minified by the user's bundler anyway; the gain there is the unminified
   dev build and the disk cache.
 - A keyword template before a child keeps its space even when the child starts with punctuation (`return (`).
-- The `h/` class handler module keeps its spaces until part 7.
+- The `h/` class handler module's own text keeps its spaces until part 7; what it prints through the shared printer
+  (types, presence tests) is compact.
 
 ## Done when
 
