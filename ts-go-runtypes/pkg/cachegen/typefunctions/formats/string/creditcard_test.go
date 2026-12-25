@@ -17,9 +17,7 @@ var (
 	errorPath    = codenode.Argument("pth").Node()
 )
 
-// cardStubCtx is a minimal formats.EmitContext for direct emitter tests: it
-// records every pure fn the emitted body reaches for, which is what these tests
-// are actually about.
+// cardStubCtx is a minimal formats.EmitContext that records every pure fn the emitted body reaches for.
 type cardStubCtx struct {
 	shared   map[string]string
 	items    map[string]string

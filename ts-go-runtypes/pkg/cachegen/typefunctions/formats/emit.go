@@ -85,7 +85,7 @@ func Hoist(ctx EmitContext, prefix, key string, build func() *codenode.Node) *co
 	return ctx.Hoist(prefix, key, build)
 }
 
-// HoistCall calls a function hoisted once per key with arg; without a context it is called in place. A nil body calls nothing.
+// HoistCall calls with arg a function hoisted once per key, or in place without a context. A nil body calls nothing.
 func HoistCall(ctx EmitContext, prefix, key string, param codenode.Param, arg any, body func() *codenode.Node) *codenode.Node {
 	if ctx == nil {
 		if inline := body(); inline != nil {

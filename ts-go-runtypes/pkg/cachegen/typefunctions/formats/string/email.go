@@ -138,8 +138,7 @@ func emailParts(whole *codenode.Accessor) (localPart, domain *codenode.Accessor)
 }
 
 // emailErrorsBlockFor: a missing '@' skips the part checks, which would report spurious errors on an unsplittable value.
-// The domain half needs no `errorType`, its errors carry the `domain` format name; the whole-address bounds are named
-// by formatPath.
+// The domain half's errors carry the `domain` format name and whole-address bounds a formatPath: no `errorType` needed.
 func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr string) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)

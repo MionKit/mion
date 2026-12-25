@@ -832,7 +832,7 @@ func iterableInnerTypes(rt *reflection.RunType, ctx *EmitContext) []*reflection.
 func emitTemplateLiteralValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	regex, ok := buildTemplateLiteralRegex(rt)
 	if !ok {
-		// Malformed literal payload — degrade to a typeof-string check rather than panicking inside the renderer.
+		// Malformed payload: a typeof-string check, not a panic inside the renderer.
 		return RTCode{Node: typeofCheck(v, "string"), Type: CodeE}
 	}
 	return expr(codenode.Group("typeof ", v, " === 'string' && ", ctx.hoistRegex(regex), ".test(", v, ")"))

@@ -88,10 +88,7 @@ func containsMapDump() protocol.Dump {
 	return protocol.Dump{RunTypes: []*reflection.RunType{mapNode}}
 }
 
-// TestCollectionFormat_ContainsIteratesAMapWithForOf — a Map is not indexable
-// either, and its default iterator yields the `[key, value]` pair that IS its
-// entry, so the same `for…of` head serves it; the errors lane reports the `map`
-// kind word.
+// TestCollectionFormat_ContainsIteratesAMapWithForOf: a Map is not indexable; iterating yields `[key, value]` entries.
 func TestCollectionFormat_ContainsIteratesAMapWithForOf(t *testing.T) {
 	validate := renderToString(t, containsMapDump())
 	if !strings.Contains(validate, "for (const ci0 of x0) {") {
@@ -111,9 +108,7 @@ func TestCollectionFormat_ContainsIteratesAMapWithForOf(t *testing.T) {
 	}
 }
 
-// TestCollectionFormat_ContainsIteratesASetWithForOf — a Set is not
-// indexable, so the contains count walks it with `for…of` (the array loop
-// stays an index loop) and the errors lane reports the `set` kind word.
+// TestCollectionFormat_ContainsIteratesASetWithForOf: a Set is not indexable; only the array loop stays an index loop.
 func TestCollectionFormat_ContainsIteratesASetWithForOf(t *testing.T) {
 	validate := renderToString(t, containsSetDump())
 	for _, fragment := range []string{
