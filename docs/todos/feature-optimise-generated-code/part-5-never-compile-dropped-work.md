@@ -61,17 +61,18 @@ a date parser for a bound that is not there. Two costs:
 How to re-check: a throwaway Go `-overlay` (no repo file changes) that puts every family in the lost-frame rule and
 logs each hoisted line `Compile` leaves out, with the stack that registered it.
 
-- **Go suite of the type functions package**, every family checked: 247 lost frames, from two sites only: the scriptc
-  class with its own serializer (99) and the parse index loop, plain and typed (148). 112 of 47,279 hoisted lines are
-  left out: 100 index key regexes (parse index loops), 5 bigint wire regexes, 3 class key lists (`k_<id>`)
-  and 1 unknown-keys pure fn (all under the scriptc class), 1 email pure fn (grouped union predicate), 2 made by hand
-  in tests.
-- **Real types**, the output-compare corpus rendered with a probe resolver: `run-types` in emit modes `code`, `ts`,
-  `--inline-mode allInternal` and `--target scriptc`, each 54 of about 11,000 lines left out: 46 date and time parser
-  aliases (`dateStrToMs`, `timeStrToMs`) in validate and validationErrors of `date`, `time` and `dateTime` formats
-  with no bound, and 8 validate lookups in prepareForJsonClone and compactForJson of merged union properties. Each
-  left its dependency behind: 19 entries import a parser module they never call (1.1 and 1.35 KB), 3 entries import
-  validate modules they never call. `rpc-router` and `rpc-client` (`code`, `scriptc`): none.
+- **Go suite of the type functions package**, every family checked, on `cf93fb9` (part 4 merged): 251 lost frames, from
+  two sites only: the scriptc class with its own serializer and the parse index loop, plain and typed. 32 of 48,030
+  hoisted lines are left out: 8 date and time parser aliases and the 4 `dtKey` functions that hold them (dateTime with
+  no bound), 4 `propertyNames` predicates with their 4 validate lookups and 1 email pure fn (grouped union predicate),
+  5 bigint wire regexes, 3 class key lists (`k_<id>`) and 1 unknown-keys pure fn (all under the scriptc class), 2 made
+  by hand in two tests. Part 4's shared regex lines removed the 100 index key regexes an older count held.
+- **Real types**, the output-compare corpus rendered with a probe resolver: `run-types` in emit mode `code` leaves out
+  60 of 14,148 lines, `--target scriptc` 58 of 11,736: the date and time parser aliases (`dateStrToMs`, `timeStrToMs`)
+  and `dtKey` functions in validate and validationErrors of `date`, `time` and `dateTime` formats with no bound, and
+  the validate lookups in prepareForJsonClone and compactForJson of merged union properties. Each left its dependency
+  behind. An older count, before part 4: 19 entries import a parser module they never call (1.1 and 1.35 KB), 3 entries
+  import validate modules they never call. `rpc-router` and `rpc-client` (`scriptc`): none.
 
 ### The sites
 
@@ -84,7 +85,9 @@ logs each hoisted line `Compile` leaves out, with the stack that registered it.
    umbrella's list; found by the census.
 3. **The parse index loop**, plain and typed-wire (the typed one also serves typed encode and restore). Every index
    signature is compiled and its key guard built (hoisting its regex), then the loop writes only: every guarded arm, the
-   first catch-all, and the synthetic pattern arms only when there is no catch-all or the first one needs no work.
+   first catch-all, and the synthetic pattern arms only when there is no signature of the type's own, or the first
+   catch-all needs no work. Guarded signatures with no catch-all write no pattern arm, except in the typed encode and
+   restore loops that copy the raw value.
    Umbrella 5c1 ("an index arm behind a catch-all").
 4. **A scriptc class with its own serializer** (registered with `serialize` under static class handlers): the class
    arm of prepareForJsonMutate, restoreFromJsonMutate, prepareForJsonClone, restoreFromJsonClone, compactForJson,
@@ -98,6 +101,9 @@ logs each hoisted line `Compile` leaves out, with the stack that registered it.
 6. **Contains predicate** (parse, grouped unions). It builds a loop over its parameter to get the item, then learns
    the item needs no check (builds a second loop over the value, drops the first) or cannot be checked (drops it).
    Umbrella 5b1b.
+   The same drop: the parse and validate `patternProperties` checks hoist the key regex before they know the value
+   needs no check; `emitGroupedNonEnvelopedAtomics` builds its base guard before it knows the group has two members;
+   `emitGroupedTryBlock` drops its base when the predicate is unsupported.
 7. **typed union arms question** (scriptc). Whether each object member can be encoded through its own type is asked by
    building the atomic exclusion test (`!Array.isArray(v) && !(v instanceof Date)`) on a made-up `v`, keeping only
    whether one exists. Umbrella 5b1a.
@@ -115,8 +121,8 @@ logs each hoisted line `Compile` leaves out, with the stack that registered it.
 - **A dropped body can refuse its type.** Sites 3 and 4: an index signature the loop never writes, or a class body the
   handler replaces, can hold a child that is not supported; today that refuses the whole function. Measured on
   hand-built walkers: a scriptc class with its own `serialize` and a promise, function, symbol or non-serializable
-  member is refused by all 7 families. A real build may stop earlier on the data-only check; the implementer checks
-  with the resolver. Solution: the owner's rule (Refusal rule): refuse only for code that ships. Rejected:
+  member is refused by all 7 families. In a real build such a member is dropped with a warning first; the class is
+  refused only when every member is non-data (Refusal rule). Solution: the owner's rule (Refusal rule): refuse only for code that ships. Rejected:
   keep refusing (owner's decision, below); a second walk that answers "would the body refuse" without building nodes; it repeats the latch's rules (inlining,
   data-only skips) and drifts.
 - **Plain JS ships the structural body.** Without static class handlers the class keeps the structural body as the
@@ -136,8 +142,9 @@ logs each hoisted line `Compile` leaves out, with the stack that registered it.
 - **Dependencies recorded elsewhere.** Some dependencies come from no hoisted line: a function's call to itself, the
   JSON composite's and typed delegate's fixed lists. Solution: the dependency rule (Design) removes only an id whose
   line was registered and left out; an id with no line is kept.
-- **A test that drops a line on purpose.** One Go test builds a line no body uses, to pin that unreached lines are
-  left out. Solution: it turns the new tree check rule off for itself, as tests switch the lost-frame list today.
+- **Tests that drop a line on purpose.** Two Go tests build a line no body uses
+  (`TestCompile_DropsALineOnlyAUserStringNames`, `TestSharedSites_WriteEachTypeAsANode`). Solution: each turns the new
+  tree check rule off for itself.
 
 ## Refusal rule (owner's decision)
 
@@ -148,6 +155,19 @@ Effect: under scriptc such a class builds (its handler owns the wire); plain JS 
 structural fallback; the rare overlapping index signature stops refusing parse. The refusal was measured on hand-built
 walkers only: the build session confirms with the real resolver what a real build does today (the data-only check may
 stop it first) and pins what it finds.
+
+Checked with the real resolver (clone, compact, mutate, parse; both targets):
+
+- a handled class with a promise, function, symbol or binary member, nested ones included, already builds: the member is
+  dropped with a warning;
+- a handled class whose members are ALL non-data is refused by the JSON and parse families
+  (`*-all-members-skipped-root`), on both targets. `refusesAllSkipped` (walker.go) says so before the class arm runs, so
+  it asks site 4's question too. Under scriptc this class now builds;
+- the `onlyDataTypes` setting, on by default, still stops both with `data-only-types-non-data`: it is about the type,
+  not a family refusing code;
+- no real type was found whose never-written index signature refuses its parse: a hand-built walker pins it.
+
+Under scriptc such a class also stops warning about members its handler replaces, as that code is not built.
 
 Rejected (owner's decision): keep refusing. Site 4 would keep building the structural body under scriptc only as a
 question (its lines, dependencies and findings left out by the dependency rule), the families would join the lost-frame
@@ -165,8 +185,8 @@ support answer alone: the build work stays, for a refusal of code nobody ships.
     property emitters (clone, compact, mutate).
   - Site 3: sort the signatures by a question that builds nothing (synthetic pattern, has a key pattern or a numeric
     key test, catch-all), using the same rules the key guard uses today. Then compile and build guards for: every
-    guarded signature, the first catch-all, and the synthetic pattern arms only when there is no catch-all or the first
-    one's code is empty (compile it first to know). Same rule in the plain and the typed loop, keeping the typed loop's
+    guarded signature, the first catch-all, and the synthetic pattern arms only when site 3's rule writes them (the
+    first catch-all is compiled first, to know whether its code is empty). Same rule in the plain and the typed loop, keeping the typed loop's
     data-only and raw-copy branches.
   - Site 4: one question, "does a scriptc handler with `serialize` own this class's wire", asked in each class arm
     before the structural body is compiled; when yes, the arm returns the handler body alone. The class helpers keep
@@ -211,7 +231,8 @@ dependency rule does not cover them (Limits).
     no lost frame, the output loop unchanged in what it writes; plain and typed parse, typed encode.
   - a scriptc class with `serialize` whose members include a named object type and a bigint, in the 7 families,
     plain and typed: the body is the handler call alone, no hoisted line but the handler's, empty dependency lists.
-    Plus the refusal rule pinned: with a member JSON cannot hold, scriptc builds it; plain JS still refuses it.
+    Plus the refusal rule pinned with the real resolver: with only non-data members, scriptc builds it; plain JS still
+    refuses it.
   - an index signature the parse loop never writes, holding an unsupported value, no longer refuses the parse.
   - a grouped union with one unconstrained member: no predicate line, its `contains` contradiction still reported.
   - a contains check on a grouped arm whose item needs no check, and one whose item cannot be checked: no loop over
@@ -265,6 +286,8 @@ date-time split arrow it builds); no other case needs an earlier part.
 - Every Go and JS suite passes; the scriptc suites pass with no pinned count raised; the heavy e2e lane is green.
 - The PR shows allocations before and after for the scriptc class (6-property class, 7 families) and explains its
   output-compare diff.
+- `docs/todos/parse-compile-only-written-arms.md` asks for sites 3 and 4 and the tree check on the parse families: it
+  is closed by the same PR.
 - The umbrella's part 5 line is ticked and the entries this part took are deleted there.
 - The simplify-comments pass ran on every touched source file, committed on its own (no page touched, so no
   simplify-docs pass).
