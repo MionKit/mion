@@ -719,8 +719,8 @@ export const isOuter = createValidateFn<Outer>();`,
 	})
 
 	Register(Definition{Code: CodeJsonSchemaRuleLeftOut, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "JSON Schema document is looser than the type",
-		Headline: "The JSON Schema document leaves out a rule of {where}: {rule}. A value it accepts can still fail validation.",
-		Summary:  "JSON Schema has no way to say this rule, so another tool that checks values with the document lets some wrong ones through. The usual causes are an object rule like `closed` or `propertyNames` on an array, a union of objects where a `Date` and a `string` share a property name, a tuple with items after the rest item, and a type that is not data, like a symbol. Everything else in the document is still checked. Validate the value with `createValidateFn` too, or change the type.",
+		Headline: "The JSON Schema document leaves out a rule of {where}: {rule}. The document accepts values that break it.",
+		Summary:  "mion cannot say this rule in the document, so another tool that checks values with it lets some wrong ones through. The usual causes are an object rule like `propertyNames` on an array, a union of objects where a `Date` and a `string` share a property name, a tuple with items after the rest item, and a type that is not data, like a symbol. Everything else in the document is still checked. Validate the value with `createValidateFn` too, or change the type.",
 		Fix: `// each member its own property names
 type Visit = {arrived: Date; guest: string} | {note: string; room: number};`,
 		Example: `import {createJsonSchemaFn} from '@mionjs/run-types';

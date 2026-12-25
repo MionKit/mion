@@ -2,61 +2,14 @@
 // the encoder writes, and refuses what the validator refuses when it says the type in full.
 
 import {describe, expect, test} from 'vitest';
-import {Ajv2020} from 'ajv/dist/2020.js';
-import addFormats from 'ajv-formats';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonSchemaFn, createValidateFn} from '@mionjs/run-types';
 import type {StandardJSONSchemaV1} from '@mionjs/run-types';
 import * as TF from '@mionjs/run-types/formats';
 import * as RT from '@mionjs/run-types/builders';
 import {VALIDATION_SUITE} from '../suites/validation/index.ts';
 import {FORMAT_VALIDATION_SUITE} from '../suites/format-validation/index.ts';
-
-const ajv = new Ajv2020({strict: false, multipleOfPrecision: 12});
-(addFormats as unknown as (instance: Ajv2020) => void)(ajv);
-
-type Doc = Record<string, unknown>;
-
-/** Every wire value gets one verdict, from the document and from decoding then validating. **/
-function expectSameVerdicts(
-  doc: Doc,
-  decode: (json: string) => unknown,
-  validate: (value: unknown) => boolean,
-  wires: {good: unknown[]; bad: unknown[]}
-): void {
-  const accepts = ajv.compile(doc);
-  const verdict = (wire: unknown) => {
-    try {
-      return validate(decode(JSON.stringify(wire)));
-    } catch {
-      return false;
-    }
-  };
-  for (const [expected, list] of [
-    [true, wires.good],
-    [false, wires.bad],
-  ] as const) {
-    for (const wire of list) {
-      const shown = `${JSON.stringify(wire)} against ${JSON.stringify(doc)}`;
-      expect(verdict(wire), `validator on ${shown}`).toBe(expected);
-      expect(accepts(wire), `document on ${shown}`).toBe(expected);
-    }
-  }
-}
-
-/** The open document and the one paired with the `clone` encoder both accept what that encoder writes. **/
-function expectAcceptsEncoded<T>(
-  toDoc: (options?: {libraryOptions: {encoderStrategy: string}}) => Doc,
-  encode: (value: T) => string | undefined,
-  values: T[]
-): void {
-  for (const doc of [toDoc(), toDoc({libraryOptions: {encoderStrategy: 'clone'}})]) {
-    const accepts = ajv.compile(doc);
-    for (const value of values) {
-      const wire = encode(value)!;
-      expect(accepts(JSON.parse(wire)), `${wire} against ${JSON.stringify(doc)}`).toBe(true);
-    }
-  }
-}
+import {ajv, expectAcceptsEncoded, expectSameVerdicts, type Doc} from '../util/jsonSchemaAsserts.ts';
+import type {AssertableCase} from '../util/validationAsserts.ts';
 
 enum Level {
   Low,
@@ -140,6 +93,54 @@ describe('a document says what the validator checks', () => {
     expectSameVerdicts(createJsonSchemaFn<Named>()(), createJsonDecoderFn<Named>(), createValidateFn<Named>(), namedWires);
   });
 
+  test('contains over a union written as pairs', () => {
+    type Dated = TF.FormattedArray<(Date | string)[], {contains: Date}>;
+    expectAcceptsEncoded(createJsonSchemaFn<Dated>(), createJsonEncoderFn<Dated>(), [[new Date(0), 'a'] as unknown as Dated]);
+    const dated = [new Date(0)] as unknown as Dated;
+    expect(createJsonSchemaFn(dated)()).toEqual(createJsonSchemaFn<Dated>()());
+    type Keyed = TF.FormattedObject<{id: string}, {patternProperties: {'^x': Date | string; y$: string}}>;
+    const keyed = {id: 'a', xa: new Date(0), xy: 'both', y: 'c'} as unknown as Keyed;
+    expectAcceptsEncoded(createJsonSchemaFn<Keyed>(), createJsonEncoderFn<Keyed>(), [keyed]);
+  });
+
+  test('schemas that check the same value stay open together', () => {
+    type Row = {a: number; b: {c: string; d: string}};
+    type HasOne = TF.FormattedArray<Row[], {contains: {a: 1; b: {c: string}}}>;
+    const rows = [{a: 1, b: {c: 'x', d: 'y'}}] as unknown as HasOne;
+    expectAcceptsEncoded(createJsonSchemaFn<HasOne>(), createJsonEncoderFn<HasOne>(), [rows]);
+    const doc = createJsonSchemaFn<HasOne>()({libraryOptions: {encoderStrategy: 'clone'}});
+    expect(ajv.compile(doc)([{a: 1, b: {c: 'x', d: 'y'}, z: 1}])).toBe(false);
+    expect(createJsonSchemaFn(rows)()).toEqual(createJsonSchemaFn<HasOne>()());
+  });
+
+  test('declared names a number key pattern matches', () => {
+    type Listed = {7: boolean; length: number; [id: number]: boolean | string};
+    const wires = {
+      good: [{7: true, length: 1, 8: 'a'}],
+      bad: [
+        {7: 'a', length: 1},
+        {7: true, length: 1, other: 1},
+      ],
+    };
+    expectSameVerdicts(createJsonSchemaFn<Listed>()(), createJsonDecoderFn<Listed>(), createValidateFn<Listed>(), wires);
+    const listed: Listed = {7: true, length: 1};
+    expect(createJsonSchemaFn(listed)()).toEqual(createJsonSchemaFn<Listed>()());
+    const accepts = ajv.compile(createJsonSchemaFn<{[id: number]: boolean}>()());
+    for (const id of [0, 21, 1.05, 123456789012345680000, 1e21, 1.5e300, 1e-6, 1.25e-7, -3, Number.MAX_VALUE, Number.MIN_VALUE]) {
+      expect(accepts({[id]: true}), String(id)).toBe(true);
+    }
+    for (const key of ['1e5', '1e+20', '1e-6', '0.0000001', '-0', '1.0', '1e+309'])
+      expect(accepts({[key]: true}), key).toBe(false);
+  });
+
+  test('a Set of equal objects', () => {
+    const encode = createJsonEncoderFn<Set<{a: number}>>();
+    expectAcceptsEncoded(createJsonSchemaFn<Set<{a: number}>>(), encode, [new Set([{a: 1}, {a: 1}])]);
+    const doc = createJsonSchemaFn<Set<string>>()();
+    expect(doc.uniqueItems).toBe(true);
+    expect(createJsonSchemaFn(new Set<string>())()).toEqual(doc);
+  });
+
   test('whole numbers and exact lengths', () => {
     type Code = {count: TF.Number<{integer: true}>; key: TF.String<{length: 3}>};
     const wires = {
@@ -202,6 +203,30 @@ describe('a document accepts what the encoder writes', () => {
     type Tree = {v: number; next?: Tree | {w: number}};
     const tree: Tree = {v: 1, next: {v: 1, w: 2}};
     expectAcceptsEncoded(createJsonSchemaFn<Tree>(), createJsonEncoderFn<Tree>(), [tree]);
+    type Link = {v: number; next?: Link};
+    type Chain = {first: Link | {w: number}};
+    const chain: Chain = {first: {v: 1, w: 2, next: {v: 1}}};
+    expectAcceptsEncoded(createJsonSchemaFn<Chain>(), createJsonEncoderFn<Chain>(), [chain]);
+    expect(JSON.stringify(createJsonSchemaFn<Chain>()())).toContain('#/$defs/');
+  });
+
+  test('tuple items after a rest item', () => {
+    type Tail = [...string[], number, boolean];
+    const tails: Tail[] = [
+      [1, true],
+      ['a', 'b', 1, true],
+    ];
+    expectAcceptsEncoded(createJsonSchemaFn<Tail>(), createJsonEncoderFn<Tail>(), tails);
+    expect(createJsonSchemaFn(tails[0])()).toEqual(createJsonSchemaFn<Tail>()());
+    expect(ajv.compile(createJsonSchemaFn<Tail>()())([1])).toBe(false);
+  });
+
+  test('a tuple that starts with a literal is no pair', () => {
+    type Tagged = [-1, {a: number}] | [0, {b: number}];
+    const tagged: Tagged = [-1, {a: 1}];
+    expectAcceptsEncoded(createJsonSchemaFn<Tagged>(), createJsonEncoderFn<Tagged>(), [tagged]);
+    const doc = createJsonSchemaFn<[-1, {a: number}] | [-1, {b: number}]>()({libraryOptions: {encoderStrategy: 'clone'}});
+    expect(ajv.compile(doc)([-1, {a: 1, z: 2}])).toBe(false);
   });
 
   test('a union with a member that keeps every key', () => {
@@ -238,13 +263,21 @@ describe('a format name', () => {
     [createJsonSchemaFn<TF.StringDateTime>()(), 'date-time'],
     [createJsonSchemaFn<TF.StringDateTime<{splitChar: ' '}>>()(), undefined],
     [createJsonSchemaFn<TF.StringUrl>()(), 'uri'],
+    [createJsonSchemaFn<TF.StringUrlHttp>()(), 'uri'],
+    [createJsonSchemaFn<TF.StringUrlFile>()(), 'uri'],
     [createJsonSchemaFn<TF.Uri>()(), 'uri'],
     [createJsonSchemaFn<TF.UriReference>()(), undefined],
     [createJsonSchemaFn<TF.Iri>()(), undefined],
     [createJsonSchemaFn<TF.UriTemplate>()(), undefined],
     [createJsonSchemaFn<TF.Hostname>()(), 'hostname'],
     [createJsonSchemaFn<TF.IdnHostname>()(), 'idn-hostname'],
+    [createJsonSchemaFn<TF.Domain>()(), 'hostname'],
+    [createJsonSchemaFn<TF.DomainPunycode>()(), 'hostname'],
+    [createJsonSchemaFn<TF.DomainParts>()(), 'hostname'],
     [createJsonSchemaFn<TF.DomainUnicode>()(), undefined],
+    [createJsonSchemaFn<TF.Email>()(), 'email'],
+    [createJsonSchemaFn<TF.EmailPunycode>()(), 'email'],
+    [createJsonSchemaFn<TF.EmailParts>()(), 'email'],
     [createJsonSchemaFn<TF.EmailAddress>()(), 'email'],
     [createJsonSchemaFn<TF.IdnEmail>()(), 'idn-email'],
     [createJsonSchemaFn<TF.RegexString>()(), 'regex'],
@@ -256,42 +289,46 @@ describe('a format name', () => {
   });
 });
 
-interface SuiteCase {
-  standardSchema?: unknown;
-  validate?: unknown;
-  getSamples?: () => {valid: unknown[]};
-  factoryThrows?: unknown;
-}
-
-/** Fails on a document Ajv cannot compile, or one that refuses a valid sample the validator takes back from JSON. **/
-function checkValidSamples(suiteCase: SuiteCase): void {
-  const schema = (suiteCase.standardSchema as () => StandardJSONSchemaV1)();
+/** Fails on a document Ajv cannot compile, or one that refuses a valid sample the validator takes back from JSON;
+ *  answers how many samples it compared. **/
+function checkValidSamples(suiteCase: AssertableCase): number {
+  const schema = (suiteCase.standardSchema as () => unknown)() as StandardJSONSchemaV1;
   const doc = schema['~standard'].jsonSchema.input() as Doc;
   const accepts = ajv.compile(doc);
   // A JavaScript-only value needs its encoder, which the suite does not hand out.
-  if (JSON.stringify(doc).includes('jsType') || JSON.stringify(doc).includes('bigintFormat')) return;
+  if (JSON.stringify(doc).includes('jsType') || JSON.stringify(doc).includes('bigintFormat')) return 0;
   const validate = (suiteCase.validate as () => (value: unknown) => boolean)();
-  for (const sample of suiteCase.getSamples!().valid) {
+  let compared = 0;
+  for (const sample of suiteCase.getSamples().valid) {
     const text = JSON.stringify(sample);
     if (text === undefined || !validate(JSON.parse(text))) continue;
     expect(accepts(JSON.parse(text)), `${text} against ${JSON.stringify(doc)}`).toBe(true);
+    compared++;
   }
+  return compared;
 }
+
+// Fewer compared samples means the loop below skips cases it used to check.
+const LEAST_COMPARED = {VALIDATION_SUITE: 200, FORMAT_VALIDATION_SUITE: 200} as const;
 
 for (const [suiteName, suite] of Object.entries({VALIDATION_SUITE, FORMAT_VALIDATION_SUITE})) {
   describe(`${suiteName}: a document accepts every valid sample`, () => {
+    let compared = 0;
     for (const [groupName, group] of Object.entries(suite)) {
       test(groupName, () => {
-        for (const [caseName, suiteCase] of Object.entries(group as Record<string, SuiteCase>)) {
+        for (const [caseName, suiteCase] of Object.entries(group as Record<string, AssertableCase>)) {
           if (typeof suiteCase.standardSchema !== 'function' || typeof suiteCase.validate !== 'function') continue;
           if (suiteCase.factoryThrows) continue;
           try {
-            checkValidSamples(suiteCase);
+            compared += checkValidSamples(suiteCase);
           } catch (error) {
             throw new Error(`${caseName}: ${(error as Error).message}`, {cause: error});
           }
         }
       });
     }
+    test('enough samples were compared', () => {
+      expect(compared).toBeGreaterThanOrEqual(LEAST_COMPARED[suiteName as keyof typeof LEAST_COMPARED]);
+    });
   });
 }

@@ -58,7 +58,8 @@ import "encoding/json"
 // v37 gives `(a?: T) => void` and `(a: T | undefined) => void` an id each: a v36 entry under the kept id may hold either one.
 // v38 checks object rules on classes, arrays and tuples, and refuses rules a type never checks: a v37 entry does neither.
 // v39 writes the same checks in fewer bytes: a v38 entry differs from a cold walk.
-const FormatVersion = 39
+// v40 changes what a JSON Schema document says: a v39 entry holds the old document.
+const FormatVersion = 40
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

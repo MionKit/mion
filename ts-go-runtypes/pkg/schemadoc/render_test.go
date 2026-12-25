@@ -271,7 +271,7 @@ func TestRender_ShortTuple(t *testing.T) {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Name: name, Child: child, Optional: optional, Flags: flags}
 	}
 	tuple := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{slot("a", num, false), slot("b", str, true), slot("c", num, false, "rest")}}
-	want := "{type: 'array', prefixItems: [{type: 'number'}, {type: 'string'}], minItems: 1, items: {type: 'number'}, tsLabels: ['a', 'b', 'c']}"
+	want := "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: null}]}], minItems: 1, items: {type: 'number'}, tsLabels: ['a', 'b', 'c']}"
 	if doc := renderDoc(tuple, derefOver(nil)); doc.Source != want {
 		t.Errorf("--- got ---\n%s\n--- want ---\n%s", doc.Source, want)
 	}
@@ -313,10 +313,26 @@ func TestRender_ObjectAndTupleKeepTheirParams(t *testing.T) {
 		{"bare object", bareObject, true, "{type: ['object', 'array'], jsType: 'object', minItems: 2, minProperties: 2, propertyNames: {type: 'string'}}", 1},
 		{"fixed tuple", pair, true, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
 		{"padded tuple", loose, true, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}", 2},
-		{"short tuple", loose, false, "{type: 'array', prefixItems: [{type: 'number'}, {type: 'number'}], minItems: 2, items: false, uniqueItems: true}", 0},
+		{"short tuple", loose, false, "{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, uniqueItems: true}", 0},
 	} {
 		doc := RenderDocumentWire(tc.node, derefOver(nil), WireHooks{FixedTuples: tc.fixedTuples, AbsentMarker: func(*reflection.RunType) string { return "null" }})
 		if doc.Source != tc.want || len(doc.Warnings) != tc.warnings {
+			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
+		}
+	}
+}
+
+type docCase struct {
+	name string
+	node *reflection.RunType
+	want string
+}
+
+// expectQuietDocs renders each case and expects its text and no warning.
+func expectQuietDocs(t *testing.T, cases []docCase) {
+	t.Helper()
+	for _, tc := range cases {
+		if doc := renderDoc(tc.node, nil); doc.Source != tc.want || len(doc.Warnings) != 0 {
 			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
 		}
 	}
@@ -350,11 +366,7 @@ func TestRender_IndexKeysCloseTheObject(t *testing.T) {
 	number := QuoteSingle(numberKeyPattern)
 	patterned := objectNode(nil, indexSignature(route, num))
 	patterned.PatternProps = []*reflection.PatternPropCheck{{Source: "b$", Value: flag}}
-	for _, tc := range []struct {
-		name string
-		node *reflection.RunType
-		want string
-	}{
+	expectQuietDocs(t, []docCase{
 		{"string key", objectNode(nil, indexSignature(str, num)), "{type: 'object', additionalProperties: {type: 'number'}}"},
 		{"number key", objectNode(nil, indexSignature(num, str)),
 			"{type: 'object', additionalProperties: false, tsIndexes: [{key: {type: 'number'}, value: {type: 'string'}}], patternProperties: {" + number + ": {type: 'string'}}}"},
@@ -365,13 +377,13 @@ func TestRender_IndexKeysCloseTheObject(t *testing.T) {
 		{"number key of the string key's value", objectNode(nil, indexSignature(num, num), indexSignature(str, num)),
 			"{type: 'object', additionalProperties: {type: 'number'}, tsIndexes: [{key: {type: 'number'}, value: {type: 'number'}}, {key: {type: 'string'}, value: {type: 'number'}}]}"},
 		{"a pattern key is no index key", patterned,
-			"{type: 'object', additionalProperties: false, tsIndexes: [{key: {type: 'string', pattern: '^a[\\\\s\\\\S]*$', tsTemplate: {texts: ['a', ''], placeholders: [{type: 'string'}]}}, value: {type: 'number'}}], patternProperties: {'b$': {type: 'boolean'}, '^(?![\\\\s\\\\S]*(?:b$))a[\\\\s\\\\S]*$': {type: 'number'}}}"},
+			"{type: 'object', additionalProperties: false, tsIndexes: [{key: {type: 'string', pattern: '^a[\\\\s\\\\S]*$', tsTemplate: {texts: ['a', ''], placeholders: [{type: 'string'}]}}, value: {type: 'number'}}], patternProperties: {'b$': {type: 'boolean'}, '(?![\\\\s\\\\S]*(?:b$))^a[\\\\s\\\\S]*$': {type: 'number'}}}"},
+		{"declared names a key pattern matches", objectNode(nil, property("7", false, flag), property("length", false, num), indexSignature(num, str)),
+			"{type: 'object', properties: {7: {type: 'boolean'}, length: {type: 'number'}}, required: ['7', 'length'], additionalProperties: false, tsIndexes: [{key: {type: 'number'}, value: {type: 'string'}}], patternProperties: {" + QuoteSingle("(?!(?:7)$)"+numberKeyPattern) + ": {type: 'string'}}}"},
+		{"the first of two signatures of one pattern", objectNode(nil, indexSignature(route, num), indexSignature(templateNode(reflection.KindNumber, "a", ""), str)),
+			"{type: 'object', additionalProperties: false, tsIndexes: [{key: {type: 'string', pattern: '^a[\\\\s\\\\S]*$', tsTemplate: {texts: ['a', ''], placeholders: [{type: 'string'}]}}, value: {type: 'number'}}, {key: {type: 'string', pattern: '^a[\\\\s\\\\S]*$', tsTemplate: {texts: ['a', ''], placeholders: [{type: 'number'}]}}, value: {type: 'string'}}], patternProperties: {'^a[\\\\s\\\\S]*$': {type: 'number'}}}"},
 		{"symbol key and non-data value", objectNode(nil, indexSignature(symbol, num), indexSignature(str, symbol)), "{type: 'object'}"},
-	} {
-		if doc := renderDoc(tc.node, nil); doc.Source != tc.want || len(doc.Warnings) != 0 {
-			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
-		}
-	}
+	})
 }
 
 func TestRender_ClosedKeysAndStackedChecks(t *testing.T) {
@@ -386,12 +398,10 @@ func TestRender_ClosedKeysAndStackedChecks(t *testing.T) {
 		Contains: []*reflection.ContainsCheck{{Child: num, Min: 1, Max: -1}, {Child: str, Min: 0, Max: 2}}}}
 	names := objectNode(nil)
 	names.PropNames = []*reflection.RunType{str, {Kind: reflection.KindLiteral, Literal: "a"}}
+	stackedPatterns := objectNode(nil)
+	stackedPatterns.PatternProps = []*reflection.PatternPropCheck{{Source: "^x", Value: num}, {Source: "^y", Value: num}, {Source: "^x", Value: str}}
 	const id = "{type: 'object', properties: {id: {type: 'string'}}, required: ['id']"
-	for _, tc := range []struct {
-		name string
-		node *reflection.RunType
-		want string
-	}{
+	expectQuietDocs(t, []docCase{
 		{"declared keys", objectNode(map[string]any{"closed": []any{"id"}}, property("id", false, str)), id + ", additionalProperties: false}"},
 		{"declared keys and patterns", patterned(map[string]any{"closed": []any{"id"}, "closedPatterns": []any{"^x-"}}),
 			id + ", patternProperties: {'^x-': {type: 'number'}}, additionalProperties: false}"},
@@ -402,15 +412,12 @@ func TestRender_ClosedKeysAndStackedChecks(t *testing.T) {
 		{"closed record", objectNode(map[string]any{"closed": []any{"a"}}, indexSignature(str, num)),
 			"{type: 'object', additionalProperties: {type: 'number'}, propertyNames: {enum: ['a']}}"},
 		{"stacked contains", stacked, "{type: 'array', items: {type: 'number'}, contains: {type: 'number'}, allOf: [{contains: {type: 'string'}, minContains: 0, maxContains: 2}]}"},
+		{"stacked key patterns", stackedPatterns, "{type: 'object', patternProperties: {'^x': {allOf: [{type: 'number'}, {type: 'string'}]}, '^y': {type: 'number'}}}"},
 		{"stacked propertyNames", names, "{type: 'object', propertyNames: {allOf: [{type: 'string'}, {const: 'a'}]}}"},
-	} {
-		if doc := renderDoc(tc.node, nil); doc.Source != tc.want || len(doc.Warnings) != 0 {
-			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
-		}
-	}
+	})
 }
 
-// What the validator skips and no encoder writes is not in the document, a member whose schema checks nothing apart.
+// What the validator skips and no encoder writes checks nothing.
 func TestRender_NonDataLeavesTheDocument(t *testing.T) {
 	str := &reflection.RunType{Kind: reflection.KindString}
 	symbol := &reflection.RunType{Kind: reflection.KindSymbol}
@@ -422,18 +429,10 @@ func TestRender_NonDataLeavesTheDocument(t *testing.T) {
 		property("tags", false, &reflection.RunType{Kind: reflection.KindArray, Child: symbol}),
 		property("none", false, &reflection.RunType{Kind: reflection.KindNever}), unsafe, static)
 	union := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{str, symbol, regexp}}
-	for _, tc := range []struct {
-		name string
-		node *reflection.RunType
-		want string
-	}{
-		{"members", members, "{type: 'object', properties: {a: {type: 'string'}, tag: {jsType: 'symbol'}}, required: ['a']}"},
+	expectQuietDocs(t, []docCase{
+		{"members", members, "{type: 'object', properties: {a: {type: 'string'}, tag: {jsType: 'symbol'}, re: {}, tags: {}, none: {}}, required: ['a']}"},
 		{"union arms", union, "{type: 'string'}"},
-	} {
-		if doc := renderDoc(tc.node, nil); doc.Source != tc.want || len(doc.Warnings) != 0 {
-			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
-		}
-	}
+	})
 }
 
 func TestRender_MetadataKeepsTheBaseKeywords(t *testing.T) {
@@ -446,8 +445,11 @@ func TestRender_MetadataKeepsTheBaseKeywords(t *testing.T) {
 }
 
 func TestStandardFormatName_OnlyExactMeanings(t *testing.T) {
-	pattern := func(source string, samples ...any) map[string]any {
-		return map[string]any{"pattern": map[string]any{"source": source, "mockSamples": samples}}
+	pattern := func(source string) map[string]any {
+		return map[string]any{"pattern": map[string]any{"source": source}}
+	}
+	domainParts := func(names string) map[string]any {
+		return map[string]any{"names": pattern(names), "tld": pattern(presetDomainParts[1])}
 	}
 	cases := []struct {
 		name   string
@@ -462,15 +464,19 @@ func TestStandardFormatName_OnlyExactMeanings(t *testing.T) {
 		{"dateTime", map[string]any{"date": map[string]any{"format": "ISO"}, "splitChar": "T"}, "date-time"},
 		{"dateTime", map[string]any{"time": map[string]any{"format": "HH:mm"}}, ""},
 		{"dateTime", map[string]any{"splitChar": " "}, ""},
-		{"url", pattern("^x", "https://a.b", "urn:isbn:1"), "uri"},
-		{"url", pattern("^x", "https://a.b", "/a"), ""},
-		{"url", pattern("^x", "https://a.b/ä"), ""},
-		{"url", pattern("^x", "http://a.b/{id}"), ""},
-		{"url", pattern("^x"), ""},
-		{"domain", pattern("^[a-z]+$"), "hostname"},
-		{"domain", pattern(`^[\p{L}]+$`), ""},
+		{"url", pattern(presetFormats["uri"][0]), "uri"},
+		{"url", pattern("^https:"), ""},
+		{"url", nil, ""},
+		{"domain", pattern(presetFormats["hostname"][0]), "hostname"},
+		{"domain", pattern("^[a-z]+$"), ""},
+		{"domain", domainParts("^[a-z_]+$"), ""},
+		{"domain", domainParts(presetDomainParts[0]), "hostname"},
+		{"domain", map[string]any{"idna": "ascii"}, "hostname"},
 		{"domain", map[string]any{"idna": "unicode"}, "idn-hostname"},
 		{"email", map[string]any{"emailRfc": "ascii"}, "email"},
+		{"email", pattern(presetFormats["email"][0]), "email"},
+		{"email", pattern("@"), ""},
+		{"email", map[string]any{"domain": domainParts(presetDomainParts[0])}, "email"},
 		{"email", map[string]any{"emailRfc": "unicode"}, "idn-email"},
 		{"ip", map[string]any{"version": 4.0, "allowLocalHost": false}, "ipv4"},
 		{"ip", map[string]any{"version": 6.0}, "ipv6"},
@@ -482,7 +488,7 @@ func TestStandardFormatName_OnlyExactMeanings(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		annotation := &reflection.FormatAnnotation{Name: testCase.name, Params: testCase.params}
-		if got := StandardFormatName(annotation); got != testCase.want {
+		if got := standardFormatName(annotation); got != testCase.want {
 			t.Errorf("%s %v: got %q, want %q", testCase.name, testCase.params, got, testCase.want)
 		}
 	}
@@ -518,6 +524,8 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 	namesCheck := []*reflection.RunType{text}
 	closedArray := withParams(array(text), "formattedObject", map[string]any{"closed": []any{"a"}, "closedPatterns": []any{"^x"}})
 	closedArray.PropNames = namesCheck
+	grouped := objectNode(nil, indexSignature(&reflection.RunType{Kind: reflection.KindNumber}, text))
+	grouped.PatternProps = []*reflection.PatternPropCheck{{Source: `(a)\1`, Value: text}}
 	cases := []struct {
 		name     string
 		node     *reflection.RunType
@@ -543,6 +551,10 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 		{"a symbol property is dropped in silence", objectNode(nil, property("tag", false, symbol)), "{type: 'object', properties: {tag: {jsType: 'symbol'}}}", nil},
 		{"items after a rest item", &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text), member(text, "rest"), member(text)}},
 			"{type: 'array', prefixItems: [{type: 'string'}], minItems: 2}", []Warning{{"the type", "the types of the tuple items from the rest item on"}}},
+		{"two items after a leading rest item", &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text, "rest"), member(text), member(text)}},
+			"{type: 'array', minItems: 2}", []Warning{{"the type", "the types of the tuple items from the rest item on"}}},
+		{"number keys beside a pattern with a back-reference", grouped, "{type: 'object', patternProperties: {'(a)\\\\1': {type: 'string'}}}",
+			[]Warning{{"the type", "the types of its number and template keys, beside a key pattern with a named group or a back-reference"}}},
 		{"nothing inside a function signature", &reflection.RunType{Kind: reflection.KindFunction, Return: symbol},
 			"{tsFunction: {params: {type: 'array', items: false}, return: {jsType: 'symbol'}}}", []Warning{{"the type", "a function is never valid JSON"}}},
 	}
@@ -586,6 +598,87 @@ func TestRender_WholeNumbersAndExactLengths(t *testing.T) {
 	} {
 		if got := renderDoc(node, nil).Source; got != want {
 			t.Errorf("got %s\nwant %s", got, want)
+		}
+	}
+}
+
+// A def a function signature meets first still warns when a property holds it too.
+func TestRender_DefMetInAQuietPartWarnsOnceRead(t *testing.T) {
+	date := withParams(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "formattedObject", map[string]any{"minProperties": 2.0})
+	loop := objectNode(nil)
+	loop.ID = "loop"
+	loop.Children = []*reflection.RunType{property("next", true, loop), property("date", false, date)}
+	quiet := property("run", false, &reflection.RunType{Kind: reflection.KindFunction, Return: loop})
+	want := []Warning{{"property `date`", "`minProperties` on a `Date`"}}
+	if doc := renderDoc(objectNode(nil, quiet, property("read", false, loop)), nil); !slices.Equal(doc.Warnings, want) {
+		t.Errorf("got %v, want %v\n%s", doc.Warnings, want, doc.Source)
+	}
+	if doc := renderDoc(objectNode(nil, quiet), nil); len(doc.Warnings) != 0 {
+		t.Errorf("a def only a signature holds must not warn, got %v", doc.Warnings)
+	}
+}
+
+// A type big enough to move to `$defs` renders the document twice, and warns once.
+func TestRender_LargeRepeatedTypeWarnsOnce(t *testing.T) {
+	root, nodes := chainedNodes(1, 32)
+	withParams(nodes["node0"], "formattedArray", map[string]any{"maxItems": 2.0})
+	want := []Warning{{"property `a`", "`maxItems` on an object"}}
+	if doc := renderDoc(root, derefOver(nodes)); !slices.Equal(doc.Warnings, want) || !strings.Contains(doc.Source, "$defs") {
+		t.Errorf("got %v, want %v\n%s", doc.Warnings, want, doc.Source)
+	}
+}
+
+// Two equal objects are two items of a `Set`, so its document cannot ask for unique ones.
+func TestRender_SetIsUniqueOverPrimitivesOnly(t *testing.T) {
+	text := &reflection.RunType{Kind: reflection.KindString}
+	object := objectNode(nil, property("a", false, text))
+	set := func(item *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{{Kind: reflection.KindParameter, Child: item}}}
+	}
+	either := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{text, object}}
+	expectQuietDocs(t, []docCase{
+		{"primitives", set(text), "{type: 'array', items: {type: 'string'}, uniqueItems: true, jsType: 'Set'}"},
+		{"objects", set(object), "{type: 'array', items: {type: 'object', properties: {a: {type: 'string'}}, required: ['a']}, jsType: 'Set'}"},
+		{"both", set(either), "{type: 'array', items: {anyOf: [{type: 'object', properties: {a: {type: 'string'}}, required: ['a']}, {type: 'string'}]}, jsType: 'Set'}"},
+		{"objects whose brand asks", withParams(set(object), "formattedSet", map[string]any{"uniqueItems": true}),
+			"{type: 'array', items: {type: 'object', properties: {a: {type: 'string'}}, required: ['a']}, jsType: 'Set', uniqueItems: true}"},
+	})
+}
+
+// A check of another type than the item's reads another `[index, value]` pair, so it cannot be printed.
+func TestRender_ChecksOverPairsLeaveTheDocument(t *testing.T) {
+	text := &reflection.RunType{ID: "text", Kind: reflection.KindString}
+	number := &reflection.RunType{ID: "number", Kind: reflection.KindNumber}
+	paired := &reflection.RunType{ID: "paired", Kind: reflection.KindUnion, Children: []*reflection.RunType{text, number}}
+	hooks := WireHooks{UnionLayout: func(*reflection.RunType) *UnionWireLayout {
+		return &UnionWireLayout{NeedsDiscriminator: true, Atomics: []UnionWireAtomic{{Node: text, Index: 0}, {Node: number, Index: 1}}}
+	}}
+	array := func(contains *reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindArray, Child: paired, SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: contains, Min: 1, Max: -1}}}}
+	}
+	object := func(checks ...*reflection.PatternPropCheck) *reflection.RunType {
+		node := objectNode(nil, property("ab", false, paired))
+		node.PatternProps = checks
+		return node
+	}
+	const pairText = "{anyOf: [{type: 'array', prefixItems: [{const: 0}, {type: 'string'}], minItems: 2, items: false}, {type: 'array', prefixItems: [{const: 1}, {type: 'number'}], minItems: 2, items: false}], jsType: 'union'}"
+	const objectText = "{type: 'object', properties: {ab: " + pairText + "}, required: ['ab'], patternProperties: "
+	for _, tc := range []struct {
+		name     string
+		node     *reflection.RunType
+		want     string
+		warnings int
+	}{
+		{"contains one arm", array(text), "{type: 'array', items: " + pairText + "}", 1},
+		{"contains the item type", array(paired), "{type: 'array', items: " + pairText + ", contains: " + pairText + "}", 0},
+		{"pattern over a declared pair", object(&reflection.PatternPropCheck{Source: "^a", Value: text}), objectText + "{'^a': {}}}", 1},
+		{"pattern of the same type", object(&reflection.PatternPropCheck{Source: "^a", Value: paired}), objectText + "{'^a': " + pairText + "}}", 0},
+		{"pattern no declared name matches", object(&reflection.PatternPropCheck{Source: "^x", Value: text}), objectText + "{'^x': {type: 'string'}}}", 0},
+		{"pattern after a pair one", object(&reflection.PatternPropCheck{Source: "^x", Value: paired}, &reflection.PatternPropCheck{Source: "y$", Value: text}),
+			objectText + "{'^x': " + pairText + ", 'y$': {}}}", 1},
+	} {
+		if doc := RenderDocumentWire(tc.node, derefOver(nil), hooks); doc.Source != tc.want || len(doc.Warnings) != tc.warnings {
+			t.Errorf("%s:\n got %s\nwant %s\nwarnings: %v", tc.name, doc.Source, tc.want, doc.Warnings)
 		}
 	}
 }
