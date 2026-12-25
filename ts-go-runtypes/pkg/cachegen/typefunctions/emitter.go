@@ -93,11 +93,8 @@ type EmitContext struct {
 	walker   *Walker
 	// formatNode is the node whose format check is being emitted, for the checks that read its item types.
 	formatNode *reflection.RunType
-	// unionKindsInProgress holds the unions jsonKindsVisitor is laying out, so a recursive one reads its assumed kinds.
-	unionKindsInProgress map[string]*unionKindsAssumption
-	// unionKindsOuterRead is the lowest nesting depth of an in-progress union read since unionKindsOf reset it.
-	// A nested result that read only unions at its own depth or deeper can be memoized.
-	unionKindsOuterRead int
+	// unionKinds stands in for the walker's table in a context without one.
+	unionKinds unionKindsTable
 }
 
 // Accessor is the value the emitter writes code for.

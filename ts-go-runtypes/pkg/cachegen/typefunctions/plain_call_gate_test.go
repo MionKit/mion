@@ -7,7 +7,7 @@ import (
 )
 
 // TestEncoderOnly: only a tagged union with a member a plain array could be gates a root, wherever it sits.
-func TestEncoderOnly(t *testing.T) {
+func TestEncoderOnlyCheck(t *testing.T) {
 	item := func(pos int, id string, optional bool) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos, Optional: optional, Child: makeRef(id)}
 	}
@@ -106,7 +106,7 @@ func TestEncoderOnly(t *testing.T) {
 			for _, node := range append(append([]*reflection.RunType{}, base...), tc.nodes...) {
 				nodes[node.ID] = node
 			}
-			if got := EncoderOnly(nodes["root"], nodes, false); got != tc.want {
+			if got := NewEncoderOnlyCheck(nodes, false)(nodes["root"]); got != tc.want {
 				t.Fatalf("EncoderOnly = %v, want %v", got, tc.want)
 			}
 		})

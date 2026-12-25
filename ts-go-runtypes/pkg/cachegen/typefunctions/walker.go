@@ -55,11 +55,9 @@ type Walker struct {
 	derefFn func(*reflection.RunType) *reflection.RunType
 	// wireObjects and wireTuples memoise the wire model per node and form for this walk (wireObjectOf, wireTupleOf).
 	wireObjects map[wireObjectKey]wireObjectModel
-	// unionKinds memoises a union's JSON kinds per node and form, when exact (unionKindsOf).
-	unionKinds map[wireObjectKey]jsonKinds
-	// reachesCircular memoises whether a union's ref closure holds a circular node (unionMayReachItself).
-	reachesCircular map[*reflection.RunType]bool
-	wireTuples      map[*reflection.RunType]wireTupleModel
+	// unionKinds memoises a union's JSON kinds per node and form for this walk (unionKindsOf).
+	unionKinds unionKindsTable
+	wireTuples map[*reflection.RunType]wireTupleModel
 	// Emitter supplies the per-fn args, dispatch, and finalize logic.
 	Emitter Emitter
 	// VariantOptions is the `ValidateOptions` set of THIS walker, one walker per option tuple seen at a call site.
