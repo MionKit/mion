@@ -228,8 +228,12 @@ func emitContainsCount(ctx *EmitContext, rt *reflection.RunType, position int) R
 		}
 		return codenode.Group(count, atLeast+" && ", count, " <= "+formats.FormatNumber(containsCheck.Max))
 	}
-	if ctx.ResolveRef(containsCheck.Child) == nil {
+	resolved := ctx.ResolveRef(containsCheck.Child)
+	if resolved == nil {
 		panic("validate: unresolvable contains child — dropping it would silently weaken validation")
+	}
+	if checkedMatchOf(ctx, resolved) == matchesNone {
+		return RTCode{Node: codenode.Constant(noneFits(containsCheck)), Type: CodeE}
 	}
 	param := checkedParam(ctx, rt)
 	loop := containsLoop(ctx, rt, param)
@@ -347,34 +351,47 @@ func emitPatternPropCheck(ctx *EmitContext, rt *reflection.RunType, position int
 	if call := ctx.walker.sharedCall(hoistKey, ctx.Accessor()); call != nil {
 		return expr(call)
 	}
-	if ctx.ResolveRef(patternProp.Value) == nil {
+	resolved := ctx.ResolveRef(patternProp.Value)
+	if resolved == nil {
 		panic("validate: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
 	param := checkedParam(ctx, rt)
 	key := ctx.key("pk", param)
-	ctx.SetChildAccessor(param.Index(key))
-	childRT := ctx.CompileChild(patternProp.Value, CodeE)
-	ctx.SetChildAccessor(nil)
-	if childRT.Type != CodeE {
-		panic("validate: patternProperties value child did not compile to a boolean expression")
+	var refused *codenode.Node
+	if checkedMatchOf(ctx, resolved) != matchesNone {
+		ctx.SetChildAccessor(param.Index(key))
+		childRT := ctx.CompileChild(patternProp.Value, CodeE)
+		ctx.SetChildAccessor(nil)
+		if childRT.Type != CodeE {
+			panic("validate: patternProperties value child did not compile to a boolean expression")
+		}
+		switch childRT.Node.Value() {
+		case codenode.ValueEmpty, codenode.ValueTrue:
+			return RTCode{Node: codenode.True(), Type: CodeE}
+		}
+		refused = codenode.Not(childRT.Node)
 	}
-	switch childRT.Node.Value() {
-	case codenode.ValueEmpty, codenode.ValueTrue:
-		return RTCode{Node: codenode.True(), Type: CodeE}
+	var matched codenode.Builder
+	matched.Add(ctx.hoistRegex(patternProp.Source), ".test(", key, ")")
+	if refused != nil {
+		matched.Add(" && ", refused)
 	}
-	keyRegex := ctx.hoistRegex(patternProp.Source)
 	// `for…in`, not `for…of Object.keys(v)`: the same enumeration with no key array per call.
-	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for (const ", key, " in ", param, ") {if (", keyRegex, ".test(", key, ") && ", codenode.Not(childRT.Node), ") return false;}return true"), ctx.Accessor()))
+	return expr(hoistBoolPredicateFn(ctx, hoistKey, param, codenode.Code("for (const ", key, " in ", param, ") {if (", matched.Done(), ") return false;}return true"), ctx.Accessor()))
 }
 
 // emitPropNamesCheck compiles the child against the KEY, never `v[key]`, so the whole sweep hoists into the prologue.
 func emitPropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
-	if ctx.ResolveRef(propNames) == nil {
+	resolved := ctx.ResolveRef(propNames)
+	if resolved == nil {
 		panic("validate: unresolvable propertyNames child — dropping it would silently weaken validation")
 	}
 	object := codenode.Argument("o")
-	sweep := formats.HoistCall(ctx, "pnFn", ctx.ResolveRef(propNames).ID, formats.AnyParam(ctx, object), ctx.Accessor(), func() *codenode.Node {
+	sweep := formats.HoistCall(ctx, "pnFn", resolved.ID, formats.AnyParam(ctx, object), ctx.Accessor(), func() *codenode.Node {
 		key := ctx.key("pk", object)
+		if checkedMatchOf(ctx, resolved) == matchesNone {
+			return codenode.Code("for (const ", ctx.declared(key, nil), " in ", object, ") return false;return true")
+		}
 		ctx.SetChildAccessor(key)
 		childRT := ctx.CompileChild(propNames, CodeE)
 		ctx.SetChildAccessor(nil)
