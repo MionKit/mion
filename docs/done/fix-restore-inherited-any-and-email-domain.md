@@ -13,8 +13,8 @@ created: 2026-12-24
 
 `medium`: one area (the Go resolver's generated code), several small spots, no new option, layer or diagnostic.
 
-Final: `complex`. The two related bugs found while planning (a union's dropped key, an email part's transform) were
-fixed here too, on the coordinator's call.
+Final: `complex`. The related bugs found while planning and building (a union's dropped key, an email part's transform, the
+member a union picks) were fixed here too, on the coordinator's call.
 
 ## Problem
 
@@ -75,6 +75,11 @@ Related, found while planning, with ordinary names too:
   writes `{"k":"a"}`, and no restore put `held` back, so the decoded value failed validation. Mutate never wrote it
   back in a union; clone and compact did only when every member requires it.
 - **A `transform` inside an email's `localPart` / `domain`** is accepted by the types and was never applied.
+- **A key typed `any` in one member swallowed the other member's type.** `{held: any; a: string} | {held: Date; b: number}`
+  given `{held: new Date(0), b: 1}` wrote the date as the `any` one, so it came back as text. A `bigint` threw. A nested
+  object lost the keys only the second type declares.
+- **The clone and compact parsers dropped the keys of a later member.** `{held: any; a: string} | {a: string; c?: number}`
+  given `{"a":"x","c":1}` gave no `c`; the decoders and `validate` keep it.
 
 ## Blockers
 
@@ -112,15 +117,25 @@ bodies use the own-key read the parsers use.
    - the JSON kinds of the other member's required keys, when they tell the members apart;
    - else the value of each key, by its validator, or by its parser when that value may have lost a key too.
 
-   Rejected: handing the whole value to the union's parser. The clone and compact parsers keep the first member that
-   fits and drop the keys of a later one, so `{held: any; a: string} | {a: string; c?: number}` given `{"a":"x","c":1}`
-   would lose `c`, which the restore keeps today.
+   Rejected: handing the whole value to the union's parser. A parser refuses or drops what fits no member, and a
+   restore keeps it.
 
    The no-work shortcuts (an entry that is the identity, a member whose JSON is its value) no longer skip such a union.
    They count dropped keys alone: a `null` in an optional tuple item is still left as it is. Encoders do not change.
    Compact follows the same rule on its own wire, an array slot or an `[index, value]` pair included.
 6. Email parts: the root transform runs first, then each half's own, on the check's split at the last `@`. A value with
    no `@` has no half to rewrite. A bad key in a half's `transform` is reported like one at the root.
+
+7. A key several members declare is written as the first type that accepts the value and has a member accepting the whole
+   object. With no such member, the first type accepting the value, as before. The index on the wire stays the type's
+   place in the list, so old wires still read. The clone and compact restores pick a nested object the same way.
+   The extra test is written only when an earlier type may take a later one's value.
+8. An untagged union's parser starts from the first member that fits, then adds the keys only later fitting members
+   declare. Mutate tests every member before it rewrites one, since a rewritten key fits no other. Members that a shared
+   key tells apart, and a parser that refuses unknown keys, keep the plain first match.
+
+   Rejected: the member declaring the most of the value's keys. A value may use keys of two members, so any single pick
+   still loses one.
 
 Each is its own `fix:` commit with its tests, the untagged unions and compact apart from the rest of 5.
 
@@ -138,6 +153,8 @@ Each is its own `fix:` commit with its tests, the untagged unions and compact ap
 - Go pins of each union restore shape. JS round trips of each one on clone, mutate and compact, compared key by key, plus
   the value-first form of a tagged, an array and a nested union.
 - The email part transforms, printed, typed and run.
+- Rules 7 and 8: Go pins per strategy, and JS round trips through encoder, decoder and parser. A later key that does not
+  fit is still dropped by clone and compact, and a parser refusing unknown keys picks as before.
 - `output-compare`: every changed file listed is explained in the PR.
 
 ## Docs
@@ -154,6 +171,9 @@ One row in the transform idempotence fuzz, for the email parts. The wire and gen
 - A required `any` key that every object member of a compact union shares, or that has only one object member to live in,
   comes back as `null`, not `undefined`: its slot is positional. The JSON round trip page says so.
 - An untagged value that fits a member with the key and one without comes back without it: the wire is the same for both.
+- A value that fits two types of a shared key, with a member accepting it for each, is written as the first: keys only the
+  second type declares are lost.
+- A parser may write back a dropped `any` key a decoder leaves out: the parser starts from the member requiring it.
 - In a native binary, a JSON value typed as a union takes the first member that fits, and a missing `any` field fits, so
   such a value lists the key there. scriptc does that on a plain `JSON.parse` too.
 
