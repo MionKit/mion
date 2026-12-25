@@ -45,7 +45,8 @@ export interface ResolverClientOptions {
   // fn modules), 'allSingle' (per-family bundles) or 'allModules' (per-node runtype modules too).
   moduleMode?: string;
   // Forwarded as --inline-mode, the child-inlining policy: 'default' (unnamed non-circular compounds inline into
-  // their parents, named and circular types stay external) or 'allInternal' (all but circular, names ignored).
+  // their parents, named and circular types stay external) or 'allInternal' (names ignored: all but circular
+  // types and a large type used more than once).
   inlineMode?: 'default' | 'allInternal';
   // Forwarded as --single-threaded / --no-single-threaded: one checker, serial scan/render. The lint session sets it
   // true, since per-file interactive scans gain little from the pool and a light child keeps an editor/CI host running

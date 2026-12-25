@@ -79,8 +79,8 @@ type RenderOpts struct {
 	RootedSites map[string][]diagnostics.Site
 	// InlineMode selects the child-inlining policy: default inlines UNNAMED
 	// non-circular compounds and keeps named types external, allInternal inlines
-	// everything but circular types. Folded into the disk fingerprint, so the two
-	// modes never share cache entries.
+	// everything but circular types and a large type used more than once. Folded
+	// into the disk fingerprint, so the two modes never share cache entries.
 	InlineMode constants.InlineMode
 	// EmitMode selects what each fn entry ships: EmitCode (body string, factory
 	// rebuilt via `new Function` on first lookup), EmitFunctions (live factory,
@@ -170,18 +170,15 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 	queued := make(map[string]bool)
 	var childQueue []queuedChild
 	enqueueChildren := func(deps []string, parentSuffix string, parentOptions []string) {
-		prefix := innerPrefix
-		childSuffix := ""
-		var childOptions []string
-		if slices.Contains(parentOptions, constants.TypedInputOption) {
-			prefix = variantKey(settings, parentSuffix, parentOptions, "", false)
-			childSuffix = parentSuffix
-			childOptions = parentOptions
-		}
+		variantPrefix := variantKey(settings, parentSuffix, parentOptions, "", false)
 		for _, dep := range deps {
-			childHash := strings.TrimPrefix(dep, prefix)
-			if childHash == dep {
-				continue
+			childSuffix, childOptions := parentSuffix, parentOptions
+			childHash, own := strings.CutPrefix(dep, variantPrefix)
+			if !own {
+				if childHash, own = strings.CutPrefix(dep, innerPrefix); !own {
+					continue
+				}
+				childSuffix, childOptions = "", nil
 			}
 			key := childSuffix + "\x00" + childHash
 			if queued[key] {
@@ -578,6 +575,19 @@ type entryRender struct {
 	typeNames []codenode.TypeName
 }
 
+// compileEntry compiles again when a large type repeats: only a whole first walk can tell, and it already wrote one copy.
+// What both walks report is the same finding twice, which diagnostics.Dedupe drops.
+func compileEntry(setup func() *Walker) (*Walker, compiledFn) {
+	walker := setup()
+	compiled := walker.Compile()
+	if shared := walker.repeats.Repeated; len(shared) > 0 {
+		walker = setup()
+		walker.repeats = reflection.NewRepeatTracker(shared)
+		compiled = walker.Compile()
+	}
+	return walker, compiled
+}
+
 // renderEntryWithDeps compiles one RunType into its tuple tail and dependency hashes.
 // `g_<key>` is only the closure's printed name, so stack traces show the same identity.
 // A stale structural id, hash or TypeName is a disk-cache miss, and cache errors never fail the build.
@@ -596,49 +606,51 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		}
 	}
 
-	walker := NewWalker(runType, innerName, emitter)
-	walker.Typed = opts.EmitMode.EmitsTypes()
-	walker.FamilyTag = settings.Tag
-	walker.inlineCtx.InlineAllInternal = opts.InlineMode.AllInternal()
-	walker.RefTable = refTable
-	walker.facts = opts.Facts
-	// typedInput propagates to same-family children so nested named structs stay on scriptc's flat-struct path.
-	walker.InnerPrefix = innerPrefix
-	if slices.Contains(variantOptions, constants.TypedInputOption) {
-		walker.InnerPrefix = variantKey(settings, variantSuffix, variantOptions, "", false)
-	}
-	walker.OverrideOpKey = overrideOpKeyForTag(settings.Tag)
-	if len(variantOptions) > 0 {
-		walker.VariantOptions = make(map[string]bool, len(variantOptions))
-		for _, name := range variantOptions {
-			walker.VariantOptions[name] = true
+	setup := func() *Walker {
+		walker := NewWalker(runType, innerName, emitter)
+		walker.Typed = opts.EmitMode.EmitsTypes()
+		walker.FamilyTag = settings.Tag
+		walker.inlineCtx.InlineAllInternal = opts.InlineMode.AllInternal()
+		walker.RefTable = refTable
+		walker.facts = opts.Facts
+		// typedInput propagates to same-family children so nested named structs stay on scriptc's flat-struct path.
+		walker.InnerPrefix = innerPrefix
+		walker.VariantPrefix = variantKey(settings, variantSuffix, variantOptions, "", false)
+		if slices.Contains(variantOptions, constants.TypedInputOption) {
+			walker.InnerPrefix = walker.VariantPrefix
 		}
+		walker.OverrideOpKey = overrideOpKeyForTag(settings.Tag)
+		if len(variantOptions) > 0 {
+			walker.VariantOptions = make(map[string]bool, len(variantOptions))
+			for _, name := range variantOptions {
+				walker.VariantOptions[name] = true
+			}
+		}
+		if rejectCircular {
+			// The skeleton is nil for an acyclic type, where the guard is a no-op.
+			walker.RejectCircular = true
+			walker.CircularSkeleton = buildCircularSkeleton(runType, refTable, walker.options.wireSkeleton, walker.options.compactWireSkeleton)
+		}
+		// EmitDiagnostic fans each recorded code out across every call site referencing this RT.
+		walker.DiagSink = opts.DiagSink
+		walker.JSEngine = opts.JSEngine
+		walker.PatternSampleCount = opts.PatternSampleCount
+		walker.PatternGenFailures = opts.PatternGenFailures
+		walker.MaxUnknownKeys = opts.MaxUnknownKeys
+		walker.FixedTuples = opts.FixedTuples
+		walker.Profile = opts.Profile
+		walker.ClassRegistrations = opts.ClassRegistrations
+		walker.ClassWires = opts.ClassWires
+		provenanceKey := ProvenanceKey(runType.ID, settings.Tag)
+		if opts.ProvenanceSites != nil {
+			walker.rootProvenance = opts.ProvenanceSites[provenanceKey]
+		}
+		if opts.RootedSites != nil {
+			walker.rootedProvenance = opts.RootedSites[provenanceKey]
+		}
+		return walker
 	}
-	// The skeleton is nil for an acyclic type, where the guard is a no-op.
-	var circularSkeleton *CircularSkeleton
-	if rejectCircular {
-		circularSkeleton = buildCircularSkeleton(runType, refTable, walker.options.wireSkeleton, walker.options.compactWireSkeleton)
-		walker.RejectCircular = true
-		walker.CircularSkeleton = circularSkeleton
-	}
-	// EmitDiagnostic fans each recorded code out across every call site referencing this RT.
-	walker.DiagSink = opts.DiagSink
-	walker.JSEngine = opts.JSEngine
-	walker.PatternSampleCount = opts.PatternSampleCount
-	walker.PatternGenFailures = opts.PatternGenFailures
-	walker.MaxUnknownKeys = opts.MaxUnknownKeys
-	walker.FixedTuples = opts.FixedTuples
-	walker.Profile = opts.Profile
-	walker.ClassRegistrations = opts.ClassRegistrations
-	walker.ClassWires = opts.ClassWires
-	provenanceKey := ProvenanceKey(runType.ID, settings.Tag)
-	if opts.ProvenanceSites != nil {
-		walker.rootProvenance = opts.ProvenanceSites[provenanceKey]
-	}
-	if opts.RootedSites != nil {
-		walker.rootedProvenance = opts.RootedSites[provenanceKey]
-	}
-	compiled := walker.Compile()
+	walker, compiled := compileEntry(setup)
 	if compiled.isUnsupported {
 		// Report the alwaysThrow's code at build time too, so the user sees the cause before runtime.
 		diagLeaf := walker.UnsupportedLeaf
@@ -665,7 +677,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// The noop verdict comes from the type-graph predicate; the compiled shape is only a tripwire:
 	// a predicate claiming identity over a live body would swap a real transform for the noop, silently corrupting data.
 	isNoop := compiled.isNoop
-	if circularSkeleton != nil {
+	if walker.CircularSkeleton != nil {
 		// The guard prologue must run, so an armed entry never collapses to the noop.
 		isNoop = false
 	} else {

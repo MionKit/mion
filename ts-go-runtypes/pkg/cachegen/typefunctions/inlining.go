@@ -18,6 +18,7 @@ type InlineContext struct {
 // anonymous wrapper union). Otherwise the name rule: an UNNAMED type is declared at a use site and unlikely
 // to be reused, a NAMED one is a dedupe-worthy shared entry. Date / Temporal are the carve-out, named but
 // emitting a single expression, so inlining them saves one entry per family on the commonest leaf types.
+// The Walker overrides an inline answer for a large type the same function already wrote (RepeatTracker).
 func DefaultIsRTInlined(ctx *InlineContext) bool {
 	if ctx == nil || ctx.RT == nil {
 		return true

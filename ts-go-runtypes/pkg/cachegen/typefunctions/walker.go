@@ -28,6 +28,8 @@ type StackItem struct {
 	child        *codenode.Accessor
 	childSegment *codenode.Node
 	segment      *codenode.Node
+	// repeatMark is what the frame's RepeatTracker.Open returned.
+	repeatMark int
 }
 
 // Walker walks a RunType graph and assembles the closure body, one Walker per emitted rt function.
@@ -41,6 +43,9 @@ type Walker struct {
 	RTFnHash string
 	// InnerPrefix namespaces childIDs to match the factory keys; the renderer sets it after NewWalker.
 	InnerPrefix string
+	// VariantPrefix is InnerPrefix with this walker's own options: a type that only its size moves out of the body
+	// must keep them, as it does when written inline.
+	VariantPrefix string
 	// OverrideOpKey is this family's op key: a child overridden for it is dependency-called to reach its cfn redirect.
 	// Empty for a family that is not publicly overridable, and for unit-test walkers.
 	OverrideOpKey string
@@ -139,6 +144,8 @@ type Walker struct {
 	facts *FactsTable
 	// inlineCtx is reused: IsRTInlined completes before any child dispatch runs.
 	inlineCtx InlineContext
+	// repeats sends a large type this body would hold twice to a function of its own (compileEntry).
+	repeats *reflection.RepeatTracker
 	// ctxPool recycles EmitContexts. A parent's stays checked out while its children compile, so none aliases a live frame.
 	ctxPool []*EmitContext
 	// disableNoopElision is test-only: the predicate↔emit agreement harness compiles its ground truth without the noop gate.
@@ -297,6 +304,7 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 		PureFnDependencies: []protocol.PureFnDep{},
 		CrossFamilyDeps:    []string{},
 		localVarCounters:   map[string]int{},
+		repeats:            reflection.NewRepeatTracker(nil),
 	}
 	walker.accessor = walker.argument(0)
 	return walker
@@ -399,11 +407,12 @@ func (w *Walker) UpdateDependencies(childHash string, childIsNoop bool) {
 }
 
 // recordCrossFamilyDep records childID as a cross-family lookup edge, deduped, only when childID's
-// family-tag prefix differs from this walker's own InnerPrefix. registerRTLookup is the single choke point
+// family-tag prefix differs from this walker's own InnerPrefix and VariantPrefix. registerRTLookup is the single choke point
 // both same-family dep calls and cross-family lookups funnel through, so this prefix gate is what separates
 // the two. InnerPrefix=="" (hand-constructed unit-test walkers) records nothing.
 func (w *Walker) recordCrossFamilyDep(childID string) {
-	if w.InnerPrefix == "" || strings.HasPrefix(childID, w.InnerPrefix) {
+	ownVariant := w.VariantPrefix != "" && strings.HasPrefix(childID, w.VariantPrefix)
+	if w.InnerPrefix == "" || ownVariant || strings.HasPrefix(childID, w.InnerPrefix) {
 		return
 	}
 	for _, existing := range w.CrossFamilyDeps {
@@ -599,8 +608,16 @@ func (w *Walker) resolveRef(rt *reflection.RunType) *reflection.RunType {
 func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, overrideChild bool) {
 	w.inlineCtx.RT = rt
 	overrideChild = len(w.Stack) > 1 && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""
-	shouldDepend = overrideChild || ((!w.Emitter.IsRTInlined(&w.inlineCtx) || w.inlineWouldCycle(rt.ID)) && len(w.Stack) > 1)
+	shouldDepend = overrideChild || ((!w.Emitter.IsRTInlined(&w.inlineCtx) || w.inlineWouldCycle(rt.ID) || w.repeats.MustRefer(rt.ID)) && len(w.Stack) > 1)
 	return shouldDepend, overrideChild
+}
+
+// childID is the JS cache key of a child's own function (the prefixes are empty in unit-test walkers).
+func (w *Walker) childID(rt *reflection.RunType) string {
+	if w.repeats.Shared[rt.ID] {
+		return w.VariantPrefix + rt.ID
+	}
+	return w.InnerPrefix + rt.ID
 }
 
 func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode {
@@ -618,14 +635,13 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 			w.putEmitContext(emitCtx)
 			if childIsNoop {
 				// Kept so the collect still renders the child and its findings reach the site.
-				if elidedID := w.InnerPrefix + rt.ID; !slices.Contains(w.elidedDependencies, elidedID) {
+				if elidedID := w.childID(rt); !slices.Contains(w.elidedDependencies, elidedID) {
 					w.elidedDependencies = append(w.elidedDependencies, elidedID)
 				}
 				return RTCode{Type: expectedCType}
 			}
 		}
-		// InnerPrefix namespaces childID to match JS cache keys (empty in unit-test walkers).
-		childID := w.InnerPrefix + rt.ID
+		childID := w.childID(rt)
 		emitCtx := w.getEmitContext(w.accessor)
 		callCode := w.Emitter.EmitDependencyCall(rt, childID, emitCtx)
 		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
@@ -678,7 +694,7 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 	if len(w.Stack) > 0 {
 		segment = w.Stack[len(w.Stack)-1].childSegment
 	}
-	w.Stack = append(w.Stack, StackItem{accessor: w.accessor, RT: newChild, segment: segment})
+	w.Stack = append(w.Stack, StackItem{accessor: w.accessor, RT: newChild, segment: segment, repeatMark: w.repeats.Open()})
 }
 
 // noteRead records a node whose id or TypeName the emitted text may spell; a synthetic node outside RefTable
@@ -705,6 +721,9 @@ func (w *Walker) popStack(result RTCode) {
 	}
 	if len(w.Stack) == 0 {
 		return
+	}
+	if frame := w.Stack[len(w.Stack)-1]; frame.RT != nil {
+		w.repeats.Close(frame.RT.ID, frame.repeatMark)
 	}
 	w.Stack[len(w.Stack)-1] = StackItem{}
 	w.Stack = w.Stack[:len(w.Stack)-1]
