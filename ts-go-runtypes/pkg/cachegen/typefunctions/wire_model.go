@@ -185,29 +185,29 @@ func jsonKindsVisitor(rt *reflection.RunType, ctx *EmitContext, form wireForm) j
 	panic("unreachable")
 }
 
-// unionKindsOf is the kinds a union writes. They depend on the unions its merged props hold, which may lead back to it.
+// unionKindsOf is the kinds a union writes, which depend on the unions its merged props hold, maybe itself.
 func unionKindsOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) jsonKinds {
 	return ctx.walker.unionKinds.read(wireObjectKey{rt, form}, ctx)
 }
 
-// unionKindsTable works out the kinds of unions that hold each other together, each such group once: laying one out
-// from inside the other would follow every path through the group. So the answer never depends on who asks first.
+// unionKindsTable settles unions that hold each other as one group: nested layouts would follow every path through it.
+// The answer never depends on who asks first.
 type unionKindsTable struct {
 	unions map[wireObjectKey]*unionKindsEntry
-	// unsettled is every union whose group is not complete yet, in the order met.
+	// unsettled is every union whose group is not complete, in the order met.
 	unsettled []*unionKindsEntry
-	// reader is the union being laid out for the first time, nil outside of it.
+	// reader is the union on its first layout, nil otherwise, settling included.
 	reader *unionKindsEntry
 }
 
 type unionKindsEntry struct {
 	key wireObjectKey
-	// kinds is what the union reads as: none until its group settles, then final.
+	// kinds is what others read: none, then each settling round's, then final.
 	kinds   jsonKinds
 	settled bool
-	// oldest is the place in unsettled of the earliest union it leads to: its own for a group's first.
+	// oldest indexes unsettled: the earliest union it leads to, itself for a group's first.
 	oldest int
-	// readsGroup: it read a union of its own group, maybe itself, so its first kinds are a guess.
+	// readsGroup: it read its own group, maybe itself, so its first kinds are a guess.
 	readsGroup bool
 }
 
@@ -223,8 +223,7 @@ func (table *unionKindsTable) read(key wireObjectKey, ctx *EmitContext) jsonKind
 	return union.kinds
 }
 
-// add lays the union out once to meet every union it reads (Tarjan's strongly connected components), and settles the
-// group when the union is the first of it.
+// add is Tarjan's strongly connected components: one layout meets every union read, a group's first settles it.
 func (table *unionKindsTable) add(key wireObjectKey, ctx *EmitContext) *unionKindsEntry {
 	first := len(table.unsettled)
 	union := &unionKindsEntry{key: key, oldest: first}
@@ -258,12 +257,11 @@ func (union *unionKindsEntry) layoutKinds(ctx *EmitContext) jsonKinds {
 	return layoutUnion(union.key.node, ctx, union.key.form, false, true).WireKinds
 }
 
-// minUnionKindsRounds is the rounds a group gets on top of one per union, the longest way a kind can travel in it.
+// minUnionKindsRounds comes on top of one round per union, the longest way a kind can travel in a group.
 const minUnionKindsRounds = 8
 
-// settleUnionKinds starts the whole group from no kinds and lays every union out again until each writes the kinds the
-// others read of it. All read the kinds of the round before, so neither ids nor who asked first decide. A group that
-// goes round in circles then only adds kinds, which ends: reading a kind that is never written is safe.
+// settleUnionKinds lays the group out in rounds, each reading only the last one's kinds, so neither ids nor order decide.
+// A group that goes round in circles then only adds kinds, which ends: reading a kind that is never written is safe.
 func settleUnionKinds(group []*unionKindsEntry, ctx *EmitContext) {
 	written := make([]jsonKinds, len(group))
 	for round, settled := 0, false; !settled; round++ {

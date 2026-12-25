@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// stepCtx counts every ref the layout follows, the cost of a walk without a clock.
+// stepCtx counts the refs the layout follows: a walk's cost without a clock.
 func stepCtx(nodes map[string]*reflection.RunType, steps *int) *EmitContext {
 	return &EmitContext{walker: &Walker{facts: NewFactsTable(), derefFn: func(ref *reflection.RunType) *reflection.RunType {
 		*steps++
@@ -39,7 +39,7 @@ func unionLeaves() map[string]*reflection.RunType {
 	return nodes
 }
 
-// linkedModels: `interface M0 {id: string; r1: M1 | null; r2: M2 | null}`, every model linked to all the others.
+// linkedModels(3): `interface M0 {id: string; r1: M1 | null; r2: M2 | null}`, and so on.
 func linkedModels(count int) (nodes map[string]*reflection.RunType, unions []string) {
 	nodes = unionLeaves()
 	for i := range count {
@@ -57,8 +57,7 @@ func linkedModels(count int) (nodes map[string]*reflection.RunType, unions []str
 	return nodes, unions
 }
 
-// linkedByOneProp: `type U0 = {v?: U0} | {v?: U1} | {v?: any} | number | boolean | null`, where the kinds of every
-// union decide the kinds of all the others.
+// linkedByOneProp(2): `type U0 = {v?: U0} | {v?: U1} | {v?: any} | number | boolean | null`, whose kinds decide each other.
 func linkedByOneProp(count int) (nodes map[string]*reflection.RunType, unions []string) {
 	nodes = unionLeaves()
 	children := []*reflection.RunType{}
@@ -76,8 +75,8 @@ func linkedByOneProp(count int) (nodes map[string]*reflection.RunType, unions []
 	return nodes, unions
 }
 
-// TestUnionLayout_LinkedUnionsSteps: laying out every union of a group that links to itself grows with its links, not
-// with the paths through it. The limits are about a quarter over today's counts.
+// TestUnionLayout_LinkedUnionsSteps: the cost of a linked group grows with its links, not with the paths through it.
+// The limits are about a quarter over today's counts.
 func TestUnionLayout_LinkedUnionsSteps(t *testing.T) {
 	for name, tc := range map[string]struct {
 		group    func(count int) (map[string]*reflection.RunType, []string)
@@ -101,7 +100,7 @@ func TestUnionLayout_LinkedUnionsSteps(t *testing.T) {
 	}
 }
 
-// TestLayoutProbes_LinkedModelsSteps: each question has a walker of its own, which shares the memo of the one asking.
+// TestLayoutProbes_LinkedModelsSteps: each probe has its own walker, which must share the asker's memo.
 func TestLayoutProbes_LinkedModelsSteps(t *testing.T) {
 	for name, ask := range map[string]func(walker *Walker, union *reflection.RunType){
 		"compactObjectUnion":       func(walker *Walker, union *reflection.RunType) { walker.compactObjectUnion(union) },
@@ -125,8 +124,7 @@ func TestLayoutProbes_LinkedModelsSteps(t *testing.T) {
 	}
 }
 
-// TestWireTypePrinters_LinkedModelsSteps: a type printer asks for the layouts of the encoder it describes, and keeps the
-// answers for one text.
+// TestWireTypePrinters_LinkedModelsSteps: a type printer asks for the encoder's layouts, and keeps the answers.
 func TestWireTypePrinters_LinkedModelsSteps(t *testing.T) {
 	nodes, unions := linkedModels(12)
 	steps := 0
@@ -150,8 +148,8 @@ func TestWireTypePrinters_LinkedModelsSteps(t *testing.T) {
 	}
 }
 
-// randomLinkedUnions links up to 4 unions of small objects at random. Most props are optional and most unions hold
-// number, boolean and null, so no absent marker is free and the kinds of one union decide those of another.
+// randomLinkedUnions mostly makes optional props and unions holding number, boolean and null:
+// no absent marker is free then, so the kinds of one union decide those of another.
 func randomLinkedUnions(random *rand.Rand) (nodes map[string]*reflection.RunType, unions []string) {
 	nodes = unionLeaves()
 	leaves := []string{"str", "num", "bool", "null", "any", "bigint", "object", "date", "strings", "dates", "record", "class"}
@@ -187,7 +185,6 @@ func randomLinkedUnions(random *rand.Rand) (nodes map[string]*reflection.RunType
 	return nodes, unions
 }
 
-// orders lists every order of items.
 func orders(items []string) [][]string {
 	if len(items) == 0 {
 		return [][]string{nil}
@@ -201,8 +198,7 @@ func orders(items []string) [][]string {
 	return out
 }
 
-// TestUnionLayout_RandomGroups: whichever union of a group is laid out first, every layout is the same, and a merged
-// prop written bare can be told apart by the kinds its candidates really write.
+// TestUnionLayout_RandomGroups: no layout depends on which union is asked first, and no bare prop is ambiguous.
 func TestUnionLayout_RandomGroups(t *testing.T) {
 	for seed := range int64(500) {
 		random := rand.New(rand.NewSource(seed))
@@ -229,7 +225,7 @@ func TestUnionLayout_RandomGroups(t *testing.T) {
 	}
 }
 
-// ambiguousProp names a merged prop written bare whose candidates, by the kinds they really write, needed the pair.
+// ambiguousProp names a merged prop written bare whose candidates' real kinds needed the pair.
 func ambiguousProp(layout FlatLayout, layouts map[string]FlatLayout) string {
 	for _, mp := range layout.MergedProps {
 		if mp.NeedsDiscriminator || layout.HasDiscriminant {
@@ -249,7 +245,7 @@ func ambiguousProp(layout FlatLayout, layouts map[string]FlatLayout) string {
 	return ""
 }
 
-// TestAtomicExtraProof_SharedTuplesSteps: `type T1 = [T0, T0]; type T2 = [T1, T1]`, 40 deep, reads each tuple once.
+// TestAtomicExtraProof_SharedTuplesSteps: `type T1 = [T0, T0]; type T2 = [T1, T1]`, and so on, reads each tuple once.
 func TestAtomicExtraProof_SharedTuplesSteps(t *testing.T) {
 	const depth = 40
 	nodes := unionLeaves()
@@ -270,7 +266,7 @@ func TestAtomicExtraProof_SharedTuplesSteps(t *testing.T) {
 	}
 }
 
-// Every kind has a row: whether a member of that kind, holding only a string, can hide no undeclared key.
+// Each row says whether a member of that kind, holding only a string, can hide no undeclared key.
 func TestAtomicExtraProof_EveryKindHasARow(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	rows := map[reflection.ReflectionKind]bool{

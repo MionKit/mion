@@ -142,8 +142,8 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 	return buildFlatLayoutForm(rt, ctx, wireKeyed, true)
 }
 
-// buildFlatLayoutForm computes the whole layout, again on each call: the work is bounded and shared state would
-// complicate the emitter pipeline. report=false keeps a predicate from repeating the drop diagnostics.
+// buildFlatLayoutForm recomputes on each call: the work is bounded and shared state would complicate the emitter pipeline.
+// report=false keeps a predicate from repeating the drop diagnostics.
 func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm, report bool) FlatLayout {
 	return layoutUnion(rt, ctx, form, report, false)
 }
@@ -380,13 +380,8 @@ func (layout FlatLayout) classMayWriteNull(m FlatAtomic) bool {
 	return false
 }
 
-// atomicOnlyJsonIdentity reports whether the union is atomic members only, all JSON-compatible and
-// extra-proof: JSON preserves the shape and the decoder is identity, so the JSON encoders collapse to a
-// straight pass-through instead of a per-member validate-and-return-unchanged chain.
-// Literal members are JSON-identity, so this covers `'a' | 'b' | 'c'`, `true | false`, `'a' | 2 | string`.
-//
-// An array is an atomic member, so `{a: string}[] | number` has no object members at all: without the extra-proof half
-// the object inside the array is never compiled and its undeclared keys ride straight through.
+// atomicOnlyJsonIdentity reports an all-atomic union that JSON round-trips as is, so encode and decode pass it through.
+// An array is atomic: without the extra-proof half, undeclared keys inside `{a: string}[] | number` ride straight through.
 func (layout FlatLayout) atomicOnlyJsonIdentity(ctx *EmitContext) bool {
 	if len(layout.ObjectMembers) > 0 || !layout.RoundTripsRaw {
 		return false
@@ -409,8 +404,8 @@ func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool
 }
 
 // atomicExtraProofWalk answers false on a cycle like `type T = T[]`, which keeps the dispatch: the safe answer.
-// The guard is path-scoped, so a repeated sibling (`[string[], string[]]`) still answers true. Any false ends the
-// walk, so a node read to its end is proven and never read again.
+// The guard is path-scoped, so a repeated sibling (`[string[], string[]]`) still answers true.
+// Any false ends the walk, so a node read to its end is proven.
 type atomicExtraProofWalk struct {
 	ctx    *EmitContext
 	check  reflection.CheckWalk[bool]

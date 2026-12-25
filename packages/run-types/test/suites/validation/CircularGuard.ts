@@ -50,7 +50,7 @@ export const CIRCULAR_GUARD = {
     expectValid: false,
   },
 
-  // `book?: Book | null` is a union with no type of its own in the program, so nothing else tells it is met twice.
+  // `book?: Book | null` is a union with no checker type of its own: only `internUnion` in Go flags this cycle.
   cycle_not_through_root: {
     title: 'Cycle that never goes back to the root type',
     description: 'Models linked by `?: X | null`, with `author.book.shop.book = author.book`.',

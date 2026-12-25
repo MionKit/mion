@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// LinkedInterfaces declares <prefix>1..<prefix><count>, one text each, all holding each other. link formats one link
-// from the number of the linked one, fields gives each one's own fields.
+// LinkedInterfaces declares <prefix>1..<prefix><count>, one text each, all holding each other.
+// link is one link's format, fed the other's number; fields gives each one's own fields.
 func LinkedInterfaces(prefix string, count int, link string, fields func(self int) string) []string {
 	declarations := make([]string, count)
 	for self := 1; self <= count; self++ {

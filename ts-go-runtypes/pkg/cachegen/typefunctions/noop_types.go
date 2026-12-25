@@ -909,8 +909,8 @@ func anyUnionMember(rt *reflection.RunType, ctx *EmitContext, pred func(*reflect
 	return false
 }
 
-// unionMemberHidesKey negates the emit's extra-proof half (atomicOnlyJsonIdentity), asked of EVERY member rather than the
-// atomic bucket alone, so predicate-true still implies emit-noop, the safe direction.
+// unionMemberHidesKey negates atomicOnlyJsonIdentity's extra-proof half, asked of EVERY member, not only the atomic ones:
+// predicate-true still implies emit-noop, the safe direction.
 func unionMemberHidesKey(resolved *reflection.RunType, ctx *EmitContext) bool {
 	return !atomicMemberExtraProof(resolved, ctx)
 }

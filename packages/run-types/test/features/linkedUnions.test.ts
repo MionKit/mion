@@ -1,4 +1,4 @@
-// Unions of models that link to each other: they compile, and what one writes the other reads back.
+// Unions of types that link to each other compile, and read back what they write.
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn, getRunTypeId} from '@mionjs/run-types';

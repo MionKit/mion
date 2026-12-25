@@ -13,9 +13,9 @@ func ValueNonData(node *RunType, resolve func(*RunType) *RunType) NonData {
 type valueWalk struct {
 	resolve func(*RunType) *RunType
 	onStack map[*RunType]bool
-	// done holds every verdict of this pass, so a type reached by many paths is read once.
+	// done includes guess-fed verdicts, so a type many paths reach is read once per pass.
 	done map[*RunType]NonData
-	// guessed holds the types a cycle read as data; stale is set once one turns out not to be.
+	// guessed holds the types a cycle read as data; stale is set once one is not.
 	guessed map[*RunType]bool
 	stale   bool
 }
@@ -24,7 +24,7 @@ func newValueWalk(resolve func(*RunType) *RunType) *valueWalk {
 	return &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}, done: map[*RunType]NonData{}, guessed: map[*RunType]bool{}}
 }
 
-// settle walks again while a guess was wrong. A guess is data and can only add data, so a non-data verdict always holds.
+// settle walks again while a guess was wrong. A guess can only add data, so a non-data verdict always holds.
 func (walk *valueWalk) settle(node *RunType) NonData {
 	for {
 		walk.stale = false
