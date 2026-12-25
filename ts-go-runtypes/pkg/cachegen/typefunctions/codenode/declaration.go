@@ -53,6 +53,11 @@ func (declaration *Declaration) Reference() *Node { return &declaration.name }
 // Second is nil for a const.
 func (declaration *Declaration) Second() *Node { return declaration.second }
 
+// FunctionName is a function's own name: one node for the function, its calls to itself and the code that hands it out.
+func FunctionName(name string) *Node {
+	return &Node{kind: KindReference, text: name, end: endOf(name)}
+}
+
 // Declaration is the one a declaration node prints or a reference names, else nil.
 func (node *Node) Declaration() *Declaration {
 	if node == nil || node.rare == nil {
@@ -108,6 +113,9 @@ func markVisitor(node *Node, mark bool) int {
 	case KindDeclaration:
 		return 1 + markVisitor(node.rare.declaration.value[0], mark)
 	case KindReference:
+		if node.rare == nil {
+			return 0
+		}
 		return markVisitor(&node.rare.declaration.node, mark)
 	}
 	panic("unreachable")

@@ -45,7 +45,7 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 	typedFn := codenode.Const("tf", codenode.Code(rtLookup(utl, typed && known, sig, refs, typedKey), ".fn"))
 	// The typed sibling returns T_<id>, so no `any` result or cast here.
 	innerFn := codenode.Function(codenode.FunctionCode{
-		Name: innerName, Params: []codenode.Param{{Local: v, Type: ts.only(typeUnknown)}}, Result: ts.name(valueName(runType.ID)),
+		Name: codenode.FunctionName(innerName), Params: []codenode.Param{{Local: v, Type: ts.only(typeUnknown)}}, Result: ts.name(valueName(runType.ID)),
 		Body: checkedWireBody(utl, wire, v.As(wire, 0).Node(), typedFn.Reference()),
 	})
 	types := closureTypes(typed, settings.Tag, refs, false)

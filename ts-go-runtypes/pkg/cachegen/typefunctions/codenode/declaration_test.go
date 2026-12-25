@@ -152,12 +152,12 @@ var kindRows = map[Kind]kindRow{
 	KindTypeArguments: {build: func(*Declaration) *Node { return TypeArguments(typeA, NameType(TypeName{WireType, "b"})) },
 		ts: "<T_a, W_b>", names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 	KindFunction: {build: func(declaration *Declaration) *Node {
-		return Function(FunctionCode{Name: "fn", Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
+		return Function(FunctionCode{Name: FunctionName("fn"), Result: NameType(TypeName{WireType, "b"}), Body: readsEverything(declaration), Returns: true,
 			Params: []Param{{Local: Argument("v"), Type: typeA}, {Local: Element("el1", nil), Type: WordType("any"), Default: "[]", CountsRead: true}, {Local: Argument("w"), Optional: true, Type: typeA, CountsRead: true}}})
 	},
 		text:     "function fn(v,el1=[],w){return name(el0,'$['+i0+']')}",
 		ts:       "function fn(_v: T_a,el1: any=[],w?: T_a): W_b{return name(el0,'$['+i0+']')}",
-		children: 4, reaches: 1, reads: []string{"el0", "i0"}, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
+		children: 5, reaches: 1, reads: []string{"el0", "i0"}, names: []TypeName{{ValueType, "a"}, {WireType, "b"}}},
 }
 
 var rowElement, rowCounter = Element("el0", nil), Counter("i0", 0)

@@ -19,8 +19,9 @@ type factory struct {
 
 // newFactory declares the inner fn: hoisted context fns self-call it, and a named expression binds only inside itself.
 // No `'use strict'` per factory: a copy would inflate every entry.
-// key also names the inner fn, so stack traces show the cache key.
+// inner is named by key, so stack traces show the cache key.
 func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inner *codenode.Node, types ClosureTypes) factory {
+	name := inner.FunctionCode().Name
 	var body codenode.Builder
 	if len(lines) > 0 {
 		body.Node(codenode.Join(lines, ";\n"))
@@ -28,16 +29,16 @@ func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inne
 	}
 	body.Node(inner)
 	if types.ReturnCast == nil {
-		body.Text("return ", key)
+		body.Add("return ", name)
 	} else {
-		body.Add("return ", codenode.Cast(textNode(key), types.ReturnCast, codenode.ThroughUnknown))
+		body.Add("return ", codenode.Cast(name, types.ReturnCast, codenode.ThroughUnknown))
 	}
 	return factory{key: key, utl: utl, body: body.Done(), types: types}
 }
 
 func (fn factory) declaration() *codenode.Node {
 	return codenode.Function(codenode.FunctionCode{
-		Name: "g_" + fn.key, Params: []codenode.Param{{Local: fn.utl, Type: fn.types.Utl}}, Result: fn.types.Result, Body: fn.body,
+		Name: codenode.FunctionName("g_" + fn.key), Params: []codenode.Param{{Local: fn.utl, Type: fn.types.Utl}}, Result: fn.types.Result, Body: fn.body,
 	})
 }
 

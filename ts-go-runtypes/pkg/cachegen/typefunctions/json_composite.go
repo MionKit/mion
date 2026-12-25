@@ -345,7 +345,7 @@ func jsonCompositeBody(utl *codenode.Accessor, composite constants.JsonComposite
 	}
 	var body RTCode
 	typedFn := func(param *codenode.Accessor, input, result rowType) RTCode {
-		function := codenode.FunctionCode{Name: entryKey, Params: []codenode.Param{{Local: param}}, Body: body.Node}
+		function := codenode.FunctionCode{Name: codenode.FunctionName(entryKey), Params: []codenode.Param{{Local: param}}, Body: body.Node}
 		if typed {
 			function.Params[0].Type, function.Result = refs.typeOf(input), refs.typeOf(result)
 		}

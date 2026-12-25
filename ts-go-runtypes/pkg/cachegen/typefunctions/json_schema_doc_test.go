@@ -176,7 +176,7 @@ func TestJsonSchemaDoc_ObjectUnionRendersEachMember(t *testing.T) {
 // body returns `any` (scriptc throws building the literal as the recursive JsonSchemaDoc union).
 func TestJsc_TypedFactorySignature(t *testing.T) {
 	got := joinEntries(t, FamilyByKey("jsonSchema").Collect(jsonSchemaDump(), RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, nil))
-	for _, want := range []string{"RTUtils): () => JsonSchemaDoc", "(_v?: undefined): any{", " as unknown as () => JsonSchemaDoc}"} {
+	for _, want := range []string{"RTUtils): () => JsonSchemaDoc", "(): any{", " as unknown as () => JsonSchemaDoc}"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("typed jsc entry lacks %q:\n%s", want, got)
 		}
