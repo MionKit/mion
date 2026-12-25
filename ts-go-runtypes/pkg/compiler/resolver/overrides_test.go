@@ -2,6 +2,7 @@ package resolver_test
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -372,6 +373,33 @@ export const isNode = createValidateFn<Node>();
 		if d.Code == diagnostics.CodeOverrideMissingCfn {
 			t.Fatalf("recursive override tripped override-function-not-built (missing cfn): %+v", resp.Diagnostics)
 		}
+	}
+}
+
+// TestOverride_BothTypesOfACycle: each of two types that refer to each other keeps its override, in either order.
+func TestOverride_BothTypesOfACycle(t *testing.T) {
+	overrideA := "overrideValidate<A>((v) => 'isA' in (v as object));\n"
+	overrideB := "overrideValidate<B>((v) => 'isB' in (v as object));\n"
+	var ids [][]string
+	for _, order := range []string{overrideA + overrideB, overrideB + overrideA} {
+		r := setupInline(t, map[string]string{"runtypes.d.ts": overrideDTS, "call.ts": `import {createValidateFn, overrideValidate} from '@mionjs/run-types';
+interface A {tag: string; self?: A; b: B}
+interface B {n: number; a: A}
+` + order + `export const isA = createValidateFn<A>();
+export const isB = createValidateFn<B>();
+`})
+		resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"call.ts"}, IncludeEntryModules: true})
+		if resp.Error != "" {
+			t.Fatalf("scanFiles: %s", resp.Error)
+		}
+		sources := familyEntrySources(resp, "validate")
+		if redirects := len(overrideRedirectRE.FindAllString(sources, -1)); redirects != 2 {
+			t.Errorf("want a redirect for A and for B, got %d:\n%s", redirects, sources)
+		}
+		ids = append(ids, []string{resp.Sites[len(resp.Sites)-2].ID, resp.Sites[len(resp.Sites)-1].ID})
+	}
+	if !slices.Equal(ids[0], ids[1]) {
+		t.Errorf("the order of the overrides changed the ids: %v", ids)
 	}
 }
 

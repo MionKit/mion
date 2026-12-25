@@ -223,9 +223,10 @@ func (sess *Session) foldOverrideMap(raws []rawOverride, seed map[string]map[str
 	prev := cloneOverrideMap(seed)
 	baseKeys := make([]string, len(raws))
 	for iteration := 0; iteration < maxOverrideFoldIterations; iteration++ {
-		computer := typeid.NewWithOverrides(sess.checker, prev).SetEnvironment(sess.Program.EnvironmentFile)
 		next := cloneOverrideMap(seed)
 		for i, raw := range raws {
+			// Cold per override, as stampOverrides is: a warm one spells the rest of a cycle it already walked differently.
+			computer := typeid.NewWithOverrides(sess.checker, prev).SetEnvironment(sess.Program.EnvironmentFile)
 			baseKey := computer.BaseStructuralKey(raw.typeArg)
 			baseKeys[i] = baseKey
 			families := next[baseKey]
