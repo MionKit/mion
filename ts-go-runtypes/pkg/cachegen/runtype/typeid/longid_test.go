@@ -235,6 +235,9 @@ interface B2 {next: B; self: A2}
 	{"copy that refers to the original inside an object", "interface A {n: A; m: {x: A}}\ninterface B {n: B; m: {x: A}}\n", "{a: A}", "{a: B}"},
 	{"first turn of the original written out in a copy", "interface A {n: A; m: {x: A}}\ninterface B {n: {n: B; m: {x: B}}; m: {x: A}}\n", "A", "B"},
 	{"copy past the length limit", cycleOfThree("N", "N") + "interface M extends NOwn {a: M; b: NB & {n: M}; c: NC & {n: N}}\n", "N", "M"},
+	{"folded slot of a copy", leastNumber + `interface A {t: [A | Least<3>] & [A | Least<5>]}
+interface B {t: [B | Least<3>] & [A | Least<5>]}
+`, "A", "B"},
 	{"signature", wideObject("P", 90), "{run(a: P, b: P): P}", "{run: (a: P, b: P) => P}"},
 	{"rest tuple with an optional element", wideObject("P", 90), "(...args: [a: P, b?: P | null]) => void", "(a: P, b?: P | null) => void"},
 	{"Map", wideObject("P", 90), "Map<P, P[]>", "Map<P, Array<P>>"},
@@ -501,13 +504,16 @@ func TestLongID_TheFirstTypeWalkedDoesNotMatter(t *testing.T) {
 
 // randomCycle spells a random graph of types that all reach each other. With two copies every type is written twice and
 // a reference picks either; shuffled reorders what has no order; written spells each merge's result, not the merge;
-// changed gives one property another type.
+// changed gives one property another type; oneWay lets a copy refer to itself and to the copies before it, never after.
 type randomCycle struct {
 	shape, spelling   *rand.Rand
 	size, copies      int
 	name              string
 	shuffled, written bool
+	oneWay            bool
 	changed           int
+	// copied is the copy being spelled.
+	copied int
 }
 
 func (cycle *randomCycle) source() string {
@@ -523,8 +529,12 @@ func (cycle *randomCycle) source() string {
 			if i == cycle.changed {
 				leaf = "bigint"
 			}
-			// One ring through both copies: a copy the other cannot reach may keep its own id, see canonicalize.go.
+			cycle.copied = copied
+			// One ring through all the copies, or one ring each.
 			next := (copied*cycle.size + i + 1) % (cycle.copies * cycle.size)
+			if cycle.oneWay {
+				next = copied*cycle.size + (i+1)%cycle.size
+			}
 			fields := []string{fmt.Sprintf("leaf%d: %s", i, leaf), fmt.Sprintf("next: %s%d_%d", cycle.name, next%cycle.size, next/cycle.size)}
 			for field := range cycle.shape.Intn(4) {
 				fields = append(fields, fmt.Sprintf("f%d%s: %s", field, []string{"", "?"}[cycle.shape.Intn(2)], cycle.expression(2)))
@@ -536,7 +546,11 @@ func (cycle *randomCycle) source() string {
 }
 
 func (cycle *randomCycle) ref(node int) string {
-	return fmt.Sprintf("%s%d_%d", cycle.name, node, cycle.spelling.Intn(cycle.copies))
+	reachable := cycle.copies
+	if cycle.oneWay {
+		reachable = cycle.copied + 1
+	}
+	return fmt.Sprintf("%s%d_%d", cycle.name, node, cycle.spelling.Intn(reachable))
 }
 
 func (cycle *randomCycle) object(fields []string) string {
@@ -629,11 +643,12 @@ func checkRandomCycle(t *testing.T, seed int64, limit int, call func(string) str
 	source := leastNumber + spell(randomCycle{name: "A", copies: 1, changed: -1}) +
 		spell(randomCycle{name: "B", copies: 2, changed: -1, shuffled: true, written: true}) +
 		spell(randomCycle{name: "C", copies: 2, changed: -1, shuffled: true}) +
-		spell(randomCycle{name: "D", copies: 1, changed: int(seed) % size})
-	ids := func(name string, first int) []string {
+		spell(randomCycle{name: "D", copies: 1, changed: int(seed) % size}) +
+		spell(randomCycle{name: "E", copies: 3, changed: -1, shuffled: true, oneWay: true})
+	ids := func(name string, copied, first int) []string {
 		code := source
 		for i := range size {
-			code += call(fmt.Sprintf("%s%d_0", name, (first+i)%size))
+			code += call(fmt.Sprintf("%s%d_%d", name, (first+i)%size, copied))
 		}
 		found, nodes := scanNodes(t, code+askNever)
 		if len(found) != size+1 {
@@ -646,15 +661,20 @@ func checkRandomCycle(t *testing.T, seed int64, limit int, call func(string) str
 		}
 		return out
 	}
-	plain := ids("A", 0)
+	plain := ids("A", 0, 0)
 	for _, name := range []string{"A", "B", "C"} {
 		for _, first := range []int{int(seed) % size, size - 1} {
-			if same := ids(name, first); !slices.Equal(plain, same) {
+			if same := ids(name, 0, first); !slices.Equal(plain, same) {
 				t.Fatalf("limit %d: A from the first type %v, %s from type %d %v\n%s", limit, plain, name, first, same, source)
 			}
 		}
 	}
-	for i, changed := range ids("D", 0) {
+	for _, copied := range []int{2, 1} {
+		if same := ids("E", copied, 0); !slices.Equal(plain, same) {
+			t.Fatalf("limit %d: A %v, copy %d of E %v\n%s", limit, plain, copied, same, source)
+		}
+	}
+	for i, changed := range ids("D", 0, 0) {
 		if plain[i] == changed {
 			t.Fatalf("limit %d: type %d kept its id %s after a change\n%s", limit, i, changed, source)
 		}

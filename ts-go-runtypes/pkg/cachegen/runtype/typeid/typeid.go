@@ -39,6 +39,8 @@ type Computer struct {
 	// equality holds the answers of EqualTypes; asker is set only on the worker of compare (equaltypes.go).
 	equality *equality
 	asker    *question
+	// outlining writes `?` for whatever a tuple merge can give (equaltypes.go).
+	outlining bool
 	// alias maps a composition spelling (canonicalize.go, ALIAS) to canonical ids, for a container outside the pointer-SCC.
 	alias map[string]aliasEntry
 	// finished maps a cyclic type's id to its block, for a later cluster that copies it (canonicalize.go).
@@ -346,6 +348,9 @@ func (computer *Computer) cycleRef(tsType *checker.Type, index int) string {
 }
 
 func (computer *Computer) dispatch(tsType *checker.Type) string {
+	if computer.outlining && isMergeOutcome(tsType) {
+		return "?"
+	}
 	kind := KindOf(computer.typeChecker, tsType)
 	flags := tsType.Flags()
 
