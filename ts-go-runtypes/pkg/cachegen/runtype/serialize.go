@@ -256,12 +256,6 @@ func (cache *Cache) Serialize(tsType *checker.Type) *reflection.RunType {
 	return reflection.NewRef(id)
 }
 
-// serializeOptionalChild projects an optional member's child with the redundant `undefined` stripped.
-// Keep it in lockstep with the id computer's optionalChildID, or structural id and projected node disagree.
-func (cache *Cache) serializeOptionalChild(childType *checker.Type) *reflection.RunType {
-	return cache.Serialize(typeid.OptionalChildType(cache.typeChecker, childType))
-}
-
 // flagIfOpen flags as circular a type met again while still being projected.
 func (cache *Cache) flagIfOpen(id string) {
 	if cache.inProgress[id] {
@@ -894,15 +888,12 @@ func (cache *Cache) projectTuple(tsType *checker.Type, node *reflection.RunType,
 		// tsgo types an optional slot as `T | undefined`, but the reflection shape keeps the optional bit on
 		// the TupleMember with the inner type staying `T`, so undefined is stripped.
 		position := i
-		var elementChild *reflection.RunType
-		if elementFlags&checker.ElementFlagsOptional != 0 && elementType != nil {
-			elementChild = cache.serializeOptionalChild(elementType)
-		} else {
-			elementChild = cache.Serialize(elementType)
+		if elementFlags&checker.ElementFlagsOptional != 0 {
+			elementType = typeid.OptionalChildType(cache.typeChecker, elementType)
 		}
 		member := &reflection.RunType{
 			Kind:     reflection.KindTupleMember,
-			Child:    elementChild,
+			Child:    cache.Serialize(elementType),
 			Position: &position,
 		}
 		if labelDecl := info.LabeledDeclaration(); labelDecl != nil {
@@ -1231,10 +1222,9 @@ func (cache *Cache) appendProperty(parent *reflection.RunType, symbol *ast.Symbo
 		// The Optional flag IS the "undefined-permitted" signal, so the `T | undefined` wrapper is redundant;
 		// stripping it also closes a circular optional self-reference on the inner type, not on a union node.
 		if member.Optional {
-			member.Child = cache.serializeOptionalChild(propertyType)
-		} else {
-			member.Child = cache.Serialize(propertyType)
+			propertyType = typeid.OptionalChildType(cache.typeChecker, propertyType)
 		}
+		member.Child = cache.Serialize(propertyType)
 	}
 
 	cache.intern(structural, memberID)
@@ -1250,30 +1240,26 @@ func (cache *Cache) projectSignatureInto(signature *checker.Signature, node *ref
 		// exactly as the id side folds it (typeid.signatureID): the labeled value-first form and the written
 		// `(a: A) => R` share a structural id, so without this the first-interned site's shape won at random.
 		// UNLABELED non-empty tuples keep the single rest param, every spelling of that id projecting alike.
-		if i == len(params)-1 && typeid.IsRestParameter(paramSymbol) {
-			if expanded := cache.expandRestTupleParam(paramType, node); expanded {
-				continue
-			}
+		rest := i == len(params)-1 && signature.HasRestParameter()
+		if rest && cache.expandRestTupleParam(paramType, node) {
+			continue
 		}
 		position := i
 		parameter := &reflection.RunType{
 			Kind:     reflection.KindParameter,
 			Name:     paramSymbol.Name,
 			Position: &position,
+			Optional: typeid.IsOptionalParameter(paramSymbol),
 		}
-		if typeid.IsOptionalParameter(paramSymbol) {
-			parameter.Optional = true
-		}
-		if typeid.IsRestParameter(paramSymbol) {
+		if rest {
 			parameter.Flags = append(parameter.Flags, "rest")
 		}
 		// The Optional flag IS the "undefined-permitted" signal, so the union wrapper is stripped here too,
 		// as in appendProperty and projectTuple.
 		if parameter.Optional {
-			parameter.Child = cache.serializeOptionalChild(paramType)
-		} else {
-			parameter.Child = cache.Serialize(paramType)
+			paramType = typeid.OptionalChildType(cache.typeChecker, paramType)
 		}
+		parameter.Child = cache.Serialize(paramType)
 		applyParameterDefault(parameter, paramSymbol)
 		structural := fmt.Sprintf("_pa_%s_%s_%d", node.ID, paramSymbol.Name, i)
 		paramID := cache.uniqueDict(structural, cache.opts.hashLength())
@@ -1285,57 +1271,25 @@ func (cache *Cache) projectSignatureInto(signature *checker.Signature, node *ref
 	node.Return = cache.Serialize(cache.typeChecker.GetReturnTypeOfSignature(signature))
 }
 
-// expandRestTupleParam projects a trailing rest-tuple parameter as positional Parameter nodes only when the id
-// side folds it that way WITH NAMES: a FIXED tuple with labeled elements (declaration labels or the lifted
-// `__rtLabels` carrier), or the empty tuple, whose id equals the written `() => R`. Element optionality mirrors
-// the id fold exactly: no Optional flag, the raw `T | undefined` slot type as the child. False keeps the single
-// rest parameter (unlabeled non-empty tuples, genuine variadics, non-tuple rest types).
+// expandRestTupleParam projects a trailing rest-tuple parameter as positional Parameter nodes when the id side folds it that
+// way WITH NAMES, or for the empty tuple, whose id equals the written `() => R`. False keeps the single rest parameter
+// (unlabeled non-empty tuples, open tuples, non-tuple rest types).
 func (cache *Cache) expandRestTupleParam(paramType *checker.Type, node *reflection.RunType) bool {
-	restTuple, labelOverride := paramType, []string(nil)
-	if !checker.IsTupleType(restTuple) {
-		carrierTuple, labels, ok := typeid.SplitLabeledTupleIntersection(cache.typeChecker, paramType)
-		if !ok {
-			return false
-		}
-		restTuple, labelOverride = carrierTuple, labels
-	}
-	typeArguments := cache.typeChecker.GetTypeArguments(restTuple)
-	elementInfos := restTuple.TargetTupleType().ElementInfos()
-	labels := make([]string, 0, len(typeArguments))
-	optionals := make([]bool, len(typeArguments))
-	for i := range typeArguments {
-		label := ""
-		if i < len(elementInfos) {
-			flags := elementInfos[i].TupleElementFlags()
-			if flags&checker.ElementFlagsRest != 0 || flags&checker.ElementFlagsVariadic != 0 {
-				return false
-			}
-			label = typeid.TupleElementLabel(elementInfos[i])
-			optionals[i] = flags&checker.ElementFlagsOptional != 0
-		}
-		if i < len(labelOverride) {
-			label = labelOverride[i]
-		}
-		labels = append(labels, label)
-	}
+	elements, ok := typeid.RestTupleParameters(cache.typeChecker, paramType)
 	// TS labels every slot or none, so probing the first element decides.
-	if len(labels) > 0 && labels[0] == "" {
+	if !ok || (len(elements) > 0 && elements[0].Label == "") {
 		return false
 	}
-	for i, typeArgument := range typeArguments {
+	for i, element := range elements {
 		position := i
 		parameter := &reflection.RunType{
 			Kind:     reflection.KindParameter,
-			Name:     labels[i],
+			Name:     element.Label,
 			Position: &position,
-			Optional: optionals[i],
+			Optional: element.Optional,
+			Child:    cache.Serialize(element.Type),
 		}
-		if parameter.Optional {
-			parameter.Child = cache.serializeOptionalChild(typeArgument)
-		} else {
-			parameter.Child = cache.Serialize(typeArgument)
-		}
-		structural := fmt.Sprintf("_pa_%s_%s_%d", node.ID, labels[i], i)
+		structural := fmt.Sprintf("_pa_%s_%s_%d", node.ID, element.Label, i)
 		paramID := cache.uniqueDict(structural, cache.opts.hashLength())
 		parameter.ID = paramID
 		cache.intern(structural, paramID)

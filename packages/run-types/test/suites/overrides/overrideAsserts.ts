@@ -8,7 +8,7 @@ import {it, expect} from 'vitest';
 import type {OverrideCase} from './types.ts';
 
 /** validate: the override predicate accepts/rejects the declared samples. */
-export function assertValidateOverride(c: OverrideCase): void {
+export function assertValidateOverride(c: Pick<OverrideCase, 'title' | 'validate' | 'validateSamples'>): void {
   const validate = c.validate();
   c.validateSamples.pass.forEach((value, i) => {
     expect(validate(value), `${c.title} validate: pass[${i}]`).toBe(true);

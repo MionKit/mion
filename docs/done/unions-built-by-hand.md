@@ -59,7 +59,7 @@ interface E {x: E | null}                         // [unknown?] & (E | null)[] a
 
 ## Limits
 
-- Ids do not move, except those of a pair above that must become one.
+- Ids do not move, except the groups listed under "Ids that move".
 
 ## Tests
 
@@ -89,7 +89,7 @@ A. No type composed by hand.
 
 B. A union is not a level of the depth limit.
 - With A alone `{next?: C | null}` costs two levels per step, so a chain that builds at 63 today stops at 32.
-- Only a node that is not a union counts, in the walk and in the emitted cycle text. All three spellings build at 63.
+- Only a node that is not a union counts, in the walk and in the emitted cycle text. All three spellings build at 64.
 
 C. `(a?: string) => void` and `(a: string | undefined) => void` are two nodes and get two ids.
 - They share one id today, so the first one seen wins. Same for `(...args: [a?: A])` against `(a?: A)`, which are one node.
@@ -102,9 +102,10 @@ Conditions set with the approval:
 Ids that move:
 - a. A type that reaches itself through an optional nullable union or a folded slot.
 - b. An optional `boolean | null`: takes the id of the written one.
-- c. A tuple merge that was wrongly `never`.
+- c. A tuple merge that was wrongly `never`, `[boolean]` with a formatted boolean included.
 - d. A function type with an optional parameter.
 - e. An optional union holding `void`: keeps `void`.
+- f. An optional union with `null`, or a folded slot, that has an override: its id now carries the override.
 
 Side effect: `overrideValidate<boolean>` no longer reaches `x?: boolean | null`. It never reached the written
 `x: boolean | null` or `x?: boolean | string`.
@@ -113,7 +114,7 @@ Tests:
 - Overrides on an optional property, parameter, tuple slot and folded slot, plain and in a loop, both call shapes.
 - One union node for `{next?: N | null; other: N | null}`.
 - Every pair above in `longTwins`, the tuple merge, optional `boolean | null` against the written one.
-- Depth 63 builds and 65 is refused, for the three spellings of a chain.
+- Depth 64 builds and 65 is refused, for the three spellings of a chain.
 - Two ids for the two function types, one for the rest spelling. A folded slot in the random cycles test.
 - A Vitest override case on an optional property.
 
@@ -122,8 +123,10 @@ Tests:
 As planned, with these details:
 
 - The depth change landed first, so no commit in between refuses a type that built before.
-- The guard test compares each linked method's signature with the checker's source: a rename fails the link, a changed
+- The guard test pins the signature of each linked method in the checker's source: a rename fails the link, a changed
   signature would not. The bump notes are in `SETUP.md`, with a line in `ts-go-runtypes/AGENTS.md`.
-- The rest and optional checks of a parameter have one home, `typeid.IsRestParameter` and `typeid.IsOptionalParameter`.
-- The random cycle test used id limits of 0 and 60. A digest is 65 characters, so below that a digest is digested again and
+- The id and the node read a parameter through the same functions, `typeid.IsOptionalParameter` and
+  `typeid.RestTupleParameters`. A union of functions has parameters the checker builds itself: they keep their optional flag.
+- With real checker unions the tuple fold needs no special case for `boolean`, so that went too.
+- The random cycle test and the test on the first type walked used id limits of 0 and 60. A digest is 65 characters, so below that a digest is digested again and
   two copies of one type part. The new merge cases showed it. The lowest limit is now 65, as in the test beside it.

@@ -258,16 +258,14 @@ func (cache *Cache) projectMergedTuple(picks []typeid.TupleMergePick, node *refl
 	node.Kind = reflection.KindTuple
 	for i, pick := range picks {
 		position := i
-		// Optional slots resolve through serializeOptionalChild as in projectTuple: picks carry RAW slot types.
-		var elementChild *reflection.RunType
+		// Optional slots resolve through OptionalChildType as in projectTuple.
+		slotType := pick.Type
 		if pick.Optional {
-			elementChild = cache.serializeOptionalChild(pick.Type)
-		} else {
-			elementChild = cache.Serialize(pick.Type)
+			slotType = typeid.OptionalChildType(cache.typeChecker, slotType)
 		}
 		member := &reflection.RunType{
 			Kind:     reflection.KindTupleMember,
-			Child:    elementChild,
+			Child:    cache.Serialize(slotType),
 			Position: &position,
 		}
 		if pick.Optional {

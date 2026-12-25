@@ -6,9 +6,8 @@ package typeid
 // surfaced two tuples as a junk objectLiteral whose validator was a NOOP — the one forbidden outcome.
 //
 // The merge is deliberately BOUNDED: a slot pair resolves when either side is unknown/any (pick the other)
-// or both sides are the same type (by EqualTypes on the undefined-STRIPPED slot types). The
-// picks carry the RAW slot types so each caller runs its own optional-child resolution, exactly like the
-// plain tuple projections, and the merged id CONVERGES with the equivalent hand-written tuple.
+// or both sides are the same type (by EqualTypes, optional slots without their `undefined`). The merged id CONVERGES
+// with the equivalent hand-written tuple.
 // Sides that genuinely disagree get ONE more chance: when every contender is the same primitive base
 // wearing a format brand, the slot FOLDS into that base plus the merged annotation
 // (`minimum: 3 ∧ minimum: 5` is `minimum: 5`). The fold verdict is computed here, in the shared package, so
@@ -26,10 +25,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// TupleMergePick is one resolved slot of an intersected tuple set. Type is the RAW slot type (undefined
-// kept on optional slots), so callers must apply the same optional-child resolution the plain tuple
-// formulas use (optionalChildID / serializeOptionalChild). Rest marks the single trailing open-tail slot,
-// when the merge stays open.
+// TupleMergePick is one resolved slot of an intersected tuple set. An optional pick taken from a rest type can still hold
+// `undefined`: callers apply OptionalChildType, as the plain tuple formulas do. Rest marks the single trailing open-tail
+// slot, when the merge stays open.
 type TupleMergePick struct {
 	Type     *checker.Type
 	Optional bool
@@ -45,22 +43,9 @@ func foldSlotTypes(typeChecker *checker.Checker, contenders [][]*checker.Type, e
 	if len(contenders) < 2 {
 		return nil, false
 	}
-	// Square up how each side spells `boolean` before anything pairs.
-	var booleanType *checker.Type
-	for _, contender := range contenders {
-		for _, arm := range contender {
-			if isBooleanUnion(arm) {
-				booleanType = arm
-			}
-		}
-	}
-	normalized := make([][]*checker.Type, 0, len(contenders))
-	for _, contender := range contenders {
-		normalized = append(normalized, normalizeBooleanArms(contender, booleanType))
-	}
-	accumulated := normalized[0]
+	accumulated := contenders[0]
 	folded := false
-	for _, contender := range normalized[1:] {
+	for _, contender := range contenders[1:] {
 		var next []*checker.Type
 		for _, left := range accumulated {
 			for _, right := range contender {
@@ -69,7 +54,7 @@ func foldSlotTypes(typeChecker *checker.Checker, contenders [][]*checker.Type, e
 					continue // cross-kind or inexpressible — the pair is never
 				}
 				folded = folded || isFold
-				if !containsType(next, pair, equalTypes) {
+				if !slices.ContainsFunc(next, func(arm *checker.Type) bool { return equalTypes(arm, pair) }) {
 					next = append(next, pair)
 				}
 			}
@@ -87,56 +72,12 @@ func foldSlotTypes(typeChecker *checker.Checker, contenders [][]*checker.Type, e
 	return typeChecker.GetUnionType(accumulated), true
 }
 
-// flattenArms flattens a slot type into the arms the fold pairs up: a union's members, or the type itself. It stops at
-// `boolean`, which normalizeBooleanArms squares up with a side that spells its two literals.
-func flattenArms(tsType *checker.Type, arms []*checker.Type) []*checker.Type {
-	if tsType != nil && tsType.Flags()&checker.TypeFlagsUnion != 0 && !isBooleanUnion(tsType) {
-		for _, member := range tsType.AsUnionOrIntersectionType().Types() {
-			arms = flattenArms(member, arms)
-		}
-		return arms
+// armsOf is what the fold pairs up: a union's members, or the type itself. The checker never nests a union in another.
+func armsOf(tsType *checker.Type) []*checker.Type {
+	if tsType.Flags()&checker.TypeFlagsUnion != 0 {
+		return tsType.Types()
 	}
-	return append(arms, tsType)
-}
-
-// isBooleanUnion spots the `boolean` type itself — a union of its two literals
-// that the checker flags as Boolean.
-func isBooleanUnion(tsType *checker.Type) bool {
-	return tsType != nil &&
-		tsType.Flags()&checker.TypeFlagsUnion != 0 &&
-		tsType.Flags()&checker.TypeFlagsBoolean != 0
-}
-
-// normalizeBooleanArms rewrites a contender's `true`-and-`false` pair into the whole `boolean` another
-// contender already spelled that way, so every side pairs at the same granularity. With no side spelling
-// it whole there is nothing to square up and the literals stay as they are.
-func normalizeBooleanArms(arms []*checker.Type, booleanType *checker.Type) []*checker.Type {
-	if booleanType == nil {
-		return arms
-	}
-	literals := 0
-	for _, arm := range arms {
-		if arm != nil && arm.Flags()&checker.TypeFlagsBooleanLiteral != 0 {
-			literals++
-		}
-	}
-	if literals != 2 {
-		return arms
-	}
-	normalized := make([]*checker.Type, 0, len(arms)-1)
-	replaced := false
-	for _, arm := range arms {
-		if arm != nil && arm.Flags()&checker.TypeFlagsBooleanLiteral != 0 {
-			if replaced {
-				continue
-			}
-			replaced = true
-			normalized = append(normalized, booleanType)
-			continue
-		}
-		normalized = append(normalized, arm)
-	}
-	return normalized
+	return []*checker.Type{tsType}
 }
 
 // foldArmPair conjoins one accumulated arm with one incoming arm. isFold marks a pair that genuinely
@@ -147,10 +88,7 @@ func foldArmPair(
 	right *checker.Type,
 	equalTypes func(a, b *checker.Type) bool,
 ) (pair *checker.Type, isFold bool, ok bool) {
-	if left == nil || right == nil {
-		return nil, false, false
-	}
-	if left == right || equalTypes(left, right) {
+	if equalTypes(left, right) {
 		return left, false, true // identical arms — one survives
 	}
 	leftBase, leftAnnotations, leftOK := slotParts(typeChecker, left)
@@ -158,7 +96,7 @@ func foldArmPair(
 	if !leftOK || !rightOK || leftBase == nil || rightBase == nil {
 		return nil, false, false
 	}
-	if leftBase != rightBase && !equalTypes(leftBase, rightBase) {
+	if !equalTypes(leftBase, rightBase) {
 		return nil, false, false
 	}
 	annotations := slices.Concat(leftAnnotations, rightAnnotations)
@@ -172,17 +110,9 @@ func foldArmPair(
 	return checkerIntersectionType(typeChecker, []*checker.Type{left, right}), true, true
 }
 
-// containsType dedups the cross product — the six-kind unions JSON Schema produces pair up mostly into identical arms.
-func containsType(types []*checker.Type, candidate *checker.Type, equalTypes func(a, b *checker.Type) bool) bool {
-	return slices.ContainsFunc(types, func(tsType *checker.Type) bool { return tsType == candidate || equalTypes(tsType, candidate) })
-}
-
 // slotParts splits a slot type into its primitive/literal base and the format annotations on it.
 // Any other member (a real object, another sentinel) makes the slot unfoldable: no annotation merge expresses it.
 func slotParts(typeChecker *checker.Checker, tsType *checker.Type) (*checker.Type, []*reflection.FormatAnnotation, bool) {
-	if tsType == nil {
-		return nil, nil, false
-	}
 	if tsType.Flags()&checker.TypeFlagsIntersection == 0 {
 		if !isFoldableBaseFlags(tsType.Flags()) {
 			return nil, nil, false
@@ -225,16 +155,8 @@ func isFoldableBaseFlags(flags checker.TypeFlags) bool {
 		checker.TypeFlagsNumberLiteral|checker.TypeFlagsBooleanLiteral|checker.TypeFlagsBigIntLiteral) != 0
 }
 
-// tupleSlot pairs a slot's raw type with its undefined-stripped view. stripped == nil marks an OPAQUE
-// optional (`T | null | undefined` — no single checker type expresses the strip); members then carries the
-// resolved arm list, which is all the annotation fold needs.
-type tupleSlot struct {
-	raw      *checker.Type
-	stripped *checker.Type
-}
-
 type tupleShape struct {
-	slots    []tupleSlot
+	slots    []*checker.Type // an optional one without its `undefined`
 	restType *checker.Type
 	required int
 }
@@ -322,7 +244,7 @@ func MergeTupleIntersection(
 
 	picks := make([]TupleMergePick, 0, mergedFixed+1)
 	for i := 0; i < mergedFixed; i++ {
-		var winner tupleSlot
+		var winner *checker.Type
 		var fallback *checker.Type
 		var neverType *checker.Type
 		// Every real contender for this slot, flattened to its arms and kept so
@@ -330,44 +252,42 @@ func MergeTupleIntersection(
 		var contenders [][]*checker.Type
 		contended := false
 		for _, shape := range shapes {
-			var contribution tupleSlot
+			var contribution *checker.Type
 			if i < len(shape.slots) {
 				contribution = shape.slots[i]
 			} else if shape.restType != nil {
-				contribution = tupleSlot{raw: shape.restType, stripped: shape.restType}
+				contribution = shape.restType
 			} else {
 				// Closed tuple shorter than i — unreachable (mergedFixed is
 				// capped by maxAllowed), defensive conflict.
 				return nil, false
 			}
-			if contribution.raw == nil {
+			if contribution == nil {
 				return nil, false
 			}
-			if isUnknownOrAny(contribution.stripped) {
+			if isUnknownOrAny(contribution) {
 				if fallback == nil {
-					fallback = contribution.raw
+					fallback = contribution
 				}
 				continue
 			}
 			// A `never` slot (JSON Schema `false` subschema) wins the slot
 			// outright: T ∧ never = never — "this position must be absent".
-			if contribution.stripped.Flags()&checker.TypeFlagsNever != 0 {
-				neverType = contribution.stripped
+			if contribution.Flags()&checker.TypeFlagsNever != 0 {
+				neverType = contribution
 				continue
 			}
-			contenders = append(contenders, flattenArms(contribution.stripped, nil))
-			if winner.raw == nil {
+			contenders = append(contenders, armsOf(contribution))
+			if winner == nil {
 				winner = contribution
 				continue
 			}
 			// Contenders that disagree keep accumulating: the fold below needs EVERY one of them, so a third
 			// shape's constraint can never be dropped by settling the first disagreement early.
-			if winner.stripped != contribution.stripped && !equalTypes(winner.stripped, contribution.stripped) {
+			if !equalTypes(winner, contribution) {
 				// `readonly T[] & T[]` has push, so readonly twins agree on the mutable one.
-				if mutable, twins := readonlyTwin(typeChecker, winner.stripped, contribution.stripped, equalTypes); twins {
-					if mutable == contribution.stripped {
-						winner = contribution
-					}
+				if mutable, twins := readonlyTwin(typeChecker, winner, contribution, equalTypes); twins {
+					winner = mutable
 					continue
 				}
 				contended = true
@@ -395,19 +315,13 @@ func MergeTupleIntersection(
 			picks = append(picks, TupleMergePick{Type: fold, Optional: optional})
 			continue
 		}
-		if winner.raw == nil {
-			if fallback == nil {
-				return nil, false
-			}
-			winner = tupleSlot{raw: fallback, stripped: fallback}
+		if winner == nil {
+			winner = fallback
 		}
-		pickType := winner.raw
-		if !optional {
-			// A merged-REQUIRED slot must not leak the optionality-encoding `undefined` from an optional-sourced
-			// winner; the stripped view is the honest required type.
-			pickType = winner.stripped
+		if winner == nil {
+			return nil, false
 		}
-		picks = append(picks, TupleMergePick{Type: pickType, Optional: optional})
+		picks = append(picks, TupleMergePick{Type: winner, Optional: optional})
 	}
 
 	// Open tail only when EVERY tuple is open; a single closed tuple closes
@@ -427,12 +341,12 @@ func MergeTupleIntersection(
 				}
 				continue
 			}
-			contenders = append(contenders, flattenArms(shape.restType, nil))
+			contenders = append(contenders, armsOf(shape.restType))
 			if pick == nil {
 				pick = shape.restType
 				continue
 			}
-			if pick != shape.restType && !equalTypes(pick, shape.restType) {
+			if !equalTypes(pick, shape.restType) {
 				contended = true
 			}
 		}
@@ -488,11 +402,9 @@ func readTupleShape(typeChecker *checker.Checker, tupleType *checker.Type) (tupl
 			return tupleShape{}, false // fixed slot after a rest — not mergeable here
 		}
 		optional := elementFlags&checker.ElementFlagsOptional != 0
-		raw := typeArguments[i]
-		slot := tupleSlot{raw: raw, stripped: raw}
-		if optional && raw != nil {
-			// Optional slots type as `T | undefined`; merging compares them without it.
-			slot.stripped = OptionalChildType(typeChecker, raw)
+		slot := typeArguments[i]
+		if optional {
+			slot = OptionalChildType(typeChecker, slot)
 		}
 		shape.slots = append(shape.slots, slot)
 		if !optional {
@@ -511,7 +423,7 @@ func isUnknownOrAny(tsType *checker.Type) bool {
 
 // readonlyTwin reports two arrays or tuples that differ only in readonly, and returns the mutable one.
 func readonlyTwin(typeChecker *checker.Checker, left, right *checker.Type, equalTypes func(a, b *checker.Type) bool) (*checker.Type, bool) {
-	if left == nil || right == nil || IsReadonlyCollection(typeChecker, left) == IsReadonlyCollection(typeChecker, right) {
+	if IsReadonlyCollection(typeChecker, left) == IsReadonlyCollection(typeChecker, right) {
 		return nil, false
 	}
 	if checker.IsTupleType(left) != checker.IsTupleType(right) || !typeChecker.IsArrayLikeType(left) || !typeChecker.IsArrayLikeType(right) {
@@ -533,7 +445,7 @@ func readonlyTwin(typeChecker *checker.Checker, left, right *checker.Type, equal
 		}
 	}
 	for i := range leftArguments {
-		if leftArguments[i] != rightArguments[i] && !equalTypes(leftArguments[i], rightArguments[i]) {
+		if !equalTypes(leftArguments[i], rightArguments[i]) {
 			return nil, false
 		}
 	}

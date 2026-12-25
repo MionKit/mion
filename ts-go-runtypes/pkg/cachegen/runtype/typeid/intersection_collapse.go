@@ -225,14 +225,15 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 			ids := make([]string, 0, len(picks))
 			for _, pick := range picks {
-				// Same per-slot formulas as the plain tuple id (typeid.go) — optional slots through optionalChildID +
+				// Same per-slot formulas as the plain tuple id (typeid.go) — optional slots through OptionalChildType +
 				// "?", rest through "..." — so the merged id is byte-equal to the hand-written tuple's.
-				var child string
-				switch {
-				case pick.Optional:
-					child = computer.optionalChildID(pick.Type) + "?"
-				default:
-					child = computer.Compute(pick.Type)
+				slotType := pick.Type
+				if pick.Optional {
+					slotType = OptionalChildType(computer.typeChecker, slotType)
+				}
+				child := computer.Compute(slotType)
+				if pick.Optional {
+					child += "?"
 				}
 				if pick.Rest {
 					child += "..."
