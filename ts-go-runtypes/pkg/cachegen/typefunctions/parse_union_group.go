@@ -40,11 +40,11 @@ func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // Wire-shape key without format, contains, or propNames; compact non-root objects keep positional slot order.
 func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool) (string, bool) {
-	walk := &baseShapeWalk{ctx: ctx, compactMode: compactMode}
+	walk := &baseShapeWalk{ctx: ctx, compactMode: compactMode, repeats: reflection.NewRepeatTracker(nil)}
 	if isRoot {
 		walk.root = ctx.ResolveRef(rt)
 	}
-	walk.check = reflection.CheckWalk[string]{Resolve: ctx.ResolveRef, Visitor: walk.baseShapeKeyVisitor, Known: walk.refused}
+	walk.check = reflection.CheckWalk[string]{Resolve: ctx.ResolveRef, Visitor: walk.countedKey, Known: walk.known}
 	key := walk.check.Visit(rt)
 	return key, key != ""
 }
@@ -55,10 +55,27 @@ type baseShapeWalk struct {
 	compactMode bool
 	root        *reflection.RunType // set only for a root key; no descendant equals it, a cycle being refused
 	check       reflection.CheckWalk[string]
+	repeats     *reflection.RepeatTracker
 }
 
-func (walk *baseShapeWalk) refused(rt *reflection.RunType) (string, bool) {
-	return "", rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(walk.ctx)) != "" || len(rt.PatternProps) > 0
+func (walk *baseShapeWalk) known(rt *reflection.RunType) (string, bool) {
+	if rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(walk.ctx)) != "" || len(rt.PatternProps) > 0 {
+		return "", true
+	}
+	if !walk.repeats.MustRefer(rt.ID) {
+		return "", false
+	}
+	// A group writes a type with constraints in place, so one that repeats would double per level.
+	if hasAnyParsePostConstraints(rt, walk.ctx) {
+		return "", true
+	}
+	return "same:" + rt.ID, true
+}
+
+func (walk *baseShapeWalk) countedKey(rt *reflection.RunType) string {
+	mark := walk.repeats.Open()
+	defer walk.repeats.Close(rt.ID, mark)
+	return walk.baseShapeKeyVisitor(rt)
 }
 
 func (walk *baseShapeWalk) baseShapeKeyVisitor(rt *reflection.RunType) string {
@@ -410,6 +427,9 @@ func emitObjectPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext,
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	checks := codenode.List{Separator: " && "}
 	for _, slot := range slots {
+		if !hasAnyParsePostConstraints(slot.childRef, ctx) {
+			continue
+		}
 		accessor := target.Member(slot.name, slot.isSafeName)
 		childPred, ok := emitPostConstraintPredicate(slot.childRef, ctx, accessor)
 		if !ok {
