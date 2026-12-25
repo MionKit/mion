@@ -85,6 +85,9 @@ func PrintBigintParamsAsDigits(params map[string]any) (string, bool) {
 func FormatWireParts(family FormatFamily, annotation *reflection.FormatAnnotation) string {
 	switch family.Base {
 	case "number":
+		if annotation.Params["integer"] == true {
+			return "type: 'integer'"
+		}
 		return "type: 'number'"
 	case "bigint":
 		// A bigint travels as a decimal string, so the wire type is a string.
@@ -144,6 +147,10 @@ func StandardParamKeywords(params map[string]any, family FormatFamily) string {
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("%s: %s", standard[key], numberText))
+	}
+	if length, isNumber := params["length"].(float64); isNumber {
+		lengthText := strconv.FormatFloat(length, 'g', -1, 64)
+		parts = append(parts, "maxLength: "+lengthText, "minLength: "+lengthText)
 	}
 	if source, ok := patternWireSource(params["pattern"]); ok {
 		// Re-sorted so `pattern` lands in the same key order the numeric loop used.
@@ -222,6 +229,16 @@ func StandardFormatName(annotation *reflection.FormatAnnotation) string {
 		}
 	case "nativeUrl":
 		return "uri"
+	case "ip":
+		if params["allowPort"] == true || params["allowLocalHost"] == true {
+			return ""
+		}
+		switch params["version"] {
+		case 4.0:
+			return "ipv4"
+		case 6.0:
+			return "ipv6"
+		}
 	case "date":
 		if isISODate(params) {
 			return "date"
