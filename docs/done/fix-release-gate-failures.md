@@ -74,9 +74,10 @@ A sixth gate run found one more, and a probe of its class in real scriptc binari
     ([Date] | null)[]}`.
 22. scriptc refuses a `typeof` on a keyed read when the value has several arms.
 
-A seventh gate run found one more:
+Two more gate runs found one each:
 
 23. Non-data soak, seed `1160126161`: `validate<T>` accepts a value that `validate<DataOnly<T>>` refuses.
+24. Static docs site build: the site is built, then `podman cp` finds no `/app/.output` in the container.
 
 ## Context
 
@@ -122,6 +123,8 @@ Root causes, each reproduced:
 22. The copy of a union reads its value into a local first.
 23. The oracle is wrong: it removes the members `DataOnly<T>` drops before it compares, but skipped values inside a union.
     It now follows the one arm the value fits.
+24. Our script copied from a container that had just stopped, whose disk podman unmounts in the background. The most
+    likely cause, not reproduced here. The build now runs inside a container that stays up until the copy is done.
 
 Why default PR CI missed them. Lane selection is right:
 
