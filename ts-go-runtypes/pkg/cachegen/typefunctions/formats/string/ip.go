@@ -80,11 +80,11 @@ func (ipEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotati
 	}
 	if allowPort, _ := params["allowPort"].(bool); !allowPort {
 		return codenode.Code("if (!(", ipCheckExpr(params, v, ctx), ")) ",
-			formats.FormatErrCall(path, errorsArr, "string", "ip", "version", versionLiteral))
+			formats.FormatErrCall(ctx, path, errorsArr, "string", "ip", "version", versionLiteral))
 	}
 	literal := jsParamsLiteral(params)
 	mode := ctx.NextLocalVar("ipMode")
-	errCall := formats.FormatErrCallWith(path, errorsArr, "string", "ip", "version", versionLiteral,
+	errCall := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "ip", "version", versionLiteral,
 		formats.FormatErrorTypeProp(mode))
 	switch version {
 	case "4":

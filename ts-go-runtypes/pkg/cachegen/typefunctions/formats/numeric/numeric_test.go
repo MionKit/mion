@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -55,7 +56,7 @@ func TestNumberValidate_FloatIsAnnotationOnly(t *testing.T) {
 	if validate := emitter.EmitValidateCheck(floatOnly, checkedValue, nil).Src(); validate != "" {
 		t.Errorf("float-only annotation must emit no validate condition, got %q", validate)
 	}
-	if errs := emitter.EmitValidationErrorsCheck(floatOnly, checkedValue, errorPath, "er", nil).Src(); errs != "" {
+	if errs := emitter.EmitValidationErrorsCheck(floatOnly, checkedValue, errorPath, "er", formats.NewScratchEmitContext()).Src(); errs != "" {
 		t.Errorf("float-only annotation must emit no error statements, got %q", errs)
 	}
 }
@@ -69,7 +70,7 @@ func TestNumberValidate_IntegerAndMultipleOf(t *testing.T) {
 			t.Errorf("validate = %q, want substring %q", validate, want)
 		}
 	}
-	errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, params), checkedValue, errorPath, "er", nil).Src()
+	errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, params), checkedValue, errorPath, "er", formats.NewScratchEmitContext()).Src()
 	if !strings.Contains(errs, "'integer'],val:true") {
 		t.Errorf("validationErrors = %q, want integer error val:true", errs)
 	}
@@ -95,7 +96,7 @@ func TestNumberValidate_FractionalMultipleOf(t *testing.T) {
 			if validate != tc.want {
 				t.Errorf("validate = %q, want %q", validate, tc.want)
 			}
-			errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, tc.params), checkedValue, errorPath, "er", nil).Src()
+			errs := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, tc.params), checkedValue, errorPath, "er", formats.NewScratchEmitContext()).Src()
 			if !strings.Contains(errs, "if (!"+tc.want+")") {
 				t.Errorf("validationErrors = %q, want the same check %q", errs, tc.want)
 			}
@@ -182,14 +183,14 @@ func TestNumberFormat_IsCurrencyEcho(t *testing.T) {
 	}
 
 	// Every emitted error echoes the flag; a plain number never does.
-	withFlag := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, currency), checkedValue, errorPath, "errs", nil).Src()
+	withFlag := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, currency), checkedValue, errorPath, "errs", formats.NewScratchEmitContext()).Src()
 	if !strings.Contains(withFlag, ",isCurrency:true}") {
 		t.Errorf("currency errors must echo isCurrency; got %q", withFlag)
 	}
 	if !strings.Contains(withFlag, "name:'numberFormat'") {
 		t.Errorf("the format name stays numberFormat; got %q", withFlag)
 	}
-	without := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, plain), checkedValue, errorPath, "errs", nil).Src()
+	without := emitter.EmitValidationErrorsCheck(annotation(numberFormatName, plain), checkedValue, errorPath, "errs", formats.NewScratchEmitContext()).Src()
 	if strings.Contains(without, "isCurrency") {
 		t.Errorf("plain number errors must not carry the flag: %q", without)
 	}

@@ -89,7 +89,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			check.add("let "+okVar+" = true;for (const ", key, " in ", ctx.Accessor(), ") {if (!", keyRegex,
 				".test(", key, ")) continue;const "+markVar+" = "+errArg+".length;{", childRT.Node)
 			check.add("}if ("+errArg+".length > "+markVar+") {"+errArg+".length = "+markVar+";"+okVar+" = false;}}if (!"+okVar+") ",
-				formats.FormatErrCall(ctx.pathArgument(), errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source)))
+				formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source)))
 			appendCheck(check.done(CodeS))
 		}
 		for _, propNames := range rt.PropNames {
@@ -108,7 +108,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				check.add("let "+okVar+" = true;for (const ", ctx.declared(key, childRT.Node), " in ", ctx.Accessor(),
 					") {const "+markVar+" = "+errArg+".length;{", childRT.Node)
 				check.add("}if ("+errArg+".length > "+markVar+") {"+errArg+".length = "+markVar+";"+okVar+" = false;}}if (!"+okVar+") ",
-					formats.FormatErrCall(ctx.pathArgument(), errArg, "object", "propertyNames", "propertyNames", "true"))
+					formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "propertyNames", "propertyNames", "true"))
 				appendCheck(check.done(CodeS))
 			}
 		}
@@ -138,10 +138,10 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 				check.text("}if (", errArg, ".length === ", markVar, ") ", nVar, "++;else ", errArg, ".length = ", markVar, ";}")
 			}
 			check.add("if ("+nVar+" < "+formats.FormatNumber(containsCheck.Min)+") ",
-				formats.FormatErrCall(ctx.pathArgument(), "er", loop.expected, "contains", "minContains", formats.FormatNumber(containsCheck.Min)))
+				formats.FormatErrCall(ctx, ctx.pathArgument(), "er", loop.expected, "contains", "minContains", formats.FormatNumber(containsCheck.Min)))
 			if containsCheck.Max >= 0 {
 				check.add(";if ("+nVar+" > "+formats.FormatNumber(containsCheck.Max)+") ",
-					formats.FormatErrCall(ctx.pathArgument(), "er", loop.expected, "contains", "maxContains", formats.FormatNumber(containsCheck.Max)))
+					formats.FormatErrCall(ctx, ctx.pathArgument(), "er", loop.expected, "contains", "maxContains", formats.FormatNumber(containsCheck.Max)))
 			}
 			appendCheck(check.done(CodeS))
 		}
@@ -149,8 +149,8 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	return base
 }
 
-// wrapFormatCheckPath: format errors snapshot `pth.slice()` (formats.FormatErrCall), so without the node's segments
-// pushed a failure at a property, array element or map entry reports `path: []`.
+// wrapFormatCheckPath: a format error takes its path from `pth` alone (formats.FormatErrCall), so without the node's
+// segments pushed a failure at a property, array element or map entry reports `path: []`.
 func wrapFormatCheckPath(ctx *EmitContext, check RTCode) RTCode {
 	path, length := ctx.AccessPath(nil)
 	if length == 0 {

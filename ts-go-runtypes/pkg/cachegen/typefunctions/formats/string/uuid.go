@@ -45,7 +45,7 @@ func (uuidEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnota
 		return nil
 	}
 	return codenode.Code("if (!(", formats.PureFnAlias(ctx, purefnids.IsUUID), "(", v, ",{version:"+strconv.Quote(version)+"}))) ",
-		formats.FormatErrCall(path, errorsArr, "string", "uuid", "version", strconv.Quote(version)))
+		formats.FormatErrCall(ctx, path, errorsArr, "string", "uuid", "version", strconv.Quote(version)))
 }
 
 // ValidateParams: a `version`, when present, must be '4', '7' or 'any', the version-agnostic UUID.

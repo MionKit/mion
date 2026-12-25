@@ -183,7 +183,7 @@ func valuesSource(vals []string) string {
 func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, expected, fmtName, errorTypeExpr string) {
 	if isRegex, _ := params["isRegex"].(bool); isRegex {
 		statements.Add("if (!", formats.PureFnAlias(ctx, purefnids.IsEcmaRegex), "(", v, ")) ",
-			formatErrAs(expected, path, errorsArr, fmtName, "isRegex", "true", errorTypeExpr))
+			formatErrAs(ctx, expected, path, errorsArr, fmtName, "isRegex", "true", errorTypeExpr))
 	}
 	// Lazy, like the validate twin: registering the alias for a bound that never reads it leaves an unused lookup.
 	codePointLength := func() *codenode.Node { return formats.PureFnAlias(ctx, purefnids.CodePointLength) }
@@ -191,19 +191,19 @@ func addLengthErrors(statements *codenode.List, ctx formats.EmitContext, params 
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
 		statements.Add("if (", v, ".length > "+bound+" && (", v, ".length > "+doubled+" || ", codePointLength(), "(", v, ") > "+bound+")) ",
-			formatErrAs(expected, path, errorsArr, fmtName, "maxLength", bound, errorTypeExpr))
+			formatErrAs(ctx, expected, path, errorsArr, fmtName, "maxLength", bound, errorTypeExpr))
 	}
 	if value, ok := formats.ReadNumberParam(params, "minLength"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
 		statements.Add("if (", v, ".length < "+bound+" || (", v, ".length < "+doubled+" && ", codePointLength(), "(", v, ") < "+bound+")) ",
-			formatErrAs(expected, path, errorsArr, fmtName, "minLength", bound, errorTypeExpr))
+			formatErrAs(ctx, expected, path, errorsArr, fmtName, "minLength", bound, errorTypeExpr))
 	}
 	if value, ok := formats.ReadNumberParam(params, "length"); ok {
 		bound := formats.FormatNumber(value)
 		doubled := formats.FormatNumber(2 * value)
 		statements.Add("if (", v, ".length < "+bound+" || ", v, ".length > "+doubled+" || ", codePointLength(), "(", v, ") !== "+bound+") ",
-			formatErrAs(expected, path, errorsArr, fmtName, "length", bound, errorTypeExpr))
+			formatErrAs(ctx, expected, path, errorsArr, fmtName, "length", bound, errorTypeExpr))
 	}
 }
 
@@ -223,11 +223,11 @@ func stringErrorStatements(ctx formats.EmitContext, params map[string]any, v *co
 	statements := codenode.List{Separator: ";"}
 	if wantsJSONContent(params) {
 		statements.Add("if (!(", jsonParseCheck(ctx, params, v), ")) ",
-			formatErrWithType(path, errorsArr, fmtName, "contentMediaType", strconv.Quote(contentMediaTypeJSON), errorTypeExpr))
+			formatErrWithType(ctx, path, errorsArr, fmtName, "contentMediaType", strconv.Quote(contentMediaTypeJSON), errorTypeExpr))
 	}
 	addLengthErrors(&statements, ctx, params, v, path, errorsArr, "string", fmtName, errorTypeExpr)
 	failure := func(param string) *codenode.Node {
-		return formatErrWithType(path, errorsArr, fmtName, param, messageLiteral(params, param), errorTypeExpr)
+		return formatErrWithType(ctx, path, errorsArr, fmtName, param, messageLiteral(params, param), errorTypeExpr)
 	}
 	if source, flags, ok := recoverPattern(params); ok {
 		statements.Add("if (!(", emitPatternTest(ctx, source, flags, v), ")) ", failure("pattern"))

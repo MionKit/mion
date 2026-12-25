@@ -19,6 +19,7 @@ import {
   MION_ROUTES,
   trustedHeadersSubset,
   type AnyRpcError,
+  type RunTypeError,
 } from '@mionjs/core';
 import {RpcError, FatalError, HandlerType, ValidationError, ParseError, isNativeError} from '@mionjs/core';
 import {UNSAFE_PROPERTY_NAME_MESSAGE, isParseValidationError} from '@mionjs/run-types';
@@ -317,7 +318,7 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
       if (executable.parseFailFast) throw buildParseError(executable.id, err);
       // clone/compact never mutate input, so decode + typeErrors sees untouched wire data.
       const decoded = decodeBodyParamsOrThrow(body, rawParams, executable);
-      const typeErrors = executable.paramsJitFns.typeErrors.fn(decoded);
+      const typeErrors = listTypeErrorsOrThrow(decoded, executable);
       if (typeErrors.length) throw buildValidationError(executable.id, typeErrors);
       // Wire-shape mismatch (e.g. keyed object on compact) that decode + typeErrors passes.
       throw buildSerializationError(executable.id, err);
@@ -364,10 +365,7 @@ function buildParseError(executableId: string, originalError?: Error): ParseErro
   });
 }
 
-function buildValidationError(
-  executableId: string,
-  typeErrors: ReturnType<RemoteMethod['paramsJitFns']['typeErrors']['fn']>
-): ValidationError {
+function buildValidationError(executableId: string, typeErrors: RunTypeError[]): ValidationError {
   return new FatalError({
     statusCode: StatusCodes.UNEXPECTED_ERROR,
     type: 'validation-error',
@@ -378,10 +376,20 @@ function buildValidationError(
   });
 }
 
-/** The engine's stack limit: the request nested deeper than a recursive type can be walked. A typed 4xx, never an
+/** The request nested deeper than a type can be walked, or than its errors can be listed: a typed 4xx, never an
  *  unknown error. Matched by text too: `Temporal` throws a RangeError for a badly written value. */
 function isTooDeep(err: unknown): err is RangeError {
-  return err instanceof RangeError && err.message.startsWith('Maximum call stack size exceeded');
+  if (!(err instanceof RangeError)) return false;
+  return err.message.startsWith('Maximum call stack size exceeded') || err.message.startsWith('Too many validation errors');
+}
+
+function listTypeErrorsOrThrow(params: any[], executable: RemoteMethod): RunTypeError[] {
+  try {
+    return executable.paramsJitFns.typeErrors.fn(params);
+  } catch (err: any) {
+    if (isTooDeep(err)) throw nestingTooDeep(executable, err);
+    throw err;
+  }
 }
 
 function nestingTooDeep(executable: RemoteMethod, originalError: Error): RpcError<'request-nesting-too-deep'> {
@@ -404,7 +412,7 @@ function validateParametersOrThrow(params: any[], executable: RemoteMethod): voi
   }
   if (!isValid) {
     if (executable.parseFailFast) throw buildParseError(executable.id);
-    throw buildValidationError(executable.id, executable.paramsJitFns.typeErrors.fn(params));
+    throw buildValidationError(executable.id, listTypeErrorsOrThrow(params, executable));
   }
 }
 

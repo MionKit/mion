@@ -94,7 +94,7 @@ func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 	options := "," + cardParamsLiteral(annotation.Params) + ")"
 	mode := ctx.NextLocalVar("ccMode")
 	// formatPath names the format itself: the shape or the checksum failed, not a param, and `errorType` says which.
-	baseErr := formats.FormatErrCallWith(path, errorsArr, "string", "creditCard", "creditCard",
+	baseErr := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "creditCard", "creditCard",
 		mode, formats.FormatErrorTypeProp(mode))
 	var block codenode.Builder
 	block.Add("{const "+mode+"=", cardPureFnAlias(ctx, purefnids.IsCreditCard), "(", v, options+";if ("+mode+"!=='') ", baseErr)
@@ -104,7 +104,7 @@ func (creditCardEmitter) EmitValidationErrorsCheck(annotation *reflection.Format
 		block.Text(";}")
 		return block.Done()
 	}
-	networkErr := formats.FormatErrCallWith(path, errorsArr, "string", "creditCard", "networks",
+	networkErr := formats.FormatErrCallWith(ctx, path, errorsArr, "string", "creditCard", "networks",
 		jsValueLiteral(networks), formats.FormatErrorTypeProp(jsquote.Double("network")))
 	block.Add(";else if (!", cardPureFnAlias(ctx, purefnids.MatchesCardNetwork), "(", v, options+") ", networkErr, ";}")
 	return block.Done()
