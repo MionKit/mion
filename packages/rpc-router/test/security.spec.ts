@@ -5,6 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
+/// <reference lib="esnext.temporal" />
 // The crafted-request tests of the security audit: one request per finding, driven through
 // dispatchRoute in process. Every assertion here is a contract the sechttp fuzz lane also checks.
 
@@ -151,6 +152,18 @@ describe('security: request body', () => {
     const response = await dispatch('/echoDated', `{"echoDated":[${body}]}`);
     const error = thrownErrors(response)['echoDated'];
     expect(error.type).toBe('request-nesting-too-deep');
+  });
+
+  it('a badly written Temporal value is a wrong value, not a deep one', async () => {
+    const day = mion.route((ctx, on: Temporal.PlainDate): number => on.day);
+    const dayListed = mion.route((ctx, on: Temporal.PlainDate): number => on.day, {parseFailFast: false});
+    const dayMutate = mion.route((ctx, on: Temporal.PlainDate): number => on.day, {parseFailFast: false, parser: 'mutate'});
+    mion.initRoutes({day, dayListed, dayMutate});
+    // The engine throws a RangeError here too.
+    for (const id of ['day', 'dayListed', 'dayMutate']) {
+      const response = await dispatch(`/${id}`, `{"${id}":["nope"]}`);
+      expect(thrownErrors(response)[id].type).toBe('serialization-error');
+    }
   });
 
   it('prototype-named route ids in the body are just unknown entries', async () => {

@@ -312,7 +312,7 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
     (body as Mutable<MionRequest['body']>)[executable.id] = parsed;
     return parsed;
   } catch (err: any) {
-    if (isStackOverflow(err)) throw nestingTooDeep(executable, err);
+    if (isTooDeep(err)) throw nestingTooDeep(executable, err);
     if (isParseValidationError(err)) {
       if (executable.parseFailFast) throw buildParseError(executable.id, err);
       // clone/compact never mutate input, so decode + typeErrors sees untouched wire data.
@@ -334,7 +334,7 @@ function decodeBodyParamsOrThrow(body: MionRequest['body'], params: any[], execu
     (body as Mutable<MionRequest['body']>)[executable.id] = decoded;
     return decoded;
   } catch (err: any) {
-    if (isStackOverflow(err)) throw nestingTooDeep(executable, err);
+    if (isTooDeep(err)) throw nestingTooDeep(executable, err);
     throw buildSerializationError(executable.id, err);
   }
 }
@@ -378,10 +378,10 @@ function buildValidationError(
   });
 }
 
-/** A RangeError out of a compiled function is the engine's stack limit: the request nested deeper
- *  than a recursive type can be walked. Reported as its own typed 4xx, never as an unknown error. */
-function isStackOverflow(err: unknown): boolean {
-  return err instanceof RangeError;
+/** The engine's stack limit: the request nested deeper than a recursive type can be walked. A typed 4xx, never an
+ *  unknown error. Matched by text too: `Temporal` throws a RangeError for a badly written value. */
+function isTooDeep(err: unknown): err is RangeError {
+  return err instanceof RangeError && err.message.startsWith('Maximum call stack size exceeded');
 }
 
 function nestingTooDeep(executable: RemoteMethod, originalError: Error): RpcError<'request-nesting-too-deep'> {
@@ -399,7 +399,7 @@ function validateParametersOrThrow(params: any[], executable: RemoteMethod): voi
   try {
     isValid = executable.paramsJitFns.isType.fn(params);
   } catch (err: any) {
-    if (isStackOverflow(err)) throw nestingTooDeep(executable, err);
+    if (isTooDeep(err)) throw nestingTooDeep(executable, err);
     throw err;
   }
   if (!isValid) {
