@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-25
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-25
 
 medium: the checker builds the union itself, so the hand-built path goes away on both sides (id and projection), plus the
 depth count and the optional parameter.
+
+Final size: medium, as planned.
 
 ## Intent
 
@@ -113,3 +116,14 @@ Tests:
 - Depth 63 builds and 65 is refused, for the three spellings of a chain.
 - Two ids for the two function types, one for the rest spelling. A folded slot in the random cycles test.
 - A Vitest override case on an optional property.
+
+### What shipped
+
+As planned, with these details:
+
+- The depth change landed first, so no commit in between refuses a type that built before.
+- The guard test compares each linked method's signature with the checker's source: a rename fails the link, a changed
+  signature would not. The bump notes are in `SETUP.md`, with a line in `ts-go-runtypes/AGENTS.md`.
+- The rest and optional checks of a parameter have one home, `typeid.IsRestParameter` and `typeid.IsOptionalParameter`.
+- The random cycle test used id limits of 0 and 60. A digest is 65 characters, so below that a digest is digested again and
+  two copies of one type part. The new merge cases showed it. The lowest limit is now 65, as in the test beside it.
