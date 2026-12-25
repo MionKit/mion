@@ -232,8 +232,6 @@ export function newClassInstance(entry: ClassSerializerEntry): object { // scrip
     return new entry.cls() as object; // scriptc-allow SC6107
   } catch (err) {
     const original = err instanceof Error ? err.message : String(err); // scriptc-allow SC6107
-    // A deep value filled the stack: the constructor is not at fault.
-    if (original.startsWith('Maximum call stack size exceeded')) throw err;
     const name = entry.cls.name || '<anonymous>';
     throw new Error(
       `[data-class-constructor-failed] Cannot reconstruct class "${name}": the automatic \`new ${name}()\` failed, ` +

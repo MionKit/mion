@@ -276,21 +276,3 @@ describe('class rebuild / an optional prop named like an Object.prototype member
     }
   });
 });
-
-describe('class rebuild / a constructor that fills the stack', () => {
-  class Deep {
-    x = 0;
-    constructor() {
-      this.fill();
-    }
-    fill(): void {
-      this.fill();
-    }
-  }
-
-  it('stays a RangeError, as the constructor of a deep value is not at fault', () => {
-    registerClassSerializer(Deep);
-    expect(() => createJsonDecoderFn<Deep>()('{"x":1}')).toThrow(RangeError);
-    expect(() => createJsonParseFn<Deep>()('{"x":1}')).toThrow(RangeError);
-  });
-});
