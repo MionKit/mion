@@ -722,6 +722,7 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 
 	case flags&checker.TypeFlagsObject != 0:
 		cache.projectObjectType(tsType, node)
+		cache.liftOwnRules(tsType, node)
 
 	default:
 		node.Kind = reflection.KindUnknown

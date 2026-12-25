@@ -267,6 +267,15 @@ type FormatAnnotation struct {
 	Params map[string]any `json:"params,omitempty"`
 }
 
+// IsStructural tells the collection and object formats from the leaf ones (string, number, date): the kind emits them.
+func (annotation *FormatAnnotation) IsStructural() bool {
+	switch annotation.Name {
+	case "formattedArray", "formattedObject", "formattedMap", "formattedSet":
+		return true
+	}
+	return false
+}
+
 // ContainsCheck is one contains assertion on an array-shaped node: at least Min and at most Max of the items
 // validate against Child, Max of -1 meaning unbounded.
 type ContainsCheck struct {

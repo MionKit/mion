@@ -21,10 +21,6 @@ func structuralAnnotationParams(node *reflection.RunType) map[string]any {
 
 func hasStructuralPayload(node *reflection.RunType) bool { return schemadoc.HasStructuralPayload(node) }
 
-func isStructuralAnnotation(annotation *reflection.FormatAnnotation) bool {
-	return schemadoc.IsStructuralAnnotation(annotation)
-}
-
 func structuralParamsPubliclySpellable(node *reflection.RunType) bool {
 	return schemadoc.StructuralParamsPubliclySpellable(node)
 }

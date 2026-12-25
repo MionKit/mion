@@ -120,7 +120,7 @@ func LeafFormat(annotation *reflection.FormatAnnotation) (FormatFamily, map[stri
 
 // StructuralAnnotationParams returns a node's structural-brand params, empty without one.
 func StructuralAnnotationParams(node *reflection.RunType) map[string]any {
-	if node.FormatAnnotation != nil && IsStructuralAnnotation(node.FormatAnnotation) {
+	if node.FormatAnnotation != nil && node.FormatAnnotation.IsStructural() {
 		return node.FormatAnnotation.Params
 	}
 	return map[string]any{}
@@ -128,7 +128,7 @@ func StructuralAnnotationParams(node *reflection.RunType) map[string]any {
 
 // HasStructuralPayload reports whether the node carries anything the structural helpers must print.
 func HasStructuralPayload(node *reflection.RunType) bool {
-	if node.FormatAnnotation != nil && IsStructuralAnnotation(node.FormatAnnotation) {
+	if node.FormatAnnotation != nil && node.FormatAnnotation.IsStructural() {
 		return true
 	}
 	return len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0
@@ -138,7 +138,7 @@ func HasStructuralPayload(node *reflection.RunType) bool {
 // Others (`uniqueItems: false`, a map brand on a set) need the raw brand: a wrapper fails to compile or moves the id.
 func StructuralParamsPubliclySpellable(node *reflection.RunType) bool {
 	annotation := node.FormatAnnotation
-	if annotation == nil || !IsStructuralAnnotation(annotation) {
+	if annotation == nil || !annotation.IsStructural() {
 		return true
 	}
 	if len(annotation.Params) == 0 || !brandFitsNode(annotation.Name, node) {
@@ -197,15 +197,6 @@ func brandFitsNode(brand string, node *reflection.RunType) bool {
 			node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone
 	}
 	return true
-}
-
-// IsStructuralAnnotation tells the structural brands from the leaf families: they are handled at their kind branches.
-func IsStructuralAnnotation(annotation *reflection.FormatAnnotation) bool {
-	switch annotation.Name {
-	case "formattedArray", "formattedObject", "formattedMap", "formattedSet":
-		return true
-	}
-	return false
 }
 
 // PrintFormatParams renders a params map as TS source, keys sorted for determinism; false for a value

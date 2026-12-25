@@ -163,6 +163,26 @@ func TestRules_CheckedOrRefusedOneLevelDeeper_Value(t *testing.T) {
 	}
 }
 
+// A mapped type turns a collection into an object of its methods, so no collection rule can run.
+var mappedRuleRows = []ruleRow{
+	{"FormattedObject", "RuleShape", objectRules, false},
+	{"FormattedObject", "{}", objectRules, false},
+	{"FormattedObject", "Record<string, number>", objectRules, false},
+	{"FormattedObject", "RuleBox", objectRules, false},
+	{"FormattedArray", "number[]", collectionRules, true},
+	{"FormattedArray", "[number, number]", collectionRules, true},
+	{"FormattedSet", "Set<number>", collectionRules, true},
+	{"FormattedMap", "Map<string, number>", mapRules, true},
+}
+
+func TestRules_CheckedOrRefusedOnAMappedBase_Static(t *testing.T) {
+	checkRuleRows(t, mappedRuleRows, "Readonly<X>", staticRuleCall)
+}
+
+func TestRules_CheckedOrRefusedOnAMappedBase_Value(t *testing.T) {
+	checkRuleRows(t, mappedRuleRows, "Readonly<X>", valueRuleCall)
+}
+
 func checkContradictions(t *testing.T, call func(factory, typeText string, index int) string) {
 	t.Helper()
 	var calls []string

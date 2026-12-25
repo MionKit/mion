@@ -151,30 +151,12 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 				tupleLabels, haveTupleLabels = labels, true
 				continue
 			}
-			if childType, minCount, maxCount, ok := typeid.ContainsSpecFromMember(cache.typeChecker, objectMember); ok {
-				node.Contains = append(node.Contains, &reflection.ContainsCheck{Child: cache.Serialize(childType), Min: minCount, Max: maxCount})
-				continue
-			}
-			if specs, ok := typeid.PatternPropsFromMember(cache.typeChecker, objectMember); ok {
-				for _, spec := range specs {
-					check := &reflection.PatternPropCheck{Source: spec.Source, Value: cache.Serialize(spec.Value)}
-					if spec.Key != nil {
-						check.Key = cache.Serialize(spec.Key)
-					}
-					node.PatternProps = append(node.PatternProps, check)
-				}
-				continue
-			}
-			// APPEND, never assign: allOf-stacked propertyNames come one member each, and the id folds every arm.
-			if childType := typeid.PropNamesChildFromMember(cache.typeChecker, objectMember); childType != nil {
-				node.PropNames = append(node.PropNames, cache.Serialize(childType))
-				continue
-			}
-			if annotation := typeid.FormatAnnotationFromType(cache.typeChecker, objectMember); annotation != nil {
+			carries, annotation := cache.liftRules(objectMember, node)
+			if annotation != nil {
 				annotations = append(annotations, annotation)
-				if !typeid.HasDataProperties(cache.typeChecker, objectMember) {
-					continue
-				}
+			}
+			if carries && !typeid.HasDataProperties(cache.typeChecker, objectMember) {
+				continue
 			}
 			if typeid.IsFormatBrandMember(cache.typeChecker, objectMember) {
 				continue
@@ -198,8 +180,8 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 				") — merging across format families is not supported yet; spell the constraints in one brand")
 		}
 		if restCount == 0 {
-			// Every member was a sentinel, so the base is `unknown` with the checks attached.
-			node.Kind = reflection.KindUnknown
+			// Every member was a sentinel: TypeScript drops a `{}` beside another object.
+			node.Kind = reflection.KindObjectLiteral
 			return
 		}
 		if restCount == 1 && haveTupleLabels && checker.IsTupleType(soleRest) &&
@@ -249,6 +231,43 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 
 	// Fully reduced to any/unknown: unknown is the safe fallback.
 	node.Kind = reflection.KindUnknown
+}
+
+// liftRules moves every rule an object carries as sentinel properties onto node, except the format, which it returns
+// for the caller to merge. Twin of typeid's liftRules.
+func (cache *Cache) liftRules(tsType *checker.Type, node *reflection.RunType) (bool, *reflection.FormatAnnotation) {
+	carries := false
+	if childType, minCount, maxCount, ok := typeid.ContainsSpecFromMember(cache.typeChecker, tsType); ok {
+		node.Contains = append(node.Contains, &reflection.ContainsCheck{Child: cache.Serialize(childType), Min: minCount, Max: maxCount})
+		carries = true
+	}
+	if specs, ok := typeid.PatternPropsFromMember(cache.typeChecker, tsType); ok {
+		for _, spec := range specs {
+			check := &reflection.PatternPropCheck{Source: spec.Source, Value: cache.Serialize(spec.Value)}
+			if spec.Key != nil {
+				check.Key = cache.Serialize(spec.Key)
+			}
+			node.PatternProps = append(node.PatternProps, check)
+		}
+		carries = true
+	}
+	// APPEND, never assign: allOf-stacked propertyNames come one member each, and the id folds every arm.
+	if childType := typeid.PropNamesChildFromMember(cache.typeChecker, tsType); childType != nil {
+		node.PropNames = append(node.PropNames, cache.Serialize(childType))
+		carries = true
+	}
+	annotation := typeid.FormatAnnotationFromType(cache.typeChecker, tsType)
+	return carries || annotation != nil, annotation
+}
+
+// liftOwnRules lifts the rules a single object carries itself. Twin of typeid's ownRulesKey.
+func (cache *Cache) liftOwnRules(tsType *checker.Type, node *reflection.RunType) {
+	if !typeid.CarriesSentinel(cache.typeChecker, tsType) {
+		return
+	}
+	if _, annotation := cache.liftRules(tsType, node); annotation != nil && annotation.IsStructural() {
+		node.FormatAnnotation = annotation
+	}
 }
 
 // projectMergedTuple must build the node projectTuple would: a merged tuple shares the hand-written one's id.
@@ -331,11 +350,9 @@ func splitBuiltinClassBrand(typeChecker *checker.Checker, objectMembers []*check
 				return nil, nil, nil // two brands — not the shape we handle
 			}
 			annotation = found
-			continue
 		}
 		if childType, minCount, maxCount, ok := typeid.ContainsSpecFromMember(typeChecker, member); ok {
 			containsSpecs = append(containsSpecs, containsSpec{child: childType, minCount: minCount, maxCount: maxCount})
-			continue
 		}
 		if typeid.IsKeyRuleMember(typeChecker, member) {
 			return nil, nil, nil // the object merge keeps key rules

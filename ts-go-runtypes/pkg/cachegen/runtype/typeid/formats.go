@@ -280,12 +280,8 @@ func PatternPropsFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	if tsType == nil || typeChecker == nil {
 		return nil, false
 	}
-	properties := typeChecker.GetPropertiesOfType(tsType)
-	if len(properties) != 1 || !isSentinelProp(properties[0].Name, patternPropsProp) {
-		return nil, false
-	}
-	specType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(properties[0]))
-	if specType == nil || specType.Flags()&checker.TypeFlagsUndefined != 0 {
+	specType := sentinelValue(typeChecker, tsType, patternPropsProp)
+	if specType == nil {
 		return nil, false
 	}
 	var specs []PatternPropSpec
@@ -323,15 +319,22 @@ func PropNamesChildFromMember(typeChecker *checker.Checker, tsType *checker.Type
 	if tsType == nil || typeChecker == nil {
 		return nil
 	}
-	properties := typeChecker.GetPropertiesOfType(tsType)
-	if len(properties) != 1 || !isSentinelProp(properties[0].Name, propNamesProp) {
-		return nil
+	return sentinelValue(typeChecker, tsType, propNamesProp)
+}
+
+// sentinelValue is what a type's own sentinel property holds, nil when it has none. The other properties do not matter.
+func sentinelValue(typeChecker *checker.Checker, tsType *checker.Type, base string) *checker.Type {
+	for _, property := range typeChecker.GetPropertiesOfType(tsType) {
+		if !isSentinelProp(property.Name, base) {
+			continue
+		}
+		valueType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(property))
+		if valueType == nil || valueType.Flags()&checker.TypeFlagsUndefined != 0 {
+			return nil
+		}
+		return valueType
 	}
-	childType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(properties[0]))
-	if childType == nil || childType.Flags()&checker.TypeFlagsUndefined != 0 {
-		return nil
-	}
-	return childType
+	return nil
 }
 
 // TupleLabelsFromMember inspects one intersection CONSTITUENT for the labeled-tuple sentinel shape — an
@@ -408,12 +411,8 @@ func ContainsSpecFromMember(typeChecker *checker.Checker, tsType *checker.Type) 
 	if tsType == nil || typeChecker == nil {
 		return nil, 0, 0, false
 	}
-	properties := typeChecker.GetPropertiesOfType(tsType)
-	if len(properties) != 1 || !isSentinelProp(properties[0].Name, containsChildProp) {
-		return nil, 0, 0, false
-	}
-	specType := typeChecker.GetNonNullableType(typeChecker.GetTypeOfSymbol(properties[0]))
-	if specType == nil || specType.Flags()&checker.TypeFlagsUndefined != 0 {
+	specType := sentinelValue(typeChecker, tsType, containsChildProp)
+	if specType == nil {
 		return nil, 0, 0, false
 	}
 	minCount, maxCount = 1, -1
