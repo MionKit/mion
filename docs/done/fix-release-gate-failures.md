@@ -59,6 +59,10 @@ A longer local soak found one more:
 
 16. Typed-emit soak, scriptc target, seed `1857628881`: a batch of params with an object slot does not type-check.
 
+A fifth gate run, after a rebase, found one more:
+
+17. Generated code soak, gate seed `0xafa7a44`: `instanceof RangeError` is reported as a check on a user class.
+
 ## Context
 
 Root causes, each reproduced:
@@ -92,6 +96,8 @@ Root causes, each reproduced:
     backslashes. Windows is only tested in the gate, and last passed before that code was added.
 16. The product is wrong: a slot of a batch may hold `null`, and the helper that writes the slot reads it with no null
     check in sight.
+17. The oracle is wrong: main began to emit that check, so a full stack is not taken for bad JSON text. `RangeError` is
+    a JavaScript built-in, as `TypeError` is, which the oracle already takes.
 
 Why default PR CI missed them. Lane selection is right:
 
