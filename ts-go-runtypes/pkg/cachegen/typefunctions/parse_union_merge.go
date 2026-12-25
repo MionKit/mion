@@ -11,8 +11,8 @@ import (
 // parse_union_merge.go parses an untagged union whose members declare different keys: the first member that fits gives
 // the value, and each later one that fits adds the keys no fitting member before it declares.
 
-// laterKeys lists, per object member, the merged props only a later member that may fit the same wire declares.
-// Nil when none has any, or when a parser refuses undeclared keys: there a fitting member declares them all.
+// laterKeys lists, per object member, the merged props it lacks and a later member fitting the same wire may add.
+// Nil when a parser refuses undeclared keys: there a fitting member declares them all.
 func (layout FlatLayout) laterKeys(checkMemberKeys bool, ctx *EmitContext) [][]int {
 	if checkMemberKeys || ctx.ChecksUnknownKeys() {
 		return nil
@@ -59,9 +59,9 @@ type unionMerge struct {
 	layout    FlatLayout
 	src       *codenode.Accessor
 	laterKeys [][]int
-	// runs lists the arms' members (objectMemberRuns), so an arm's first member declares its keys.
+	// runs comes from objectMemberRuns: one shape each, so a run's first member declares its keys.
 	runs [][]int
-	// fits holds one flag per run: it fits the wire.
+	// fits names each run's emitted flag.
 	fits []string
 }
 
@@ -110,7 +110,7 @@ func (merge unionMerge) addKeys(run int, write func(mp FlatMergedProp) *codenode
 	return out.done(CodeS).Node
 }
 
-// parseRun parses src into local, the members of a shared shape by one base and their checks.
+// parseRun parses src into local; mutate skips a group's checks, as its test arm ran them.
 func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codenode.Accessor, code *codenode.Node, ok bool) {
 	ctx, members := merge.ctx, merge.runs[run]
 	first := merge.layout.ObjectMembers[members[0]]
@@ -154,7 +154,7 @@ func (merge unionMerge) tryArm(run int, subSlots []parseSubWrapSlot, body *coden
 	return arm
 }
 
-// emitArms parses into new objects, so a later run's keys are copied from its own result.
+// emitArms leaves src unchanged, so a later run's keys are copied from its own result.
 func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSlot, label string, strategy parseStrategy) (RTCode, bool) {
 	ctx, kept := merge.ctx, merge.ctx.element("kept", merge.src)
 	var out codeBuilder
@@ -196,7 +196,7 @@ func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSl
 	return out.done(CodeS), true
 }
 
-// emitArmsInPlace tests every run before one rewrites the value: a rewritten key fits no other.
+// emitArmsInPlace tests the runs before any rewrite: a rewritten key fits no other run.
 func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSubWrapSlot, label string) (RTCode, bool) {
 	ctx, src, tests := merge.ctx, merge.src, merge.ctx.NextLocalVar("t")
 	var out, rewrites, added codeBuilder
@@ -208,7 +208,7 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 			probe := ctx.registerRTLookup(ctx.CrossFamilyVariantHash("parseClone") + "_" + merge.layout.ObjectMembers[members[0]].Resolved.ID)
 			test = codenode.Code(probe, "?.fn(", src, ");")
 		} else {
-			// The shared base: the run's members differ by checks alone, already passed.
+			// The run's members differ by checks alone, already passed.
 			compileChild = compileParseBaseChild(parseStrategyMutate)
 			var ok bool
 			if _, test, ok = merge.parseRun(run, parseStrategyClone); !ok {
@@ -261,7 +261,7 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 	return out.done(CodeS), true
 }
 
-// parsesAsRead: a wire that fits rt is its value already, so an in-place parse has nothing to rewrite.
+// parsesAsRead: a wire that fits rt is already its value.
 func parsesAsRead(rt *reflection.RunType, ctx *EmitContext) bool {
 	if !isJsonCompatible(rt, ctx) || restoresDroppedKey(rt, ctx) {
 		return false

@@ -893,7 +893,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 	return arms.done(CodeS), true
 }
 
-// objectMemberRuns splits the object members into arms: contiguous members of one base shape, to keep the arm order.
+// objectMemberRuns groups only contiguous members of one base shape, to keep the arm order.
 func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks []string, compactMode bool) [][]int {
 	var runs [][]int
 	last, lastGroupable := "", false

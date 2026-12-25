@@ -13,7 +13,7 @@ import (
 // memberTest tests the whole object against object member i, nil when any object passes.
 type memberTest func(member int) *codenode.Node
 
-// valueTest tests the value v, not yet encoded, by each member's validator.
+// valueTest needs v not yet encoded: it runs the members' validators.
 func (layout FlatLayout) valueTest(v *codenode.Accessor, ctx *EmitContext) memberTest {
 	return func(member int) *codenode.Node {
 		return unionMemberValidateCheck(layout.ObjectMembers[member].Resolved, ctx, v)
@@ -64,7 +64,7 @@ const (
 	mayAcceptDepth = 4
 )
 
-// valueKinds is the kinds of a runtime value of rt, before it is encoded.
+// valueKinds is the kinds of rt's value before encoding.
 func valueKinds(rt *reflection.RunType, ctx *EmitContext) jsonKinds {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
