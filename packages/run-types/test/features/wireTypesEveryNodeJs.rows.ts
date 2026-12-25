@@ -1,4 +1,4 @@
-// The rows the scriptc target refuses, and every row's mutate pair.
+// The rows kept out of the strict scriptc build, and every row's mutate pair.
 // An any or unknown value is the caller's own JSON: mion passes it through, so the samples are JSON data.
 import {createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 import {
@@ -63,7 +63,6 @@ import {
   type StampTuples,
   type TupleCandidates,
   type RecursiveStampProp,
-  type LinkedShelf,
   type NullableNextOrStamp,
   type EmptyOrStamps,
 } from './wireTypesUnions.rows.ts';
@@ -109,6 +108,9 @@ export const symbolsOnlyFactories = [
 type OptionalTuple = [Date, string?, boolean?];
 type RestTuple = [Date, ...string[]];
 type UndefinedSet = Set<undefined>;
+
+type LinkedShelf = {v: LinkedBox} | {v: Date};
+type LinkedBox = {v: LinkedShelf} | {v: Date} | number;
 
 export const looseWireRows: WireRow[] = [
   row<any>({
@@ -337,6 +339,21 @@ export const looseWireRows: WireRow[] = [
     compact: [
       createPrepareForJsonFn<Temporal.Instant>(undefined, {strategy: 'compact'}),
       createRestoreFromJsonFn<Temporal.Instant>(undefined, {strategy: 'compact'}),
+    ],
+  }),
+  // Node only to keep its 16 untyped findings out of the strict scriptc pin; linkedUnions.test.ts runs linked unions there.
+  row<LinkedShelf>({
+    name: 'two unions that hold each other, each beside a Date',
+    json: {
+      clone: ['{"v":{"v":{"v":"1970-01-01T00:00:00.000Z"}}}', '{"v":5}', '{"v":"1970-01-01T00:00:00.000Z"}'],
+      compact: ['[[["1970-01-01T00:00:00.000Z"]]]', '[5]', '["1970-01-01T00:00:00.000Z"]'],
+    },
+    samples: (): LinkedShelf[] => [{v: {v: {v: new Date(0)}}}, {v: 5}, {v: new Date(0)}],
+    ids: [getRunTypeId<LinkedShelf>(), getRunTypeId({v: 5} as LinkedShelf)],
+    clone: [createPrepareForJsonFn<LinkedShelf>(), createRestoreFromJsonFn<LinkedShelf>()],
+    compact: [
+      createPrepareForJsonFn<LinkedShelf>(undefined, {strategy: 'compact'}),
+      createRestoreFromJsonFn<LinkedShelf>(undefined, {strategy: 'compact'}),
     ],
   }),
 ];
