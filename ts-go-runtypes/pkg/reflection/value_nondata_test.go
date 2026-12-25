@@ -2,6 +2,7 @@ package reflection
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -168,5 +169,61 @@ func TestValueNonData_SharedTypeReadOnce(t *testing.T) {
 	}
 	if got := ValueNonData(node, nil); got != NonDataAllSkipped {
 		t.Errorf("ValueNonData = %v, want NonDataAllSkipped", got)
+	}
+}
+
+// linkedTuples: `type T0 = [string, T1 | null, T2 | null]`, every tuple linked to all the others.
+func linkedTuples(count int) map[string]*RunType {
+	nodes := map[string]*RunType{"str": {ID: "str", Kind: KindString}, "null": {ID: "null", Kind: KindNull}}
+	for i := range count {
+		tuple := &RunType{ID: "T" + strconv.Itoa(i), Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: NewRef("str")}}}
+		for j := range count {
+			if j != i {
+				tuple.Children = append(tuple.Children, &RunType{Kind: KindTupleMember, Child: NewRef("U" + strconv.Itoa(j))})
+			}
+		}
+		union := &RunType{ID: "U" + strconv.Itoa(i), Kind: KindUnion, Children: []*RunType{NewRef(tuple.ID), NewRef("null")}}
+		nodes[tuple.ID], nodes[union.ID] = tuple, union
+	}
+	return nodes
+}
+
+// Tuples that link to each other are each read once, not once per path through the group.
+func TestValueNonData_LinkedTuplesSteps(t *testing.T) {
+	const count = 20
+	nodes, steps := linkedTuples(count), 0
+	resolve := func(ref *RunType) *RunType {
+		if ref.Kind != KindRef {
+			return ref
+		}
+		steps++
+		return nodes[ref.ID]
+	}
+	if got := ValueNonData(nodes["T0"], resolve); got != Data {
+		t.Errorf("ValueNonData = %v, want Data", got)
+	}
+	if maxSteps := 3 * count * count; steps > maxSteps {
+		t.Errorf("%d steps, want at most %d", steps, maxSteps)
+	}
+}
+
+// A cycle's guess that turns out wrong is walked again: `type A = [B, symbol]; type B = [A]`, asked from a union that
+// reads B's first, with A still a guess.
+func TestValueNonData_WrongGuessWalksAgain(t *testing.T) {
+	symbol := &RunType{Kind: KindSymbol}
+	slot := func(child *RunType) *RunType { return &RunType{Kind: KindTupleMember, Child: child} }
+	nodes := map[string]*RunType{
+		"A": {ID: "A", Kind: KindTuple, Children: []*RunType{slot(NewRef("B")), slot(symbol)}},
+		"B": {ID: "B", Kind: KindTuple, Children: []*RunType{slot(NewRef("A"))}},
+		"U": {ID: "U", Kind: KindUnion, Children: []*RunType{NewRef("A"), NewRef("B")}},
+	}
+	resolve := func(ref *RunType) *RunType {
+		if ref.Kind == KindRef {
+			return nodes[ref.ID]
+		}
+		return ref
+	}
+	if got := ValueNonData(nodes["U"], resolve); got != NonDataAllSkipped {
+		t.Errorf("ValueNonData = %v, want NonDataAllSkipped: both arms hold a symbol slot", got)
 	}
 }

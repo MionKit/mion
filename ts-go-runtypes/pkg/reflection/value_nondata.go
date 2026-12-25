@@ -1,20 +1,39 @@
 package reflection
 
+import "maps"
+
 // ValueNonData is how every emitter treats a value, Data when any of it is written. A slot that cannot be skipped
 // (an array, Set or tuple item, a Map key or value) passes its non-data up; an object, record or class whose every
 // member is skipped for its value, or a union whose every arm is, is NonDataAllSkipped. `never` in a container stays
 // data, and a cycle counts as data. DataOnly<T> keeps both kinds of value on purpose.
 func ValueNonData(node *RunType, resolve func(*RunType) *RunType) NonData {
-	walk := &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}, done: map[*RunType]NonData{}}
-	return walk.value(node)
+	return newValueWalk(resolve).settle(node)
 }
 
 type valueWalk struct {
 	resolve func(*RunType) *RunType
 	onStack map[*RunType]bool
-	// done holds verdicts no cycle guess fed into, so a type shared many times deep is read once.
-	done       map[*RunType]NonData
-	cycleReads int
+	// done holds every verdict of this pass, so a type reached by many paths is read once.
+	done map[*RunType]NonData
+	// guessed holds the types a cycle read as data; stale is set once one turns out not to be.
+	guessed map[*RunType]bool
+	stale   bool
+}
+
+func newValueWalk(resolve func(*RunType) *RunType) *valueWalk {
+	return &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}, done: map[*RunType]NonData{}, guessed: map[*RunType]bool{}}
+}
+
+// settle walks again while a guess was wrong. A guess is data and can only add data, so a non-data verdict always holds.
+func (walk *valueWalk) settle(node *RunType) NonData {
+	for {
+		walk.stale = false
+		verdict := walk.value(node)
+		if verdict != Data || !walk.stale {
+			return verdict
+		}
+		maps.DeleteFunc(walk.done, func(_ *RunType, done NonData) bool { return done == Data })
+	}
 }
 
 func (walk *valueWalk) deref(node *RunType) *RunType {
@@ -30,19 +49,17 @@ func (walk *valueWalk) value(node *RunType) NonData {
 		return Data
 	}
 	if walk.onStack[node] {
-		walk.cycleReads++
+		walk.guessed[node] = true
 		return Data
 	}
 	if verdict, ok := walk.done[node]; ok {
 		return verdict
 	}
 	walk.onStack[node] = true
-	cycleReads := walk.cycleReads
 	verdict := walk.valueNonDataVisitor(node)
 	delete(walk.onStack, node)
-	if walk.cycleReads == cycleReads {
-		walk.done[node] = verdict
-	}
+	walk.done[node] = verdict
+	walk.stale = walk.stale || (verdict != Data && walk.guessed[node])
 	return verdict
 }
 
@@ -180,9 +197,9 @@ func (walk *valueWalk) skippedMembers(node *RunType) (skipped []*RunType, allSki
 // AllSkippedParts lists why ValueNonData calls node NonDataAllSkipped: a union's arms, or the members an object,
 // record or class drops for their value. Nil for any other node.
 func AllSkippedParts(node *RunType, resolve func(*RunType) *RunType) []*RunType {
-	walk := &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}, done: map[*RunType]NonData{}}
+	walk := newValueWalk(resolve)
 	node = walk.deref(node)
-	if node == nil || ValueNonData(node, resolve) != NonDataAllSkipped {
+	if node == nil || walk.settle(node) != NonDataAllSkipped {
 		return nil
 	}
 	if node.Kind == KindUnion {
@@ -192,7 +209,6 @@ func AllSkippedParts(node *RunType, resolve func(*RunType) *RunType) []*RunType 
 		}
 		return arms
 	}
-	walk.onStack[node] = true
 	skipped, _ := walk.skippedMembers(node)
 	return skipped
 }
