@@ -462,6 +462,42 @@ func TestOverride_AppliesToOptionalPositions_Reflection(t *testing.T) {
 	requireOverrideAt(t, func(typeName string) string { return "getRunTypeId(null as unknown as " + typeName + ");\n" })
 }
 
+// requireBooleanOverride overrides `boolean` and wants it on `alone` only.
+func requireBooleanOverride(t *testing.T, call string) {
+	t.Helper()
+	session := setupInline(t, map[string]string{"runtypes.d.ts": overrideDTS, "call.ts": "import {getRunTypeId, overrideValidate} from '@mionjs/run-types';\n" +
+		"type Flags = {alone?: boolean; optional?: boolean | null; written: boolean | null};\n" +
+		"overrideValidate<boolean>((v) => v !== 'no');\n" + call})
+	if resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"call.ts"}}); resp.Error != "" {
+		t.Fatalf("scanFiles: %s", resp.Error)
+	}
+	children := map[string]string{}
+	overridden := map[string]bool{}
+	for _, node := range session.Dispatch(protocol.Request{Op: protocol.OpDump}).RunTypes {
+		if node.Kind == reflection.KindPropertySignature {
+			children[node.Name] = node.Child.ID
+		}
+		if node.Overrides["validate"] != "" {
+			overridden[node.ID] = true
+		}
+	}
+	if children["optional"] == "" || children["optional"] != children["written"] {
+		t.Errorf("`boolean | null` is one type behind a `?` and without: %v", children)
+	}
+	if len(overridden) != 1 || !overridden[children["alone"]] {
+		t.Errorf("only `alone` is a boolean: %v overridden, children %v", overridden, children)
+	}
+}
+
+// `boolean | null` holds `true` and `false`, not `boolean`, so an override of `boolean` never meets it.
+func TestOverride_OfBooleanSkipsBooleanOrNull(t *testing.T) {
+	requireBooleanOverride(t, "getRunTypeId<Flags>();\n")
+}
+
+func TestOverride_OfBooleanSkipsBooleanOrNull_Reflection(t *testing.T) {
+	requireBooleanOverride(t, "getRunTypeId(null as unknown as Flags);\n")
+}
+
 // TestOverride_AbsentLeavesIDsUnchanged guards the no-override path: a file with
 // no overrideX call produces exactly the same ids it did before the feature
 // (the fold is inert when the override map is empty).
