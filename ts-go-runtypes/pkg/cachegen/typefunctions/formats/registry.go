@@ -31,8 +31,10 @@ type EmitContext interface {
 	// UsePureFn is the single choke point for referencing a pure fn: it records the dependency and hoists one lookup.
 	UsePureFn(id string) *codenode.Node
 
-	// HoistConst hoists a `const` under a fresh name into the factory's prologue.
-	HoistConst(prefix string, value *codenode.Node) *codenode.Node
+	// Hoist adds a `const` under a fresh name to the factory's prologue, run once per factory.
+	// A second use of key gets the first line, unbuilt: key names all the line depends on, "" shares nothing.
+	// A nil build hoists nothing.
+	Hoist(prefix, key string, build func() *codenode.Node) *codenode.Node
 
 	// EmitDiagnostic reports at every call site of the current root RunType; the walker dedupes per code per walk.
 	EmitDiagnostic(code string, args ...string)

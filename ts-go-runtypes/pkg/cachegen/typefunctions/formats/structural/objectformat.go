@@ -105,19 +105,17 @@ func keyAllowTest(ctx formats.EmitContext, params map[string]any, keys []string,
 			for _, allowed := range keys {
 				tests.Item("", key.Node(), " === "+jsquote.Single(allowed))
 			}
-		} else if keySet := formats.HoistConst(ctx, "ksObj", codenode.Text("new Set("+closedKeysLiteral(keys)+")")); keySet != nil {
-			tests.Add(keySet, ".has(", key, ")")
 		} else {
-			tests.Add(closedKeysLiteral(keys)+".includes(", key, ")")
+			literal := closedKeysLiteral(keys)
+			keySet := formats.Hoist(ctx, "ksObj", literal, func() *codenode.Node { return codenode.Text("new Set(" + literal + ")") })
+			tests.Add(keySet, ".has(", key, ")")
 		}
 	}
 	if sources, ok := readStringListParam(params, "closedPatterns"); ok {
 		for _, source := range sources {
-			construct := codenode.Text("new RegExp(" + jsquote.Double(source) + ")")
-			regex := formats.HoistConst(ctx, "reObj", construct)
-			if regex == nil {
-				regex = construct
-			}
+			regex := formats.Hoist(ctx, "reObj", "", func() *codenode.Node {
+				return codenode.Text("new RegExp(" + jsquote.Double(source) + ")")
+			})
 			tests.Add(regex, ".test(", key, ")")
 		}
 	}
@@ -179,44 +177,32 @@ func keyLoop(ctx formats.EmitContext, key, object *codenode.Accessor, reader *co
 	return codenode.Code("for (const ", codenode.Declared(key, reader, typed), " in ", object, ") ")
 }
 
-// hoistedWalkCall builds the closure over object once per factory, not per call; an IIFE without a context.
-func hoistedWalkCall(ctx formats.EmitContext, prefix string, object *codenode.Accessor, body *codenode.Node, v *codenode.Accessor) *codenode.Node {
-	function := codenode.Function(codenode.FunctionCode{Params: []codenode.Param{formats.AnyParam(ctx, object)}, Body: body})
-	if fn := formats.HoistConst(ctx, prefix, function); fn != nil {
-		return codenode.Atom(fn, "(", v, ")")
-	}
-	return codenode.Atom("((", object, ") => {", body, "})(", v, ")")
-}
-
-func objectWalkCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
+func objectWalkCall(ctx formats.EmitContext, prefix string, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	body := objectWalkBody(ctx, params, object)
-	if body == nil {
-		return nil
-	}
-	return hoistedWalkCall(ctx, "okObj", object, body, v)
+	return formats.HoistCall(ctx, prefix, formats.ParamsKey(params), formats.AnyParam(ctx, object), v, func() *codenode.Node {
+		return objectWalkBody(ctx, params, object)
+	})
 }
 
 // countWalkCall counts alone, so the errors lane reports each bound under its own keyword.
 // `for…in` allocates nothing, where `Object.keys(v).length` builds an array.
 func countWalkCall(ctx formats.EmitContext, v *codenode.Accessor) *codenode.Node {
 	object := codenode.Argument("o")
-	body := codenode.Code("let n = 0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
-	return hoistedWalkCall(ctx, "cntObj", object, body, v)
+	return formats.HoistCall(ctx, "cntObj", "count", formats.AnyParam(ctx, object), v, func() *codenode.Node {
+		return codenode.Code("let n = 0;", keyLoop(ctx, codenode.Key("k", object), object, nil), "n++;return n")
+	})
 }
 
 // closedWalkCall hoists the allowed-key sweep alone, for the errors lane's closedness statement.
 func closedWalkCall(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
-	object := codenode.Argument("o")
-	closed := map[string]any{"closed": params["closed"], "closedPatterns": params["closedPatterns"]}
-	return hoistedWalkCall(ctx, "ckObj", object, objectWalkBody(ctx, closed, object), v)
+	return objectWalkCall(ctx, "ckObj", map[string]any{"closed": params["closed"], "closedPatterns": params["closedPatterns"]}, v)
 }
 
 func (formattedObjectEmitter) EmitValidateCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, ctx formats.EmitContext) *codenode.Node {
 	if annotation == nil || len(annotation.Params) == 0 {
 		return nil
 	}
-	return objectWalkCall(ctx, annotation.Params, v)
+	return objectWalkCall(ctx, "okObj", annotation.Params, v)
 }
 
 func (emitter formattedObjectEmitter) EmitValidationErrorsCheck(annotation *reflection.FormatAnnotation, v *codenode.Accessor, path *codenode.Node, errorsArr string, ctx formats.EmitContext) *codenode.Node {

@@ -95,7 +95,7 @@ func temporalTitle(info reflection.TemporalInfo) string {
 // temporalBoundExpr hoists each `.from(...)` parse into the prologue; `Temporal.Now.X()` must read the clock per call.
 func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound string) *codenode.Node {
 	if !strings.HasPrefix(bound, "now") {
-		return hoistOrInline(ctx, "tBound", codenode.Text(e.info.Builtin+".from("+strconv.Quote(bound)+")"))
+		return hoistText(ctx, "tBound", e.info.Builtin+".from("+strconv.Quote(bound)+")")
 	}
 	rest := bound[len("now"):]
 	if rest == "" {
@@ -105,16 +105,13 @@ func (e temporalFormatEmitter) temporalBoundExpr(ctx formats.EmitContext, bound 
 	if rest[0] == '-' {
 		op = "subtract"
 	}
-	duration := hoistOrInline(ctx, "tDur", codenode.Text("Temporal.Duration.from("+strconv.Quote(rest[1:])+")"))
+	duration := hoistText(ctx, "tDur", "Temporal.Duration.from("+strconv.Quote(rest[1:])+")")
 	return codenode.Wrap(e.info.NowExpr+"."+op+"(", duration, ")")
 }
 
-// hoistOrInline returns the hoisted const name, or `init` itself when there is no context to hoist into.
-func hoistOrInline(ctx formats.EmitContext, prefix string, init *codenode.Node) *codenode.Node {
-	if hoisted := formats.HoistConst(ctx, prefix, init); hoisted != nil {
-		return hoisted
-	}
-	return init
+// hoistText hoists fixed code, its own key.
+func hoistText(ctx formats.EmitContext, prefix, code string) *codenode.Node {
+	return formats.Hoist(ctx, prefix, code, func() *codenode.Node { return codenode.Text(code) })
 }
 
 func (e temporalFormatEmitter) boundCompare(ctx formats.EmitContext, v *codenode.Accessor, bound, op string) *codenode.Node {

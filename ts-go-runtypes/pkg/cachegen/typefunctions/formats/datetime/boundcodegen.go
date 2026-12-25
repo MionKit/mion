@@ -37,8 +37,11 @@ func boundExpr(ctx formats.EmitContext, params map[string]any, key string, kind 
 			return nil // already reported by ValidateParams
 		}
 		// The spec is parsed once in the prologue; only the clock read runs per check.
-		clock := codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), "("+strconv.Quote(bound)+","+scaleFor(kind)+")")
-		return codenode.Wrap("", hoistOrInline(ctx, "rNow", clock), "()")
+		args := "(" + strconv.Quote(bound) + "," + scaleFor(kind) + ")"
+		clock := formats.Hoist(ctx, "rNow", args, func() *codenode.Node {
+			return codenode.Wrap("", pureFnAlias(ctx, purefnids.RelativeNowKey), args)
+		})
+		return codenode.Wrap("", clock, "()")
 	}
 	keyVal, ok := comparableLiteral(bound, kind, layout)
 	if !ok {
@@ -86,29 +89,38 @@ func boundErrorKeys(ops []struct{ key, op string }, extra ...string) []string {
 func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, kind boundKind, layout string) {
 	split := codenode.Text("dtp")
 	if hasTwoBounds(params) {
-		value, bounds := codenode.Argument("s"), codenode.List{Separator: " && "}
-		boundValidateChecksFromKey(&bounds, ctx, params, codenode.Text("key"), kind, layout)
-		inRange := bounds.Done()
-		// Bounds nobody can parse render nothing: format-invalid-params reports them.
-		if inRange == nil {
-			return
-		}
-		var body codenode.Builder
-		if kind == dateTimeKind {
-			body.Add("const ", split, " = ", value, splitSearch(layout)+";")
-		}
-		body.Add("const key = ", valueKeyExpr(ctx, value, kind, layout, split), ";return ", inRange)
-		function := codenode.Function(codenode.FunctionCode{Params: []codenode.Param{formats.AnyParam(ctx, value)}, Body: body.Done()})
-		if inBounds := formats.HoistConst(ctx, "inBounds", function); inBounds != nil {
-			checks.Add(codenode.Atom(inBounds, "(", v, ")"))
-			return
-		}
+		value := codenode.Argument("s")
+		checks.Item("", formats.HoistCall(ctx, "inBounds", boundsKey(params, kind, layout), formats.AnyParam(ctx, value), v, func() *codenode.Node {
+			bounds := codenode.List{Separator: " && "}
+			boundValidateChecksFromKey(&bounds, ctx, params, codenode.Text("key"), kind, layout)
+			inRange := bounds.Done()
+			// Bounds nobody can parse render nothing: format-invalid-params reports them.
+			if inRange == nil {
+				return nil
+			}
+			var body codenode.Builder
+			if kind == dateTimeKind {
+				body.Add("const ", split, " = ", value, splitSearch(layout)+";")
+			}
+			body.Add("const key = ", valueKeyExpr(ctx, value, kind, layout, split), ";return ", inRange)
+			return body.Done()
+		}), "")
+		return
 	}
 	key := valueKeyExpr(ctx, v, kind, layout, split)
 	if kind == dateTimeKind {
 		key = codenode.Atom("((", split, formats.AnyAnnotation(ctx), ") => ", key, ")(", v, splitSearch(layout)+")")
 	}
 	boundValidateChecksFromKey(checks, ctx, params, key, kind, layout)
+}
+
+// boundsKey is the hoist key of the bounds check: params, and the two inputs not in them.
+func boundsKey(params map[string]any, kind boundKind, layout string) string {
+	paramsKey := formats.ParamsKey(params)
+	if paramsKey == "" {
+		return ""
+	}
+	return strconv.Itoa(int(kind)) + strconv.Quote(layout) + paramsKey
 }
 
 func hasTwoBounds(params map[string]any) bool {

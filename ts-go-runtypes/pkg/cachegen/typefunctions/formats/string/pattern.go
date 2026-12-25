@@ -112,7 +112,9 @@ func namedPatternErrorsAs(ctx formats.EmitContext, annotation *reflection.Format
 
 // emitPatternTest hoists the RegExp, so it compiles once per factory, not per validator call.
 func emitPatternTest(ctx formats.EmitContext, source, flags string, v *codenode.Accessor) *codenode.Node {
-	regex := ctx.HoistConst("reFmt", codenode.Text("new RegExp("+jsquote.Double(source)+", "+jsquote.Double(flags)+")"))
+	regex := ctx.Hoist("reFmt", "", func() *codenode.Node {
+		return codenode.Text("new RegExp(" + jsquote.Double(source) + ", " + jsquote.Double(flags) + ")")
+	})
 	return codenode.Atom(regex, ".test(", v, ")")
 }
 
