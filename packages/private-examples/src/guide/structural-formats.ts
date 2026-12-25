@@ -67,6 +67,18 @@ const isSettingsBuilt = createValidateFn(
 
 isSettings({theme: 'dark'}); // true
 isSettingsBuilt({theme: 'dark', locale: 'en'}); // true
+
+// a class counts its data keys
+class Account {
+  name = '';
+  email?: string;
+}
+type SmallAccount = TF.FormattedObject<Account, {maxProperties: 1}>;
+
+const isSmallAccount = createValidateFn<SmallAccount>();
+
+isSmallAccount({name: 'ada'}); // true
+isSmallAccount({name: 'ada', email: 'ada@mion.io'}); // false, two keys
 // end-object
 
 // start-keys
