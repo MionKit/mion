@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-size: small
+size: medium
 status: ready
 created: 2026-12-25
 ---
@@ -10,7 +10,8 @@ created: 2026-12-25
 
 ## Size
 
-small: one helper on each side, id and projection, unless the checker can build the union itself (see Direction).
+medium: the checker builds the union itself, so the hand-built path goes away on both sides (id and projection), plus the
+depth count and the optional parameter.
 
 ## Intent
 
@@ -72,3 +73,43 @@ The overrides guide only if it says where an override applies.
 
 - The tests above pass.
 - The simplify-comments pass ran on every touched source file, committed on its own.
+
+## Plan: ask the checker for the type (approved 2026-12-25)
+
+Three parts, one commit each, tests with each.
+
+A. No type composed by hand.
+- Two checker methods linked from our own file (`typeid/checker_shim.go`): `filterType` (drops `undefined` from an optional
+  child, keeps the union's own name) and `getIntersectionType` (one tuple slot two tuples constrain).
+- `SyntheticUnionStructural`, `serializeSyntheticUnion`, `SlotFold`, `boundedText` and the group bytes of the cycle ids go.
+- A folded tuple slot is a checker type: the union of its arms, or the intersection of both sides.
+
+B. A union is not a level of the depth limit.
+- With A alone `{next?: C | null}` costs two levels per step, so a chain that builds at 63 today stops at 32.
+- Only a node that is not a union counts, in the walk and in the emitted cycle text. All three spellings build at 63.
+
+C. `(a?: string) => void` and `(a: string | undefined) => void` are two nodes and get two ids.
+- They share one id today, so the first one seen wins. Same for `(...args: [a?: A])` against `(a?: A)`, which are one node.
+
+Conditions set with the approval:
+- Bump the disk cache format version: ids move.
+- A test that fails loudly when a typescript-go bump renames or changes a linked method, and a line in the bump notes.
+- The PR body lists every group of moved ids, from output-compare, and the `overrideValidate<boolean>` side effect.
+
+Ids that move:
+- a. A type that reaches itself through an optional nullable union or a folded slot.
+- b. An optional `boolean | null`: takes the id of the written one.
+- c. A tuple merge that was wrongly `never`.
+- d. A function type with an optional parameter.
+- e. An optional union holding `void`: keeps `void`.
+
+Side effect: `overrideValidate<boolean>` no longer reaches `x?: boolean | null`. It never reached the written
+`x: boolean | null` or `x?: boolean | string`.
+
+Tests:
+- Overrides on an optional property, parameter, tuple slot and folded slot, plain and in a loop, both call shapes.
+- One union node for `{next?: N | null; other: N | null}`.
+- Every pair above in `longTwins`, the tuple merge, optional `boolean | null` against the written one.
+- Depth 63 builds and 65 is refused, for the three spellings of a chain.
+- Two ids for the two function types, one for the rest spelling. A folded slot in the random cycles test.
+- A Vitest override case on an optional property.
