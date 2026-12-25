@@ -2,7 +2,8 @@
 type: chore
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-24
 ---
 
@@ -13,6 +14,34 @@ created: 2026-12-24
 `complex`: one PR in the Go resolver's emitters (the type function walker, the validate and parse emitters, the string,
 date and structural format packages), but it adds a share key to the hoisted line list and a method to the format
 packages' context interface, which every family goes through. No JS package change.
+
+Final size: as estimated. What differed:
+
+- Two more sites were hoisted (the email transform, the raw value test), and a bug with the `g` and `y` pattern flags
+  was fixed; see "Todo check" and "Pattern flags".
+- `Hoist(prefix, key, build)` replaced `HoistConst`; the helpers on top are `HoistCall` and `HoistRegex`. Every hoisted
+  regex is named `re0`, `re1` and so on, whichever site asks first.
+- Typed output types the parameter of a `contains` or `patternProperties` check when the function's own input is typed
+  (`x0: T_<id>`), so part 6 has less to add.
+- The compiled output cache got a new version number.
+
+### Measured
+
+The run-types `code` output, 8,317 modules both builds have: 273 changed, 217 smaller and 56 larger, 779 bytes less in
+all. The larger ones are date-time and email checks: a hoisted line costs more than the inline form when nothing
+shares it. No function built per call is left at the listed sites (62 before), and no equal regex line (11 before).
+
+Validate, before and after, nanoseconds and bytes allocated per call, best of 7 runs in node:
+
+| Check                      | Optimised     | Baseline compiler only | Allocated, optimised |
+| -------------------------- | ------------- | ---------------------- | -------------------- |
+| `contains`                 | 15 → 6 ns     | 368 → 336 ns           | 97 → 1 B             |
+| `patternProperties`, two   | 59 → 56 ns    | 213 → 172 ns           | 153 → 1 B            |
+| date-time                  | 36 → 36 ns    | 141 → 94 ns            | 89 → 33 B            |
+| date-time with a bound     | 70 → 59 ns    | 274 → 189 ns           | 177 → 65 B           |
+| email with parts           | 23 → 18 ns    | 95 → 84 ns             | 57 → 1 B             |
+| domain with parts          | 124 → 117 ns  | 465 → 450 ns           | 129 → 73 B           |
+| JSON content               | 122 → 117 ns  | 163 → 153 ns           | 89 → 33 B            |
 
 ## Problem
 
@@ -67,9 +96,17 @@ Same scope and size. What moved since the plan, and what it changes:
   JSON content 6, email parts 5, domain parts 3, date-time split 8, email transform 3, raw value test 10, `/[Tt]/`
   literals 15, extra equal regex lines 11 in 10 modules.
 
+### Pattern flags
+
+`.test()` on a regex with the `g` or `y` flag starts where its last match ended. The regex is hoisted, so with
+`{source: 'ab', flags: 'g'}` the value `'xab'` passed on one call and failed on the next. Now the emitted regex carries
+neither flag: `g` says nothing about a whole-value test, and `y` becomes "a match at the start" in the source, `^(?:…)`,
+or `(?<![\s\S])(?:…)` beside `m`, where `^` is the start of any line. The build's sample check and
+`registerFormatPattern` judge samples the same way. The credit card format's `.replace(/[ -]/g,'')` keeps its flag.
+
 ## Context
 
-### How it works today
+### How it worked before this part
 
 - **One factory per function.** `function g_<key>(utl){<hoisted lines>;function <name>(v){…}return <name>}` runs the
   hoisted lines once, when the module loads; the inner function runs per call. The tree is printed once as JS and
