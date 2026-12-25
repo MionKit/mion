@@ -430,16 +430,6 @@ type Builder struct {
 	pieces  []piece
 }
 
-func (node *Node) insert(parts ...any) {
-	if node.kind != KindGlue || node.glue.last != ")" {
-		panic("codenode: insert takes a list closed by its own `)`")
-	}
-	builder := Builder{pieces: node.glue.pieces}
-	builder.Add(parts...)
-	node.glue.last = builder.pending.take() + node.glue.last
-	node.glue.pieces = builder.pieces
-}
-
 // pendingText copies nothing while it holds one part, the usual case.
 type pendingText struct {
 	only   string

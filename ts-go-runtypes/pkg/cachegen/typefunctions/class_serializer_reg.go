@@ -54,7 +54,7 @@ func (ClassSerializerRegEmitter) IsNoopType(_ *reflection.RunType, _ *EmitContex
 }
 
 // Finalize — the body is always the single return statement; never a noop.
-func (ClassSerializerRegEmitter) Finalize(codenode.Value) (*codenode.Node, bool) {
+func (ClassSerializerRegEmitter) Finalize(codenode.Value, *codenode.Accessor) (*codenode.Node, bool) {
 	return nil, false
 }
 

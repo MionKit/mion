@@ -49,8 +49,8 @@ func (PrepareForJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, chi
 }
 
 // Finalize mirrors PrepareForJsonEmitter's: isNoop lets the JS-side noop fastpath short-circuit dispatch.
-func (PrepareForJsonCloneEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
-	return returnsInputNoop(root)
+func (PrepareForJsonCloneEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
+	return returnsInputNoop(root, input)
 }
 
 // EmitVisitor returns a CodeE clone of v, a self-returning CodeRB when it needs locals, or empty CodeS for a noop.

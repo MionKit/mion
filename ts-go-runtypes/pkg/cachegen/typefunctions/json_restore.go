@@ -346,8 +346,8 @@ func (RestoreFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID
 }
 
 // Finalize still emits a noop factory, so dep-call chains resolve; isNoop lets the consumer short-circuit.
-func (RestoreFromJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
-	return returnsInputNoop(root)
+func (RestoreFromJsonEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
+	return returnsInputNoop(root, input)
 }
 
 // restoreFromString: `new URL` and Temporal's `from` throw on a bad string, as a decoder may on bad input.

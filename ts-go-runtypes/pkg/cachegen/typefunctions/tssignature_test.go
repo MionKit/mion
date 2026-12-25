@@ -287,9 +287,10 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
 	ctxWalker.Typed = true
-	ctxWalker.createFnInContext(textBlock("return [1, v];"), paramList("v"), argumentList("v"))
+	v := codenode.Argument("v")
+	ctxWalker.createFnInContext(RTCode{Node: codenode.Code("return [1, ", v, "];"), Type: CodeRB}, []codenode.Param{{Local: v}}, []*codenode.Accessor{v})
 	ctxCode := declaredLines(ctxWalker)
-	if got := ctxCode.ts; !strings.Contains(got, "function(v?: any): any{") {
+	if got := ctxCode.ts; !strings.Contains(got, "function(v: any): any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
 	}
 	if got := ctxCode.js; strings.Contains(got, ": any") {
@@ -305,7 +306,8 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	ctxWalker.FamilyTag = "val"
 	ctxWalker.Typed = true
 	ctxWalker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
-	ctxWalker.createFnInContext(textBlock("return true;"), []codenode.Param{{Local: codenode.Argument("v")}, {Local: codenode.Counter("i0", 0)}}, []*codenode.Accessor{codenode.Argument("v"), codenode.Counter("i0", 0)})
+	v, i0 := ctxWalker.argument(0), codenode.Counter("i0", 0)
+	ctxWalker.createFnInContext(RTCode{Node: codenode.Code("return ", v.Index(i0), ";"), Type: CodeRB}, []codenode.Param{{Local: v}, {Local: i0}}, []*codenode.Accessor{v, i0})
 	ctxCode := declaredLines(ctxWalker)
 	if got := ctxCode.ts; !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
 		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)
@@ -314,8 +316,8 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 		t.Errorf("JS ctxFn must strip types, got:\n%s", got)
 	}
 
-	ctxWalker.createFnInContext(textBlock("return false;"), []codenode.Param{{Local: codenode.Argument("v"), Type: typeAny}}, argumentList("v"))
-	if got := declaredLines(ctxWalker).ts; !strings.Contains(got, "function(v: any): boolean{return false;") {
+	ctxWalker.createFnInContext(textBlock("return false;"), []codenode.Param{{Local: v, Type: typeAny}}, []*codenode.Accessor{v})
+	if got := declaredLines(ctxWalker).ts; !strings.Contains(got, "function(_v: any): boolean{return false;") {
 		t.Errorf("a parameter's own type must win over the signature's, got:\n%s", got)
 	}
 }

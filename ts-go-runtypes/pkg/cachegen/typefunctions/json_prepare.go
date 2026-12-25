@@ -615,8 +615,8 @@ func (PrepareForJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID 
 
 // Finalize still emits a noop factory (~30 bytes): a parent's `<childHash>.fn(v[i])` must hit a real fn.
 // isNoop reaches consumers on the RTCompiledFn entry, so they short-circuit dispatch on a noop value.
-func (PrepareForJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
-	return returnsInputNoop(root)
+func (PrepareForJsonEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
+	return returnsInputNoop(root, input)
 }
 
 // undefinedAssign returns a bare `undefined` at the root: assigning there would leave a write-only parameter.

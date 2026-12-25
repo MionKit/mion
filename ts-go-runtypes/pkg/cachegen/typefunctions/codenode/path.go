@@ -180,108 +180,69 @@ func (accessor *Accessor) replacement(name string) *Accessor {
 	panic("unreachable")
 }
 
-// PassPathLocals makes each local a hoisted function's paths read, and its scope lacks, a parameter its call passes.
-// declarations are in hoist order, so a function comes after those it calls.
-func PassPathLocals(declarations []*Declaration, typeOf func(local *Accessor) *TSType) {
-	type grown struct {
-		declaration *Declaration
-		added       []*Accessor
-	}
-	var functions []grown
-	for _, declaration := range declarations {
-		if declaration.call == nil {
-			continue
-		}
-		reads := pathReads{}
-		reads.nodeVisitor(declaration.value[0])
-		wanted := reads.locals
-		for _, callee := range functions {
-			if slices.Contains(reads.calls, callee.declaration) {
-				for _, local := range callee.added {
-					wanted = appendNew(wanted, local)
-				}
-			}
-		}
-		// A local in scope is a parameter or declared by the function, so its code spells it.
-		added := slices.DeleteFunc(wanted, func(local *Accessor) bool { return ReadsLocal(declaration.value[0], local) })
-		if len(added) > 0 {
-			functions = append(functions, grown{declaration: declaration, added: added})
-		}
-	}
-	// Inserted last: a local passed in a call would read as one its caller has.
-	for _, function := range functions {
-		var args []any
-		for _, local := range function.added {
-			function.declaration.value[0].addParam(Param{Local: local, Type: typeOf(local), Optional: true})
-			args = append(args, ",", local)
-		}
-		function.declaration.call.insert(args...)
-	}
-}
-
-// pathReads is what the paths in a function's code read, and the hoisted lines the code names.
-type pathReads struct {
-	locals []*Accessor
-	calls  []*Declaration
-}
-
-func (reads *pathReads) nodeVisitor(node *Node) {
-	switch node.kind {
-	case KindText, KindAccessor, KindTypeName, KindAnnotation, KindTypeArguments:
-		return
-	case KindCast, KindNonNull, KindUnread, KindFunction:
-		node.rare.typed.anyChild(func(child *Node) bool {
-			reads.nodeVisitor(child)
-			return false
-		})
-		return
-	case KindPath:
-		reads.locals = node.accessor.AppendPathLocals(reads.locals)
-		return
-	case KindReference:
-		reads.calls = append(reads.calls, node.rare.declaration)
-		return
-	case KindGlue:
-		for _, piece := range node.glue.pieces {
-			reads.nodeVisitor(piece.child)
-		}
-		return
-	case KindDeclaration:
-		reads.nodeVisitor(node.rare.declaration.value[0])
-		return
-	}
-	panic("unreachable")
-}
-
-// ReadsLocal reports node's code spells local, an argument or a loop's; a hoisted function it calls is not node's code.
-// A path is skipped: the throw around it spells the same value.
+// ReadsLocal reports node's code or its error paths read local, an argument or a loop's.
+// A hoisted function it calls is not node's code.
 func ReadsLocal(node *Node, local *Accessor) bool {
-	return readsLocal(node, local, false)
+	return len(LocalsRead(node, []*Accessor{local})) > 0
 }
 
-func readsLocal(node *Node, local *Accessor, inPaths bool) bool {
-	if node == nil {
-		return false
+// LocalsRead keeps, in their order, the locals node reads as ReadsLocal says.
+func LocalsRead(node *Node, locals []*Accessor) []*Accessor {
+	if node == nil || len(locals) == 0 {
+		return nil
 	}
+	reads := localReads{locals: locals, isRead: make([]bool, len(locals)), unread: len(locals)}
+	if reads.nodeVisitor(node) {
+		return locals
+	}
+	var read []*Accessor
+	for i, local := range locals {
+		if reads.isRead[i] {
+			read = append(read, local)
+		}
+	}
+	return read
+}
+
+type localReads struct {
+	locals []*Accessor
+	isRead []bool
+	unread int
+}
+
+// nodeVisitor stops, answering true, once every local is read.
+func (reads *localReads) nodeVisitor(node *Node) bool {
 	switch node.kind {
 	case KindText, KindReference, KindTypeName, KindAnnotation, KindTypeArguments:
 		return false
 	case KindCast, KindNonNull, KindUnread, KindFunction:
-		return node.rare.typed.anyChild(func(child *Node) bool { return readsLocal(child, local, inPaths) })
+		return node.rare.typed.anyChild(reads.nodeVisitor)
 	case KindPath:
-		return inPaths && node.rare != nil &&
-			slices.ContainsFunc(node.rare.path.locals, func(read *Accessor) bool { return read.spellsLocal(local) })
+		if node.rare == nil {
+			return false
+		}
+		return reads.mark(func(local *Accessor) bool { return slices.Contains(node.rare.path.locals, local) })
 	case KindAccessor:
-		return node.accessor.spellsLocal(local)
+		return reads.mark(node.accessor.spellsLocal)
 	case KindGlue:
 		for _, piece := range node.glue.pieces {
-			if readsLocal(piece.child, local, inPaths) {
+			if reads.nodeVisitor(piece.child) {
 				return true
 			}
 		}
 		return false
 	case KindDeclaration:
-		return readsLocal(node.rare.declaration.value[0], local, inPaths)
+		return reads.nodeVisitor(node.rare.declaration.value[0])
 	}
 	panic("unreachable")
+}
+
+func (reads *localReads) mark(isSpelled func(local *Accessor) bool) bool {
+	for i, local := range reads.locals {
+		if !reads.isRead[i] && isSpelled(local) {
+			reads.isRead[i] = true
+			reads.unread--
+		}
+	}
+	return reads.unread == 0
 }

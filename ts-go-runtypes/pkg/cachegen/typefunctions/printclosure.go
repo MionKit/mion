@@ -36,10 +36,8 @@ func newFactory(key string, utl *codenode.Accessor, lines []*codenode.Node, inne
 }
 
 func (fn factory) declaration() *codenode.Node {
-	utl := codenode.Param{Local: fn.utl, Type: fn.types.Utl}
-	utl.Unread = utl.Type != nil && !codenode.ReadsLocal(fn.body, fn.utl)
 	return codenode.Function(codenode.FunctionCode{
-		Name: "g_" + fn.key, Params: []codenode.Param{utl}, Result: fn.types.Result, Body: fn.body,
+		Name: "g_" + fn.key, Params: []codenode.Param{{Local: fn.utl, Type: fn.types.Utl}}, Result: fn.types.Result, Body: fn.body,
 	})
 }
 

@@ -86,7 +86,7 @@ func (JsonSchemaDocEmitter) IsNoopType(_ *reflection.RunType, _ *EmitContext) bo
 }
 
 // Finalize — the body is always the single return statement; never a noop.
-func (JsonSchemaDocEmitter) Finalize(codenode.Value) (*codenode.Node, bool) {
+func (JsonSchemaDocEmitter) Finalize(codenode.Value, *codenode.Accessor) (*codenode.Node, bool) {
 	return nil, false
 }
 

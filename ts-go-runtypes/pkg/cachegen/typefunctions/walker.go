@@ -424,7 +424,7 @@ func (w *Walker) Compile() compiledFn {
 	if w.IsUnsupported {
 		return compiledFn{isUnsupported: true}
 	}
-	noopBody, isNoop := w.Emitter.Finalize(body.Value())
+	noopBody, isNoop := w.Emitter.Finalize(body.Value(), w.argument(0))
 	if isNoop {
 		body = noopBody
 	}
@@ -434,26 +434,12 @@ func (w *Walker) Compile() compiledFn {
 		isNoop = false
 	}
 	reached := codenode.Reached(w.declarations.ordered, body)
-	codenode.PassPathLocals(reached, w.addedParamType)
 	lines := make([]*codenode.Node, len(reached))
 	for i, declaration := range reached {
 		lines[i] = declaration.Node()
 	}
 	inner := codenode.Function(codenode.FunctionCode{Name: w.FnName, Params: w.innerParams(), Result: w.innerResultType(), Body: body})
-	if w.Typed {
-		for _, declaration := range reached {
-			w.markUnread(declaration.Value())
-		}
-		w.markUnread(inner)
-	}
 	return compiledFn{inner: inner, utl: w.utl(), declarations: lines, isNoop: isNoop}
-}
-
-// markUnread assumes an errors family's path and list read: every body reads both, as text in about 100 places.
-func (w *Walker) markUnread(code *codenode.Node) {
-	if code.IsFunction() {
-		code.MarkUnread(w.arguments[1:]...)
-	}
 }
 
 // dropNodes frees what the walk built and nothing prints, even while the walker lives on.
@@ -887,7 +873,8 @@ func (w *Walker) innerParams() []codenode.Param {
 	args := w.Emitter.Args()
 	params := make([]codenode.Param, len(args))
 	for index, arg := range args {
-		params[index] = codenode.Param{Local: w.argument(index), Default: arg.Default}
+		// An errors family's path and list count as read: every body reads both, as text in about 100 places.
+		params[index] = codenode.Param{Local: w.argument(index), Default: arg.Default, CountsRead: index > 0}
 	}
 	if !w.Typed {
 		return params
@@ -1026,11 +1013,7 @@ func (w *Walker) createFnInContext(body RTCode, params []codenode.Param, args []
 		call.Add(arg)
 	}
 	call.Text(")")
-	callNode := call.Done()
-	if w.options.prefixesDepPath {
-		declared.MayGrow(callNode)
-	}
-	return callNode
+	return call.Done()
 }
 
 // typeCtxFn types a hoisted function by the root's signature, and as `any` what the signature does not say.
@@ -1044,43 +1027,24 @@ func (w *Walker) typeCtxFn(function *codenode.FunctionCode) {
 	}
 	for i := range function.Params {
 		param := &function.Params[i]
+		if param.Type == nil {
+			param.Type = localKindType(param.Local)
+		}
 		if param.Type == nil && signed {
-			w.typeCtxFnParam(param, sig, refs)
+			param.Type = w.ctxFnParamType(param.Local, sig, refs)
 		}
 		if param.Type == nil {
-			param.Type, param.Optional = typeAny, true
+			param.Type = typeAny
 		}
 	}
 }
 
-func (w *Walker) typeCtxFnParam(param *codenode.Param, sig tsSignature, refs typeRefs) {
-	name := param.Local.Text()
-	for i, arg := range w.Emitter.Args() {
-		if arg.Name != name {
-			continue
-		}
-		if argType, ok := sig.innerArg(i); ok {
-			param.Type, param.Optional = refs.typeOf(argType), sig.optionalArgs
-			return
-		}
-		break
+func (w *Walker) ctxFnParamType(local *codenode.Accessor, sig tsSignature, refs typeRefs) *codenode.TSType {
+	if index := slices.Index(w.arguments, local); index >= 0 {
+		argType, _ := sig.innerArg(index)
+		return refs.typeOf(argType)
 	}
-	param.Type = w.localVarTypes[name]
-	if param.Type == nil {
-		param.Type = localKindType(param.Local)
-	}
-}
-
-// addedParamType types a local taken only for a path; `any` for a counter started past 0 keeps the output unchanged.
-func (w *Walker) addedParamType(local *codenode.Accessor) *codenode.TSType {
-	if !w.Typed {
-		return nil
-	}
-	paramType := localKindType(local)
-	if paramType == nil || local.Step() == codenode.StepCounter && local.Start() != 0 {
-		return typeAny
-	}
-	return paramType
+	return w.localVarTypes[local.Text()]
 }
 
 // localKindType is a loop variable's type, nil for a local holding a value.
@@ -1105,17 +1069,26 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	return w.hoistOver(child, w.accessor)
 }
 
-// hoistOver passes the emitter's Args, then every local accessor spells: one the body never reads is harmless.
+// hoistOver passes what body reads from outside: the emitter's Args, the locals accessor spells and those its path reads.
+// Any other local body reads was named after accessor, so body declares it.
 func (w *Walker) hoistOver(body RTCode, accessor *codenode.Accessor) RTCode {
-	emitterArgs := w.Emitter.Args()
-	args := make([]*codenode.Accessor, len(emitterArgs), len(emitterArgs)+1)
-	for i := range emitterArgs {
-		args[i] = w.argument(i)
+	input := w.argument(0)
+	outside := accessor.AppendLocals([]*codenode.Accessor{input})
+	if w.options.prefixesDepPath {
+		outside = accessor.AppendPathLocals(outside)
 	}
-	args = accessor.AppendLocals(args)
+	read := codenode.LocalsRead(body.Node, outside)
+	args := make([]*codenode.Accessor, 0, len(read)+len(w.arguments)-1)
+	if len(read) > 0 && read[0] == input {
+		args, read = append(args, input), read[1:]
+	}
+	for index := 1; index < len(w.arguments); index++ {
+		args = append(args, w.argument(index))
+	}
+	args = append(args, read...)
 	params := make([]codenode.Param, len(args))
 	for i, arg := range args {
-		params[i].Local = arg
+		params[i] = codenode.Param{Local: arg, CountsRead: true}
 	}
 	return RTCode{Node: w.createFnInContext(body, params, args), Type: CodeE}
 }

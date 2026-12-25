@@ -58,8 +58,8 @@ func (ParseEmitter) EmitCircularGuard(ctx *EmitContext, findCycle, skeleton *cod
 	return findCycleGuard(ctx, "const cyR=", findCycle, skeleton, ";if(cyR)throw ", ctx.utl(), ".circularError(cyR);")
 }
 
-func (ParseEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
-	return returnsInputNoop(root)
+func (ParseEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
+	return returnsInputNoop(root, input)
 }
 
 func (ParseEmitter) ReturnName() string { return "v" }

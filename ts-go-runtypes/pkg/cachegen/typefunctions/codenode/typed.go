@@ -1,7 +1,5 @@
 package codenode
 
-import "slices"
-
 // typedCode is what a typed construct prints; the constructs with no type to say are not built.
 type typedCode struct {
 	// child is the expression a cast or a `!` follows, or the unread name.
@@ -40,7 +38,9 @@ type Param struct {
 	Type     *TSType
 	Default  string
 	Optional bool
-	// Unread writes a TS-only `_` before the name.
+	// CountsRead says the body reads it, so nobody looks.
+	CountsRead bool
+	// Unread writes a TS-only `_` before the name; Function sets it.
 	Unread bool
 }
 
@@ -111,7 +111,15 @@ func TypeArguments(types ...*TSType) *Node {
 	return newTyped(KindTypeArguments, typedCode{of: arguments})
 }
 
+// Function gives each typed parameter its body never reads a TS-only `_`, in a `name is T` result too.
 func Function(function FunctionCode) *Node {
+	for i := range function.Params {
+		param := &function.Params[i]
+		param.Unread = param.Type != nil && !param.CountsRead && !ReadsLocal(function.Body, param.Local)
+		if result := function.Result; param.Unread && result != nil && result.kind == TSPredicate && result.text == param.Local.node.text {
+			function.Result = PredicateType("_"+result.text, result.inner)
+		}
+	}
 	construct := &struct {
 		typedNode
 		function FunctionCode
@@ -221,30 +229,3 @@ func (typed *typedCode) same(other *typedCode) bool {
 }
 
 func (node *Node) IsFunction() bool { return node != nil && node.kind == KindFunction }
-
-// MarkUnread gives each unread parameter a TS-only `_`, in a `name is T` result too.
-// An error path counts as a read, so call it after PassPathLocals; assumedRead counts as read.
-func (node *Node) MarkUnread(assumedRead ...*Accessor) {
-	if node.kind != KindFunction {
-		panic("codenode: MarkUnread takes a function")
-	}
-	function := node.rare.typed.function
-	for i := range function.Params {
-		param := &function.Params[i]
-		if slices.Contains(assumedRead, param.Local) || readsLocal(function.Body, param.Local, true) {
-			continue
-		}
-		param.Unread = true
-		if result := function.Result; result != nil && result.kind == TSPredicate && result.text == param.Local.node.text {
-			function.Result = PredicateType("_"+result.text, result.inner)
-		}
-	}
-}
-
-func (node *Node) addParam(param Param) {
-	if node.kind != KindFunction {
-		panic("codenode: addParam takes a function")
-	}
-	function := node.rare.typed.function
-	function.Params = append(function.Params, param)
-}

@@ -32,8 +32,8 @@ func (RestoreFromJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, ch
 	return ctx.emitDepAssign(childID)
 }
 
-func (RestoreFromJsonCloneEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
-	return returnsInputNoop(root)
+func (RestoreFromJsonCloneEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
+	return returnsInputNoop(root, input)
 }
 
 func (RestoreFromJsonCloneEmitter) ReturnName() string { return "v" }

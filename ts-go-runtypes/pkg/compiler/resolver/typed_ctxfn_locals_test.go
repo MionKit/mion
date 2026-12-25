@@ -56,23 +56,23 @@ export const isRow = createValidateFn(row, {typedInput: true});
 export const rowErrors = createGetValidationErrorsFn(row, {typedInput: true});
 `
 
-// typedCtxFnAnyParam is a context fn whose first param is typed but a later one fell back to `any`.
-var typedCtxFnAnyParam = regexp.MustCompile(`function\(_?v: [WT]_\w+,[^)]*\?: any[,)]`)
+// ctxFnAnyParam is a context fn with a param that fell back to `any`.
+var ctxFnAnyParam = regexp.MustCompile(`const ctxFn\d+ = function\([^)]*: any[,)]`)
 
 // assertCtxFnLocalsTyped checks every local is typed, so no typed fn lands on scriptc's dynamic tier.
 func assertCtxFnLocalsTyped(t *testing.T, calls string) {
 	t.Helper()
 	rendered := strings.Join(sortedModuleBodies(scriptcEntryModules(t, ctxFnLocalTypes+calls)), "\n")
-	if found := typedCtxFnAnyParam.FindAllString(rendered, -1); len(found) > 0 {
+	if found := ctxFnAnyParam.FindAllString(rendered, -1); len(found) > 0 {
 		t.Errorf("typed context fns take untyped locals: %v", found)
 	}
 	for _, want := range []*regexp.Regexp{
-		regexp.MustCompile(`,me0: (W_\w+)\[number\],`),
-		regexp.MustCompile(`,mk0: (W_\w+)\[number\]\[0\],`),
-		regexp.MustCompile(`,mv0: (W_\w+)\[number\]\[1\],`),
-		regexp.MustCompile(`,obj0: Extract<W_\w+, \[-1, object\]>\[1\]\)`),
-		regexp.MustCompile(`,val0: T_\w+\)`),
-		regexp.MustCompile(`,k0: T_\w+\)`),
+		regexp.MustCompile(`\(me0: (W_\w+)\[number\],`),
+		regexp.MustCompile(`\(mk0: (W_\w+)\[number\]\[0\],`),
+		regexp.MustCompile(`\(mv0: (W_\w+)\[number\]\[1\],`),
+		regexp.MustCompile(`\(obj0: Extract<W_\w+, \[-1, object\]>\[1\]\)`),
+		regexp.MustCompile(`\(val0: T_\w+\)`),
+		regexp.MustCompile(`\(k0: T_\w+\)`),
 		regexp.MustCompile(`\.fn\(\(v\[i0\] as T_\w+\)\)`),
 		regexp.MustCompile(`\(\(v\[i0\] as T_\w+\),`),
 	} {

@@ -165,9 +165,10 @@ func TestPrintAs_WritesAPathInItsMode(t *testing.T) {
 	}
 }
 
-func TestMarkUnread_AsksWhatTheBodyReads(t *testing.T) {
+func TestFunction_MarksWhatItsBodyNeverReads(t *testing.T) {
 	v, item, index := Argument("v"), Element("el0", nil), Counter("i0", 0)
 	at := Element("el0", v.Index(index))
+	any := WordType("any")
 	isValue := PredicateType("v", WordType("string"))
 	for _, row := range []struct {
 		name   string
@@ -176,35 +177,21 @@ func TestMarkUnread_AsksWhatTheBodyReads(t *testing.T) {
 		body   *Node
 		want   string
 	}{
-		{"read", []Param{{Local: v}}, isValue, v.Member("a", true).Node(), "function(v): v is string{v.a}"},
-		{"unread, the result named with it", []Param{{Local: v}}, isValue, Text("false"), "function(_v): _v is string{false}"},
-		{"unread, the result names another", []Param{{Local: v}, {Local: item}}, isValue, v.Node(), "function(v,_el0): v is string{v}"},
-		{"read by an error path alone", []Param{{Local: item}, {Local: index}}, nil, Path(at), "function(_el0,i0){'$['+i0+']'}"},
-		{"read by the length in an error path alone", []Param{{Local: v}, {Local: item}}, nil, Path(v.FromEnd(1)), "function(v,_el0){'$['+(v.length - 1)+']'}"},
-		{"no body", []Param{{Local: v}}, nil, nil, "function(_v){}"},
-		{"assumed read", []Param{{Local: item}, {Local: v}}, nil, Text("1"), "function(_el0,v){1}"},
+		{"read", []Param{{Local: v, Type: any}}, isValue, v.Member("a", true).Node(), "function(v: any): v is string{v.a}"},
+		{"unread, the result named with it", []Param{{Local: v, Type: any}}, isValue, Text("false"), "function(_v: any): _v is string{false}"},
+		{"unread, the result names another", []Param{{Local: v, Type: any}, {Local: item, Type: any}}, isValue, v.Node(), "function(v: any,_el0: any): v is string{v}"},
+		{"read by an error path alone", []Param{{Local: item, Type: any}, {Local: index, Type: any}}, nil, Path(at), "function(_el0: any,i0: any){'$['+i0+']'}"},
+		{"read by the length in an error path alone", []Param{{Local: v, Type: any}, {Local: item, Type: any}}, nil, Path(v.FromEnd(1)), "function(v: any,_el0: any){'$['+(v.length - 1)+']'}"},
+		{"no body", []Param{{Local: v, Type: any}}, nil, nil, "function(_v: any){}"},
+		{"counts as read", []Param{{Local: item, Type: any}, {Local: v, Type: any, CountsRead: true}}, nil, Text("1"), "function(_el0: any,v: any){1}"},
+		{"untyped", []Param{{Local: v}}, nil, Text("1"), "function(v){1}"},
 	} {
 		function := Function(FunctionCode{Params: row.params, Result: row.result, Body: row.body})
-		if row.name == "assumed read" {
-			function.MarkUnread(v)
-		} else {
-			function.MarkUnread()
-		}
-		if got, _ := PrintAs(function, TS); got != row.want {
+		if got := printTS(function); got != row.want {
 			t.Errorf("%s: printed %q, want %q", row.name, got, row.want)
 		}
+		if function.End() != EndBrace {
+			t.Errorf("%s: a function does not end in a brace", row.name)
+		}
 	}
-	expectPanic(t, "takes a function", func() { Text("function(){}").MarkUnread() })
-}
-
-func TestAddParam_TakesAFunction(t *testing.T) {
-	function := Function(FunctionCode{Body: Text("a;")})
-	function.addParam(Param{Local: Argument("v"), Optional: true, Type: WordType("any")})
-	if got := printTS(function); got != "function(v?: any){a;}" {
-		t.Errorf("printed %q", got)
-	}
-	if function.End() != EndBrace {
-		t.Error("a function does not end in a brace")
-	}
-	expectPanic(t, "takes a function", func() { Text("function(){}").addParam(Param{Local: Argument("w")}) })
 }

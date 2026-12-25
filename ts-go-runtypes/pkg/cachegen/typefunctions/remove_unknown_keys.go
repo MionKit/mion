@@ -52,8 +52,8 @@ func (RemoveUnknownKeysEmitter) EmitDependencyCall(rt *reflection.RunType, child
 }
 
 // Finalize's isNoop lets the JS-side noop fastpath short-circuit dispatch.
-func (RemoveUnknownKeysEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
-	return returnsInputNoop(root)
+func (RemoveUnknownKeysEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
+	return returnsInputNoop(root, input)
 }
 
 // EmitVisitor returns CodeE, a self-returning CodeRB, or empty CodeS, meaning the child's clone IS its accessor.
@@ -445,7 +445,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 }
 
 func itemFunction(item *codenode.Accessor, of *codenode.TSType, elem *codenode.Node, ctx *EmitContext) *codenode.Node {
-	param := codenode.Param{Local: item, Type: of, Unread: bool(ctx.walker.ts()) && !codenode.ReadsLocal(elem, item)}
+	param := codenode.Param{Local: item, Type: of}
 	if of == nil {
 		param.Type, param.Optional = ctx.AnyType(), true
 	}

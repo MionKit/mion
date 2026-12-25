@@ -34,8 +34,8 @@ func (CompactFromJsonEmitter) EmitDependencyCall(rt *reflection.RunType, childID
 	return ctx.emitDepAssign(childID)
 }
 
-func (CompactFromJsonEmitter) Finalize(root codenode.Value) (*codenode.Node, bool) {
-	return returnsInputNoop(root)
+func (CompactFromJsonEmitter) Finalize(root codenode.Value, input *codenode.Accessor) (*codenode.Node, bool) {
+	return returnsInputNoop(root, input)
 }
 
 func (CompactFromJsonEmitter) ReturnName() string { return "v" }
