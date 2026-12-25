@@ -61,9 +61,8 @@ const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
 // the parens a stripped `(v as T)` cast leaves around a name or member path (`(e0.f2).k`, `(v[k0]!.slice(3)).map`).
 // Plus one build difference: a sample-less pattern's generated mockSamples pool re-rolls every build.
 function normalize(code: string): string {
-  // Cast parens and the `_` prefix go before whitespace does: a space still separates `return (v).k` from a call
-  // `f(v).k`, and `const _x` into two tokens.
-  return dropCastParens(code)
+  // The `_` prefix goes before whitespace does: a space still separates `const _x` into two tokens.
+  return code
     .replace(MOCK_SAMPLES, '"mockSamples":[]')
     .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
     .replace(/\s+/g, '')
@@ -71,13 +70,37 @@ function normalize(code: string): string {
     .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>');
 }
 
-const CAST_PARENS =
-  /(?:(?<![\w$)\]])|(?<=\btypeof))\(\s*([A-Za-z_$][\w$]*(?:\s*(?:\.[A-Za-z_$][\w$]*(?:\(\d*\))?|\[\s*(?:\d+|[A-Za-z_$][\w$]*)\s*\]))*)\s*\)/g;
-
-// Repeats until stable: nested casts `((e0 as any).f2 as any).k` peel one layer per pass.
+// The parens become spaces: one still separates `return (v).k` into two tokens.
 function dropCastParens(code: string): string {
-  for (let next = code.replace(CAST_PARENS, '$1'); next !== code; next = code.replace(CAST_PARENS, '$1')) code = next;
-  return code;
+  const source = ts.createSourceFile('m.js', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const parens = new Set<number>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isParenthesizedExpression(node) && isMemberPath(node)) {
+      parens.add(node.getStart(source));
+      parens.add(node.end - 1);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  let out = '';
+  for (let at = 0; at < code.length; at++) out += parens.has(at) ? ' ' : code[at];
+  return out;
+}
+
+// A name, or a member, key or slice read off one: what the emitter casts.
+function isMemberPath(node: ts.Expression): boolean {
+  if (ts.isIdentifier(node)) return true;
+  if (ts.isParenthesizedExpression(node) || ts.isPropertyAccessExpression(node)) return isMemberPath(node.expression);
+  if (ts.isElementAccessExpression(node)) {
+    const key = node.argumentExpression;
+    return (ts.isIdentifier(key) || ts.isNumericLiteral(key) || ts.isStringLiteralLike(key)) && isMemberPath(node.expression);
+  }
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.arguments.every((argument) => ts.isNumericLiteral(argument)) &&
+    isMemberPath(node.expression)
+  );
 }
 
 // Holes and `undefined` are dropped so a tuple and an object of one entry match; code strings stay byte for byte.
@@ -94,7 +117,7 @@ function entryValues(node: ts.Node, source: ts.SourceFile): string {
 }
 
 function moduleShape(code: string): string[] {
-  const source = ts.createSourceFile('m.js', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const source = ts.createSourceFile('m.js', dropCastParens(code), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   return source.statements.map((statement) => {
     const declaration = ts.isVariableStatement(statement) ? statement.declarationList.declarations[0] : undefined;
     if (!declaration?.initializer || !/^export\s/.test(statement.getText(source))) return normalize(statement.getText(source));

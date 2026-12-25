@@ -74,6 +74,19 @@ describe('typed-emit lane rules', () => {
     expect(stripParityViolation('Eq2V_a', typed, both)).toBeNull();
   });
 
+  it('TE1 reads a property name full of quotes and brackets as one name', () => {
+    const typed = TYPED.replace(
+      '{return v === 1}return Eq2V_a}}',
+      "{return (v['\\');f();(\\''].slice(3) as any[]).length === 1}return Eq2V_a}}"
+    );
+    const both = BOTH.replace(
+      'function Eq2V_a(v){return v === 1}return Eq2V_a}',
+      "function Eq2V_a(v){return v['\\');f();(\\''].slice(3).length === 1}return Eq2V_a}"
+    );
+    expect(stripParityViolation('Eq2V_a', typed, both)).toBeNull();
+    expect(stripParityViolation('Eq2V_a', typed.replace('f();', 'g();'), both)).toMatch(/differs/);
+  });
+
   it('TE1 ignores nested cast parens on a member path, after typeof too, never on a call', () => {
     const body = (b: string) => `{return ${b}}return Eq2V_a}}`;
     const typed = TYPED.replace(
