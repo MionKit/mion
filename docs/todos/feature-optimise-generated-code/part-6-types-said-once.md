@@ -146,8 +146,7 @@ under `node_modules/.cache/mion-compare/results/head/rpc-router/<run>/gen`. Coun
   Solution: a cast accessor prints its TypeScript-only parentheses when a step is read off it (member, index, call,
   `!`), so the accessor callers stop choosing. Casts of glued expressions keep their caller's form; each caller of the
   bare forms was checked to sit where none is needed, and a wrong one fails the typed-output typecheck of the suites.
-  The two callers that add real parentheses (`.Parens()`) are part 3's; this part keeps whatever form part 3 left
-  them in. Rejected: a printer that knows each parent's precedence (the glued tree has no position facts; nodes for
+  Rejected: a printer that knows each parent's precedence (the glued tree has no position facts; nodes for
   the remaining text are part 7, and even they would not carry precedence).
 - **Format helpers must type their locals without seeing the output mode.** Solution: the format context answers a
   named word type (`string`, `number`, `object`) in typed output and nothing in JS, and a plain "typed or not" for

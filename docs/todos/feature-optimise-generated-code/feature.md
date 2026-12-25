@@ -48,8 +48,7 @@ delete it from the list with a reason. Suggested order: the cases that make late
    results; the safety net of every later part. `complex`. done (#905).
 1. Names first: loop counters, locals and hoisted functions named before the code that uses them. `complex`. done (#908).
 2. Checks and loops that do nothing or run twice. `complex`. done (#911).
-3. Fewer bytes: extra `;`, newlines, parentheses, locals read once, longer spellings. `complex`. open.
-   `part-3-fewer-bytes.md`
+3. Fewer bytes: extra `;`, newlines, parentheses, locals read once, longer spellings. `complex`. done (#PR).
 3b. Drop unneeded spaces: no space and no `;` the parser does not need, after part 3. `complex`. open.
    `part-3b-drop-unneeded-spaces.md`
 4. Functions built per call hoisted once, equal hoisted lines shared. `complex`. open.
