@@ -120,6 +120,8 @@ type FlatPropCandidate struct {
 	DiscValues []string
 	// Arm is the candidate's JSON kinds and read-back class (decodeClassOf).
 	Arm unionArm
+	// Members lists the ObjectMembers declaring it.
+	Members []int
 }
 
 // hasDiscDispatch reports whether the prop can select candidates by discriminant: every candidate must
@@ -573,7 +575,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 				continue
 			}
 			childResolved := ctx.ResolveRef(prop.Child)
-			candidate := FlatPropCandidate{ChildRef: prop.Child, Resolved: childResolved, Optional: prop.Optional}
+			candidate := FlatPropCandidate{ChildRef: prop.Child, Resolved: childResolved, Optional: prop.Optional, Members: []int{memberIdx}}
 			if discValue != "" {
 				candidate.DiscValues = []string{discValue}
 			}
@@ -603,6 +605,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 			for k, existing := range candidates {
 				if existing.ChildRef != nil && candidate.ChildRef != nil && existing.ChildRef.ID == candidate.ChildRef.ID {
 					candidates[k].Optional = existing.Optional && candidate.Optional
+					candidates[k].Members = append(candidates[k].Members, memberIdx)
 					if discValue != "" {
 						candidates[k].DiscValues = append(candidates[k].DiscValues, discValue)
 					}

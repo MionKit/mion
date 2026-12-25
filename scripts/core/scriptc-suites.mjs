@@ -278,6 +278,7 @@ const SUITES = [
   {name: 'features/typeFormats', noCompile: 0, noRun: 1},
   {name: 'features/typedInput', noCompile: 0, noRun: 0},
   {name: 'features/unionDecodeAgree', noCompile: 24, noRun: 0, noCompileReason: 'narrowed type assertion at runtime (scriptc 0.5.1)'},
+  {name: 'features/unionEncodeMemberPick', noCompile: 0, noRun: 0},
   {name: 'features/unionEnvelopeIndex', noCompile: 0, noRun: 0},
   {name: 'features/unionNeedsDiscriminator', noCompile: 0, noRun: 0},
   {name: 'features/unionRestoreDroppedKey', noCompile: 0, noRun: 1},
