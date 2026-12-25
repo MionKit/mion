@@ -11,7 +11,8 @@ what a generated function does, or when the CI job `same behaviour as the base` 
   object is shared or new). A plain engine `TypeError` or stack overflow counts by class only: its text is V8's.
 - Values: mocks, broken and hidden data, hostile JSON texts, one object at two places, cycles, the side's own JSON.
   A cycle goes only to functions built with `rejectCircularRefs`: any other fills the stack, and when it does is timing.
-- Both sides run on the head's run-types source, so a runtime change alone is never found here.
+- Both sides run on the head's run-types source, so a runtime change alone is never found here. The base binary is built
+  with the head's pure fn ids, so it finds the changed bodies. A base that uses a removed pure fn cannot be built.
 - Runs every emit mode and option Node can run (`--list`), not scriptc.
 - `SAME` (exit 0), `DIFFERENT` (exit 1): type, function, variants, first value, both answers, and the command that runs
   one type again. `TOOL ERROR` (exit 2): a build, compile or run failed, or too few calls to prove anything.

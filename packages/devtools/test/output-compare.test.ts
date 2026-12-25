@@ -1,6 +1,6 @@
 // The pure half of `miondevx core output-compare` (scripts/lib/output-compare.mjs).
 import {afterEach, describe, expect, it} from 'vitest';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {
@@ -26,6 +26,8 @@ import {
   wrongUnderscores,
   // @ts-expect-error untyped .mjs
 } from '../../../scripts/lib/output-compare.mjs';
+// @ts-expect-error untyped .mjs
+import {takeHeadPureFnIds} from '../../../scripts/lib/mion-binaries.mjs';
 
 type Entry = {id: string; program: string; variant: string; weight: 'heavy' | 'light'; minFiles: number; warm: boolean};
 
@@ -219,6 +221,15 @@ describe('output-compare: base binaries', () => {
     expect(mionPatchesProblem('missing', '2222222bbb')).toBe(
       'base has other ts-go-runtypes/patches (missing, this checkout 2222222): pick a base that has these patches'
     );
+  });
+
+  it('builds the base with the pure fn ids of the head, the only ones the head run-types ships', () => {
+    const ids = 'ts-go-runtypes/pkg/cachegen/purefnids/ids.generated.go';
+    const [withIds, without] = trees({[ids]: 'old ids'}, {});
+    takeHeadPureFnIds(withIds);
+    expect(readFileSync(join(withIds, ids), 'utf8')).toBe(readFileSync(join(__dirname, '../../..', ids), 'utf8'));
+    takeHeadPureFnIds(without);
+    expect(readdirSync(without)).toEqual([]);
   });
 
   it('keeps the binary in use and the newest others, three in all', () => {

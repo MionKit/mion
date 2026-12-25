@@ -12,6 +12,7 @@ import {TSGOLINT, tsgolintCommit} from './tsgolint.mjs';
 export const CACHE = join(REPO_ROOT, 'node_modules/.cache/mion-compare');
 const HEAD_BIN = join(REPO_ROOT, 'mion-bin/mion');
 const MION_PATCHES_DIR = 'ts-go-runtypes/patches';
+const PURE_FN_IDS = 'ts-go-runtypes/pkg/cachegen/purefnids/ids.generated.go';
 const KEPT_BINARIES = 3;
 
 export class BinaryError extends Error {}
@@ -62,13 +63,19 @@ function checkBase(base) {
   if (problem) throw new NoBaseError(problem);
 }
 
+/** Both sides run on the head's run-types, which ships a changed built-in pure fn under its new id only. */
+export function takeHeadPureFnIds(baseSrc) {
+  const target = join(baseSrc, PURE_FN_IDS);
+  if (existsSync(target)) copyFileSync(join(REPO_ROOT, PURE_FN_IDS), target);
+}
+
 /** Same ldflags as the head build, so a version.json bump between base and head moves no type id. */
 export function buildBase(base) {
   checkBase(base);
   const ldflags = goVersionLdflags();
   const treeIds = RESOLVER_INPUTS.map((path) => [path, treeId(base, path)]);
-  // The base links this checkout's applied mion patches, so their bytes join the key.
-  const key = baseBinaryKey({treeIds, identity: [ldflags, ...goIdentity(), goInputsDigest(REPO_ROOT, [MION_PATCHES_DIR])]});
+  // The base links this checkout's applied mion patches and pure fn ids, so their bytes join the key.
+  const key = baseBinaryKey({treeIds, identity: [ldflags, ...goIdentity(), goInputsDigest(REPO_ROOT, [MION_PATCHES_DIR, PURE_FN_IDS])]});
   const bin = join(CACHE, 'bin', key, 'mion');
   if (existsSync(bin)) {
     console.log(`   base binary ${key} (cached)`);
@@ -84,6 +91,7 @@ export function buildBase(base) {
   if (archive.status !== 0) throw new BinaryError(`git archive ${base} failed: ${archive.stderr}`);
   const untar = spawnSync('tar', ['-x', '-C', src], {input: archive.stdout});
   if (untar.status !== 0) throw new BinaryError(`extracting the base tree failed: ${untar.stderr}`);
+  takeHeadPureFnIds(src);
   mkdirSync(join(goRoot, 'third_party'), {recursive: true});
   symlinkSync(TSGOLINT, join(goRoot, 'third_party/tsgolint'));
   console.log(`   building base binary ${key} (minutes on a cold Go cache)...`);
