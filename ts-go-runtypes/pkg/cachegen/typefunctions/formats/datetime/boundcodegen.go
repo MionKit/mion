@@ -134,7 +134,7 @@ func boundValidateChecksFromKey(checks *codenode.List, ctx formats.EmitContext, 
 	}
 }
 
-// boundTypeErrorChecks pushes one error per failed bound, the bound's key in its formatPath; two bounds share one value key.
+// boundTypeErrorChecks pushes one error per failed bound, the bound's key in its formatPath.
 func boundTypeErrorChecks(statements *codenode.List, ctx formats.EmitContext, params map[string]any, key, path *codenode.Node, errorsArr, fmtName string, kind boundKind, layout string) {
 	if ctx != nil && hasTwoBounds(params) {
 		local := codenode.Text(ctx.NextLocalVar("bKey"))

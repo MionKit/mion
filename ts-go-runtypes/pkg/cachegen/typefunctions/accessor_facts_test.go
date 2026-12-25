@@ -16,8 +16,8 @@ func factContext(refTable map[string]*reflection.RunType) (ctx *EmitContext, v, 
 	return ctx, v, ctx.counter("i"), ctx.key("k", v)
 }
 
-// TestMapChecks_BindOnlyWhatTheCheckReads: a check that reads no key or value leaves no dead `const`, and a key that no
-// value passes leaves no loop. A key's check may throw, so it runs before a value is refused.
+// A check that reads no key or value leaves no dead `const`, and a key nothing passes leaves no loop.
+// A key's check may throw, so it runs before a value is refused.
 func TestMapChecks_BindOnlyWhatTheCheckReads(t *testing.T) {
 	refTable := refTableOf(&reflection.RunType{ID: "str", Kind: reflection.KindString}, &reflection.RunType{ID: "nev", Kind: reflection.KindNever},
 		&reflection.RunType{ID: "any", Kind: reflection.KindAny})

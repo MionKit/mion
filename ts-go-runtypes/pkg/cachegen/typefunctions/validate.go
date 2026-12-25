@@ -755,7 +755,7 @@ type entryCheck struct {
 	failed string
 }
 
-// compile is nil for a part with no type.
+// compile is empty for a part with no type.
 func (check entryCheck) compile(ctx *EmitContext, expected CodeType) RTCode {
 	if check.of == nil {
 		return RTCode{Type: expected}
@@ -765,7 +765,7 @@ func (check entryCheck) compile(ctx *EmitContext, expected CodeType) RTCode {
 	return ctx.CompileChild(check.of, expected)
 }
 
-// bind declares the local that code reads.
+// bind declares local when code reads it.
 func (check entryCheck) bind(body *codeBuilder, code *codenode.Node, closing string) {
 	if check.read != nil && codenode.ReadsLocal(code, check.local) {
 		body.add("const ", check.local, " = ", check.read, closing)

@@ -566,8 +566,8 @@ func everyEntryFn(ctx *EmitContext, entry *codenode.Accessor, check *codenode.No
 	return hoistEveryFn(ctx, param, loop, check, codenode.Code(target, ".size === 0"), target)
 }
 
-// hoistEveryFn hoists the predicate that is true when every pass of loop satisfies check, or answers none, the test for no
-// pass at all, when check always fails.
+// hoistEveryFn hoists the test that every pass of loop satisfies check.
+// A check that always fails gives none instead: the test for no pass at all.
 func hoistEveryFn(ctx *EmitContext, param *codenode.Accessor, loop, check, none *codenode.Node, target *codenode.Accessor) *codenode.Node {
 	switch check.Value() {
 	case codenode.ValueEmpty:
