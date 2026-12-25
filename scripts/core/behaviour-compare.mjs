@@ -41,8 +41,6 @@ const SITE_IDS = ALL_SITES.map(({id}) => id);
 const COMPILE_TIMEOUT = 10 * 60_000;
 const RUN_TIMEOUT = 20 * 60_000;
 const HEAP_MB = 1536;
-// A walk around a cycle only ends on a full stack, building as it goes: a small stack ends it sooner.
-const STACK_KB = 250;
 const MAX_EXPLAINED = 40;
 const SHOWN = 10;
 const MAX_INVALID_SHARE = 0.1;
@@ -113,7 +111,7 @@ async function callFunctions(corpus, variant, side, detail) {
   };
   const jobPath = join(dir, 'job.json');
   writeFileSync(jobPath, JSON.stringify(job));
-  const {code, signal, log} = await spawnLogged(process.execPath, [`--max-old-space-size=${HEAP_MB}`, `--stack-size=${STACK_KB}`, RUNNER, jobPath], {timeout: RUN_TIMEOUT});
+  const {code, signal, log} = await spawnLogged(process.execPath, [`--max-old-space-size=${HEAP_MB}`, RUNNER, jobPath], {timeout: RUN_TIMEOUT});
   if (code !== 0) {
     const at = existsSync(current) ? readFileSync(current, 'utf8') : 'the start';
     throw sideError(side, `running ${variant} ended with ${signal ?? `exit code ${code}`} at ${at}\n${tail(log)}`);
