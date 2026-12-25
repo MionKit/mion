@@ -135,17 +135,17 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	return code
 }
 
-// parseMatch says which values a contains, patternProperties or propertyNames child accepts.
-type parseMatch int
+// checkedMatch says which values a contains, patternProperties or propertyNames child accepts.
+type checkedMatch int
 
 const (
-	matchTested parseMatch = iota
+	matchTested checkedMatch = iota
 	matchesAll
 	// matchesNone: the child holds no data, so nothing on the wire is one.
 	matchesNone
 )
 
-func parseMatchOf(ctx *EmitContext, resolved *reflection.RunType) parseMatch {
+func checkedMatchOf(ctx *EmitContext, resolved *reflection.RunType) checkedMatch {
 	switch {
 	case isNoopForValidate(resolved, ctx):
 		return matchesAll
@@ -175,7 +175,7 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 		fail.Add(") ", throwInvalidAt(ctx, containsExpected(rt), ctx.Accessor()))
 		return fail.Done()
 	}
-	switch parseMatchOf(ctx, resolved) {
+	switch checkedMatchOf(ctx, resolved) {
 	case matchesAll:
 		return statements(boundsFail(containsCount(rt, ctx.Accessor())))
 	case matchesNone:
@@ -196,7 +196,7 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 	if resolved == nil {
 		panic("parse: unresolvable patternProperties value child — dropping it would silently weaken validation")
 	}
-	match := parseMatchOf(ctx, resolved)
+	match := checkedMatchOf(ctx, resolved)
 	if match == matchesAll {
 		return RTCode{Type: CodeS}
 	}
@@ -214,7 +214,7 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 
 func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) RTCode {
 	resolved := resolveParsePropNamesChild(ctx, propNames)
-	match := parseMatchOf(ctx, resolved)
+	match := checkedMatchOf(ctx, resolved)
 	if match == matchesAll {
 		return RTCode{Type: CodeS}
 	}

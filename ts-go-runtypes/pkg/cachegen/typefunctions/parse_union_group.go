@@ -391,7 +391,7 @@ func neverMeetsPostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 		return false
 	}
 	return slices.ContainsFunc(rt.Contains, func(check *reflection.ContainsCheck) bool {
-		return !noneFits(check) && parseMatchOf(ctx, resolveParseContainsChild(ctx, check)) == matchesNone
+		return !noneFits(check) && checkedMatchOf(ctx, resolveParseContainsChild(ctx, check)) == matchesNone
 	}) || slices.ContainsFunc(requiredPartsVisitor(rt, ctx), func(part *reflection.RunType) bool {
 		return neverMeetsPostConstraints(part, ctx)
 	})
@@ -713,7 +713,7 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, positi
 		}
 		return bounds.Done()
 	}
-	switch parseMatchOf(ctx, resolved) {
+	switch checkedMatchOf(ctx, resolved) {
 	case matchesAll:
 		return boundsOK(containsCount(rt, target))
 	case matchesNone:
@@ -732,7 +732,7 @@ func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType
 	if call := ctx.walker.sharedCall(hoistKey, target); call != nil {
 		return call
 	}
-	match := parseMatchOf(ctx, resolved)
+	match := checkedMatchOf(ctx, resolved)
 	if match == matchesAll {
 		return nil
 	}

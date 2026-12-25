@@ -73,24 +73,32 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	// patternProperties / propertyNames report one error per failed check, never a failed key's own errors.
 	if base.Type == CodeS && rt != nil && (len(rt.PatternProps) > 0 || len(rt.PropNames) > 0) {
 		for _, patternProp := range rt.PatternProps {
-			if ctx.ResolveRef(patternProp.Value) == nil {
+			resolved := ctx.ResolveRef(patternProp.Value)
+			if resolved == nil {
 				panic("validationErrors: unresolvable patternProperties value child")
 			}
 			key := ctx.key("pk", ctx.Accessor())
-			ctx.SetChildAccessor(ctx.Accessor().Index(key))
-			childRT := ctx.CompileChild(patternProp.Value, CodeS)
-			ctx.SetChildAccessor(nil)
-			if childRT.Type == CodeNS || childRT.IsEmpty() {
+			refusesAll := checkedMatchOf(ctx, resolved) == matchesNone
+			var childRT RTCode
+			if !refusesAll {
+				ctx.SetChildAccessor(ctx.Accessor().Index(key))
+				childRT = ctx.CompileChild(patternProp.Value, CodeS)
+				ctx.SetChildAccessor(nil)
+				if childRT.Type == CodeNS || childRT.IsEmpty() {
+					continue
+				}
+			}
+			keyRegex, errArg := ctx.hoistRegex(patternProp.Source), ctx.ArgName("εrr")
+			refused := formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source))
+			if refusesAll {
+				appendCheck(statements("for (const ", key, " in ", ctx.Accessor(), ") {if (", keyRegex, ".test(", key, ")) {", refused, ";break;}}"))
 				continue
 			}
-			keyRegex := ctx.hoistRegex(patternProp.Source)
 			okVar := ctx.NextLocalVar("pok")
-			errArg := ctx.ArgName("εrr")
 			var check codeBuilder
 			check.add("let "+okVar+" = true;{", droppedErrors(ctx), "for (const ", key, " in ", ctx.Accessor(), ") {if (!", keyRegex,
 				".test(", key, ")) continue;{", childRT.Node)
-			check.add("}if ("+errArg+".length > 1) {"+okVar+" = false;break;}}}if (!"+okVar+") ",
-				formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source)))
+			check.add("}if ("+errArg+".length > 1) {"+okVar+" = false;break;}}}if (!"+okVar+") ", refused)
 			appendCheck(check.done(CodeS))
 		}
 		for _, propNames := range rt.PropNames {
@@ -99,7 +107,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 			key := ctx.key("pk", ctx.Accessor())
 			errArg := ctx.ArgName("εrr")
-			if acceptsNothing(ctx.ResolveRef(propNames)) {
+			if acceptsNothing(ctx, ctx.ResolveRef(propNames)) {
 				appendCheck(statements("for (const ", ctx.declared(key, nil), " in ", ctx.Accessor(), ") {",
 					formats.FormatErrCall(ctx, ctx.pathArgument(), errArg, "object", "propertyNames", "propertyNames", "true"), ";break;}"))
 				continue
@@ -125,7 +133,7 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 			}
 			loop := containsLoop(ctx, rt, ctx.Accessor())
 			childRT := RTCode{Type: CodeNS}
-			if !acceptsNothing(ctx.ResolveRef(containsCheck.Child)) {
+			if !acceptsNothing(ctx, ctx.ResolveRef(containsCheck.Child)) {
 				ctx.SetChildAccessor(loop.item)
 				childRT = ctx.CompileChild(containsCheck.Child, CodeS)
 				ctx.SetChildAccessor(nil)
@@ -159,9 +167,9 @@ func (ValidationErrorsEmitter) EmitConstraints(rt *reflection.RunType, ctx *Emit
 	return base
 }
 
-// acceptsNothing reports a type whose check pushes an error for every value.
-func acceptsNothing(rt *reflection.RunType) bool {
-	return rt != nil && (rt.Kind == reflection.KindNever || rt.Kind == reflection.KindEnum && len(rt.Values) == 0)
+// acceptsNothing reports a contains or propertyNames child that takes no data.
+func acceptsNothing(ctx *EmitContext, rt *reflection.RunType) bool {
+	return rt.Kind == reflection.KindNever || rt.Kind == reflection.KindEnum && len(rt.Values) == 0 || checkedMatchOf(ctx, rt) == matchesNone
 }
 
 // droppedErrors shadows the error list in its block; its nameless first error tells newRunTypeErr to keep only one more.

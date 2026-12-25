@@ -138,6 +138,31 @@ func TestIndexLoops_CompileOnlyTheArmsTheyWrite(t *testing.T) {
 	})
 }
 
+func TestObjectAndListChecks_RefuseWhatNoDataIs(t *testing.T) {
+	str, symbol := &reflection.RunType{ID: "s1", Kind: reflection.KindString}, &reflection.RunType{ID: "y1", Kind: reflection.KindSymbol}
+	patterned, named := objectOf("o1", prop("", "a", false, str)), objectOf("o2", prop("", "a", false, str))
+	patterned.PatternProps = []*reflection.PatternPropCheck{{Source: "^x_", Value: symbol}}
+	named.PropNames = []*reflection.RunType{symbol}
+	holding := func(id string, least float64) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindArray, Child: str,
+			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: symbol, Min: least, Max: -1}}}}
+	}
+	validate, errors, parse := []string{"validate"}, []string{"validationErrors"}, []string{"parseClone"}
+	runAskFirstRows(t, []askFirstRow{
+		{name: "pattern", rt: patterned, families: validate, want: []string{"{if (re0.test(pk0)) return false;}return true"}},
+		{name: "pattern", rt: patterned, families: errors, want: []string{"{if (re0.test(pk0)) {nRT(pth,er,'object',undefined,{name:'patternProperties',formatPath:['pattern'],val:'^x_'});break;}}"}},
+		{name: "pattern", rt: patterned, families: parse, want: []string{"{if (re0.test(pk0)) throw "}},
+		{name: "names", rt: named, families: validate, want: []string{"for (const pk0 in o) return false;return true"}},
+		{name: "names", rt: named, families: errors, want: []string{"for (const pk0 in v) {nRT(pth,er,'object',undefined,{name:'propertyNames',"}},
+		{name: "names", rt: named, families: parse, want: []string{"for (const pk0 in v) {throw "}},
+		{name: "contains", rt: holding("h1", 1), families: validate, want: []string{"&& false"}},
+		{name: "contains", rt: holding("h1", 1), families: errors, want: []string{"formatPath:['minContains'],val:1}"}},
+		{name: "contains", rt: holding("h1", 1), families: parse, want: []string{"if (0 < 1) throw "}},
+		{name: "contains, none needed", rt: holding("h2", 0), families: validate, wantNo: []string{"&& false"}},
+		{name: "contains, none needed", rt: holding("h2", 0), families: errors, wantNo: []string{"minContains"}},
+	})
+}
+
 func TestUnionGroups_BuildNoCheckOneMemberMakesPointless(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	short := formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0})
@@ -249,7 +274,7 @@ func TestEveryFamily_BuildsNothingItDrops(t *testing.T) {
 	key := &reflection.RunType{ID: "k1", Kind: reflection.KindTemplateLiteral, Literal: map[string]any{"templateLiteral": map[string]any{
 		"texts": []any{"x_", ""}, "placeholders": []any{map[string]any{"kind": float64(reflection.KindString)}}}}}
 	values := []*reflection.RunType{
-		{ID: "any", Kind: reflection.KindAny}, {ID: "big", Kind: reflection.KindBigInt}, {ID: "never", Kind: reflection.KindNever},
+		{ID: "any", Kind: reflection.KindAny}, {ID: "big", Kind: reflection.KindBigInt}, {ID: "never", Kind: reflection.KindNever}, {ID: "symbol", Kind: reflection.KindSymbol},
 		formattedString("short", "stringFormat", map[string]any{"maxLength": 5.0}),
 		formattedString("trim", "stringFormat", map[string]any{"transform": map[string]any{"trim": true}}),
 	}
