@@ -43,8 +43,8 @@ const SUBSYSTEMS = [
   {
     key: 'serialization',
     label: 'Serialization',
-    description: 'From the JSON families, plus members that can never be data.',
-    prefixes: ['json-prepare-', 'json-restore-', 'data-'],
+    description: 'From the JSON families and createJsonSchemaFn, plus members that can never be data.',
+    prefixes: ['json-prepare-', 'json-restore-', 'json-schema-', 'data-'],
   },
   {
     key: 'unknown-keys',

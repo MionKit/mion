@@ -453,6 +453,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'json-schema-rule-left-out': {
+    headline: 'The JSON Schema document leaves out a rule of {where}: {rule}. A value it accepts can still fail validation.',
+    level: 'warning',
+    family: 'runtype',
+    slots: ['where', 'rule'],
+  },
   'marker-any-from-unresolved-import': {
     headline:
       'Marker type resolved to `any` because this file has an unresolved import (`{import}`): the generated functions would silently accept anything.',
