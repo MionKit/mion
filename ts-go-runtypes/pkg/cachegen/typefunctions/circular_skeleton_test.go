@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -159,5 +160,45 @@ func TestBuildCircularSkeleton_MapKey(t *testing.T) {
 	}
 	if got, want := skeleton.JSLiteral(), `{c:[1],e:[[{p:[['k','byNode'],['mk']],t:0}]]}`; got != want {
 		t.Fatalf("map-key skeleton = %s, want %s", got, want)
+	}
+}
+
+// chainOverCircular is <depth> objects that each hold the one below twice, over a node that holds itself.
+func chainOverCircular(depth int) (*reflection.RunType, map[string]*reflection.RunType) {
+	refTable := refTableOf(
+		&reflection.RunType{ID: "pNext", Kind: reflection.KindProperty, Name: "next", Optional: true, Child: makeRef("level0")},
+		&reflection.RunType{ID: "level0", Kind: reflection.KindObject, IsCircular: true, Children: []*reflection.RunType{makeRef("pNext")}},
+	)
+	for level := 1; level <= depth; level++ {
+		below := makeRef(fmt.Sprintf("level%d", level-1))
+		node := &reflection.RunType{ID: fmt.Sprintf("level%d", level), Kind: reflection.KindObject}
+		for _, name := range []string{"a", "b"} {
+			member := &reflection.RunType{ID: fmt.Sprintf("p%s%d", name, level), Kind: reflection.KindProperty, Name: name, Child: below}
+			refTable[member.ID] = member
+			node.Children = append(node.Children, makeRef(member.ID))
+		}
+		refTable[node.ID] = node
+	}
+	return refTable[fmt.Sprintf("level%d", depth)], refTable
+}
+
+// TestBuildCircularSkeleton_LargeRepeatedType: a type listed again per path to it doubles per level, so a large one is a node of its own.
+func TestBuildCircularSkeleton_LargeRepeatedType(t *testing.T) {
+	small, smallTable := chainOverCircular(2)
+	if got, want := BuildCircularSkeleton(small, smallTable).JSLiteral(), `{c:[0,1],e:[[{p:[['k','a'],['k','a']],t:1},{p:[['k','a'],['k','b']],t:1},{p:[['k','b'],['k','a']],t:1},{p:[['k','b'],['k','b']],t:1}],[{p:[['k','next']],t:1}]]}`; got != want {
+		t.Errorf("a small type is listed per path: %s, want %s", got, want)
+	}
+	for name, wire := range map[string]bool{"value": false, "wire": true} {
+		large, largeTable := chainOverCircular(40)
+		skeleton := buildCircularSkeleton(large, largeTable, wire, wire)
+		if text := skeleton.JSLiteral(); len(text) > 20_000 {
+			t.Errorf("%s: 40 levels of 2 uses each must not double per level, got %d characters", name, len(text))
+		}
+		for index, tracked := range skeleton.tracked {
+			// level0 is the only type that holds itself, and it comes first after the root.
+			if tracked != (index == 1) {
+				t.Errorf("%s: node %d tracked: %v", name, index, tracked)
+			}
+		}
 	}
 }
