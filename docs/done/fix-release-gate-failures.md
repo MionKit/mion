@@ -79,6 +79,11 @@ Two more gate runs found one each:
 23. Non-data soak, seed `1160126161`: `validate<T>` accepts a value that `validate<DataOnly<T>>` refuses.
 24. Static docs site build: the site is built, then `podman cp` finds no `/app/.output` in the container.
 
+The run after them was green. A longer typed emit soak (seed `0x7d19c3`) still found two:
+
+25. `Set<{}>`: the unknown keys clone names a loop variable it never reads, which strict type checking refuses.
+26. TE5 reports the plain error a fixed-length tuple throws when its rest list is no list.
+
 ## Context
 
 Root causes, each reproduced:
@@ -125,6 +130,9 @@ Root causes, each reproduced:
     It now follows the one arm the value fits.
 24. Our script copied from a container that had just stopped, whose disk podman unmounts in the background. The most
     likely cause, not reproduced here. The build now runs inside a container that stays up until the copy is done.
+25. That loop now names its variable the way every other loop does, `_e0` when unread.
+26. The check was wrong: that error is plain on purpose, so a client with outdated type data sends the call again. TE5
+    takes that one error, and only where the changed spot was a rest list.
 
 Why default PR CI missed them. Lane selection is right:
 
