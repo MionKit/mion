@@ -32,6 +32,23 @@ describe('a document says what the validator checks', () => {
     expect(createJsonSchemaFn(filled)()).toEqual(createJsonSchemaFn<Filled>()());
   });
 
+  test('key counts on an array and a tuple', () => {
+    type List = TF.FormattedObject<string[], {minProperties: 1; maxProperties: 2}>;
+    const wires = {good: [['a'], ['a', 'b']], bad: [[], ['a', 'b', 'c'], {0: 'a'}]};
+    expectSameVerdicts(createJsonSchemaFn<List>()(), createJsonDecoderFn<List>(), createValidateFn<List>(), wires);
+    const list = ['a'] as unknown as List;
+    expect(createJsonSchemaFn(list)()).toEqual(createJsonSchemaFn<List>()());
+    type Pair = TF.FormattedObject<[string, ...number[]], {minProperties: 2}>;
+    const pairWires = {
+      good: [
+        ['a', 1],
+        ['a', 1, 2],
+      ],
+      bad: [['a'], []],
+    };
+    expectSameVerdicts(createJsonSchemaFn<Pair>()(), createJsonDecoderFn<Pair>(), createValidateFn<Pair>(), pairWires);
+  });
+
   test('number keys', () => {
     type Scores = {name: string; [id: number]: string | number};
     const wires = {
