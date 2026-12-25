@@ -2,7 +2,8 @@
 type: fix
 spec: full-plan
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-25
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-25
 ## Size
 
 `complex`: it crosses the Go resolver and the build plugin, and adds one field to the request they share.
+
+Final: as sized.
 
 ## Problem
 
@@ -65,8 +68,12 @@ No prior discussion. The bug was found while working on something else, then rep
   plugin keeps only the texts it has uploaded and sends all of them each time, so an upload never depends on
   resolver state. Rejected: the resolver adding each upload to its current program.
 - **A Vue script exists only in memory.** It must stay in the program after a later upload. The same solution covers it.
-- **Deleted files.** The tsconfig's file list is read once, so it can name a file deleted since. Such a file must be
-  skipped, not fail the upload.
+- **Files created or deleted during a session.** The resolver reads the tsconfig's file list once, so it goes stale.
+  Solution: read the list again on each `keepProject` upload. The compiler options stay as first read, because the
+  generated folder and the ids depend on them. An uploaded text is dropped once its file is deleted from disk.
+- **The order of the files matters.** When two files override the same type, the first one wins. Uploaded files came
+  first, in random order, so an upload could change the winner. Solution: the tsconfig's files keep their order and
+  the extra files follow, sorted.
 
 ## Design
 
@@ -77,28 +84,28 @@ End state: `setSources` takes an optional `keepProject` flag.
 - The build plugin always sets it, for drift and for edits. It keeps one map of uploaded texts, emptied each time a
   new resolver starts. The folder walk goes away.
 
-The drift check also moves ahead of what depends on the text. Today the plugin first reports errors from the old text
-and stops when the old text has no marker call. So an error the earlier plugin fixed still fails the build, and a
-marker call it added is never rewritten. After the change both decisions use the text the bundler handed over.
+The drift check also moves ahead of what depends on the text. Before, the plugin stopped when the old text had no
+marker call, so a call the earlier plugin added was silently not rewritten.
 
 Stages: 1. the resolver supports the flag. 2. drift and edits use it, the walk is removed. 3. the drift check moves
 first.
 
 ## Tests
 
-- Plugin, both `getRunTypeId` shapes, paired: with one file drifted, every other marker file is still rewritten, the
-  generated modules stay, and both shapes give the same id.
+- Plugin, both `getRunTypeId` shapes: with one file drifted, every other marker file is still rewritten, the generated
+  modules stay, and both shapes give the same id.
 - Two files drifted at the same time both keep their text.
 - After a drift and after an edit, a file outside the tsconfig's `include` generates nothing.
-- A new build after a drift reads fresh text from disk.
-- A marker call added by the earlier plugin is rewritten. An error it fixed does not fail the build.
-- Go: the flag keeps the tsconfig's files, an uploaded text wins, a deleted file is skipped, and without the flag the
-  program is still only the uploaded files.
+- A file that exists only in memory survives a later upload. A file created or deleted on disk is followed.
+- A new build reads fresh text from disk.
+- A marker call added by the earlier plugin is rewritten.
+- Go: the flag keeps the tsconfig's files and their order, an uploaded text wins, created and deleted files are
+  followed, and without the flag the program is still only the uploaded files.
 
 ## Docs
 
 None, because the documented advice (put mion first) stays right and no option changes. The agent notes for the Next
-adapter describe the old workaround and need updating.
+adapter now describe the flag.
 
 ## Fuzzing
 
@@ -113,7 +120,10 @@ Not a candidate: a fix to which files a program holds, with a fixed set of cases
 
 - Each drifted file rebuilds the program, so many drifted files make a slower build. The warning already says to put
   mion first.
-- An edited file outside the tsconfig's `include` still joins the program, because a new file is not in the list yet.
+- An edited file outside the tsconfig's `include` still joins the program: the plugin cannot tell it from a Vue script,
+  which is never in the list.
+- An error in the text on disk still stops the build, even when the earlier plugin fixes it: the build checks the
+  project on disk before any plugin runs.
 
 ## Done when
 
