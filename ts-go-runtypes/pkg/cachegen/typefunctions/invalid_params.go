@@ -13,7 +13,7 @@ const (
 		"a class or interface that extends one is checked by its members, not as a collection"
 )
 
-// InvalidParams lists what is wrong with a node's rules: params that contradict, and rules its type never checks.
+// InvalidParams lists a node's contradicting params and the rules its type never checks.
 func InvalidParams(rt *reflection.RunType) []string {
 	if rt == nil {
 		return nil
@@ -69,7 +69,7 @@ func refusedRules(rt *reflection.RunType) []string {
 type takenRules struct {
 	object     bool
 	collection string
-	// unchecked types never get a message: non-data has its own error, and the rest hold no value to check.
+	// unchecked types never get a message: non-data has its own error, a union's rule sits on each arm, `any` absorbs it.
 	unchecked bool
 }
 
