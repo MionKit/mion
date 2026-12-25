@@ -4,7 +4,7 @@
 // So the walker needs NO RunType graph at runtime, and an unarmed type ships neither the walker nor a bundle.
 // Skeleton shape (mirror of CircularSkeleton.JSLiteral): `{c: [1|0, …], e: [[{p: [seg, …], t: idx}, …], …]}`; node 0 is the
 // guarded root, c[i] flags a TRACKED node (values ride the descent stack), e[i] lists its outgoing circular edges, each an
-// access path `p` to another tracked node `t`. Segments: ["k", name] value[name]; ["a"] array elements; ["s"] Set elements;
+// access path `p` to another node `t`. Segments: ["k", name] value[name]; ["a"] array elements; ["s"] Set elements;
 // ["mk"]/["mv"] Map keys/values; ["i"] own-enumerable values (index signature).
 // The body is rebuilt via `new Function('utl', code)`, so it references no module-level import.
 // It walks ONLY the baked edges with a LOCAL descent stack, so DAGs and shared refs pass and only a true cycle flags, matching JSON.stringify.

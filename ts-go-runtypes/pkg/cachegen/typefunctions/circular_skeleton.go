@@ -13,7 +13,8 @@ import (
 // (`{rejectCircularRefs: true}`) guarded factory: the pruned graph of a type's cycle-capable positions,
 // the access paths leading from one circular node to the next. At runtime the built-in pure fn
 // `findCycle(value, skeleton)` walks ONLY those edges, with its own descent stack, and needs no RunType
-// data. Only cycle-capable positions become nodes; the acyclic intermediates collapse into path segments.
+// data. Only cycle-capable positions become nodes; the acyclic intermediates collapse into path segments, except a large
+// one that repeats: its edges would be listed again per path to it, so it is an untracked node of its own.
 //
 // Runtime shape (see packages/run-types/src/runtypes/circular-pure-fns.ts):
 //
@@ -22,7 +23,7 @@ import (
 // Node 0 is always the guarded root. c[i] flags a TRACKED node (a circular type
 // whose values ride the descent stack); the root is tracked iff it is itself
 // circular. e[i] lists the outgoing circular edges from node i — each an access
-// path `p` (segment list) to another tracked node `t`. Segment encodings:
+// path `p` (segment list) to another node `t`. Segment encodings:
 //
 //	["k", name]  value[name] (property or fixed tuple index; name string|number)
 //	["a"]        iterate array elements
@@ -37,8 +38,7 @@ type circSeg struct {
 	keyNum  bool   // for "k": whether keyName is a numeric index (tuple slot)
 }
 
-// circEdge is one outgoing circular edge: the access path from a node's value to a tracked descendant,
-// and the index of that tracked node.
+// circEdge is one outgoing circular edge: the access path from a node's value to the next node, and its index.
 type circEdge struct {
 	path []circSeg
 	to   int
@@ -64,13 +64,25 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 		return nil
 	}
 
-	builder := &circSkeletonBuilder{refTable: refTable, index: map[string]int{}, circular: circularIDs, wireMode: wireMode, compactWireMode: compactWireMode}
-	// Node 0 is always root; remaining circular nodes are sorted for deterministic indices.
+	builder := &circSkeletonBuilder{refTable: refTable, circular: circularIDs, wireMode: wireMode, compactWireMode: compactWireMode}
+	skeleton := builder.build(root, nil)
+	if shared := builder.repeats.Repeated; len(shared) > 0 {
+		skeleton = builder.build(root, shared)
+	}
+	return skeleton
+}
+
+func (builder *circSkeletonBuilder) build(root *reflection.RunType, shared map[string]bool) *CircularSkeleton {
+	builder.index = map[string]int{}
+	builder.repeats = reflection.NewRepeatTracker(shared)
+	// Node 0 is always root; the other nodes are sorted for deterministic indices.
 	builder.index[root.ID] = 0
-	others := make([]string, 0, len(circularIDs))
-	for id := range circularIDs {
-		if id != root.ID {
-			others = append(others, id)
+	others := make([]string, 0, len(builder.circular)+len(shared))
+	for _, ids := range []map[string]bool{builder.circular, shared} {
+		for id := range ids {
+			if id != root.ID {
+				others = append(others, id)
+			}
 		}
 	}
 	sort.Strings(others)
@@ -86,7 +98,7 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 	for pos, id := range nodeIDs {
 		node := root
 		if id != root.ID {
-			node = refTable[id]
+			node = builder.refTable[id]
 		}
 		skeleton.tracked[pos] = node != nil && node.IsCircular
 		skeleton.edges[pos] = builder.computeEdges(node)
@@ -97,6 +109,7 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 type circSkeletonBuilder struct {
 	refTable        map[string]*reflection.RunType
 	index           map[string]int
+	repeats         *reflection.RepeatTracker
 	circular        map[string]bool
 	reaches         map[string]bool
 	wireMode        bool
@@ -122,13 +135,16 @@ type edgeWalk struct {
 }
 
 func (walk *edgeWalk) expand(node *reflection.RunType) struct{} {
+	mark := walk.builder.repeats.Open()
 	walk.builder.childPositionVisitor(node, walk.child)
+	walk.builder.repeats.Close(node.ID, mark)
 	return struct{}{}
 }
 
-// stops at a circular node (it owns its own edges) and at a node that reaches none.
+// stops at a node of the skeleton (it owns its own edges) and at a type that reaches none.
 func (walk *edgeWalk) stops(node *reflection.RunType) (struct{}, bool) {
-	if walk.builder.circular[node.ID] {
+	if walk.builder.circular[node.ID] || walk.builder.repeats.MustRefer(node.ID) {
+		walk.builder.repeats.Open()
 		walk.edges = append(walk.edges, circEdge{path: walk.path, to: walk.builder.index[node.ID]})
 		return struct{}{}, true
 	}
