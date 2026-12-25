@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-size: medium
+size: complex
 status: ready
 created: 2026-12-25
 ---
@@ -10,7 +10,7 @@ created: 2026-12-25
 
 ## Size
 
-medium: one format family, but each kind of base needs its own answer.
+complex: one format family, but it crosses the generator and the mock runtime, and some types stop building.
 
 ## Intent
 
@@ -55,3 +55,22 @@ createValidateFn<TF.FormattedObject<string[], {minProperties: 1}>>()([]);      /
 
 - No object rule is dropped in silence, tests above passing.
 - The simplify-docs and simplify-comments passes ran, each its own commit.
+
+## Plan: checked or refused, one list (approved 2026-12-25)
+
+1. Node and type id: a builtin class with a format keeps its `patternProperties` / `propertyNames` too. Both were lost
+   on `FormattedObject<FormattedMap<…>, {propertyNames: …}>`.
+2. Check: the object rules run on classes, arrays and tuples, with the walk `object` already uses. The validation
+   errors of a class run its key rules: their guard asked for a `Date`.
+3. Refuse: one function lists every wrong param of a node, a rule on a type that takes none included. Validate,
+   validation errors, parse and a mock-only site all report it.
+   - Object rules, key rules included: refused on `Map`, `Set`, `Date`, `URL` and Temporal types.
+   - Collection rules, `contains` included: refused on a class or interface that extends `Array`, `Map` or `Set`. It is
+     checked by its members, so the value is never seen as a collection.
+   - A type that is not data already has its own error.
+4. Mock: arrays and tuples draw within `minProperties` / `maxProperties`, and follow `patternProperties` and
+   `propertyNames`, as does `object`.
+5. Disk cache version bump: same ids, other code.
+
+Decisions: subclasses of `Map` / `Set` refuse every collection rule, for one simple rule. A formatted `{}` stays in its
+own todo. Breaking change: types that built now fail, so the release note lists them.
