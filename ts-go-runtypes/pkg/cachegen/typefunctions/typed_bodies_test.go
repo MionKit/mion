@@ -243,13 +243,13 @@ func TestFormatChecks_WriteTheirAny(t *testing.T) {
 	dates := formattedString("f5", "date", map[string]any{"format": "ISO", "min": "2020-01-01", "max": "2030-01-01"})
 	dateTimes := formattedString("f6", "dateTime", map[string]any{"min": "2020-01-01T00:00:00Z", "max": "2030-01-01T00:00:00Z"})
 	expectTypedBodies(t, []typedBodyRow{
-		{"JSON content", json, "validate", "((s: any) => {try {", "((s) => {try {"},
-		{"JSON content", json, "validationErrors", "((s: any) => {try {", "((s) => {try {"},
-		{"domain", domain, "validate", "((s: any) => {let count = 1, start = 0, pos: any, name: any;", "((s) => {let count = 1, start = 0, pos, name;"},
+		{"JSON content", json, "validate", "= function(s: any){try {", "= function(s){try {"},
+		{"JSON content", json, "validationErrors", "= function(s: any){try {", "= function(s){try {"},
+		{"domain", domain, "validate", "= function(s: any){let count = 1, start = 0, pos: any, name: any;", "= function(s){let count = 1, start = 0, pos, name;"},
 		{"domain", domain, "validationErrors", "let count = 0, start = 0, pos: any, name: any;", "let count = 0, start = 0, pos, name;"},
-		{"email", email, "validate", "((e: any) => {const atPos", "((e) => {const atPos"},
-		{"date-time split", dateTime, "validate", "((dtp: any) => dtp !== -1 && ", "((dtp) => dtp !== -1 && "},
-		{"date-time bound", dateTime, "validate", " && (((dtp: any) => ", " && (((dtp) => "},
+		{"email", email, "validate", "= function(e: any){const atPos", "= function(e){const atPos"},
+		{"date-time split", dateTime, "validate", "= function(s: any){const dtp = s.search(re0);return dtp !== -1 && ", "= function(s){const dtp = s.search(re0);return dtp !== -1 && "},
+		sameBody("date-time bound", dateTime, "validate", "(okDateTime0(v) && (dtKey0(v) >= "),
 		{"date-time bound", dateTime, "validationErrors", "(v.substring(0,dtSplit),'ISO') + ", "(v.substring(0,dtSplit),'ISO') + "},
 		{"date bounds", dates, "validate", "= function(s: any){const key = eglb1lzTW9(s,\"ISO\");return (key >= ", "= function(s){const key = eglb1lzTW9(s,\"ISO\");return (key >= "},
 		{"date bounds", dates, "validationErrors", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= ", "const bKey0 = eglb1lzTW9(v,\"ISO\");if (!(bKey0 >= "},

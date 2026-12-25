@@ -53,9 +53,7 @@ type lifetimeRow struct {
 var parseFamilyKeys = []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys", "parseMutate", "parseMutateStrict",
 	"parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"}
 
-// validateAnys, domainAnys and unreadEntry are the `any`s and the `_` a validate or errors body writes itself.
-var validateAnys = []string{"((dtp: any) => ", domainAnys}
-
+// domainAnys and unreadEntry are the `any`s and the `_` a validate or errors body writes itself.
 const (
 	domainAnys  = "pos: any, name: any;"
 	unreadEntry = "for (const _pk"
@@ -66,7 +64,7 @@ var lifetimeRows = []lifetimeRow{
 	{
 		familyKeys: []string{"validate", "validateStrict", "validateUnionKeys"},
 		variants: []lifetimeVariant{
-			{name: "plain", wants: validateAnys, ctxWants: []string{unreadEntry}},
+			{name: "plain", ctxWants: []string{unreadEntry, domainAnys}},
 			{name: "numberMode", options: []string{"numberTypeof"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}, wants: []string{"(v.uni as any)."}},
 			{name: "rejectCircularRefs", rejectCircular: true},

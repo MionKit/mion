@@ -107,9 +107,14 @@ func boundValidateChecks(checks *codenode.List, ctx formats.EmitContext, params 
 		}), "")
 		return
 	}
-	key := valueKeyExpr(ctx, v, kind, layout, split)
+	var key *codenode.Node
 	if kind == dateTimeKind {
-		key = codenode.Atom("((", split, formats.AnyAnnotation(ctx), ") => ", key, ")(", splitSearch(ctx, v, layout), ")")
+		value := codenode.Argument("s")
+		key = formats.HoistCall(ctx, "dtKey", strconv.Quote(layout), formats.AnyParam(ctx, value), v, func() *codenode.Node {
+			return codenode.Code("const ", split, " = ", splitSearch(ctx, value, layout), ";return ", valueKeyExpr(ctx, value, kind, layout, split))
+		})
+	} else {
+		key = valueKeyExpr(ctx, v, kind, layout, split)
 	}
 	boundValidateChecksFromKey(checks, ctx, params, key, kind, layout)
 }

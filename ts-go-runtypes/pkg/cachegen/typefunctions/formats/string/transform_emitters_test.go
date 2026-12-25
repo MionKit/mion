@@ -48,10 +48,10 @@ func TestEmail_PartTransformsRewriteTheirPart(t *testing.T) {
 		params map[string]any
 		want   string
 	}{
-		{"domain only", map[string]any{"domain": lower}, split + "localPart + '@' + domain.toLowerCase();})(v)"},
-		{"local part only", map[string]any{"localPart": lower}, split + "localPart.toLowerCase() + '@' + domain;})(v)"},
+		{"domain only", map[string]any{"domain": lower}, split + "localPart + '@' + domain.toLowerCase()})(v)"},
+		{"local part only", map[string]any{"localPart": lower}, split + "localPart.toLowerCase() + '@' + domain})(v)"},
 		{"root first", map[string]any{"transform": trim["transform"], "localPart": trim, "domain": lower},
-			split + "localPart.trim() + '@' + domain.toLowerCase();})(v.trim())"},
+			split + "localPart.trim() + '@' + domain.toLowerCase()})(v.trim())"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			annotation := &reflection.FormatAnnotation{Name: "email", Params: tc.params}

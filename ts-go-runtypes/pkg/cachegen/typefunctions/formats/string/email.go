@@ -93,44 +93,48 @@ func emailHasParts(params map[string]any) bool {
 	return ok
 }
 
-// emailValidateExprFor is an IIFE: arrow-scoped locals cannot collide.
+// emailValidateExprFor calls a function, so its locals cannot collide.
 func emailValidateExprFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
 
-	whole, localPart, domain := emailParts(v)
-	rootConds := stringConditions(ctx, params, whole)
-	localPartConds := stringConditions(ctx, localPartParams, localPart)
-	domainConds := domainSubCheckExpr(ctx, domainParams, domain)
+	whole := codenode.Argument("e")
+	return formats.HoistCall(ctx, "okEmail", formats.ParamsKey(params), formats.AnyParam(ctx, whole), v, func() *codenode.Node {
+		localPart, domain := emailParts(whole)
+		rootConds := stringConditions(ctx, params, whole)
+		localPartConds := stringConditions(ctx, localPartParams, localPart)
+		domainConds := domainSubCheckExpr(ctx, domainParams, domain)
 
-	var b codenode.Builder
-	b.Add("((e", formats.AnyAnnotation(ctx), ") => {")
-	if rootConds != nil {
-		b.Add("if (", codenode.Not(rootConds), ") return false;")
-	}
-	b.Text(emailAtPos)
-	b.Text("if (atPos === -1) return false;")
-	b.Text(emailHalves)
-	if localPartConds != nil {
-		b.Add("if (", codenode.Not(localPartConds), ") return false;")
-	}
-	if domainConds != nil {
-		b.Add("if (", codenode.Not(domainConds), ") return false;")
-	}
-	b.Text("return true;")
-	return codenode.Atom(b.Done(), "})(", v, ")")
+		var b codenode.Builder
+		if rootConds != nil {
+			b.Add("if (", codenode.Not(rootConds), ") return false;")
+		}
+		b.Node(emailAtPos(whole))
+		b.Text("if (atPos === -1) return false;")
+		b.Node(emailHalves(whole, localPart, domain))
+		if localPartConds != nil {
+			b.Add("if (", codenode.Not(localPartConds), ") return false;")
+		}
+		if domainConds != nil {
+			b.Add("if (", codenode.Not(domainConds), ") return false;")
+		}
+		b.Text("return true")
+		return b.Done()
+	})
 }
 
-// The local names here must match emailParts.
-const (
-	emailAtPos  = "const atPos = e.lastIndexOf('@');"
-	emailHalves = "const localPart = e.substring(0, atPos);const domain = e.substring(atPos + 1);"
-)
+func emailAtPos(whole *codenode.Accessor) *codenode.Node {
+	return codenode.Code("const atPos = ", whole, ".lastIndexOf('@');")
+}
 
-// emailParts is the locals the check and the transform split v into.
-func emailParts(v *codenode.Accessor) (whole, localPart, domain *codenode.Accessor) {
-	whole = codenode.Element("e", v)
-	return whole, codenode.Element("localPart", whole), codenode.Element("domain", whole)
+// emailHalves declares the locals of emailParts.
+func emailHalves(whole, localPart, domain *codenode.Accessor) *codenode.Node {
+	return codenode.Code("const ", localPart, " = ", whole, ".substring(0, atPos);const ", domain, " = ", whole, ".substring(atPos + 1);")
+}
+
+// emailParts is the locals the checks and the transform split whole into.
+func emailParts(whole *codenode.Accessor) (localPart, domain *codenode.Accessor) {
+	return codenode.Element("localPart", whole), codenode.Element("domain", whole)
 }
 
 // emailErrorsBlockFor: a missing '@' skips the part checks, which would report spurious errors on an unsplittable value.
@@ -140,19 +144,20 @@ func emailErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *code
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
 
-	whole, localPart, domain := emailParts(v)
+	whole := codenode.Element("e", v)
+	localPart, domain := emailParts(whole)
 	rootErrs := stringErrorStatements(ctx, params, whole, path, errorsArr, "email", "")
 	localPartErrs := stringErrorStatements(ctx, localPartParams, localPart, path, errorsArr, "email", jsquote.Double("localPart"))
 	domainErrs := domainSubErrorsStmts(ctx, domainParams, domain, path, errorsArr, "")
 
 	var b codenode.Builder
-	b.Add("{const e = ", v, ";")
+	b.Add("{const ", whole, " = ", v, ";")
 	b.Node(rootErrs.FullStop())
-	b.Text(emailAtPos)
+	b.Node(emailAtPos(whole))
 	b.Add("if (atPos === -1) ",
 		formatErrWithType(ctx, path, errorsArr, "email", "@", "'Email missing @ symbol'", jsquote.Double("format")), ";")
 	b.Text("else {")
-	b.Text(emailHalves)
+	b.Node(emailHalves(whole, localPart, domain))
 	b.Node(localPartErrs.FullStop())
 	b.Node(domainErrs.FullStop())
 	b.Text("}")
@@ -168,17 +173,18 @@ func (emailEmitter) EmitFormatTransform(annotation *reflection.FormatAnnotation,
 	return emailPartsTransform(ctx, annotation.Params, formats.EmitStringTransform(annotation.Params, v), v)
 }
 
-// emailPartsTransform rewrites the parts of whole, the root transform's output (nil: v as is).
-func emailPartsTransform(ctx formats.EmitContext, params map[string]any, whole *codenode.Node, v *codenode.Accessor) *codenode.Node {
+// emailPartsTransform rewrites the parts of transformed, the root transform's output (nil: v as is).
+func emailPartsTransform(ctx formats.EmitContext, params map[string]any, transformed *codenode.Node, v *codenode.Accessor) *codenode.Node {
 	localPartParams, _ := params["localPart"].(map[string]any)
 	domainParams, _ := params["domain"].(map[string]any)
-	_, localPart, domain := emailParts(v)
+	whole := codenode.Argument("e")
+	localPart, domain := emailParts(whole)
 	newLocalPart, newDomain := formats.EmitStringTransform(localPartParams, localPart), formats.EmitStringTransform(domainParams, domain)
 	if newLocalPart == nil && newDomain == nil {
-		return whole
+		return transformed
 	}
-	if whole == nil {
-		whole = v.Node()
+	if transformed == nil {
+		transformed = v.Node()
 	}
 	if newLocalPart == nil {
 		newLocalPart = localPart.Node()
@@ -186,8 +192,9 @@ func emailPartsTransform(ctx formats.EmitContext, params map[string]any, whole *
 	if newDomain == nil {
 		newDomain = domain.Node()
 	}
-	return codenode.Atom("((e", formats.StringAnnotation(ctx), ") => {",
-		emailAtPos+"if (atPos === -1) return e;"+emailHalves+"return ", newLocalPart, " + '@' + ", newDomain, ";})(", whole, ")")
+	return formats.HoistCall(ctx, "toEmail", formats.ParamsKey(params), formats.StringParam(ctx, whole), transformed, func() *codenode.Node {
+		return codenode.Code(emailAtPos(whole), "if (atPos === -1) return ", whole, ";", emailHalves(whole, localPart, domain), "return ", newLocalPart, " + '@' + ", newDomain)
+	})
 }
 
 func (emailEmitter) ValidateParams(annotation *reflection.FormatAnnotation) []string {
