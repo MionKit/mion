@@ -93,7 +93,8 @@ Decisions:
 - Rules kept only in mion's own keywords (Date bounds, uuid version, bigint bounds) give no warning. The guide lists them.
 - The validator skips object rules on classes, arrays, Map, Set and the like. That is a validator bug, fixed on its own.
   Here the document prints the rule on a class and warns on the others.
-- Docs: a "What a Document Cannot Say" section in the JSON Schemas guide, and the dialect spec.
+- Docs: three sections in the JSON Schemas guide (rules left out, rules a standard validator skips, values a strict one
+  refuses), and the dialect spec.
 
 ## What shipped beyond the plan
 
