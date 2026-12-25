@@ -806,3 +806,20 @@ func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 	}
 	convertAndCheckIDs(t, nested, convert.TargetType)
 }
+
+func TestChain_RecursionThroughATupleWithARest(t *testing.T) {
+	for _, slots := range []string{
+		"k1?: N0, ...k2: string[]",
+		"N0?, ...string[]",
+		"a: string, ...b: N0[]",
+		"string, ...(N0 | null)[]",
+		"a: N0, b?: N0 | null",
+	} {
+		t.Run(slots, func(t *testing.T) {
+			for _, readonly := range []string{"", "readonly "} {
+				source := "export interface N0 {p: " + readonly + "[" + slots + "]}\n"
+				convertAndCheckIDs(t, convertAndCheckIDs(t, source, convert.TargetBuilders), convert.TargetType)
+			}
+		})
+	}
+}

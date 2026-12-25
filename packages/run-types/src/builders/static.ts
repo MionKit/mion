@@ -378,13 +378,12 @@ type SubstituteInto<T, P extends [unknown]> =
             (...args: SubstituteTuple<A, P>) => SubstituteSelf<R, P>
           : T extends readonly unknown[]
             ? number extends T['length']
-              ? T extends readonly (infer E)[]
-                ? CarryOnto<T extends unknown[] ? SubstituteSelf<E, P>[] : readonly SubstituteSelf<E, P>[], T, P>
-                : never
-              : // The rebuild is mutable; a readonly source wraps back, readonly being part of the id.
-                T extends unknown[]
+              ? '0' extends keyof T // a tuple with a rest has no literal length, but it has a slot `0`
                 ? SubstituteTuple<T, P>
-                : Readonly<SubstituteTuple<T, P>>
+                : T extends readonly (infer E)[]
+                  ? CarryOnto<T extends unknown[] ? SubstituteSelf<E, P>[] : readonly SubstituteSelf<E, P>[], T, P>
+                  : never
+              : SubstituteTuple<T, P>
             : T extends object
               ? HasCarried<T> extends true
                 ? {[K in keyof T as K extends CarriedKey ? never : K]: SubstituteSelf<T[K], P>} & CarrySlots<T, P>
@@ -396,75 +395,25 @@ type SubstituteInto<T, P extends [unknown]> =
  *  THROUGH, so `keyof` on an array (which instantiates the whole `Array<T>` interface) is paid only there. **/
 type CarryOnto<Base, Source, P extends [unknown]> = HasCarried<Source> extends true ? Base & CarrySlots<Source, P> : Base;
 
-/** Tuples the cycle runs through. The homomorphic map folds a sentinel INTO the tuple, and TypeScript
- *  cannot decompose `tuple & object` back into its tuple half (a variadic `infer` yields `unknown[]`, a
- *  spread widens to an array, a head/tail `infer` scrambles the slots, a rest-parameter `infer` hands back
- *  the whole intersection — all four measured). So a carrier is rebuilt from its INDEXES, which the
- *  intersection exposes unchanged, with the labels re-attached. **/
+/** Tuples the cycle runs through. The homomorphic map keeps optional slots, the rest and `readonly`, but folds a
+ *  sentinel INTO the tuple, so a carrier is taken off first and put back after. **/
 type SubstituteTuple<T extends readonly unknown[], P extends [unknown]> =
-  HasCarried<T> extends true
-    ? IsFixedArity<T> extends true
-      ? TupleFromIndexes<T, P, RequiredArity<T>> & CarrySlots<T, P>
-      : [
-          ...TupleFromIndexes<T, P, RequiredArity<T>>,
-          ...Partial<OptionalSlots<T, P> extends infer Slots extends unknown[] ? Slots : []>,
-        ] &
-          CarrySlots<T, P>
-    : {-readonly [K in keyof T]: SubstituteSelf<T[K], P>};
+  HasCarried<T> extends true ? SubstituteSlots<BareTuple<T>, P> & CarrySlots<T, P> : SubstituteSlots<T, P>;
 
-/** A tuple whose `length` is ONE numeric literal: an optional slot makes `length` a union of the legal
- *  arities, and a REST element makes it plain `number`, which is the array arm. **/
-type IsFixedArity<T extends readonly unknown[]> = IsUnion<T['length']> extends true ? false : true;
+type SubstituteSlots<T, P extends [unknown]> = {[K in keyof T]: SubstituteSelf<T[K], P>};
 
-type IsUnion<X, All = X> = X extends unknown ? ([All] extends [X] ? false : true) : never;
+/** The tuple of `tuple & carriers`: `infer` drops every member of the intersection written identically on both sides, so
+ *  each part repeats how its carrier is declared. StripMetaUnbrandTuple in stripRunTypeMeta.ts does the same. **/
+type BareTuple<T> = T extends (infer Bare) &
+  CarrierPart<T, typeof __rtFormatName | typeof __rtFormatParams> &
+  CarrierPart<T, typeof __rtContains> &
+  CarrierPart<T, typeof __rtLabels>
+  ? Bare
+  : never;
 
-/** The accumulator whose length is the tuple's REQUIRED arity, the smallest member of the `length` union. **/
-type RequiredArity<T extends readonly unknown[], Acc extends unknown[] = []> = Acc['length'] extends T['length']
-  ? Acc
-  : RequiredArity<T, [...Acc, unknown]>;
-
-/** The accumulator whose length is the tuple's TOTAL arity: legal arities are contiguous, so counting
- *  stops at the first length the union no longer admits. **/
-type TotalArity<T extends readonly unknown[], Acc extends unknown[] = RequiredArity<T>> = [
-  ...Acc,
-  unknown,
-]['length'] extends T['length']
-  ? TotalArity<T, [...Acc, unknown]>
-  : Acc;
-
-/** Rebuilds a tuple slot by slot up to `Stop`: the intersection's element slots ARE the tuple's, so
- *  indexing reaches them without needing the base type back. **/
-type TupleFromIndexes<
-  T,
-  P extends [unknown],
-  Stop extends unknown[],
-  Acc extends unknown[] = [],
-> = Acc['length'] extends Stop['length']
-  ? Acc
-  : TupleFromIndexes<T, P, Stop, [...Acc, SubstituteSelf<T[Acc['length'] & keyof T], P>]>;
-
-/** The slots PAST the required arity, stripped of the `undefined` their optionality adds. **/
-type OptionalSlots<T extends readonly unknown[], P extends [unknown]> = DropRequired<
-  OptionalCandidates<T, P, TotalArity<T>>,
-  RequiredArity<T>
->;
-
-type OptionalCandidates<
-  T,
-  P extends [unknown],
-  Stop extends unknown[],
-  Acc extends unknown[] = [],
-> = Acc['length'] extends Stop['length']
-  ? Acc
-  : OptionalCandidates<T, P, Stop, [...Acc, SubstituteSelf<NonNullable<T[Acc['length'] & keyof T]>, P>]>;
-
-type DropRequired<All extends unknown[], Skip extends unknown[]> = Skip['length'] extends 0
-  ? All
-  : All extends [unknown, ...infer Rest]
-    ? Skip extends [unknown, ...infer SkipRest]
-      ? DropRequired<Rest, SkipRest extends unknown[] ? SkipRest : []>
-      : All
-    : [];
+type CarrierPart<T, Keys extends CarriedKey> = [Extract<keyof T, Keys>] extends [never]
+  ? unknown
+  : {readonly [K in Extract<keyof T, Keys>]?: T[K]};
 
 /** Ties a recursive body into the type it denotes: `Recursive<{next?: Self}>` ≡ `type Node = {next?: Node}`.
  *  The tuple-wrapped `[Recursive<Body>]` + `P[0]` read defers the self-reference so the alias is legal (a
