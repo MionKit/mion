@@ -252,7 +252,7 @@ export const _ = createValidateFn<TypeFormat<string, 'stringFormat', {
 	}
 }
 
-// The engine judges the user's own source and flags, so `y` asks for a match at the start and a broken source stays broken.
+// The engine gets the user's own source and flags: `y` asks for a match at the start, and a broken source stays broken.
 func TestFormatSamples_StickyPattern(t *testing.T) {
 	for _, row := range []struct{ name, pattern, code, quoted string }{
 		{"sample matching further on", `pattern: {source: 'ab'; flags: 'y'}; mockSamples: ['abx', 'xab']`, diagnostics.CodeFMTSampleMismatch, "xab"},

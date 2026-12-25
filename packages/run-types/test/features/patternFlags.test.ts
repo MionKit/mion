@@ -1,5 +1,5 @@
-// A `g` or `y` regex remembers where its last match ended, so one shared by every call would refuse an equal value
-// on the next call. A check has no such memory: `g` changes nothing, `y` asks for a match at the start.
+// A shared `g` or `y` regex resumes where its last match ended, so it would refuse an equal value on the next call.
+// A check has no such memory: `g` changes nothing, `y` asks for a match at the start.
 
 import type * as TF from '@mionjs/run-types/formats';
 import {describe, expect, it} from 'vitest';

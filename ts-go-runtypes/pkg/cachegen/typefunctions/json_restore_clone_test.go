@@ -68,9 +68,8 @@ func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 	}
 }
 
-// An index signature is always open: a key its pattern does not match is
-// validation's to refuse, so the rebuild sweep copies it and only skips the
-// value transform. Two pattern signatures sharing a value type keep both arms.
+// A key matching no index pattern is validation's to refuse, so the rebuild copies it without the value transform.
+// Two pattern signatures sharing a value type keep both arms.
 func TestRestoreFromJsonClone_PatternKeysAreCopiedNotDropped(t *testing.T) {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	method := &reflection.RunType{ID: "pm", Kind: reflection.KindMethodSignature, Name: "m"}

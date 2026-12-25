@@ -34,9 +34,8 @@ export interface FormatPattern<A extends StringPatternArgs = StringPatternArgs> 
   readonly [formatPatternBrand]: true;
 }
 
-// Validates each declared mockSample with the same JS engine the runtime validators use, and freezes the bundle.
-// Throws on the first sample that doesn't match: a sample is meant to be a canonical valid value, so a mismatch is a definition bug.
-// `const A` keeps every field literal, which is what carries them into the published `.d.ts` — see the file header.
+// Throws on a sample that does not match: a mockSample is a canonical valid value, so a mismatch is a definition bug.
+// `const A` keeps every field literal, which carries them into the published `.d.ts`: see the file header.
 export function registerFormatPattern<const A extends StringPatternArgs>(args: CompTimeArgs<A>): FormatPattern<A> {
   const resolved = args as A;
   const source = resolved.source;

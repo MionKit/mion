@@ -259,8 +259,8 @@ func domainTld(whole, tld *codenode.Accessor) *codenode.Node {
 	return codenode.Code("const ", tld, " = ", whole, ".substring(start);")
 }
 
-// domainErrorsBlockFor accumulates rather than returning early, so every failing label or bound is reported.
-// Its own `{ }` scopes the locals, which keeps it safe under email nesting and sibling fields.
+// domainErrorsBlockFor never returns early, so every failing label or bound is reported.
+// Its own `{ }` keeps the locals safe under email nesting and sibling fields.
 // rootErrorType is "" from every caller today, since formatPath already names a bound.
 func domainErrorsBlockFor(ctx formats.EmitContext, params map[string]any, v *codenode.Accessor, path *codenode.Node, errorsArr, rootErrorType string) *codenode.Node {
 	namesParams, _ := params["names"].(map[string]any)

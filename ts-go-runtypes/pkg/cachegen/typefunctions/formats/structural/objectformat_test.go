@@ -17,9 +17,7 @@ var (
 	errorPath    = codenode.Argument("pth").Node()
 )
 
-// stubCtx is a minimal formats.EmitContext for direct emitter tests: it records
-// the prologue items the emitter hoists so the tests can assert on them, and
-// hands out collision-free local names the way the walker does.
+// stubCtx is a minimal formats.EmitContext that records the hoisted prologue items for the tests to assert on.
 type stubCtx struct {
 	shared   map[string]string
 	items    map[string]string

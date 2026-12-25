@@ -194,9 +194,8 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-// The SELF-CHECK is load-bearing: randexp is lenient with impossible constructs, so a candidate can
-// fail the pattern it was generated from. Each attempt draws a NEW value from the seeded stream, so
-// generateError only after the whole budget (count x patternSampleRetries, computed Go-side).
+// Candidates are re-tested because randexp is lenient: it can generate a value its own pattern rejects.
+// maxAttempts is count x patternSampleRetries, computed Go-side; each attempt draws a new value from the seeded stream.
 function runGenerate(job: SidecarJob): SidecarResult {
   const flags = job.flags ?? '';
   let tester: RegExp;

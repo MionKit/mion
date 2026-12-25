@@ -33,8 +33,7 @@ func patternRecordFixture(valueID string, values ...*reflection.RunType) []*refl
 func TestPatternKey_EncodersCopyANonMatchingKey(t *testing.T) {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	fixture := patternRecordFixture("num", num)
-	// The clone road and the compact road (keyed through the same clone) share the sweep: the
-	// pattern arm first, then the untouched copy.
+	// The compact road is keyed through the clone road, so both share the sweep.
 	for _, family := range []string{"prepareForJsonClone", "compactForJson"} {
 		entry := familyEntry(t, fixture, family, "rec")
 		if !strings.Contains(entry, "if (re0.test(k0)) {_r[k0] = v[k0];continue;}_r[k0] = v[k0];}") {
